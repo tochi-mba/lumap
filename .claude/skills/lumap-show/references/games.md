@@ -88,7 +88,9 @@ non-blocking UDP OSC to `osc_host:osc_port`:
     the controller lamp shade and **GO** crossfades it alongside projector surfaces (shown as a
     colour dot in the Cue list). `resolve_lamp` (`crates/lumap-core/src/haptics.rs`) enforces
     `Blackout > Game > Off > Manual > Ambient > Show Cue`, supports `Solid` / `Breathe` / `Candle`
-    / `Pulse` effects plus `AmbientLampMode::DayCycle` and `AmbientLampMode::LightBridge`
+    / `Pulse` / `AudioPulse` (music glow, smoothed to 3 Hz; `resolve_lamp_heard`) /
+    `BreathSync` (5.5 s in, 5.5 s out; `/lightbar/breath_rumble` adds a faint swell at each
+    turn, `/game/rumble breath_in|breath_out|milestone`) effects plus `AmbientLampMode::DayCycle` and `AmbientLampMode::LightBridge`
     (`crates/lumap-core/src/light_bridge.rs` + `crates/lumap-app/src/editor/light_bridge.rs`: an
     animated comet orb glides across projector surfaces into the optically located controller,
     dives into its physical lightbar while shifting colour, and launches back onto the wall,

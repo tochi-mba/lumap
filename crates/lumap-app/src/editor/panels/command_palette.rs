@@ -454,30 +454,6 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             Some("A"),
             None,
         ),
-        (
-            "Ambient preset: Warm room",
-            CommandOp::AmbientPreset(crate::editor::state::ambient::AmbientPreset::WarmRoom),
-            None,
-            None,
-        ),
-        (
-            "Ambient preset: Desk focus",
-            CommandOp::AmbientPreset(crate::editor::state::ambient::AmbientPreset::DeskFocus),
-            None,
-            None,
-        ),
-        (
-            "Ambient preset: Calm night",
-            CommandOp::AmbientPreset(crate::editor::state::ambient::AmbientPreset::CalmNight),
-            None,
-            None,
-        ),
-        (
-            "Ambient preset: Rainy day",
-            CommandOp::AmbientPreset(crate::editor::state::ambient::AmbientPreset::RainyDay),
-            None,
-            None,
-        ),
         ("Apply Snow that settles", CommandOp::ApplySnow, None, None),
         ("Rescan displays", CommandOp::RescanDisplays, None, None),
     ] {
@@ -486,6 +462,15 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             item = item.with_shortcut(key);
         }
         items.push(item);
+    }
+    // Every atmosphere, by its name and what it brings, so "breath" or "vinyl" finds it.
+    for preset in crate::editor::state::ambient::AmbientPreset::ALL {
+        items.push(CommandItem::new(
+            "Action",
+            format!("Ambient preset: {}", preset.label()),
+            format!("atmosphere {} {}", preset.label(), preset.blurb()),
+            CommandOp::AmbientPreset(preset),
+        ));
     }
     room_effect_items(editor, &mut items);
     let no_surf_selected = !matches!(editor.selection, Selection::Surface { .. });

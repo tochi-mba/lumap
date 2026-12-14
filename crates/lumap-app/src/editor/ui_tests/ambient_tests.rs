@@ -369,6 +369,37 @@ fn the_room_canvas_picks_a_piece_not_the_surface_and_its_inspector_edits_it() {
 }
 
 #[test]
+fn the_living_room_suites_have_cards_and_go_up_from_the_palette() {
+    use crate::editor::state::ambient::AmbientPreset;
+    let _settings = settings_guard();
+    let mut project = demo_project();
+    project.ambient.pieces.clear();
+    let mut h = harness(Editor::new(project, None));
+    workspace(&mut h, "Ambient");
+    for preset in AmbientPreset::ALL {
+        assert!(h.query_by_label(preset.label()).is_some(), "{preset:?}");
+    }
+    h.key_press_modifiers(Modifiers::COMMAND, Key::K);
+    settle(&mut h);
+    assert!(h.state().panels.palette.open);
+    h.state_mut().panels.palette.query = "Ambient preset: Breath and sanctuary".into();
+    h.state_mut().panels.palette.selected = 0;
+    settle(&mut h);
+    let steps = h.state().editor.history.undo_len();
+    h.key_press(Key::Enter);
+    settle(&mut h);
+    assert!(!h.state().panels.palette.open);
+    let p = h.state().editor.project.clone();
+    assert_eq!(
+        p.game.lightbar.effect,
+        lumap_core::game::LampEffect::BreathSync
+    );
+    assert!(p.game.lightbar.breath_rumble);
+    assert!(!p.ambient.pieces.is_empty());
+    assert_eq!(h.state().editor.history.undo_len(), steps + 1);
+}
+
+#[test]
 fn atmospheres_theme_and_the_room_switch_work_from_the_live_lock_console() {
     let _settings = settings_guard();
     let mut project = demo_project();

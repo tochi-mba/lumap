@@ -37,11 +37,23 @@ pub enum Soundscape {
     Night,
     /// A soft steady hum to work to.
     Focus,
+    /// Morning air: a breeze that gusts and settles, and birds now and then.
+    MorningWind,
+    /// A tanpura: four strings plucked in turn, each ringing into the next, for a drone to
+    /// breathe to.
+    Tanpura,
 }
 
 impl Soundscape {
     /// Every soundscape, in menu order.
-    pub const ALL: [Self; 4] = [Self::Hearth, Self::Rain, Self::Night, Self::Focus];
+    pub const ALL: [Self; 6] = [
+        Self::Hearth,
+        Self::Rain,
+        Self::Night,
+        Self::Focus,
+        Self::MorningWind,
+        Self::Tanpura,
+    ];
 
     /// Its name in a show file (`soundscape:<name>`).
     #[must_use]
@@ -51,6 +63,8 @@ impl Soundscape {
             Self::Rain => "rain",
             Self::Night => "night",
             Self::Focus => "focus",
+            Self::MorningWind => "morning",
+            Self::Tanpura => "tanpura",
         }
     }
 
@@ -62,6 +76,8 @@ impl Soundscape {
             Self::Rain => "Rain on the window",
             Self::Night => "Night garden",
             Self::Focus => "Focus hum",
+            Self::MorningWind => "Morning wind",
+            Self::Tanpura => "Tanpura drone",
         }
     }
 
@@ -100,6 +116,8 @@ impl Soundscape {
             Self::Rain => rain(),
             Self::Night => night(),
             Self::Focus => focus(),
+            Self::MorningWind => morning(),
+            Self::Tanpura => tanpura(),
         };
         level(folded(&raw))
     }
@@ -290,6 +308,99 @@ fn focus() -> Vec<[f32; 2]> {
     out
 }
 
+/// Morning: a breeze in two layers (a low body and a brighter rustle) that gusts and settles,
+/// and a bird every few seconds: a quick run of falling chirps, nearer one ear than the other.
+fn morning() -> Vec<[f32; 2]> {
+    let mut out = vec![[0.0; 2]; FRAMES + FOLD];
+    for side in 0..2 {
+        let mut noise = Noise(0x4D4F_524E + 53 * side as u64);
+        let (mut body, mut leaves, mut rustle) =
+            (Smooth::new(0.008), Smooth::new(0.08), Smooth::new(0.6));
+        // The bird: chirps left in its run, how far into this chirp, its pitch and loudness.
+        let (mut chirps, mut age, mut pitch, mut loud) = (0_u32, 0.0_f32, 3000.0_f32, 0.0_f32);
+        for (i, frame) in out.iter_mut().enumerate() {
+            let t = seconds(i);
+            // Gusts: two slow swells against each other, never quite still.
+            let gust = 0.45
+                + 0.35 * (0.5 + 0.5 * sine(0.061 + 0.013 * side as f32, t))
+                + 0.2 * (0.5 + 0.5 * sine(0.17, t + 2.3 * side as f32));
+            let air = body.low(noise.sample()) * 9.0 * gust;
+            let hiss = rustle.high(leaves.low(noise.sample())) * 1.6 * gust * gust;
+            // A run of three to six chirps about every four seconds.
+            if chirps == 0 && noise.unit() < 0.25 / RATE as f32 {
+                chirps = 3 + (noise.unit() * 4.0) as u32;
+                age = 0.0;
+                pitch = 2600.0 + 1400.0 * noise.unit();
+                loud = if side == 0 { 0.5 } else { 0.25 } * (0.6 + 0.4 * noise.unit());
+            }
+            let mut bird = 0.0;
+            if chirps > 0 {
+                age += 1.0 / RATE as f32;
+                // Each chirp is 60 ms falling about a fifth, then 70 ms of rest.
+                let fall = 1.0 - 0.33 * (age / 0.06).min(1.0);
+                let shape = if age < 0.06 {
+                    (std::f32::consts::PI * age / 0.06).sin()
+                } else {
+                    0.0
+                };
+                bird = sine(pitch * fall, age) * shape * loud;
+                if age >= 0.13 {
+                    chirps -= 1;
+                    age = 0.0;
+                    pitch *= 0.97;
+                }
+            }
+            frame[side] = air + hiss + bird;
+        }
+    }
+    out
+}
+
+/// The tanpura's strings in the order they are plucked (Pa, Sa, Sa, low Sa), in hertz.
+const STRINGS: [f32; 4] = [98.0, 130.81, 130.81, 65.41];
+/// Seconds between plucks.
+const PLUCK_EVERY: f32 = 1.5;
+
+/// Tanpura: each string plucked in turn and left to ring under the next ones, its upper
+/// partials blooming and fading as they do on a real one (the buzz of its bridge). The four
+/// plucks take 6 s, so the loop holds two whole rounds.
+fn tanpura() -> Vec<[f32; 2]> {
+    let mut out = vec![[0.0; 2]; FRAMES + FOLD];
+    let cycle = PLUCK_EVERY * STRINGS.len() as f32;
+    for side in 0..2 {
+        // The two ears hear the strings a hair apart, as from two sides of the body.
+        let detune = 1.0 + 0.0012 * side as f32;
+        let mut noise = Noise(0x5441_4E50 + 7 * side as u64);
+        let mut air = Smooth::new(0.02);
+        for (i, frame) in out.iter_mut().enumerate() {
+            let t = seconds(i);
+            let mut v = 0.0;
+            for (s, hz) in STRINGS.iter().enumerate() {
+                let since = (t - s as f32 * PLUCK_EVERY).rem_euclid(cycle);
+                // This string's last pluck, and the one before it still ringing: that one
+                // tapers to nothing by the time it would be dropped, so no step is heard.
+                for age in [since, since + cycle] {
+                    let taper = 1.0 - (age / (2.0 * cycle)).powi(2);
+                    let ring = (-age / 2.8).exp() * (1.0 - (-age * 60.0).exp()) * taper;
+                    let mut tone = 0.0;
+                    for k in 1..=8_u32 {
+                        let kf = k as f32;
+                        let bloom = if k > 2 {
+                            (age * (0.6 + 0.15 * kf)).min(1.0) * (-age * 0.12 * kf).exp()
+                        } else {
+                            1.0
+                        };
+                        tone += sine(hz * detune * kf, age) * bloom / kf;
+                    }
+                    v += tone * ring;
+                }
+            }
+            frame[side] = v * 0.25 + air.low(noise.sample()) * 0.3;
+        }
+    }
+    out
+}
+
 /// A loop of `FRAMES` out of a little more: the last `FOLD` frames fade out over the
 /// first ones fading in, so the end runs into the start as the sound itself went on.
 fn folded(raw: &[[f32; 2]]) -> Vec<[f32; 2]> {
@@ -363,6 +474,40 @@ mod tests {
             assert_eq!(scape.frames(), frames, "{scape:?} is the same every time");
         }
         assert_ne!(Soundscape::Rain.frames(), Soundscape::Hearth.frames());
+    }
+
+    #[test]
+    fn every_loop_runs_into_itself_without_a_click() {
+        let step = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs().max((a[1] - b[1]).abs());
+        for scape in Soundscape::ALL {
+            let frames = scape.frames();
+            // The step from the last frame back to the first is one the sound takes anyway:
+            // no larger than the largest step inside the loop, so the seam is never heard.
+            let seam = step(frames[FRAMES - 1], frames[0]);
+            let inside = frames
+                .windows(2)
+                .map(|w| step(w[0], w[1]))
+                .fold(0.0_f32, f32::max);
+            assert!(seam <= inside, "{scape:?}: seam {seam} over {inside}");
+        }
+    }
+
+    #[test]
+    fn the_tanpura_never_falls_quiet_and_the_morning_is_wide() {
+        // A drone sounds all the time: no quarter second of the loop goes quiet.
+        let tanpura = Soundscape::Tanpura.frames();
+        for chunk in tanpura.chunks(RATE as usize / 4) {
+            let energy: f64 = chunk.iter().map(|f| f64::from(f[0]).powi(2)).sum();
+            let rms = (energy / chunk.len() as f64).sqrt();
+            assert!(rms > 0.01, "the drone dropped out: {rms}");
+        }
+        // The wind and the birds are their own in each ear.
+        let morning = Soundscape::MorningWind.frames();
+        assert_ne!(morning, tanpura);
+        assert!(morning.iter().any(|f| (f[0] - f[1]).abs() > 0.05));
+        // The pluck order is a round of the strings that fits the loop a whole number of times.
+        let round = PLUCK_EVERY * STRINGS.len() as f32;
+        assert!((SECONDS as f32 / round).fract().abs() < 1e-6);
     }
 
     #[test]

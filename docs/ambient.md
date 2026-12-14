@@ -39,7 +39,35 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   surface the widgets each get their own part of it, never overlapping, placed where the
   projector is sharp (from its scan); with more surfaces they go onto the others. An
   atmosphere replaces the scene as one undo step and works live, from the LIVE LOCK console
-  and Perform's *Room ambient* too, with the scene's *Ambient theme* and brightness.
+  and Perform's *Room ambient* too, with the scene's *Ambient theme* and brightness. Every
+  atmosphere is also in the command palette (`Ctrl+K`, *Ambient preset: ...*).
+- **Living-room suites.** Five more atmospheres move with the room:
+  - *Sunlit loft*: *Sun shafts* from sunrise to sunset and *Solar nebula* through the night
+    (two backdrops on the day's hours: today's sun when the schedule follows the sun, else 7 to
+    19, fixed when it is put up), an *Orbit* clock and the sun's times (*Moon & sun* panel),
+    the *Gallery* style, the room lamp following the time of day, and *Morning wind* (a breeze
+    that gusts and settles, and birds now and then).
+  - *Vinyl listening room*: *Ink flow* behind what is playing and a clock with hands, the
+    *Gallery* style, and the lamp's *Music glow*: it swells with the music lumap plays,
+    smoothed so it never moves faster than three times a second, and keeps a low ember in a
+    quiet room. It has no sound of its own, so the record plays alone.
+  - *Breath and sanctuary*: a dim *Solar nebula* behind a clock with hands and a line of words,
+    the *Organic* style, the lamp's *Paced breath* (brighter for 5.5 s while breathing in,
+    dimmer for 5.5 s while breathing out) with *Feel each breath* on (a faint swell of the
+    controller's heavy motor at each turn, only while the ambient scene has the lamp;
+    `/lightbar/breath_rumble`), and *Tanpura drone* (four strings plucked in turn, ringing into
+    each other).
+  - *Studio telemetry*: dim *Topo contours* behind a *Pulse* clock, a focus timer and the
+    devices, the *Neon* style, a cool steady desk lamp and the focus hum.
+  - *Fireside and seasons*: *Hearth embers* with the season drifting over them as a layer
+    (*Cherry blossoms* in spring, *Sky lanterns* in summer and autumn, *Frost crystal* in
+    winter, the other way round south of the equator by the room's location), a clock with
+    digits and what is playing, the *Organic* style, a candle-flicker lamp and the fire.
+
+  An atmosphere sets the room lamp's ambient shade, how it follows the day and its effect
+  (the first four hold their shade steady), so choosing one after another leaves no effect of
+  the last behind. The controller can also be sent the gentle rumbles by name over OSC:
+  `/game/rumble breath_in`, `breath_out` and `milestone` (two soft taps).
 - **The room canvas.** Under the switch is the room as one projector sees it, its surfaces
   outlined and the pieces on them. A click picks the piece under it, never the show's surface
   beneath (on the main canvas too, while the Ambient workspace is open). Drag a picked piece

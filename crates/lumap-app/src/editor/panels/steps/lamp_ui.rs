@@ -299,6 +299,19 @@ fn brightness_row(ui: &mut egui::Ui, editor: &mut Editor) {
                 editor.game_settings(|g| g.lightbar.effect = eff);
             }
         }
+        if cur_eff == LampEffect::BreathSync {
+            let mut felt = editor.project.game.lightbar.breath_rumble;
+            if ui
+                .checkbox(&mut felt, "Feel each breath")
+                .on_hover_text(
+                    "A faint swell of the controller as each breath turns, while the ambient \
+                     scene has the lamp.",
+                )
+                .changed()
+            {
+                editor.game_settings(|g| g.lightbar.breath_rumble = felt);
+            }
+        }
     });
 }
 

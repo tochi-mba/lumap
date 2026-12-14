@@ -248,3 +248,104 @@ fn solar_sun_glow_follows_todays_sunrise_and_sunset() {
     assert!(close(solar_lamp_hour(3.0, dark), 3.0));
     assert!(solar_lamp_hour(f64::NAN, winter).is_nan());
 }
+
+#[test]
+fn a_paced_breath_fills_for_five_and_a_half_seconds_and_empties_for_as_long() {
+    assert_eq!(breath_at(0.0), (0.0, true));
+    let (half, inhaling) = breath_at(BREATH_PERIOD_S / 4.0);
+    assert!((half - 0.5).abs() < 1e-5 && inhaling);
+    let (full, inhaling) = breath_at(5.5);
+    assert!((full - 1.0).abs() < 1e-6 && !inhaling, "out from the top");
+    assert!(breath_at(11.0).0 < 1e-6 && breath_at(11.0).1, "round again");
+    assert!((breath_at(-5.5).0 - 1.0).abs() < 1e-6, "before zero too");
+    assert_eq!(breath_at(f64::NAN), (0.0, true));
+    // The lamp follows it, never quite dark.
+    assert!((effect_gain(LampEffect::BreathSync, 0.0, 0.0) - 0.18).abs() < 1e-6);
+    assert!((effect_gain(LampEffect::BreathSync, 5.5, 0.0) - 1.0).abs() < 1e-5);
+}
+
+#[test]
+fn the_music_glow_follows_the_music_but_never_faster_than_three_hertz() {
+    let frame = 1.0 / 60.0;
+    // A step settles within a second, never in one jump.
+    let mut glow = 0.0;
+    for _ in 0..60 {
+        let next = follow_audio_glow(glow, 1.0, frame);
+        assert!(next >= glow && next - glow < 0.28, "{glow} -> {next}");
+        glow = next;
+    }
+    assert!(glow > 0.99, "{glow}");
+    // A 15 Hz flicker (two frames loud, two quiet) barely moves it: no strobe.
+    let mut swing = (1.0_f32, 0.0_f32);
+    for i in 0..240 {
+        let heard = if (i / 2) % 2 == 0 { 1.0 } else { 0.0 };
+        glow = follow_audio_glow(glow, heard, frame);
+        if i >= 120 {
+            swing = (swing.0.min(glow), swing.1.max(glow));
+        }
+    }
+    assert!(swing.1 - swing.0 < 0.35, "{swing:?}");
+    // Nothing that is not a number moves it, and nothing goes past the ends.
+    assert_eq!(follow_audio_glow(0.4, 1.0, 0.0), 0.4);
+    assert_eq!(follow_audio_glow(0.4, 1.0, f64::NAN), 0.4);
+    assert!(follow_audio_glow(0.4, f32::NAN, 1.0) < 0.4);
+    assert!(follow_audio_glow(5.0, 9.0, 10.0) <= 1.0);
+
+    // The lamp: a low ember in a quiet room, full with the music.
+    assert!((effect_gain(LampEffect::AudioPulse, 0.0, 0.0) - 0.25).abs() < 1e-6);
+    assert!((effect_gain(LampEffect::AudioPulse, 0.0, f32::NAN) - 0.25).abs() < 1e-6);
+    let cfg = LightbarConfig {
+        rgb: [200, 100, 50],
+        lamp_mode: LampMode::Manual,
+        effect: LampEffect::AudioPulse,
+        ..LightbarConfig::default()
+    };
+    let quiet = resolve_lamp(false, None, 0.0, 12.0, 0.0, &cfg);
+    let loud = resolve_lamp_heard(false, None, 0.0, 12.0, 0.0, 1.0, &cfg);
+    assert_eq!(loud.rgb, [200, 100, 50]);
+    assert!(quiet.rgb[0] < 60 && quiet.rgb[0] > 40, "{:?}", quiet.rgb);
+}
+
+#[test]
+fn living_room_rumbles_parse_and_the_breath_rumble_is_a_parameter() {
+    assert_eq!(
+        RumblePulse::parse_spec("breath_in"),
+        Some(RumblePulse::BREATH_IN)
+    );
+    assert_eq!(
+        RumblePulse::parse_spec("Exhale"),
+        Some(RumblePulse::BREATH_OUT)
+    );
+    assert_eq!(
+        RumblePulse::parse_spec("milestone"),
+        Some(RumblePulse::MILESTONE)
+    );
+    // Gentle: the breath uses the heavy motor alone, softer than any game pulse.
+    for (p, game) in [
+        (RumblePulse::BREATH_IN, RumblePulse::TAP),
+        (RumblePulse::BREATH_OUT, RumblePulse::TAP),
+        (RumblePulse::MILESTONE, RumblePulse::BRICK),
+    ] {
+        assert!(!p.is_stop() && p.left < game.left && p.right < game.right);
+    }
+
+    let mut cfg = LightbarConfig::default();
+    assert_eq!(cfg.param(&["breath_rumble"]), Some(ParamValue::Bool(false)));
+    let off = serde_json::to_value(cfg).unwrap();
+    assert!(off.get("breath_rumble").is_none(), "off is left out");
+    assert_eq!(
+        cfg.apply(&["breath_rumble"], &ParamValue::Bool(true)),
+        Some(true)
+    );
+    assert!(cfg.breath_rumble);
+    assert_eq!(cfg.param(&["breath_rumble"]), Some(ParamValue::Bool(true)));
+    let on = serde_json::to_value(cfg).unwrap();
+    assert_eq!(on["breath_rumble"], serde_json::json!(true));
+    let back: LightbarConfig = serde_json::from_value(on).unwrap();
+    assert_eq!(back, cfg);
+    assert_eq!(
+        cfg.apply(&["breath_rumble"], &ParamValue::Text("nope".into())),
+        Some(false)
+    );
+    assert!(cfg.breath_rumble, "a refused value changes nothing");
+}
