@@ -303,8 +303,10 @@ Opacity, Level and Visible, a projector's colour and blend, a source's speed, a 
 tuning) for **Reset to default** (one undo step), **MIDI Learn** (over the slider's own
 range), **Camera Learn (zone / gesture)**, *Clear MIDI binding* and *Clear Camera binding*
 when something is tied to it, and **Copy OSC path**. Master's menu also has *Master to 0%
-(black)*. The top bar's *Blackout* button has *Toggle blackout*, *Hold wall snapshot* and
-*Master to 0%*; the output pill has *Open all placed windows*, *Identify all* and *Stage
+(black)*, and both it and the top bar's *Blackout* button (with *Toggle blackout*, *Hold
+wall snapshot* and *Master to 0%*) have *Fade master to black* and *Fade master back*: Master
+down over three seconds and back to where it was, live in show mode, stopped wherever it is by
+a hand on the fader. The output pill has *Open all placed windows*, *Identify all* and *Stage
 Layout*.
 
 ### Phone remote

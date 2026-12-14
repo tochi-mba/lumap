@@ -31,6 +31,10 @@ impl Editor {
             .iter()
             .map(String::as_str)
             .collect();
+        // A controller on the Master fader stops a timed Master fade where it is.
+        if segs.as_slice() == ["show", "master"] {
+            self.cancel_master_fade();
+        }
         // Asked before the patch lands: it reaches a whole-room effect on every projector.
         let kin = self.kin_patches(patch);
         let ok = match segs.as_slice() {

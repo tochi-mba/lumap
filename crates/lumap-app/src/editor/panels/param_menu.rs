@@ -27,6 +27,14 @@ pub const STOP_CAMERA_LEARN: &str = "Stop Camera Learn";
 pub const COPY_OSC: &str = "Copy OSC path";
 /// Sets Master to nothing at once: every projector black, Blackout untouched.
 pub const MASTER_TO_BLACK: &str = "Master to 0% (black)";
+/// Starts Master down to black over a few seconds.
+pub const FADE_TO_BLACK: &str = "Fade master to black";
+/// Starts Master back up to where the last fade to black left it.
+pub const FADE_BACK: &str = "Fade master back";
+/// Why "Fade master to black" is greyed out.
+pub const BLACK_ALREADY: &str = "Master is at 0% already.";
+/// Why "Fade master back" is greyed out.
+pub const BACK_ALREADY: &str = "Master is where it was before it faded to black.";
 /// Blackout's menu: the same as pressing it.
 pub const TOGGLE_BLACKOUT: &str = "Toggle blackout (B)";
 /// Opens every projector window that has a display.
@@ -224,8 +232,12 @@ fn param_items(
             .on_hover_text("Master to nothing at once; Reset brings it back to 100%")
             .clicked()
     {
+        editor.cancel_master_fade();
         set_now(editor, address, ParamValue::Number(0.0));
         ui.close();
+    }
+    if address == "/show/master" {
+        master_fade_items(ui, editor);
     }
     ui.separator();
     let switch = editor
@@ -405,10 +417,47 @@ pub(in crate::editor::panels) fn blackout_menu(r: &egui::Response, editor: &mut 
             .on_hover_text("Master to nothing at once; Blackout stays as it is")
             .clicked()
         {
+            editor.cancel_master_fade();
             set_now(editor, "/show/master", ParamValue::Number(0.0));
             ui.close();
         }
+        master_fade_items(ui, editor);
     });
+}
+
+/// "Fade master to black" and "Fade master back": a timed Master ramp on the show clock, live
+/// in show mode, stopped by a hand on the fader.
+fn master_fade_items(ui: &mut egui::Ui, editor: &mut Editor) {
+    let master = editor
+        .get_param("/show/master")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(1.0);
+    let secs = lumap_session::state::master_fade::MASTER_FADE_SECONDS;
+    if ui
+        .add_enabled(master > 1e-9, egui::Button::new(FADE_TO_BLACK))
+        .on_hover_text(format!(
+            "Master down to 0% over {secs:.0} seconds; move the fader to stop it"
+        ))
+        .on_disabled_hover_text(BLACK_ALREADY)
+        .clicked()
+    {
+        let now = editor.sources.time();
+        editor.fade_master_to_black(now);
+        ui.close();
+    }
+    let back = editor.master_fade.restore.unwrap_or(1.0);
+    if ui
+        .add_enabled((back - master).abs() > 1e-9, egui::Button::new(FADE_BACK))
+        .on_hover_text(format!(
+            "Master back up over {secs:.0} seconds to where it was before it faded to black"
+        ))
+        .on_disabled_hover_text(BACK_ALREADY)
+        .clicked()
+    {
+        let now = editor.sources.time();
+        editor.fade_master_back(now);
+        ui.close();
+    }
 }
 
 /// Blackout menu's Hold Wall item, named apart from the output menu's "Hold Wall".
@@ -594,6 +643,8 @@ mod tests {
             STOP_CAMERA_LEARN,
             COPY_OSC,
             MASTER_TO_BLACK,
+            FADE_TO_BLACK,
+            FADE_BACK,
             TOGGLE_BLACKOUT,
             OPEN_PLACED,
             IDENTIFY_ALL,

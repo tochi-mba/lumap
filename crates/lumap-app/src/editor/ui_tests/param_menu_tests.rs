@@ -8,8 +8,8 @@ use super::context_menu_tests::{item, right_click_at};
 use super::*;
 use crate::editor::panels::param_menu::{
     clear_camera_label, clear_midi_label, copied_status, hold_label, reset_label, CAMERA_LEARN,
-    COPY_OSC, IDENTIFY_ALL, MASTER_TO_BLACK, MIDI_LEARN, STAGE_LAYOUT, STOP_MIDI_LEARN,
-    TOGGLE_BLACKOUT,
+    COPY_OSC, FADE_BACK, FADE_TO_BLACK, IDENTIFY_ALL, MASTER_TO_BLACK, MIDI_LEARN, STAGE_LAYOUT,
+    STOP_MIDI_LEARN, TOGGLE_BLACKOUT,
 };
 use egui_kittest::kittest::NodeT;
 use lumap_core::cammap::{CamKey, CamMapping};
@@ -230,4 +230,48 @@ fn the_top_bars_blackout_and_output_pill_have_menus() {
     settle(&mut h);
     item(&mut h, STAGE_LAYOUT);
     assert_eq!(h.state().panels.workspace.label(), "Rig");
+}
+
+/// Where a running Master fade is headed, if one runs.
+fn fading_to(h: &Harness<'static, LumapApp>) -> Option<f64> {
+    h.state().editor.master_fade.fade.map(|f| f.to)
+}
+
+#[test]
+fn masters_and_blackouts_menus_start_a_timed_fade_to_black_and_back() {
+    let _settings = settings_guard();
+    let mut h = on_perform();
+    h.state_mut().editor.project.master = 0.8;
+    settle(&mut h);
+
+    menu_on(&mut h, Role::Slider, "Master");
+    item(&mut h, FADE_TO_BLACK);
+    // The show clock keeps running between frames, so the fade may be part way or over.
+    assert!(
+        fading_to(&h).is_some_and(|to| to.abs() < 1e-9) || master(&h).abs() < 1e-9,
+        "a fade to black runs, got {:?} at {}",
+        fading_to(&h),
+        master(&h)
+    );
+    assert!(
+        (h.state().editor.master_fade.restore.unwrap() - 0.8).abs() < 1e-9,
+        "it remembers where Master was"
+    );
+    // Run it to its end on the show clock.
+    h.state_mut().editor.tick_master_fade(1e12);
+    assert!(master(&h).abs() < 1e-9, "got {}", master(&h));
+    assert!(!h.state().editor.project.blackout, "Blackout is untouched");
+    settle(&mut h);
+
+    // Blackout's menu brings it back to where it was.
+    menu_on(&mut h, Role::Button, "Blackout");
+    item(&mut h, FADE_BACK);
+    assert!(
+        fading_to(&h).is_some_and(|to| (to - 0.8).abs() < 1e-9) || (master(&h) - 0.8).abs() < 1e-9,
+        "a fade back runs, got {:?} at {}",
+        fading_to(&h),
+        master(&h)
+    );
+    h.state_mut().editor.tick_master_fade(1e12);
+    assert!((master(&h) - 0.8).abs() < 1e-9, "got {}", master(&h));
 }

@@ -363,6 +363,8 @@ pub struct Editor {
     /// Why the OSC port that was asked for does not listen, until one does or it is switched
     /// off.
     pub osc_error: Option<String>,
+    /// A timed Master fade to black or back, while one runs, and the level it goes back to.
+    pub master_fade: master_fade::MasterRamp,
 }
 
 /// Cache key for solar ephemeris lookups.
@@ -512,6 +514,7 @@ impl Editor {
             midi_learn_range: None,
             midi_error: None,
             osc_error: None,
+            master_fade: master_fade::MasterRamp::default(),
         }
         .with_sources(sources)
     }
@@ -567,6 +570,7 @@ mod game_input;
 pub mod groups;
 pub mod keep;
 mod live_checks;
+pub mod master_fade;
 mod music;
 pub mod notify;
 mod objects;
