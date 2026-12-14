@@ -586,6 +586,7 @@ pub mod selection;
 mod session;
 mod source_group;
 pub mod stage;
+pub mod stick_rest;
 pub mod widget_publish;
 pub use music::{Transport, CROSSFADE};
 pub use readiness::{Check, Fix, PlacedReport, Readiness};

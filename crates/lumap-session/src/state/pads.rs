@@ -35,7 +35,7 @@ pub struct PadView {
     pub role: ControllerRole,
     /// True when the role was chosen for it (no binding: it took a free seat).
     pub auto: bool,
-    /// Its state (sticks raw).
+    /// Its state (sticks centred on their measured rest, before the deadzone).
     pub state: GamepadState,
     /// The `XInput` slot its rumble goes to.
     pub rumble_slot: Option<u8>,
@@ -150,6 +150,14 @@ impl Editor {
     /// Takes the hub's controllers for this frame: gives each its role, makes Player 1 the
     /// [`super::game::GameRuntime::gamepad_state`], and returns it.
     pub fn set_pads(&mut self, devices: &[ControllerDevice]) -> GamepadState {
+        self.set_pads_at(devices, Instant::now())
+    }
+
+    /// [`Self::set_pads`] at `now`: each pad's measured rest is taken off its sticks first
+    /// ([`Editor::centre_devices`]), and Player 1 is watched for drift.
+    pub fn set_pads_at(&mut self, devices: &[ControllerDevice], now: Instant) -> GamepadState {
+        let centred = self.centre_devices(devices, now);
+        let devices = centred.as_slice();
         let ids: Vec<String> = devices.iter().map(ControllerDevice::id).collect();
         let id_refs: Vec<&str> = ids.iter().map(String::as_str).collect();
         let bindings = &self.project.game.controller_roles;
@@ -179,6 +187,7 @@ impl Editor {
             |p| p.state,
         );
         self.game.gamepad_state = player;
+        self.watch_drift(now);
         player
     }
 

@@ -54,6 +54,21 @@ Sticks reach lumap raw; the one *Stick deadzone* (`/game/deadzone`, default 15 %
 where they are read. Earlier versions also cut a fixed 15 % first, so a stick now answers a
 little sooner off centre.
 
+The controller card prints the sticks as games read them (after the deadzone), with the raw
+left stick small and grey beside them, and lights a stick only once it leaves the deadzone ring.
+
+## Centre sticks: a worn stick that never comes back to the middle
+
+A worn stick rests off centre (a DualShock 4 left stick resting at Y +0.15 is common) and sits
+on the edge of the deadzone, so it nudges the paddle by itself. Let go of the controller and
+press *Centre sticks* on the controller card: lumap reads where each stick rests for about a
+second and takes that off every reading from then on, before the deadzone, stretched so a full
+push still reaches the end both ways. The rest is kept per controller (by its id) in this
+computer's settings file, not in the show. Centring refuses while a stick is pushed past a
+third of its travel or a button or trigger is held. When a stick holds one value off the middle
+for five seconds with nothing pressed, the card says so (*Left stick drifts (rests at +0.15)*)
+beside the *Centre sticks* button.
+
 ## Playing the built-in game from the editor
 
 **Interactive -> Game Mode** opens with the Arcade launcher: a tile for each game (*Play Room
@@ -63,6 +78,12 @@ canvas: score, wave and lives, *Launch*, *Pause game* / *Resume game*, *Restart*
 (its own mute, apart from the show's sound; a blackout mutes it too) and *Exit to wall*, which
 ends the game and gives the wall back to your surfaces through the stage's one owner.
 
+- *Room Breaker difficulty* (`/game/difficulty`, kept with the show): **Chill** (the default,
+  for anyone) starts the ball slow (0.38 of the wall's height a second, never past 0.7), speeds
+  it up only per wave, gives the wide paddle and five lives, draws a faint line where the ball
+  will land, and eases the paddle along from the stick (a light push is fine control).
+  **Normal** plays as Room Breaker always did; **Arcade** is faster with a narrower paddle.
+  Changing it while the game plays starts it again at wave 1.
 - Starting, restarting or resuming the game lets go of the editor's keyboard focus, whichever
   button, menu or palette entry did it, so Space and the arrows reach the game.
 - Pressing or dragging on the canvas steers the paddle to the pointer; a click launches a

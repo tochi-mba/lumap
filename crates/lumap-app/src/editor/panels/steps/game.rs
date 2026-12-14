@@ -103,6 +103,33 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
         launcher(ui, editor, actions);
     }
     sfx_volume(ui, editor);
+    difficulty_row(ui, editor);
+}
+
+/// How hard Room Breaker plays.
+pub const DIFFICULTY: &str = "Room Breaker difficulty";
+
+/// The difficulty picker (`/game/difficulty`), kept with the show. Changing it while the game
+/// plays starts it again at wave 1.
+fn difficulty_row(ui: &mut egui::Ui, editor: &mut Editor) {
+    use lumap_core::arcade::Difficulty;
+    let current = editor.project.game.difficulty;
+    let mut chosen = current;
+    egui::ComboBox::from_label(DIFFICULTY)
+        .selected_text(current.label())
+        .show_ui(ui, |ui| {
+            for d in Difficulty::ALL {
+                ui.selectable_value(&mut chosen, d, d.label());
+            }
+        })
+        .response
+        .on_hover_text(
+            "Chill: a slow ball, a wide paddle, five lives and a faint line where the ball will \
+             land. Normal: as Room Breaker always played. Arcade: faster, a narrower paddle.",
+        );
+    if chosen != current {
+        editor.game_settings(|g| g.difficulty = chosen);
+    }
 }
 
 /// Starts Room Breaker.

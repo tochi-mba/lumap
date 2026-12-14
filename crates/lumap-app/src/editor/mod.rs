@@ -463,6 +463,11 @@ impl LumapApp {
             crate::autosave::Autosave::new(Duration::from_secs(settings.autosave_seconds.max(2)));
         self.panels.update_mode = settings.update.mode;
         self.panels.ui_mode = settings.ui_mode;
+        self.editor
+            .game
+            .sticks
+            .rests
+            .clone_from(&settings.stick_rests);
         self.settings = settings;
         if let Some(news) = self.updater.startup(&mut self.settings.update) {
             self.editor.status = news;
@@ -474,8 +479,12 @@ impl LumapApp {
     fn persist_settings(&mut self) {
         let changed = self.settings.show_grid != self.canvas.show_grid
             || self.settings.snap != self.canvas.handles.snap
-            || self.settings.edit_on_wall != self.editor.edit_on_wall;
+            || self.settings.edit_on_wall != self.editor.edit_on_wall
+            || self.settings.stick_rests != self.editor.game.sticks.rests;
         if changed {
+            self.settings
+                .stick_rests
+                .clone_from(&self.editor.game.sticks.rests);
             self.settings.show_grid = self.canvas.show_grid;
             self.settings.snap = self.canvas.handles.snap;
             self.settings.edit_on_wall = self.editor.edit_on_wall;

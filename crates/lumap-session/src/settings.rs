@@ -66,6 +66,10 @@ pub struct Settings {
     /// Offline Simulated Wall Mini-Window defaults (`EmbeddedPip` vs detached viewport, lighting).
     #[serde(default)]
     pub wall_sim: WallSimSettings,
+    /// Where each controller's sticks rest on this machine (`[lx, ly, rx, ry]`), by pad id
+    /// (`mac:...` or `slot:N`), measured by "Centre sticks" and taken off before the deadzone.
+    #[serde(default)]
+    pub stick_rests: std::collections::BTreeMap<String, [f32; 4]>,
 }
 
 /// Host mode for the Offline Simulated Wall Mini-Window.
@@ -439,6 +443,7 @@ impl Default for Settings {
             assistant: AssistantSettings::default(),
             ui_mode: UiMode::Starter,
             wall_sim: WallSimSettings::default(),
+            stick_rests: std::collections::BTreeMap::new(),
         }
     }
 }
@@ -585,6 +590,21 @@ mod tests {
         assert!(studio.ui_mode.is_studio());
         assert_eq!(studio.ui_mode.label(), "Studio");
         assert_eq!(UiMode::Starter.label(), "Starter");
+        assert!(s.stick_rests.is_empty(), "an old file has no stick rests");
+    }
+
+    #[test]
+    fn stick_rests_round_trip_by_pad_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        let mut s = Settings::default();
+        s.stick_rests
+            .insert("slot:0".into(), [0.0, 0.15, -0.02, 0.0]);
+        s.stick_rests
+            .insert("mac:aabbccddeeff".into(), [0.01, 0.0, 0.0, 0.0]);
+        s.save_to(&path).unwrap();
+        let back = Settings::load_from(&path).unwrap();
+        assert_eq!(back.stick_rests, s.stick_rests);
     }
 
     #[test]

@@ -236,3 +236,41 @@ fn a_canvas_point_is_placed_along_the_games_picture() {
     assert_eq!(game_picture_x(&p, "left", [0.0, 0.5]), Some(0.0));
     assert_eq!(game_picture_x(&p, "right", [0.5, 0.5]), None);
 }
+
+#[test]
+fn difficulty_is_chill_for_old_and_new_shows_and_a_game_parameter() {
+    use crate::arcade::Difficulty;
+    assert_eq!(GameConfig::default().difficulty, Difficulty::Chill);
+    // A show saved before there was a difficulty, with its own [game] table, plays Chill.
+    let mut old = demo_project();
+    old.game.vibration_percent = 40;
+    let text = old.to_toml().unwrap();
+    assert!(
+        text.contains("[game]") && !text.contains("difficulty"),
+        "{text}"
+    );
+    let loaded = Project::from_toml(&text).unwrap();
+    assert_eq!(loaded.game.difficulty, Difficulty::Chill);
+
+    let address = ParamAddress::parse("/game/difficulty").unwrap();
+    let set = |p: &mut Project, value: ParamValue| {
+        p.apply_patch(&ParamPatch {
+            address: address.clone(),
+            value,
+        })
+    };
+    let mut p = demo_project();
+    assert_eq!(
+        p.get_param(&address),
+        Some(ParamValue::Text("chill".into()))
+    );
+    set(&mut p, ParamValue::Text("Normal".into())).unwrap();
+    assert_eq!(p.game.difficulty, Difficulty::Normal);
+    set(&mut p, ParamValue::Number(2.0)).unwrap();
+    assert_eq!(p.game.difficulty, Difficulty::Arcade);
+    assert!(set(&mut p, ParamValue::Text("impossible".into())).is_err());
+    assert_eq!(p.game.difficulty, Difficulty::Arcade);
+    // Kept with the show when it is not Chill.
+    let back = Project::from_toml(&p.to_toml().unwrap()).unwrap();
+    assert_eq!(back.game.difficulty, Difficulty::Arcade);
+}
