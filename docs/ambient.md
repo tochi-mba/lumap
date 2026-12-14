@@ -264,7 +264,8 @@ content was deleted goes with it, in the same undo step.
 
 Wall widgets: *Moon & sun* works out sunrise and sunset for the Ambient scene's location (the
 time zone's guess only when none is set). A *Message board* can be rewritten from the phone
-remote's Show tab. The *Weather forecast* card shows what was typed until *Allow internet
+remote's Show tab, OSC `/source/<id>/text` or `POST /api/widget/message` with `{"text": ...}`
+(and `"source": id` when there are several). The *Weather forecast* card shows what was typed until *Allow internet
 fetch* is on and a *Weather place* is typed: then it fetches the forecast for that place from
 Open-Meteo every half hour (only the place's name is sent) and says so plainly when it cannot.
 
