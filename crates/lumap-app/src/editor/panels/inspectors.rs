@@ -86,7 +86,7 @@ pub fn inspector(
 /// Title row above an ambient piece's settings, with the way back to the room lamp.
 fn piece_settings_header(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
     ui.horizontal_wrapped(|ui| {
-        if crate::theme::primary_button(ui, "Done")
+        if crate::theme::primary_button(ui, "Back to Ambient")
             .on_hover_text("Close these settings and go back to the room lamp and schedule.")
             .clicked()
         {
