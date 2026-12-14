@@ -49,6 +49,9 @@ impl LumapApp {
             && (!self.editor.open_outputs.is_empty() || self.panels.golive)
             && self.camera_device().is_some()
             && !self.editor.show_mode
+            // Something else has the projector (Place by light's patches, a test pattern):
+            // the check waits instead of putting its white over it.
+            && self.editor.scan_pattern.is_none()
         {
             self.queue_placed_check(false);
         }

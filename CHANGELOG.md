@@ -24,6 +24,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- Opening a projector for *Place by light* no longer starts the automatic "has the projector moved?" check, whose white covered the patches the new camera was being aimed at; the check waits until the projector is free.
 - An extra camera that fails, freezes or drops out no longer fails a scan; the scan says which camera it left out. Extra cameras' scans were paced as if they had no lag, and Walkaround made up depth.
 
 ## [0.13.0] - 2026-12-14
