@@ -57,6 +57,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - Physics and nature room effects that run from the scan alone: *Cascade and pool* pools water on real ledges and spills it off their ends; *Bioluminescent overgrowth* grows glowing vines out of the projector's blind spots, along the room's edges and away from clutter; *Room wave tank* sends waves that bounce off edges, slow over relief and die in the shadows; *Perching fireflies* settle on ledges and come to flash together. Each answers to intensity, sound, the controller, people and keep-dark clutter, and allocates nothing once running.
 
+- Light and relief room effects that need no camera: *Relief contours* draws contour lines over whatever stands off the wall under a drifting lamp or the controller; *Tesla arcs* throws lightning between the room's corners, ledges and peaks and taps the controller when it strikes it; *Kintsugi* sends waves of molten gold along the room's edges and depth steps; *Shadow portals* makes the rims of cast shadows burn and shed embers. Room effects that read their tuning show Intensity, Audio reactivity, Respect keep-dark clutter and Live camera reaction with MIDI learn, under badges for the scan layers they read; every room effect has a drawn Library tile, and the command palette applies each one.
+- Twelve new looks and a Seasonal group: Topo contours, Bauhaus grid, Sun shafts, CRT phosphor, Kinetic moire, Hearth embers, Solar nebula, Ink flow, Laser lissajous, Cherry blossoms, Sky lanterns and Frost crystal (57 looks from 61 generators); the show maker gains Solar nebula, Contour map, Bauhaus and Laser lines scenes.
+- Looks that move with the music: a generator with `audio_reactive` (`/source/<id>/audio_reactive`) follows the songs and ambient sounds that play, at most three beats a second.
+
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
