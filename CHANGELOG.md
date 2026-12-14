@@ -55,6 +55,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Setlists: save and open a show playlist as `name.lumap-setlist.toml`, with the shows beside it stored relative. A setlist's countdown to the next show is shown on the projectors, and LIVE LOCK has a Setlist section to play, skip, stop and open setlists.
 - The content library drops jargon: Room FX say they cover the full wall; room features have names like "Ledge 2 on left"; source settings show the file's name and offer Open Settings when ffmpeg is missing; Starter mode hides MIDI chips and raw OSC addresses; groups can be renamed from their right-click menu.
 
+- Physics and nature room effects that run from the scan alone: *Cascade and pool* pools water on real ledges and spills it off their ends; *Bioluminescent overgrowth* grows glowing vines out of the projector's blind spots, along the room's edges and away from clutter; *Room wave tank* sends waves that bounce off edges, slow over relief and die in the shadows; *Perching fireflies* settle on ledges and come to flash together. Each answers to intensity, sound, the controller, people and keep-dark clutter, and allocates nothing once running.
+
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
