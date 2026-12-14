@@ -22,6 +22,8 @@ impl LumapApp {
         self.panels
             .thumbs
             .retain(|id| sources.iter().any(|s| s.id == id));
+        let open = &self.editor.sources;
+        self.panels.thumbs.mark_live(|id| open.is_live(id));
         if self
             .power_checked_at
             .is_none_or(|at| now.saturating_duration_since(at) >= Duration::from_secs(2))

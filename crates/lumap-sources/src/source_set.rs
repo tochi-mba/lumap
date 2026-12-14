@@ -453,6 +453,12 @@ impl SourceSet {
         self.sources.values().any(|s| s.is_live())
     }
 
+    /// True when the source changes over time by itself (a film, a camera, a generator).
+    #[must_use]
+    pub fn is_live(&self, id: &str) -> bool {
+        self.sources.get(id).is_some_and(|s| s.is_live())
+    }
+
     /// True when the source exists in this set.
     pub fn contains(&self, id: &str) -> bool {
         self.sources.contains_key(id)

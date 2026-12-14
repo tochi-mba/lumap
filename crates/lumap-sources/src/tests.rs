@@ -423,6 +423,8 @@ fn a_spout_input_moved_to_another_sender_drops_the_old_senders_picture() {
     let (mut set, _) = SourceSet::open(&p, Path::new("."));
     let receiver = Receiver(Some(Arc::new(Frame::solid(2, 2, [7; 4]))));
     set.insert("sp".into(), Box::new(receiver));
+    assert!(set.is_live("sp"));
+    assert!(!set.is_live("ghost"));
     set.poll();
     assert_eq!(set.frame("sp").unwrap().pixel(0, 0), [7; 4]);
     set.sync(&p);

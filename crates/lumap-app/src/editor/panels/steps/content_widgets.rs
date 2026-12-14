@@ -201,13 +201,15 @@ pub fn preview_texture(
                 id: "preview".into(),
                 kind: preset.source_kind(&dummy, ""),
             };
-            let frame = lumap_sources::open_source(&src, std::path::Path::new("."))
-                .ok()
-                .and_then(|mut fs| fs.frame(1.5))
-                .map_or_else(
-                    || lumap_sources::Frame::solid(96, 54, [32, 36, 44, 255]),
-                    |f| (*f).clone(),
-                );
+            // A widget that waits for something (a notification, a reading) is shown at work.
+            let frame = lumap_sources::showcase::sample(&src.kind)
+                .or_else(|| {
+                    lumap_sources::open_source(&src, std::path::Path::new("."))
+                        .ok()
+                        .and_then(|mut fs| fs.frame(1.5))
+                        .map(|f| (*f).clone())
+                })
+                .unwrap_or_else(|| lumap_sources::Frame::solid(96, 54, [32, 36, 44, 255]));
             ctx.load_texture(
                 format!("widget-preview-{preset:?}"),
                 downscale(&frame, 96),

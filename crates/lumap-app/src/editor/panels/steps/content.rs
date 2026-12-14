@@ -25,8 +25,6 @@ use std::time::Duration;
 
 /// Side of a tile's preview, in points.
 pub const TILE: f32 = 96.0;
-/// Pixels a look's preview is rendered at.
-pub(super) const PREVIEW_PX: u32 = 72;
 /// How often a visible look preview moves on.
 pub(super) const PREVIEW_EVERY: f64 = 0.12;
 /// At most this many previews are redrawn per frame; the rest keep their last picture.
@@ -92,6 +90,10 @@ pub struct LibraryState {
     pub(super) widgets: HashMap<WidgetPreset, egui::TextureHandle>,
     /// Look previews still allowed to move on this frame.
     pub(super) budget: usize,
+    /// Eco is on: a look preview, once drawn, holds still.
+    pub(super) paused: bool,
+    /// A visible look tile had no picture yet this frame (the budget ran out before it).
+    pub(super) missing: bool,
 }
 
 impl std::fmt::Debug for LibraryState {
@@ -446,6 +448,8 @@ pub fn library_contents(
     ui.add_space(6.0);
     let now = ui.input(|i| i.time);
     state.library.budget = PREVIEWS_PER_FRAME;
+    state.library.paused = editor.power.pause_previews;
+    state.library.missing = false;
     let query = state.library.search.trim().to_ascii_lowercase();
     let mut clicked: Option<Tile> = None;
     let mut animated_visible = false;
@@ -494,8 +498,10 @@ pub fn library_contents(
                                         LOOKS[i].name,
                                         LOOKS[i].blurb,
                                         |ctx| {
-                                            look_preview(ctx, lib, i, now)
-                                                .map(|h| (h.id(), (PREVIEW_PX, PREVIEW_PX)))
+                                            look_preview(ctx, lib, i, now).map(|h| {
+                                                let [w, h_px] = h.size();
+                                                (h.id(), (w as u32, h_px as u32))
+                                            })
                                         },
                                     );
                                     if vis {
@@ -793,7 +799,11 @@ pub fn library_contents(
             }
         }
     }
-    if animated_visible && !editor.power.pause_previews {
+    if state.library.missing {
+        // Tiles still without a picture get theirs a few a frame until every visible one has
+        // one, Eco or not, without waiting for the mouse to move.
+        ui.ctx().request_repaint();
+    } else if animated_visible && !editor.power.pause_previews {
         // Moving previews only move while visible animated tiles are on screen and Eco isn't pausing them.
         ui.ctx()
             .request_repaint_after(Duration::from_secs_f64(PREVIEW_EVERY));

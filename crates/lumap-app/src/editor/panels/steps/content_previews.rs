@@ -1,10 +1,10 @@
 //! Cached preview textures and dark-themed procedural icons for Content library tiles.
 
 use super::super::super::thumbs::{downscale, fit_rect};
-use super::content::{LibraryState, Tile, PREVIEW_EVERY, PREVIEW_PX, TILE};
+use super::content::{LibraryState, Tile, PREVIEW_EVERY, TILE};
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Sense, Stroke, Vec2};
 use lumap_core::looks::LOOKS;
-use lumap_core::project::{PaintInput, RoomEffect, TestPattern};
+use lumap_core::project::{GeneratorKind, PaintInput, RoomEffect, TestPattern};
 
 /// A tile: aspect-preserving preview, wrapped/ellipsized name, hover text; click applies it,
 /// dragging carries it to the canvas. Returns `(response, is_visible)`.
@@ -436,8 +436,27 @@ fn draw_media_placeholder(painter: &egui::Painter, img: Rect) {
     );
 }
 
-/// A look's preview texture, moved on at most every `PREVIEW_EVERY` seconds. Returns `None` on
-/// first miss once the per-frame render budget is exhausted so opening Content never stalls.
+/// The pixels a look's preview is drawn at, `pixels_per_point` pixels to a point: the shape the
+/// look takes in a tile's picture box (a tall photograph keeps its own shape, never squashed
+/// square), as large as fits the box. Drawn at the size it is shown at, it needs no shrinking.
+pub(super) fn preview_size(kind: GeneratorKind, pixels_per_point: f32) -> (u32, u32) {
+    let ppp = f64::from(pixels_per_point.clamp(0.5, 4.0));
+    let (bw, bh) = (
+        f64::from(TILE - 8.0) * ppp,
+        f64::from(TILE * 9.0 / 16.0 - 8.0) * ppp,
+    );
+    let (w, h) = lumap_sources::generator::size_for(kind, Some(bw / bh));
+    let (w, h) = (f64::from(w), f64::from(h));
+    let scale = (bw / w).min(bh / h);
+    (
+        (w * scale).round().max(2.0) as u32,
+        (h * scale).round().max(2.0) as u32,
+    )
+}
+
+/// A look's preview texture, moved on at most every `PREVIEW_EVERY` seconds, and held still
+/// once drawn while Eco is on. Returns `None` on first miss once the per-frame render budget is
+/// exhausted so opening Content never stalls, and says so in `lib.missing`.
 pub fn look_preview(
     ctx: &egui::Context,
     lib: &mut LibraryState,
@@ -445,21 +464,27 @@ pub fn look_preview(
     now: f64,
 ) -> Option<egui::TextureHandle> {
     if let Some((at, tex)) = lib.previews.get(&i) {
-        if now - at < PREVIEW_EVERY || lib.budget == 0 {
+        if lib.paused || now - at < PREVIEW_EVERY || lib.budget == 0 {
             return Some(tex.clone());
         }
     } else if lib.budget == 0 {
+        lib.missing = true;
         return None;
     }
     lib.budget = lib.budget.saturating_sub(1);
     let look = LOOKS[i];
-    let frame = lumap_sources::generator::render(
+    let (w, h) = preview_size(look.kind, ctx.pixels_per_point());
+    let frame = lumap_sources::generator::render_sized(
         look.kind,
         now * f64::from(look.speed),
         look.color,
-        PREVIEW_PX,
+        w,
+        h,
     );
-    let image = downscale(&frame, PREVIEW_PX);
+    let image = egui::ColorImage::from_rgba_unmultiplied(
+        [frame.width as usize, frame.height as usize],
+        &frame.rgba,
+    );
     if let Some((at, tex)) = lib.previews.get_mut(&i) {
         tex.set(image, egui::TextureOptions::LINEAR);
         *at = now;
@@ -492,4 +517,24 @@ pub fn pattern_preview(
             )
         })
         .clone()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_look_preview_takes_the_shape_it_is_shown_in_and_a_tall_photograph_its_own() {
+        for ppp in [1.0, 2.0] {
+            let (bw, bh) = ((88.0 * ppp) as u32, (46.0 * ppp) as u32);
+            // A pattern that takes any shape fills the 16:9-ish box.
+            let (w, h) = preview_size(GeneratorKind::Plasma, ppp);
+            assert!(w <= bw + 1 && h <= bh + 1, "{w}x{h} in {bw}x{bh}");
+            assert!(w + 2 >= bw && h + 2 >= bh, "{w}x{h} fills {bw}x{bh}");
+            // A tall photograph stays tall: as high as the box, far narrower than it.
+            let (w, h) = preview_size(GeneratorKind::NeonSubway, ppp);
+            assert_eq!(h, bh);
+            assert!(w * 3 < h * 2, "{w}x{h} keeps its 9:16 shape");
+        }
+    }
 }
