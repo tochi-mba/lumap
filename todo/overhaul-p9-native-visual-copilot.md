@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: ai
 files: [crates/lumap-session/src/assistant.rs, crates/lumap-session/src/assistant_loop.rs, crates/lumap-session/src/assistant_tools.rs, crates/lumap-app/src/editor/panels/assistant.rs, crates/lumap-app/src/cli.rs, crates/lumap-control/src/mcp.rs, scripts/lab/lab.py]
-depends: [overhaul-p9-phone-remote-2]
+depends: []
 added: 2026-12-12
 ---
 Make the in-app AI Co-Pilot real, visually grounded, safe to undo, and unified with Lab & MCP.

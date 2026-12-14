@@ -39,7 +39,7 @@ surfaces through one or many projectors. It is a native Rust application (`egui`
   vision simulation keep avatars and speech bubbles off blurry, shadowed, or cluttered areas.
 - **Show-day reliability & automation.** Locked Show Mode (`Ctrl+K` command palette, double-Escape
   to leave), autosave with crash recovery, atomic `.lumap.toml` saves, a render watchdog, IFTTT
-  *When -> Then* automations, *Power & Energy Saver* controller dimming, and a 4-tab Phone Remote.
+  *When -> Then* automations, *Power & Energy Saver* controller dimming, and a 5-tab Phone Remote with links per role.
 - **Scriptable, testable, free.** `lumap render`, `export-stage`, `crop-recording`, `validate`,
   `migrate`, and `/lab` HTTP automation cover headless workflows. MIT OR Apache-2.0, one
   executable, no watermark, no subscription.
@@ -163,7 +163,7 @@ lumap looks                              list all 45 built-in looks
 | OSC feedback | Show inspector → *Feedback host:port*: echoes every change live |
 | Vision OSC (`port 9001`) | Streams `/lumap/zone/<id>`, `/lumap/point/0`, and `/lumap/hand/0` to Unity / Spout games |
 | MIDI | Open a port, press *MIDI learn* on any parameter, move a fader or pad; saved in the project |
-| Phone Remote (`--remote-port 8080`) | Scan the QR code for 4-tab mobile control: *Show*, *Room* (Ambient, Room Lamp, notices), *Companion*, and *Game* touchpad |
+| Phone Remote (`--remote-port 8080`) | Scan the QR code for 5-tab mobile control, synced live: *Show*, *Room* (Ambient, Room Lamp, notices), *Companion*, *Game* touchpad and *Ask*; separate links for a show operator, the room, a guest or a game pad |
 | Gamepad & Room Lamp | DS4Windows XInput + direct Sony DualShock 4 HID lightbar LEDs, 0–30 Hz modulated motors, Optical Beacon scan, and Light Bridge |
 | Automations | *When -> Then* rules linking HTTP/OSC notifications, cues, Ambient transitions, camera zones/gestures, time of day, and controller buttons |
 | Local Lab HTTP (`--lab`) | Scriptable rig API (`docs/lab.md`): screenshots, scans, camera frames, companion vision, and `POST /lab/act` |
