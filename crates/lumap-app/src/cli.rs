@@ -11,6 +11,14 @@ use lumap_render::software;
 use lumap_sources::SourceSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+/// How long `lumap render` waits for the widgets' files (photos, to-do and agenda files,
+/// lyrics) before it draws without them.
+const FILE_WAIT: Duration = Duration::from_secs(5);
+/// How many times it polls again while files arrive: a folder is listed, then its photo is
+/// decoded, then the photo after it is decoded ahead.
+const FILE_ROUNDS: usize = 4;
 
 /// Sizes in the `.ico`: the ones Explorer, the taskbar and the installer wizard ask for.
 pub const ICON_SIZES: [u32; 5] = [16, 24, 32, 48, 256];
@@ -175,7 +183,36 @@ pub fn output_path(out: Option<&Path>, output_id: &str, single: bool) -> PathBuf
 
 /// `lumap render`.
 pub fn render(args: &RenderArgs) -> anyhow::Result<ExitCode> {
-    let mut project = load(&args.project)?;
+    let project = load(&args.project)?;
+    let base_dir = args.project.parent().unwrap_or(Path::new("."));
+    render_project(project, base_dir, args)
+}
+
+/// Polls `sources` again while the widgets' files arrive, for up to [`FILE_WAIT`], so a Photo
+/// frame or a file-fed widget is drawn with its photo or file rather than its placeholder.
+fn wait_for_widget_files(sources: &mut SourceSet) {
+    let deadline = Instant::now() + FILE_WAIT;
+    for _ in 0..FILE_ROUNDS {
+        let before = lumap_sources::widget::file_changes();
+        let left = deadline.saturating_duration_since(Instant::now());
+        let idle = lumap_sources::widget::wait_for_files(left);
+        if lumap_sources::widget::file_changes() == before {
+            break;
+        }
+        sources.poll();
+        if !idle {
+            eprintln!("warning: a widget's files are still being read; drawing without them");
+            break;
+        }
+    }
+}
+
+/// `lumap render` of a loaded project whose relative paths start at `base_dir`.
+fn render_project(
+    mut project: Project,
+    base_dir: &Path,
+    args: &RenderArgs,
+) -> anyhow::Result<ExitCode> {
     if !project.is_valid() {
         for issue in project.validate().iter().filter(|i| i.error) {
             eprintln!("{issue}");
@@ -188,7 +225,6 @@ pub fn render(args: &RenderArgs) -> anyhow::Result<ExitCode> {
         }
         project = project.with_ambient(1.0);
     }
-    let base_dir = args.project.parent().unwrap_or(Path::new("."));
     let (mut sources, errors) = SourceSet::open(&project, base_dir);
     for e in &errors {
         eprintln!("warning: {e}");
@@ -200,6 +236,7 @@ pub fn render(args: &RenderArgs) -> anyhow::Result<ExitCode> {
     }
     lumap_session::room_scan::attach(&project, &scans, &mut sources);
     sources.poll();
+    wait_for_widget_files(&mut sources);
 
     let ids: Vec<String> = if args.outputs.is_empty() {
         project.outputs.iter().map(|o| o.id.clone()).collect()
@@ -495,6 +532,49 @@ mod tests {
         assert!(parse_size("ax2").is_err());
         assert!(parse_size("2xb").is_err());
         assert!(parse_size("0x2").is_err());
+    }
+
+    #[test]
+    fn a_render_waits_for_a_photo_frames_photo() {
+        use lumap_core::project::{Source, SourceKind, WidgetConfig, WidgetKind};
+        let dir = tempfile::tempdir().unwrap();
+        let photos = dir.path().join("photos");
+        std::fs::create_dir_all(&photos).unwrap();
+        image::RgbImage::from_pixel(64, 48, image::Rgb([0, 255, 0]))
+            .save(photos.join("green.png"))
+            .unwrap();
+        let mut project = demo_project();
+        project.sources.push(Source {
+            id: "frame".into(),
+            kind: SourceKind::Widget(WidgetConfig {
+                path: photos.to_string_lossy().into_owned(),
+                ..WidgetConfig::preset(WidgetKind::PhotoFrame)
+            }),
+        });
+        project.surfaces[0].source = "frame".into();
+        let output = project.surfaces[0].output.clone();
+        let out = dir.path().join("frame.png");
+        let args = RenderArgs {
+            project: dir.path().join("show.lumap.toml"),
+            outputs: vec![output],
+            out: Some(out.clone()),
+            size: Some((320, 180)),
+            software: true,
+            ambient: false,
+        };
+        render_project(project, dir.path(), &args).unwrap();
+        let img = image::open(&out).unwrap().to_rgb8();
+        let green = img
+            .pixels()
+            .filter(|p| {
+                let [r, g, b] = p.0.map(i32::from);
+                g > r + 80 && g > b + 80
+            })
+            .count();
+        assert!(
+            green > 100,
+            "the photo is drawn, not the placeholder: {green} green pixels"
+        );
     }
 
     #[test]

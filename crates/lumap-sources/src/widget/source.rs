@@ -31,6 +31,9 @@ pub struct WidgetSource {
     last_t: Option<f64>,
     last_key: Option<i64>,
     cached: Option<Arc<Frame>>,
+    /// The file loader's count of what it had brought when the picture was drawn: when it
+    /// moves on, a photo or a file arrived and the widget draws again at once.
+    files_seen: u64,
     /// The music, the track and the readings the moving widgets draw.
     live: WidgetLive,
     /// The last 24th of a second the scope stepped on.
@@ -61,6 +64,7 @@ impl WidgetSource {
             last_t: None,
             last_key: None,
             cached: None,
+            files_seen: 0,
             live: WidgetLive::default(),
             audio_tick: None,
             media: None,
@@ -211,6 +215,11 @@ impl FrameSource for WidgetSource {
             self.cached = None;
         }
         if self.poll_live(t) {
+            self.cached = None;
+        }
+        let files = super::files::changes();
+        if files != self.files_seen {
+            self.files_seen = files;
             self.cached = None;
         }
         let key = redraw_key(&self.config, t);
