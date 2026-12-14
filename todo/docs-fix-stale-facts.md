@@ -70,3 +70,5 @@ Done looks like:
 - The manual's camera section reads straight through.
 - `python scripts/check_site.py` and `cargo xtask site` pass.
 - The PR lists each claim changed with the file and line of code that proves the new value.
+
+Note (2026-12-14, feat/lumap-2-overhaul-batch-7): 2026-12-14, PR 46 lead: the docs worker on PR 46 already fixed most of this (five workspaces in site/index.html, site/docs.html, README.md and docs/manual.md; 57 looks; the 5-tab remote; the pasted break in the manual; the site's invalid project snippet; Alt+[ and Alt+]), and cargo xtask check-docs now fails CI on a stale count. Before working on this, check each item against the tree and keep only what is still wrong.

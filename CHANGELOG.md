@@ -131,6 +131,15 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - While the Co-Pilot waits for approval, the surfaces its step would change are drawn as a translucent ghost in place on the Map canvas and the Stage view: signal for added or changed, live for removed.
 - The MCP `show` and `studio` profiles gain `lumap_preview`: ask what a command would do (the verdict, the change line by line, the outline of each touched surface) without changing the show, its undo history or its unsaved flag.
 - When Mote roams every ledge it leaps in an arc across the gaps between them instead of walking through the air.
+- A song's right-click menu has *Rebuild cues on this track*: it makes only that song's cues again, to what was heard in it now, and leaves the other songs' cues and your own as they are (one undo step).
+- *Delete this take* on a take's right-click menu asks first: the dialog names the film and its size, says it cannot be undone, keeps *Keep it* as the default, and deletes the take's beat cut only when you tick it. A take that is being recorded or cut cannot be deleted.
+- The controller card's right-click menu sets the role of the controller you opened it on (Player 1 to 4, Room lamp, Show remote, Off), with its current role ticked.
+- *Open last setlist* on the Show playlist card and in LIVE LOCK reopens the setlist you saved or opened last.
+- Every source colour is live at `/source/<id>/color/r`, `g`, `b` and `a`. Right-clicking a colour button resets it to a new source's colour in one undo step, or copies its four OSC paths.
+- A generator's inspector has *Move with the music*, with the parameter menu and a MIDI learn chip in Studio.
+- The Content Library offers the Word, Split flap, Sun horizon and Bauhaus clocks as live widgets; Split flap and Bauhaus are wide, for a shelf. Library tiles show clocks at a fixed moment, a full to-do list and a sample photo in the photo frame.
+- `cargo xtask check-docs` (in `cargo xtask ci` and CI's lint job) checks the documents' counts, the update and power defaults and the CLI command lists against the code, and validates every project snippet in the README, the guides and the site.
+- New guides: Workspaces and Perform (`docs/workspaces.md`), Camera vision (`docs/vision.md`), and Widgets, clocks and looks (`docs/widgets.md`). The installer now installs every user guide and the Unity and Godot starter packs.
 
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
@@ -175,6 +184,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   the rule's own next actions.
 - A Photo frame's folder and a To-do, Day agenda or lyrics file are read in the background: a slow disk or a sleeping network drive no longer freezes the wall.
 - *Block surface* on a tilted or curved surface keeps the companion off the surface's own outline only, not its whole bounding box, so the bare wall around it stays usable.
+- No scroll bar covers the right edge of a panel any more: every scroll area's bar sits beside its content, so controls laid at a panel's right edge take a click.
+- The widget inspector's Minutes, Seconds per photo and brightness cap sliders have the right-click parameter menu, and so has the Clock glow slider.
+- The manual, README, site and portfolio card describe lumap as it is: five workspaces instead of four steps, 61 generator patterns in nine groups, the five-tab phone remote, every CLI command, the real update and power defaults, today's scan button names, and which camera pictures can leave the computer.
 
 ## [0.12.0] - 2026-12-13
 
