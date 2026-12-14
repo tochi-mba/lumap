@@ -6,7 +6,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ASK_JS, COMPANION_JS, CSS, HTML, JS, TABS, descendants, fire, load, parse, select, settle, showState, shown,
+  ASK_JS, COMPANION_JS, CSS, HTML, JS, STYLE_PACKS, TABS, descendants, fire, load, parse, select, settle, showState,
+  shown,
 } from './harness.mjs';
 
 // ---- the page itself -----------------------------------------------------------------
@@ -717,6 +718,80 @@ test('the phone is kept awake while the page is in front, where the browser can'
   await settle();
   assert.deepEqual(refused.seen.wake, ['screen']);
   assert.equal(refused.streams.length, 1);
+});
+
+test('over plain http a silent clip started by the first tap keeps the screen on', async () => {
+  const h = load();
+  await settle();
+  assert.deepEqual(h.seen.videos, [], 'nothing plays before a tap');
+  assert.equal(h.$('awake').textContent, 'Tap once to keep the screen on');
+  h.emitDocument('pointerdown');
+  await settle();
+  assert.equal(h.seen.videos.length, 1);
+  const clip = h.seen.videos[0];
+  assert.equal(clip.parentNode, h.body);
+  assert.equal(clip.paused, false);
+  assert.equal(clip.muted, true);
+  assert.equal(clip.loop, true);
+  assert.ok(Object.hasOwn(clip.attrs, 'playsinline'));
+  assert.equal(clip.className, 'keep-awake');
+  assert.deepEqual(clip.children.map(el => el.type), ['video/mp4', 'video/webm']);
+  assert.ok(clip.children.every(el => el.src.startsWith(`data:${el.type};base64,`)));
+  assert.equal(h.$('awake').textContent, 'Screen stays on');
+  h.emitDocument('pointerdown');
+  await settle();
+  assert.equal(h.seen.videos.length, 1, 'one clip is enough');
+
+  // Hidden: the clip stops; back in front it plays again, the same clip.
+  h.document.hidden = true;
+  h.emitDocument('visibilitychange');
+  await settle();
+  assert.equal(clip.paused, true);
+  assert.equal(h.$('awake').textContent, 'Tap once to keep the screen on');
+  h.document.hidden = false;
+  h.emitDocument('visibilitychange');
+  await settle();
+  assert.equal(clip.paused, false);
+  assert.equal(h.seen.videos.length, 1);
+  assert.equal(h.$('awake').textContent, 'Screen stays on');
+
+  // Where the real lock is offered, no clip is made.
+  const locked = load({ wakeLock: true });
+  await settle();
+  locked.emitDocument('pointerdown');
+  await settle();
+  assert.deepEqual(locked.seen.videos, []);
+  assert.equal(locked.$('awake').textContent, 'Screen stays on');
+  fire(locked.seen.sentinels[0], 'release');
+  assert.equal(locked.$('awake').textContent, 'Tap once to keep the screen on');
+});
+
+test('the style pack menu lists every pack lumap has, and choosing one sends it', async () => {
+  assert.ok(STYLE_PACKS.length >= 9, 'read from lumap-core');
+  assert.ok(STYLE_PACKS.every(p => p.name && p.label));
+  assert.ok(STYLE_PACKS.some(p => p.name === 'synthwave' && p.label === 'Synthwave'));
+  const h = load();
+  await h.push('state', showState());
+  h.tap(h.tab('room'));
+  const pack = h.$('ambient-style-pack');
+  assert.deepEqual(pack.children.map(o => o.value), ['none', ...STYLE_PACKS.map(p => p.name)]);
+  assert.deepEqual(pack.children.map(o => o.textContent), ['Default', ...STYLE_PACKS.map(p => p.label)]);
+  const last = STYLE_PACKS[STYLE_PACKS.length - 1].name;
+  pack.value = last;
+  fire(pack, 'change');
+  await settle();
+  assert.deepEqual(h.posts(), [['/api/ambient/style_pack', { pack: last }]]);
+
+  // The scene changing does not build the menu again; it shows the pack lumap now uses.
+  const first = pack.children[1];
+  await h.push('patch', { set: { ambient: { ...showState().ambient, style_pack: last } } });
+  assert.equal(pack.children[1], first);
+  assert.equal(pack.value, last);
+
+  // A lumap that sends no list still offers the default.
+  const older = load();
+  await older.push('state', showState({ style_packs: null }));
+  assert.deepEqual(older.$('ambient-style-pack').children.map(o => o.value), ['none']);
 });
 
 test('taps answer with a short buzz where the phone can', async () => {

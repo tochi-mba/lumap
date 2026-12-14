@@ -251,11 +251,11 @@ fn parse_routes(
                 format!("{{\"error\":{:?}}}", e.to_string()),
             ),
         },
-        ("POST", p @ ("/api/widget/tile" | "/api/widget/habit")) => {
-            let made = if p.ends_with("tile") {
-                super::widget_routes::tile(body, state)
-            } else {
-                super::widget_routes::habit(body, state)
+        ("POST", p @ ("/api/widget/tile" | "/api/widget/habit" | "/api/widget/message")) => {
+            let made = match p {
+                "/api/widget/tile" => super::widget_routes::tile(body, state),
+                "/api/widget/habit" => super::widget_routes::habit(body, state),
+                _ => super::widget_routes::message(body, state),
             };
             match made {
                 Ok(commands) => ok(commands),

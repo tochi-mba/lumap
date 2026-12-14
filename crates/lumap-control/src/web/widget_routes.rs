@@ -3,9 +3,12 @@
 //! - `POST /api/widget/tile` `{"source"?: id, "tile": 0..5, "text": "Door: Open"}` (or
 //!   `"label"` and `"value"` in place of `"text"`) sets one badge of a Status tiles widget;
 //! - `POST /api/widget/habit` `{"source"?: id, "date"?: "YYYY-MM-DD", "undo"?: true}` checks a
-//!   Habit grid in for a day (today where the show is, when no date is sent), or takes it back.
+//!   Habit grid in for a day (today where the show is, when no date is sent), or takes it back;
+//! - `POST /api/widget/message` `{"source"?: id, "text": "Back at six"}` says what a Message
+//!   board widget shows (up to 400 characters, line breaks kept; empty clears it).
 //!
-//! Both become the widget's parameter (`/source/<id>/tile/<n>`, `/source/<id>/checkin`), so
+//! Each becomes the widget's parameter (`/source/<id>/tile/<n>`, `/source/<id>/checkin`,
+//! `/source/<id>/text`), so
 //! undo, OSC feedback and the role rules work as for any parameter. With no `source` the first
 //! widget of the kind the app published is meant.
 
@@ -38,6 +41,17 @@ struct HabitBody {
     #[serde(default)]
     undo: bool,
 }
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MessageBody {
+    #[serde(default)]
+    source: Option<String>,
+    text: String,
+}
+
+/// The most a Message board is sent at once, as the page's own box allows.
+pub(super) const MAX_MESSAGE_CHARS: usize = 400;
 
 /// The widget meant: the one named, or the first whose published parameter ends in `marker`.
 fn widget_id(named: Option<String>, state: &RemoteState, marker: &str) -> Result<String, String> {
@@ -107,4 +121,16 @@ pub(super) fn habit(body: &str, state: &RemoteState) -> Result<Vec<RemoteCommand
     let id = widget_id(b.source, state, "/checkin")?;
     let value = if b.undo { format!("-{date}") } else { date };
     patch(&format!("/source/{id}/checkin"), value)
+}
+
+/// The commands `POST /api/widget/message` sends, or why it cannot.
+pub(super) fn message(body: &str, state: &RemoteState) -> Result<Vec<RemoteCommand>, String> {
+    let b: MessageBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
+    if b.text.chars().count() > MAX_MESSAGE_CHARS {
+        return Err(format!(
+            "a message is at most {MAX_MESSAGE_CHARS} characters"
+        ));
+    }
+    let id = widget_id(b.source, state, "/text")?;
+    patch(&format!("/source/{id}/text"), b.text.trim().to_string())
 }
