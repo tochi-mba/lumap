@@ -88,8 +88,11 @@ selected or exist).
 
 ## 3. Sources
 
-*Add media…* opens a file dialog; *Add frame folder…* adds a numbered image sequence; or drop
-files anywhere on the window. A dropped song (mp3, wav, flac, m4a, ogg and the other audio
+*Add media…* opens a file dialog; *Add frame folder…* (also in the Library's *+ Add* ▸
+*Advanced*, beside *Spout receiver*) adds a numbered image sequence; or drop files anywhere on
+the window. What *+ Add* makes goes on the selected surfaces; with none selected the status
+line says to drag it onto one. The Library's *All* view opens on its first category of looks:
+*Show every look* unfolds the rest, and a search shows every match. A dropped song (mp3, wav, flac, m4a, ogg and the other audio
 files) is not content: it joins the show's music, and lumap opens Perform on the Music card.
 
 | Kind | Notes |

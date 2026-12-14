@@ -5,6 +5,7 @@ use super::*;
 fn show_inspector_and_media_dialog() {
     let mut h = harness(Editor::new(demo_project(), None));
     design_library(&mut h);
+    click(&mut h, crate::editor::panels::steps::content::SPOUT_FOLD);
     click(&mut h, "Add Spout receiver");
     assert!(h
         .state()
