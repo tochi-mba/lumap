@@ -43,11 +43,11 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
     .on_disabled_hover_text("Only the Digital and Pulse faces write the hour as digits.");
     let mut is_wide = *wide;
     ui.add_enabled(
-        chosen == ClockFace::Digital,
+        matches!(chosen, ClockFace::Digital | ClockFace::Pulse),
         egui::Checkbox::new(&mut is_wide, "Wide digits"),
     )
     .on_hover_text("For a wide place: the digits fill it instead of sitting in a square.")
-    .on_disabled_hover_text("Only the Digital face can spread its digits wide.");
+    .on_disabled_hover_text("Only the Digital and Pulse faces can spread their digits wide.");
     let mut halo = *glow;
     let halo_resp = ui
         .horizontal(|ui| {

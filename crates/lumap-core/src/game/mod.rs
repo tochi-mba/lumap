@@ -535,7 +535,6 @@ impl Project {
 
 mod backdrop;
 mod template;
-pub(crate) use template::glyph_3x5;
 pub use template::render_stage_template_rgba;
 
 #[cfg(test)]

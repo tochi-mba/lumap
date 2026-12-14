@@ -266,7 +266,7 @@ pub(crate) fn moon_sun(c: &mut Ctx<'_, '_>) {
     c.line(m.name, (x, c.y(0.12)), big, w, 0.0, c.text_ink(0.95));
     let lit = format!("{:.0}% lit", m.lit * 100.0);
     c.line(&lit, (x, c.y(0.30)), small, w, 0.0, c.soft_ink(0.85));
-    let place = lumap_core::sun::SunLocation::from_utc_offset(c.time.utc_offset);
+    let place = c.time.sun_place();
     let Some(sun) = lumap_core::sun::sun_times_unix(place, c.time.unix, c.time.utc_offset) else {
         c.line(
             "No sunrise today",

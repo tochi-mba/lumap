@@ -215,6 +215,8 @@ fn digits_fit_the_picture_and_sit_in_the_middle() {
         (true, true, time(8, 8, 8)),
         (false, true, time(8, 8, 0)),
         (true, true, time(20, 8, 8)),
+        (false, false, time(8, 8, 0)),
+        (true, false, time(8, 8, 8)),
     ] {
         let strokes = digital(t, seconds, hours24);
         let xs = strokes.iter().flat_map(|s| [s.a.0 - s.r, s.b.0 + s.r]);

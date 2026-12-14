@@ -20,7 +20,8 @@ use crate::room_light::LightAdaptation;
 use crate::status::canvas::{Canvas, Ink, Rgb};
 use crate::{Frame, FrameSource};
 use ab_glyph::FontRef;
-use lumap_core::project::{SourceKind, WidgetConfig, WidgetKind, WidgetStyle};
+use lumap_core::project::{Project, SourceKind, WidgetConfig, WidgetKind, WidgetStyle};
+use lumap_core::sun::SunLocation;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -55,6 +56,9 @@ pub struct WidgetTime {
     pub unix: i64,
     /// The local time zone's offset from UTC, in seconds.
     pub utc_offset: i32,
+    /// Where the show is (the Ambient scene's location), for sunrise and sunset; `None`
+    /// guesses from the time zone.
+    pub place: Option<SunLocation>,
 }
 
 impl WidgetTime {
@@ -69,7 +73,23 @@ impl WidgetTime {
             timer,
             unix,
             utc_offset: crate::live_input::localtime::utc_offset(),
+            place: None,
         }
+    }
+
+    /// The same moment, at `place`.
+    #[must_use]
+    pub const fn at(mut self, place: Option<SunLocation>) -> Self {
+        self.place = place;
+        self
+    }
+
+    /// Where sunrise and sunset are worked out for: the show's place, or a guess from the
+    /// time zone when none was given.
+    #[must_use]
+    pub fn sun_place(&self) -> SunLocation {
+        self.place
+            .unwrap_or_else(|| SunLocation::from_utc_offset(self.utc_offset))
     }
 
     /// A fixed moment for previews and tests: 9 June 2026, 21:00 UTC, four minutes into a timer.
@@ -80,6 +100,7 @@ impl WidgetTime {
             timer: 240.0,
             unix: 1_781_038_800,
             utc_offset: 0,
+            place: None,
         }
     }
 }
@@ -287,6 +308,8 @@ pub struct WidgetSource {
     config: WidgetConfig,
     font: Option<FontRef<'static>>,
     light: Option<LightAdaptation>,
+    /// Where the show is, from the project's Ambient scene (sunrise and sunset).
+    place: Option<SunLocation>,
     /// Seconds the timer has run since its last reset.
     timer: f64,
     /// The frame-clock time last seen, to advance the timer by.
@@ -303,6 +326,7 @@ impl WidgetSource {
             config,
             font: crate::banner::font(),
             light: None,
+            place: None,
             timer: 0.0,
             last_t: None,
             last_key: None,
@@ -336,7 +360,7 @@ impl FrameSource for WidgetSource {
         if self.last_key != Some(key) || self.cached.is_none() {
             self.last_key = Some(key);
             let (w, h) = widget_size(&self.config);
-            let time = WidgetTime::now(t, self.timer);
+            let time = WidgetTime::now(t, self.timer).at(self.place);
             let frame =
                 render_widget_frame(&self.config, w, h, &time, self.light, self.font.as_ref());
             self.cached = Some(Arc::new(frame));
@@ -357,6 +381,14 @@ impl FrameSource for WidgetSource {
                 self.config = cfg.clone();
                 self.cached = None;
             }
+        }
+    }
+
+    fn configure_project(&mut self, project: &Project) {
+        let place = project.ambient.location;
+        if self.place != place {
+            self.place = place;
+            self.cached = None;
         }
     }
 

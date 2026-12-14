@@ -389,6 +389,44 @@ fn the_phone_sees_blackout_and_master_and_sets_the_lamp_colour_in_one() {
 }
 
 #[test]
+fn the_phone_sees_and_changes_what_a_message_board_says() {
+    use lumap_core::project::{Source, SourceKind, WidgetConfig, WidgetKind};
+    let mut e = editor();
+    let mut board = WidgetConfig::preset(WidgetKind::MessageBoard);
+    board.text = "Back at six".into();
+    e.project.sources.push(Source {
+        id: "board".into(),
+        kind: SourceKind::Widget(board),
+    });
+    // Another widget's words are not offered as a board.
+    e.project.sources.push(Source {
+        id: "quote".into(),
+        kind: SourceKind::Widget(WidgetConfig::preset(WidgetKind::QuoteOfDay)),
+    });
+    let server = RemoteServer::bind(0).unwrap();
+    let tok = server.token().to_string();
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
+    e.remote = Some(server);
+    assert_eq!(e.poll_remote(0.0), 0);
+    let params = remote_params(addr, &tok);
+    assert_eq!(params["/source/board/text"], "Back at six");
+    assert!(params.get("/source/quote/text").is_none());
+
+    let say = r#"{"address":"/source/board/text","value":"Dinner is ready"}"#;
+    assert_eq!(remote_http(addr, &tok, "POST", "/api/param", say).0, 200);
+    assert_eq!(e.poll_remote(1.0), 1);
+    let SourceKind::Widget(w) = &e.project.sources[e.project.sources.len() - 2].kind else {
+        panic!("the board is a widget");
+    };
+    assert_eq!(w.text, "Dinner is ready");
+    assert_eq!(e.poll_remote(2.0), 0);
+    assert_eq!(
+        remote_params(addr, &tok)["/source/board/text"],
+        "Dinner is ready"
+    );
+}
+
+#[test]
 fn every_role_has_a_link_of_its_own_and_is_held_to_it() {
     use lumap_control::web::RemoteRole;
     let mut e = editor();

@@ -330,6 +330,30 @@ test('taps go to lumap as the requests it expects', async () => {
   assert.deepEqual(h.seen.confirms, ['Stop recording?', 'Stop recording?']);
 });
 
+test('a message board shows what the wall says and puts new words on it', async () => {
+  const h = load();
+  await h.push('state', showState());
+  assert.equal(h.$('board-card').hidden, true, 'no board in the show, no card');
+  const params = { ...showState().params, '/source/board/text': 'Back at six' };
+  await h.push('state', showState({ params }));
+  assert.equal(h.$('board-card').hidden, false);
+  assert.equal(h.$('board-pick-row').hidden, true, 'one board needs no choice');
+  assert.equal(h.$('board-text').value, 'Back at six');
+  h.$('board-text').value = 'Dinner is ready';
+  h.tap(h.$('board-send'));
+  await settle();
+  assert.deepEqual(h.posts().at(-1), [
+    '/api/param', { address: '/source/board/text', value: 'Dinner is ready' },
+  ]);
+  // Two boards: a choice, and the box follows it.
+  await h.push('patch', { params: { '/source/hall/text': 'Shoes off' } });
+  assert.equal(h.$('board-pick-row').hidden, false);
+  assert.equal(h.$('board-pick').children.length, 2);
+  h.$('board-pick').value = 'hall';
+  fire(h.$('board-pick'), 'change');
+  assert.equal(h.$('board-text').value, 'Shoes off');
+});
+
 test('the thumb bar holds what the open tab needs, and blackout wherever a show is run', async () => {
   const h = load();
   await h.push('state', showState());

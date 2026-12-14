@@ -35,6 +35,37 @@ fn weather_widget_stays_offline_unless_allow_internet_is_enabled() {
 }
 
 #[test]
+fn moon_and_sun_use_the_shows_place_not_a_time_zone_guess() {
+    let time = WidgetTime::sample();
+    assert_eq!(time.sun_place(), SunLocation::from_utc_offset(0));
+    // 9 June, far north of the Arctic Circle: the sun never sets, which the widget says.
+    let north = SunLocation {
+        latitude: 78.2,
+        longitude: 15.6,
+    };
+    assert_eq!(time.at(Some(north)).sun_place(), north);
+    let cfg = WidgetConfig::preset(WidgetKind::MoonSun);
+    let font = crate::banner::font();
+    let guessed = render_widget_frame(&cfg, 320, 200, &time, None, font.as_ref());
+    let placed = render_widget_frame(&cfg, 320, 200, &time.at(Some(north)), None, font.as_ref());
+    if font.is_some() {
+        assert_ne!(guessed.rgba, placed.rgba);
+    }
+    // The source takes its place from the project's Ambient scene and draws again.
+    let mut src = WidgetSource::new(cfg);
+    let before = src.frame(1.0).unwrap();
+    let mut project = Project::default();
+    project.ambient.location = Some(north);
+    src.configure_project(&project);
+    assert_eq!(src.place, Some(north));
+    let after = src.frame(1.0).unwrap();
+    assert!(
+        !Arc::ptr_eq(&before, &after),
+        "drawn again for the new place"
+    );
+}
+
+#[test]
 fn card_and_editorial_draw_hairlines_not_plates() {
     // Without a font only shapes are drawn, so the difference a style makes is its own.
     let time = WidgetTime::sample();
