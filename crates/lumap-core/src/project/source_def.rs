@@ -1,7 +1,7 @@
 use super::{
     clockface, default_brush_size, default_fps, default_one_f32, default_true, default_white,
     notice, BannerLook, BannerStyle, Brush, ClockFace, Deserialize, DeviceStatus, GeneratorKind,
-    NowPlaying, PaintInput, PictureFrame, Playback, RoomEffect, Serialize, TestPattern,
+    NowPlaying, PaintInput, PictureFrame, Playback, RoomEffect, RoomTuning, Serialize, TestPattern,
     WidgetConfig,
 };
 
@@ -70,6 +70,11 @@ pub enum SourceKind {
         /// Custom text for the `Letters` falling glyphs effect (empty uses the built-in poem).
         #[serde(default, skip_serializing_if = "String::is_empty")]
         text: String,
+        /// How strong it is, how much it answers to sound, whether it keeps off clutter and
+        /// whether the camera adds to it: `intensity`, `audio_react`, `respect_clutter`,
+        /// `camera_react`.
+        #[serde(flatten)]
+        tuning: RoomTuning,
     },
     /// Strokes painted on the wall with a light or a hand, seen through the camera.
     Paint {

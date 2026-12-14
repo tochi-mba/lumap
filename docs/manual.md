@@ -772,6 +772,14 @@ clear) and the Camera itself. The content panel sets effect, tint and speed, or 
 width and fade; *Clear the paint* (or `/paint/<id>/clear`). Below *Design on the room*,
 *Room features* lists detected ledges, lips, corners and keep-dark clutter areas from ready
 scans (`/lab/scan/<id>/features.json`) with *Put light here* to frame a ledge right away.
+A room effect's source also carries four settings, in the project file and live as
+`/source/<id>/intensity` (0 to 1, 0.75 when not given), `/source/<id>/audio_react` (how far
+the music moves it, 0 to 1, 0.5 when not given), `/source/<id>/respect_clutter` (stay off the
+scan's keep-dark clutter, on when not given) and `/source/<id>/camera_react` (let the live
+camera add to an effect that works without it, off when not given). They are there for the
+effects that read them; the seven above draw the same whatever they say. A controller's value
+for one projector's share of a whole-room effect (its speed, its words or any of these) moves
+every projector's share.
 
 **Design on the room** (step 3, Library ▸ Design on the room). A *room view* lays content over
 the camera's picture of the whole room instead of one projector's pixels: pick the content in

@@ -63,6 +63,7 @@ pub fn apply_room_effect(
         color: [1.0, 1.0, 1.0, 1.0],
         speed: 1.0,
         text: String::new(),
+        tuning: lumap_core::project::RoomTuning::default(),
     };
     let status = if editor.scans.get(projector).is_some() {
         if effect == RoomEffect::Snow {
@@ -238,6 +239,7 @@ pub fn controls(
             color,
             speed,
             text,
+            ..
         } => {
             ui.separator();
             scan_note(ui, editor, projector, *effect == RoomEffect::Snow, actions);

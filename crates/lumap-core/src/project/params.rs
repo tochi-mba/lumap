@@ -88,6 +88,9 @@ impl Project {
                     (["text"], SourceKind::Room { text, .. }) => {
                         Some(ParamValue::Text(text.clone()))
                     }
+                    ([name], SourceKind::Room { tuning, .. }) if tuning.param(name).is_some() => {
+                        tuning.param(name)
+                    }
                     (["size"], SourceKind::Paint { size, .. }) => Some(Number(f64::from(*size))),
                     (["fade_seconds"], SourceKind::Paint { fade_seconds, .. }) => {
                         Some(Number(f64::from(*fade_seconds)))
@@ -295,6 +298,13 @@ impl Project {
                     };
                     text.clone_from(t);
                     return Ok(());
+                }
+                if let ([name], SourceKind::Room { tuning, .. }) = (rest, &mut s.kind) {
+                    match tuning.apply(name, &patch.value) {
+                        Some(true) => return Ok(()),
+                        Some(false) => return Err(bad()),
+                        None => {}
+                    }
                 }
                 if let (["size"], SourceKind::Paint { size, .. }) = (rest, &mut s.kind) {
                     *size = num()?.clamp(2.0, 80.0) as f32;

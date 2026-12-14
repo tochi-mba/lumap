@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
+use lumap_core::project::RoomTuning;
 
 #[test]
 fn a_room_source_nobody_asks_for_rests_until_it_is_asked_again() {
@@ -54,6 +55,7 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
             color,
             speed: 1.0,
             text: String::new(),
+            tuning: RoomTuning::default(),
         };
         let mut state = State::default();
         let mut frame = render(&kind, inputs, &mut state, 1.0 / 30.0, 0.0, 0);
@@ -113,6 +115,7 @@ fn a_room_source_renders_without_a_scan_and_stops_on_drop() {
         color: [1.0; 4],
         speed: 1.0,
         text: String::new(),
+        tuning: RoomTuning::default(),
     };
     let mut src = RoomSource::start(
         "snow",
@@ -297,6 +300,7 @@ fn room_kind(effect: RoomEffect) -> SourceKind {
         color: [1.0; 4],
         speed: 1.0,
         text: String::new(),
+        tuning: RoomTuning::default(),
     }
 }
 
@@ -371,6 +375,7 @@ fn trace_runs_as_fast_as_asked_and_a_change_of_speed_never_jumps() {
         color: [1.0; 4],
         speed,
         text: String::new(),
+        tuning: RoomTuning::default(),
     };
     // Twenty frames of a twentieth of a second: one second of the room's time.
     let run = |speed: f32| {
@@ -417,6 +422,7 @@ fn letters_land_on_the_room_s_ledges_and_on_a_shadow() {
         color: [1.0; 4],
         speed: 1.0,
         text: "RAIN".into(),
+        tuning: RoomTuning::default(),
     };
     let seconds = |inputs: &Inputs, seconds: u32| {
         let mut state = State::default();

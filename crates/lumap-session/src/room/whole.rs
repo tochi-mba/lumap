@@ -252,6 +252,7 @@ mod tests {
             color: [1.0; 4],
             speed: 1.0,
             text: String::new(),
+            tuning: lumap_core::project::RoomTuning::default(),
         }
     }
 

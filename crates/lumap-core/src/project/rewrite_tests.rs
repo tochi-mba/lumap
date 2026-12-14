@@ -35,6 +35,7 @@ fn rich_cross_referenced_project() -> Project {
             color: [1.0; 4],
             speed: 1.0,
             text: String::new(),
+            tuning: RoomTuning::default(),
         },
     });
     p.sources.push(Source {
