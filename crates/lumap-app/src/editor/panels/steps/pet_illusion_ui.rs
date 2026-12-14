@@ -96,7 +96,7 @@ fn pet_controls(
         })
         .inner;
     changed |= col_r.changed();
-    let (wp_changed, wp_discrete) = pet_waypoints_ui(ui, &mut next.path);
+    let (wp_changed, wp_discrete) = pet_waypoints_ui(ui, &mut next);
     changed |= wp_changed;
     discrete |= wp_discrete;
     let (snapped, patrol_r) = super::pet_ledge::controls(ui, editor, id, &mut next);
@@ -112,30 +112,40 @@ fn pet_controls(
     colour_menu(&col_r, editor, id);
 }
 
-fn pet_waypoints_ui(ui: &mut egui::Ui, path: &mut Vec<[f64; 2]>) -> (bool, bool) {
+/// The accessible name of the button that takes waypoint `i` (from 0) out of Mote's path.
+#[must_use]
+pub fn remove_waypoint_label(i: usize) -> String {
+    format!("Remove waypoint #{}", i + 1)
+}
+
+/// Mote's waypoints, edited through [`lumap_core::pet::PetConfig`]'s own waypoint edits so the
+/// ledge joins (`gaps`) stay on the stretches they belong to.
+fn pet_waypoints_ui(ui: &mut egui::Ui, cfg: &mut lumap_core::pet::PetConfig) -> (bool, bool) {
     let mut changed = false;
     let mut discrete = false;
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("Path waypoints").weak().small());
         if ui.small_button("+ Waypoint").clicked() {
-            if path.is_empty() {
-                path.push([0.12, 0.78]);
-                path.push([0.88, 0.78]);
+            if cfg.path.is_empty() {
+                // A fresh path: no join of an older one may come back with it.
+                cfg.clear_path();
+                cfg.insert_waypoint(0, [0.12, 0.78]);
+                cfg.insert_waypoint(1, [0.88, 0.78]);
             } else {
-                let last = path.last().copied().unwrap_or([0.5, 0.78]);
-                path.push([(last[0] + 0.1).min(0.95), last[1]]);
+                let last = cfg.path.last().copied().unwrap_or([0.5, 0.78]);
+                cfg.insert_waypoint(cfg.path.len(), [(last[0] + 0.1).min(0.95), last[1]]);
             }
             changed = true;
             discrete = true;
         }
-        if !path.is_empty() && ui.small_button("Reset path").clicked() {
-            path.clear();
+        if !cfg.path.is_empty() && ui.small_button("Reset path").clicked() {
+            cfg.clear_path();
             changed = true;
             discrete = true;
         }
     });
     let mut remove_idx = None;
-    for (idx, pt) in path.iter_mut().enumerate() {
+    for (idx, pt) in cfg.path.iter_mut().enumerate() {
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("#{}", idx + 1)).weak().small());
             changed |= ui
@@ -154,17 +164,17 @@ fn pet_waypoints_ui(ui: &mut egui::Ui, path: &mut Vec<[f64; 2]>) -> (bool, bool)
                         .prefix("y "),
                 )
                 .changed();
-            if ui
-                .small_button("×")
-                .on_hover_text("Remove waypoint")
-                .clicked()
-            {
+            let remove = ui.small_button("×").on_hover_text("Remove waypoint");
+            remove.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, remove_waypoint_label(idx))
+            });
+            if remove.clicked() {
                 remove_idx = Some(idx);
             }
         });
     }
     if let Some(i) = remove_idx {
-        path.remove(i);
+        cfg.remove_waypoint(i);
         changed = true;
         discrete = true;
     }
