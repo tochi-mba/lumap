@@ -385,3 +385,23 @@ fn a_soft_surface_gets_broad_looks_and_no_thin_lines() {
     let other = soft.surfaces[1].id.clone();
     assert_eq!(thin(&soft, &other), thin(&sharp, &other));
 }
+
+#[test]
+fn candlelight_is_the_looks_own_candle_on_the_small_surfaces_and_a_hearth_on_the_wall() {
+    let scene = CALM.iter().find(|s| s.name == "Candlelight").unwrap();
+    let look = crate::looks::find("Candlelight").unwrap();
+    // The smaller surfaces carry the very candle the library look draws.
+    assert_eq!(scene.accent.len(), 1);
+    let candle = scene.accent[0].0;
+    assert_eq!(candle.draw, Draw::Pattern(look.kind));
+    assert_eq!(candle.draw, Draw::Pattern(GeneratorKind::Candle));
+    assert_eq!(candle.color, look.color);
+    assert!((candle.speed - look.speed).abs() < f32::EPSILON);
+    assert_eq!(candle.blend, look.blend);
+    // The biggest surface is a low bed of flame in the same colour: one candle is lost there.
+    let hearth = scene.main[0].0;
+    assert_eq!(hearth.draw, Draw::Pattern(GeneratorKind::Fire));
+    assert_eq!(hearth.color, look.color);
+    assert!(hearth.speed < candle.speed);
+    assert_ne!(hearth.slug, candle.slug, "two looks, two ids");
+}

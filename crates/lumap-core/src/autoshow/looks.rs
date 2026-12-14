@@ -193,8 +193,21 @@ pub(super) static FIRE: Ink = ink(
     BlendMode::Add,
     None,
 );
+/// The library's Candlelight look, exactly: one tapered flame in a soft halo. It reads on a
+/// small surface (a frame, a shelf), so the Candlelight scene puts it on the smaller ones.
 pub(super) static CANDLE: Ink = ink(
     "candle",
+    GeneratorKind::Candle,
+    [1.0, 0.62, 0.28, 1.0],
+    1.0,
+    BlendMode::Add,
+    None,
+);
+/// A low, slow bed of flame in the candle's colour. One candle is lost on a long wall, so the
+/// biggest surface of the Candlelight scene glows like a hearth instead: the difference from
+/// the look of the same name is deliberate.
+pub(super) static HEARTH: Ink = ink(
+    "hearth",
     GeneratorKind::Fire,
     [1.0, 0.62, 0.28, 1.0],
     0.45,
@@ -325,7 +338,7 @@ pub(super) static CALM: [Scene; 5] = [
     },
     Scene {
         name: "Candlelight",
-        main: &[(&CANDLE, 1.0), (&STARS, 0.4)],
+        main: &[(&HEARTH, 1.0), (&STARS, 0.4)],
         accent: &[(&CANDLE, 0.9)],
         room: &[],
     },

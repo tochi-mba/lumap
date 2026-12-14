@@ -50,6 +50,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - **Mote**: stands on its ledge, patrols it by itself (`/source/<id>/patrol`), keeps its 24 fps cache and can snap its path to a scanned ledge; it is drawn smooth with glowing, blinking eyes.
 - **3D illusions**: use their depth (globe, box hole, layered sprite), are round at 16:9, rest when still, fit viewpoints by least squares, and walkaround spots no longer reuse a stale or made-up scan map.
 - The room lamp's one-message colour `/lightbar/rgb` is listed among the OSC addresses; the *Pin a point* tooltip says what a pin really is; a wide Perform window shows one `Master` fader, not two.
+- A made show's *Candlelight* scene puts the library look's own candle on the smaller surfaces and a low hearth glow on the biggest one, instead of a bed of flame everywhere.
 
 ## [0.12.0] - 2026-12-13
 
