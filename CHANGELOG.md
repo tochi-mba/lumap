@@ -51,6 +51,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Every greyed-out control says why it waits.
 - One way into the calibration checks and one controller-locate row; the start page offers three clear paths; live tools say what they do, with protocol names in tooltips and folds.
 
+- Pause show / Resume show and a Show position bar on the safety bus pause and scrub the cues and music together; new OSC addresses `/cue/pause`, `/cue/resume`, `/cue/seek <seconds>`. The Music level, a blackout's mute and a pause reach a playing song, and the VU meters it.
+- Setlists: save and open a show playlist as `name.lumap-setlist.toml`, with the shows beside it stored relative. A setlist's countdown to the next show is shown on the projectors, and LIVE LOCK has a Setlist section to play, skip, stop and open setlists.
+- The content library drops jargon: Room FX say they cover the full wall; room features have names like "Ledge 2 on left"; source settings show the file's name and offer Open Settings when ffmpeg is missing; Starter mode hides MIDI chips and raw OSC addresses; groups can be renamed from their right-click menu.
+
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
