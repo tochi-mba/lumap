@@ -94,12 +94,14 @@ impl Editor {
         self.sources.poll_shown(|id| shown.contains(id));
     }
 
-    /// Hears the songs and the ambient sounds at `now` and tells every source what the music
-    /// is doing: the looks whose `audio_reactive` switch is on move with it. Silent when
-    /// nothing plays ([`lumap_sources::AudioPulse::QUIET`]).
+    /// Hears the songs and the ambient sounds at `now` (or, while they are silent, the music
+    /// the computer plays outside lumap, as a Now Playing widget meters it) and tells every
+    /// source what the music is doing: the looks whose `audio_reactive` switch is on move with
+    /// it. Silent when nothing plays ([`lumap_sources::AudioPulse::QUIET`]).
     pub fn hear_music(&mut self, now: std::time::Instant) {
         let levels = [self.jukebox.levels(), self.ambient_sound.levels()];
-        let pulse = self.pulse.follow(levels, now);
+        let outside = self.sources.outside_peak();
+        let pulse = self.pulse.follow(levels, outside, now);
         self.sources.set_audio_pulse(pulse);
     }
 

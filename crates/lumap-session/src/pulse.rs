@@ -20,6 +20,20 @@ const BEAT_TAU: f64 = 0.15;
 /// A level under this is silence, as it is for the room's ear.
 const SILENT: f32 = 0.01;
 
+/// The level to hear: the louder of lumap's own players while one sounds, else the outside
+/// meter.
+fn loudest(levels: [Option<[f32; 2]>; 2], outside: Option<f32>) -> Option<f32> {
+    let own = levels
+        .into_iter()
+        .flatten()
+        .map(|[l, r]| l.max(r))
+        .reduce(f32::max);
+    match own {
+        Some(l) if l >= SILENT => Some(l),
+        _ => outside.filter(|o| o.is_finite()).or(own),
+    }
+}
+
 /// Follows the sound frame by frame and says what it is doing as an [`AudioPulse`].
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PulseFollower {
@@ -33,18 +47,23 @@ pub struct PulseFollower {
 }
 
 impl PulseFollower {
-    /// What the sound is doing at `now`, from the levels of the players (left and right, `0..1`;
-    /// `None` for one that is not playing). [`AudioPulse::QUIET`] while none plays.
-    pub fn follow(&mut self, levels: [Option<[f32; 2]>; 2], now: Instant) -> AudioPulse {
+    /// What the sound is doing at `now`, from the levels of lumap's own players (left and
+    /// right, `0..1`; `None` for one that is not playing) and `outside`, the computer's sound
+    /// output as the operating system meters it (`None` when nothing reads it: see
+    /// [`lumap_sources::SourceSet::outside_peak`]). The louder of lumap's players is heard
+    /// while one sounds; the outside meter only while they are silent, so music played in
+    /// another app moves the looks and lumap's own sound (which that meter hears too) still
+    /// wins. [`AudioPulse::QUIET`] while nothing plays.
+    pub fn follow(
+        &mut self,
+        levels: [Option<[f32; 2]>; 2],
+        outside: Option<f32>,
+        now: Instant,
+    ) -> AudioPulse {
         let secs = now
             .saturating_duration_since(*self.born.get_or_insert(now))
             .as_secs_f64();
-        let level = levels
-            .into_iter()
-            .flatten()
-            .map(|[l, r]| l.max(r))
-            .reduce(f32::max);
-        self.hear(level, secs)
+        self.hear(loudest(levels, outside), secs)
     }
 
     /// What the sound is doing at clock time `now` (seconds, rising) when it is as loud as
@@ -103,7 +122,7 @@ mod tests {
             assert_eq!(f.hear(None, f64::from(k) / 60.0), AudioPulse::QUIET);
         }
         let now = Instant::now();
-        assert_eq!(f.follow([None, None], now), AudioPulse::QUIET);
+        assert_eq!(f.follow([None, None], None, now), AudioPulse::QUIET);
     }
 
     #[test]
@@ -152,12 +171,47 @@ mod tests {
     fn the_louder_player_and_side_is_heard() {
         let mut f = PulseFollower::default();
         let t0 = Instant::now();
-        let p = f.follow([Some([0.2, 0.5]), Some([0.3, 0.1])], t0);
+        let p = f.follow([Some([0.2, 0.5]), Some([0.3, 0.1])], None, t0);
         assert!((p.env - 0.5).abs() < 1e-6, "{p:?}");
-        let p = f.follow([None, Some([0.3, 0.1])], t0);
+        let p = f.follow([None, Some([0.3, 0.1])], None, t0);
         assert!((p.env - 0.3).abs() < 1e-6, "{p:?}");
-        assert_eq!(f.follow([None, None], t0), AudioPulse::QUIET);
+        assert_eq!(f.follow([None, None], None, t0), AudioPulse::QUIET);
         // A player whose meter reads silence is as good as none.
-        assert_eq!(f.follow([Some([0.0, 0.004]), None], t0), AudioPulse::QUIET);
+        assert_eq!(
+            f.follow([Some([0.0, 0.004]), None], None, t0),
+            AudioPulse::QUIET
+        );
+    }
+
+    #[test]
+    fn music_played_outside_lumap_gives_beats_while_lumap_is_silent() {
+        let mut f = PulseFollower::default();
+        let t0 = Instant::now();
+        // A beat every half second on the outside meter alone, nothing of lumap's playing.
+        let pulses: Vec<AudioPulse> = (0..241u32)
+            .map(|k| {
+                let peak = if k > 0 && k % 30 == 0 { 0.8 } else { 0.1 };
+                let now = t0 + std::time::Duration::from_secs_f64(f64::from(k) / 60.0);
+                f.follow([None, None], Some(peak), now)
+            })
+            .collect();
+        let hits = pulses
+            .windows(2)
+            .filter(|w| w[1].beat_hit > w[0].beat_hit + 0.5)
+            .count();
+        assert_eq!(hits, 8, "a beat at every half second from 0.5 s to 4 s");
+        assert!(pulses[180].env > 0.79, "{:?}", pulses[180]);
+    }
+
+    #[test]
+    fn lumap_s_own_sound_wins_over_the_outside_meter() {
+        assert_eq!(loudest([Some([0.3, 0.2]), None], Some(0.9)), Some(0.3));
+        assert_eq!(loudest([None, Some([0.0, 0.5])], Some(0.9)), Some(0.5));
+        // Silent or absent players hand over to the outside meter.
+        assert_eq!(loudest([None, None], Some(0.6)), Some(0.6));
+        assert_eq!(loudest([Some([0.0, 0.004]), None], Some(0.6)), Some(0.6));
+        assert_eq!(loudest([Some([0.0, 0.004]), None], None), Some(0.004));
+        assert_eq!(loudest([None, None], Some(f32::NAN)), None);
+        assert_eq!(loudest([None, None], None), None);
     }
 }

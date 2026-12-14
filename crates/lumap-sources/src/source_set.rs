@@ -481,6 +481,17 @@ impl SourceSet {
         }
     }
 
+    /// How loud the computer's sound output is as the operating system meters it, from the
+    /// louder of the sources that already read that meter (a Now Playing widget being drawn);
+    /// `None` when none does. Music played outside lumap reaches the beat bus through it.
+    #[must_use]
+    pub fn outside_peak(&self) -> Option<f32> {
+        self.sources
+            .values()
+            .filter_map(|s| s.outside_peak())
+            .reduce(f32::max)
+    }
+
     /// What the music was doing at the last [`SourceSet::set_audio_pulse`].
     #[must_use]
     pub fn audio_pulse(&self) -> AudioPulse {

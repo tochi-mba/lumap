@@ -46,6 +46,9 @@ pub struct NowPlayingSource {
     font: Option<FontRef<'static>>,
     cache: render::DrawCache,
     drawn: Option<(i64, Arc<Frame>)>,
+    /// True while it is being drawn (asked for frames since it last rested): only then is its
+    /// reading fresh enough to tell the beat bus (see [`FrameSource::outside_peak`]).
+    awake: bool,
 }
 
 impl NowPlayingSource {
@@ -69,6 +72,7 @@ impl NowPlayingSource {
             font: crate::banner::font(),
             cache: render::DrawCache::default(),
             drawn: None,
+            awake: false,
         }
     }
 
@@ -98,6 +102,7 @@ impl NowPlayingSource {
 
 impl FrameSource for NowPlayingSource {
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
+        self.awake = true;
         if let Some((gen, reading)) = self.feed.latest(self.look.show_art) {
             if self.seen != Some(gen) {
                 self.seen = Some(gen);
@@ -146,6 +151,22 @@ impl FrameSource for NowPlayingSource {
 
     fn rests(&self) -> bool {
         true
+    }
+
+    fn rest(&mut self, _t: f64) {
+        self.awake = false;
+    }
+
+    fn outside_peak(&self) -> Option<f32> {
+        if !self.awake || self.reading.volume.is_some_and(|v| v.muted) {
+            return None;
+        }
+        let peak = self.reading.peak;
+        Some(if peak.is_finite() {
+            peak.clamp(0.0, 1.0)
+        } else {
+            0.0
+        })
     }
 
     fn configure(&mut self, kind: &SourceKind) {
