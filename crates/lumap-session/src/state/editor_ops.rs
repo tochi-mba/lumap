@@ -175,21 +175,30 @@ impl Editor {
         if before == value {
             return true;
         }
+        let patch = ParamPatch {
+            address: addr,
+            value,
+        };
+        // Asked before the change lands: it reaches a whole-room effect on every projector,
+        // as one undo step.
+        let kin = self.kin_patches(&patch);
         if let Some(fb) = &self.feedback {
-            fb.send(&ParamPatch {
-                address: addr,
-                value: value.clone(),
-            });
+            for p in std::iter::once(&patch).chain(&kin) {
+                fb.send(p);
+            }
         }
-        self.history.push_named(
-            &mut self.project,
-            format!("Change {address}"),
-            Box::new(SetValue {
-                key: address.to_string(),
-                before,
-                after: value,
-            }),
-        );
+        let command: Box<dyn lumap_core::undo::Command<lumap_core::project::Project>> =
+            if kin.is_empty() {
+                Box::new(SetValue {
+                    key: address.to_string(),
+                    before,
+                    after: patch.value,
+                })
+            } else {
+                Box::new(self.kin_command(&patch, before, &kin))
+            };
+        self.history
+            .push_named(&mut self.project, format!("Change {address}"), command);
         self.dirty = true;
         self.invalidate_frame_scenes();
         true
