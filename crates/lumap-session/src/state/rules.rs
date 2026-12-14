@@ -186,6 +186,13 @@ impl Editor {
         }
     }
 
+    /// True while a rule's actions are being carried out: what changes now is automation, not
+    /// a person's hand (the manual override tells the two apart by this).
+    #[must_use]
+    pub fn rule_is_acting(&self) -> bool {
+        self.rules.dispatching
+    }
+
     /// Evaluates `event` against enabled project rules and executes matching actions.
     #[allow(clippy::needless_pass_by_value)]
     pub fn dispatch_rule_event(&mut self, event: RuleEvent, now_s: f64) -> usize {

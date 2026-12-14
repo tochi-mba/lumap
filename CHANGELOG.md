@@ -66,6 +66,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - Right-click menus in Rig and on scan results: a projector's card offers the stage's projector menu plus a name field, a test pattern, the wall checks and Delete this projector; the Camera card turns, mirrors, shows, holds or lends out the camera, refreshes the list and opens the Calibration Studio; an extra camera's row sets what it is for, renames and removes it; a finished scan's picture and found surfaces go to Map, play the reveal, try an effect, sharpen unsure spots, ask Claude and switch the picture's layers.
 
+- Ambient presence and manual override. *Wake on camera motion* on the Ambient card watches the camera lumap already has open: the room is full while someone is there, comes straight up with a greeting when someone walks in, rests to a dim clock when quiet and goes dark when it stays empty. It is debounced, with wake and stay thresholds, and with no camera picture the room is run by hand. Every whole empty minute is sent to the rules, so a *Room empty N min* rule fires once per empty spell. A change by hand (On Now or Off, the brightness, an Atmosphere, `/ambient/...`) starts a *Manual override*: presence and rules leave the scene alone and timed pieces stay at their hour, until *Resume Auto* (`/ambient/resume`) or an empty room for the set time. Settings are at `/ambient/presence/*`, with feedback on `/ambient/presence/state` and `/ambient/override`. See `docs/presence.md`.
+
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.

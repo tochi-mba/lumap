@@ -68,6 +68,9 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   part of the day with no piece of its own shows only the pieces marked *All day*, such as a
   clock. Any other hours can be written in the show file (`hours = { from = 6.5, until = 9.0 }`
   on the piece; `until` may be past midnight).
+- **Who is in the room.** *Presence* (*Wake on camera motion*) rests the scene to a dim clock,
+  darkens an empty room and greets whoever walks in; a change by hand is a *Manual override*
+  until *Resume Auto*. See [Presence and the manual override](presence.md).
 - **By hand.** *On Now* (the `A` key, the phone remote's Ambient button, `/ambient/on`)
   shows it, while editing too, to see it on the wall; *Auto Between Shows* or *Off* sends it
   away.

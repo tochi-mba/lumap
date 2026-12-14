@@ -385,3 +385,33 @@ fn atmospheres_theme_and_the_room_switch_work_from_the_live_lock_console() {
     click(&mut h, "Room: Auto Between Shows");
     assert!(h.state().editor.project.ambient.enabled);
 }
+
+#[test]
+fn presence_is_switched_on_from_the_card_and_resume_auto_ends_a_manual_override() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Ambient");
+    click(&mut h, "Add to ambient");
+    assert!(
+        h.query_by_label("Rest after quiet").is_none(),
+        "off: no settings"
+    );
+    click(&mut h, "Wake on camera motion");
+    assert!(h.state().editor.project.ambient.presence.enabled);
+    // No camera in the harness: presence decides nothing and says so.
+    assert!(h.query_by_label("Presence: Manual only").is_some());
+    assert!(h.query_by_label("Rest after quiet").is_some());
+    assert!(h.query_by_label("Override ends after empty").is_some());
+
+    // On Now by hand is the room taken over; Resume Auto hands it back.
+    click(&mut h, "Room: On Now");
+    assert!(h.state().editor.presence.takeover.is_some());
+    assert!(h.query_by_label("Manual override active").is_some());
+    click(&mut h, "Resume Auto");
+    assert!(h.state().editor.presence.takeover.is_none());
+    assert!(h.query_by_label("Manual override active").is_none());
+    assert_eq!(
+        h.state().editor.room_mode(),
+        crate::editor::state::ambient_studio::RoomMode::Auto
+    );
+}

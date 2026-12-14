@@ -110,10 +110,17 @@ impl Command<Project> for SetAmbient {
 }
 
 impl Editor {
-    /// How much of the ambient scene is on the wall, 0 to 1.
+    /// How much ambient light is in the room, 0 to 1: how much of the scene is on the wall,
+    /// times how bright presence draws it (the room lamp follows this).
     pub fn ambient_mix(&self) -> f64 {
-        (self.ambient.mix() * self.power.ambient_scale * self.ambient.presence_output().level_scale)
-            .clamp(0.0, 1.0)
+        (self.ambient_wall_mix() * self.presence_look().shown_level()).clamp(0.0, 1.0)
+    }
+
+    /// How far the wall has crossed from the show to the ambient scene, 0 to 1. Presence
+    /// dims the scene's pieces instead ([`lumap_core::project::Project::with_ambient_present`]):
+    /// an empty room goes dark rather than getting the show back.
+    pub fn ambient_wall_mix(&self) -> f64 {
+        (self.ambient.mix() * self.power.ambient_scale).clamp(0.0, 1.0)
     }
 
     /// Seconds the ambient scene has been fully on the wall with nobody touching anything
@@ -172,7 +179,8 @@ impl Editor {
         let moved = self.tick_cues(now);
         let before = self.ambient.mix();
         let after = self.tick_ambient(now);
-        moved + usize::from((after - before).abs() > 0.0) + scan_landed
+        let presence = usize::from(self.presence_moved());
+        moved + usize::from((after - before).abs() > 0.0) + scan_landed + presence
     }
 
     /// Today's local sunrise and sunset when the ambient schedule is set to follow the sun.
@@ -229,10 +237,12 @@ impl Editor {
     pub fn tick_ambient(&mut self, now: f64) -> f64 {
         let sun = self.today_sun();
         let a = &self.project.ambient;
-        // The hour only matters to a scene whose pieces have hours; the swap is at once.
+        // The hour only matters to a scene whose pieces have hours; the swap is at once. A
+        // room taken over by hand stays at the hour it was taken over at.
+        let held = self.presence.takeover.as_ref().and_then(|t| t.hour);
         self.ambient_time = a.follows_the_clock().then(|| {
             use lumap_sources::timepiece::WallClock as _;
-            self.ambient_hour.unwrap_or_else(|| {
+            self.ambient_hour.or(held).unwrap_or_else(|| {
                 let secs = self
                     .fixed_clock_secs
                     .unwrap_or_else(|| lumap_sources::timepiece::SystemClock.seconds_of_day());
@@ -259,14 +269,15 @@ impl Editor {
         } else {
             self.ambient_on_since = None;
         }
-        let presence_out = self.ambient.presence_output();
+        let presence_out = self.presence_look();
         if was != self.ambient.showing() {
             self.ambient_feedback();
         }
-        // Its sounds follow visual mix (including GO leave fade, blackout, and presence) smoothly.
+        // Its sounds follow visual mix (including GO leave fade, blackout, and presence) smoothly:
+        // quiet while it rests, silent while dark, and up with the greeting.
         let base = self.base_dir();
         self.ambient_sound
-            .set_presence(presence_out.level_scale, self.ambient.presence_pos());
+            .set_presence(presence_out.shown_level(), self.ambient.presence_pos());
         self.ambient_sound.tick_mix(
             &self.project,
             &base,
@@ -292,10 +303,23 @@ impl Editor {
         }
     }
 
-    /// `/ambient/on` (a value sets it, a bare press toggles), `/ambient/toggle`, `/ambient/hold`.
-    /// A button that sends 1 when pressed and 0 when let go would show the scene and at once
-    /// send it away, so `toggle` ignores a zero.
+    /// `/ambient/on` (a value sets it, a bare press toggles), `/ambient/toggle`, `/ambient/hold`,
+    /// `/ambient/resume` (Resume Auto) and `/ambient/override` (a value takes the room over or
+    /// hands it back). A button that sends 1 when pressed and 0 when let go would show the
+    /// scene and at once send it away, so `toggle` and `resume` ignore a zero.
     pub fn ambient_control(&mut self, verb: &str, value: &ParamValue, now: f64) -> bool {
+        match (verb, value.as_bool()) {
+            ("resume", Some(false)) => return true,
+            ("resume", _) | ("override", Some(false)) => {
+                self.resume_auto();
+                return true;
+            }
+            ("override", _) => {
+                self.take_over("override from a controller");
+                return true;
+            }
+            _ => {}
+        }
         match (verb, value.as_bool()) {
             ("on", Some(true)) => self.ambient.show(),
             ("on", Some(false)) => self.ambient.dismiss(now),
@@ -376,6 +400,7 @@ impl Editor {
             }
             return false;
         }
+        let dimmed = (after_ambient.level - self.project.ambient.level).abs() > 1e-9;
         let before_sources = self.project.sources.clone();
         let before_ambient = std::mem::replace(&mut self.project.ambient, after_ambient.clone());
         replace_own_sources(&mut self.project.sources, &after_own);
@@ -407,6 +432,9 @@ impl Editor {
         }
         if commit {
             self.keep_room_ambient();
+        }
+        if dimmed {
+            self.take_over("the brightness was set by hand");
         }
         true
     }

@@ -301,6 +301,8 @@ pub struct Editor {
     pub ambient_hour: Option<f64>,
     /// The ambient piece picked in the Ambient workspace (its inspector shows it), by id.
     pub ambient_selected: Option<String>,
+    /// Room presence from the camera, and the manual override.
+    pub presence: ambient_presence::PresenceRoom,
     /// Where the room's ambient scene is kept between shows and restarts (`ambient-room.toml`);
     /// `None` keeps it nowhere (tests, the CLI).
     pub room_file: Option<PathBuf>,
@@ -478,6 +480,7 @@ impl Editor {
             ambient_time: None,
             ambient_hour: None,
             ambient_selected: None,
+            presence: ambient_presence::PresenceRoom::default(),
             room_file: None,
             kept: keep::Kept::default(),
             game: game::GameRuntime::default(),
@@ -543,6 +546,7 @@ mod editor_ops;
 mod objects_layout;
 pub use editor_ops::{measure_white_balance_gain, measure_white_balance_gain_from_scan};
 pub mod ambient;
+pub mod ambient_presence;
 pub mod ambient_room;
 pub mod ambient_studio;
 mod beat;

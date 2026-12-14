@@ -59,6 +59,37 @@ impl MotionDetector {
             (sum / f64::from(n) * sensitivity * 5.0).clamp(0.0, 1.0)
         }
     }
+    /// Motion over the whole picture, `0..=1` (as [`Self::zone`] of the whole frame at
+    /// sensitivity 1), and where it is: the motion-weighted centre in normalised picture
+    /// coordinates, or `None` when nothing moves. What room presence reads, so it needs no
+    /// zone of its own.
+    pub fn presence(&self) -> (f64, Option<Vec2>) {
+        let (w, h) = (self.motion.width, self.motion.height);
+        let (mut sum, mut sx, mut sy) = (0.0, 0.0, 0.0);
+        let mut n = 0u64;
+        for y in 0..h {
+            for x in 0..w {
+                let v = f64::from(self.motion.get(x, y)) / 255.0;
+                n += 1;
+                // Faint sensor noise says nothing about where somebody is.
+                if v >= 0.2 {
+                    sum += v;
+                    sx += v * (f64::from(x) + 0.5);
+                    sy += v * (f64::from(y) + 0.5);
+                }
+            }
+        }
+        if n == 0 {
+            return (0.0, None);
+        }
+        let all: f64 = self.motion.data.iter().map(|&v| f64::from(v) / 255.0).sum();
+        #[allow(clippy::cast_precision_loss)]
+        let energy = (all / n as f64 * 5.0).clamp(0.0, 1.0);
+        let centre =
+            (sum > 1e-9).then(|| Vec2::new(sx / sum / f64::from(w), sy / sum / f64::from(h)));
+        (energy, centre)
+    }
+
     /// Debug motion image.
     pub fn motion_image(&self) -> Gray {
         self.motion.clone()
@@ -73,4 +104,35 @@ fn inside(p: Vec2, poly: &[Vec2]) -> bool {
         }
     }
     yes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn presence_is_how_much_moves_and_where() {
+        let mut m = MotionDetector::new(16, 8);
+        let (still, nowhere) = m.presence();
+        assert!(still.abs() < 1e-12 && nowhere.is_none());
+        m.update(&Gray::from_fn(16, 8, |_, _| 50));
+        let (first, none) = m.presence();
+        assert!(
+            first.abs() < 1e-12 && none.is_none(),
+            "one frame shows no motion"
+        );
+        // Somebody appears in the bottom right corner.
+        m.update(&Gray::from_fn(16, 8, |x, y| {
+            if x >= 14 && y >= 6 {
+                255
+            } else {
+                50
+            }
+        }));
+        let (energy, centre) = m.presence();
+        assert!(energy > 0.1, "{energy}");
+        let c = centre.unwrap_or_else(|| panic!("it moved somewhere"));
+        assert!((c.x - 15.0 / 16.0).abs() < 1e-6, "{c:?}");
+        assert!((c.y - 7.0 / 8.0).abs() < 1e-6, "{c:?}");
+    }
 }

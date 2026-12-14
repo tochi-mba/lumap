@@ -32,6 +32,17 @@ pub struct Wants {
     /// should see it: light the spot tracker must not take for the torch. Without it the
     /// tracker follows the paint it has just drawn.
     pub lit: Vec<ShadowInput>,
+    /// Measure motion over the whole picture for room presence.
+    pub presence: bool,
+}
+
+/// Motion over the whole camera picture, for room presence.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct RoomMotion {
+    /// How much moves, `0..=1`.
+    pub energy: f64,
+    /// Where it moves, in normalised camera coordinates.
+    pub centre: Option<Vec2>,
 }
 
 /// What shadow finding needs for one projector.
@@ -62,6 +73,8 @@ pub struct Seen {
     pub spot: Option<(Vec2, f64)>,
     /// Each zone's motion or presence, `0..=1`.
     pub zones: Vec<(String, f64)>,
+    /// Motion over the whole picture, while room presence wants it.
+    pub presence: Option<RoomMotion>,
     /// People's shadows in camera space (255 = shadow), per projector.
     pub shadows: HashMap<String, Arc<Gray>>,
     /// Hands, in camera pixels.
@@ -254,7 +267,8 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, models: Option<std::path
                 .update(&rgba, floor.as_ref(), t)
                 .map(|s| (s.pos, s.strength));
         }
-        if !wants.zones.is_empty() {
+        if !wants.zones.is_empty() || wants.presence {
+            // One detector, updated once a frame, serves the zones and presence alike.
             let m = motion.get_or_insert_with(|| MotionDetector::new(frame.width, frame.height));
             m.update(&grey);
             report.zones = wants
@@ -262,6 +276,10 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, models: Option<std::path
                 .iter()
                 .map(|(id, poly, sens)| (id.clone(), m.zone(poly, *sens)))
                 .collect();
+            if wants.presence {
+                let (energy, centre) = m.presence();
+                report.presence = Some(RoomMotion { energy, centre });
+            }
         }
         for s in &wants.shadows {
             if s.white.width != grey.width || s.white.height != grey.height {
@@ -364,6 +382,7 @@ mod tests {
                 1.0,
             )],
             spot: true,
+            presence: true,
             ..Wants::default()
         });
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -374,6 +393,8 @@ mod tests {
         }
         assert_eq!(seen.zones.len(), 1);
         assert!(seen.zones[0].1 < 0.2, "a still picture has no motion");
+        let room = seen.presence.unwrap();
+        assert!(room.energy < 0.2 && room.centre.is_none(), "{room:?}");
         assert_eq!(seen.size, (32, 24));
         drop(v);
     }
