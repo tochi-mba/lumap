@@ -1,8 +1,9 @@
 # The lab, seen: lab actions and the editor's controls as one
 
-Status: plan, not built. Base: PR 29 (`claude/show-scan-10min-466398`, `9df68c2`). Rows marked
-**[ambient]** exist only on `claude/ambient` until it is rebased onto PR 29 and merged; rows marked
-**[PR 29]** arrived in `9df68c2` (camera `busy`, `/surface/<id>/crop/*`).
+Status: built, kept as the design record. The presenter, the activity list, the Lab pill and
+the show-mode guard are in `crates/lumap-app/src/editor/lab/` (`presenter.rs`, `activity.rs`,
+`guard.rs`, `plugin.rs`); [docs/lab.md](../lab.md) is the reference for what the lab does today.
+The inventories below describe the tree as it was when the plan was written (PR 29).
 
 ## Why
 

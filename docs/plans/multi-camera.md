@@ -1,7 +1,16 @@
 # Plan: several cameras, several viewpoints
 
-Status: design, 2026-12-08. The work is on the to-do list as the `multicam-*` tasks (area
-`camera`); this file is the reasoning behind them.
+Status: partly built (checked against the code 2026-12-14). Built: camera roles and the
+`views` field, Main by role, the moved check and the drawing camera using the right camera,
+per-view scans in `<projector>/views/<id>/` with Second view and Audience view joining the scan,
+the *View* switcher (*Whole room*, each camera, each audience seat), room views seen from the
+audience camera, `/lab/cameras.json` and `?camera=`. In code but not wired to anything yet: the
+merge of views, the action camera, telling camera moves from projector moves, recording through
+several cameras, touch. Not built: cutting several angles to music, a status dot per camera,
+per-camera lab scan images. What a user can do today is in [Camera vision](../vision.md); the
+remaining work is on the to-do list (`overhaul-p4-actioncam-multicam-sync`,
+`overhaul-p4-wire-multicam-moved-follow`, `overhaul-p7-multicam-record-card-pull`). The rest of
+this file is the reasoning behind the design.
 
 ## Why
 
