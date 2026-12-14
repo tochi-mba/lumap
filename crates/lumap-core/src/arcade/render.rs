@@ -1,6 +1,239 @@
-//! Pure-black RGBA software renderer for [`RoomBreaker`].
+//! Software renderer for [`RoomBreaker`]: soft-edged, glowing shapes over pure black.
+//!
+//! Every shape is drawn by how much of each pixel it covers, so edges are clean at any size,
+//! and sizes follow the picture's height, so the score reads from across the room whether the
+//! picture is 180 pixels tall or 540. Places are normalised stage coordinates and round things
+//! are sized in stage heights (see `geom`): they are round whenever the picture has the stage's
+//! own shape, which is what [`RoomBreaker::frame_size`] gives.
+//!
+//! What belongs to a surface (a bank's outline and bricks, a portal, a door) is drawn inside
+//! that surface's quad and nowhere else. The quad is what the surface shows of this picture,
+//! warped to fit it; anything of its art outside the quad would land unwarped on the wall
+//! beside it.
 
-use super::{PowerKind, RoomBreaker, BALL_RADIUS, PADDLE_HALF_H, PADDLE_Y};
+use super::types::{Brick, SurfaceZone};
+use super::{PowerKind, RoomBreaker, BALL_RADIUS, CAPSULE_RADIUS, PADDLE_HALF_H, PADDLE_Y};
+
+const WHITE: [u8; 3] = [255, 255, 255];
+const SIGNAL: [u8; 3] = [232, 111, 44];
+const GOLD: [u8; 3] = [250, 204, 21];
+const GREEN: [u8; 3] = [74, 222, 128];
+const BLUE: [u8; 3] = [56, 189, 248];
+const PINK: [u8; 3] = [244, 114, 182];
+
+type Quad = [[f32; 2]; 4];
+
+/// Which way round a quad's corners go: 1 or -1.
+fn turn_of(quad: &Quad) -> f32 {
+    let area: f32 = (0..4)
+        .map(|i| quad[i][0] * quad[(i + 1) % 4][1] - quad[(i + 1) % 4][0] * quad[i][1])
+        .sum();
+    if area >= 0.0 {
+        1.0
+    } else {
+        -1.0
+    }
+}
+
+/// How far inside the convex `quad` (going round by `turn`) the point `p` is: negative when it
+/// is outside.
+fn depth_in(quad: &Quad, turn: f32, p: [f32; 2]) -> f32 {
+    let mut inside = f32::MAX;
+    for i in 0..4 {
+        let (a, b) = (quad[i], quad[(i + 1) % 4]);
+        let edge = [b[0] - a[0], b[1] - a[1]];
+        let len = edge[0].hypot(edge[1]);
+        if len > 1e-6 {
+            let side = edge[0] * (p[1] - a[1]) - edge[1] * (p[0] - a[0]);
+            inside = inside.min(side * turn / len);
+        }
+    }
+    inside
+}
+
+/// The pixels whose middles may lie within `pad` of `lo..hi`, kept inside `0..limit`.
+fn span(lo: f32, hi: f32, pad: f32, limit: u32) -> std::ops::Range<i32> {
+    let first = (lo - pad).floor().max(0.0) as i32;
+    let last = (hi + pad).ceil().min(limit as f32) as i32;
+    first..last.max(first)
+}
+
+/// The picture being drawn: RGBA bytes, opaque, starting black. Pixel `(x, y)` covers the
+/// square from `(x, y)` to `(x + 1, y + 1)`.
+struct Canvas<'a> {
+    buf: &'a mut [u8],
+    w: u32,
+    h: u32,
+    /// The quad (in pixels, with its turn) that what is drawn is kept inside, if any.
+    clip: Option<(Quad, f32)>,
+}
+
+impl Canvas<'_> {
+    /// One pixel is this many times what it is on a 540 pixel tall picture.
+    fn unit(&self) -> f32 {
+        self.h as f32 / 540.0
+    }
+
+    fn at(&self, p: [f32; 2]) -> [f32; 2] {
+        [p[0] * self.w as f32, p[1] * self.h as f32]
+    }
+
+    /// Keeps what is drawn from now on inside `quad`. A quad folded over itself has no inside
+    /// to keep to, and nothing is kept in.
+    fn keep_to(&mut self, quad: Quad) {
+        let turn = turn_of(&quad);
+        let folded = (0..4).any(|i| {
+            let (a, b, c) = (quad[i], quad[(i + 1) % 4], quad[(i + 2) % 4]);
+            ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) * turn < -1e-3
+        });
+        self.clip = (!folded).then_some((quad, turn));
+    }
+
+    /// Where pixel `(x, y)` is in the buffer and how much of it may be drawn (0 to 1), or
+    /// nothing when it is off the picture or wholly outside the quad drawing is kept to.
+    fn open(&self, x: i32, y: i32) -> Option<(usize, f32)> {
+        if x < 0 || y < 0 || x >= self.w as i32 || y >= self.h as i32 {
+            return None;
+        }
+        let share = self.clip.as_ref().map_or(1.0, |(quad, turn)| {
+            (depth_in(quad, *turn, [x as f32 + 0.5, y as f32 + 0.5]) + 0.5).clamp(0.0, 1.0)
+        });
+        (share > 0.0).then(|| (((y as u32 * self.w + x as u32) * 4) as usize, share))
+    }
+
+    /// Lays `rgb` over a pixel that it covers by `cover` (0 to 1).
+    fn blend(&mut self, x: i32, y: i32, rgb: [u8; 3], cover: f32) {
+        if let Some((i, share)) = self.open(x, y).filter(|_| cover > 0.0) {
+            let cover = cover.min(1.0) * share;
+            for (c, value) in rgb.into_iter().enumerate() {
+                let old = f32::from(self.buf[i + c]);
+                self.buf[i + c] = (old + (f32::from(value) - old) * cover).round() as u8;
+            }
+        }
+    }
+
+    /// Adds `rgb` times `gain` to a pixel: light on light, for glows.
+    fn light(&mut self, x: i32, y: i32, rgb: [u8; 3], gain: f32) {
+        if let Some((i, share)) = self.open(x, y).filter(|_| gain > 0.0) {
+            for (c, value) in rgb.into_iter().enumerate() {
+                let sum = f32::from(self.buf[i + c]) + f32::from(value) * gain * share;
+                self.buf[i + c] = sum.round().min(255.0) as u8;
+            }
+        }
+    }
+
+    /// Calls `draw` with every pixel near the ellipse at `c` with radii `r`, and how far out
+    /// from its middle the pixel is: 0 there, 1 on its edge.
+    fn around(
+        &mut self,
+        c: [f32; 2],
+        r: [f32; 2],
+        pad: f32,
+        mut draw: impl FnMut(&mut Self, i32, i32, f32),
+    ) {
+        let r = [r[0].max(0.01), r[1].max(0.01)];
+        for y in span(c[1] - r[1], c[1] + r[1], pad, self.h) {
+            for x in span(c[0] - r[0], c[0] + r[0], pad, self.w) {
+                let out = ((x as f32 + 0.5 - c[0]) / r[0]).hypot((y as f32 + 0.5 - c[1]) / r[1]);
+                draw(self, x, y, out);
+            }
+        }
+    }
+
+    /// A filled ellipse with a soft edge.
+    fn disc(&mut self, c: [f32; 2], r: [f32; 2], rgb: [u8; 3], alpha: f32) {
+        let least = r[0].min(r[1]);
+        self.around(c, r, 1.0, |canvas, x, y, out| {
+            let cover = ((1.0 - out) * least + 0.5).clamp(0.0, 1.0);
+            canvas.blend(x, y, rgb, cover * alpha);
+        });
+    }
+
+    /// Light that is brightest at `c` and gone at radii `r`.
+    fn glow(&mut self, c: [f32; 2], r: [f32; 2], rgb: [u8; 3], gain: f32) {
+        self.around(c, r, 0.0, |canvas, x, y, out| {
+            canvas.light(x, y, rgb, (1.0 - out).max(0.0).powi(2) * gain);
+        });
+    }
+
+    /// The outline of an ellipse, `half` pixels either side of it.
+    fn ring(&mut self, c: [f32; 2], r: [f32; 2], half: f32, rgb: [u8; 3], alpha: f32) {
+        let least = r[0].min(r[1]);
+        self.around(c, r, half + 1.0, |canvas, x, y, out| {
+            let off = (out - 1.0).abs() * least;
+            canvas.blend(x, y, rgb, (half + 0.5 - off).clamp(0.0, 1.0) * alpha);
+        });
+    }
+
+    /// A line from `a` to `b`, `half` pixels either side of it, with round ends.
+    fn line(&mut self, a: [f32; 2], b: [f32; 2], half: f32, rgb: [u8; 3], alpha: f32) {
+        let edge = [b[0] - a[0], b[1] - a[1]];
+        let len2 = (edge[0] * edge[0] + edge[1] * edge[1]).max(1e-6);
+        for y in span(a[1].min(b[1]), a[1].max(b[1]), half + 1.0, self.h) {
+            for x in span(a[0].min(b[0]), a[0].max(b[0]), half + 1.0, self.w) {
+                let p = [x as f32 + 0.5 - a[0], y as f32 + 0.5 - a[1]];
+                let along = ((p[0] * edge[0] + p[1] * edge[1]) / len2).clamp(0.0, 1.0);
+                let off = (p[0] - edge[0] * along).hypot(p[1] - edge[1] * along);
+                self.blend(x, y, rgb, (half + 0.5 - off).clamp(0.0, 1.0) * alpha);
+            }
+        }
+    }
+
+    /// The four sides of a quad as lines.
+    fn outline(&mut self, quad: Quad, half: f32, rgb: [u8; 3], alpha: f32) {
+        for i in 0..4 {
+            self.line(quad[i], quad[(i + 1) % 4], half, rgb, alpha);
+        }
+    }
+
+    /// A filled convex quad whose cover falls from full `feather` pixels inside its edge to
+    /// nothing `feather` pixels outside: half a pixel for a clean edge, more for a halo.
+    fn quad(&mut self, quad: Quad, feather: f32, rgb: [u8; 3], alpha: f32) {
+        let turn = turn_of(&quad);
+        let xs = quad.map(|c| c[0]);
+        let ys = quad.map(|c| c[1]);
+        let low = |v: [f32; 4]| v.into_iter().fold(f32::MAX, f32::min);
+        let high = |v: [f32; 4]| v.into_iter().fold(f32::MIN, f32::max);
+        for y in span(low(ys), high(ys), feather, self.h) {
+            for x in span(low(xs), high(xs), feather, self.w) {
+                let inside = depth_in(&quad, turn, [x as f32 + 0.5, y as f32 + 0.5]);
+                let cover = ((inside + feather) / (2.0 * feather)).clamp(0.0, 1.0);
+                self.blend(x, y, rgb, cover * alpha);
+            }
+        }
+    }
+
+    /// `text` in the 3 by 5 pixel letters, each of their pixels `scale` wide, centred on `cx`
+    /// (moved in from the picture's sides if it would run off them) with its top at `top`.
+    fn text(&mut self, cx: f32, top: f32, scale: i32, text: &str, rgb: [u8; 3]) {
+        let pitch = 4 * scale;
+        let wide = text.chars().count() as i32 * pitch - scale;
+        let room = self.w as i32 - wide;
+        let left = if room > 2 * pitch {
+            (cx.round() as i32 - wide / 2).clamp(pitch, room - pitch)
+        } else {
+            room / 2
+        };
+        let top = top.round() as i32;
+        for (n, ch) in text.chars().enumerate() {
+            let glyph = crate::game::glyph_3x5(ch);
+            for (row, bits) in glyph.iter().enumerate() {
+                for col in 0..3 {
+                    if (bits >> (2 - col)) & 1 == 0 {
+                        continue;
+                    }
+                    let x0 = left + n as i32 * pitch + col * scale;
+                    let y0 = top + row as i32 * scale;
+                    for y in y0..y0 + scale {
+                        for x in x0..x0 + scale {
+                            self.blend(x, y, rgb, 1.0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 impl RoomBreaker {
     /// Renders the full game frame into `out` (`width * height * 4` RGBA8 bytes) over pure
@@ -12,280 +245,180 @@ impl RoomBreaker {
             return;
         }
         for px in out.chunks_exact_mut(4) {
-            px[0] = 0;
-            px[1] = 0;
-            px[2] = 0;
-            px[3] = 255;
+            px.copy_from_slice(&[0, 0, 0, 255]);
         }
-        let wf = w as f32;
-        let hf = h as f32;
+        let mut canvas = Canvas {
+            buf: out,
+            w,
+            h,
+            clip: None,
+        };
         let pulse = 0.5 + 0.5 * (self.clock * 4.5).sin();
-        let bricks_left = self.bricks.iter().filter(|b| b.alive).count();
-        let door_unlocked = bricks_left == 0;
+        let door_unlocked = !self.bricks.iter().any(|b| b.alive);
 
-        self.render_zones(out, w, h, pulse, door_unlocked);
-        self.render_entities(out, w, h);
-
-        let hud = format!(
-            "SCORE {}   WAVE {}   LIVES {}",
-            self.score, self.wave, self.lives
-        );
-        draw_text(out, w, h, (w / 2) as i32, 16, &hud, [236, 240, 245, 255]);
-        if self.game_over {
-            draw_text(
-                out,
-                w,
-                h,
-                (w / 2) as i32,
-                (h / 2) as i32,
-                "GAME OVER - PRESS R",
-                [232, 111, 44, 255],
-            );
-        } else if self.balls.iter().any(|b| b.stuck) {
-            draw_text(
-                out,
-                w,
-                h,
-                (w / 2) as i32,
-                ((PADDLE_Y - 0.08) * hf) as i32,
-                "SPACE TO LAUNCH",
-                [250, 204, 21, 255],
-            );
-        } else if door_unlocked && !self.doors.is_empty() {
-            draw_text(
-                out,
-                w,
-                h,
-                (w / 2) as i32,
-                34,
-                "DOOR UNLOCKED - HIT DOOR",
-                [250, 204, 21, 255],
-            );
-        }
-        let _ = (wf, &self.kit);
+        // Each surface's own art, kept inside the surface.
+        self.draw_banks(&mut canvas);
+        self.draw_portals(&mut canvas, pulse);
+        self.draw_doors(&mut canvas, pulse, door_unlocked);
+        // What flies and what is read, anywhere on the stage.
+        canvas.clip = None;
+        self.draw_pieces(&mut canvas);
+        self.draw_balls(&mut canvas);
+        self.draw_hud(&mut canvas, door_unlocked);
     }
 
-    fn render_zones(&self, out: &mut [u8], w: u32, h: u32, pulse: f32, door_unlocked: bool) {
-        let wf = w as f32;
-        let hf = h as f32;
-        for bank in &self.banks {
+    /// The radii in pixels of something round that is `radius` stage heights across the wall.
+    fn round(&self, canvas: &Canvas<'_>, radius: f32) -> [f32; 2] {
+        [
+            (radius / self.aspect * canvas.w as f32).max(1.5),
+            (radius * canvas.h as f32).max(1.5),
+        ]
+    }
+
+    /// A surface's quad in the picture, with drawing kept to it from here on.
+    fn enter(canvas: &mut Canvas<'_>, zone: &SurfaceZone) -> Quad {
+        let quad = zone.corners.map(|c| canvas.at(c));
+        canvas.keep_to(quad);
+        quad
+    }
+
+    fn draw_banks(&self, canvas: &mut Canvas<'_>) {
+        let unit = canvas.unit();
+        for (n, bank) in self.banks.iter().enumerate() {
+            let quad = Self::enter(canvas, bank);
             let boost = (bank.flash * 140.0) as u8;
             let col = [
                 70u8.saturating_add(boost),
                 110u8.saturating_add(boost),
                 160u8.saturating_add(boost / 2),
-                210,
             ];
-            draw_quad_outline(out, w, h, bank.corners, col);
+            // Drawn on the surface's edge at twice the width it shows: the outer half falls
+            // off the surface and is not drawn.
+            canvas.outline(quad, (1.6 * unit).max(1.0), col, 0.82);
+            for brick in self.bricks.iter().filter(|b| b.alive && b.bank_index == n) {
+                Self::draw_brick(canvas, brick, unit);
+            }
         }
+    }
+
+    fn draw_brick(canvas: &mut Canvas<'_>, brick: &Brick, unit: f32) {
+        let quad = brick.quad.map(|c| canvas.at(c));
+        canvas.quad(quad, (5.0 * unit).max(1.0), brick.color, 0.32);
+        canvas.quad(quad, 0.5, brick.color, if brick.hp > 1 { 1.0 } else { 0.9 });
+        // The top edge catches the light; an armoured brick is edged all round.
+        canvas.line(quad[0], quad[1], (0.7 * unit).max(0.5), WHITE, 0.45);
+        if brick.hp > 1 {
+            canvas.outline(quad, (0.9 * unit).max(0.5), WHITE, 0.8);
+        }
+    }
+
+    fn draw_portals(&self, canvas: &mut Canvas<'_>, pulse: f32) {
+        let unit = canvas.unit();
         for (i, portal) in self.portals.iter().enumerate() {
-            let base = if i.is_multiple_of(2) {
-                [56, 189, 248, 255]
-            } else {
-                [244, 114, 182, 255]
-            };
-            draw_quad_outline(out, w, h, portal.corners, base);
-            let cx = (portal.bounds[0] + portal.bounds[2] * 0.5) * wf;
-            let cy = (portal.bounds[1] + portal.bounds[3] * 0.5) * hf;
-            let r = (portal.bounds[2].min(portal.bounds[3]) * wf * (0.28 + 0.08 * pulse)).max(6.0);
-            draw_ring(out, w, h, cx, cy, r, base);
-            draw_ring(out, w, h, cx, cy, (r * 0.55).max(3.0), [255, 255, 255, 220]);
+            let base = if i.is_multiple_of(2) { BLUE } else { PINK };
+            let quad = Self::enter(canvas, portal);
+            canvas.outline(quad, (1.6 * unit).max(1.0), base, 0.7);
+            let c = canvas.at(portal.centre());
+            let r = self.round(canvas, self.mouth(portal));
+            canvas.glow(c, r, base, 0.35 + 0.25 * pulse + 0.4 * portal.flash);
+            canvas.ring(c, r, (1.6 * unit).max(0.8), base, 1.0);
+            let inner = [r[0] * (0.45 + 0.2 * pulse), r[1] * (0.45 + 0.2 * pulse)];
+            canvas.ring(c, inner, unit.max(0.6), WHITE, 0.86);
         }
+    }
+
+    fn draw_doors(&self, canvas: &mut Canvas<'_>, pulse: f32, door_unlocked: bool) {
+        let unit = canvas.unit();
         for door in &self.doors {
             let col = if door_unlocked {
-                [250, 204, (20 + (pulse * 120.0) as u8), 255]
+                [250, 204, 20 + (pulse * 120.0) as u8]
             } else {
-                [148, 163, 184, 220]
+                [148, 163, 184]
             };
-            draw_quad_outline(out, w, h, door.corners, col);
-            let cx = ((door.bounds[0] + door.bounds[2] * 0.5) * wf) as i32;
-            let cy = ((door.bounds[1] + door.bounds[3] * 0.5) * hf) as i32;
+            let quad = Self::enter(canvas, door);
+            if door_unlocked {
+                canvas.quad(quad, 7.0 * unit, col, 0.3);
+            }
+            canvas.outline(quad, (2.8 * unit).max(1.4), col, 0.9);
+            let [cx, cy] = canvas.at(door.centre());
+            let scale = hud_scale(canvas.h) / 2 + 1;
             let tag = if door_unlocked { "OPEN" } else { "LOCK" };
-            draw_text(out, w, h, cx, cy, tag, col);
+            canvas.text(cx, cy - 2.5 * scale as f32, scale, tag, col);
         }
     }
 
-    fn render_entities(&self, out: &mut [u8], w: u32, h: u32) {
-        let wf = w as f32;
-        let hf = h as f32;
-        for b in &self.bricks {
-            if !b.alive {
-                continue;
-            }
-            let alpha = if b.hp > 1 { 255 } else { 225 };
-            let col = [b.color[0], b.color[1], b.color[2], alpha];
-            fill_norm_rect(out, w, h, b.rect, col);
-            if b.hp > 1 {
-                let inner = [
-                    b.rect[0] + 0.002,
-                    b.rect[1] + 0.002,
-                    (b.rect[2] - 0.004).max(0.001),
-                    (b.rect[3] - 0.004).max(0.001),
-                ];
-                draw_norm_rect_outline(out, w, h, inner, [255, 255, 255, 200]);
-            }
-        }
+    /// Capsules, sparks and the paddle.
+    fn draw_pieces(&self, canvas: &mut Canvas<'_>) {
+        let unit = canvas.unit();
         for c in &self.capsules {
             let col = match c.kind {
-                PowerKind::Wide => [74, 222, 128, 255],
-                PowerKind::Multi => [56, 189, 248, 255],
-                PowerKind::Slow => [250, 204, 21, 255],
+                PowerKind::Wide => GREEN,
+                PowerKind::Multi => BLUE,
+                PowerKind::Slow => GOLD,
             };
-            fill_circle(out, w, h, c.x * wf, c.y * hf, (0.011 * wf).max(4.0), col);
+            let at = canvas.at([c.x, c.y]);
+            let r = self.round(canvas, CAPSULE_RADIUS);
+            canvas.glow(at, [r[0] * 2.2, r[1] * 2.2], col, 0.6);
+            canvas.disc(at, r, col, 1.0);
         }
         for p in &self.particles {
-            let a = ((p.life / p.max_life) * 255.0).clamp(0.0, 255.0) as u8;
-            fill_circle(
-                out,
-                w,
-                h,
-                p.x * wf,
-                p.y * hf,
-                2.5,
-                [p.color[0], p.color[1], p.color[2], a],
-            );
+            let fade = (p.life / p.max_life).clamp(0.0, 1.0);
+            let r = (2.2 * unit).max(1.0);
+            canvas.disc(canvas.at([p.x, p.y]), [r, r], p.color, fade);
         }
-        let pad_col = if self.wide_timer > 0.0 {
-            [74, 222, 128, 255]
-        } else {
-            [232, 111, 44, 255]
-        };
-        let pad_rect = [
+        let col = if self.wide_timer > 0.0 { GREEN } else { SIGNAL };
+        let (left, right) = (
             self.paddle_x - self.paddle_w * 0.5,
-            PADDLE_Y - PADDLE_HALF_H,
-            self.paddle_w,
-            PADDLE_HALF_H * 2.0,
-        ];
-        fill_norm_rect(out, w, h, pad_rect, pad_col);
-        draw_norm_rect_outline(out, w, h, pad_rect, [255, 255, 255, 220]);
+            self.paddle_x + self.paddle_w * 0.5,
+        );
+        let (top, bottom) = (PADDLE_Y - PADDLE_HALF_H, PADDLE_Y + PADDLE_HALF_H);
+        let quad =
+            [[left, top], [right, top], [right, bottom], [left, bottom]].map(|c| canvas.at(c));
+        canvas.quad(quad, (6.0 * unit).max(1.0), col, 0.35);
+        canvas.quad(quad, 0.5, col, 1.0);
+        canvas.outline(quad, (0.8 * unit).max(0.5), WHITE, 0.85);
+    }
 
-        let r_px = (BALL_RADIUS * wf).max(4.0);
+    fn draw_balls(&self, canvas: &mut Canvas<'_>) {
+        let r = self.round(canvas, BALL_RADIUS);
         for b in &self.balls {
-            for (ti, &(tx, ty)) in b.trail[..b.trail_len].iter().enumerate() {
-                let a = (150usize.saturating_sub(ti * 24)) as u8;
-                let tr = (r_px * (1.0 - ti as f32 * 0.12)).max(2.0);
-                fill_circle(out, w, h, tx * wf, ty * hf, tr, [232, 111, 44, a]);
+            for (i, &(x, y)) in b.trail[..b.trail_len].iter().enumerate() {
+                let fade = 1.0 - i as f32 * 0.14;
+                let at = canvas.at([x, y]);
+                canvas.disc(at, [r[0] * fade, r[1] * fade], SIGNAL, 0.55 * fade);
             }
-            fill_circle(
-                out,
-                w,
-                h,
-                b.x * wf,
-                b.y * hf,
-                r_px * 1.4,
-                [232, 111, 44, 110],
-            );
-            fill_circle(out, w, h, b.x * wf, b.y * hf, r_px, [255, 255, 255, 255]);
+            let at = canvas.at([b.x, b.y]);
+            canvas.glow(at, [r[0] * 2.6, r[1] * 2.6], SIGNAL, 0.7);
+            canvas.disc(at, r, WHITE, 1.0);
+        }
+    }
+
+    /// The score along the top and whatever the player has to be told, written in front of
+    /// where the player is.
+    fn draw_hud(&self, canvas: &mut Canvas<'_>, door_unlocked: bool) {
+        let scale = hud_scale(canvas.h);
+        let line = 7.0 * scale as f32;
+        let cx = self.home_x() * canvas.w as f32;
+        let top = 0.03 * canvas.h as f32;
+        let hud = format!(
+            "SCORE {}   WAVE {}   LIVES {}",
+            self.score, self.wave, self.lives
+        );
+        canvas.text(cx, top, scale, &hud, [236, 240, 245]);
+        if self.game_over {
+            let middle = 0.5 * canvas.h as f32 - 2.5 * scale as f32;
+            canvas.text(cx, middle, scale, "GAME OVER - PRESS R", SIGNAL);
+        } else if self.balls.iter().any(|b| b.stuck) {
+            let above = (PADDLE_Y - 0.08) * canvas.h as f32 - 2.5 * scale as f32;
+            canvas.text(cx, above, scale, "SPACE TO LAUNCH", GOLD);
+        } else if door_unlocked && !self.doors.is_empty() {
+            canvas.text(cx, top + line, scale, "DOOR UNLOCKED - HIT DOOR", GOLD);
         }
     }
 }
 
-fn put_pixel(buf: &mut [u8], w: u32, h: u32, x: i32, y: i32, rgba: [u8; 4]) {
-    if x < 0 || y < 0 || x >= w as i32 || y >= h as i32 {
-        return;
-    }
-    let idx = ((y as u32 * w + x as u32) * 4) as usize;
-    let a = f32::from(rgba[3]) / 255.0;
-    let inv = 1.0 - a;
-    for c in 0..3 {
-        buf[idx + c] = (f32::from(buf[idx + c]) * inv + f32::from(rgba[c]) * a)
-            .round()
-            .clamp(0.0, 255.0) as u8;
-    }
-    buf[idx + 3] = 255;
-}
-
-fn fill_norm_rect(buf: &mut [u8], w: u32, h: u32, r: [f32; 4], rgba: [u8; 4]) {
-    let x0 = (r[0] * w as f32).round().max(0.0) as i32;
-    let y0 = (r[1] * h as f32).round().max(0.0) as i32;
-    let x1 = ((r[0] + r[2]) * w as f32).round().min(w as f32 - 1.0) as i32;
-    let y1 = ((r[1] + r[3]) * h as f32).round().min(h as f32 - 1.0) as i32;
-    for y in y0..=y1 {
-        for x in x0..=x1 {
-            put_pixel(buf, w, h, x, y, rgba);
-        }
-    }
-}
-
-fn draw_norm_rect_outline(buf: &mut [u8], w: u32, h: u32, r: [f32; 4], rgba: [u8; 4]) {
-    let pts = [
-        [r[0], r[1]],
-        [r[0] + r[2], r[1]],
-        [r[0] + r[2], r[1] + r[3]],
-        [r[0], r[1] + r[3]],
-    ];
-    draw_quad_outline(buf, w, h, pts, rgba);
-}
-
-fn draw_quad_outline(buf: &mut [u8], w: u32, h: u32, corners: [[f32; 2]; 4], rgba: [u8; 4]) {
-    let wf = w as f32;
-    let hf = h as f32;
-    for i in 0..4 {
-        let a = (corners[i][0] * wf, corners[i][1] * hf);
-        let b = (corners[(i + 1) % 4][0] * wf, corners[(i + 1) % 4][1] * hf);
-        let dx = b.0 - a.0;
-        let dy = b.1 - a.1;
-        let steps = dx.abs().max(dy.abs()).ceil().max(1.0) as i32;
-        for s in 0..=steps {
-            let t = s as f32 / steps as f32;
-            let x = (a.0 + dx * t).round() as i32;
-            let y = (a.1 + dy * t).round() as i32;
-            put_pixel(buf, w, h, x, y, rgba);
-            put_pixel(buf, w, h, x + 1, y, rgba);
-        }
-    }
-}
-
-fn fill_circle(buf: &mut [u8], w: u32, h: u32, cx: f32, cy: f32, r: f32, rgba: [u8; 4]) {
-    let ri = r.ceil() as i32;
-    let (ix, iy) = (cx.round() as i32, cy.round() as i32);
-    let r2 = r * r;
-    for dy in -ri..=ri {
-        for dx in -ri..=ri {
-            if ((dx * dx + dy * dy) as f32) <= r2 {
-                put_pixel(buf, w, h, ix + dx, iy + dy, rgba);
-            }
-        }
-    }
-}
-
-fn draw_ring(buf: &mut [u8], w: u32, h: u32, cx: f32, cy: f32, r: f32, rgba: [u8; 4]) {
-    let steps = (r * 6.0).ceil().clamp(16.0, 96.0) as i32;
-    for s in 0..steps {
-        let a = (s as f32 / steps as f32) * std::f32::consts::TAU;
-        let x = (cx + a.cos() * r).round() as i32;
-        let y = (cy + a.sin() * r).round() as i32;
-        put_pixel(buf, w, h, x, y, rgba);
-        put_pixel(buf, w, h, x + 1, y, rgba);
-    }
-}
-
-fn draw_text(buf: &mut [u8], w: u32, h: u32, cx: i32, cy: i32, text: &str, rgba: [u8; 4]) {
-    let scale = 2;
-    let char_w = 4 * scale;
-    let total_w = (text.chars().count() as i32) * char_w;
-    let start_x = cx - total_w / 2;
-    let start_y = cy - (5 * scale) / 2;
-    for (idx, ch) in text.chars().enumerate() {
-        let gx = start_x + (idx as i32) * char_w;
-        let glyph = crate::game::glyph_3x5(ch);
-        for (row, bits) in glyph.iter().enumerate() {
-            for col in 0..3 {
-                if (bits >> (2 - col)) & 1 == 1 {
-                    for sy in 0..scale {
-                        for sx in 0..scale {
-                            put_pixel(
-                                buf,
-                                w,
-                                h,
-                                gx + col * scale + sx,
-                                start_y + (row as i32) * scale + sy,
-                                rgba,
-                            );
-                        }
-                    }
-                }
-            }
-        }
-    }
+/// How many pixels wide each pixel of a letter is on a picture `height` tall: letters 30
+/// pixels high at 540, and never under 10.
+fn hud_scale(height: u32) -> i32 {
+    ((height as f32 / 90.0).round() as i32).max(2)
 }

@@ -4,7 +4,14 @@
 //! architectural surfaces become neon brick banks, `"portal"` surfaces become linked warp
 //! portals, and `"door"` surfaces become an unlockable Boss Vault Door. Renders directly into a
 //! pure `#000000` black RGBA buffer so unmapped projector pixels never glow on the wall.
+//!
+//! Places are normalised stage coordinates, but the stage is as wide as its projectors make
+//! it, so speeds and sizes are kept in stage heights (see `geom`): the ball is round and as
+//! fast across the wall as up it on a 16:9 stage and a 32:9 one alike. Balls fly in steps of
+//! at most a 120th of a second whatever the frame's length, so a long frame cannot carry one
+//! through a brick.
 
+mod geom;
 mod render;
 
 mod types;
@@ -12,27 +19,63 @@ use crate::game::{RumblePulse, StageKit};
 pub use types::{ArcadeHud, ArcadeInput, ArcadeSfx};
 use types::{Ball, Brick, Particle, PowerCapsule, PowerKind, SurfaceZone};
 
-/// Base ball speed in normalised stage units per second.
+/// Base ball speed in stage heights per second.
 const BASE_BALL_SPEED: f32 = 0.62;
 /// Maximum ball speed after portal boosts.
 const MAX_BALL_SPEED: f32 = 1.15;
-/// Ball collision radius in normalised stage width units.
-const BALL_RADIUS: f32 = 0.011;
+/// Ball radius in stage heights (the same in normalised stage `y`).
+const BALL_RADIUS: f32 = 0.0196;
 /// Paddle vertical centre in normalised stage coordinates.
 const PADDLE_Y: f32 = 0.91;
 /// Paddle half-height in normalised stage coordinates.
 const PADDLE_HALF_H: f32 = 0.012;
-/// Default paddle width.
+/// Default paddle width, as a share of the stage's width.
 const BASE_PADDLE_W: f32 = 0.16;
 /// Widened paddle width during a `WidePaddle` power-up.
 const WIDE_PADDLE_W: f32 = 0.25;
 /// Maximum simultaneous balls in multiball.
 const MAX_BALLS: usize = 4;
+/// Radius of a falling power capsule, in stage heights.
+const CAPSULE_RADIUS: f32 = 0.02;
+/// The longest stretch of time one call to [`RoomBreaker::step`] plays, in seconds.
+const MAX_STEP: f32 = 0.05;
+/// How many times a second the balls are moved and tested, at least.
+const PHYSICS_HZ: f32 = 120.0;
+/// How often a flying ball drops a point of its trail, in seconds of play.
+const TRAIL_EVERY: f32 = 1.0 / 60.0;
+/// How near the top of the stage a ball gets before it turns back.
+const CEILING: f32 = 0.04;
+/// Bricks stay this far above the paddle.
+const PADDLE_CLEARANCE: f32 = 0.12;
+/// The bank the game lays for itself when the room offers none a brick fits in.
+const OWN_BANK: [f32; 4] = [0.16, 0.14, 0.68, 0.30];
+/// How sure the controller's place must be before the game is laid out around it.
+const SURE_OF_PLAYER: f64 = 0.3;
+/// Height of the picture the game asks to be drawn at, in pixels.
+const FRAME_HEIGHT: u32 = 540;
+
+/// How wide the game's picture is on the wall for its height. It is the stage's shape, the
+/// picture being laid over the whole stage; but a game given one surface to itself is the
+/// whole of that surface (the kit then holds it alone, corner to corner), and has its shape.
+fn picture_shape(kit: &StageKit) -> f32 {
+    const WHOLE: [[f32; 2]; 4] = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let stage = kit.canvas_width.max(1) as f32 / kit.canvas_height.max(1) as f32;
+    let own = match kit.surfaces.as_slice() {
+        [only] => Some(only)
+            .filter(|s| (0..4).all(|i| geom::apart(s.corners[i], WHOLE[i], 1.0) < 1e-6))
+            .map(|s| s.aspect_ratio)
+            .filter(|shape| shape.is_finite() && *shape > 0.0),
+        _ => None,
+    };
+    own.unwrap_or(stage).clamp(0.25, 8.0)
+}
 
 /// Playable room-aware breakout + portal + boss-door game state.
 #[derive(Debug, Clone)]
 pub struct RoomBreaker {
     pub(super) kit: StageKit,
+    /// The picture's width over its height, on the wall.
+    pub(super) aspect: f32,
     pub(super) banks: Vec<SurfaceZone>,
     pub(super) portals: Vec<SurfaceZone>,
     pub(super) doors: Vec<SurfaceZone>,
@@ -53,6 +96,10 @@ pub struct RoomBreaker {
     pub(super) game_over: bool,
     pub(super) pending_rumble: Option<RumblePulse>,
     pub(super) pending_sfx: Vec<ArcadeSfx>,
+    /// How many times [`Self::step`] has run.
+    pub(super) steps: u64,
+    /// How many times the game may have changed what it shows: its steps and its restarts.
+    pub(super) revision: u64,
 }
 
 impl RoomBreaker {
@@ -80,21 +127,12 @@ impl RoomBreaker {
         }
 
         if banks.is_empty() {
-            let b = [0.16, 0.14, 0.68, 0.30];
-            banks.push(SurfaceZone {
-                bounds: b,
-                corners: [
-                    [b[0], b[1]],
-                    [b[0] + b[2], b[1]],
-                    [b[0] + b[2], b[1] + b[3]],
-                    [b[0], b[1] + b[3]],
-                ],
-                flash: 0.0,
-            });
+            banks.push(SurfaceZone::upright(OWN_BANK));
         }
 
         let mut game = Self {
             kit: kit.clone(),
+            aspect: picture_shape(kit),
             banks,
             portals,
             doors,
@@ -115,7 +153,10 @@ impl RoomBreaker {
             game_over: false,
             pending_rumble: None,
             pending_sfx: Vec::new(),
+            steps: 0,
+            revision: 0,
         };
+        game.paddle_x = game.home_x();
         game.populate_bricks();
         game.reset_ball();
         game
@@ -123,6 +164,7 @@ impl RoomBreaker {
 
     /// Resets score, wave, lives, bricks, and ball while keeping the calibrated room layout.
     pub fn restart(&mut self) {
+        self.revision += 1;
         self.score = 0;
         self.wave = 1;
         self.lives = 3;
@@ -130,7 +172,7 @@ impl RoomBreaker {
         self.bricks_broken_total = 0;
         self.wide_timer = 0.0;
         self.paddle_w = BASE_PADDLE_W;
-        self.paddle_x = 0.5;
+        self.paddle_x = self.home_x();
         self.game_over = false;
         self.pending_rumble = None;
         self.pending_sfx.clear();
@@ -138,6 +180,44 @@ impl RoomBreaker {
         self.particles.clear();
         self.populate_bricks();
         self.reset_ball();
+    }
+
+    /// Where the player is along the stage, 0 to 1: where the controller was found in the
+    /// room, or the middle when it was not (or not surely). The paddle starts there and the
+    /// score is written there, in front of whoever is playing.
+    #[must_use]
+    pub fn home_x(&self) -> f32 {
+        let half = self.paddle_w * 0.5 + 0.01;
+        self.kit
+            .controller_location
+            .as_ref()
+            .filter(|at| at.confidence >= SURE_OF_PLAYER && at.stage_pos[0].is_finite())
+            .map_or(0.5, |at| at.stage_pos[0] as f32)
+            .clamp(half, 1.0 - half)
+    }
+
+    /// The size in pixels to draw the game at: 540 tall and as wide as the stage is, so a
+    /// pixel is square on the wall and round things are round.
+    #[must_use]
+    pub fn frame_size(&self) -> (u32, u32) {
+        let width = (FRAME_HEIGHT as f32 * self.aspect).round() as u32;
+        (
+            width.clamp(FRAME_HEIGHT / 2, FRAME_HEIGHT * 4) & !1,
+            FRAME_HEIGHT,
+        )
+    }
+
+    /// How many times [`Self::step`] has run.
+    #[must_use]
+    pub fn steps(&self) -> u64 {
+        self.steps
+    }
+
+    /// A number that changes whenever what [`Self::render_rgba`] draws may have: with every
+    /// step and every restart. While it stays, a picture drawn before is still the picture.
+    #[must_use]
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     /// Takes and clears any queued haptic pulse emitted during simulation steps.
@@ -180,9 +260,16 @@ impl RoomBreaker {
         }
     }
 
-    /// Advances the simulation by `dt` seconds.
+    /// Advances the simulation by `dt` seconds (at most a 20th of one). Call it once a frame:
+    /// the balls are moved in as many equal steps as keep each under a 120th of a second.
     pub fn step(&mut self, dt: f32, input: ArcadeInput) {
-        let dt = dt.clamp(0.0, 0.05);
+        let dt = if dt.is_finite() {
+            dt.clamp(0.0, MAX_STEP)
+        } else {
+            0.0
+        };
+        self.steps += 1;
+        self.revision += 1;
         self.clock += dt;
         self.decay_effects(dt);
 
@@ -201,54 +288,63 @@ impl RoomBreaker {
         if input.launch {
             self.launch_stuck_balls();
         }
-        self.step_balls(dt);
-        self.step_capsules(dt);
+        let pieces = (dt * PHYSICS_HZ - 1e-3).ceil().max(1.0);
+        let piece = dt / pieces;
+        for _ in 0..pieces as u32 {
+            self.step_capsules(piece);
+            if !self.step_balls(piece) {
+                break;
+            }
+        }
 
-        if self.bricks.iter().all(|b| !b.alive) && self.doors.is_empty() {
+        // A wave is cleared by breaking its bricks: one that never had any is not a wave won.
+        let cleared = !self.bricks.is_empty() && self.bricks.iter().all(|b| !b.alive);
+        if cleared && self.doors.is_empty() {
             self.advance_wave(false);
         }
     }
 
+    /// Lays this wave's bricks in every bank, following each bank's own perspective. When no
+    /// bank can hold one (every surface sits down by the paddle) the game lays a bank of its
+    /// own above them, so a wave always has bricks to clear.
     fn populate_bricks(&mut self) {
         self.bricks.clear();
-        let palette = [
+        for bank in 0..self.banks.len() {
+            self.lay_bank(bank);
+        }
+        if self.bricks.is_empty() {
+            self.banks.push(SurfaceZone::upright(OWN_BANK));
+            self.lay_bank(self.banks.len() - 1);
+        }
+    }
+
+    fn lay_bank(&mut self, bank_idx: usize) {
+        const PALETTE: [[u8; 3]; 5] = [
             [232, 111, 44],
             [56, 189, 248],
             [250, 204, 21],
             [74, 222, 128],
             [244, 114, 182],
         ];
-        for (bank_idx, bank) in self.banks.iter().enumerate() {
-            let [bx, by, bw, bh] = bank.bounds;
-            let cols = ((bw * 22.0).round() as usize).clamp(2, 7);
-            let rows = ((bh * 18.0).round() as usize).clamp(2, 5);
-            let pad_x = (bw * 0.06).max(0.004);
-            let pad_y = (bh * 0.08).max(0.004);
-            let inner_w = (bw - 2.0 * pad_x).max(0.02);
-            let inner_h = (bh - 2.0 * pad_y).max(0.02);
-            let gap = 0.004;
-            let cell_w =
-                ((inner_w - gap * (cols.saturating_sub(1) as f32)) / cols as f32).max(0.01);
-            let cell_h =
-                ((inner_h - gap * (rows.saturating_sub(1) as f32)) / rows as f32).max(0.01);
-            for r in 0..rows {
-                for c in 0..cols {
-                    let x = bx + pad_x + c as f32 * (cell_w + gap);
-                    let y = by + pad_y + r as f32 * (cell_h + gap);
-                    if y + cell_h > PADDLE_Y - 0.12 {
-                        continue;
-                    }
-                    let hp = if self.wave >= 2 && r == 0 { 2 } else { 1 };
-                    let color = palette[(bank_idx + r) % palette.len()];
-                    self.bricks.push(Brick {
-                        rect: [x, y, cell_w, cell_h],
-                        color,
-                        hp,
-                        alive: true,
-                        bank_index: bank_idx,
-                    });
-                }
+        let bank = &self.banks[bank_idx];
+        let cols = ((bank.bounds[2] * 22.0).round() as usize).clamp(2, 7);
+        let rows = ((bank.bounds[3] * 18.0).round() as usize).clamp(2, 5);
+        for (cell, quad) in geom::grid_in_quad(&bank.corners, cols, rows)
+            .into_iter()
+            .enumerate()
+        {
+            let row = cell / cols;
+            let around = geom::bounds(&quad);
+            if around[1] + around[3] > PADDLE_Y - PADDLE_CLEARANCE {
+                continue;
             }
+            self.bricks.push(Brick {
+                quad,
+                color: PALETTE[(bank_idx + row) % PALETTE.len()],
+                hp: if self.wave >= 2 && row == 0 { 2 } else { 1 },
+                alive: true,
+                bank_index: bank_idx,
+            });
         }
     }
 
@@ -263,6 +359,7 @@ impl RoomBreaker {
             warp_cooldown: 0.0,
             trail: [(self.paddle_x, PADDLE_Y); 6],
             trail_len: 0,
+            trail_clock: 0.0,
         });
     }
 
@@ -282,7 +379,7 @@ impl RoomBreaker {
             z.flash = (z.flash - dt * 3.0).max(0.0);
         }
         for p in &mut self.particles {
-            p.x += p.vx * dt;
+            p.x += p.vx * dt / self.aspect;
             p.y += p.vy * dt;
             p.life -= dt;
         }
@@ -324,86 +421,25 @@ impl RoomBreaker {
         }
     }
 
-    fn step_balls(&mut self, dt: f32) {
-        let mut advance_via_door = false;
-        let bricks_left = self.bricks.iter().filter(|b| b.alive).count();
-        let half_pad = self.paddle_w * 0.5;
-
+    /// Moves every flying ball `piece` seconds on and lets it hit what it reaches. False when
+    /// that ended the play of this frame: the wave changed, or the last ball was lost.
+    fn step_balls(&mut self, piece: f32) -> bool {
+        let mut breached = false;
         for idx in 0..self.balls.len() {
             if self.balls[idx].stuck {
                 continue;
             }
-            self.balls[idx].warp_cooldown = (self.balls[idx].warp_cooldown - dt).max(0.0);
-            let (ox, oy) = (self.balls[idx].x, self.balls[idx].y);
-            let tlen = self.balls[idx].trail_len.min(5);
-            for t in (1..=tlen).rev() {
-                self.balls[idx].trail[t] = self.balls[idx].trail[t - 1];
-            }
-            self.balls[idx].trail[0] = (ox, oy);
-            self.balls[idx].trail_len = (tlen + 1).min(6);
-
-            self.balls[idx].x += self.balls[idx].vx * dt;
-            self.balls[idx].y += self.balls[idx].vy * dt;
-
-            if self.balls[idx].x < BALL_RADIUS {
-                self.balls[idx].x = BALL_RADIUS;
-                self.balls[idx].vx = self.balls[idx].vx.abs();
-            } else if self.balls[idx].x > 1.0 - BALL_RADIUS {
-                self.balls[idx].x = 1.0 - BALL_RADIUS;
-                self.balls[idx].vx = -self.balls[idx].vx.abs();
-            }
-            if self.balls[idx].y < BALL_RADIUS + 0.04 {
-                self.balls[idx].y = BALL_RADIUS + 0.04;
-                self.balls[idx].vy = self.balls[idx].vy.abs();
-            }
-
-            let bx = self.balls[idx].x;
-            let by = self.balls[idx].y;
-            if self.balls[idx].vy > 0.0
-                && by + BALL_RADIUS >= PADDLE_Y - PADDLE_HALF_H
-                && by - BALL_RADIUS <= PADDLE_Y + PADDLE_HALF_H
-                && (bx - self.paddle_x).abs() <= half_pad + BALL_RADIUS
-            {
-                let offset = ((bx - self.paddle_x) / half_pad).clamp(-1.0, 1.0);
-                let speed = (self.balls[idx].vx.hypot(self.balls[idx].vy)).max(BASE_BALL_SPEED);
-                let angle = offset * 1.12;
-                self.balls[idx].vx = speed * angle.sin();
-                self.balls[idx].vy = -(speed * angle.cos()).abs().max(0.28);
-                self.balls[idx].y = PADDLE_Y - PADDLE_HALF_H - BALL_RADIUS - 0.002;
-                self.combo = 0;
-                self.spawn_sparks(bx, PADDLE_Y - PADDLE_HALF_H, [232, 111, 44], 6);
-                self.queue_rumble(RumblePulse::TAP);
-                self.queue_sfx(ArcadeSfx::PaddleBounce);
-            }
-
+            self.fly(idx, piece);
+            self.bounce_off_paddle(idx);
             self.collide_ball_bricks(idx);
             self.collide_ball_portals(idx);
-
-            let (dx, dy) = (self.balls[idx].x, self.balls[idx].y);
-            if let Some(di) = self
-                .doors
-                .iter()
-                .position(|d| rect_circle_hit(dx, dy, BALL_RADIUS, d.bounds))
-            {
-                let door_bounds = self.doors[di].bounds;
-                self.doors[di].flash = 1.0;
-                if bricks_left == 0 {
-                    advance_via_door = true;
-                    self.spawn_sparks(dx, dy, [250, 204, 21], 18);
-                    self.queue_rumble(RumblePulse::DOOR_BREACH);
-                    self.queue_sfx(ArcadeSfx::DoorBreach);
-                } else {
-                    reflect_rect(&mut self.balls[idx], door_bounds);
-                    self.spawn_sparks(dx, dy, [148, 163, 184], 5);
-                    self.queue_rumble(RumblePulse::LOCKED_DOOR);
-                }
-            }
+            breached |= self.collide_ball_door(idx);
         }
 
         self.balls.retain(|b| b.y <= 1.0 + BALL_RADIUS * 2.0);
-        if advance_via_door {
+        if breached {
             self.advance_wave(true);
-            return;
+            return false;
         }
         if self.balls.is_empty() {
             self.lives = self.lives.saturating_sub(1);
@@ -415,55 +451,160 @@ impl RoomBreaker {
             } else {
                 self.reset_ball();
             }
+            return false;
         }
+        true
+    }
+
+    /// Carries ball `idx` along its way for `piece` seconds, off the side walls and the
+    /// ceiling, dropping a point of its trail every `TRAIL_EVERY` seconds of flight however
+    /// long the frames are.
+    fn fly(&mut self, idx: usize, piece: f32) {
+        let reach = BALL_RADIUS / self.aspect;
+        let aspect = self.aspect;
+        let b = &mut self.balls[idx];
+        b.warp_cooldown = (b.warp_cooldown - piece).max(0.0);
+        b.trail_clock += piece;
+        if b.trail_clock >= TRAIL_EVERY {
+            b.trail_clock -= TRAIL_EVERY;
+            let kept = b.trail_len.min(5);
+            b.trail.copy_within(0..kept, 1);
+            b.trail[0] = (b.x, b.y);
+            b.trail_len = kept + 1;
+        }
+
+        b.x += b.vx * piece / aspect;
+        b.y += b.vy * piece;
+
+        if b.x < reach {
+            b.x = reach;
+            b.vx = b.vx.abs();
+        } else if b.x > 1.0 - reach {
+            b.x = 1.0 - reach;
+            b.vx = -b.vx.abs();
+        }
+        if b.y < BALL_RADIUS + CEILING {
+            b.y = BALL_RADIUS + CEILING;
+            b.vy = b.vy.abs();
+        }
+    }
+
+    fn bounce_off_paddle(&mut self, idx: usize) {
+        let half_pad = self.paddle_w * 0.5;
+        let reach = BALL_RADIUS / self.aspect;
+        let (bx, by) = (self.balls[idx].x, self.balls[idx].y);
+        let touching = self.balls[idx].vy > 0.0
+            && by + BALL_RADIUS >= PADDLE_Y - PADDLE_HALF_H
+            && by - BALL_RADIUS <= PADDLE_Y + PADDLE_HALF_H
+            && (bx - self.paddle_x).abs() <= half_pad + reach;
+        if !touching {
+            return;
+        }
+        let offset = ((bx - self.paddle_x) / half_pad).clamp(-1.0, 1.0);
+        let b = &mut self.balls[idx];
+        let speed = b.vx.hypot(b.vy).max(BASE_BALL_SPEED);
+        let angle = offset * 1.12;
+        b.vx = speed * angle.sin();
+        b.vy = -(speed * angle.cos()).abs().max(0.28);
+        b.y = PADDLE_Y - PADDLE_HALF_H - BALL_RADIUS - 0.002;
+        self.combo = 0;
+        self.spawn_sparks(bx, PADDLE_Y - PADDLE_HALF_H, [232, 111, 44], 6);
+        self.queue_rumble(RumblePulse::TAP);
+        self.queue_sfx(ArcadeSfx::PaddleBounce);
+    }
+
+    /// Turns ball `idx` back from what it has run into and sets it down just clear of it.
+    fn bounce(&mut self, idx: usize, contact: geom::Contact) {
+        let [nx, ny] = contact.normal;
+        let b = &mut self.balls[idx];
+        let into = b.vx * nx + b.vy * ny;
+        if into < 0.0 {
+            b.vx -= 2.0 * into * nx;
+            b.vy -= 2.0 * into * ny;
+        }
+        let out = contact.depth + 1e-4;
+        b.x += nx * out / self.aspect;
+        b.y += ny * out;
+    }
+
+    /// The radius of a portal's round mouth, in stage heights: as big as fits its surface.
+    pub(super) fn mouth(&self, portal: &SurfaceZone) -> f32 {
+        0.45 * (portal.bounds[2] * self.aspect).min(portal.bounds[3])
     }
 
     fn collide_ball_portals(&mut self, idx: usize) {
         if self.balls[idx].warp_cooldown > 0.0 {
             return;
         }
-        let (px, py) = (self.balls[idx].x, self.balls[idx].y);
+        let at = [self.balls[idx].x, self.balls[idx].y];
         let Some(pi) = self
             .portals
             .iter()
-            .position(|p| point_in_rect(px, py, p.bounds))
+            .position(|p| geom::apart(at, p.centre(), self.aspect) <= self.mouth(p))
         else {
             return;
         };
         let next = (pi + 1) % self.portals.len();
-        let dest = self.portals[next].bounds;
+        let dest = self.portals[next].centre();
         self.portals[pi].flash = 1.0;
         self.portals[next].flash = 1.0;
-        self.balls[idx].warp_cooldown = 0.5;
-        if self.portals.len() >= 2 {
-            self.balls[idx].x = dest[0] + dest[2] * 0.5;
-            self.balls[idx].y = dest[1] + dest[3] * 0.5;
+        let b = &mut self.balls[idx];
+        b.warp_cooldown = 0.5;
+        if next == pi {
+            b.vy = -b.vy;
         } else {
-            self.balls[idx].vy = -self.balls[idx].vy;
+            b.x = dest[0];
+            b.y = dest[1];
         }
-        self.balls[idx].vx = (self.balls[idx].vx * 1.08).clamp(-MAX_BALL_SPEED, MAX_BALL_SPEED);
-        self.balls[idx].vy = (self.balls[idx].vy * 1.08).clamp(-MAX_BALL_SPEED, MAX_BALL_SPEED);
+        // A little faster out than in, never past the fastest a ball may fly.
+        let speed = b.vx.hypot(b.vy).max(1e-6);
+        let boost = (speed * 1.08).min(MAX_BALL_SPEED.max(speed)) / speed;
+        b.vx *= boost;
+        b.vy *= boost;
+        let (nx, ny) = (b.x, b.y);
         self.add_score(100);
-        let (nx, ny) = (self.balls[idx].x, self.balls[idx].y);
-        self.spawn_sparks(px, py, [56, 189, 248], 10);
+        self.spawn_sparks(at[0], at[1], [56, 189, 248], 10);
         self.spawn_sparks(nx, ny, [244, 114, 182], 12);
         self.queue_rumble(RumblePulse::PORTAL);
         self.queue_sfx(ArcadeSfx::PortalWarp);
     }
 
+    /// Lets ball `idx` meet a door. True when the door was unlocked and the ball went through.
+    fn collide_ball_door(&mut self, idx: usize) -> bool {
+        let at = [self.balls[idx].x, self.balls[idx].y];
+        let Some((di, contact)) = self.doors.iter().enumerate().find_map(|(i, door)| {
+            geom::circle_quad(at, BALL_RADIUS, &door.corners, self.aspect).map(|c| (i, c))
+        }) else {
+            return false;
+        };
+        self.doors[di].flash = 1.0;
+        if self.bricks.iter().any(|b| b.alive) {
+            self.bounce(idx, contact);
+            self.spawn_sparks(at[0], at[1], [148, 163, 184], 5);
+            self.queue_rumble(RumblePulse::LOCKED_DOOR);
+            return false;
+        }
+        self.spawn_sparks(at[0], at[1], [250, 204, 21], 18);
+        self.queue_rumble(RumblePulse::DOOR_BREACH);
+        self.queue_sfx(ArcadeSfx::DoorBreach);
+        true
+    }
+
     fn collide_ball_bricks(&mut self, ball_idx: usize) {
-        let (bx, by) = (self.balls[ball_idx].x, self.balls[ball_idx].y);
-        let hit = self
-            .bricks
-            .iter()
-            .position(|b| b.alive && rect_circle_hit(bx, by, BALL_RADIUS, b.rect));
-        let Some(bi) = hit else {
+        let at = [self.balls[ball_idx].x, self.balls[ball_idx].y];
+        let hit = self.bricks.iter().enumerate().find_map(|(i, b)| {
+            if !b.alive {
+                return None;
+            }
+            geom::circle_quad(at, BALL_RADIUS, &b.quad, self.aspect).map(|c| (i, c))
+        });
+        let Some((bi, contact)) = hit else {
             return;
         };
-        let rect = self.bricks[bi].rect;
+        let [cx, cy] = self.bricks[bi].centre();
         let color = self.bricks[bi].color;
         let bank_idx = self.bricks[bi].bank_index;
-        reflect_rect(&mut self.balls[ball_idx], rect);
+        self.bounce(ball_idx, contact);
 
         self.bricks[bi].hp = self.bricks[bi].hp.saturating_sub(1);
         if self.bricks[bi].hp == 0 {
@@ -479,7 +620,7 @@ impl RoomBreaker {
             if let Some(bank) = self.banks.get_mut(bank_idx) {
                 bank.flash = 1.0;
             }
-            self.spawn_sparks(rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5, color, 10);
+            self.spawn_sparks(cx, cy, color, 10);
             if self.bricks_broken_total.is_multiple_of(5) {
                 let kind = match (self.bricks_broken_total / 5) % 3 {
                     0 => PowerKind::Wide,
@@ -487,8 +628,8 @@ impl RoomBreaker {
                     _ => PowerKind::Slow,
                 };
                 self.capsules.push(PowerCapsule {
-                    x: rect[0] + rect[2] * 0.5,
-                    y: rect[1] + rect[3] * 0.5,
+                    x: cx,
+                    y: cy,
                     vy: 0.32,
                     kind,
                 });
@@ -497,26 +638,26 @@ impl RoomBreaker {
             self.add_score(20);
             self.queue_rumble(RumblePulse::TAP);
             self.queue_sfx(ArcadeSfx::PaddleBounce);
-            self.spawn_sparks(bx, by, [255, 255, 255], 4);
+            self.spawn_sparks(at[0], at[1], [255, 255, 255], 4);
         }
     }
 
     fn step_capsules(&mut self, dt: f32) {
         let half_pad = self.paddle_w * 0.5;
+        let reach = CAPSULE_RADIUS / self.aspect;
+        let paddle_x = self.paddle_x;
+        let on_paddle = |c: &PowerCapsule| {
+            (c.y - PADDLE_Y).abs() <= PADDLE_HALF_H + CAPSULE_RADIUS
+                && (c.x - paddle_x).abs() <= half_pad + reach
+        };
         let mut caught = Vec::new();
         for c in &mut self.capsules {
             c.y += c.vy * dt;
-            if (c.y - PADDLE_Y).abs() <= PADDLE_HALF_H + 0.018
-                && (c.x - self.paddle_x).abs() <= half_pad + 0.018
-            {
+            if on_paddle(c) {
                 caught.push(*c);
             }
         }
-        self.capsules.retain(|c| {
-            c.y <= 1.03
-                && !((c.y - PADDLE_Y).abs() <= PADDLE_HALF_H + 0.018
-                    && (c.x - self.paddle_x).abs() <= half_pad + 0.018)
-        });
+        self.capsules.retain(|c| c.y <= 1.03 && !on_paddle(c));
         for c in caught {
             self.add_score(75);
             self.queue_sfx(ArcadeSfx::PowerUp);
@@ -586,37 +727,7 @@ impl RoomBreaker {
     }
 }
 
-fn point_in_rect(x: f32, y: f32, r: [f32; 4]) -> bool {
-    x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]
-}
-
-fn rect_circle_hit(cx: f32, cy: f32, radius: f32, r: [f32; 4]) -> bool {
-    let nx = cx.clamp(r[0], r[0] + r[2]);
-    let ny = cy.clamp(r[1], r[1] + r[3]);
-    let dx = cx - nx;
-    let dy = cy - ny;
-    dx * dx + dy * dy <= radius * radius
-}
-
-fn reflect_rect(ball: &mut Ball, r: [f32; 4]) {
-    let cx = r[0] + r[2] * 0.5;
-    let cy = r[1] + r[3] * 0.5;
-    let dx = (ball.x - cx) / (r[2] * 0.5).max(0.001);
-    let dy = (ball.y - cy) / (r[3] * 0.5).max(0.001);
-    if dx.abs() > dy.abs() {
-        ball.vx = if dx >= 0.0 {
-            ball.vx.abs()
-        } else {
-            -ball.vx.abs()
-        };
-    } else {
-        ball.vy = if dy >= 0.0 {
-            ball.vy.abs()
-        } else {
-            -ball.vy.abs()
-        };
-    }
-}
-
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_room;

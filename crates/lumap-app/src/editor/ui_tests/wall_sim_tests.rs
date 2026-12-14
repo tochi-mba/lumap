@@ -185,3 +185,64 @@ fn unplugged_prompt_opens_and_dismisses_and_offline_game_auto_opens() {
 
     h.state_mut().settings.wall_sim = WallSimSettings::default();
 }
+
+/// The frames drawn, the steps the game was told to take and the steps it took, so far.
+fn game_counts(h: &Harness<'static, LumapApp>) -> (u64, u64, u64) {
+    let editor = &h.state().editor;
+    let steps = editor.game.arcade.as_ref().map_or(0, |game| {
+        game.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .steps()
+    });
+    (h.ctx.cumulative_pass_nr(), editor.game.ticks, steps)
+}
+
+#[test]
+fn room_breaker_takes_one_step_a_frame_whatever_else_steers_it() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().settings.wall_sim = WallSimSettings::default();
+    h.state_mut().editor.start_builtin_game();
+    // A projector window reads the keys too, and the wall view the pointer.
+    h.state_mut().editor.open_outputs.push("left".into());
+    h.state_mut().wall_sim.open = true;
+    settle(&mut h);
+    assert!(h.state().editor.builtin_game_active());
+
+    // The pointer over the wall view's picture (between its title and its buttons, or where
+    // it opens), a steering key held down and the ball launched: every place that has
+    // something to tell the game, in the same frames.
+    let over_view = match (h.query_by_label("Pop out"), h.query_by_label("Wipe")) {
+        (Some(above), Some(below)) => {
+            let (above, below) = (above.rect(), below.rect());
+            egui::pos2(
+                f32::midpoint(above.center().x, below.center().x),
+                f32::midpoint(above.bottom(), below.top()),
+            )
+        }
+        _ => egui::pos2(1154.0, 715.0),
+    };
+    let before = game_counts(&h);
+    h.hover_at(over_view);
+    h.key_down(Key::D);
+    h.key_press(Key::Space);
+    h.run_steps(6);
+    let after = game_counts(&h);
+
+    let frames = after.0 - before.0;
+    assert!(frames >= 6, "{frames}");
+    assert_eq!(after.1 - before.1, frames, "one step asked for a frame");
+    assert_eq!(after.2 - before.2, frames, "and one taken");
+    assert!(
+        !h.state().editor.builtin_game_hud().unwrap().waiting_launch,
+        "Space still launches the ball"
+    );
+    // Nothing is left waiting for a step that will not come.
+    h.key_up(Key::D);
+    h.state_mut().editor.stop_builtin_game();
+    settle(&mut h);
+    assert!(h.state().editor.game.queued_input.is_none());
+
+    h.state_mut().editor.open_outputs.clear();
+    h.state_mut().settings.wall_sim = WallSimSettings::default();
+}

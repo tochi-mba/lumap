@@ -61,12 +61,16 @@ impl LumapApp {
     pub(super) fn stream_game_vision(&mut self, seen: &vision::Seen) {
         let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
         if self.editor.builtin_game_active() && w > 0.0 {
+            // Where the hand or the light is along the stage, through the scan: the camera
+            // seldom looks square at the wall, and its picture is not the stage.
+            let cam = self.vision.as_ref().map(|v| v.camera().to_string());
+            let cam = cam.as_deref();
             if let Some(hand) = seen.hands.first() {
-                self.editor.game.pointer_x =
-                    Some((lumap_vision::gestures::pinch_point(hand).x / w) as f32);
+                let tip = lumap_vision::gestures::pinch_point(hand);
+                self.editor.game.pointer_x = Some(self.editor.game_pointer_x(tip, seen.size, cam));
             } else if self.editor.project.game.stream_vision {
                 if let Some((pos, _)) = seen.spot {
-                    let nx = (pos.x / w) as f32;
+                    let nx = self.editor.game_pointer_x(pos, seen.size, cam);
                     let moved = self
                         .editor
                         .game
@@ -606,6 +610,47 @@ mod tests {
         let ((resumed, ..), _) = app.resolve_lightbar_target(t0 + Duration::from_secs(4));
         assert_eq!(resumed, [10, 20, 30]);
         assert!(!app.live.beacon_dark_hold);
+    }
+
+    #[test]
+    fn a_hand_or_a_light_steers_room_breaker_by_where_it_is_on_the_stage() {
+        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+        app.editor.start_builtin_game();
+        // Far to the right of the camera's picture: all there is to go by without a scan.
+        let at = Vec2::new(140.0, 45.0);
+        let hand = lumap_vision::gestures::HandPose {
+            landmarks: [at; 21],
+            handedness: 1.0,
+            score: 1.0,
+        };
+        let mut seen = vision::Seen {
+            hands: vec![hand],
+            size: (160, 90),
+            ..vision::Seen::default()
+        };
+        app.stream_game_vision(&seen);
+        assert!((app.editor.game.pointer_x.unwrap() - 0.875).abs() < 1e-6);
+
+        // The scan knows the camera sees that place near the right edge of the left
+        // projector, which is the middle of the two projectors' stage.
+        app.editor
+            .scans
+            .put(crate::editor::wall::tests::leaning_scan("left"));
+        app.stream_game_vision(&seen);
+        let by_hand = app.editor.game.pointer_x.unwrap();
+        assert!((by_hand - 0.48).abs() < 0.02, "{by_hand}");
+
+        // A light is placed the same way, when the camera's light is wanted.
+        seen.hands.clear();
+        seen.spot = Some((Vec2::new(30.0, 40.0), 1.0));
+        app.editor.project.game.stream_vision = false;
+        app.stream_game_vision(&seen);
+        assert!((app.editor.game.pointer_x.unwrap() - by_hand).abs() < 1e-6);
+        app.editor.project.game.stream_vision = true;
+        app.stream_game_vision(&seen);
+        let by_light = app.editor.game.pointer_x.unwrap();
+        assert!((by_light - 0.065).abs() < 0.02, "{by_light}");
+        assert!(app.editor.game.last_camera_pointer_x.is_some());
     }
 
     #[test]

@@ -444,7 +444,9 @@ impl Project {
     /// Returns a renderable copy of the project for the built-in Room Breaker arcade game.
     /// Guarantees every enabled projector without a full-frame surface receives a pure-black
     /// `__game-stage-*` backdrop surface at `z = i32::MIN` so the paddle, ball, and HUD remain
-    /// visible even when a room only maps small architectural objects.
+    /// visible even when a room only maps small architectural objects. The backdrop shows the
+    /// game unwarped, so it is cut away (a hole mask) wherever a mapped surface of that
+    /// projector shows the game warped: the two never show through or beside each other.
     #[must_use]
     pub fn with_builtin_game(&self, source_id: &str) -> Self {
         let mut proj = self.with_game(source_id);
@@ -496,7 +498,7 @@ impl Project {
                 blend_mode: super::project::BlendMode::Normal,
                 crop: Crop::default(),
                 warp: WarpKind::default(),
-                masks: Vec::new(),
+                masks: backdrop::holes(&proj.surfaces, &o.id),
                 locked: false,
                 face_anchor: None,
             });
@@ -529,6 +531,7 @@ impl Project {
     }
 }
 
+mod backdrop;
 mod template;
 pub(crate) use template::glyph_3x5;
 pub use template::render_stage_template_rgba;
