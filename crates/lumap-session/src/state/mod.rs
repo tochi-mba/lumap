@@ -554,6 +554,7 @@ mod beat;
 pub mod command_bus;
 pub mod companion;
 pub mod companion_mic;
+pub mod companion_tell;
 pub mod companion_view;
 pub mod control;
 pub mod game;

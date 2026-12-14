@@ -93,6 +93,7 @@ pub fn card(
     }
 
     identity_and_avatar_section(ui, editor, actions);
+    super::companion_tell_ui::tell_section(ui, editor);
     speech_and_movement_section(ui, editor);
     legibility_and_dead_zones_section(ui, editor, comp_ui);
     vision_section(ui, editor, comp_ui);

@@ -9,6 +9,7 @@ pub mod beat_strip;
 pub mod bus;
 pub mod camera;
 mod companion_canvas;
+pub mod companion_tell_ui;
 pub mod companion_ui;
 mod companion_vision;
 pub mod content;

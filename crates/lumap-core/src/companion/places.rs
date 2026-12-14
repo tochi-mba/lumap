@@ -17,6 +17,10 @@ pub struct RoomSurface {
     /// What the people in the room call it.
     #[serde(default)]
     pub nicknames: Vec<String>,
+    /// The scanned room features on it, as they are named ("ledge 2"): another way to name it.
+    /// Empty with no scan.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<String>,
     /// Its number, from 1, in the order the show lists its surfaces ("surface 2").
     pub number: usize,
     /// The projector it is on.
@@ -134,6 +138,7 @@ pub fn room_surfaces(project: &Project) -> Vec<RoomSurface> {
                 id: s.id.clone(),
                 name: surface_name(&s.id),
                 nicknames: s.nicknames.clone(),
+                features: Vec::new(),
                 number: i + 1,
                 projector: s.output.clone(),
                 center: [round(center.x), round(center.y)],
@@ -145,6 +150,45 @@ pub fn room_surfaces(project: &Project) -> Vec<RoomSurface> {
         .collect()
 }
 
+/// A named thing a projector's scan found in the room ("ledge 2"), where it sits in that
+/// projector's picture.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScannedPlace {
+    /// What it is called ("ledge 2", "the door").
+    pub name: String,
+    /// The projector whose scan found it.
+    pub projector: String,
+    /// Its middle in that projector's picture, 0 to 1 across and down.
+    pub center: [f64; 2],
+}
+
+/// Gives each scanned feature to the surface it sits on: the smallest surface of its projector
+/// whose box holds its middle. A feature on no surface names no place and is left out.
+pub fn attach_features(surfaces: &mut [RoomSurface], features: &[ScannedPlace]) {
+    for f in features {
+        let name = key_words(&f.name).join(" ");
+        if name.is_empty() {
+            continue;
+        }
+        let holds = |s: &RoomSurface| {
+            s.projector == f.projector
+                && (f.center[0] - s.center[0]).abs() <= s.size[0] / 2.0 + 1e-9
+                && (f.center[1] - s.center[1]).abs() <= s.size[1] / 2.0 + 1e-9
+        };
+        let best = surfaces
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| holds(s))
+            .min_by(|a, b| a.1.area.total_cmp(&b.1.area))
+            .map(|(i, _)| i);
+        if let Some(i) = best {
+            if !surfaces[i].features.contains(&name) {
+                surfaces[i].features.push(name);
+            }
+        }
+    }
+}
+
 fn round(v: f64) -> f64 {
     if v.is_finite() {
         (v * 1000.0).round() / 1000.0
@@ -153,7 +197,8 @@ fn round(v: f64) -> f64 {
     }
 }
 
-/// How a surface is offered as a candidate: `wall-left (surface 1, "the shelf")`.
+/// How a surface is offered as a candidate: `wall-left (surface 1, "the shelf", with
+/// ledge 2)`.
 #[must_use]
 pub fn describe(s: &RoomSurface) -> String {
     let mut out = format!("{} (surface {}", s.id, s.number);
@@ -161,6 +206,10 @@ pub fn describe(s: &RoomSurface) -> String {
         out.push_str(", \"");
         out.push_str(n);
         out.push('"');
+    }
+    if !s.features.is_empty() {
+        out.push_str(", with ");
+        out.push_str(&s.features.join(", "));
     }
     out.push(')');
     out
@@ -285,15 +334,16 @@ fn by_direction(
 
 fn all_words(s: &RoomSurface) -> Vec<String> {
     let mut w = key_words(&s.name);
-    for n in &s.nicknames {
+    for n in s.nicknames.iter().chain(&s.features) {
         w.extend(key_words(n));
     }
     w
 }
 
 /// The surface `phrase` names: its id, its name in words, a nickname, "surface N" (the number
-/// listed), or a position on the projectors ("left", "top", "in front" is the largest, most
-/// central). An unclear phrase is answered with the candidates.
+/// listed), a scanned feature on it ("the door", "ledge 2", see [`attach_features`]), or a
+/// position on the projectors ("left", "top", "in front" is the largest, most central). An
+/// unclear phrase is answered with the candidates.
 pub fn resolve_place(surfaces: &[RoomSurface], phrase: &str) -> Result<String, Unclear> {
     let raw = phrase.trim();
     if surfaces.is_empty() {
@@ -339,6 +389,13 @@ pub fn resolve_place(surfaces: &[RoomSurface], phrase: &str) -> Result<String, U
         .collect();
     if !named.is_empty() {
         return one_of(&named, raw);
+    }
+    let featured: Vec<&RoomSurface> = surfaces
+        .iter()
+        .filter(|s| s.features.iter().any(|f| key_words(f).join(" ") == joined))
+        .collect();
+    if !featured.is_empty() {
+        return one_of(&featured, raw);
     }
     let dirs: Vec<Direction> = keys.iter().filter_map(|w| direction(w)).collect();
     if !dirs.is_empty() {
@@ -387,6 +444,7 @@ mod tests {
             id: id.into(),
             name: surface_name(id),
             nicknames: nick.iter().map(|n| (*n).to_string()).collect(),
+            features: Vec::new(),
             number,
             projector: "p".into(),
             center: [across, y],
@@ -469,6 +527,67 @@ mod tests {
             ["a", "b"]
         );
         assert_eq!(Unclear::plain("x").to_string(), "x");
+    }
+
+    fn scanned(name: &str, projector: &str, x: f64, y: f64) -> ScannedPlace {
+        ScannedPlace {
+            name: name.into(),
+            projector: projector.into(),
+            center: [x, y],
+        }
+    }
+
+    /// The room with a scan: the door on the left wall, a ledge on the shelf, a bowl on two
+    /// surfaces, and features that sit on no surface.
+    fn scanned_room() -> Vec<RoomSurface> {
+        let mut r = room();
+        attach_features(
+            &mut r,
+            &[
+                // Inside both the left and the main wall's boxes: the smaller one has it.
+                scanned("the door", "p", 0.2, 0.6),
+                scanned("ledge 1", "p", 0.8, 0.2),
+                scanned("Ledge 1", "p", 0.8, 0.21),
+                scanned("bowl", "p", 0.82, 0.8),
+                scanned("bowl", "p", 0.5, 0.45),
+                // Another projector with no surfaces, a feature off every surface, no name.
+                scanned("ledge 1", "q", 0.5, 0.5),
+                scanned("window", "p", 0.02, 0.02),
+                scanned("the", "p", 0.5, 0.5),
+            ],
+        );
+        r
+    }
+
+    #[test]
+    fn scanned_features_name_the_surface_they_sit_on() {
+        let r = scanned_room();
+        assert_eq!(r[0].features, ["door"]);
+        assert_eq!(r[1].features, ["bowl"]);
+        assert_eq!(r[2].features, ["ledge 1"], "one name once");
+        assert_eq!(r[3].features, ["bowl"]);
+        assert_eq!(resolve_place(&r, "the door").unwrap(), "wall-left");
+        assert_eq!(resolve_place(&r, "on the door").unwrap(), "wall-left");
+        assert_eq!(resolve_place(&r, "ledge 1").unwrap(), "shelf");
+        assert_eq!(resolve_place(&r, "the ledge").unwrap(), "shelf");
+        assert_eq!(resolve_place(&r, "the left ledge").unwrap(), "shelf");
+        // A feature on two surfaces asks back.
+        let bowl = resolve_place(&r, "the bowl").unwrap_err();
+        assert_eq!(bowl.candidates, ["wall-main", "surface-2"]);
+        assert!(bowl.message.contains("with bowl"), "{bowl}");
+        // A feature on no surface names nothing.
+        assert!(resolve_place(&r, "the window").is_err());
+        assert_eq!(
+            describe(&r[2]),
+            "shelf (surface 3, \"top shelf\", \"Over the sofa\", with ledge 1)"
+        );
+        // Names and nicknames still come first, and positions still work.
+        assert_eq!(resolve_place(&r, "the left wall").unwrap(), "wall-left");
+        assert_eq!(resolve_place(&r, "middle").unwrap(), "wall-main");
+        // With no scan nothing is listed and nothing changes.
+        assert!(room().iter().all(|s| s.features.is_empty()));
+        let json = serde_json::to_value(&room()[0]).unwrap();
+        assert!(json.get("features").is_none(), "{json}");
     }
 
     #[test]

@@ -55,7 +55,7 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "companion_events",
-            "description": "Poll reactive room events since an optional monotonic sequence number.",
+            "description": "Poll reactive room events since an optional monotonic sequence number. A user_message event is what the person typed to the companion in lumap: answer it (with companion_say and the ambient tools) only when data.answered_by is outside_ai.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

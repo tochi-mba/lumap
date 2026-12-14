@@ -10,7 +10,7 @@ use lumap_core::ambient::zones::Zone;
 use lumap_core::companion::ambient::{
     put_choices, AmbientListing, AmbientOp, AmbientRequest, ChoiceKind, PutChoice, PutContent,
 };
-use lumap_core::companion::places::Unclear;
+use lumap_core::companion::places::{attach_features, surface_name, ScannedPlace, Unclear};
 use lumap_core::geom::Vec2;
 use lumap_core::project::ambient_sound::PieceSound;
 use lumap_core::project::day_part;
@@ -81,13 +81,44 @@ impl Editor {
             .into_iter()
             .map(|(p, _)| p.id.as_str())
             .collect();
-        AmbientListing::build(
+        let mut listing = AmbientListing::build(
             &self.project,
             &drawn,
             self.ambient.showing(),
             why_not,
             ambient_choices(),
-        )
+        );
+        attach_features(&mut listing.surfaces, &self.scanned_places());
+        listing
+    }
+
+    /// The named features the projectors' scans found ("ledge 2", "corner 1"), as places;
+    /// keep-dark clutter is no place to put anything. Empty with no scan.
+    #[must_use]
+    pub fn scanned_places(&self) -> Vec<ScannedPlace> {
+        self.scans
+            .ready()
+            .iter()
+            .flat_map(|scan| {
+                scan.features
+                    .iter()
+                    .filter(|f| !f.keep_dark)
+                    .filter(|f| !f.outline.is_empty())
+                    .map(|f| {
+                        let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]);
+                        for p in &f.outline {
+                            lo = [lo[0].min(p.x), lo[1].min(p.y)];
+                            hi = [hi[0].max(p.x), hi[1].max(p.y)];
+                        }
+                        ScannedPlace {
+                            name: surface_name(&f.id),
+                            projector: scan.projector.clone(),
+                            center: [f64::midpoint(lo[0], hi[0]), f64::midpoint(lo[1], hi[1])],
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect()
     }
 
     /// [`Self::ambient_listing`] as JSON (`GET /api/companion/ambient`, the `ambient` query).
