@@ -269,10 +269,15 @@ impl Editor {
                 }
             }
         }
-        if at < self.project.soundtrack.seconds() {
-            self.jukebox.seek(at, now);
-        } else {
+        if at >= self.project.soundtrack.seconds() {
             self.jukebox.stop();
+        } else if !self.jukebox.seek(at, now) && together {
+            // The music had played out (or never started) and the cues are moved back into
+            // it: it starts there, held when the show is.
+            self.jukebox.play(at, now);
+            if paused {
+                self.jukebox.pause(now);
+            }
         }
         self.remote_dirty = true;
         self.invalidate_frame_scenes();

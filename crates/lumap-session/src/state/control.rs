@@ -21,7 +21,8 @@ fn plain(value: &ParamValue) -> String {
 
 impl Editor {
     /// Applies a patch from a controller (OSC, MIDI, the phone remote). Cue addresses
-    /// (`/cue/go`, `/cue/<id>/go`, `/cue/stop`) are handled here; everything else goes to the
+    /// (`/cue/go`, `/cue/<id>/go`, `/cue/stop`, `/cue/back`, `/cue/pause`, `/cue/resume` and
+    /// `/cue/seek <seconds>`) are handled here; everything else goes to the
     /// project directly, without undo, and is echoed to OSC feedback.
     pub fn handle_control(&mut self, patch: &ParamPatch, now: f64) -> bool {
         let segs: Vec<&str> = patch
@@ -37,8 +38,9 @@ impl Editor {
                 self.cue_stop();
                 true
             }
-            ["cue", "pause"] => self.pause_show(now),
-            ["cue", "resume"] => self.resume_show(now),
+            // A button that sends 0 when it is let go does not undo its own press.
+            ["cue", "pause"] => patch.value.as_bool() == Some(false) || self.pause_show(now),
+            ["cue", "resume"] => patch.value.as_bool() == Some(false) || self.resume_show(now),
             ["cue", "seek"] => match patch.value {
                 ParamValue::Number(at) => self.seek_show(at, now),
                 _ => false,
@@ -71,8 +73,9 @@ impl Editor {
                     self.dirty = true;
                     if self.project.blackout {
                         self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
-                        self.sync_music_mute();
                     }
+                    // The music goes down with a blackout and comes back up with its end.
+                    self.sync_music_mute();
                     // A hand on a fader keeps the ambient scene waiting; its own values do not.
                     if segs.first() != Some(&"ambient") && !self.ambient.showing() {
                         self.ambient.activity(now, false);

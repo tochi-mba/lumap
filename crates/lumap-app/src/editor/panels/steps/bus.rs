@@ -144,6 +144,7 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
                     .small(),
             );
         }
+        super::scrub::pause_and_scrub(ui, editor, t, now);
     } else if !start_times(&editor.project.cues).is_empty()
         && editor.cues.current.is_some()
         && ui
@@ -155,7 +156,7 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
     }
     if let Some(fade) = &editor.cues.fade {
         ui.add(
-            egui::ProgressBar::new(fade.progress(now) as f32)
+            egui::ProgressBar::new(fade.progress(editor.cues.paused.unwrap_or(now)) as f32)
                 .desired_width(90.0)
                 .desired_height(10.0)
                 .fill(crate::theme::SIGNAL)
@@ -191,8 +192,9 @@ fn safety(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
     if editor.jukebox.volume_waits() {
         ui.label(RichText::new("from the next song").weak().small())
             .on_hover_text(
-                "Songs play through ffplay, which cannot change the level of a song that is \
-                 already playing: the new level is heard when the next song starts.",
+                "lumap's own mixer could not open a sound output, so songs play through \
+                 ffplay, which cannot change the level of a song that is already playing: the \
+                 new level is heard when the next song starts.",
             );
     }
     vu(ui, editor);
@@ -218,8 +220,8 @@ fn safety(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
 }
 
 /// What the meter has to show: the loudest of what lumap can measure, or nothing to measure.
-/// Songs play through ffplay, which reports no level, so only what plays through lumap's own
-/// mixer (the room's ambient sound) moves it.
+/// Songs and the room's ambient sound both play through lumap's own mixer, which reports its
+/// peaks; songs that fall back to one ffplay each report no level.
 pub fn vu_levels(editor: &Editor) -> Option<[f32; 2]> {
     let song = editor
         .jukebox
@@ -270,11 +272,11 @@ fn vu(ui: &mut egui::Ui, editor: &Editor) {
     let label = vu_label(levels);
     response
         .on_hover_text(if levels.is_some() {
-            "Peak level, left over right, of what plays through lumap's own mixer (the \
-             room's ambient sound). Songs play through ffplay and are not metered."
+            "Peak level, left over right, of what plays through lumap's own mixer: the \
+             show's songs and the room's ambient sound."
         } else {
-            "Nothing to meter: songs play through ffplay, which reports no level, and no \
-             ambient sound plays through lumap's mixer."
+            "Nothing to meter: no song or ambient sound plays through lumap's mixer (songs \
+             that fall back to ffplay report no level)."
         })
         .widget_info(move || egui::WidgetInfo::labeled(egui::Role::Meter, true, label.clone()));
     if levels.is_none() {

@@ -199,6 +199,15 @@ fn the_show_maker_makes_a_show_that_runs_from_go() {
     assert_eq!(h.state().editor.cues.current, Some(0));
     assert!(h.state().editor.show_running());
     assert_eq!(out.started().len(), 2);
+    // Pause holds the show and its music where they are; Resume lets them run on.
+    assert!(h.query_by_label("Show position").is_some(), "the scrub bar");
+    click(&mut h, "Pause show");
+    assert!(h.state().editor.show_paused());
+    assert_eq!(out.pauses(), [true], "the song is held, not stopped");
+    assert!(h.query_by_label("PAUSED").is_some());
+    click(&mut h, "Resume show");
+    assert!(!h.state().editor.show_paused());
+    assert_eq!(out.pauses(), [true, false]);
     // Live, the console tells where the show is and what plays, and lists the songs.
     h.state_mut().editor.enter_show_mode();
     settle(&mut h);
