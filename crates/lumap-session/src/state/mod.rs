@@ -297,6 +297,11 @@ pub struct Editor {
     pub ambient_time: Option<f64>,
     /// An hour held in place of the clock's ("show me the night scene"), until let go.
     pub ambient_hour: Option<f64>,
+    /// The ambient piece picked in the Ambient workspace (its inspector shows it), by id.
+    pub ambient_selected: Option<String>,
+    /// Where the room's ambient scene is kept between shows and restarts (`ambient-room.toml`);
+    /// `None` keeps it nowhere (tests, the CLI).
+    pub room_file: Option<PathBuf>,
     /// Projector settings changed while live, on their way to the show file.
     pub kept: keep::Kept,
     /// Game Mode runtime state.
@@ -466,6 +471,8 @@ impl Editor {
             ambient_on_since: None,
             ambient_time: None,
             ambient_hour: None,
+            ambient_selected: None,
+            room_file: None,
             kept: keep::Kept::default(),
             game: game::GameRuntime::default(),
             stage: stage::StageArbiter::default(),
@@ -522,6 +529,7 @@ impl Editor {
     }
 }
 
+mod ambient_atmosphere;
 mod ambient_presets;
 mod companion_runtime;
 mod editor_ops;
@@ -529,6 +537,7 @@ mod objects_layout;
 pub use editor_ops::{measure_white_balance_gain, measure_white_balance_gain_from_scan};
 pub mod ambient;
 pub mod ambient_room;
+pub mod ambient_studio;
 pub mod command_bus;
 pub mod companion;
 pub mod companion_mic;

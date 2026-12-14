@@ -173,6 +173,21 @@ fn through(points: &mut [Vec2], at: [usize; 4]) {
         (q0.scale(2.0) + q1.scale(-9.0) + q2.scale(18.0) + q3.scale(-5.0)).scale(1.0 / 6.0);
 }
 
+/// Where output point `at` falls on a surface drawn through `warp` (its own 0 to 1), or `None`
+/// when the surface is not there.
+#[must_use]
+pub fn uv_inside(warp: &WarpKind, at: Vec2) -> Option<Vec2> {
+    warp.output_to_uv(at).filter(|uv| {
+        (0.0..=1.0).contains(&uv.x)
+            && (0.0..=1.0).contains(&uv.y)
+            // A mesh answers with its nearest point even off it: only a true hit counts.
+            && (warp.uv_to_output(*uv) - at).length() < 1e-3
+    })
+}
+
+/// How sharp a part of a surface outside every measured sharp band counts as.
+pub const SOFT: f64 = 0.2;
+
 /// How sharp the projector is across a surface: a small grid over its unit square, 1 where it
 /// is crisp and 0 where it is soft. Flat when nothing was measured.
 #[derive(Debug, Clone, PartialEq)]
@@ -211,6 +226,34 @@ impl Sharpness {
             })
             .collect();
         Self { cols, rows, cells }
+    }
+
+    /// How sharp a surface is from the projector's sharp bands: rectangles of the output
+    /// (`[x, y, w, h]`, 0 to 1) with how readable each is (0 to 1). Each cell of an 8 by 8 grid
+    /// over the surface takes the best band its middle falls in, and [`SOFT`] where it falls in
+    /// none. No bands at all means nothing was measured: flat.
+    #[must_use]
+    pub fn from_bands(surface: &WarpKind, bands: &[([f64; 4], f64)]) -> Self {
+        const N: usize = 8;
+        if bands.is_empty() {
+            return Self::flat();
+        }
+        let mut cells = Vec::with_capacity(N * N);
+        for j in 0..N {
+            for i in 0..N {
+                let uv = Vec2::new((i as f64 + 0.5) / N as f64, (j as f64 + 0.5) / N as f64);
+                let p = surface.uv_to_output(uv);
+                let best = bands
+                    .iter()
+                    .filter(|([x, y, w, h], _)| {
+                        p.x >= *x && p.x <= x + w && p.y >= *y && p.y <= y + h
+                    })
+                    .map(|(_, score)| *score)
+                    .fold(SOFT, f64::max);
+                cells.push(best);
+            }
+        }
+        Self::new(N, N, cells)
     }
 
     /// How sharp one point of the surface is.
@@ -549,5 +592,41 @@ mod tests {
         // A surface that is all taken has no room, and the others are still placed.
         let full = [Zone::new(0.0, 0.0, 1.0, 1.0)];
         assert_eq!(lay_out(&wants[..1], &full, &flat), vec![None]);
+    }
+
+    #[test]
+    fn sharp_bands_of_the_output_say_where_a_surface_is_sharp() {
+        // A surface on the right half of the output; a sharp band across the output's top.
+        let host = WarpKind::Quad(Quad {
+            corners: [
+                Vec2::new(0.5, 0.0),
+                Vec2::new(1.0, 0.0),
+                Vec2::new(1.0, 1.0),
+                Vec2::new(0.5, 1.0),
+            ],
+        });
+        assert_eq!(Sharpness::from_bands(&host, &[]), Sharpness::flat());
+        let sharp = Sharpness::from_bands(&host, &[([0.0, 0.0, 1.0, 0.25], 0.9)]);
+        assert_eq!(sharp.at(Vec2::new(0.5, 0.05)), 0.9);
+        assert_eq!(sharp.at(Vec2::new(0.5, 0.9)), SOFT);
+        // A better band where two meet wins; one off the surface changes nothing.
+        let two = Sharpness::from_bands(
+            &host,
+            &[
+                ([0.0, 0.0, 1.0, 0.25], 0.5),
+                ([0.5, 0.0, 0.5, 0.5], 0.8),
+                ([0.0, 0.6, 0.4, 0.4], 1.0),
+            ],
+        );
+        assert_eq!(two.at(Vec2::new(0.5, 0.05)), 0.8);
+        assert_eq!(two.at(Vec2::new(0.5, 0.9)), SOFT);
+        // So a zone is placed in the band rather than below it.
+        let want = Want {
+            w: 0.3,
+            h: 0.15,
+            anchor: Vec2::new(0.5, 0.5),
+        };
+        let z = place(want, &[], &sharp).unwrap();
+        assert!(z.bottom() <= 0.25 + 1e-9, "{z:?}");
     }
 }

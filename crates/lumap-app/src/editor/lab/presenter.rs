@@ -86,7 +86,7 @@ pub fn place_for_address(addr: &ParamAddress, project: &Project) -> Place {
         ["ambient", "enabled"] => Place {
             step: Some(Workspace::Ambient),
             select: Some(Selection::None),
-            control: Some("Show between shows".into()),
+            control: Some("Room: Auto Between Shows".into()),
             fallback: Some("Ambient".into()),
             ..Default::default()
         },
@@ -456,11 +456,7 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
         Action::Recording { .. } => {
             simple(Some(Workspace::Perform), "Record the show", Some("Perform"))
         }
-        Action::Ambient { .. } => simple(
-            Some(Workspace::Ambient),
-            "Show ambient now",
-            Some("Ambient"),
-        ),
+        Action::Ambient { .. } => simple(Some(Workspace::Ambient), "Room: On Now", Some("Ambient")),
         Action::AmbientPut { .. } => {
             simple(Some(Workspace::Ambient), "Add to ambient", Some("Ambient"))
         }

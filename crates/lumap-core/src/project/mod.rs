@@ -724,7 +724,8 @@ mod validate;
 pub mod widget;
 
 pub use ambient::{
-    day_part, day_part_at, Ambient, DayPart, Hours, Piece, DAY_PARTS, FASTEST_LEAVE, OWN_SOURCE,
+    day_part, day_part_at, Ambient, DayPart, Hours, Piece, PieceLayer, DAY_PARTS, FASTEST_LEAVE,
+    OWN_SOURCE,
 };
 pub use camera::{
     Brush, CameraKind, CameraRole, CameraSetup, CameraSlot, PaintInput, RoomEffect, ScanLayer, Zone,

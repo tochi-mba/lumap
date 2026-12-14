@@ -171,6 +171,41 @@ impl Project {
         Some(piece_warp(piece, on))
     }
 
+    /// The ambient piece drawn at point `at` of output `output` (0 to 1), the topmost where
+    /// several are: a piece is clicked, not the show's surface under it. A piece drawn in a
+    /// zone answers only inside its zone; a hidden piece only when no shown piece is there.
+    #[must_use]
+    pub fn ambient_piece_at(&self, output: &str, at: Vec2) -> Option<&Piece> {
+        let covers = |piece: &Piece| {
+            let Some(on) = self.surface(&piece.surface).filter(|s| s.output == output) else {
+                return false;
+            };
+            crate::ambient::zones::uv_inside(&piece_warp(piece, on), at).is_some()
+        };
+        let mut under = self.ambient.pieces.iter().rev().filter(|p| covers(p));
+        let first = under.next()?;
+        if first.visible {
+            return Some(first);
+        }
+        under.find(|p| p.visible).or(Some(first))
+    }
+
+    /// The topmost visible surface on output `output` at point `at` (0 to 1), and where on it
+    /// (its own 0 to 1), for something dropped there.
+    #[must_use]
+    pub fn surface_at(&self, output: &str, at: Vec2) -> Option<(&Surface, Vec2)> {
+        let mut on: Vec<&Surface> = self
+            .surfaces
+            .iter()
+            .filter(|s| s.output == output && s.visible)
+            .collect();
+        // Drawn in z order, later ones over earlier: the last one there is on top.
+        on.sort_by_key(|s| s.z);
+        on.into_iter()
+            .rev()
+            .find_map(|s| crate::ambient::zones::uv_inside(&s.warp, at).map(|uv| (s, uv)))
+    }
+
     /// Takes out the pieces whose surface or source is gone, and the sources made for a piece
     /// (ids starting [`OWN_SOURCE`]) that nothing shows any more. Call it in the same edit that
     /// deletes a surface or replaces a piece, so nothing is left dangling. Returns how many

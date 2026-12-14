@@ -40,7 +40,7 @@ fn the_ambient_card_adds_pieces_shows_them_and_works_while_live() {
     assert_eq!(now.pieces[1].surface, "logo");
 
     // Shown by hand while editing, and sent away again.
-    click(&mut h, "Show ambient now");
+    click(&mut h, "Room: On Now");
     for _ in 0..80 {
         h.run_steps(3);
         std::thread::sleep(std::time::Duration::from_millis(50));
@@ -50,11 +50,12 @@ fn the_ambient_card_adds_pieces_shows_them_and_works_while_live() {
     }
     assert_eq!(h.state().editor.ambient.phase(), Phase::On);
     assert!(h.query_by_label("On").is_some());
-    click(&mut h, "Send ambient away");
+    click(&mut h, "Room: Off");
     assert!(!h.state().editor.ambient.asked_for());
+    assert!(!h.state().editor.project.ambient.enabled);
 
     // Switched on, and changed while live.
-    click(&mut h, "Show between shows");
+    click(&mut h, "Room: Auto Between Shows");
     assert!(h.state().editor.project.ambient.enabled);
     h.state_mut().editor.enter_show_mode();
     settle(&mut h);
@@ -239,11 +240,21 @@ fn ambient_one_click_presets_populate_and_show_live_and_yield_to_content() {
     project.ambient.pieces.clear();
     let mut h = harness(Editor::new(project, None));
     workspace(&mut h, "Ambient");
-    assert!(h.query_by_label("Quick presets").is_some());
+    assert!(h.query_by_label("Atmospheres").is_some());
 
+    let steps = h.state().editor.history.undo_len();
     click(&mut h, "Warm room");
-    assert!(!h.state().editor.project.ambient.pieces.is_empty());
-    assert!(h.state().editor.project.ambient.enabled);
+    let p = h.state().editor.project.clone();
+    assert!(!p.ambient.pieces.is_empty());
+    assert!(p.ambient.enabled);
+    // A backdrop behind, the room lamp held at the atmosphere's shade, its sound: one step.
+    assert!(p.ambient.pieces[0].backdrop);
+    assert_eq!(
+        p.game.lightbar.ambient_lamp,
+        lumap_core::game::AmbientLampMode::Fixed
+    );
+    assert!(p.ambient.pieces[0].sound.is_some());
+    assert_eq!(h.state().editor.history.undo_len(), steps + 1);
     assert!(h.state().editor.ambient.asked_for() || h.state().editor.ambient.showing());
     assert!(h.query_by_label("Hide ambient").is_some());
 
@@ -251,4 +262,126 @@ fn ambient_one_click_presets_populate_and_show_live_and_yield_to_content() {
     design_library(&mut h);
     click(&mut h, "Snow that settles");
     assert!(!h.state().editor.ambient.asked_for());
+}
+
+#[test]
+fn the_room_canvas_picks_a_piece_not_the_surface_and_its_inspector_edits_it() {
+    use lumap_core::project::{BlendMode, DAY_PARTS};
+    let _settings = settings_guard();
+    let mut project = demo_project();
+    project.ambient.pieces.clear();
+    let mut editor = Editor::new(project, None);
+    // A clock over the whole left wall, which covers the middle of the left projector.
+    let clock = SourceKind::Clock {
+        face: lumap_core::project::ClockFace::Analog,
+        seconds: true,
+        hours24: true,
+        color: [1.0; 4],
+        glow: 0.0,
+        wide: false,
+    };
+    editor
+        .ambient_put(crate::editor::state::ambient::Put {
+            id: "lamp".into(),
+            surface: "wall-left".into(),
+            content: crate::editor::state::ambient::Content::Kind(clock),
+            opacity: None,
+            blend: None,
+            hours: None,
+            sound: None,
+        })
+        .unwrap();
+    let mut h = harness(editor);
+    workspace(&mut h, "Ambient");
+    assert!(
+        h.query_by_label("Piece lamp").is_none(),
+        "nothing picked yet"
+    );
+
+    // A click in the middle of the canvas picks the piece, not the wall under it.
+    click(&mut h, "Room canvas");
+    assert_eq!(h.state().editor.ambient_selected.as_deref(), Some("lamp"));
+    assert_eq!(h.state().editor.selection, Selection::None);
+    assert!(h.query_by_label("Piece lamp").is_some());
+
+    let piece = |h: &Harness<'static, LumapApp>| {
+        h.state()
+            .editor
+            .project
+            .ambient
+            .piece("lamp")
+            .unwrap()
+            .clone()
+    };
+    click(&mut h, "Piece visible");
+    assert!(!piece(&h).visible);
+    click(&mut h, "Piece backdrop");
+    assert!(piece(&h).backdrop);
+    click(&mut h, "Piece blend");
+    click(&mut h, "Brighten (add)");
+    assert_eq!(piece(&h).blend_mode, BlendMode::Add);
+
+    // The day strip takes several parts at once, and All day clears them.
+    click(&mut h, "Show at Morning");
+    click(&mut h, "Show at Night");
+    let p = piece(&h);
+    assert!(
+        p.in_part(&DAY_PARTS[1]) && p.in_part(&DAY_PARTS[7]),
+        "{:?}",
+        p.spans()
+    );
+    assert_eq!(p.spans().len(), 2);
+    click(&mut h, "Piece all day");
+    assert!(piece(&h).spans().is_empty());
+
+    // A layer goes over it and comes off again.
+    click(&mut h, "Add layer");
+    click(&mut h, "Starfield");
+    assert_eq!(piece(&h).layers.len(), 1);
+    click(&mut h, "Remove layer layer-1");
+    assert!(piece(&h).layers.is_empty());
+
+    // A widget chip clicked drops in the middle of the picked piece's surface, in a zone.
+    click(&mut h, "Drop Digits clock on the room");
+    let pieces = h.state().editor.project.ambient.pieces.clone();
+    assert_eq!(pieces.len(), 2);
+    assert_eq!(pieces[1].surface, "wall-left");
+    assert!(pieces[1].zone.is_some());
+    assert_eq!(
+        h.state().editor.ambient_selected.as_deref(),
+        Some(pieces[1].id.as_str())
+    );
+    click(&mut h, "Send piece back");
+    assert_eq!(h.state().editor.project.ambient.pieces[0].id, pieces[1].id);
+    click(&mut h, "Close piece inspector");
+    assert!(h.state().editor.ambient_selected.is_none());
+}
+
+#[test]
+fn atmospheres_theme_and_the_room_switch_work_from_the_live_lock_console() {
+    let _settings = settings_guard();
+    let mut project = demo_project();
+    project.ambient.pieces.clear();
+    let mut h = harness(Editor::new(project, None));
+    h.state_mut().editor.show_mode = true;
+    settle(&mut h);
+    assert!(h.query_by_label("LIVE LOCK").is_some());
+    click(&mut h, "Atmosphere Rainy day");
+    let p = h.state().editor.project.clone();
+    assert_eq!(p.ambient.pieces.len(), 3);
+    assert_eq!(
+        p.ambient.style_pack,
+        Some(lumap_core::style_pack::StylePack::RetroLcd)
+    );
+    assert!(h.state().editor.show_mode, "still live");
+    click(&mut h, "Ambient theme");
+    click(&mut h, "Neon");
+    assert_eq!(
+        h.state().editor.project.ambient.style_pack,
+        Some(lumap_core::style_pack::StylePack::Neon)
+    );
+    click(&mut h, "Room: Off");
+    assert!(!h.state().editor.project.ambient.enabled);
+    click(&mut h, "Room: Auto Between Shows");
+    assert!(h.state().editor.project.ambient.enabled);
 }

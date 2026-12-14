@@ -7,13 +7,18 @@ use super::super::super::Editor;
 use super::super::Actions;
 pub use super::ambient_inspectors::{clock_controls, notice_controls, notice_glow_controls};
 use super::ambient_sections::{add_row, ambient_tuning_section};
-use eframe::egui::{self, RichText};
+use eframe::egui;
 use lumap_core::ambient::Phase;
 use lumap_core::project::{
     BannerLook, BannerStyle, ClockFace, PictureFrame, SourceKind, NOTICE_IMAGE_PEAK, OWN_SOURCE,
 };
 
+mod inspector;
 mod pieces;
+mod room_canvas;
+mod studio;
+pub(in crate::editor) use room_canvas::canvas_pick;
+pub use studio::{live_room, perform_room};
 
 /// What the pill on the card says, and whether it is lit.
 pub fn pill(editor: &Editor) -> (String, bool) {
@@ -162,29 +167,15 @@ pub fn sound_toggle(ui: &mut egui::Ui, editor: &mut Editor) {
     }
 }
 
-/// The card's body, organised action-first: Preview / Use Wall / Presets at the top,
-/// pieces on your wall in the middle, and timing/style/daylight controls below.
+/// The card's body: the room's one switch and the atmospheres at the top, the room canvas
+/// with the picked piece's inspector under it, the pieces on the wall, and then timing, style
+/// and daylight.
 pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     let a = editor.project.ambient.clone();
+    studio::room_switch(ui, editor);
+    ui.add_space(4.0);
+    studio::atmospheres(ui, actions);
     ui.horizontal_wrapped(|ui| {
-        let showing = editor.ambient.asked_for() || editor.ambient.showing();
-        let drawable = editor.current_ambient_drawable();
-        let text = if showing {
-            "Send ambient away"
-        } else {
-            "Show ambient now"
-        };
-        if ui
-            .add_enabled_ui(drawable, |ui| crate::theme::primary_button(ui, text))
-            .inner
-            .on_hover_text("Also the A key, /ambient/on over OSC and the phone remote.")
-            .on_disabled_hover_text(
-                "Add a piece below (or press Use what is on the wall) so there is something to show.",
-            )
-            .clicked()
-        {
-            editor.ambient_toggle();
-        }
         if ui
             .button("Use what is on the wall")
             .on_hover_text(
@@ -193,30 +184,6 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             .clicked()
         {
             editor.ambient_keep_wall();
-        }
-    });
-    let mut enabled = a.enabled;
-    if ui
-        .checkbox(&mut enabled, "Show between shows")
-        .on_hover_text("While live, the ambient scene comes by itself whenever the room is quiet.")
-        .changed()
-    {
-        editor.ambient_settings(|a| a.enabled = enabled);
-    }
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("Quick presets").weak().small());
-        for preset in [
-            super::super::super::state::ambient::AmbientPreset::WarmRoom,
-            super::super::super::state::ambient::AmbientPreset::DeskFocus,
-            super::super::super::state::ambient::AmbientPreset::CalmNight,
-        ] {
-            if ui
-                .small_button(preset.label())
-                .on_hover_text("Sets up surfaces, clock/looks, and shows Ambient live right away")
-                .clicked()
-            {
-                actions.ambient_preset = Some(preset);
-            }
         }
         if !a.pieces.is_empty()
             && ui
@@ -227,6 +194,10 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             editor.ambient_clear();
         }
     });
+    ui.add_space(4.0);
+    crate::theme::section_header(ui, "Room canvas");
+    room_canvas::show(ui, editor);
+    inspector::show(ui, editor);
     ui.add_space(4.0);
     crate::theme::section_header(ui, "Pieces on your wall");
     if a.pieces.is_empty() {

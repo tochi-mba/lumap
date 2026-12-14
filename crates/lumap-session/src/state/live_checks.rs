@@ -113,8 +113,10 @@ impl Editor {
         let missing: Vec<String> = sounds
             .iter()
             .filter(|(_, path)| {
+                // A built-in soundscape is made in code: it has no file to lose.
+                let built_in = lumap_sources::soundscape::Soundscape::of(path).is_some();
                 let path = path.to_string_lossy();
-                !lumap_sources::resolve(&path, &base).is_file()
+                !built_in && !lumap_sources::resolve(&path, &base).is_file()
             })
             .map(|(id, _)| (*id).to_string())
             .collect();

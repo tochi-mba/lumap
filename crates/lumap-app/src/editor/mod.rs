@@ -86,6 +86,13 @@ pub struct Launch {
     pub start_up: bool,
 }
 
+/// `editor` keeping the room's ambient scene in its file across shows and restarts, with the
+/// scene kept there taken in when its show has none of its own.
+fn with_room_file(mut editor: Editor) -> Editor {
+    editor.use_room_file(state::ambient_room::RoomAmbient::default_path());
+    editor
+}
+
 /// Runs the editor until the window closes.
 pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     let settings = Settings::load();
@@ -93,7 +100,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     let last = launch
         .show
         .then(|| settings.existing_recent().into_iter().next());
-    let editor = match launch.project.as_ref().or(last.flatten().as_ref()) {
+    let editor = with_room_file(match launch.project.as_ref().or(last.flatten().as_ref()) {
         Some(path) => {
             let mut editor = Editor::open(path)?;
             if let Some(auto) = crate::autosave::recoverable(path) {
@@ -114,7 +121,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             }
             editor
         }
-    };
+    });
     let mut launch_for_app = launch.clone();
     // With no show to go live with, the editor opens instead of the demo going live.
     launch_for_app.show &= editor.path.is_some();
@@ -503,6 +510,8 @@ impl LumapApp {
                 let fresh = Editor::with_cameras(Project::default(), None, cameras);
                 let mut old = std::mem::replace(&mut self.editor, fresh);
                 self.editor.adopt_services(&mut old);
+                // A new show keeps the room's ambient scene (and its projector).
+                self.editor.preserve_room_ambient_from(&old);
                 self.canvas.reset_view();
                 self.panels.home = true;
             }

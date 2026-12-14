@@ -441,7 +441,8 @@ impl LumapApp {
         }
         if let Some(preset) = actions.ambient_preset {
             self.editor.apply_ambient_preset(preset);
-            if self.editor.open_outputs.is_empty() {
+            // Live, the projector windows are already the show's.
+            if self.editor.open_outputs.is_empty() && !self.editor.show_mode {
                 self.open_placed_output_windows();
             }
         }

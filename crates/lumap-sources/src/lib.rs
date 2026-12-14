@@ -34,6 +34,7 @@ pub mod room_light;
 pub mod sequence;
 pub mod showcase;
 pub mod showmaker;
+pub mod soundscape;
 #[cfg(feature = "spout")]
 pub use live_input::spout;
 pub mod status;

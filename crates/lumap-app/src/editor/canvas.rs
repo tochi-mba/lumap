@@ -425,7 +425,16 @@ pub fn show(
                 &output_id,
                 scan.as_ref(),
             );
-            if !consumed && state.tool == Tool::Edit {
+            // In the Ambient workspace a click on an ambient piece picks the piece.
+            let picked = !consumed
+                && super::panels::steps::ambient::canvas_pick(
+                    ui,
+                    editor,
+                    &response,
+                    |p| map.to_norm(p),
+                    &output_id,
+                );
+            if !consumed && !picked && state.tool == Tool::Edit {
                 state.readout =
                     handles::interact(ui, editor, &mut state.handles, &response, &map, &output_id);
             }

@@ -69,6 +69,9 @@ struct SetAmbient {
     after_ambient: lumap_core::project::Ambient,
     before_own: Vec<Source>,
     after_own: Vec<Source>,
+    /// The room lamp an Atmosphere sets goes with the scene, in the same undo step.
+    before_lamp: lumap_core::haptics::LightbarConfig,
+    after_lamp: lumap_core::haptics::LightbarConfig,
 }
 
 fn replace_own_sources(sources: &mut Vec<Source>, own: &[Source]) {
@@ -80,10 +83,12 @@ impl Command<Project> for SetAmbient {
     fn apply(&self, p: &mut Project) {
         p.ambient = self.after_ambient.clone();
         replace_own_sources(&mut p.sources, &self.after_own);
+        p.game.lightbar = self.after_lamp;
     }
     fn revert(&self, p: &mut Project) {
         p.ambient = self.before_ambient.clone();
         replace_own_sources(&mut p.sources, &self.before_own);
+        p.game.lightbar = self.before_lamp;
     }
     fn coalesce_key(&self) -> Option<String> {
         Some("ambient-scene".into())
@@ -93,6 +98,7 @@ impl Command<Project> for SetAmbient {
             Some(l) => {
                 self.after_ambient.clone_from(&l.after_ambient);
                 self.after_own.clone_from(&l.after_own);
+                self.after_lamp = l.after_lamp;
                 true
             }
             _ => false,
@@ -331,11 +337,23 @@ impl Editor {
     }
 
     /// An edit to the ambient scene, optionally coalescing continuous drags until `commit` or
-    /// [`Editor::commit`].
+    /// [`Editor::commit`]. It keeps the scene, the sources made for it and the room lamp;
+    /// anything else `f` changes is left out.
     pub fn edit_ambient_live(&mut self, commit: bool, f: impl FnOnce(&mut Project)) -> bool {
+        self.edit_ambient_as(commit, "Edit ambient scene", f)
+    }
+
+    /// An edit to the ambient scene, committed as one undo step called `label`.
+    pub fn edit_ambient_named(&mut self, label: &str, f: impl FnOnce(&mut Project)) -> bool {
+        self.edit_ambient_as(true, label, f)
+    }
+
+    fn edit_ambient_as(&mut self, commit: bool, label: &str, f: impl FnOnce(&mut Project)) -> bool {
         let mut staged = self.project.clone();
         f(&mut staged);
         staged.tidy_ambient();
+        let after_lamp = staged.game.lightbar;
+        let before_lamp = self.project.game.lightbar;
         let after_ambient = staged.ambient;
         let after_own: Vec<Source> = staged
             .sources
@@ -349,7 +367,10 @@ impl Editor {
             .filter(|s| s.id.starts_with(OWN_SOURCE))
             .cloned()
             .collect();
-        if after_ambient == self.project.ambient && after_own == before_own {
+        if after_ambient == self.project.ambient
+            && after_own == before_own
+            && after_lamp == before_lamp
+        {
             if commit {
                 self.history.commit();
             }
@@ -358,13 +379,16 @@ impl Editor {
         let before_sources = self.project.sources.clone();
         let before_ambient = std::mem::replace(&mut self.project.ambient, after_ambient.clone());
         replace_own_sources(&mut self.project.sources, &after_own);
+        self.project.game.lightbar = after_lamp;
         self.history.push_applied(
-            Some("Edit ambient scene".into()),
+            Some(label.into()),
             Box::new(SetAmbient {
                 before_ambient,
                 after_ambient,
                 before_own,
                 after_own,
+                before_lamp,
+                after_lamp,
             }),
         );
         if commit {
@@ -380,6 +404,9 @@ impl Editor {
                 self.autosave_now();
             }
             self.keep_ambient_live();
+        }
+        if commit {
+            self.keep_room_ambient();
         }
         true
     }
@@ -653,4 +680,5 @@ impl Editor {
     }
 }
 
-pub use super::ambient_presets::{shape_of, AmbientPreset};
+pub use super::ambient_atmosphere::AmbientPreset;
+pub use super::ambient_presets::shape_of;

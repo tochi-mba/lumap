@@ -39,6 +39,9 @@ impl Kept {
 /// part of `show` stays as it is.
 pub fn keep_ambient(show: &mut Project, from: &Project) {
     show.ambient = from.ambient.clone();
+    // The room lamp's ambient shade goes with the scene (an atmosphere sets it).
+    show.game.lightbar.ambient_lamp = from.game.lightbar.ambient_lamp;
+    show.game.lightbar.ambient_rgb = from.game.lightbar.ambient_rgb;
     show.sources.retain(|s| !s.id.starts_with(OWN_SOURCE));
     show.sources.extend(
         from.sources

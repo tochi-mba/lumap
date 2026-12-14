@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-sources/src/live_input/notices.rs, crates/lumap-sources/src/widget.rs, crates/lumap-sources/src/lib.rs, crates/lumap-app/src/editor/panels/steps/ambient_widgets.rs, crates/lumap-session/src/state/rules.rs]
-depends: [overhaul-p5-ambient-studio-presets]
+depends: []
 added: 2026-12-12
 ---
 Repair the split notification system and finish stubbed Ambient widgets.
