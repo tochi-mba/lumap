@@ -87,7 +87,7 @@ impl BandMeter {
     }
 
     /// How loud each band of the latest [`WINDOW`] samples is: 1 for a sine at full scale
-    /// whose pitch falls in the band, 0 for one [`FLOOR_DB`] under it or quieter, and in
+    /// whose pitch falls in the band, 0 for one `FLOOR_DB` under it or quieter, and in
     /// between by its loudness in decibels.
     pub fn bands(&mut self) -> Bands {
         for k in 0..WINDOW {
