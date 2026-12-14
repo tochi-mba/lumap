@@ -84,6 +84,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - Wall widgets polish: status and now-playing text is fitted to its box, and now-playing lays itself out in proportion, with meters beside the header on wide panels. 12-hour clocks are centred, Pulse can go wide, and every clock face drops its faint marks in a bright room. The arcade HUD has a larger, proportional, joined-stroke font. The notice glow keeps time with the show's own banner. Moon & sun uses the Ambient location. Message boards can be rewritten from the phone remote's Show tab. The weather card fetches its forecast from Open-Meteo every half hour when *Allow internet fetch* is on and a *Weather place* is typed (only the place name is sent), and says plainly when it cannot.
 
+- Interactive Arcade launcher (a tile per game, game sound volume) and an Active Play banner over the canvas while Room Breaker runs: score and wave, Launch, Pause/Resume, Restart, Mute SFX and Exit to wall, which gives the wall back through the stage owner. Starting, restarting or resuming the game always lets go of the editor's keyboard focus. Press or drag on the canvas to steer the paddle; on a single game surface the pointer follows that surface's perspective. Going to Design pauses the game and says so on the canvas. Edit-on-the-wall handles leave the projector windows during play. Game sound effects have their own volume and mute, and their temp WAV files are removed when the player closes.
+
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
@@ -114,6 +116,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A shade chip that the ambient glow would cover switches the lamp to hold it, instead of being overwritten on the next frame.
 
 - The right-click parameter menu now opens on a slider's rail, not only on its number box.
+
+- A game surface that was deleted or sits on a switched-off projector now plays across the whole stage instead of on nothing.
 
 ## [0.12.0] - 2026-12-13
 
