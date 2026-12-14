@@ -461,6 +461,11 @@ impl LumapApp {
                     "Interactive mode"
                 });
                 ui.add_space(4.0);
+                // A solid bar beside the content, not egui's floating one over it: the floating
+                // bar is invisible until hovered yet takes every click on the panel's rightmost
+                // 10 px, so a Done, a Remove or a strip's last cell laid out there could not
+                // be clicked.
+                ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
                 egui::ScrollArea::vertical()
                     .id_salt(if is_ambient {
                         "lumap-ambient-left-scroll"
