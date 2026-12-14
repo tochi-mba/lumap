@@ -225,7 +225,7 @@ that runs itself brings them in and out, ending in the dark.
 
 A surface the scan found out of the projector's focus (a box close to the lens, say) gets
 broad looks only: chases, outlines, wireframes, windows and stars blur away there, so the show
-maker puts aurora on it instead. The surface's inspector and the Content step's library say so
+maker puts aurora on it instead. The surface's inspector and Design's **Library** say so
 in red ("box is out of focus: no text or thin lines"), and also name a surface the scan read
 badly over (clipped, washed out by daylight, or soft); hover for the whole story.
 
@@ -529,7 +529,7 @@ has said why it will not open, 45 for one that is still starting (a phone on a b
 can take half a minute).
 
 **A camera on its side.** A phone mounted in portrait sends the room on its side, often
-between black bars. Under the camera in Setup, *Rotate left* and *Rotate right* turn its picture
+between black bars. On the **Camera** card in Rig, *Rotate left* and *Rotate right* turn its picture
 a quarter at a time and *Mirror* flips it; each turn also finds the black bars and cuts them off
 (when the picture is too dark to tell, the bars stay as they were). The card says how the
 picture is set (*turned 90 degrees, black bars cut*). Once a projector is scanned, lumap knows
@@ -779,7 +779,7 @@ content = "edges"    # any source but another room view
 `lumap render` reads the scans named by each output's `scan` and draws room views the same way.
 
 **The camera as content.** The *Camera* tile puts the live picture on a surface: the picture
-of the show's camera, the one chosen in Setup ▸ Camera (the first camera when none is chosen),
+of the show's camera, the one chosen on Rig's **Camera** card (the first camera when none is chosen),
 and it follows when you choose another. A show that
 uses it opens at once, however long the camera takes to answer: the surface is black until the
 first picture arrives, never the magenta of content that is missing. If the camera will not
@@ -803,7 +803,7 @@ follow it; if the camera itself moved, *Scan again*.
 
 ### Record the show
 
-*Record the show* on the Show step (or `R`, `/record/start`, the phone remote's button) films
+*Record the show* on the **Recording** card in Perform (or `R`, `/record/start`, the phone remote's button) films
 the wall through the camera. How it works, where takes go and what to do when one fails is in
 [Recording the show](recording.md); cutting a take on the bars of the music is in
 [Takes and beat cut](recording.md#takes-and-beat-cut).
@@ -831,25 +831,65 @@ needs the token in `%LOCALAPPDATA%\lumap\lab\session.json`. See [lab.md](lab.md)
 
 ## 10. Keyboard
 
+The same list is in the app: press `?` or `F1`. Keys are grouped by where they work.
+
+**Everywhere**
+
 | Key | Action |
 |---|---|
-| Drag handle / Shift+drag | Move a point / the whole surface or mask |
-| Arrows (+Shift, +Alt) | Nudge 1 px (×10, ×0.1) |
-| Scroll, middle-drag, `0` | Zoom, pan, fit |
-| `G` / `S` | Grid / snapping |
-| `L`, Ctrl+D, Delete | Lock, duplicate, delete |
-| Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z | Undo / redo (a drag is one step) |
-| Ctrl+K | Command palette (jump to any step, card, surface, cue, overlay, or action) |
-| Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S | New / open / save / save as |
-| `I` | Identify outputs |
-| `T` | Stage view |
-| `Alt+[` / `Alt+]` | Blend gamma of the shown output |
+| `Ctrl+K` | Command palette (jump to anything) |
+| `1-5` / `Ctrl+1-5` | Rig / Design / Ambient / Interactive / Perform |
+| `Ctrl+Z` | Undo (a drag is one step) |
+| `Ctrl+Y` / `Ctrl+Shift+Z` | Redo |
+| `Ctrl+N` / `Ctrl+O` | New / open show |
+| `Ctrl+S` / `Ctrl+Shift+S` | Save / save as |
 | `B` | Blackout |
-| `A` | The ambient scene now, or away |
-| `R` | Record the show through the camera; in show mode, twice within two seconds to stop |
-| `Space` | GO |
-| `F10`, Escape Escape | Check the show and go live (`F10` again goes live); leave show mode |
-| `?` | This list, in the app |
+| `A` | Show or hide the ambient scene |
+| `M` | Ambient sound on and off |
+| `R` | Record the show (twice to stop when live) |
+| `?` / `F1` | This list |
+
+**Rig**
+
+| Key | Action |
+|---|---|
+| `I` | Identify: flash each projector's name on its wall |
+| `T` | Stage view: every placed projector on the desktop |
+| `Alt+[` / `Alt+]` | Blend gamma of the shown projector down / up (gamma match) |
+
+**Design**
+
+| Key | Action |
+|---|---|
+| Drag handle / body | Move a corner, control point, cut-out point, or whole surface |
+| Shift+click / Ctrl+click | Add range or toggle selection; drag empty space for marquee |
+| Alt+click | Cycle through stacked surfaces under the pointer |
+| Arrows / `Tab` | Nudge active handle by 1 px (`Shift` x10, `Alt` x0.1); `Tab` cycles corners |
+| Scroll / Space+drag / middle-drag | Zoom and pan the canvas (`Shift+2` fits selection, `0` resets) |
+| `G` / `S` | Grid / snapping (to edges, grid, and sibling surfaces) |
+| `Ctrl+A` | Select all visible unlocked surfaces on the projector |
+| `L` | Lock or unlock the selected surface |
+| `Ctrl+[` / `Ctrl+]` | Send surface backward / bring forward (`Shift`: back / front) |
+| `Ctrl+D` | Duplicate the selected surface(s) |
+| `Delete` / `Backspace` | Delete the selection (or active mask vertex) |
+
+**Perform**
+
+| Key | Action |
+|---|---|
+| `Space` | GO: fade to the next cue |
+| `F10` | Check the show and go live (again: go live) |
+| `Ctrl+Shift+M` | Open or close Wall Sim, the simulated wall |
+| Escape twice | Leave show mode |
+
+**Built-in game mode**
+
+| Key | Action |
+|---|---|
+| Left / Right or A / D | Move paddle / ship |
+| `Space` | Launch ball / fire |
+| `R` | Restart game |
+| `Escape` | Stop game |
 
 While a text field has the keyboard, keys go to the field (Backspace, Delete, arrows, Ctrl+Z);
 only Ctrl+S, Ctrl+Shift+S, Ctrl+O, Ctrl+N and `F10` still act.

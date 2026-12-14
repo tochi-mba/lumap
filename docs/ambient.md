@@ -7,8 +7,9 @@ Part of the [lumap manual](manual.md), chapter 6, Show mode.
   Golden hour, Dusk and Night move with today's real sunrise and sunset.
 
 A room that is always on needs something on the wall when no show runs. That is the ambient
-scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its card,
-*Ambient*, above the controllers.
+scene: a clock on the round lamp, a slow look on the doors. Its card, **Ambient scene**, is in
+the **Ambient** workspace's left rail (*Between shows*); Perform keeps a folded **Room ambient**
+section above the controllers.
 
 - **Pieces sit on mapped surfaces.** *Add to ambient* puts one piece (a clock with hands or
   digits, a look, any content of the show) on a surface. The piece borrows that surface's
@@ -236,7 +237,7 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   `peak` brightness cap (0.75 by default). Every setting (`style`, `show_art`, `show_visualizer`,
   `show_volume`, `show_progress`, `color`, `peak`, `wide`) works live through `/source/<id>/*`
   or the *Settings* button on any ambient piece row.
-- **Built-in scenes and optical illusions.** Step 3's Content Library now includes *Scenes*
+- **Built-in scenes and optical illusions.** Design's **Library** includes *Scenes*
   (*Astrolabe vault*, *Kyoto rain window*, *Cathedral corridor*, *Kintsugi moon*, *Cove molding*,
   *Water caustics*, *Cartographer compass*, *Abyssal hallway*, *Orbital airlock*,
   *Escher stairwell*, *Bioluminescent jelly*, *Monolith rift*, *Floating Saturn*,

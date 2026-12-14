@@ -408,14 +408,49 @@ lumap icon assets/lumap.ico                 # write the app icon (developers)
 lumap --lab                                 # enable local authenticated automation API</code></pre><button class="copy-button" type="button" data-copy="lumap show my-show.lumap.toml --start-up&#10;lumap render my-show.lumap.toml --out out/&#10;lumap export-stage show.lumap.toml --out d/&#10;lumap crop-recording vid.mp4 show.lumap.toml&#10;lumap new demo.lumap.toml --look &quot;Campfire&quot;&#10;lumap looks&#10;lumap validate show.lumap.toml&#10;lumap migrate old.lumap.toml&#10;lumap export-mapping show.lumap.toml -o room.lumap-map.toml&#10;lumap import-mapping show.lumap.toml room.lumap-map.toml&#10;lumap mappings&#10;lumap assistant chat &quot;dim the logo&quot; --project show.lumap.toml&#10;lumap mcp-companion --profile show&#10;lumap icon assets/lumap.ico&#10;lumap --lab">Copy</button></div>
 
           <h3>Keyboard Shortcuts</h3>
+          <p>The same list is in the app: press <kbd>?</kbd> or <kbd>F1</kbd>.</p>
           <div class="table-wrap">
             <table class="api-table">
-              <thead><tr><th>Key</th><th>Action</th><th>Key</th><th>Action</th></tr></thead>
+              <thead><tr><th>Key</th><th>Action</th></tr></thead>
               <tbody>
-                <tr><td><kbd>Ctrl+K</kbd></td><td>Command Palette (jump to anything; not while live)</td><td><kbd>Space</kbd></td><td>Cue GO / Launch Room Breaker ball</td></tr>
-                <tr><td><kbd>B</kbd></td><td>Toggle Show Blackout (also zeroes haptics)</td><td><kbd>I</kbd></td><td>Flash output IDs on connected projectors</td></tr>
-                <tr><td><kbd>T</kbd></td><td>Toggle Stage view across all outputs</td><td><kbd>G</kbd> / <kbd>S</kbd></td><td>Toggle alignment grid / corner snapping</td></tr>
-                <tr><td><kbd>Alt+[</kbd> / <kbd>Alt+]</kbd></td><td>Adjust blend gamma of the shown output</td><td><kbd>F10</kbd> / <kbd>Esc Esc</kbd></td><td>Enter Show Mode / double-tap to unlock</td></tr>
+                <tr><th colspan="2" scope="rowgroup">Everywhere</th></tr>
+                <tr><td><kbd>Ctrl+K</kbd></td><td>Command palette (jump to anything)</td></tr>
+                <tr><td><kbd>1-5</kbd> / <kbd>Ctrl+1-5</kbd></td><td>Rig / Design / Ambient / Interactive / Perform</td></tr>
+                <tr><td><kbd>Ctrl+Z</kbd></td><td>Undo</td></tr>
+                <tr><td><kbd>Ctrl+Y</kbd> / <kbd>Ctrl+Shift+Z</kbd></td><td>Redo</td></tr>
+                <tr><td><kbd>Ctrl+N</kbd> / <kbd>Ctrl+O</kbd></td><td>New / open show</td></tr>
+                <tr><td><kbd>Ctrl+S</kbd> / <kbd>Ctrl+Shift+S</kbd></td><td>Save / save as</td></tr>
+                <tr><td><kbd>B</kbd></td><td>Blackout</td></tr>
+                <tr><td><kbd>A</kbd></td><td>Show or hide the ambient scene</td></tr>
+                <tr><td><kbd>M</kbd></td><td>Ambient sound on and off</td></tr>
+                <tr><td><kbd>R</kbd></td><td>Record the show (twice to stop when live)</td></tr>
+                <tr><td><kbd>?</kbd> / <kbd>F1</kbd></td><td>This list</td></tr>
+                <tr><th colspan="2" scope="rowgroup">Rig</th></tr>
+                <tr><td><kbd>I</kbd></td><td>Identify: flash each projector&#39;s name on its wall</td></tr>
+                <tr><td><kbd>T</kbd></td><td>Stage view: every placed projector on the desktop</td></tr>
+                <tr><td><kbd>Alt+[</kbd> / <kbd>Alt+]</kbd></td><td>Blend gamma of the shown projector down / up (gamma match)</td></tr>
+                <tr><th colspan="2" scope="rowgroup">Design</th></tr>
+                <tr><td>Drag handle / body</td><td>Move a corner, control point, cut-out point, or whole surface</td></tr>
+                <tr><td>Shift+click / Ctrl+click</td><td>Add range or toggle selection; drag empty space for marquee</td></tr>
+                <tr><td>Alt+click</td><td>Cycle through stacked surfaces under the pointer</td></tr>
+                <tr><td>Arrows / <kbd>Tab</kbd></td><td>Nudge active handle by 1 px (Shift x10, Alt x0.1); Tab cycles corners</td></tr>
+                <tr><td>Scroll / Space+drag / middle-drag</td><td>Zoom and pan the canvas (Shift+2 fits selection, 0 resets)</td></tr>
+                <tr><td><kbd>G</kbd> / <kbd>S</kbd></td><td>Grid / snapping (to edges, grid, and sibling surfaces)</td></tr>
+                <tr><td><kbd>Ctrl+A</kbd></td><td>Select all visible unlocked surfaces on the projector</td></tr>
+                <tr><td><kbd>L</kbd></td><td>Lock or unlock the selected surface</td></tr>
+                <tr><td><kbd>Ctrl+[</kbd> / <kbd>Ctrl+]</kbd></td><td>Send surface backward / bring forward (Shift: back / front)</td></tr>
+                <tr><td><kbd>Ctrl+D</kbd></td><td>Duplicate the selected surface(s)</td></tr>
+                <tr><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td><td>Delete the selection (or active mask vertex)</td></tr>
+                <tr><th colspan="2" scope="rowgroup">Perform</th></tr>
+                <tr><td><kbd>Space</kbd></td><td>GO: fade to the next cue</td></tr>
+                <tr><td><kbd>F10</kbd></td><td>Check the show and go live (again: go live)</td></tr>
+                <tr><td><kbd>Ctrl+Shift+M</kbd></td><td>Open or close Wall Sim, the simulated wall</td></tr>
+                <tr><td>Escape twice</td><td>Leave show mode</td></tr>
+                <tr><th colspan="2" scope="rowgroup">Built-in game mode</th></tr>
+                <tr><td>Left / Right or A / D</td><td>Move paddle / ship</td></tr>
+                <tr><td><kbd>Space</kbd></td><td>Launch ball / fire</td></tr>
+                <tr><td><kbd>R</kbd></td><td>Restart game</td></tr>
+                <tr><td><kbd>Escape</kbd></td><td>Stop game</td></tr>
               </tbody>
             </table>
           </div>

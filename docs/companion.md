@@ -30,7 +30,7 @@ Plug any external AI agent (local LLM, Python script, Node bot, OpenClaw/MCP cli
 
 ### Phone Remote / Local HTTP API (`lumap.companion.v1`)
 
-Enable the Phone Remote server in Step 4, Show (`http://<host>:<port>`):
+Start the phone remote with *Start remote* on the **Phone remote** card (Perform, **Control** tab) (`http://<host>:<port>`):
 
 | Method & Path | Payload | Purpose |
 |---|---|---|

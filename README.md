@@ -13,8 +13,8 @@ lumap maps video, images, loops, shaders, games, and room-aware AI companions on
 surfaces through one or many projectors. It is a native Rust application (`egui` editor,
 `wgpu` renderer) with a few deliberate differences from the usual tools:
 
-- **Fast calibration & whole-room mapping.** Plug in projectors, click *Create outputs* (every
-  display gets a borderless grid), and drag corners on the canvas or directly on the wall.
+- **Fast calibration & whole-room mapping.** Plug in projectors, click *One projector per display*
+  in Rig (every display gets a borderless grid), and drag corners on the canvas or directly on the wall.
   Or point a webcam and *Scan the room*: lumap maps every pixel, reveals the wall under the
   canvas, flags soft-focus or obscured surfaces, sets overlap blends, and re-aligns a bumped
   projector in one click. Toggle *Whole room* or *Design on the room* (`room_view`) to span
