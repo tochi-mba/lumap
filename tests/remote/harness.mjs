@@ -19,6 +19,19 @@ export const COMPANION_JS = asset('remote-companion.js');
 export const ASK_JS = asset('remote-ask.js');
 export const TABS = ['show', 'room', 'companion', 'game', 'ask'];
 
+// Every style pack lumap-core has, `{name, label}` in its order, read from the Rust source so
+// a pack added there is one these tests expect on the page.
+const PACK_SOURCE = fs.readFileSync(
+  fileURLToPath(new URL('../../crates/lumap-core/src/style_pack.rs', import.meta.url)),
+  'utf8',
+);
+const between = (from, to) => PACK_SOURCE.slice(PACK_SOURCE.indexOf(from), PACK_SOURCE.indexOf(to));
+const arms = text => new Map([...text.matchAll(/Self::(\w+) => "([^"]+)"/g)].map(m => [m[1], m[2]]));
+const PACK_NAMES = arms(between('pub const fn name(self)', 'pub const fn label(self)'));
+const PACK_LABELS = arms(between('pub const fn label(self)', 'pub fn parse('));
+export const STYLE_PACKS = [...between('pub const ALL', 'pub const fn name(self)').matchAll(/Self::(\w+),/g)]
+  .map(([, variant]) => ({ name: PACK_NAMES.get(variant), label: PACK_LABELS.get(variant) }));
+
 // ---- a DOM just big enough for the page ----------------------------------------------
 
 const camel = name => name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
@@ -294,6 +307,7 @@ export function showState(over = {}) {
     },
     game: { active: true, builtin: true, score: 420, lives: 3, wave: 2, waiting_launch: false, game_over: false },
     assistant: assistant(),
+    style_packs: STYLE_PACKS,
     ...over,
   };
 }

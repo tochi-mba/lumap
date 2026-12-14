@@ -26,7 +26,7 @@ const STREAMS = typeof EventSource === 'function';
 
 const state = {
   role: 'full', name: '', params: {}, cues: [], current: null, recording: false,
-  transport: null, ambient: null, companion: null, game: null, assistant: null,
+  transport: null, ambient: null, companion: null, game: null, assistant: null, style_packs: null,
 };
 const sync = {
   es: null, online: false, locked: false, retry: 0, retryTimer: null, watchdog: null,
@@ -335,6 +335,7 @@ function applyState(s) {
   state.companion = s.companion || null;
   state.game = s.game || null;
   state.assistant = s.assistant || null;
+  state.style_packs = s.style_packs || null;
   applyRole(s.role);
   watchRoomLight();
   render();
@@ -585,6 +586,14 @@ function renderBoards() {
     box.value = board.text;
   }
 }
+// The style packs lumap has, as it lists them (`style_packs`), after the default.
+function renderPacks() {
+  const pick = $('ambient-style-pack');
+  const packs = (Array.isArray(state.style_packs) ? state.style_packs : []).filter(p => p && p.name);
+  const want = [['none', 'Default'], ...packs.map(p => [p.name, p.label || p.name])];
+  if ([...pick.children].map(o => `${o.value}=${o.textContent}`).join('\n') === want.map(w => w.join('=')).join('\n')) return;
+  pick.replaceChildren(...want.map(([value, textContent]) => Object.assign(document.createElement('option'), { value, textContent })));
+}
 function renderAmbient() {
   const a = state.ambient;
   const sound = !!(a && a.has_sound);
@@ -610,6 +619,7 @@ function renderAmbient() {
     : a.next_in != null ? `Ambient back in ${Math.ceil(a.next_in)}s` : 'Show ambient';
   $('ambient-hold').classList.toggle('lit', !!a.held);
   $('ambient-enabled').classList.toggle('lit', !!a.enabled);
+  renderPacks();
   $('ambient-style-pack').value = a.style_pack || 'none';
   showRange('ambient-level', 'ambient-level-pct', '/ambient/level', a.level ?? 1);
   if (sound) {

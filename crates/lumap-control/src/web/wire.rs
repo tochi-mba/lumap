@@ -5,10 +5,13 @@
 //! The view is slim on purpose. The companion's zone report and event feed and the
 //! assistant's step history have routes of their own; the page never read them from the
 //! state, so they are not in it. Values that only jitter (a countdown's fraction of a second,
-//! a moving dot's sixth decimal) are rounded, so a quiet show sends nothing.
+//! a moving dot's sixth decimal) are rounded, so a quiet show sends nothing. The style packs
+//! the Room tab offers never change while lumap runs, so they go in the first state and in no
+//! change after it.
 
 use super::roles::RemoteRole;
 use super::{RemoteAmbient, RemoteState, RemoteTransport};
+use lumap_core::style_pack::StylePack;
 use serde_json::{json, Map, Value};
 
 /// The keys of the companion's snapshot the page draws.
@@ -63,7 +66,16 @@ pub fn wire_state(state: &RemoteState, role: RemoteRole) -> Value {
             .as_ref()
             .filter(|_| role == RemoteRole::Full)
             .map_or(Value::Null, wire_assistant),
+        "style_packs": if room { style_packs() } else { Value::Null },
     })
+}
+
+/// Every style pack the core has, in its order, as `{name, label}` for the Room tab's menu.
+fn style_packs() -> Value {
+    StylePack::ALL
+        .iter()
+        .map(|p| json!({ "name": p.name(), "label": p.label() }))
+        .collect()
 }
 
 /// The ambient scene for the page: the countdown in whole seconds, and no light reading.
@@ -383,6 +395,7 @@ mod tests {
                 "params",
                 "recording",
                 "role",
+                "style_packs",
                 "transport"
             ],
             "no companion_zones, no companion_events"
@@ -412,6 +425,12 @@ mod tests {
         assert_eq!(wire["assistant"]["latest_seq"], 2);
         assert_eq!(wire["assistant"]["pending_approval"]["uses_photo"], true);
         assert_eq!(wire["game"]["score"], 120);
+        // The style packs: every one the core has, a name and a label each, and nothing more.
+        let packs = wire["style_packs"].as_array().unwrap();
+        assert_eq!(packs.len(), StylePack::ALL.len());
+        assert_eq!(packs[0], json!({ "name": "minimal", "label": "Minimal" }));
+        assert!(packs.iter().all(|p| p.as_object().unwrap().len() == 2));
+        assert!(serde_json::to_string(packs).unwrap().len() < 600);
         let text = serde_json::to_string(&wire).unwrap();
         for bloat in ["companion_zones", "companion_events", "safe_spots", "Asked"] {
             assert!(!text.contains(bloat), "{bloat} is still in the state");
@@ -426,7 +445,7 @@ mod tests {
         assert_eq!(show["recording"], true);
         assert!(show["params"].get("/ambient/level").is_none());
         assert!(show["params"].get("/show/master").is_some());
-        for key in ["ambient", "companion", "game", "assistant"] {
+        for key in ["ambient", "companion", "game", "assistant", "style_packs"] {
             assert_eq!(show[key], Value::Null, "show sees {key}");
         }
 
@@ -435,6 +454,10 @@ mod tests {
         assert_eq!(room["current"], Value::Null);
         assert_eq!(room["recording"], false);
         assert!(room["ambient"].is_object() && room["companion"].is_object());
+        assert_eq!(
+            room["style_packs"].as_array().unwrap().len(),
+            StylePack::ALL.len()
+        );
         assert_eq!(room["game"], Value::Null);
         assert_eq!(room["assistant"], Value::Null);
         assert!(room["params"].get("/show/master").is_none());
@@ -468,7 +491,7 @@ mod tests {
     #[test]
     fn an_empty_state_has_every_key() {
         let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
-        assert_eq!(wire.as_object().unwrap().len(), 10);
+        assert_eq!(wire.as_object().unwrap().len(), 12);
         assert_eq!(wire["ambient"], Value::Null);
         assert_eq!(wire["assistant"], Value::Null);
         assert_eq!(wire["current"], Value::Null);
