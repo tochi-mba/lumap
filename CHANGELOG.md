@@ -61,6 +61,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Twelve new looks and a Seasonal group: Topo contours, Bauhaus grid, Sun shafts, CRT phosphor, Kinetic moire, Hearth embers, Solar nebula, Ink flow, Laser lissajous, Cherry blossoms, Sky lanterns and Frost crystal (57 looks from 61 generators); the show maker gains Solar nebula, Contour map, Bauhaus and Laser lines scenes.
 - Looks that move with the music: a generator with `audio_reactive` (`/source/<id>/audio_reactive`) follows the songs and ambient sounds that play, at most three beats a second.
 
+- Lumap Co-Pilot is native: Claude streams straight into the editor and into `lumap assistant chat` / `fix-scan` (default model `claude-opus-5-5`, key from `ANTHROPIC_API_KEY`, no Python sidecar). Every change is first tried without touching the show and shown as a list and a translucent ghost of the surfaces it touches; nothing happens until you approve it, approved steps wait while you are dragging or typing, and Undo Co-Pilot changes takes back only its own edits. MCP gains `--profile show|studio` with a tool for every command and query; `lab.py` names itself on the Lab pill and gains `post`.
+- The Room Lamp card has one Controller Lamp selector (Follow Show, Ambient Glow with Fixed shade or Solar Sun, Light Bridge, Lamp Off) with a priority badge, in place of two overlapping selectors; old shows and every wire load unchanged. The Light Bridge travels between the ambient pieces that are up and animates only once the controller is located in a projector's light, and Solar Sun follows today's sunrise and sunset.
+
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
@@ -88,6 +91,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Generators reuse their frame and layer buffers instead of allocating megabytes a frame.
 - A Spout input moved to another sender no longer shows the old sender's last picture.
 - Content library: the notification, device status and now-playing tiles show the widget at work instead of a blank; look previews keep their shape and fill in under Eco; thumbnails show each switch of a test pattern at once, and thin grids no longer alias.
+- A shade chip that the ambient glow would cover switches the lamp to hold it, instead of being overwritten on the next frame.
 
 ## [0.12.0] - 2026-12-13
 
