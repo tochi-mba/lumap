@@ -264,7 +264,13 @@ pub fn header_text(seen_from: &str, projectors: usize) -> String {
 /// Draws the whole-room view in `avail`. False when no projector has a scan yet, and nothing
 /// was drawn.
 #[allow(clippy::too_many_lines)]
-pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, avail: Rect) -> bool {
+pub fn show(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut CanvasState,
+    avail: Rect,
+    actions: &mut super::panels::Actions,
+) -> bool {
     let scans: Vec<(String, Arc<ScanData>)> = editor
         .project
         .outputs
@@ -535,6 +541,9 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, ava
                 None => editor.selection = Selection::None,
             }
         }
+    }
+    if !editor.show_mode {
+        super::canvas_menu::room(editor, state, actions, &response, rect, &active_view);
     }
     true
 }

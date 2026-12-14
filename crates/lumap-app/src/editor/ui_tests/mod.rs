@@ -192,6 +192,7 @@ mod camera_tests;
 mod canvas_tests;
 mod companion_tests;
 mod content_tests;
+mod context_menu_tests;
 mod control_tests;
 mod core_tests;
 mod game_tests;

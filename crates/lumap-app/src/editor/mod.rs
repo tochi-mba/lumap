@@ -2,6 +2,7 @@
 
 mod canvas;
 mod canvas_dock;
+mod canvas_menu;
 mod displays;
 #[cfg(test)]
 mod e2e_tests;
