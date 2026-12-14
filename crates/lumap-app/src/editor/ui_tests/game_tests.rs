@@ -1,4 +1,5 @@
 use super::*;
+use crate::editor::panels::steps::locate_ui::{Status, LOCATE};
 use lumap_core::game::GAME_SOURCE_ID;
 use lumap_sources::{Frame, StaticSource};
 use std::sync::Arc;
@@ -141,12 +142,14 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
     assert!(h.query_by_label("DS4Windows UDP").is_some());
     assert!(h.query_by_label("HID").is_some());
     assert!(h.query_by_label("Bat High").is_some());
-    assert!(h.query_by_label("Locate in room").is_some());
+    // The controller card shows the same locate row as every other card.
+    assert!(h.query_by_label(LOCATE).is_some());
+    assert!(h.query_by_label(Status::NotLocated.label()).is_some());
 
     // Rig (Camera) shows "Also locate controller light" when controller is connected.
     workspace(&mut h, "Rig");
     assert!(h.query_by_label("Also locate controller light").is_some());
-    assert!(h.query_by_label("Locate controller").is_some());
+    assert!(h.query_by_label(LOCATE).is_some());
 }
 
 #[test]

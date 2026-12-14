@@ -1,4 +1,4 @@
-//! Unified Room Calibration Studio UI: Quick Scan track + Verify & Refine track.
+//! Unified Room Calibration Studio UI: Quick Scan track + the "Check & fine-tune" checklist.
 
 use super::super::super::camera::CameraHub;
 use super::super::super::scan::{align, Kind, ScanSession};
@@ -7,6 +7,13 @@ use super::super::{Actions, PanelState};
 use super::{done, preflight, CAREFULLY};
 use crate::theme::{INFO, LIVE, RAISED, SIGNAL};
 use eframe::egui::{self, RichText, Stroke};
+
+/// The Calibration Studio's tab of checks, and the camera card's way into it says the same.
+pub const CHECKLIST: &str = "Check & fine-tune";
+
+/// The close-up pass over a scan's unsure places, named the same on the checklist and the
+/// scan results.
+pub const SHARPEN: &str = "Sharpen unsure spots";
 
 /// Track inside the Room Calibration Studio modal.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -19,14 +26,14 @@ pub enum StudioTab {
 }
 
 /// Top header bar for Room Calibration Studio when idle or finished, letting users switch
-/// between `Quick Scan` and `Verify & Refine`.
+/// between `Quick Scan` and the checklist ([`CHECKLIST`]).
 pub(super) fn studio_tabs(ui: &mut egui::Ui, state: &mut PanelState) {
     ui.horizontal_wrapped(|ui| {
         ui.heading("Room Calibration Studio");
         ui.add_space(10.0);
         for (tab, label) in [
             (StudioTab::QuickScan, "Quick Scan"),
-            (StudioTab::Verify, "Verify & Refine"),
+            (StudioTab::Verify, CHECKLIST),
         ] {
             let active = state.scan_ui.tab == tab;
             if ui.selectable_label(active, label).clicked() {
@@ -69,8 +76,8 @@ fn quick_scan_idle(
                 .to_string()
         } else {
             format!(
-                "{ready_count} projector scan(s) ready. Start a fresh Quick Scan or switch to \
-                 Verify & Refine to check alignment and glare."
+                "{ready_count} projector scan(s) ready. Start a fresh Quick Scan, or open \
+                 {CHECKLIST} to check drift, edges, position and glare."
             )
         })
         .weak()
@@ -94,7 +101,7 @@ fn quick_scan_idle(
     ui.checkbox(&mut state.scan_careful, CAREFULLY);
 }
 
-/// Unified `Verify & Refine` view collecting drift, outline alignment, position, glare, and
+/// The checklist view collecting drift, outline alignment, position, glare, and
 /// optional close-up sharpening in one quiet studio tab.
 pub(super) fn verify_tab(
     ui: &mut egui::Ui,
@@ -164,6 +171,13 @@ pub(super) fn verify_tab(
     });
 }
 
+/// One check of the checklist: its button, then when to use it.
+fn check_row(ui: &mut egui::Ui, button: impl FnOnce(&mut egui::Ui), when: &str) {
+    button(ui);
+    ui.add(egui::Label::new(RichText::new(when).weak().small()).wrap());
+    ui.end_row();
+}
+
 fn verify_checks_grid(ui: &mut egui::Ui, projector: &str, actions: &mut Actions) {
     egui::Frame::new()
         .fill(RAISED)
@@ -173,43 +187,86 @@ fn verify_checks_grid(ui: &mut egui::Ui, projector: &str, actions: &mut Actions)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(
-                RichText::new("Verification & refinement tools")
+                RichText::new("Pick the check that matches what you see")
                     .family(crate::theme::strong_family())
                     .color(INFO),
             );
+            ui.label(
+                RichText::new("Each one takes seconds and changes nothing until you say so.")
+                    .weak()
+                    .small(),
+            );
             ui.add_space(4.0);
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .button("Check projector drift")
-                    .on_hover_text("2-second camera check to see if any projector shifted")
-                    .clicked()
-                {
-                    actions.scan = Some((Kind::Drift, None));
-                }
-                align::sheet::start_button(ui, actions, None);
-                if ui
-                    .button("Check position")
-                    .on_hover_text("Project white/black on this projector and verify its placement")
-                    .clicked()
-                {
-                    actions.check_placed_one = Some(projector.to_string());
-                }
-                if ui
-                    .button("Check glare")
-                    .on_hover_text(
-                        "Photograph dark vs. live show frames to flag glare & stray light",
-                    )
-                    .clicked()
-                {
-                    actions.glare_check = Some(projector.to_string());
-                }
-                if crate::theme::primary_button(ui, "Sharpen unsure spots")
-                    .on_hover_text("Run an opt-in fine close-up pass on low-confidence scan areas")
-                    .clicked()
-                {
-                    actions.closer_unsure = true;
-                }
-            });
+            egui::Grid::new("lumap-verify-checklist")
+                .num_columns(2)
+                .spacing([10.0, 6.0])
+                .show(ui, |ui| {
+                    check_row(
+                        ui,
+                        |ui| {
+                            if ui
+                                .button("Check projector drift")
+                                .on_hover_text(
+                                    "2-second camera check to see if any projector shifted",
+                                )
+                                .clicked()
+                            {
+                                actions.scan = Some((Kind::Drift, None));
+                            }
+                        },
+                        "Use this when the picture slid off its surfaces (someone bumped a                          projector or the camera).",
+                    );
+                    check_row(
+                        ui,
+                        |ui| align::sheet::start_button(ui, actions, None),
+                        "Use this when edges look a little off: it measures each surface's                          outline against the real edge.",
+                    );
+                    check_row(
+                        ui,
+                        |ui| {
+                            if ui
+                                .button("Check position")
+                                .on_hover_text(
+                                    "Project white/black on this projector and verify its                                      placement",
+                                )
+                                .clicked()
+                            {
+                                actions.check_placed_one = Some(projector.to_string());
+                            }
+                        },
+                        "Use this to confirm this projector is where the scan says it is.",
+                    );
+                    check_row(
+                        ui,
+                        |ui| {
+                            if ui
+                                .button("Check glare")
+                                .on_hover_text(
+                                    "Photograph dark vs. live show frames to flag glare & stray                                      light",
+                                )
+                                .clicked()
+                            {
+                                actions.glare_check = Some(projector.to_string());
+                            }
+                        },
+                        "Use this when bright spots or spill bother you (glass, shiny frames).",
+                    );
+                    check_row(
+                        ui,
+                        |ui| {
+                            if ui
+                                .button(SHARPEN)
+                                .on_hover_text(
+                                    "Run an opt-in fine close-up pass on low-confidence scan                                      areas",
+                                )
+                                .clicked()
+                            {
+                                actions.closer_unsure = true;
+                            }
+                        },
+                        "Use this when small or fiddly areas were not mapped precisely                          (close-ups).",
+                    );
+                });
         });
 }
 
