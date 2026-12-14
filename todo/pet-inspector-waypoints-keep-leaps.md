@@ -3,7 +3,7 @@ id: pet-inspector-waypoints-keep-leaps
 title: Mote inspector's + Waypoint, remove and Reset path keep the ledge joins right
 status: open
 priority: 3
-area: ui
+area: companion
 files: [crates/lumap-app/src/editor/panels/steps/pet_illusion_ui.rs, crates/lumap-core/src/pet.rs]
 depends: []
 added: 2026-12-14

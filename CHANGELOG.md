@@ -127,6 +127,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Camera zones: Rename (renames everything tied to the zone, as one undo step) and Test fire. The companion's dead zones get Rename and Delete. A song's menu gets *Listen to this song again*, which keeps what was already heard in the other songs.
 
 - Phone remote: Pause/Resume and a position bar to scrub the show (Full and Show links); the Room tab shows what presence sees, the manual override's line and Resume Auto (Full and Room links).
+- The phone remote can rewrite a Message board on the wall (`POST /api/widget/message`; the Show and Full links may, the Room link may not), its style pack menu lists every pack lumap has, and after the first tap the phone's screen stays on, over plain Wi-Fi too.
+- While the Co-Pilot waits for approval, the surfaces its step would change are drawn as a translucent ghost in place on the Map canvas and the Stage view: signal for added or changed, live for removed.
+- The MCP `show` and `studio` profiles gain `lumap_preview`: ask what a command would do (the verdict, the change line by line, the outline of each touched surface) without changing the show, its undo history or its unsaved flag.
+- When Mote roams every ledge it leaps in an arc across the gaps between them instead of walking through the air.
 
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
@@ -169,6 +173,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A rule tried with its *Test* button acts as a rule, not as a person: its first action (an
   atmosphere that dims the room, say) no longer starts the manual override that then refused
   the rule's own next actions.
+- A Photo frame's folder and a To-do, Day agenda or lyrics file are read in the background: a slow disk or a sleeping network drive no longer freezes the wall.
+- *Block surface* on a tilted or curved surface keeps the companion off the surface's own outline only, not its whole bounding box, so the bare wall around it stays usable.
 
 ## [0.12.0] - 2026-12-13
 

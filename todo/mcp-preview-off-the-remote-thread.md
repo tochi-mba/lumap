@@ -2,7 +2,7 @@
 id: mcp-preview-off-the-remote-thread
 title: An MCP lumap_preview must not stall the phone remote's one request thread
 status: open
-priority: 3
+priority: 2
 area: remote
 files: [crates/lumap-control/src/web/mod.rs, crates/lumap-control/src/mcp_preview.rs]
 depends: []

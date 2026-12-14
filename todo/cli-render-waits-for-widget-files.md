@@ -2,7 +2,7 @@
 id: cli-render-waits-for-widget-files
 title: lumap render waits for the widget files before it draws
 status: open
-priority: 3
+priority: 2
 area: render
 files: [crates/lumap-sources/src/widget/files.rs, crates/lumap-sources/src/widget/mod.rs, crates/lumap-app/src/cli.rs]
 depends: []
