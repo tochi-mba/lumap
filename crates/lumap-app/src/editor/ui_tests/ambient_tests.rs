@@ -339,7 +339,11 @@ fn the_room_canvas_picks_a_piece_not_the_surface_and_its_inspector_edits_it() {
     click(&mut h, "Add layer");
     click(&mut h, "Starfield");
     assert_eq!(piece(&h).layers.len(), 1);
-    click(&mut h, "Remove layer layer-1");
+    // By its accessible action: the small button sits at the edge of the scrolled panel.
+    h.get_by_label("Remove layer layer-1").scroll_to_me();
+    h.run_steps(20);
+    h.get_by_label("Remove layer layer-1").click_accesskit();
+    settle(&mut h);
     assert!(piece(&h).layers.is_empty());
 
     // A widget chip clicked drops in the middle of the picked piece's surface, in a zone.
