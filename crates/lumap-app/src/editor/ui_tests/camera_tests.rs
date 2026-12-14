@@ -682,7 +682,10 @@ fn a_zones_menu_test_fires_it_and_renames_it_with_its_ties() {
             h.get_by_label(&format!("Delete zone {name}"))
                 .scroll_to_me();
             h.run_steps(20);
-            let at = h.get_by_role_and_label(Role::Label, name).rect().center();
+            // The name sits at the panel's left edge, where the panel's resize handle takes the
+            // pointer: press on the name's right end, clear of it.
+            let r = h.get_by_role_and_label(Role::Label, name).rect();
+            let at = egui::pos2(r.max.x - 3.0, r.center().y);
             right_click_at(h, at);
             if h.query_by_label(TEST_FIRE).is_some() {
                 return;

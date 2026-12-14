@@ -102,9 +102,13 @@ fn half_scan(editor: &mut Editor) -> (String, Correspondence) {
         confidence: vec![220; (w * h) as usize],
         band: Vec::new(),
     };
+    // The show names the scan's folder, as a saved scan does: the store forgets every scan
+    // the show does not name, on the next frame.
+    let folder = std::env::temp_dir().join("lumap-place-by-light-test");
+    editor.project.outputs[0].scan = Some(folder.to_string_lossy().into_owned());
     let scan = ScanData::build(
         &out,
-        std::env::temp_dir().join("lumap-place-by-light-test"),
+        folder,
         "Main Cam",
         corr,
         Gray::from_fn(w, h, |_, _| 200),
@@ -112,6 +116,8 @@ fn half_scan(editor: &mut Editor) -> (String, Correspondence) {
         &Rgba::new(w, h),
         &lumap_vision::graycode::ScanStats::default(),
     );
+    // A scan is kept only while the camera is set upright the way it was taken.
+    editor.project.camera.view = scan.stats.view;
     let corr = scan.corr.clone();
     editor.scans.put(scan);
     (out, corr)
