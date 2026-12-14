@@ -18,8 +18,8 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
 - **The clock.** Its settings are in the content inspector: hands or digits, seconds, 12 or
   24 hours, its colour, a *Clock glow* (a soft halo round the strokes, like a lit sign) and
   *Wide digits*, which draws the digits three times as wide as tall so they fill a shelf or
-  the dark space under a counter instead of sitting small in a square (the Digital and Pulse
-  faces; a 12-hour 9:41 sits in the middle). In a bright room every face drops its faint
+  the dark space under a counter instead of sitting small in a square (the Digital, Pulse,
+  Split flap and Bauhaus faces; a 12-hour 9:41 sits in the middle). In a bright room every face drops its faint
   marks (minor ticks and dots, the seconds digits) and thickens the rest. Put a clock where the
   projector is in focus and the surface is dark: that is where it can be read.
 - **Two modern faces.** *Orbit* is a dial of hour dots and two hands, with the minute counting
@@ -28,6 +28,28 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   that ticks and tocks (both dots swell every ten seconds) and a row of twelve dots under it
   that goes out five seconds at a time. Neither shows seconds as numbers, so they read from
   across the room. They are square: give them a square place.
+- **Four art faces.** *Words* is a word clock: eleven letters by ten with the words of the time
+  lit (IT IS TEN PAST NINE) to the five minutes, the other letters faint, and a dot in a corner
+  for each minute past; it reads to the minute, so it has no seconds. *Split flap* puts the
+  hours and minutes (and the seconds, on a third tile) on big dim tiles with a hinge across
+  each, and a tile flips over in under a fifth of a second when its number changes. *Sun
+  horizon* lays the day along a horizon: today's arc of daylight from sunrise to sunset (worked
+  out offline for the place under *Day parts*, or guessed from the time zone), taller and wider
+  in summer, the sun riding it by day and the moon a ring on the faint dip below by night, with
+  sunrise, sunset and the time written. *Bauhaus* is a Swiss poster: an oversized hour, a
+  hairline cross through a dial, a quarter-circle wedge that turns with the hour, a bar for the
+  minute and a thin sweep for the seconds. Split flap and Bauhaus can go wide; Words and Sun
+  horizon stay square. In a bright room the word clock's faint letters, the night dip and the
+  twilight ticks, the tiles' dim card (only its edge stays) and the seconds sweep are left out.
+  Every clock setting is live: `/source/<id>/face` (a name such as `split_flip`, or the place in
+  the menu from 0), `seconds`, `hours24`, `wide`, `glow` and `color/r|g|b|a`, from OSC, MIDI or a
+  cue. A clock held still with `LUMAP_CLOCK_TIME` also holds its date at the March equinox.
+- **Style packs.** A style pack recolours every ambient piece at once: *Minimal*, *Neon*, *Retro
+  LCD*, *Organic*, *Ink on paper*, *Gallery*, and three more. *Horology* is champagne figures
+  and burnished brass on black, a watchmaker's dial; *Cinema* is warm tungsten with no blue in
+  it and no glow, for a dark room with a film on; *Synthwave* is ice-white with ultraviolet and
+  magenta-amber bloom. Every pack keeps its light well apart from the scanned wall colour, dark
+  wall or pale.
 - **One switch.** The top of the Ambient workspace has the room's one switch: *On Now* (on the
   wall now, until switched or a GO), *Auto Between Shows* (it comes by itself whenever the
   room is quiet while live) and *Off* (it stays away until asked for).

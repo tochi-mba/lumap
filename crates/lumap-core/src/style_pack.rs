@@ -20,17 +20,26 @@ pub enum StylePack {
     InkOnPaper,
     /// Curated museum-grade cream ivory and bronze gallery typography.
     Gallery,
+    /// A watchmaker's dial: champagne figures and burnished brass hands on obsidian.
+    Horology,
+    /// For a dark room with a film on: warm tungsten with no blue in it, low glare.
+    Cinema,
+    /// Ice-white figures with ultraviolet and magenta-amber bloom.
+    Synthwave,
 }
 
 impl StylePack {
-    /// All six built-in style packs in UI order.
-    pub const ALL: [Self; 6] = [
+    /// All nine built-in style packs in UI order.
+    pub const ALL: [Self; 9] = [
         Self::Minimal,
         Self::Neon,
         Self::RetroLcd,
         Self::Organic,
         Self::InkOnPaper,
         Self::Gallery,
+        Self::Horology,
+        Self::Cinema,
+        Self::Synthwave,
     ];
 
     /// Stable machine/TOML/parameter identifier.
@@ -43,6 +52,9 @@ impl StylePack {
             Self::Organic => "organic",
             Self::InkOnPaper => "ink_on_paper",
             Self::Gallery => "gallery",
+            Self::Horology => "horology",
+            Self::Cinema => "cinema",
+            Self::Synthwave => "synthwave",
         }
     }
 
@@ -56,6 +68,9 @@ impl StylePack {
             Self::Organic => "Organic",
             Self::InkOnPaper => "Ink on paper",
             Self::Gallery => "Gallery",
+            Self::Horology => "Horology",
+            Self::Cinema => "Cinema",
+            Self::Synthwave => "Synthwave",
         }
     }
 
@@ -233,6 +248,55 @@ impl PackStyle {
                 entrance: "fade",
                 alert_color: [0.92, 0.42, 0.26, 1.0],
             },
+            StylePack::Horology | StylePack::Cinema | StylePack::Synthwave => Self::signature(pack),
+        }
+    }
+
+    /// The three signature packs: horology, cinema and synthwave.
+    const fn signature(pack: StylePack) -> Self {
+        match pack {
+            StylePack::Horology => Self {
+                pack,
+                primary: [0.95, 0.88, 0.72, 1.0],
+                accent: [0.80, 0.62, 0.34, 1.0],
+                muted: [0.58, 0.52, 0.42, 1.0],
+                bg_floor: [0.015, 0.015, 0.02, 0.0],
+                type_scale: 1.0,
+                stroke_scale: 0.95,
+                glow: 0.10,
+                shimmer_amp: 0.0,
+                entrance: "fade",
+                alert_color: [0.90, 0.38, 0.24, 1.0],
+            },
+            // No blue at all: the eye adapted to a dark film room is not dazzled, and nothing
+            // cold lands on the screen beside the picture.
+            StylePack::Cinema => Self {
+                pack,
+                primary: [0.98, 0.74, 0.40, 1.0],
+                accent: [0.90, 0.46, 0.14, 1.0],
+                muted: [0.56, 0.40, 0.20, 1.0],
+                bg_floor: [0.02, 0.012, 0.0, 0.0],
+                type_scale: 1.0,
+                stroke_scale: 1.0,
+                glow: 0.0,
+                shimmer_amp: 0.0,
+                entrance: "fade",
+                alert_color: [0.92, 0.30, 0.10, 1.0],
+            },
+            StylePack::Synthwave => Self {
+                pack,
+                primary: [0.86, 0.94, 1.0, 1.0],
+                accent: [1.0, 0.32, 0.74, 1.0],
+                muted: [0.56, 0.42, 0.92, 1.0],
+                bg_floor: [0.03, 0.01, 0.06, 0.0],
+                type_scale: 1.04,
+                stroke_scale: 1.15,
+                glow: 0.70,
+                shimmer_amp: 0.06,
+                entrance: "pulse",
+                alert_color: [1.0, 0.62, 0.20, 1.0],
+            },
+            _ => Self::base(StylePack::Minimal),
         }
     }
 
@@ -403,5 +467,43 @@ mod tests {
             assert_eq!(StylePack::parse(pack.label()), Some(pack));
         }
         assert_eq!(StylePack::parse("unknown-pack"), None);
+    }
+
+    #[test]
+    fn cinema_has_no_blue_and_the_new_packs_have_their_own_light() {
+        let cinema = PackStyle::resolve(StylePack::Cinema, None);
+        for c in [
+            cinema.primary,
+            cinema.accent,
+            cinema.muted,
+            cinema.alert_color,
+        ] {
+            assert!(c[2] < c[0] * 0.5, "{c:?} keeps blue under half the red");
+        }
+        assert!(
+            cinema.glow <= 0.0 && cinema.shimmer_amp <= 0.0,
+            "no glare, no shimmer"
+        );
+        let synth = PackStyle::resolve(StylePack::Synthwave, None);
+        assert!(synth.glow > 0.5, "synthwave blooms");
+        assert!(synth.primary[2] >= synth.primary[0], "ice white leans cold");
+        let horology = PackStyle::resolve(StylePack::Horology, None);
+        assert!(
+            horology.primary[0] > horology.primary[2],
+            "champagne leans warm"
+        );
+        // A pale wall in a lit room: every new pack still stands off it in lightness.
+        let pale = RoomColour::from_rgb([0.92, 0.90, 0.86]);
+        for pack in [StylePack::Horology, StylePack::Cinema, StylePack::Synthwave] {
+            let s = PackStyle::resolve(pack, Some(pale));
+            for (c, gap) in [(s.primary, 0.38), (s.accent, 0.26), (s.muted, 0.18)] {
+                let l = srgb_to_oklab([c[0], c[1], c[2]])[0];
+                assert!(
+                    (l - pale.l).abs() >= gap,
+                    "{pack:?} {c:?}: {l} vs {}",
+                    pale.l
+                );
+            }
+        }
     }
 }
