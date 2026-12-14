@@ -34,6 +34,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
   - Fixed `quick_scan_room` to auto-place unplaced displays and `quick_room_effect` to open floating projector windows so room effects like `Snow that settles` appear immediately.
   - Drained `ScanStore::receive()` inside `Editor::tick_show` (and kept frames repainting while `scans.any_loading()`) so background-loaded scans from saved room spots and reopened shows finish loading immediately.
+- **Room effects and Paint polish**: Snow, Marble run and Bouncing light now feel live shadows and settle on the scan's real ledges instead of poster print; Trace keeps the speed asked for and draws anti-aliased comets; Letters land on anything under their whole foot at any speed; Shadow fill and Shadow monsters no longer strobe against their own light and work on a dark wall (backlight, soft silhouettes, tracked monsters).
+- **Paint**: each stroke keeps the brush, colour and width it was drawn with; a desk drawing camera is mirrored correctly; the light tracker no longer follows its own paint; a build or install without hand-tracking models says so; room and paint sources keep running when unrelated content changes.
+- **Whole room**: a room effect or paint from the library now covers every scanned projector in one undo step, with a `Show on` list (whole room or one projector) in the inspector; the room's edges also use the lit photo and depth steps, so they show in a dark room.
 
 ## [0.12.0] - 2026-12-13
 
