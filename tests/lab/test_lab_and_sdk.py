@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -42,6 +43,18 @@ def extract_sdk_sources(api_base: str):
         return text.replace("{{", "{").replace("}}", "}")
 
     return render(src[py_start:py_end]), render(src[js_start:js_end])
+
+
+def header(headers, name):
+    """A request header by name, case-insensitively (urllib capitalizes names)."""
+    lowered = {k.lower(): v for k, v in headers.items()}
+    return lowered.get(name.lower())
+
+
+def closed_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 class MockServer:
@@ -173,12 +186,38 @@ class LabAndSdkTests(unittest.TestCase):
                     self.assertTrue((runs[0] / "camera.png").exists())
                     self.assertTrue((runs[0] / "ui.png").exists())
 
+                    lab_mod.command_post(
+                        lab,
+                        types.SimpleNamespace(path="/lab/preview", json='{"seconds": 2}'),
+                    )
+                    method, path, _, body = srv.requests[-1]
+                    self.assertEqual((method, path), ("POST", "/lab/preview"))
+                    self.assertEqual(json.loads(body), {"seconds": 2})
+
                     self.assertTrue(
                         all(
-                            hdr.get("X-Lumap-Lab") == "secret-tok"
+                            header(hdr, "X-Lumap-Lab") == "secret-tok"
                             for _, _, hdr, _ in srv.requests
                         )
                     )
+                    self.assertTrue(
+                        all(
+                            header(hdr, "X-Lumap-Lab-Client") == lab.client
+                            for _, _, hdr, _ in srv.requests
+                        )
+                    )
+                    named = lab_mod.Lab("Claude")
+                    named.request("/lab/state")
+                    self.assertEqual(header(srv.requests[-1][2], "X-Lumap-Lab-Client"), "Claude")
+
+                # Nothing listening: a clear message, not a traceback.
+                sess.write_text(
+                    json.dumps({"url": f"http://127.0.0.1:{closed_port()}", "token": "t"}),
+                    encoding="utf-8",
+                )
+                with self.assertRaises(SystemExit) as stopped:
+                    lab_mod.Lab().request("/lab/state")
+                self.assertIn("cannot reach the lab", str(stopped.exception))
             finally:
                 if old_local is not None:
                     os.environ["LOCALAPPDATA"] = old_local
@@ -188,6 +227,22 @@ class LabAndSdkTests(unittest.TestCase):
                     os.environ["XDG_DATA_HOME"] = old_xdg
                 else:
                     os.environ.pop("XDG_DATA_HOME", None)
+
+    def test_lab_client_names_are_clean(self):
+        lab_mod = load_lab_module()
+        old = os.environ.pop("LUMAP_LAB_CLIENT", None)
+        try:
+            self.assertEqual(lab_mod.client_name(), "lab.py")
+            self.assertEqual(lab_mod.client_name("  "), "lab.py")
+            self.assertEqual(lab_mod.client_name("Cl\u00e9aude\nbot"), "Claudebot")
+            self.assertEqual(len(lab_mod.client_name("x" * 80)), 32)
+            os.environ["LUMAP_LAB_CLIENT"] = "Co-Pilot"
+            self.assertEqual(lab_mod.client_name(), "Co-Pilot")
+            self.assertEqual(lab_mod.client_name("Claude"), "Claude")
+        finally:
+            os.environ.pop("LUMAP_LAB_CLIENT", None)
+            if old is not None:
+                os.environ["LUMAP_LAB_CLIENT"] = old
 
     def test_generated_python_and_js_companion_sdk(self):
         with MockServer() as srv:

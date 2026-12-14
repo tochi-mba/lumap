@@ -3,6 +3,7 @@
 mod canvas;
 mod canvas_dock;
 mod canvas_menu;
+mod copilot;
 mod displays;
 #[cfg(test)]
 mod e2e_tests;
@@ -39,8 +40,8 @@ mod wall_sim_paint;
 
 pub use lumap_session::resume::{resume, Resumed};
 pub use lumap_session::{
-    ambient_sound, assistant, assistant_loop, assistant_tools, camera, follow, game_sfx, helpers,
-    levels, pace, room, room_view, square, state, vision,
+    ambient_sound, assistant, assistant_bus, assistant_loop, assistant_tools, camera, follow,
+    game_sfx, helpers, levels, pace, room, room_view, square, state, vision,
 };
 
 use crate::watchdog::{Heartbeat, Watchdog};

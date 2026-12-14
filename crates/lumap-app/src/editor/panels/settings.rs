@@ -349,6 +349,10 @@ fn assistant_section(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actio
     let before = a.clone();
     ui.checkbox(&mut a.enabled, "Enable assistant");
     ui.checkbox(&mut a.allow_photos, "Allow sending room photos to Claude");
+    ui.checkbox(
+        &mut a.auto_approve_read_only,
+        "Auto-approve read-only Co-Pilot steps",
+    );
     ui.horizontal(|ui| {
         let lbl = ui.label("Assistant budget");
         ui.add(
