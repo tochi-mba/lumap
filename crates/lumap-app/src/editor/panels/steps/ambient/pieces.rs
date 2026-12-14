@@ -78,12 +78,21 @@ fn name_and_brightness(
 ) -> egui::Response {
     let name = format!("{}: {}", piece.surface, shows(editor, &piece.source));
     ui.horizontal(|ui| {
+        // The name keeps clear of the brightness slider laid out after it from the right: given
+        // the whole row, a long name ran under the slider, which then took the clicks (and
+        // right-clicks) aimed at the name.
+        let slider = ui.spacing().slider_width + ui.spacing().interact_size.x + 24.0;
+        let room = (ui.available_width() - slider).max(40.0);
         let label = ui
-            .add(
-                egui::Label::new(name)
-                    .truncate()
-                    .sense(egui::Sense::click()),
-            )
+            .scope(|ui| {
+                ui.set_max_width(room);
+                ui.add(
+                    egui::Label::new(name)
+                        .truncate()
+                        .sense(egui::Sense::click()),
+                )
+            })
+            .inner
             .on_hover_text(format!("Piece {}. Right-click for more.", piece.id));
         let mut pct = (piece.opacity * 100.0).round();
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
