@@ -2,7 +2,7 @@
 //! and Source Inspector.
 
 use super::super::{camera::CameraHub, Editor};
-use super::param_menu::{param_menu, plain};
+use super::param_menu::{colour_menu, param_menu, plain};
 use super::{apply_source_drag, draft_field, finish_drag, midi_learn_button, Actions, PanelState};
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
@@ -130,12 +130,12 @@ pub(in crate::editor::panels) fn source_settings(
             pattern,
             speed,
             color,
-            ..
+            audio_reactive,
         } => generator_controls(
             ui,
             editor,
             id,
-            (*pattern, *speed, *color),
+            (*pattern, *speed, *color, *audio_reactive),
             state.ui_mode.is_studio(),
         ),
         SourceKind::Sequence { fps, path, .. } => {
@@ -196,7 +196,7 @@ fn generator_controls(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     id: &str,
-    (pattern, speed, color): (GeneratorKind, f32, [f32; 4]),
+    (pattern, speed, color, reactive): (GeneratorKind, f32, [f32; 4], bool),
     studio: bool,
 ) {
     ui.separator();
@@ -257,6 +257,35 @@ fn generator_controls(
             });
         }
         finish_drag(editor, &cr);
+        colour_menu(&cr, editor, id);
+    });
+    music_toggle(ui, editor, id, reactive, studio);
+}
+
+/// The label of a generator's `audio_reactive` switch.
+pub const MOVE_WITH_MUSIC: &str = "Move with the music";
+
+/// A generator's "Move with the music" switch: one undo step, the parameter menu on it, and in
+/// Studio a MIDI learn chip beside it.
+fn music_toggle(ui: &mut egui::Ui, editor: &mut Editor, id: &str, reactive: bool, studio: bool) {
+    let address = format!("/source/{id}/audio_reactive");
+    ui.horizontal(|ui| {
+        let mut on = reactive;
+        let r = ui.checkbox(&mut on, MOVE_WITH_MUSIC).on_hover_text(format!(
+            "It swells and quickens with the song that is playing; nothing changes while \
+             nothing plays. OSC: {address}"
+        ));
+        if r.changed() {
+            editor.edit_source(id, |k| {
+                if let SourceKind::Generator { audio_reactive, .. } = k {
+                    *audio_reactive = on;
+                }
+            });
+        }
+        param_menu(&r, editor, &address, None, plain);
+        if studio {
+            midi_learn_button(ui, editor, &address, MidiMode::Switch);
+        }
     });
 }
 
@@ -301,6 +330,7 @@ fn solid_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32;
             });
         }
         finish_drag(editor, &cr);
+        colour_menu(&cr, editor, id);
     });
 }
 

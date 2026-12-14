@@ -10,7 +10,7 @@ use lumap_core::project::{
 };
 use std::collections::HashMap;
 
-/// Ready-to-drop live widgets offered in the Content Library (all 16 regular & Ambient widgets).
+/// Ready-to-drop live widgets offered in the Content Library (all 20 regular & Ambient widgets).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WidgetPreset {
     NowPlaying,
@@ -19,6 +19,10 @@ pub enum WidgetPreset {
     ClockOrbit,
     ClockAnalog,
     ClockDigital,
+    ClockWords,
+    ClockSplitFlap,
+    ClockSunHorizon,
+    ClockBauhaus,
     Notifications,
     NoticeGlow,
     TimerPomodoro,
@@ -32,14 +36,18 @@ pub enum WidgetPreset {
 }
 
 impl WidgetPreset {
-    /// Every widget preset (all 16 unified across regular & Ambient), in library order.
-    pub const ALL: [Self; 16] = [
+    /// Every widget preset (all 20 unified across regular & Ambient), in library order.
+    pub const ALL: [Self; 20] = [
         Self::NowPlaying,
         Self::DeviceStatus,
         Self::ClockPulse,
         Self::ClockOrbit,
         Self::ClockAnalog,
         Self::ClockDigital,
+        Self::ClockWords,
+        Self::ClockSplitFlap,
+        Self::ClockSunHorizon,
+        Self::ClockBauhaus,
         Self::Notifications,
         Self::NoticeGlow,
         Self::TimerPomodoro,
@@ -79,6 +87,10 @@ impl WidgetPreset {
             Self::ClockOrbit => "Orbit clock",
             Self::ClockAnalog => "Clock with hands",
             Self::ClockDigital => "Clock with digits",
+            Self::ClockWords => "Word clock",
+            Self::ClockSplitFlap => "Split flap clock",
+            Self::ClockSunHorizon => "Sun horizon clock",
+            Self::ClockBauhaus => "Bauhaus clock",
             Self::Notifications => "Notifications banner",
             Self::NoticeGlow => "Notifications glow",
             _ => unreachable!(),
@@ -102,6 +114,10 @@ impl WidgetPreset {
             Self::ClockOrbit => "Minimalist orbital ring clock ticking down the minute in gold.",
             Self::ClockAnalog => "Classic illuminated clock hands for round bowls, doors, or frames.",
             Self::ClockDigital => "Crisp digital readout that adapts to tall or wide surfaces.",
+            Self::ClockWords => "Spells the time in lit words on a soft board of letters, to five minutes.",
+            Self::ClockSplitFlap => "Amber split-flap tiles that fall at each minute, wide for a shelf.",
+            Self::ClockSunHorizon => "The day's arc of daylight with the sun riding it, and the time beneath.",
+            Self::ClockBauhaus => "A Swiss poster: an oversized hour, a dial wedge and a minute bar, wide.",
             Self::Notifications => {
                 "Scrolls incoming computer notifications across a dark band with optional framed photos."
             }
@@ -163,6 +179,10 @@ impl WidgetPreset {
                 glow: 0.22,
                 wide: wide > 1.8,
             },
+            Self::ClockWords
+            | Self::ClockSplitFlap
+            | Self::ClockSunHorizon
+            | Self::ClockBauhaus => self.art_clock(),
             Self::Notifications => SourceKind::Notifications {
                 speed: 2.0,
                 color: [1.0, 0.85, 0.58, 0.95],
@@ -185,6 +205,56 @@ impl WidgetPreset {
             _ => unreachable!(),
         }
     }
+
+    /// The four art clock faces, each in the colour and glow it reads best in; Split flap and
+    /// Bauhaus are drawn wide, for a shelf or the space under a cabinet.
+    fn art_clock(self) -> SourceKind {
+        let (face, color, glow, seconds, wide) = match self {
+            Self::ClockWords => (ClockFace::Word, [1.0, 0.94, 0.82, 1.0], 0.30, false, false),
+            Self::ClockSplitFlap => (
+                ClockFace::SplitFlip,
+                [1.0, 0.78, 0.36, 1.0],
+                0.25,
+                false,
+                true,
+            ),
+            Self::ClockSunHorizon => (
+                ClockFace::SolarHorizon,
+                [1.0, 0.84, 0.52, 1.0],
+                0.5,
+                true,
+                false,
+            ),
+            _ => (ClockFace::Bauhaus, [1.0, 0.45, 0.28, 1.0], 0.2, true, true),
+        };
+        SourceKind::Clock {
+            face,
+            seconds,
+            hours24: true,
+            color,
+            glow,
+            wide,
+        }
+    }
+}
+
+/// The picture a preset's library tile shows, full size: a widget that waits for something,
+/// a clock or a wall widget is the showcase's sample of it at work; anything else is opened
+/// and drawn at 1.5 s.
+#[must_use]
+pub fn preview_frame(preset: WidgetPreset) -> lumap_sources::Frame {
+    let src = lumap_core::project::Source {
+        id: "preview".into(),
+        kind: preset.source_kind(&Project::default(), ""),
+    };
+    lumap_sources::showcase::sample(&src.kind)
+        .or_else(|| {
+            lumap_sources::open_source(&src, std::path::Path::new("."))
+                .ok()
+                .and_then(|mut fs| fs.frame(1.5))
+                .map(|f| (*f).clone())
+        })
+        .unwrap_or_else(|| lumap_sources::Frame::solid(96, 54, [32, 36, 44, 255]))
 }
 
 /// Cached static thumbnail preview rendered once per preset.
@@ -196,34 +266,53 @@ pub fn preview_texture(
     cache
         .entry(preset)
         .or_insert_with(|| {
-            let dummy = Project::default();
-            let src = lumap_core::project::Source {
-                id: "preview".into(),
-                kind: preset.source_kind(&dummy, ""),
-            };
-            // A widget that waits for something (a notification, a reading) is shown at work;
-            // a wall widget is drawn at a fixed sample moment with its words.
-            let wall = match &src.kind {
-                SourceKind::Widget(cfg) => {
-                    let (w, h) = lumap_sources::widget::widget_size(cfg);
-                    Some(lumap_sources::widget::preview_frame(cfg, w, h))
-                }
-                _ => None,
-            };
-            let frame = wall
-                .or_else(|| lumap_sources::showcase::sample(&src.kind))
-                .or_else(|| {
-                    lumap_sources::open_source(&src, std::path::Path::new("."))
-                        .ok()
-                        .and_then(|mut fs| fs.frame(1.5))
-                        .map(|f| (*f).clone())
-                })
-                .unwrap_or_else(|| lumap_sources::Frame::solid(96, 54, [32, 36, 44, 255]));
             ctx.load_texture(
                 format!("widget-preview-{preset:?}"),
-                downscale(&frame, 96),
+                downscale(&preview_frame(preset), 96),
                 egui::TextureOptions::LINEAR,
             )
         })
         .clone()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_widget_tile_is_lit() {
+        for preset in WidgetPreset::ALL {
+            let frame = preview_frame(preset);
+            let lit = lumap_sources::showcase::lit_pixels(&frame);
+            let all = (frame.width * frame.height) as usize;
+            assert!(
+                lit * 20 > all,
+                "{}: {lit} of {all} pixels lit, 5 percent is {}",
+                preset.label(),
+                all / 20
+            );
+        }
+    }
+
+    #[test]
+    fn the_art_clocks_have_presets_and_two_go_wide() {
+        let wide = |p: WidgetPreset| match p.source_kind(&Project::default(), "") {
+            SourceKind::Clock { wide, glow, .. } => {
+                assert!(glow > 0.0, "{} glows", p.label());
+                wide
+            }
+            other => panic!("{}: {other:?}", p.label()),
+        };
+        assert!(!wide(WidgetPreset::ClockWords));
+        assert!(wide(WidgetPreset::ClockSplitFlap));
+        assert!(!wide(WidgetPreset::ClockSunHorizon));
+        assert!(wide(WidgetPreset::ClockBauhaus));
+        let labels: std::collections::HashSet<_> =
+            WidgetPreset::ALL.iter().map(|p| p.label()).collect();
+        assert_eq!(
+            labels.len(),
+            WidgetPreset::ALL.len(),
+            "every tile named apart"
+        );
+    }
 }

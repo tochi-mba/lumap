@@ -63,6 +63,9 @@ impl Project {
             }
             ["source", id, rest @ ..] => {
                 let s = self.source(id)?;
+                if super::colour_params::is_colour_address(&s.kind, rest) {
+                    return super::colour_params::colour_param(&s.kind, rest);
+                }
                 if let SourceKind::DeviceStatus(d) = &s.kind {
                     return d.param(rest);
                 }
@@ -257,6 +260,11 @@ impl Project {
                     .iter_mut()
                     .find(|s| s.id == *id)
                     .ok_or_else(unknown)?;
+                match super::colour_params::apply_colour(&mut s.kind, rest, &patch.value) {
+                    Some(true) => return Ok(()),
+                    Some(false) => return Err(bad()),
+                    None => {}
+                }
                 if let SourceKind::DeviceStatus(d) = &mut s.kind {
                     return match d.apply(rest, &patch.value) {
                         Some(true) => Ok(()),

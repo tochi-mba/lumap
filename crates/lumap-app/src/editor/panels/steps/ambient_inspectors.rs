@@ -1,7 +1,7 @@
 //! Inspectors for ambient-oriented clock, notifications glow, and banner sources.
 
 use super::super::super::Editor;
-use super::super::param_menu::{hold, moved, param_menu, plain};
+use super::super::param_menu::{colour_menu, hold, moved, param_menu, plain};
 use super::super::{finish_drag, midi_learn_button};
 pub use super::pet_illusion_ui::pet_or_illusion_controls;
 use eframe::egui::{self, RichText};
@@ -75,6 +75,14 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
                 .on_hover_text(format!("OSC: /source/{id}/glow"))
         })
         .inner;
+    param_menu(
+        &halo_resp,
+        editor,
+        &format!("/source/{id}/glow"),
+        Some((0.0, 1.0)),
+        plain,
+    );
+    hold(&halo_resp, &mut halo, *glow);
     let mut c = *color;
     let color_resp = ui
         .horizontal(|ui| {
@@ -102,6 +110,7 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
     }
     finish_drag(editor, &halo_resp);
     finish_drag(editor, &color_resp);
+    colour_menu(&color_resp, editor, id);
     suggested_text_bands_ui(ui, editor, id, 48);
 }
 
@@ -152,6 +161,7 @@ pub fn notice_glow_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, ki
     }
     finish_drag(editor, &top_resp);
     finish_drag(editor, &color_resp);
+    colour_menu(&color_resp, editor, id);
     test_notification_button(ui);
 }
 
@@ -261,6 +271,7 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
     for r in [&sp_r, &col_r, &ps_r, &wd_r] {
         finish_drag(editor, r);
     }
+    colour_menu(&col_r, editor, id);
     if let Some(r) = &top_resp {
         finish_drag(editor, r);
     }

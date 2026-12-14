@@ -3,6 +3,7 @@
 //! Habit grid's check-in) and the opt-in internet fetch.
 
 use super::super::super::Editor;
+use super::super::param_menu::{colour_menu, moved, param_menu, plain};
 use super::super::{draft_area, draft_field, finish_drag, midi_learn_button, Actions, PanelState};
 use super::ambient_widgets::{timer_controls, widget_text_hint};
 use eframe::egui;
@@ -109,6 +110,7 @@ pub fn widget_controls(
         editor.edit_source_live(id, discrete, |k| *k = SourceKind::Widget(next));
     }
     finish_drag(editor, &col_r);
+    colour_menu(&col_r, editor, id);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -137,7 +139,14 @@ fn widget_kind_controls(
                 r
             })
             .inner;
-        if r.changed() {
+        param_menu(
+            &r,
+            editor,
+            &format!("/source/{id}/minutes"),
+            Some((1.0, 90.0)),
+            plain,
+        );
+        if moved(&r) {
             next.minutes = mins.round().max(1.0) as u32;
             changed = true;
         }
@@ -197,7 +206,14 @@ fn widget_kind_controls(
                     "How long each photo stays before the next fades in. OSC: \
                      /source/{id}/photo_seconds"
                 ));
-            if r.changed() {
+            param_menu(
+                &r,
+                editor,
+                &format!("/source/{id}/photo_seconds"),
+                Some((2.0, 120.0)),
+                plain,
+            );
+            if moved(&r) {
                 next.photo_seconds = secs;
                 changed = true;
             }
@@ -286,7 +302,14 @@ fn room_controls(
             "The brightest the widget is ever drawn, for a dark room or an OLED-black wall. \
              OSC: /source/{id}/peak"
         ));
-    if r.changed() {
+    param_menu(
+        &r,
+        editor,
+        &format!("/source/{id}/peak"),
+        Some((0.05, 1.0)),
+        plain,
+    );
+    if moved(&r) {
         next.peak = peak;
         changed = true;
     }

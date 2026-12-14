@@ -719,6 +719,7 @@ mod ambient_ops;
 pub mod ambient_sound;
 mod camera;
 mod clockface;
+mod colour_params;
 mod demo;
 mod device;
 mod generators;
@@ -741,6 +742,7 @@ pub use camera::{
     Brush, CameraKind, CameraRole, CameraSetup, CameraSlot, PaintInput, RoomEffect, ScanLayer, Zone,
 };
 pub use clockface::ClockFace;
+pub use colour_params::{colour_paths, SourceColour, COLOUR_PARTS};
 pub use demo::demo_project;
 pub use device::{DeviceStatus, StatusLayout, StatusStyle, STATUS_PEAK, STATUS_WIDE};
 pub use groups::SurfaceGroup;

@@ -500,3 +500,38 @@ fn surface_inspector_content_tab_shows_inline_transport_and_new_params() {
         .query_by_role_and_label(Role::Slider, "Anchor X")
         .is_some());
 }
+
+#[test]
+fn a_generators_move_with_the_music_box_flips_its_flag_in_one_undo_step() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let id = h.state_mut().editor.add_source(SourceKind::Generator {
+        pattern: GeneratorKind::Plasma,
+        speed: 1.0,
+        color: [1.0; 4],
+        audio_reactive: false,
+    });
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+    let reactive = |h: &Harness<'static, LumapApp>| match &h
+        .state()
+        .editor
+        .project
+        .source(&id)
+        .unwrap()
+        .kind
+    {
+        SourceKind::Generator { audio_reactive, .. } => *audio_reactive,
+        other => panic!("unexpected source kind: {other:?}"),
+    };
+
+    let before = h.state().editor.history.undo_len();
+    click(&mut h, "Move with the music");
+    assert!(
+        reactive(&h),
+        "ticking it makes the generator move with the music"
+    );
+    assert_eq!(h.state().editor.history.undo_len(), before + 1);
+    assert!(h.state_mut().editor.undo());
+    assert!(!reactive(&h), "undo puts it back");
+}
