@@ -327,6 +327,29 @@ pub fn stage_point_for_output(project: &Project, output_id: &str, norm_xy: [f64;
     [sx.clamp(0.0, 1.0), sy.clamp(0.0, 1.0)]
 }
 
+/// Where across the game's picture, 0 to 1, the output-local point `norm_xy` on `output_id`
+/// is: what a pointer on the editor's canvas steers the built-in game's paddle to.
+///
+/// With the game laid over the stage it is the point's place along the stage. With the game
+/// given one surface to itself ([`Project::game_surface`]) the picture is that surface corner
+/// to corner, so the point is taken back through the surface's own perspective; a point on
+/// another projector, or one the surface's shape cannot place, steers nothing (`None`).
+#[must_use]
+pub fn game_picture_x(project: &Project, output_id: &str, norm_xy: [f64; 2]) -> Option<f32> {
+    if !(norm_xy[0].is_finite() && norm_xy[1].is_finite()) {
+        return None;
+    }
+    let Some(only) = project.game_surface().and_then(|id| project.surface(id)) else {
+        return Some(stage_point_for_output(project, output_id, norm_xy)[0] as f32);
+    };
+    if only.output != output_id {
+        return None;
+    }
+    let quad = crate::geom::Homography::unit_square_to(surface_corners(only)).ok()?;
+    let local = quad.unmap(Vec2::new(norm_xy[0], norm_xy[1]))?;
+    local.x.is_finite().then(|| local.x.clamp(0.0, 1.0) as f32)
+}
+
 /// Scales stage dimensions down proportionally if larger than [`MAX_STAGE_WIDTH`] × [`MAX_STAGE_HEIGHT`].
 fn clamp_canvas_size(stage_w: f64, stage_h: f64) -> (u32, u32) {
     let scale = (f64::from(MAX_STAGE_WIDTH) / stage_w)
@@ -343,11 +366,10 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
     let (out_rects, [min_x, min_y, stage_w, stage_h]) = stage_output_rects(project);
     let (canvas_width, canvas_height) = clamp_canvas_size(stage_w, stage_h);
     let mut surfaces = Vec::new();
+    let only = project.game_surface();
     for s in &project.surfaces {
-        if let Some(only) = &project.game.surface_id {
-            if &s.id != only {
-                continue;
-            }
+        if only.is_some_and(|id| id != s.id) {
+            continue;
         }
         let Some(&[ox, oy, ow, oh]) = out_rects.get(&s.output) else {
             continue;
@@ -362,12 +384,12 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
         let y0 = stage_pts.iter().map(|p| p[1]).fold(1.0_f32, f32::min);
         let x1 = stage_pts.iter().map(|p| p[0]).fold(0.0_f32, f32::max);
         let y1 = stage_pts.iter().map(|p| p[1]).fold(0.0_f32, f32::max);
-        let bounds = if project.game.surface_id.is_some() {
+        let bounds = if only.is_some() {
             [0.0, 0.0, 1.0, 1.0]
         } else {
             [x0, y0, (x1 - x0).max(0.001), (y1 - y0).max(0.001)]
         };
-        let corners = if project.game.surface_id.is_some() {
+        let corners = if only.is_some() {
             [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
         } else {
             stage_pts
@@ -406,6 +428,21 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
 }
 
 impl Project {
+    /// The one surface the game is played on, when it is given one that can show it: the
+    /// configured `game.surface_id` if that surface exists and sits on a projector of the
+    /// stage. A name left over from a deleted or renamed surface, or one on a projector that
+    /// is switched off, falls back to the whole stage (as validation says it does) instead of
+    /// a game drawn on nothing.
+    #[must_use]
+    pub fn game_surface(&self) -> Option<&str> {
+        let id = self.game.surface_id.as_deref()?;
+        let surface = self.surface(id)?;
+        stage_output_rects(self)
+            .0
+            .contains_key(&surface.output)
+            .then_some(id)
+    }
+
     /// Returns a renderable copy of the project with the live Game Mode Spout feed mapped onto
     /// the stage surfaces (either a single chosen surface or perspective-mapped across every stage
     /// surface using `source_quad`).
@@ -422,7 +459,7 @@ impl Project {
             .iter()
             .filter_map(|s| {
                 let stage_corners = corners_by_id.get(s.id.as_str())?;
-                let source_quad = if self.game.surface_id.is_some() {
+                let source_quad = if self.game_surface().is_some() {
                     None
                 } else {
                     Some(stage_corners.map(|[x, y]| Vec2::new(f64::from(x), f64::from(y))))
@@ -458,7 +495,7 @@ impl Project {
     #[must_use]
     pub fn with_builtin_game(&self, source_id: &str) -> Self {
         let mut proj = self.with_game(source_id);
-        if self.game.surface_id.is_some() {
+        if self.game_surface().is_some() {
             return proj;
         }
         let (out_rects, [min_x, min_y, stage_w, stage_h]) = stage_output_rects(self);
