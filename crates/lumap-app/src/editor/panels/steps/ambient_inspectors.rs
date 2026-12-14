@@ -438,9 +438,13 @@ fn pet_controls(
     let (wp_changed, wp_discrete) = pet_waypoints_ui(ui, &mut next.path);
     changed |= wp_changed;
     discrete |= wp_discrete;
+    let (snapped, patrol_r) = super::pet_ledge::controls(ui, editor, id, &mut next);
+    changed |= snapped || patrol_r.changed();
+    discrete |= snapped;
     if changed {
         editor.edit_source_live(id, discrete, |k| *k = SourceKind::Pet(next));
     }
+    finish_drag(editor, &patrol_r);
     finish_drag(editor, &pos_r);
     finish_drag(editor, &scale_r);
     finish_drag(editor, &col_r);
@@ -554,7 +558,12 @@ fn illusion_controls(
     changed |= r_resp.changed();
     let ax_r = ui.add(egui::Slider::new(&mut next.position[0], 0.0..=1.0).text("Anchor X"));
     let ay_r = ui.add(egui::Slider::new(&mut next.position[1], 0.0..=1.0).text("Anchor Y"));
-    let dp_r = ui.add(egui::Slider::new(&mut next.position[2], 0.2..=2.0).text("Depth"));
+    let dp_r = ui
+        .add(egui::Slider::new(&mut next.position[2], 0.2..=2.0).text("Depth"))
+        .on_hover_text(
+            "Under 1 the object floats in front of the wall and looks bigger; over 1 it sits \
+             behind the wall. For the box hole: how deep the hole goes.",
+        );
     let sp_r = ui
         .horizontal(|ui| {
             let r = ui.add(egui::Slider::new(&mut next.spin_speed, -4.0..=4.0).text("Spin speed"));
