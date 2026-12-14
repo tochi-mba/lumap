@@ -44,8 +44,6 @@ pub struct Actions {
     pub new_keep_outputs: bool,
     /// Check position on a single scanned projector.
     pub check_placed_one: Option<String>,
-    /// Show or clear a full-screen test pattern on a projector.
-    pub test_pattern: Option<(String, Option<lumap_control::lab::Pattern>)>,
     /// Toggle keeping the camera open between photos.
     pub camera_hold_toggle: bool,
     /// Toggle marking the camera busy / held off.
