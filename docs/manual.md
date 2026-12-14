@@ -60,7 +60,12 @@ selected or exist).
   overlays, the views and *Fit the view*. On the stage, a projector offers its window,
   *Identify this projector*, *Put on a display*, *Scan it with the camera*, blends and *Lights
   up in show mode*; empty stage offers *+ Add a projector*, *Make one projector per display*
-  and blends for every projector.
+  and blends for every projector. In Rig a projector's card has the same menu plus a name
+  field, *Test pattern on it*, the wall checks and *Delete this projector*; the Camera card's
+  menu turns, mirrors, shows and holds the camera and opens the Calibration Studio; an extra
+  camera's row sets what it is for, renames and removes it. A finished scan's picture and its
+  found surfaces offer *Review them in Map*, the reveal, an effect, close-ups, Claude and the
+  picture's layers.
 - **Masks** (the *Masks & Pins* tab): *+ cut-out* adds a feathered polygon. Switch it between
   *Cut-out* (hides what is inside) and *Window* (shows only what is inside), set *Feather* in
   percent, drag its points on the canvas, and double-click an edge to add a point. The tab

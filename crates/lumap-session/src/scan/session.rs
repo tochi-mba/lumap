@@ -417,6 +417,12 @@ impl ScanSession {
         self.phase = Phase::Adjust(advice);
     }
 
+    /// Forces the scan into `Phase::Done` for headless UI tests of the results.
+    #[doc(hidden)]
+    pub fn set_done_for_test(&mut self) {
+        self.phase = Phase::Done;
+    }
+
     /// Scans with the camera as it is, problems and all.
     pub fn accept(&mut self) {
         if matches!(self.phase, Phase::Adjust(_)) {

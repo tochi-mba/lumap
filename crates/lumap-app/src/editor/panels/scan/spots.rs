@@ -163,13 +163,14 @@ pub(super) fn summary(tally: &[(Sort, usize)]) -> String {
 }
 
 /// The found surfaces' rows: hover one to ring it on the picture, click to keep it ringed,
-/// double-click to rename it. Returns a rename to apply (index and new name) and what is
-/// hovered.
+/// double-click (or right-click, Rename) to rename it; the rest of a row's right-click menu
+/// is `menu`. Returns a rename to apply (index and new name) and what is hovered.
 pub(super) fn found_rows(
     ui: &mut egui::Ui,
     labels: &[String],
     pointing: &mut Pointing,
     hovered: &mut Option<Spot>,
+    menu: &mut dyn FnMut(&mut egui::Ui),
 ) -> Option<(usize, String)> {
     let mut renamed = None;
     for (i, label) in labels.iter().enumerate() {
@@ -192,7 +193,16 @@ pub(super) fn found_rows(
         if row.hovered() {
             *hovered = Some(spot);
         }
-        if row.double_clicked() {
+        let mut rename = false;
+        row.context_menu(|ui| {
+            if ui.button(super::done_menu::RENAME_FOUND).clicked() {
+                rename = true;
+                ui.close();
+            }
+            ui.separator();
+            menu(ui);
+        });
+        if rename || row.double_clicked() {
             pointing.renaming = Some((i, label.clone()));
             pointing.pinned = Some(spot);
         } else if row.clicked() {

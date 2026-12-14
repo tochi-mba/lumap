@@ -62,13 +62,36 @@ pub fn row(ui: &mut egui::Ui, editor: &mut Editor, hub: &mut CameraHub, device: 
     if turned {
         ui.label(RichText::new(TURNED).color(crate::theme::LIVE).small());
     }
-    if let Some(v) = set.filter(|v| *v != view) {
-        let raw_size = hub
-            .ensure(device, now)
-            .and_then(|s| s.raw())
-            .map(|f| (f.width, f.height));
-        editor.set_camera_view(v, raw_size);
+    if let Some(v) = set {
+        set_view(editor, hub, device, v, now);
     }
+}
+
+/// Sets the camera's picture upright as `next` says, when that changes it. The Rig's camera
+/// menu turns and flips it through here too.
+pub fn set_view(
+    editor: &mut Editor,
+    hub: &mut CameraHub,
+    device: &str,
+    next: CameraView,
+    now: Instant,
+) {
+    if next == editor.project.camera.view {
+        return;
+    }
+    let raw_size = hub
+        .ensure(device, now)
+        .and_then(|s| s.raw())
+        .map(|f| (f.width, f.height));
+    editor.set_camera_view(next, raw_size);
+}
+
+/// Turns the camera's picture a quarter, anticlockwise for `-90`, clockwise for `90`, as the
+/// Rotate buttons do.
+pub fn quarter_turn(editor: &mut Editor, hub: &mut CameraHub, device: &str, degrees: i32) {
+    let now = Instant::now();
+    let next = upright::turned(hub, device, now, editor.project.camera.view, degrees);
+    set_view(editor, hub, device, next, now);
 }
 
 /// How the picture is set upright, in words.
