@@ -1,523 +1,740 @@
+// The phone remote's page: its five tabs, live sync over the event stream, who is let in
+// and to what, and every control but the Ask tab (remote-ask.test.mjs). harness.mjs has the
+// fake DOM, clock, event stream and fetch these run on.
+//
+//   node --test tests/remote/remote.test.mjs tests/remote/remote-ask.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import vm from 'node:vm';
+import {
+  ASK_JS, CSS, HTML, JS, TABS, descendants, fire, load, parse, select, settle, showState, shown,
+} from './harness.mjs';
 
-const HTML_PATH = path.resolve(
-  path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')),
-  '../../crates/lumap-control/assets/remote.html',
-);
+// ---- the page itself -----------------------------------------------------------------
 
-class FakeElement {
-  constructor(tag) {
-    this.tagName = tag.toUpperCase();
-    this.id = '';
-    this._className = '';
-    this.dataset = {};
-    this.style = {};
-    this.attrs = {};
-    this.children = [];
-    this.parentNode = null;
-    this.listeners = new Map();
-    this._textContent = '';
-    this.value = '';
-    this.hidden = false;
-    this.src = '';
-    this.classList = {
-      add: (...c) => this._classList().addAll(c),
-      remove: (...c) => this._classList().removeAll(c),
-      toggle: (c, force) => this._classList().toggle(c, force),
-      contains: (c) => this._className.split(/\s+/).filter(Boolean).includes(c),
-    };
-  }
+test('the page is five tabs, a thumb bar for each, and no inline code', () => {
+  const root = parse(HTML);
+  assert.ok(HTML.includes('<title>lumap remote</title>'));
+  assert.deepEqual(select(root, '.tab').map(el => el.dataset.tab), TABS);
+  TABS.forEach(tab => {
+    assert.equal(select(root, `#tab-${tab}`).length, 1, `no panel for ${tab}`);
+    const sets = select(root, '.thumb-set').filter(el => el.dataset.for === tab);
+    assert.equal(sets.length, 1, `no thumb bar for ${tab}`);
+  });
+  assert.equal(select(root, '#blackout-label')[0].textContent, 'Hold to Blackout');
 
-  _classList() {
-    const tokens = new Set(this._className.split(/\s+/).filter(Boolean));
-    return {
-      addAll: (cs) => {
-        cs.forEach((c) => tokens.add(c));
-        this._className = Array.from(tokens).join(' ');
-      },
-      removeAll: (cs) => {
-        cs.forEach((c) => tokens.delete(c));
-        this._className = Array.from(tokens).join(' ');
-      },
-      toggle: (c, force) => {
-        const next = force === undefined ? !tokens.has(c) : !!force;
-        if (next) tokens.add(c);
-        else tokens.delete(c);
-        this._className = Array.from(tokens).join(' ');
-        return next;
-      },
-    };
-  }
+  // Nothing runs or is styled inline, and no name from a show is ever parsed as markup.
+  assert.deepEqual(select(root, 'script').map(el => el.attrs.src), ['/remote.js', '/remote-ask.js']);
+  assert.equal(select(root, 'style').length, 0);
+  assert.equal(descendants(root).filter(el => Object.hasOwn(el.attrs, 'style')).length, 0);
+  [HTML, JS, ASK_JS].forEach(text => {
+    ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write'].forEach(sink => {
+      assert.ok(!text.includes(sink), `the page uses ${sink}`);
+    });
+  });
 
-  get className() {
-    return this._className;
-  }
-
-  set className(val) {
-    this._className = String(val || '');
-  }
-
-  get textContent() {
-    if (this.children.length === 0) return this._textContent;
-    return this._textContent + this.children.map((c) => c.textContent).join('');
-  }
-
-  set textContent(val) {
-    this._textContent = String(val ?? '');
-    this.children = [];
-  }
-
-  appendChild(child) {
-    if (child.parentNode) child.remove();
-    child.parentNode = this;
-    this.children.push(child);
-    return child;
-  }
-
-  append(...nodes) {
-    for (const n of nodes) this.appendChild(n);
-  }
-
-  insertBefore(child, ref) {
-    if (child.parentNode) child.remove();
-    child.parentNode = this;
-    const idx = ref ? this.children.indexOf(ref) : -1;
-    if (idx === -1) this.children.push(child);
-    else this.children.splice(idx, 0, child);
-    return child;
-  }
-
-  remove() {
-    if (!this.parentNode) return;
-    const idx = this.parentNode.children.indexOf(this);
-    if (idx >= 0) this.parentNode.children.splice(idx, 1);
-    this.parentNode = null;
-  }
-
-  replaceChildren(...nodes) {
-    this.children.forEach((c) => { c.parentNode = null; });
-    this.children = [];
-    this.append(...nodes);
-  }
-
-  setAttribute(name, val) {
-    this.attrs[name] = String(val);
-    if (name === 'id') this.id = String(val);
-    if (name.startsWith('data-')) {
-      const camel = name
-        .slice(5)
-        .replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
-      this.dataset[camel] = String(val);
-    }
-  }
-
-  removeAttribute(name) {
-    delete this.attrs[name];
-  }
-
-  addEventListener(type, fn) {
-    if (!this.listeners.has(type)) this.listeners.set(type, []);
-    this.listeners.get(type).push(fn);
-  }
-
-  dispatchEvent(type, extra = {}) {
-    const event = {
-      type,
-      target: this,
-      currentTarget: this,
-      preventDefault() {},
-      ...extra,
-    };
-    for (const fn of this.listeners.get(type) || []) {
-      fn(event);
-    }
-  }
-
-  click() {
-    this.dispatchEvent('click');
-  }
-
-  getBoundingClientRect() {
-    return { left: 100, top: 200, width: 320, height: 180 };
-  }
-}
-
-function buildFakeDom(html) {
-  const root = new FakeElement('body');
-  const ids = new Map();
-  const bySelector = (selector) => {
-    const all = [];
-    const walk = (node) => {
-      all.push(node);
-      for (const c of node.children) walk(c);
-    };
-    walk(root);
-    if (selector.startsWith('#') && selector.endsWith(' button')) {
-      const parent = ids.get(selector.slice(1, -7));
-      return parent ? parent.children.filter((c) => c.tagName === 'BUTTON') : [];
-    }
-    if (selector === '.tab') return all.filter((n) => n.classList.contains('tab'));
-    if (selector === '.tab-panel') return all.filter((n) => n.classList.contains('tab-panel'));
-    return [];
-  };
-
-  const make = (tag, id, attrs = {}) => {
-    const el = new FakeElement(tag);
-    if (id) {
-      el.id = id;
-      ids.set(id, el);
-    }
-    for (const [k, v] of Object.entries(attrs)) {
-      if (k === 'class') el.className = v;
-      else if (k === 'hidden') el.hidden = !!v;
-      else if (k === 'value') el.value = String(v);
-      else el.setAttribute(k, v);
-    }
-    root.appendChild(el);
-    return el;
-  };
-
-  make('small', 'status');
-  make('button', 'record');
-  const tabs = [
-    ['show', 'true'],
-    ['room', 'false'],
-    ['companion', 'false'],
-    ['game', 'false'],
-  ];
-  for (const [name, sel] of tabs) {
-    make('button', null, { class: name === 'show' ? 'tab active' : 'tab', 'data-tab': name, 'aria-selected': sel });
-  }
-  make('span', 'game-dot', { hidden: true });
-  make('section', 'tab-show', { class: 'tab-panel' });
-  make('section', 'tab-room', { class: 'tab-panel', hidden: true });
-  make('section', 'tab-companion', { class: 'tab-panel', hidden: true });
-  make('section', 'tab-game', { class: 'tab-panel', hidden: true });
-  make('input', 'master', { type: 'range', value: '1' });
-  make('span', 'master-pct');
-  make('span', 'cue-count');
-  make('div', 'cues');
-  make('div', 'cues-empty');
-  make('div', 'outputs');
-  make('div', 'outputs-empty');
-  make('div', 'surfaces');
-  make('div', 'surfaces-empty');
-  make('button', 'ambient', { hidden: true });
-  make('button', 'ambient-hold', { hidden: true });
-  make('button', 'ambient-enabled', { hidden: true });
-  make('span', 'ambient-state');
-  make('div', 'ambient-level-row', { hidden: true });
-  make('input', 'ambient-level', { type: 'range', value: '1' });
-  make('span', 'ambient-level-pct');
-  make('button', 'ambient-sound', { hidden: true });
-  make('div', 'ambient-sound-level-row', { hidden: true });
-  make('input', 'ambient-sound-level', { type: 'range', value: '0.8' });
-  make('span', 'ambient-sound-level-pct');
-  make('div', 'ambient-empty');
-  const lampModes = make('div', 'lamp-modes');
-  for (const [wire, lbl] of [
-    ['follow_show', 'Follow show'],
-    ['ambient', 'Ambient lamp'],
-    ['manual', 'Manual lamp'],
-    ['off', 'Lamp off'],
-  ]) {
-    const b = new FakeElement('button');
-    b.setAttribute('data-mode-wire', wire);
-    b.setAttribute('data-mode-label', lbl);
-    lampModes.appendChild(b);
-  }
-  make('input', 'lamp-brightness', { type: 'range', value: '1' });
-  make('span', 'lamp-brightness-pct');
-  const lampSwatches = make('div', 'lamp-swatches');
-  for (const rgb of ['255,188,110', '215,255,63', '205,232,255', '255,119,77', '96,178,255']) {
-    const b = new FakeElement('button');
-    b.setAttribute('data-rgb', rgb);
-    lampSwatches.appendChild(b);
-  }
-  make('input', 'notify-topic', { value: 'alert' });
-  make('input', 'notify-title', { value: '' });
-  make('input', 'notify-body', { value: '' });
-  make('button', 'notify-send');
-  make('button', 'companion-enable');
-  make('button', 'companion-view-toggle');
-  make('span', 'companion-placement');
-  const moods = make('div', 'companion-moods');
-  for (const mood of ['neutral', 'happy', 'thinking', 'listening', 'speaking', 'alert', 'sleepy']) {
-    const b = new FakeElement('button');
-    b.setAttribute('data-mood', mood);
-    moods.appendChild(b);
-  }
-  make('input', 'companion-say-text', { value: '' });
-  make('button', 'companion-say-send');
-  make('input', 'companion-card-title', { value: '' });
-  make('input', 'companion-card-body', { value: '' });
-  make('button', 'companion-card-send');
-  make('button', 'companion-card-clear');
-  make('div', 'companion-pad');
-  make('div', 'companion-pad-zones');
-  make('div', 'companion-target-dot', { hidden: true });
-  make('div', 'companion-pos-dot', { hidden: true });
-  make('img', 'companion-view-img', { hidden: true });
-  make('div', 'game-hud');
-  make('input', 'game-pad', { type: 'range', value: '0.5' });
-  make('button', 'game-left');
-  make('button', 'game-right');
-  make('button', 'game-launch');
-  make('button', 'game-restart');
-  make('button', 'go');
-  make('button', 'stop-fade');
-  make('button', 'blackout');
-
-  return {
-    ids,
-    document: {
-      getElementById: (id) => ids.get(id) || null,
-      querySelectorAll: (sel) => bySelector(sel),
-      createElement: (tag) => new FakeElement(tag),
-    },
-  };
-}
-
-function loadRemote(initialState) {
-  const html = fs.readFileSync(HTML_PATH, 'utf8');
-  const scriptMatch = html.match(/<script>([\s\S]*)<\/script>/);
-  assert.ok(scriptMatch, 'remote.html should contain an inline <script>');
-
-  const dom = buildFakeDom(html);
-  const requests = [];
-  let serverState = structuredClone(initialState);
-  let nextTimerId = 1;
-  const intervals = new Map();
-  const timeouts = [];
-
-  const sandbox = {
-    document: dom.document,
-    fetch: async (url, init = {}) => {
-      const method = init.method || 'GET';
-      const body = init.body ? JSON.parse(init.body) : null;
-      requests.push({ url, method, body });
-      if (url === '/api/state') {
-        return { json: async () => structuredClone(serverState) };
-      }
-      return { json: async () => ({ ok: true }) };
-    },
-    confirm: () => true,
-    setTimeout: (fn) => {
-      timeouts.push(fn);
-      return timeouts.length;
-    },
-    setInterval: (fn, ms) => {
-      const id = nextTimerId++;
-      intervals.set(id, { fn, ms });
-      return id;
-    },
-    clearInterval: (id) => {
-      intervals.delete(id);
-    },
-    Date,
-    Math,
-    Number,
-    Array,
-    Set,
-    Map,
-    Object,
-    String,
-    JSON,
-    parseFloat,
-    parseInt,
-  };
-
-  vm.runInNewContext(scriptMatch[1], sandbox);
-  return {
-    html,
-    dom,
-    requests,
-    intervals,
-    timeouts,
-    setState(next) {
-      serverState = structuredClone(next);
-    },
-    async flushMicrotasks() {
-      for (let i = 0; i < 6; i++) await Promise.resolve();
-    },
-    async flushPoll() {
-      const pending = timeouts.splice(0, timeouts.length);
-      for (const fn of pending) fn();
-      for (let i = 0; i < 6; i++) await Promise.resolve();
-    },
-  };
-}
-
-test('remote.html uses REX dark tokens, keeps title, and contains zero innerHTML', () => {
-  const html = fs.readFileSync(HTML_PATH, 'utf8');
-  assert.ok(html.includes('<title>lumap remote</title>'));
-  assert.ok(!html.includes('innerHTML'));
-  for (const token of ['#080a09', '#111512', '#181e19', '#d7ff3f', '#ff774d']) {
-    assert.ok(html.includes(token), `missing REX token ${token}`);
-  }
+  // It installs as an app, in the REX colours, and lays out for a narrow and a wide screen.
+  const links = select(root, 'link');
+  assert.equal(links.find(el => el.attrs.rel === 'manifest').attrs.href, '/manifest.webmanifest');
+  assert.equal(links.find(el => el.attrs.rel === 'stylesheet').attrs.href, '/remote.css');
+  ['--ink: #080a09', '--signal: #d7ff3f', '--live: #ff774d'].forEach(colour => {
+    assert.ok(CSS.includes(colour), `remote.css lost ${colour}`);
+  });
+  assert.ok(CSS.includes('@media (min-width: 720px)'));
+  assert.ok(CSS.includes('@media (max-width: 380px)'));
+  assert.ok(/\nselect \{[^}]*appearance: none/.test(CSS), 'the style pack list is styled');
 });
 
-test('cue rows reconcile in-place without dropping DOM identity across 500ms polls', async () => {
-  const harness = loadRemote({
-    name: 'Studio Show',
-    params: {
-      '/show/master': 0.85,
-      '/show/blackout': false,
-      '/output/left/brightness': 0.9,
-      '/output/left/enabled': true,
-      '/surface/wall/opacity': 0.75,
-      '/surface/wall/visible': true,
-    },
-    cues: [
-      { id: 'c1', name: 'Opening', fade: 2 },
-      { id: 'c2', name: 'Chorus', fade: 1.5 },
-    ],
-    current: 0,
+// ---- live sync -----------------------------------------------------------------------
+
+test('one event stream carries the state and its changes, and nothing is polled', async () => {
+  const h = load();
+  assert.equal(h.streams.length, 1);
+  assert.equal(h.stream.url, '/api/v1/events?ask_since=0');
+  assert.equal(h.$('status').textContent, 'connecting...');
+
+  await h.push('state', showState());
+  assert.equal(h.$('status').textContent, 'Studio');
+  assert.equal(h.$('master').value, '0.85');
+  assert.equal(h.$('master-pct').textContent, '85%');
+  const cues = h.$('cues');
+  assert.equal(cues.children.length, 2);
+  const [first, second] = cues.children;
+  assert.equal(first.children[0].children[0].textContent, '1. Opening');
+  assert.equal(first.children[0].children[1].textContent, '2s');
+  assert.ok(first.classList.contains('current'));
+  assert.equal(h.$('cue-count').textContent, '2');
+  assert.equal(h.$('cues-empty').hidden, true);
+  assert.equal(h.$('outputs').children.length, 1);
+  const wall = h.$('surfaces').children[0];
+  assert.equal(wall.dataset.address, '/surface/wall/opacity');
+  assert.equal(wall.children[0].textContent, 'On');
+  assert.equal(wall.children[2].value, '0.75');
+  assert.equal(wall.children[3].textContent, '75%');
+
+  // A patch names only what changed; rows that stay keep their place and their listeners.
+  await h.push('patch', {
+    set: { current: 1, name: 'Studio B' },
+    params: { '/show/master': 0.5, '/surface/wall/visible': false },
+    gone: ['/output/left/brightness', '/output/left/enabled'],
   });
+  assert.equal(cues.children[0], first, 'a cue keeps its row');
+  assert.ok(!first.classList.contains('current'));
+  assert.ok(second.classList.contains('current'));
+  assert.equal(h.$('status').textContent, 'Studio B');
+  assert.equal(h.$('master').value, '0.5');
+  assert.equal(h.$('master-pct').textContent, '50%');
+  assert.equal(h.$('outputs').children.length, 0);
+  assert.equal(h.$('outputs-empty').hidden, false);
+  assert.equal(h.$('surfaces').children[0], wall);
+  assert.equal(wall.children[0].textContent, 'Off');
 
-  await harness.flushMicrotasks();
-  const cuesEl = harness.dom.document.getElementById('cues');
-  assert.equal(cuesEl.children.length, 2);
-  const firstRowRef = cuesEl.children[0];
-  const firstGoBtnRef = firstRowRef.children[1];
-  assert.ok(firstRowRef.classList.contains('current'));
-
-  harness.setState({
-    name: 'Studio Show',
-    params: {
-      '/show/master': 0.85,
-      '/show/blackout': false,
-      '/surface/wall/opacity': 0.75,
-      '/surface/wall/visible': true,
-    },
-    cues: [
-      { id: 'c1', name: 'Opening Updated', fade: 2 },
-      { id: 'c2', name: 'Chorus', fade: 1.5 },
-    ],
-    current: 1,
-  });
-
-  await harness.flushPoll();
-  assert.equal(cuesEl.children[0], firstRowRef, 'cue row node should be preserved across poll');
-  assert.equal(cuesEl.children[0].children[1], firstGoBtnRef, 'GO button identity preserved');
-  assert.ok(!cuesEl.children[0].classList.contains('current'));
-  assert.ok(cuesEl.children[1].classList.contains('current'));
-  // Deleted output row should be pruned cleanly
-  assert.equal(harness.dom.document.getElementById('outputs').children.length, 0);
-  // Remaining surface toggle & opacity should work
-  const surfaceRow = harness.dom.document.getElementById('surfaces').children[0];
-  surfaceRow.children[0].click();
-  const lastPost = harness.requests.at(-1);
-  assert.equal(lastPost.url, '/api/param');
-  assert.deepEqual(lastPost.body, { address: '/surface/wall/visible', value: false });
+  // lumap pings every 3 s; a stream that keeps talking is left alone.
+  await h.clock.advance(6000);
+  await h.push('ping', 1);
+  await h.clock.advance(6000);
+  assert.equal(h.streams.length, 1);
+  assert.equal(h.stream.closed, false);
+  assert.deepEqual(h.requests, [], 'not one request: everything came down the stream');
 });
 
-test('transport, room ambient/lamp/notify, companion, and continuous gamepad steer post expected payloads', async () => {
-  const harness = loadRemote({
-    name: 'Live Rig',
-    params: {
-      '/show/blackout': false,
-      '/lightbar/mode': 'Follow show',
-      '/lightbar/brightness': 0.6,
-    },
-    cues: [],
-    current: null,
-    ambient: {
-      showing: false,
-      held: false,
-      enabled: true,
-      level: 0.7,
-      next_in: 12,
-      has_sound: true,
-      sound: true,
-      sound_level: 0.5,
-    },
-    companion: {
-      enabled: true,
-      mood: 'happy',
-      position: [0.2, 0.3],
-      target: [0.5, 0.5],
-      dead_zones: [{ id: 'dz1', label: 'Window', rect: [0.1, 0.1, 0.2, 0.2], reason: 'window' }],
-    },
-    game: {
-      active: true,
-      builtin: true,
-      score: 420,
-      lives: 3,
-      wave: 2,
-      waiting_launch: false,
-      game_over: false,
-    },
+test('a lost link shows a slim banner, waits longer each time, and comes back', async () => {
+  const h = load();
+  await h.push('state', showState());
+  assert.equal(h.$('net-banner').hidden, true);
+
+  h.net.down = true;
+  const waits = [];
+  for (let attempt = 0; attempt < 7; attempt += 1) {
+    const open = h.streams.length;
+    h.stream.fail();
+    await settle();
+    assert.equal(h.stream.closed, true);
+    assert.equal(h.$('net-banner').hidden, false);
+    assert.equal(h.$('net-banner').textContent, 'Reconnecting...');
+    assert.equal(h.$('status').textContent, 'offline');
+    let waited = 0;
+    while (h.streams.length === open) {
+      assert.ok(waited < 20000, 'the page never tried again');
+      await h.clock.advance(250);
+      waited += 250;
+    }
+    waits.push(waited);
+  }
+  assert.deepEqual(waits, [500, 1000, 2000, 4000, 8000, 15000, 15000]);
+  assert.equal(h.gets().length, 7, 'one question per failure, not a poll');
+  // The banner covers nothing: the controls are still there to read.
+  assert.equal(h.$('tab-show').hidden, false);
+  assert.equal(h.$('pin-overlay').hidden, true);
+
+  h.net.down = false;
+  await h.push('state', showState({ name: 'Back' }));
+  assert.equal(h.$('net-banner').hidden, true);
+  assert.equal(h.$('status').textContent, 'Back');
+  assert.equal(h.page('sync.retry'), 0);
+
+  // A link that says nothing for ten seconds is dead, whatever the socket claims.
+  const open = h.streams.length;
+  await h.clock.advance(9999);
+  assert.equal(h.$('net-banner').hidden, true);
+  await h.clock.advance(1);
+  assert.equal(h.$('net-banner').hidden, false);
+  assert.equal(h.stream.closed, true);
+  await h.clock.advance(500);
+  assert.equal(h.streams.length, open + 1);
+
+  // lumap says goodbye when its remote is stopped.
+  await h.push('state', showState());
+  await h.push('bye', 1);
+  assert.match(h.$('net-banner').textContent, /stopped the remote/);
+  assert.equal(h.stream.closed, true);
+});
+
+test('a hidden page holds no connection, and coming back connects at once', async () => {
+  const h = load();
+  await h.push('state', showState());
+  h.document.hidden = true;
+  h.emitDocument('visibilitychange');
+  await settle();
+  assert.equal(h.stream.closed, true);
+  assert.equal(h.clock.pending(), 0, 'nothing is left ticking in a pocket');
+  await h.clock.advance(600000);
+  assert.equal(h.streams.length, 1);
+  assert.deepEqual(h.requests, []);
+
+  h.document.hidden = false;
+  h.emitDocument('visibilitychange');
+  await settle();
+  assert.equal(h.streams.length, 2);
+  assert.equal(h.stream.closed, false);
+
+  // The Wi-Fi comes back in the middle of a wait: the page does not sit the rest out.
+  h.net.down = true;
+  h.stream.fail();
+  await settle();
+  await h.clock.advance(100);
+  assert.equal(h.streams.length, 2);
+  h.net.down = false;
+  h.emitWindow('online');
+  await settle();
+  assert.equal(h.streams.length, 3);
+  await h.clock.advance(1000);
+  assert.equal(h.streams.length, 3, 'and the wait it was in is forgotten');
+});
+
+test('a browser without EventSource asks once a second instead', async () => {
+  const h = load({ eventSource: false });
+  await settle();
+  assert.equal(h.streams.length, 0);
+  assert.deepEqual(h.gets(), ['/api/state']);
+  assert.equal(h.$('status').textContent, 'Studio');
+
+  h.net.state = showState({ name: 'Second' });
+  await h.clock.advance(1000);
+  assert.equal(h.$('status').textContent, 'Second');
+  assert.equal(h.gets().length, 2);
+
+  h.net.down = true;
+  await h.clock.advance(1000);
+  assert.equal(h.$('net-banner').hidden, false);
+  h.net.down = false;
+  await h.clock.advance(1000);
+  assert.equal(h.$('net-banner').hidden, true);
+
+  h.document.hidden = true;
+  h.emitDocument('visibilitychange');
+  const asked = h.gets().length;
+  await h.clock.advance(10000);
+  assert.equal(h.gets().length, asked, 'and not at all while hidden');
+});
+
+// ---- who is let in, and to what --------------------------------------------------------
+
+test('a link that is not let in asks for the PIN, and pairing brings the stream back', async () => {
+  const h = load();
+  h.net.replies.set('/api/state', { status: 401, body: { error: 'unauthorized' } });
+  h.stream.fail();
+  await settle();
+  assert.equal(h.$('pin-overlay').hidden, false);
+  assert.equal(h.$('net-banner').hidden, true);
+  assert.equal(h.$('status').textContent, 'locked - enter PIN');
+  await h.clock.advance(60000);
+  assert.equal(h.streams.length, 1, 'it does not keep knocking');
+
+  h.net.replies.set('/api/pair', { status: 401, body: { error: 'wrong PIN' } });
+  h.$('pin-input').value = '000000';
+  h.tap(h.$('pin-submit'));
+  await settle();
+  assert.equal(h.$('pin-error').textContent, 'wrong PIN');
+  assert.equal(h.$('pin-overlay').hidden, false);
+  assert.equal(h.streams.length, 1);
+
+  h.net.replies.delete('/api/state');
+  h.net.replies.set('/api/pair', { status: 200, body: { ok: true, role: 'full' } });
+  h.$('pin-input').value = ' 123456 ';
+  fire(h.$('pin-input'), 'keydown', { key: 'Enter' });
+  await settle();
+  assert.deepEqual(h.posts(), [
+    ['/api/pair', { pin: '000000' }],
+    ['/api/pair', { pin: '123456' }],
+  ]);
+  assert.equal(h.$('pin-input').value, '');
+  assert.equal(h.$('pin-error').textContent, '');
+  assert.equal(h.$('pin-overlay').hidden, true);
+  assert.equal(h.streams.length, 2);
+  assert.equal(h.stream.closed, false);
+
+  // The cookie ran out while the page was open: a refused request locks it again.
+  await h.push('state', showState());
+  h.net.replies.set('/api/cue/go', { status: 401, body: { error: 'unauthorized' } });
+  h.tap(h.$('go'));
+  await settle();
+  assert.equal(h.$('pin-overlay').hidden, false);
+  assert.equal(h.stream.closed, true);
+  assert.deepEqual(h.toasts(), []);
+});
+
+test('a role link opens only its part, and the token leaves the address bar', async () => {
+  const tabsOf = h => h.all('.tab').filter(el => !el.classList.contains('role-off')).map(el => el.dataset.tab);
+
+  const guest = load({ search: '?token=0123456789abcdef0123456789abcdef&role=guest' });
+  assert.deepEqual(guest.seen.replaced, ['/?role=guest']);
+  assert.equal(guest.stream.url, '/api/v1/events?ask_since=0', 'the cookie lets it in, not the address');
+  assert.deepEqual(tabsOf(guest), ['room', 'game']);
+  assert.equal(guest.body.dataset.tab, 'room');
+  assert.equal(guest.$('role-tag').hidden, false);
+  assert.equal(guest.$('role-tag').textContent, 'Guest');
+  assert.equal(shown(guest.$('lamp-card')), true);
+  assert.equal(shown(guest.$('thumb-lamp')), true);
+  ['blackout', 'go', 'record', 'ambient', 'ambient-card', 'notify-card'].forEach(id => {
+    assert.equal(shown(guest.$(id)), false, `a guest sees #${id}`);
   });
 
-  await harness.flushMicrotasks();
-  harness.requests.length = 0;
+  // The role in the address is only a hint for the first paint. lumap knows the token's
+  // role and says so; the page follows.
+  await guest.push('state', showState({ role: 'game' }));
+  assert.deepEqual(tabsOf(guest), ['game']);
+  assert.equal(guest.$('tabs').hidden, true, 'one tab needs no tab bar');
+  assert.equal(guest.body.dataset.tab, 'game');
+  assert.equal(guest.$('role-tag').textContent, 'Game pad');
+  assert.equal(shown(guest.$('game-launch')), true);
+  assert.equal(shown(guest.$('thumb-lamp')), false);
+  assert.equal(shown(guest.$('blackout')), false);
 
-  // Sticky Stop fade
-  harness.dom.document.getElementById('stop-fade').click();
-  assert.deepEqual(harness.requests.at(-1), { url: '/api/cue/stop', method: 'POST', body: {} });
+  const full = load({ search: '?token=0123456789abcdef0123456789abcdef' });
+  assert.deepEqual(full.seen.replaced, ['/']);
+  assert.deepEqual(tabsOf(full), TABS);
+  assert.equal(full.$('role-tag').hidden, true);
+  assert.equal(shown(full.$('blackout')), true);
 
-  // Ambient Hold toggle + sound-level pct readout + Notify
-  assert.equal(harness.dom.document.getElementById('ambient-sound-level-pct').textContent, '50%');
-  const ambSndSlider = harness.dom.document.getElementById('ambient-sound-level');
-  ambSndSlider.value = '0.25';
-  ambSndSlider.dispatchEvent('input');
-  assert.equal(harness.dom.document.getElementById('ambient-sound-level-pct').textContent, '25%');
-  ambSndSlider.dispatchEvent('change');
-  harness.dom.document.getElementById('ambient-hold').click();
-  assert.deepEqual(harness.requests.at(-1).body, { address: '/ambient/hold', value: true });
+  const odd = load({ search: '?role=admin' });
+  assert.deepEqual(odd.seen.replaced, [], 'no token, nothing to take out');
+  assert.deepEqual(tabsOf(odd), TABS, 'an unknown role is no role');
 
-  harness.dom.document.getElementById('notify-title').value = 'Doorbell';
-  harness.dom.document.getElementById('notify-body').value = 'Delivery outside';
-  harness.dom.document.getElementById('notify-send').click();
-  assert.deepEqual(harness.requests.at(-1), {
-    url: '/api/notify',
-    method: 'POST',
-    body: { topic: 'alert', title: 'Doorbell', body: 'Delivery outside' },
+  [['show', ['show']], ['room', ['room', 'companion']]].forEach(([role, tabs]) => {
+    const h = load({ search: `?role=${role}` });
+    assert.deepEqual(tabsOf(h), tabs);
+    assert.equal(shown(h.$('blackout')), true, `${role} can black out`);
   });
+});
 
-  // Companion mood + wall tap-to-move (clientX=260 on [100, width=320] => x=0.5, clientY=290 on [200, h=180] => y=0.5)
-  const moodBtn = harness.dom.document.querySelectorAll('#companion-moods button')[2];
-  moodBtn.click();
-  assert.deepEqual(harness.requests.at(-1), {
-    url: '/api/companion/mood',
-    method: 'POST',
-    body: { mood: 'thinking' },
-  });
-  harness.dom.document
-    .getElementById('companion-pad')
-    .dispatchEvent('pointerdown', { clientX: 260, clientY: 290 });
-  assert.deepEqual(harness.requests.at(-1), {
-    url: '/api/companion/move',
-    method: 'POST',
-    body: { x: 0.5, y: 0.5 },
-  });
+// ---- controls --------------------------------------------------------------------------
 
-  // Gamepad continuous steer on pointerdown + zero steer on pointerup
-  const leftBtn = harness.dom.document.getElementById('game-left');
-  leftBtn.dispatchEvent('pointerdown');
-  assert.deepEqual(harness.requests.at(-1), {
-    url: '/api/game/input',
-    method: 'POST',
-    body: { steer: -1 },
+test('taps go to lumap as the requests it expects', async () => {
+  const h = load();
+  await h.push('state', showState());
+  h.tap(h.$('cues').children[1].children[1]);
+  h.tap(h.$('go'));
+  h.tap(h.$('stop-fade'));
+  h.tap(h.$('surfaces').children[0].children[0]);
+  h.tap(h.$('record'));
+  await settle();
+  assert.deepEqual(h.posts(), [
+    ['/api/cue/go', { id: 'c2' }],
+    ['/api/cue/go', {}],
+    ['/api/cue/stop', {}],
+    ['/api/param', { address: '/surface/wall/visible', value: false }],
+    ['/api/param', { address: '/record/active', value: true }],
+  ]);
+  assert.ok(h.requests.every(r => r.contentType === 'application/json'), 'lumap refuses anything else');
+  assert.deepEqual(h.seen.confirms, []);
+
+  // Stopping a recording is asked first.
+  await h.push('patch', { set: { recording: true } });
+  assert.equal(h.$('record').textContent, 'REC - Stop');
+  h.answers.confirm = false;
+  h.tap(h.$('record'));
+  assert.equal(h.posts().length, 5);
+  h.answers.confirm = true;
+  h.tap(h.$('record'));
+  assert.deepEqual(h.posts().at(-1), ['/api/param', { address: '/record/active', value: false }]);
+  assert.deepEqual(h.seen.confirms, ['Stop recording?', 'Stop recording?']);
+});
+
+test('the thumb bar holds what the open tab needs, and blackout wherever a show is run', async () => {
+  const h = load();
+  await h.push('state', showState());
+  const sets = () => h.all('.thumb-set').filter(el => !el.hidden).map(el => el.dataset.for);
+  const panels = () => h.all('.tab-panel').filter(el => !el.hidden).map(el => el.id);
+  assert.deepEqual(sets(), ['show']);
+  ['room', 'companion', 'game', 'ask', 'show'].forEach(tab => {
+    h.tap(h.tab(tab));
+    assert.deepEqual(sets(), [tab]);
+    assert.deepEqual(panels(), [`tab-${tab}`]);
+    assert.equal(h.body.dataset.tab, tab);
+    assert.equal(h.tab(tab).attrs['aria-selected'], 'true');
+    assert.equal(h.$('blackout').hidden, tab === 'game', 'a game is played with both thumbs');
   });
-  assert.equal(harness.intervals.size, 1);
-  const [interval] = harness.intervals.values();
-  interval.fn();
-  assert.deepEqual(harness.requests.at(-1), {
-    url: '/api/game/input',
-    method: 'POST',
-    body: { steer: -1 },
+});
+
+test('Blackout has to be held', async () => {
+  const h = load({ vibrate: true });
+  await h.push('state', showState());
+  const button = h.$('blackout');
+  const dark = value => ['/api/param', { address: '/show/blackout', value }];
+  assert.equal(h.$('blackout-label').textContent, 'Hold to Blackout');
+
+  // A brush: down, and up again before 600 ms.
+  fire(button, 'pointerdown');
+  assert.ok(button.classList.contains('holding'));
+  await h.clock.advance(599);
+  fire(button, 'pointerup');
+  fire(button, 'click');
+  await settle();
+  assert.deepEqual(h.posts(), []);
+  assert.ok(!button.classList.contains('holding'));
+  assert.deepEqual(h.toasts(), ['Keep holding to black out']);
+
+  // Held.
+  fire(button, 'pointerdown');
+  await h.clock.advance(600);
+  assert.deepEqual(h.posts(), [dark(true)]);
+  assert.deepEqual(h.seen.vibrations, [10, 10, [30, 40, 30]]);
+  fire(button, 'pointerup');
+  fire(button, 'click');
+  await settle();
+  assert.equal(h.posts().length, 1, 'letting go after the hold does nothing more');
+  assert.deepEqual(h.seen.confirms, []);
+
+  await h.push('patch', { params: { '/show/blackout': true } });
+  assert.equal(h.$('blackout-label').textContent, 'BLACKOUT ON - hold to release');
+  assert.ok(button.classList.contains('live'));
+  assert.equal(button.attrs['aria-pressed'], 'true');
+
+  // The browser took the touch away (a scroll, a call): no blackout and no complaint.
+  fire(button, 'pointerdown');
+  await h.clock.advance(300);
+  fire(button, 'pointercancel');
+  await h.clock.advance(1000);
+  assert.equal(h.posts().length, 1);
+  assert.equal(h.toasts().length, 1);
+
+  // From a keyboard: hold Space or Enter. Key repeat does not start the hold again, and
+  // the click a browser makes of the key coming up is part of the hold.
+  fire(button, 'keydown', { key: ' ' });
+  await h.clock.advance(300);
+  fire(button, 'keydown', { key: ' ', repeat: true });
+  await h.clock.advance(300);
+  assert.deepEqual(h.posts(), [dark(true), dark(false)]);
+  fire(button, 'keyup', { key: ' ' });
+  fire(button, 'click');
+  await settle();
+  assert.equal(h.posts().length, 2);
+  assert.deepEqual(h.seen.confirms, []);
+
+  // A switch or a screen reader can only click, and cannot hold: it is asked instead.
+  await h.clock.advance(1000);
+  h.answers.confirm = false;
+  fire(button, 'click');
+  h.answers.confirm = true;
+  fire(button, 'click');
+  await settle();
+  assert.deepEqual(h.seen.confirms, ['Release the blackout?', 'Release the blackout?']);
+  assert.deepEqual(h.posts(), [dark(true), dark(false), dark(false)]);
+});
+
+test('a dragged slider sends its last value at most every 60 ms and never sticks', async () => {
+  const h = load();
+  await h.push('state', showState());
+  const master = h.$('master');
+  const drag = value => {
+    master.value = String(value);
+    fire(master, 'input');
+  };
+  const sent = () => h.posts().map(([, body]) => body.value);
+
+  drag(0.8);
+  drag(0.7);
+  drag(0.6);
+  drag(0.5);
+  assert.deepEqual(sent(), [0.8], 'the first move goes at once');
+  assert.equal(h.$('master-pct').textContent, '50%', 'the number follows the finger');
+  await h.clock.advance(59);
+  assert.deepEqual(sent(), [0.8]);
+  await h.clock.advance(1);
+  assert.deepEqual(sent(), [0.8, 0.5], 'then the last value, not every one on the way');
+
+  // What lumap says meanwhile does not pull the slider out from under the finger.
+  await h.push('patch', { params: { '/show/master': 0.85 } });
+  assert.equal(master.value, '0.5');
+
+  // Letting go sends what was waiting, now.
+  drag(0.4);
+  drag(0.3);
+  fire(master, 'change');
+  assert.deepEqual(sent(), [0.8, 0.5, 0.3]);
+  await h.clock.advance(320);
+  assert.equal(master.value, '0.85', 'and a moment later lumap is believed again');
+
+  // A touch the browser cancelled lets go like any other.
+  drag(0.2);
+  fire(master, 'pointercancel');
+  await h.push('patch', { params: { '/show/master': 0.6 } });
+  assert.equal(master.value, '0.2');
+  await h.clock.advance(320);
+  assert.equal(master.value, '0.6');
+  assert.deepEqual(sent(), [0.8, 0.5, 0.3, 0.2]);
+
+  // And one that ended without a word still lets go by itself.
+  drag(0.9);
+  await h.clock.advance(1519);
+  assert.equal(master.value, '0.9');
+  await h.clock.advance(1);
+  assert.equal(master.value, '0.6');
+  assert.ok(h.posts().every(([url, body]) => url === '/api/param' && body.address === '/show/master'));
+});
+
+test('the lamp colour goes as one request', async () => {
+  const h = load();
+  await h.push('state', showState({ params: { '/lightbar/r': 1, '/lightbar/g': 0.5, '/lightbar/b': 0 } }));
+  assert.equal(h.$('lamp-color').value, '#ff8000', 'three channels are still read');
+  await h.push('state', showState());
+  assert.equal(h.$('lamp-color').value, '#102030');
+  assert.equal(h.$('lamp-color-hex').textContent, '#102030');
+
+  const colour = h.$('lamp-color');
+  const pick = hex => {
+    colour.value = hex;
+    fire(colour, 'input');
+  };
+  pick('#ff8800');
+  pick('#00ff88');
+  assert.equal(h.$('lamp-color-hex').textContent, '#00ff88');
+  fire(colour, 'change');
+  const swatch = h.all('#lamp-swatches button')[0];
+  h.tap(swatch);
+  await settle();
+  assert.deepEqual(h.posts(), [
+    ['/api/param', { address: '/lightbar/rgb', value: '#ff8800' }],
+    ['/api/param', { address: '/lightbar/rgb', value: '#00ff88' }],
+    ['/api/param', { address: '/lightbar/rgb', value: '#ffbc6e' }],
+  ]);
+  assert.equal(swatch.style.background, '#ffbc6e');
+});
+
+test('the Room tab: ambient, the style pack, the lamp and a notice', async () => {
+  const h = load();
+  await h.push('state', showState());
+  h.tap(h.tab('room'));
+  assert.equal(h.$('ambient').textContent, 'Ambient back in 12s');
+  assert.equal(h.$('ambient-state').textContent, 'idle');
+  assert.equal(h.$('ambient-sound').textContent, 'Ambient sound: On');
+  assert.equal(h.$('ambient-sound-level-pct').textContent, '50%');
+  assert.equal(h.$('ambient-style-pack').value, 'none');
+  assert.equal(h.$('room-dot').hidden, true);
+  const lit = id => h.all(`#${id} button`).filter(el => el.classList.contains('lit')).map(el => el.textContent);
+  assert.deepEqual(lit('lamp-modes'), ['Manual']);
+  assert.deepEqual(lit('lamp-effects'), ['Solid']);
+  assert.equal(h.$('thumb-lamp').textContent, 'Lamp off');
+
+  h.tap(h.$('ambient'));
+  h.tap(h.$('ambient-hold'));
+  h.tap(h.$('ambient-enabled'));
+  h.tap(h.$('ambient-sound'));
+  const pack = h.$('ambient-style-pack');
+  pack.value = 'neon';
+  fire(pack, 'change');
+  pack.value = 'none';
+  fire(pack, 'change');
+  h.tap(h.all('#lamp-modes button')[0]);
+  h.tap(h.all('#lamp-effects button')[2]);
+  h.tap(h.$('thumb-lamp'));
+  await h.push('patch', { params: { '/lightbar/mode': 'off' } });
+  assert.equal(h.$('thumb-lamp').textContent, 'Lamp on');
+  h.tap(h.$('thumb-lamp'));
+  h.$('notify-title').value = 'Doorbell';
+  h.$('notify-body').value = ' Delivery outside ';
+  h.tap(h.$('notify-send'));
+  await settle();
+  assert.deepEqual(h.posts(), [
+    ['/api/param', { address: '/ambient/on', value: true }],
+    ['/api/param', { address: '/ambient/hold', value: true }],
+    ['/api/param', { address: '/ambient/enabled', value: false }],
+    ['/api/param', { address: '/ambient/sound', value: false }],
+    ['/api/ambient/style_pack', { pack: 'neon' }],
+    ['/api/ambient/style_pack', { pack: null }],
+    ['/api/param', { address: '/lightbar/mode', value: 'follow_show' }],
+    ['/api/param', { address: '/lightbar/effect', value: 'candle' }],
+    ['/api/param', { address: '/lightbar/mode', value: 'off' }],
+    ['/api/param', { address: '/lightbar/mode', value: 'manual' }],
+    ['/api/notify', { topic: 'alert', title: 'Doorbell', body: 'Delivery outside' }],
+  ]);
+
+  // The dot on the tab says ambient is on the wall; blackout says why the lamp is dark.
+  await h.push('patch', {
+    set: { ambient: { ...showState().ambient, showing: true } },
+    params: { '/show/blackout': true },
   });
-  leftBtn.dispatchEvent('pointerup');
-  assert.equal(harness.intervals.size, 0);
-  assert.deepEqual(harness.requests.at(-1), {
-    url: '/api/game/input',
-    method: 'POST',
-    body: { steer: 0 },
-  });
+  assert.equal(h.$('room-dot').hidden, false);
+  assert.equal(h.$('ambient').textContent, 'Ambient on - dismiss');
+  assert.equal(h.$('lamp-blackout-note').hidden, false);
+  assert.equal(h.$('lamp-state').textContent, 'blackout');
+});
+
+test('the Companion and Game tabs', async () => {
+  const h = load();
+  await h.push('state', showState());
+  h.tap(h.tab('companion'));
+  assert.equal(h.$('companion-enable').textContent, 'Companion: On');
+  assert.equal(h.$('companion-placement').textContent, 'wall');
+  const zones = h.$('companion-pad-zones').children;
+  assert.equal(zones.length, 1);
+  assert.deepEqual(
+    [zones[0].style.left, zones[0].style.top, zones[0].style.width, zones[0].style.height],
+    ['25%', '50%', '50%', '25%'],
+  );
+  assert.equal(h.$('companion-pos-dot').hidden, false);
+  assert.equal(h.$('companion-pos-dot').style.left, '25%');
+  assert.equal(h.$('companion-pos-dot').style.top, '75%');
+  assert.equal(h.$('companion-target-dot').hidden, true);
+
+  h.tap(h.$('companion-enable'));
+  h.tap(h.all('#companion-moods button')[2]);
+  h.$('companion-say-text').value = ' Hello there ';
+  fire(h.$('companion-say-text'), 'keydown', { key: 'Enter' });
+  h.$('companion-card-title').value = 'Tonight';
+  h.$('companion-card-body').value = 'Doors at eight';
+  h.tap(h.$('companion-card-send'));
+  h.tap(h.$('companion-card-clear'));
+  // The fake pad is 320 by 180 at (100, 200), so this is its middle.
+  fire(h.$('companion-pad'), 'pointerdown', { clientX: 260, clientY: 290 });
+  await settle();
+  assert.deepEqual(h.posts(), [
+    ['/api/param', { address: '/companion/enabled', value: false }],
+    ['/api/companion/mood', { mood: 'thinking' }],
+    ['/api/companion/say', { text: 'Hello there', speak: true }],
+    ['/api/companion/card', { title: 'Tonight', body: 'Doors at eight' }],
+    ['/api/companion/card', { clear: true }],
+    ['/api/companion/move', { x: 0.5, y: 0.5 }],
+  ]);
+  assert.equal(h.$('companion-say-text').value, '');
+
+  // The live view is a picture, asked for only while its tab is the one in front.
+  h.tap(h.$('companion-view-toggle'));
+  assert.equal(h.$('companion-view-toggle').textContent, 'Live view: On');
+  assert.equal(h.$('companion-view-img').hidden, false);
+  assert.match(h.$('companion-view-img').src, /^\/api\/companion\/view\.png\?t=\d+$/);
+  h.tap(h.tab('game'));
+  assert.equal(h.$('companion-view-img').hidden, true);
+
+  assert.equal(h.$('game-hud').textContent, 'Score 420 - Lives 3 - Wave 2');
+  assert.equal(h.$('game-dot').hidden, false);
+  const before = h.posts().length;
+  fire(h.$('game-left'), 'pointerdown');
+  await h.clock.advance(70);
+  fire(h.$('game-left'), 'pointerup');
+  h.tap(h.$('game-launch'));
+  h.tap(h.$('game-restart'));
+  h.$('game-pad').value = '0.25';
+  fire(h.$('game-pad'), 'input');
+  await settle();
+  assert.deepEqual(h.posts().slice(before), [
+    ['/api/game/input', { steer: -1 }],
+    ['/api/game/input', { steer: -1 }],
+    ['/api/game/input', { steer: 0 }],
+    ['/api/game/input', { launch: true }],
+    ['/api/game/input', { restart: true }],
+    ['/api/game/input', { pointer_x: 0.25 }],
+  ]);
+});
+
+// ---- what went wrong, the screen, the thumb ----------------------------------------------
+
+test('a request that did not work is said, once, and the words go away', async () => {
+  const h = load();
+  await h.push('state', showState());
+  h.net.down = true;
+  h.tap(h.$('go'));
+  await settle();
+  h.tap(h.$('go'));
+  await settle();
+  assert.deepEqual(h.toasts(), ['Not sent: lumap cannot be reached']);
+  assert.ok(h.$('toasts').children[0].classList.contains('bad'));
+
+  h.net.down = false;
+  h.net.replies.set('/api/cue/stop', { status: 403, body: { error: 'this link is not allowed to do that' } });
+  h.tap(h.$('stop-fade'));
+  await settle();
+  h.net.replies.set('/api/param', { status: 400, body: { error: 'unknown address' } });
+  h.tap(h.$('record'));
+  await settle();
+  assert.deepEqual(h.toasts(), [
+    'Not sent: lumap cannot be reached',
+    'This link is not allowed to do that',
+    'Not done: unknown address',
+  ]);
+
+  // Never more than three at once, and an answer that is not JSON still gets a sentence.
+  h.net.replies.set('/api/cue/go', { status: 500 });
+  h.tap(h.$('go'));
+  await settle();
+  assert.deepEqual(h.toasts(), [
+    'This link is not allowed to do that',
+    'Not done: unknown address',
+    'Not done: error 500',
+  ]);
+
+  await h.clock.advance(3500);
+  assert.deepEqual(h.toasts(), []);
+  h.net.down = true;
+  h.tap(h.$('go'));
+  await settle();
+  assert.deepEqual(h.toasts(), ['Not sent: lumap cannot be reached'], 'said again once the first is gone');
+});
+
+test('the phone is kept awake while the page is in front, where the browser can', async () => {
+  const h = load({ wakeLock: true });
+  await settle();
+  assert.deepEqual(h.seen.wake, ['screen']);
+  h.emitDocument('pointerdown');
+  await settle();
+  assert.equal(h.seen.wake.length, 1, 'one lock is enough');
+
+  // The system takes the lock back when the page is hidden; it is asked for again on return.
+  h.document.hidden = true;
+  fire(h.seen.sentinels[0], 'release');
+  h.emitDocument('visibilitychange');
+  h.emitDocument('pointerdown');
+  await settle();
+  assert.equal(h.seen.wake.length, 1);
+  h.document.hidden = false;
+  h.emitDocument('visibilitychange');
+  await settle();
+  assert.equal(h.seen.wake.length, 2);
+
+  // Plain http on the Wi-Fi has no Wake Lock API, and a refusal is not an error.
+  const without = load();
+  await settle();
+  assert.deepEqual(without.seen.wake, []);
+  assert.equal(without.streams.length, 1);
+  const refused = load({ wakeLock: 'refused' });
+  await settle();
+  assert.deepEqual(refused.seen.wake, ['screen']);
+  assert.equal(refused.streams.length, 1);
+});
+
+test('taps answer with a short buzz where the phone can', async () => {
+  const h = load({ vibrate: true });
+  await h.push('state', showState());
+  h.tap(h.$('go'));
+  h.tap(h.tab('room'));
+  h.net.down = true;
+  h.tap(h.$('thumb-lamp'));
+  await settle();
+  assert.deepEqual(h.seen.vibrations, [20, 8, 8, [40, 60, 40]]);
+
+  // Before the first tap a browser refuses to vibrate, so the page does not ask.
+  const untouched = load({ vibrate: true, untouched: true });
+  await untouched.push('state', showState());
+  untouched.tap(untouched.$('go'));
+  assert.deepEqual(untouched.seen.vibrations, []);
+
+  // No vibrate at all (every iPhone): the tap still does its work.
+  const quiet = load();
+  await quiet.push('state', showState());
+  quiet.tap(quiet.$('go'));
+  await settle();
+  assert.deepEqual(quiet.posts(), [['/api/cue/go', {}]]);
+});
+
+test('a phone with a light sensor tells lumap how bright the room is', async () => {
+  const h = load({ sensor: true });
+  assert.equal(h.seen.sensors.length, 0, 'not before lumap has said who this is');
+  await h.push('state', showState());
+  assert.equal(h.seen.sensors.length, 1);
+  const [sensor] = h.seen.sensors;
+  assert.equal(sensor.running, true);
+  const read = lux => {
+    sensor.illuminance = lux;
+    fire(sensor, 'reading');
+  };
+  read(300);
+  read(310);
+  read(600);
+  read(Number.NaN);
+  await settle();
+  assert.deepEqual(h.posts(), [['/api/light', { lux: 300 }], ['/api/light', { lux: 600 }]]);
+
+  const guest = load({ sensor: true });
+  await guest.push('state', showState({ role: 'guest' }));
+  assert.equal(guest.seen.sensors.length, 0, 'a guest link may not, so it does not try');
 });

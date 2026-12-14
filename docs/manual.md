@@ -232,14 +232,35 @@ value, so a TouchOSC or Lemur layout follows the app.
 
 ### Phone remote
 
-*Start remote* in Step 4 (*Control* sub-tab, or `lumap show … --remote-port 8080`) serves the REX-themed web remote on the LAN; scan the QR code with a phone (also collapsible directly inside Show Mode). A sticky footer keeps **GO**, **Stop fade** (`POST /api/cue/stop`), and **Blackout** under one thumb across four mobile tabs:
+*Start remote* in Step 4 (*Control* sub-tab, or `lumap show … --remote-port 8080`) serves the REX-themed web remote on the LAN; scan the QR code with a phone (also collapsible directly inside Show Mode).
 
-- **Show**: master level, in-place keyed cue list with per-cue **GO**, plus enable toggles and level sliders for every projector output and mapped surface.
-- **Room**: Ambient live/dismiss, **Hold on wall**, **Auto between shows**, ambient level and sound volume, **Room lamp** mode/brightness/colour presets, and a quick **Automations** notice trigger (`POST /api/notify`).
-- **Companion**: toggle Companion on/off, switch moods, send quick speech (`Say`) or pin cards, tap the normalised wall pad to move (with dead zones shown), and optionally preview `/api/companion/view.png`.
-- **Game**: live Room Breaker score/lives/wave HUD, paddle touch slider, continuous `◀ Left` / `Right ▶` hold steering (`pointerdown`/`pointerup`), `Launch`, and `Restart game` (`POST /api/game/input`, forwarded over OSC for external games).
+**Who the link is for.** Under *Who is this link for?* pick what the QR code and the address open. Each choice has a token of its own, and lumap holds whoever opens the link to it: a refused request is refused by lumap, not only hidden on the page.
 
-API requests use JSON (`GET /api/state`, `POST /api/param {address, value}`, `POST /api/cue/go {id?}`, `POST /api/cue/stop {}`); POSTs must send `Content-Type: application/json` from the same origin, blocking cross-site tabs.
+| Link | Opens | Cannot |
+|---|---|---|
+| *Full remote* | everything, including **Ask** | |
+| *Show operator* (`?role=show`) | cues, **GO**, blackout, master, outputs, surfaces, recording | room, companion, game, Ask |
+| *Room remote* (`?role=room`) | ambient, room lamp, notices, companion, blackout | cues, master, Ask |
+| *Guest remote* (`?role=guest`) | the room lamp and the game pad | everything else |
+| *Game pad* (`?role=game`) | the game pad | everything else |
+
+*Copy remote URL* puts the link on the clipboard for a message. The pairing PIN, typed into the page instead of scanning, always pairs the full remote. Stopping the remote makes new tokens, so every old link stops working.
+
+**Which network.** *Remote network* chooses the address the links point at. *Automatic* takes the network a phone is most likely on, and a VPN or a virtual switch (WSL, Hyper-V, Docker, Tailscale) only when the machine has nothing else; pick another when the phone is on a different one, and *Rescan networks* after plugging in a cable or joining another Wi-Fi. The choice is remembered.
+
+**The page.** It stays in step with lumap over one live connection (no polling), so a change made anywhere shows on every phone at once. When the connection drops a slim *Reconnecting...* pill appears at the top, the controls stay where they are, and the page tries again by itself, waiting longer each time; nothing is connected while the phone's screen is off. A request that did not work says so in a line above the thumb bar. Sliders send while they are dragged, at most every 60 ms, and always their last value. Five tabs, each with its own thumb bar:
+
+- **Show** (thumb bar: **GO**, **Stop fade**): master level, cue list with per-cue **GO**, plus enable toggles and level sliders for every projector output and mapped surface.
+- **Room** (thumb bar: ambient on or off, lamp on or off): **Hold on wall**, **Auto between shows**, ambient level, sound volume and style pack, **Room lamp** mode, effect, level and colour (the colour is sent as one value, `/lightbar/rgb`), and a quick **Automations** notice (`POST /api/notify`).
+- **Companion** (thumb bar: Companion on or off, *Clear card*): moods, quick speech (`Say`), cards, the wall pad to move it (dead zones shown), and a live view of what it sees.
+- **Game** (thumb bar: **Left**, **Launch**, **Right**): Room Breaker score, lives and wave, a paddle slider and *Restart game* (`POST /api/game/input`, forwarded over OSC for external games).
+- **Ask** (thumb bar: **Stop**, **Undo**): the Claude room assistant. Type and press Enter, or tap a ready-made question. A spinner shows while it works, a bar shows the session's cost against its budget, and a notice says when the show is live and Claude can only look. A step that needs your approval says what it is and warns when it would send a camera photo; with photos turned off in lumap it can only be skipped. **Stop** ends the run, **Undo** takes back everything the last run changed (never during a show).
+
+**Hold to Blackout** sits at the right of the thumb bar on every tab but Game: hold it for a little over half a second to black out, and again to release. A brush does nothing, so the show cannot be blacked out from a pocket.
+
+On a phone the browser only offers some things to pages served over HTTPS, and lumap's remote is plain HTTP on your own network. So over Wi-Fi the screen is not held awake (set the phone's screen timeout for a show), *Hold to talk* does not appear on the Ask tab, and the phone's light sensor is not read. A short vibration answers taps on Android; iPhones have none. The page can be added to the phone's home screen; opened from there it may ask for the pairing PIN once.
+
+API requests use JSON (`GET /api/state`, `POST /api/param {address, value}`, `POST /api/cue/go {id?}`, `POST /api/cue/stop {}`); POSTs must send `Content-Type: application/json` from the same origin, blocking cross-site tabs. `GET /api/v1/events` is the live connection: a `text/event-stream` that sends `state` once, then `patch` with only what changed, `ask` with the assistant's new steps, and `ping` every three seconds. Every request carries the link's token (the page keeps it in a cookie; scripts send `Authorization: Bearer <token>`), and each token is held to its role.
 
 ## 6. Show mode
 
