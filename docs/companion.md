@@ -91,7 +91,7 @@ The same requests are MCP tools in the `companion` profile (`companion_ambient`,
 - acting: `companion_move`, `companion_say`, `companion_card`, `companion_mood`, `companion_ambient_change`;
 - setting up (the same bodies as the `POST /api/companion/*` routes): `companion_avatar`, `companion_avatar_rig`, `companion_vision`, `companion_surfaces`, `companion_dead_zones`.
 
-`show` and `studio` add tools generated from the command bus. The studio's Connect AI tab copies the set-up for Claude Desktop (`claude_desktop_config.json`: runs `lumap mcp-companion`) and Cursor (`.cursor/mcp.json`: the HTTP endpoint).
+`show` and `studio` add tools generated from the command bus: `lumap_<command>` for each command the profile allows (run straight away), `lumap_query_state`, `lumap_query_cues`, `lumap_query_command_schema`, and `lumap_preview`. `lumap_preview` takes `{"command": {"cmd": "set_param", "address": "/surface/logo/opacity", "value": 0.25}}` (the same fields as the command's own tool) and answers what it would do without doing it, worked out by the editor: `ok` (or `refused` with why, from the bus's dry run as the MCP actor), `diff` (`path`, `before`, `after` lines, as on the Co-Pilot's approval card) and `ghost` (each touched surface's outline in normalised output space, `added`, `changed` or `removed`). The show, its undo history and its unsaved flag are left alone; if the editor does not answer within 2 seconds the call returns an error. The studio's Connect AI tab copies the set-up for Claude Desktop (`claude_desktop_config.json`: runs `lumap mcp-companion`) and Cursor (`.cursor/mcp.json`: the HTTP endpoint).
 
 ### Lab API (`POST /lab/act` & `GET /lab/*`)
 

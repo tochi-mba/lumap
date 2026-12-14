@@ -402,7 +402,8 @@ seconds. Autosaves go next to the project; on the next open lumap offers to reco
   companion tools (`--profile companion`, the default), plus the queries and every live-safe
   command as `lumap_<command>` tools (`show`), or every command an MCP client may run
   (`studio`). The tools and their inputs come from lumap's own command list, and each call
-  runs through the same checks as the editor. Over HTTP, `POST /api/companion/mcp?profile=show`.
+  runs through the same checks as the editor; `lumap_preview` says what one would change first,
+  changing nothing. Over HTTP, `POST /api/companion/mcp?profile=show`.
 - **Automations (`IFTTT`).** The Ambient workspace's panel opens with *Automations*:
   `WHEN -> AND IF -> THEN DO` recipe cards triggered by notifications, cues, the sun, schedules,
   battery, Wi-Fi, the empty or returning room, presence, music, the rig moving, camera zones or
