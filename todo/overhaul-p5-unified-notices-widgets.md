@@ -1,23 +1,21 @@
 ---
 id: overhaul-p5-unified-notices-widgets
-title: Unify OS/Webhook notification pipelines and finish all SourceKind::Widget renderers & StylePack wiring
+title: Phone endpoint for the Message board widget (rest of the notices/widgets overhaul)
 status: open
 priority: 2
 area: ambient
-files: [crates/lumap-sources/src/live_input/notices.rs, crates/lumap-sources/src/widget/mod.rs, crates/lumap-sources/src/lib.rs, crates/lumap-app/src/editor/panels/steps/ambient_widgets.rs, crates/lumap-session/src/state/rules.rs]
+files: [crates/lumap-control/src/web/routes.rs, crates/lumap-control/assets/remote.js, crates/lumap-session/src/state/control.rs]
 depends: []
 added: 2026-12-12
 ---
-Repair the split notification system and finish stubbed Ambient widgets.
+Done already: the one notification road (`lumap-session/src/state/notify.rs`: computer toasts,
+webhook, OSC, phone, commands, test buttons and rules all go through `NoticeGate`), every
+`SourceKind::Widget` renderer, style packs and room light on widgets, gallery fonts.
 
-What & Why:
-- Windows Action Center (`notices.rs`) feeds Banners only (never triggers IFTTT rules/rumble), while `/api/notify`, `/notify` OSC, and UI tests trigger Rules only (never lighting Banners/NoticeGlow).
-- 6 of 8 `SourceKind::Widget` types (`widget.rs`) are static placeholders (no Countdown math, hardcoded MoonSun, uncached PhotoFrame #1, non-rotating QuoteOfDay, no MessageBoard phone endpoint, fake `WeatherLocal` internet checkbox, no Pomodoro timer transport); gallery thumbnails (`ambient_widgets.rs:176`) render blank without fonts (`font: None`); `SourceKind::Widget` is skipped by `StylePack` & `room_light` (`lumap-sources/src/lib.rs:698-734`); and `PhotoFrame`/`TodoList` read files on main thread every second.
-
-Changes:
-1. Bidirectionally bridge `live_input::notices` and `Editor::dispatch_notification` (loop-guarded by source tag) so OS alerts and webhooks both fire Banners/NoticeGlow AND IFTTT Rules/haptics; add clean non-Windows stub notice feedback.
-2. Include `SourceKind::Widget(_)` in `is_ambient_widget`, `is_post_widget`, and `set_style_pack()`, and pass `banner::font()` to widget gallery thumbnails.
-3. Finish real logic for `Countdown`, solar/lunar `MoonSun`, background-cached multi-image slideshow `PhotoFrame` + file `mtime`-watched `TodoList`, interactive `TimerPomodoro` controls, `/api/widget/message` endpoint for `MessageBoard`, and honest/opt-in `WeatherLocal`, plus `color` picker, Browse dialogs, and OSC params.
-
-Done looks like:
-- Tests for OS <-> Rule bidirectional notification routing (no infinite loops), `StylePack` tinting on `Widget` sources, and live rendering of `Countdown`, `MoonSun`, `TimerPomodoro`, and `MessageBoard`.
+What remains:
+- `POST /api/widget/message` (body `{"source": "<id>"?, "text": ".."}`) on the phone remote that
+  sets the `text` of a Message board widget (the first one when no id is given), through the
+  existing `/source/<id>/text` parameter so undo and OSC feedback work; a small box on the
+  phone page to send it; a route test in `crates/lumap-control/src/web/tests.rs`.
+- Photo frame: confirm the files are read off the frame thread (`widget/files.rs` watches
+  mtimes; check nothing blocks a frame on a slow disk).
