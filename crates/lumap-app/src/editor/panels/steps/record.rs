@@ -126,7 +126,12 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
         ui.label(RichText::new(WHAT).weak().small());
         return;
     };
-    ui.label(RichText::new(last.summary()).weak().small());
+    let line = ui.add(
+        egui::Label::new(RichText::new(last.summary()).weak().small()).sense(egui::Sense::click()),
+    );
+    if let Some(file) = last.files.last() {
+        line.context_menu(|ui| super::music_menus::take(ui, actions, file));
+    }
     if let Some(folder) = last.files.last().and_then(|f| f.parent()) {
         let folder = folder.display().to_string();
         ui.horizontal_wrapped(|ui| {

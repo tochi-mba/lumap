@@ -1,0 +1,296 @@
+//! Right-click menus in Perform and Interactive: a cue card's quick fade, follow-on, duplicate
+//! and delete, the empty cue list, a song of the music, a show of the setlist, a mapped MIDI
+//! control, a camera zone, the controller card and the companion's face.
+
+#![allow(clippy::unwrap_used)]
+
+use super::context_menu_tests::{item, right_click_at};
+use super::*;
+use crate::editor::panels::steps::{
+    companion_menu, control_menus, controller_menu, cue_menu, music_menus,
+};
+use lumap_core::haptics::{LampChoice, LampTile};
+use lumap_core::midimap::{MidiKey, MidiMode};
+use lumap_session::jukebox::Jukebox;
+use lumap_session::showmaker::ShowMaker;
+use lumap_sources::audio::player::FakeOut;
+use lumap_sources::audio::FakeEar;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// Right-clicks the centre of the node called `label`, scrolled into view.
+fn menu_on(h: &mut Harness<'static, LumapApp>, label: &str) {
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(6);
+    let at = h.get_by_label(label).rect().center();
+    right_click_at(h, at);
+}
+
+#[test]
+fn a_cue_cards_menu_sets_a_quick_fade_follows_on_duplicates_and_deletes() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Perform");
+    h.state_mut().editor.store_cue("opening", 0.5);
+    h.state_mut().editor.store_cue("finale", 0.5);
+    h.state_mut().editor.selected_cue = None;
+    settle(&mut h);
+
+    menu_on(&mut h, "opening");
+    item(&mut h, cue_menu::QUICK_FADE);
+    item(&mut h, &cue_menu::fade_item(2.0));
+    let fade = h.state().editor.project.cues[0].fade_seconds;
+    assert!((fade - 2.0).abs() < 1e-9, "{fade}");
+
+    menu_on(&mut h, "opening");
+    item(&mut h, cue_menu::QUICK_FADE);
+    item(&mut h, &cue_menu::fade_item(0.0));
+    assert!(h.state().editor.project.cues[0].fade_seconds.abs() < 1e-9);
+
+    menu_on(&mut h, "opening");
+    item(&mut h, cue_menu::FOLLOW);
+    assert!(h.state().editor.project.cues[0].follow_seconds.is_some());
+
+    menu_on(&mut h, "opening");
+    item(&mut h, cue_menu::DUPLICATE);
+    assert_eq!(h.state().editor.project.cues.len(), 3);
+    assert_eq!(h.state().editor.project.cues[1].name, "opening copy");
+    assert_eq!(h.state().editor.project.cues[1].id, "opening-2");
+
+    h.state_mut().editor.selected_cue = None;
+    settle(&mut h);
+    menu_on(&mut h, "opening copy");
+    item(&mut h, cue_menu::DELETE);
+    assert_eq!(h.state().editor.project.cues.len(), 2);
+    assert!(h.state_mut().editor.undo());
+    assert_eq!(h.state().editor.project.cues.len(), 3);
+}
+
+#[test]
+fn the_empty_cue_lists_menu_captures_the_live_look() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Perform");
+    menu_on(&mut h, "No cues yet");
+    assert!(h.query_by_label(cue_menu::MAKE).is_some());
+    item(&mut h, cue_menu::CAPTURE);
+    assert_eq!(h.state().editor.project.cues.len(), 1);
+}
+
+/// A file as the window system hands it over when it is dropped.
+#[derive(Debug)]
+struct Dropped(PathBuf);
+
+impl egui::DroppedFile for Dropped {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        Err("not read in tests".into())
+    }
+}
+
+/// The demo with a fake player and ear, and two songs dropped on the window the way a person
+/// adds them (each a minute long).
+fn with_songs() -> Harness<'static, LumapApp> {
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.jukebox = Jukebox::new(Arc::new(FakeOut::new(0.0)));
+    h.state_mut().editor.maker = ShowMaker::new(Arc::new(FakeEar::default()));
+    for name in ["intro.mp3", "outro.mp3"] {
+        h.input_mut()
+            .dropped_files
+            .push(Arc::new(Dropped(PathBuf::from(name))));
+    }
+    h.step();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    settle(&mut h);
+    while h.state().editor.maker.busy() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(2));
+        h.run_steps(1);
+    }
+    settle(&mut h);
+    assert_eq!(h.state().editor.project.soundtrack.tracks.len(), 2);
+    h
+}
+
+fn song_labels(h: &Harness<'static, LumapApp>) -> Vec<String> {
+    h.state()
+        .editor
+        .project
+        .soundtrack
+        .tracks
+        .iter()
+        .map(lumap_core::soundtrack::Track::label)
+        .collect()
+}
+
+#[test]
+fn a_songs_menu_moves_removes_and_plays_from_it() {
+    let _settings = settings_guard();
+    let mut h = with_songs();
+
+    menu_on(&mut h, "intro");
+    // Not heard yet: the tempo waits for the show maker, and says so.
+    assert!(h.query_by_label(music_menus::HALVE).is_some());
+    item(&mut h, music_menus::SONG_DOWN);
+    assert_eq!(song_labels(&h), ["outro", "intro"]);
+
+    menu_on(&mut h, "intro");
+    item(&mut h, music_menus::REMOVE_SONG);
+    assert_eq!(song_labels(&h), ["outro"]);
+    assert!(h.state_mut().editor.undo());
+    settle(&mut h);
+    assert_eq!(song_labels(&h), ["outro", "intro"]);
+
+    assert!(!h.state().editor.jukebox.playing());
+    menu_on(&mut h, "intro");
+    item(&mut h, music_menus::PLAY_FROM);
+    assert!(h.state().editor.jukebox.playing());
+    let now = h.state().editor.sources.time();
+    let at = h.state().editor.jukebox.position(now).unwrap();
+    assert!(at >= 29.0, "from the second song, not the start: {at}");
+}
+
+#[test]
+fn a_setlist_shows_menu_moves_records_and_removes_it() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Perform");
+    for path in ["first.lumap.toml", "second.lumap.toml"] {
+        h.state_mut()
+            .panels
+            .playlist
+            .playlist
+            .add_entry(lumap_core::playlist::PlaylistEntry::new(path));
+    }
+    settle(&mut h);
+    let paths = |h: &Harness<'static, LumapApp>| -> Vec<String> {
+        h.state()
+            .panels
+            .playlist
+            .playlist
+            .entries
+            .iter()
+            .map(|e| e.path.clone())
+            .collect()
+    };
+
+    menu_on(&mut h, "1. first");
+    item(&mut h, music_menus::SHOW_LATER);
+    assert_eq!(paths(&h), ["second.lumap.toml", "first.lumap.toml"]);
+
+    menu_on(&mut h, "1. second");
+    item(&mut h, music_menus::RECORD_IT);
+    assert!(h.state().panels.playlist.playlist.entries[0].record);
+
+    menu_on(&mut h, "2. first");
+    item(&mut h, music_menus::REMOVE_SHOW);
+    assert_eq!(paths(&h), ["second.lumap.toml"]);
+}
+
+#[test]
+fn a_mapped_midi_controls_menu_presses_it_and_forgets_it() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let go = MidiKey::Note {
+        channel: 0,
+        note: 60,
+    };
+    let knob = MidiKey::Cc {
+        channel: 0,
+        controller: 7,
+    };
+    h.state_mut()
+        .editor
+        .edit(|p| p.midi.learn(go, "/show/blackout", MidiMode::Switch));
+    h.state_mut().editor.edit(|p| {
+        p.midi
+            .learn_ranged(knob, "/show/master", MidiMode::Fader, 0.2, 0.8);
+    });
+    workspace(&mut h, "Perform");
+    click(&mut h, "Control");
+    settle(&mut h);
+    let mapped = h.state().editor.project.midi.mappings.clone();
+    let row = |i: usize| {
+        format!(
+            "{} → {} ({})",
+            crate::editor::panels::steps::midi::key_label(mapped[i].key),
+            mapped[i].address,
+            if mapped[i].mode == MidiMode::Fader {
+                "fader"
+            } else {
+                "switch"
+            }
+        )
+    };
+    let fader = mapped
+        .iter()
+        .position(|m| m.mode == MidiMode::Fader)
+        .unwrap();
+
+    menu_on(&mut h, &row(fader));
+    item(&mut h, control_menus::RESET_RANGE);
+    let m = &h.state().editor.project.midi.mappings[fader];
+    assert!(m.min.abs() < 1e-9 && (m.max - 1.0).abs() < 1e-9);
+
+    let n = h.state().editor.project.midi.mappings.len();
+    menu_on(&mut h, &row(fader));
+    item(&mut h, control_menus::FORGET);
+    assert_eq!(h.state().editor.project.midi.mappings.len(), n - 1);
+    assert!(h.state_mut().editor.undo());
+    assert_eq!(h.state().editor.project.midi.mappings.len(), n);
+}
+
+#[test]
+fn the_controller_cards_menu_sets_its_lamp_and_tests_the_rumble() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.game_settings(|g| g.vibration = true);
+    workspace(&mut h, "Interactive");
+    let header = "No controller detected";
+
+    menu_on(&mut h, header);
+    item(&mut h, controller_menu::LAMP);
+    item(&mut h, &controller_menu::lamp_item(LampTile::Off));
+    assert_eq!(
+        LampChoice::from_config(&h.state().editor.project.game.lightbar).tile,
+        LampTile::Off
+    );
+
+    h.state_mut().editor.game.rumble_flash_until = None;
+    menu_on(&mut h, header);
+    // No controller: finding it says why it waits.
+    assert!(h.query_by_label(controller_menu::LOCATE).is_some());
+    item(&mut h, controller_menu::RUMBLE);
+    assert!(h.state().editor.game.rumble_flash_until.is_some());
+
+    menu_on(&mut h, header);
+    item(&mut h, controller_menu::FLASH);
+    assert!(h.state().editor.rules.notice_lightbar.is_some());
+}
+
+#[test]
+fn the_companions_face_menu_shares_the_camera_and_exports_the_sdk() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.dialogs = Box::new(FakeDialogs {
+        folder: Some(dir.path().to_path_buf()),
+        ..FakeDialogs::default()
+    });
+    workspace(&mut h, "Interactive");
+    click(&mut h, "Enable AI Companion");
+    let before = h.state().editor.project.companion.allow_camera_view;
+
+    menu_on(&mut h, companion_menu::FACE);
+    item(&mut h, companion_menu::CAMERA);
+    assert_eq!(
+        h.state().editor.project.companion.allow_camera_view,
+        !before
+    );
+
+    menu_on(&mut h, companion_menu::FACE);
+    item(&mut h, companion_menu::EXPORT);
+    assert!(h.state().editor.companion.last_sdk_export.is_some());
+}

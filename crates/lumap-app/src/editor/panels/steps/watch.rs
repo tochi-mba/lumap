@@ -34,7 +34,11 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
         .unwrap_or_default();
     for z in &zones {
         let row = ui.horizontal(|ui| {
-            ui.label(RichText::new(&z.id).family(crate::theme::strong_family()));
+            let name = ui.add(
+                egui::Label::new(RichText::new(&z.id).family(crate::theme::strong_family()))
+                    .sense(egui::Sense::click()),
+            );
+            name.context_menu(|ui| super::control_menus::zone(ui, editor, &z.id));
             let v = readings
                 .iter()
                 .find(|(id, _)| *id == z.id)

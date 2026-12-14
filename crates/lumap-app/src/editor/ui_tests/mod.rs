@@ -213,6 +213,7 @@ mod music_tests;
 mod now_playing_tests;
 mod pads_tests;
 mod param_menu_tests;
+mod perform_menu_tests;
 mod record_tests;
 mod rig_menu_tests;
 mod room_fx_tests;

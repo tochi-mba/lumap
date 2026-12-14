@@ -25,7 +25,7 @@ pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         editor.game.active_lightbar
     };
 
-    egui::Frame::new()
+    let card = egui::Frame::new()
         .fill(crate::theme::RAISED)
         .stroke(Stroke::new(
             1.0,
@@ -120,6 +120,7 @@ pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             ui.add_space(4.0);
             location_row(ui, editor, actions);
         });
+    super::controller_menu::card(&card.response, editor, actions);
 }
 
 fn deadzone_row(ui: &mut egui::Ui, editor: &mut Editor) {
