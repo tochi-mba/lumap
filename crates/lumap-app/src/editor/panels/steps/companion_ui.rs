@@ -469,7 +469,9 @@ fn legibility_and_dead_zones_section(
                 avoid_blur,
                 egui::Slider::new(&mut max_blur, 4.0..=32.0).suffix(" px blur"),
             )
-            .on_disabled_hover_text("Tick Auto-avoid blurry zones to set how much blur is allowed.");
+            .on_disabled_hover_text(
+                "Tick Auto-avoid blurry zones to set how much blur is allowed.",
+            );
         blur_resp.widget_info(|| {
             egui::WidgetInfo::labeled(egui::Role::Slider, true, "Maximum blur threshold")
         });

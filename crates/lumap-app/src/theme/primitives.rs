@@ -76,8 +76,7 @@ pub fn primary_button_enabled(ui: &mut Ui, enabled: bool, text: &str, why_not: &
             .fill(RAISED)
             .stroke(Stroke::new(1.0, LINE))
     };
-    ui.add_enabled(enabled, btn)
-        .on_disabled_hover_text(why_not)
+    ui.add_enabled(enabled, btn).on_disabled_hover_text(why_not)
 }
 
 /// A button for destructive or hard-to-undo actions: danger outline, danger foreground text.

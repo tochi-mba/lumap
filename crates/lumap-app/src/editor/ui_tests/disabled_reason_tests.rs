@@ -19,10 +19,6 @@ const GREYING_CALLS: [&str; 2] = [".add_enabled_ui(", ".add_enabled("];
 /// What gives a greyed-out control its reason.
 const REASON_CALLS: [&str; 2] = ["on_disabled_hover_text(", "on_disabled_hover_ui("];
 
-/// Files another change is rebuilding right now and gives reasons in itself. Take a file out
-/// of this list when its controls say why (see the task `ux-clarity-ambient-disabled-reasons`).
-const NOT_YET: [&str; 2] = ["ambient_inspectors.rs", "ambient_widgets.rs"];
-
 /// The index of the last byte of the string, comment or character literal starting at `i`,
 /// or `None` when none starts there (a lifetime's quote starts none).
 fn token_end(b: &[u8], i: usize) -> Option<usize> {
@@ -166,7 +162,10 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
             if name != "ui_tests" {
                 sources(&path, out);
             }
-        } else if name.ends_with(".rs") && name != "tests.rs" && !name.ends_with("_tests.rs") {
+        } else if path.extension().is_some_and(|e| e == "rs")
+            && name != "tests.rs"
+            && !name.ends_with("_tests.rs")
+        {
             out.push(path);
         }
     }
@@ -194,7 +193,8 @@ fn the_walker_tells_a_reason_from_none() {
     let later = "let r = ui.add_enabled(ok, w);\nr.on_disabled_hover_text(\"why\");\n";
     assert_eq!(unexplained(later), vec![1]);
     // A comment that mentions the call is not a call, and a lifetime is not a string.
-    let quiet = "// ui.add_enabled(false, w) would grey it out\nfn f<'a>(s: &'a str) -> char { '(' }\n";
+    let quiet =
+        "// ui.add_enabled(false, w) would grey it out\nfn f<'a>(s: &'a str) -> char { '(' }\n";
     assert!(unexplained(quiet).is_empty());
 }
 
@@ -207,10 +207,6 @@ fn every_control_that_can_be_greyed_out_says_why() {
     let mut walked = 0;
     let mut missing = Vec::new();
     for path in &files {
-        let name = path.file_name().unwrap().to_string_lossy();
-        if NOT_YET.contains(&name.as_ref()) {
-            continue;
-        }
         let source = std::fs::read_to_string(path).unwrap();
         walked += GREYING_CALLS
             .iter()

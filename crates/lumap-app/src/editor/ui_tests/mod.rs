@@ -194,6 +194,7 @@ mod companion_tests;
 mod content_tests;
 mod control_tests;
 mod core_tests;
+mod disabled_reason_tests;
 mod game_tests;
 mod golive_tests;
 mod journey_tests;
