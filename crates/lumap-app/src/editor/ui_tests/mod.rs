@@ -206,6 +206,7 @@ mod record_tests;
 mod shortcut_tests;
 mod show_tests;
 mod slider_tests;
+mod stage_tests;
 mod startup_tests;
 mod status_tests;
 mod turn_tests;

@@ -18,8 +18,10 @@ grid* makes one per secondary display, placed and full size) or with *+ output* 
   surface. *View → Handles on output windows* turns it off. The cursor hides after two seconds
   of stillness on an output.
 - **Stage view** (`T`) draws every placed output to scale on the virtual desktop with monitor
-  outlines; overlaps are highlighted with their size in pixels. Click selects, drag moves the
-  placement.
+  outlines; overlaps are highlighted and labelled with their size (*Overlap 384x1080 px*). Click
+  selects, drag moves the placement. Point at a free display to see which projector a click
+  puts there. Outputs that are not on a display yet wait in a dock along the bottom, which
+  scrolls when there are many: drag one onto a display, or click it and then click the display.
 - **Colour**: brightness, contrast and gamma per output.
 
 ## 2. Surfaces and warps

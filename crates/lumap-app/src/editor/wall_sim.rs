@@ -2,6 +2,8 @@
 //! can preview scanned rooms, test Midnight vs Daylight, play Room Breaker, rehearse Show Mode,
 //! and test Room FX without a physical projector plugged in.
 
+mod bar;
+
 use super::canvas::{CanvasState, CanvasView};
 use super::outputs::waiting_for_monitor;
 use super::panels::steps::map_views::{
@@ -12,8 +14,8 @@ use super::wall_sim_paint::{
     paint_contents, resolve_aspect, view_uv_to_projector_uv, CachedStaticScan,
 };
 use super::{Editor, LumapApp, MonitorInfo};
-use crate::settings::{AmbientLightMode, WallSimHost, WallSimModeSetting, WallSimSettings};
-use crate::theme::{INFO, PANEL, RAISED, SIGNAL, WARNING};
+use crate::settings::{WallSimHost, WallSimModeSetting, WallSimSettings};
+use crate::theme::{PANEL, SIGNAL};
 use eframe::egui::{self, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use lumap_core::game::ControllerLocation;
 use std::path::Path;
@@ -92,6 +94,12 @@ pub struct WallSimState {
     pip_pos: Option<Pos2>,
     /// Current embedded `PiP` size.
     pip_size: Vec2,
+    /// Height of the controls under the picture, measured last frame: they wrap onto more rows
+    /// in a narrow window, and the picture gets what is left.
+    bar_h: f32,
+    /// Height of everything in the embedded `PiP` but the picture (title, controls, frame),
+    /// measured last frame.
+    chrome_h: f32,
 }
 
 impl Default for WallSimState {
@@ -110,10 +118,22 @@ impl Default for WallSimState {
             reveal_tex: None,
             static_cache: None,
             pip_pos: None,
-            pip_size: egui::vec2(460.0, 295.0),
+            pip_size: egui::vec2(460.0, 350.0),
+            bar_h: DEFAULT_BAR_H,
+            chrome_h: DEFAULT_BAR_H + 40.0,
         }
     }
 }
+
+/// The controls' height before they have been measured: three rows of them.
+const DEFAULT_BAR_H: f32 = 100.0;
+/// The embedded `PiP` is never narrower than this: below it the controls take more rows than
+/// the picture has height.
+const MIN_PIP_W: f32 = 300.0;
+/// The picture is never squeezed below this height in the embedded `PiP`.
+const MIN_PIP_PICTURE_H: f32 = 80.0;
+/// Side of the square resize grip in the embedded `PiP`'s corner.
+const GRIP: f32 = 16.0;
 
 impl WallSimState {
     /// Resolves `FollowCanvas` dynamically to `AllProjectors` or `SingleProjector`.
@@ -241,8 +261,12 @@ fn show_embedded_pip(
     let vp = ctx.content_rect();
     let top_pad = crate::theme::TOKENS.top_bar_height + 6.0;
     let bot_pad = 30.0;
-    let min_w = 240.0;
-    let min_h = if state.collapsed { 30.0 } else { 150.0 };
+    let min_w = MIN_PIP_W;
+    let min_h = if state.collapsed {
+        30.0
+    } else {
+        (state.chrome_h + MIN_PIP_PICTURE_H).max(150.0)
+    };
     let max_w = (vp.width() * 0.85).max(min_w);
     let max_h = ((vp.height() - top_pad - bot_pad) * 0.85).max(min_h);
 
@@ -270,7 +294,7 @@ fn show_embedded_pip(
         .order(egui::Order::Foreground)
         .fixed_pos(pos)
         .show(ctx, |ui| {
-            egui::Frame::new()
+            let frame = egui::Frame::new()
                 .fill(PANEL)
                 .stroke(Stroke::new(1.2, SIGNAL))
                 .corner_radius(egui::CornerRadius::same(10))
@@ -288,80 +312,101 @@ fn show_embedded_pip(
                             pos.y = vp.max.y - size.y - bot_pad;
                         }
                     }
-                    if !state.collapsed {
-                        let canvas_h = (size.y - 82.0).max(80.0);
-                        let (sim_rect, _) = ui.allocate_exact_size(
-                            egui::vec2(ui.available_width(), canvas_h),
-                            Sense::hover(),
-                        );
-                        changed |= render_and_interact(
-                            ui,
-                            sim_rect,
-                            editor,
-                            canvas,
-                            state,
-                            cfg,
-                            surface_format,
-                            now,
-                        );
-                        changed |= bottom_micro_bar(ui, editor, canvas, state, cfg);
+                    if state.collapsed {
+                        return None;
                     }
+                    // The picture gets the height the title and the controls left last frame.
+                    let canvas_h = (size.y - state.chrome_h).max(MIN_PIP_PICTURE_H);
+                    let (sim_rect, _) = ui.allocate_exact_size(
+                        egui::vec2(ui.available_width(), canvas_h),
+                        Sense::hover(),
+                    );
+                    changed |= render_and_interact(
+                        ui,
+                        sim_rect,
+                        editor,
+                        canvas,
+                        state,
+                        cfg,
+                        surface_format,
+                        now,
+                    );
+                    changed |= bar::bottom_micro_bar(ui, editor, canvas, state, cfg);
+                    Some(canvas_h)
                 });
+            // The grip is drawn in the window's own layer, last, so it stays on top of the
+            // window's contents: a layer of its own would end up underneath as soon as the
+            // window is clicked, because a click brings the clicked layer to the front.
+            if let Some(canvas_h) = frame.inner {
+                let outer = frame.response.rect;
+                state.chrome_h = outer.height() - canvas_h;
+                changed |= embedded_resize_grip(
+                    ui,
+                    outer,
+                    editor,
+                    canvas,
+                    state,
+                    cfg,
+                    (pos, size),
+                    (min_w, max_w, min_h, max_h),
+                );
+            }
         });
-
-    if !state.collapsed {
-        changed |= embedded_resize_grip(
-            ctx,
-            editor,
-            canvas,
-            state,
-            cfg,
-            pos,
-            size,
-            (min_w, max_w, min_h, max_h),
-        );
-    }
     state.pip_pos = Some(pos);
     changed
 }
 
+/// The corner you drag to resize the embedded `PiP`: a resize cursor over it, a name for screen
+/// readers, and a tooltip that says what Shift does.
 #[allow(clippy::too_many_arguments)]
 fn embedded_resize_grip(
-    ctx: &egui::Context,
+    ui: &egui::Ui,
+    outer: Rect,
     editor: &Editor,
     canvas: &CanvasState,
     state: &mut WallSimState,
     cfg: &mut WallSimSettings,
-    pos: Pos2,
-    mut size: Vec2,
+    (pos, mut size): (Pos2, Vec2),
     (min_w, max_w, min_h, max_h): (f32, f32, f32, f32),
 ) -> bool {
-    let grip_rect = Rect::from_min_size(
-        Pos2::new(pos.x + size.x - 16.0, pos.y + size.y - 16.0),
-        egui::vec2(16.0, 16.0),
-    );
-    let grip_area = egui::Area::new(egui::Id::unique("lumap-wall-sim-grip"))
-        .order(egui::Order::Foreground)
-        .fixed_pos(grip_rect.min)
-        .show(ctx, |ui| {
-            let (_, r) = ui.allocate_exact_size(grip_rect.size(), Sense::drag());
-            ui.painter().line_segment(
-                [
-                    r.rect.min + egui::vec2(4.0, 13.0),
-                    r.rect.min + egui::vec2(13.0, 4.0),
-                ],
-                Stroke::new(1.5, crate::theme::MUTED),
-            );
-            r
-        })
-        .inner;
-    if !grip_area.dragged() {
+    let grip_rect = Rect::from_min_max(outer.max - egui::vec2(GRIP, GRIP), outer.max);
+    let grip = ui
+        .interact(
+            grip_rect,
+            ui.make_persistent_id("wall-sim-resize-grip"),
+            Sense::drag(),
+        )
+        .on_hover_cursor(egui::CursorIcon::ResizeNwSe)
+        .on_hover_text(if cfg.aspect_locked {
+            "Drag to resize. Hold Shift to change the shape too."
+        } else {
+            "Drag to resize."
+        });
+    grip.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, true, "Resize Simulated Wall")
+    });
+    let colour = if grip.hovered() || grip.dragged() {
+        SIGNAL
+    } else {
+        crate::theme::MUTED
+    };
+    for inset in [4.0, 8.0] {
+        ui.painter().line_segment(
+            [
+                grip_rect.max - egui::vec2(GRIP - inset, 3.0),
+                grip_rect.max - egui::vec2(3.0, GRIP - inset),
+            ],
+            Stroke::new(1.5, colour),
+        );
+    }
+    if !grip.dragged() {
         return false;
     }
-    size += grip_area.drag_delta();
-    if cfg.aspect_locked && !ctx.input(|i| i.modifiers.shift) {
+    ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe);
+    size += grip.drag_delta();
+    if cfg.aspect_locked && !ui.input(|i| i.modifiers.shift) {
         let aspect = resolve_aspect(editor, canvas, state);
-        size.y = (size.x / aspect + 82.0).clamp(min_h, max_h);
+        size.y = (size.x / aspect + state.chrome_h).clamp(min_h, max_h);
     }
     size.x = size.x.clamp(min_w, max_w);
     size.y = size.y.clamp(min_h, max_h);
@@ -388,7 +433,8 @@ fn show_detached_viewport(
         .with_resizable(true)
         .with_taskbar(true)
         .with_inner_size(cfg.detached_size)
-        .with_min_inner_size([320.0, 200.0])
+        // Tall enough for the controls on four rows, which is what they take at this width.
+        .with_min_inner_size([320.0, 280.0])
         .with_window_level(if cfg.always_on_top {
             egui::WindowLevel::AlwaysOnTop
         } else {
@@ -455,7 +501,8 @@ fn detached_contents(
 ) -> bool {
     let mut changed = false;
     header_strip(ui, editor, state, actions, false);
-    let canvas_h = (ui.available_height() - 56.0).max(110.0);
+    // The picture gets the height the controls left last frame.
+    let canvas_h = (ui.available_height() - state.bar_h).max(110.0);
     let (sim_rect, _) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), canvas_h), Sense::hover());
     changed |= render_and_interact(
@@ -468,7 +515,8 @@ fn detached_contents(
         surface_format,
         now,
     );
-    changed |= bottom_micro_bar(ui, editor, canvas, state, cfg);
+    changed |= bar::bottom_micro_bar(ui, editor, canvas, state, cfg);
+    state.bar_h = ui.min_rect().bottom() - sim_rect.bottom();
     changed
 }
 
@@ -543,6 +591,12 @@ fn render_and_interact(
         Sense::click_and_drag(),
     );
     let eff = state.effective_view(editor, canvas);
+    // In Wipe a drag in the picture moves the divider, so the touch simulator would never see
+    // one: it is switched off there, and its button says why.
+    if !bar::touch_sim_available(cfg.mode) && state.sim_touch_mode != SimTouchMode::Off {
+        state.sim_touch_mode = SimTouchMode::Off;
+        state.sim_pointer = None;
+    }
 
     if let Some(pos) = resp.hover_pos().filter(|p| view_rect.contains(*p)) {
         let u = ((pos.x - view_rect.min.x) / view_rect.width().max(1.0)).clamp(0.0, 1.0);
@@ -595,239 +649,8 @@ fn render_and_interact(
         ]
     });
     resp.context_menu(|ui| {
-        changed |= context_menu_items(ui, editor, state, cfg, &eff, ctx_uv);
+        changed |= bar::context_menu_items(ui, editor, state, cfg, &eff, ctx_uv);
     });
-    changed
-}
-
-fn bottom_micro_bar(
-    ui: &mut egui::Ui,
-    editor: &Editor,
-    canvas: &CanvasState,
-    state: &mut WallSimState,
-    cfg: &mut WallSimSettings,
-) -> bool {
-    let mut changed = false;
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        for mode in [
-            WallSimModeSetting::SimulatedWall,
-            WallSimModeSetting::RawProjector,
-            WallSimModeSetting::SplitWipeCompare,
-        ] {
-            let lbl = match mode {
-                WallSimModeSetting::SimulatedWall => "Simulated",
-                WallSimModeSetting::RawProjector => "Raw",
-                WallSimModeSetting::SplitWipeCompare => "Wipe",
-            };
-            if ui.selectable_label(cfg.mode == mode, lbl).clicked() {
-                cfg.mode = mode;
-                changed = true;
-            }
-        }
-        ui.separator();
-        ui.label(RichText::new("Dark").weak().small());
-        ui.spacing_mut().slider_width = 72.0;
-        let mut lvl = cfg.room_ambient;
-        if ui
-            .add(egui::Slider::new(&mut lvl, 0.0..=1.0).show_value(false))
-            .on_hover_text(format!("Room light: {:.0}%", lvl * 100.0))
-            .changed()
-        {
-            cfg.room_ambient = lvl;
-            cfg.ambient_source = AmbientLightMode::CustomSlider;
-            changed = true;
-        }
-        ui.label(RichText::new("Light").weak().small());
-        let scan_on = cfg.ambient_source == AmbientLightMode::MeasuredFromScan;
-        if ui
-            .selectable_label(scan_on, "Scan")
-            .on_hover_text("Use room darkness measured during scan")
-            .clicked()
-        {
-            cfg.ambient_source = AmbientLightMode::MeasuredFromScan;
-            changed = true;
-        }
-    });
-    ui.horizontal(|ui| {
-        viewpoint_combo(ui, editor, canvas, state);
-        if ui.selectable_label(cfg.optics_sim, "Optics").clicked() {
-            cfg.optics_sim = !cfg.optics_sim;
-            changed = true;
-        }
-        if ui
-            .selectable_label(cfg.show_controller_glow, "Lamp")
-            .clicked()
-        {
-            cfg.show_controller_glow = !cfg.show_controller_glow;
-            changed = true;
-        }
-        if ui
-            .small_button(format!("Sim: {}", state.sim_touch_mode.label()))
-            .on_hover_text("Drag inside Simulated Wall to inject offline shadow / light spot")
-            .clicked()
-        {
-            state.sim_touch_mode = state.sim_touch_mode.next();
-            state.sim_pointer = None;
-        }
-    });
-    changed
-}
-
-fn viewpoint_combo(
-    ui: &mut egui::Ui,
-    editor: &Editor,
-    canvas: &CanvasState,
-    state: &mut WallSimState,
-) {
-    let eff = state.effective_view(editor, canvas);
-    let label = match &state.view {
-        WallSimView::FollowCanvas => "View: Auto".to_string(),
-        WallSimView::AllProjectors(s) => format!("View: {}", s.label()),
-        WallSimView::SingleProjector(id) => format!("Proj: {id}"),
-    };
-    egui::ComboBox::from_id_salt("wall-sim-view-combo")
-        .selected_text(label)
-        .width(120.0)
-        .show_ui(ui, |ui| {
-            let _ = &eff;
-            if ui
-                .selectable_label(
-                    matches!(state.view, WallSimView::FollowCanvas),
-                    "Follow Canvas",
-                )
-                .clicked()
-            {
-                state.view = WallSimView::FollowCanvas;
-            }
-            if !editor.scans.ready().is_empty() {
-                if ui
-                    .selectable_label(
-                        state.view == WallSimView::AllProjectors(SeenFrom::MainCamera),
-                        "All Projectors (Main Camera)",
-                    )
-                    .clicked()
-                {
-                    state.view = WallSimView::AllProjectors(SeenFrom::MainCamera);
-                }
-                for vp in &editor.project.viewpoints {
-                    let v = WallSimView::AllProjectors(SeenFrom::Audience(vp.id.clone()));
-                    if ui
-                        .selectable_label(state.view == v, format!("Audience: {}", vp.name))
-                        .clicked()
-                    {
-                        state.view = v;
-                    }
-                }
-            }
-            for out in &editor.project.outputs {
-                let v = WallSimView::SingleProjector(out.id.clone());
-                if ui
-                    .selectable_label(state.view == v, format!("Proj: {}", out.id))
-                    .clicked()
-                {
-                    state.view = v;
-                }
-            }
-        });
-}
-
-fn context_menu_items(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    state: &mut WallSimState,
-    cfg: &mut WallSimSettings,
-    eff: &WallSimView,
-    ctx_uv: Option<[f32; 2]>,
-) -> bool {
-    let mut changed = false;
-    for (mode, lbl) in [
-        (WallSimModeSetting::SimulatedWall, "Simulated Real Wall"),
-        (WallSimModeSetting::RawProjector, "Raw Projector Output"),
-        (WallSimModeSetting::SplitWipeCompare, "Split Wipe Compare"),
-    ] {
-        if ui.selectable_label(cfg.mode == mode, lbl).clicked() {
-            cfg.mode = mode;
-            changed = true;
-            ui.close();
-        }
-    }
-    if cfg.mode == WallSimModeSetting::SplitWipeCompare && ui.button("Flip wipe axis").clicked() {
-        state.split_vertical = !state.split_vertical;
-        ui.close();
-    }
-    ui.separator();
-    for (label, level, source) in [
-        ("Midnight (0%)", 0.0, AmbientLightMode::CustomSlider),
-        ("Dim Lamp (25%)", 0.25, AmbientLightMode::CustomSlider),
-        (
-            "Measured Scan Light",
-            cfg.room_ambient,
-            AmbientLightMode::MeasuredFromScan,
-        ),
-        ("Daylight (80%)", 0.80, AmbientLightMode::CustomSlider),
-    ] {
-        if ui.button(label).clicked() {
-            cfg.room_ambient = level;
-            cfg.ambient_source = source;
-            changed = true;
-            ui.close();
-        }
-    }
-    ui.separator();
-    if ui
-        .checkbox(&mut cfg.optics_sim, "Blur and shadows")
-        .changed()
-    {
-        changed = true;
-    }
-    if ui
-        .checkbox(&mut cfg.show_controller_glow, "Virtual Controller Glow")
-        .changed()
-    {
-        changed = true;
-    }
-    if ui
-        .checkbox(&mut cfg.follow_hold_wall, "Respect Hold Wall")
-        .changed()
-    {
-        changed = true;
-    }
-    if ui
-        .checkbox(&mut cfg.always_on_top, "Always on Top (Detached)")
-        .changed()
-    {
-        changed = true;
-    }
-    if ui
-        .checkbox(&mut cfg.aspect_locked, "Lock Aspect Ratio")
-        .changed()
-    {
-        changed = true;
-    }
-    ui.separator();
-    if let Some(uv) = ctx_uv {
-        if ui.button("Pin virtual controller here").clicked() {
-            pin_virtual_controller(editor, eff, uv);
-            ui.close();
-        }
-    }
-    if editor.project.game.controller_location.is_some()
-        && ui.button("Clear controller pin").clicked()
-    {
-        editor.edit(|p| p.game.controller_location = None);
-        ui.close();
-    }
-    if ui.button("Reset zoom").clicked() {
-        state.zoom = 1.0;
-        state.pan = Vec2::ZERO;
-        ui.close();
-    }
-    if ui.button("Close Mini-Window").clicked() {
-        state.open = false;
-        ui.close();
-    }
-    let _ = (INFO, RAISED, WARNING);
     changed
 }
 
