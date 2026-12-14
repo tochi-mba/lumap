@@ -13,6 +13,7 @@
 //! Pictures are straight alpha with a one pixel soft edge. A shape that does not turn is drawn
 //! once and is not live.
 
+use crate::phase::Phase;
 use crate::{Frame, FrameSource};
 use lumap_core::geom::{Homography, Vec2};
 use lumap_core::illusion::{IllusionConfig, IllusionShape, IllusionViewpoint};
@@ -46,6 +47,8 @@ const SHEETS: [f64; 3] = [0.82, 1.0, 1.22];
 pub struct IllusionSource {
     config: IllusionConfig,
     viewpoints: Vec<IllusionViewpoint>,
+    /// How far the shape has turned, carried on smoothly when its spin changes.
+    phase: Phase,
     /// The picture last drawn, and which one it was.
     cached: Option<(i64, Arc<Frame>)>,
 }
@@ -61,6 +64,7 @@ impl IllusionSource {
     #[must_use]
     pub fn with_viewpoints(config: IllusionConfig, viewpoints: Vec<IllusionViewpoint>) -> Self {
         Self {
+            phase: Phase::new(config.spin_speed),
             config,
             viewpoints,
             cached: None,
@@ -96,6 +100,7 @@ impl FrameSource for IllusionSource {
     fn configure(&mut self, kind: &SourceKind) {
         if let SourceKind::Illusion(cfg) = kind {
             if &self.config != cfg {
+                self.phase.set_speed(cfg.spin_speed);
                 self.config = cfg.clone();
                 self.cached = None;
             }
@@ -110,6 +115,7 @@ impl FrameSource for IllusionSource {
     }
 
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
+        self.phase.saw(t);
         let slot = self.slot(t);
         if let Some((drawn, frame)) = &self.cached {
             if *drawn == slot {
@@ -123,7 +129,8 @@ impl FrameSource for IllusionSource {
             .viewpoints
             .iter()
             .find(|v| v.id == self.config.viewpoint);
-        let frame = Arc::new(render_illusion(&self.config, vp, at));
+        // A shape that has stopped keeps the angle it stopped at.
+        let frame = Arc::new(render_illusion(&self.config, vp, self.phase.peek(at)));
         self.cached = Some((slot, Arc::clone(&frame)));
         Some(frame)
     }
@@ -373,9 +380,13 @@ fn to_byte(v: f64) -> u8 {
     (v.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
-/// The picture of `cfg` at time `t`: each pixel of the projector's picture is taken back into
+/// The picture of `cfg` turned `turn` radians: each pixel of the projector's picture is taken back into
 /// the viewpoint's view (as it is, with no viewpoint) and asked what the viewer sees there.
-fn render_illusion(cfg: &IllusionConfig, viewpoint: Option<&IllusionViewpoint>, t: f64) -> Frame {
+fn render_illusion(
+    cfg: &IllusionConfig,
+    viewpoint: Option<&IllusionViewpoint>,
+    turn: f64,
+) -> Frame {
     let homography = viewpoint.and_then(IllusionViewpoint::homography);
     let on_wall = |v: Vec2| [(v.x - 0.5) * VIEW_ASPECT, v.y - 0.5];
     let anchor = Vec2::new(
@@ -387,7 +398,7 @@ fn render_illusion(cfg: &IllusionConfig, viewpoint: Option<&IllusionViewpoint>, 
         radius: f64::from(cfg.radius.clamp(0.04, 0.45)),
         depth: f64::from(cfg.position[2].clamp(0.2, 2.0)),
         px: pixel_on_wall(homography.as_ref(), anchor),
-        turn: t * f64::from(cfg.spin_speed),
+        turn,
         tint: [
             f64::from(cfg.color[0].clamp(0.0, 1.0)),
             f64::from(cfg.color[1].clamp(0.0, 1.0)),
@@ -691,6 +702,22 @@ mod tests {
             spinning.frame(0.0).unwrap().rgba,
             spinning.frame(0.5).unwrap().rgba
         );
+    }
+
+    #[test]
+    fn a_new_spin_turns_on_from_where_the_shape_was() {
+        let cfg = config(IllusionShape::Globe, [0.5, 0.5, 1.0], 1.0);
+        let mut src = IllusionSource::new(cfg.clone());
+        let before = src.frame(4.0).unwrap();
+        src.configure(&SourceKind::Illusion(IllusionConfig {
+            spin_speed: 3.0,
+            ..cfg.clone()
+        }));
+        assert_eq!(*src.frame(4.0).unwrap(), *before, "no jump");
+        // A second on it has turned three radians more: as far as at spin one by seven seconds.
+        let later = src.frame(5.0).unwrap();
+        let mut steady = IllusionSource::new(cfg);
+        assert_eq!(*later, *steady.frame(7.0).unwrap());
     }
 
     #[test]

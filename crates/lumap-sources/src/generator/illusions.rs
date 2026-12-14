@@ -99,7 +99,7 @@ fn stamp(dots: &mut [[f64; 3]], wide: i64, at: (f64, f64), radius: f64, col: [f6
 
 /// The dots of the kinetic column at time `t`, as a picture of `c`'s size, row by row.
 fn column_dots(t: f64, c: &Canvas) -> Vec<[f64; 3]> {
-    let mut dots = vec![[0.0_f64; 3]; c.w as usize * c.h as usize];
+    let mut dots = c.dots();
     // A dot is 0.0125 of the picture's short side in radius, and never under a pixel.
     let radius = (0.0125 / c.px).max(1.0);
     for i in 0..320 {
@@ -191,7 +191,12 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
         GeneratorKind::KineticColumn => {
             let dots = Arc::new(column_dots(t, &c));
             let wide = c.w as usize;
-            c.paint(color, move |x, y| dots[y as usize * wide + x as usize])
+            let drawn = {
+                let dots = Arc::clone(&dots);
+                c.paint(color, move |x, y| dots[y as usize * wide + x as usize])
+            };
+            super::scratch::give_dots(dots);
+            drawn
         }
         GeneratorKind::SteppingFeet => {
             // Both feet climb together; against the stripes they seem to take turns.

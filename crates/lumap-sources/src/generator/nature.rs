@@ -49,7 +49,7 @@ fn night_sky(t: f64, c: &Canvas) -> Vec<f64> {
     let drift = t * 0.004;
     // How many pixels a star's disc reaches from the pixel its middle is in, and two to spare.
     let reach = (STAR_REACH.sqrt() / c.px).ceil() as i64 + 2;
-    let mut sky = vec![0.0_f64; wide * c.h as usize];
+    let mut sky = c.layer();
     for (sx, sy, rate, phase) in stars() {
         let twinkle = (t * rate + phase).sin().mul_add(0.4, 0.6);
         let (cx, cy) = (((sx + drift).rem_euclid(1.0) * fw) as i64, (sy * fh) as i64);
@@ -222,7 +222,12 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
         GeneratorKind::Stars => {
             let sky = Arc::new(night_sky(t, &c));
             let wide = c.w as usize;
-            c.shade(color, move |x, y| sky[y as usize * wide + x as usize])
+            let drawn = {
+                let sky = Arc::clone(&sky);
+                c.shade(color, move |x, y| sky[y as usize * wide + x as usize])
+            };
+            super::scratch::give_layer(sky);
+            drawn
         }
         _ => return None,
     };

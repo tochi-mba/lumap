@@ -25,6 +25,7 @@ pub mod now_playing;
 pub mod overlay;
 pub mod pattern;
 pub mod pet;
+pub mod phase;
 mod pool;
 pub mod record;
 pub mod recorder;

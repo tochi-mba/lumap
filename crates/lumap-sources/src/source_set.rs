@@ -404,6 +404,11 @@ impl SourceSet {
                 }
                 if kind_changed {
                     src.configure(&s.kind);
+                    // A live input that now listens to another sender must not go on showing
+                    // the last picture the old one sent.
+                    if matches!(s.kind, SourceKind::Spout { .. }) {
+                        self.cache.remove(&s.id);
+                    }
                     if !src.is_live() {
                         self.cache.remove(&s.id);
                         if let Some(frame) = src.frame(self.time) {

@@ -196,7 +196,24 @@ impl Canvas {
 
     /// An empty layer for [`Canvas::light`] and [`Canvas::around`]: one value to a pixel.
     pub(super) fn layer(&self) -> Vec<f64> {
-        vec![0.0; self.w as usize * self.h as usize]
+        super::scratch::layer(self.w as usize * self.h as usize)
+    }
+
+    /// An empty layer of one colour per pixel, black all over.
+    pub(super) fn dots(&self) -> Vec<[f64; 3]> {
+        super::scratch::dots(self.w as usize * self.h as usize)
+    }
+
+    /// Fills a frame of this canvas's size from `pixel`, in the thread's spare pixel bytes
+    /// when it has some.
+    fn fill(&self, pixel: impl Fn(u32, u32) -> [u8; 4] + Send + Sync + 'static) -> Frame {
+        let mut rgba = super::scratch::rgba();
+        Frame::from_fn_shared_into(&mut rgba, self.w, self.h, pixel);
+        Frame {
+            width: self.w,
+            height: self.h,
+            rgba,
+        }
     }
 
     /// Draws a picture of one brightness per pixel, `0..=1`, tinted with `color`.
@@ -206,7 +223,7 @@ impl Canvas {
         f: impl Fn(u32, u32) -> f64 + Send + Sync + 'static,
     ) -> Frame {
         let ink = Ink::of(color);
-        Frame::from_fn_shared(self.w, self.h, move |x, y| {
+        self.fill(move |x, y| {
             let v = f(x, y);
             ink.pixel([v, v, v], x, y)
         })
@@ -219,7 +236,7 @@ impl Canvas {
         f: impl Fn(u32, u32) -> [f64; 3] + Send + Sync + 'static,
     ) -> Frame {
         let ink = Ink::of(color);
-        Frame::from_fn_shared(self.w, self.h, move |x, y| ink.pixel(f(x, y), x, y))
+        self.fill(move |x, y| ink.pixel(f(x, y), x, y))
     }
 }
 
