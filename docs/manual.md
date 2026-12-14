@@ -161,7 +161,12 @@ many seconds after this one, with nobody pressing GO. A run of such cues is a sh
 timeline: each card shows the time its cue goes instead of its fade, and while the list runs a
 clock beside GO says how far in it is, how long it lasts, what plays and when the next cue goes.
 **Stop all** (or `/cue/stop`) stops the fade, the cues that would follow and the music; the
-look stays as it is and GO carries on with the next cue. **From the top** starts again. When
+look stays as it is and GO carries on with the next cue. **Pause show** (`/cue/pause`) holds the
+fade, the next cue and the music exactly where they are, and **Resume show** (`/cue/resume`) lets
+them run on from there; a GO ends a pause too. The **Show position** bar beside the clock (or
+`/cue/seek <seconds>`) moves the cues and the music together: the cue that is live at that
+place goes as if it had gone on time, and the song is moved, not started again. **From the
+top** starts again. When
 the last cue follows on too, the list loops. A cue goes at the moment it was due, not at the
 frame that noticed, so a long list does not drift.
 
@@ -205,7 +210,19 @@ Everything the show maker adds is named `show-...`. Making the show again replac
 and leaves the surfaces, content and cues you made yourself alone (your cues stay after the
 made ones), and it is one undo step. *Remove made show* takes it out again. The hits are
 folded under their scene in the running order: the **+** on a scene lists its own, and *List
-hits too* lists them all. Folded or not, they run.
+hits too* lists them all. Folded or not, they run. The made layers and looks are driven by
+the made cues, so Map's layers, Content's media, the command palette and the phone remote's
+faders leave them out; tick *Show made show layers* above Map's layers to list them.
+
+What lumap heard in each song is kept in the project, so making the show again (or after
+reopening the file) needs no listening. The **Beat & energy** card draws it along the music:
+one column a bar, as tall as the bar is loud; click or drag it to hear the music from there.
+For the song selected in the Music card (or the one playing) it shows the tempo: **x0.5** and
+**x2** fix a tempo heard twice too fast or too slow, and **Tap BPM** takes it from four or more
+taps along with the beat. *Keep my surface content* makes the show put its looks on top of
+what your own surfaces show instead of turning them off. When the music, a tempo or that
+choice has changed since the show was made, the card says *Out of date*: **Rebuild show**
+makes it again from what is kept, *Listen again* listens afresh.
 
 ### OSC
 
@@ -225,6 +242,7 @@ arguments means `true`.
 /output/<id>/blend/<left|right|top|bottom>/width 0..0.5    /output/<id>/blend/gamma
 /source/<id>/play bool        /source/<id>/loop bool    /source/<id>/speed    /source/<id>/restart
 /cue/go                       /cue/<id>/go              /cue/stop         /cue/back
+/cue/pause                    /cue/resume               /cue/seek <seconds>
 /show/go_guard 0..5 s         /music/volume 0..1
 /record/start                 /record/stop              /record/toggle    /record/active bool
 ```
@@ -288,7 +306,7 @@ API requests use JSON (`GET /api/state`, `POST /api/param {address, value}`, `PO
 
 ## 6. Show mode
 
-**Go live** in the top bar checks the show first ("N of M checks ready", scrollable): projectors on their displays, content on every surface, ffmpeg when there is video, the show saved, cues to fade between, the music's files and player when the show has songs, and—when a scanned show opens or goes live—an automatic white/black camera check confirming no projector moved since its scan (offering *Check position* or *Re-align*, and reporting *Cannot tell* non-blockingly in bright daylight), listing heaviest sources if FPS drops. Camera scans, checks, and recordings also wait patiently with a clear *"wake the phone and open its camera app"* prompt until a sleeping camera sends its first real picture. Each line ticks or offers a one-click fix; *Go live anyway* is always there. The check also says when blackout is on, the master is at 0, a picture or film a surface shows is missing on the disk, the ambient sound has no player, OSC would not listen, MIDI is mapped but not connected, Eco is on, or one of several cameras sends no picture. `F10` opens the same check and, pressed again, goes live; `lumap show project.lumap.toml` starts live. Editing is locked, every enabled output opens where it is placed, OSC/MIDI/remote stay live, overlays are hidden, and autosave pauses. Going live does not change the screen: the Perform console stays, under a **LIVE LOCK** bar. Its safety bus keeps **GO** (with an optional *GO guard* that ignores a doubled press), **Back**, **Stop all**, the countdown with **Cancel countdown** and *GO NOW*, the fade bar, **Panic blackout**, **Master**, **Music level** and the VU meter (it meters what plays through lumap's own mixer; songs played through ffplay have no meter, and their level changes from the next song); under it are a live monitor of every projector, the health of camera, MIDI, OSC, remote, sound and power, and what a controller last sent (the last MIDI message and the last change), so a fader that is moved is seen to arrive. The cue list stays on the left (GO a cue; storing and editing wait for the unlock), with **Record show**, **Wall Sim**, **Ambient & sound**, the playlist and the collapsible **Phone remote** QR on the right, an Escape countdown banner on first `Escape`, and a two-tap **Unlock editor** button for touchscreens. Keyboard controls remain `Space` (GO), `B` (blackout), `A` (ambient), `R` (record), `?`, `F10`, and double-`Escape` (or two taps on **Unlock editor**) to unlock.
+**Go live** in the top bar checks the show first ("N of M checks ready", scrollable): projectors on their displays, content on every surface, ffmpeg when there is video, the show saved, cues to fade between, the music's files and player when the show has songs, and—when a scanned show opens or goes live—an automatic white/black camera check confirming no projector moved since its scan (offering *Check position* or *Re-align*, and reporting *Cannot tell* non-blockingly in bright daylight), listing heaviest sources if FPS drops. Camera scans, checks, and recordings also wait patiently with a clear *"wake the phone and open its camera app"* prompt until a sleeping camera sends its first real picture. Each line ticks or offers a one-click fix; *Go live anyway* is always there. The check also says when blackout is on, the master is at 0, a picture or film a surface shows is missing on the disk, the ambient sound has no player, OSC would not listen, MIDI is mapped but not connected, Eco is on, or one of several cameras sends no picture. `F10` opens the same check and, pressed again, goes live; `lumap show project.lumap.toml` starts live. Editing is locked, every enabled output opens where it is placed, OSC/MIDI/remote stay live, overlays are hidden, and autosave pauses. Going live does not change the screen: the Perform console stays, under a **LIVE LOCK** bar. Its safety bus keeps **GO** (with an optional *GO guard* that ignores a doubled press), **Back**, **Stop all**, the countdown with **Cancel countdown** and *GO NOW*, the fade bar, **Panic blackout**, **Master**, **Music level** and the VU meter (it meters what plays through lumap's own mixer, songs and ambient sound alike; the music level, a blackout's mute and a pause reach a song while it plays. Only when the mixer cannot open a sound output do songs fall back to one ffplay each, with no meter and a level that changes from the next song); under it are a live monitor of every projector, the health of camera, MIDI, OSC, remote, sound and power, and what a controller last sent (the last MIDI message and the last change), so a fader that is moved is seen to arrive. The cue list stays on the left (GO a cue; storing and editing wait for the unlock), with **Record show**, **Wall Sim**, **Ambient & sound**, the playlist and the collapsible **Phone remote** QR on the right, an Escape countdown banner on first `Escape`, and a two-tap **Unlock editor** button for touchscreens. Keyboard controls remain `Space` (GO), `B` (blackout), `A` (ambient), `R` (record), `?`, `F10`, and double-`Escape` (or two taps on **Unlock editor**) to unlock.
 
 While a projector window is open, in show mode or not, lumap holds the computer's displays on:
 a show that runs on cues, OSC, MIDI or the phone remote is not blacked out when the system's

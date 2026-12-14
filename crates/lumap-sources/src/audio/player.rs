@@ -44,6 +44,17 @@ pub trait Voice: Send {
     fn set_volume_over(&mut self, volume: f64, _fade_secs: f64) -> bool {
         self.set_volume(volume)
     }
+    /// Holds the song where it is (`true`) or lets it play on from there (`false`). Returns
+    /// `false` when the player cannot hold a song that plays: stop the voice, and start
+    /// another one there later.
+    fn set_paused(&mut self, _paused: bool) -> bool {
+        false
+    }
+    /// Moves the song to `seconds` into its file without stopping it. Returns `false` when the
+    /// player cannot: stop the voice and start another one there.
+    fn seek(&mut self, _seconds: f64) -> bool {
+        false
+    }
 }
 
 /// Something that plays songs.
@@ -58,6 +69,12 @@ pub trait AudioOut: Send + Sync {
     /// levels.
     fn levels(&self) -> Option<[f32; 2]> {
         None
+    }
+    /// True when a song can be changed while it plays: its level, held and let go, moved to
+    /// another place. A player that runs outside lumap, one process a song, cannot; lumap's
+    /// own mixer can.
+    fn live(&self) -> bool {
+        false
     }
 }
 
@@ -153,7 +170,7 @@ impl AudioOut for Ffplay {
 
 /// Reads ffplay's status lines (separated by carriage returns) and keeps the newest position
 /// with the moment it was read.
-fn follow(mut stderr: impl Read, heard: &Mutex<Option<(Instant, f64)>>) {
+pub(super) fn follow(mut stderr: impl Read, heard: &Mutex<Option<(Instant, f64)>>) {
     let mut line = Vec::new();
     let mut buffer = [0u8; 256];
     while let Ok(n) = stderr.read(&mut buffer) {
@@ -215,6 +232,9 @@ struct FakeState {
     started: Vec<Started>,
     stopped: usize,
     volumes: Vec<f64>,
+    ramps: Vec<(f64, f64)>,
+    pauses: Vec<bool>,
+    seeks: Vec<f64>,
     levels: Option<[f32; 2]>,
 }
 
@@ -231,6 +251,9 @@ pub struct FakeOut {
     /// Voices start but end at once without a sound, as a player does with a file it cannot
     /// read.
     pub mute: bool,
+    /// Its voices cannot be changed while they play (level, hold, place), as with a player
+    /// that runs outside lumap.
+    pub fixed: bool,
 }
 
 impl FakeOut {
@@ -257,6 +280,16 @@ impl FakeOut {
     pub fn mute() -> Self {
         Self {
             mute: true,
+            ..Self::default()
+        }
+    }
+
+    /// A fake whose voices cannot be changed while they play, like one `ffplay` a song.
+    #[must_use]
+    pub fn fixed(latency: f64) -> Self {
+        Self {
+            latency,
+            fixed: true,
             ..Self::default()
         }
     }
@@ -288,6 +321,25 @@ impl FakeOut {
         self.state().volumes.clone()
     }
 
+    /// Level changes asked for with a ramp ([`Voice::set_volume_over`]): the level and the
+    /// seconds it takes. Their levels are among [`FakeOut::volume_changes`] too.
+    #[must_use]
+    pub fn ramps(&self) -> Vec<(f64, f64)> {
+        self.state().ramps.clone()
+    }
+
+    /// Every hold (`true`) and let-go (`false`) its voices were asked for, in order.
+    #[must_use]
+    pub fn pauses(&self) -> Vec<bool> {
+        self.state().pauses.clone()
+    }
+
+    /// Every place a voice was moved to with [`Voice::seek`], in order.
+    #[must_use]
+    pub fn seeks(&self) -> Vec<f64> {
+        self.state().seeks.clone()
+    }
+
     /// Makes the fake report these levels, as a player with a meter does (`None`: no meter).
     pub fn set_levels(&self, levels: Option<[f32; 2]>) {
         self.state().levels = levels;
@@ -298,6 +350,8 @@ struct FakeVoice {
     out: FakeOut,
     play: Play,
     heard_from: f64,
+    /// Where it is held, while it is.
+    held: Option<f64>,
 }
 
 impl AudioOut for FakeOut {
@@ -316,6 +370,7 @@ impl AudioOut for FakeOut {
             out: self.clone(),
             play: *play,
             heard_from: at + self.latency,
+            held: None,
         }))
     }
 
@@ -326,13 +381,22 @@ impl AudioOut for FakeOut {
     fn levels(&self) -> Option<[f32; 2]> {
         self.state().levels
     }
+
+    fn live(&self) -> bool {
+        !self.fixed
+    }
 }
 
 impl Voice for FakeVoice {
     fn position(&self) -> Option<f64> {
+        if self.out.mute {
+            return None;
+        }
+        if let Some(held) = self.held {
+            return Some(held);
+        }
         let now = self.out.state().now;
-        (!self.out.mute && now >= self.heard_from)
-            .then_some(self.play.from + (now - self.heard_from))
+        (now >= self.heard_from).then_some(self.play.from + (now - self.heard_from))
     }
 
     fn finished(&mut self) -> bool {
@@ -340,8 +404,55 @@ impl Voice for FakeVoice {
     }
 
     fn set_volume(&mut self, volume: f64) -> bool {
+        if self.out.fixed {
+            return false;
+        }
         self.play.volume = volume;
         self.out.state().volumes.push(volume);
+        true
+    }
+
+    fn set_volume_over(&mut self, volume: f64, fade_secs: f64) -> bool {
+        if self.out.fixed {
+            return false;
+        }
+        self.play.volume = volume;
+        let mut state = self.out.state();
+        state.volumes.push(volume);
+        state.ramps.push((volume, fade_secs));
+        true
+    }
+
+    fn set_paused(&mut self, paused: bool) -> bool {
+        if self.out.fixed {
+            return false;
+        }
+        let now = self.out.state().now;
+        if paused {
+            if self.held.is_none() {
+                self.held = Some(self.position().unwrap_or(self.play.from));
+            }
+        } else if let Some(at) = self.held.take() {
+            // It plays on from where it was held, heard at once.
+            self.play.from = at;
+            self.heard_from = now;
+        }
+        self.out.state().pauses.push(paused);
+        true
+    }
+
+    fn seek(&mut self, seconds: f64) -> bool {
+        if self.out.fixed {
+            return false;
+        }
+        let now = self.out.state().now;
+        self.play.from = seconds;
+        // The new place is heard as late as a new song is.
+        self.heard_from = now + self.out.latency;
+        if self.held.is_some() {
+            self.held = Some(seconds);
+        }
+        self.out.state().seeks.push(seconds);
         true
     }
 }
@@ -470,6 +581,54 @@ mod tests {
         mute.set_now(99.0);
         assert!(unheard.finished());
         assert_eq!(unheard.position(), None);
+    }
+
+    #[test]
+    fn the_fake_player_holds_moves_and_ramps_its_voices_unless_it_is_fixed() {
+        let out = FakeOut::new(0.5);
+        assert!(out.live());
+        out.set_now(0.0);
+        let play = Play {
+            from: 0.0,
+            end: 60.0,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            looping: false,
+            volume: 1.0,
+        };
+        let mut voice = out.start(Path::new("a.flac"), &play).unwrap();
+        out.set_now(2.5);
+        assert_eq!(voice.position(), Some(2.0));
+        // Held: it stays where it is, however long; let go, it plays on from there.
+        assert!(voice.set_paused(true));
+        out.set_now(10.0);
+        assert_eq!(voice.position(), Some(2.0));
+        assert!(voice.set_paused(false));
+        out.set_now(11.0);
+        assert_eq!(voice.position(), Some(3.0));
+        // Moved: the new place is heard after the player's latency, as a new song is.
+        assert!(voice.seek(30.0));
+        assert_eq!(voice.position(), None);
+        out.set_now(11.5);
+        assert_eq!(voice.position(), Some(30.0));
+        // Moved while held: it waits at the new place.
+        assert!(voice.set_paused(true));
+        assert!(voice.seek(40.0));
+        out.set_now(20.0);
+        assert_eq!(voice.position(), Some(40.0));
+        assert!(voice.set_volume_over(0.0, 0.4));
+        assert_eq!(out.pauses(), [true, false, true]);
+        assert_eq!(out.seeks(), [30.0, 40.0]);
+        assert_eq!(out.ramps(), [(0.0, 0.4)]);
+        // A fixed player can do none of it.
+        let fixed = FakeOut::fixed(0.0);
+        assert!(!fixed.live());
+        let mut voice = fixed.start(Path::new("a.flac"), &play).unwrap();
+        assert!(!voice.set_volume(0.5) && !voice.set_volume_over(0.5, 1.0));
+        assert!(!voice.set_paused(true) && !voice.seek(3.0));
+        assert!(fixed.volume_changes().is_empty() && fixed.pauses().is_empty());
+        // The real one-process-a-song player is not live either.
+        assert!(!Ffplay.live());
     }
 
     #[test]

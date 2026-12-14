@@ -538,6 +538,7 @@ pub use editor_ops::{measure_white_balance_gain, measure_white_balance_gain_from
 pub mod ambient;
 pub mod ambient_room;
 pub mod ambient_studio;
+mod beat;
 pub mod command_bus;
 pub mod companion;
 pub mod companion_mic;
@@ -565,6 +566,9 @@ pub use selection::SelectionSet;
 mod ambient_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod beat_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod control_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
@@ -572,6 +576,9 @@ mod keep_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod music_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod music_transport_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod perform_tests;

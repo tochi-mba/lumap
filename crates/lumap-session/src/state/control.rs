@@ -21,7 +21,8 @@ fn plain(value: &ParamValue) -> String {
 
 impl Editor {
     /// Applies a patch from a controller (OSC, MIDI, the phone remote). Cue addresses
-    /// (`/cue/go`, `/cue/<id>/go`, `/cue/stop`) are handled here; everything else goes to the
+    /// (`/cue/go`, `/cue/<id>/go`, `/cue/stop`, `/cue/back`, `/cue/pause`, `/cue/resume` and
+    /// `/cue/seek <seconds>`) are handled here; everything else goes to the
     /// project directly, without undo, and is echoed to OSC feedback.
     pub fn handle_control(&mut self, patch: &ParamPatch, now: f64) -> bool {
         let segs: Vec<&str> = patch
@@ -39,6 +40,13 @@ impl Editor {
                 self.cue_stop();
                 true
             }
+            // A button that sends 0 when it is let go does not undo its own press.
+            ["cue", "pause"] => patch.value.as_bool() == Some(false) || self.pause_show(now),
+            ["cue", "resume"] => patch.value.as_bool() == Some(false) || self.resume_show(now),
+            ["cue", "seek"] => match patch.value {
+                ParamValue::Number(at) => self.seek_show(at, now),
+                _ => false,
+            },
             ["cue", id, "go"] => self.cue_go_id(id, now),
             ["paint", id, "clear"] => super::super::room::clear_paint(id),
             ["record", verb] => self.record_control(verb, &patch.value),
@@ -74,8 +82,9 @@ impl Editor {
                     }
                     if self.project.blackout {
                         self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
-                        self.jukebox.stop();
                     }
+                    // The music goes down with a blackout and comes back up with its end.
+                    self.sync_music_mute();
                     // A hand on a fader keeps the ambient scene waiting; its own values do not.
                     if segs.first() != Some(&"ambient") && !self.ambient.showing() {
                         self.ambient.activity(now, false);
@@ -146,8 +155,8 @@ impl Editor {
         let ok = self.set_param("/show/blackout", value);
         if self.project.blackout {
             self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
-            self.jukebox.stop();
         }
+        self.sync_music_mute();
         self.commit();
         ok
     }
@@ -666,6 +675,8 @@ impl Editor {
                     "/lightbar/effect".into(),
                     ParamValue::Text(self.project.game.lightbar.effect.slug().to_string()),
                 );
+                // A made show's layers are driven by its own cues: no faders for them.
+                params.retain(|address, _| !lumap_core::autoshow::is_made_address(address));
                 r.publish(RemoteState {
                     name: self.project.name.clone(),
                     params,

@@ -5,12 +5,16 @@ use super::super::showmaker::{Picked, Report};
 use super::Editor;
 use lumap_core::autoshow::{self, Score};
 use lumap_core::cues::{run_seconds, start_times, CueRunner};
+use lumap_core::params::{ParamAddress, ParamPatch};
 use lumap_core::soundtrack::clock;
 use std::path::PathBuf;
 
 /// The most cues that follow on in one frame: a list of zero-second follow-ons that loops must
 /// not hold the frame for ever.
 const MOST_FOLLOWS: usize = 64;
+/// Cues and music within this many seconds of each other on the timeline run together: a
+/// scrub moves both.
+const TOGETHER: f64 = 2.5;
 /// The crossfade a soundtrack starts with, in seconds.
 pub const CROSSFADE: f64 = 4.0;
 
@@ -52,6 +56,8 @@ impl Editor {
         self.ambient.activity(now, true);
         self.selected_cue = Some(index);
         self.start_music(index, now);
+        // A GO ends a pause: music the cue leaves as it is plays on with it.
+        self.jukebox.resume(now);
         self.dispatch_rule_event(
             lumap_core::rules::RuleEvent::CueGo {
                 id: cue.id,
@@ -176,6 +182,117 @@ impl Editor {
         self.invalidate_frame_scenes();
     }
 
+    /// True while the show is paused: its cues, its fade and its music stand still.
+    #[must_use]
+    pub fn show_paused(&self) -> bool {
+        self.cues.paused.is_some() || self.jukebox.paused()
+    }
+
+    /// Pauses the running show where it is: the fade stands still, nothing follows on and the
+    /// music is held. False when nothing runs, and when it is paused already.
+    pub fn pause_show(&mut self, now: f64) -> bool {
+        let runs = self.show_running() || self.cues.is_fading();
+        if self.show_paused() || !runs {
+            return false;
+        }
+        self.cues.pause(now);
+        self.jukebox.pause(now);
+        self.status = "Paused. Resume carries on from here.".into();
+        self.remote_dirty = true;
+        self.invalidate_frame_scenes();
+        true
+    }
+
+    /// Lets a paused show run on from where it was paused. False when it is not paused.
+    pub fn resume_show(&mut self, now: f64) -> bool {
+        let cues = self.cues.resume(now);
+        let music = self.jukebox.resume(now);
+        if cues || music {
+            self.status = "Playing on.".into();
+            self.remote_dirty = true;
+            self.invalidate_frame_scenes();
+        }
+        cues || music
+    }
+
+    /// Pauses the running show, or lets a paused one run on. True when it did either.
+    pub fn toggle_pause(&mut self, now: f64) -> bool {
+        if self.show_paused() {
+            self.resume_show(now)
+        } else {
+            self.pause_show(now)
+        }
+    }
+
+    /// Moves the running show to `at` seconds on its timeline, playing or paused: the scrub.
+    /// The cue that is live at that time goes as if it had gone when it was due (from the look
+    /// of the cue before it, so the picture is the one of that moment), and the music moves to
+    /// the same place. Music that plays without the cues is moved alone. False when nothing
+    /// runs.
+    pub fn seek_show(&mut self, at: f64, now: f64) -> bool {
+        if !at.is_finite() || !(self.show_running() || self.show_paused()) {
+            return false;
+        }
+        let paused = self.show_paused();
+        let total = self.transport(now).and_then(|t| t.total);
+        let at = at.clamp(0.0, total.unwrap_or(f64::MAX));
+        let times = start_times(&self.project.cues);
+        // The cues move with the scrub when they are on the show's timeline and, if music
+        // plays, at the same place as it: music played by itself to hear it is moved alone.
+        let clock = self.cues.paused.unwrap_or(now);
+        let list_at = self
+            .cues
+            .current
+            .and_then(|i| times.get(i))
+            .zip(self.cues.since)
+            .map(|(start, since)| start + (clock - since).max(0.0));
+        let together = match (list_at, self.jukebox.position(now)) {
+            (Some(list), Some(music)) => (list - music).abs() <= TOGETHER,
+            (Some(_), None) => true,
+            (None, _) => false,
+        };
+        if together {
+            let index = times.iter().rposition(|start| *start <= at).unwrap_or(0);
+            if let Some(before) = index.checked_sub(1).and_then(|i| self.project.cues.get(i)) {
+                for (address, value) in before.values.clone() {
+                    if let Ok(address) = ParamAddress::parse(&address) {
+                        let _ = self.project.apply_patch(&ParamPatch { address, value });
+                    }
+                }
+            }
+            if let Some(cue) = self.project.cues.get(index).cloned() {
+                let went = now - (at - times[index]);
+                self.cues.go(&self.project, &cue, index, went);
+                self.selected_cue = Some(index);
+                if paused {
+                    self.cues.pause(now);
+                }
+            }
+        }
+        if at >= self.project.soundtrack.seconds() {
+            self.jukebox.stop();
+        } else if !self.jukebox.seek(at, now) && together {
+            // The music had played out (or never started) and the cues are moved back into
+            // it: it starts there, held when the show is.
+            self.jukebox.play(at, now);
+            if paused {
+                self.jukebox.pause(now);
+            }
+        }
+        self.remote_dirty = true;
+        self.invalidate_frame_scenes();
+        true
+    }
+
+    /// Takes the music down for a blackout and brings it back after it: over a short ramp when
+    /// the player can do that to a song that plays (the music runs on, so it comes back where
+    /// the show is). A player that cannot is stopped, as it always was.
+    pub(super) fn sync_music_mute(&mut self) {
+        if !self.jukebox.set_muted(self.project.blackout) {
+            self.jukebox.stop();
+        }
+    }
+
     /// Plays the music from its beginning, without the cues, to hear it (and stops it when it
     /// plays).
     pub fn toggle_music(&mut self, now: f64) -> bool {
@@ -235,11 +352,8 @@ impl Editor {
         }
         let base = self.base_dir();
         self.jukebox.set_volume(self.project.music_volume);
-        if self.project.blackout {
-            if self.jukebox.playing() {
-                self.jukebox.stop();
-            }
-        } else if let Some(wait) = self.jukebox.tick(&self.project.soundtrack, &base, now) {
+        self.sync_music_mute();
+        if let Some(wait) = self.jukebox.tick(&self.project.soundtrack, &base, now) {
             self.cues.delay(wait);
         }
         if let Some(why) = self.jukebox.trouble.take() {
@@ -276,12 +390,13 @@ impl Editor {
         if !self.cues.is_running(cues) && music.is_none() {
             return None;
         }
+        let clock = self.cues.paused.unwrap_or(now);
         let on_list = self
             .cues
             .current
             .and_then(|i| start_times(cues).get(i).copied())
             .zip(self.cues.since)
-            .map(|(at, since)| at + (now - since).max(0.0));
+            .map(|(at, since)| at + (clock - since).max(0.0));
         let soundtrack = &self.project.soundtrack;
         let total = match (run_seconds(cues), soundtrack.is_empty()) {
             (Some(list), false) => Some(list.max(soundtrack.seconds())),
@@ -347,6 +462,7 @@ impl Editor {
         self.edit(|p| {
             f(&mut p.soundtrack);
             p.soundtrack.length = None;
+            p.beatmap.retain_songs_of(&p.soundtrack);
         })
     }
 
@@ -398,10 +514,23 @@ impl Editor {
         }
         if self.project.soundtrack.is_empty() {
             self.finish_show(seconds, None);
+        } else if self.project.beatmap.covers(&self.project.soundtrack) {
+            // Every song was heard before: what was kept is the score, at once.
+            let score = self.project.beatmap.score(&self.project.soundtrack);
+            self.finish_show(seconds, Some(&score));
         } else {
-            let base = self.base_dir();
-            self.maker.listen(&self.project.soundtrack, &base, seconds);
+            self.listen_and_make(seconds);
         }
+    }
+
+    /// Makes the show after listening to every song again, whatever was heard before (a song
+    /// whose file changed, a tempo put right by hand that should be heard afresh).
+    pub fn listen_and_make(&mut self, seconds: f64) {
+        if self.show_mode || self.project.soundtrack.is_empty() {
+            return;
+        }
+        let base = self.base_dir();
+        self.maker.listen(&self.project.soundtrack, &base, seconds);
     }
 
     /// Takes the made show out again: its layers, looks and cues. Yours stay.
@@ -413,6 +542,7 @@ impl Editor {
         self.edit(|p| {
             autoshow::clear(p);
             p.soundtrack.length = None;
+            p.beatmap.made_from = None;
         });
         self.reload_sources();
         self.cues = CueRunner::default();
@@ -438,7 +568,8 @@ impl Editor {
             })
             .map(|s| s.id.clone())
             .collect();
-        let made = match autoshow::build_with(&mut draft, seconds, score, &soft) {
+        let keep = draft.beatmap.keep_surfaces;
+        let made = match autoshow::build_keeping(&mut draft, seconds, score, &soft, keep) {
             Ok(made) => made,
             Err(why) => {
                 self.status = why;
@@ -449,6 +580,9 @@ impl Editor {
         if !draft.soundtrack.is_empty() && made.seconds < draft.soundtrack.seconds() - 0.5 {
             draft.soundtrack.length = Some(made.seconds);
         }
+        // What it was made from, so the editor can tell when the music has changed since.
+        draft.beatmap.made_from =
+            (!draft.soundtrack.is_empty()).then(|| draft.beatmap.fingerprint(&draft.soundtrack));
         self.cue_stop();
         if !self.edit(move |p| *p = draft) {
             return false;
@@ -490,7 +624,16 @@ impl Editor {
                     score,
                     seconds,
                     failed,
+                    beats,
                 } => {
+                    // Kept with the project whether or not the show can be made: the next
+                    // make needs no listening.
+                    if !beats.is_empty() {
+                        for beat in beats {
+                            self.project.beatmap.set(beat);
+                        }
+                        self.dirty = true;
+                    }
                     if self.finish_show(seconds, Some(&score)) {
                         if let Some(why) = failed.first() {
                             self.status = format!("{} But {why}", self.status);

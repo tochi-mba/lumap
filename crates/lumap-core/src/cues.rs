@@ -213,6 +213,9 @@ pub struct CueRunner {
     /// Clock time of the last GO, while that cue's follow-on is armed. `None` once the list is
     /// held or stopped: nothing follows on until the next GO.
     pub since: Option<f64>,
+    /// The clock time the list was paused at, while it is: the fade stands still and nothing
+    /// follows on until [`CueRunner::resume`], a GO or a stop.
+    pub paused: Option<f64>,
     /// Pre-parsed parameter addresses and endpoint values for the running fade.
     fade_entries: Vec<(ParamAddress, Option<ParamValue>, ParamValue)>,
 }
@@ -245,6 +248,7 @@ impl CueRunner {
         self.fade_entries = entries;
         self.current = Some(index);
         self.since = Some(now);
+        self.paused = None;
     }
 
     /// The cue that follows the current one by itself, once the current cue's follow time has
@@ -252,7 +256,7 @@ impl CueRunner {
     /// follows on loops; a last cue without a follow time ends the run.
     #[must_use]
     pub fn follow_due(&self, cues: &[Cue], now: f64) -> Option<usize> {
-        if self.follow_in(cues, now)? > 0.0 {
+        if self.paused.is_some() || self.follow_in(cues, now)? > 0.0 {
             return None;
         }
         self.following(cues.len())
@@ -269,10 +273,11 @@ impl CueRunner {
     }
 
     /// Seconds until the current cue is followed, `0` when it is due. `None` when nothing will
-    /// follow: no cue has gone, the current one waits for GO, or the list is held.
+    /// follow: no cue has gone, the current one waits for GO, or the list is held. While the
+    /// list is paused it is what was left when the pause began.
     #[must_use]
     pub fn follow_in(&self, cues: &[Cue], now: f64) -> Option<f64> {
-        Some((self.follow_at(cues)? - now).max(0.0))
+        Some((self.follow_at(cues)? - self.paused.unwrap_or(now)).max(0.0))
     }
 
     /// Seconds until the list stops running by itself: the time to the next follow-on, every
@@ -311,6 +316,35 @@ impl CueRunner {
         }
     }
 
+    /// Pauses the list at `now`: the running fade stands still where it is and nothing follows
+    /// on, until [`CueRunner::resume`]. A GO or a stop ends the pause too. False when it is
+    /// paused already.
+    pub fn pause(&mut self, now: f64) -> bool {
+        if self.paused.is_some() {
+            return false;
+        }
+        self.paused = Some(now);
+        true
+    }
+
+    /// Lets a paused list run on at `now` as if no time had passed: the fade and the follow-on
+    /// are moved by how long it was paused. False when it is not paused.
+    pub fn resume(&mut self, now: f64) -> bool {
+        let Some(at) = self.paused.take() else {
+            return false;
+        };
+        let waited = now - at;
+        if waited.is_finite() {
+            if let Some(since) = &mut self.since {
+                *since += waited;
+            }
+            if let Some(fade) = &mut self.fade {
+                fade.start += waited;
+            }
+        }
+        true
+    }
+
     /// True while a follow-on is armed.
     #[must_use]
     pub fn is_running(&self, cues: &[Cue]) -> bool {
@@ -340,6 +374,7 @@ impl CueRunner {
 
     /// Patches to apply at `now`. Empty when no fade is running.
     pub fn tick(&mut self, now: f64) -> Vec<ParamPatch> {
+        let now = self.paused.unwrap_or(now);
         let Some(fade) = &self.fade else {
             return Vec::new();
         };
@@ -384,6 +419,7 @@ impl CueRunner {
         self.fade = None;
         self.fade_entries.clear();
         self.since = None;
+        self.paused = None;
     }
 
     /// True while a fade runs.
@@ -577,6 +613,48 @@ mod tests {
         assert_eq!(r.current, Some(0), "the cue stays current");
         r.delay(1.0);
         assert_eq!(r.since, None, "nothing to delay");
+    }
+
+    #[test]
+    fn a_paused_list_stands_still_and_runs_on_as_if_no_time_had_passed() {
+        let mut p = demo_project();
+        p.cues = vec![timed("a", 4.0, Some(10.0)), timed("b", 0.0, None)];
+        let mut r = CueRunner::default();
+        assert!(!r.resume(0.0), "not paused");
+        r.go_next(&p, 100.0);
+        assert!(r.pause(102.0));
+        assert!(!r.pause(103.0), "paused already");
+        // However long it is paused, the fade stays half done and nothing follows on.
+        assert_eq!(r.follow_in(&p.cues, 500.0), Some(8.0));
+        assert_eq!(r.follow_due(&p.cues, 500.0), None);
+        r.tick(500.0);
+        assert!(r.is_fading(), "the fade is not over");
+        assert_eq!(r.fade.as_ref().unwrap().progress(r.paused.unwrap()), 0.5);
+        // Let go 400 s later: two seconds of fade and eight of waiting are still to come.
+        assert!(r.resume(502.0));
+        assert_eq!(r.paused, None);
+        assert_eq!(r.fade.as_ref().unwrap().progress(502.0), 0.5);
+        assert_eq!(r.follow_at(&p.cues), Some(510.0));
+        assert_eq!(r.follow_due(&p.cues, 509.0), None);
+        assert_eq!(r.follow_due(&p.cues, 510.0), Some(1));
+        r.tick(504.0);
+        assert!(!r.is_fading());
+        // A list paused at the moment its next cue is due does not let it go.
+        assert!(r.pause(510.0));
+        assert_eq!(r.follow_due(&p.cues, 510.0), None);
+        // A GO ends the pause, and so does a stop.
+        let b = p.cues[1].clone();
+        r.go(&p, &b, 1, 600.0);
+        assert_eq!(r.paused, None);
+        r.pause(601.0);
+        r.stop();
+        assert_eq!(r.paused, None);
+        // A pause that ends at no time at all moves nothing.
+        let a = p.cues[0].clone();
+        r.go(&p, &a, 0, 700.0);
+        r.pause(701.0);
+        assert!(r.resume(f64::NAN));
+        assert_eq!(r.follow_at(&p.cues), Some(710.0));
     }
 
     #[test]

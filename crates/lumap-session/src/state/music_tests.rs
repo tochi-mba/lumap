@@ -347,15 +347,19 @@ fn making_a_show_listens_to_the_music_first_and_is_one_undo_step() {
     let second = lumap_core::cues::start_times(&e.project.cues)[1];
     tick(&mut e, &out, 10.0 + second + 0.01);
     assert!(e.cues.current.unwrap() >= 1);
-    // As long as the music: no cut. Making it again replaces it and stops what ran.
+    // As long as the music: no cut. Making it again replaces it and stops what ran, at once:
+    // what was heard is kept with the project, so nothing is listened to again.
+    assert_eq!(e.project.beatmap.songs.len(), 2);
     e.make_show(116.0);
-    settle(&mut e);
+    assert!(!e.maker.busy(), "no listening the second time");
     assert_eq!(e.project.soundtrack.length, None);
     assert_eq!(e.cues.current, None);
     assert!(!e.show_running());
-    // One undo step each, and the made show can be taken out again.
+    // One undo step each, and the made show can be taken out again. What was heard stays.
     assert!(e.undo() && e.undo());
-    assert_eq!(e.project, before);
+    let mut heard = before.clone();
+    heard.beatmap.songs = e.project.beatmap.songs.clone();
+    assert_eq!(e.project, heard);
     assert!(e.redo());
     assert!(e.clear_show());
     assert!(!e.has_made_show());

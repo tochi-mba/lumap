@@ -199,6 +199,15 @@ fn the_show_maker_makes_a_show_that_runs_from_go() {
     assert_eq!(h.state().editor.cues.current, Some(0));
     assert!(h.state().editor.show_running());
     assert_eq!(out.started().len(), 2);
+    // Pause holds the show and its music where they are; Resume lets them run on.
+    assert!(h.query_by_label("Show position").is_some(), "the scrub bar");
+    click(&mut h, "Pause show");
+    assert!(h.state().editor.show_paused());
+    assert_eq!(out.pauses(), [true], "the song is held, not stopped");
+    assert!(h.query_by_label("PAUSED").is_some());
+    click(&mut h, "Resume show");
+    assert!(!h.state().editor.show_paused());
+    assert_eq!(out.pauses(), [true, false]);
     // Live, the console tells where the show is and what plays, and lists the songs.
     h.state_mut().editor.enter_show_mode();
     settle(&mut h);
@@ -214,6 +223,66 @@ fn the_show_maker_makes_a_show_that_runs_from_go() {
     assert!(!h.state().editor.has_made_show());
     assert_eq!(labels(&h), vec!["sunrise"]);
     assert!(h.query_by_label("Not made yet").is_some());
+}
+
+#[test]
+fn the_beat_strip_shows_what_was_heard_and_puts_the_tempo_right() {
+    let (mut h, _out) = on_show();
+    add_songs(&mut h, &["sunrise.flac"]);
+    assert!(h.query_by_label("Not heard yet").is_some());
+    assert!(
+        h.query_by_label("x2").is_none(),
+        "no tempo before listening"
+    );
+    click(&mut h, "Make the show");
+    wait_for_maker(&mut h);
+    assert!(h.query_by_label("1 of 1 heard").is_some());
+    assert!(h.query_by_label("120 BPM").is_some());
+    assert!(h.query_by_label("Beat and energy: 0:00 of 1:00").is_some());
+    assert!(h.query_by_label("Rebuild show").is_none(), "in step");
+    // Doubled: the made show is out of date until it is rebuilt.
+    click(&mut h, "x2");
+    assert_eq!(h.state().editor.song_beat(0).unwrap().bpm, 240.0);
+    assert!(h.query_by_label("240 BPM").is_some());
+    assert!(h.query_all_by_label("Out of date").count() > 0);
+    click(&mut h, "Rebuild show");
+    assert!(!h.state().editor.made_show_stale());
+    assert!(h.query_by_label("Rebuild show").is_none());
+    click(&mut h, "x0.5");
+    assert_eq!(h.state().editor.song_beat(0).unwrap().bpm, 120.0);
+    // Keeping your surfaces lit is a choice the next make follows.
+    click(&mut h, "Keep my surface content");
+    assert!(h.state().editor.project.beatmap.keep_surfaces);
+    assert!(h.state().editor.made_show_stale());
+    assert!(h.query_by_label("Listen again").is_some());
+}
+
+#[test]
+fn a_made_shows_layers_are_hidden_from_the_layers_until_asked_for() {
+    let (mut h, _out) = on_show();
+    // No music: the show is made at once.
+    click(&mut h, "Make the show");
+    settle(&mut h);
+    assert!(h.state().editor.has_made_show());
+    let layer = h
+        .state()
+        .editor
+        .project
+        .surfaces
+        .iter()
+        .find(|s| lumap_core::autoshow::is_made(&s.id) && s.output == "left")
+        .unwrap()
+        .id
+        .clone();
+    design_surfaces(&mut h);
+    assert!(
+        h.query_by_label("wall-left").is_some(),
+        "your own surfaces are listed"
+    );
+    assert!(h.query_by_label(&layer).is_none(), "the made ones are not");
+    click(&mut h, crate::editor::panels::steps::made_filter::LABEL);
+    assert!(h.state().panels.show_made);
+    assert!(h.query_by_label(&layer).is_some());
 }
 
 #[test]
