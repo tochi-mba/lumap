@@ -229,7 +229,8 @@ pub struct Editor {
     pub open_outputs: Vec<String>,
     /// Time of the last Escape press in show mode (double-tap exits).
     pub escape_armed: Option<Instant>,
-    /// Patches received from OSC since the last frame, for display.
+    /// The last change a controller made (OSC, MIDI, the phone, or a fader of a live show),
+    /// as `address = value`, for display.
     pub last_patch: Option<String>,
     /// An autosave newer than the project, offered for recovery.
     pub recovery: Option<PathBuf>,

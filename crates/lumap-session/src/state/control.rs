@@ -10,6 +10,15 @@ use lumap_core::cues::{capture, Cue};
 use lumap_core::midimap::{MidiEvent, MidiMode};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 
+/// A value as the console says it: `0.50`, `true`, or the text itself.
+fn plain(value: &ParamValue) -> String {
+    match value {
+        ParamValue::Bool(on) => on.to_string(),
+        ParamValue::Number(n) => format!("{n:.2}"),
+        ParamValue::Text(text) => text.clone(),
+    }
+}
+
 impl Editor {
     /// Applies a patch from a controller (OSC, MIDI, the phone remote). Cue addresses
     /// (`/cue/go`, `/cue/<id>/go`, `/cue/stop`) are handled here; everything else goes to the
@@ -76,7 +85,7 @@ impl Editor {
         };
         if ok {
             self.ambient_on_since = None;
-            self.last_patch = Some(format!("{} = {:?}", patch.address, patch.value));
+            self.last_patch = Some(format!("{} = {}", patch.address, plain(&patch.value)));
             self.invalidate_frame_scenes();
         }
         ok

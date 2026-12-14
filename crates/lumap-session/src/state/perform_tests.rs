@@ -252,3 +252,28 @@ fn a_live_show_keeps_its_mapping_and_says_why_nothing_was_learned() {
     e.handle_midi_event(cc(7, 127), 0.0);
     assert!((e.project.master - 1.0).abs() < 1e-9);
 }
+
+#[test]
+fn the_last_control_change_is_kept_in_plain_words() {
+    let mut e = editor();
+    assert_eq!(e.last_patch, None);
+    assert!(e.handle_control(&patch("/show/master", ParamValue::Number(0.5)), 0.0));
+    assert_eq!(e.last_patch.as_deref(), Some("/show/master = 0.50"));
+    assert!(e.handle_control(&patch("/show/blackout", ParamValue::Bool(true)), 0.0));
+    assert_eq!(e.last_patch.as_deref(), Some("/show/blackout = true"));
+    // A patch nothing takes leaves the last one standing.
+    assert!(!e.handle_control(&patch("/no/such/thing", ParamValue::Text("x".into())), 0.0));
+    assert_eq!(e.last_patch.as_deref(), Some("/show/blackout = true"));
+    // A mapped fader is a controller like any other.
+    e.project.midi.learn(
+        MidiKey::Cc {
+            channel: 0,
+            controller: 7,
+        },
+        "/show/master",
+        MidiMode::Fader,
+    );
+    e.handle_midi_event(cc(7, 0), 0.0);
+    assert_eq!(e.last_patch.as_deref(), Some("/show/master = 0.00"));
+    assert_eq!(e.last_midi.map(|m| m.value), Some(0));
+}

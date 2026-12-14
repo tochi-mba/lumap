@@ -152,7 +152,9 @@ impl Editor {
         })
     }
 
-    /// MIDI: see [`midi_check`]. `ports` are the MIDI inputs the computer has now, when known.
+    /// MIDI: a port that would not open, controls mapped with no port open, a controller that
+    /// has been unplugged since, or ready. `ports` are the MIDI inputs the computer has now,
+    /// when known.
     pub fn preflight_midi(&self, ports: Option<&[String]>) -> Option<Check> {
         midi_check(
             self.midi
