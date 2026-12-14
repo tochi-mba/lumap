@@ -2,9 +2,16 @@
 //! list is, started a moment early so it is heard on time, and the cues told to wait when the
 //! sound runs behind them. Headless: it plays through an [`AudioOut`], which tests fake.
 //!
+//! The computer's own player is lumap's mixer ([`MixedAudioOut`]), which can change a song
+//! while it plays: its level at once, a hold and a let-go, another place in the music, and a
+//! short ramp to silence for a blackout. A player that cannot (one `ffplay` a song, used when
+//! the mixer has no sink) is stopped and started again instead, and its level waits for the
+//! next song.
+//!
 //! While someone takes note ([`Jukebox::note`], the recorder does), it also keeps what was
 //! heard and when ([`Heard`]), so a film of the show can be given the same music afterwards.
 
+use crate::audio::mixer::MixedAudioOut;
 use crate::audio::player::{AudioOut, Ffplay, Play, Voice};
 use lumap_core::soundtrack::{Segment, Soundtrack};
 use std::path::{Path, PathBuf};
@@ -17,6 +24,14 @@ const LEAD: f64 = 0.3;
 const LONGEST_LEAD: f64 = 2.0;
 /// Sound within this of the cues is in step.
 const IN_STEP: f64 = 0.02;
+/// A song that plays and has come to be this far from the cues is followed: the cues wait for
+/// it (or skip ahead to it). More than [`IN_STEP`], so that a player's uneven reports of where
+/// it is do not make the cues shuffle.
+const DRIFT: f64 = 0.08;
+/// A song this close to its end is not followed: a player that winds down says odd things.
+const NEAR_END: f64 = 1.0;
+/// How long the music takes to fall silent on a blackout, and to come back, in seconds.
+pub const MUTE_RAMP: f64 = 0.4;
 
 /// One song sounding.
 struct Sounding {
@@ -28,6 +43,9 @@ struct Sounding {
     early: bool,
     /// How loud it plays, 0 to 1.
     volume: f64,
+    /// Where it said it was the last time it was asked, to tell a song that plays from one
+    /// that stands still.
+    seen: Option<f64>,
 }
 
 /// A stretch of the music as it was heard in the room: from one start of the music to its
@@ -53,9 +71,32 @@ struct Span {
     songs: Option<Vec<(PathBuf, Segment)>>,
 }
 
+/// What plays the songs.
+enum Player {
+    /// The one the jukebox was given.
+    Given(Arc<dyn AudioOut>),
+    /// The computer's own, made the first time it is needed: asking whether a player is there
+    /// starts programs, which opening a project must not wait for.
+    System(OnceLock<Arc<dyn AudioOut>>),
+}
+
+/// The computer's own player: lumap's mixer when it has a sink to play through, else one
+/// `ffplay` a song.
+fn system_player() -> Arc<dyn AudioOut> {
+    if cfg!(test) {
+        return Arc::new(Ffplay);
+    }
+    let mixed = MixedAudioOut::open_system_songs();
+    if mixed.available() {
+        Arc::new(mixed)
+    } else {
+        Arc::new(Ffplay)
+    }
+}
+
 /// Plays a [`Soundtrack`] along a clock.
 pub struct Jukebox {
-    out: Arc<dyn AudioOut>,
+    player: Player,
     sounding: Vec<Sounding>,
     /// Songs that have played out (or would not start) since the music last started.
     done: Vec<usize>,
@@ -75,19 +116,27 @@ pub struct Jukebox {
     last: f64,
     /// How loud songs play, 0 to 1.
     volume: f64,
+    /// Where on its timeline the music is held, while it is.
+    paused: Option<f64>,
+    /// Silent for a blackout: the music runs on, at no level.
+    muted: bool,
 }
 
 impl Default for Jukebox {
     fn default() -> Self {
-        Self::new(Arc::new(Ffplay))
+        Self::with(Player::System(OnceLock::new()))
     }
 }
 
 impl Jukebox {
     /// A jukebox that plays through `out`.
     pub fn new(out: Arc<dyn AudioOut>) -> Self {
+        Self::with(Player::Given(out))
+    }
+
+    fn with(player: Player) -> Self {
         Self {
-            out,
+            player,
             sounding: Vec::new(),
             done: Vec::new(),
             origin: None,
@@ -99,12 +148,31 @@ impl Jukebox {
             noting: false,
             last: 0.0,
             volume: 1.0,
+            paused: None,
+            muted: false,
+        }
+    }
+
+    /// The player, made now when it is the computer's own and was not needed before.
+    fn out(&self) -> &Arc<dyn AudioOut> {
+        match &self.player {
+            Player::Given(out) => out,
+            Player::System(made) => made.get_or_init(system_player),
         }
     }
 
     /// How loud songs play, 0 to 1.
     pub fn volume(&self) -> f64 {
         self.volume
+    }
+
+    /// The level songs sound at right now: [`Jukebox::volume`], or nothing while muted.
+    fn level(&self) -> f64 {
+        if self.muted {
+            0.0
+        } else {
+            self.volume
+        }
     }
 
     /// Sets how loud songs play, 0 to 1 (anything else is taken as the nearest of the two, and
@@ -120,6 +188,10 @@ impl Jukebox {
             return;
         }
         self.volume = volume;
+        if self.muted {
+            // Heard when the mute lifts.
+            return;
+        }
         for s in &mut self.sounding {
             if s.voice.set_volume(volume) {
                 s.volume = volume;
@@ -131,36 +203,83 @@ impl Jukebox {
     /// change the level of a song that is already playing, so the new one is heard from the
     /// next song.
     pub fn volume_waits(&self) -> bool {
+        let level = self.level();
         self.sounding
             .iter()
-            .any(|s| (s.volume - self.volume).abs() > 1e-9)
+            .any(|s| (s.volume - level).abs() > 1e-9)
+    }
+
+    /// Takes the music down to silence over [`MUTE_RAMP`] (`true`) or brings it back up to its
+    /// level: what a blackout does to the sound. The music runs on while it is muted, so it
+    /// comes back where the show is. False when it plays through a player that cannot change
+    /// a playing song: stop the music instead.
+    pub fn set_muted(&mut self, on: bool) -> bool {
+        if on && self.playing() && !self.out().live() {
+            return false;
+        }
+        if on == self.muted {
+            return true;
+        }
+        self.muted = on;
+        let level = self.level();
+        for s in &mut self.sounding {
+            if s.voice.set_volume_over(level, MUTE_RAMP) {
+                s.volume = level;
+            }
+        }
+        true
+    }
+
+    /// True while the music is muted.
+    pub fn muted(&self) -> bool {
+        self.muted
     }
 
     /// How loud the songs are right now, left and right, 0 to 1: `None` when the player has
-    /// no meter to read.
+    /// no meter to read (or has not been needed yet).
     pub fn levels(&self) -> Option<[f32; 2]> {
-        self.out.levels()
+        match &self.player {
+            Player::Given(out) => out.levels(),
+            Player::System(made) => made.get().and_then(|out| out.levels()),
+        }
     }
 
     /// True when songs can be played: the player is there. Asked once and remembered until
-    /// [`Jukebox::forget`].
+    /// [`Jukebox::forget`]. Asking does not make the computer's own player: both kinds of it
+    /// need `ffplay`, so whether that is there is the answer.
     pub fn can_play(&self) -> bool {
-        *self.able.get_or_init(|| self.out.available())
+        *self.able.get_or_init(|| match &self.player {
+            Player::Given(out) => out.available(),
+            Player::System(made) => made
+                .get()
+                .map_or_else(|| Ffplay.available(), |out| out.available()),
+        })
     }
 
-    /// Forgets whether the player is there (the tools lumap uses may have changed).
+    /// Forgets whether the player is there (the tools lumap uses may have changed). The
+    /// computer's own player is made anew the next time it is needed, unless music plays
+    /// through it now.
     pub fn forget(&mut self) {
         self.able = OnceLock::new();
+        if let (Player::System(made), false) = (&mut self.player, self.origin.is_some()) {
+            *made = OnceLock::new();
+        }
     }
 
-    /// True while music plays (or is about to).
+    /// True while music plays (or is about to), held or not.
     pub fn playing(&self) -> bool {
         self.origin.is_some()
     }
 
+    /// True while the music is held where it is.
+    pub fn paused(&self) -> bool {
+        self.paused.is_some()
+    }
+
     /// Where the music is on its timeline at clock time `now`, in seconds, while it plays.
     pub fn position(&self, now: f64) -> Option<f64> {
-        self.origin.map(|origin| (now - origin).max(0.0))
+        let origin = self.origin?;
+        Some(self.paused.unwrap_or((now - origin).max(0.0)))
     }
 
     /// Starts the music `at` seconds into its timeline, at clock time `now`. The songs
@@ -176,8 +295,8 @@ impl Jukebox {
         });
     }
 
-    /// Stops the music.
-    pub fn stop(&mut self) {
+    /// Ends the stretch of music that is being heard, and notes it when someone takes note.
+    fn close_span(&mut self) {
         if let (Some(span), Some(origin), true) = (self.span.take(), self.origin, self.noting) {
             self.heard.push(Heard {
                 origin,
@@ -186,9 +305,89 @@ impl Jukebox {
                 songs: span.songs.unwrap_or_default(),
             });
         }
+    }
+
+    /// Stops the music.
+    pub fn stop(&mut self) {
+        self.close_span();
         self.sounding.clear();
         self.done.clear();
         self.origin = None;
+        self.paused = None;
+    }
+
+    /// Holds the music where it is at clock time `now`. Songs stay as they are when the player
+    /// can hold them; otherwise they stop, and start again there on [`Jukebox::resume`]. False
+    /// when no music plays or it is held already.
+    pub fn pause(&mut self, now: f64) -> bool {
+        let (Some(origin), None) = (self.origin, self.paused) else {
+            return false;
+        };
+        self.last = now;
+        self.close_span();
+        self.paused = Some((now - origin).max(0.0));
+        let mut held = true;
+        for s in &mut self.sounding {
+            held &= s.voice.set_paused(true);
+        }
+        if !held {
+            self.sounding.clear();
+        }
+        true
+    }
+
+    /// Lets held music play on from where it was held, at clock time `now`. False when it is
+    /// not held.
+    pub fn resume(&mut self, now: f64) -> bool {
+        let Some(at) = self.paused.take() else {
+            return false;
+        };
+        self.last = now;
+        self.origin = Some(now - at);
+        self.span = Some(Span {
+            from: at,
+            songs: None,
+        });
+        for s in &mut self.sounding {
+            s.voice.set_paused(false);
+        }
+        true
+    }
+
+    /// Moves the music to `at` seconds on its timeline at clock time `now`, playing or held:
+    /// the scrub. A song that sounds at the new place too is moved there when its player can
+    /// do that; the others stop, and the next [`Jukebox::tick`] starts what is missing. False
+    /// when no music plays.
+    pub fn seek(&mut self, at: f64, now: f64) -> bool {
+        if self.origin.is_none() || !at.is_finite() {
+            return false;
+        }
+        let at = at.max(0.0);
+        self.last = now;
+        self.close_span();
+        self.trouble = None;
+        self.done.clear();
+        self.sounding.retain_mut(|s| {
+            let place = at - s.segment.start;
+            let sounds = place >= 0.0 && place < s.segment.end;
+            if sounds && s.voice.seek(place) {
+                // Heard anew: compared with the cues again when it says where it is.
+                (s.checked, s.early, s.seen) = (false, false, None);
+                true
+            } else {
+                false
+            }
+        });
+        if self.paused.is_some() {
+            self.paused = Some(at);
+        } else {
+            self.origin = Some(now - at);
+            self.span = Some(Span {
+                from: at,
+                songs: None,
+            });
+        }
+        true
     }
 
     /// Starts or stops taking note of what is heard. Music that already plays when the noting
@@ -223,9 +422,13 @@ impl Jukebox {
 
     /// Keeps the right songs sounding at clock time `now`, files resolved against `base`.
     /// Returns how many seconds the cues should wait when the sound has turned out to run
-    /// behind them (or ahead: a negative wait), so the two stay in step.
+    /// behind them (or ahead: a negative wait), so the two stay in step. That is found out
+    /// when a song is first heard, and again whenever a song that plays has drifted.
     pub fn tick(&mut self, soundtrack: &Soundtrack, base: &Path, now: f64) -> Option<f64> {
         let t = now - self.origin?;
+        if self.paused.is_some() {
+            return None;
+        }
         self.last = now;
         let segments = soundtrack.segments();
         if let Some(span) = self.span.as_mut().filter(|s| s.songs.is_none()) {
@@ -235,6 +438,22 @@ impl Jukebox {
             });
             span.songs = Some(songs.collect());
         }
+        self.reap(soundtrack);
+        self.start_wanted(soundtrack, &segments, base, t);
+        let over = segments.last().is_none_or(|s| t >= s.start + s.end);
+        if over && self.sounding.is_empty() {
+            self.stop();
+            return None;
+        }
+        let wait = self.first_heard(t).or_else(|| self.drift(t));
+        if let (Some(wait), Some(origin)) = (wait, &mut self.origin) {
+            *origin += wait;
+        }
+        wait
+    }
+
+    /// Lets go of the songs that have played out, and says which ended without a sound.
+    fn reap(&mut self, soundtrack: &Soundtrack) {
         let (done, trouble, span) = (&mut self.done, &mut self.trouble, &mut self.span);
         self.sounding.retain_mut(|s| {
             let over = s.voice.finished();
@@ -253,7 +472,11 @@ impl Jukebox {
             }
             !over
         });
-        for segment in &segments {
+    }
+
+    /// Starts every song that should sound at `t` on the timeline and does not.
+    fn start_wanted(&mut self, soundtrack: &Soundtrack, segments: &[Segment], base: &Path, t: f64) {
+        for segment in segments {
             let wanted = t >= segment.start - self.lead && t < segment.start + segment.end;
             let known = self.done.contains(&segment.track)
                 || self
@@ -266,21 +489,24 @@ impl Jukebox {
             let Some(track) = soundtrack.tracks.get(segment.track) else {
                 continue;
             };
+            let level = self.level();
             let play = Play {
                 from: (t - segment.start).max(0.0),
                 end: segment.end,
                 fade_in: segment.fade_in,
                 fade_out: segment.fade_out,
                 looping: false,
-                volume: self.volume,
+                volume: level,
             };
-            match self.out.start(&crate::resolve(&track.path, base), &play) {
+            let started = self.out().start(&crate::resolve(&track.path, base), &play);
+            match started {
                 Ok(voice) => self.sounding.push(Sounding {
                     segment: *segment,
                     voice,
                     checked: false,
                     early: t < segment.start,
-                    volume: self.volume,
+                    volume: level,
+                    seen: None,
                 }),
                 Err(why) => {
                     log::warn!("soundtrack: {why}");
@@ -290,12 +516,11 @@ impl Jukebox {
                 }
             }
         }
-        let over = segments.last().is_none_or(|s| t >= s.start + s.end);
-        if over && self.sounding.is_empty() {
-            self.stop();
-            return None;
-        }
-        // The first time a song says where it is, compare it with where the cues are.
+    }
+
+    /// The first time a song says where it is, compares it with where the cues are: how far
+    /// the sound is behind them, when that is more than a player's unevenness.
+    fn first_heard(&mut self, t: f64) -> Option<f64> {
         let mut wait = None;
         for s in &mut self.sounding {
             if s.checked {
@@ -305,6 +530,7 @@ impl Jukebox {
                 continue;
             };
             s.checked = true;
+            s.seen = Some(position);
             let behind = t - (s.segment.start + position);
             if !s.early && (0.0..=LONGEST_LEAD).contains(&behind) {
                 self.lead = behind;
@@ -313,321 +539,25 @@ impl Jukebox {
                 wait = Some(behind);
             }
         }
-        if let (Some(wait), Some(origin)) = (wait, &mut self.origin) {
-            *origin += wait;
-        }
         wait
+    }
+
+    /// How far the song the cues go by has drifted from them while it plays. That song is the
+    /// newest one that has been heard: in a crossfade, the one coming in. A song that stands
+    /// still says nothing (its player may only have stopped reporting), so a dead player
+    /// never holds the show; when it moves again, the cues take up what it fell behind.
+    fn drift(&mut self, t: f64) -> Option<f64> {
+        let leader = self.sounding.iter_mut().rev().find(|s| s.checked)?;
+        let position = leader.voice.position()?;
+        let moved = leader.seen.is_some_and(|seen| position > seen + 1e-6);
+        leader.seen = Some(position);
+        if !moved || position + NEAR_END >= leader.segment.end {
+            return None;
+        }
+        let behind = t - (leader.segment.start + position);
+        (behind.abs() > DRIFT && behind.abs() <= LONGEST_LEAD).then_some(behind)
     }
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::float_cmp)]
-mod tests {
-    use super::*;
-    use crate::audio::player::FakeOut;
-    use lumap_core::soundtrack::Track;
-
-    fn two_songs() -> Soundtrack {
-        Soundtrack {
-            crossfade: 2.0,
-            length: None,
-            tracks: vec![
-                Track {
-                    path: "a.flac".into(),
-                    title: String::new(),
-                    seconds: 10.0,
-                },
-                Track {
-                    path: "b.flac".into(),
-                    title: String::new(),
-                    seconds: 8.0,
-                },
-            ],
-        }
-    }
-
-    fn tick(j: &mut Jukebox, out: &FakeOut, s: &Soundtrack, now: f64) -> Option<f64> {
-        out.set_now(now);
-        j.tick(s, Path::new("shows"), now)
-    }
-
-    #[test]
-    fn songs_start_in_turn_and_the_cues_wait_for_the_first_one() {
-        let out = FakeOut::new(0.25);
-        let mut j = Jukebox::new(Arc::new(out.clone()));
-        let s = two_songs();
-        assert!(!j.playing());
-        assert_eq!(tick(&mut j, &out, &s, 100.0), None, "nothing plays yet");
-        j.play(0.0, 100.0);
-        assert!(j.playing());
-        assert_eq!(tick(&mut j, &out, &s, 100.0), None);
-        let started = out.started();
-        assert_eq!(started.len(), 1);
-        assert!(started[0].path.ends_with("a.flac"));
-        assert!(started[0].path.starts_with("shows"));
-        assert_eq!(started[0].play.from, 0.0);
-        assert_eq!(started[0].play.fade_out, 2.0);
-        // Not heard yet: no opinion. Once it is, the cues are told how far behind it runs.
-        assert_eq!(tick(&mut j, &out, &s, 100.1), None);
-        let wait = tick(&mut j, &out, &s, 100.5).unwrap();
-        assert!((wait - 0.25).abs() < 1e-9, "{wait}");
-        assert!(
-            (j.position(100.5).unwrap() - 0.25).abs() < 1e-9,
-            "the timeline waited"
-        );
-        assert_eq!(tick(&mut j, &out, &s, 101.0), None, "told once");
-        // The second song is asked for early by what the first one took, so it is on time.
-        assert_eq!(tick(&mut j, &out, &s, 107.9), None);
-        assert_eq!(out.started().len(), 1);
-        assert_eq!(tick(&mut j, &out, &s, 108.0), None);
-        let started = out.started();
-        assert_eq!(started.len(), 2, "8 s in, less the lead");
-        assert_eq!(started[1].play.from, 0.0);
-        assert_eq!(
-            (started[1].play.fade_in, started[1].play.fade_out),
-            (2.0, 0.0)
-        );
-        assert_eq!(
-            tick(&mut j, &out, &s, 108.6),
-            None,
-            "heard on time: no wait"
-        );
-        // The first plays out and goes; the second plays to the end and the music stops.
-        tick(&mut j, &out, &s, 110.4);
-        assert_eq!(out.stopped(), 1);
-        tick(&mut j, &out, &s, 116.4);
-        assert!(!j.playing());
-        assert_eq!(out.stopped(), 2);
-        assert_eq!(j.position(120.0), None);
-    }
-
-    #[test]
-    fn starting_in_the_middle_seeks_and_stop_silences() {
-        let out = FakeOut::new(0.1);
-        let mut j = Jukebox::new(Arc::new(out.clone()));
-        let s = two_songs();
-        j.play(9.0, 50.0);
-        tick(&mut j, &out, &s, 50.0);
-        let started = out.started();
-        assert_eq!(started.len(), 2, "both songs sound in the crossfade");
-        assert_eq!(started[0].play.from, 9.0);
-        assert_eq!(started[1].play.from, 1.0);
-        let wait = tick(&mut j, &out, &s, 50.2).unwrap();
-        assert!((wait - 0.1).abs() < 1e-9);
-        j.stop();
-        assert_eq!(out.stopped(), 2);
-        assert!(!j.playing());
-        // Playing again starts afresh; a negative place is the beginning.
-        j.play(-4.0, 60.0);
-        assert_eq!(j.position(60.0), Some(0.0));
-    }
-
-    #[test]
-    fn a_player_that_will_not_start_is_reported_once_and_the_show_goes_on() {
-        let out = FakeOut::broken("no ffplay");
-        let mut j = Jukebox::new(Arc::new(out.clone()));
-        let s = two_songs();
-        j.play(0.0, 0.0);
-        assert_eq!(tick(&mut j, &out, &s, 0.0), None);
-        assert_eq!(j.trouble.as_deref(), Some("no ffplay"));
-        assert!(!j.can_play());
-        j.forget();
-        assert!(!j.can_play(), "asked again, and still not there");
-        assert!(Jukebox::new(Arc::new(FakeOut::new(0.0))).can_play());
-        assert!(j.playing(), "the timeline keeps running");
-        tick(&mut j, &out, &s, 1.0);
-        assert!(out.started().is_empty());
-        tick(&mut j, &out, &s, 30.0);
-        assert!(!j.playing(), "past the end");
-        j.play(0.0, 40.0);
-        assert_eq!(j.trouble, None, "a new start is a new try");
-        // No songs: nothing to play, and the music is over at once.
-        let mut empty = Jukebox::default();
-        empty.play(0.0, 0.0);
-        assert_eq!(
-            empty.tick(&Soundtrack::default(), Path::new("."), 0.0),
-            None
-        );
-        assert!(!empty.playing());
-    }
-
-    #[test]
-    fn a_song_that_ends_without_being_heard_is_named() {
-        let out = FakeOut::mute();
-        let mut j = Jukebox::new(Arc::new(out.clone()));
-        let s = two_songs();
-        j.play(0.0, 0.0);
-        tick(&mut j, &out, &s, 0.0);
-        assert_eq!(j.trouble, None, "it has only just been asked for");
-        tick(&mut j, &out, &s, 0.1);
-        let why = j.trouble.take().unwrap();
-        assert!(why.starts_with("a would not play"), "{why}");
-        tick(&mut j, &out, &s, 0.2);
-        assert_eq!(j.trouble, None, "said once: the song is not tried again");
-        assert!(j.playing(), "the show's clock runs on");
-    }
-
-    #[test]
-    fn what_was_heard_is_noted_while_someone_takes_note() {
-        let out = FakeOut::new(0.25);
-        let mut j = Jukebox::new(Arc::new(out.clone()));
-        let s = two_songs();
-        // Nobody takes note: nothing is kept.
-        j.play(0.0, 10.0);
-        tick(&mut j, &out, &s, 10.0);
-        j.stop();
-        assert!(j.heard(11.0).is_empty());
-        // Music that already plays when the noting starts is noted from its start, at the
-        // place the cues waited for it to be heard.
-        j.play(0.0, 100.0);
-        tick(&mut j, &out, &s, 100.0);
-        j.note(true);
-        j.note(true);
-        tick(&mut j, &out, &s, 100.5);
-        let heard = j.heard(103.0);
-        assert_eq!(heard.len(), 1);
-        assert_eq!(
-            (heard[0].origin, heard[0].from, heard[0].until),
-            (100.25, 0.0, 103.0)
-        );
-        let songs = &heard[0].songs;
-        assert_eq!(songs.len(), 2);
-        assert!(songs[0].0.ends_with("a.flac") && songs[0].0.starts_with("shows"));
-        assert_eq!((songs[1].1.start, songs[1].1.fade_in), (8.0, 2.0));
-        // Starting it somewhere else ends that stretch where the new one starts; stopping
-        // ends the new one at the last time the jukebox saw.
-        j.play(9.0, 104.0);
-        tick(&mut j, &out, &s, 104.0);
-        tick(&mut j, &out, &s, 105.0);
-        j.stop();
-        let heard = j.heard(200.0);
-        assert_eq!(heard.len(), 2);
-        assert_eq!(heard[0].until, 104.0);
-        assert_eq!((heard[1].from, heard[1].until), (9.0, 105.0));
-        assert!((heard[1].origin - 95.0).abs() < 0.26, "{}", heard[1].origin);
-        // Music that plays out is noted to its end; no more noting forgets it all.
-        j.play(16.0, 300.0);
-        tick(&mut j, &out, &s, 300.0);
-        assert!(!j.playing());
-        let heard = j.heard(400.0);
-        assert_eq!((heard.len(), heard[2].until), (3, 300.0));
-        j.note(false);
-        assert!(j.heard(400.0).is_empty());
-    }
-
-    #[test]
-    fn a_song_that_did_not_sound_is_not_noted_as_heard() {
-        let s = two_songs();
-        // The player will not start.
-        let out = FakeOut::broken("no ffplay");
-        let mut j = Jukebox::new(Arc::new(out.clone()));
-        j.note(true);
-        j.play(0.0, 0.0);
-        tick(&mut j, &out, &s, 0.0);
-        let heard = j.heard(1.0);
-        assert_eq!(heard[0].songs.len(), 1, "only the song not tried yet");
-        assert_eq!(heard[0].songs[0].1.track, 1);
-        // It starts and ends without a sound.
-        let out = FakeOut::mute();
-        let mut j = Jukebox::new(Arc::new(out.clone()));
-        j.note(true);
-        j.play(0.0, 0.0);
-        tick(&mut j, &out, &s, 0.0);
-        assert_eq!(j.heard(0.0)[0].songs.len(), 2);
-        tick(&mut j, &out, &s, 0.1);
-        assert_eq!(j.heard(0.1)[0].songs.len(), 1);
-        // Stopped before the first tick: a stretch with no songs.
-        let mut j = Jukebox::new(Arc::new(FakeOut::new(0.0)));
-        j.note(true);
-        j.play(0.0, 5.0);
-        j.stop();
-        assert!(j.heard(6.0)[0].songs.is_empty());
-    }
-
-    #[test]
-    fn the_level_reaches_a_sounding_song_and_every_song_after_it() {
-        let out = FakeOut::new(0.0);
-        let mut j = Jukebox::new(Arc::new(out.clone()));
-        let s = two_songs();
-        assert_eq!(j.volume(), 1.0);
-        j.set_volume(0.5);
-        j.play(0.0, 0.0);
-        tick(&mut j, &out, &s, 0.0);
-        assert_eq!(out.started()[0].play.volume, 0.5, "it starts at the level");
-        assert!(out.volume_changes().is_empty());
-        // Changed while it sounds: this player can do that, so nothing waits.
-        j.set_volume(0.25);
-        assert_eq!(out.volume_changes(), [0.25]);
-        assert!(!j.volume_waits());
-        j.set_volume(0.25);
-        assert_eq!(
-            out.volume_changes(),
-            [0.25],
-            "the same level is not sent twice"
-        );
-        // Out of range and not-a-number are put right.
-        j.set_volume(7.0);
-        assert_eq!(j.volume(), 1.0);
-        j.set_volume(-1.0);
-        assert_eq!(j.volume(), 0.0);
-        j.set_volume(f64::NAN);
-        assert_eq!(j.volume(), 1.0);
-        // The next song starts at the level set last.
-        j.set_volume(0.75);
-        tick(&mut j, &out, &s, 8.0);
-        assert_eq!(out.started()[1].play.volume, 0.75);
-        // This player has no meter until it is given one.
-        assert_eq!(j.levels(), None);
-        out.set_levels(Some([0.4, 0.2]));
-        assert_eq!(j.levels(), Some([0.4, 0.2]));
-    }
-
-    /// A player like ffplay: its songs keep the level they started with.
-    struct Fixed;
-    struct FixedVoice;
-    impl Voice for FixedVoice {
-        fn position(&self) -> Option<f64> {
-            Some(0.0)
-        }
-        fn finished(&mut self) -> bool {
-            false
-        }
-    }
-    impl AudioOut for Fixed {
-        fn start(&self, _: &Path, _: &Play) -> Result<Box<dyn Voice>, String> {
-            Ok(Box::new(FixedVoice))
-        }
-        fn available(&self) -> bool {
-            true
-        }
-    }
-
-    #[test]
-    fn a_player_that_cannot_change_a_playing_song_says_the_level_waits() {
-        let mut j = Jukebox::new(Arc::new(Fixed));
-        let s = two_songs();
-        j.play(0.0, 0.0);
-        j.tick(&s, Path::new("shows"), 0.0);
-        assert!(!j.volume_waits());
-        j.set_volume(0.3);
-        assert!(j.volume_waits(), "the song that sounds keeps its level");
-        assert_eq!(j.levels(), None, "and this player has no meter");
-        // Back at the level it plays at: nothing waits. Stopped: nothing sounds.
-        j.set_volume(1.0);
-        assert!(!j.volume_waits());
-        j.set_volume(0.3);
-        j.stop();
-        assert!(!j.volume_waits());
-    }
-
-    #[test]
-    fn a_wait_too_long_to_be_the_player_is_ignored() {
-        let out = FakeOut::new(5.0);
-        let mut j = Jukebox::new(Arc::new(out.clone()));
-        let s = two_songs();
-        j.play(0.0, 0.0);
-        tick(&mut j, &out, &s, 0.0);
-        assert_eq!(tick(&mut j, &out, &s, 5.5), None);
-        assert_eq!(j.position(5.5), Some(5.5), "the cues are left alone");
-    }
-}
+mod tests;

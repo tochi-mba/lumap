@@ -37,6 +37,12 @@ impl Editor {
                 self.cue_stop();
                 true
             }
+            ["cue", "pause"] => self.pause_show(now),
+            ["cue", "resume"] => self.resume_show(now),
+            ["cue", "seek"] => match patch.value {
+                ParamValue::Number(at) => self.seek_show(at, now),
+                _ => false,
+            },
             ["cue", id, "go"] => self.cue_go_id(id, now),
             ["paint", id, "clear"] => super::super::room::clear_paint(id),
             ["record", verb] => self.record_control(verb, &patch.value),
@@ -65,7 +71,7 @@ impl Editor {
                     self.dirty = true;
                     if self.project.blackout {
                         self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
-                        self.jukebox.stop();
+                        self.sync_music_mute();
                     }
                     // A hand on a fader keeps the ambient scene waiting; its own values do not.
                     if segs.first() != Some(&"ambient") && !self.ambient.showing() {
@@ -137,8 +143,8 @@ impl Editor {
         let ok = self.set_param("/show/blackout", value);
         if self.project.blackout {
             self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
-            self.jukebox.stop();
         }
+        self.sync_music_mute();
         self.commit();
         ok
     }

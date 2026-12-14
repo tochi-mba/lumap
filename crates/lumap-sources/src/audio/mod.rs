@@ -4,9 +4,13 @@
 //! programs run as child processes, found the way [`Tools`] finds them.
 
 pub mod bake;
+pub mod feed;
 pub mod listen;
 pub mod mixer;
 pub mod player;
+pub mod sink;
+#[cfg(test)]
+mod song_tests;
 
 use crate::video::{sibling, Tools};
 use crate::SourceError;

@@ -1,0 +1,415 @@
+//! Where a song's samples come from while the mixer plays it: a piece at a time, so a song of
+//! an hour costs no more memory than one of a minute, starts as soon as its first second is
+//! decoded and can be moved to any place by decoding from there.
+//!
+//! [`FfmpegFeed`] is the real one: an `ffmpeg` child decoding to a pipe, read on its own thread
+//! into a short queue the mixer empties (a full queue makes ffmpeg wait, so nothing piles up).
+//! [`ClipFeed`] plays a clip that is already in memory, which is what tests feed the mixer.
+
+use super::mixer::{PcmClip, CHANNELS, SAMPLE_RATE};
+use crate::video::Tools;
+use std::ffi::OsString;
+use std::io::Read;
+use std::path::Path;
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TryRecvError};
+use std::sync::Arc;
+
+/// Stereo frames in one piece the decoder hands over (about 85 ms).
+const CHUNK_FRAMES: usize = 4096;
+/// Pieces that wait between the decoder and the mixer: about two seconds of sound.
+const QUEUE: usize = 24;
+/// Bytes in one stereo frame of 32-bit floats.
+const FRAME_BYTES: usize = CHANNELS * 4;
+
+/// What a [`PcmFeed`] handed over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fed {
+    /// Stereo frames written to the start of the buffer.
+    pub frames: usize,
+    /// Nothing will ever come after them: the song is over.
+    pub ended: bool,
+}
+
+/// A song as a run of samples, read from wherever it was opened.
+pub trait PcmFeed: Send {
+    /// Writes the next frames (interleaved stereo at [`SAMPLE_RATE`]) to the start of `out` and
+    /// moves on. Never waits: fewer frames than `out` holds means the rest is not decoded yet,
+    /// or that the song is over, which [`Fed::ended`] tells apart.
+    fn read(&mut self, out: &mut [f32]) -> Fed;
+}
+
+/// Opens a song's file as a [`PcmFeed`] that starts so many seconds into it.
+pub type SongOpener = Arc<dyn Fn(&Path, f64) -> Result<Box<dyn PcmFeed>, String> + Send + Sync>;
+
+/// How many frames into a file `seconds` is.
+#[must_use]
+pub fn frames_at(seconds: f64) -> usize {
+    if seconds.is_finite() && seconds > 0.0 {
+        (seconds * f64::from(SAMPLE_RATE)).round() as usize
+    } else {
+        0
+    }
+}
+
+/// A clip that is already decoded, fed from a place in it.
+#[derive(Debug, Clone)]
+pub struct ClipFeed {
+    clip: PcmClip,
+    cursor: usize,
+}
+
+impl ClipFeed {
+    /// Feeds `clip` from `from` seconds into it.
+    #[must_use]
+    pub fn new(clip: PcmClip, from: f64) -> Self {
+        let cursor = frames_at(from).min(clip.frames());
+        Self { clip, cursor }
+    }
+}
+
+impl PcmFeed for ClipFeed {
+    fn read(&mut self, out: &mut [f32]) -> Fed {
+        let left = self.clip.frames() - self.cursor;
+        let frames = (out.len() / CHANNELS).min(left);
+        let start = self.cursor * CHANNELS;
+        out[..frames * CHANNELS]
+            .copy_from_slice(&self.clip.samples[start..start + frames * CHANNELS]);
+        self.cursor += frames;
+        Fed {
+            frames,
+            ended: self.cursor >= self.clip.frames(),
+        }
+    }
+}
+
+/// A song decoded by an `ffmpeg` child as it plays.
+pub struct FfmpegFeed {
+    pieces: Receiver<Vec<f32>>,
+    piece: Vec<f32>,
+    at: usize,
+    ended: bool,
+    stop: Arc<AtomicBool>,
+}
+
+impl FfmpegFeed {
+    /// Starts decoding `path` from `from` seconds into it. Returns at once: ffmpeg is started
+    /// on the feed's own thread, and a file it cannot decode is a feed that ends without a
+    /// frame.
+    #[must_use]
+    pub fn open(tools: &Tools, path: &Path, from: f64) -> Self {
+        let (tx, pieces) = sync_channel(QUEUE);
+        let stop = Arc::new(AtomicBool::new(false));
+        let (ffmpeg, path, flag) = (tools.ffmpeg.clone(), path.to_path_buf(), Arc::clone(&stop));
+        let _ = std::thread::Builder::new()
+            .name("lumap-song-decode".into())
+            .spawn(move || decode(&ffmpeg, &path, from, &tx, &flag));
+        Self {
+            pieces,
+            piece: Vec::new(),
+            at: 0,
+            ended: false,
+            stop,
+        }
+    }
+}
+
+/// The arguments ffmpeg gets to decode a song from `from` seconds, without the program.
+fn arguments(path: &Path, from: f64) -> Vec<OsString> {
+    let mut out: Vec<OsString> = ["-v", "error", "-nostdin"].map(OsString::from).into();
+    if from.is_finite() && from > 0.01 {
+        out.push("-ss".into());
+        out.push(format!("{from:.3}").into());
+    }
+    out.push("-i".into());
+    out.push(path.as_os_str().to_owned());
+    out.extend(["-vn", "-sn", "-ac", "2", "-ar"].map(OsString::from));
+    out.push(SAMPLE_RATE.to_string().into());
+    out.extend(["-f", "f32le", "-"].map(OsString::from));
+    out
+}
+
+/// Runs ffmpeg and hands what it decodes to the feed, until the song or the feed is over.
+fn decode(ffmpeg: &Path, path: &Path, from: f64, tx: &SyncSender<Vec<f32>>, stop: &AtomicBool) {
+    let child = crate::live_input::background(ffmpeg)
+        .args(arguments(path, from))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn();
+    let Ok(mut child) = child else {
+        return;
+    };
+    if let Some(out) = child.stdout.take() {
+        relay(out, tx, stop);
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Reads raw little-endian `f32` stereo from `from` and sends it on in pieces of whole frames,
+/// until it ends, the feed is dropped or `stop` is set.
+fn relay(mut from: impl Read, tx: &SyncSender<Vec<f32>>, stop: &AtomicBool) {
+    let mut bytes = vec![0u8; CHUNK_FRAMES * FRAME_BYTES];
+    let mut filled = 0;
+    loop {
+        if stop.load(Ordering::Relaxed) {
+            return;
+        }
+        // An error reading the pipe is the end of the song, like its last byte.
+        let read = from.read(&mut bytes[filled..]).unwrap_or(0);
+        filled += read;
+        if read != 0 && filled < bytes.len() {
+            continue;
+        }
+        let whole = filled / FRAME_BYTES * FRAME_BYTES;
+        if whole > 0 && tx.send(super::samples(&bytes[..whole])).is_err() {
+            return;
+        }
+        if read == 0 {
+            return;
+        }
+        bytes.copy_within(whole..filled, 0);
+        filled -= whole;
+    }
+}
+
+impl PcmFeed for FfmpegFeed {
+    fn read(&mut self, out: &mut [f32]) -> Fed {
+        let mut n = 0;
+        while n < out.len() {
+            if self.at >= self.piece.len() {
+                match self.pieces.try_recv() {
+                    Ok(piece) => {
+                        self.piece = piece;
+                        self.at = 0;
+                    }
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => {
+                        self.ended = true;
+                        break;
+                    }
+                }
+                continue;
+            }
+            let take = (out.len() - n).min(self.piece.len() - self.at);
+            out[n..n + take].copy_from_slice(&self.piece[self.at..self.at + take]);
+            n += take;
+            self.at += take;
+        }
+        Fed {
+            frames: n / CHANNELS,
+            ended: self.ended,
+        }
+    }
+}
+
+impl Drop for FfmpegFeed {
+    fn drop(&mut self) {
+        // The decoder stops at its next piece; a full queue lets go when the receiver goes.
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::time::{Duration, Instant};
+
+    /// A clip whose frame `i` is `(i, -i)` in thousandths, so a place in it can be read back.
+    fn ramp(frames: usize) -> PcmClip {
+        let mut samples = Vec::with_capacity(frames * CHANNELS);
+        for i in 0..frames {
+            let v = i as f32 / 1000.0;
+            samples.extend([v, -v]);
+        }
+        PcmClip {
+            samples: Arc::new(samples),
+        }
+    }
+
+    #[test]
+    fn a_clip_is_fed_from_the_place_it_was_opened_at_and_then_it_is_over() {
+        assert_eq!(frames_at(0.5), 24_000);
+        assert_eq!(frames_at(-1.0), 0);
+        assert_eq!(frames_at(f64::NAN), 0);
+        // Ten frames, opened three frames in.
+        let mut feed = ClipFeed::new(ramp(10), 3.0 / 48_000.0);
+        let mut out = [9.0_f32; 8];
+        let fed = feed.read(&mut out);
+        assert_eq!(
+            fed,
+            Fed {
+                frames: 4,
+                ended: false
+            }
+        );
+        assert_eq!(out[..4], [0.003, -0.003, 0.004, -0.004]);
+        let fed = feed.read(&mut out);
+        assert_eq!(
+            fed,
+            Fed {
+                frames: 3,
+                ended: true
+            }
+        );
+        assert_eq!(out[4], 0.009, "the last frame");
+        assert_eq!(out[6], 0.006, "what is past the song is left as it was");
+        assert_eq!(
+            feed.read(&mut out),
+            Fed {
+                frames: 0,
+                ended: true
+            }
+        );
+        // Opened past its end: over at once.
+        let mut late = ClipFeed::new(ramp(10), 60.0);
+        assert_eq!(
+            late.read(&mut out),
+            Fed {
+                frames: 0,
+                ended: true
+            }
+        );
+    }
+
+    #[test]
+    fn ffmpeg_is_asked_for_stereo_floats_from_the_place_wanted() {
+        let text = |from: f64| {
+            arguments(Path::new("songs/a b.flac"), from)
+                .iter()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("|")
+        };
+        assert_eq!(
+            text(0.0),
+            "-v|error|-nostdin|-i|songs/a b.flac|-vn|-sn|-ac|2|-ar|48000|-f|f32le|-"
+        );
+        assert!(
+            text(83.4567).starts_with("-v|error|-nostdin|-ss|83.457|-i|"),
+            "the seek comes before the file, so ffmpeg jumps there"
+        );
+        assert!(!text(f64::NAN).contains("-ss"));
+    }
+
+    /// Bytes of `frames` stereo frames whose left sample counts up from `first`.
+    fn raw(first: usize, frames: usize) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for i in first..first + frames {
+            bytes.extend_from_slice(&(i as f32).to_le_bytes());
+            bytes.extend_from_slice(&0.5_f32.to_le_bytes());
+        }
+        bytes
+    }
+
+    /// A reader that hands its bytes over a few at a time, as a pipe does.
+    struct Dribble(Vec<u8>, usize);
+    impl Read for Dribble {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = buf.len().min(self.0.len() - self.1).min(1001);
+            buf[..n].copy_from_slice(&self.0[self.1..self.1 + n]);
+            self.1 += n;
+            Ok(n)
+        }
+    }
+
+    #[test]
+    fn decoded_bytes_are_relayed_in_whole_frames_whatever_the_pipe_hands_over() {
+        // One piece and a half, and three stray bytes that are not a whole frame.
+        let frames = CHUNK_FRAMES + CHUNK_FRAMES / 2;
+        let mut bytes = raw(0, frames);
+        bytes.extend_from_slice(&[1, 2, 3]);
+        let (tx, rx) = sync_channel(8);
+        relay(Dribble(bytes, 0), &tx, &AtomicBool::new(false));
+        drop(tx);
+        let pieces: Vec<Vec<f32>> = rx.iter().collect();
+        assert_eq!(pieces.len(), 2);
+        assert_eq!(pieces[0].len(), CHUNK_FRAMES * CHANNELS);
+        assert_eq!(pieces[1].len(), CHUNK_FRAMES / 2 * CHANNELS);
+        assert_eq!(pieces[0][..4], [0.0, 0.5, 1.0, 0.5]);
+        assert_eq!(pieces[1][0], CHUNK_FRAMES as f32, "nothing lost between");
+        // Told to stop, or with nobody left to listen, it reads no further.
+        let (tx, rx) = sync_channel(8);
+        relay(Dribble(raw(0, 100), 0), &tx, &AtomicBool::new(true));
+        assert!(rx.try_recv().is_err());
+        drop(rx);
+        relay(Dribble(raw(0, 100), 0), &tx, &AtomicBool::new(false));
+    }
+
+    #[test]
+    fn the_feed_hands_over_what_is_decoded_so_far_and_says_when_the_song_is_over() {
+        let (tx, pieces) = sync_channel(8);
+        let mut feed = FfmpegFeed {
+            pieces,
+            piece: Vec::new(),
+            at: 0,
+            ended: false,
+            stop: Arc::new(AtomicBool::new(false)),
+        };
+        let mut out = [0.0_f32; 12];
+        // Nothing decoded yet: no frames, and not over.
+        assert_eq!(
+            feed.read(&mut out),
+            Fed {
+                frames: 0,
+                ended: false
+            }
+        );
+        tx.send(vec![1.0, 1.5, 2.0, 2.5]).unwrap();
+        tx.send(vec![3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5])
+            .unwrap();
+        // A read takes from as many pieces as it needs, and keeps the rest for the next.
+        assert_eq!(
+            feed.read(&mut out),
+            Fed {
+                frames: 6,
+                ended: false
+            }
+        );
+        assert_eq!(out[..6], [1.0, 1.5, 2.0, 2.5, 3.0, 3.5]);
+        assert_eq!(out[10..], [6.0, 6.5]);
+        drop(tx);
+        let fed = feed.read(&mut out);
+        assert_eq!(
+            fed,
+            Fed {
+                frames: 1,
+                ended: true
+            }
+        );
+        assert_eq!(out[..2], [7.0, 7.5]);
+        let stop = Arc::clone(&feed.stop);
+        drop(feed);
+        assert!(
+            stop.load(Ordering::Relaxed),
+            "dropping it stops the decoder"
+        );
+    }
+
+    #[test]
+    fn a_decoder_that_will_not_start_is_a_song_that_ends_without_a_frame() {
+        let tools = Tools {
+            ffmpeg: PathBuf::from("/nowhere/lumap-no-ffmpeg"),
+            ffprobe: PathBuf::from("/nowhere/lumap-no-ffprobe"),
+        };
+        let mut feed = FfmpegFeed::open(&tools, Path::new("song.flac"), 12.0);
+        let mut out = [0.0_f32; 8];
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut fed = feed.read(&mut out);
+        while !fed.ended && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(2));
+            fed = feed.read(&mut out);
+        }
+        assert_eq!(
+            fed,
+            Fed {
+                frames: 0,
+                ended: true
+            }
+        );
+    }
+}
