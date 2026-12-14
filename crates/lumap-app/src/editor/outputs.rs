@@ -388,6 +388,10 @@ pub fn show_output_windows(
                     draw_wall_toast(ui.painter(), rect, msg, accent, alpha);
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
                 }
+                // A rule's surface flash is in the scene; keep frames coming while it pulses.
+                if !editor.rules.flashes.is_empty() {
+                    ui.ctx().request_repaint_after(Duration::from_millis(16));
+                }
             }
             if editing {
                 let response = ui.allocate_rect(rect, Sense::click_and_drag());

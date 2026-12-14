@@ -87,7 +87,10 @@ pub fn scene_for_companion(
         )
     });
     let project: &Project = with_comp.as_ref().unwrap_or(base);
-    lumap_render::Scene::build_with(
+    // A rule's surface flash is drawn into the scene itself, so it lands on the surface's
+    // real pixels in every view that shows this output.
+    let flashes = editor.active_surface_flashes(editor.sources.time());
+    let mut scene = lumap_render::Scene::build_with(
         project,
         output,
         &editor.sources,
@@ -95,7 +98,18 @@ pub fn scene_for_companion(
         &mut editor.mask_cache,
         !editor.show_mode,
     )
-    .ok()
+    .ok()?;
+    for (surface, rgb, strength) in &flashes {
+        scene.add_flash(
+            project,
+            surface,
+            *rgb,
+            *strength,
+            lumap_render::scene::DEFAULT_MESH_DENSITY,
+            &mut editor.mask_cache,
+        );
+    }
+    Some(scene)
 }
 
 #[cfg(test)]

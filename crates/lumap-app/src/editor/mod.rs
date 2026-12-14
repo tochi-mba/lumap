@@ -27,6 +27,7 @@ mod placed_check;
 mod playlist;
 mod record;
 pub(crate) mod room_canvas;
+mod rule_feeds;
 pub(crate) mod scan;
 mod setlist;
 mod shortcuts;
@@ -259,6 +260,8 @@ pub struct LumapApp {
     power_checked_at: Option<Instant>,
     /// Latest OS power / battery snapshot used by [`crate::settings::evaluate_power`].
     last_power_reading: lumap_sources::live_input::device_status::Reading,
+    /// The device status and media session read for the automation rules.
+    rule_feeds: rule_feeds::RuleFeeds,
     /// Last recovery signature written via `recover::note` to avoid per-frame clones/locks.
     last_resume: Option<(Option<PathBuf>, Vec<String>, bool)>,
     /// Last `(sources_epoch, surfaces.len(), outputs.len(), open_outputs.len(), wall_sim_open)`
@@ -337,6 +340,7 @@ impl LumapApp {
             rescan_displays: false,
             power_checked_at: None,
             last_power_reading: lumap_sources::live_input::device_status::Reading::unknown(),
+            rule_feeds: rule_feeds::RuleFeeds::default(),
             last_resume: None,
             last_prune_key: (0, 0, 0, 0, false),
             wall_sim: wall_sim::WallSimState::default(),

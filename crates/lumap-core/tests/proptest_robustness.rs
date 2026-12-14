@@ -133,6 +133,7 @@ proptest! {
             hour,
             ambient_on,
             show_running,
+            sun_up: false,
         };
         let fired = engine.evaluate_with_context(std::slice::from_ref(&rule), &ev, &ctx, 100.0);
         if !enabled || !ambient_on || (show_running && !run_during_show) {

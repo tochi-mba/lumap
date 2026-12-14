@@ -166,6 +166,15 @@ pub enum RuleTrigger {
     },
     /// Projector moved significantly relative to its scan framing.
     ProjectorMoved,
+    /// The room's presence state changed to `state` (`"active"`, `"greeting"`, `"resting"`,
+    /// `"dark"`; `""` or `"*"` matches every change).
+    Presence {
+        /// Presence state name.
+        #[serde(default)]
+        state: String,
+    },
+    /// Someone came back into a room that had been empty for a minute or more.
+    RoomActive,
 }
 
 fn default_button() -> String {
@@ -207,6 +216,8 @@ impl RuleTrigger {
             Self::RoomEmpty { .. } => "Room empty",
             Self::MusicChanged { .. } => "Music changes",
             Self::ProjectorMoved => "Projector moved",
+            Self::Presence { .. } => "Presence",
+            Self::RoomActive => "Someone comes in",
         }
     }
 
@@ -255,6 +266,11 @@ impl RuleTrigger {
                 }
             }
             Self::ProjectorMoved => "Projector moved".to_string(),
+            Self::Presence { state } if state.trim().is_empty() || state.trim() == "*" => {
+                "Presence changes".to_string()
+            }
+            Self::Presence { state } => format!("Room turns {}", state.trim()),
+            Self::RoomActive => "Someone comes in".to_string(),
         }
     }
 
@@ -316,15 +332,30 @@ impl RuleTrigger {
                 });
                 day_ok && *hour == *hit_h && *minute == *hit_m
             }
-            (Self::BatteryLow { threshold_pct }, RuleEvent::BatteryLow { percent, charging }) => {
-                !*charging && *percent <= *threshold_pct
+            (
+                Self::BatteryLow { threshold_pct },
+                RuleEvent::BatteryLow {
+                    percent,
+                    charging,
+                    from,
+                },
+            ) => {
+                // Only the crossing counts: a battery that stays low does not fire again with
+                // every percent it loses.
+                !*charging
+                    && *percent <= *threshold_pct
+                    && from.is_none_or(|was| was > *threshold_pct)
             }
             (Self::WifiLost, RuleEvent::WifiLost)
-            | (Self::ProjectorMoved, RuleEvent::ProjectorMoved) => true,
-            // The room sends one event per whole minute of an empty spell, so `==` fires a
-            // rule once per spell rather than every minute after its own.
-            (Self::RoomEmpty { minutes: need }, RuleEvent::RoomEmpty { minutes }) => {
-                *minutes == *need
+            | (Self::ProjectorMoved, RuleEvent::ProjectorMoved)
+            | (Self::RoomActive, RuleEvent::RoomActive) => true,
+            (Self::RoomEmpty { minutes: need }, RuleEvent::RoomEmpty { minutes, from }) => {
+                // Fires once, when the quiet spell reaches `need`, however the minutes came.
+                *from < *need && *minutes >= *need
+            }
+            (Self::Presence { state }, RuleEvent::Presence { state: hit }) => {
+                let needle = state.trim();
+                needle.is_empty() || needle == "*" || hit.eq_ignore_ascii_case(needle)
             }
             (
                 Self::MusicChanged { playing, song },
@@ -366,6 +397,11 @@ pub enum RuleCondition {
         /// Required show running state.
         running: bool,
     },
+    /// The sun is up (`true`) or it is after sunset (`false`), by the room's schedule.
+    SunIs {
+        /// Required sun state.
+        up: bool,
+    },
 }
 
 impl RuleCondition {
@@ -388,6 +424,7 @@ impl RuleCondition {
             }
             Self::AmbientIs { on } => ctx.ambient_on == *on,
             Self::ShowRunning { running } => ctx.show_running == *running,
+            Self::SunIs { up } => ctx.sun_up == *up,
         }
     }
 
@@ -403,6 +440,8 @@ impl RuleCondition {
             Self::AmbientIs { on: false } => "Ambient is off".to_string(),
             Self::ShowRunning { running: true } => "Show is running".to_string(),
             Self::ShowRunning { running: false } => "No show running".to_string(),
+            Self::SunIs { up: true } => "Sun is up".to_string(),
+            Self::SunIs { up: false } => "After sunset".to_string(),
         }
     }
 }
@@ -416,6 +455,8 @@ pub struct RuleContext {
     pub ambient_on: bool,
     /// True when a cue show is actively running.
     pub show_running: bool,
+    /// True between sunrise and sunset (today's real sun, or the fixed day parts).
+    pub sun_up: bool,
 }
 
 /// Side effect (`THEN ...`) performed when an IFTTT [`Rule`] fires.
@@ -477,15 +518,15 @@ pub enum RuleAction {
         /// Target blackout state.
         on: bool,
     },
-    /// Show or hide a named surface or widget piece.
+    /// Show or hide a surface, or an ambient piece (by its id, or every piece on that surface).
     ShowSurface {
-        /// Surface id (e.g. `"status"`, `"hallway"`).
+        /// Surface or ambient piece id (e.g. `"status"`, `"hallway"`).
         surface: String,
         /// Visible (`true`) or hidden (`false`).
         #[serde(default = "default_true")]
         visible: bool,
     },
-    /// Flash a glow or toast/lightbar colour aimed at a surface (e.g. hallway).
+    /// Pulse a bright timed glow over a mapped surface on the projector.
     FlashSurface {
         /// Surface id or substring to match.
         surface: String,
@@ -496,6 +537,37 @@ pub enum RuleAction {
         #[serde(default = "default_flash_ms")]
         duration_ms: u32,
     },
+    /// Put up an Atmosphere (a whole ambient scene) by its name (`"Warm room"`, `"calm_night"`).
+    AmbientPreset {
+        /// Atmosphere name.
+        preset: String,
+    },
+    /// Give every ambient widget one style pack (`/ambient/style_pack`).
+    StylePack {
+        /// The pack.
+        pack: crate::style_pack::StylePack,
+    },
+    /// Show or hide one ambient piece (`/ambient/piece/<id>/visible`).
+    AmbientPieceVisible {
+        /// Piece id.
+        piece: String,
+        /// Visible (`true`) or hidden (`false`).
+        #[serde(default = "default_true")]
+        visible: bool,
+    },
+    /// Make the room pet act: a pose such as `"greet"`, `"sit"`, `"sleep"` (`/source/<id>/pose`).
+    CreatureAct {
+        /// Pet source id (`""` = every pet in the show).
+        #[serde(default)]
+        creature: String,
+        /// Pose name.
+        #[serde(default = "default_pose")]
+        pose: String,
+    },
+}
+
+fn default_pose() -> String {
+    "greet".to_string()
 }
 
 impl RuleAction {
@@ -544,6 +616,20 @@ impl RuleAction {
                 duration_ms,
                 ..
             } => format!("Flash {surface} ({duration_ms}ms)"),
+            Self::AmbientPreset { preset } => format!("Atmosphere {preset}"),
+            Self::StylePack { pack } => format!("Style pack {}", pack.label()),
+            Self::AmbientPieceVisible {
+                piece,
+                visible: true,
+            } => format!("Show piece {piece}"),
+            Self::AmbientPieceVisible {
+                piece,
+                visible: false,
+            } => format!("Hide piece {piece}"),
+            Self::CreatureAct { creature, pose } if creature.trim().is_empty() => {
+                format!("Pet {pose}")
+            }
+            Self::CreatureAct { creature, pose } => format!("Pet {creature} {pose}"),
         }
     }
 }
@@ -625,12 +711,15 @@ pub enum RuleEvent {
         /// Minute (`0..=59`).
         minute: u8,
     },
-    /// Laptop or phone battery reported low charge.
+    /// Laptop or phone battery reported a new charge.
     BatteryLow {
         /// Remaining percentage (`0..=100`).
         percent: u8,
         /// True while plugged in / charging.
         charging: bool,
+        /// The percentage before, while it was on its battery (`None` when it was charging or
+        /// not known): a rule fires when the charge crosses its threshold.
+        from: Option<u8>,
     },
     /// Wi-Fi dropped.
     WifiLost,
@@ -638,6 +727,8 @@ pub enum RuleEvent {
     RoomEmpty {
         /// Continuous empty duration in minutes.
         minutes: u32,
+        /// The minutes said last time in this quiet spell (`0` at its start).
+        from: u32,
     },
     /// Music playback state or track changed.
     MusicChanged {
@@ -648,6 +739,13 @@ pub enum RuleEvent {
     },
     /// Camera drift noticed the projector moved.
     ProjectorMoved,
+    /// The room's presence state changed.
+    Presence {
+        /// New state name (`"active"`, `"greeting"`, `"resting"`, `"dark"`).
+        state: String,
+    },
+    /// Someone came back into a room that had been empty.
+    RoomActive,
 }
 
 /// Output produced by [`RuleEngine::evaluate`] for one rule firing.
@@ -667,15 +765,43 @@ pub struct FiredRule {
 #[derive(Debug, Default)]
 pub struct RuleEngine {
     last_fired: HashMap<String, f64>,
+    traces: HashMap<String, RuleTrace>,
 }
 
 mod presets;
+pub mod remap;
+pub mod trace;
+pub mod watch;
+
+pub use trace::{Outcome, RuleTrace};
 
 impl RuleEngine {
     /// Time `now_s` (session seconds) when `rule_id` last fired, if ever.
     #[must_use]
     pub fn last_fired(&self, rule_id: &str) -> Option<f64> {
         self.last_fired.get(rule_id).copied()
+    }
+
+    /// What `rule_id` did the last time its trigger came, if it ever came.
+    #[must_use]
+    pub fn trace(&self, rule_id: &str) -> Option<&RuleTrace> {
+        self.traces.get(rule_id)
+    }
+
+    /// Notes that a rule that fired at `at` could not do all it asked (`note` says why).
+    pub fn note_action(&mut self, rule_id: &str, at: f64, note: impl Into<String>) {
+        self.traces.insert(
+            rule_id.to_string(),
+            RuleTrace {
+                at,
+                outcome: Outcome::FiredWithNote(note.into()),
+            },
+        );
+    }
+
+    fn note(&mut self, rule_id: &str, at: f64, outcome: Outcome) {
+        self.traces
+            .insert(rule_id.to_string(), RuleTrace { at, outcome });
     }
 
     /// Evaluates `event` against `rules` at `now_s` under default room state.
@@ -699,12 +825,23 @@ impl RuleEngine {
         };
         let mut fired = Vec::new();
         for rule in rules {
-            if !rule.enabled
-                || rule.actions.is_empty()
-                || (ctx.show_running && !rule.run_during_show)
-                || !rule.trigger.matches(event)
-                || !rule.conditions.iter().all(|c| c.holds(ctx))
-            {
+            if !rule.trigger.matches(event) {
+                continue;
+            }
+            let blocked = if !rule.enabled {
+                Some(Outcome::Off)
+            } else if rule.actions.is_empty() {
+                Some(Outcome::NoActions)
+            } else if ctx.show_running && !rule.run_during_show {
+                Some(Outcome::PausedForShow)
+            } else {
+                rule.conditions
+                    .iter()
+                    .find(|c| !c.holds(ctx))
+                    .map(|c| Outcome::Blocked(c.summary()))
+            };
+            if let Some(outcome) = blocked {
+                self.note(&rule.id, safe_t, outcome);
                 continue;
             }
             let wait = if rule.cooldown_seconds.is_finite() {
@@ -713,12 +850,14 @@ impl RuleEngine {
                 DEFAULT_COOLDOWN_SECONDS
             }
             .max(MIN_BURST_FLOOR_SECONDS);
-            if let Some(prev) = self.last_fired.get(&rule.id) {
-                if (safe_t - prev).abs() < wait && safe_t >= *prev {
+            if let Some(prev) = self.last_fired.get(&rule.id).copied() {
+                if (safe_t - prev).abs() < wait && safe_t >= prev {
+                    self.note(&rule.id, safe_t, Outcome::Cooling(wait - (safe_t - prev)));
                     continue;
                 }
             }
             self.last_fired.insert(rule.id.clone(), safe_t);
+            self.note(&rule.id, safe_t, Outcome::Fired);
             fired.push(FiredRule {
                 rule_id: rule.id.clone(),
                 rule_name: rule.name.clone(),
@@ -738,6 +877,7 @@ impl RuleEngine {
     ) -> FiredRule {
         let safe_t = if now_s.is_finite() { now_s } else { 0.0 };
         self.last_fired.insert(rule.id.clone(), safe_t);
+        self.note(&rule.id, safe_t, Outcome::Fired);
         FiredRule {
             rule_id: rule.id.clone(),
             rule_name: rule.name.clone(),

@@ -156,6 +156,10 @@ impl LumapApp {
                     m.dy
                 );
             }
+            if says_rig_moved(w.moved.as_ref(), w.multicam_cause.as_ref()) {
+                let clock = self.editor.sources.time();
+                self.editor.note_rig_moved(clock);
+            }
         }
         let busy = self.editor.show_mode || self.scan.as_ref().is_some_and(|s| !s.finished());
         if busy
@@ -242,10 +246,46 @@ pub fn diagnose_multicam_move(
     lumap_vision::placed::classify_two_camera_move(observations)
 }
 
+/// Whether a new agreed move means the rig no longer fits its scan (the `Projector moved`
+/// rule trigger): a move is there, and two cameras do not say it was only one camera or only
+/// the daylight.
+#[must_use]
+pub fn says_rig_moved(
+    moved: Option<&Seen>,
+    cause: Option<&lumap_vision::placed::MoveCause>,
+) -> bool {
+    use lumap_vision::placed::MoveCause;
+    let rig = match cause {
+        Some(MoveCause::ProjectorMoved) => return true,
+        Some(
+            MoveCause::CameraMoved { .. }
+            | MoveCause::MultipleCamerasMoved(_)
+            | MoveCause::DaylightChanged,
+        ) => false,
+        Some(MoveCause::Steady) | None => true,
+    };
+    rig && moved.is_some()
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_real_rig_move_fires_the_projector_moved_rule() {
+        use lumap_vision::placed::MoveCause;
+        let m = seen(6.0, 1.0, 0.8);
+        assert!(says_rig_moved(Some(&m), None));
+        assert!(!says_rig_moved(None, None));
+        assert!(says_rig_moved(None, Some(&MoveCause::ProjectorMoved)));
+        assert!(!says_rig_moved(Some(&m), Some(&MoveCause::DaylightChanged)));
+        let one = MoveCause::CameraMoved {
+            camera_id: "side".into(),
+        };
+        assert!(!says_rig_moved(Some(&m), Some(&one)));
+        assert!(says_rig_moved(Some(&m), Some(&MoveCause::Steady)));
+    }
 
     fn seen(dx: f64, dy: f64, score: f64) -> Seen {
         Seen::of("p", Shift { dx, dy, score })

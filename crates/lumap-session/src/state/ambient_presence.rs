@@ -175,7 +175,9 @@ impl Editor {
         while self.presence.empty_minutes < minutes {
             self.presence.empty_minutes += 1;
             let minutes = self.presence.empty_minutes;
-            self.dispatch_rule_event(RuleEvent::RoomEmpty { minutes }, now);
+            // One minute at a time, so a rule fires at the crossing of its own minute.
+            let from = minutes - 1;
+            self.dispatch_rule_event(RuleEvent::RoomEmpty { minutes, from }, now);
         }
     }
 

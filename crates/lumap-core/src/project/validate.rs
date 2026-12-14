@@ -336,8 +336,20 @@ impl Project {
                             )));
                         }
                     }
-                    RuleAction::ShowSurface { surface, .. }
-                    | RuleAction::FlashSurface { surface, .. } => {
+                    RuleAction::ShowSurface { surface, .. } => {
+                        // A surface, or an ambient piece shown or hidden by its id.
+                        let needle = surface.trim();
+                        if !needle.is_empty()
+                            && self.surface(needle).is_none()
+                            && self.ambient.piece(needle).is_none()
+                        {
+                            issues.push(Issue::err(format!(
+                                "rule {:?} action references unknown surface {surface:?} (nor an ambient piece)",
+                                r.id
+                            )));
+                        }
+                    }
+                    RuleAction::FlashSurface { surface, .. } => {
                         let needle = surface.trim();
                         if !needle.is_empty() && self.surface(needle).is_none() {
                             issues.push(Issue::err(format!(
@@ -345,6 +357,22 @@ impl Project {
                                 r.id
                             )));
                         }
+                    }
+                    RuleAction::AmbientPieceVisible { piece, .. }
+                        if self.ambient.piece(piece.trim()).is_none() =>
+                    {
+                        issues.push(Issue::err(format!(
+                            "rule {:?} action references unknown ambient piece {piece:?}",
+                            r.id
+                        )));
+                    }
+                    RuleAction::CreatureAct { pose, .. }
+                        if crate::pet::PetPose::parse(pose).is_none() =>
+                    {
+                        issues.push(Issue::err(format!(
+                            "rule {:?} pet pose {pose:?} is not one of idle, walk, sit, leap, sleep, greet",
+                            r.id
+                        )));
                     }
                     RuleAction::Param { address, value } => {
                         self.validate_param_target(&ctx, address, issues);

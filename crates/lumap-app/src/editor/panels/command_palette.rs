@@ -219,8 +219,8 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         ),
         (
             "Automations (IFTTT)",
-            CommandOp::GoWorkspace(Workspace::Interactive),
-            "rules triggers notify rumble interactive",
+            CommandOp::GoWorkspace(Workspace::Ambient),
+            "rules routines triggers notify rumble sunset schedule ambient",
         ),
         (
             "Game Mode & Room Breaker",

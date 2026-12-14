@@ -116,6 +116,29 @@ fn room_starters() -> Vec<Rule> {
             vec![RuleAction::CueGo { cue: "mix".into() }],
             60.0,
         ),
+        starter(
+            "welcome_back",
+            "Someone comes in -> Welcome",
+            RuleTrigger::RoomActive,
+            vec![
+                RuleAction::Ambient { on: true },
+                RuleAction::CreatureAct {
+                    creature: String::new(),
+                    pose: "greet".into(),
+                },
+            ],
+            60.0,
+        ),
+        starter(
+            "wifi_lost_toast",
+            "Wi-Fi lost -> Wall notice",
+            RuleTrigger::WifiLost,
+            vec![RuleAction::WallToast {
+                text: "Wi-Fi is down".into(),
+                duration_ms: DEFAULT_TOAST_MS,
+            }],
+            30.0,
+        ),
     ]
 }
 
@@ -193,7 +216,8 @@ fn control_starters() -> Vec<Rule> {
 }
 
 impl Rule {
-    /// Built-in starter recipes covering the five room automations plus notifications, pad, and camera.
+    /// Built-in starter recipes covering the room automations (sun, clock, battery, Wi-Fi,
+    /// the empty and the returning room) plus notifications, pad, and camera.
     #[must_use]
     pub fn presets() -> Vec<Self> {
         let mut out = room_starters();

@@ -388,11 +388,11 @@ seconds. Autosaves go next to the project; on the next open lumap offers to reco
   command as `lumap_<command>` tools (`show`), or every command an MCP client may run
   (`studio`). The tools and their inputs come from lumap's own command list, and each call
   runs through the same checks as the editor. Over HTTP, `POST /api/companion/mcp?profile=show`.
-- **Automations (`IFTTT`).** Step 4, Show includes *Automations (IFTTT)* for `WHEN -> IF -> THEN`
-  rules triggered by notifications, cues, sun events (`sunset`/`sunrise`), weekday schedules,
-  battery low, Wi-Fi loss, empty room timers, music changes, projector drift, camera zones,
-  or controller buttons. Rules pause while a show runs unless *Run during show* is checked, show
-  when they last fired, include five one-click templates, and can be tested live with *Try it*.
+- **Automations (`IFTTT`).** The Ambient workspace's panel opens with *Automations*:
+  `WHEN -> AND IF -> THEN DO` recipe cards triggered by notifications, cues, the sun, schedules,
+  battery, Wi-Fi, the empty or returning room, presence, music, the rig moving, camera zones or
+  controller buttons. Each card shows a one-line *Live trace* of what it did last and why, and
+  blueprints are fitted to your show. See [Automations](automations.md).
 
 ### Ambient: between shows
 

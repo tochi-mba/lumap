@@ -311,8 +311,8 @@ Every action, by its `do`, with the control that does the same in the editor:
 | `camera`, `recording` | Setup's "Camera"; "Record the show" |
 | `save_mapping`, `apply_mapping`, `export_mapping`, `import_mapping`, `delete_mapping` | Map: "Tools" ▸ "Mappings" menu & "Room spots & backups" (save/export/import/delete projector spots) |
 | `game`, `lamp` | Show's Game Mode, Stage Kit export, rumble; Room Lamp & Light Bridge |
-| `rule`, `notify` | Show's Automations (IFTTT) rules & "Send test notification" |
-| `companion` | Show's AI Companion (`lumap.companion.v1`): face, speech bubble/TTS, safe move, dead zones, show pause, idle sleep, clutter avoidance, adaptive text scaling, the ambient scene by name (`ambient`: `{"op": "put", "what": {"illusion": "globe"}, "place": "surface 2"}`, `allow_ambient_edits`), simulated view (`GET /lab/companion/view.png`, `zones.json`, `events.json`), SDK |
+| `rule`, `notify` | Ambient's Automations (IFTTT) rules & "Send test notification" |
+| `companion` | Show's AI Companion (`lumap.companion.v1`): face, speech bubble/TTS, safe move, dead zones, show pause, idle sleep, clutter avoidance, adaptive text scaling, simulated view (`GET /lab/companion/view.png`, `zones.json`, `events.json`), SDK |
 
 Every action answers `ok`, or `ok: false` with an `error` saying why: a name that is not there,
 nothing to undo, or something the show cannot do now. While the show is live the lab may do
@@ -357,9 +357,13 @@ or triggers haptic rumble (`rumble`); `{"do": "lamp", "mode": "ambient", "ambien
 recent notifications (`recent`), and starter `presets` (`sunset_evening`, `messages_hallway`,
 `battery_low_status`, `nobody_home_blackout`, `friday_night_mix`, and more). Rules support
 triggers (notifications, cues, ambient changes, sun events, weekday/time schedules, battery
-low, Wi-Fi lost, room empty, music changes, projector moved, camera/controller inputs),
-optional `IF` conditions, `run_during_show` (off by default during a running show), `Blackout` /
-`ShowSurface` / `FlashSurface` actions, and last-fired timestamps. Use `{"do": "rule", "preset":
+low, Wi-Fi lost, room empty, someone comes in, presence, music changes, projector moved,
+camera/controller inputs), optional `IF` conditions (including `sun_is`), `run_during_show` (off
+by default during a running show), `Blackout` / `ShowSurface` / `FlashSurface` /
+`AmbientPreset` / `StylePack` / `AmbientPieceVisible` / `CreatureAct` actions, and each rule's
+Live Trace line (`trace`: `"Fired 2m ago"`, `"Blocked: After sunset false (just now)"`). A
+`preset` is fitted to the show (its surface, cue and zone names) the way the card's blueprint
+buttons fit it. Use `{"do": "rule", "preset":
 "sunset_evening"}` (or `rule`, `enable`, `disable`, `remove`, `test`) and
 `{"do": "notify", "topic": "alert", "title": "..."}` to trigger notification haptics, lightbar
 flashes, and projector wall toasts cleanly while live.
