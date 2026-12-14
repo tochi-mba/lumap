@@ -8,6 +8,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- Audio-reactive looks and the Audio scope now flash on a listened song's own beats, the same beats the room effects use, instead of guessing from the level meter.
+
 - A widget shows a photo or file the moment it has been read, rather than at its next redraw.
 
 - Room Breaker now plays behind a shared room-game interface; the arcade banner and Game Mode card show whichever built-in game is running.
@@ -25,6 +27,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   `note` leaves a dated line on a task, and `check` refuses near-twin areas.
 
 ### Added
+
+- A 'Move the looks with music from other apps' switch on the Music card: audio-reactive looks follow Spotify or a browser through the computer's sound meter even with no Now Playing widget on the wall (`/music/outside`).
+
+- A 'Flash on tile alerts' switch for the room lamp (`/lightbar/tile_alert`), so a Status tile like 'Lamp: On' no longer has to flash the lamp every time a light is switched on.
 
 - With extra cameras on, the camera-moved notice says what moved: the projector shifted, the main or a side camera was bumped, or only the daylight changed.
 
@@ -51,6 +57,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Action camera Wi-Fi in Setup and the Studio lists adapters and cameras and joins only on a click, after saying what it cuts off.
 
 ### Fixed
+
+- The room lamp's Paced breath follows a Breath pacer only while it is really on the wall (the ambient scene up, within the piece's hours), and says under the chip whether it follows the pacer or its own 5.5 s breath.
 
 - Retry camera in Pre-Flight opens afresh the camera actually in use, even when no camera was picked, so a frozen phone webcam comes back without unplugging it or restarting lumap.
 
