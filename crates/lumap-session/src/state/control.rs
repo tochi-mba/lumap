@@ -734,6 +734,17 @@ impl Editor {
                     }
                 });
                 let mut params = capture(&self.project);
+                // What each Message board says, so the page can show and change it.
+                for s in &self.project.sources {
+                    if let lumap_core::project::SourceKind::Widget(w) = &s.kind {
+                        if w.kind == lumap_core::project::WidgetKind::MessageBoard {
+                            params.insert(
+                                format!("/source/{}/text", s.id),
+                                ParamValue::Text(w.text.clone()),
+                            );
+                        }
+                    }
+                }
                 // Not in a cue's snapshot, but the page draws them: without the blackout
                 // the phone could turn it on and never see it to turn it off.
                 params.insert(

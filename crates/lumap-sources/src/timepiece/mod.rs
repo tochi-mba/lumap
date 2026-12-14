@@ -99,7 +99,7 @@ pub struct Look {
     pub color: [f32; 4],
     /// A soft halo round every stroke, 0 to 1.
     pub glow: f32,
-    /// Digits in a picture three times as wide as tall.
+    /// Digits (the Digital and Pulse faces) in a picture three times as wide as tall.
     pub wide: bool,
 }
 
@@ -115,10 +115,10 @@ impl Look {
     }
 
     /// The picture's size in pixels when its longer side is `size`: square, or three to one
-    /// for wide digits.
+    /// for wide digits (the Digital and Pulse faces).
     #[must_use]
     pub fn picture(self, size: u32) -> (u32, u32) {
-        if self.wide && self.face == ClockFace::Digital {
+        if self.wide && matches!(self.face, ClockFace::Digital | ClockFace::Pulse) {
             (size, (size / 3).max(1))
         } else {
             (size, size)
@@ -275,20 +275,36 @@ fn glyphs(s: f64, seconds: bool, hours24: bool) -> Vec<Option<u8>> {
     out
 }
 
-/// The strokes of the digits.
-fn digital(s: f64, seconds: bool, hours24: bool) -> Vec<Stroke> {
-    let glyphs = glyphs(s, seconds, hours24);
-    // A digit is `w` wide and `2w` tall and takes 1.3 w with its gap; a colon takes 0.7 w.
-    let units: f64 = glyphs
+/// How wide `glyphs` are in digit widths: a digit takes 1.3 with its gap, a colon 0.7, and
+/// the last gap is not counted.
+fn units(glyphs: &[Option<u8>]) -> f64 {
+    glyphs
         .iter()
         .map(|g| if g.is_some() { 1.3 } else { 0.7 })
         .sum::<f64>()
-        - 0.3;
-    let w = 0.88 / units;
+        - 0.3
+}
+
+/// The glyphs drawn: a twelve-hour clock's blank leading digit takes no room, so `9:41` sits
+/// in the middle rather than a digit's width to the right.
+fn shown(glyphs: &[Option<u8>]) -> &[Option<u8>] {
+    match glyphs.first() {
+        Some(Some(d)) if *d > 9 => &glyphs[1..],
+        _ => glyphs,
+    }
+}
+
+/// The strokes of the digits.
+fn digital(s: f64, seconds: bool, hours24: bool) -> Vec<Stroke> {
+    let glyphs = glyphs(s, seconds, hours24);
+    // A digit is `w` wide and `2w` tall. Its size is set by the widest the time can be, so
+    // the digits do not grow when 12:59 turns to 1:00; what is shown is centred.
+    let w = 0.88 / units(&glyphs);
+    let glyphs = shown(&glyphs);
     let r = w * 0.085;
-    let (mut x, y) = (0.5 - units * w / 2.0, 0.5 - w);
+    let (mut x, y) = (0.5 - units(glyphs) * w / 2.0, 0.5 - w);
     let mut strokes = Vec::new();
-    for g in glyphs {
+    for &g in glyphs {
         let Some(digit) = g else {
             strokes.push(Stroke::dot(x + 0.2 * w, y + 0.62 * w, r * 1.15));
             strokes.push(Stroke::dot(x + 0.2 * w, y + 1.38 * w, r * 1.15));
@@ -352,18 +368,29 @@ pub fn draw_with_light(
     let adapt = light.unwrap_or_default();
     let (width, height) = look.picture(size);
     let full = |v: Vec<Stroke>| v.into_iter().map(|s| (s, 1.0)).collect::<Vec<_>>();
+    let fine = !adapt.drop_fine_detail;
+    let wide = height != width;
     let strokes = match look.face {
         ClockFace::Analog => full(analog(s, look.seconds, adapt.drop_fine_detail)),
-        ClockFace::Digital => full(digital(s, look.seconds, look.hours24)),
-        ClockFace::Orbit => modern::orbit(s, look.seconds),
-        ClockFace::Pulse => modern::pulse(s, look.seconds, look.hours24),
+        // In a bright room the seconds go, and the hours and minutes grow into their room.
+        ClockFace::Digital => full(digital(s, look.seconds && fine, look.hours24)),
+        ClockFace::Orbit => modern::orbit(s, look.seconds, fine),
+        ClockFace::Pulse => modern::pulse(
+            s,
+            modern::PulseOpts {
+                seconds: look.seconds,
+                hours24: look.hours24,
+                fine,
+                wide,
+            },
+        ),
     };
     // Everything is laid out in a unit square; a wide picture takes the square's middle
     // band, shrunk to fit, and puts it in its own middle.
-    let (scale, lift) = if height == width {
-        (1.0, 0.0)
-    } else {
+    let (scale, lift) = if wide {
         (WIDE_FILL, 0.5 - f64::from(height) / f64::from(width) / 2.0)
+    } else {
+        (1.0, 0.0)
     };
     let stroke_scale = f64::from(adapt.stroke_scale);
     let glow = f64::from(if look.glow.is_finite() {

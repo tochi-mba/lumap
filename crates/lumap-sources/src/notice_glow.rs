@@ -12,12 +12,14 @@
 //! as many passes as the banner gives each (see [`banner::crossing`]), a picture's width
 //! included when the banner shows pictures (`images`, which must be the banner's too), framed
 //! at the banner's default size (`picture_scale` and `frame` left at their defaults), laid out
-//! in the banner's `style`.
+//! in the banner's `style`. When the project has a notifications banner, the glow keeps time
+//! with that banner's own settings instead (its speed, passes, width, pictures and framing), so
+//! the two cannot drift apart when only one of them is changed.
 
 use crate::banner::{self, Look as Scroll};
 use crate::live_input::notices::{self, Notice};
 use crate::{Frame, FrameSource};
-use lumap_core::project::{BannerLook, SourceKind};
+use lumap_core::project::{BannerLook, Project, SourceKind};
 use std::collections::VecDeque;
 use std::f64::consts::PI;
 use std::sync::Arc;
@@ -132,6 +134,8 @@ struct Pass {
 /// The glow source.
 pub struct NoticeGlowSource {
     look: Look,
+    /// The project's notifications banner, when it has one: the glow keeps its time.
+    follows: Option<Scroll>,
     seen: u64,
     fonts: Option<banner::Fonts>,
     /// The banner's schedule: what it shows now and the crossings still waiting.
@@ -179,6 +183,7 @@ impl NoticeGlowSource {
     pub fn new(look: Look) -> Self {
         Self {
             look,
+            follows: None,
             seen: notices::newest(),
             fonts: banner::fonts(),
             showing: None,
@@ -210,9 +215,14 @@ impl NoticeGlowSource {
         self.arrive(t, n);
     }
 
+    /// The banner it keeps time with: the project's own, or the one its settings describe.
+    fn scroll(&self) -> &Scroll {
+        self.follows.as_ref().unwrap_or(&self.look.scroll)
+    }
+
     /// A notification arrives at `t`.
     fn arrive(&mut self, t: f64, n: &Notice) {
-        let crossing = banner::crossing(&self.look.scroll, self.fonts.as_ref(), n);
+        let crossing = banner::crossing(self.scroll(), self.fonts.as_ref(), n);
         self.arrive_crossing(t, crossing);
     }
 
@@ -256,7 +266,7 @@ impl NoticeGlowSource {
         self.showing = self.waiting.pop_front().map(|crossing| Pass {
             started: at,
             crossing,
-            left: self.look.scroll.passes.max(1),
+            left: self.scroll().passes.max(1),
         });
     }
 
@@ -286,7 +296,7 @@ impl NoticeGlowSource {
         let Some(p) = self.showing else {
             return f64::NEG_INFINITY;
         };
-        let passes = f64::from(self.look.scroll.passes.max(1));
+        let passes = f64::from(self.scroll().passes.max(1));
         match self.waiting.len() {
             0 => p.started + p.crossing * f64::from(p.left),
             n => {
@@ -469,6 +479,10 @@ impl FrameSource for NoticeGlowSource {
         if let Some(look) = Look::of(kind) {
             self.look = look;
         }
+    }
+    fn configure_project(&mut self, project: &Project) {
+        // The first notifications banner in the project is the one it keeps time with.
+        self.follows = project.sources.iter().find_map(|s| Scroll::of(&s.kind));
     }
 }
 
@@ -686,6 +700,46 @@ mod tests {
         g.configure(&kind);
         assert!((g.look.peak - 0.3).abs() < f32::EPSILON);
         assert!(g.is_live());
+    }
+
+    #[test]
+    fn it_keeps_time_with_the_projects_own_banner() {
+        let n = Notice {
+            seq: 1,
+            app: "Test".into(),
+            title: "In step".into(),
+            body: "with the banner".into(),
+            picture: None,
+        };
+        // The glow's own settings say one pass; the project's banner gives three, slower.
+        let mut project = Project::default();
+        project.sources.push(lumap_core::project::Source {
+            id: "banner".into(),
+            kind: SourceKind::Notifications {
+                speed: 1.25,
+                color: [1.0; 4],
+                passes: 3,
+                wide: 4.0,
+                images: false,
+                image_peak: lumap_core::project::NOTICE_IMAGE_PEAK,
+                picture: lumap_core::project::PictureFrame::default(),
+                banner: BannerLook::default(),
+            },
+        });
+        let mut g = NoticeGlowSource::new(look());
+        g.configure_project(&project);
+        let followed = g.follows.unwrap();
+        assert_eq!(followed.passes, 3);
+        g.arrive(0.0, &n);
+        let once = banner::crossing(&followed, g.fonts.as_ref(), &n);
+        assert!(
+            (g.lit_until - 3.0 * once).abs() < 1e-9,
+            "three of the banner's passes"
+        );
+        // Without a banner in the project it goes back to its own settings.
+        g.configure_project(&Project::default());
+        assert!(g.follows.is_none());
+        assert_eq!(g.scroll().passes, g.look.scroll.passes);
     }
 
     #[test]

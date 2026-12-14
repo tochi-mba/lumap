@@ -12,6 +12,7 @@
 //! through a brick.
 
 mod geom;
+mod hud_font;
 mod render;
 
 mod types;

@@ -113,3 +113,53 @@ fn extreme_aspect_ratios_and_nan_render_cleanly() {
         assert_eq!((f.width, f.height), size(wide, SHORT_SIDE));
     }
 }
+
+fn with_art(rgba: [u8; 4]) -> MediaReading {
+    let mut r = sample_reading(false, false);
+    if let Some(tr) = r.track.as_mut() {
+        tr.art = Some(Arc::new(AlbumArt {
+            width: 4,
+            height: 4,
+            rgba: rgba.repeat(16),
+        }));
+    }
+    r
+}
+
+#[test]
+fn new_album_art_of_the_same_size_is_drawn_not_the_cached_one() {
+    let fake = Arc::new(FakeMedia::new(with_art([230, 40, 40, 255])));
+    let mut src =
+        NowPlayingSource::with_feed(NowPlaying::default(), Box::new(Direct::new(fake.clone())));
+    let red = src.frame(1.0).unwrap();
+    // A different picture of the same size, and the old one dropped, so a new allocation may
+    // land where the old one was.
+    fake.set(with_art([40, 40, 230, 255]));
+    let blue = src.frame(1.0).unwrap();
+    assert_ne!(red.rgba, blue.rgba);
+    let sum =
+        |f: &Frame, ch: usize| -> u64 { f.rgba.chunks_exact(4).map(|p| u64::from(p[ch])).sum() };
+    assert!(sum(&blue, 2) > sum(&red, 2));
+}
+
+#[test]
+fn long_titles_render_at_every_shape() {
+    for wide in [0.4, 1.0, 1.5, 2.5, 4.0] {
+        let mut reading = sample_reading(true, false);
+        if let Some(tr) = reading.track.as_mut() {
+            tr.title = "An Extremely Long Track Title That Cannot Possibly Fit ".repeat(4);
+            tr.app = "A Media Player With A Very Long Name".into();
+        }
+        let fake = Arc::new(FakeMedia::new(reading));
+        let mut src = NowPlayingSource::with_feed(
+            NowPlaying {
+                wide,
+                ..NowPlaying::default()
+            },
+            Box::new(Direct::new(fake)),
+        );
+        let f = src.frame(1.0).unwrap();
+        assert!(f.is_consistent());
+        assert!(f.rgba.chunks_exact(4).any(|p| p[3] > 60), "{wide}");
+    }
+}

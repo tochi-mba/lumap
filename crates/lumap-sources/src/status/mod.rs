@@ -19,6 +19,7 @@ pub mod state;
 mod tests;
 
 use crate::live_input::device_status::{Phone, Reading, Readings, SystemReadings};
+use crate::widget::layout;
 use crate::{Frame, FrameSource};
 use ab_glyph::FontRef;
 use canvas::{Canvas, Ink};
@@ -181,7 +182,8 @@ pub fn size(wide: f32, short: u32) -> (u32, u32) {
 }
 
 /// Where an item's parts go: its icon's centre and side, its number's middle and size, and
-/// its label's middle and size; `align` is how the text lines up on its x (0 left, 0.5 centre).
+/// its label's middle and size; `align` is how the text lines up on its x (0 left, 0.5 centre);
+/// `room` is how wide its text may be before it is shrunk and then cut short.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Place {
     icon: (f32, f32, f32),
@@ -190,6 +192,7 @@ struct Place {
     label: (f32, f32),
     label_size: f32,
     align: f32,
+    room: f32,
 }
 
 /// Lays out `n` items on a `w` by `h` panel, in a row or a stack.
@@ -218,6 +221,7 @@ fn places(n: usize, w: f32, h: f32, row: bool, labels: bool) -> Vec<Place> {
                     label: (x + cw / 2.0, lbl_y),
                     label_size,
                     align: 0.5,
+                    room: (cw * 0.9).max(1.0),
                 }
             } else {
                 let (ch, y) = (h / n_f, h / n_f * i);
@@ -236,6 +240,7 @@ fn places(n: usize, w: f32, h: f32, row: bool, labels: bool) -> Vec<Place> {
                     label: (text_x, (mid + number_size * 0.58).min(y + ch - 4.0)),
                     label_size,
                     align: 0.0,
+                    room,
                 }
             }
         })
@@ -313,15 +318,15 @@ fn draw_into(
         match font {
             Some(f) if look.style != StatusStyle::Retro => {
                 let ink = motion::text_ink(look.style, number_tone, strength, place.number_size);
-                c.text(
-                    f,
-                    &item.number(),
-                    place.number,
+                let number = item.number();
+                let size = layout::fit_size(
+                    &layout::measure_with(f, -0.02),
+                    &number,
+                    place.room,
                     place.number_size,
-                    place.align,
-                    -0.02,
-                    ink,
+                    place.number_size * 0.5,
                 );
+                c.text(f, &number, place.number, size, place.align, -0.02, ink);
             }
             _ => {
                 let ink =
@@ -338,15 +343,14 @@ fn draw_into(
         }
         if let (true, Some(f)) = (labels, font) {
             let ink = Ink::new(palette.muted, 0.85 * m.gain);
-            c.text(
-                f,
+            let (size, label) = layout::fit_line(
+                &layout::measure_with(f, 0.14),
                 &item.label(),
-                place.label,
+                place.room,
                 place.label_size,
-                place.align,
-                0.14,
-                ink,
+                place.label_size.min(6.0),
             );
+            c.text(f, &label, place.label, size, place.align, 0.14, ink);
         }
     }
     c.write_frame_into(look.peak, rgba);

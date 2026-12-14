@@ -539,6 +539,25 @@ function renderShow() {
   syncCueList($('cues'), cues, state.current);
 }
 
+const boardSeen = new Map(); // what each Message board widget said when last shown
+function renderBoards() {
+  const boards = Object.entries(state.params || {}).flatMap(([address, text]) => {
+    const m = address.match(/^\/source\/(.+)\/text$/);
+    return m && typeof text === 'string' ? [{ id: m[1], text }] : [];
+  });
+  const pick = $('board-pick'), box = $('board-text'), ids = boards.map(b => b.id);
+  [$('board-card').hidden, $('board-pick-row').hidden] = [!ids.length, ids.length < 2];
+  if ([...pick.children].map(o => o.value).join('\n') !== ids.join('\n')) {
+    const keep = pick.value;
+    pick.replaceChildren(...ids.map(id => Object.assign(document.createElement('option'), { value: id, textContent: id })));
+    pick.value = ids.includes(keep) ? keep : (ids[0] || '');
+  } else if (!ids.includes(pick.value) && ids.length) pick.value = ids[0];
+  const board = boards.find(b => b.id === pick.value);
+  if (board && document.activeElement !== box && boardSeen.get(board.id) !== board.text) {
+    boardSeen.set(board.id, board.text); // what the wall says, unless someone is typing
+    box.value = board.text;
+  }
+}
 function renderAmbient() {
   const a = state.ambient;
   const sound = !!(a && a.has_sound);
@@ -678,6 +697,7 @@ function renderGame() {
 function render() {
   renderChrome();
   renderShow();
+  renderBoards();
   renderAmbient();
   renderLamp();
   renderCompanion();
@@ -844,6 +864,8 @@ function bindShow() {
     if (!state.recording || confirm('Stop recording?')) setParam('/record/active', !state.recording);
   });
   bindRange($('master'), '/show/master', $('master-pct'));
+  $('board-pick').addEventListener('change', () => { boardSeen.clear(); renderBoards(); });
+  onTap($('board-send'), () => setParam(`/source/${$('board-pick').value}/text`, $('board-text').value));
   $('pin-submit').addEventListener('click', submitPin);
   $('pin-input').addEventListener('keydown', event => {
     if (event.key === 'Enter') submitPin();

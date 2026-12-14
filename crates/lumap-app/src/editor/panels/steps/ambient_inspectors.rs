@@ -43,11 +43,11 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
     .on_disabled_hover_text("Only the Digital and Pulse faces write the hour as digits.");
     let mut is_wide = *wide;
     ui.add_enabled(
-        chosen == ClockFace::Digital,
+        matches!(chosen, ClockFace::Digital | ClockFace::Pulse),
         egui::Checkbox::new(&mut is_wide, "Wide digits"),
     )
     .on_hover_text("For a wide place: the digits fill it instead of sitting in a square.")
-    .on_disabled_hover_text("Only the Digital face can spread its digits wide.");
+    .on_disabled_hover_text("Only the Digital and Pulse faces can spread their digits wide.");
     let mut halo = *glow;
     let halo_resp = ui
         .horizontal(|ui| {
@@ -810,13 +810,51 @@ fn widget_kind_controls(
             finish_drag(editor, &r);
         }
     }
+    changed |= internet_controls(ui, id, next, discrete, state, w);
+    changed
+}
+
+/// The opt-in internet fetch and, for the weather, the place it is fetched for.
+fn internet_controls(
+    ui: &mut egui::Ui,
+    id: &str,
+    next: &mut lumap_core::project::WidgetConfig,
+    discrete: &mut bool,
+    state: &mut PanelState,
+    w: f32,
+) -> bool {
+    use lumap_core::project::WidgetKind;
+    let mut changed = false;
     if next.kind.supports_internet()
         && ui
             .checkbox(&mut next.allow_internet, "Allow internet fetch (opt-in)")
+            .on_hover_text(
+                "Fetches the weather for the place below every half hour. Only the place's \
+                 name is sent, to the free Open-Meteo service.",
+            )
             .changed()
     {
         changed = true;
         *discrete = true;
+    }
+    if next.kind == WidgetKind::WeatherLocal && next.allow_internet {
+        ui.horizontal(|ui| {
+            let lbl = ui.label("Weather place");
+            let (r, done) = draft_field(
+                ui,
+                &mut state.draft,
+                &format!("widget-place:{id}"),
+                &next.place,
+                w,
+                "Town or city",
+            );
+            r.labelled_by(lbl.id);
+            if let Some(p) = done {
+                next.place = p;
+                changed = true;
+                *discrete = true;
+            }
+        });
     }
     changed
 }

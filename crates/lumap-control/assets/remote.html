@@ -77,6 +77,12 @@
       <div id="surfaces"></div>
       <div id="surfaces-empty" class="empty">No mapped surfaces yet.</div>
     </div>
+    <div class="card" id="board-card" data-roles="full show" hidden>
+      <h2>Message board</h2>
+      <div class="row" id="board-pick-row" hidden><select id="board-pick" aria-label="Which message board"></select></div>
+      <div class="row"><textarea id="board-text" rows="3" maxlength="400" placeholder="What the board on the wall says..." aria-label="Message board text"></textarea></div>
+      <div class="row"><button id="board-send" class="primary wide">Put it on the board</button></div>
+    </div>
   </section>
 
   <section id="tab-room" class="tab-panel" hidden>

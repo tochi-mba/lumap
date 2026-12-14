@@ -88,7 +88,7 @@ input[type=color] {
   width: 44px; height: 30px; padding: 2px; border-radius: 6px;
   border: 1px solid var(--line); background: var(--ink);
 }
-input[type=text], input[type=password], select {
+input[type=text], input[type=password], textarea, select {
   flex: 1; min-width: 0; width: 100%; font: inherit; font-size: 16px; color: var(--text);
   background-color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px;
 }
@@ -98,6 +98,7 @@ select {
   background-repeat: no-repeat; background-position: right 11px center; background-size: 12px 8px;
 }
 select option { background: var(--panel); color: var(--text); }
+textarea { resize: vertical; }
 button {
   font: inherit; font-size: 13px; font-weight: 600; padding: 9px 12px; border-radius: 8px;
   border: 1px solid var(--line); background: var(--raised); color: var(--text); cursor: pointer;
