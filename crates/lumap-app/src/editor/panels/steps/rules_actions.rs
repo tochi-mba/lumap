@@ -481,5 +481,6 @@ mod tests {
         }
         assert!(!hint(&lumap_core::rules::RuleTrigger::RoomActive).is_empty());
         assert!(hint(&lumap_core::rules::RuleTrigger::WifiLost).contains("Wi-Fi"));
+        assert!(hint(&lumap_core::rules::RuleTrigger::GamepadShake).contains("shaken"));
     }
 }

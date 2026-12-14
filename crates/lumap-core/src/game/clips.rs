@@ -131,6 +131,22 @@ mod tests {
     }
 
     #[test]
+    fn tilt_steering_is_a_game_parameter() {
+        use crate::params::ParamValue;
+        let mut g = GameConfig::default();
+        assert_eq!(g.param(&["tilt"]), Some(ParamValue::Bool(false)));
+        assert_eq!(g.apply(&["tilt"], &ParamValue::Bool(true)), Some(true));
+        assert!(g.tilt_steer);
+        assert_eq!(g.param(&["tilt"]), Some(ParamValue::Bool(true)));
+        assert_eq!(
+            g.apply(&["tilt"], &ParamValue::Text("x".into())),
+            Some(false)
+        );
+        let text = toml::to_string(&g).unwrap_or_default();
+        assert!(text.contains("tilt_steer = true"), "{text}");
+    }
+
+    #[test]
     fn saved_clips_go_with_the_show_file() {
         let mut g = GameConfig::default();
         g.save_clip("Rumble roll", clip(250));

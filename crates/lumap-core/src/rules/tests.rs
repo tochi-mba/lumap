@@ -1,6 +1,32 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
+
+#[test]
+fn a_shake_rule_fires_on_a_shake_and_nothing_else() {
+    let t = RuleTrigger::GamepadShake;
+    assert!(t.matches(&RuleEvent::GamepadShake));
+    assert!(!t.matches(&RuleEvent::RoomActive));
+    assert!(!RuleTrigger::RoomActive.matches(&RuleEvent::GamepadShake));
+    assert!(!RuleTrigger::GamepadButton {
+        button: "north".into()
+    }
+    .matches(&RuleEvent::GamepadShake));
+    assert_eq!(t.kind_label(), "Controller shaken");
+    assert_eq!(t.summary(), "Controller shaken");
+    // It is kept in the show file like every trigger.
+    let text = toml::to_string(&t).unwrap_or_default();
+    assert!(text.contains("gamepad_shake"), "{text}");
+    let back: RuleTrigger = toml::from_str(&text).unwrap_or(RuleTrigger::WifiLost);
+    assert_eq!(back, t);
+    // A shake really detected fires it.
+    let mut d = shake::ShakeDetector::default();
+    let fired = (0..60u32).any(|i| {
+        let g = if i % 10 < 5 { 2.5 } else { 0.5 };
+        d.feed(f64::from(i) * 0.01, [0.0, g, 0.0])
+    });
+    assert!(fired);
+}
 use crate::project::Project;
 
 #[test]

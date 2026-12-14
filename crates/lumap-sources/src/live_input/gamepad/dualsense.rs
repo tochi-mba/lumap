@@ -144,7 +144,11 @@ pub fn decode_input(report: &[u8]) -> Option<GamepadState> {
         })
     };
     let status = r[52];
+    let (gyro, accel) = motion(&r[15..27]);
     Some(GamepadState {
+        motion: true,
+        gyro,
+        accel,
         connected: true,
         left_x: axis(r[0]),
         left_y: -axis(r[1]),
@@ -159,6 +163,21 @@ pub fn decode_input(report: &[u8]) -> Option<GamepadState> {
         hid_pid: DUALSENSE_PID,
         ..GamepadState::default()
     })
+}
+
+/// Raw sensor counts per g of acceleration (both pads).
+pub const ACCEL_PER_G: f32 = 8192.0;
+/// Raw sensor counts per degree a second of rotation (both pads).
+pub const GYRO_PER_DPS: f32 = 16.384;
+
+/// Gyroscope then accelerometer from six little-endian `i16`s (pitch, yaw, roll, then
+/// `x, y, z`), in degrees a second and g.
+fn motion(b: &[u8]) -> ([f32; 3], [f32; 3]) {
+    let v = |i: usize| f32::from(i16::from_le_bytes([b[i * 2], b[i * 2 + 1]]));
+    (
+        [v(0), v(1), v(2)].map(|x| x / GYRO_PER_DPS),
+        [v(3), v(4), v(5)].map(|x| x / ACCEL_PER_G),
+    )
 }
 
 /// The `XInput`-layout button mask from a `DualSense` button bytes 0 (hat and face) and 1.
@@ -289,7 +308,11 @@ pub fn decode_ds4_input(report: &[u8]) -> Option<GamepadState> {
             )
         })
     };
+    let (gyro, accel) = motion(&r[12..24]);
     Some(GamepadState {
+        motion: true,
+        gyro,
+        accel,
         connected: true,
         left_x: axis(r[0]),
         left_y: -axis(r[1]),
@@ -624,5 +647,31 @@ mod tests {
             u32::from_le_bytes([bt[74], bt[75], bt[76], bt[77]]),
             bt_crc(&bt[..74])
         );
+    }
+
+    #[test]
+    fn both_pads_report_gyro_and_accelerometer() {
+        let put = |r: &mut Vec<u8>, at: usize, vals: [i16; 6]| {
+            for (i, v) in vals.iter().enumerate() {
+                r[at + i * 2..at + i * 2 + 2].copy_from_slice(&v.to_le_bytes());
+            }
+        };
+        // Resting flat, turning slowly: about 1 g up and 10 degrees a second of yaw.
+        let mut ds = usb_input();
+        put(&mut ds, 16, [0, 164, 0, 0, 8192, -4096]);
+        let pad = decode_input(&ds).unwrap_or_default();
+        assert!(pad.motion);
+        assert!((pad.gyro[1] - 10.0).abs() < 0.01, "{:?}", pad.gyro);
+        assert!((pad.accel[1] - 1.0).abs() < 1e-4 && (pad.accel[2] + 0.5).abs() < 1e-4);
+        let mut ds4 = ds4_usb_input();
+        put(&mut ds4, 13, [-164, 0, 0, 4096, 0, 0]);
+        let pad = decode_ds4_input(&ds4).unwrap_or_default();
+        assert!(pad.motion);
+        assert!((pad.gyro[0] + 10.0).abs() < 0.01);
+        assert!((pad.accel[0] - 0.5).abs() < 1e-4);
+        // The short Bluetooth report has none.
+        let mut short = vec![0u8; 10];
+        short[0] = 0x01;
+        assert!(!decode_short(&short).unwrap_or_default().motion);
     }
 }

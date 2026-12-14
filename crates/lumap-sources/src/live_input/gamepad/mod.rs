@@ -132,6 +132,12 @@ pub struct GamepadState {
     pub hid_connected: bool,
     /// USB product id of that HID handle (`0` when unknown or none; see [`dualsense`]).
     pub hid_pid: u16,
+    /// True when the pad reports motion (DSU and Sony HID do; `XInput` has no motion sensors).
+    pub motion: bool,
+    /// Accelerometer `[x, y, z]` in g, gravity included (about 1 g at rest).
+    pub accel: [f32; 3],
+    /// Gyroscope `[pitch, yaw, roll]` in degrees per second.
+    pub gyro: [f32; 3],
 }
 
 impl GamepadState {
@@ -141,12 +147,27 @@ impl GamepadState {
         matches!(self.battery, Some("Low" | "Dying"))
     }
 
+    /// How far the pad is tilted sideways, `-1.0..=1.0` (positive: right side down), full at
+    /// [`TILT_FULL_G`] of sideways gravity, `None` when it reports no motion. Tilt steers the
+    /// game when `/game/tilt` is on.
+    #[must_use]
+    pub fn tilt_x(&self) -> Option<f32> {
+        if !self.motion || !self.accel.iter().all(|v| v.is_finite()) {
+            return None;
+        }
+        // Lying flat, gravity is straight down; rolled right, the up reaction leans to -x.
+        Some((-self.accel[0] / TILT_FULL_G).clamp(-1.0, 1.0))
+    }
+
     /// True when the controller reports critically low (`Dying`) battery over DSU.
     #[must_use]
     pub fn is_critical_battery(&self) -> bool {
         matches!(self.battery, Some("Dying"))
     }
 }
+
+/// The sideways gravity (in g) that reads as full tilt: about 35 degrees.
+pub const TILT_FULL_G: f32 = 0.57;
 
 /// How long an `XInput` slot counts as connected after its last line (lines come every 10 ms).
 const XINPUT_FRESH: Duration = Duration::from_millis(300);

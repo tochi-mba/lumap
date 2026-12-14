@@ -577,6 +577,7 @@ pub mod master_fade;
 mod music;
 pub mod notify;
 mod objects;
+pub mod pad_motion;
 pub mod pads;
 mod readiness;
 mod rebuild_song;

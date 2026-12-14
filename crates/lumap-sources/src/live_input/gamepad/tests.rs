@@ -333,3 +333,44 @@ fn a_sony_pad_ds4windows_already_shows_is_not_listed_twice() {
     assert_eq!(devs[0].state.source, GamepadSource::Ds4Udp);
     assert_eq!(devs[0].state.lt, 50);
 }
+
+#[test]
+fn dsu_packets_carry_accelerometer_and_gyro_and_xinput_has_none() {
+    let mut pkt = [0u8; 100];
+    pkt[..80].copy_from_slice(&dsu_packet(0, [1, 2, 3, 4, 5, 6], 0));
+    for (i, v) in [0.25_f32, -1.0, 0.5, 90.0, -45.5, 3.0].iter().enumerate() {
+        pkt[76 + i * 4..80 + i * 4].copy_from_slice(&v.to_le_bytes());
+    }
+    let s = parse_dsu_packet(&pkt).unwrap();
+    assert!(s.motion);
+    assert_eq!(s.accel, [0.25, -1.0, 0.5]);
+    assert_eq!(s.gyro, [90.0, -45.5, 3.0]);
+    // A short packet (an older server) has no motion.
+    let short = parse_dsu_packet(&dsu_packet(0, [1; 6], 0)).unwrap();
+    assert!(!short.motion);
+    assert_eq!(short.accel, [0.0; 3]);
+    assert_eq!(short.tilt_x(), None);
+    // A broken float reads as zero.
+    pkt[80..84].copy_from_slice(&f32::NAN.to_le_bytes());
+    assert_eq!(parse_dsu_packet(&pkt).unwrap().accel[1], 0.0);
+    let x = parse_xinput_line("X 1 0 0 0 0 0 0 0").unwrap();
+    assert!(!x.motion);
+    assert_eq!(x.tilt_x(), None);
+}
+
+#[test]
+fn tilt_reads_sideways_gravity() {
+    let mut s = GamepadState {
+        connected: true,
+        motion: true,
+        accel: [0.0, 1.0, 0.0],
+        ..GamepadState::default()
+    };
+    assert_eq!(s.tilt_x(), Some(0.0));
+    s.accel = [-TILT_FULL_G / 2.0, 0.9, 0.0];
+    assert!((s.tilt_x().unwrap() - 0.5).abs() < 1e-5);
+    s.accel = [2.0, 0.0, 0.0];
+    assert_eq!(s.tilt_x(), Some(-1.0));
+    s.accel = [f32::NAN, 0.0, 0.0];
+    assert_eq!(s.tilt_x(), None);
+}

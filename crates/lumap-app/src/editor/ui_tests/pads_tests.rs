@@ -6,7 +6,7 @@ use crate::editor::panels::steps::haptic_studio::{
     ADD_KEY, CLIP_NAME, DELETE_KEY, KEY_TIME, PLAY_CLIP, REMOVE_CLIP, SAVE_CLIP, STOP_CLIP, STUDIO,
     WAVEFORM,
 };
-use crate::editor::panels::steps::pads_ui::{rest_line, CONTROLLERS};
+use crate::editor::panels::steps::pads_ui::{rest_line, CONTROLLERS, NO_MOTION, TILT_STEERS};
 use lumap_core::haptics::ControllerRole;
 use lumap_sources::live_input::gamepad::{
     ControllerDevice, ControllerKey, GamepadSource, GamepadState,
@@ -151,4 +151,25 @@ fn the_clip_studio_adds_and_deletes_a_keyframe_and_saves_the_clip_with_the_show(
     // The menu offers it after the presets, and it can be taken out again.
     click(&mut h, REMOVE_CLIP);
     assert!(h.state().editor.project.game.haptic_clips.is_empty());
+}
+
+#[test]
+fn an_xbox_pad_says_it_has_no_motion_and_tilt_steering_is_a_tick() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    let mut xbox = fake_pad(0, 0x10);
+    xbox.key = ControllerKey::Slot(0);
+    xbox.state.source = GamepadSource::XInput;
+    h.state_mut().editor.set_pads(&[xbox]);
+    settle(&mut h);
+    assert!(h.query_by_label(NO_MOTION).is_some());
+    h.state_mut().editor.set_pads(&[fake_pad(0, 0x10)]);
+    settle(&mut h);
+    assert!(
+        h.query_by_label(NO_MOTION).is_none(),
+        "a DS4Windows pad has motion"
+    );
+    assert!(!h.state().editor.project.game.tilt_steer);
+    click(&mut h, TILT_STEERS);
+    assert!(h.state().editor.project.game.tilt_steer);
 }

@@ -7,11 +7,17 @@ use super::super::super::Editor;
 use eframe::egui::{self, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use lumap_core::haptics::ControllerRole;
 use lumap_session::state::pads::PadView;
+use lumap_sources::live_input::gamepad::GamepadSource;
 
 /// The section's heading.
 pub const CONTROLLERS: &str = "Controllers and roles";
 /// Shown with no controller in the list.
 pub const NO_CONTROLLERS: &str = "No controller connected.";
+/// The checkbox that lets tilting the controller steer the game.
+pub const TILT_STEERS: &str = "Tilt the controller to steer";
+/// Said on the card of a pad with no motion sensors.
+pub const NO_MOTION: &str = "No motion sensors (XInput): it cannot be shaken or tilted.";
+
 /// Why Identify is greyed out.
 pub const IDENTIFY_BLACKOUT: &str = "Blackout is on: clear it to buzz a controller.";
 
@@ -70,6 +76,17 @@ pub fn section(ui: &mut egui::Ui, editor: &mut Editor) {
             .small(),
         );
     }
+    let mut tilt = editor.project.game.tilt_steer;
+    if ui
+        .checkbox(&mut tilt, TILT_STEERS)
+        .on_hover_text(
+            "Tilting a DualSense or DualShock 4 sideways steers the paddle like its left stick \
+             (/game/tilt). Shaking the show remote fires the rules' Controller shaken.",
+        )
+        .changed()
+    {
+        editor.game_settings(|g| g.tilt_steer = tilt);
+    }
     for hint in editor.game.pads.hints.clone() {
         ui.label(RichText::new(hint).weak().small());
     }
@@ -121,6 +138,9 @@ fn device_card(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView, dz: f32) {
                     editor.identify_pad(&pad.id);
                 }
             });
+            if pad.state.source == GamepadSource::XInput {
+                ui.label(RichText::new(NO_MOTION).small().color(crate::theme::MUTED));
+            }
             centre_row(ui, editor, pad);
             live_view(ui, pad, dz);
         });
