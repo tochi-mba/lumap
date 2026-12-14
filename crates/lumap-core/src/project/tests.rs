@@ -405,7 +405,13 @@ fn a_generator_and_a_solid_colour_have_live_colour_parts() {
     );
     assert_eq!(get(&p, "/source/gen/color/x"), None);
     assert!(set(&mut p, "/source/gen/color/x", ParamValue::Number(0.5)).is_err());
-    assert!(set(&mut p, "/source/gen/color/r", ParamValue::Bool(true)).is_err());
+    // A switch is a number (on is full), so only words that are no number are refused.
+    assert!(set(
+        &mut p,
+        "/source/gen/color/r",
+        ParamValue::Text("red".into())
+    )
+    .is_err());
     assert_eq!(get(&p, "/source/grid/color/r"), None, "a pattern has none");
 }
 

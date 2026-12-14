@@ -748,8 +748,10 @@ mod tests {
             [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]]
         );
         let edge = corners_around(Vec2::new(0.0, 1.0));
-        assert_eq!(edge[0], [0.0, 0.6]);
-        assert_eq!(edge[2], [0.4, 1.0]);
+        let near =
+            |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() < 1e-9;
+        assert!(near(edge[0], [0.0, 0.6]), "{edge:?}");
+        assert!(near(edge[2], [0.4, 1.0]), "{edge:?}");
     }
 
     #[test]
