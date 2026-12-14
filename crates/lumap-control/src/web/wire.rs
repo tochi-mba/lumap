@@ -425,6 +425,10 @@ mod tests {
         assert_eq!(wire["assistant"]["latest_seq"], 2);
         assert_eq!(wire["assistant"]["pending_approval"]["uses_photo"], true);
         assert_eq!(wire["game"]["score"], 120);
+        assert_eq!(
+            wire["game"]["difficulty"], "chill",
+            "Chill unless the show chose"
+        );
         // The style packs: every one the core has, a name and a label each, and nothing more.
         let packs = wire["style_packs"].as_array().unwrap();
         assert_eq!(packs.len(), StylePack::ALL.len());
@@ -485,6 +489,8 @@ mod tests {
         let game = wire_state(&state, RemoteRole::Game);
         assert_eq!(seen(&game), ["/show/blackout"]);
         assert!(game["game"].is_object());
+        // Every phone that plays is told the difficulty, so its switch shows the same one.
+        assert_eq!(game["game"]["difficulty"], guest["game"]["difficulty"]);
         assert_eq!(game["cues"], json!([]));
     }
 

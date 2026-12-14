@@ -308,6 +308,10 @@ fn a_role_link_sets_its_cookie_and_the_server_holds_it_to_the_role() {
             r##"{"address":"/lightbar/rgb","value":"#ff8800"}"##,
         ),
         ("/api/game/input", r#"{"launch":true}"#),
+        (
+            "/api/param",
+            r#"{"address":"/game/difficulty","value":"arcade"}"#,
+        ),
     ];
     for (path, body) in allowed {
         assert_eq!(http(addr, "POST", path, &as_guest, body).0, 200, "{path}");
@@ -315,6 +319,10 @@ fn a_role_link_sets_its_cookie_and_the_server_holds_it_to_the_role() {
     let refused = [
         ("/api/param", r#"{"address":"/show/blackout","value":true}"#),
         ("/api/param", r#"{"address":"/show/master","value":0}"#),
+        (
+            "/api/param",
+            r#"{"address":"/game/vibration","value":false}"#,
+        ),
         ("/api/cue/go", "{}"),
         ("/api/cue/stop", "{}"),
         ("/api/notify", r#"{"topic":"alert","title":"Hi"}"#),
@@ -347,13 +355,18 @@ fn a_role_link_sets_its_cookie_and_the_server_holds_it_to_the_role() {
         commands.extend(server.drain());
         std::thread::sleep(Duration::from_millis(5));
     }
-    assert_eq!(commands.len(), 2, "{commands:?}");
+    assert_eq!(commands.len(), 3, "{commands:?}");
     assert!(
         matches!(&commands[0], RemoteCommand::Param(p) if p.address.to_string() == "/lightbar/rgb")
     );
     assert!(matches!(
         &commands[1],
         RemoteCommand::GameInput { launch: true, .. }
+    ));
+    assert!(matches!(
+        &commands[2],
+        RemoteCommand::Param(p) if p.address.to_string() == "/game/difficulty"
+            && p.value == ParamValue::Text("arcade".into())
     ));
 }
 

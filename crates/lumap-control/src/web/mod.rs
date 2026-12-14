@@ -173,6 +173,9 @@ pub struct RemoteGame {
     pub waiting_launch: bool,
     /// True once all lives are exhausted.
     pub game_over: bool,
+    /// How hard Room Breaker plays (`/game/difficulty`), so every phone shows the same choice.
+    #[serde(default)]
+    pub difficulty: lumap_core::arcade::Difficulty,
 }
 
 /// A cue as the page sees it.

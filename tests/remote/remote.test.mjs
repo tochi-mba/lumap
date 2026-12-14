@@ -645,6 +645,31 @@ test('the Companion and Game tabs', async () => {
   ]);
 });
 
+test('Room Breaker\'s difficulty is picked on the Game page and shown on every phone', async () => {
+  const h = load({ search: '?role=game' });
+  await h.push('state', showState({ role: 'game' }));
+  const picker = h.all('#game-difficulty button');
+  assert.deepEqual(picker.map(btn => btn.textContent), ['Chill', 'Normal', 'Arcade']);
+  assert.equal(shown(h.$('game-difficulty')), true, 'a player can reach it');
+  const lit = () => picker.filter(btn => btn.classList.contains('lit')).map(btn => btn.dataset.difficulty);
+  assert.deepEqual(lit(), ['chill'], 'Chill unless the show chose');
+  assert.equal(picker[0].getAttribute('aria-pressed'), 'true');
+
+  h.tap(picker[2]);
+  await settle();
+  assert.deepEqual(h.posts(), [['/api/param', { address: '/game/difficulty', value: 'arcade' }]]);
+
+  // lumap applies it and every phone is told: the switch follows what lumap says.
+  await h.push('patch', { set: { game: { ...showState().game, difficulty: 'arcade' } } });
+  assert.deepEqual(lit(), ['arcade']);
+  assert.equal(picker[2].getAttribute('aria-pressed'), 'true');
+  assert.equal(picker[0].getAttribute('aria-pressed'), 'false');
+
+  // With no game in the show there is nothing to pick.
+  await h.push('patch', { set: { game: null } });
+  assert.equal(h.$('game-difficulty-row').hidden, true);
+});
+
 // ---- what went wrong, the screen, the thumb ----------------------------------------------
 
 test('a request that did not work is said, once, and the words go away', async () => {

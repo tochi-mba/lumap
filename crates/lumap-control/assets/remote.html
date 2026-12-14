@@ -214,6 +214,14 @@
     <div class="card">
       <h2>Room Breaker: gamepad</h2>
       <div id="game-hud" class="hud">Start Game Mode in lumap to steer from your phone.</div>
+      <div id="game-difficulty-row" hidden>
+        <div class="row-name" id="game-difficulty-name">Difficulty</div>
+        <div class="chips" id="game-difficulty" role="group" aria-labelledby="game-difficulty-name">
+          <button class="chip" data-difficulty="chill" aria-pressed="false">Chill</button>
+          <button class="chip" data-difficulty="normal" aria-pressed="false">Normal</button>
+          <button class="chip" data-difficulty="arcade" aria-pressed="false">Arcade</button>
+        </div>
+      </div>
       <div class="row">
         <label for="game-pad">Paddle</label>
         <input type="range" id="game-pad" min="0" max="1" step="0.01" value="0.5">
