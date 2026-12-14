@@ -46,11 +46,12 @@ impl LumapApp {
         self.editor.poll_midi(clock);
         self.editor.poll_companion_mic(&mut self.live.companion_mic);
         let live_ro = !self.editor.wall_can_be_borrowed();
-        let next_asst = Some(
-            self.live
-                .assistant
-                .phone_snapshot(&self.settings.assistant, live_ro),
-        );
+        let can_undo = self.live.assistant.can_undo(&self.editor);
+        let next_asst = Some(self.live.assistant.phone_snapshot(
+            &self.settings.assistant,
+            live_ro,
+            can_undo,
+        ));
         if self.editor.remote_assistant != next_asst {
             self.editor.remote_assistant = next_asst;
             self.editor.remote_dirty = true;
@@ -78,6 +79,11 @@ impl LumapApp {
                 }
                 lumap_control::web::RemoteCommand::AssistantStop => {
                     self.live.assistant.stop();
+                }
+                lumap_control::web::RemoteCommand::AssistantUndo => {
+                    self.live
+                        .assistant
+                        .undo_from_phone(&mut self.editor, live_ro);
                 }
                 _ => {}
             }

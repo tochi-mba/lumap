@@ -1,0 +1,14 @@
+{
+  "name": "lumap remote",
+  "short_name": "lumap",
+  "description": "Run a lumap show from a phone on the same Wi-Fi.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#080a09",
+  "theme_color": "#080a09",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

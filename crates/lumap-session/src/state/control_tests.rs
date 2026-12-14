@@ -317,3 +317,158 @@ fn show_countdown_arms_ticks_skips_on_second_go_and_cancels_on_stop() {
     e.cue_stop();
     assert!(e.countdown_remaining(30.5).is_none());
 }
+
+/// One request to the phone remote, read to the end: the status and the body.
+fn remote_http(
+    addr: std::net::SocketAddr,
+    token: &str,
+    method: &str,
+    path: &str,
+    body: &str,
+) -> (u16, String) {
+    let mut s = std::net::TcpStream::connect(addr).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    write!(
+        s,
+        "{method} {path} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut resp = String::new();
+    s.read_to_string(&mut resp).unwrap();
+    let status = resp.split_whitespace().nth(1).unwrap().parse().unwrap();
+    let body = resp.split_once("\r\n\r\n").map_or("", |(_, b)| b);
+    (status, body.to_string())
+}
+
+fn remote_params(addr: std::net::SocketAddr, token: &str) -> serde_json::Value {
+    let (status, body) = remote_http(addr, token, "GET", "/api/state", "");
+    assert_eq!(status, 200, "{body}");
+    let state: serde_json::Value = serde_json::from_str(&body).unwrap();
+    state["params"].clone()
+}
+
+#[test]
+fn the_phone_sees_blackout_and_master_and_sets_the_lamp_colour_in_one() {
+    let mut e = editor();
+    let server = RemoteServer::bind(0).unwrap();
+    let tok = server.token().to_string();
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
+    e.remote = Some(server);
+    assert!(e.set_param("/show/master", ParamValue::Number(0.4)));
+    e.commit();
+    assert_eq!(e.poll_remote(0.0), 0);
+
+    // Neither is in a cue's snapshot, and the page draws both.
+    let params = remote_params(addr, &tok);
+    assert_eq!(params["/show/master"], 0.4);
+    assert_eq!(params["/show/blackout"], false);
+    let [r, g, b] = e.project.game.lightbar.rgb;
+    assert_eq!(params["/lightbar/rgb"], format!("#{r:02x}{g:02x}{b:02x}"));
+
+    // One request moves all three channels, so the lamp never shows half a colour.
+    let colour = r##"{"address":"/lightbar/rgb","value":"#0a141e"}"##;
+    assert_eq!(remote_http(addr, &tok, "POST", "/api/param", colour).0, 200);
+    assert_eq!(e.poll_remote(1.0), 1);
+    assert_eq!(e.project.game.lightbar.rgb, [10, 20, 30]);
+    let nonsense = r#"{"address":"/lightbar/rgb","value":"mauve-ish"}"#;
+    assert_eq!(
+        remote_http(addr, &tok, "POST", "/api/param", nonsense).0,
+        200
+    );
+    assert_eq!(e.poll_remote(1.5), 0, "not a colour: nothing changes");
+    assert_eq!(e.project.game.lightbar.rgb, [10, 20, 30]);
+
+    // A blackout from the phone comes back to the phone, so the phone can end it.
+    let dark = r#"{"address":"/show/blackout","value":true}"#;
+    assert_eq!(remote_http(addr, &tok, "POST", "/api/param", dark).0, 200);
+    assert_eq!(e.poll_remote(2.0), 1);
+    let params = remote_params(addr, &tok);
+    assert_eq!(params["/show/blackout"], true);
+    assert_eq!(params["/lightbar/rgb"], "#0a141e");
+}
+
+#[test]
+fn every_role_has_a_link_of_its_own_and_is_held_to_it() {
+    use lumap_control::web::RemoteRole;
+    let mut e = editor();
+    assert_eq!(e.remote_role_url(RemoteRole::Guest), None, "no remote");
+    let server = RemoteServer::bind(0).unwrap();
+    let port = server.addr().port();
+    let tokens: Vec<(RemoteRole, String)> = RemoteRole::ALL
+        .into_iter()
+        .map(|role| (role, server.role_token(role).to_string()))
+        .collect();
+    let token = |role: RemoteRole| {
+        let found = tokens.iter().find(|(r, _)| *r == role).unwrap();
+        found.1.clone()
+    };
+    e.remote = Some(server);
+    e.remote_host = Some("127.0.0.1".parse().unwrap());
+    assert_eq!(
+        e.remote_base_url().unwrap(),
+        format!("http://127.0.0.1:{port}")
+    );
+    let full = e.remote_url().unwrap();
+    assert_eq!(
+        full,
+        format!("http://127.0.0.1:{port}/?token={}", token(RemoteRole::Full))
+    );
+    assert_eq!(e.remote_role_url(RemoteRole::Full).unwrap(), full);
+    let mut links = vec![full];
+    for role in RemoteRole::SCOPED {
+        let url = e.remote_role_url(role).unwrap();
+        assert_eq!(
+            url,
+            format!(
+                "http://127.0.0.1:{port}/?token={}&role={}",
+                token(role),
+                role.slug()
+            )
+        );
+        assert!(!links.contains(&url), "{role:?} shares a link");
+        links.push(url);
+    }
+
+    // The guest's token turns the lamp and nothing else: the show does not move.
+    e.store_cue("Opening", 0.0);
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let guest = token(RemoteRole::Guest);
+    assert_eq!(
+        remote_http(addr, &guest, "POST", "/api/cue/go", "{}").0,
+        403
+    );
+    let dark = r#"{"address":"/show/blackout","value":true}"#;
+    assert_eq!(remote_http(addr, &guest, "POST", "/api/param", dark).0, 403);
+    assert_eq!(e.poll_remote(1.0), 0);
+    assert_eq!(e.cues.current, None);
+    assert!(!e.project.blackout);
+    let colour = r##"{"address":"/lightbar/rgb","value":"#102030"}"##;
+    assert_eq!(
+        remote_http(addr, &guest, "POST", "/api/param", colour).0,
+        200
+    );
+    assert_eq!(e.poll_remote(2.0), 1);
+    assert_eq!(e.project.game.lightbar.rgb, [16, 32, 48]);
+
+    // The full remote's Undo is queued for the assistant, which lives in the app.
+    let undo = remote_http(
+        addr,
+        &token(RemoteRole::Full),
+        "POST",
+        "/remote/assistant/undo",
+        "{}",
+    );
+    assert_eq!(undo.0, 200);
+    assert_eq!(e.poll_remote(3.0), 1);
+    assert_eq!(
+        e.pending_phone_assistant,
+        vec![lumap_control::web::RemoteCommand::AssistantUndo]
+    );
+
+    // An IPv6 address is bracketed, and with nothing picked lumap picks.
+    e.remote_host = Some("::1".parse().unwrap());
+    assert_eq!(e.remote_base_url().unwrap(), format!("http://[::1]:{port}"));
+    e.remote_host = None;
+    assert!(e.remote_base_url().unwrap().starts_with("http://"));
+}

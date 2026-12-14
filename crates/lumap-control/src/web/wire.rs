@@ -1,0 +1,511 @@
+//! What the page is told: the state as one role sees it, the difference between two such
+//! states, and the assistant's new steps. `GET /api/state` answers with the first and the
+//! event stream (`/api/v1/events`) sends all three.
+//!
+//! The view is slim on purpose. The companion's zone report and event feed and the
+//! assistant's step history have routes of their own; the page never read them from the
+//! state, so they are not in it. Values that only jitter (a countdown's fraction of a second,
+//! a moving dot's sixth decimal) are rounded, so a quiet show sends nothing.
+
+use super::roles::RemoteRole;
+use super::{RemoteAmbient, RemoteState};
+use serde_json::{json, Map, Value};
+
+/// The keys of the companion's snapshot the page draws.
+const COMPANION_KEYS: [&str; 5] = ["enabled", "mood", "placement", "position", "target"];
+
+/// The state as `role` sees it. Every key is always there (`null` when it has nothing), so a
+/// later [`diff_wire`] can say that something went away.
+#[must_use]
+pub fn wire_state(state: &RemoteState, role: RemoteRole) -> Value {
+    let params: Map<String, Value> = state
+        .params
+        .iter()
+        .filter(|(address, _)| role.may_see(address))
+        .map(|(address, value)| {
+            (
+                address.clone(),
+                serde_json::to_value(value).unwrap_or(Value::Null),
+            )
+        })
+        .collect();
+    let show = role.runs_the_show();
+    let room = role.runs_the_room();
+    let cues = if show {
+        serde_json::to_value(&state.cues).unwrap_or(Value::Null)
+    } else {
+        json!([])
+    };
+    json!({
+        "role": role.slug(),
+        "name": state.name,
+        "params": params,
+        "cues": cues,
+        "current": if show { json!(state.current) } else { Value::Null },
+        "recording": show && state.recording,
+        "ambient": state.ambient.filter(|_| room).map_or(Value::Null, |a| wire_ambient(&a)),
+        "companion": state.companion.as_ref().filter(|_| room).map_or(Value::Null, wire_companion),
+        "game": state
+            .game
+            .as_ref()
+            .filter(|_| role.plays())
+            .map_or(Value::Null, |g| serde_json::to_value(g).unwrap_or(Value::Null)),
+        "assistant": state
+            .assistant
+            .as_ref()
+            .filter(|_| role == RemoteRole::Full)
+            .map_or(Value::Null, wire_assistant),
+    })
+}
+
+/// The ambient scene for the page: the countdown in whole seconds, and no light reading.
+fn wire_ambient(a: &RemoteAmbient) -> Value {
+    json!({
+        "showing": a.showing,
+        "held": a.held,
+        "enabled": a.enabled,
+        "level": a.level,
+        "next_in": a.next_in.filter(|s| s.is_finite()).map(f64::ceil),
+        "has_sound": a.has_sound,
+        "sound": a.sound,
+        "sound_level": a.sound_level,
+        "style_pack": a.style_pack,
+    })
+}
+
+/// The companion for the page: on or off, mood, where it is and is going, and the zones it
+/// keeps out of. `GET /api/companion` still gives the whole snapshot.
+fn wire_companion(full: &Value) -> Value {
+    let mut out = Map::new();
+    for key in COMPANION_KEYS {
+        let value = full.get(key).cloned().unwrap_or(Value::Null);
+        out.insert(key.to_string(), round_point(value));
+    }
+    let zones: Vec<Value> = full
+        .get("dead_zones")
+        .and_then(Value::as_array)
+        .map(|zones| {
+            zones
+                .iter()
+                .filter_map(|z| z.get("rect"))
+                .map(|rect| json!({ "rect": rect }))
+                .collect()
+        })
+        .unwrap_or_default();
+    out.insert("dead_zones".into(), Value::Array(zones));
+    Value::Object(out)
+}
+
+/// A `[x, y]` pair rounded to a thousandth of the wall; anything else untouched.
+fn round_point(value: Value) -> Value {
+    match value {
+        Value::Array(items) if items.iter().all(Value::is_number) => Value::Array(
+            items
+                .into_iter()
+                .map(|n| {
+                    n.as_f64()
+                        .map_or(n, |f| json!((f * 1000.0).round() / 1000.0))
+                })
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
+/// The assistant for the page: everything but its step history, which the stream sends once
+/// (see [`ask_batch`]) and `GET /remote/assistant` serves in full.
+fn wire_assistant(full: &Value) -> Value {
+    match full {
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .filter(|(key, _)| key.as_str() != "events")
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// What changed from `prev` to `next`, both from [`wire_state`]: `set` holds the top-level
+/// keys with a new value, `params` the addresses with a new value, `gone` the addresses that
+/// are no longer there. `None` when nothing changed.
+#[must_use]
+pub fn diff_wire(prev: &Value, next: &Value) -> Option<Value> {
+    let empty = Map::new();
+    let before = prev.as_object().unwrap_or(&empty);
+    let after = next.as_object().unwrap_or(&empty);
+    let set: Map<String, Value> = after
+        .iter()
+        .filter(|(key, value)| key.as_str() != "params" && before.get(key.as_str()) != Some(*value))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    let params_of = |state: &Map<String, Value>| {
+        state
+            .get("params")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let (old, new) = (params_of(before), params_of(after));
+    let params: Map<String, Value> = new
+        .iter()
+        .filter(|(address, value)| old.get(address.as_str()) != Some(*value))
+        .map(|(address, value)| (address.clone(), value.clone()))
+        .collect();
+    let gone: Vec<Value> = old
+        .keys()
+        .filter(|address| !new.contains_key(address.as_str()))
+        .map(|address| Value::String(address.clone()))
+        .collect();
+    let mut out = Map::new();
+    if !set.is_empty() {
+        out.insert("set".into(), Value::Object(set));
+    }
+    if !params.is_empty() {
+        out.insert("params".into(), Value::Object(params));
+    }
+    if !gone.is_empty() {
+        out.insert("gone".into(), Value::Array(gone));
+    }
+    (!out.is_empty()).then_some(Value::Object(out))
+}
+
+/// The assistant's steps a stream has not sent yet. `sent` is the last sequence number it
+/// sent and is moved on. When the assistant's numbering starts again (a new session: its
+/// latest number is below `sent`), everything is sent again with `reset` set, so the page
+/// drops what it shows instead of waiting for a number that will never come.
+#[must_use]
+pub fn ask_batch(assistant: Option<&Value>, sent: &mut u64) -> Option<Value> {
+    let assistant = assistant?;
+    let seq_of = |event: &Value| event.get("seq").and_then(Value::as_u64);
+    let events: &[Value] = assistant
+        .get("events")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let latest = assistant
+        .get("latest_seq")
+        .and_then(Value::as_u64)
+        .or_else(|| events.iter().filter_map(seq_of).max())
+        .unwrap_or(0);
+    let reset = latest < *sent;
+    if reset {
+        *sent = 0;
+    }
+    let fresh: Vec<Value> = events
+        .iter()
+        .filter(|event| seq_of(event).is_some_and(|seq| seq > *sent))
+        .cloned()
+        .collect();
+    if fresh.is_empty() && !reset {
+        return None;
+    }
+    *sent = latest.max(fresh.iter().filter_map(seq_of).max().unwrap_or(0));
+    Some(json!({ "latest_seq": latest, "reset": reset, "events": fresh }))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::web::{RemoteCue, RemoteGame};
+    use lumap_core::params::ParamValue;
+
+    fn busy() -> RemoteState {
+        let mut state = RemoteState {
+            name: "Studio".into(),
+            current: Some(1),
+            recording: true,
+            ..RemoteState::default()
+        };
+        for (address, value) in [
+            ("/show/master", ParamValue::Number(0.8)),
+            ("/show/blackout", ParamValue::Bool(false)),
+            ("/surface/wall/opacity", ParamValue::Number(1.0)),
+            ("/ambient/level", ParamValue::Number(0.5)),
+            ("/lightbar/r", ParamValue::Number(0.25)),
+            ("/lightbar/mode", ParamValue::Text("manual".into())),
+        ] {
+            state.params.insert(address.into(), value);
+        }
+        state.cues.push(RemoteCue {
+            id: "c1".into(),
+            name: "Opening".into(),
+            fade: 2.0,
+        });
+        state.ambient = Some(RemoteAmbient {
+            showing: true,
+            level: 0.5,
+            next_in: Some(11.25),
+            room_light_luma: Some(0.41),
+            ..RemoteAmbient::default()
+        });
+        state.companion = Some(json!({
+            "protocol": "lumap.companion.v1",
+            "enabled": true,
+            "mood": "happy",
+            "placement": "wall",
+            "position": [0.123_456, 0.5],
+            "target": Value::Null,
+            "constraints": { "max_blur_px": 4 },
+            "safe_spots": [[0.1, 0.1]],
+            "dead_zones": [
+                { "id": "dz1", "label": "Window", "rect": [0.1, 0.1, 0.2, 0.2], "reason": "window" },
+                { "id": "broken" }
+            ],
+        }));
+        state.companion_zones = Some(json!({ "surfaces": ["wall"], "dead_zones": [] }));
+        state.companion_events = Some(json!({ "latest_seq": 3, "events": [{ "seq": 3 }] }));
+        state.game = Some(RemoteGame {
+            active: true,
+            builtin: true,
+            score: 120,
+            lives: 3,
+            wave: 2,
+            ..RemoteGame::default()
+        });
+        state.assistant = Some(json!({
+            "running": true,
+            "cost_usd": 0.12,
+            "max_budget_usd": 1.0,
+            "latest_seq": 2,
+            "events": [
+                { "seq": 1, "kind": "prompt", "title": "Asked", "detail": "Align" },
+                { "seq": 2, "kind": "step", "title": "Scan", "detail": "" }
+            ],
+            "pending_approval": { "id": "req-1", "action": "apply", "summary": "Snap", "uses_photo": true },
+        }));
+        state
+    }
+
+    #[test]
+    fn the_full_view_is_slim() {
+        let wire = wire_state(&busy(), RemoteRole::Full);
+        let mut keys: Vec<&str> = wire
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            [
+                "ambient",
+                "assistant",
+                "companion",
+                "cues",
+                "current",
+                "game",
+                "name",
+                "params",
+                "recording",
+                "role"
+            ],
+            "no companion_zones, no companion_events"
+        );
+        assert_eq!(wire["role"], "full");
+        assert_eq!(wire["name"], "Studio");
+        assert_eq!(wire["current"], 1);
+        assert_eq!(wire["recording"], true);
+        assert_eq!(wire["cues"][0]["id"], "c1");
+        assert_eq!(wire["params"]["/show/master"], 0.8);
+        assert_eq!(wire["params"]["/lightbar/mode"], "manual");
+        // The countdown ticks once a second, and the light reading is not the page's business.
+        assert_eq!(wire["ambient"]["next_in"], 12.0);
+        assert!(wire["ambient"].get("room_light_luma").is_none());
+        assert_eq!(wire["ambient"]["showing"], true);
+        // The companion: what the page draws, rounded, and nothing else.
+        let companion = wire["companion"].as_object().unwrap();
+        assert_eq!(companion.len(), 6);
+        assert_eq!(wire["companion"]["position"], json!([0.123, 0.5]));
+        assert_eq!(wire["companion"]["target"], Value::Null);
+        assert_eq!(
+            wire["companion"]["dead_zones"],
+            json!([{ "rect": [0.1, 0.1, 0.2, 0.2] }])
+        );
+        // The assistant: its state without the history.
+        assert!(wire["assistant"].get("events").is_none());
+        assert_eq!(wire["assistant"]["latest_seq"], 2);
+        assert_eq!(wire["assistant"]["pending_approval"]["uses_photo"], true);
+        assert_eq!(wire["game"]["score"], 120);
+        let text = serde_json::to_string(&wire).unwrap();
+        for bloat in ["companion_zones", "companion_events", "safe_spots", "Asked"] {
+            assert!(!text.contains(bloat), "{bloat} is still in the state");
+        }
+    }
+
+    #[test]
+    fn each_role_sees_only_its_part() {
+        let state = busy();
+        let show = wire_state(&state, RemoteRole::Show);
+        assert_eq!(show["cues"].as_array().unwrap().len(), 1);
+        assert_eq!(show["recording"], true);
+        assert!(show["params"].get("/ambient/level").is_none());
+        assert!(show["params"].get("/show/master").is_some());
+        for key in ["ambient", "companion", "game", "assistant"] {
+            assert_eq!(show[key], Value::Null, "show sees {key}");
+        }
+
+        let room = wire_state(&state, RemoteRole::Room);
+        assert_eq!(room["cues"], json!([]));
+        assert_eq!(room["current"], Value::Null);
+        assert_eq!(room["recording"], false);
+        assert!(room["ambient"].is_object() && room["companion"].is_object());
+        assert_eq!(room["game"], Value::Null);
+        assert_eq!(room["assistant"], Value::Null);
+        assert!(room["params"].get("/show/master").is_none());
+        assert!(room["params"].get("/show/blackout").is_some());
+
+        let guest = wire_state(&state, RemoteRole::Guest);
+        let seen = |wire: &Value| {
+            let mut keys: Vec<String> = wire["params"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .cloned()
+                .collect();
+            keys.sort_unstable();
+            keys
+        };
+        assert_eq!(
+            seen(&guest),
+            ["/lightbar/mode", "/lightbar/r", "/show/blackout"]
+        );
+        assert!(guest["game"].is_object());
+        assert_eq!(guest["ambient"], Value::Null);
+        assert_eq!(guest["role"], "guest");
+
+        let game = wire_state(&state, RemoteRole::Game);
+        assert_eq!(seen(&game), ["/show/blackout"]);
+        assert!(game["game"].is_object());
+        assert_eq!(game["cues"], json!([]));
+    }
+
+    #[test]
+    fn an_empty_state_has_every_key() {
+        let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
+        assert_eq!(wire.as_object().unwrap().len(), 10);
+        assert_eq!(wire["ambient"], Value::Null);
+        assert_eq!(wire["assistant"], Value::Null);
+        assert_eq!(wire["current"], Value::Null);
+        assert_eq!(wire["params"], json!({}));
+        // An assistant that is not an object passes through; a companion without zones has none.
+        let odd = RemoteState {
+            assistant: Some(json!("off")),
+            companion: Some(json!({ "enabled": false, "position": ["left", 1] })),
+            ..RemoteState::default()
+        };
+        let wire = wire_state(&odd, RemoteRole::Full);
+        assert_eq!(wire["assistant"], "off");
+        assert_eq!(wire["companion"]["dead_zones"], json!([]));
+        assert_eq!(wire["companion"]["position"], json!(["left", 1]));
+    }
+
+    #[test]
+    fn a_diff_names_only_what_changed() {
+        let before = busy();
+        let a = wire_state(&before, RemoteRole::Full);
+        assert_eq!(diff_wire(&a, &a), None, "nothing changed, nothing sent");
+
+        let mut after = before.clone();
+        after.current = Some(0);
+        after.recording = false;
+        after
+            .params
+            .insert("/show/master".into(), ParamValue::Number(0.25));
+        after.params.remove("/surface/wall/opacity");
+        after
+            .params
+            .insert("/surface/door/opacity".into(), ParamValue::Number(1.0));
+        after.ambient = None;
+        let b = wire_state(&after, RemoteRole::Full);
+        let patch = diff_wire(&a, &b).unwrap();
+        assert_eq!(
+            patch,
+            json!({
+                "set": { "ambient": null, "current": 0, "recording": false },
+                "params": { "/show/master": 0.25, "/surface/door/opacity": 1.0 },
+                "gone": ["/surface/wall/opacity"],
+            })
+        );
+
+        // A countdown that moved by less than a second is no change at all.
+        let mut ticking = before.clone();
+        if let Some(ambient) = ticking.ambient.as_mut() {
+            ambient.next_in = Some(11.9);
+            ambient.room_light_luma = Some(0.2);
+        }
+        assert_eq!(diff_wire(&a, &wire_state(&ticking, RemoteRole::Full)), None);
+
+        // Only parameters: no `set`. Only a key: no `params`.
+        let mut one = before.clone();
+        one.params
+            .insert("/show/blackout".into(), ParamValue::Bool(true));
+        assert_eq!(
+            diff_wire(&a, &wire_state(&one, RemoteRole::Full)).unwrap(),
+            json!({ "params": { "/show/blackout": true } })
+        );
+        let mut named = before;
+        named.name = "Other".into();
+        assert_eq!(
+            diff_wire(&a, &wire_state(&named, RemoteRole::Full)).unwrap(),
+            json!({ "set": { "name": "Other" } })
+        );
+        // Values that are not objects still give an answer rather than a panic.
+        assert_eq!(diff_wire(&json!(1), &json!(2)), None);
+    }
+
+    #[test]
+    fn the_assistant_steps_are_sent_once_and_again_after_a_reset() {
+        let state = busy();
+        let assistant = state.assistant.as_ref();
+        let mut sent = 0;
+        let first = ask_batch(assistant, &mut sent).unwrap();
+        assert_eq!(first["events"].as_array().unwrap().len(), 2);
+        assert_eq!(first["latest_seq"], 2);
+        assert_eq!(first["reset"], false);
+        assert_eq!(sent, 2);
+        assert_eq!(ask_batch(assistant, &mut sent), None, "nothing new");
+
+        // A page that already has step 1 is sent only step 2.
+        let mut sent = 1;
+        let rest = ask_batch(assistant, &mut sent).unwrap();
+        assert_eq!(
+            rest["events"],
+            json!([{ "seq": 2, "kind": "step", "title": "Scan", "detail": "" }])
+        );
+        assert_eq!(sent, 2);
+
+        // The app started again: its numbering is back at 1 while the page waits past 40.
+        let mut sent = 40;
+        let again = ask_batch(assistant, &mut sent).unwrap();
+        assert_eq!(again["reset"], true);
+        assert_eq!(again["events"].as_array().unwrap().len(), 2);
+        assert_eq!(sent, 2);
+
+        // A reset with no steps yet still tells the page to start over.
+        let fresh = json!({ "latest_seq": 0, "events": [] });
+        let mut sent = 9;
+        let cleared = ask_batch(Some(&fresh), &mut sent).unwrap();
+        assert_eq!(
+            cleared,
+            json!({ "latest_seq": 0, "reset": true, "events": [] })
+        );
+        assert_eq!(sent, 0);
+
+        // No assistant, or one with nothing to say and no numbers: nothing.
+        let mut sent = 0;
+        assert_eq!(ask_batch(None, &mut sent), None);
+        assert_eq!(
+            ask_batch(Some(&json!({ "running": false })), &mut sent),
+            None
+        );
+        // Steps without `latest_seq` are numbered by the steps themselves.
+        let loose = json!({ "events": [{ "seq": 5, "title": "Step" }, { "title": "no number" }] });
+        let batch = ask_batch(Some(&loose), &mut sent).unwrap();
+        assert_eq!(batch["latest_seq"], 5);
+        assert_eq!(batch["events"].as_array().unwrap().len(), 1);
+        assert_eq!(sent, 5);
+    }
+}

@@ -117,14 +117,32 @@ pub(super) fn assistant_reply(
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use crate::web::{commands, route, RemoteCommand, RemoteState, PAGE};
+    use crate::web::{commands, route, RemoteCommand, RemoteState, PAGE, PAGE_ASK_JS};
     use serde_json::json;
 
     #[test]
     fn phone_assistant_routes_and_html_ask_tab_work() {
         assert!(PAGE.contains("data-tab=\"ask\""));
-        assert!(PAGE.contains("/remote/ask"));
-        assert!(PAGE.contains("/remote/assistant"));
+        for path in [
+            "/remote/ask",
+            "/remote/assistant/approve",
+            "/remote/assistant/stop",
+            "/remote/assistant/undo",
+        ] {
+            assert!(PAGE_ASK_JS.contains(path), "the Ask tab never calls {path}");
+        }
+        for id in [
+            "ask-stop",
+            "ask-undo",
+            "ask-busy",
+            "ask-readonly",
+            "ask-budget",
+            "ask-approval-photo",
+            "ask-chips",
+            "ask-voice",
+        ] {
+            assert!(PAGE.contains(&format!("id=\"{id}\"")), "missing #{id}");
+        }
 
         let snap = RemoteState {
             assistant: Some(json!({

@@ -305,7 +305,23 @@ fn pin_pairing_cookie_and_rate_limit() {
 
 #[test]
 fn page_never_builds_markup_from_names() {
-    assert!(!PAGE.contains("innerHTML"));
+    for (name, text) in [
+        ("remote.html", PAGE),
+        ("remote.js", PAGE_JS),
+        ("remote-ask.js", PAGE_ASK_JS),
+    ] {
+        for unsafe_sink in [
+            "innerHTML",
+            "outerHTML",
+            "insertAdjacentHTML",
+            "document.write",
+        ] {
+            assert!(!text.contains(unsafe_sink), "{name} uses {unsafe_sink}");
+        }
+    }
+    // Nothing runs inline, so the page's scripts are exactly the two files it names.
+    assert_eq!(PAGE.matches("<script").count(), 2);
+    assert!(!PAGE.contains("<style") && !PAGE.contains(" style=\""));
 }
 
 #[test]
@@ -554,6 +570,24 @@ fn phone_remote_page_exposes_lamp_color_effects_and_blackout_note() {
             "missing effect chip {effect}"
         );
     }
-    assert!(page.contains("/lightbar/effect"));
-    assert!(page.contains("/show/blackout"));
+    // The page's script sets the effect, the colour as one value, and blackout by a hold.
+    for wired in [
+        "/lightbar/effect",
+        "/lightbar/rgb",
+        "/show/blackout",
+        "Hold to Blackout",
+    ] {
+        assert!(PAGE_JS.contains(wired), "remote.js never mentions {wired}");
+    }
+    assert!(page.contains("Hold to Blackout"));
+    for tab in ["show", "room", "companion", "game", "ask"] {
+        assert!(
+            page.contains(&format!("data-tab=\"{tab}\"")),
+            "missing the {tab} tab"
+        );
+        assert!(
+            page.contains(&format!("data-for=\"{tab}\"")),
+            "the thumb bar has nothing for the {tab} tab"
+        );
+    }
 }
