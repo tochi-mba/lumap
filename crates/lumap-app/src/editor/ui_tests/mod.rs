@@ -214,6 +214,7 @@ mod slider_tests;
 mod stage_tests;
 mod startup_tests;
 mod status_tests;
+mod surface_inspector_tests;
 mod turn_tests;
 mod update_tests;
 mod wall_sim_tests;

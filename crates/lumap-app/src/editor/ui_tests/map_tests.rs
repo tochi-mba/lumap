@@ -89,13 +89,13 @@ fn the_action_bar_locks_duplicates_flips_rotates_fits_curves_and_deletes() {
         .unwrap()
         .warp
         .clone();
-    click(&mut h, "Flip");
+    menu(&mut h, "More surface actions", "Flip");
     assert_ne!(
         h.state().editor.project.surface("wall-left").unwrap().warp,
         warp
     );
-    click(&mut h, "Rotate");
-    click(&mut h, "Fit");
+    menu(&mut h, "More surface actions", "Rotate");
+    menu(&mut h, "More surface actions", "Fit");
     assert_eq!(
         h.state().editor.project.surface("wall-left").unwrap().warp,
         WarpKind::default(),

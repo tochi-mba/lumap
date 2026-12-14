@@ -295,8 +295,8 @@ Every action, by its `do`, with the control that does the same in the editor:
 | `open`, `demo`, `new`, `save` | Menu: Open, the start page's demo, New show, Save |
 | `step`, `select` | the step tabs; clicking a projector, surface, content or cue (`"what": "cue"` picks it in the cue list) |
 | `add_surface`, `rename_surface`, `straight_screen`, `outline_surface` | "+ surface" (accepts optional `"name"` and `"corners"`); Rename surface (both also work live when idle); Map's "+ Add" ▸ "Straight screen"; "Tools" ▸ "Pick Surface" |
-| `set_corners`, `square_surface`, `snap_edges`, `make_level`, `pin`, `unpin` | dragging corners; "Square to the object"; "Snap to edges"; "Make level"; "Tools" ▸ "Pin a point" |
-| `align_check` | "Check alignment of all surfaces"; "Check this surface's alignment"; the sheet's "Apply corrections" |
+| `set_corners`, `square_surface`, `snap_edges`, `make_level`, `pin`, `unpin` | dragging corners; the surface inspector's "Fit to scan" ▸ "Square to the object", "Snap to edges", "Make level"; "Tools" ▸ "Pin a point" |
+| `align_check` | "Check alignment of all surfaces"; a surface inspector's "Check alignment"; the sheet's "Apply corrections" |
 | `scan_closer` | a surface's "Scan closer"; the sheet's "Skip the close-up checks" |
 | `balance_levels`, `across_room`, `share_picture`, `own_picture`, `follow_camera` | Map's "Tools" ▸ "Balance levels"; the surface menu; the status bar's "Re-align" |
 | `apply_look`, `seek`, `param` | "Apply look"; the content's "Position"; any slider or toggle with an address |

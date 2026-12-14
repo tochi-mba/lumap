@@ -12,13 +12,18 @@ use lumap_vision::align::Check;
 /// The widest the photo is drawn.
 const PHOTO_WIDTH: f32 = 640.0;
 
+/// The button that checks one surface, in its inspector. It is the only alignment check there:
+/// the outline goes up on the wall, the camera photographs it, and the sheet says how far each
+/// side is from the real edge and offers the corrections.
+pub const CHECK_ONE: &str = "Check alignment";
+
 /// The button that checks every surface, or the one surface `surface`.
 pub fn start_button(ui: &mut egui::Ui, actions: &mut Actions, surface: Option<&str>) {
     let (label, hint, surfaces) = match surface {
         Some(id) => (
-            "Check this surface's alignment",
-            "Project its outline, photograph it, and measure how far each side is from the real \
-             edge",
+            CHECK_ONE,
+            "Project this surface's outline on the wall, photograph it, and measure how far each \
+             side is from the real edge. The result offers the corrections.",
             vec![id.to_string()],
         ),
         None => (
