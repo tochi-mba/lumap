@@ -344,7 +344,7 @@ fn magic_wand_pick_surface_creates_surface_from_synthetic_scan_and_trims() {
     h.state_mut().editor.scans.put(scan);
     design_surfaces(&mut h);
 
-    click(&mut h, "Pick Surface");
+    menu(&mut h, "Tools", "Pick Surface");
     assert!(h
         .query_by_role_and_label(Role::Slider, "Tolerance")
         .is_some());

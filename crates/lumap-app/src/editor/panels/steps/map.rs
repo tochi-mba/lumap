@@ -1,7 +1,9 @@
 //! Design workspace Layers & Surface toolbar: surfaces on the left for the active projector,
 //! canvas view & overlay toolbar, surface action bar, and surface inspector.
 
-use super::super::super::canvas::{CanvasState, CanvasView};
+use super::super::super::canvas::{CanvasState, CanvasView, Tool};
+use super::super::super::focus_view::{SIMULATE, SIMULATE_HINT};
+use super::super::super::scan::ScanData;
 use super::super::super::{Editor, Selection};
 use super::super::shell::Workspace;
 use super::super::{Actions, PanelState};
@@ -10,6 +12,23 @@ pub(super) use super::map_actions::pins_section;
 pub use super::map_inspector::surface_panel;
 use eframe::egui::{self, RichText};
 use lumap_core::project::BlendMode;
+use std::sync::Arc;
+
+/// The accessible name of the toolbar's "+ Add" menu. The Library has a "+ Add" of its own
+/// (for media) on the same screen, so the two need different names for a screen reader, the
+/// lab and the tests.
+pub const ADD_MENU: &str = "Add to canvas";
+
+/// The accessible name of the toolbar's "Tools" menu, whatever tool its title shows as active.
+pub const TOOLS_MENU: &str = "Tools";
+
+/// Why a tool that works on the wall photo is greyed out.
+const NEEDS_SCAN: &str =
+    "Scan this projector in Rig first: this works on the wall photo from the scan.";
+
+/// The Fit view button's tooltip. The key is spelled out: a bare "(0)" read as a count.
+pub const FIT_VIEW_HINT: &str =
+    "Fit the whole projector picture in the canvas. Shortcut: the 0 (zero) key.";
 
 /// The projector the canvas shows: the one the selection is on, else the canvas's own choice,
 /// else the first.
@@ -35,9 +54,20 @@ pub fn blend_label(mode: BlendMode) -> &'static str {
     }
 }
 
-/// The toolbar above the canvas: projector tabs, mutually exclusive view switcher,
-/// Design tools (scoped to Design in Projector view), and the unified Overlays popover.
-#[allow(clippy::too_many_lines)]
+/// What the Tools menu's button says: the active canvas tool, so it shows without opening
+/// the menu.
+#[must_use]
+pub fn tools_title(tool: Tool) -> &'static str {
+    match tool {
+        Tool::Edit => "Tools",
+        Tool::Pick => "Tools: Pick",
+        Tool::Pin => "Tools: Pin",
+    }
+}
+
+/// The toolbar above the canvas, in groups: the projector tabs and the one view switcher;
+/// on Design, in the projector's own view, "+ Add" and "Tools"; then Overlays, Snap, Edit on
+/// the wall (with Hands under it) and Fit view.
 pub fn toolbar(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -49,200 +79,22 @@ pub fn toolbar(
     ui.horizontal_wrapped(|ui| {
         ui.add_space(8.0);
         let current = current_projector(editor, canvas);
-        let ids: Vec<String> = editor
-            .project
-            .outputs
-            .iter()
-            .map(|o| o.id.clone())
-            .collect();
-        let any_scan = editor
-            .project
-            .outputs
-            .iter()
-            .any(|o| editor.scans.get(&o.id).is_some());
-        // Mutually exclusive 3-way view selector (Output Space, Room Camera Space, Stage Layout).
-        if !(workspace == Workspace::Rig && canvas.is_stage()) {
-            for id in &ids {
-                let active =
-                    canvas.view == CanvasView::Projector && current.as_deref() == Some(id.as_str());
-                if ui
-                    .selectable_label(active, id)
-                    .on_hover_text("Show and edit this projector's picture")
-                    .clicked()
-                {
-                    canvas.view = CanvasView::Projector;
-                    canvas.seen_from = super::map_views::SeenFrom::Projector;
-                    canvas.output = Some(id.clone());
-                    editor.selection = Selection::Output(id.clone());
-                    editor.extra_selected.clear();
-                }
-            }
-            if !ids.is_empty() {
-                ui.separator();
-            }
-        }
-        if ui
-            .selectable_label(canvas.view == CanvasView::Projector, "Projector")
-            .on_hover_text("Edit the picture exactly as the projector sends it, pixel for pixel")
-            .clicked()
-        {
-            canvas.view = CanvasView::Projector;
-            canvas.seen_from = super::map_views::SeenFrom::Projector;
-        }
-        if any_scan
-            && ui
-                .selectable_label(canvas.view == CanvasView::WholeRoom, "Whole room")
-                .on_hover_text(
-                    "See the room through the camera and edit surfaces where they land on the \
-                     real wall",
-                )
-                .clicked()
-        {
-            canvas.view = CanvasView::WholeRoom;
-            if canvas.seen_from == super::map_views::SeenFrom::Projector {
-                canvas.seen_from = super::map_views::SeenFrom::MainCamera;
-            }
-        }
-        if ui
-            .selectable_label(canvas.view == CanvasView::Stage, "Stage view")
-            .on_hover_text("Arrange your projectors across the displays they are plugged into (T)")
-            .clicked()
-        {
-            canvas.view = if canvas.view == CanvasView::Stage {
-                CanvasView::Projector
-            } else {
-                CanvasView::Stage
-            };
-        }
-
+        view_group(ui, editor, canvas, workspace, current.as_deref());
         let scan = current.as_deref().and_then(|o| editor.scans.get(o));
-        if workspace == Workspace::Design && canvas.view != CanvasView::Stage {
-            super::map_views::seen_from_combo(ui, editor, canvas, current.as_deref());
-        }
-        if workspace == Workspace::Design && canvas.view == CanvasView::Projector {
+        let designing = workspace == Workspace::Design && canvas.view == CanvasView::Projector;
+        if designing {
             ui.separator();
-            if let Some(out) = current.clone() {
-                if ui.button("Add surface").clicked() {
-                    editor.add_surface(&out);
-                }
-            }
-            let selected = match &editor.selection {
-                Selection::Surface { id, .. } => Some(id.clone()),
-                _ => None,
-            };
-            if ui
-                .add_enabled(selected.is_some(), egui::Button::new("Add cut-out"))
-                .on_hover_text("A shape that hides (or alone shows) part of the selected surface")
-                .on_disabled_hover_text("Select a surface first: a cut-out belongs to one surface.")
-                .clicked()
-            {
-                if let Some(id) = selected {
-                    editor.add_mask(&id);
-                }
-            }
-            mappings_toolbar_menu(ui, editor, state, actions);
-            if let Some(scan) = &scan {
-                ui.separator();
-                ui.toggle_value(
-                    &mut canvas.show_found,
-                    format!("Find surfaces ({})", scan.found.len()),
-                )
-                .on_hover_text("Surfaces the scan found; click one to use it");
-                if ui
-                    .button("Balance levels")
-                    .on_hover_text(
-                        "Bring pale surfaces down so they do not glare beside dark ones, from \
-                         how much light each sent back in the scan",
-                    )
-                    .clicked()
-                {
-                    if let Err(e) = super::super::super::levels::balance(editor) {
-                        editor.status = e;
-                    }
-                }
-                ui.menu_button("Straight screen", |ui| {
-                    ui.label(
-                        RichText::new("Upright and rectangular from where the camera stood")
-                            .small()
-                            .weak(),
-                    );
-                    for (label, clear) in [("Whole picture", false), ("Clear wall only", true)] {
-                        if ui.button(label).clicked() {
-                            if let Some(o) = current.as_deref() {
-                                let add = super::super::super::wall::add_straight_screen;
-                                editor.status = match add(editor, o, clear) {
-                                    Ok(_) => {
-                                        "Added a straight screen. Drag its corners to fine-tune."
-                                            .into()
-                                    }
-                                    Err(e) => e,
-                                };
-                            }
-                            ui.close();
-                        }
-                    }
-                });
-                let picking = canvas.tool == super::super::super::canvas::Tool::Pick;
-                if ui
-                    .selectable_label(picking, "Pick Surface")
-                    .on_hover_text(
-                        "Click any object in the wall photo to turn it into a surface. Esc \
-                         to stop.",
-                    )
-                    .clicked()
-                {
-                    canvas.tool = if picking {
-                        super::super::super::canvas::Tool::Edit
-                    } else {
-                        super::super::super::canvas::Tool::Pick
-                    };
-                    canvas.picked = None;
-                }
-                let pinning = canvas.tool == super::super::super::canvas::Tool::Pin;
-                let has_surface = matches!(editor.selection, Selection::Surface { .. });
-                if ui
-                    .add_enabled(
-                        has_surface || pinning,
-                        egui::Button::selectable(pinning, "Pin a point"),
-                    )
-                    .on_hover_text(
-                        "Mark a spot of the real wall (a light switch, a frame corner) on the \
-                         selected surface. If the projector moves, lumap uses pins to put the \
-                         surface back.",
-                    )
-                    .on_disabled_hover_text("Select a surface first, then click the wall photo.")
-                    .clicked()
-                {
-                    canvas.tool = if pinning {
-                        super::super::super::canvas::Tool::Edit
-                    } else {
-                        super::super::super::canvas::Tool::Pin
-                    };
-                }
-                if !editor.edit_on_wall {
-                    canvas.hands_map = false;
-                }
-                ui.add_enabled_ui(editor.edit_on_wall, |ui| {
-                    ui.toggle_value(&mut canvas.hands_map, "Hands")
-                        .on_hover_text("Pinch near a corner on the real wall to grab and move it")
-                        .on_disabled_hover_text(
-                            "Turn on Edit on the wall first: hands move the handles shown there.",
-                        );
-                });
-            }
+            add_menu(ui, editor, current.as_deref(), scan.is_some());
+            tools_menu(ui, editor, canvas, state, actions, scan.as_ref());
         }
         if canvas.view != CanvasView::Stage {
             ui.separator();
             overlays_menu(ui, editor, canvas, scan.as_ref(), current.as_deref());
             ui.toggle_value(&mut canvas.handles.snap, "Snap")
                 .on_hover_text("Snap corners to the grid, edges and centre (S)");
-            ui.toggle_value(&mut editor.edit_on_wall, "Edit on the wall")
-                .on_hover_text("Show the handles on the projectors too, and drag them there");
+            edit_on_wall_group(ui, editor, canvas, designing && scan.is_some());
             if canvas.view == CanvasView::Projector
-                && ui
-                    .button("Fit view")
-                    .on_hover_text("Fit the whole projector picture in the canvas (0)")
-                    .clicked()
+                && ui.button("Fit view").on_hover_text(FIT_VIEW_HINT).clicked()
             {
                 canvas.reset_view();
             }
@@ -250,11 +102,236 @@ pub fn toolbar(
     });
 }
 
+/// The projector tabs, the one view switcher, and the stage view's own button.
+fn view_group(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    canvas: &mut CanvasState,
+    workspace: Workspace,
+    current: Option<&str>,
+) {
+    let ids: Vec<String> = editor
+        .project
+        .outputs
+        .iter()
+        .map(|o| o.id.clone())
+        .collect();
+    if !(workspace == Workspace::Rig && canvas.is_stage()) {
+        for id in &ids {
+            let active = canvas.view == CanvasView::Projector && current == Some(id.as_str());
+            if ui
+                .selectable_label(active, id)
+                .on_hover_text("Show and edit this projector's picture")
+                .clicked()
+            {
+                canvas.view = CanvasView::Projector;
+                canvas.seen_from = super::map_views::SeenFrom::Projector;
+                canvas.output = Some(id.clone());
+                editor.selection = Selection::Output(id.clone());
+                editor.extra_selected.clear();
+            }
+        }
+        if !ids.is_empty() {
+            ui.separator();
+        }
+    }
+    super::map_views::view_switcher(ui, editor, canvas, current);
+    if ui
+        .selectable_label(canvas.view == CanvasView::Stage, "Stage view")
+        .on_hover_text("Arrange your projectors across the displays they are plugged into (T)")
+        .clicked()
+    {
+        canvas.view = if canvas.view == CanvasView::Stage {
+            CanvasView::Projector
+        } else {
+            CanvasView::Stage
+        };
+    }
+}
+
+/// "+ Add": a surface, a cut-out on the selected surface, or a straight screen from the scan.
+fn add_menu(ui: &mut egui::Ui, editor: &mut Editor, current: Option<&str>, has_scan: bool) {
+    let menu = ui.menu_button("+ Add", |ui| {
+        if ui
+            .add_enabled(current.is_some(), egui::Button::new("Add surface"))
+            .on_hover_text(
+                "A new surface on this projector. Drag its corners onto what you want to light.",
+            )
+            .on_disabled_hover_text("Add a projector in Rig first: a surface belongs to one.")
+            .clicked()
+        {
+            if let Some(out) = current {
+                editor.add_surface(out);
+            }
+        }
+        let selected = match &editor.selection {
+            Selection::Surface { id, .. } => Some(id.clone()),
+            _ => None,
+        };
+        if ui
+            .add_enabled(selected.is_some(), egui::Button::new("Add cut-out"))
+            .on_hover_text("A shape that hides (or alone shows) part of the selected surface")
+            .on_disabled_hover_text("Select a surface first: a cut-out belongs to one surface.")
+            .clicked()
+        {
+            if let Some(id) = selected {
+                editor.add_mask(&id);
+            }
+        }
+        ui.add_enabled_ui(has_scan, |ui| {
+            ui.menu_button("Straight screen", |ui| {
+                straight_screen_items(ui, editor, current);
+            })
+            .response
+            .on_disabled_hover_text(
+                "Scan this projector in Rig first: a straight screen is squared up from the scan.",
+            );
+        });
+    });
+    menu.response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ADD_MENU));
+}
+
+/// The two straight screens the scan can square up.
+fn straight_screen_items(ui: &mut egui::Ui, editor: &mut Editor, current: Option<&str>) {
+    ui.label(
+        RichText::new("Upright and rectangular from where the camera stood")
+            .small()
+            .weak(),
+    );
+    for (label, clear) in [("Whole picture", false), ("Clear wall only", true)] {
+        if ui.button(label).clicked() {
+            if let Some(o) = current {
+                let add = super::super::super::wall::add_straight_screen;
+                editor.status = match add(editor, o, clear) {
+                    Ok(_) => "Added a straight screen. Drag its corners to fine-tune.".into(),
+                    Err(e) => e,
+                };
+            }
+            ui.close();
+        }
+    }
+}
+
+/// "Tools": what works on the scan's wall photo (find surfaces, pick an object, pin a point,
+/// balance levels), then the saved mappings. The button names the active tool.
+fn tools_menu(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    canvas: &mut CanvasState,
+    state: &mut PanelState,
+    actions: &mut Actions,
+    scan: Option<&Arc<ScanData>>,
+) {
+    let menu = ui.menu_button(tools_title(canvas.tool), |ui| {
+        ui.add_enabled_ui(scan.is_some(), |ui| {
+            scan_tools(ui, editor, canvas, scan.map(|s| s.found.len()));
+        });
+        ui.separator();
+        ui.menu_button("Mappings", |ui| {
+            super::super::shell::room_spots_menu_items(
+                ui,
+                &editor.project.name,
+                state,
+                actions,
+                true,
+            );
+        })
+        .response
+        .on_hover_text(
+            "Save where the projector sits and every surface's shape, or bring one back",
+        );
+    });
+    menu.response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, TOOLS_MENU));
+}
+
+/// The tools that work on the scan's wall photo. `found` is how many surfaces the scan found,
+/// `None` without a scan (the caller greys the whole group out then).
+fn scan_tools(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    canvas: &mut CanvasState,
+    found: Option<usize>,
+) {
+    let find = found.map_or_else(
+        || "Find surfaces".to_string(),
+        |n| format!("Find surfaces ({n})"),
+    );
+    ui.toggle_value(&mut canvas.show_found, find)
+        .on_hover_text("Surfaces the scan found; click one to use it")
+        .on_disabled_hover_text(NEEDS_SCAN);
+    let picking = canvas.tool == Tool::Pick;
+    if ui
+        .selectable_label(picking, "Pick Surface")
+        .on_hover_text("Click any object in the wall photo to turn it into a surface. Esc to stop.")
+        .on_disabled_hover_text(NEEDS_SCAN)
+        .clicked()
+    {
+        canvas.tool = if picking { Tool::Edit } else { Tool::Pick };
+        canvas.picked = None;
+    }
+    let pinning = canvas.tool == Tool::Pin;
+    let has_surface = matches!(editor.selection, Selection::Surface { .. });
+    if ui
+        .add_enabled(
+            has_surface || pinning,
+            egui::Button::selectable(pinning, "Pin a point"),
+        )
+        .on_hover_text(
+            "Mark a spot of the real wall (a light switch, a frame corner) on the selected \
+             surface. If the projector moves, lumap uses pins to put the surface back.",
+        )
+        .on_disabled_hover_text(if found.is_some() {
+            "Select a surface first, then click the wall photo."
+        } else {
+            NEEDS_SCAN
+        })
+        .clicked()
+    {
+        canvas.tool = if pinning { Tool::Edit } else { Tool::Pin };
+    }
+    if ui
+        .button("Balance levels")
+        .on_hover_text(
+            "Bring pale surfaces down so they do not glare beside dark ones, from how much \
+             light each sent back in the scan",
+        )
+        .on_disabled_hover_text(NEEDS_SCAN)
+        .clicked()
+    {
+        if let Err(e) = super::super::super::levels::balance(editor) {
+            editor.status = e;
+        }
+    }
+}
+
+/// "Edit on the wall" and, under it, "Hands": pinching at the real wall moves the handles
+/// shown there, so Hands is only offered while they are, and goes off with them.
+fn edit_on_wall_group(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    canvas: &mut CanvasState,
+    hands_offered: bool,
+) {
+    ui.toggle_value(&mut editor.edit_on_wall, "Edit on the wall")
+        .on_hover_text("Show the handles on the projectors too, and drag them there");
+    if !editor.edit_on_wall {
+        canvas.hands_map = false;
+    } else if hands_offered {
+        ui.toggle_value(&mut canvas.hands_map, RichText::new("Hands").small())
+            .on_hover_text(
+                "With Edit on the wall on: pinch near a corner on the real wall to grab and \
+                 move it",
+            );
+    }
+}
+
 fn overlays_menu(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     canvas: &mut CanvasState,
-    scan: Option<&std::sync::Arc<crate::editor::scan::ScanData>>,
+    scan: Option<&Arc<ScanData>>,
     current_output: Option<&str>,
 ) {
     let is_room = canvas.view == CanvasView::WholeRoom;
@@ -294,12 +371,8 @@ fn overlays_menu(
     let menu_resp = ui.menu_button(title, |ui| {
         if is_room {
             if any_scan {
-                ui.checkbox(&mut canvas.focus.preview, "Room preview")
-                    .on_hover_text(
-                        "Shows how the picture will really look on the wall: soft where the \
-                         projector is out of focus, shadowed behind objects, and faded by room \
-                         light",
-                    );
+                ui.checkbox(&mut canvas.focus.preview, SIMULATE)
+                    .on_hover_text(SIMULATE_HINT);
                 ui.separator();
             }
             ui.label(
@@ -353,12 +426,8 @@ fn scan_overlays(
             .labelled_by(lbl.id);
         });
     }
-    ui.checkbox(&mut canvas.focus.preview, "Room preview")
-        .on_hover_text(
-            "Shows how the picture will really look on the wall: soft where the projector is \
-             out of focus, shadowed behind objects, and faded by room light. The projectors \
-             themselves stay sharp",
-        );
+    ui.checkbox(&mut canvas.focus.preview, SIMULATE)
+        .on_hover_text(SIMULATE_HINT);
     ui.add_enabled_ui(has_focus, |ui| {
         ui.checkbox(&mut canvas.focus.map, "Focus map")
             .on_hover_text("How sharp this projector's picture is across the room")
@@ -380,18 +449,6 @@ fn scan_overlays(
     });
     ui.checkbox(&mut canvas.show_found, "Found surfaces")
         .on_hover_text("Flat areas the scan found; click one on the canvas to use it");
-}
-
-/// Mappings menu inside the Map toolbar: save the current spot, recall one, or export/import.
-fn mappings_toolbar_menu(
-    ui: &mut egui::Ui,
-    editor: &Editor,
-    state: &mut PanelState,
-    actions: &mut Actions,
-) {
-    ui.menu_button("Mappings", |ui| {
-        super::super::shell::room_spots_menu_items(ui, &editor.project.name, state, actions, true);
-    });
 }
 
 /// Inner UI for the Design workspace's Surfaces left rail: the current projector's hierarchy

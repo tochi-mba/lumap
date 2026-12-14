@@ -251,6 +251,16 @@ pub fn surface_at_in_view(
     best.map(|b| b.1)
 }
 
+/// The line of muted text in the whole-room view's top-left corner: that this is the whole
+/// room, through which camera or seat, and how many projectors light it.
+#[must_use]
+pub fn header_text(seen_from: &str, projectors: usize) -> String {
+    format!(
+        "Whole room · {seen_from} · {projectors} projector{} lit",
+        if projectors == 1 { "" } else { "s" }
+    )
+}
+
 /// Draws the whole-room view in `avail`. False when no projector has a scan yet, and nothing
 /// was drawn.
 #[allow(clippy::too_many_lines)]
@@ -483,18 +493,13 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, ava
     painter.text(
         avail.min + egui::vec2(6.0, 4.0),
         egui::Align2::LEFT_TOP,
-        format!(
-            "Room Camera Space · {} · {} projector{} lit",
-            active_view.label(),
-            scans.len(),
-            if scans.len() == 1 { "" } else { "s" }
-        ),
+        header_text(&active_view.label(), scans.len()),
         egui::FontId::proportional(12.0),
         crate::theme::MUTED,
     );
     if realistic {
         let galley = painter.layout(
-            "Room preview: real blur and shadows".into(),
+            super::focus_view::SIMULATE_PILL.into(),
             egui::FontId::proportional(11.0),
             crate::theme::SIGNAL,
             (avail.width() - 24.0).max(80.0),
@@ -628,5 +633,17 @@ mod tests {
         let shadowed = lit.data[7 * 4];
         assert!(bright > 200, "lit region should glow brightly: {bright}");
         assert!(shadowed < 60, "cast shadow should remain dark: {shadowed}");
+    }
+
+    #[test]
+    fn the_header_names_the_view_in_plain_words() {
+        assert_eq!(
+            header_text("Main camera", 1),
+            "Whole room · Main camera · 1 projector lit"
+        );
+        assert_eq!(
+            header_text("Camera: side", 2),
+            "Whole room · Camera: side · 2 projectors lit"
+        );
     }
 }

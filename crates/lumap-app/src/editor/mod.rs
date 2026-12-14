@@ -1,6 +1,7 @@
 //! The egui editor and show player.
 
 mod canvas;
+mod canvas_dock;
 mod displays;
 #[cfg(test)]
 mod e2e_tests;
