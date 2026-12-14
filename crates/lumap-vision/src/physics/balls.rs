@@ -1,12 +1,16 @@
 //! Balls of light and marbles: gravity, restitution and friction against solid cells (the
 //! contact normal is the local gradient of the solid field), against each other through a
 //! bucket grid, and, for balls, against the frame.
+//!
+//! Balls launch once the room is set, into cells it leaves open. A marble reads the slope under
+//! it over a few cells, so a staircase of edge pixels is a ramp, and it is kept rolling: down a
+//! slope, or along a level ledge the way it was heading until it falls off the end.
 
 use super::{Grid, Kind, World, DYNAMIC, MAX_BALLS, MAX_MARBLES, STEP};
 use crate::image::Rgba;
 use crate::paint::light;
 use lumap_core::geom::Vec2;
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 
 /// Gravity as a fraction of the frame height per second squared.
 const GRAVITY: f64 = 0.9;
@@ -18,6 +22,16 @@ const SHOVE: f64 = 0.5;
 const ESCAPE_RINGS: i64 = 24;
 /// Restitution between two balls.
 const PAIR_RESTITUTION: f64 = 0.9;
+/// Spots tried for a ball's launch before the nearest open cell is taken.
+const LAUNCH_TRIES: usize = 24;
+/// How far round a marble the slope is read, in radii.
+const SLOPE_REACH: f64 = 2.5;
+/// A surface leaning less than this (the sine of its angle) counts as level.
+const LEVEL: f64 = 0.05;
+/// The pace a marble is kept rolling at, as a fraction of the frame height per second.
+const ROLL: f64 = 0.10;
+/// How hard a slow marble is pushed along, as a fraction of the frame height per second squared.
+const ROLL_PUSH: f64 = 0.6;
 
 /// How one kind of ball behaves.
 #[derive(Debug, Clone, Copy)]
@@ -34,6 +48,8 @@ pub(super) struct Feel {
     walls: bool,
     /// Seconds still before a ball is kicked or a marble starts again.
     patience: f64,
+    /// Whether it rolls: reads smoothed slopes and is nudged along what holds it up.
+    rolls: bool,
 }
 
 const BOUNCE: Feel = Feel {
@@ -44,6 +60,7 @@ const BOUNCE: Feel = Feel {
     radius: 0.018,
     walls: true,
     patience: 1.5,
+    rolls: false,
 };
 
 const MARBLE: Feel = Feel {
@@ -54,6 +71,7 @@ const MARBLE: Feel = Feel {
     radius: 0.015,
     walls: false,
     patience: 3.0,
+    rolls: true,
 };
 
 pub(super) fn feel(kind: Kind) -> Feel {
@@ -72,10 +90,12 @@ pub(super) fn radius(feel: Feel, height: u32) -> f64 {
 pub(super) struct Ball {
     pub(super) p: Vec2,
     pub(super) v: Vec2,
-    r: f64,
-    /// Seconds spent still and touching something.
-    still: f64,
-    phase: f64,
+    pub(super) r: f64,
+    /// Seconds spent still and touching something (a marble: without getting anywhere).
+    pub(super) still: f64,
+    pub(super) phase: f64,
+    /// Where a marble last got somewhere: it starts again when it stays near it too long.
+    anchor: Vec2,
 }
 
 /// A uniform grid of linked lists over the balls, rebuilt every sub-step without allocating.
@@ -174,6 +194,61 @@ fn contact(grid: &Grid, p: Vec2, r: f64) -> Option<Contact> {
     found
 }
 
+/// Which way the solid cells within `reach` of `p` face, as a unit vector pointing away from
+/// them: the solid field's gradient over a neighbourhood, so one stair of pixels does not turn it.
+pub(super) fn slope(grid: &Grid, p: Vec2, reach: f64) -> Option<Vec2> {
+    let c = grid.cell;
+    let (cx0, cx1) = (
+        ((p.x - reach) / c).floor() as i64,
+        ((p.x + reach) / c).floor() as i64,
+    );
+    let (cy0, cy1) = (
+        ((p.y - reach) / c).floor() as i64,
+        ((p.y + reach) / c).floor() as i64,
+    );
+    let mut away = Vec2::ZERO;
+    for cy in cy0..=cy1 {
+        for cx in cx0..=cx1 {
+            if grid.solid_at(cx, cy) == 0 {
+                continue;
+            }
+            let d = p - Vec2::new(grid.centre(cx), grid.centre(cy));
+            let dist = d.length();
+            if dist >= reach || dist < 1e-9 {
+                continue;
+            }
+            away = away + d * ((1.0 - dist / reach) / dist);
+        }
+    }
+    let len = away.length();
+    (len > 1e-9).then(|| away * (1.0 / len))
+}
+
+/// Keeps a marble that something holds up rolling: down a slope, or along a level ledge the way
+/// it was heading (its phase picks a side when it has none), up to a walking pace. `n` is the
+/// unit normal of what it rests on and `h` the frame height.
+pub(super) fn roll(b: &mut Ball, n: Vec2, h: f64) {
+    if n.y > -0.3 {
+        // A wall or a ceiling: nothing to roll along.
+        return;
+    }
+    // Along the surface, pointing right; its `y` is the sine of the lean (positive: downhill).
+    let along = Vec2::new(-n.y, n.x);
+    let heading = b.v.dot(along);
+    let dir = if along.y.abs() > LEVEL {
+        along.y.signum()
+    } else if heading.abs() > 1e-6 {
+        heading.signum()
+    } else if b.phase < PI {
+        -1.0
+    } else {
+        1.0
+    };
+    if heading * dir < ROLL * h {
+        b.v = b.v + along * (dir * ROLL_PUSH * h * STEP);
+    }
+}
+
 /// The centre of the nearest open cell to `p`, searching outward ring by ring.
 fn escape(grid: &Grid, p: Vec2) -> Option<Vec2> {
     let (cx, cy) = ((p.x / grid.cell).floor() as i64, grid.row(p.y));
@@ -203,24 +278,37 @@ fn escape(grid: &Grid, p: Vec2) -> Option<Vec2> {
 }
 
 impl World {
-    fn new_ball(&mut self, p: Vec2, v: Vec2) -> Ball {
+    pub(super) fn new_ball(&mut self, p: Vec2, v: Vec2) -> Ball {
         Ball {
             p,
             v,
             r: radius(feel(self.kind), self.height),
             still: 0.0,
             phase: self.rng.range(0.0, TAU),
+            anchor: p,
         }
     }
 
+    /// Puts the balls of light in the air, each where the room and the shadows leave it room:
+    /// a ball that started inside an edge would be thrown out of it at full speed.
     pub(super) fn launch_balls(&mut self) {
+        self.launched = true;
         let (w, h) = (f64::from(self.width), f64::from(self.height));
         let r = radius(BOUNCE, self.height);
         for _ in 0..BOUNCE.count.min(MAX_BALLS) {
-            let p = Vec2::new(
-                self.rng.range(r, (w - r).max(r)),
-                self.rng.range(r, (h * 0.6).max(r)),
-            );
+            let mut p = Vec2::new(w * 0.5, h * 0.3);
+            for _ in 0..LAUNCH_TRIES {
+                p = Vec2::new(
+                    self.rng.range(r, (w - r).max(r)),
+                    self.rng.range(r, (h * 0.6).max(r)),
+                );
+                if contact(&self.grid, p, r * 1.5).is_none() {
+                    break;
+                }
+            }
+            if contact(&self.grid, p, r).is_some() {
+                p = escape(&self.grid, p).unwrap_or(p);
+            }
             let v = Vec2::new(self.rng.range(-0.4, 0.4) * h, self.rng.range(-0.3, 0.1) * h);
             let ball = self.new_ball(p, v);
             self.balls.push(ball);
@@ -257,7 +345,7 @@ impl World {
     }
 
     /// Integrates one ball and resolves it against the frame and solids; true when it touches.
-    fn move_ball(&self, b: &mut Ball, feel: Feel) -> bool {
+    pub(super) fn move_ball(&self, b: &mut Ball, feel: Feel) -> bool {
         let (w, h) = (f64::from(self.width), f64::from(self.height));
         b.v.y += GRAVITY * h * STEP;
         b.v = b.v * (1.0 - feel.drag * STEP);
@@ -287,28 +375,41 @@ impl World {
             }
         }
         let g = &self.grid;
-        if g.solid_at((b.p.x / g.cell).floor() as i64, g.row(b.p.y)) != 0 {
-            // Swallowed by a shadow (or spawned inside an edge): pop out to open space.
+        let inside = g.solid_at((b.p.x / g.cell).floor() as i64, g.row(b.p.y));
+        if inside != 0 {
+            // Swallowed: pop out to open space. A shadow that moved over it shoves it out; an
+            // edge it slipped into only lets it go, without the kick.
             if let Some(to) = escape(g, b.p) {
-                let d = to - b.p;
-                let len = d.length().max(1e-9);
-                b.v = d * ((len / STEP * SHOVE).min(h) / len);
+                if inside & DYNAMIC != 0 {
+                    let d = to - b.p;
+                    let len = d.length().max(1e-9);
+                    b.v = d * ((len / STEP * SHOVE).min(h) / len);
+                } else {
+                    b.v = b.v * 0.5;
+                }
                 b.p = to;
             }
             return true;
         }
+        let mut held: Option<Vec2> = None;
         for _ in 0..3 {
             let Some(c) = contact(g, b.p, b.r) else {
                 break;
             };
             touching = true;
             let len = c.push.length();
-            let n = if len > 1e-9 {
+            let mut n = if len > 1e-9 {
                 c.push * (1.0 / len)
             } else {
                 Vec2::new(0.0, -1.0)
             };
             b.p = b.p + n * c.depth;
+            if feel.rolls {
+                // The slope over a few cells, so a staircase of pixels is a ramp, not steps.
+                if let Some(smooth) = slope(g, b.p, b.r * SLOPE_REACH).filter(|s| s.dot(n) > 0.0) {
+                    n = smooth;
+                }
+            }
             let vn = b.v.dot(n);
             if vn < 0.0 {
                 let slide = b.v - n * vn;
@@ -317,6 +418,10 @@ impl World {
             if c.dynamic {
                 b.v = b.v + n * (c.depth / STEP * SHOVE).min(0.8 * h);
             }
+            held = Some(n);
+        }
+        if let (true, Some(n)) = (feel.rolls, held) {
+            roll(b, n, h);
         }
         touching
     }
@@ -324,20 +429,28 @@ impl World {
     /// Kicks still balls back into the air and starts lost or still marbles again.
     fn settle_ball(&mut self, mut b: Ball, touching: bool, feel: Feel) -> Ball {
         let (w, h) = (f64::from(self.width), f64::from(self.height));
-        let slow = b.v.length() < STILL_SPEED * h;
-        b.still = if slow && touching {
-            b.still + STEP
-        } else {
-            0.0
-        };
         match self.kind {
             Kind::Marble => {
+                // A marble is kept rolling, so it is stuck when it gets nowhere, not when it
+                // is slow: caught in a cup, or between two others.
+                if b.p.distance(b.anchor) > b.r * 2.0 {
+                    b.anchor = b.p;
+                    b.still = 0.0;
+                } else {
+                    b.still += STEP;
+                }
                 let gone = b.p.y - b.r > h || b.p.x + b.r < 0.0 || b.p.x - b.r > w;
                 if gone || b.still > feel.patience {
                     return self.drop_marble();
                 }
             }
             Kind::Bounce | Kind::Snow => {
+                let slow = b.v.length() < STILL_SPEED * h;
+                b.still = if slow && touching {
+                    b.still + STEP
+                } else {
+                    0.0
+                };
                 if b.still > feel.patience {
                     b.v = Vec2::new(
                         self.rng.range(-0.35, 0.35) * h,

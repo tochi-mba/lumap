@@ -101,8 +101,19 @@ pub fn apply_paint_effect(
         PaintInput::Light => "Paint with light",
         PaintInput::Hand => "Paint with your hand",
     };
-    let status = format!("{title} is live on {projector}");
+    let handless = (input == PaintInput::Hand).then(hands_missing).flatten();
+    let status = match handless {
+        Some(why) => format!("{title} is on {projector}, but hands cannot be followed. {why}"),
+        None => format!("{title} is live on {projector}"),
+    };
     apply_full_frame_effect(editor, projector, title, kind, status)
+}
+
+/// Why hands cannot be followed on this computer, when they cannot (see
+/// `vision::hands_missing`): without this, paint with a hand shows nothing and says nothing.
+fn hands_missing() -> Option<String> {
+    use crate::editor::vision;
+    vision::hands_missing(vision::models_dir().as_deref())
 }
 
 fn apply_full_frame_effect(
@@ -362,6 +373,17 @@ pub fn controls(
                 .small(),
             );
             if i == PaintInput::Hand {
+                if let Some(why) = hands_missing() {
+                    ui.colored_label(
+                        crate::theme::LIVE,
+                        format!("Hands cannot be followed here. {why}"),
+                    );
+                    ui.label(
+                        RichText::new("Paint with a light works without them.")
+                            .weak()
+                            .small(),
+                    );
+                }
                 drawing_camera(ui, editor, camera, state);
             }
         }

@@ -10,6 +10,8 @@
 mod balls;
 pub(crate) mod rng;
 mod snow;
+#[cfg(test)]
+mod tests;
 
 use crate::image::{Gray, Rgba};
 use crate::paint::light;
@@ -154,18 +156,21 @@ pub struct World {
     spawn_debt: f64,
     balls: Vec<balls::Ball>,
     buckets: balls::Buckets,
+    /// Whether the balls of light are in the air yet.
+    launched: bool,
 }
 
 impl World {
     /// An empty room of `width` x `height` projector pixels simulating `kind`, its randomness
-    /// drawn from `seed`. Balls of light start in the air; snow and marbles arrive over time.
+    /// drawn from `seed`. Balls of light take to the air on the first [`World::step`], once
+    /// the room's edges are set, so none starts inside one; snow and marbles arrive over time.
     pub fn new(width: u32, height: u32, kind: Kind, seed: u64) -> Self {
         let width = width.max(1);
         let height = height.max(1);
         let grid = Grid::new(width, height);
         let feel = balls::feel(kind);
         let radius = balls::radius(feel, height);
-        let mut world = Self {
+        Self {
             width,
             height,
             kind,
@@ -182,15 +187,13 @@ impl World {
                 Kind::Marble => MAX_MARBLES,
             }),
             buckets: balls::Buckets::new(width, height, radius * 2.0, MAX_BALLS),
-        };
-        if kind == Kind::Bounce {
-            world.launch_balls();
+            launched: false,
         }
-        world
     }
 
-    /// The room's edges in projector pixels: 255 is solid (a dilated edge map works well;
-    /// ledges catch snow). An image of another size is scaled to the world.
+    /// The room's edges in projector pixels: 255 is solid (ledges catch snow; lines that are
+    /// 4-connected leave no diagonal gap to slip through). An image of another size is scaled
+    /// to the world.
     pub fn set_static(&mut self, edges: &Gray) {
         self.grid.paint(edges, STATIC, self.width, self.height);
     }
@@ -206,6 +209,9 @@ impl World {
     pub fn step(&mut self, dt: f64) {
         if !dt.is_finite() || dt <= 0.0 {
             return;
+        }
+        if self.kind == Kind::Bounce && !self.launched {
+            self.launch_balls();
         }
         self.pending += dt;
         let mut steps = 0;

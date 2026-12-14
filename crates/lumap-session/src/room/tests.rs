@@ -1,0 +1,534 @@
+#![allow(clippy::unwrap_used)]
+
+use super::*;
+
+#[test]
+fn a_room_source_nobody_asks_for_rests_until_it_is_asked_again() {
+    let fresh = Asked::new();
+    assert!(!fresh.resting(), "new: it draws its first pictures unasked");
+    let Some(born) = Instant::now().checked_sub(REST_AFTER * 4) else {
+        return;
+    };
+    let old = Asked {
+        born,
+        at_ms: Arc::new(AtomicU64::new(0)),
+    };
+    assert!(old.resting(), "nobody asked for a long time");
+    old.now();
+    assert!(!old.resting(), "asked: it draws again");
+}
+
+#[test]
+fn edges_shrink_and_clearing_reaches_running_paint() {
+    let mut e = Gray::new(9, 9);
+    e.set(4, 4, 255);
+    let small = solids::shrink_edges(&e, (3, 3));
+    assert_eq!(small.get(1, 1), 255);
+    assert_eq!(small.data.iter().filter(|&&v| v > 0).count(), 1);
+    assert!(!clear_paint("nobody"));
+    let c = counter("paint-a");
+    assert!(clear_paint("paint-a"));
+    assert_eq!(c.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
+    // The simulated shadow: a disc 61 px across in the middle of a 640 by 360 frame.
+    let pointer = Inputs {
+        sim_pointer: Some(([0.5, 0.5], false)),
+        ..Inputs::default()
+    };
+    let pixel = |frame: &Frame, x: usize, y: usize| {
+        let i = (y * frame.width as usize + x) * 4;
+        [
+            frame.rgba[i],
+            frame.rgba[i + 1],
+            frame.rgba[i + 2],
+            frame.rgba[i + 3],
+        ]
+    };
+    let second = |effect: RoomEffect, color: [f32; 4], inputs: &Inputs| {
+        let kind = SourceKind::Room {
+            projector: "left".into(),
+            effect,
+            color,
+            speed: 1.0,
+            text: String::new(),
+        };
+        let mut state = State::default();
+        let mut frame = render(&kind, inputs, &mut state, 1.0 / 30.0, 0.0, 0);
+        for i in 1..30 {
+            frame = render(
+                &kind,
+                inputs,
+                &mut state,
+                1.0 / 30.0,
+                f64::from(i) / 30.0,
+                0,
+            );
+        }
+        frame
+    };
+    // The fill: the tint in the shadow, as opaque as the tint, and nothing outside it.
+    let fill = second(RoomEffect::ShadowFill, [1.0, 0.5, 0.0, 0.5], &pointer);
+    let inside = pixel(&fill, 320, 180);
+    assert!((126..=129).contains(&inside[3]), "{inside:?}");
+    assert!(inside[0] > inside[1] && inside[2] == 0, "{inside:?}");
+    assert_eq!(pixel(&fill, 10, 10), [0; 4]);
+    assert_eq!(pixel(&fill, 320, 100), [0; 4]);
+    // Monsters: white eyes in the shadow, nothing outside it.
+    let eyes = second(RoomEffect::ShadowMonsters, [1.0; 4], &pointer);
+    let mut white = 0;
+    for y in 0..360 {
+        for x in 0..640 {
+            let px = pixel(&eyes, x, y);
+            let (dx, dy) = (x as f64 + 0.5 - 320.0, y as f64 + 0.5 - 180.0);
+            if dx.hypot(dy) > 34.0 {
+                assert_eq!(px[3], 0, "light outside the shadow at ({x}, {y})");
+            }
+            white += usize::from(px == [255; 4]);
+        }
+    }
+    assert!(white > 4, "{white}");
+    // With a camera watching, the backlight comes up on a dark backdrop, under the fill.
+    let watched = Inputs {
+        backdrop: Some(Arc::new(Gray::new(16, 9))),
+        ..pointer.clone()
+    };
+    let lit = second(RoomEffect::ShadowFill, [1.0, 0.5, 0.0, 1.0], &watched);
+    let wall = pixel(&lit, 10, 10);
+    assert_eq!(wall[..3], [255, 255, 255]);
+    assert!((76..=77).contains(&wall[3]), "{wall:?}");
+    assert_eq!(pixel(&lit, 320, 180)[3], 255);
+    // The physics effects have no use for a backdrop.
+    let snow = second(RoomEffect::Snow, [1.0; 4], &watched);
+    assert_eq!((snow.width, snow.height), (640, 360));
+}
+
+#[test]
+fn a_room_source_renders_without_a_scan_and_stops_on_drop() {
+    let kind = SourceKind::Room {
+        projector: "left".into(),
+        effect: RoomEffect::Snow,
+        color: [1.0; 4],
+        speed: 1.0,
+        text: String::new(),
+    };
+    let mut src = RoomSource::start(
+        "snow",
+        kind.clone(),
+        Arc::new(Mutex::new(Inputs::default())),
+    );
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut frame = src.frame(0.0);
+    while frame.is_none() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+        frame = src.frame(0.0);
+    }
+    let frame = frame.unwrap();
+    assert_eq!((frame.width, frame.height), (640, 360));
+    assert!(src.is_live());
+    src.configure(&kind);
+    drop(src);
+}
+
+#[test]
+fn a_drawing_camera_s_picture_is_mirrored_onto_the_wall() {
+    let mut seen = crate::vision::Seen {
+        size: (200, 100),
+        ..Default::default()
+    };
+    seen.gestures.push(lumap_vision::gestures::GestureReading {
+        gesture: lumap_core::cammap::Gesture::Pinch,
+        value: 1.0,
+    });
+    let mut lm = [Vec2::new(0.0, 0.0); 21];
+    lm[4] = Vec2::new(50.0, 25.0);
+    lm[8] = Vec2::new(50.0, 25.0);
+    seen.hands.push(lumap_vision::gestures::HandPose {
+        landmarks: lm,
+        handedness: 1.0,
+        score: 0.99,
+    });
+    let shared = Arc::new(VisionShared::default());
+    *shared.seen.lock().unwrap() = seen;
+    let inputs = Inputs {
+        vision: Some(shared),
+        own_camera: true,
+        ..Inputs::default()
+    };
+    // The camera faces the person drawing: a hand a quarter of the way across its picture is
+    // three quarters of the way across the wall, and as far down as it looks.
+    let pt = pen_position(&inputs, PaintInput::Hand, (600, 300)).unwrap();
+    assert!(
+        (pt.x - 450.0).abs() < 1e-6 && (pt.y - 75.0).abs() < 1e-6,
+        "{pt:?}"
+    );
+    // The hand cursor on the wall goes the same way, and stays on the wall.
+    let mut scan = crate::scan::leaning_scan("left");
+    scan.stats.camera = "wall".into();
+    let tip = Vec2::new(50.0, 25.0);
+    let n = map_hand_to_projector(&scan, tip, (200, 100), Some("desk")).unwrap();
+    assert!(
+        (n.x - 0.75).abs() < 1e-9 && (n.y - 0.25).abs() < 1e-9,
+        "{n:?}"
+    );
+    let off = Vec2::new(-20.0, 400.0);
+    let n = map_hand_to_projector(&scan, off, (200, 100), Some("desk")).unwrap();
+    assert!(
+        (n.x - 1.0).abs() < 1e-9 && (n.y - 1.0).abs() < 1e-9,
+        "{n:?}"
+    );
+    // The wall's own camera sees the wall, not the person: it goes through the scan.
+    let through = scan
+        .corr
+        .sample(tip)
+        .map(|p| p.x / f64::from(scan.corr.proj_w));
+    let wall = map_hand_to_projector(&scan, tip, (200, 100), Some("wall")).map(|n| n.x);
+    assert_eq!(wall.is_some(), through.is_some());
+    if let (Some(a), Some(b)) = (wall, through) {
+        assert!((a - b).abs() < 1e-9);
+    }
+    assert!(mirrored(tip, (0, 100)).is_none());
+}
+
+fn rgba_at(frame: &Frame, x: usize, y: usize) -> [u8; 4] {
+    let i = (y * frame.width as usize + x) * 4;
+    [
+        frame.rgba[i],
+        frame.rgba[i + 1],
+        frame.rgba[i + 2],
+        frame.rgba[i + 3],
+    ]
+}
+
+fn paint_kind(color: [f32; 4], size: f32) -> SourceKind {
+    SourceKind::Paint {
+        projector: "left".into(),
+        input: PaintInput::Light,
+        brush: Brush::Ink,
+        color,
+        size,
+        fade_seconds: 0.0,
+    }
+}
+
+#[test]
+fn a_change_of_colour_or_width_leaves_what_is_already_painted_alone() {
+    // A simulated light draws a line across a 640 by 360 picture, a quarter or three
+    // quarters of the way down, then lifts.
+    let draw = |kind: &SourceKind, state: &mut State, v: f32| {
+        for i in 0..=20u8 {
+            let at = Inputs {
+                sim_pointer: Some(([0.2 + 0.02 * f32::from(i), v], true)),
+                ..Inputs::default()
+            };
+            render(kind, &at, state, 1.0 / 30.0, f64::from(i) / 30.0, 0);
+        }
+        render(kind, &Inputs::default(), state, 1.0 / 30.0, 1.0, 0)
+    };
+    let mut state = State::default();
+    // Thin and red first (12 projector pixels are 4 here)...
+    let red = paint_kind([1.0, 0.0, 0.0, 1.0], 12.0);
+    let first = draw(&red, &mut state, 0.25);
+    assert_eq!(rgba_at(&first, 256, 90), [255, 0, 0, 255]);
+    // ...then the source is set to thick and blue, and a second line goes under it.
+    let blue = paint_kind([0.0, 0.0, 1.0, 1.0], 36.0);
+    let both = draw(&blue, &mut state, 0.75);
+    assert_eq!(rgba_at(&both, 256, 270), [0, 0, 255, 255]);
+    assert_eq!(rgba_at(&both, 256, 274), [0, 0, 255, 255]);
+    // The first line is still red, and still thin.
+    assert_eq!(rgba_at(&both, 256, 90), [255, 0, 0, 255]);
+    assert_eq!(rgba_at(&both, 256, 94)[3], 0);
+}
+
+#[test]
+fn paint_and_snow_keep_running_when_something_else_in_the_show_changes() {
+    use lumap_core::project::Source;
+    let mut editor = show_with(&[("snow", RoomEffect::Snow)]);
+    assert!(editor.edit(|p| {
+        p.sources.push(Source {
+            id: "paint".into(),
+            kind: paint_kind([1.0; 4], 12.0),
+        });
+    }));
+    let mut runtime = Runtime::default();
+    runtime.sync(&mut editor, None);
+    let running = |runtime: &Runtime, id: &str| Arc::downgrade(&runtime.attached[id].1);
+    let (snow, paint) = (running(&runtime, "snow"), running(&runtime, "paint"));
+    // Something else joins the show, and every source is gone through again.
+    let epoch = editor.sources_epoch;
+    assert!(editor.edit(|p| {
+        p.sources.push(Source {
+            id: "glow".into(),
+            kind: SourceKind::Solid { color: [1.0; 4] },
+        });
+    }));
+    assert!(editor.sources_epoch > epoch);
+    runtime.sync(&mut editor, None);
+    for (id, was) in [("snow", &snow), ("paint", &paint)] {
+        let same = was
+            .upgrade()
+            .is_some_and(|w| Arc::ptr_eq(&w, &runtime.attached[id].1));
+        assert!(same, "{id} was started again");
+        // Held by the runtime and by the thread that is still drawing.
+        assert_eq!(Arc::strong_count(&runtime.attached[id].1), 2, "{id}");
+    }
+    // An edit that changes the snow itself opens it again; the paint is still left alone.
+    assert!(editor.edit(|p| {
+        for s in &mut p.sources {
+            if s.id == "snow" {
+                s.kind = room_kind(RoomEffect::Bounce);
+            }
+        }
+    }));
+    runtime.sync(&mut editor, None);
+    assert!(snow.upgrade().is_none(), "the old snow went on running");
+    assert!(runtime.attached.contains_key("snow"));
+    assert!(paint
+        .upgrade()
+        .is_some_and(|w| Arc::ptr_eq(&w, &runtime.attached["paint"].1)));
+}
+
+fn room_kind(effect: RoomEffect) -> SourceKind {
+    SourceKind::Room {
+        projector: "left".into(),
+        effect,
+        color: [1.0; 4],
+        speed: 1.0,
+        text: String::new(),
+    }
+}
+
+#[test]
+fn snow_and_marbles_watch_for_shadows_like_the_shadow_effects_do() {
+    let inputs = Inputs {
+        sim_pointer: Some(([0.5, 0.5], false)),
+        ..Inputs::default()
+    };
+    for effect in RoomEffect::ALL {
+        let mask = shadow_mask(&inputs, &room_kind(effect), (120, 80));
+        assert_eq!(
+            mask.get(60, 40) > 0,
+            effect != RoomEffect::Trace,
+            "{effect:?}"
+        );
+    }
+}
+
+#[test]
+fn physics_effects_run_on_the_scan_s_solids_and_feel_a_shadow() {
+    let mut scan = crate::scan::leaning_scan("left");
+    let mut edges = Gray::new(scan.map.proj_w, scan.map.proj_h);
+    for x in 30..290 {
+        edges.set(x, 120, 255);
+    }
+    scan.edges = edges;
+    // Nothing named and no steps: the long line stands in for the room.
+    scan.features.clear();
+    scan.steps = lumap_vision::depth::Steps {
+        spacing: 6,
+        size: (0, 0),
+        jump: Vec::new(),
+    };
+    let inputs = Inputs {
+        scan: Some(Arc::new(scan)),
+        sim_pointer: Some(([0.5, 0.3], false)),
+        ..Inputs::default()
+    };
+    for effect in [RoomEffect::Snow, RoomEffect::Bounce, RoomEffect::MarbleRun] {
+        let mut state = State::default();
+        let mut frame = render(&room_kind(effect), &inputs, &mut state, 1.0 / 30.0, 0.0, 0);
+        for i in 1..30 {
+            let t = f64::from(i) / 30.0;
+            frame = render(&room_kind(effect), &inputs, &mut state, 1.0 / 30.0, t, 0);
+        }
+        // A third of the 320 by 180 projector.
+        assert_eq!((frame.width, frame.height), (106, 60), "{effect:?}");
+        let solid = state.solids.as_ref().unwrap();
+        assert!(solid.get(50, 40) > 0, "{effect:?}: the scan's long line");
+        let (_, world) = state.world.as_ref().unwrap();
+        assert!(!world.is_empty(), "{effect:?}");
+        assert!(frame.rgba.chunks_exact(4).any(|p| p[3] > 0), "{effect:?}");
+    }
+}
+
+#[test]
+fn trace_runs_as_fast_as_asked_and_a_change_of_speed_never_jumps() {
+    let mut scan = crate::scan::leaning_scan("left");
+    let mut edges = Gray::new(scan.map.proj_w, scan.map.proj_h);
+    for x in 30..290 {
+        edges.set(x, 90, 255);
+    }
+    scan.edges = edges;
+    let inputs = Inputs {
+        scan: Some(Arc::new(scan)),
+        ..Inputs::default()
+    };
+    let trace = |speed: f32| SourceKind::Room {
+        projector: "left".into(),
+        effect: RoomEffect::Trace,
+        color: [1.0; 4],
+        speed,
+        text: String::new(),
+    };
+    // Twenty frames of a twentieth of a second: one second of the room's time.
+    let run = |speed: f32| {
+        let mut state = State::default();
+        for i in 0..20 {
+            render(&trace(speed), &inputs, &mut state, 0.05, f64::from(i), 0);
+        }
+        state
+    };
+    let (one, three) = (run(1.0), run(3.0));
+    assert!((one.clock - 1.0).abs() < 1e-9, "{}", one.clock);
+    assert!(
+        (three.clock - 3.0).abs() < 1e-9,
+        "three times the pace, not nine: {}",
+        three.clock
+    );
+    // The scan's one line, a third of the size.
+    let line = one.trace.as_ref().unwrap();
+    assert_eq!(line.chains(), 1);
+    let length = line.length(0).unwrap();
+    assert!((length - 86.0).abs() < 1.0, "{length}");
+    // Turning the speed up changes the pace from here on, never where the light is.
+    let mut state = run(1.0);
+    let frame = render(&trace(4.0), &inputs, &mut state, 0.05, 99.0, 0);
+    assert!((state.clock - 1.2).abs() < 1e-9, "{}", state.clock);
+    assert_eq!((frame.width, frame.height), (106, 60));
+    let lit = |x: usize| frame.rgba[(30 * 106 + x) * 4 + 3];
+    assert!(lit(50) > 0 && lit(102) == 0, "{} {}", lit(50), lit(102));
+    // A speed that is not a number stops the clock instead of poisoning it.
+    render(&trace(f32::NAN), &inputs, &mut state, 0.05, 100.0, 0);
+    assert!((state.clock - 1.2).abs() < 1e-9);
+    // No scan: nothing to run along, and a clear frame.
+    let mut bare = State::default();
+    let empty = render(&trace(1.0), &Inputs::default(), &mut bare, 0.05, 0.0, 0);
+    assert_eq!(bare.trace.as_ref().unwrap().chains(), 0);
+    assert!(empty.rgba.iter().all(|&v| v == 0));
+}
+
+#[test]
+fn letters_land_on_the_room_s_ledges_and_on_a_shadow() {
+    let rain = SourceKind::Room {
+        projector: "left".into(),
+        effect: RoomEffect::Letters,
+        color: [1.0; 4],
+        speed: 1.0,
+        text: "RAIN".into(),
+    };
+    let seconds = |inputs: &Inputs, seconds: u32| {
+        let mut state = State::default();
+        let mut frame = render(&rain, inputs, &mut state, 1.0 / 30.0, 0.0, 0);
+        for i in 1..seconds * 30 {
+            frame = render(
+                &rain,
+                inputs,
+                &mut state,
+                1.0 / 30.0,
+                f64::from(i) / 30.0,
+                0,
+            );
+        }
+        (state, frame)
+    };
+    // A scan with one long ledge across the room, a third of the way up from the floor.
+    let mut scan = crate::scan::leaning_scan("left");
+    let mut edges = Gray::new(scan.map.proj_w, scan.map.proj_h);
+    for x in 0..320 {
+        edges.set(x, 120, 255);
+    }
+    scan.edges = edges;
+    scan.features.clear();
+    scan.steps = lumap_vision::depth::Steps {
+        spacing: 6,
+        size: (0, 0),
+        jump: Vec::new(),
+    };
+    let inputs = Inputs {
+        scan: Some(Arc::new(scan)),
+        ..Inputs::default()
+    };
+    let (state, frame) = seconds(&inputs, 3);
+    // The frame is 106 by 60 and the ledge its row 40: letters 5 by 7 stand on it at row 33.
+    let letters = state.letters.as_ref().unwrap();
+    assert_eq!(letters.letter_size(), (5, 7));
+    let resting: Vec<_> = letters.letters().filter(|l| l.resting).collect();
+    assert!(resting.len() >= 3, "{resting:?}");
+    assert!(
+        resting.iter().all(|l| (l.y - 33.0).abs() < 1e-9),
+        "{resting:?}"
+    );
+    assert!(frame.rgba.chunks_exact(4).any(|p| p[3] > 0));
+    // No scan, and a shadow in the middle of a 640 by 360 frame: the letters over it stand on
+    // its top, the rest fall past.
+    let inputs = Inputs {
+        sim_pointer: Some(([0.5, 0.5], false)),
+        ..Inputs::default()
+    };
+    let (state, _) = seconds(&inputs, 10);
+    let letters = state.letters.as_ref().unwrap();
+    assert_eq!(letters.letter_size(), (15, 21));
+    let resting: Vec<_> = letters.letters().filter(|l| l.resting).collect();
+    assert!(resting.len() >= 3, "{resting:?}");
+    for l in &resting {
+        assert!((120.0..=160.0).contains(&l.y), "{l:?}");
+        assert!((270.0..=350.0).contains(&l.x), "{l:?}");
+    }
+    assert!(letters.letters().any(|l| !l.resting && l.y > 200.0));
+}
+
+/// The demo show with a room effect source for each `(id, effect)`, on its left projector.
+fn show_with(effects: &[(&str, RoomEffect)]) -> crate::Editor {
+    let mut editor = crate::Editor::new(lumap_core::project::demo_project(), None);
+    assert!(editor.edit(|p| {
+        for (id, effect) in effects {
+            p.sources.push(lumap_core::project::Source {
+                id: (*id).into(),
+                kind: room_kind(*effect),
+            });
+        }
+    }));
+    editor
+}
+
+/// What the running source `id` was last handed.
+fn handed(runtime: &Runtime, id: &str) -> Inputs {
+    runtime.attached[id].1.lock().unwrap().clone()
+}
+
+#[test]
+fn the_runtime_names_the_shadow_watchers_and_hands_the_backlit_ones_a_backdrop() {
+    let mut editor = show_with(&[
+        ("fill", RoomEffect::ShadowFill),
+        ("snow", RoomEffect::Snow),
+        ("trace", RoomEffect::Trace),
+    ]);
+    let mut runtime = Runtime::default();
+    runtime.sync(&mut editor, None);
+    assert_eq!(
+        runtime.shadow_watchers("left"),
+        vec![("fill".to_string(), true), ("snow".to_string(), false)]
+    );
+    assert!(runtime.shadow_watchers("right").is_empty());
+    assert_eq!(runtime.needs_camera(), (false, false, true));
+    assert_eq!(runtime.shadow_projectors(), vec!["left".to_string()]);
+    assert!(handed(&runtime, "fill").backdrop.is_none());
+    // The app says what is behind the effects: the backlit one is told, snow is not.
+    let backdrop = Arc::new(Gray::new(16, 9));
+    runtime.set_backdrop("left", Arc::clone(&backdrop), Instant::now());
+    runtime.sync(&mut editor, None);
+    assert!(handed(&runtime, "fill")
+        .backdrop
+        .is_some_and(|b| Arc::ptr_eq(&b, &backdrop)));
+    assert!(handed(&runtime, "snow").backdrop.is_none());
+    assert!(handed(&runtime, "trace").backdrop.is_none());
+    // A backdrop given long ago is forgotten: the camera has stopped watching.
+    let Some(long_ago) = Instant::now().checked_sub(BACKDROP_KEEPS * 3) else {
+        return;
+    };
+    runtime.set_backdrop("left", backdrop, long_ago);
+    runtime.sync(&mut editor, None);
+    assert!(handed(&runtime, "fill").backdrop.is_none());
+}

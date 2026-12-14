@@ -25,6 +25,8 @@ pub struct LiveState {
     pub(super) previous: Vec<CamEvent>,
     /// Shadow inputs per projector and when they were made.
     pub(super) shadows: HashMap<String, (Instant, ShadowInput)>,
+    /// What each projector somebody paints on with a light shows, and when that was worked out.
+    pub(super) lit: HashMap<String, (Instant, ShadowInput)>,
     /// A corner held by a pinching hand: surface, corner index.
     pub(super) grab: Option<(String, usize)>,
     /// The outcome of the last scan, for the lab.
@@ -696,12 +698,14 @@ impl LumapApp {
         } else {
             Vec::new()
         };
+        let lit = self.spot_inputs(now);
         let Some(v) = &self.vision else { return };
         v.want(Wants {
             spot,
             zones,
             shadows: shadow_inputs,
             hands,
+            lit,
         });
         let seen = v.seen();
         self.camera_events(&seen);

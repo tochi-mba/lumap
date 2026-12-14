@@ -1,8 +1,9 @@
 //! Painted strokes and the brushes that draw them.
 //!
 //! A [`Canvas`] collects strokes from a pen that goes down and up (a tracked light, a pinching
-//! hand) and renders them with a [`Brush`] into projector-resolution frames: anti-aliased lines
-//! with round caps and joins, faded by age when asked.
+//! hand) and renders them into projector-resolution frames: anti-aliased lines with round caps
+//! and joins, faded by age when asked. Every stroke keeps the [`Style`] the pen had when it
+//! was drawn, so a change of brush, colour or width never repaints what is already on the wall.
 
 pub(crate) mod light;
 #[cfg(test)]
@@ -29,6 +30,27 @@ const MAX_STROKES: usize = 512;
 /// A jump longer than this fraction of the frame diagonal starts a new stroke.
 const JUMP: f64 = 0.25;
 
+/// How the pen draws: what a stroke looks like from the moment it is started.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Style {
+    /// The look.
+    pub brush: Brush,
+    /// A straight RGBA tint in `0..=1` (the rainbow brush uses only its alpha).
+    pub color: [f32; 4],
+    /// The stroke width in canvas pixels.
+    pub size: f32,
+}
+
+impl Default for Style {
+    fn default() -> Self {
+        Self {
+            brush: Brush::default(),
+            color: [1.0; 4],
+            size: 4.0,
+        }
+    }
+}
+
 /// Strokes drawn with a pen over a projector-sized frame.
 #[derive(Debug)]
 pub struct Canvas {
@@ -37,6 +59,8 @@ pub struct Canvas {
     strokes: Vec<Stroke>,
     down: bool,
     next_id: u64,
+    /// How the pen draws now.
+    style: Style,
     /// The fade time (`f32` bits) the last render used, so `pen` can drop faded strokes.
     fade: AtomicU32,
 }
@@ -49,6 +73,7 @@ impl Clone for Canvas {
             strokes: self.strokes.clone(),
             down: self.down,
             next_id: self.next_id,
+            style: self.style,
             fade: AtomicU32::new(self.fade.load(Ordering::Relaxed)),
         }
     }
@@ -57,6 +82,8 @@ impl Clone for Canvas {
 #[derive(Debug, Clone)]
 struct Stroke {
     id: u64,
+    /// How the pen drew when the stroke was started.
+    style: Style,
     points: Vec<Point>,
     /// When the pen last touched it, in seconds.
     last_t: f64,
@@ -136,8 +163,16 @@ impl Canvas {
             strokes: Vec::new(),
             down: false,
             next_id: 0,
+            style: Style::default(),
             fade: AtomicU32::new(0.0_f32.to_bits()),
         }
+    }
+
+    /// Sets how the pen draws from now on. Strokes already drawn keep the style they were
+    /// drawn with; a stroke under way ends where the pen is and carries on from there in the
+    /// new style.
+    pub fn set_style(&mut self, style: Style) {
+        self.style = style;
     }
 
     /// Moves the pen at time `t` (seconds): `Some` is the pen down at a projector pixel, `None`
@@ -154,10 +189,24 @@ impl Canvas {
         let jump = JUMP * f64::from(self.width).hypot(f64::from(self.height)).max(8.0);
         if self.down {
             if let Some(stroke) = self.strokes.last_mut() {
-                match stroke.extend(p, t, jump) {
-                    Extend::Taken => return,
-                    Extend::TooFar => {}
-                    Extend::Full(last) => {
+                if stroke.style == self.style {
+                    match stroke.extend(p, t, jump) {
+                        Extend::Taken => return,
+                        Extend::TooFar => {}
+                        Extend::Full(last) => {
+                            self.start(&[last, p], t);
+                            return;
+                        }
+                    }
+                } else if let Some(last) = stroke.points.last().map(|q| q.pos) {
+                    // The pen changed while it was down: the line carries on from where it
+                    // is, drawn the new way.
+                    let d = last.distance(p);
+                    if d < MIN_STEP {
+                        self.start(&[last], t);
+                        return;
+                    }
+                    if d <= jump {
                         self.start(&[last, p], t);
                         return;
                     }
@@ -173,6 +222,7 @@ impl Canvas {
         }
         let mut stroke = Stroke {
             id: self.next_id,
+            style: self.style,
             points: Vec::with_capacity(64),
             last_t: t,
         };
@@ -210,19 +260,10 @@ impl Canvas {
     }
 
     /// Draws every stroke into `out` (resized to the canvas and cleared, its buffer reused) at
-    /// time `t`. `brush` picks the look, `color` is a straight RGBA tint in `0..=1` (the rainbow
-    /// brush uses only its alpha), `size` is the stroke width in projector pixels, and
-    /// `fade_seconds > 0` fades each stroke out over that long after the pen last touched it
-    /// (`0` keeps strokes until cleared).
-    pub fn render(
-        &self,
-        out: &mut Rgba,
-        brush: Brush,
-        color: [f32; 4],
-        size: f32,
-        fade_seconds: f32,
-        t: f64,
-    ) {
+    /// time `t`, each in the [`Style`] the pen had when it was started (see
+    /// [`Canvas::set_style`]). `fade_seconds > 0` fades each stroke out over that long after
+    /// the pen last touched it (`0` keeps strokes until cleared).
+    pub fn render(&self, out: &mut Rgba, fade_seconds: f32, t: f64) {
         let fade = if fade_seconds.is_finite() {
             fade_seconds.max(0.0)
         } else {
@@ -230,12 +271,6 @@ impl Canvas {
         };
         self.fade.store(fade.to_bits(), Ordering::Relaxed);
         light::begin(out, self.width, self.height);
-        let (rgb, alpha) = light::split(color);
-        let size = if size.is_finite() {
-            f64::from(size).max(0.5)
-        } else {
-            1.0
-        };
         for stroke in &self.strokes {
             let left = if fade > 0.0 {
                 (1.0 - (t - stroke.last_t) / f64::from(fade)).clamp(0.0, 1.0)
@@ -245,6 +280,13 @@ impl Canvas {
             if left <= 0.0 {
                 continue;
             }
+            let Style { brush, color, size } = stroke.style;
+            let (rgb, alpha) = light::split(color);
+            let size = if size.is_finite() {
+                f64::from(size).max(0.5)
+            } else {
+                1.0
+            };
             let a = alpha * left as f32;
             match brush {
                 Brush::Neon => neon(out, stroke, rgb, a, size),

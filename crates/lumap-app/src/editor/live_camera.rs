@@ -129,27 +129,64 @@ impl LumapApp {
                 .get(&projector)
                 .is_some_and(|(t, _)| now.duration_since(*t) < SHADOW_EVERY);
             if !fresh {
-                let projected = super::scene_for(&mut self.editor, &projector)
-                    .map(|scene| lumap_render::software::render_at(&scene, 160, 90))
-                    .map_or_else(
-                        || Gray::new(160, 90),
-                        |img| {
-                            Gray::from_rgba(&lumap_vision::Rgba {
-                                width: img.width(),
-                                height: img.height(),
-                                data: img.into_raw(),
-                            })
-                        },
-                    );
+                // What the camera should see where nobody stands: the show behind the effects
+                // that follow the shadows, under their backlight, and never what they draw in
+                // a shadow. A fill in this picture changes what its own shadow is expected to
+                // look like, and the room strobes at the pace it is refreshed.
+                let watchers = self.room.shadow_watchers(&projector);
+                let expect = super::scene_for(&mut self.editor, &projector)
+                    .map(|scene| super::room::expectation(&scene, &watchers, (160, 90)));
+                let steady = match expect {
+                    Some(expect) => {
+                        self.room
+                            .set_backdrop(&projector, Arc::new(expect.backdrop), now);
+                        expect.steady
+                    }
+                    None => Gray::new(160, 90),
+                };
                 let input = ShadowInput {
                     projector: projector.clone(),
                     white: Arc::new(scan.white.clone()),
                     black: Arc::new(scan.black.clone()),
-                    projected: Arc::new(in_camera(&scan.corr, &projected)),
+                    projected: Arc::new(in_camera(&scan.corr, &steady)),
                 };
                 self.live.shadows.insert(projector.clone(), (now, input));
             }
             if let Some((_, input)) = self.live.shadows.get(&projector) {
+                out.push(input.clone());
+            }
+        }
+        out
+    }
+
+    /// What each projector somebody paints on with a light shows now, at its brightest, as
+    /// the camera should see it. The spot tracker takes nothing that dim for the torch, so
+    /// the paint is never followed as if it were the pen that drew it.
+    pub(super) fn spot_inputs(&mut self, now: Instant) -> Vec<ShadowInput> {
+        let mut out = Vec::new();
+        for projector in self.room.spot_projectors() {
+            let Some(scan) = self.editor.scans.get(&projector) else {
+                continue;
+            };
+            let fresh = self
+                .live
+                .lit
+                .get(&projector)
+                .is_some_and(|(t, _)| now.duration_since(*t) < SHADOW_EVERY);
+            if !fresh {
+                let shown = super::scene_for(&mut self.editor, &projector).map_or_else(
+                    || Gray::new(160, 90),
+                    |scene| super::room::brightest(&scene, (160, 90)),
+                );
+                let input = ShadowInput {
+                    projector: projector.clone(),
+                    white: Arc::new(scan.white.clone()),
+                    black: Arc::new(scan.black.clone()),
+                    projected: Arc::new(in_camera(&scan.corr, &shown)),
+                };
+                self.live.lit.insert(projector.clone(), (now, input));
+            }
+            if let Some((_, input)) = self.live.lit.get(&projector) {
                 out.push(input.clone());
             }
         }

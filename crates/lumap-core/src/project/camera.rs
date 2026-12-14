@@ -324,11 +324,18 @@ impl RoomEffect {
         }
     }
 
-    /// Whether it watches the live camera (shadows), not only the scan.
+    /// Whether it watches the live camera (shadows), not only the scan: letters and snow land
+    /// on people, shadows fill and grow faces, and balls and marbles are shoved by them. Only
+    /// Trace draws from the scan alone.
     pub fn needs_camera(self) -> bool {
         matches!(
             self,
-            Self::Letters | Self::ShadowFill | Self::ShadowMonsters | Self::Bounce
+            Self::Letters
+                | Self::ShadowFill
+                | Self::ShadowMonsters
+                | Self::Snow
+                | Self::Bounce
+                | Self::MarbleRun
         )
     }
 }
@@ -422,6 +429,10 @@ mod tests {
         }
         assert!(RoomEffect::Letters.needs_camera());
         assert!(!RoomEffect::Trace.needs_camera());
+        // Snow settles on shoulders and marbles are shoved by shadows: both watch the camera.
+        assert!(RoomEffect::Snow.needs_camera() && RoomEffect::MarbleRun.needs_camera());
+        let watching = RoomEffect::ALL.iter().filter(|e| e.needs_camera()).count();
+        assert_eq!(watching, RoomEffect::ALL.len() - 1);
         for i in PaintInput::ALL {
             assert!(!i.label().is_empty());
         }

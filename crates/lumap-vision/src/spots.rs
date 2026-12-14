@@ -109,13 +109,17 @@ impl SpotTracker {
         self.background.clear();
         self.last = None;
     }
-    /// Analyses one frame and chooses the strongest compact connected blob.
+    /// Analyses one frame and chooses the strongest compact connected blob. `expected`, the
+    /// size of the frame, is the brightest the camera should see each pixel from light that
+    /// is known to be there (what a projector shows): a pixel only counts when it outshines
+    /// both that and the background the tracker has learned, so a projected picture, the
+    /// paint the spot itself has drawn included, is never taken for the spot.
     pub fn update(&mut self, f: &Rgba, expected: Option<&Gray>, t: f64) -> Option<Spot> {
-        if self.size != (f.width, f.height) {
-            self.size = (f.width, f.height);
-            self.background = vec![0.0; f.width as usize * f.height as usize];
-        }
         let n = f.width as usize * f.height as usize;
+        if self.size != (f.width, f.height) || self.background.len() != n {
+            self.size = (f.width, f.height);
+            self.background = vec![0.0; n];
+        }
         self.hot.fill(false);
         self.hot.resize(n, false);
         self.seen.fill(false);
@@ -124,9 +128,11 @@ impl SpotTracker {
         for (i, is_hot) in self.hot.iter_mut().enumerate() {
             let p = &f.data[i * 4..i * 4 + 3];
             let bright = *p.iter().max().unwrap_or(&0);
-            let base = expected.map_or(self.background[i], |g| {
-                f32::from(g.data[i.min(g.data.len() - 1)])
-            });
+            let known = expected
+                .and_then(|g| g.data.get(i))
+                .copied()
+                .map_or(0.0, f32::from);
+            let base = self.background[i].max(known);
             let color_ok = self.s.prefer_color.is_none_or(|want| {
                 let d = (0..3)
                     .map(|c| (i32::from(p[c]) - i32::from(want[c])).unsigned_abs())
@@ -312,5 +318,71 @@ mod beacon_tests {
         assert!((hit.camera_pos.x - 49.0 / 64.0).abs() < 0.05);
         assert!((hit.camera_pos.y - 32.0 / 48.0).abs() < 0.05);
         assert!(hit.confidence > 0.5);
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod tracker_tests {
+    use super::*;
+
+    /// A dark 64 by 48 camera frame with each `(x0, y0, x1, y1)` block lit `rgb`.
+    fn frame(blocks: &[((u32, u32, u32, u32), [u8; 3])]) -> Rgba {
+        let mut f = Rgba::new(64, 48);
+        for &((x0, y0, x1, y1), [r, g, b]) in blocks {
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    f.set(x, y, [r, g, b, 255]);
+                }
+            }
+        }
+        f
+    }
+
+    #[test]
+    fn light_the_projector_put_there_is_never_taken_for_the_torch() {
+        // A painted line on the wall: bright blue, and small enough to pass for a spot.
+        let line = ((10, 20, 40, 23), [40, 60, 255]);
+        let painted = frame(&[line]);
+        // Left to learn the room by itself, the tracker follows the paint.
+        let mut alone = SpotTracker::new(SpotSettings::default());
+        let followed = alone.update(&painted, None, 0.0);
+        assert!(
+            followed
+                .is_some_and(|s| (s.pos.x - 25.0).abs() < 0.01 && (s.pos.y - 21.5).abs() < 0.01),
+            "{followed:?}"
+        );
+        // Told what the projector shows, it does not...
+        let mut shown = Gray::new(64, 48);
+        for y in 20..23 {
+            for x in 10..40 {
+                shown.set(x, y, 250);
+            }
+        }
+        let mut told = SpotTracker::new(SpotSettings::default());
+        assert!(told.update(&painted, Some(&shown), 0.0).is_none());
+        // ...and it still finds a torch that comes on beside the line.
+        let torch = frame(&[line, ((50, 8, 54, 12), [255, 255, 255])]);
+        let spot = told
+            .update(&torch, Some(&shown), 0.033)
+            .expect("the torch is brighter than anything expected there");
+        assert!(
+            (spot.pos.x - 52.0).abs() < 0.01 && (spot.pos.y - 10.0).abs() < 0.01,
+            "{spot:?}"
+        );
+        assert!((spot.strength - 0.2).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_light_that_stays_is_the_room_and_a_picture_of_no_size_says_nothing() {
+        let lamp = frame(&[((30, 30, 34, 34), [240, 240, 240])]);
+        let dark = Gray::new(64, 48);
+        let mut tracker = SpotTracker::new(SpotSettings::default());
+        assert!(tracker.update(&lamp, Some(&dark), 0.0).is_some());
+        // Still there a second later: learned, as it is without a picture of the projector.
+        assert!(tracker.update(&lamp, Some(&dark), 1.0).is_none());
+        // Forgotten, it is new again; and a picture with no pixels expects nothing of any.
+        tracker.reset();
+        assert!(tracker.update(&lamp, Some(&Gray::default()), 5.0).is_some());
     }
 }
