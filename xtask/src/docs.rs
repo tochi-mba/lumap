@@ -581,6 +581,36 @@ fn read(root: &Path, rel: &str) -> anyhow::Result<String> {
     std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))
 }
 
+/// Counts in the capability strings of `docs/platforms.json` that disagree with a rule, as
+/// `docs/platforms.json, row `<id>`: ...`. The README's platform table is generated from these
+/// strings, and `docs/platforms.md` itself is skipped, so they are read here.
+///
+/// # Errors
+///
+/// When `json` is not a platforms file (no `rows` array of objects with a `capability`).
+pub fn platform_counts(json: &str, rules: &[CountRule]) -> anyhow::Result<Vec<String>> {
+    let value: serde_json::Value = serde_json::from_str(json).context("parsing platforms.json")?;
+    let rows = value["rows"]
+        .as_array()
+        .context("docs/platforms.json has no `rows` array")?;
+    let mut problems = Vec::new();
+    for row in rows {
+        let id = row["id"].as_str().unwrap_or("?");
+        let capability = row["capability"]
+            .as_str()
+            .with_context(|| format!("docs/platforms.json row `{id}` has no capability"))?;
+        let label = format!("docs/platforms.json, row `{id}`");
+        for p in stale_counts(&label, capability, rules) {
+            let rest = p
+                .strip_prefix(&format!("{label}:1:"))
+                .unwrap_or(&p)
+                .to_string();
+            problems.push(format!("{label}:{rest}"));
+        }
+    }
+    Ok(problems)
+}
+
 /// Documents under `docs/` that are not read: the changelog archive is history, and
 /// `platforms.md` is generated from `docs/platforms.json` (`check-platforms` keeps it current).
 const SKIPPED: &[&str] = &["changelog-archive.md", "platforms.md"];
@@ -846,3 +876,7 @@ pub fn run(root: &Path) -> anyhow::Result<()> {
 #[allow(clippy::unwrap_used)]
 #[path = "docs_tests.rs"]
 mod tests;
+    problems.extend(platform_counts(
+        &read(root, "docs/platforms.json")?,
+        &rules,
+    )?);

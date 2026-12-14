@@ -212,3 +212,19 @@ fn percent_defaults_belong_to_the_nearest_keyword() {
         ["docs/manual.md:1: says the lightbar default is 35 %, the code has 25 %"]
     );
 }
+
+#[test]
+fn a_stale_count_in_the_platforms_table_is_reported_by_row() {
+    let json = r#"{"rows": [
+        {"id": "looks", "capability": "Forty-five built-in looks from the Library"},
+        {"id": "fine", "capability": "57 looks"},
+        {"id": "none", "capability": "Built-in looks and live widgets"}
+    ]}"#;
+    let found = platform_counts(json, &[looks_rule(57)]).unwrap();
+    assert_eq!(
+        found,
+        ["docs/platforms.json, row `looks`: says 45 looks, the code has 57"]
+    );
+    assert!(platform_counts("{}", &[looks_rule(57)]).is_err());
+    assert!(platform_counts(r#"{"rows": [{"id": "x"}]}"#, &[]).is_err());
+}
