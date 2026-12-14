@@ -339,15 +339,19 @@ fn the_room_canvas_picks_a_piece_not_the_surface_and_its_inspector_edits_it() {
     click(&mut h, "Add layer");
     click(&mut h, "Starfield");
     assert_eq!(piece(&h).layers.len(), 1);
-    // By its accessible action: the small button sits at the edge of the scrolled panel.
-    h.get_by_label("Remove layer layer-1").scroll_to_me();
-    h.run_steps(20);
-    h.get_by_label("Remove layer layer-1").click_accesskit();
-    settle(&mut h);
+    // From here on by the accessible action: on this long, scrolled page a pointer click
+    // aimed at where a control was a frame ago has missed on CI.
+    let press = |h: &mut Harness<'static, LumapApp>, label: &str| {
+        h.get_by_label(label).scroll_to_me();
+        h.run_steps(20);
+        h.get_by_label(label).click_accesskit();
+        settle(h);
+    };
+    press(&mut h, "Remove layer layer-1");
     assert!(piece(&h).layers.is_empty());
 
     // A widget chip clicked drops in the middle of the picked piece's surface, in a zone.
-    click(&mut h, "Drop Digits clock on the room");
+    press(&mut h, "Drop Digits clock on the room");
     let pieces = h.state().editor.project.ambient.pieces.clone();
     assert_eq!(pieces.len(), 2);
     assert_eq!(pieces[1].surface, "wall-left");
@@ -356,9 +360,9 @@ fn the_room_canvas_picks_a_piece_not_the_surface_and_its_inspector_edits_it() {
         h.state().editor.ambient_selected.as_deref(),
         Some(pieces[1].id.as_str())
     );
-    click(&mut h, "Send piece back");
+    press(&mut h, "Send piece back");
     assert_eq!(h.state().editor.project.ambient.pieces[0].id, pieces[1].id);
-    click(&mut h, "Close piece inspector");
+    press(&mut h, "Close piece inspector");
     assert!(h.state().editor.ambient_selected.is_none());
 }
 

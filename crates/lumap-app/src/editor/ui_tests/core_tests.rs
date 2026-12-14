@@ -108,6 +108,8 @@ fn panels_render_and_selection_drives_the_inspector() {
 fn surface_inspector_names_what_the_room_calls_a_surface() {
     let mut h = harness(Editor::new(demo_project(), None));
     design_surfaces(&mut h);
+    // The logo is on the right projector.
+    click(&mut h, "right");
     click(&mut h, "logo");
     let field = h.get_by_role_and_label(Role::TextInput, "Also called");
     field.focus();

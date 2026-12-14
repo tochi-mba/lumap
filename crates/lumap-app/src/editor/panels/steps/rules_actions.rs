@@ -428,9 +428,14 @@ mod tests {
             let ed = &mut editor;
             let st = &mut state;
             let ac = &mut actions;
+            let mut themed = false;
             let mut h = Harness::builder()
                 .with_size(egui::Vec2::new(520.0, 900.0))
                 .build_ui(move |ui| {
+                    if !themed {
+                        crate::theme::apply(ui.ctx());
+                        themed = true;
+                    }
                     egui::ScrollArea::vertical().show(ui, |ui| card(ui, ed, st, ac));
                 });
             h.run();
