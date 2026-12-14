@@ -1,5 +1,7 @@
-//! Built-in projection-mapped arcade game: **Room Breaker**.
+//! The built-in room games, each played on the mapped surfaces behind one [`RoomGame`] trait
+//! and picked by [`GameKind`]: **Room Breaker** (this module) and **Light Chase** (`chase`).
 //!
+//! Room Breaker:
 //! Turns calibrated room surfaces from a [`StageKit`] into playable game geometry:
 //! architectural surfaces become neon brick banks, `"portal"` surfaces become linked warp
 //! portals, and `"door"` surfaces become an unlockable Boss Vault Door. Renders directly into a
@@ -11,6 +13,8 @@
 //! at most a 120th of a second whatever the frame's length, so a long frame cannot carry one
 //! through a brick.
 
+mod chase;
+mod games;
 mod geom;
 mod hud_font;
 mod render;
@@ -18,9 +22,11 @@ mod render;
 mod tuning;
 mod types;
 use crate::game::{RumblePulse, StageKit};
+pub use chase::LightChase;
+pub use games::{GameKind, RoomGame};
 pub use tuning::Difficulty;
 use tuning::Tuning;
-pub use types::{ArcadeHud, ArcadeInput, ArcadeSfx};
+pub use types::{ArcadeHud, ArcadeInput, ArcadeSfx, PadAim};
 use types::{Ball, Brick, Particle, PowerCapsule, PowerKind, SurfaceZone};
 
 /// Base ball speed in stage heights per second (Normal; see [`Difficulty`]).
@@ -307,6 +313,9 @@ impl RoomBreaker {
             door_unlocked: bricks_left == 0 && !self.doors.is_empty(),
             game_over: self.game_over,
             waiting_launch: self.balls.iter().any(|b| b.stuck),
+            game: GameKind::RoomBreaker,
+            rival_score: None,
+            seconds_left: None,
         }
     }
 

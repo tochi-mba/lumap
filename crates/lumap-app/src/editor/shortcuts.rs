@@ -122,10 +122,11 @@ impl LumapApp {
                     lumap_core::arcade::ArcadeInput {
                         left: i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A),
                         right: i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D),
-                        axis_x: 0.0,
+                        up: i.key_down(egui::Key::ArrowUp) || i.key_down(egui::Key::W),
+                        down: i.key_down(egui::Key::ArrowDown) || i.key_down(egui::Key::S),
                         launch,
                         restart,
-                        pointer_x: None,
+                        ..Default::default()
                     }
                 })
             };

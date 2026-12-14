@@ -399,18 +399,36 @@ pub fn stage_point_for_output(project: &Project, output_id: &str, norm_xy: [f64;
 /// another projector, or one the surface's shape cannot place, steers nothing (`None`).
 #[must_use]
 pub fn game_picture_x(project: &Project, output_id: &str, norm_xy: [f64; 2]) -> Option<f32> {
+    game_picture_point(project, output_id, norm_xy).map(|p| p[0])
+}
+
+/// Where in the game's picture, `[across, down]` each 0 to 1, the output-local point `norm_xy`
+/// on `output_id` is: [`game_picture_x`] with the height too, for games whose cursor goes
+/// anywhere on the wall.
+#[must_use]
+pub fn game_picture_point(
+    project: &Project,
+    output_id: &str,
+    norm_xy: [f64; 2],
+) -> Option<[f32; 2]> {
     if !(norm_xy[0].is_finite() && norm_xy[1].is_finite()) {
         return None;
     }
     let Some(only) = project.game_surface().and_then(|id| project.surface(id)) else {
-        return Some(stage_point_for_output(project, output_id, norm_xy)[0] as f32);
+        let [x, y] = stage_point_for_output(project, output_id, norm_xy);
+        return Some([x as f32, y as f32]);
     };
     if only.output != output_id {
         return None;
     }
     let quad = crate::geom::Homography::unit_square_to(surface_corners(only)).ok()?;
     let local = quad.unmap(Vec2::new(norm_xy[0], norm_xy[1]))?;
-    local.x.is_finite().then(|| local.x.clamp(0.0, 1.0) as f32)
+    (local.x.is_finite() && local.y.is_finite()).then(|| {
+        [
+            local.x.clamp(0.0, 1.0) as f32,
+            local.y.clamp(0.0, 1.0) as f32,
+        ]
+    })
 }
 
 /// Scales stage dimensions down proportionally if larger than [`MAX_STAGE_WIDTH`] × [`MAX_STAGE_HEIGHT`].

@@ -216,6 +216,22 @@ impl Command {
                 auth_scope: AuthScope::PhoneRemote,
                 camera_sensitive: false,
             },
+            Self::PlayRoomGame { game } => CommandMeta {
+                id: "game.play_room_game",
+                title: "Play a room game",
+                shortcut: None,
+                says: match crate::arcade::GameKind::parse(game) {
+                    Some(kind) => format!("play {}", kind.title()),
+                    None => format!("play {game}"),
+                },
+                place: Some("Show"),
+                live_policy: LivePolicy::AllowedWhenWallFree,
+                live_refusal: Some("Stop the running show to launch a room game."),
+                undo_mode: UndoMode::LiveTransient,
+                risk: Risk::StageVisible,
+                auth_scope: AuthScope::PhoneRemote,
+                camera_sensitive: false,
+            },
             Self::StopRoomBreaker => CommandMeta {
                 id: "game.stop_room_breaker",
                 title: "Stop Room Breaker",

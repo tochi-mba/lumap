@@ -1,11 +1,12 @@
-//! Step 4, Show: the Game Mode card. Play the built-in Room Breaker arcade game right on
-//! your mapped surfaces, or export the Complete Game Kit for Unity, Godot and other engines
+//! Step 4, Show: the Game Mode card. Play a built-in room game (Room Breaker, Light Chase)
+//! right on your mapped surfaces, or export the Complete Game Kit for Unity, Godot and other engines
 //! over Spout + OSC.
 
 use super::super::super::state::game::GamePhase;
 use super::super::super::Editor;
 use super::super::{draft_field, Actions, PanelState};
 use eframe::egui::{self, RichText};
+use lumap_core::arcade::{ArcadeHud, GameKind};
 
 /// What the pill on the Game Mode card says, and whether it is lit.
 pub fn pill(editor: &Editor) -> (String, bool) {
@@ -38,23 +39,32 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     external_section(ui, editor, state);
 }
 
-/// Built-in Room Breaker launcher and live HUD.
+/// The built-in games' launcher and, while one plays, its controls and live score.
 fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     if let Some(hud) = editor
         .builtin_game_hud()
         .filter(|_| editor.builtin_game_active())
     {
+        let title = hud.game.title();
         ui.horizontal_wrapped(|ui| {
-            if hud.waiting_launch
-                && crate::theme::primary_button(ui, "Launch ball")
-                    .on_hover_text("Launch the ball from the paddle (Space or Enter)")
+            if hud.waiting_launch {
+                let (label, hover) = match hud.game {
+                    GameKind::RoomBreaker => (
+                        "Launch ball",
+                        "Launch the ball from the paddle (Space or Enter)",
+                    ),
+                    GameKind::LightChase => (START_ROUND, "Start the clock (Space or Enter)"),
+                };
+                if crate::theme::primary_button(ui, label)
+                    .on_hover_text(hover)
                     .clicked()
-            {
-                editor.launch_builtin_game();
-                editor.game.release_focus = true;
+                {
+                    editor.launch_builtin_game();
+                    editor.game.release_focus = true;
+                }
             }
             if crate::theme::danger_button(ui, "Stop game")
-                .on_hover_text("Stop Room Breaker (or press Esc)")
+                .on_hover_text(format!("Stop {title} (or press Esc)"))
                 .clicked()
             {
                 editor.stop_builtin_game();
@@ -62,7 +72,7 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
             }
             if ui
                 .button("Restart game")
-                .on_hover_text("Reset score and start Wave 1 (R)")
+                .on_hover_text("Reset the score and start again (R)")
                 .clicked()
             {
                 editor.restart_builtin_game();
@@ -73,37 +83,53 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
             .fill(crate::theme::RAISED)
             .corner_radius(egui::CornerRadius::same(6))
             .inner_margin(egui::Margin::same(8))
-            .show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new(format!("Score {}", hud.score))
-                            .family(crate::theme::strong_family())
-                            .color(crate::theme::SIGNAL),
-                    );
-                    ui.label(RichText::new(format!("Wave {}", hud.wave)).small());
-                    ui.label(RichText::new(format!("Lives {}", hud.lives)).small());
-                    ui.label(
-                        RichText::new(format!("Best {}", hud.high_score))
-                            .weak()
-                            .small(),
-                    );
-                });
-                let prompt = if hud.game_over {
-                    "Game over — press R or Restart game"
-                } else if hud.waiting_launch {
-                    "Press Space to launch ball"
-                } else if hud.door_unlocked {
-                    "Door unlocked! Hit the door to advance"
-                } else {
-                    "A/D or Arrows to steer · Camera hand/light supported"
-                };
-                ui.label(RichText::new(prompt).weak().small());
-            });
+            .show(ui, |ui| score_card(ui, &hud));
     } else {
         launcher(ui, editor, actions);
     }
     sfx_volume(ui, editor);
     difficulty_row(ui, editor);
+}
+
+/// The running game's score and what the player is to do next.
+fn score_card(ui: &mut egui::Ui, hud: &ArcadeHud) {
+    ui.horizontal_wrapped(|ui| {
+        let lead = match (hud.game, hud.rival_score) {
+            (GameKind::LightChase, Some(p2)) => format!("P1 {}  P2 {p2}", hud.score),
+            (GameKind::LightChase, None) => format!("Caught {}", hud.score),
+            (GameKind::RoomBreaker, _) => format!("Score {}", hud.score),
+        };
+        ui.label(
+            RichText::new(lead)
+                .family(crate::theme::strong_family())
+                .color(crate::theme::SIGNAL),
+        );
+        if let Some(secs) = hud.seconds_left {
+            ui.label(RichText::new(format!("{}:{:02} left", secs / 60, secs % 60)).small());
+        } else {
+            ui.label(RichText::new(format!("Wave {}", hud.wave)).small());
+            ui.label(RichText::new(format!("Lives {}", hud.lives)).small());
+        }
+        ui.label(
+            RichText::new(format!("Best {}", hud.high_score))
+                .weak()
+                .small(),
+        );
+    });
+    let prompt = match hud.game {
+        GameKind::LightChase if hud.game_over => "Time! Press R or Restart game for another round",
+        GameKind::RoomBreaker if hud.game_over => "Game over — press R or Restart game",
+        GameKind::RoomBreaker if hud.waiting_launch => "Press Space to launch ball",
+        GameKind::LightChase if hud.waiting_launch => {
+            "Press Space to start: a pad in the Player 2 seat joins the race"
+        }
+        GameKind::RoomBreaker if hud.door_unlocked => "Door unlocked! Hit the door to advance",
+        GameKind::RoomBreaker => "A/D or Arrows to steer · Camera hand/light supported",
+        GameKind::LightChase => {
+            "Arrows, WASD, the stick or the canvas move your ring · the pad buzzes as you close in"
+        }
+    };
+    ui.label(RichText::new(prompt).weak().small());
 }
 
 /// How hard Room Breaker plays.
@@ -125,7 +151,8 @@ fn difficulty_row(ui: &mut egui::Ui, editor: &mut Editor) {
         .response
         .on_hover_text(
             "Chill: a slow ball, a wide paddle, five lives and a faint line where the ball will \
-             land. Normal: as Room Breaker always played. Arcade: faster, a narrower paddle.",
+             land. Normal: as Room Breaker always played. Arcade: faster, a narrower paddle. \
+             In Light Chase: how fast the light runs and how near you must get to catch it.",
         );
     if chosen != current {
         editor.game_settings(|g| g.difficulty = chosen);
@@ -134,67 +161,70 @@ fn difficulty_row(ui: &mut egui::Ui, editor: &mut Editor) {
 
 /// Starts Room Breaker.
 pub const PLAY_ROOM_BREAKER: &str = "Play Room Breaker";
+/// Starts Light Chase.
+pub const PLAY_LIGHT_CHASE: &str = "Play Light Chase";
+/// Starts a Light Chase round's clock.
+pub const START_ROUND: &str = "Start round";
 /// Switches Game Mode (Spout) on from the launcher.
 pub const CONNECT_OWN_GAME: &str = "Connect your own game";
 /// The game sound effects' loudness.
 pub const SFX_VOLUME: &str = "Game sound volume";
 
-/// One game in the Arcade launcher.
-struct Tile {
-    /// The game's name.
-    name: &'static str,
-    /// What it is, in a line.
-    blurb: &'static str,
-}
-
-/// Every game the launcher offers: the built-in ones, then your own over Spout.
-const TILES: [Tile; 2] = [
-    Tile {
-        name: "Room Breaker",
-        blurb: "Bricks on your walls, warp portals, a door to unlock.",
-    },
-    Tile {
-        name: "Your own game",
-        blurb: "Unity or another engine, drawn on your walls over Spout.",
-    },
-];
-
-/// The Arcade launcher: a tile for each game, each with its one button.
+/// The Arcade launcher: a tile for each built-in game with its Play button, then one for your
+/// own game over Spout.
 fn launcher(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     ui.horizontal_wrapped(|ui| {
-        for (i, tile) in TILES.iter().enumerate() {
-            egui::Frame::new()
-                .fill(crate::theme::RAISED)
-                .stroke(egui::Stroke::new(1.0, crate::theme::LINE))
-                .corner_radius(egui::CornerRadius::same(6))
-                .inner_margin(egui::Margin::same(8))
-                .show(ui, |ui| {
-                    ui.set_width(190.0);
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new(tile.name).family(crate::theme::strong_family()));
-                        ui.label(RichText::new(tile.blurb).weak().small());
-                        ui.add_space(4.0);
-                        if i == 0 {
-                            play_button(ui, editor, actions);
-                        } else {
-                            connect_button(ui, editor);
-                        }
-                    });
-                });
+        for kind in GameKind::ALL {
+            tile(ui, kind.title(), kind.blurb(), |ui| {
+                play_button(ui, editor, actions, kind);
+            });
         }
+        tile(
+            ui,
+            "Your own game",
+            "Unity or another engine, drawn on your walls over Spout.",
+            |ui| connect_button(ui, editor),
+        );
     });
 }
 
-fn play_button(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
-    if crate::theme::primary_button(ui, PLAY_ROOM_BREAKER)
-        .on_hover_text(
+/// One game in the launcher: its name, a line about it, and its button.
+fn tile(ui: &mut egui::Ui, name: &str, blurb: &str, button: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::new()
+        .fill(crate::theme::RAISED)
+        .stroke(egui::Stroke::new(1.0, crate::theme::LINE))
+        .corner_radius(egui::CornerRadius::same(6))
+        .inner_margin(egui::Margin::same(8))
+        .show(ui, |ui| {
+            ui.set_width(190.0);
+            ui.vertical(|ui| {
+                ui.label(RichText::new(name).family(crate::theme::strong_family()));
+                ui.label(RichText::new(blurb).weak().small());
+                ui.add_space(4.0);
+                button(ui);
+            });
+        });
+}
+
+fn play_button(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions, kind: GameKind) {
+    let (label, hover) = match kind {
+        GameKind::RoomBreaker => (
+            PLAY_ROOM_BREAKER,
             "Launch the built-in room-aware breakout game across your mapped walls, portals, \
              and doors",
-        )
+        ),
+        GameKind::LightChase => (
+            PLAY_LIGHT_CHASE,
+            "Chase a light across your mapped surfaces; the controller buzzes as you close in, \
+             and a second pad races you",
+        ),
+    };
+    if crate::theme::primary_button(ui, label)
+        .on_hover_text(hover)
         .clicked()
     {
         // Starting it lets go of the keyboard focus, so Space and the arrows reach the game.
-        editor.start_builtin_game();
+        editor.start_room_game(kind);
         if editor.open_outputs.is_empty() {
             actions.open_placed_outputs = true;
         }
@@ -227,7 +257,7 @@ fn sfx_volume(ui: &mut egui::Ui, editor: &mut Editor) {
             )
             .labelled_by(label.id)
             .on_hover_text(
-                "How loud Room Breaker's sound effects play, apart from the show's sound",
+                "How loud the built-in games' sound effects play, apart from the show's sound",
             )
             .on_disabled_hover_text("Game sound is muted: Mute SFX in the bar over the canvas")
             .changed()

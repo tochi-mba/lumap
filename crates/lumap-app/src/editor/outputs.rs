@@ -432,14 +432,17 @@ pub fn show_output_windows(
                     let restart = i.consume_key(egui::Modifiers::NONE, egui::Key::R);
                     let left = i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A);
                     let right = i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D);
-                    if launch || restart || left || right {
+                    let up = i.key_down(egui::Key::ArrowUp) || i.key_down(egui::Key::W);
+                    let down = i.key_down(egui::Key::ArrowDown) || i.key_down(egui::Key::S);
+                    if launch || restart || left || right || up || down {
                         child_game_input = Some(lumap_core::arcade::ArcadeInput {
                             left,
                             right,
-                            axis_x: 0.0,
                             launch,
                             restart,
-                            pointer_x: None,
+                            up,
+                            down,
+                            ..Default::default()
                         });
                     }
                 } else if i.consume_key(egui::Modifiers::NONE, egui::Key::Space) {

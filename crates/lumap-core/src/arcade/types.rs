@@ -52,6 +52,30 @@ pub struct ArcadeInput {
     pub restart: bool,
     /// Optional normalised pointer X (`0..=1`) from DS4 touchpad or camera tracking.
     pub pointer_x: Option<f32>,
+    /// Move up (`W`, `ArrowUp`, or D-pad Up): games with a cursor that goes anywhere on the
+    /// wall (Room Breaker's paddle only goes across).
+    pub up: bool,
+    /// Move down (`S`, `ArrowDown`, or D-pad Down).
+    pub down: bool,
+    /// Analog left-stick Y in `-1.0..=1.0`, positive up (as the pad reports it).
+    pub axis_y: f32,
+    /// Optional normalised pointer Y (`0..=1`, down the picture) from the touchpad or the
+    /// canvas.
+    pub pointer_y: Option<f32>,
+    /// Player 2's controller, when one sits in that seat: games two can race in read it.
+    pub player2: Option<PadAim>,
+}
+
+/// One more player's controller for a step: where its stick points and whether its Cross / A
+/// was just pressed.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PadAim {
+    /// Left stick X in `-1.0..=1.0`, positive right (after the deadzone).
+    pub axis_x: f32,
+    /// Left stick Y in `-1.0..=1.0`, positive up (after the deadzone).
+    pub axis_y: f32,
+    /// Cross / A pressed since the last step.
+    pub launch: bool,
 }
 
 /// Read-only HUD snapshot for the editor UI card and tests.
@@ -73,8 +97,15 @@ pub struct ArcadeHud {
     pub door_unlocked: bool,
     /// True when all lives are lost.
     pub game_over: bool,
-    /// True while a ball sits on the paddle waiting for Launch.
+    /// True while a ball sits on the paddle waiting for Launch (in Light Chase: the round
+    /// waits for Launch to start).
     pub waiting_launch: bool,
+    /// Which game this is.
+    pub game: super::GameKind,
+    /// Player 2's score, when a second player is in the game.
+    pub rival_score: Option<u32>,
+    /// Whole seconds left in a timed round (`None` for a game without a clock).
+    pub seconds_left: Option<u32>,
 }
 
 #[derive(Debug, Clone)]
