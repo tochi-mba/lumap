@@ -106,8 +106,8 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
     click(&mut h, "Warm");
     assert_eq!(h.state().editor.project.game.lightbar.rgb, [255, 188, 110]);
 
-    // Room Lamp modes & effects switch cleanly.
-    click(&mut h, "Manual lamp");
+    // Room Lamp modes & effects switch cleanly: Follow Show, holding the shade, is Manual.
+    click(&mut h, "Hold my shade");
     assert_eq!(
         h.state().editor.project.game.lightbar.lamp_mode,
         lumap_core::game::LampMode::Manual
@@ -118,8 +118,9 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
         lumap_core::game::LampEffect::Breathe
     );
 
-    // Unified Room Lamp exposes Room lamp (ambient) schedule control.
-    assert!(h.query_by_label("Room lamp (ambient)").is_some());
+    // One Controller Lamp selector holds the ambient glow too.
+    assert!(h.query_by_label("Ambient Glow").is_some());
+    assert!(h.query_by_label("Room lamp (ambient)").is_none());
 
     // Opening the Granular lab exposes independent motors, Hz speed & flash controls.
     click(&mut h, "Granular motor, speed & lightbar lab");

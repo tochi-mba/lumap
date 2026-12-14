@@ -3,7 +3,9 @@
 
 use super::Editor;
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
-use lumap_core::game::{eval_light_bridge, AmbientLampMode, LampMode, LightBridgeState};
+use lumap_core::game::{
+    bridge_anchors, eval_light_bridge, AmbientLampMode, BridgeReadiness, LampMode, LightBridgeState,
+};
 use lumap_core::warp::WarpKind;
 
 /// Evaluates Ambient Light Bridge for `output_id` if active and the controller sits in its beam.
@@ -13,15 +15,24 @@ pub fn active_for_output(editor: &Editor, output_id: &str) -> Option<(LightBridg
     if editor.project.blackout
         || editor.scan_pattern.is_some()
         || cfg.ambient_lamp != AmbientLampMode::LightBridge
-        || cfg.lamp_mode == LampMode::Off
+        || matches!(cfg.lamp_mode, LampMode::Off | LampMode::Manual)
     {
         return None;
     }
-    let loc = editor.project.game.controller_location.as_ref()?;
-    if loc.projector.as_deref() != Some(output_id) {
+    // Only a controller located inside this projector's light runs the bridge: the readiness
+    // banner on the Controller Lamp card says what is missing otherwise.
+    let BridgeReadiness::Ready { projector } = editor.light_bridge_readiness() else {
+        return None;
+    };
+    if projector != output_id {
         return None;
     }
-    let [px, py] = loc.projector_pos?;
+    let [px, py] = editor
+        .project
+        .game
+        .controller_location
+        .as_ref()?
+        .projector_pos?;
     let pad = [px as f32, py as f32];
     let mix = if cfg.lamp_mode == LampMode::Ambient {
         1.0
@@ -32,20 +43,35 @@ pub fn active_for_output(editor: &Editor, output_id: &str) -> Option<(LightBridg
         return None;
     }
 
-    let anchors: Vec<[f32; 2]> = editor
-        .project
-        .surfaces_for_output(output_id)
-        .into_iter()
-        .filter(|s| s.visible)
-        .filter_map(|s| {
-            let center = surface_center(&s.warp);
-            let dist = (center[0] - pad[0]).hypot(center[1] - pad[1]);
-            (dist >= 0.12).then_some(center)
-        })
-        .collect();
-
+    let anchors = bridge_anchors(
+        pad,
+        &piece_centres(editor, output_id),
+        &editor
+            .project
+            .surfaces_for_output(output_id)
+            .into_iter()
+            .filter(|s| s.visible)
+            .map(|s| surface_center(&s.warp))
+            .collect::<Vec<_>>(),
+    );
     let state = eval_light_bridge(editor.sources.time(), pad, &anchors);
     Some((state, mix))
+}
+
+/// The centres of the surfaces on `output_id` that an ambient piece shows on right now
+/// (visible, not faded out, inside its hours), so the light travels between the pieces.
+fn piece_centres(editor: &Editor, output_id: &str) -> Vec<[f32; 2]> {
+    let ambient = &editor.project.ambient;
+    let parts = ambient.effective_day_parts(editor.today_sun());
+    let hour = Some(editor.local_hour());
+    ambient
+        .pieces
+        .iter()
+        .filter(|p| p.visible && p.opacity > 0.01 && p.shows_at_with_sun(hour, Some(&parts)))
+        .filter_map(|p| editor.project.surface(&p.surface))
+        .filter(|s| s.output == output_id)
+        .map(|s| surface_center(&s.warp))
+        .collect()
 }
 
 fn surface_center(warp: &WarpKind) -> [f32; 2] {

@@ -67,6 +67,38 @@ pub fn day_cycle_rgb(hour: f64) -> [u8; 3] {
     [48, 56, 140]
 }
 
+/// The hour on [`day_cycle_rgb`]'s curve where its sunrise sits (between dawn and morning).
+pub const CURVE_SUNRISE: f64 = 6.0;
+/// The hour on [`day_cycle_rgb`]'s curve where its sunset sits (between golden hour and dusk).
+pub const CURVE_SUNSET: f64 = 18.5;
+
+/// The clock hour to feed [`day_cycle_rgb`] so its curve follows today's sun: the real sunrise
+/// lands on [`CURVE_SUNRISE`] and the real sunset on [`CURVE_SUNSET`], with the day and the
+/// night between stretched evenly. `None` (fixed hours), a non-finite hour or a polar day or
+/// night (under half an hour of day or of night) returns the clock hour unchanged.
+#[must_use]
+pub fn solar_lamp_hour(hour: f64, sun: Option<crate::sun::SunTimes>) -> f64 {
+    let Some(sun) = sun else {
+        return hour;
+    };
+    if !hour.is_finite() || !sun.sunrise.is_finite() || !sun.sunset.is_finite() {
+        return hour;
+    }
+    let rise = sun.sunrise.rem_euclid(24.0);
+    let day = (sun.sunset - sun.sunrise).rem_euclid(24.0);
+    if !(0.5..=23.5).contains(&day) {
+        return hour;
+    }
+    let since_rise = (hour - rise).rem_euclid(24.0);
+    let curve_day = CURVE_SUNSET - CURVE_SUNRISE;
+    let mapped = if since_rise <= day {
+        CURVE_SUNRISE + since_rise / day * curve_day
+    } else {
+        CURVE_SUNSET + (since_rise - day) / (24.0 - day) * (24.0 - curve_day)
+    };
+    mapped.rem_euclid(24.0)
+}
+
 /// Evaluates the controller lamp priority stack (`Blackout > Game > Off > Manual > Ambient > Show Cue`).
 #[must_use]
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
