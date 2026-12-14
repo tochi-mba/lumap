@@ -1,203 +1,9 @@
-//! One-click Ambient Room Presets and travel/scale safety helpers.
+//! Travel and shape helpers for ambient pieces.
 
 use super::Editor;
-use lumap_core::project::{
-    BlendMode, DeviceStatus, NowPlaying, Piece, Project, Source, SourceKind, OWN_SOURCE,
-};
+use lumap_core::project::{Piece, Project, SourceKind};
 
 impl Editor {
-    /// Applies one of the 1-click Ambient Room Presets (creating a projector and surface if empty),
-    /// exits Game Mode, switches between-shows Ambient on, and shows it live immediately in one
-    /// atomic undo step.
-    #[allow(clippy::too_many_lines)]
-    pub fn apply_ambient_preset(&mut self, preset: AmbientPreset) -> bool {
-        if self.show_mode {
-            return false;
-        }
-        self.exit_game_mode_for_content(preset.label());
-        let ok = self.edit_named(format!("Apply {} preset", preset.label()), |p| {
-            if p.outputs.is_empty() {
-                let oid = p.fresh_id("output");
-                p.outputs.push(lumap_core::project::Output {
-                    id: oid,
-                    width: 1920,
-                    height: 1080,
-                    enabled: true,
-                    blend: lumap_core::blend::EdgeBlend::none(),
-                    color: lumap_core::project::ColorAdjust::default(),
-                    placement: None,
-                    overlay: None,
-                    scan: None,
-                });
-            }
-            if p.surfaces.is_empty() {
-                if let Some(first_out) = p.outputs.first().map(|o| o.id.clone()) {
-                    if p.sources.is_empty() {
-                        let grid = SourceKind::TestPattern {
-                            pattern: lumap_core::project::TestPattern::Grid,
-                        };
-                        let grid_id = p.fresh_id(grid.label());
-                        p.sources.push(Source {
-                            id: grid_id,
-                            kind: grid,
-                        });
-                    }
-                    if let Some(src_id) = p.sources.first().map(|s| s.id.clone()) {
-                        let sid = p.fresh_id("surface");
-                        p.surfaces.push(lumap_core::project::Surface {
-                            id: sid,
-                            output: first_out,
-                            source: src_id,
-                            z: 0,
-                            visible: true,
-                            opacity: 1.0,
-                            level: 1.0,
-                            source_quad: None,
-                            pins: Vec::new(),
-                            blend_mode: BlendMode::Normal,
-                            crop: lumap_core::project::Crop::default(),
-                            warp: lumap_core::warp::WarpKind::default(),
-                            masks: Vec::new(),
-                            locked: false,
-                            face_anchor: None,
-                        });
-                    }
-                }
-            }
-            let sids: Vec<String> = p.surfaces.iter().map(|s| s.id.clone()).collect();
-            if sids.is_empty() {
-                return;
-            }
-            let primary = sids[0].clone();
-            let secondary = sids.get(1).unwrap_or(&primary).clone();
-            let tertiary = sids.get(2).unwrap_or(&secondary).clone();
-
-            let clock_kind = |face| SourceKind::Clock {
-                face,
-                seconds: true,
-                hours24: true,
-                color: [1.0; 4],
-                glow: 0.0,
-                wide: false,
-            };
-            let add_piece = |proj: &mut Project,
-                             id: &str,
-                             surface: &str,
-                             kind: SourceKind,
-                             backdrop: bool,
-                             opacity: f64| {
-                let src_id = format!("{OWN_SOURCE}{id}");
-                proj.sources.retain(|s| s.id != src_id);
-                proj.sources.push(Source {
-                    id: src_id.clone(),
-                    kind,
-                });
-                proj.ambient.put(Piece {
-                    opacity,
-                    blend_mode: if surface == primary && backdrop {
-                        BlendMode::Normal
-                    } else {
-                        BlendMode::Screen
-                    },
-                    visible: true,
-                    backdrop,
-                    ..Piece::new(id, surface, &src_id)
-                });
-            };
-
-            p.ambient.pieces.clear();
-            p.ambient.enabled = true;
-            p.ambient.adapt_to_room_light = true;
-            match preset {
-                AmbientPreset::WarmRoom => {
-                    let warm = lumap_core::looks::find("Candlelight").map_or(
-                        SourceKind::Solid {
-                            color: [1.0, 0.65, 0.25, 1.0],
-                        },
-                        lumap_core::looks::Look::source_kind,
-                    );
-                    add_piece(p, "preset-warm-look", &primary, warm, true, 0.9);
-                    add_piece(
-                        p,
-                        "preset-warm-clock",
-                        &secondary,
-                        clock_kind(lumap_core::project::ClockFace::Analog),
-                        false,
-                        1.0,
-                    );
-                    p.ambient.level = 0.85;
-                    if let Some((rgb, on, off)) =
-                        lumap_core::haptics::LightbarConfig::parse_spec("warm")
-                    {
-                        p.game.lightbar.rgb = rgb;
-                        p.game.lightbar.flash_on = on;
-                        p.game.lightbar.flash_off = off;
-                    }
-                }
-                AmbientPreset::DeskFocus => {
-                    add_piece(
-                        p,
-                        "preset-focus-clock",
-                        &primary,
-                        clock_kind(lumap_core::project::ClockFace::Digital),
-                        false,
-                        1.0,
-                    );
-                    add_piece(
-                        p,
-                        "preset-focus-music",
-                        &secondary,
-                        SourceKind::NowPlaying(NowPlaying::default()),
-                        false,
-                        1.0,
-                    );
-                    add_piece(
-                        p,
-                        "preset-focus-status",
-                        &tertiary,
-                        SourceKind::DeviceStatus(DeviceStatus::default()),
-                        false,
-                        0.95,
-                    );
-                    p.ambient.level = 0.9;
-                }
-                AmbientPreset::CalmNight => {
-                    let night = lumap_core::looks::find("Starfield").map_or(
-                        SourceKind::Solid {
-                            color: [0.08, 0.06, 0.18, 1.0],
-                        },
-                        lumap_core::looks::Look::source_kind,
-                    );
-                    add_piece(p, "preset-night-look", &primary, night, true, 0.8);
-                    add_piece(
-                        p,
-                        "preset-night-clock",
-                        &secondary,
-                        clock_kind(lumap_core::project::ClockFace::Orbit),
-                        false,
-                        0.9,
-                    );
-                    p.ambient.level = 0.55;
-                    if let Some((rgb, on, off)) =
-                        lumap_core::haptics::LightbarConfig::parse_spec("#a855f7")
-                    {
-                        p.game.lightbar.rgb = rgb;
-                        p.game.lightbar.flash_on = on;
-                        p.game.lightbar.flash_off = off;
-                    }
-                }
-            }
-        });
-        if !ok || self.project.surfaces.is_empty() {
-            return false;
-        }
-        crate::lab::lint::refresh_all_ambient(self);
-        self.ambient_show(true);
-        self.invalidate_frame_scenes();
-        self.status = format!("Ambient preset \"{}\" is live on the wall", preset.label());
-        true
-    }
-
     pub(super) fn check_ambient_piece_travel(
         &self,
         piece: &Piece,
@@ -265,30 +71,6 @@ impl Editor {
     }
 }
 
-/// One-click curated Ambient Room Presets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AmbientPreset {
-    /// Warm candlelight backdrop paired with an analog clock and warm lamp glow.
-    WarmRoom,
-    /// Clean productivity wall with digital clock, Now Playing, and device status.
-    DeskFocus,
-    /// Low-glare night starfield + orbit clock + soft violet lamp.
-    CalmNight,
-}
-
-impl AmbientPreset {
-    /// Human-readable button label for this preset.
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::WarmRoom => "Warm room",
-            Self::DeskFocus => "Desk focus",
-            Self::CalmNight => "Calm night",
-        }
-    }
-}
-
-/// `v` kept inside `lo..=hi`, or `fallback` when it is not a number.
 /// How many times as wide as tall a surface stands on its projector: the mean of its top and
 /// bottom over the mean of its sides, in the projector's pixels, clamped to `0.1..=20.0`.
 /// `None` for a surface with no size.
@@ -327,6 +109,7 @@ pub fn shape_of(p: &Project, surface: &str) -> Option<f64> {
         .map(|r| r.clamp(0.1, 20.0))
 }
 
+/// `v` kept inside `lo..=hi`, or `fallback` when it is not a number.
 pub(super) fn clean(v: f64, lo: f64, hi: f64, fallback: f64) -> f64 {
     if v.is_finite() {
         v.clamp(lo, hi)

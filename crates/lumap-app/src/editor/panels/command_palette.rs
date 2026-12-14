@@ -471,6 +471,12 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             None,
             None,
         ),
+        (
+            "Ambient preset: Rainy day",
+            CommandOp::AmbientPreset(crate::editor::state::ambient::AmbientPreset::RainyDay),
+            None,
+            None,
+        ),
         ("Apply Snow that settles", CommandOp::ApplySnow, None, None),
         ("Rescan displays", CommandOp::RescanDisplays, None, None),
     ] {

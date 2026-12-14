@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-app/src/editor/panels/steps/lamp_ui.rs, crates/lumap-app/src/editor/light_bridge.rs, crates/lumap-core/src/light_bridge.rs, crates/lumap-core/src/haptics/mod.rs, crates/lumap-session/src/state/game.rs]
-depends: [overhaul-p5-ambient-studio-presets]
+depends: []
 added: 2026-12-12
 ---
 Simplify Room Lamp setup and align Light Bridge visuals with Ambient pieces, solar time, and beacon readiness.

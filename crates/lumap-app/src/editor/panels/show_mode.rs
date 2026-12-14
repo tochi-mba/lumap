@@ -190,18 +190,7 @@ fn console(
                     ui.spacing_mut().slider_width =
                         (ui.available_width() * 0.42).clamp(76.0, 140.0);
                     crate::theme::section_header(ui, "Ambient & sound");
-                    ui.horizontal_wrapped(|ui| {
-                        let drawable = editor.current_ambient_drawable();
-                        let label = if editor.ambient.showing() {
-                            "Send ambient away"
-                        } else {
-                            "Show ambient"
-                        };
-                        if ui.add_enabled(drawable, egui::Button::new(label)).clicked() {
-                            editor.ambient_toggle();
-                        }
-                        steps::ambient::sound_toggle(ui, editor);
-                    });
+                    steps::ambient::live_room(ui, editor, actions, false);
                     param_slider(ui, editor, "Ambient level", "/ambient/level", 0.0..=1.0);
                     playlist(ui, editor, clock);
                     remote(ui, editor, state, actions);

@@ -324,7 +324,35 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   that ticks and tocks (both dots swell every ten seconds) and a row of twelve dots under it
   that goes out five seconds at a time. Neither shows seconds as numbers, so they read from
   across the room. They are square: give them a square place.
-- **When it plays.** With *Show between shows* ticked and lumap live, the scene fades in
+- **One switch.** The top of the Ambient workspace has the room's one switch: *On Now* (on the
+  wall now, until switched or a GO), *Auto Between Shows* (it comes by itself whenever the
+  room is quiet while live) and *Off* (it stays away until asked for).
+- **Atmospheres.** *Warm room*, *Desk focus*, *Calm night* and *Rainy day* are whole scenes in
+  one click: a look behind everything (a *Backdrop*, which clears behind clocks and panels),
+  a few widgets (a clock, what is playing, the room's devices), a style pack, the room lamp
+  held at the atmosphere's shade, and a built-in sound (a fire, rain on the window, a night
+  garden, a focus hum) that lumap makes itself, with no file to find. On a room mapped as one
+  surface the widgets each get their own part of it, never overlapping, placed where the
+  projector is sharp (from its scan); with more surfaces they go onto the others. An
+  atmosphere replaces the scene as one undo step and works live, from the LIVE LOCK console
+  and Perform's *Room ambient* too, with the scene's *Ambient theme* and brightness.
+- **The room canvas.** Under the switch is the room as one projector sees it, its surfaces
+  outlined and the pieces on them. A click picks the piece under it, never the show's surface
+  beneath (on the main canvas too, while the Ambient workspace is open). Drag a picked piece
+  that keeps to a part of its surface to move it. Drag a chip onto the room: a clock or a bar
+  becomes a new piece in a free, sharp part of the surface it lands on; a look replaces what
+  the piece there shows; a sound is given to the piece there. A click on a chip drops it in
+  the middle of the picked piece's surface.
+- **The piece inspector.** The picked piece opens under the canvas: *Piece visible*, *Piece
+  backdrop*, *Piece blend*, *Bring forward* and *Send back* (its place in the stack), *Whole
+  surface* for a piece in a part of one, *Piece sound* (silent, a built-in sound, or its own
+  file), a strip of the 24 hours where several parts of the day are picked at once (*All day*
+  clears them), and its *Layers*: looks over it, each shown or hidden, with its own strength,
+  blend and place.
+- **Kept in the room.** The scene is the room's, not only the show's: it is kept beside the
+  settings (`ambient-room.toml`) whenever it changes, and a new show, a show opened without a
+  scene of its own and the next start of lumap all take it back, with the projector it is on.
+- **When it plays.** With the switch on *Auto Between Shows* and lumap live, the scene fades in
   once the room has been quiet for *Comes back after* seconds (20 at first). GO takes it away
   within a second and the show plays; when the cue list has run out, or was stopped, the wait
   starts again. A list stepped by hand keeps the room until its last cue. Going live with
@@ -338,8 +366,9 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   part of the day with no piece of its own shows only the pieces marked *All day*, such as a
   clock. Any other hours can be written in the show file (`hours = { from = 6.5, until = 9.0 }`
   on the piece; `until` may be past midnight).
-- **By hand.** *Show ambient now* (the `A` key, the phone remote's Ambient button,
-  `/ambient/on`) shows it or sends it away, while editing too, to see it on the wall.
+- **By hand.** *On Now* (the `A` key, the phone remote's Ambient button, `/ambient/on`)
+  shows it, while editing too, to see it on the wall; *Auto Between Shows* or *Off* sends it
+  away.
   `/ambient/hold 1` keeps it off until `/ambient/hold 0`.
 - **Its own brightness.** *Ambient brightness* is the scene's level; the show's master and
   the cues do not touch it, so a show that ends dark still hands over to a lit room.
@@ -481,7 +510,7 @@ Windows, lumap runs
 and the room comes back on its own:
 
 - **Live, with the ambient scene up.** Show mode at once and the ambient scene on the wall,
-  even if *Show between shows* is off, until the first GO. A show with no ambient scene goes
+  even if the room switch is *Off*, until the first GO. A show with no ambient scene goes
   live as it is.
 - **Each projector on its display.** Every enabled output opens on the display it was placed
   on. A projector often wakes after Windows has signed in: until its display is there the

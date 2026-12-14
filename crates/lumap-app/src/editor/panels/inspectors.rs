@@ -250,6 +250,7 @@ fn workspace_inspector(
             });
         }
         Workspace::Perform => {
+            super::steps::ambient::perform_room(ui, editor, actions);
             super::steps::controllers::panel(ui, editor, state, comp_ui, actions);
         }
     }

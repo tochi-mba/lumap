@@ -219,3 +219,63 @@ fn a_pieces_and_a_layers_blend_read_and_write_by_name() {
     }
     assert_eq!(p, before);
 }
+
+#[test]
+fn a_click_finds_the_piece_drawn_there_not_the_surface_under_it() {
+    let mut p = one_wall();
+    let wall = p.surfaces[0].id.clone();
+    let output = p.surface(&wall).unwrap().output.clone();
+    let at = |p: &Project, x: f64, y: f64| {
+        p.ambient_piece_at(&output, Vec2::new(x, y))
+            .map(|piece| piece.id.clone())
+    };
+    // The clock's zone is x 0.5..0.75, y 0.25..0.75 of a full-frame wall.
+    assert_eq!(at(&p, 0.6, 0.5).as_deref(), Some("clock"));
+    // Outside the zone the backdrop behind it answers.
+    assert_eq!(at(&p, 0.2, 0.5).as_deref(), Some("back"));
+    // Another output has nothing there.
+    assert!(p
+        .ambient_piece_at("no-such-output", Vec2::new(0.6, 0.5))
+        .is_none());
+    // A hidden piece gives way to a shown one under it, and answers when it is alone.
+    p.ambient.pieces[1].visible = false;
+    assert_eq!(at(&p, 0.6, 0.5).as_deref(), Some("back"));
+    p.ambient.pieces[0].visible = false;
+    assert_eq!(at(&p, 0.6, 0.5).as_deref(), Some("clock"));
+    // Off a surface that does not fill the frame there is no piece.
+    p.surface_mut(&wall).unwrap().warp = WarpKind::Quad(Quad {
+        corners: [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(0.5, 0.0),
+            Vec2::new(0.5, 0.5),
+            Vec2::new(0.0, 0.5),
+        ],
+    });
+    assert_eq!(at(&p, 0.9, 0.9), None);
+    assert_eq!(at(&p, 0.1, 0.1).as_deref(), Some("back"));
+}
+
+#[test]
+fn something_dropped_lands_on_the_topmost_surface_there() {
+    let p = demo_project();
+    // On the right projector the logo (z 1) is over the right wall (z 0).
+    let (s, uv) = p.surface_at("right", Vec2::new(0.75, 0.75)).unwrap();
+    assert_eq!(s.id, "logo");
+    assert!((0.0..=1.0).contains(&uv.x) && (0.0..=1.0).contains(&uv.y));
+    let (s, _) = p.surface_at("right", Vec2::new(0.3, 0.3)).unwrap();
+    assert_eq!(s.id, "wall-right");
+    // A hidden surface is passed over, and off every surface there is none.
+    let mut hidden = p.clone();
+    hidden.surface_mut("logo").unwrap().visible = false;
+    let (s, _) = hidden.surface_at("right", Vec2::new(0.75, 0.75)).unwrap();
+    assert_eq!(s.id, "wall-right");
+    assert!(p.surface_at("left", Vec2::new(0.01, 0.99)).is_none());
+    assert!(p.surface_at("nowhere", Vec2::new(0.5, 0.5)).is_none());
+    // A mesh is hit only where it is, not at its nearest point.
+    let mut mesh = p.clone();
+    let flat = WarpKind::Bezier(crate::warp::BezierMesh::flat(1, 1).unwrap());
+    let small = flat.map_points(|v| Vec2::new(0.1 + v.x * 0.3, 0.1 + v.y * 0.3));
+    mesh.surface_mut("wall-left").unwrap().warp = small;
+    assert!(mesh.surface_at("left", Vec2::new(0.25, 0.25)).is_some());
+    assert!(mesh.surface_at("left", Vec2::new(0.8, 0.8)).is_none());
+}

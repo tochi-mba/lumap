@@ -74,6 +74,9 @@ impl Editor {
         if did {
             self.dirty = true;
             self.reconcile_after_project_change(&prev);
+            if prev.ambient != self.project.ambient {
+                self.keep_room_ambient();
+            }
         }
         did
     }
@@ -88,6 +91,9 @@ impl Editor {
         if did {
             self.dirty = true;
             self.reconcile_after_project_change(&prev);
+            if prev.ambient != self.project.ambient {
+                self.keep_room_ambient();
+            }
         }
         did
     }

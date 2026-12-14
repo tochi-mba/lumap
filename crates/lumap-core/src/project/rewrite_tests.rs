@@ -126,7 +126,7 @@ fn rich_cross_referenced_project() -> Project {
     });
 
     let mut piece = Piece::new("backdrop", "wall-left", "overview");
-    piece.layers.push(ambient::PieceLayer::new("top", "bars"));
+    piece.layers.push(PieceLayer::new("top", "bars"));
     piece.sound = Some(PieceSound::new("rain.wav"));
     p.ambient.pieces.push(piece);
     p.ambient.enabled = true;
