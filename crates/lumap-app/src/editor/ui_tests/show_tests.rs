@@ -6,7 +6,7 @@ use super::super::{Launch, LumapApp, Pending, Selection};
 use super::*;
 use crate::editor::Editor;
 use eframe::egui::{self, Key, Modifiers};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use lumap_core::project::demo_project;
 use std::path::{Path, PathBuf};
@@ -31,7 +31,7 @@ fn show_mode_screen_and_shortcuts() {
     click(&mut h, "Go live anyway");
     assert!(h.state().editor.show_mode);
     assert!(!h.state().panels.golive);
-    assert!(h.query_by_label("SHOW MODE").is_some());
+    assert!(h.query_by_label("LIVE LOCK").is_some());
     assert_eq!(h.state().editor.open_outputs.len(), 2);
     h.key_press(Key::Escape);
     settle(&mut h);
@@ -39,14 +39,25 @@ fn show_mode_screen_and_shortcuts() {
     h.key_press(Key::Escape);
     settle(&mut h);
     assert!(!h.state().editor.show_mode);
+    // F10 opens the same check as the button; F10 again is its Go live.
+    h.key_press(Key::F10);
+    settle(&mut h);
+    assert!(!h.state().editor.show_mode, "F10 checks first");
+    assert!(h.state().panels.golive);
+    assert!(h.query_by_label("Before you go live").is_some());
     h.key_press(Key::F10);
     settle(&mut h);
     assert!(h.state().editor.show_mode);
+    assert!(!h.state().panels.golive);
     h.key_press(Key::F10);
     settle(&mut h);
     assert!(
         h.state().editor.show_mode,
         "F10 never leaves: Escape twice does"
+    );
+    assert!(
+        !h.state().panels.golive,
+        "and opens no check over a live show"
     );
     h.key_press(Key::Escape);
     h.key_press(Key::Escape);
@@ -144,6 +155,132 @@ fn show_mode_answers_only_go_blackout_and_escape() {
         Some(0),
         "GO stops at the end"
     );
+    assert!(h.state().editor.show_mode);
+}
+
+#[test]
+fn live_lock_keeps_the_cue_deck_the_countdown_and_the_monitors() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    {
+        let e = &mut h.state_mut().editor;
+        e.project.cues.clear();
+        e.store_cue("opening", 0.0);
+        e.store_cue("finale", 60.0);
+        e.project.countdown.enabled = true;
+        e.project.countdown.seconds = 120.0;
+        e.project.countdown.message = "Doors".into();
+    }
+    // A player with a meter the test moves, in place of the machine's own sound.
+    let meter = lumap_sources::audio::player::FakeOut::new(0.0);
+    h.state_mut().editor.ambient_sound = lumap_sources::ambient_sound::AmbientSound::new(
+        Arc::new(meter.clone()),
+        Arc::new(|_| Ok(())),
+        config_dir().join("live-lock-sounds"),
+    );
+    workspace(&mut h, "Perform");
+    // The console before the show: the safety bus, a monitor per projector, the cue list.
+    let console = [
+        "GO",
+        "Back",
+        "Stop all",
+        "Panic blackout",
+        "VU: no meter",
+        "Monitor left",
+        "Monitor right",
+        "GO opening",
+        "GO finale",
+        "Next: 1 · opening",
+    ];
+    for label in console {
+        assert!(h.query_by_label(label).is_some(), "{label} in Perform");
+    }
+    assert!(h.query_by_label("Store this look").is_some());
+    assert!(h.query_by_label("Countdown").is_some());
+
+    // Live. The projector windows are separate OS windows in the app; the harness would
+    // embed them over the console, so the show is locked without opening them.
+    h.state_mut().editor.show_mode = true;
+    settle(&mut h);
+    assert!(h.query_by_label("LIVE LOCK").is_some());
+    for label in console {
+        assert!(h.query_by_label(label).is_some(), "{label} while live");
+    }
+    // The list is locked: it sends cues, and stores, edits and reorders nothing.
+    for label in ["Store this look", "Countdown", "Update cue", "Layers"] {
+        assert!(h.query_by_label(label).is_none(), "{label} is locked away");
+    }
+    assert!(h
+        .get_by_role_and_label(Role::SpinButton, "GO guard")
+        .accesskit_node()
+        .is_disabled());
+    // The meter reads what plays through lumap's own mixer.
+    meter.set_levels(Some([0.5, 0.25]));
+    settle(&mut h);
+    assert!(h.query_by_label("VU left 50 %, right 25 %").is_some());
+    meter.set_levels(None);
+    settle(&mut h);
+    assert!(h.query_by_label("VU: no meter").is_some());
+
+    // The first GO counts down, and the bus says so; it can be called off.
+    click(&mut h, "GO");
+    assert!(h.state().editor.countdown.is_some());
+    assert_eq!(h.state().editor.cues.current, None);
+    assert!(h.query_by_label_contains("Doors").is_some());
+    assert!(
+        h.query_by_label("GO").is_none(),
+        "GO is GO NOW while it counts"
+    );
+    click(&mut h, "Cancel countdown");
+    assert!(h.state().editor.countdown.is_none());
+    assert_eq!(h.state().editor.cues.current, None);
+    // Again: GO NOW does not wait for it.
+    click(&mut h, "GO");
+    h.get_by_label_contains("GO NOW").click();
+    settle(&mut h);
+    assert!(h.state().editor.countdown.is_none());
+    assert_eq!(h.state().editor.cues.current, Some(0));
+    assert!(
+        h.query_by_label("live").is_some(),
+        "the running cue says so"
+    );
+
+    // A cue's own GO works in the locked list; the fade shows, Stop all freezes it, Back
+    // returns to the cue before.
+    click(&mut h, "GO finale");
+    assert_eq!(h.state().editor.cues.current, Some(1));
+    assert!(h.query_by_label("fading").is_some());
+    click(&mut h, "Stop all");
+    assert!(h.state().editor.cues.fade.is_none());
+    assert!(h.get_by_label("Stop all").accesskit_node().is_disabled());
+    click(&mut h, "Back");
+    assert_eq!(h.state().editor.cues.current, Some(0));
+    assert!(h.get_by_label("Back").accesskit_node().is_disabled());
+
+    // Panic blackout is on the bus, and lifts from the same place.
+    click(&mut h, "Panic blackout");
+    assert!(h.state().editor.project.blackout);
+    click(&mut h, "Lift blackout");
+    assert!(!h.state().editor.project.blackout);
+
+    // Nothing selected takes the console away: the right side stays the live console.
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "wall-left".into(),
+        mask: None,
+    };
+    settle(&mut h);
+    assert!(h.query_by_label("Edit in Design").is_none());
+    for label in [
+        "Ambient & sound",
+        "Phone remote · Off",
+        "Record show",
+        "Wall Sim",
+        "Unlock editor",
+        "OSC: off",
+        "MIDI: off",
+        "Remote: off",
+    ] {
+        assert!(h.query_by_label(label).is_some(), "{label} while live");
+    }
     assert!(h.state().editor.show_mode);
 }
 
@@ -696,10 +833,12 @@ fn crop_preview_drags_and_resets() {
     settle(&mut h);
     let preview = h.get_by_label("Crop preview").rect();
     let br = preview.max;
+    // Inward by a quarter of the preview each way: the preview has the shape its content is
+    // drawn at (a grid across two projectors is long and low), so pixels would not do.
     drag(
         &mut h,
         br - egui::Vec2::new(2.0, 2.0),
-        br - egui::Vec2::new(80.0, 40.0),
+        br - preview.size() * 0.25,
     );
     let initial = demo_project().surface("wall-right").unwrap().crop;
     let crop = h.state().editor.project.surface("wall-right").unwrap().crop;
@@ -709,8 +848,12 @@ fn crop_preview_drags_and_resets() {
         1,
         "one drag, one undo step"
     );
-    // Move the box.
-    let centre = preview.center();
+    // Move the box: take it by its own middle, clear of its edges.
+    let centre = preview.min
+        + egui::Vec2::new(
+            preview.width() * (crop.x + crop.w / 2.0) as f32,
+            preview.height() * (crop.y + crop.h / 2.0) as f32,
+        );
     drag(&mut h, centre, centre + egui::Vec2::new(10.0, 0.0));
     let moved = h.state().editor.project.surface("wall-right").unwrap().crop;
     assert!(moved.x > crop.x, "{moved:?} vs {crop:?}");

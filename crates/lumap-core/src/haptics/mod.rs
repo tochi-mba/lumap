@@ -388,13 +388,17 @@ impl Default for LightbarConfig {
 }
 
 impl LightbarConfig {
-    /// Reads `/lightbar/...` (`r`, `g`, `b`, `brightness`, `mode`, `effect`).
+    /// Reads `/lightbar/...` (`r`, `g`, `b`, `rgb`, `brightness`, `mode`, `effect`).
     #[must_use]
     pub fn param(&self, rest: &[&str]) -> Option<ParamValue> {
         match rest {
             ["r"] => Some(ParamValue::Number(f64::from(self.rgb[0]) / 255.0)),
             ["g"] => Some(ParamValue::Number(f64::from(self.rgb[1]) / 255.0)),
             ["b"] => Some(ParamValue::Number(f64::from(self.rgb[2]) / 255.0)),
+            ["rgb"] => Some(ParamValue::Text(format!(
+                "#{:02x}{:02x}{:02x}",
+                self.rgb[0], self.rgb[1], self.rgb[2]
+            ))),
             ["brightness"] => Some(ParamValue::Number(f64::from(self.brightness) / 100.0)),
             ["mode"] => Some(ParamValue::Text(self.lamp_mode.slug().to_string())),
             ["effect"] => Some(ParamValue::Text(self.effect.slug().to_string())),
@@ -403,6 +407,8 @@ impl LightbarConfig {
     }
 
     /// Writes `/lightbar/...`. `None`: unknown address. `Some(false)`: wrong value type.
+    /// `rgb` takes the whole colour in one patch (`#RRGGBB`, `r,g,b` or a preset name), so a
+    /// colour picker never shows a frame with one channel from the old colour.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub fn apply(&mut self, rest: &[&str], value: &ParamValue) -> Option<bool> {
         let unit = || {
@@ -427,6 +433,14 @@ impl LightbarConfig {
                     .map(|v| self.rgb[2] = (v * 255.0).round() as u8)
                     .is_some(),
             ),
+            ["rgb"] => match value {
+                ParamValue::Text(t) => Some(
+                    Self::parse_spec(t)
+                        .map(|(rgb, _, _)| self.rgb = rgb)
+                        .is_some(),
+                ),
+                _ => Some(false),
+            },
             ["brightness"] => Some(
                 unit()
                     .map(|v| self.brightness = (v * 100.0).round() as u8)
@@ -500,9 +514,14 @@ impl LightbarConfig {
     }
 }
 
+mod choice;
 mod lamp;
+pub use choice::{
+    chip_hidden, gate_light_bridge, priority_text, GlowKind, LampChoice, LampTile, LAMP_PRIORITY,
+};
 pub use lamp::{
-    apply_power_dim, day_cycle_rgb, resolve_lamp, ControllerLocation, LampEval, PowerDimConfig,
+    apply_power_dim, day_cycle_rgb, resolve_lamp, solar_lamp_hour, ControllerLocation, LampEval,
+    PowerDimConfig, CURVE_SUNRISE, CURVE_SUNSET,
 };
 
 #[cfg(test)]

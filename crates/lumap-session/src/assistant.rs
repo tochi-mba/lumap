@@ -1,25 +1,81 @@
-//! Claude room-assistant sidecar bridge, approval workflow, cost/step tracking, and
-//! single-click undo back to the pre-run project snapshot (`assistant-panel`).
+//! Lumap Co-Pilot state: the in-process agent run ([`NativeSidecar`]), approval cards with a
+//! structured diff and canvas ghost, cost/step tracking, and actor-tagged undo that takes back
+//! only the Co-Pilot's own edits (`assistant-panel`).
 
+use super::assistant_bus::{AssistantEdit, BusTools};
+use super::assistant_loop::{ToolCall, ToolExecutor};
+pub use super::assistant_native::{NativeSidecar, ToolJob};
 use super::Editor;
 use crate::settings::AssistantSettings;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{channel, Receiver};
 
-/// Pending interactive confirmation requested by the assistant sidecar before an action runs.
+/// One before/after line of what a step changes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiffLine {
+    /// Where in the show (`surfaces[logo].opacity`, `master`, `stage`).
+    pub path: String,
+    /// The value now.
+    pub before: String,
+    /// The value after the step.
+    pub after: String,
+}
+
+/// How a ghosted surface is affected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GhostKind {
+    /// The step creates it.
+    Added,
+    /// The step changes it.
+    Changed,
+    /// The step removes it.
+    Removed,
+}
+
+/// A surface outline as it would be after a step, drawn translucent on the approval card.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GhostShape {
+    /// Projector output the surface is on.
+    pub output: String,
+    /// Surface id.
+    pub surface: String,
+    /// Outline in normalised output space.
+    pub points: Vec<[f32; 2]>,
+    /// Added, changed or removed.
+    pub kind: GhostKind,
+}
+
+/// Pending interactive confirmation requested by the Co-Pilot before an action runs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PendingApproval {
     /// Sidecar request identifier.
     pub id: String,
-    /// Short action name (`"apply_surface"`, `"send_room_photo"`, etc.).
+    /// Short action name (`"lumap_command"`, `"send_room_photo"`, etc.).
     pub action: String,
     /// Plain-language description of what will happen.
     pub summary: String,
     /// True when executing the step sends a room photograph to the AI model.
     pub uses_photo: bool,
+    /// What the step changes, line by line.
+    #[serde(default)]
+    pub diff: Vec<DiffLine>,
+    /// Surfaces it touches, as they would be after it.
+    #[serde(default)]
+    pub ghost: Vec<GhostShape>,
+}
+
+/// One tool step the UI thread ran for the Co-Pilot (for the lab activity log and presenter).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ServicedStep {
+    /// Plain-language summary.
+    pub summary: String,
+    /// True when it succeeded.
+    pub ok: bool,
+    /// Why it failed.
+    pub error: Option<String>,
+    /// The command it ran, if it was one.
+    pub command: Option<lumap_core::command::Command>,
 }
 
 /// Structured event streamed from the assistant sidecar to the editor panel.
@@ -43,6 +99,17 @@ pub enum AssistantEvent {
         summary: String,
         /// True when room imagery is attached.
         uses_photo: bool,
+        /// What the step changes, line by line.
+        #[serde(default)]
+        diff: Vec<DiffLine>,
+        /// Surfaces it touches, as they would be after it.
+        #[serde(default)]
+        ghost: Vec<GhostShape>,
+    },
+    /// A fragment of the model's answer as it streams in.
+    Delta {
+        /// The text fragment.
+        text: String,
     },
     /// Updated cumulative token/cost telemetry.
     Cost {
@@ -76,6 +143,15 @@ pub enum SidecarRequest {
         allow_photos: bool,
         /// True while a live show prevents mutating the room/stage.
         read_only: bool,
+        /// Effort (`low`, `high`, `xhigh`); `high` when absent.
+        #[serde(default)]
+        effort: Option<String>,
+        /// True for a scan review (`fix-scan` prompt mode).
+        #[serde(default)]
+        fix_scan: bool,
+        /// `<show>.assistant/notes.md`, when the show is saved.
+        #[serde(default)]
+        notes_file: Option<String>,
     },
     /// Answer a pending [`PendingApproval`].
     Approve {
@@ -96,6 +172,10 @@ pub trait AssistantSidecar: Send {
     fn poll(&mut self) -> Vec<AssistantEvent>;
     /// True while the sidecar has an active session in flight.
     fn is_running(&self) -> bool;
+    /// Tool calls waiting for the UI thread (the in-process runtime's only).
+    fn take_tool_jobs(&mut self) -> Vec<ToolJob> {
+        Vec::new()
+    }
 }
 
 /// Scripted in-memory sidecar for deterministic UI and approval tests.
@@ -190,118 +270,16 @@ impl AssistantSidecar for FakeSidecar {
     }
 }
 
-/// Real subprocess bridge talking newline-delimited JSON to `python -m lumap_assistant`.
-#[derive(Default)]
-pub struct SubprocessSidecar {
-    child: Option<Child>,
-    stdin: Option<ChildStdin>,
-    rx: Option<Receiver<AssistantEvent>>,
-    pending_errors: Vec<AssistantEvent>,
-    running: bool,
-}
-
-impl SubprocessSidecar {
-    fn ensure_spawned(&mut self) -> Result<(), String> {
-        if self.child.is_some() {
-            return Ok(());
-        }
-        let cmd = std::env::var("LUMAP_ASSISTANT_BIN").unwrap_or_else(|_| "python".to_string());
-        let mut child = Command::new(&cmd)
-            .args(["-m", "lumap_assistant", "--stdio"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("Assistant sidecar unavailable ({cmd}): {e}"))?;
-        let stdin = child.stdin.take();
-        let stdout = child.stdout.take();
-        let (tx, rx) = channel();
-        if let Some(out) = stdout {
-            std::thread::Builder::new()
-                .name("lumap-assistant-stdout".into())
-                .spawn(move || {
-                    for line in BufReader::new(out).lines().map_while(Result::ok) {
-                        if let Ok(ev) = serde_json::from_str::<AssistantEvent>(&line) {
-                            if tx.send(ev).is_err() {
-                                break;
-                            }
-                        }
-                    }
-                })
-                .ok();
-        }
-        self.child = Some(child);
-        self.stdin = stdin;
-        self.rx = Some(rx);
-        Ok(())
-    }
-
-    fn kill_child(&mut self) {
-        if let Some(mut c) = self.child.take() {
-            let _ = c.kill();
-            let _ = c.wait();
-        }
-        self.stdin = None;
-        self.rx = None;
-        self.running = false;
-    }
-}
-
-impl Drop for SubprocessSidecar {
-    fn drop(&mut self) {
-        self.kill_child();
-    }
-}
-
-impl AssistantSidecar for SubprocessSidecar {
-    fn send(&mut self, req: SidecarRequest) -> Result<(), String> {
-        if matches!(req, SidecarRequest::Stop) {
-            self.kill_child();
-            return Ok(());
-        }
-        self.ensure_spawned()?;
-        let line = serde_json::to_string(&req).map_err(|e| e.to_string())?;
-        let Some(stdin) = self.stdin.as_mut() else {
-            return Err("Assistant sidecar stdin closed.".into());
-        };
-        if let Err(e) = writeln!(stdin, "{line}").and_then(|()| stdin.flush()) {
-            self.kill_child();
-            let msg = format!("Assistant sidecar disconnected: {e}");
-            self.pending_errors.push(AssistantEvent::Error(msg.clone()));
-            return Err(msg);
-        }
-        if matches!(req, SidecarRequest::Start { .. }) {
-            self.running = true;
-        }
-        Ok(())
-    }
-
-    fn poll(&mut self) -> Vec<AssistantEvent> {
-        let mut out = std::mem::take(&mut self.pending_errors);
-        if let Some(rx) = &self.rx {
-            while let Ok(ev) = rx.try_recv() {
-                if matches!(ev, AssistantEvent::Done { .. } | AssistantEvent::Error(_)) {
-                    self.running = false;
-                }
-                out.push(ev);
-            }
-        }
-        out
-    }
-
-    fn is_running(&self) -> bool {
-        self.running
-    }
-}
-
-/// UI + runtime state for the dockable Claude Assistant panel on `live::LiveState`.
+/// UI + runtime state for the Lumap Co-Pilot drawer on `live::LiveState`.
 pub struct AssistantState {
-    /// True while the dockable Assistant panel is visible.
+    /// True while the Co-Pilot drawer is visible.
     pub open: bool,
     /// User prompt draft in the input field.
     pub prompt: String,
     /// Steps emitted by the current or most recent run `(title, detail)`.
     pub steps: Vec<(String, String)>,
+    /// The model's answer streaming in for the current turn.
+    pub streaming: String,
     /// Active action waiting for user consent/approval.
     pub pending_approval: Option<PendingApproval>,
     /// Cumulative run cost reported in USD.
@@ -316,14 +294,18 @@ pub struct AssistantState {
     pub last_summary: Option<String>,
     /// Error message from the most recent run, if any.
     pub last_error: Option<String>,
-    /// `editor.history.undo_len()` snapshot taken before Claude ran so one click undoes all edits.
-    pub undo_checkpoint: Option<usize>,
-    /// Number of prior actions undone for telemetry/test clarity.
+    /// Every change the Co-Pilot made in the current run, for actor-tagged undo.
+    pub ledger: Vec<AssistantEdit>,
+    /// Number of Co-Pilot changes the last undo took back.
     pub last_undone_steps: usize,
+    /// Places a person had changed since, which the last undo left alone.
+    pub last_undo_kept: Vec<String>,
     /// Monotonic event sequence for Phone Remote `GET /remote/assistant?since=N`.
     pub phone_seq: u64,
     /// Buffered events served to Phone Remote `GET /remote/assistant`.
     pub phone_events: Vec<serde_json::Value>,
+    /// Approved steps waiting for the person at the editor to finish what they are doing.
+    pub waiting: VecDeque<ToolJob>,
     sidecar: Box<dyn AssistantSidecar>,
 }
 
@@ -333,6 +315,7 @@ impl Default for AssistantState {
             open: false,
             prompt: String::new(),
             steps: Vec::new(),
+            streaming: String::new(),
             pending_approval: None,
             cost_usd: 0.0,
             total_tokens: 0,
@@ -340,11 +323,13 @@ impl Default for AssistantState {
             read_only: false,
             last_summary: None,
             last_error: None,
-            undo_checkpoint: None,
+            ledger: Vec::new(),
             last_undone_steps: 0,
+            last_undo_kept: Vec::new(),
             phone_seq: 0,
             phone_events: Vec::new(),
-            sidecar: Box::new(SubprocessSidecar::default()),
+            waiting: VecDeque::new(),
+            sidecar: Box::new(NativeSidecar::default()),
         }
     }
 }
@@ -355,25 +340,37 @@ impl AssistantState {
         self.sidecar = sidecar;
     }
 
-    /// Opens the panel and starts an assistant run with the current undo checkpoint and show lock.
+    /// Opens the drawer and starts a Co-Pilot run with the show lock.
     #[allow(clippy::needless_pass_by_value)]
     pub fn start_run(&mut self, editor: &Editor, settings: &AssistantSettings, prompt: String) {
+        self.start(editor, settings, &prompt, false);
+    }
+
+    fn start(
+        &mut self,
+        editor: &Editor,
+        settings: &AssistantSettings,
+        prompt: &str,
+        fix_scan: bool,
+    ) {
         let trimmed = prompt.trim().to_string();
         if trimmed.is_empty() {
             return;
         }
         if !settings.enabled {
-            self.last_error = Some("Assistant is disabled in Settings.".into());
+            self.last_error = Some("Co-Pilot is disabled in Settings.".into());
             return;
         }
         self.open = true;
         self.steps.clear();
+        self.streaming.clear();
         self.pending_approval = None;
         self.last_summary = None;
         self.last_error = None;
         self.last_undone_steps = 0;
+        self.ledger.clear();
+        self.waiting.clear();
         self.record_phone_event("prompt", "Asked", &trimmed);
-        self.undo_checkpoint = Some(editor.history.undo_len());
         self.read_only = !editor.wall_can_be_borrowed();
         let req = SidecarRequest::Start {
             prompt: trimmed,
@@ -381,6 +378,10 @@ impl AssistantState {
             max_budget_usd: settings.max_budget_usd.max(0.05),
             allow_photos: settings.allow_photos,
             read_only: self.read_only,
+            effort: None,
+            fix_scan,
+            notes_file: super::assistant_tools::notes_path(editor.path.as_deref())
+                .map(|p| p.to_string_lossy().into_owned()),
         };
         if let Err(why) = self.sidecar.send(req) {
             self.running = false;
@@ -391,7 +392,7 @@ impl AssistantState {
         }
     }
 
-    /// Opens the Assistant panel from a finished scan and asks Claude to review/fix it.
+    /// Opens the drawer from a finished scan and asks the Co-Pilot to review/fix it.
     pub fn start_fix_scan(
         &mut self,
         editor: &Editor,
@@ -407,16 +408,16 @@ impl AssistantState {
             "Review {target}, diagnose trouble zones or alignment gaps, and propose safe surface fixes."
         );
         self.prompt.clone_from(&prompt);
-        self.start_run(editor, settings, prompt);
+        self.start(editor, settings, &prompt, true);
     }
 
-    /// Approves or denies the pending sidecar action (`allow == true` is blocked during live shows).
+    /// Approves or denies the pending action (`allow == true` is blocked during live shows).
     pub fn decide_approval(&mut self, allow: bool, live_read_only: bool) {
         let Some(pending) = self.pending_approval.clone() else {
             return;
         };
         if allow && live_read_only {
-            self.last_error = Some("Show is live: assistant is read-only.".into());
+            self.last_error = Some("Show is live: the Co-Pilot is read-only.".into());
             return;
         }
         self.pending_approval = None;
@@ -431,35 +432,137 @@ impl AssistantState {
         }
     }
 
-    /// Aborts the running assistant session immediately.
+    /// Aborts the running Co-Pilot session immediately.
     pub fn stop(&mut self) {
         let _ = self.sidecar.send(SidecarRequest::Stop);
         self.running = false;
         self.pending_approval = None;
+        self.waiting.clear();
         self.tick();
     }
 
-    /// True when the show has undo steps recorded since the last assistant run started.
+    /// True when the Co-Pilot made changes in its last run that Undo can take back.
     #[must_use]
-    pub fn can_undo(&self, editor: &Editor) -> bool {
-        self.undo_checkpoint
-            .is_some_and(|cp| editor.history.undo_len() > cp)
+    pub fn can_undo(&self, _editor: &Editor) -> bool {
+        !self.ledger.is_empty()
     }
 
-    /// Reverts every edit pushed onto [`Editor::history`] since this assistant run started.
+    /// Takes back every change the Co-Pilot made in its last run, keeping what a person changed
+    /// since; one undo step of its own. Returns how many Co-Pilot changes were taken back.
     pub fn undo_changes(&mut self, editor: &mut Editor) -> usize {
-        let Some(cp) = self.undo_checkpoint.take() else {
+        if self.ledger.is_empty() {
             return 0;
-        };
-        let count = editor.history.undo_to(&mut editor.project, cp);
-        if count > 0 {
-            editor.dirty = true;
-            editor.sync_companion_source();
-            editor.sources.sync(&editor.project);
-            editor.status = format!("Undid {count} assistant change(s).");
         }
-        self.last_undone_steps = count;
+        let edits = std::mem::take(&mut self.ledger);
+        let (project, report) = match super::assistant_undo::revert_edits(&editor.project, &edits) {
+            Ok(done) => done,
+            Err(why) => {
+                self.ledger = edits;
+                editor.status = format!("Could not undo the Co-Pilot's changes: {why}");
+                return 0;
+            }
+        };
+        if !editor.edit_named("Undo Co-Pilot changes", |p| *p = project) {
+            self.ledger = edits;
+            editor.status = "Leave show mode to undo the Co-Pilot's changes.".into();
+            return 0;
+        }
+        editor.status = if report.kept.is_empty() {
+            format!("Undid {} Co-Pilot change(s).", report.reverted)
+        } else {
+            format!(
+                "Undid {} Co-Pilot change(s); kept your later edits to {}.",
+                report.reverted,
+                report.kept.join(", ")
+            )
+        };
+        self.last_undone_steps = report.reverted;
+        self.last_undo_kept = report.kept;
+        report.reverted
+    }
+
+    /// Undoes the last run's changes because the phone asked (`POST /remote/assistant/undo`).
+    /// Refused, with nothing undone, while a show is live or a run is still going: an Undo
+    /// tapped on a phone must never pull the picture out from under an audience, or fight
+    /// the assistant in the middle of an edit.
+    pub fn undo_from_phone(&mut self, editor: &mut Editor, live_read_only: bool) -> usize {
+        if live_read_only || self.running {
+            editor.status =
+                "The phone asked to undo the assistant's changes: not during a show or a run."
+                    .into();
+            return 0;
+        }
+        let count = self.undo_changes(editor);
+        editor.remote_dirty = true;
         count
+    }
+
+    /// Runs one Co-Pilot tool call on `editor` right away as
+    /// [`lumap_core::command::Actor::Assistant`], recording any change in the ledger.
+    pub fn execute_tool(
+        &mut self,
+        editor: &mut Editor,
+        settings: &AssistantSettings,
+        call: &ToolCall,
+        now: f64,
+    ) -> super::assistant_loop::ToolResult {
+        let mut tools = BusTools {
+            editor,
+            ledger: &mut self.ledger,
+            auto_approve_read_only: settings.auto_approve_read_only,
+            now,
+        };
+        tools.execute(call)
+    }
+
+    /// Answers the run's tool calls on the UI thread: previews right away, approved steps once
+    /// the person at the editor is not busy (`person_busy` is why they are, from the lab guard).
+    pub fn service_tools(
+        &mut self,
+        editor: &mut Editor,
+        settings: &AssistantSettings,
+        now: f64,
+        person_busy: Option<&str>,
+    ) -> Vec<ServicedStep> {
+        let fresh = self.sidecar.take_tool_jobs();
+        self.waiting.extend(fresh);
+        let mut done = Vec::new();
+        let mut still = VecDeque::new();
+        while let Some(job) = self.waiting.pop_front() {
+            match job {
+                ToolJob::Preview { call, reply } => {
+                    let mut tools = BusTools {
+                        editor: &mut *editor,
+                        ledger: &mut self.ledger,
+                        auto_approve_read_only: settings.auto_approve_read_only,
+                        now,
+                    };
+                    let _ = reply.send(tools.preview(&call));
+                }
+                ToolJob::Execute { call, reply } => {
+                    let mutating = super::assistant_bus::call_is_mutating(&call);
+                    if let (true, Some(why)) = (mutating, person_busy) {
+                        editor.status = format!("Co-Pilot waits: the person is {why}.");
+                        still.push_back(ToolJob::Execute { call, reply });
+                        continue;
+                    }
+                    let result = self.execute_tool(editor, settings, &call, now);
+                    let command = super::assistant_bus::parse_command(&call).ok();
+                    let summary = command
+                        .as_ref()
+                        .map_or_else(|| call.name.replace('_', " "), |c| c.meta().says);
+                    done.push(ServicedStep {
+                        summary,
+                        ok: !result.is_error,
+                        error: result.is_error.then(|| result.content.clone()),
+                        command: command.filter(|_| mutating),
+                    });
+                    let _ = reply.send(result);
+                }
+            }
+        }
+        self.waiting = still;
+        done
     }
 
     /// Appends an assistant progress event for `GET /remote/assistant?since=N`.
@@ -477,14 +580,20 @@ impl AssistantState {
         }
     }
 
-    /// Snapshot JSON published into [`lumap_control::web::RemoteState::assistant`].
+    /// Snapshot JSON published into [`lumap_control::web::RemoteState::assistant`]. `can_undo`
+    /// is whether the phone's Undo would do anything now (see [`Self::can_undo`]; never while
+    /// a live show has made the assistant read-only).
     #[must_use]
     pub fn phone_snapshot(
         &self,
         settings: &AssistantSettings,
         live_read_only: bool,
+        can_undo: bool,
     ) -> serde_json::Value {
         serde_json::json!({
+            "enabled": settings.enabled,
+            "allow_photos": settings.allow_photos,
+            "can_undo": can_undo && !live_read_only && !self.running,
             "running": self.running,
             "read_only": self.read_only || live_read_only,
             "cost_usd": self.cost_usd,
@@ -501,7 +610,9 @@ impl AssistantState {
     pub fn tick(&mut self) {
         for ev in self.sidecar.poll() {
             match ev {
+                AssistantEvent::Delta { text } => self.streaming.push_str(&text),
                 AssistantEvent::Step { title, detail } => {
+                    self.streaming.clear();
                     self.record_phone_event("step", &title, &detail);
                     self.steps.push((title, detail));
                 }
@@ -510,6 +621,8 @@ impl AssistantState {
                     action,
                     summary,
                     uses_photo,
+                    diff,
+                    ghost,
                 } => {
                     self.record_phone_event("approval", &action, &summary);
                     self.pending_approval = Some(PendingApproval {
@@ -517,6 +630,8 @@ impl AssistantState {
                         action,
                         summary,
                         uses_photo,
+                        diff,
+                        ghost,
                     });
                 }
                 AssistantEvent::Cost { usd, tokens } => {
@@ -544,3 +659,7 @@ impl AssistantState {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "assistant_phone_tests.rs"]
+mod phone_tests;

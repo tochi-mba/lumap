@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Complete documentation for lumap v0.12.0: 4-step workflow, camera room scans, Ambient Mode, Beat-Synced Show Maker, Unity/Spout game development, DS4 haptics, AI Companion SDK, Automations, CLI, and troubleshooting. By REX Technologies.">
+  <meta name="description" content="Complete documentation for lumap v0.13.0: 4-step workflow, camera room scans, Ambient Mode, Beat-Synced Show Maker, Unity/Spout game development, DS4 haptics, AI Companion SDK, Automations, CLI, and troubleshooting. By REX Technologies.">
   <meta name="robots" content="index,follow">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080A09">
@@ -51,7 +51,7 @@
 
   <main id="main" class="container">
     <section class="docs-hero" id="top">
-      <p class="eyebrow signal">lumap v0.12.0 · Developer &amp; Operator Handbook</p>
+      <p class="eyebrow signal">lumap v0.13.0 · Developer &amp; Operator Handbook</p>
       <h1>Documentation Hub.</h1>
       <p class="hero-lede">Guides, schemas, and code recipes for calibrating multi-projector rooms, building Unity &amp; Spout games on real geometry, driving DualShock 4 haptics &amp; Room Lamps, plugging in AI companions, and automating live rigs.</p>
 
@@ -93,7 +93,7 @@
         <nav id="docs-toc" class="docs-toc" aria-label="Topics">
           <a href="#quickstart" data-doc-link><strong>01 · Quickstart &amp; 4-Step Flow</strong><span>Setup, Map, Content, Show, Ctrl+K</span></a>
           <a href="#scanning" data-doc-link><strong>02 · Camera Scanning &amp; Room</strong><span>Whole room, room_view, focus, drift</span></a>
-          <a href="#ambient" data-doc-link><strong>03 · Ambient, Looks &amp; Music</strong><span>45 looks, widgets, Show Maker</span></a>
+          <a href="#ambient" data-doc-link><strong>03 · Ambient, Looks &amp; Music</strong><span>57 looks, widgets, Show Maker</span></a>
           <a href="#games" data-doc-link><strong>04 · Game Development Guide</strong><span>Stage Kit, Unity, Spout, Vision OSC</span></a>
           <a href="#controllers" data-doc-link><strong>05 · Controllers &amp; Room Lamp</strong><span>DS4Windows, HID LEDs, Light Bridge</span></a>
           <a href="#companion" data-doc-link><strong>06 · AI Companion SDK</strong><span>SafeMap, vision masks, Python/Node</span></a>
@@ -119,7 +119,7 @@
           <ol class="doc-list">
             <li><strong>1 Setup:</strong> Connected displays appear automatically. Click <strong>One projector per display</strong> to open borderless full-screen windows, press <kbd>I</kbd> to flash output IDs on each wall, adjust picture brightness/contrast/gamma, or run a camera room scan.</li>
             <li><strong>2 Map:</strong> Drag quad homography corners or convert curved walls to bicubic <strong>Bezier meshes</strong>. Edit directly on the wall (<em>Edit on the wall</em>), toggle <strong>Stage view</strong> (<kbd>T</kbd>) or <strong>Whole room</strong>, use <kbd>G</kbd>/<kbd>S</kbd> for grid &amp; snap, and click <strong>Suggest blends</strong> for linear-light overlaps.</li>
-            <li><strong>3 Content:</strong> Pick from 45 built-in <em>Scenes</em>, <em>Illusions</em>, <em>Generators</em>, and <em>Widgets</em> or drop MP4/MOV/GIFs, image sequences, and Spout feeds onto surfaces. lumap warns when text or clocks are placed on out-of-focus walls.</li>
+            <li><strong>3 Content:</strong> Pick from 57 built-in <em>Scenes</em>, <em>Illusions</em>, <em>Generators</em>, and <em>Widgets</em> or drop MP4/MOV/GIFs, image sequences, and Spout feeds onto surfaces. lumap warns when text or clocks are placed on out-of-focus walls.</li>
             <li><strong>4 Show:</strong> Build fade cues in <em>Show</em>, manage <em>Ambient</em> / <em>Music</em> / <em>Room Lamp</em> / <em>Automations</em> under <em>Room</em>, run <em>AI Companion</em> / <em>Game Mode</em> / <em>Phone Remote</em> / <em>Record</em> under <em>Interactive</em>, and lock the booth with <strong>Go live</strong> (<kbd>F10</kbd>; double-<kbd>Esc</kbd> to unlock).</li>
           </ol>
           <div class="callout">
@@ -145,7 +145,7 @@
 
         <article class="docs-section" id="ambient" data-doc-section>
           <p class="eyebrow signal">03 · Always-On Atmosphere</p>
-          <h2>45 Looks, Live Widgets, Ambient Mode &amp; Show Maker</h2>
+          <h2>57 Looks, Live Widgets, Ambient Mode &amp; Show Maker</h2>
           <p>Turn blank walls into ambient spaces between shows — or straight after Windows startup with <code>lumap show file.lumap.toml --start-up</code>. Ambient pieces fade in softly after idle timeouts and support time-of-day windows.</p>
           <div class="table-wrap">
             <table class="api-table">
@@ -396,7 +396,7 @@ lumap render my-show.lumap.toml --out out/  # headless PNG render (--ambient sup
 lumap export-stage show.lumap.toml --out d/ # write stage.json + stage_template.png
 lumap crop-recording vid.mp4 show.lumap.toml# auto-crop recording to lit projector bounds
 lumap new demo.lumap.toml --look "Campfire" # scaffold demo project with built-in look
-lumap looks                                 # list all 45 built-in looks
+lumap looks                                 # list all 57 built-in looks
 lumap validate show.lumap.toml              # schema + geometry check (exit 1 on error)
 lumap migrate old.lumap.toml                # upgrade project schema cleanly
 lumap --lab                                 # enable local authenticated automation API</code></pre><button class="copy-button" type="button" data-copy="lumap show my-show.lumap.toml --start-up&#10;lumap render my-show.lumap.toml --out out/&#10;lumap export-stage show.lumap.toml --out d/&#10;lumap crop-recording vid.mp4 show.lumap.toml&#10;lumap new demo.lumap.toml --look &quot;Campfire&quot;&#10;lumap validate show.lumap.toml">Copy</button></div>

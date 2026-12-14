@@ -44,8 +44,6 @@ pub struct Actions {
     pub new_keep_outputs: bool,
     /// Check position on a single scanned projector.
     pub check_placed_one: Option<String>,
-    /// Show or clear a full-screen test pattern on a projector.
-    pub test_pattern: Option<(String, Option<lumap_control::lab::Pattern>)>,
     /// Toggle keeping the camera open between photos.
     pub camera_hold_toggle: bool,
     /// Toggle marking the camera busy / held off.
@@ -56,8 +54,6 @@ pub struct Actions {
     pub camera_release_busy: bool,
     /// Trigger a close-up scan covering this surface `(surface_id, slow)`.
     pub closeup_surface: Option<(String, bool)>,
-    /// Trigger an outline check covering this surface.
-    pub outline_check_surface: Option<String>,
     /// Add media through the dialog.
     pub add_media: bool,
     /// Add an image-sequence folder through the dialog.
@@ -80,6 +76,9 @@ pub struct Actions {
     pub feedback: Option<String>,
     /// Phone remote port (0 stops it).
     pub remote_port: Option<u16>,
+    /// The network the phone remote's links point at: an address of this machine (empty
+    /// lets lumap pick).
+    pub remote_host: Option<String>,
     /// OSC listening port (0 stops it).
     pub osc_port: Option<u16>,
     /// Update OSC LAN binding preference (`false` = `127.0.0.1` only).
@@ -226,6 +225,24 @@ pub struct Actions {
     pub relink_source: Option<String>,
     /// Browse a local folder (`true`) or text file (`false`) for a `Widget` source id.
     pub browse_widget_path: Option<(String, bool)>,
+    /// Open Room Calibration Studio on a specific track (`QuickScan` or `Verify`).
+    pub open_calibration_studio: Option<scan::StudioTab>,
+    /// Run opt-in close-up sharpening across all unsure spots in ready scans.
+    pub closer_unsure: bool,
+    /// Fallback from camera errors: close scan studio and switch to manual 4-corner pin.
+    pub manual_corner_pin: bool,
+    /// Toggle the Offline Simulated Wall Mini-Window (`Ctrl+Shift+M` or Top Bar `"Wall Sim"`).
+    pub toggle_wall_sim: bool,
+    /// Open (`Some(true)`) or close (`Some(false)`) the Simulated Wall Mini-Window.
+    pub open_wall_sim: Option<bool>,
+    /// Switch Simulated Wall Mini-Window composite mode.
+    pub wall_sim_mode: Option<crate::settings::WallSimModeSetting>,
+    /// Toggle Embedded `PiP` <-> Detached OS Window host for Simulated Wall Mini-Window.
+    pub wall_sim_toggle_host: bool,
+    /// Switch Simulated Wall Mini-Window to `AllProjectors(MainCamera)` view and open it.
+    pub wall_sim_all_projectors: bool,
+    /// Dismiss the unplugged-projector Wall Sim prompt pill for the active project.
+    pub dismiss_wall_sim_prompt: bool,
 }
 
 /// Active sub-tab in the unified Surface Inspector (`Content` | `Transform` | `Masks & Pins`).
@@ -325,8 +342,21 @@ pub struct PanelState {
     pub midi_port: String,
     /// MIDI ports found last time the list was refreshed.
     pub midi_ports: Vec<String>,
+    /// When the MIDI ports were last listed (`None`: never, so the list says nothing yet).
+    pub midi_ports_at: Option<Instant>,
+    /// How the MIDI ports are listed: the system's, or a scripted list in tests.
+    pub midi_lister: fn() -> Vec<String>,
+    /// A list of the MIDI ports being fetched on another thread, if one is.
+    pub midi_listing: Option<std::sync::mpsc::Receiver<Vec<String>>>,
+    /// The open controller a list of ports did not have: pulled out, and opened again by
+    /// itself when a later list has it back.
+    pub midi_gone: Option<String>,
     /// Address typed into the MIDI learn box.
     pub midi_address: String,
+    /// The fader range the next learned control gets: its lowest and highest value.
+    pub midi_range: (f64, f64),
+    /// Scenes of a made show whose hits are listed under them, by cue id.
+    pub open_scenes: std::collections::BTreeSet<String>,
     /// OSC address selected for Camera learn.
     pub cam_address: String,
     /// OSC feedback field.
@@ -367,6 +397,9 @@ pub struct PanelState {
     pub show_to_music: bool,
     /// The running order lists the hits of a made show too, not only its scenes.
     pub show_hits: bool,
+    /// Map, Content and the command palette list a made show's own layers and looks too
+    /// (they are hidden by default: the made show's cues drive them).
+    pub show_made: bool,
     /// The live cue the running order last scrolled to.
     pub cue_scrolled: Option<usize>,
     /// The recorder, as the panels show it.
@@ -427,6 +460,10 @@ pub struct PanelState {
     pub walkaround: super::scan::walkaround::WalkaroundState,
     /// Guided 2nd-camera placement-by-light wizard state.
     pub place_by_light: scan::place_by_light::PlaceByLightState,
+    /// Mirror of `wall_sim.open` for Top Bar pill, Show Mode deck, and popover labels.
+    pub wall_sim_open: bool,
+    /// True when an unplugged projector should show the Simulated Wall prompt bar.
+    pub wall_sim_prompt: bool,
 }
 
 impl Default for PanelState {
@@ -467,7 +504,13 @@ impl Default for PanelState {
             cue_fade: 2.0,
             midi_port: String::new(),
             midi_ports: Vec::new(),
+            midi_ports_at: None,
+            midi_lister: || lumap_control::midi::ports().unwrap_or_default(),
+            midi_listing: None,
+            midi_gone: None,
             midi_address: "/show/master".into(),
+            midi_range: (0.0, 1.0),
+            open_scenes: std::collections::BTreeSet::new(),
             cam_address: "/show/master".into(),
             feedback_target: String::new(),
             remote_port: 8080,
@@ -488,6 +531,7 @@ impl Default for PanelState {
             show_minutes: 10.0,
             show_to_music: true,
             show_hits: false,
+            show_made: false,
             cue_scrolled: None,
             record: crate::editor::record::View::default(),
             record_every: None,
@@ -518,6 +562,8 @@ impl Default for PanelState {
             cameras_ui: steps::camera::CamerasUiState::default(),
             walkaround: super::scan::walkaround::WalkaroundState::default(),
             place_by_light: scan::place_by_light::PlaceByLightState::default(),
+            wall_sim_open: false,
+            wall_sim_prompt: false,
         }
     }
 }
@@ -577,7 +623,7 @@ pub(in crate::editor::panels) fn apply_source_drag(
     r: &egui::Response,
     f: impl FnOnce(&mut SourceKind),
 ) {
-    if r.changed() {
+    if param_menu::moved(r) {
         editor.edit_source_live(id, false, f);
     }
     finish_drag(editor, r);
@@ -592,12 +638,14 @@ fn param_slider(
     range: std::ops::RangeInclusive<f64>,
 ) {
     let mut v = num(editor, address);
+    let span = Some((*range.start(), *range.end()));
     let r = ui.add(egui::Slider::new(&mut v, range).text(label));
-    if r.changed() {
+    param_menu::param_menu(&r, editor, address, span, param_menu::plain);
+    if param_menu::moved(&r) {
         let live_allowed = editor.show_mode
             && matches!(
                 address,
-                "/show/master" | "/ambient/level" | "/ambient/sound_level"
+                "/show/master" | "/music/volume" | "/ambient/level" | "/ambient/sound_level"
             );
         if live_allowed {
             if let Ok(addr) = lumap_core::params::ParamAddress::parse(address) {
@@ -619,18 +667,20 @@ fn param_toggle(ui: &mut egui::Ui, editor: &mut Editor, label: &str, address: &s
         .get_param(address)
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    if ui.checkbox(&mut v, label).changed() {
+    let r = ui.checkbox(&mut v, label);
+    if r.changed() {
         editor.set_param(address, ParamValue::Bool(v));
         editor.commit();
     }
+    param_menu::param_menu(&r, editor, address, None, param_menu::plain);
 }
 
-pub use show_mode::show_mode_screen;
+pub use show_mode::{live_lock_screen, LiveCtx};
 pub(super) use status_bar::update_banner;
 pub use status_bar::{status_bar, StatusBarCtx};
 
 mod widgets;
-pub(in crate::editor::panels) use widgets::{describe, draft_field, rename_box};
+pub(in crate::editor::panels) use widgets::{describe, draft_area, draft_field, rename_box};
 pub use widgets::{drop_overlay, SHORTCUTS};
 
 /// Render a collapsible Studio-only tuning section (`Starter` hides or collapses low-frequency controls,
@@ -701,6 +751,7 @@ mod lab_pill;
 pub mod lab_progress;
 pub mod looks;
 pub mod output_pill;
+pub mod param_menu;
 pub mod scan;
 mod settings;
 pub mod shell;
@@ -714,7 +765,7 @@ pub use inspectors::inspector;
 pub use settings::settings_window;
 pub use start::{start_page, StartPageCtx};
 
-mod dialogs;
+pub mod dialogs;
 mod show_mode;
 mod status_bar;
 

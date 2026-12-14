@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: record
 files: [crates/lumap-sources/src/recorder/cut_music.rs, crates/lumap-sources/src/recorder/sound.rs, crates/lumap-app/src/editor/panels/steps/record.rs]
-depends: [overhaul-p7-multicam-record-card-pull, overhaul-p7-mixer-autoshow-setlists]
+depends: [overhaul-p7-multicam-record-card-pull]
 added: 2026-12-12
 ---
 Connect Batch 16 beat-cut montage planner into an end-to-end Takes & Beat-Cut Studio.

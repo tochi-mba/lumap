@@ -1,5 +1,6 @@
 //! Snow: flakes drift down, come to rest on solid cells and on each other, slide off the
-//! shoulders of piles, fall again when what held them goes, and melt.
+//! shoulders of piles, fall again when what held them goes, and melt. Flakes come in sizes,
+//! and a settled one sits a little off its cell's centre, so a pile is not a grid of dots.
 
 use super::{World, STEP};
 use crate::image::Rgba;
@@ -19,6 +20,8 @@ const MELT: (f64, f64) = (25.0, 45.0);
 const MELT_FADE: f64 = 3.0;
 /// Cells a buried flake may be lifted to find room.
 const LIFT: i64 = 8;
+/// A flake's radius as a multiple of the usual one, smallest and largest.
+const SIZE: (f64, f64) = (0.6, 1.5);
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Flake {
@@ -27,6 +30,10 @@ pub(super) struct Flake {
     speed: f64,
     phase: f64,
     sway: f64,
+    /// Its radius, as a multiple of the usual flake's.
+    pub(super) size: f64,
+    /// Where a settled flake sits off its cell's centre, in cells.
+    pub(super) off: (f64, f64),
     /// Seconds left before a settled flake melts.
     life: f64,
     /// The grid cell it rests in, if settled.
@@ -60,12 +67,17 @@ impl World {
                 self.spawn_debt = 0.0;
                 break;
             }
+            // Mostly small flakes, a few big ones; the big ones fall a little faster.
+            let u = self.rng.unit();
+            let size = SIZE.0 + (SIZE.1 - SIZE.0) * u * u;
             let flake = Flake {
                 x: self.rng.unit() * f64::from(self.width),
                 y: -self.rng.unit() * self.grid.cell * 2.0,
-                speed: FALL * h * self.rng.range(0.7, 1.3),
+                speed: FALL * h * self.rng.range(0.7, 1.3) * (0.75 + 0.25 * size),
                 phase: self.rng.range(0.0, TAU),
                 sway: SWAY * h * self.rng.range(0.3, 1.0),
+                size,
+                off: (self.rng.range(-0.45, 0.45), self.rng.range(-0.3, 0.3)),
                 life: 0.0,
                 rest: None,
             };
@@ -163,16 +175,21 @@ impl World {
     }
 
     pub(super) fn render_snow(&self, out: &mut Rgba, rgb: [f32; 3], alpha: f32, t: f64) {
-        let r = (self.grid.cell * 0.55).max(0.9);
+        let usual = (self.grid.cell * 0.55).max(0.9);
+        let cell = self.grid.cell;
         for f in &self.snow {
-            let melt = if f.rest.is_some() {
-                (f.life / MELT_FADE).min(1.0)
+            let r = usual * f.size;
+            let (melt, at) = if f.rest.is_some() {
+                (
+                    (f.life / MELT_FADE).min(1.0),
+                    Vec2::new(f.x + f.off.0 * cell, f.y + f.off.1 * cell),
+                )
             } else {
-                1.0
+                (1.0, Vec2::new(f.x, f.y))
             };
             let twinkle = 0.8 + 0.2 * (t * 2.3 + f.phase * 3.0).sin();
             let a = alpha * (melt * twinkle) as f32;
-            light::radial(out, Vec2::new(f.x, f.y), r * 2.2, |d, _| {
+            light::radial(out, at, r * 2.2, |d, _| {
                 let core = light::disc(d, r);
                 let halo = light::glow(d, r * 1.4) * 0.45;
                 light::tint(rgb, core.max(halo) * a, core * 0.3)

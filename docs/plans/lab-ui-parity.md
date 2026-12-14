@@ -87,7 +87,7 @@ shown: the step, what is selected, and the control that gets the ring (its acces
 | `wait` | – | – | – | Exempt: pacing. |
 | `camera` | "Camera" combo · Setup ▸ Camera | `rig::camera` | 1 Setup · – · "Camera" | `hold` and **[PR 29]** `busy` have no UI. Add "Keep the camera open" and "Camera busy" toggles. |
 | `recording` | "Record the show" / "Stop recording", R | `editor.record_ask` | 4 Show · – · "Record the show" | `name` has no UI (minor). |
-| `ambient` **[ambient]** | "Show between shows", "Comes back after", "Fades in over", "Ambient brightness", "Show ambient now", A | `ambient_settings` / `ambient_show` | 4 Show · none · the field | `hold` and `hour` have no UI. Add "Hold it off" and "Preview an hour". |
+| `ambient` **[ambient]** | "Room: Auto Between Shows", "Comes back after", "Fades in over", "Ambient brightness", "Room: On Now", A | `ambient_settings` / `ambient_show` | 4 Show · none · the field | `hold` and `hour` have no UI. Add "Hold it off" and "Preview an hour". |
 | `ambient_put` **[ambient]** | "Ambient surface", "Ambient content", "Add to ambient"; per-piece time combo | `Editor::ambient_put` | 4 Show · none · "Add to ambient" | `from`/`until` hours, `blend` and made-for-the-piece `content` have no UI. |
 | `ambient_remove` **[ambient]** | "Remove {piece}" | `ambient_remove` | 4 Show · none · that button | – |
 | `ambient_clear` **[ambient]** | none | `ambient_clear` | 4 Show · none · new "Clear ambient" | Add the button. |

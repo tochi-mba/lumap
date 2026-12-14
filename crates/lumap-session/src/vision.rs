@@ -28,6 +28,21 @@ pub struct Wants {
     pub shadows: Vec<ShadowInput>,
     /// Track hands and gestures.
     pub hands: bool,
+    /// What each projector somebody paints on shows now, brightest channel, as the camera
+    /// should see it: light the spot tracker must not take for the torch. Without it the
+    /// tracker follows the paint it has just drawn.
+    pub lit: Vec<ShadowInput>,
+    /// Measure motion over the whole picture for room presence.
+    pub presence: bool,
+}
+
+/// Motion over the whole camera picture, for room presence.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct RoomMotion {
+    /// How much moves, `0..=1`.
+    pub energy: f64,
+    /// Where it moves, in normalised camera coordinates.
+    pub centre: Option<Vec2>,
 }
 
 /// What shadow finding needs for one projector.
@@ -58,6 +73,8 @@ pub struct Seen {
     pub spot: Option<(Vec2, f64)>,
     /// Each zone's motion or presence, `0..=1`.
     pub zones: Vec<(String, f64)>,
+    /// Motion over the whole picture, while room presence wants it.
+    pub presence: Option<RoomMotion>,
     /// People's shadows in camera space (255 = shadow), per projector.
     pub shadows: HashMap<String, Arc<Gray>>,
     /// Hands, in camera pixels.
@@ -157,7 +174,60 @@ impl Drop for Vision {
 }
 
 /// The worker loop: analyse each new frame, publish a report.
+/// The brightest the projectors in `lit` should make each pixel of a camera frame of `size`,
+/// or `None` when none of them was scanned through a camera that size.
+fn lit_floor(lit: &[ShadowInput], size: (u32, u32)) -> Option<Gray> {
+    let mut floor: Option<Gray> = None;
+    for s in lit {
+        if (s.white.width, s.white.height) != size {
+            continue;
+        }
+        let expected = shadow::expected(&s.white, &s.black, &s.projected);
+        match &mut floor {
+            None => floor = Some(expected),
+            Some(f) => {
+                for (a, b) in f.data.iter_mut().zip(&expected.data) {
+                    *a = (*a).max(*b);
+                }
+            }
+        }
+    }
+    floor
+}
+
+/// The two files hand tracking reads from the models folder.
+const HAND_MODELS: [&str; 2] = [
+    "palm_detection_mediapipe_2023feb.onnx",
+    "handpose_estimation_mediapipe_2023feb.onnx",
+];
+
+/// Why this lumap cannot follow hands, in words for the person at the screen, or `None` when
+/// it can: it was built without hand tracking, or the models are not in `models` (the folder
+/// [`models_dir`] finds).
+pub fn hands_missing(models: Option<&std::path::Path>) -> Option<String> {
+    if !cfg!(feature = "hands") {
+        return Some("This build of lumap has no hand tracking.".into());
+    }
+    let Some(dir) = models else {
+        return Some(
+            "The hand tracking models are not installed. lumap looks for a models folder \
+             beside itself, or where LUMAP_MODELS points."
+                .into(),
+        );
+    };
+    HAND_MODELS
+        .iter()
+        .find(|name| !dir.join(name).is_file())
+        .map(|name| {
+            format!(
+                "The hand tracking model {name} is missing from {}.",
+                dir.display()
+            )
+        })
+}
+
 fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, models: Option<std::path::PathBuf>) {
+    let mut handless = hands_missing(models.as_deref());
     let mut last = 0u64;
     let mut spots = SpotTracker::new(SpotSettings::default());
     let mut motion: Option<MotionDetector> = None;
@@ -192,9 +262,13 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, models: Option<std::path
             ..Seen::default()
         };
         if wants.spot {
-            report.spot = spots.update(&rgba, None, t).map(|s| (s.pos, s.strength));
+            let floor = lit_floor(&wants.lit, (frame.width, frame.height));
+            report.spot = spots
+                .update(&rgba, floor.as_ref(), t)
+                .map(|s| (s.pos, s.strength));
         }
-        if !wants.zones.is_empty() {
+        if !wants.zones.is_empty() || wants.presence {
+            // One detector, updated once a frame, serves the zones and presence alike.
             let m = motion.get_or_insert_with(|| MotionDetector::new(frame.width, frame.height));
             m.update(&grey);
             report.zones = wants
@@ -202,6 +276,10 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, models: Option<std::path
                 .iter()
                 .map(|(id, poly, sens)| (id.clone(), m.zone(poly, *sens)))
                 .collect();
+            if wants.presence {
+                let (energy, centre) = m.presence();
+                report.presence = Some(RoomMotion { energy, centre });
+            }
         }
         for s in &wants.shadows {
             if s.white.width != grey.width || s.white.height != grey.height {
@@ -212,6 +290,10 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, models: Option<std::path
             report.shadows.insert(s.projector.clone(), Arc::new(mask));
         }
         if wants.hands {
+            if let Some(why) = handless.take() {
+                // Said once: something asked for hands, and none will ever be seen.
+                log::warn!("hands are wanted and cannot be followed: {why}");
+            }
             report.hands = hands.track(&rgba);
             report.gestures = classifier.update(report.hands.first(), t);
         }
@@ -300,6 +382,7 @@ mod tests {
                 1.0,
             )],
             spot: true,
+            presence: true,
             ..Wants::default()
         });
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -310,8 +393,48 @@ mod tests {
         }
         assert_eq!(seen.zones.len(), 1);
         assert!(seen.zones[0].1 < 0.2, "a still picture has no motion");
+        let room = seen.presence.unwrap();
+        assert!(room.energy < 0.2 && room.centre.is_none(), "{room:?}");
         assert_eq!(seen.size, (32, 24));
         drop(v);
+    }
+
+    #[test]
+    fn the_spot_floor_is_the_brightest_any_projector_lights_each_pixel() {
+        let flat = |v: u8| Arc::new(Gray::from_fn(4, 2, |_, _| v));
+        let input = |projected: Gray| ShadowInput {
+            projector: "p".into(),
+            white: flat(200),
+            black: flat(20),
+            projected: Arc::new(projected),
+        };
+        // One projector lights the left half in full, the other the right at half.
+        let left = input(Gray::from_fn(4, 2, |x, _| if x < 2 { 255 } else { 0 }));
+        let right = input(Gray::from_fn(4, 2, |x, _| if x < 2 { 0 } else { 127 }));
+        let floor = lit_floor(&[left.clone(), right], (4, 2)).unwrap();
+        assert_eq!(floor.get(0, 0), 200);
+        assert_eq!(floor.get(3, 1), 109);
+        // A scan through a camera of another size says nothing about this one.
+        assert!(lit_floor(&[left], (8, 4)).is_none());
+        assert!(lit_floor(&[], (4, 2)).is_none());
+    }
+
+    #[test]
+    fn missing_hand_tracking_is_said_in_words() {
+        // No folder at all: a build without hand tracking says that, one with it asks for
+        // the models.
+        let none = hands_missing(None).unwrap();
+        assert_eq!(none.contains("models"), cfg!(feature = "hands"), "{none}");
+        // A folder without the models names the first one it misses.
+        let dir = tempfile::tempdir().unwrap();
+        let empty = hands_missing(Some(dir.path())).unwrap();
+        assert_eq!(empty.contains(HAND_MODELS[0]), cfg!(feature = "hands"));
+        // With both in place only a build without hand tracking still has something to say.
+        for name in HAND_MODELS {
+            std::fs::write(dir.path().join(name), b"model").unwrap();
+        }
+        let full = hands_missing(Some(dir.path()));
+        assert_eq!(full.is_none(), cfg!(feature = "hands"), "{full:?}");
     }
 
     #[test]

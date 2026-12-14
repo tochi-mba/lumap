@@ -9,6 +9,10 @@ use eframe::egui::{self, RichText};
 /// The setting that reads a scan's unsure places again close up.
 pub const CLOSEUPS: &str = "Check unsure places close up after a scan";
 
+/// Why "Keep the room running" is greyed out for a show with no file.
+pub const START_UP_NEEDS_A_FILE: &str =
+    "Save the show first: lumap reopens the saved file when the computer starts.";
+
 /// A consistent one-click update action on the welcome page, status bar and in Settings.
 pub fn check_button(ui: &mut egui::Ui, check: &CheckUi, actions: &mut Actions, label: &str) {
     if check.checking && !check.enabled {
@@ -17,6 +21,7 @@ pub fn check_button(ui: &mut egui::Ui, check: &CheckUi, actions: &mut Actions, l
     } else if ui
         .add_enabled(check.enabled, egui::Button::new(label))
         .on_hover_text(&check.detail)
+        .on_disabled_hover_text(&check.detail)
         .clicked()
     {
         actions.update = Some(Request::CheckNow);
@@ -258,10 +263,16 @@ fn start_with_the_computer(ui: &mut egui::Ui, state: &mut PanelState) {
     let mut on = view.this_show;
     let label = format!("Keep the room running (start with {system})");
     ui.horizontal(|ui| {
-        let r = ui.add_enabled(
-            view.saved && !view.busy,
-            egui::Checkbox::new(&mut on, label.as_str()),
-        );
+        let r = ui
+            .add_enabled(
+                view.saved && !view.busy,
+                egui::Checkbox::new(&mut on, label.as_str()),
+            )
+            .on_disabled_hover_text(if view.busy {
+                "Working on it: this takes a moment."
+            } else {
+                START_UP_NEEDS_A_FILE
+            });
         if r.changed() {
             state.start_up_set = Some(on);
         }
@@ -286,6 +297,24 @@ fn start_with_the_computer(ui: &mut egui::Ui, state: &mut PanelState) {
     }
 }
 
+/// What each power mode does, in plain words, under the Power mode choice.
+#[must_use]
+pub fn power_mode_note(mode: crate::settings::PowerMode) -> &'static str {
+    use crate::settings::PowerMode;
+    match mode {
+        PowerMode::Auto => {
+            "Saves power by itself when Windows Energy Saver is on or a battery runs low: the \
+             options below take effect only then."
+        }
+        PowerMode::AlwaysOn => {
+            "Always saves power, even plugged in: the options below are always in effect."
+        }
+        PowerMode::Off => {
+            "Never saves power: full speed and full controller light, even on a low battery."
+        }
+    }
+}
+
 /// Settings ▸ Power & battery: Energy Saver / battery dimming and frame pacing.
 fn power_section(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
     let mut p = settings.power.clone();
@@ -295,10 +324,14 @@ fn power_section(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) 
         .selected_text(mode.label())
         .show_ui(ui, |ui| {
             for candidate in crate::settings::PowerMode::ALL {
-                ui.selectable_value(&mut mode, candidate, candidate.label());
+                ui.selectable_value(&mut mode, candidate, candidate.label())
+                    .on_hover_text(power_mode_note(candidate));
             }
-        });
+        })
+        .response
+        .on_hover_text("When lumap saves power: the choices below say what it does then");
     p.mode = mode;
+    ui.label(RichText::new(power_mode_note(mode)).weak().small());
 
     ui.horizontal(|ui| {
         let lbl = ui.label("Low laptop battery threshold");
@@ -349,6 +382,10 @@ fn assistant_section(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actio
     let before = a.clone();
     ui.checkbox(&mut a.enabled, "Enable assistant");
     ui.checkbox(&mut a.allow_photos, "Allow sending room photos to Claude");
+    ui.checkbox(
+        &mut a.auto_approve_read_only,
+        "Auto-approve read-only Co-Pilot steps",
+    );
     ui.horizontal(|ui| {
         let lbl = ui.label("Assistant budget");
         ui.add(

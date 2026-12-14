@@ -21,8 +21,19 @@ def session_path():
     return base / "lumap" / "lab" / "session.json"
 
 
+DEFAULT_CLIENT = "lab.py"
+
+
+def client_name(explicit=None):
+    """The name shown on the editor's Lab pill (sent as ``X-Lumap-Lab-Client``)."""
+    name = explicit or os.environ.get("LUMAP_LAB_CLIENT") or DEFAULT_CLIENT
+    cleaned = "".join(c for c in name if c == " " or (c.isascii() and c.isprintable()))
+    return cleaned.strip()[:32] or DEFAULT_CLIENT
+
+
 class Lab:
-    def __init__(self):
+    def __init__(self, client=None):
+        self.client = client_name(client)
         path = session_path()
         try:
             session = json.loads(path.read_text(encoding="utf-8"))
@@ -36,7 +47,11 @@ class Lab:
         request = urllib.request.Request(
             self.url + path,
             data=data,
-            headers={"X-Lumap-Lab": self.token, "Content-Type": "application/json"},
+            headers={
+                "X-Lumap-Lab": self.token,
+                "X-Lumap-Lab-Client": self.client,
+                "Content-Type": "application/json",
+            },
         )
         try:
             with urllib.request.urlopen(request, timeout=920) as response:
@@ -45,6 +60,12 @@ class Lab:
         except urllib.error.HTTPError as error:
             detail = error.read().decode("utf-8", "replace")
             raise SystemExit(f"lab answered {error.code}: {detail}")
+        except urllib.error.URLError as error:
+            raise SystemExit(
+                f"cannot reach the lab at {self.url}: {error.reason}; is lumap --lab running?"
+            )
+        except (ConnectionError, TimeoutError) as error:
+            raise SystemExit(f"lost the lab at {self.url}: {error}")
 
 
 def save(body, mime, destination):
@@ -67,11 +88,22 @@ def command_snap(lab, args):
 
 
 def command_act(lab, args):
-    text = args.json
+    body, _ = lab.request("/lab/act", read_json_arg(args.json))
+    print(json.dumps(json.loads(body), indent=2))
+
+
+def read_json_arg(text):
     if text.startswith("@"):
         text = Path(text[1:]).read_text(encoding="utf-8")
-    body, _ = lab.request("/lab/act", json.loads(text))
-    print(json.dumps(json.loads(body), indent=2))
+    return json.loads(text)
+
+
+def command_post(lab, args):
+    body, mime = lab.request(args.path, read_json_arg(args.json))
+    if mime == "application/json":
+        print(json.dumps(json.loads(body), indent=2))
+    else:
+        sys.stdout.buffer.write(body)
 
 
 def command_get(lab, args):
@@ -112,6 +144,10 @@ def command_experiment(lab, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--client",
+        help="name shown on the editor's Lab pill (default $LUMAP_LAB_CLIENT or lab.py)",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     snap = sub.add_parser("snap", help="save a settled median camera image")
     snap.add_argument("output", nargs="?", default="camera.png")
@@ -121,6 +157,10 @@ def main():
     act = sub.add_parser("act", help="send an action array as JSON or @file")
     act.add_argument("json")
     act.set_defaults(run=command_act)
+    post = sub.add_parser("post", help="POST a JSON body (or @file) to any endpoint")
+    post.add_argument("path")
+    post.add_argument("json")
+    post.set_defaults(run=command_post)
     get = sub.add_parser("get", help="read any GET endpoint")
     get.add_argument("path")
     get.add_argument("--output", "-o")
@@ -130,7 +170,7 @@ def main():
     experiment.add_argument("--output", default="lab-runs")
     experiment.set_defaults(run=command_experiment)
     args = parser.parse_args()
-    args.run(Lab(), args)
+    args.run(Lab(args.client), args)
 
 
 if __name__ == "__main__":

@@ -4,9 +4,13 @@
 //! programs run as child processes, found the way [`Tools`] finds them.
 
 pub mod bake;
+pub mod feed;
 pub mod listen;
 pub mod mixer;
 pub mod player;
+pub mod sink;
+#[cfg(test)]
+mod song_tests;
 
 use crate::video::{sibling, Tools};
 use crate::SourceError;
@@ -22,6 +26,16 @@ pub const LISTEN_RATE: u32 = 11_025;
 pub const EXTENSIONS: [&str; 9] = [
     "mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "wma", "aiff",
 ];
+
+/// True for a file whose name says it is a song: its extension is one of [`EXTENSIONS`], in
+/// any case. Files dropped on lumap are sorted with this: songs join the music, the rest
+/// become content.
+#[must_use]
+pub fn is_song(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+}
 
 /// What `ffprobe` says about a song.
 #[derive(Debug, Clone, PartialEq)]
@@ -172,17 +186,9 @@ impl Default for FakeEar {
     }
 }
 
-impl FakeEar {
-    fn is_song(path: &Path) -> bool {
-        path.extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
-    }
-}
-
 impl Ear for FakeEar {
     fn probe(&self, path: &Path) -> Result<SongInfo, SourceError> {
-        if !Self::is_song(path) {
+        if !is_song(path) {
             return Err(failed(path, "it has no length: is it an audio file?"));
         }
         Ok(SongInfo {
@@ -193,7 +199,7 @@ impl Ear for FakeEar {
     }
 
     fn hear(&self, path: &Path) -> Result<listen::Heard, SourceError> {
-        if !Self::is_song(path) {
+        if !is_song(path) {
             return Err(failed(path, "ffmpeg could not decode it"));
         }
         let beat = 60.0 / self.bpm.max(1.0);
@@ -244,6 +250,16 @@ mod tests {
         assert!(SongInfo::parse("duration=N/A\n").is_err());
         assert!(SongInfo::parse("duration=-4\n").is_err());
         assert!(SongInfo::parse("").unwrap_err().contains("audio file"));
+    }
+
+    #[test]
+    fn a_song_is_known_by_its_extension_in_any_case() {
+        for name in ["a.mp3", "b.WAV", "c.Flac", "d.m4a", "e.ogg", "dir/f.opus"] {
+            assert!(is_song(Path::new(name)), "{name}");
+        }
+        for name in ["photo.png", "film.mp4", "notes", "mp3", ".flac/readme.txt"] {
+            assert!(!is_song(Path::new(name)), "{name}");
+        }
     }
 
     #[test]

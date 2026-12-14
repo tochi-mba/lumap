@@ -136,6 +136,36 @@ fn with_builtin_game_adds_stage_backdrop_when_no_full_wall_surface_exists() {
         .any(|s| s.id.starts_with("__game-stage-")
             && s.z == i32::MIN
             && s.source == GAME_SOURCE_ID));
+
+    // Each backdrop is cut away under the surfaces of its own projector: one on the left,
+    // two on the right, and nowhere else.
+    let backdrop = |output: &str| {
+        let id = format!("__game-stage-{output}");
+        builtin.surfaces.iter().find(|s| s.id == id).unwrap()
+    };
+    assert_eq!(backdrop("left").masks.len(), 1);
+    assert_eq!(backdrop("right").masks.len(), 2);
+    for output in ["left", "right"] {
+        let shown = |x: f64, y: f64| {
+            backdrop(output)
+                .masks
+                .iter()
+                .map(|hole| hole.coverage(Vec2::new(x, y)))
+                .product::<f64>()
+        };
+        assert!(shown(0.225, 0.225) < 1e-9, "under the surface");
+        assert!((shown(0.7, 0.7) - 1.0).abs() < 1e-9, "on the open wall");
+    }
+    // The mapped surfaces themselves are as the room made them.
+    assert!(builtin
+        .surfaces
+        .iter()
+        .filter(|s| !s.id.starts_with("__game-stage-"))
+        .all(|s| s.masks == p.surface(&s.id).unwrap().masks));
+
+    // A projector a surface already covers has no backdrop, and so no holes.
+    let whole = demo_project().with_builtin_game(GAME_SOURCE_ID);
+    assert!(whole.surfaces.iter().all(|s| s.id != "__game-stage-right"));
 }
 
 #[test]

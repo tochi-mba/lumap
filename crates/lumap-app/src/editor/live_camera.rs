@@ -15,6 +15,29 @@ use std::time::{Duration, Instant};
 const SHADOW_EVERY: Duration = Duration::from_millis(150);
 const GRAB: f64 = 0.04;
 
+/// How old the vision worker's last report may be and still say who is in the room. A camera
+/// that froze (a phone webcam does) says nothing, so the room is not darkened on a picture
+/// that stopped changing.
+const PRESENCE_FRESH: Duration = Duration::from_secs(3);
+
+/// Room presence's reading from the worker's report `seen` at `now`, while presence `wanted`
+/// it: `None` when the report is stale or has no motion measured, which leaves the room to be
+/// run by hand.
+pub(super) fn presence_reading(
+    seen: &vision::Seen,
+    wanted: bool,
+    now: Instant,
+) -> Option<crate::editor::state::ambient_presence::PresenceReading> {
+    let fresh = seen
+        .at
+        .is_some_and(|at| now.saturating_duration_since(at) <= PRESENCE_FRESH);
+    let room = seen.presence.filter(|_| wanted && fresh)?;
+    Some(crate::editor::state::ambient_presence::PresenceReading {
+        motion: room.energy,
+        at: room.centre.map(|c| [c.x, c.y]),
+    })
+}
+
 impl LumapApp {
     /// Ensures the UDP OSC sender for Game Mode is open when enabled and configured.
     fn ensure_game_osc(&mut self, require_vision_stream: bool) -> bool {
@@ -61,12 +84,16 @@ impl LumapApp {
     pub(super) fn stream_game_vision(&mut self, seen: &vision::Seen) {
         let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
         if self.editor.builtin_game_active() && w > 0.0 {
+            // Where the hand or the light is along the stage, through the scan: the camera
+            // seldom looks square at the wall, and its picture is not the stage.
+            let cam = self.vision.as_ref().map(|v| v.camera().to_string());
+            let cam = cam.as_deref();
             if let Some(hand) = seen.hands.first() {
-                self.editor.game.pointer_x =
-                    Some((lumap_vision::gestures::pinch_point(hand).x / w) as f32);
+                let tip = lumap_vision::gestures::pinch_point(hand);
+                self.editor.game.pointer_x = Some(self.editor.game_pointer_x(tip, seen.size, cam));
             } else if self.editor.project.game.stream_vision {
                 if let Some((pos, _)) = seen.spot {
-                    let nx = (pos.x / w) as f32;
+                    let nx = self.editor.game_pointer_x(pos, seen.size, cam);
                     let moved = self
                         .editor
                         .game
@@ -129,27 +156,64 @@ impl LumapApp {
                 .get(&projector)
                 .is_some_and(|(t, _)| now.duration_since(*t) < SHADOW_EVERY);
             if !fresh {
-                let projected = super::scene_for(&mut self.editor, &projector)
-                    .map(|scene| lumap_render::software::render_at(&scene, 160, 90))
-                    .map_or_else(
-                        || Gray::new(160, 90),
-                        |img| {
-                            Gray::from_rgba(&lumap_vision::Rgba {
-                                width: img.width(),
-                                height: img.height(),
-                                data: img.into_raw(),
-                            })
-                        },
-                    );
+                // What the camera should see where nobody stands: the show behind the effects
+                // that follow the shadows, under their backlight, and never what they draw in
+                // a shadow. A fill in this picture changes what its own shadow is expected to
+                // look like, and the room strobes at the pace it is refreshed.
+                let watchers = self.room.shadow_watchers(&projector);
+                let expect = super::scene_for(&mut self.editor, &projector)
+                    .map(|scene| super::room::expectation(&scene, &watchers, (160, 90)));
+                let steady = match expect {
+                    Some(expect) => {
+                        self.room
+                            .set_backdrop(&projector, Arc::new(expect.backdrop), now);
+                        expect.steady
+                    }
+                    None => Gray::new(160, 90),
+                };
                 let input = ShadowInput {
                     projector: projector.clone(),
                     white: Arc::new(scan.white.clone()),
                     black: Arc::new(scan.black.clone()),
-                    projected: Arc::new(in_camera(&scan.corr, &projected)),
+                    projected: Arc::new(in_camera(&scan.corr, &steady)),
                 };
                 self.live.shadows.insert(projector.clone(), (now, input));
             }
             if let Some((_, input)) = self.live.shadows.get(&projector) {
+                out.push(input.clone());
+            }
+        }
+        out
+    }
+
+    /// What each projector somebody paints on with a light shows now, at its brightest, as
+    /// the camera should see it. The spot tracker takes nothing that dim for the torch, so
+    /// the paint is never followed as if it were the pen that drew it.
+    pub(super) fn spot_inputs(&mut self, now: Instant) -> Vec<ShadowInput> {
+        let mut out = Vec::new();
+        for projector in self.room.spot_projectors() {
+            let Some(scan) = self.editor.scans.get(&projector) else {
+                continue;
+            };
+            let fresh = self
+                .live
+                .lit
+                .get(&projector)
+                .is_some_and(|(t, _)| now.duration_since(*t) < SHADOW_EVERY);
+            if !fresh {
+                let shown = super::scene_for(&mut self.editor, &projector).map_or_else(
+                    || Gray::new(160, 90),
+                    |scene| super::room::brightest(&scene, (160, 90)),
+                );
+                let input = ShadowInput {
+                    projector: projector.clone(),
+                    white: Arc::new(scan.white.clone()),
+                    black: Arc::new(scan.black.clone()),
+                    projected: Arc::new(in_camera(&scan.corr, &shown)),
+                };
+                self.live.lit.insert(projector.clone(), (now, input));
+            }
+            if let Some((_, input)) = self.live.lit.get(&projector) {
                 out.push(input.clone());
             }
         }
@@ -306,6 +370,11 @@ impl LumapApp {
         }
         if actions.closer_skip {
             self.live.closer.skip();
+        }
+        if actions.closer_unsure {
+            if let Err(e) = self.sharpen_unsure_spots(now) {
+                self.panels.error = Some(e);
+            }
         }
         if let Some(on) = actions.scan_closeups {
             self.settings.scan_closeups = on;
@@ -486,23 +555,6 @@ pub(super) fn surface_projector_box(
     ))
 }
 
-pub(super) fn surface_projector_outline(
-    editor: &super::Editor,
-    sid: &str,
-) -> Option<(String, Vec<[f64; 2]>)> {
-    let s = editor.project.surface(sid)?;
-    let out = editor.project.output(&s.output)?;
-    let corners = match &s.warp {
-        WarpKind::Quad(q) => q.corners.to_vec(),
-        WarpKind::Bezier(b) => b.outer_quad().corners.to_vec(),
-    };
-    let pts = corners
-        .into_iter()
-        .map(|p| [p.x * f64::from(out.width), p.y * f64::from(out.height)])
-        .collect();
-    Some((s.output.clone(), pts))
-}
-
 /// The nearest quad corner of a surface on `projector` to `n` (normalised), within reach.
 fn nearest_corner(editor: &super::Editor, projector: &str, n: Vec2) -> Option<(String, usize)> {
     let mut best: Option<(String, usize, f64)> = None;
@@ -545,6 +597,31 @@ mod tests {
     use crate::editor::Editor;
     use lumap_core::game::{ControllerLocation, LampMode};
     use lumap_core::project::demo_project;
+
+    #[test]
+    fn presence_reads_only_a_fresh_report_that_measured_the_room() {
+        let t0 = Instant::now();
+        let seen = vision::Seen {
+            presence: Some(vision::RoomMotion {
+                energy: 0.4,
+                centre: Some(Vec2::new(0.25, 0.75)),
+            }),
+            at: Some(t0),
+            ..vision::Seen::default()
+        };
+        let r = presence_reading(&seen, true, t0 + Duration::from_secs(1)).unwrap();
+        assert!((r.motion - 0.4).abs() < 1e-12);
+        assert_eq!(r.at, Some([0.25, 0.75]));
+        // A frozen camera's old report says nothing; nor does one presence did not ask for.
+        assert!(presence_reading(&seen, true, t0 + Duration::from_secs(10)).is_none());
+        assert!(presence_reading(&seen, false, t0).is_none());
+        let unmeasured = vision::Seen {
+            at: Some(t0),
+            ..vision::Seen::default()
+        };
+        assert!(presence_reading(&unmeasured, true, t0).is_none());
+        assert!(presence_reading(&vision::Seen::default(), true, t0).is_none());
+    }
 
     #[test]
     fn resolve_lightbar_enforces_scan_dark_hold_and_sweep_synced_reveal() {
@@ -601,6 +678,47 @@ mod tests {
         let ((resumed, ..), _) = app.resolve_lightbar_target(t0 + Duration::from_secs(4));
         assert_eq!(resumed, [10, 20, 30]);
         assert!(!app.live.beacon_dark_hold);
+    }
+
+    #[test]
+    fn a_hand_or_a_light_steers_room_breaker_by_where_it_is_on_the_stage() {
+        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+        app.editor.start_builtin_game();
+        // Far to the right of the camera's picture: all there is to go by without a scan.
+        let at = Vec2::new(140.0, 45.0);
+        let hand = lumap_vision::gestures::HandPose {
+            landmarks: [at; 21],
+            handedness: 1.0,
+            score: 1.0,
+        };
+        let mut seen = vision::Seen {
+            hands: vec![hand],
+            size: (160, 90),
+            ..vision::Seen::default()
+        };
+        app.stream_game_vision(&seen);
+        assert!((app.editor.game.pointer_x.unwrap() - 0.875).abs() < 1e-6);
+
+        // The scan knows the camera sees that place near the right edge of the left
+        // projector, which is the middle of the two projectors' stage.
+        app.editor
+            .scans
+            .put(crate::editor::wall::tests::leaning_scan("left"));
+        app.stream_game_vision(&seen);
+        let by_hand = app.editor.game.pointer_x.unwrap();
+        assert!((by_hand - 0.48).abs() < 0.02, "{by_hand}");
+
+        // A light is placed the same way, when the camera's light is wanted.
+        seen.hands.clear();
+        seen.spot = Some((Vec2::new(30.0, 40.0), 1.0));
+        app.editor.project.game.stream_vision = false;
+        app.stream_game_vision(&seen);
+        assert!((app.editor.game.pointer_x.unwrap() - by_hand).abs() < 1e-6);
+        app.editor.project.game.stream_vision = true;
+        app.stream_game_vision(&seen);
+        let by_light = app.editor.game.pointer_x.unwrap();
+        assert!((by_light - 0.065).abs() < 0.02, "{by_light}");
+        assert!(app.editor.game.last_camera_pointer_x.is_some());
     }
 
     #[test]

@@ -1,4 +1,6 @@
 use super::*;
+use crate::editor::panels::steps::game::{DEV_SECTION, SPOUT_TOGGLE, STAGE_KIT, STREAM_VISION};
+use crate::editor::panels::steps::locate_ui::{Status, LOCATE};
 use lumap_core::game::GAME_SOURCE_ID;
 use lumap_sources::{Frame, StaticSource};
 use std::sync::Arc;
@@ -16,11 +18,16 @@ fn the_game_card_toggles_mode_tracks_live_spout_and_exports_stage_kit() {
     workspace(&mut h, "Interactive");
     assert!(h.query_by_label("Interactive").is_some());
     assert!(h.query_by_label("Game Mode").is_some());
-    assert!(h.query_by_label("Enable Spout receiver").is_some());
+    // The game-engine controls sit in a fold for game developers (open in Studio mode).
+    assert!(h.query_by_label(DEV_SECTION).is_some());
+    if h.query_by_label(SPOUT_TOGGLE).is_none() {
+        click(&mut h, DEV_SECTION);
+    }
+    assert!(h.query_by_label(SPOUT_TOGGLE).is_some());
     assert!(!h.state().editor.project.game.enabled);
 
     // Toggle Game Mode on -> Waiting pill appears.
-    click(&mut h, "Enable Spout receiver");
+    click(&mut h, SPOUT_TOGGLE);
     assert!(h.state().editor.project.game.enabled);
     assert!(h.query_by_label("Waiting").is_some());
 
@@ -35,7 +42,7 @@ fn the_game_card_toggles_mode_tracks_live_spout_and_exports_stage_kit() {
     assert!(h.query_by_label_contains("Receiving Spout").is_some());
 
     // Export Stage Kit -> writes stage.json and stage_template.png via FakeDialogs.
-    click(&mut h, "Export Stage Kit…");
+    click(&mut h, STAGE_KIT);
     assert!(dir.path().join("stage.json").is_file());
     assert!(dir.path().join("stage_template.png").is_file());
     assert!(h.query_by_label_contains("Stage Kit saved to").is_some());
@@ -43,7 +50,7 @@ fn the_game_card_toggles_mode_tracks_live_spout_and_exports_stage_kit() {
     // Toggle checkboxes.
     click(&mut h, "Keep game window focused");
     assert!(!h.state().editor.project.game.keep_game_focus);
-    click(&mut h, "Stream camera events over OSC");
+    click(&mut h, STREAM_VISION);
     assert!(!h.state().editor.project.game.stream_vision);
     click(&mut h, "Fallback to Ambient when game closes");
     assert!(!h.state().editor.project.game.fallback_to_ambient);
@@ -99,8 +106,8 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
     click(&mut h, "Warm");
     assert_eq!(h.state().editor.project.game.lightbar.rgb, [255, 188, 110]);
 
-    // Room Lamp modes & effects switch cleanly.
-    click(&mut h, "Manual lamp");
+    // Room Lamp modes & effects switch cleanly: Follow Show, holding the shade, is Manual.
+    click(&mut h, "Hold my shade");
     assert_eq!(
         h.state().editor.project.game.lightbar.lamp_mode,
         lumap_core::game::LampMode::Manual
@@ -111,8 +118,9 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
         lumap_core::game::LampEffect::Breathe
     );
 
-    // Unified Room Lamp exposes Room lamp (ambient) schedule control.
-    assert!(h.query_by_label("Room lamp (ambient)").is_some());
+    // One Controller Lamp selector holds the ambient glow too.
+    assert!(h.query_by_label("Ambient Glow").is_some());
+    assert!(h.query_by_label("Room lamp (ambient)").is_none());
 
     // Opening the Granular lab exposes independent motors, Hz speed & flash controls.
     click(&mut h, "Granular motor, speed & lightbar lab");
@@ -141,12 +149,14 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
     assert!(h.query_by_label("DS4Windows UDP").is_some());
     assert!(h.query_by_label("HID").is_some());
     assert!(h.query_by_label("Bat High").is_some());
-    assert!(h.query_by_label("Locate in room").is_some());
+    // The controller card shows the same locate row as every other card.
+    assert!(h.query_by_label(LOCATE).is_some());
+    assert!(h.query_by_label(Status::NotLocated.label()).is_some());
 
     // Rig (Camera) shows "Also locate controller light" when controller is connected.
     workspace(&mut h, "Rig");
     assert!(h.query_by_label("Also locate controller light").is_some());
-    assert!(h.query_by_label("Locate controller").is_some());
+    assert!(h.query_by_label(LOCATE).is_some());
 }
 
 #[test]

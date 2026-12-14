@@ -144,100 +144,13 @@ pub fn tools(
             }
         }
     }
-    if state.show_found && !scan.found.is_empty() {
-        let on = state.guard_edges;
-        egui::Area::new(egui::Id::unique("lumap-found-actions"))
-            .fixed_pos(map.rect.left_top() + egui::vec2(12.0, 32.0))
-            .order(egui::Order::Foreground)
-            .show(ui.ctx(), |ui| {
-                crate::theme::toast_frame(false).show(ui, |ui| {
-                    ui.label(format!("{} areas found", scan.found.len()));
-                    ui.checkbox(&mut state.guard_edges, "Keep light off depth edges")
-                        .on_hover_text(format!(
-                            "Pull in by {GUARD:.0} px the sides that run along a step back in \
-                             the room, so light meant for an object does not spill past its \
-                             front edge onto what is behind"
-                        ));
-                    ui.horizontal(|ui| {
-                        if crate::theme::primary_button(ui, "Combine into one surface").clicked() {
-                            add_all_as_one(editor, output, &scan.found, size);
-                            state.show_found = false;
-                            state.found_pick = None;
-                        }
-                        if ui.button("Add as separate surfaces").clicked() {
-                            for suggestion in &scan.found {
-                                add_suggestion(editor, output, suggestion, Guard { scan, on });
-                            }
-                            state.show_found = false;
-                            state.found_pick = None;
-                        }
-                        if ui.button("Hide").clicked() {
-                            state.show_found = false;
-                            state.found_pick = None;
-                        }
-                    });
-                    ui.label(
-                        egui::RichText::new("Click empty space any time to deselect objects.")
-                            .small()
-                            .weak(),
-                    );
-                });
-            });
-    }
-    if state.tool == Tool::Pick {
-        pick_surface_bar(ui.ctx(), state, map, scan, size);
-    } else {
+    // The Pick tool's strip and the found areas' strip are docked with the canvas's other
+    // strips: see `canvas_dock`.
+    if state.tool != Tool::Pick {
         state.wand_seed = None;
     }
     popups(ui, editor, state, map, output, scan, size);
     consumed
-}
-
-fn pick_surface_bar(
-    ctx: &egui::Context,
-    state: &mut CanvasState,
-    map: &Mapping,
-    scan: &ScanData,
-    size: (f64, f64),
-) {
-    let mut changed = false;
-    let mut done = false;
-    egui::Area::new(egui::Id::unique("lumap-pick-surface-bar"))
-        .fixed_pos(map.rect.left_top() + egui::vec2(12.0, 28.0))
-        .order(egui::Order::Foreground)
-        .show(ctx, |ui| {
-            crate::theme::toast_frame(false).show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.strong("Pick Surface");
-                    changed |= ui
-                        .add(
-                            egui::Slider::new(&mut state.wand_tolerance, 4.0..=80.0)
-                                .text("Tolerance"),
-                        )
-                        .changed();
-                    changed |= ui
-                        .add(
-                            egui::Slider::new(&mut state.wand_trim_px, -10.0..=10.0)
-                                .suffix(" px")
-                                .text("Edge trim"),
-                        )
-                        .changed();
-                    if ui.small_button("Done").clicked() {
-                        done = true;
-                    }
-                });
-            });
-        });
-    if done {
-        state.tool = Tool::Edit;
-        state.picked = None;
-        state.wand_seed = None;
-    } else if changed {
-        if let Some(seed) = state.wand_seed {
-            state.picked = lumap_vision::wand::pick(&scan.photo, seed, state.wand_tolerance)
-                .map(|o| lumap_vision::wand::trim_outline(&o, state.wand_trim_px, size.0, size.1));
-        }
-    }
 }
 
 /// Puts a pin where the wall photo was clicked, on the selected surface. True when it did.

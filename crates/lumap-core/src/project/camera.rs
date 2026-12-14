@@ -85,6 +85,36 @@ impl CameraKind {
             Self::ActionCam { address, .. } => address,
         }
     }
+
+    /// Stream key passed to `lumap_sources::camera::backend` and `lumap_sources::camera::shared`.
+    ///
+    /// USB/virtual devices pass their device string unchanged; [`Self::ActionCam`] normalises
+    /// to `actioncam://host:port` and includes `?bind=<ipv4>` when `adapter` holds an IPv4
+    /// bind address so RTSP/UDP traffic binds to the action-camera Wi-Fi interface.
+    #[must_use]
+    pub fn stream_key(&self) -> String {
+        match self {
+            Self::Device { device } => device.clone(),
+            Self::ActionCam { address, adapter } => {
+                let raw = address.trim().trim_start_matches("actioncam://");
+                let base = if raw.is_empty() {
+                    "192.168.100.1:8080".to_string()
+                } else if raw.contains(':') {
+                    raw.to_string()
+                } else {
+                    format!("{raw}:8080")
+                };
+                match adapter
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty() && s.parse::<std::net::Ipv4Addr>().is_ok())
+                {
+                    Some(ip) => format!("actioncam://{base}?bind={ip}"),
+                    None => format!("actioncam://{base}"),
+                }
+            }
+        }
+    }
 }
 
 /// Configured camera slot in [`CameraSetup::views`].
@@ -100,6 +130,9 @@ pub struct CameraSlot {
     /// Role played by this camera.
     #[serde(default)]
     pub role: CameraRole,
+    /// Rotation, mirror, and crop applied to this slot's frames.
+    #[serde(default, skip_serializing_if = "crate::camview::CameraView::is_plain")]
+    pub view: crate::camview::CameraView,
 }
 
 /// The camera a show uses and what it watches for.
@@ -175,6 +208,7 @@ impl CameraSetup {
                         device: self.device.clone(),
                     },
                     role: CameraRole::Main,
+                    view: self.view,
                 },
             );
         }
@@ -186,6 +220,7 @@ impl CameraSetup {
                     device: self.draw_device.clone(),
                 },
                 role: CameraRole::Drawing,
+                view: crate::camview::CameraView::default(),
             });
         }
         out
@@ -231,6 +266,57 @@ impl Zone {
     }
 }
 
+/// A layer of a projector's scan a room effect draws from. The library shows them as badges, so
+/// it is plain what an effect will find to work with in a given room.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ScanLayer {
+    /// Every edge the scan's photo shows.
+    Edges,
+    /// The ledges, lips and corners the scan named.
+    Features,
+    /// How far things stand off the wall.
+    Relief,
+    /// Where the room steps back: the edge of anything standing in front of something else.
+    Steps,
+    /// Where the projector's light does not reach.
+    Unreached,
+    /// The clutter the scan marked to keep dark.
+    Clutter,
+    /// How light or dark the room's surfaces are.
+    Albedo,
+    /// How sharp the projector's picture is where it lands.
+    Focus,
+}
+
+impl ScanLayer {
+    /// Every layer, in badge order.
+    pub const ALL: [Self; 8] = [
+        Self::Edges,
+        Self::Features,
+        Self::Relief,
+        Self::Steps,
+        Self::Unreached,
+        Self::Clutter,
+        Self::Albedo,
+        Self::Focus,
+    ];
+
+    /// What a badge calls it.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Edges => "Edges",
+            Self::Features => "Ledges and corners",
+            Self::Relief => "Depth",
+            Self::Steps => "Depth steps",
+            Self::Unreached => "Blind spots",
+            Self::Clutter => "Keep-dark clutter",
+            Self::Albedo => "Light and dark",
+            Self::Focus => "Focus",
+        }
+    }
+}
+
 /// An effect drawn from a projector's scan of the room and, for some, the live camera.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -249,11 +335,29 @@ pub enum RoomEffect {
     Bounce,
     /// Marbles roll down the room's edges.
     MarbleRun,
+    /// Contour lines run over what stands off the wall, lit by a lamp that moves.
+    Topography,
+    /// Lightning jumps between the room's corners, ledges and peaks.
+    RoomArcs,
+    /// The room's seams and depth steps melt into veins of gold.
+    Kintsugi,
+    /// The rims of the projector's cast shadows burn and leak embers.
+    ShadowPortals,
+
+    // Physics and nature
+    /// Water pools on the room's ledges and spills off them.
+    Waterfall,
+    /// Glowing vines grow out of the room's shadows along its edges.
+    ShadowVines,
+    /// The wall is a tank of water: waves bounce off the room's edges.
+    AcousticRipples,
+    /// Fireflies perch on the ledges and come to flash together.
+    Fireflies,
 }
 
 impl RoomEffect {
     /// Every effect, in library order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 15] = [
         Self::Trace,
         Self::Letters,
         Self::ShadowFill,
@@ -261,6 +365,15 @@ impl RoomEffect {
         Self::Snow,
         Self::Bounce,
         Self::MarbleRun,
+        Self::Topography,
+        Self::RoomArcs,
+        Self::Kintsugi,
+        Self::ShadowPortals,
+        // Physics and nature
+        Self::Waterfall,
+        Self::ShadowVines,
+        Self::AcousticRipples,
+        Self::Fireflies,
     ];
 
     /// What the library calls it.
@@ -273,6 +386,15 @@ impl RoomEffect {
             Self::Snow => "Snow that settles",
             Self::Bounce => "Bouncing light",
             Self::MarbleRun => "Marble run",
+            Self::Topography => "Relief contours",
+            Self::RoomArcs => "Tesla arcs",
+            Self::Kintsugi => "Kintsugi",
+            Self::ShadowPortals => "Shadow portals",
+            // Physics and nature
+            Self::Waterfall => "Cascade and pool",
+            Self::ShadowVines => "Bioluminescent overgrowth",
+            Self::AcousticRipples => "Room wave tank",
+            Self::Fireflies => "Perching fireflies",
         }
     }
 
@@ -286,15 +408,170 @@ impl RoomEffect {
             Self::Snow => "Snow drifts down and piles up on shelves and frames.",
             Self::Bounce => "Balls of light bounce off the room and off people.",
             Self::MarbleRun => "Marbles roll along the room's edges.",
+            Self::Topography => "Contour lines map the depth of the room under a moving lamp.",
+            Self::RoomArcs => "Lightning jumps between the room's corners, ledges and peaks.",
+            Self::Kintsugi => "Waves of molten gold run along the room's seams.",
+            Self::ShadowPortals => "Cast shadows burn at the rim and leak rising embers.",
+            // Physics and nature
+            Self::Waterfall => "Water pools on real ledges and spills off their ends.",
+            Self::ShadowVines => "Glowing vines creep out of the room's shadows and bloom.",
+            Self::AcousticRipples => "Waves ripple across the wall and bounce off its edges.",
+            Self::Fireflies => "Fireflies settle on ledges and learn to flash together.",
         }
     }
 
-    /// Whether it watches the live camera (shadows), not only the scan.
+    /// Whether it watches the live camera (shadows), not only the scan: letters and snow land
+    /// on people, shadows fill and grow faces, and balls and marbles are shoved by them. Only
+    /// Trace draws from the scan alone.
     pub fn needs_camera(self) -> bool {
         matches!(
             self,
-            Self::Letters | Self::ShadowFill | Self::ShadowMonsters | Self::Bounce
+            Self::Letters
+                | Self::ShadowFill
+                | Self::ShadowMonsters
+                | Self::Snow
+                | Self::Bounce
+                | Self::MarbleRun
         )
+    }
+
+    /// Whether the live camera adds to it without being needed: it runs from the scan alone,
+    /// with no camera plugged in, and answers to people in the room once a show turns its
+    /// camera reaction on. None of the first seven: each either needs the camera or never
+    /// looks through it. An effect added here must say which it is.
+    #[must_use]
+    pub const fn uses_live_camera_bonus(self) -> bool {
+        match self {
+            Self::Trace
+            | Self::Letters
+            | Self::ShadowFill
+            | Self::ShadowMonsters
+            | Self::Snow
+            | Self::Bounce
+            | Self::MarbleRun => false,
+            // Light and relief, physics and nature: they work without the camera.
+            Self::Topography
+            | Self::RoomArcs
+            | Self::Kintsugi
+            | Self::ShadowPortals
+            | Self::Waterfall
+            | Self::ShadowVines
+            | Self::AcousticRipples
+            | Self::Fireflies => true,
+        }
+    }
+
+    /// Whether it watches the live camera as a show has set it up: it needs the camera, or the
+    /// camera adds to it and the show asked for that (`camera_react`).
+    #[must_use]
+    pub fn watches_camera(self, camera_react: bool) -> bool {
+        self.needs_camera() || (camera_react && self.uses_live_camera_bonus())
+    }
+
+    /// Whether it moves with the room's sound (its peaks, beats and bars), by as much as a
+    /// show's `audio_react` says.
+    #[must_use]
+    pub const fn uses_audio(self) -> bool {
+        match self {
+            Self::Trace
+            | Self::Letters
+            | Self::ShadowFill
+            | Self::ShadowMonsters
+            | Self::Snow
+            | Self::Bounce
+            | Self::MarbleRun => false,
+            // Light and relief, physics and nature.
+            Self::Topography
+            | Self::RoomArcs
+            | Self::Kintsugi
+            | Self::ShadowPortals
+            | Self::Waterfall
+            | Self::ShadowVines
+            | Self::AcousticRipples
+            | Self::Fireflies => true,
+        }
+    }
+
+    /// Whether it answers to the game controller: where it sits in the room, the colour of
+    /// its light bar and its triggers.
+    #[must_use]
+    pub const fn uses_controller(self) -> bool {
+        match self {
+            Self::Trace
+            | Self::Letters
+            | Self::ShadowFill
+            | Self::ShadowMonsters
+            | Self::Snow
+            | Self::Bounce
+            | Self::MarbleRun
+            | Self::ShadowPortals => false,
+            // A lamp, a beacon, a wave's origin; a fountain, a sun, a subwoofer, a lantern.
+            Self::Topography
+            | Self::RoomArcs
+            | Self::Kintsugi
+            | Self::Waterfall
+            | Self::ShadowVines
+            | Self::AcousticRipples
+            | Self::Fireflies => true,
+        }
+    }
+
+    /// The layers of the scan it draws from, in badge order; empty for an effect that draws
+    /// from the live camera alone. Trace runs along every edge; letters, snow, balls and
+    /// marbles land on the edges the scan vouches for (a named ledge, lip or corner, or a
+    /// depth step) and never on its clutter.
+    #[must_use]
+    pub const fn scan_tags(self) -> &'static [ScanLayer] {
+        match self {
+            Self::Trace => &[ScanLayer::Edges],
+            Self::ShadowFill | Self::ShadowMonsters => &[],
+            Self::Letters | Self::Snow | Self::Bounce | Self::MarbleRun => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Steps,
+                ScanLayer::Clutter,
+            ],
+            Self::Topography => &[
+                ScanLayer::Edges,
+                ScanLayer::Relief,
+                ScanLayer::Clutter,
+                ScanLayer::Focus,
+            ],
+            Self::RoomArcs => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Relief,
+                ScanLayer::Clutter,
+            ],
+            Self::Kintsugi => &[ScanLayer::Edges, ScanLayer::Steps, ScanLayer::Clutter],
+            Self::ShadowPortals => &[
+                ScanLayer::Edges,
+                ScanLayer::Steps,
+                ScanLayer::Unreached,
+                ScanLayer::Clutter,
+            ],
+            // Physics and nature
+            Self::Waterfall => &[ScanLayer::Features, ScanLayer::Clutter],
+            Self::ShadowVines => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Unreached,
+                ScanLayer::Clutter,
+            ],
+            Self::AcousticRipples => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Relief,
+                ScanLayer::Unreached,
+                ScanLayer::Clutter,
+            ],
+            Self::Fireflies => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Clutter,
+                ScanLayer::Albedo,
+            ],
+        }
     }
 }
 
@@ -387,12 +664,159 @@ mod tests {
         }
         assert!(RoomEffect::Letters.needs_camera());
         assert!(!RoomEffect::Trace.needs_camera());
+        // Snow settles on shoulders and marbles are shoved by shadows: both watch the camera.
+        assert!(RoomEffect::Snow.needs_camera() && RoomEffect::MarbleRun.needs_camera());
+        let watching = FIRST_SEVEN.iter().filter(|e| e.needs_camera()).count();
+        assert_eq!(watching, FIRST_SEVEN.len() - 1);
+        for layer in ScanLayer::ALL {
+            assert!(!layer.label().is_empty());
+        }
         for i in PaintInput::ALL {
             assert!(!i.label().is_empty());
         }
         for b in Brush::ALL {
             assert!(!b.label().is_empty());
         }
+    }
+
+    /// The effects lumap had before room effects were tuned.
+    const FIRST_SEVEN: [RoomEffect; 7] = [
+        RoomEffect::Trace,
+        RoomEffect::Letters,
+        RoomEffect::ShadowFill,
+        RoomEffect::ShadowMonsters,
+        RoomEffect::Snow,
+        RoomEffect::Bounce,
+        RoomEffect::MarbleRun,
+    ];
+
+    #[test]
+    fn every_effect_says_what_it_draws_from_and_answers_to() {
+        for e in FIRST_SEVEN {
+            // The first seven take nothing from sound or the controller, and none of them
+            // treats the camera as an extra: they need it, or never look.
+            assert!(!e.uses_audio() && !e.uses_controller());
+            assert!(!e.uses_live_camera_bonus());
+            // So a show's camera reaction changes nothing about who watches the camera.
+            assert_eq!(e.watches_camera(true), e.needs_camera());
+            assert_eq!(e.watches_camera(false), e.needs_camera());
+        }
+        for e in RoomEffect::ALL {
+            // No layer of the scan is named twice, and they come in badge order.
+            let tags = e.scan_tags();
+            for (i, tag) in tags.iter().enumerate() {
+                assert!(!tags[..i].contains(tag), "{e:?} names {tag:?} twice");
+            }
+            let order: Vec<usize> = tags
+                .iter()
+                .map(|t| ScanLayer::ALL.iter().position(|l| l == t).unwrap())
+                .collect();
+            assert!(order.windows(2).all(|w| w[0] < w[1]), "{e:?}");
+        }
+        assert_eq!(RoomEffect::Trace.scan_tags(), [ScanLayer::Edges]);
+        assert!(RoomEffect::ShadowFill.scan_tags().is_empty());
+        assert!(RoomEffect::ShadowMonsters.scan_tags().is_empty());
+        // What lands on the room's solids reads the layers the solids are made from.
+        for e in [
+            RoomEffect::Letters,
+            RoomEffect::Snow,
+            RoomEffect::Bounce,
+            RoomEffect::MarbleRun,
+        ] {
+            assert!(e.scan_tags().contains(&ScanLayer::Features), "{e:?}");
+            assert!(e.scan_tags().contains(&ScanLayer::Clutter), "{e:?}");
+            assert!(!e.scan_tags().contains(&ScanLayer::Relief), "{e:?}");
+        }
+    }
+
+    #[test]
+    fn the_light_and_relief_effects_run_from_the_scan_and_take_the_camera_as_an_extra() {
+        let four = [
+            RoomEffect::Topography,
+            RoomEffect::RoomArcs,
+            RoomEffect::Kintsugi,
+            RoomEffect::ShadowPortals,
+        ];
+        for e in four {
+            assert!(RoomEffect::ALL.contains(&e));
+            assert!(!e.needs_camera(), "{e:?} draws with no camera at all");
+            assert!(e.uses_live_camera_bonus() && e.uses_audio(), "{e:?}");
+            // The camera is opened for it only when the show asks for its reaction.
+            assert!(e.watches_camera(true) && !e.watches_camera(false), "{e:?}");
+            // Every one keeps its light off the scan's clutter and reads its edges.
+            assert!(e.scan_tags().contains(&ScanLayer::Clutter), "{e:?}");
+            assert!(e.scan_tags().contains(&ScanLayer::Edges), "{e:?}");
+            let name = serde_json::to_string(&e).unwrap();
+            let back: RoomEffect = serde_json::from_str(&name).unwrap();
+            assert_eq!(back, e);
+        }
+        assert!(RoomEffect::Topography
+            .scan_tags()
+            .contains(&ScanLayer::Relief));
+        assert!(RoomEffect::RoomArcs
+            .scan_tags()
+            .contains(&ScanLayer::Features));
+        assert!(RoomEffect::Kintsugi.scan_tags().contains(&ScanLayer::Steps));
+        assert!(RoomEffect::ShadowPortals
+            .scan_tags()
+            .contains(&ScanLayer::Unreached));
+        // The lamp, the beacon and the wave's origin follow the controller; the portals do not.
+        assert!(RoomEffect::Topography.uses_controller());
+        assert!(RoomEffect::RoomArcs.uses_controller());
+        assert!(RoomEffect::Kintsugi.uses_controller());
+        assert!(!RoomEffect::ShadowPortals.uses_controller());
+        assert_eq!(
+            serde_json::to_string(&RoomEffect::ShadowPortals).unwrap(),
+            "\"shadow_portals\""
+        );
+        assert_eq!(
+            serde_json::to_string(&RoomEffect::RoomArcs).unwrap(),
+            "\"room_arcs\""
+        );
+    }
+
+    #[test]
+    fn the_physics_and_nature_effects_run_from_the_scan_and_answer_to_the_room() {
+        let nature = [
+            RoomEffect::Waterfall,
+            RoomEffect::ShadowVines,
+            RoomEffect::AcousticRipples,
+            RoomEffect::Fireflies,
+        ];
+        assert_eq!(&RoomEffect::ALL[11..], &nature);
+        for e in nature {
+            // They work with no camera at all; the camera only joins in when asked.
+            assert!(!e.needs_camera() && e.uses_live_camera_bonus(), "{e:?}");
+            assert!(e.watches_camera(true) && !e.watches_camera(false), "{e:?}");
+            assert!(e.uses_audio() && e.uses_controller(), "{e:?}");
+            assert!(e.scan_tags().contains(&ScanLayer::Features), "{e:?}");
+            assert!(e.scan_tags().contains(&ScanLayer::Clutter), "{e:?}");
+        }
+        assert!(RoomEffect::ShadowVines
+            .scan_tags()
+            .contains(&ScanLayer::Unreached));
+        assert!(RoomEffect::AcousticRipples
+            .scan_tags()
+            .contains(&ScanLayer::Relief));
+        assert!(RoomEffect::Fireflies
+            .scan_tags()
+            .contains(&ScanLayer::Albedo));
+        // Their names in a project file.
+        for (e, name) in
+            nature
+                .into_iter()
+                .zip(["waterfall", "shadow_vines", "acoustic_ripples", "fireflies"])
+        {
+            let text = toml::to_string(&Named { effect: e }).unwrap();
+            assert_eq!(text.trim(), format!("effect = \"{name}\""));
+            assert_eq!(toml::from_str::<Named>(&text).unwrap().effect, e);
+        }
+    }
+
+    /// A room effect as a project file names it.
+    #[derive(Debug, Serialize, Deserialize)]
+    struct Named {
+        effect: RoomEffect,
     }
 
     #[test]
@@ -439,11 +863,24 @@ mod tests {
                 adapter: Some("Wi-Fi 2".into()),
             },
             role: CameraRole::AudienceView,
+            view: crate::camview::CameraView::default(),
         });
         assert_eq!(multi.view_cameras().len(), 1);
         assert_eq!(
             multi.camera_for(CameraRole::AudienceView).as_deref(),
             Some("192.168.100.1")
+        );
+        assert_eq!(
+            multi.views[0].kind.stream_key(),
+            "actioncam://192.168.100.1:8080"
+        );
+        let bound = CameraKind::ActionCam {
+            address: "192.168.100.1".into(),
+            adapter: Some("192.168.100.20".into()),
+        };
+        assert_eq!(
+            bound.stream_key(),
+            "actioncam://192.168.100.1:8080?bind=192.168.100.20"
         );
         let serialized = toml::to_string(&multi).unwrap();
         let back: CameraSetup = toml::from_str(&serialized).unwrap();

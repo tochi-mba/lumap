@@ -229,7 +229,8 @@ pub struct Editor {
     pub open_outputs: Vec<String>,
     /// Time of the last Escape press in show mode (double-tap exits).
     pub escape_armed: Option<Instant>,
-    /// Patches received from OSC since the last frame, for display.
+    /// The last change a controller made (OSC, MIDI, the phone, or a fader of a live show),
+    /// as `address = value`, for display.
     pub last_patch: Option<String>,
     /// An autosave newer than the project, offered for recovery.
     pub recovery: Option<PathBuf>,
@@ -285,6 +286,8 @@ pub struct Editor {
     pub jukebox: super::jukebox::Jukebox,
     /// The ambient scene's sounds, playing.
     pub ambient_sound: super::ambient_sound::AmbientSound,
+    /// Hears the songs and the ambient sounds for the looks that move with the music.
+    pub pulse: super::pulse::PulseFollower,
     /// Reads picked songs and listens to the music for a show, in the background.
     pub maker: super::showmaker::ShowMaker,
     /// When the ambient scene plays (the scene itself is in the project).
@@ -296,6 +299,13 @@ pub struct Editor {
     pub ambient_time: Option<f64>,
     /// An hour held in place of the clock's ("show me the night scene"), until let go.
     pub ambient_hour: Option<f64>,
+    /// The ambient piece picked in the Ambient workspace (its inspector shows it), by id.
+    pub ambient_selected: Option<String>,
+    /// Room presence from the camera, and the manual override.
+    pub presence: ambient_presence::PresenceRoom,
+    /// Where the room's ambient scene is kept between shows and restarts (`ambient-room.toml`);
+    /// `None` keeps it nowhere (tests, the CLI).
+    pub room_file: Option<PathBuf>,
     /// Projector settings changed while live, on their way to the show file.
     pub kept: keep::Kept,
     /// Game Mode runtime state.
@@ -318,6 +328,10 @@ pub struct Editor {
     remote_published_port: Option<u16>,
     /// Marks local edits / control changes so `poll_remote` publishes immediately.
     pub remote_dirty: bool,
+    /// The address the phone remote's links and QR codes point at, when the person picked a
+    /// network. `None` lets lumap pick: the default route's, unless that is a VPN's or a
+    /// virtual switch's.
+    pub remote_host: Option<std::net::IpAddr>,
     /// Fixed wall-clock seconds read once from `LUMAP_CLOCK_TIME`, avoiding per-frame env lookups.
     pub(super) fixed_clock_secs: Option<f64>,
     /// Cache of last solar ephemeris lookup.
@@ -334,6 +348,19 @@ pub struct Editor {
     pub pending_phone_assistant: Vec<lumap_control::web::RemoteCommand>,
     /// Active pre-show countdown waiting to fire GO.
     pub countdown: Option<music::ActiveCountdown>,
+    /// A setlist's countdown to its next show, while one runs: seconds left, seconds in all
+    /// and what to say. The projectors show it as they show the show's own countdown.
+    pub setlist_countdown: Option<(f64, f64, String)>,
+    /// When GO (the next cue) was last pressed, on the show clock: what the GO guard measures
+    /// a doubled press from.
+    pub last_go: Option<f64>,
+    /// The fader range the control being learned gets (`None`: the whole 0 to 1).
+    pub midi_learn_range: Option<(f64, f64)>,
+    /// Why the MIDI port that was asked for is not open, until one opens or it is switched off.
+    pub midi_error: Option<String>,
+    /// Why the OSC port that was asked for does not listen, until one does or it is switched
+    /// off.
+    pub osc_error: Option<String>,
 }
 
 /// Cache key for solar ephemeris lookups.
@@ -446,11 +473,15 @@ impl Editor {
             room_views: super::room_view::RoomViews::default(),
             jukebox: super::jukebox::Jukebox::default(),
             ambient_sound: super::ambient_sound::AmbientSound::default(),
+            pulse: super::pulse::PulseFollower::default(),
             maker: super::showmaker::ShowMaker::default(),
             ambient: lumap_core::ambient::Flow::new(),
             ambient_on_since: None,
             ambient_time: None,
             ambient_hour: None,
+            ambient_selected: None,
+            presence: ambient_presence::PresenceRoom::default(),
+            room_file: None,
             kept: keep::Kept::default(),
             game: game::GameRuntime::default(),
             stage: stage::StageArbiter::default(),
@@ -462,6 +493,7 @@ impl Editor {
             remote_published_at: None,
             remote_published_port: None,
             remote_dirty: true,
+            remote_host: None,
             fixed_clock_secs: std::env::var(lumap_sources::timepiece::FIXED_TIME_VAR)
                 .ok()
                 .as_deref()
@@ -472,6 +504,11 @@ impl Editor {
             remote_assistant: None,
             pending_phone_assistant: Vec::new(),
             countdown: None,
+            setlist_countdown: None,
+            last_go: None,
+            midi_learn_range: None,
+            midi_error: None,
+            osc_error: None,
         }
         .with_sources(sources)
     }
@@ -502,21 +539,27 @@ impl Editor {
     }
 }
 
+mod ambient_atmosphere;
 mod ambient_presets;
 mod companion_runtime;
 mod editor_ops;
 mod objects_layout;
 pub use editor_ops::{measure_white_balance_gain, measure_white_balance_gain_from_scan};
 pub mod ambient;
+pub mod ambient_presence;
 pub mod ambient_room;
+pub mod ambient_studio;
+mod beat;
 pub mod command_bus;
 pub mod companion;
 pub mod companion_mic;
 pub mod companion_view;
 pub mod control;
 pub mod game;
+mod game_input;
 pub mod groups;
 pub mod keep;
+mod live_checks;
 mod music;
 mod objects;
 mod readiness;
@@ -524,6 +567,7 @@ pub mod reconcile;
 pub mod rules;
 pub mod selection;
 mod session;
+mod source_group;
 pub mod stage;
 pub use music::{Transport, CROSSFADE};
 pub use readiness::{Check, Fix, PlacedReport, Readiness};
@@ -533,6 +577,9 @@ pub use selection::SelectionSet;
 mod ambient_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod beat_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod control_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
@@ -540,6 +587,12 @@ mod keep_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod music_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod music_transport_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod perform_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests;

@@ -103,6 +103,9 @@ fn companion_disclosure_surface_block_picker_and_speech_clear() {
     );
 
     // Send speech bubble clears draft input afterwards.
+    // The card grew groups: bring the box into view before typing into it.
+    h.get_by_label("Companion message").scroll_to_me();
+    settle(&mut h);
     let say_box = h.get_by_label("Companion message");
     say_box.click();
     say_box.type_text("Hello projection");
@@ -119,4 +122,43 @@ fn companion_disclosure_surface_block_picker_and_speech_clear() {
     );
     click(&mut h, "Companion message");
     assert!(h.query_by_label("Hello projection").is_none());
+}
+
+#[test]
+fn companion_settings_come_in_three_groups_and_power_modes_say_what_they_do() {
+    use crate::editor::panels::steps::companion_ui::{AVOID_GROUP, VOICE_GROUP, WHERE_GROUP};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    click(&mut h, "Enable AI Companion");
+    for group in [VOICE_GROUP, WHERE_GROUP, AVOID_GROUP] {
+        assert!(h.query_by_label(group).is_some(), "no {group} group");
+    }
+    assert!(h.query_by_label("Legibility & dead zones").is_none());
+    // Every setting is still there, in its group.
+    for setting in [
+        "Speak aloud (TTS)",
+        "Adaptive text size on soft walls",
+        "Stay on mapped surfaces",
+        "Show dead zones on canvas",
+        "Auto-avoid cluttered areas",
+        "Pause during running shows",
+        "Auto-avoid blurry zones",
+        "Auto-avoid shadows",
+    ] {
+        assert!(h.query_by_label(setting).is_some(), "{setting} is gone");
+    }
+    let speak = h.state().editor.project.companion.speak_audio;
+    click(&mut h, "Speak aloud (TTS)");
+    assert_eq!(h.state().editor.project.companion.speak_audio, !speak);
+
+    // Settings > Power & battery says what the chosen power mode does.
+    h.state_mut().panels.settings_open = true;
+    settle(&mut h);
+    click(&mut h, "Power & battery");
+    assert!(h
+        .query_by_label(
+            "Never saves power: full speed and full controller light, even on a low battery."
+        )
+        .is_some());
 }

@@ -721,7 +721,9 @@ fn welcome_3_paths_dedup_demo_snow_on_wall_and_unsaved_new_room() {
     h.state_mut().panels.home = true;
     settle(&mut h);
     assert!(h.query_by_label("Start from the demo").is_some());
-    assert!(h.query_by_label("1-Projector Demo").is_some());
+    // The one-projector demo is an option of the one demo button, not a second button.
+    assert!(h.query_by_label("One projector only").is_some());
+    assert!(h.query_by_label("1-Projector Demo").is_none());
     assert!(h.query_by_label("New Empty Room").is_some());
     assert!(
         h.query_by_label("Continue editing Two projector demo")
@@ -753,4 +755,56 @@ fn welcome_3_paths_dedup_demo_snow_on_wall_and_unsaved_new_room() {
     assert_eq!(h.state().editor.project.outputs.len(), 1);
     assert_eq!(h.state().panels.workspace, Workspace::Design);
     assert_eq!(h.state().panels.design_tab, DesignTab::Library);
+}
+
+#[test]
+fn the_start_page_offers_three_paths_says_displays_once_and_what_each_action_needs() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.home = true;
+    settle(&mut h);
+    for path in ["Try it", "Set up my room", "Open a show"] {
+        assert!(
+            h.query_by_label(path).is_some(),
+            "the start page lacks {path}"
+        );
+    }
+    // The harness has two displays: they are said once, with one Rescan and one empty room.
+    assert_eq!(
+        h.query_all_by_label("Rescan displays").count(),
+        1,
+        "one Rescan displays"
+    );
+    assert_eq!(h.query_all_by_label("New Empty Room").count(), 1);
+    assert!(h
+        .query_by_label("Displays found: 2. DISPLAY1 (1920 x 1080), DISPLAY2 (1280 x 720)")
+        .is_some());
+    assert!(h.query_by_label("Create 1 projector(s)").is_some());
+    // Each quick action says what it needs beside it.
+    for (action, need) in [
+        (
+            "Scan my room",
+            "2. Needs a projector and a camera. The projector shows stripes for about 20 seconds while the camera learns the room.",
+        ),
+        (
+            "Snow on wall",
+            "3. Needs nothing to start: snow falls on your projector now, and settles on ledges and objects once the room is scanned.",
+        ),
+    ] {
+        assert!(h.query_by_label(action).is_some(), "{action} is offered");
+        assert!(h.query_by_label(need).is_some(), "{action} says what it needs");
+    }
+    // A fresh demo is nobody's room yet: no step of the setup is shown as done.
+    for step in ["1. Projector", "2. Scan", "3. Effect"] {
+        assert!(h.query_by_label(step).is_some());
+    }
+
+    // The one-projector option goes with the one demo button.
+    click(&mut h, "One projector only");
+    click(&mut h, "Start from the demo");
+    assert!(!h.state().panels.home);
+    assert_eq!(h.state().editor.project.name, "One projector demo");
+    assert_eq!(h.state().editor.project.outputs.len(), 1);
+    // Two displays are plugged in, so the demo plays on them, not in the preview.
+    assert!(!h.state().wall_sim.open);
 }

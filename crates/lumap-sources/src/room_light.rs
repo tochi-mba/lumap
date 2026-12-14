@@ -166,6 +166,11 @@ impl LightAdaptation {
     }
 
     /// Applies contrast, luminance floor, dark-room peak attenuation, and warmth in place.
+    ///
+    /// Frames are straight alpha over a dark wall: the light a pixel throws is its colour times
+    /// its alpha, so that is what is adjusted. A clear pixel stays clear and black stays black;
+    /// the floor only lifts pixels that are solidly lit (a stroke's body, not its faint fringe
+    /// or glow), so a bright room makes strokes bolder without growing halos into slabs.
     pub fn apply_to_frame(self, frame: &mut Frame) {
         if self.is_neutral() {
             return;
@@ -176,23 +181,37 @@ impl LightAdaptation {
             if px[3] == 0 {
                 continue;
             }
-            let mut rgb = [
-                f32::from(px[0]) / 255.0,
-                f32::from(px[1]) / 255.0,
-                f32::from(px[2]) / 255.0,
+            let a = f32::from(px[3]) / 255.0;
+            let mut light = [
+                f32::from(px[0]) / 255.0 * a,
+                f32::from(px[1]) / 255.0 * a,
+                f32::from(px[2]) / 255.0 * a,
             ];
-            for ch in &mut rgb {
+            let lit = light[0].max(light[1]).max(light[2]);
+            if lit <= 0.0 {
+                // Opaque black throws no light: lifting it would draw a grey plate.
+                continue;
+            }
+            // How solid the pixel is: none of the floor below a quarter coverage, all of it
+            // above three fifths; and near-black light is barely lifted at all.
+            let solid = ((a - 0.25) / 0.35).clamp(0.0, 1.0);
+            let glowing = (lit / 0.1).min(1.0);
+            let floor = self.floor * solid * solid * (3.0 - 2.0 * solid) * glowing * glowing;
+            for ch in &mut light {
                 let c = ((*ch - 0.5) * self.contrast + 0.5).clamp(0.0, 1.0);
-                let lifted = (self.floor + (1.0 - self.floor) * c).clamp(0.0, 1.0);
+                let lifted = (floor + (1.0 - floor) * c).clamp(0.0, 1.0);
                 *ch = (lifted * self.peak).clamp(0.0, 1.0);
             }
-            rgb[1] = (rgb[1] * g_warm).clamp(0.0, 1.0);
-            rgb[2] = (rgb[2] * b_warm).clamp(0.0, 1.0);
+            light[1] = (light[1] * g_warm).clamp(0.0, 1.0);
+            light[2] = (light[2] * b_warm).clamp(0.0, 1.0);
+            // The alpha only grows when the light needs it to; dimmed light darkens the colour.
+            let out_a = a.max(light[0]).max(light[1]).max(light[2]);
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             {
-                px[0] = (rgb[0] * 255.0).round() as u8;
-                px[1] = (rgb[1] * 255.0).round() as u8;
-                px[2] = (rgb[2] * 255.0).round() as u8;
+                px[0] = (light[0] / out_a * 255.0).round().clamp(0.0, 255.0) as u8;
+                px[1] = (light[1] / out_a * 255.0).round().clamp(0.0, 255.0) as u8;
+                px[2] = (light[2] / out_a * 255.0).round().clamp(0.0, 255.0) as u8;
+                px[3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
             }
         }
     }
@@ -236,18 +255,43 @@ mod tests {
 
     #[test]
     fn apply_to_frame_raises_floor_in_bright_room_and_dims_warms_in_dark_room() {
-        let base = Frame::solid(4, 4, [20, 20, 20, 255]);
-        let mut bright_out = base.clone();
+        // The light a pixel throws: its red times its alpha.
+        let thrown = |f: &Frame| u32::from(f.rgba[0]) * u32::from(f.rgba[3]) / 255;
+        let stroke = Frame::solid(4, 4, [140, 140, 140, 255]);
+        let mut bright_out = stroke.clone();
         LightAdaptation::for_luma(0.9).apply_to_frame(&mut bright_out);
-        assert!(bright_out.rgba[0] > 20, "bright floor lifted dark stroke");
+        assert!(thrown(&bright_out) > 150, "bright floor lifted the stroke");
 
         let white = Frame::solid(4, 4, [255, 255, 255, 255]);
         let mut dark_out = white;
         LightAdaptation::for_luma(0.02).apply_to_frame(&mut dark_out);
-        assert!(dark_out.rgba[0] < 160, "dark room peak fell");
+        assert!(thrown(&dark_out) < 160, "dark room peak fell");
         assert!(
             dark_out.rgba[0] > dark_out.rgba[2],
             "dark room warmed output toward amber"
+        );
+    }
+
+    #[test]
+    fn bright_room_never_lifts_clear_black_or_faint_fringe_pixels() {
+        let src = Frame::from_fn(4, 1, |x, _| match x {
+            0 => [0, 0, 0, 0],
+            1 => [0, 0, 0, 255],
+            2 => [255, 255, 255, 10],
+            _ => [180, 200, 255, 60],
+        });
+        let mut out = src.clone();
+        LightAdaptation::for_luma(1.0).apply_to_frame(&mut out);
+        assert_eq!(&out.rgba[0..8], &src.rgba[0..8], "clear and black stay put");
+        assert!(
+            out.rgba[11] <= 10,
+            "a faint fringe was lifted: {:?}",
+            &out.rgba[8..12]
+        );
+        assert!(
+            out.rgba[15] <= 60,
+            "a glow was lifted: {:?}",
+            &out.rgba[12..16]
         );
     }
 }

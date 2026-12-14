@@ -23,10 +23,11 @@
 //! around it that agree with it, and the content runs smooth instead of wobbling.
 //!
 //! The room's edges for room-view content come from the scan's photo with the projector dark
-//! ([`edges`]).
+//! ([`edges`]), with the lit photo's edges and the room's depth steps laid over it
+//! ([`blended_edges`]): a dark room's photo shows next to nothing by itself.
 
-use crate::correspondence::ProjectorMap;
-use crate::depth::Steps;
+use crate::correspondence::{Correspondence, ProjectorMap};
+use crate::depth::{Steps, JUMP};
 use crate::features::{blur, canny};
 use crate::Gray;
 use lumap_core::geom::Vec2;
@@ -266,6 +267,87 @@ pub fn edges(black: &Gray) -> Gray {
     })
 }
 
+/// How many spots in from each side of a step's band its middle starts. The planes compared
+/// lie three spots apart, so the band around a step is about six spots wide; what is left two
+/// spots in from every side of it lies along the step itself.
+const CREST: i64 = 2;
+/// How strongly the middle of a step lights: as much as the soft side of a line.
+const STEP_LIGHT: u8 = 170;
+
+/// The room's edges for a projector to light, in the camera's picture: what [`edges`] finds in
+/// the photo with the projector dark, with what the scan knows besides laid over it. A dark
+/// room's photo shows next to nothing, so the edges found in the lit photo count too (`lit`: a
+/// thin edge map in projector pixels, reached through `corr`; left out when it is not the
+/// size `corr` maps to), and so do the places where the room steps back (`steps`), which are
+/// edges even where a white box stands in front of a white wall and no photo shows a line.
+pub fn blended_edges(black: &Gray, lit: &Gray, corr: &Correspondence, steps: &Steps) -> Gray {
+    let mut out = edges(black);
+    let crest = crests(steps);
+    let spacing = steps.spacing.max(1);
+    let fits = lit.is_consistent() && (lit.width, lit.height) == (corr.proj_w, corr.proj_h);
+    for y in 0..out.height {
+        for x in 0..out.width {
+            let mut v = out.get(x, y);
+            if fits {
+                if let Some(p) = corr.get(x, y) {
+                    v = v.max(beside(lit, p));
+                }
+            }
+            let (cx, cy) = ((x / spacing) as usize, (y / spacing) as usize);
+            if cx < steps.size.0 && crest.get(cy * steps.size.0 + cx) == Some(&true) {
+                v = v.max(STEP_LIGHT);
+            }
+            out.set(x, y, v);
+        }
+    }
+    out
+}
+
+/// How strongly a thin edge map lights the point `p` of it: full on a line, less beside it.
+fn beside(thin: &Gray, p: Vec2) -> u8 {
+    if !p.is_finite() {
+        return 0;
+    }
+    let (px, py) = (p.x.floor() as i64, p.y.floor() as i64);
+    let mut best = 0u8;
+    for dy in -2i64..=2 {
+        for dx in -2i64..=2 {
+            let (x, y) = (px + dx, py + dy);
+            let inside =
+                x >= 0 && y >= 0 && x < i64::from(thin.width) && y < i64::from(thin.height);
+            if !inside || thin.at(x, y) == 0 {
+                continue;
+            }
+            best = best.max(match dx.abs().max(dy.abs()) {
+                0 => 255,
+                1 => 170,
+                _ => 60,
+            });
+        }
+    }
+    best
+}
+
+/// The spots in the middle of each step's band: those with a step at every spot within
+/// [`CREST`] of them. Empty when the scan kept no steps.
+fn crests(steps: &Steps) -> Vec<bool> {
+    let (w, h) = (steps.size.0 as i64, steps.size.1 as i64);
+    if w == 0 || h == 0 || steps.jump.len() != steps.size.0 * steps.size.1 {
+        return Vec::new();
+    }
+    let step = |x: i64, y: i64| {
+        x >= 0
+            && y >= 0
+            && x < w
+            && y < h
+            && steps.jump[(y * w + x) as usize].is_some_and(|j| f64::from(j) >= JUMP)
+    };
+    (0..h)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .map(|(x, y)| (-CREST..=CREST).all(|dy| (-CREST..=CREST).all(|dx| step(x + dx, y + dy))))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -401,5 +483,54 @@ mod tests {
         let noise = Gray::from_fn(120, 80, |x, y| ((x * 7 + y * 13) % 5) as u8);
         assert!(edges(&noise).data.iter().all(|&v| v == 0));
         assert!(edges(&Gray::new(0, 0)).data.is_empty());
+    }
+
+    #[test]
+    fn the_lit_photo_and_the_steps_show_edges_a_dark_photo_misses() {
+        // A dark room: the photo with the projector dark shows nothing at all.
+        let black = Gray::from_fn(96, 54, |_, _| 10);
+        assert!(edges(&black).data.iter().all(|&v| v == 0));
+        let (corr, _) = room(0.0);
+        let none = Steps {
+            spacing: 6,
+            size: (0, 0),
+            jump: Vec::new(),
+        };
+        // The lit photo found a line down projector column 101: camera column 50.
+        let mut lit = Gray::new(192, 108);
+        for y in 0..108 {
+            lit.set(101, y, 255);
+        }
+        let e = blended_edges(&black, &lit, &corr, &none);
+        assert_eq!((e.width, e.height), (96, 54));
+        assert_eq!(e.get(50, 20), 255, "on the line");
+        assert_eq!((e.get(49, 20), e.get(51, 20)), (60, 60), "beside it");
+        assert_eq!((e.get(47, 20), e.get(10, 20)), (0, 0), "the wall");
+        // A white box in front of a white wall: no line in any photo, but the room steps
+        // back in a band six spots wide down its side, and the middle of the band lights.
+        let mut jump = vec![None; 16 * 9];
+        for y in 0..9 {
+            for x in 5..=10 {
+                jump[y * 16 + x] = Some(20.0);
+            }
+        }
+        let steps = Steps {
+            spacing: 6,
+            size: (16, 9),
+            jump,
+        };
+        let e = blended_edges(&black, &Gray::new(192, 108), &corr, &steps);
+        assert_eq!((e.get(45, 20), e.get(53, 41)), (170, 170), "spots 7 and 8");
+        assert_eq!((e.get(41, 20), e.get(54, 20)), (0, 0), "the band's sides");
+        assert_eq!((e.get(45, 11), e.get(45, 42)), (0, 0), "the band's ends");
+        // Everything together is the strongest of each.
+        let both = blended_edges(&black, &lit, &corr, &steps);
+        assert_eq!((both.get(50, 20), both.get(45, 20)), (255, 170));
+        // A lit photo of another size than the scan maps to is left out, not misread.
+        let odd = blended_edges(&black, &Gray::from_fn(10, 10, |_, _| 255), &corr, &none);
+        assert!(odd.data.iter().all(|&v| v == 0));
+        assert!(blended_edges(&Gray::new(0, 0), &lit, &corr, &none)
+            .data
+            .is_empty());
     }
 }

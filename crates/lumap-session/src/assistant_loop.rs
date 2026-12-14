@@ -1,10 +1,13 @@
-//! Assistant agent loop, skill-derived prompt synthesis/sync check, cost cap, approvals,
-//! image attachments, notes persistence, and offline fake-client evaluation (`assistant-agent-loop`).
+//! Lumap Co-Pilot agent loop: skill-derived prompt synthesis and sync check, cost cap,
+//! approvals with ghost previews, image attachments, notes persistence, and streamed events
+//! (`assistant-agent-loop`). The model is any [`ModelClient`]: the real one is
+//! [`super::assistant_anthropic::AnthropicClient`], tests use [`FakeModelClient`].
 
-use super::assistant::AssistantEvent;
-use super::assistant_tools::append_note;
-use std::collections::VecDeque;
+use super::assistant::{AssistantEvent, DiffLine, GhostShape};
+use serde_json::{json, Value};
 use std::path::PathBuf;
+
+pub use super::assistant_eval::{run_eval_suite, FakeModelClient, FakeToolExecutor};
 
 /// Embedded canonical show-making skill used to generate and verify the assistant prompt.
 pub const SKILL_MD: &str = include_str!("../../../.claude/skills/lumap-show/SKILL.md");
@@ -15,7 +18,7 @@ pub const PROMPT_MARKER: &str = "<!-- generated from .claude/skills/lumap-show/S
 /// Reasoning effort / detail level chosen in the UI or CLI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Effort {
-    /// Fast concise checks (low thinking budget, up to 6 turns).
+    /// Fast concise checks (up to 6 turns).
     Low,
     /// Balanced room mapping & editing workflow (up to 16 turns).
     #[default]
@@ -37,23 +40,13 @@ impl Effort {
         }
     }
 
-    /// Canonical lowercase label.
+    /// Canonical lowercase label (also the Messages API `output_config.effort` value).
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Low => "low",
             Self::High => "high",
             Self::XHigh => "xhigh",
-        }
-    }
-
-    /// Extended-thinking token budget sent to Anthropic's Messages API.
-    #[must_use]
-    pub const fn thinking_budget_tokens(self) -> u32 {
-        match self {
-            Self::Low => 1_024,
-            Self::High => 8_192,
-            Self::XHigh => 24_576,
         }
     }
 
@@ -107,7 +100,7 @@ impl PromptMode {
 /// Runtime settings controlling model, effort, budget cap, photo consent, and show-mode safety.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoopConfig {
-    /// Claude model identifier (`"claude-sonnet-4-5"`, `"claude-opus-4-1"`, etc.).
+    /// Claude model identifier (default [`super::assistant_anthropic::DEFAULT_MODEL`]).
     pub model: String,
     /// Reasoning detail level (`low` / `high` / `xhigh`).
     pub effort: Effort,
@@ -124,7 +117,7 @@ pub struct LoopConfig {
 impl Default for LoopConfig {
     fn default() -> Self {
         Self {
-            model: "claude-sonnet-4-5".to_string(),
+            model: super::assistant_anthropic::DEFAULT_MODEL.to_string(),
             effort: Effort::High,
             max_budget_usd: 0.50,
             allow_photos: false,
@@ -165,16 +158,20 @@ pub fn build_system_prompt(skill_md: &str, mode: PromptMode, notes: &str) -> Str
     );
     let mode_guidance = match mode {
         PromptMode::FixScan => {
-            "Mode: fix-scan — diagnose coverage, contrast, blur/glare troubles, and surface fit."
+            "Mode: fix-scan - diagnose coverage, contrast, blur/glare troubles, and surface fit."
         }
         PromptMode::Chat => {
-            "Mode: chat — assist the user with room setup, looks, cues, and verification."
+            "Mode: chat - assist the user with room setup, looks, cues, and verification."
         }
-        PromptMode::Eval => "Mode: eval — deterministic offline verification suite.",
+        PromptMode::Eval => "Mode: eval - deterministic offline verification suite.",
     };
     let mut out = format!(
         "{PROMPT_MARKER}\n<!-- skill-digest: {digest:016x} -->\n\
-         You are the lumap projection-mapping room assistant driving the weftai/lab tool.\n\
+         You are Lumap Co-Pilot, the projection-mapping assistant inside the lumap editor.\n\
+         You act only through your tools: `lumap_query` reads the show, `lumap_command` runs one \
+         command on the same command bus the editor, the lab and the phone use. Every change is \
+         previewed to the person, who approves or denies it; a denied step is final. Where the \
+         checklist below names `lq.py` steps, use the matching tool or ask the person to do it.\n\
          {mode_guidance}\n\n{checklist}\n"
     );
     let trimmed_notes = notes.trim();
@@ -212,18 +209,35 @@ pub fn check_prompt_sync(skill_md: &str, prompt: &str) -> Result<(), Vec<String>
     }
 }
 
+/// USD per million (input, output) tokens for a Claude model id (first-party API rates).
+#[must_use]
+pub fn price_per_million(model: &str) -> (f64, f64) {
+    let m = model.to_ascii_lowercase();
+    if m.contains("fable-5-2") || m.contains("mythos-5-2") {
+        (8.0, 40.0)
+    } else if m.contains("fable") || m.contains("mythos") {
+        (10.0, 50.0)
+    } else if m.contains("opus-5-5") {
+        (4.0, 20.0)
+    } else if m.contains("opus-4-1") || m.contains("opus-4-0") || m.ends_with("opus-4") {
+        (15.0, 75.0)
+    } else if m.contains("opus") {
+        (5.0, 25.0)
+    } else if m.contains("haiku-5") {
+        (0.10, 0.50)
+    } else if m.contains("haiku") {
+        (1.0, 5.0)
+    } else if m.contains("sonnet-5") {
+        (2.0, 10.0)
+    } else {
+        (3.0, 15.0)
+    }
+}
+
 /// Estimates USD API cost from token counts for Anthropic Claude models.
 #[must_use]
 pub fn estimate_cost_usd(model: &str, input_tokens: u64, output_tokens: u64) -> f64 {
-    let lower = model.to_ascii_lowercase();
-    let (in_per_m, out_per_m) = if lower.contains("opus") {
-        (15.0_f64, 75.0_f64)
-    } else if lower.contains("haiku") {
-        (0.80_f64, 4.0_f64)
-    } else {
-        // Sonnet pricing baseline.
-        (3.0_f64, 15.0_f64)
-    };
+    let (in_per_m, out_per_m) = price_per_million(model);
     (input_tokens as f64 * in_per_m + output_tokens as f64 * out_per_m) / 1_000_000.0
 }
 
@@ -279,15 +293,15 @@ impl ImageAttachment {
     }
 }
 
-/// Model-requested invocation of the `weftai` / lab / assistant toolset.
+/// Model-requested invocation of one Co-Pilot tool.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToolCall {
     /// Tool use id matching Anthropic `tool_use` blocks.
     pub id: String,
-    /// Tool name (`"weftai"`, `"snap_surface"`, `"save_note"`, etc.).
+    /// Tool name (`"lumap_command"`, `"lumap_query"`, `"save_note"`, ...).
     pub name: String,
     /// JSON input payload.
-    pub input: serde_json::Value,
+    pub input: Value,
 }
 
 /// Result produced after executing (or denying) a [`ToolCall`].
@@ -304,18 +318,21 @@ pub struct ToolResult {
 }
 
 /// Why the model ended a streaming turn.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum StopReason {
     /// Final natural-language answer.
+    #[default]
     EndTurn,
     /// One or more [`ToolCall`] items need execution.
     ToolUse,
     /// Token ceiling hit.
     MaxTokens,
+    /// The model declined the request.
+    Refusal,
 }
 
 /// One streamed response turn returned by a [`ModelClient`].
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct ModelTurn {
     /// Assistant prose generated in this turn.
     pub text: String,
@@ -327,120 +344,117 @@ pub struct ModelTurn {
     pub output_tokens: u64,
     /// Reason this turn ended.
     pub stop_reason: StopReason,
+    /// The content blocks exactly as received (thinking with signatures, text, tool use),
+    /// passed back unchanged on the next request.
+    pub raw_content: Vec<Value>,
 }
 
 /// Recorded conversation turn sent to [`ModelClient::step`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct TurnMessage {
     /// `"user"` or `"assistant"`.
     pub role: String,
-    /// Message text or tool output summary.
+    /// Message text or tool output.
     pub content: String,
     /// Image attachments actually sent to the model (empty when `!allow_photos`).
     pub attachments: Vec<ImageAttachment>,
+    /// Tool calls the assistant made in this message.
+    pub tool_calls: Vec<ToolCall>,
+    /// For a tool result: the call it answers.
+    pub tool_use_id: Option<String>,
+    /// For a tool result: true when the tool failed or was refused.
+    pub is_error: bool,
+    /// For an assistant message: the raw content blocks to echo back.
+    pub raw_blocks: Vec<Value>,
+}
+
+impl TurnMessage {
+    /// A plain user message.
+    #[must_use]
+    pub fn user(text: &str) -> Self {
+        Self {
+            role: "user".into(),
+            content: text.into(),
+            ..Self::default()
+        }
+    }
+
+    /// The assistant's side of `turn`.
+    #[must_use]
+    pub fn assistant(turn: &ModelTurn) -> Self {
+        Self {
+            role: "assistant".into(),
+            content: turn.text.clone(),
+            tool_calls: turn.tool_calls.clone(),
+            raw_blocks: turn.raw_content.clone(),
+            ..Self::default()
+        }
+    }
+
+    /// The result of tool call `id`.
+    #[must_use]
+    pub fn tool_result(
+        id: &str,
+        content: String,
+        is_error: bool,
+        attachments: Vec<ImageAttachment>,
+    ) -> Self {
+        Self {
+            role: "user".into(),
+            content,
+            attachments,
+            tool_use_id: Some(id.into()),
+            is_error,
+            ..Self::default()
+        }
+    }
 }
 
 /// Abstract Claude / Anthropic client allowing deterministic offline testing via [`FakeModelClient`].
 pub trait ModelClient {
-    /// Sends the accumulated conversation and returns the next [`ModelTurn`].
+    /// Sends the accumulated conversation and the tool definitions; returns the next turn.
     fn step(
         &mut self,
         system_prompt: &str,
         config: &LoopConfig,
         messages: &[TurnMessage],
+        tools: &[Value],
     ) -> Result<ModelTurn, String>;
 }
 
-/// Tool execution backend (`weftai`, show edits, diagnostics).
+/// What a tool call would do, shown on its approval card before it runs.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ToolPreview {
+    /// True when the person must approve before the call runs.
+    pub needs_approval: bool,
+    /// True when running it sends a room photograph to the model.
+    pub uses_photo: bool,
+    /// Plain-language summary.
+    pub summary: String,
+    /// Structured before/after changes to the show.
+    pub diff: Vec<DiffLine>,
+    /// Surface outlines as they would be after the call (the canvas ghost).
+    pub ghost: Vec<GhostShape>,
+    /// Set when the call cannot run at all (unknown tool, refused by the bus, bad input).
+    pub refused: Option<String>,
+}
+
+/// Tool execution backend.
 pub trait ToolExecutor {
-    /// True when the action mutates the show or sends a photo and must prompt for approval.
-    fn requires_approval(&self, call: &ToolCall) -> (bool, bool, String);
+    /// Tool definitions offered to the model (Messages API `tools` entries).
+    fn tools(&self) -> Vec<Value> {
+        Vec::new()
+    }
+    /// Validates the call (a dry run) and describes what it would change.
+    fn preview(&mut self, call: &ToolCall) -> ToolPreview;
     /// True when the call attempts to mutate show state (blocked under `read_only`).
     fn is_mutating(&self, call: &ToolCall) -> bool;
     /// Executes the tool call.
     fn execute(&mut self, call: &ToolCall) -> ToolResult;
 }
 
-/// Deterministic scripted [`ModelClient`] for offline tests and `lumap assistant eval`.
-#[derive(Debug, Default)]
-pub struct FakeModelClient {
-    /// Scripted turns popped on each `step` call.
-    pub turns: VecDeque<ModelTurn>,
-    /// Every request payload received by `step`, useful for asserting prompt/attachment gating.
-    pub requests: Vec<(String, Vec<TurnMessage>)>,
-}
-
-impl FakeModelClient {
-    /// Builds a fake client from a sequence of [`ModelTurn`] responses.
-    #[must_use]
-    pub fn new(turns: Vec<ModelTurn>) -> Self {
-        Self {
-            turns: turns.into(),
-            requests: Vec::new(),
-        }
-    }
-}
-
-impl ModelClient for FakeModelClient {
-    fn step(
-        &mut self,
-        system_prompt: &str,
-        _config: &LoopConfig,
-        messages: &[TurnMessage],
-    ) -> Result<ModelTurn, String> {
-        self.requests
-            .push((system_prompt.to_string(), messages.to_vec()));
-        self.turns
-            .pop_front()
-            .ok_or_else(|| "FakeModelClient exhausted scripted turns".to_string())
-    }
-}
-
-/// Scripted [`ToolExecutor`] used by tests and offline evals.
-#[derive(Debug, Default)]
-pub struct FakeToolExecutor {
-    /// Recorded tool calls actually executed (excluding blocked/denied ones).
-    pub executed: Vec<ToolCall>,
-    /// Optional scripted attachment returned by a matching tool name.
-    pub photo_attachment: Option<ImageAttachment>,
-}
-
-impl ToolExecutor for FakeToolExecutor {
-    fn requires_approval(&self, call: &ToolCall) -> (bool, bool, String) {
-        let mutating = self.is_mutating(call);
-        let uses_photo = call.name.contains("photo") || call.name.contains("snap");
-        (
-            mutating || uses_photo,
-            uses_photo,
-            format!("Run {} ({})", call.name, call.input),
-        )
-    }
-
-    fn is_mutating(&self, call: &ToolCall) -> bool {
-        matches!(
-            call.name.as_str(),
-            "weftai" | "apply_surface" | "snap_surface" | "design_show"
-        )
-    }
-
-    fn execute(&mut self, call: &ToolCall) -> ToolResult {
-        self.executed.push(call.clone());
-        let attachment = if call.name.contains("photo") || call.name.contains("snap") {
-            self.photo_attachment.clone()
-        } else {
-            None
-        };
-        ToolResult {
-            tool_use_id: call.id.clone(),
-            content: format!("executed {}", call.name),
-            is_error: false,
-            attachment,
-        }
-    }
-}
-
 /// Summary returned after an [`AgentLoop::run`] finishes.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct LoopOutcome {
     /// Final model text.
     pub final_text: String,
@@ -458,10 +472,39 @@ pub struct LoopOutcome {
     pub events: Vec<AssistantEvent>,
 }
 
+/// The `save_note` tool every run offers (handled by the loop itself).
+#[must_use]
+pub fn save_note_tool() -> Value {
+    json!({
+        "name": "save_note",
+        "description": "Remember one short fact about this show for next time (stored in <show>.assistant/notes.md).",
+        "input_schema": {
+            "type": "object",
+            "properties": {"note": {"type": "string", "description": "One sentence."}},
+            "required": ["note"],
+            "additionalProperties": false
+        }
+    })
+}
+
 /// Orchestrates multi-turn Claude tool execution with budget caps, approvals, notes, and photo gates.
 pub struct AgentLoop {
     /// Configuration for the session.
     pub config: LoopConfig,
+}
+
+struct Tally<'a> {
+    events: Vec<AssistantEvent>,
+    sink: &'a mut dyn FnMut(&AssistantEvent),
+    total_in: u64,
+    total_out: u64,
+}
+
+impl Tally<'_> {
+    fn emit(&mut self, ev: AssistantEvent) {
+        (self.sink)(&ev);
+        self.events.push(ev);
+    }
 }
 
 impl AgentLoop {
@@ -471,15 +514,33 @@ impl AgentLoop {
         Self { config }
     }
 
-    /// Runs the multi-turn loop until `EndTurn`, turn limit, error, or budget exceeded.
-    #[allow(clippy::too_many_lines)]
+    /// Runs the loop and returns every event at the end.
     pub fn run<C, E, A>(
         &self,
         user_prompt: &str,
         mode: PromptMode,
         client: &mut C,
         executor: &mut E,
+        approve_fn: A,
+    ) -> LoopOutcome
+    where
+        C: ModelClient,
+        E: ToolExecutor,
+        A: FnMut(&str, &str, bool) -> bool,
+    {
+        self.run_streaming(user_prompt, mode, client, executor, approve_fn, &mut |_| {})
+    }
+
+    /// Runs the multi-turn loop until `EndTurn`, turn limit, error, or budget exceeded, handing
+    /// every event to `on_event` as it happens.
+    pub fn run_streaming<C, E, A>(
+        &self,
+        user_prompt: &str,
+        mode: PromptMode,
+        client: &mut C,
+        executor: &mut E,
         mut approve_fn: A,
+        on_event: &mut dyn FnMut(&AssistantEvent),
     ) -> LoopOutcome
     where
         C: ModelClient,
@@ -493,154 +554,62 @@ impl AgentLoop {
             .and_then(|p| std::fs::read_to_string(p).ok())
             .unwrap_or_default();
         let system_prompt = build_system_prompt(SKILL_MD, mode, &notes);
-        let mut messages = vec![TurnMessage {
-            role: "user".to_string(),
-            content: user_prompt.to_string(),
-            attachments: Vec::new(),
-        }];
-
-        let mut events = Vec::new();
-        let mut total_in = 0u64;
-        let mut total_out = 0u64;
+        let mut tools = executor.tools();
+        tools.push(save_note_tool());
+        let mut messages = vec![TurnMessage::user(user_prompt)];
+        let mut t = Tally {
+            events: Vec::new(),
+            sink: on_event,
+            total_in: 0,
+            total_out: 0,
+        };
         let mut final_text = String::new();
 
         for turn_idx in 0..self.config.effort.max_turns() {
-            let turn = match client.step(&system_prompt, &self.config, &messages) {
-                Ok(t) => t,
+            let turn = match client.step(&system_prompt, &self.config, &messages, &tools) {
+                Ok(turn) => turn,
                 Err(e) => {
-                    events.push(AssistantEvent::Error(e.clone()));
-                    return LoopOutcome {
-                        final_text: e,
-                        turns: turn_idx,
-                        total_input_tokens: total_in,
-                        total_output_tokens: total_out,
-                        total_cost_usd: estimate_cost_usd(&self.config.model, total_in, total_out),
-                        budget_exceeded: false,
-                        events,
-                    };
+                    t.emit(AssistantEvent::Error(e.clone()));
+                    return self.outcome(e, turn_idx, false, t);
                 }
             };
-
-            total_in = total_in.saturating_add(turn.input_tokens);
-            total_out = total_out.saturating_add(turn.output_tokens);
-            let cost = estimate_cost_usd(&self.config.model, total_in, total_out);
-            events.push(AssistantEvent::Cost {
+            t.total_in = t.total_in.saturating_add(turn.input_tokens);
+            t.total_out = t.total_out.saturating_add(turn.output_tokens);
+            let cost = estimate_cost_usd(&self.config.model, t.total_in, t.total_out);
+            t.emit(AssistantEvent::Cost {
                 usd: cost,
-                tokens: total_in.saturating_add(total_out),
+                tokens: t.total_in.saturating_add(t.total_out),
             });
-
             if !turn.text.is_empty() {
                 final_text.clone_from(&turn.text);
-                events.push(AssistantEvent::Step {
+                t.emit(AssistantEvent::Step {
                     title: format!("Turn {}", turn_idx + 1),
                     detail: turn.text.clone(),
                 });
             }
-
             if cost > self.config.max_budget_usd {
                 let msg = format!(
                     "Budget limit reached (${cost:.4} > ${:.4}).",
                     self.config.max_budget_usd
                 );
-                events.push(AssistantEvent::Error(msg.clone()));
-                return LoopOutcome {
-                    final_text: msg,
-                    turns: turn_idx + 1,
-                    total_input_tokens: total_in,
-                    total_output_tokens: total_out,
-                    total_cost_usd: cost,
-                    budget_exceeded: true,
-                    events,
-                };
+                t.emit(AssistantEvent::Error(msg.clone()));
+                return self.outcome(msg, turn_idx + 1, true, t);
             }
-
+            if turn.stop_reason == StopReason::Refusal {
+                let msg = "Claude declined this request.".to_string();
+                t.emit(AssistantEvent::Error(msg.clone()));
+                return self.outcome(msg, turn_idx + 1, false, t);
+            }
             if turn.tool_calls.is_empty() || turn.stop_reason != StopReason::ToolUse {
-                events.push(AssistantEvent::Done {
+                t.emit(AssistantEvent::Done {
                     summary: final_text.clone(),
                 });
-                return LoopOutcome {
-                    final_text,
-                    turns: turn_idx + 1,
-                    total_input_tokens: total_in,
-                    total_output_tokens: total_out,
-                    total_cost_usd: cost,
-                    budget_exceeded: false,
-                    events,
-                };
+                return self.outcome(final_text, turn_idx + 1, false, t);
             }
-
-            messages.push(TurnMessage {
-                role: "assistant".to_string(),
-                content: turn.text.clone(),
-                attachments: Vec::new(),
-            });
-
+            messages.push(TurnMessage::assistant(&turn));
             for call in &turn.tool_calls {
-                if call.name == "save_note" {
-                    let note = call
-                        .input
-                        .get("note")
-                        .and_then(serde_json::Value::as_str)
-                        .unwrap_or("");
-                    let reply = persist_note_direct(self.config.notes_file.as_deref(), note);
-                    messages.push(TurnMessage {
-                        role: "user".to_string(),
-                        content: reply,
-                        attachments: Vec::new(),
-                    });
-                    continue;
-                }
-
-                if self.config.read_only && executor.is_mutating(call) {
-                    let denied = format!(
-                        "Blocked tool {:?}: assistant is running in read-only live show mode.",
-                        call.name
-                    );
-                    events.push(AssistantEvent::Step {
-                        title: "Read-only guard".into(),
-                        detail: denied.clone(),
-                    });
-                    messages.push(TurnMessage {
-                        role: "user".to_string(),
-                        content: denied,
-                        attachments: Vec::new(),
-                    });
-                    continue;
-                }
-
-                let (needs_approval, uses_photo, summary) = executor.requires_approval(call);
-                if needs_approval {
-                    events.push(AssistantEvent::ApprovalNeeded {
-                        id: call.id.clone(),
-                        action: call.name.clone(),
-                        summary: summary.clone(),
-                        uses_photo,
-                    });
-                    if !approve_fn(&call.name, &summary, uses_photo) {
-                        messages.push(TurnMessage {
-                            role: "user".to_string(),
-                            content: format!("User denied tool {:?}", call.name),
-                            attachments: Vec::new(),
-                        });
-                        continue;
-                    }
-                }
-
-                let res = executor.execute(call);
-                let mut attachments = Vec::new();
-                let mut content = res.content;
-                if let Some(att) = res.attachment {
-                    if self.config.allow_photos {
-                        attachments.push(att);
-                    } else {
-                        content.push_str(" [image omitted: allow_photos is disabled]");
-                    }
-                }
-                messages.push(TurnMessage {
-                    role: "user".to_string(),
-                    content,
-                    attachments,
-                });
+                let reply = self.answer_call(call, executor, &mut approve_fn, &mut t);
+                messages.push(reply);
             }
         }
 
@@ -648,16 +617,95 @@ impl AgentLoop {
             "Reached turn limit ({}) without finishing.",
             self.config.effort.max_turns()
         );
-        events.push(AssistantEvent::Error(limit_msg.clone()));
+        t.emit(AssistantEvent::Error(limit_msg.clone()));
+        self.outcome(limit_msg, self.config.effort.max_turns(), false, t)
+    }
+
+    fn outcome(&self, text: String, turns: usize, over: bool, t: Tally<'_>) -> LoopOutcome {
         LoopOutcome {
-            final_text: limit_msg,
-            turns: self.config.effort.max_turns(),
-            total_input_tokens: total_in,
-            total_output_tokens: total_out,
-            total_cost_usd: estimate_cost_usd(&self.config.model, total_in, total_out),
-            budget_exceeded: false,
-            events,
+            final_text: text,
+            turns,
+            total_input_tokens: t.total_in,
+            total_output_tokens: t.total_out,
+            total_cost_usd: estimate_cost_usd(&self.config.model, t.total_in, t.total_out),
+            budget_exceeded: over,
+            events: t.events,
         }
+    }
+
+    /// Runs (or refuses) one call and returns the tool result message for it.
+    fn answer_call<E, A>(
+        &self,
+        call: &ToolCall,
+        executor: &mut E,
+        approve_fn: &mut A,
+        t: &mut Tally<'_>,
+    ) -> TurnMessage
+    where
+        E: ToolExecutor,
+        A: FnMut(&str, &str, bool) -> bool,
+    {
+        let refuse = |msg: String| TurnMessage::tool_result(&call.id, msg, true, Vec::new());
+        if let Some(raw) = call
+            .input
+            .get(super::assistant_anthropic::INVALID_INPUT_KEY)
+        {
+            return refuse(format!(
+                "INVALID_JSON: the input for {:?} did not parse ({raw}); send it again.",
+                call.name
+            ));
+        }
+        if call.name == "save_note" {
+            let note = call.input["note"].as_str().unwrap_or("");
+            let reply = persist_note_direct(self.config.notes_file.as_deref(), note);
+            return TurnMessage::tool_result(&call.id, reply, false, Vec::new());
+        }
+        if self.config.read_only && executor.is_mutating(call) {
+            let denied = format!(
+                "Blocked tool {:?}: the show is live, so the Co-Pilot is read-only.",
+                call.name
+            );
+            t.emit(AssistantEvent::Step {
+                title: "Read-only guard".into(),
+                detail: denied.clone(),
+            });
+            return refuse(denied);
+        }
+        let preview = executor.preview(call);
+        if let Some(why) = preview.refused {
+            t.emit(AssistantEvent::Step {
+                title: format!("Refused {}", call.name),
+                detail: why.clone(),
+            });
+            return refuse(why);
+        }
+        if preview.needs_approval {
+            t.emit(AssistantEvent::ApprovalNeeded {
+                id: call.id.clone(),
+                action: call.name.clone(),
+                summary: preview.summary.clone(),
+                uses_photo: preview.uses_photo,
+                diff: preview.diff.clone(),
+                ghost: preview.ghost.clone(),
+            });
+            if !approve_fn(&call.name, &preview.summary, preview.uses_photo) {
+                return refuse(format!(
+                    "The person denied {:?}. Do not retry it.",
+                    call.name
+                ));
+            }
+        }
+        let res = executor.execute(call);
+        let mut attachments = Vec::new();
+        let mut content = res.content;
+        if let Some(att) = res.attachment {
+            if self.config.allow_photos {
+                attachments.push(att);
+            } else {
+                content.push_str(" [image omitted: allow_photos is disabled]");
+            }
+        }
+        TurnMessage::tool_result(&call.id, content, res.is_error, attachments)
     }
 }
 
@@ -674,7 +722,6 @@ fn persist_note_direct(notes_file: Option<&std::path::Path>, note: &str) -> Stri
             return format!("Failed to create notes dir: {e}");
         }
     }
-    let _ = append_note as fn(Option<&std::path::Path>, &str) -> Result<PathBuf, String>;
     let mut existing = std::fs::read_to_string(path).unwrap_or_default();
     if !existing.is_empty() && !existing.ends_with('\n') {
         existing.push('\n');
@@ -686,86 +733,6 @@ fn persist_note_direct(notes_file: Option<&std::path::Path>, note: &str) -> Stri
         Ok(()) => format!("Saved note to {}", path.display()),
         Err(e) => format!("Failed to save note: {e}"),
     }
-}
-
-/// Runs deterministic offline fake-client evaluations for CI and `lumap assistant eval`.
-#[must_use]
-pub fn run_eval_suite() -> Vec<(String, Result<(), String>)> {
-    let mut results = Vec::new();
-
-    // 1. Prompt sync check.
-    let generated = build_system_prompt(SKILL_MD, PromptMode::FixScan, "");
-    results.push((
-        "prompt-sync".to_string(),
-        check_prompt_sync(SKILL_MD, &generated).map_err(|errs| errs.join("; ")),
-    ));
-
-    // 2. Multi-turn fix-scan flow with weftai approval.
-    let mut client = FakeModelClient::new(vec![
-        ModelTurn {
-            text: "Checking scan state via weftai.".into(),
-            tool_calls: vec![ToolCall {
-                id: "call_1".into(),
-                name: "weftai".into(),
-                input: serde_json::json!({"action": "check_scan"}),
-            }],
-            input_tokens: 1_200,
-            output_tokens: 150,
-            stop_reason: StopReason::ToolUse,
-        },
-        ModelTurn {
-            text: "Scan fit tightened.".into(),
-            tool_calls: Vec::new(),
-            input_tokens: 1_600,
-            output_tokens: 120,
-            stop_reason: StopReason::EndTurn,
-        },
-    ]);
-    let mut exec = FakeToolExecutor::default();
-    let outcome = AgentLoop::new(LoopConfig::default()).run(
-        "Fix the door scan",
-        PromptMode::FixScan,
-        &mut client,
-        &mut exec,
-        |_, _, _| true,
-    );
-    let fix_ok = if outcome.turns == 2 && exec.executed.len() == 1 && !outcome.budget_exceeded {
-        Ok(())
-    } else {
-        Err(format!("unexpected fix-scan outcome: {outcome:?}"))
-    };
-    results.push(("fix-scan-loop".to_string(), fix_ok));
-
-    // 3. Budget cap halt.
-    let mut expensive = FakeModelClient::new(vec![ModelTurn {
-        text: "Thinking heavily".into(),
-        tool_calls: Vec::new(),
-        input_tokens: 500_000,
-        output_tokens: 100_000,
-        stop_reason: StopReason::EndTurn,
-    }]);
-    let mut exec2 = FakeToolExecutor::default();
-    let capped = AgentLoop::new(LoopConfig {
-        max_budget_usd: 0.25,
-        ..Default::default()
-    })
-    .run(
-        "Run",
-        PromptMode::Eval,
-        &mut expensive,
-        &mut exec2,
-        |_, _, _| true,
-    );
-    results.push((
-        "budget-cap".to_string(),
-        if capped.budget_exceeded {
-            Ok(())
-        } else {
-            Err("expected budget cap to trigger".into())
-        },
-    ));
-
-    results
 }
 
 #[cfg(test)]

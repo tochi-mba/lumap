@@ -238,6 +238,13 @@ impl LabCore {
         })
     }
 
+    /// True while a glare check is capturing photo 2 against the live projected show.
+    pub(crate) fn photographing_live_show(&self) -> bool {
+        self.waits
+            .iter()
+            .any(|w| matches!(w, Wait::Glare { run, .. } if run.photographing_live_show()))
+    }
+
     /// Answers new requests and finishes waiting ones; call once per frame.
     pub fn tick(&mut self, app: &mut LumapApp, ctx: &egui::Context, now: Instant) {
         let has_http = self.core.server.is_some();

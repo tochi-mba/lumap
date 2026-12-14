@@ -64,6 +64,80 @@ pub struct LightBridgeState {
     pub ring_alpha: f32,
 }
 
+/// How far the Light Bridge is from running: it needs a controller that is on, then its place
+/// inside a projector's light.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BridgeReadiness {
+    /// No controller is connected.
+    ControllerOff,
+    /// The controller is on but has not been located with the camera.
+    NotLocated,
+    /// The controller was located, but outside every projector's light.
+    OutsideBeam,
+    /// Located inside this projector's light: the bridge runs.
+    Ready {
+        /// The projector whose light reaches the controller.
+        projector: String,
+    },
+}
+
+impl BridgeReadiness {
+    /// Reads the readiness from whether a controller is connected and where it was located.
+    #[must_use]
+    pub fn of(connected: bool, location: Option<&crate::haptics::ControllerLocation>) -> Self {
+        match location {
+            Some(loc) => match (&loc.projector, loc.projector_pos) {
+                (Some(projector), Some(_)) => Self::Ready {
+                    projector: projector.clone(),
+                },
+                _ => Self::OutsideBeam,
+            },
+            None if connected => Self::NotLocated,
+            None => Self::ControllerOff,
+        }
+    }
+
+    /// True when the wall-to-controller animation may run.
+    #[must_use]
+    pub fn is_ready(&self) -> bool {
+        matches!(self, Self::Ready { .. })
+    }
+
+    /// The two-step readiness banner: `1. Controller ...  --  2. ...`.
+    #[must_use]
+    pub fn banner(&self) -> String {
+        let (one, two) = match self {
+            Self::ControllerOff => ("Turn the controller on", "Locate in beam"),
+            Self::NotLocated => ("Controller OK", "Locate in beam"),
+            Self::OutsideBeam => (
+                "Controller OK",
+                "Move it into a projector's light, locate again",
+            ),
+            Self::Ready { .. } => ("Controller OK", "In the beam"),
+        };
+        format!("1. {one} -- 2. {two}")
+    }
+}
+
+/// The places the Light Bridge's light travels to and from on one projector: the centres of the
+/// ambient pieces up right now (`piece_centres`) when there are any, otherwise every visible
+/// surface's centre (`surface_centres`). A centre closer than `0.12` to the controller (`pad`)
+/// is left out, so the light always travels. Empty means the bridge's scenic corners.
+#[must_use]
+pub fn bridge_anchors(
+    pad: [f32; 2],
+    piece_centres: &[[f32; 2]],
+    surface_centres: &[[f32; 2]],
+) -> Vec<[f32; 2]> {
+    let away = |c: &&[f32; 2]| (c[0] - pad[0]).hypot(c[1] - pad[1]) >= 0.12;
+    let pieces: Vec<[f32; 2]> = piece_centres.iter().filter(away).copied().collect();
+    if pieces.is_empty() {
+        surface_centres.iter().filter(away).copied().collect()
+    } else {
+        pieces
+    }
+}
+
 const CYCLE_SECONDS: f64 = 12.0;
 const PALETTE: [[u8; 3]; 6] = [
     [255, 168, 72],  // Warm amber
@@ -310,6 +384,68 @@ mod tests {
         let ld1 = (lp1[0] - pad[0]).hypot(lp1[1] - pad[1]);
         assert!(ld1 > ld0, "orb must launch away from pad");
         assert!(launch_early.ring_alpha > 0.0);
+    }
+
+    #[test]
+    fn ambient_pieces_are_the_anchors_when_any_are_up() {
+        let pad = [0.5, 0.5];
+        let pieces = [[0.2, 0.2], [0.55, 0.5]];
+        let surfaces = [[0.9, 0.9], [0.1, 0.8]];
+        // The piece right on the controller is dropped; the far piece is the only anchor.
+        assert_eq!(bridge_anchors(pad, &pieces, &surfaces), vec![[0.2, 0.2]]);
+        // No piece up (or only one under the controller): the visible surfaces are used.
+        assert_eq!(bridge_anchors(pad, &[], &surfaces), surfaces.to_vec());
+        assert_eq!(
+            bridge_anchors(pad, &[[0.5, 0.52]], &surfaces),
+            surfaces.to_vec()
+        );
+        assert!(bridge_anchors(pad, &[], &[]).is_empty());
+        // The orb leaves from and returns to the piece.
+        let s = eval_light_bridge(0.0, pad, &bridge_anchors(pad, &pieces, &surfaces));
+        let p = s.orb_pos.expect("orb visible at the start of the approach");
+        assert!(
+            (p[0] - 0.2).abs() < 0.02 && (p[1] - 0.2).abs() < 0.02,
+            "{p:?}"
+        );
+    }
+
+    #[test]
+    fn readiness_walks_from_controller_to_beam() {
+        use crate::haptics::ControllerLocation;
+        let mut loc = ControllerLocation {
+            camera_pos: [0.5, 0.5],
+            projector: None,
+            projector_pos: None,
+            stage_pos: [0.5, 0.5],
+            surface_id: None,
+            confidence: 0.9,
+        };
+        assert_eq!(
+            BridgeReadiness::of(false, None),
+            BridgeReadiness::ControllerOff
+        );
+        let not_located = BridgeReadiness::of(true, None);
+        assert_eq!(not_located, BridgeReadiness::NotLocated);
+        assert_eq!(
+            not_located.banner(),
+            "1. Controller OK -- 2. Locate in beam"
+        );
+        assert!(!not_located.is_ready());
+        assert_eq!(
+            BridgeReadiness::of(true, Some(&loc)),
+            BridgeReadiness::OutsideBeam
+        );
+        loc.projector = Some("left".into());
+        loc.projector_pos = Some([0.4, 0.6]);
+        let ready = BridgeReadiness::of(false, Some(&loc));
+        assert!(ready.is_ready());
+        assert_eq!(
+            ready,
+            BridgeReadiness::Ready {
+                projector: "left".into()
+            }
+        );
+        assert!(ready.banner().starts_with("1. Controller OK"));
     }
 
     #[test]

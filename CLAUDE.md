@@ -42,7 +42,10 @@ and will not do now. `todo.py check` is part of `cargo xtask ci`.
   renderer, same maths), `compare` (diff metrics). WGSL shaders in `src/shaders/`. Golden
   tests in `tests/golden.rs`.
 - `crates/lumap-control/`: OSC server and OSC feedback, the midir MIDI listener, the phone
-  remote (`web.rs`, tiny_http + `assets/remote.html`, QR modules).
+  remote (`web/` on tiny_http: `routes.rs`, `stream.rs` the one event stream a page listens to,
+  `wire.rs` the slim state it is sent, `roles.rs` what each link may do, `auth.rs` a token per
+  role, `nics.rs` which network a link points at; the page is `assets/remote.html` with
+  `remote.css`, `remote.js` and `remote-ask.js`, tested by `tests/remote/`; QR modules).
 - `crates/lumap-app/`: the `lumap` binary. `cli.rs` (render/validate/migrate/new),
   `settings.rs` (preferences file), `theme.rs` (visuals and icon), `autosave.rs`,
   `watchdog.rs`, and `editor/`: `state/` (all edits, headless: `mod.rs` core and params,
@@ -111,7 +114,7 @@ and will not do now. `todo.py check` is part of `cargo xtask ci`.
 - Platform code lives in exactly three places: `lumap-sources::live_input` (Spout today, Syphon
   planned; `awake.rs` holds the displays on while a projector window is open; `os.rs` holds
   file-manager and TTS launchers), `lumap-render::gpu::preferred_backends`, and
-  `lumap-control::platform` (Unix file-mode and HTTP socket helpers). No `cfg(windows)` / `cfg(target_os)` / `cfg(unix)`
+  `lumap-control::platform` (Unix file-mode and HTTP socket helpers, and the listing of this machine's networks). No `cfg(windows)` / `cfg(target_os)` / `cfg(unix)`
   anywhere else in production code (enforced by `cargo xtask check-platforms-isolation`); a new platform concern gets a thin module there with a trait or an enum.
 - `docs/platforms.json` is the capability matrix; `cargo xtask platforms` renders
   `docs/platforms.md` and `check-platforms` (in `xtask ci` and CI's lint job) fails when the

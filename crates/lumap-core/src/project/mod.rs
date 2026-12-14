@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::Path;
 
-pub use generators::GeneratorCategory;
+pub use generators::{GeneratorCategory, PHOTOSAFE_FLASHES_PER_SECOND, STROBE_FLASHES_PER_SECOND};
 
 /// The schema version written by this build.
 pub const SCHEMA_VERSION: u32 = 2;
@@ -173,6 +173,14 @@ fn is_one(v: &f64) -> bool {
     (*v - 1.0).abs() < 1e-12
 }
 
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_no_guard(v: &f64) -> bool {
+    v.abs() < 1e-12
+}
+
+/// The longest GO guard, in seconds.
+pub const MAX_GO_GUARD: f64 = 5.0;
+
 /// A complete show.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Project {
@@ -187,6 +195,13 @@ pub struct Project {
     /// Master brightness multiplier applied to all outputs.
     #[serde(default = "default_one")]
     pub master: f64,
+    /// How loud the show's songs play, 0 to 1 (`/music/volume`).
+    #[serde(default = "default_one", skip_serializing_if = "is_one")]
+    pub music_volume: f64,
+    /// Seconds a second GO is ignored after one, so a doubled press cannot skip a cue
+    /// (`/show/go_guard`). 0 switches the guard off.
+    #[serde(default, skip_serializing_if = "is_no_guard")]
+    pub go_guard: f64,
     /// Sources.
     #[serde(default)]
     pub sources: Vec<Source>,
@@ -211,6 +226,10 @@ pub struct Project {
         skip_serializing_if = "crate::soundtrack::Soundtrack::is_empty"
     )]
     pub soundtrack: crate::soundtrack::Soundtrack,
+    /// What was heard in the songs (tempo, bars, loudness) and what the made show was built
+    /// from, so the show can be made again without listening and says when it is out of date.
+    #[serde(default, skip_serializing_if = "crate::beatmap::Beatmap::is_empty")]
+    pub beatmap: crate::beatmap::Beatmap,
     /// What the room shows when no show is running.
     #[serde(default, skip_serializing_if = "Ambient::is_empty")]
     pub ambient: Ambient,
@@ -247,6 +266,8 @@ impl Default for Project {
             name: String::new(),
             blackout: false,
             master: 1.0,
+            music_volume: 1.0,
+            go_guard: 0.0,
             sources: Vec::new(),
             outputs: Vec::new(),
             surfaces: Vec::new(),
@@ -254,6 +275,7 @@ impl Default for Project {
             midi: crate::midimap::MidiMap::default(),
             camera: CameraSetup::default(),
             soundtrack: crate::soundtrack::Soundtrack::default(),
+            beatmap: crate::beatmap::Beatmap::default(),
             ambient: Ambient::default(),
             game: crate::game::GameConfig::default(),
             rules: Vec::new(),
@@ -701,15 +723,17 @@ mod notice;
 mod now_playing;
 mod params;
 mod rewrite;
+mod room_tuning;
 mod source_types;
 mod validate;
 pub mod widget;
 
 pub use ambient::{
-    day_part, day_part_at, Ambient, DayPart, Hours, Piece, DAY_PARTS, FASTEST_LEAVE, OWN_SOURCE,
+    day_part, day_part_at, Ambient, DayPart, Hours, Piece, PieceLayer, DAY_PARTS, FASTEST_LEAVE,
+    OWN_SOURCE,
 };
 pub use camera::{
-    Brush, CameraKind, CameraRole, CameraSetup, CameraSlot, PaintInput, RoomEffect, Zone,
+    Brush, CameraKind, CameraRole, CameraSetup, CameraSlot, PaintInput, RoomEffect, ScanLayer, Zone,
 };
 pub use clockface::ClockFace;
 pub use demo::demo_project;
@@ -724,6 +748,7 @@ pub use now_playing::{
     NowPlaying, NowPlayingStyle, NOW_PLAYING_PEAK, NOW_PLAYING_WIDE, NOW_PLAYING_WIDE_RANGE,
 };
 pub use rewrite::IdKind;
+pub use room_tuning::{RoomTuning, ROOM_AUDIO_REACT, ROOM_INTENSITY};
 pub use source_types::{GeneratorKind, Playback, TestPattern};
 pub use widget::{WidgetConfig, WidgetKind, WidgetStyle};
 

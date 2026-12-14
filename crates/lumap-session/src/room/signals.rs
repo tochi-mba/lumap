@@ -1,0 +1,386 @@
+//! What is happening in the room right now that a room effect can answer to: where the game
+//! controller sits and the colour of its light bar, its triggers, the sound's peaks, beats and
+//! bars, and the Simulated Wall's pointer. [`LiveSignals`] is plain `Copy` data handed to
+//! every room source with its inputs; the followers here ([`Ear`], [`Trigger`]) turn what the
+//! app reads each frame into pulses that rise at once and die away, without allocating.
+
+/// How long a beat's pulse takes to fall to a third of itself, in seconds.
+const BEAT_TAU: f64 = 0.15;
+/// How long a trigger's pulse takes to fall to a third of itself, in seconds.
+const TRIGGER_TAU: f64 = 0.25;
+/// How long the ear's running mean of the level remembers, in seconds: what a beat stands
+/// above.
+const MEAN_TAU: f64 = 1.0;
+/// How long the bar energy remembers, in seconds: about a bar.
+const BAR_TAU: f64 = 2.0;
+/// How long the loudest the sound has lately been is remembered, in seconds: what the bar
+/// energy is a share of, so a quiet song moves an effect as much as a loud one.
+const CEILING_TAU: f64 = 20.0;
+/// A beat is a rise this many times over the running mean...
+const BEAT_OVER: f32 = 1.25;
+/// ...and this much over it besides, so hiss never beats.
+const BEAT_ABOVE: f32 = 0.03;
+/// Beats closer than this, in seconds, are one beat (240 beats a minute).
+const BEAT_GAP_LEAST: f32 = 0.25;
+/// Gaps between beats longer than this, in seconds, say nothing of the tempo (40 a minute).
+const BEAT_GAP_MOST: f32 = 1.5;
+/// How many gaps between beats the tempo is told from.
+const GAPS: usize = 8;
+/// The fewest gaps the tempo is told from.
+const GAPS_LEAST: usize = 4;
+/// The level under which the room counts as silent.
+const SILENT: f32 = 0.01;
+/// Silent this long, in seconds, the tempo is forgotten.
+const SILENCE_FORGETS: f64 = 3.0;
+/// A trigger pressed at least this far fires...
+const PRESSED: f32 = 0.5;
+/// ...and is let go below this far.
+const RELEASED: f32 = 0.35;
+
+/// What is happening in the room this frame, for a room effect: plain data, copied with the
+/// source's inputs. Every value is 0 or `None` when nothing feeds it (no controller located,
+/// silence, no Simulated Wall).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct LiveSignals {
+    /// Where the game controller sits on this source's projector, across and down its
+    /// picture (0 to 1); `None` when it was not located there.
+    pub controller_pos: Option<[f32; 2]>,
+    /// The colour of the controller's light bar, red, green and blue, 0 to 1.
+    pub controller_rgb: [f32; 3],
+    /// A trigger was pulled: 1 the moment either is pressed, dying away after.
+    pub trigger_pulse: f32,
+    /// How far the harder-pressed trigger is held down, 0 to 1.
+    pub trigger_held: f32,
+    /// How loud the room's sound is right now, 0 to 1 (the louder of the songs and the
+    /// ambient sound, left or right).
+    pub audio_peak: f32,
+    /// 1 on a beat, dying away after.
+    pub beat_pulse: f32,
+    /// How loud the last bar or so has been, as a share of the loudest the sound has lately
+    /// been, 0 to 1.
+    pub bar_energy: f32,
+    /// The tempo the beats keep, in beats a minute, once a few have come evenly.
+    pub bpm: Option<f32>,
+    /// The Simulated Wall's pointer on this source's projector: where (0 to 1 across and
+    /// down) and whether it is a light (true) or a shadow (false).
+    pub sim_pointer: Option<([f32; 2], bool)>,
+}
+
+impl LiveSignals {
+    /// Where the controller sits in a frame of `size` pixels.
+    #[must_use]
+    pub fn controller_px(&self, size: (u32, u32)) -> Option<[f32; 2]> {
+        self.controller_pos
+            .map(|[u, v]| [u * size.0 as f32, v * size.1 as f32])
+    }
+
+    /// How hard the sound drives an effect set to react by `audio_react` (0 to 1): the beat's
+    /// pulse over the bar's energy, 0 to 1. Silence, or a react of 0, gives 0.
+    #[must_use]
+    pub fn audio_drive(&self, audio_react: f32) -> f32 {
+        let react = if audio_react.is_finite() {
+            audio_react.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let drive = 0.6 * self.beat_pulse + 0.4 * self.bar_energy;
+        (drive * react).clamp(0.0, 1.0)
+    }
+}
+
+/// `e` to the minus `since / tau`: 1 now, a third after `tau`, 0 for anything not a number.
+fn decay(since: f64, tau: f64) -> f32 {
+    let v = (-since.max(0.0) / tau).exp();
+    if v.is_finite() {
+        v as f32
+    } else {
+        0.0
+    }
+}
+
+/// How far a running mean that remembers `tau` seconds moves toward a new value `dt` seconds on.
+fn blend(dt: f64, tau: f64) -> f32 {
+    (1.0 - (-dt.clamp(0.0, 1.0) / tau).exp()) as f32
+}
+
+/// Follows the room's sound level frame by frame and hears its beats, its tempo and how loud
+/// its bars are. Fixed size: hearing never allocates.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Ear {
+    /// When it last heard, in seconds of the caller's clock.
+    last: Option<f64>,
+    /// The level it last heard.
+    prev: f32,
+    /// The running mean a beat stands above.
+    mean: f32,
+    /// The bar's running mean.
+    bar: f32,
+    /// The loudest the sound has lately been.
+    ceiling: f32,
+    /// When it last heard a beat.
+    beat_at: Option<f64>,
+    /// The latest gaps between beats, in seconds, a ring.
+    gaps: [f32; GAPS],
+    /// How many of `gaps` are filled.
+    count: usize,
+    /// Where the next gap goes.
+    next: usize,
+    /// When the room fell silent.
+    quiet_since: Option<f64>,
+}
+
+impl Ear {
+    /// Hears the sound at `level` (0 to 1) at clock time `now` (seconds, rising).
+    pub fn hear(&mut self, level: f32, now: f64) {
+        let level = if level.is_finite() {
+            level.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let Some(last) = self.last.filter(|l| *l <= now) else {
+            *self = Self {
+                last: Some(now),
+                prev: level,
+                mean: level,
+                bar: level,
+                ceiling: level,
+                ..Self::default()
+            };
+            return;
+        };
+        let dt = now - last;
+        let rising = level > self.prev && level > self.mean * BEAT_OVER + BEAT_ABOVE;
+        let since = self.beat_at.map_or(f64::INFINITY, |b| now - b);
+        if rising && since >= f64::from(BEAT_GAP_LEAST) {
+            if since <= f64::from(BEAT_GAP_MOST) {
+                self.gaps[self.next] = since as f32;
+                self.next = (self.next + 1) % GAPS;
+                self.count = (self.count + 1).min(GAPS);
+            }
+            self.beat_at = Some(now);
+        }
+        self.mean += (level - self.mean) * blend(dt, MEAN_TAU);
+        self.bar += (level - self.bar) * blend(dt, BAR_TAU);
+        self.ceiling = level.max(self.ceiling * decay(dt, CEILING_TAU));
+        if level < SILENT {
+            let since = *self.quiet_since.get_or_insert(now);
+            if now - since >= SILENCE_FORGETS {
+                self.count = 0;
+                self.next = 0;
+                self.beat_at = None;
+            }
+        } else {
+            self.quiet_since = None;
+        }
+        self.prev = level;
+        self.last = Some(now);
+    }
+
+    /// The tempo, from the middle of the latest gaps between beats, in beats a minute, kept
+    /// between 70 and 180 by halving or doubling; `None` until a few beats have come.
+    #[must_use]
+    pub fn bpm(&self) -> Option<f32> {
+        if self.count < GAPS_LEAST {
+            return None;
+        }
+        let mut gaps = self.gaps;
+        let gaps = &mut gaps[..self.count];
+        gaps.sort_by(f32::total_cmp);
+        let middle = gaps[gaps.len() / 2];
+        let mut bpm = 60.0 / middle;
+        while bpm < 70.0 {
+            bpm *= 2.0;
+        }
+        while bpm > 180.0 {
+            bpm /= 2.0;
+        }
+        Some(bpm)
+    }
+
+    /// The beat's pulse at clock time `now`.
+    #[must_use]
+    pub fn beat_pulse(&self, now: f64) -> f32 {
+        self.beat_at.map_or(0.0, |b| decay(now - b, BEAT_TAU))
+    }
+
+    /// How loud the last bar or so has been, as a share of the loudest lately.
+    #[must_use]
+    pub fn bar_energy(&self) -> f32 {
+        if self.ceiling < SILENT {
+            0.0
+        } else {
+            (self.bar / self.ceiling).clamp(0.0, 1.0)
+        }
+    }
+
+    /// The level it last heard.
+    #[must_use]
+    pub fn peak(&self) -> f32 {
+        self.prev
+    }
+
+    /// Writes what it hears into `signals` for clock time `now`.
+    pub fn fill(&self, signals: &mut LiveSignals, now: f64) {
+        signals.audio_peak = self.peak();
+        signals.beat_pulse = self.beat_pulse(now);
+        signals.bar_energy = self.bar_energy();
+        signals.bpm = self.bpm();
+    }
+}
+
+/// Follows a trigger's pressure and fires a pulse each time it is pressed.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Trigger {
+    held: bool,
+    pressure: f32,
+    at: Option<f64>,
+}
+
+impl Trigger {
+    /// The trigger is pressed `pressure` (0 to 1) far at clock time `now`.
+    pub fn feel(&mut self, pressure: f32, now: f64) {
+        let pressure = if pressure.is_finite() {
+            pressure.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        if !self.held && pressure >= PRESSED {
+            self.held = true;
+            self.at = Some(now);
+        } else if self.held && pressure < RELEASED {
+            self.held = false;
+        }
+        self.pressure = pressure;
+    }
+
+    /// Writes the trigger into `signals` for clock time `now`.
+    pub fn fill(&self, signals: &mut LiveSignals, now: f64) {
+        signals.trigger_held = self.pressure;
+        signals.trigger_pulse = self.at.map_or(0.0, |a| decay(now - a, TRIGGER_TAU));
+    }
+}
+
+/// Where a controller located at `projector_pos` (0 to 1) on projector `on` sits on
+/// `projector`'s picture: `None` when it was located on another, or not on one at all.
+#[must_use]
+pub fn controller_on(
+    on: Option<&str>,
+    projector_pos: Option<[f64; 2]>,
+    projector: &str,
+) -> Option<[f32; 2]> {
+    let pos = projector_pos.filter(|_| on == Some(projector))?;
+    pos.iter()
+        .all(|v| v.is_finite())
+        .then(|| [pos[0].clamp(0.0, 1.0) as f32, pos[1].clamp(0.0, 1.0) as f32])
+}
+
+#[cfg(test)]
+#[allow(clippy::float_cmp, clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// Ten seconds at 60 frames a second of a level that is 0.1 with a burst of 0.8 for three
+    /// frames every half second: 120 beats a minute. Each frame calls `each` with its time.
+    fn drum(ear: &mut Ear, frames: u32, mut each: impl FnMut(&Ear, f64)) {
+        for k in 0..frames {
+            let t = f64::from(k) / 60.0;
+            ear.hear(if k % 30 < 3 { 0.8 } else { 0.1 }, t);
+            each(ear, t);
+        }
+    }
+
+    #[test]
+    fn the_ear_hears_a_steady_beat_and_its_tempo() {
+        let mut ear = Ear::default();
+        assert_eq!(ear.bpm(), None);
+        let mut beats = 0;
+        let mut was = 0.0;
+        drum(&mut ear, 600, |e, t| {
+            let p = e.beat_pulse(t);
+            if p == 1.0 && was < 1.0 {
+                beats += 1;
+            }
+            was = p;
+        });
+        // The first burst is where it starts listening; each one after is a beat.
+        assert_eq!(beats, 19);
+        let bpm = ear.bpm().unwrap();
+        assert!((119.0..121.0).contains(&bpm), "{bpm}");
+        // Half a second after the last beat its pulse has died away.
+        assert!(ear.beat_pulse(570.0 / 60.0 + 0.5) < 0.05);
+        let bar = ear.bar_energy();
+        assert!((0.1..0.4).contains(&bar), "{bar}");
+        let mut s = LiveSignals::default();
+        ear.fill(&mut s, 570.0 / 60.0);
+        assert_eq!(s.beat_pulse, 1.0);
+        assert_eq!(s.audio_peak, 0.1);
+        assert_eq!(s.bpm, Some(bpm));
+        assert!(s.audio_drive(1.0) > 0.6 && s.audio_drive(0.0) == 0.0);
+        assert_eq!(s.audio_drive(f32::NAN), 0.0);
+    }
+
+    #[test]
+    fn silence_forgets_the_tempo_and_a_clock_that_runs_back_starts_again() {
+        let mut ear = Ear::default();
+        drum(&mut ear, 600, |_, _| {});
+        assert!(ear.bpm().is_some());
+        for k in 0..240 {
+            ear.hear(0.0, 10.0 + f64::from(k) / 60.0);
+        }
+        assert_eq!(ear.bpm(), None, "silent for four seconds");
+        assert_eq!(ear.beat_pulse(14.0), 0.0);
+        assert!(ear.bar_energy() < 0.1);
+        ear.hear(f32::NAN, 1.0);
+        assert_eq!(ear.peak(), 0.0, "the clock went back: it listens afresh");
+        assert_eq!(ear.bar_energy(), 0.0);
+    }
+
+    #[test]
+    fn a_trigger_fires_once_a_press_and_dies_away() {
+        let mut trigger = Trigger::default();
+        let mut s = LiveSignals::default();
+        trigger.fill(&mut s, 0.0);
+        assert_eq!((s.trigger_pulse, s.trigger_held), (0.0, 0.0));
+        trigger.feel(0.9, 1.0);
+        trigger.fill(&mut s, 1.0);
+        assert_eq!((s.trigger_pulse, s.trigger_held), (1.0, 0.9));
+        // Still held, eased a little: no new press.
+        trigger.feel(0.4, 1.5);
+        trigger.fill(&mut s, 1.5);
+        assert!(s.trigger_pulse < 0.2);
+        trigger.feel(0.6, 1.6);
+        trigger.fill(&mut s, 1.6);
+        assert!(s.trigger_pulse < 0.2, "never let go, so no second press");
+        trigger.feel(0.0, 2.0);
+        trigger.feel(1.0, 2.1);
+        trigger.fill(&mut s, 2.1);
+        assert_eq!(s.trigger_pulse, 1.0);
+        trigger.feel(f32::INFINITY, 2.2);
+        trigger.fill(&mut s, 2.2);
+        assert_eq!(s.trigger_held, 0.0);
+    }
+
+    #[test]
+    fn the_controller_is_placed_only_on_its_own_projector() {
+        assert_eq!(
+            controller_on(Some("left"), Some([0.25, 1.5]), "left"),
+            Some([0.25, 1.0])
+        );
+        assert_eq!(
+            controller_on(Some("left"), Some([0.25, 0.5]), "right"),
+            None
+        );
+        assert_eq!(controller_on(None, Some([0.25, 0.5]), "left"), None);
+        assert_eq!(controller_on(Some("left"), None, "left"), None);
+        assert_eq!(
+            controller_on(Some("left"), Some([f64::NAN, 0.5]), "left"),
+            None
+        );
+        let s = LiveSignals {
+            controller_pos: Some([0.25, 0.5]),
+            ..LiveSignals::default()
+        };
+        assert_eq!(s.controller_px((200, 100)), Some([50.0, 50.0]));
+        assert_eq!(LiveSignals::default().controller_px((200, 100)), None);
+    }
+}

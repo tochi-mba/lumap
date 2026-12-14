@@ -31,6 +31,10 @@ struct Target {
     texture: wgpu::Texture,
     /// One view per mip level, each of that level alone.
     level_views: Vec<wgpu::TextureView>,
+    /// Full-mip view of `texture` for external compositors (`WallSimGpu`).
+    full_view: wgpu::TextureView,
+    /// Uploaded `RoomOptics` texture view.
+    optics_view: wgpu::TextureView,
     /// Bind groups that read level `i` (to make level `i + 1`).
     down: Vec<wgpu::BindGroup>,
     /// The bind group that reads every level and the radius texture.
@@ -143,6 +147,22 @@ impl FocusBlur {
     /// Drops focus targets whose keys are no longer active.
     pub fn retain_targets(&mut self, keep: impl Fn(&str) -> bool) {
         self.targets.retain(|k, _| keep(k));
+    }
+
+    /// Returns `(full_mip_view, optics_view, width, height, top_mip_level)` for a prepared target.
+    #[must_use]
+    pub fn target_views(
+        &self,
+        key: &str,
+    ) -> Option<(wgpu::TextureView, wgpu::TextureView, u32, u32, f32)> {
+        let t = self.targets.get(key)?;
+        Some((
+            t.full_view.clone(),
+            t.optics_view.clone(),
+            t.width,
+            t.height,
+            t.level_views.len().saturating_sub(1) as f32,
+        ))
     }
 
     /// Readies `key` using full [`RoomOptics`] (blur + cast shadows + ambient washout).
@@ -435,6 +455,8 @@ impl FocusBlur {
         Target {
             texture,
             level_views,
+            full_view: all,
+            optics_view: radius,
             down,
             blur,
             uniforms,

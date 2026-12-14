@@ -101,6 +101,7 @@ pub fn canvas_toolbar(
 ) {
     super::steps::map::toolbar(ui, editor, canvas, state, actions, ws);
     active_wall_mode_bar(ui, editor);
+    wall_sim_prompt_bar(ui, state, actions);
 }
 
 #[allow(clippy::too_many_lines)]
@@ -213,6 +214,37 @@ fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor) {
                         let now = editor.sources.time();
                         editor.toggle_blackout(now);
                     }
+                }
+            });
+        });
+}
+
+fn wall_sim_prompt_bar(ui: &mut egui::Ui, state: &PanelState, actions: &mut Actions) {
+    if !state.wall_sim_prompt {
+        return;
+    }
+    egui::Frame::new()
+        .fill(crate::theme::PANEL)
+        .stroke(egui::Stroke::new(
+            1.0,
+            crate::theme::SIGNAL.linear_multiply(0.5),
+        ))
+        .inner_margin(egui::Margin::symmetric(10, 4))
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                crate::theme::pill_tone(ui, "Projector unplugged", crate::theme::PillTone::Warning);
+                ui.label(
+                    RichText::new(
+                        "Preview your show on the scanned wall without a physical projector.",
+                    )
+                    .small()
+                    .color(crate::theme::TEXT),
+                );
+                if crate::theme::primary_button(ui, "Open Wall Sim").clicked() {
+                    actions.open_wall_sim = Some(true);
+                }
+                if ui.small_button("Dismiss").clicked() {
+                    actions.dismiss_wall_sim_prompt = true;
                 }
             });
         });

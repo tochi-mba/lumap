@@ -7,11 +7,18 @@
 
 mod adjust;
 mod done;
+pub mod done_menu;
 mod meters;
 pub mod place_by_light;
+pub mod preflight;
+mod spots;
 mod stage;
+pub mod studio;
 pub mod walkaround_ui;
 
+pub use studio::StudioTab;
+
+use super::super::camera::CameraHub;
 use super::super::scan::{Kind, Phase, Progress, ScanSession};
 use super::super::Editor;
 use super::{Actions, PanelState};
@@ -46,34 +53,46 @@ pub struct ScanUi {
     done_hide_troubles: bool,
     /// Show detected room features on the Scan Done preview.
     done_features: bool,
+    /// The found surface or trouble spot pointed at in the results, and a rename under way.
+    spots: spots::Pointing,
     /// When the scan was first seen running, and finished (egui time).
     began: Option<f64>,
     ended: Option<f64>,
     /// User dismissed the post-scan controller-light prompt for this scan.
     pub(super) dismiss_beacon: bool,
+    /// Active Room Calibration Studio track when idle or finished.
+    pub tab: StudioTab,
 }
 
-/// The scan sheet: the stage while a scan runs, then what it found.
+/// The scan sheet: the unified Room Calibration Studio modal (Pre-Flight, Quick Scan,
+/// progress stage, results, and the "Check & fine-tune" checklist).
+#[allow(clippy::too_many_arguments)]
 pub fn sheet(
     ctx: &egui::Context,
-    editor: &Editor,
+    editor: &mut Editor,
+    hub: &mut CameraHub,
     session: Option<&ScanSession>,
     closer: Option<&crate::editor::scan::closer::Progress>,
     skipped: &[String],
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    let Some(session) = session else { return };
-    let progress = session.progress();
-    if matches!(progress.phase, Phase::Showing | Phase::Adjust(_))
+    let progress = session.map(ScanSession::progress);
+    let want_cam = session.is_none()
+        || progress
+            .as_ref()
+            .is_some_and(|p| matches!(p.phase, Phase::Showing | Phase::Adjust(_)))
         || matches!(
             editor.game.beacon_view,
             Some(crate::editor::scan::beacon::BeaconView::Running(_))
-        )
-    {
+        );
+    if want_cam {
         state.want_camera = true;
     }
-    if !matches!(progress.phase, Phase::Adjust(_)) {
+    if progress
+        .as_ref()
+        .is_none_or(|p| !matches!(p.phase, Phase::Adjust(_)))
+    {
         state.scan_ui.aim = None;
     }
     let vp = ctx.content_rect();
@@ -94,12 +113,16 @@ pub fn sheet(
                 .auto_shrink([false, true])
                 .max_height(max_h)
                 .show(ui, |ui| {
-                    sheet_body(
-                        ui, editor, session, &progress, closer, skipped, max_h, state, actions,
-                    );
+                    if let (Some(sess), Some(prog)) = (session, progress.as_ref()) {
+                        sheet_body(
+                            ui, editor, hub, sess, prog, closer, skipped, max_h, state, actions,
+                        );
+                    } else {
+                        studio::idle_body(ui, editor, hub, state, actions);
+                    }
                 });
         });
-    if modal.should_close() && session.finished() && closer.is_none() {
+    if modal.should_close() && session.is_none_or(ScanSession::finished) && closer.is_none() {
         actions.scan_close = true;
     }
 }
@@ -107,7 +130,8 @@ pub fn sheet(
 #[allow(clippy::too_many_arguments)]
 fn sheet_body(
     ui: &mut egui::Ui,
-    editor: &Editor,
+    editor: &mut Editor,
+    hub: &mut CameraHub,
     session: &ScanSession,
     progress: &Progress,
     closer: Option<&crate::editor::scan::closer::Progress>,
@@ -122,8 +146,17 @@ fn sheet_body(
     } else {
         state.scan_ui.began.get_or_insert(t);
     }
-    header(ui, session, progress);
-    ui.add_space(8.0);
+    if session.finished() && closer.is_none() && matches!(progress.phase, Phase::Done) {
+        studio::studio_tabs(ui, state);
+        ui.add_space(6.0);
+        if state.scan_ui.tab == StudioTab::Verify {
+            studio::verify_tab(ui, editor, hub, state, actions);
+            return;
+        }
+    } else {
+        header(ui, session, progress);
+        ui.add_space(8.0);
+    }
     match &progress.phase {
         Phase::Showing | Phase::Decoding => {
             stage::show(ui, session, progress, max_h, state);
@@ -158,7 +191,25 @@ fn sheet_body(
         }
         Phase::Done => done::show(ui, editor, session, skipped, max_h, state, actions),
         Phase::Failed(why) => {
-            ui.label(RichText::new(why).color(crate::theme::LIVE));
+            let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
+            let status = hub.status();
+            let problem = Some(why.as_str());
+            if let Some(rec) =
+                preflight::classify_camera_problem(&status, problem, !names.is_empty())
+            {
+                preflight::recovery_card(ui, &rec, &names, editor, hub, actions);
+            } else {
+                ui.label(RichText::new(why).color(crate::theme::LIVE));
+            }
+            if !editor.scans.ready().is_empty() {
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new("Your previous room scan is still saved and active.")
+                        .color(crate::theme::SIGNAL)
+                        .small(),
+                );
+            }
+            ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Try again").clicked() {
                     actions.scan = Some((session.kind, None));

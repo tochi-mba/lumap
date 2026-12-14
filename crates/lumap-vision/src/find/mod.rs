@@ -111,5 +111,101 @@ pub fn find_surfaces(photo: &Rgba, corr: Option<&[[f32; 2]]>, s: &FindSettings) 
     }
     out.sort_by(|a, b| b.score.total_cmp(&a.score));
     out.truncate(s.max);
+    name_suggestions(&mut out, f64::from(photo.width), f64::from(photo.height));
     out
+}
+
+/// Gives each suggestion a name a person can find on the wall: its shape and where it sits
+/// (`"Tall panel, left"`, `"Round, top right"`). Repeated names get a number (`"... 2"`).
+fn name_suggestions(out: &mut [Suggestion], w: f64, h: f64) {
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for s in out.iter_mut() {
+        let base = describe(s, w, h);
+        let n = seen.entry(base.clone()).or_insert(0);
+        *n += 1;
+        s.label = if *n == 1 { base } else { format!("{base} {n}") };
+    }
+}
+
+/// Shape and position of one suggestion in plain words.
+fn describe(s: &Suggestion, w: f64, h: f64) -> String {
+    if s.points.is_empty() || w <= 0.0 || h <= 0.0 {
+        return s.label.clone();
+    }
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for p in &s.points {
+        x0 = x0.min(p.x);
+        y0 = y0.min(p.y);
+        x1 = x1.max(p.x);
+        y1 = y1.max(p.y);
+    }
+    let (bw, bh) = ((x1 - x0).max(1.0), (y1 - y0).max(1.0));
+    let share = (bw * bh) / (w * h);
+    let aspect = bw / bh;
+    let shape = match s.kind {
+        SuggestionKind::Circle => "Round",
+        SuggestionKind::Quad if share > 0.25 => "Large panel",
+        SuggestionKind::Quad if aspect < 0.6 => "Tall panel",
+        SuggestionKind::Quad if aspect > 1.8 => "Wide panel",
+        SuggestionKind::Quad => "Panel",
+        SuggestionKind::Polygon if aspect < 0.6 => "Tall shape",
+        SuggestionKind::Polygon if aspect > 1.8 => "Wide shape",
+        SuggestionKind::Polygon => "Shape",
+    };
+    let (cx, cy) = ((x0 + x1) / (2.0 * w), (y0 + y1) / (2.0 * h));
+    let col = if cx < 0.36 {
+        "left"
+    } else if cx > 0.64 {
+        "right"
+    } else {
+        ""
+    };
+    let row = if cy < 0.36 {
+        "top"
+    } else if cy > 0.64 {
+        "bottom"
+    } else {
+        ""
+    };
+    let place = match (row, col) {
+        ("", "") => "middle".to_string(),
+        ("", c) => c.to_string(),
+        (r, "") => r.to_string(),
+        (r, c) => format!("{r} {c}"),
+    };
+    format!("{shape}, {place}")
+}
+
+#[cfg(test)]
+mod naming_tests {
+    use super::*;
+
+    fn quad(x0: f64, y0: f64, x1: f64, y1: f64) -> Suggestion {
+        Suggestion {
+            kind: SuggestionKind::Quad,
+            points: vec![
+                Vec2::new(x0, y0),
+                Vec2::new(x1, y0),
+                Vec2::new(x1, y1),
+                Vec2::new(x0, y1),
+            ],
+            score: 1.0,
+            label: "Flat face".into(),
+        }
+    }
+
+    #[test]
+    fn suggestions_are_named_by_shape_and_place_and_numbered_when_repeated() {
+        let mut v = vec![
+            quad(10.0, 100.0, 60.0, 400.0),
+            quad(20.0, 110.0, 70.0, 410.0),
+            quad(700.0, 20.0, 900.0, 80.0),
+            quad(380.0, 200.0, 520.0, 300.0),
+        ];
+        name_suggestions(&mut v, 1000.0, 500.0);
+        assert_eq!(v[0].label, "Tall panel, left");
+        assert_eq!(v[1].label, "Tall panel, left 2");
+        assert_eq!(v[2].label, "Wide panel, top right");
+        assert_eq!(v[3].label, "Panel, middle");
+    }
 }

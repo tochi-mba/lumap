@@ -230,6 +230,14 @@ impl Editor {
             self.bus.record(&env, &meta, false, Some(msg.clone()));
             return Err(msg);
         }
+        let by_hand = super::ambient_presence::command_takes_over(&env.command);
+        if by_hand && env.actor == Actor::Rule && self.presence.takeover.is_some() {
+            let msg = "Manual override active: rules leave the ambient scene alone until Resume \
+                       Auto."
+                .to_string();
+            self.bus.record(&env, &meta, false, Some(msg.clone()));
+            return Err(msg);
+        }
         if env.dry_run {
             self.bus.record(&env, &meta, true, None);
             return Ok(CommandOutcome {
@@ -246,6 +254,9 @@ impl Editor {
         match &outcome {
             Ok(out) => {
                 self.bus.record(&env, &meta, true, out.message.clone());
+                if by_hand && env.actor != Actor::Rule {
+                    self.take_over(&format!("{} by {}", meta.id, env.actor.label()));
+                }
             }
             Err(why) => {
                 self.bus.record(&env, &meta, false, Some(why.clone()));
@@ -308,7 +319,11 @@ impl Editor {
             }
             Command::GoCue { id: None } => {
                 if !self.cue_go_with_countdown(None, now) {
-                    return Err("No next cue".into());
+                    return Err(if self.go_guard_holds(now) {
+                        "GO held by the GO guard".into()
+                    } else {
+                        "No next cue".into()
+                    });
                 }
             }
             Command::StopShow => self.cue_stop(),

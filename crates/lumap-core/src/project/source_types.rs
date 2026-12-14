@@ -72,6 +72,35 @@ pub enum GeneratorKind {
     Kaleidoscope,
     /// Soft glowing hearts drifting upwards, with a gentle heartbeat.
     Hearts,
+    /// One tapered candle flame with a soft warm halo, flickering gently.
+    Candle,
+    /// Contour lines of a slowly drifting relief map, a bright line every fourth.
+    TopoContour,
+    /// A Bauhaus grid of primary-coloured circles, quarter discs, half discs and frames that
+    /// turn and breathe in their cells.
+    BauhausGrid,
+    /// Warm shafts of light fanning down from a sun above the picture, dust drifting in them.
+    SunShafts,
+    /// An old cathode-ray screen: a glowing trace on a rounded screen with scanlines, phosphor
+    /// stripes and a slowly rolling band.
+    CrtPhosphor,
+    /// Two sets of fine rings drifting past each other in a moire, every line changing under
+    /// two times a second.
+    KineticMoire,
+    /// A low bed of smouldering coals with sparks curling up from it.
+    HearthEmbers,
+    /// A swirling magenta-and-gold gas cloud round a bright star.
+    SolarNebula,
+    /// Luminous tendrils of ink unfurling and sinking slowly.
+    InkFlow,
+    /// Laser ribbons tracing turning three-dimensional Lissajous figures over a fan of rays.
+    LissajousLaser,
+    /// Cherry blossom petals tumbling across the picture.
+    CherryDrift,
+    /// Sky lanterns rising at three depths, their flames flickering.
+    AutumnLanterns,
+    /// A six-fold frost crystal growing its branches and melting back.
+    FrostCrystal,
     /// Deep obsidian-and-gold recessed coffered gallery vault with floating kinetic astrolabe.
     AstrolabeVault,
     /// Midnight rain-drenched Kyoto garden window with lanterns and falling raindrops.

@@ -1,0 +1,442 @@
+//! The event stream, `GET /api/v1/events`: server-sent events that keep a page in step with
+//! the show without it asking twice a second.
+//!
+//! A stream opens with the whole state as its role sees it (`state`), then sends only what
+//! changed (`patch`), the assistant's new steps (`ask`, full role only), a `ping` when it has
+//! been quiet for a while so the page can tell a dead link from a still show, and `bye` when
+//! the remote stops. Each stream has a thread of its own, because `tiny_http` answers one
+//! request at a time and a stream never finishes.
+
+use super::roles::RemoteRole;
+use super::wire::{ask_batch, diff_wire, wire_state};
+use super::RemoteState;
+use serde_json::Value;
+use std::io::Write;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+/// How long a quiet stream goes before it says it is still there.
+pub(super) const HEARTBEAT: Duration = Duration::from_secs(3);
+
+/// Streams served at once. A phone that lost its Wi-Fi leaves one behind until the OS gives
+/// up on it, so this is well above the phones a room has.
+pub(super) const MAX_STREAMS: usize = 24;
+
+/// The response head. The body is chunked so the stream can end cleanly, and the connection
+/// closes with it so a browser never reuses it for a request nobody will answer.
+const HEAD: &str = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nX-Accel-Buffering: no\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\n";
+
+/// The chunk that ends a chunked body.
+const LAST_CHUNK: &[u8] = b"0\r\n\r\n";
+
+struct Published {
+    version: u64,
+    state: Arc<RemoteState>,
+    closed: bool,
+}
+
+/// The latest published state, and everyone waiting for the next one.
+pub(super) struct Hub {
+    inner: Mutex<Published>,
+    changed: Condvar,
+    streams: AtomicUsize,
+}
+
+/// One of the [`MAX_STREAMS`] places, given back when dropped.
+pub(super) struct Slot(Arc<Hub>);
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.streams.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+impl Hub {
+    pub(super) fn new() -> Self {
+        Self {
+            inner: Mutex::new(Published {
+                version: 1,
+                state: Arc::new(RemoteState::default()),
+                closed: false,
+            }),
+            changed: Condvar::new(),
+            streams: AtomicUsize::new(0),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Published> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The state as last published.
+    pub(super) fn snapshot(&self) -> Arc<RemoteState> {
+        Arc::clone(&self.lock().state)
+    }
+
+    /// Publishes `state`. The same state again wakes nobody.
+    pub(super) fn publish(&self, state: RemoteState) {
+        let mut inner = self.lock();
+        if *inner.state == state {
+            return;
+        }
+        inner.state = Arc::new(state);
+        inner.version += 1;
+        drop(inner);
+        self.changed.notify_all();
+    }
+
+    /// Ends every stream: the remote is stopping.
+    pub(super) fn close(&self) {
+        self.lock().closed = true;
+        self.changed.notify_all();
+    }
+
+    /// Streams being served now.
+    pub(super) fn streams(&self) -> usize {
+        self.streams.load(Ordering::SeqCst)
+    }
+
+    /// Takes a place for one more stream, or `None` when they are all taken.
+    pub(super) fn claim(self: &Arc<Self>) -> Option<Slot> {
+        if self.streams.fetch_add(1, Ordering::SeqCst) >= MAX_STREAMS {
+            self.streams.fetch_sub(1, Ordering::SeqCst);
+            return None;
+        }
+        Some(Slot(Arc::clone(self)))
+    }
+
+    /// Waits until the state is no longer version `seen`, the hub closes, or `timeout` passes.
+    /// Returns the version, the state and whether the hub is closed.
+    fn wait(&self, seen: u64, timeout: Duration) -> (u64, Arc<RemoteState>, bool) {
+        let deadline = Instant::now() + timeout;
+        let mut inner = self.lock();
+        while !inner.closed && inner.version == seen {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            inner = match self.changed.wait_timeout(inner, left) {
+                Ok((guard, _)) => guard,
+                Err(poisoned) => poisoned.into_inner().0,
+            };
+        }
+        (inner.version, Arc::clone(&inner.state), inner.closed)
+    }
+}
+
+/// One server-sent event as one HTTP chunk. `data` must be a single line, which JSON from
+/// `serde_json` always is.
+fn frame(event: &str, data: &str) -> Vec<u8> {
+    let body = format!("event: {event}\ndata: {data}\n\n");
+    let mut out = format!("{:x}\r\n", body.len()).into_bytes();
+    out.extend_from_slice(body.as_bytes());
+    out.extend_from_slice(b"\r\n");
+    out
+}
+
+fn send<W: Write>(out: &mut W, event: &str, data: &str) -> std::io::Result<()> {
+    out.write_all(&frame(event, data))?;
+    out.flush()
+}
+
+/// Writes one stream to `out` until the hub closes (`Ok`) or the client goes away (`Err`).
+/// `ask_seq` is the last assistant step the page already has.
+pub(super) fn run_stream<W: Write>(
+    out: &mut W,
+    hub: &Hub,
+    role: RemoteRole,
+    mut ask_seq: u64,
+    heartbeat: Duration,
+) -> std::io::Result<()> {
+    out.write_all(HEAD.as_bytes())?;
+    out.flush()?;
+    let mut seen = 0;
+    let mut last: Option<Value> = None;
+    let mut spoke = Instant::now();
+    loop {
+        let (version, state, closed) = hub.wait(seen, heartbeat.saturating_sub(spoke.elapsed()));
+        if closed {
+            send(out, "bye", "{}")?;
+            out.write_all(LAST_CHUNK)?;
+            return out.flush();
+        }
+        let mut said = false;
+        if version != seen {
+            seen = version;
+            let wire = wire_state(&state, role);
+            let event = match &last {
+                None => Some(("state", wire.to_string())),
+                Some(prev) => diff_wire(prev, &wire).map(|patch| ("patch", patch.to_string())),
+            };
+            if let Some((name, data)) = event {
+                send(out, name, &data)?;
+                said = true;
+            }
+            last = Some(wire);
+            if role == RemoteRole::Full {
+                if let Some(batch) = ask_batch(state.assistant.as_ref(), &mut ask_seq) {
+                    send(out, "ask", &batch.to_string())?;
+                    said = true;
+                }
+            }
+        }
+        if said {
+            spoke = Instant::now();
+        } else if spoke.elapsed() >= heartbeat {
+            send(out, "ping", "1")?;
+            spoke = Instant::now();
+        }
+    }
+}
+
+/// Answers `request` with an event stream on a thread of its own, or with 503 when
+/// [`MAX_STREAMS`] are already open.
+pub(super) fn serve(request: tiny_http::Request, hub: &Arc<Hub>, role: RemoteRole, ask_seq: u64) {
+    let Some(slot) = hub.claim() else {
+        super::send_http_text(
+            request,
+            503,
+            "application/json",
+            r#"{"error":"too many remotes are connected"}"#.into(),
+            None,
+        );
+        return;
+    };
+    let hub = Arc::clone(hub);
+    // If the thread cannot start, the request is dropped with the closure and tiny_http
+    // answers 500 for it.
+    let _ = std::thread::Builder::new()
+        .name("lumap-remote-events".into())
+        .spawn(move || {
+            let mut out = request.into_writer();
+            if let Err(e) = run_stream(&mut out, &hub, role, ask_seq, HEARTBEAT) {
+                log::debug!("phone remote: an event stream ended: {e}");
+            }
+            drop(slot);
+        });
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::params::ParamValue;
+    use serde_json::json;
+
+    /// A client that reacts to what it is sent: `on_event` runs after every write, with
+    /// everything written so far, and may publish or close.
+    struct Client<'a, F: FnMut(&Hub, &str)> {
+        hub: &'a Hub,
+        seen: Vec<u8>,
+        on_event: F,
+    }
+
+    impl<F: FnMut(&Hub, &str)> Write for Client<'_, F> {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.seen.extend_from_slice(buf);
+            let text = String::from_utf8_lossy(&self.seen).into_owned();
+            (self.on_event)(self.hub, &text);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    struct Gone;
+
+    impl Write for Gone {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn named(name: &str, master: f64) -> RemoteState {
+        let mut state = RemoteState {
+            name: name.into(),
+            ..RemoteState::default()
+        };
+        state
+            .params
+            .insert("/show/master".into(), ParamValue::Number(master));
+        state
+    }
+
+    #[test]
+    fn an_event_is_one_chunk() {
+        let bytes = frame("ping", "1");
+        assert_eq!(bytes, b"15\r\nevent: ping\ndata: 1\n\n\r\n");
+        let text = String::from_utf8(frame("state", "{\"a\":1}")).unwrap();
+        let (size, rest) = text.split_once("\r\n").unwrap();
+        let body = rest.strip_suffix("\r\n").unwrap();
+        assert_eq!(usize::from_str_radix(size, 16).unwrap(), body.len());
+        assert_eq!(body, "event: state\ndata: {\"a\":1}\n\n");
+    }
+
+    #[test]
+    fn publishing_the_same_state_wakes_nobody() {
+        let hub = Hub::new();
+        let (v0, state, closed) = hub.wait(0, Duration::ZERO);
+        assert_eq!((v0, closed), (1, false));
+        assert_eq!(*state, RemoteState::default());
+        hub.publish(RemoteState::default());
+        assert_eq!(hub.wait(v0, Duration::ZERO).0, v0, "nothing new");
+        hub.publish(named("One", 1.0));
+        let (v1, state, _) = hub.wait(v0, Duration::from_secs(5));
+        assert_eq!(v1, v0 + 1);
+        assert_eq!(state.name, "One");
+        assert_eq!(hub.snapshot().name, "One");
+        hub.publish(named("One", 1.0));
+        assert_eq!(hub.wait(v1, Duration::from_millis(5)).0, v1);
+        hub.close();
+        assert!(hub.wait(v1, Duration::from_secs(5)).2);
+    }
+
+    #[test]
+    fn only_so_many_streams_at_once() {
+        let hub = Arc::new(Hub::new());
+        let mut slots: Vec<Slot> = (0..MAX_STREAMS).map(|_| hub.claim().unwrap()).collect();
+        assert_eq!(hub.streams(), MAX_STREAMS);
+        assert!(hub.claim().is_none(), "one too many");
+        assert_eq!(hub.streams(), MAX_STREAMS, "a refusal takes no place");
+        slots.pop();
+        assert_eq!(hub.streams(), MAX_STREAMS - 1);
+        assert!(hub.claim().is_some());
+        drop(slots);
+        assert_eq!(hub.streams(), 0);
+    }
+
+    #[test]
+    fn a_stream_sends_the_state_then_only_what_changed_then_goodbye() {
+        let hub = Hub::new();
+        let mut first = named("Studio", 1.0);
+        first.assistant = Some(json!({
+            "running": true,
+            "latest_seq": 1,
+            "events": [{ "seq": 1, "kind": "prompt", "title": "Asked", "detail": "Align" }],
+        }));
+        hub.publish(first.clone());
+        let mut step = 0;
+        let mut client = Client {
+            hub: &hub,
+            seen: Vec::new(),
+            on_event: |hub: &Hub, text: &str| {
+                // Each step waits for its event, then causes the next one.
+                if step == 0 && text.contains("event: ask") {
+                    step = 1;
+                    let mut next = first.clone();
+                    next.params
+                        .insert("/show/master".into(), ParamValue::Number(0.25));
+                    hub.publish(next);
+                } else if step == 1 && text.contains("event: patch") {
+                    step = 2;
+                } else if step == 2 && text.contains("event: ping") {
+                    step = 3;
+                    hub.close();
+                }
+            },
+        };
+        run_stream(
+            &mut client,
+            &hub,
+            RemoteRole::Full,
+            0,
+            Duration::from_millis(20),
+        )
+        .unwrap();
+        let text = String::from_utf8(client.seen).unwrap();
+        assert_eq!(step, 3, "every step happened");
+        assert!(text.starts_with("HTTP/1.1 200 OK\r\n"));
+        assert!(text.contains("Content-Type: text/event-stream\r\n"));
+        assert!(text.contains("Transfer-Encoding: chunked\r\n"));
+        let order: Vec<usize> = [
+            "event: state",
+            "event: ask",
+            "event: patch",
+            "event: ping",
+            "event: bye",
+        ]
+        .iter()
+        .map(|needle| text.find(needle).unwrap_or(usize::MAX))
+        .collect();
+        assert!(order.iter().all(|at| *at != usize::MAX), "{text}");
+        assert!(
+            order.windows(2).all(|w| w[0] < w[1]),
+            "out of order: {text}"
+        );
+        assert_eq!(text.matches("event: state").count(), 1, "the state once");
+        assert!(text.contains(r#""name":"Studio""#) && text.contains(r#""role":"full""#));
+        assert!(
+            text.contains(r#"data: {"params":{"/show/master":0.25}}"#),
+            "the patch names the one value that changed: {text}"
+        );
+        assert!(text.contains(r#""title":"Asked""#));
+        assert!(text.ends_with("0\r\n\r\n"), "the chunked body is ended");
+    }
+
+    #[test]
+    fn a_scoped_stream_never_carries_what_its_role_may_not_see() {
+        let hub = Hub::new();
+        let mut state = named("Studio", 1.0);
+        state.assistant =
+            Some(json!({ "latest_seq": 1, "events": [{ "seq": 1, "title": "Secret" }] }));
+        hub.publish(state.clone());
+        let mut changed = false;
+        let mut client = Client {
+            hub: &hub,
+            seen: Vec::new(),
+            on_event: |hub: &Hub, text: &str| {
+                if !changed && text.contains("event: state") {
+                    changed = true;
+                    // The master moves, which a guest is not told: no patch, only a ping.
+                    let mut next = state.clone();
+                    next.params
+                        .insert("/show/master".into(), ParamValue::Number(0.1));
+                    hub.publish(next);
+                } else if text.contains("event: ping") {
+                    hub.close();
+                }
+            },
+        };
+        run_stream(
+            &mut client,
+            &hub,
+            RemoteRole::Guest,
+            0,
+            Duration::from_millis(20),
+        )
+        .unwrap();
+        let text = String::from_utf8(client.seen).unwrap();
+        assert!(changed);
+        assert!(text.contains(r#""role":"guest""#));
+        for hidden in ["Secret", "event: ask", "event: patch", "/show/master"] {
+            assert!(!text.contains(hidden), "a guest was sent {hidden}: {text}");
+        }
+        assert!(text.contains("event: bye"));
+    }
+
+    #[test]
+    fn a_client_that_went_away_ends_its_stream() {
+        let hub = Hub::new();
+        let err = run_stream(&mut Gone, &hub, RemoteRole::Full, 0, HEARTBEAT).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::BrokenPipe);
+    }
+
+    #[test]
+    fn a_closed_hub_says_goodbye_at_once() {
+        let hub = Hub::new();
+        hub.close();
+        let mut out = Vec::new();
+        run_stream(&mut out, &hub, RemoteRole::Show, 0, HEARTBEAT).unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("event: bye\ndata: {}\n\n"));
+        assert!(!text.contains("event: state"));
+        assert!(text.ends_with("0\r\n\r\n"));
+    }
+}

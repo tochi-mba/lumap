@@ -9,6 +9,9 @@ use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText, Stroke};
 use std::time::Instant;
 
+/// The camera card's one way into the Calibration Studio's checks, beside "Scan the room".
+pub const CHECK_AND_FINE_TUNE: &str = "Check & fine-tune...";
+
 /// Inline UI state for Setup's multi-camera list & Add camera sheet.
 #[derive(Debug, Default, Clone)]
 pub struct CamerasUiState {
@@ -27,16 +30,16 @@ pub struct CamerasUiState {
 /// How often the preview texture refreshes.
 const PREVIEW_EVERY: f64 = 0.1;
 
-/// Renders configured camera role rows and the `"+ Add camera"` inline sheet.
-#[allow(clippy::too_many_lines)]
+/// Renders configured camera role rows, each with its right-click menu, and the
+/// `"+ Add camera"` inline sheet.
 fn cameras_list_and_add_sheet(
     ui: &mut egui::Ui,
     editor: &mut Editor,
-    hub: &CameraHub,
+    hub: &mut CameraHub,
     state: &mut PanelState,
+    actions: &mut Actions,
     names: &[String],
 ) {
-    use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
     let slots = editor.project.camera.views.clone();
     if !slots.is_empty() {
         ui.separator();
@@ -45,89 +48,107 @@ fn cameras_list_and_add_sheet(
     for slot in &slots {
         let dev = slot.kind.device_name();
         let st = hub.status_for(dev);
-        ui.group(|ui| {
-            ui.horizontal_wrapped(|ui| {
-                let is_renaming = state
-                    .cameras_ui
-                    .renaming
-                    .as_ref()
-                    .is_some_and(|(id, _)| id == &slot.id);
-                if is_renaming {
-                    if let Some((_, draft)) = &mut state.cameras_ui.renaming {
-                        let lbl = ui.label(format!("Rename {}", slot.id));
-                        ui.add(egui::TextEdit::singleline(draft).desired_width(110.0))
-                            .labelled_by(lbl.id);
-                    }
-                    if ui.small_button("Save name").clicked() {
-                        if let Some((rid, draft)) = state.cameras_ui.renaming.take() {
-                            let next = draft.trim().to_string();
-                            if !next.is_empty() {
-                                editor.edit(|p| {
-                                    if let Some(v) = p.camera.views.iter_mut().find(|v| v.id == rid)
-                                    {
-                                        v.name = next;
-                                    }
-                                });
-                            }
-                        }
-                    }
-                } else {
-                    ui.strong(&slot.name);
-                    match st {
-                        CameraStatus::On { .. } => {
-                            crate::theme::pill_tone(ui, "on", crate::theme::PillTone::Signal);
-                        }
-                        CameraStatus::Starting => {
-                            crate::theme::pill_tone(
-                                ui,
-                                "starting",
-                                crate::theme::PillTone::Warning,
-                            );
-                        }
-                        CameraStatus::Frozen { .. } => {
-                            crate::theme::pill_tone(ui, "frozen", crate::theme::PillTone::Live);
-                        }
-                        CameraStatus::Failed(_) => {
-                            crate::theme::pill_tone(ui, "problem", crate::theme::PillTone::Live);
-                        }
-                        CameraStatus::Off => {
-                            ui.label(RichText::new("idle").weak().small());
-                        }
-                    }
-                    if ui
-                        .small_button(format!("Rename {}", slot.name))
-                        .on_hover_text("Rename this camera")
-                        .clicked()
-                    {
-                        state.cameras_ui.renaming = Some((slot.id.clone(), slot.name.clone()));
-                    }
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                let mut role = slot.role;
-                egui::ComboBox::from_label(format!("Role for {}", slot.id))
-                    .selected_text(role.label())
-                    .show_ui(ui, |ui| {
-                        for r in CameraRole::ALL {
-                            ui.selectable_value(&mut role, r, r.purpose());
-                        }
-                    });
-                if role != slot.role {
-                    let sid = slot.id.clone();
-                    editor.edit(move |p| {
-                        if let Some(v) = p.camera.views.iter_mut().find(|v| v.id == sid) {
-                            v.role = role;
-                        }
-                    });
-                }
-                if ui.small_button(format!("Remove {}", slot.id)).clicked() {
-                    let sid = slot.id.clone();
-                    editor.edit(move |p| p.camera.views.retain(|v| v.id != sid));
-                }
-            });
-        });
+        let row = ui.scope_builder(
+            egui::UiBuilder::new()
+                .id_salt(("lumap-camera-slot", &slot.id))
+                .sense(egui::Sense::click()),
+            |ui| slot_row(ui, editor, state, slot, &st),
+        );
+        super::rig_menus::camera_slot(&row.response, editor, hub, state, actions, slot);
     }
+    add_camera(ui, editor, state, names);
+}
 
+/// One extra camera's row: its name (or the rename field), how it is, its role and Remove.
+fn slot_row(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    slot: &lumap_core::project::CameraSlot,
+    st: &CameraStatus,
+) {
+    use lumap_core::project::CameraRole;
+    ui.group(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            let is_renaming = state
+                .cameras_ui
+                .renaming
+                .as_ref()
+                .is_some_and(|(id, _)| id == &slot.id);
+            if is_renaming {
+                if let Some((_, draft)) = &mut state.cameras_ui.renaming {
+                    let lbl = ui.label(format!("Rename {}", slot.id));
+                    ui.add(egui::TextEdit::singleline(draft).desired_width(110.0))
+                        .labelled_by(lbl.id);
+                }
+                if ui.small_button("Save name").clicked() {
+                    if let Some((rid, draft)) = state.cameras_ui.renaming.take() {
+                        let next = draft.trim().to_string();
+                        if !next.is_empty() {
+                            editor.edit(|p| {
+                                if let Some(v) = p.camera.views.iter_mut().find(|v| v.id == rid) {
+                                    v.name = next;
+                                }
+                            });
+                        }
+                    }
+                }
+            } else {
+                ui.strong(&slot.name);
+                match st {
+                    CameraStatus::On { .. } => {
+                        crate::theme::pill_tone(ui, "on", crate::theme::PillTone::Signal);
+                    }
+                    CameraStatus::Starting => {
+                        crate::theme::pill_tone(ui, "starting", crate::theme::PillTone::Warning);
+                    }
+                    CameraStatus::Frozen { .. } => {
+                        crate::theme::pill_tone(ui, "frozen", crate::theme::PillTone::Live);
+                    }
+                    CameraStatus::Failed(_) => {
+                        crate::theme::pill_tone(ui, "problem", crate::theme::PillTone::Live);
+                    }
+                    CameraStatus::Off => {
+                        ui.label(RichText::new("idle").weak().small());
+                    }
+                }
+                if ui
+                    .small_button(format!("Rename {}", slot.name))
+                    .on_hover_text("Rename this camera")
+                    .clicked()
+                {
+                    state.cameras_ui.renaming = Some((slot.id.clone(), slot.name.clone()));
+                }
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            let mut role = slot.role;
+            egui::ComboBox::from_label(format!("Role for {}", slot.id))
+                .selected_text(role.label())
+                .show_ui(ui, |ui| {
+                    for r in CameraRole::ALL {
+                        ui.selectable_value(&mut role, r, r.purpose());
+                    }
+                });
+            if role != slot.role {
+                let sid = slot.id.clone();
+                editor.edit(move |p| {
+                    if let Some(v) = p.camera.views.iter_mut().find(|v| v.id == sid) {
+                        v.role = role;
+                    }
+                });
+            }
+            if ui.small_button(format!("Remove {}", slot.id)).clicked() {
+                let sid = slot.id.clone();
+                editor.edit(move |p| p.camera.views.retain(|v| v.id != sid));
+            }
+        });
+    });
+}
+
+/// The `"+ Add camera"` button, or the inline sheet it opens.
+fn add_camera(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, names: &[String]) {
+    use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
     if !state.cameras_ui.adding {
         if ui
             .small_button("+ Add camera")
@@ -214,6 +235,7 @@ fn cameras_list_and_add_sheet(
                         name,
                         kind: CameraKind::Device { device: dev },
                         role,
+                        view: lumap_core::camview::CameraView::default(),
                     });
                 });
                 state.cameras_ui.adding = false;
@@ -226,9 +248,28 @@ fn cameras_list_and_add_sheet(
     });
 }
 
-/// The Camera card at the bottom of Setup's projector list.
-#[allow(clippy::too_many_lines)]
+/// The Camera card at the bottom of Setup's projector list, with its right-click menu (an
+/// extra camera's row has its own).
 pub fn card(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    hub: &mut CameraHub,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    let menu = ui
+        .scope_builder(
+            egui::UiBuilder::new()
+                .id_salt("lumap-camera-card")
+                .sense(egui::Sense::click()),
+            |ui| card_body(ui, editor, hub, state, actions),
+        )
+        .response;
+    super::rig_menus::camera_card(&menu, editor, hub, state, actions);
+}
+
+#[allow(clippy::too_many_lines)]
+fn card_body(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     hub: &mut CameraHub,
@@ -292,10 +333,11 @@ pub fn card(
     } else {
         chosen
     };
+    let status = hub.status();
     ui.horizontal_wrapped(|ui| {
         ui.toggle_value(&mut state.camera_preview, "Look through it")
             .on_hover_text("Shows the camera's picture here, to aim it at the wall");
-        match hub.status() {
+        match &status {
             CameraStatus::On { .. } => {
                 crate::theme::pill_tone(ui, "on", crate::theme::PillTone::Signal);
             }
@@ -314,6 +356,19 @@ pub fn card(
             CameraStatus::Off => {}
         }
     });
+    if matches!(
+        status,
+        CameraStatus::Failed(_) | CameraStatus::Frozen { .. }
+    ) {
+        let problem = hub.problem(&device);
+        if let Some(rec) = super::super::scan::preflight::classify_camera_problem(
+            &status,
+            problem.as_deref(),
+            !names.is_empty(),
+        ) {
+            super::super::scan::preflight::recovery_card(ui, &rec, &names, editor, hub, actions);
+        }
+    }
     ui.horizontal_wrapped(|ui| {
         let mut hold = state.camera_hold.is_some();
         let hold_resp = ui
@@ -370,13 +425,22 @@ pub fn card(
         {
             actions.scan = Some((Kind::Full, None));
         }
-        if scanned > 0
-            && ui
-                .button("Check projector drift")
-                .on_hover_text("A two-second check per projector")
-                .clicked()
+        if ui
+            .button(CHECK_AND_FINE_TUNE)
+            .on_hover_text(if scanned > 0 {
+                "Opens the Calibration Studio on its checklist: drift, edges, position, glare \
+                 and close-ups, each with a note on when to use it"
+            } else {
+                "Opens the Calibration Studio: check the camera and the room, then scan. The \
+                 checklist of fine-tuning checks opens here once a projector is scanned"
+            })
+            .clicked()
         {
-            actions.scan = Some((Kind::Drift, None));
+            actions.open_calibration_studio = Some(if scanned > 0 {
+                super::super::scan::StudioTab::Verify
+            } else {
+                super::super::scan::StudioTab::QuickScan
+            });
         }
     });
     let has_placed = editor
@@ -399,7 +463,7 @@ pub fn card(
              out. Two or three times as long. A bright room is scanned carefully by itself.",
     );
     controller_scan_controls(ui, editor, state, actions);
-    cameras_list_and_add_sheet(ui, editor, hub, state, &names);
+    cameras_list_and_add_sheet(ui, editor, hub, state, actions, &names);
     super::super::scan::place_by_light::row(ui, editor, hub, state);
     super::super::scan::walkaround_ui::section(ui, editor, hub, state);
 }
@@ -410,49 +474,24 @@ fn controller_scan_controls(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    use super::super::super::scan::beacon::{describe_location, BeaconView};
-    let connected = editor.game.gamepad_state.connected;
-    if !connected
-        && editor.project.game.controller_location.is_none()
-        && editor.game.beacon_view.is_none()
-    {
+    // The scan sheet shows the same row over this card: one on screen at a time.
+    if state.scan_sheet || !super::locate_ui::worth_showing(editor) {
         return;
     }
     ui.add_space(4.0);
-    if connected {
-        ui.horizontal_wrapped(|ui| {
-            ui.checkbox(&mut state.locate_after_scan, "Also locate controller light")
-                .on_hover_text(
-                    "Turns the controller lightbar off then white right after scanning to pin its \
-                     exact room location.",
-                );
-            if matches!(editor.game.beacon_view, Some(BeaconView::Running(_))) {
-                if ui.small_button("Stop locate").clicked() {
-                    actions.locate_controller = Some(false);
-                }
-            } else if ui
-                .small_button("Locate controller")
-                .on_hover_text("Run just the ~1 second optical beacon scan for the controller")
-                .clicked()
-            {
-                actions.locate_controller = Some(true);
-            }
-        });
+    if editor.game.gamepad_state.connected {
+        ui.checkbox(&mut state.locate_after_scan, "Also locate controller light")
+            .on_hover_text(
+                "Turns the controller lightbar off then white right after scanning to pin its \
+                 exact room location.",
+            );
     }
-    match &editor.game.beacon_view {
-        Some(BeaconView::Running(msg)) => {
-            ui.ctx().request_repaint();
-            ui.label(RichText::new(*msg).color(crate::theme::SIGNAL).small());
-        }
-        Some(BeaconView::Failed(why)) => {
-            ui.label(RichText::new(why).color(crate::theme::LIVE).small());
-        }
-        None => {
-            if let Some(loc) = &editor.project.game.controller_location {
-                ui.label(RichText::new(describe_location(loc)).weak().small());
-            }
-        }
-    }
+    super::locate_ui::row(
+        ui,
+        editor,
+        actions,
+        "Games and the Light Bridge use where it sits.",
+    );
 }
 
 /// Says the cameras are being listed. The list arrives from a thread of its own, and the hub

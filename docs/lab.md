@@ -12,7 +12,12 @@ python scripts/lab/lab.py snap camera.png --frames 5
 python scripts/lab/lab.py act '[{"do":"step","step":2}]'
 python scripts/lab/lab.py get /lab/state
 python scripts/lab/lab.py experiment scan-quality
+python scripts/lab/lab.py post /lab/act '[{"do":"identify"}]'
 ```
+
+`post PATH JSON` sends any JSON body (or `@file.json`) to any endpoint. The client names itself
+on the Lab pill with `X-Lumap-Lab-Client` (`--client Claude`, or `LUMAP_LAB_CLIENT`; `lab.py`
+by default), and says plainly when no lab is listening instead of printing a traceback.
 
 To have Claude Code make a whole show through the lab, use the `lumap-show` skill
 (`.claude/skills/lumap-show/SKILL.md`): it covers the camera check, scanning, fitting surfaces to
@@ -294,17 +299,17 @@ Every action, by its `do`, with the control that does the same in the editor:
 |---|---|
 | `open`, `demo`, `new`, `save` | Menu: Open, the start page's demo, New show, Save |
 | `step`, `select` | the step tabs; clicking a projector, surface, content or cue (`"what": "cue"` picks it in the cue list) |
-| `add_surface`, `rename_surface`, `straight_screen`, `outline_surface` | "+ surface" (accepts optional `"name"` and `"corners"`); Rename surface (both also work live when idle); Map's "Straight screen"; Pick an object |
-| `set_corners`, `square_surface`, `snap_edges`, `make_level`, `pin`, `unpin` | dragging corners; "Square to the object"; "Snap to edges"; "Make level"; "Pin a point" |
-| `align_check` | "Check alignment of all surfaces"; "Check this surface's alignment"; the sheet's "Apply corrections" |
+| `add_surface`, `rename_surface`, `straight_screen`, `outline_surface` | "+ surface" (accepts optional `"name"` and `"corners"`); Rename surface (both also work live when idle); Map's "+ Add" ▸ "Straight screen"; "Tools" ▸ "Pick Surface" |
+| `set_corners`, `square_surface`, `snap_edges`, `make_level`, `pin`, `unpin` | dragging corners; the surface inspector's "Fit to scan" ▸ "Square to the object", "Snap to edges", "Make level"; "Tools" ▸ "Pin a point" |
+| `align_check` | "Check alignment of all surfaces"; a surface inspector's "Check alignment"; the sheet's "Apply corrections" |
 | `scan_closer` | a surface's "Scan closer"; the sheet's "Skip the close-up checks" |
-| `balance_levels`, `across_room`, `share_picture`, `own_picture`, `follow_camera` | Map's "Balance levels"; the surface menu; the status bar's "Re-align" |
+| `balance_levels`, `across_room`, `share_picture`, `own_picture`, `follow_camera` | Map's "Tools" ▸ "Balance levels"; the surface menu; the status bar's "Re-align" |
 | `apply_look`, `seek`, `param` | "Apply look"; the content's "Position"; any slider or toggle with an address |
-| `store_cue`, `go`, `stop_show`, `add_songs`, `make_show`, `clear_show` | Show: "Store this look", "GO", "Stop show", "Add songs", "Make the show", "Remove made show" |
-| `identify`, `overlay`, `show_pattern`, `open_window`, `close_window` | "Identify"; a projector's Calibration; (no control yet); "Open window" / "Close window" |
+| `store_cue`, `go`, `stop_show`, `add_songs`, `make_show`, `clear_show` | Show: "Store this look", "GO", "Stop all", "Add songs", "Make the show", "Remove made show" |
+| `identify`, `overlay`, `show_pattern`, `open_window`, `close_window` | "Identify"; a projector's Calibration ("Gamma match"); its "Test pattern" picker; "Open window" / "Close window" |
 | `go_live`, `leave_live`, `undo`, `redo`, `wait` | "Go live"; Escape twice; Undo; Redo; (pacing only) |
 | `camera`, `recording` | Setup's "Camera"; "Record the show" |
-| `save_mapping`, `apply_mapping`, `export_mapping`, `import_mapping`, `delete_mapping` | Map: "Mappings" menu & "Room spots & backups" (save/export/import/delete projector spots) |
+| `save_mapping`, `apply_mapping`, `export_mapping`, `import_mapping`, `delete_mapping` | Map: "Tools" ▸ "Mappings" menu & "Room spots & backups" (save/export/import/delete projector spots) |
 | `game`, `lamp` | Show's Game Mode, Stage Kit export, rumble; Room Lamp & Light Bridge |
 | `rule`, `notify` | Show's Automations (IFTTT) rules & "Send test notification" |
 | `companion` | Show's AI Companion (`lumap.companion.v1`): face, speech bubble/TTS, safe move, dead zones, show pause, idle sleep, clutter avoidance, adaptive text scaling, simulated view (`GET /lab/companion/view.png`, `zones.json`, `events.json`), SDK |
@@ -340,8 +345,10 @@ short of processor.
 
 `game` in `/lab/state` reports Game Mode (`enabled`, `phase`, `sender`, `builtin`, `hud`,
 `last_export`), connected controller status + `location`, beacon scan state, and Room Lamp /
-Ambient Light Bridge state (`lamp.mode`, `effect`, `ambient`, `brightness`, `active_rgb`, `owner`,
-`bridge`). `{"do": "game", "builtin": true, "rumble": "portal", "export": "<dir>"}` starts or
+Ambient Light Bridge state (`lamp.mode`, `tile` (the editor's Controller Lamp tile: `Follow
+Show`, `Ambient Glow`, `Light Bridge` or `Lamp Off`), `effect`, `ambient`, `brightness`,
+`active_rgb`, `owner`, `bridge` with `ready` and its `readiness` banner: the bridge animates
+only once the controller is located inside a projector's light). `{"do": "game", "builtin": true, "rumble": "portal", "export": "<dir>"}` starts or
 stops Room Breaker, toggles Spout Game Mode (`enabled`), restarts (`restart`), exports Stage Kit,
 or triggers haptic rumble (`rumble`); `{"do": "lamp", "mode": "ambient", "ambient":
 "light_bridge"}` drives the Room Lamp and Ambient Light Bridge live.

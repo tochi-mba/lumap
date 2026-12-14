@@ -239,6 +239,14 @@ pub struct Piece {
     /// Optional stacked sub-layers with independent live opacity and blend mode.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layers: Vec<PieceLayer>,
+    /// The part of its surface it keeps to; the whole surface without. Several pieces share
+    /// one surface this way (a clock and a status line on a wall mapped as one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zone: Option<crate::ambient::zones::Zone>,
+    /// More hours it is shown in, besides `hours`: a piece for the morning and the evening.
+    /// They count only when `hours` is set.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub more_hours: Vec<Hours>,
 }
 
 fn one() -> f64 {
@@ -252,6 +260,36 @@ fn yes() -> bool {
 #[allow(clippy::trivially_copy_pass_by_ref)]
 fn is_false(b: &bool) -> bool {
     !*b
+}
+
+/// Every blend mode with the name it has in a show file and over OSC.
+const BLEND_NAMES: [(BlendMode, &str); 4] = [
+    (BlendMode::Normal, "normal"),
+    (BlendMode::Add, "add"),
+    (BlendMode::Multiply, "multiply"),
+    (BlendMode::Screen, "screen"),
+];
+
+fn blend_name(mode: BlendMode) -> &'static str {
+    BLEND_NAMES
+        .iter()
+        .find(|(m, _)| *m == mode)
+        .map_or("normal", |(_, name)| name)
+}
+
+fn blend_named(value: &ParamValue) -> Option<BlendMode> {
+    let ParamValue::Text(text) = value else {
+        return None;
+    };
+    BLEND_NAMES
+        .iter()
+        .find(|(_, name)| name.eq_ignore_ascii_case(text.trim()))
+        .map(|(mode, _)| *mode)
+}
+
+/// Whether these hours are exactly this named part of the day.
+fn is_part(hours: Hours, part: &DayPart) -> bool {
+    hours.part().is_some_and(|p| p.name == part.name)
 }
 
 /// The start of the id of a source made for one piece (a clock put on the lamp). Such a source
@@ -276,7 +314,51 @@ impl Piece {
             backdrop: false,
             style_pack: None,
             layers: Vec::new(),
+            zone: None,
+            more_hours: Vec::new(),
         }
+    }
+
+    /// Every stretch of the day it is shown in; none when it is shown all day.
+    #[must_use]
+    pub fn spans(&self) -> Vec<Hours> {
+        let more = self
+            .hours
+            .iter()
+            .flat_map(|_| self.more_hours.iter().copied());
+        self.hours.into_iter().chain(more).collect()
+    }
+
+    /// Sets the stretches of the day it is shown in; none means all day.
+    pub fn set_spans(&mut self, spans: &[Hours]) {
+        self.hours = spans.first().copied();
+        self.more_hours = spans.iter().skip(1).copied().collect();
+    }
+
+    /// Whether it is set to show in this named part of the day (a piece shown all day is in
+    /// none by name).
+    #[must_use]
+    pub fn in_part(&self, part: &DayPart) -> bool {
+        self.spans().iter().any(|h| is_part(*h, part))
+    }
+
+    /// Adds this named part of the day to the ones it shows in, or takes it out. With every
+    /// part chosen, or none left, it shows all day. Hours written by hand that are no named
+    /// part are kept.
+    pub fn toggle_part(&mut self, part: &DayPart) {
+        let mut spans = self.spans();
+        if self.in_part(part) {
+            spans.retain(|h| !is_part(*h, part));
+        } else {
+            spans.push(part.hours);
+        }
+        if DAY_PARTS
+            .iter()
+            .all(|p| spans.iter().any(|h| is_part(*h, p)))
+        {
+            spans.clear();
+        }
+        self.set_spans(&spans);
     }
 
     /// Whether it is shown at `hour` of the day; `None` when the hour is not asked about,
@@ -291,7 +373,10 @@ impl Piece {
     #[must_use]
     pub fn shows_at_with_sun(&self, hour: Option<f64>, solar_parts: Option<&[DayPart; 8]>) -> bool {
         match (self.hours, hour) {
-            (Some(hours), Some(hour)) => crate::sun::resolve_hours(hours, solar_parts).holds(hour),
+            (Some(_), Some(hour)) => self
+                .spans()
+                .into_iter()
+                .any(|hours| crate::sun::resolve_hours(hours, solar_parts).holds(hour)),
             _ => true,
         }
     }
@@ -374,6 +459,7 @@ impl Ambient {
             ["level"] => Some(Number(self.level)),
             ["sound"] => Some(Bool(self.sound)),
             ["sound_level"] => Some(Number(self.sound_level)),
+            ["presence", what] => self.presence.param(what),
             ["style_pack"] => Some(ParamValue::Text(
                 self.style_pack
                     .map_or_else(String::new, |p| p.name().to_string()),
@@ -381,6 +467,9 @@ impl Ambient {
             ["piece", id, "opacity"] => self.piece(id).map(|p| Number(p.opacity)),
             ["piece", id, "visible"] => self.piece(id).map(|p| Bool(p.visible)),
             ["piece", id, "backdrop"] => self.piece(id).map(|p| Bool(p.backdrop)),
+            ["piece", id, "blend"] => self
+                .piece(id)
+                .map(|p| ParamValue::Text(blend_name(p.blend_mode).to_string())),
             ["piece", id, "style_pack"] => self.piece(id).map(|p| {
                 ParamValue::Text(
                     p.style_pack
@@ -394,6 +483,7 @@ impl Ambient {
                 match *what {
                     "opacity" => Some(Number(layer.opacity)),
                     "visible" => Some(Bool(layer.visible)),
+                    "blend" => Some(ParamValue::Text(blend_name(layer.blend_mode).to_string())),
                     _ => None,
                 }
             }
@@ -414,6 +504,7 @@ impl Ambient {
                     .map(|v| self.sound_level = v.clamp(0.0, 1.0))
                     .is_some(),
             ),
+            ["presence", what] => self.presence.apply(what, value),
             ["style_pack"] => match value {
                 ParamValue::Text(t) => {
                     let trimmed = t.trim();
@@ -435,6 +526,7 @@ impl Ambient {
                     "opacity" => Some(num().map(|v| p.opacity = v.clamp(0.0, 1.0)).is_some()),
                     "visible" => Some(value.as_bool().map(|v| p.visible = v).is_some()),
                     "backdrop" => Some(value.as_bool().map(|v| p.backdrop = v).is_some()),
+                    "blend" => Some(blend_named(value).map(|b| p.blend_mode = b).is_some()),
                     "style_pack" => match value {
                         ParamValue::Text(t) => {
                             let trimmed = t.trim();
@@ -463,6 +555,7 @@ impl Ambient {
                 match *what {
                     "opacity" => Some(num().map(|v| layer.opacity = v.clamp(0.0, 1.0)).is_some()),
                     "visible" => Some(value.as_bool().map(|v| layer.visible = v).is_some()),
+                    "blend" => Some(blend_named(value).map(|b| layer.blend_mode = b).is_some()),
                     _ => None,
                 }
             }
@@ -495,3 +588,7 @@ impl Ambient {
 #[cfg(test)]
 #[path = "ambient_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ambient_zone_tests.rs"]
+mod zone_tests;

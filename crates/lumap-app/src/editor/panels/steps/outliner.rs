@@ -24,11 +24,12 @@ enum OutlinerEntry {
     Surface { id: String, depth: usize },
 }
 
-fn build_entries(editor: &Editor, output: &str) -> Vec<OutlinerEntry> {
+fn build_entries(editor: &Editor, output: &str, show_made: bool) -> Vec<OutlinerEntry> {
     let ordered: Vec<String> = editor
         .project
         .surfaces_for_output(output)
         .into_iter()
+        .filter(|s| show_made || !lumap_core::autoshow::is_made(&s.id))
         .map(|s| s.id.clone())
         .collect();
     let mut emitted_groups = HashSet::new();
@@ -74,7 +75,7 @@ pub fn scene_outliner(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     canvas: &CanvasState,
-    _state: &mut PanelState,
+    state: &mut PanelState,
     reserve_bottom: f32,
 ) {
     ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
@@ -150,7 +151,8 @@ pub fn scene_outliner(
         );
     }
 
-    let entries = build_entries(editor, &out);
+    super::made_filter::toggle(ui, editor, state, &out);
+    let entries = build_entries(editor, &out, state.show_made);
     egui::ScrollArea::vertical()
         .id_salt("lumap-layers-scroll")
         .auto_shrink([false, false])
@@ -172,7 +174,8 @@ pub fn scene_outliner(
     ui.add_space(4.0);
     ui.label(
         RichText::new(
-            "Drag any row to reorder. Ctrl+[ / Ctrl+] shifts Z-order. Right-click for more.",
+            "Drag any row to change the layer order (top draws in front). Ctrl+[ / Ctrl+] \
+             moves the selection back or forward. Right-click a row to rename a group and more.",
         )
         .weak()
         .small(),
@@ -364,7 +367,36 @@ fn group_drop_target(ui: &mut egui::Ui, editor: &mut Editor, row_rect: Rect, gro
     }
 }
 
+/// The group menu's name field and its button.
+pub const GROUP_NAME: &str = "New group name";
+/// Renames the group to what is typed in [`GROUP_NAME`].
+pub const RENAME_GROUP: &str = "Rename group";
+
 fn group_context_menu(ui: &mut egui::Ui, editor: &mut Editor, group: &SurfaceGroup) {
+    let key = ui.make_persistent_id(("lumap-rename-group", &group.id));
+    let mut name: String = ui.data(|d| d.get_temp(key)).unwrap_or_default();
+    let mut renamed = false;
+    ui.horizontal(|ui| {
+        let label = ui.label(GROUP_NAME);
+        let field = ui
+            .add(
+                egui::TextEdit::singleline(&mut name)
+                    .desired_width(120.0)
+                    .hint_text(group.name.as_str()),
+            )
+            .labelled_by(label.id);
+        let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if (ui.small_button(RENAME_GROUP).clicked() || enter) && !name.trim().is_empty() {
+            renamed = editor.rename_group(&group.id, name.trim());
+        }
+    });
+    if renamed {
+        ui.data_mut(|d| d.remove::<String>(key));
+        ui.close();
+        return;
+    }
+    ui.data_mut(|d| d.insert_temp(key, name));
+    ui.separator();
     if ui.button("Move group forward").clicked() {
         editor.move_group(&group.id, 1);
         ui.close();

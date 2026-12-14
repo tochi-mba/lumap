@@ -69,6 +69,9 @@ struct SetAmbient {
     after_ambient: lumap_core::project::Ambient,
     before_own: Vec<Source>,
     after_own: Vec<Source>,
+    /// The room lamp an Atmosphere sets goes with the scene, in the same undo step.
+    before_lamp: lumap_core::haptics::LightbarConfig,
+    after_lamp: lumap_core::haptics::LightbarConfig,
 }
 
 fn replace_own_sources(sources: &mut Vec<Source>, own: &[Source]) {
@@ -80,10 +83,12 @@ impl Command<Project> for SetAmbient {
     fn apply(&self, p: &mut Project) {
         p.ambient = self.after_ambient.clone();
         replace_own_sources(&mut p.sources, &self.after_own);
+        p.game.lightbar = self.after_lamp;
     }
     fn revert(&self, p: &mut Project) {
         p.ambient = self.before_ambient.clone();
         replace_own_sources(&mut p.sources, &self.before_own);
+        p.game.lightbar = self.before_lamp;
     }
     fn coalesce_key(&self) -> Option<String> {
         Some("ambient-scene".into())
@@ -93,6 +98,7 @@ impl Command<Project> for SetAmbient {
             Some(l) => {
                 self.after_ambient.clone_from(&l.after_ambient);
                 self.after_own.clone_from(&l.after_own);
+                self.after_lamp = l.after_lamp;
                 true
             }
             _ => false,
@@ -104,10 +110,17 @@ impl Command<Project> for SetAmbient {
 }
 
 impl Editor {
-    /// How much of the ambient scene is on the wall, 0 to 1.
+    /// How much ambient light is in the room, 0 to 1: how much of the scene is on the wall,
+    /// times how bright presence draws it (the room lamp follows this).
     pub fn ambient_mix(&self) -> f64 {
-        (self.ambient.mix() * self.power.ambient_scale * self.ambient.presence_output().level_scale)
-            .clamp(0.0, 1.0)
+        (self.ambient_wall_mix() * self.presence_look().shown_level()).clamp(0.0, 1.0)
+    }
+
+    /// How far the wall has crossed from the show to the ambient scene, 0 to 1. Presence
+    /// dims the scene's pieces instead ([`lumap_core::project::Project::with_ambient_present`]):
+    /// an empty room goes dark rather than getting the show back.
+    pub fn ambient_wall_mix(&self) -> f64 {
+        (self.ambient.mix() * self.power.ambient_scale).clamp(0.0, 1.0)
     }
 
     /// Seconds the ambient scene has been fully on the wall with nobody touching anything
@@ -156,13 +169,18 @@ impl Editor {
             || self.project.outputs.iter().any(|o| o.overlay.is_some())
     }
 
-    /// The cues, the music and then the ambient scene, moved to `now`. Returns how many
-    /// parameters moved, counting a moving ambient fade as one.
+    /// The cues, the music, any background-loaded scans, and then the ambient scene, moved to `now`.
+    /// Returns how many items changed or loaded, counting a moving ambient fade as one.
     pub fn tick_show(&mut self, now: f64) -> usize {
+        let scan_landed = usize::from(self.scans.receive());
+        if scan_landed > 0 {
+            self.invalidate_frame_scenes();
+        }
         let moved = self.tick_cues(now);
         let before = self.ambient.mix();
         let after = self.tick_ambient(now);
-        moved + usize::from((after - before).abs() > 0.0)
+        let presence = usize::from(self.presence_moved());
+        moved + usize::from((after - before).abs() > 0.0) + scan_landed + presence
     }
 
     /// Today's local sunrise and sunset when the ambient schedule is set to follow the sun.
@@ -219,10 +237,12 @@ impl Editor {
     pub fn tick_ambient(&mut self, now: f64) -> f64 {
         let sun = self.today_sun();
         let a = &self.project.ambient;
-        // The hour only matters to a scene whose pieces have hours; the swap is at once.
+        // The hour only matters to a scene whose pieces have hours; the swap is at once. A
+        // room taken over by hand stays at the hour it was taken over at.
+        let held = self.presence.takeover.as_ref().and_then(|t| t.hour);
         self.ambient_time = a.follows_the_clock().then(|| {
             use lumap_sources::timepiece::WallClock as _;
-            self.ambient_hour.unwrap_or_else(|| {
+            self.ambient_hour.or(held).unwrap_or_else(|| {
                 let secs = self
                     .fixed_clock_secs
                     .unwrap_or_else(|| lumap_sources::timepiece::SystemClock.seconds_of_day());
@@ -249,14 +269,15 @@ impl Editor {
         } else {
             self.ambient_on_since = None;
         }
-        let presence_out = self.ambient.presence_output();
+        let presence_out = self.presence_look();
         if was != self.ambient.showing() {
             self.ambient_feedback();
         }
-        // Its sounds follow visual mix (including GO leave fade, blackout, and presence) smoothly.
+        // Its sounds follow visual mix (including GO leave fade, blackout, and presence) smoothly:
+        // quiet while it rests, silent while dark, and up with the greeting.
         let base = self.base_dir();
         self.ambient_sound
-            .set_presence(presence_out.level_scale, self.ambient.presence_pos());
+            .set_presence(presence_out.shown_level(), self.ambient.presence_pos());
         self.ambient_sound.tick_mix(
             &self.project,
             &base,
@@ -282,10 +303,23 @@ impl Editor {
         }
     }
 
-    /// `/ambient/on` (a value sets it, a bare press toggles), `/ambient/toggle`, `/ambient/hold`.
-    /// A button that sends 1 when pressed and 0 when let go would show the scene and at once
-    /// send it away, so `toggle` ignores a zero.
+    /// `/ambient/on` (a value sets it, a bare press toggles), `/ambient/toggle`, `/ambient/hold`,
+    /// `/ambient/resume` (Resume Auto) and `/ambient/override` (a value takes the room over or
+    /// hands it back). A button that sends 1 when pressed and 0 when let go would show the
+    /// scene and at once send it away, so `toggle` and `resume` ignore a zero.
     pub fn ambient_control(&mut self, verb: &str, value: &ParamValue, now: f64) -> bool {
+        match (verb, value.as_bool()) {
+            ("resume", Some(false)) => return true,
+            ("resume", _) | ("override", Some(false)) => {
+                self.resume_auto();
+                return true;
+            }
+            ("override", _) => {
+                self.take_over("override from a controller");
+                return true;
+            }
+            _ => {}
+        }
         match (verb, value.as_bool()) {
             ("on", Some(true)) => self.ambient.show(),
             ("on", Some(false)) => self.ambient.dismiss(now),
@@ -327,11 +361,23 @@ impl Editor {
     }
 
     /// An edit to the ambient scene, optionally coalescing continuous drags until `commit` or
-    /// [`Editor::commit`].
+    /// [`Editor::commit`]. It keeps the scene, the sources made for it and the room lamp;
+    /// anything else `f` changes is left out.
     pub fn edit_ambient_live(&mut self, commit: bool, f: impl FnOnce(&mut Project)) -> bool {
+        self.edit_ambient_as(commit, "Edit ambient scene", f)
+    }
+
+    /// An edit to the ambient scene, committed as one undo step called `label`.
+    pub fn edit_ambient_named(&mut self, label: &str, f: impl FnOnce(&mut Project)) -> bool {
+        self.edit_ambient_as(true, label, f)
+    }
+
+    fn edit_ambient_as(&mut self, commit: bool, label: &str, f: impl FnOnce(&mut Project)) -> bool {
         let mut staged = self.project.clone();
         f(&mut staged);
         staged.tidy_ambient();
+        let after_lamp = staged.game.lightbar;
+        let before_lamp = self.project.game.lightbar;
         let after_ambient = staged.ambient;
         let after_own: Vec<Source> = staged
             .sources
@@ -345,22 +391,29 @@ impl Editor {
             .filter(|s| s.id.starts_with(OWN_SOURCE))
             .cloned()
             .collect();
-        if after_ambient == self.project.ambient && after_own == before_own {
+        if after_ambient == self.project.ambient
+            && after_own == before_own
+            && after_lamp == before_lamp
+        {
             if commit {
                 self.history.commit();
             }
             return false;
         }
+        let dimmed = (after_ambient.level - self.project.ambient.level).abs() > 1e-9;
         let before_sources = self.project.sources.clone();
         let before_ambient = std::mem::replace(&mut self.project.ambient, after_ambient.clone());
         replace_own_sources(&mut self.project.sources, &after_own);
+        self.project.game.lightbar = after_lamp;
         self.history.push_applied(
-            Some("Edit ambient scene".into()),
+            Some(label.into()),
             Box::new(SetAmbient {
                 before_ambient,
                 after_ambient,
                 before_own,
                 after_own,
+                before_lamp,
+                after_lamp,
             }),
         );
         if commit {
@@ -376,6 +429,12 @@ impl Editor {
                 self.autosave_now();
             }
             self.keep_ambient_live();
+        }
+        if commit {
+            self.keep_room_ambient();
+        }
+        if dimmed {
+            self.take_over("the brightness was set by hand");
         }
         true
     }
@@ -449,6 +508,17 @@ impl Editor {
     /// Puts a piece on a surface: a new one, or in place of the piece with the same id. Every
     /// other piece stays exactly as it is. Returns the piece's id.
     pub fn ambient_put(&mut self, put: Put) -> Result<String, String> {
+        self.ambient_put_at(put, None)
+    }
+
+    /// [`Self::ambient_put`] on one part of the surface: `zone` is the part the piece keeps
+    /// to, so several pieces share a surface. `None` keeps the replaced piece's zone (the
+    /// whole surface for a new piece).
+    pub fn ambient_put_at(
+        &mut self,
+        put: Put,
+        zone: Option<lumap_core::ambient::zones::Zone>,
+    ) -> Result<String, String> {
         let p = &self.project;
         if p.surface(&put.surface).is_none() {
             return Err(format!("no surface {:?}", put.surface));
@@ -464,6 +534,10 @@ impl Editor {
             ));
         }
         let own = format!("{OWN_SOURCE}{id}");
+        let zone = zone.or_else(|| p.ambient.piece(&id).and_then(|o| o.zone));
+        // The shape of the place it is put: its surface's, or its zone's part of it.
+        let shape =
+            || shape_of(p, &put.surface).map(|a| zone.map_or(a, |z| a * z.w / z.h.max(1e-9)));
         let (source, made) = match put.content {
             Content::Source(s) => {
                 if p.source(&s).is_none() {
@@ -479,13 +553,13 @@ impl Editor {
             Content::Kind(SourceKind::DeviceStatus(mut d)) => {
                 // A status panel keeps its icons' shape on the place it is put.
                 if d.wide <= 0.0 {
-                    d.wide = shape_of(p, &put.surface).unwrap_or(0.0) as f32;
+                    d.wide = shape().unwrap_or(0.0) as f32;
                 }
                 (own, Some(SourceKind::DeviceStatus(d)))
             }
             Content::Kind(SourceKind::NowPlaying(mut np)) => {
                 if np.wide <= 0.0 {
-                    np.wide = shape_of(p, &put.surface).unwrap_or(0.0) as f32;
+                    np.wide = shape().unwrap_or(0.0) as f32;
                 }
                 (own, Some(SourceKind::NowPlaying(np)))
             }
@@ -505,10 +579,17 @@ impl Editor {
             visible: old.is_none_or(|o| o.visible),
             backdrop: old.is_some_and(|o| o.backdrop),
             hours: put.hours.unwrap_or(old.and_then(|o| o.hours)),
+            // New hours replace every stretch of the day the old piece had.
+            more_hours: match (put.hours, old) {
+                (None, Some(o)) => o.more_hours.clone(),
+                _ => Vec::new(),
+            },
             sound: put
                 .sound
                 .unwrap_or_else(|| old.and_then(|o| o.sound.clone())),
             style_pack: old.and_then(|o| o.style_pack),
+            layers: old.map(|o| o.layers.clone()).unwrap_or_default(),
+            zone,
             ..Piece::new(&id, &put.surface, &source)
         };
         self.check_ambient_piece_travel(
@@ -627,4 +708,5 @@ impl Editor {
     }
 }
 
-pub use super::ambient_presets::{shape_of, AmbientPreset};
+pub use super::ambient_atmosphere::AmbientPreset;
+pub use super::ambient_presets::shape_of;

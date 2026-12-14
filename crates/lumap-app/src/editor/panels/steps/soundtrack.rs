@@ -52,6 +52,7 @@ pub fn cards(
 ) {
     music(ui, editor, state, actions);
     maker(ui, editor, state);
+    super::beat_strip::card_ui(ui, editor, state);
 }
 
 /// The songs, in playing order.
@@ -72,13 +73,9 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
         .flatten();
     let (count, is_empty, total_secs, crossfade, active_track, tracks) = {
         let music = &editor.project.soundtrack;
-        let active_track = playing_pos.and_then(|pos| {
-            music
-                .segments()
-                .into_iter()
-                .find(|s| s.sounds_at(pos))
-                .map(|s| s.track)
-        });
+        // During a crossfade two songs sound: the one coming in is the one that is "playing",
+        // as the transport line and the live console say it.
+        let active_track = playing_pos.and_then(|pos| music.track_at(pos));
         let tracks: Vec<TrackRow> = music
             .tracks
             .iter()
@@ -272,6 +269,7 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                 };
                 if add
                     .on_hover_text("Choose audio files: mp3, flac, wav, m4a and more")
+                    .on_disabled_hover_text("The show is locked live: unlock it to change songs.")
                     .clicked()
                 {
                     actions.add_songs = true;
@@ -303,7 +301,8 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                             .suffix(" s"),
                     )
                     .labelled_by(label.id)
-                    .on_hover_text("How long one song takes to fade into the next");
+                    .on_hover_text("How long one song takes to fade into the next")
+                    .on_disabled_hover_text("The show is locked live: unlock it to change this.");
                 if r.changed() {
                     editor.set_crossfade(crossfade);
                 }

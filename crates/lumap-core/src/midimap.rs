@@ -4,6 +4,7 @@
 //! Parsing and translation are pure; the port layer lives in `lumap-control`.
 
 use crate::params::{ParamAddress, ParamPatch, ParamValue};
+use crate::project::Project;
 use serde::{Deserialize, Serialize};
 
 /// Which message a mapping listens to.
@@ -109,21 +110,62 @@ pub struct MidiMap {
 }
 
 impl MidiMap {
-    /// Adds or replaces the mapping for `key`.
+    /// Adds or replaces the mapping for `key`, a fader running over `0..=1`.
     pub fn learn(&mut self, key: MidiKey, address: &str, mode: MidiMode) {
+        self.learn_ranged(key, address, mode, 0.0, 1.0);
+    }
+
+    /// Adds or replaces the mapping for `key`; a fader runs from `min` (controller at 0) to
+    /// `max` (controller at 127). A `min` above `max` turns the fader upside down. A bound
+    /// that is not a number falls back to `0..=1`.
+    pub fn learn_ranged(
+        &mut self,
+        key: MidiKey,
+        address: &str,
+        mode: MidiMode,
+        min: f64,
+        max: f64,
+    ) {
+        let (min, max) = if min.is_finite() && max.is_finite() {
+            (min, max)
+        } else {
+            (0.0, 1.0)
+        };
         self.mappings.retain(|m| m.key != key);
         self.mappings.push(MidiMapping {
             key,
             address: address.to_string(),
             mode,
-            min: 0.0,
-            max: 1.0,
+            min,
+            max,
         });
     }
 
-    /// Removes mappings for an address.
+    /// Removes every mapping for an address.
     pub fn forget(&mut self, address: &str) {
         self.mappings.retain(|m| m.address != address);
+    }
+
+    /// Removes the mapping at `index` and returns it: one control of several on the same
+    /// address goes, the others stay. `None` when there is no such mapping.
+    pub fn forget_index(&mut self, index: usize) -> Option<MidiMapping> {
+        (index < self.mappings.len()).then(|| self.mappings.remove(index))
+    }
+
+    /// Sets the fader range of the mapping at `index`. False when there is no such mapping or
+    /// a bound is not a number.
+    pub fn set_range(&mut self, index: usize, min: f64, max: f64) -> bool {
+        if !(min.is_finite() && max.is_finite()) {
+            return false;
+        }
+        match self.mappings.get_mut(index) {
+            Some(m) => {
+                m.min = min;
+                m.max = max;
+                true
+            }
+            None => false,
+        }
     }
 
     /// Patches for an event. Buttons produce nothing on release.
@@ -151,6 +193,78 @@ impl MidiMap {
             })
             .collect()
     }
+}
+
+/// A ready-made thing to learn a control for: an address with the mode and range that suit it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LearnPreset {
+    /// What it is, in words.
+    pub label: String,
+    /// The address it drives.
+    pub address: String,
+    /// The mode that suits it.
+    pub mode: MidiMode,
+    /// Fader range start.
+    pub min: f64,
+    /// Fader range end.
+    pub max: f64,
+}
+
+impl LearnPreset {
+    fn new(label: impl Into<String>, address: impl Into<String>, mode: MidiMode) -> Self {
+        Self {
+            label: label.into(),
+            address: address.into(),
+            mode,
+            min: 0.0,
+            max: 1.0,
+        }
+    }
+}
+
+/// The addresses a controller is usually learned for, most used first: the show's own (master,
+/// blackout, GO, stop, music, ambient, record), then one GO per cue, the opacity of every
+/// surface and the brightness of every projector of `project`.
+pub fn learn_presets(project: &Project) -> Vec<LearnPreset> {
+    use MidiMode::{Button, Fader, Switch};
+    let mut out = vec![
+        LearnPreset::new("Master", "/show/master", Fader),
+        LearnPreset::new("Blackout", "/show/blackout", Switch),
+        LearnPreset::new("GO the next cue", "/cue/go", Button),
+        LearnPreset::new("Stop the show", "/cue/stop", Button),
+        LearnPreset::new("Music level", "/music/volume", Fader),
+        LearnPreset::new("Ambient brightness", "/ambient/level", Fader),
+        LearnPreset::new("Ambient sound level", "/ambient/sound_level", Fader),
+        LearnPreset::new("Ambient on or away", "/ambient/toggle", Button),
+        LearnPreset::new("Record on or off", "/record/toggle", Button),
+    ];
+    for cue in &project.cues {
+        let title = if cue.name.is_empty() {
+            &cue.id
+        } else {
+            &cue.name
+        };
+        out.push(LearnPreset::new(
+            format!("GO cue {title}"),
+            format!("/cue/{}/go", cue.id),
+            Button,
+        ));
+    }
+    for s in &project.surfaces {
+        out.push(LearnPreset::new(
+            format!("Opacity of {}", s.id),
+            format!("/surface/{}/opacity", s.id),
+            Fader,
+        ));
+    }
+    for o in &project.outputs {
+        out.push(LearnPreset::new(
+            format!("Brightness of {}", o.id),
+            format!("/output/{}/brightness", o.id),
+            Fader,
+        ));
+    }
+    out
 }
 
 #[cfg(test)]
@@ -304,5 +418,127 @@ mod tests {
                 .unwrap();
         assert_eq!(minimal.mode, MidiMode::Fader);
         assert_eq!((minimal.min, minimal.max), (0.0, 1.0));
+    }
+
+    fn cc(controller: u8) -> MidiKey {
+        MidiKey::Cc {
+            channel: 0,
+            controller,
+        }
+    }
+
+    #[test]
+    fn a_learned_range_scales_the_fader_and_may_run_backwards() {
+        let mut map = MidiMap::default();
+        map.learn_ranged(cc(1), "/show/master", MidiMode::Fader, 0.25, 0.75);
+        let at =
+            |map: &MidiMap, key, value| map.translate(&MidiEvent { key, value })[0].value.clone();
+        assert_eq!(at(&map, cc(1), 0), ParamValue::Number(0.25));
+        assert_eq!(at(&map, cc(1), 127), ParamValue::Number(0.75));
+        // Upside down: the control at the top gives the low end.
+        map.learn_ranged(cc(2), "/show/master", MidiMode::Fader, 1.0, 0.0);
+        assert_eq!(at(&map, cc(2), 127), ParamValue::Number(0.0));
+        assert_eq!(at(&map, cc(2), 0), ParamValue::Number(1.0));
+        // A bound that is not a number falls back to the whole range.
+        map.learn_ranged(cc(3), "/show/master", MidiMode::Fader, f64::NAN, 2.0);
+        assert_eq!((map.mappings[2].min, map.mappings[2].max), (0.0, 1.0));
+        map.learn_ranged(cc(3), "/show/master", MidiMode::Fader, 0.0, f64::INFINITY);
+        assert_eq!(map.mappings.len(), 3, "the same key is replaced");
+        assert_eq!((map.mappings[2].min, map.mappings[2].max), (0.0, 1.0));
+        // The range of a mapping that is there can be changed; nothing else can.
+        assert!(map.set_range(0, 0.1, 0.9));
+        assert_eq!((map.mappings[0].min, map.mappings[0].max), (0.1, 0.9));
+        assert!(!map.set_range(9, 0.0, 1.0));
+        assert!(!map.set_range(0, f64::NAN, 1.0));
+        assert!(!map.set_range(0, 0.0, f64::NEG_INFINITY));
+        assert_eq!((map.mappings[0].min, map.mappings[0].max), (0.1, 0.9));
+    }
+
+    #[test]
+    fn forgetting_by_index_leaves_the_other_controls_of_the_address() {
+        let mut map = MidiMap::default();
+        map.learn(cc(1), "/show/master", MidiMode::Fader);
+        map.learn(cc(2), "/show/master", MidiMode::Fader);
+        map.learn(cc(3), "/show/blackout", MidiMode::Switch);
+        let gone = map.forget_index(0).unwrap();
+        assert_eq!(gone.key, cc(1));
+        assert_eq!(
+            map.mappings.iter().map(|m| m.key).collect::<Vec<_>>(),
+            [cc(2), cc(3)],
+            "the second control on the master is still mapped"
+        );
+        assert_eq!(map.forget_index(2), None);
+        assert_eq!(map.mappings.len(), 2);
+        // Forgetting by address still takes every control of it.
+        map.learn(cc(4), "/show/master", MidiMode::Fader);
+        map.forget("/show/master");
+        assert_eq!(map.mappings.len(), 1);
+        assert_eq!(map.mappings[0].address, "/show/blackout");
+    }
+
+    #[test]
+    fn a_binding_from_an_older_file_still_loads_and_plays_the_whole_range() {
+        let old = "[[mappings]]\naddress = \"/show/master\"\n\n[mappings.key]\nkind = \"cc\"\n\
+                   channel = 0\ncontroller = 7\n\n[[mappings]]\naddress = \"/cue/go\"\n\
+                   mode = \"button\"\n\n[mappings.key]\nkind = \"note\"\nchannel = 9\nnote = 36\n";
+        let map: MidiMap = toml::from_str(old).unwrap();
+        assert_eq!(map.mappings.len(), 2);
+        assert_eq!(map.mappings[0].mode, MidiMode::Fader);
+        assert_eq!((map.mappings[0].min, map.mappings[0].max), (0.0, 1.0));
+        assert_eq!(map.mappings[1].mode, MidiMode::Button);
+        assert_eq!(
+            map.translate(&parse(&[0xB0, 7, 127]).unwrap())[0].value,
+            ParamValue::Number(1.0)
+        );
+    }
+
+    #[test]
+    fn presets_cover_the_show_and_what_this_project_has() {
+        let project = crate::project::demo_project();
+        let presets = learn_presets(&project);
+        let find = |address: &str| presets.iter().find(|p| p.address == address);
+        let master = find("/show/master").unwrap();
+        assert_eq!(
+            (master.label.as_str(), master.mode, master.min, master.max),
+            ("Master", MidiMode::Fader, 0.0, 1.0)
+        );
+        assert_eq!(find("/show/blackout").unwrap().mode, MidiMode::Switch);
+        assert_eq!(find("/cue/go").unwrap().mode, MidiMode::Button);
+        assert_eq!(find("/music/volume").unwrap().mode, MidiMode::Fader);
+        for s in &project.surfaces {
+            let p = find(&format!("/surface/{}/opacity", s.id)).unwrap();
+            assert_eq!(p.label, format!("Opacity of {}", s.id));
+        }
+        for o in &project.outputs {
+            assert!(find(&format!("/output/{}/brightness", o.id)).is_some());
+        }
+        // Every preset is an address that parses, and no label is there twice.
+        for p in &presets {
+            assert!(ParamAddress::parse(&p.address).is_ok(), "{}", p.address);
+        }
+        let mut labels: Vec<&str> = presets.iter().map(|p| p.label.as_str()).collect();
+        labels.sort_unstable();
+        labels.dedup();
+        assert_eq!(labels.len(), presets.len());
+
+        // A cue is offered by its name, or by its id when it has none.
+        let mut project = project;
+        let cue = |id: &str, name: &str| crate::cues::Cue {
+            id: id.into(),
+            name: name.into(),
+            fade_seconds: 0.0,
+            follow_seconds: None,
+            values: std::collections::BTreeMap::new(),
+        };
+        project.cues = vec![cue("c1", "opening"), cue("c2", "")];
+        let presets = learn_presets(&project);
+        let label = |address: &str| {
+            presets
+                .iter()
+                .find(|p| p.address == address)
+                .map(|p| p.label.clone())
+        };
+        assert_eq!(label("/cue/c1/go").as_deref(), Some("GO cue opening"));
+        assert_eq!(label("/cue/c2/go").as_deref(), Some("GO cue c2"));
     }
 }

@@ -88,10 +88,12 @@ pub struct CanvasState {
     pub room_canvas: super::room_canvas::RoomCanvas,
     /// Which camera/projector viewpoint Step 2 (Map) renders & edits outlines in.
     pub seen_from: super::panels::steps::map_views::SeenFrom,
-    /// The Focus map and Preview focus toggles.
+    /// The Focus map and Simulate room optics toggles.
     pub focus: super::focus_view::FocusView,
     /// UI-only toggles for displaying/drawing AI Companion dead zones and previews.
     pub companion: CompanionUiState,
+    /// What the right-click menus remember: what was clicked, the copied surface.
+    pub menu: super::canvas_menu::MenuState,
 }
 
 /// UI-only toggles for rendering and editing the AI Companion overlay on the canvas.
@@ -169,6 +171,7 @@ impl Default for CanvasState {
             seen_from: super::panels::steps::map_views::SeenFrom::default(),
             focus: super::focus_view::FocusView::default(),
             companion: CompanionUiState::default(),
+            menu: super::canvas_menu::MenuState::default(),
         }
     }
 }
@@ -288,6 +291,21 @@ pub fn handle_name(h: handles::Handle) -> String {
     }
 }
 
+/// What the status line says when the whole-room view was asked for and no projector has a
+/// scan to draw it from.
+pub const NO_ROOM_YET: &str =
+    "The whole room needs a scan to draw from: showing the projector's picture. Scan in Rig.";
+
+/// The line of muted text in the canvas's top-left corner: which picture this is, in plain
+/// words, then its size and the zoom.
+#[must_use]
+pub fn header_text(output_id: &str, width: u32, height: u32, zoom: f32) -> String {
+    format!(
+        "Projector picture · {output_id}  {width}×{height}  {:.0}%",
+        zoom * 100.0
+    )
+}
+
 /// Draws and runs the canvas for one frame.
 #[allow(clippy::too_many_lines)]
 pub fn show(
@@ -295,6 +313,7 @@ pub fn show(
     editor: &mut Editor,
     state: &mut CanvasState,
     format: wgpu::TextureFormat,
+    actions: &mut super::panels::Actions,
 ) {
     let selected_output = match &editor.selection {
         Selection::Output(id) => Some(id.clone()),
@@ -315,10 +334,15 @@ pub fn show(
     }
     if state.view == CanvasView::WholeRoom {
         let avail = ui.available_rect_before_wrap();
-        if super::room_canvas::show(ui, editor, state, avail) {
+        if super::room_canvas::show(ui, editor, state, avail, actions) {
             return;
         }
+        // The room is drawn from a scan and there is none (any more). Say so, and put the view
+        // switcher back on what the canvas really shows, instead of quietly showing the
+        // projector under a switcher that still says the room.
         state.view = CanvasView::Projector;
+        state.seen_from = super::panels::steps::map_views::SeenFrom::Projector;
+        editor.status = NO_ROOM_YET.into();
     }
     let Some(output_id) = state.output.clone() else {
         state.last_rect = None;
@@ -333,8 +357,11 @@ pub fn show(
 
     let avail = ui.available_rect_before_wrap().shrink(12.0);
     let base = fit_rect(avail, output.width as f32 / output.height.max(1) as f32);
-    let rect = view_rect(base, state.zoom, state.pan);
     state.base_rect = Some(base);
+    if std::mem::take(&mut state.menu.zoom_pending) {
+        state.zoom_to_selection(editor);
+    }
+    let rect = view_rect(base, state.zoom, state.pan);
     state.last_rect = Some(rect);
     state.handles.grid = if state.show_grid {
         state.grid_divisions
@@ -398,7 +425,16 @@ pub fn show(
                 &output_id,
                 scan.as_ref(),
             );
-            if !consumed && state.tool == Tool::Edit {
+            // In the Ambient workspace a click on an ambient piece picks the piece.
+            let picked = !consumed
+                && super::panels::steps::ambient::canvas_pick(
+                    ui,
+                    editor,
+                    &response,
+                    |p| map.to_norm(p),
+                    &output_id,
+                );
+            if !consumed && !picked && state.tool == Tool::Edit {
                 state.readout =
                     handles::interact(ui, editor, &mut state.handles, &response, &map, &output_id);
             }
@@ -406,6 +442,19 @@ pub fn show(
     }
     if response.double_clicked_by(egui::PointerButton::Middle) {
         state.reset_view();
+    }
+    if !editor.show_mode && !editor.builtin_game_active() && !companion_consumed {
+        let map = Mapping { rect };
+        super::canvas_menu::projector(
+            ui,
+            editor,
+            state,
+            actions,
+            &response,
+            &map,
+            &output_id,
+            scan.as_ref(),
+        );
     }
 
     // Identify flash and labels.
@@ -429,12 +478,7 @@ pub fn show(
     painter.text(
         avail.min + EVec2::new(6.0, 4.0),
         egui::Align2::LEFT_TOP,
-        format!(
-            "Output Space · {output_id}  {}×{}  {:.0}%",
-            output.width,
-            output.height,
-            state.zoom * 100.0
-        ),
+        header_text(&output_id, output.width, output.height, state.zoom),
         egui::FontId::proportional(12.0),
         crate::theme::MUTED,
     );
@@ -459,6 +503,7 @@ pub fn show(
         }
     }
     draw_status_legend(&painter, avail, editor, state, &output_id, scan.as_ref());
+    super::canvas_dock::show(ui, editor, state, avail, &output_id, scan.as_ref());
 }
 
 fn draw_unreached(
@@ -545,6 +590,19 @@ fn draw_features(
     }
 }
 
+/// Where the overlay tags sit, from the top of the canvas: the top-right corner, or under the
+/// Focus map's key when that is drawn there, so neither hides the other.
+fn status_tags_top(avail: Rect, focus_key: bool) -> f32 {
+    if focus_key {
+        super::focus_view::legend_rect(avail).bottom() + 6.0
+    } else {
+        avail.top() + 8.0
+    }
+}
+
+/// Names the overlays that are on in a small pill in the canvas's top-right corner. The active
+/// tool and the room simulation have their own strips, docked top-left (`canvas_dock`), where
+/// no overlay's key can cover them.
 fn draw_status_legend(
     painter: &egui::Painter,
     avail: Rect,
@@ -553,37 +611,7 @@ fn draw_status_legend(
     output_id: &str,
     scan: Option<&Arc<super::scan::ScanData>>,
 ) {
-    // Always show an unmistakable badge when Room Optics Simulation is active, even alongside
-    // Focus map's top-right heat key.
-    let sim_active = scan.is_some() && state.focus.preview && !state.focus.pause_simulation;
-    if sim_active {
-        let font = egui::FontId::proportional(11.0);
-        let galley = painter.layout(
-            "Room Optics Sim".into(),
-            font,
-            crate::theme::SIGNAL,
-            (avail.width() - 28.0).max(80.0),
-        );
-        let pos = egui::Pos2::new(avail.left() + 8.0, avail.top() + 24.0);
-        let pill = Rect::from_min_size(pos, galley.size()).expand2(EVec2::new(6.0, 3.0));
-        painter.rect_filled(pill, 6.0, crate::theme::RAISED.gamma_multiply(0.92));
-        painter.rect_stroke(
-            pill,
-            6.0,
-            Stroke::new(1.0, crate::theme::SIGNAL.gamma_multiply(0.45)),
-            egui::StrokeKind::Inside,
-        );
-        painter.galley(pos, galley, crate::theme::SIGNAL);
-    }
-
-    // Keep top-right clear when Focus map draws its own heat key in that corner.
-    let focus_legend = scan.is_some() && state.focus.map;
     let mut tags: Vec<(&str, Color32)> = Vec::new();
-    match state.tool {
-        Tool::Edit => {}
-        Tool::Pick => tags.push(("Pick tool (Esc exits)", crate::theme::SIGNAL)),
-        Tool::Pin => tags.push(("Pin tool (Esc exits)", crate::theme::SIGNAL)),
-    }
     if scan.is_some() && state.show_unreached {
         tags.push(("Shadows", crate::theme::OVERLAY_SHADOW));
     }
@@ -599,7 +627,7 @@ fn draw_status_legend(
     {
         tags.push(("AI zones", crate::theme::LIVE));
     }
-    if tags.is_empty() || focus_legend {
+    if tags.is_empty() {
         return;
     }
     let summary = tags
@@ -613,7 +641,9 @@ fn draw_status_legend(
     let galley = painter.layout(summary, font, col, max_text_w);
     let pill_w = galley.size().x;
     let x = (avail.right() - pill_w - 12.0).max(avail.left() + 8.0);
-    let pos = egui::Pos2::new(x, avail.top() + 8.0);
+    // The Focus map draws its key in this corner: go under it instead of vanishing.
+    let focus_key = scan.is_some() && state.focus.map;
+    let pos = egui::Pos2::new(x, status_tags_top(avail, focus_key));
     let pill_rect = Rect::from_min_size(pos, galley.size()).expand2(EVec2::new(6.0, 3.0));
     painter.rect_filled(pill_rect, 6.0, crate::theme::RAISED.gamma_multiply(0.92));
     painter.rect_stroke(
@@ -728,5 +758,23 @@ mod tests {
         assert_eq!(s.pan, pan, "no-op zoom leaves the pan alone");
         s.reset_view();
         assert_eq!((s.zoom, s.pan), (1.0, EVec2::ZERO));
+    }
+
+    #[test]
+    fn the_header_says_what_the_picture_is_in_plain_words() {
+        let text = header_text("left", 1920, 1080, 1.5);
+        assert_eq!(text, "Projector picture · left  1920×1080  150%");
+        assert!(!text.contains("Space"), "no jargon: {text}");
+        assert!(NO_ROOM_YET.is_ascii() && NO_ROOM_YET.contains("scan"));
+    }
+
+    #[test]
+    fn the_overlay_tags_go_under_the_focus_key_instead_of_vanishing() {
+        let avail = Rect::from_min_size(Pos2::new(40.0, 20.0), EVec2::new(900.0, 700.0));
+        assert_eq!(status_tags_top(avail, false), 28.0);
+        let key = super::super::focus_view::legend_rect(avail);
+        let under = status_tags_top(avail, true);
+        assert_eq!(under, key.bottom() + 6.0);
+        assert!(under > key.top() && under < avail.bottom());
     }
 }

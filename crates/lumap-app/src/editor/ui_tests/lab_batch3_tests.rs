@@ -314,7 +314,7 @@ fn lab_check_buttons_and_adapt_to_room_light_controls_exist() {
     design_surfaces(&mut h);
     click(&mut h, "wall-left");
     click(&mut h, "Transform");
-    for label in ["Look closer", "Slowly, for daylight", "Check the outline"] {
+    for label in ["Look closer", "Slowly, for daylight", "Check alignment"] {
         assert!(
             h.query_by_label(label).is_some(),
             "missing Map control `{label}`"

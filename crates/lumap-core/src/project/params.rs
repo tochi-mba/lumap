@@ -28,6 +28,8 @@ impl Project {
         match segs {
             ["show", "blackout"] => Some(Bool(self.blackout)),
             ["show", "master"] => Some(Number(self.master)),
+            ["show", "go_guard"] => Some(Number(self.go_guard)),
+            ["music", "volume"] => Some(Number(self.music_volume)),
             ["ambient", rest @ ..] => self.ambient.param(rest),
             ["game", rest @ ..] => self.game.param(rest),
             ["lightbar", rest @ ..] => self.game.lightbar.param(rest),
@@ -83,8 +85,18 @@ impl Project {
                         | SourceKind::RoomEdges { speed, .. }
                         | SourceKind::Room { speed, .. },
                     ) => Some(Number(f64::from(*speed))),
+                    (
+                        ["color", part],
+                        SourceKind::Generator { color, .. } | SourceKind::Solid { color },
+                    ) => color_part(part).map(|i| Number(f64::from(color[i]))),
+                    (["audio_reactive"], SourceKind::Generator { audio_reactive, .. }) => {
+                        Some(Bool(*audio_reactive))
+                    }
                     (["text"], SourceKind::Room { text, .. }) => {
                         Some(ParamValue::Text(text.clone()))
+                    }
+                    ([name], SourceKind::Room { tuning, .. }) if tuning.param(name).is_some() => {
+                        tuning.param(name)
                     }
                     (["size"], SourceKind::Paint { size, .. }) => Some(Number(f64::from(*size))),
                     (["fade_seconds"], SourceKind::Paint { fade_seconds, .. }) => {
@@ -190,6 +202,8 @@ impl Project {
         match segs {
             ["show", "blackout"] => self.blackout = boolean()?,
             ["show", "master"] => self.master = num()?.clamp(0.0, 1.0),
+            ["show", "go_guard"] => self.go_guard = num()?.clamp(0.0, super::MAX_GO_GUARD),
+            ["music", "volume"] => self.music_volume = num()?.clamp(0.0, 1.0),
             ["ambient", rest @ ..] => match self.ambient.apply(rest, &patch.value) {
                 Some(true) => {}
                 Some(false) => return Err(bad()),
@@ -285,12 +299,34 @@ impl Project {
                     *speed = num()?.clamp(0.0, 10.0) as f32;
                     return Ok(());
                 }
+                if let (
+                    ["color", part],
+                    SourceKind::Generator { color, .. } | SourceKind::Solid { color },
+                ) = (rest, &mut s.kind)
+                {
+                    let i = color_part(part).ok_or_else(unknown)?;
+                    color[i] = num()?.clamp(0.0, 1.0) as f32;
+                    return Ok(());
+                }
+                if let (["audio_reactive"], SourceKind::Generator { audio_reactive, .. }) =
+                    (rest, &mut s.kind)
+                {
+                    *audio_reactive = boolean()?;
+                    return Ok(());
+                }
                 if let (["text"], SourceKind::Room { text, .. }) = (rest, &mut s.kind) {
                     let ParamValue::Text(t) = &patch.value else {
                         return Err(bad());
                     };
                     text.clone_from(t);
                     return Ok(());
+                }
+                if let ([name], SourceKind::Room { tuning, .. }) = (rest, &mut s.kind) {
+                    match tuning.apply(name, &patch.value) {
+                        Some(true) => return Ok(()),
+                        Some(false) => return Err(bad()),
+                        None => {}
+                    }
                 }
                 if let (["size"], SourceKind::Paint { size, .. }) = (rest, &mut s.kind) {
                     *size = num()?.clamp(2.0, 80.0) as f32;
@@ -414,6 +450,11 @@ impl KeyedValues<ParamValue> for Project {
             });
         }
     }
+}
+
+/// Which part of an RGBA colour `/source/<id>/color/<part>` names: `r`, `g`, `b` or `a`.
+fn color_part(part: &str) -> Option<usize> {
+    ["r", "g", "b", "a"].iter().position(|p| *p == part)
 }
 
 impl super::Crop {

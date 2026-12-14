@@ -14,6 +14,8 @@
 //! - It can be shown now ([`Flow::show`]), sent away ([`Flow::dismiss`], it comes back after
 //!   the wait) or held off until released ([`Flow::hold`]).
 
+pub mod zones;
+
 /// What the app knows this frame.
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -123,6 +125,12 @@ impl Flow {
     #[must_use]
     pub fn presence_pos(&self) -> Option<[f64; 2]> {
         self.presence.last_pos()
+    }
+
+    /// Seconds since the camera last saw somebody in the room.
+    #[must_use]
+    pub fn presence_quiet_for(&self, now: f64) -> f64 {
+        self.presence.quiet_for(now)
     }
 
     /// Advances the room-presence state machine from a cheap camera motion magnitude.

@@ -66,13 +66,20 @@ enum CommandOp {
     OpenSaveSpot,
     GoLive,
     ToggleProjectors,
+    ToggleWallSim,
+    WallSimToggleHost,
+    WallSimSplitWipe,
+    WallSimRaw,
+    WallSimAllProjectors,
     Save,
     ScanAll,
+    OpenCalibrationStudio,
     AlignCheck,
     ToggleCoach,
     PlayRoomBreaker,
     AmbientPreset(crate::editor::state::ambient::AmbientPreset),
     ApplySnow,
+    ApplyRoomEffect(lumap_core::project::RoomEffect),
     RescanDisplays,
     OrderSelected { forward: bool, extreme: bool },
     GroupSelectedSurfaces,
@@ -303,7 +310,7 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             None,
         ),
         (
-            "Toggle room preview overlay",
+            "Toggle Simulate room optics",
             CommandOp::ToggleFocusPreview,
             None,
             None,
@@ -343,6 +350,12 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             CommandOp::ScanAll,
             None,
             no_outputs.then(|| "Add a projector first".into()),
+        ),
+        (
+            "Open Room Calibration Studio",
+            CommandOp::OpenCalibrationStudio,
+            None,
+            None,
         ),
         (
             "Check projector drift / alignment",
@@ -388,6 +401,36 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             None,
             None,
         ),
+        (
+            "Wall Sim: Toggle Simulated Wall Mini-Window",
+            CommandOp::ToggleWallSim,
+            Some("Ctrl+Shift+M"),
+            None,
+        ),
+        (
+            "Wall Sim: Pop out / dock Mini-Window",
+            CommandOp::WallSimToggleHost,
+            None,
+            None,
+        ),
+        (
+            "Wall Sim: Compare Raw vs Simulated Wall (Split Wipe)",
+            CommandOp::WallSimSplitWipe,
+            None,
+            None,
+        ),
+        (
+            "Wall Sim: Show Raw Projector output",
+            CommandOp::WallSimRaw,
+            None,
+            None,
+        ),
+        (
+            "Wall Sim: Show All Projectors on scanned room",
+            CommandOp::WallSimAllProjectors,
+            None,
+            None,
+        ),
         ("Save show", CommandOp::Save, Some("Ctrl+S"), None),
         ("Save room spot…", CommandOp::OpenSaveSpot, None, None),
         ("Settings…", CommandOp::OpenSettings, None, None),
@@ -429,6 +472,12 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             None,
             None,
         ),
+        (
+            "Ambient preset: Rainy day",
+            CommandOp::AmbientPreset(crate::editor::state::ambient::AmbientPreset::RainyDay),
+            None,
+            None,
+        ),
         ("Apply Snow that settles", CommandOp::ApplySnow, None, None),
         ("Rescan displays", CommandOp::RescanDisplays, None, None),
     ] {
@@ -438,6 +487,7 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         }
         items.push(item);
     }
+    room_effect_items(editor, &mut items);
     let no_surf_selected = !matches!(editor.selection, Selection::Surface { .. });
     for (label, op, sc) in [
         (
@@ -485,7 +535,8 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         }
         items.push(item);
     }
-    for s in &editor.project.surfaces {
+    let made = |id: &str| !state.show_made && lumap_core::autoshow::is_made(id);
+    for s in editor.project.surfaces.iter().filter(|s| !made(&s.id)) {
         items.push(CommandItem::new(
             "Surface",
             format!("Select surface {}", s.id),
@@ -517,6 +568,31 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         ));
     }
     items
+}
+
+/// One "Apply room effect" action for every room effect but Snow (which has its own), each
+/// put live across the whole scanned room the way its library tile is.
+fn room_effect_items(editor: &Editor, items: &mut Vec<CommandItem>) {
+    use lumap_core::project::RoomEffect;
+    let refused = editor
+        .show_mode
+        .then(|| "Leave show mode to apply room effects".to_string());
+    for effect in RoomEffect::ALL {
+        if effect == RoomEffect::Snow {
+            continue;
+        }
+        let label = format!("Apply room effect: {}", effect.label());
+        let keywords = format!("{label} room fx {}", effect.blurb());
+        items.push(
+            CommandItem::new(
+                "Action",
+                label,
+                keywords,
+                CommandOp::ApplyRoomEffect(effect),
+            )
+            .disabled_when(refused.clone()),
+        );
+    }
 }
 
 fn execute_bus(cmd: lumap_core::command::Command, editor: &mut Editor, state: &mut PanelState) {
@@ -601,8 +677,21 @@ fn execute(
         CommandOp::OpenSaveSpot => state.open_save_mapping(&editor.project.name),
         CommandOp::GoLive => state.golive = true,
         CommandOp::ToggleProjectors => actions.toggle_projectors = true,
+        CommandOp::ToggleWallSim => actions.toggle_wall_sim = true,
+        CommandOp::WallSimToggleHost => actions.wall_sim_toggle_host = true,
+        CommandOp::WallSimSplitWipe => {
+            actions.wall_sim_mode = Some(crate::settings::WallSimModeSetting::SplitWipeCompare);
+        }
+        CommandOp::WallSimRaw => {
+            actions.wall_sim_mode = Some(crate::settings::WallSimModeSetting::RawProjector);
+        }
+        CommandOp::WallSimAllProjectors => actions.wall_sim_all_projectors = true,
         CommandOp::Save => actions.save = true,
         CommandOp::ScanAll => actions.scan = Some((crate::editor::scan::Kind::Full, None)),
+        CommandOp::OpenCalibrationStudio => {
+            actions.open_calibration_studio =
+                Some(crate::editor::panels::scan::StudioTab::QuickScan);
+        }
         CommandOp::AlignCheck => {
             let surfaces = editor
                 .project
@@ -621,6 +710,7 @@ fn execute(
         CommandOp::ApplySnow => {
             actions.quick_room_effect = Some(lumap_core::project::RoomEffect::Snow);
         }
+        CommandOp::ApplyRoomEffect(effect) => actions.quick_room_effect = Some(effect),
         CommandOp::RescanDisplays => actions.rescan_displays = true,
         CommandOp::OrderSelected { forward, extreme } => {
             apply_order_selected(editor, forward, extreme);
@@ -779,10 +869,12 @@ pub fn palette_modal(
                                         } else {
                                             RichText::new(&item.label)
                                         };
-                                        let resp = ui.add_enabled(
-                                            disabled.is_none(),
-                                            egui::Button::selectable(selected, label_txt),
-                                        );
+                                        let resp = ui
+                                            .add_enabled(
+                                                disabled.is_none(),
+                                                egui::Button::selectable(selected, label_txt),
+                                            )
+                                            .on_disabled_hover_text(disabled.unwrap_or_default());
                                         ui.with_layout(
                                             egui::Layout::right_to_left(egui::Align::Center),
                                             |ui| {

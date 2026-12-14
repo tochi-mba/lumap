@@ -2,9 +2,11 @@
 
 use super::assistant::{assistant_reply, parse_approve, parse_ask_prompt};
 use super::companion::{companion_events_reply, companion_json_reply, parse_companion_command};
+use super::roles::RemoteRole;
+use super::wire::wire_state;
 use super::{
-    CueBody, GameInputBody, LightBody, NotifyBody, ParamBody, RemoteCommand, RemoteState,
-    StylePackBody, PAGE,
+    static_asset, CueBody, GameInputBody, LightBody, NotifyBody, ParamBody, RemoteCommand,
+    RemoteState, StylePackBody, FORBIDDEN,
 };
 use lumap_core::params::{ParamAddress, ParamPatch};
 /// Combined single-parse HTTP outcome and produced commands for a Phone Remote request.
@@ -20,9 +22,54 @@ pub struct ParsedWebRequest {
     pub commands: Vec<RemoteCommand>,
 }
 
-/// Parses a request once into both its HTTP reply and any validated [`RemoteCommand`]s.
-#[allow(clippy::too_many_lines)]
+/// Parses a request once into both its HTTP reply and any validated [`RemoteCommand`]s, as
+/// the full role (see [`parse_request_as`]).
 pub fn parse_request(method: &str, url: &str, body: &str, state: &RemoteState) -> ParsedWebRequest {
+    parse_request_as(RemoteRole::Full, method, url, body, state)
+}
+
+/// Parses a request made with `role`'s token. The page's own files are for everyone; a read
+/// the role may not make, or a request that would do something it may not do, gets 403 and
+/// does nothing. `GET /api/state` answers with the state as that role sees it.
+pub fn parse_request_as(
+    role: RemoteRole,
+    method: &str,
+    url: &str,
+    body: &str,
+    state: &RemoteState,
+) -> ParsedWebRequest {
+    let reply = |status: u16, mime: &'static str, body: String| ParsedWebRequest {
+        status,
+        mime,
+        body,
+        commands: Vec::new(),
+    };
+    let path = url.split('?').next().unwrap_or("");
+    if method == "GET" {
+        if let Some((mime, text)) = static_asset(path) {
+            return reply(200, mime, text.to_string());
+        }
+        if !role.may_read(path) {
+            return reply(403, "application/json", FORBIDDEN.into());
+        }
+    }
+    let parsed = parse_routes(role, method, url, body, state);
+    if parsed.status == 200 && !parsed.commands.iter().all(|c| role.permits(c)) {
+        return reply(403, "application/json", FORBIDDEN.into());
+    }
+    parsed
+}
+
+/// Every API route: the reply, and the commands it would send, before anyone asks whether
+/// the role may send them.
+#[allow(clippy::too_many_lines)]
+fn parse_routes(
+    role: RemoteRole,
+    method: &str,
+    url: &str,
+    body: &str,
+    state: &RemoteState,
+) -> ParsedWebRequest {
     let ok = |commands: Vec<RemoteCommand>| ParsedWebRequest {
         status: 200,
         mime: "application/json",
@@ -37,12 +84,9 @@ pub fn parse_request(method: &str, url: &str, body: &str, state: &RemoteState) -
     };
     let path = url.split('?').next().unwrap_or("");
     match (method, path) {
-        ("GET", "/" | "/index.html") => reply(200, "text/html; charset=utf-8", PAGE.to_string()),
-        ("GET", "/api/state") => reply(
-            200,
-            "application/json",
-            serde_json::to_string(state).unwrap_or_else(|_| "{}".into()),
-        ),
+        ("GET", "/api/state") => {
+            reply(200, "application/json", wire_state(state, role).to_string())
+        }
         ("POST", "/api/param") => match serde_json::from_str::<ParamBody>(body) {
             Ok(b) => match ParamAddress::parse(&b.address) {
                 Ok(address) => ok(vec![RemoteCommand::Param(ParamPatch {
@@ -74,6 +118,7 @@ pub fn parse_request(method: &str, url: &str, body: &str, state: &RemoteState) -
         }
         ("POST", "/api/cue/stop") => ok(vec![RemoteCommand::CueStop]),
         ("POST", "/remote/assistant/stop") => ok(vec![RemoteCommand::AssistantStop]),
+        ("POST", "/remote/assistant/undo") => ok(vec![RemoteCommand::AssistantUndo]),
         ("POST", "/api/notify") => match serde_json::from_str::<NotifyBody>(body) {
             Ok(n) if n.valid() => ok(vec![RemoteCommand::Notify {
                 topic: n.topic,

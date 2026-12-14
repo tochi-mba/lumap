@@ -2,8 +2,8 @@
 
 use crate::live_input::camera::CameraBackend;
 use crate::{
-    instep, live_input, open_source_with, room_light, style_pack, Frame, FrameSource, SourceError,
-    Standby, StaticSource,
+    ambient_post, instep, live_input, open_source_with, room_light, AudioPulse, Frame, FrameSource,
+    SourceError, Standby, StaticSource,
 };
 use lumap_core::project::{Project, SourceKind};
 use std::collections::HashMap;
@@ -32,6 +32,10 @@ pub struct SourceSet {
     style_pack: Option<lumap_core::style_pack::PackStyle>,
     /// Per-source style pack overrides keyed by source id.
     source_style_overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
+    /// What the music is doing this frame (see [`SourceSet::set_audio_pulse`]).
+    pulse: AudioPulse,
+    /// The last restyle of each ambient widget, so an unchanged frame keeps its `Arc`.
+    post_memo: HashMap<String, Option<ambient_post::PostMemo>>,
 }
 
 /// The camera a camera source shows: the one it names, or the show's camera when it names none
@@ -81,7 +85,8 @@ impl SourceSet {
                 open_source_with(s, base_dir, cameras)
             };
             match opened {
-                Ok(src) => {
+                Ok(mut src) => {
+                    src.set_shown_aspect(crate::shown_aspect(project, &s.id));
                     sources.insert(s.id.clone(), src);
                 }
                 Err(e) => {
@@ -107,6 +112,8 @@ impl SourceSet {
                 room_light: None,
                 style_pack: None,
                 source_style_overrides: HashMap::new(),
+                pulse: AudioPulse::QUIET,
+                post_memo: HashMap::new(),
             },
             errors,
         )
@@ -173,6 +180,7 @@ impl SourceSet {
             match open_source_with(s, base_dir, cameras) {
                 Ok(mut src) => {
                     src.set_room_light(self.room_light);
+                    src.set_shown_aspect(crate::shown_aspect(project, &s.id));
                     self.sources.insert(s.id.clone(), src);
                 }
                 Err(e) => {
@@ -312,43 +320,13 @@ impl SourceSet {
                 .entry(id.to_string())
                 .and_modify(|prev| *prev = *prev * 0.8 + elapsed_ms * 0.2)
                 .or_insert(elapsed_ms);
-            let is_ambient_widget = matches!(
-                self.opened_kinds.get(id),
-                Some(
-                    SourceKind::Clock { .. }
-                        | SourceKind::Notifications { .. }
-                        | SourceKind::NoticeGlow { .. }
-                        | SourceKind::DeviceStatus(_)
-                        | SourceKind::NowPlaying(_)
-                )
-            );
-            if is_ambient_widget {
-                if let Some(pack) = self
-                    .source_style_overrides
-                    .get(id)
-                    .or(self.style_pack.as_ref())
-                {
-                    let mut styled = (*f).clone();
-                    style_pack::apply_pack_to_frame(&mut styled, pack, self.time);
-                    f = Arc::new(styled);
-                }
-            }
-            if let Some(adapt) = self.room_light {
-                let is_post_widget = matches!(
-                    self.opened_kinds.get(id),
-                    Some(
-                        SourceKind::Notifications { .. }
-                            | SourceKind::NoticeGlow { .. }
-                            | SourceKind::DeviceStatus(_)
-                            | SourceKind::NowPlaying(_)
-                    )
-                );
-                if is_post_widget {
-                    let mut adjusted = (*f).clone();
-                    adapt.apply_to_frame(&mut adjusted);
-                    f = Arc::new(adjusted);
-                }
-            }
+            let pack = self
+                .source_style_overrides
+                .get(id)
+                .or(self.style_pack.as_ref());
+            let memo = self.post_memo.entry(id.to_string()).or_default();
+            let kind = self.opened_kinds.get(id);
+            f = ambient_post::post_process(kind, f, pack, self.room_light, self.time, memo);
             self.cache.insert(id.to_string(), f);
         }
     }
@@ -402,6 +380,11 @@ impl SourceSet {
                 }
                 if kind_changed {
                     src.configure(&s.kind);
+                    // A live input that now listens to another sender must not go on showing
+                    // the last picture the old one sent.
+                    if matches!(s.kind, SourceKind::Spout { .. }) {
+                        self.cache.remove(&s.id);
+                    }
                     if !src.is_live() {
                         self.cache.remove(&s.id);
                         if let Some(frame) = src.frame(self.time) {
@@ -410,6 +393,18 @@ impl SourceSet {
                     }
                 }
                 src.configure_project(project);
+                // A picture that takes the shape of the place it is shown in follows it as
+                // its surface is reshaped; a still one is drawn again at once.
+                if matches!(
+                    s.kind,
+                    SourceKind::Generator { .. } | SourceKind::TestPattern { .. }
+                ) && src.set_shown_aspect(crate::shown_aspect(project, &s.id))
+                    && !src.is_live()
+                {
+                    if let Some(frame) = src.frame(self.time) {
+                        self.cache.insert(s.id.clone(), frame);
+                    }
+                }
             }
         }
     }
@@ -432,6 +427,12 @@ impl SourceSet {
     #[must_use]
     pub fn has_live(&self) -> bool {
         self.sources.values().any(|s| s.is_live())
+    }
+
+    /// True when the source changes over time by itself (a film, a camera, a generator).
+    #[must_use]
+    pub fn is_live(&self, id: &str) -> bool {
+        self.sources.get(id).is_some_and(|s| s.is_live())
     }
 
     /// True when the source exists in this set.
@@ -464,7 +465,26 @@ impl SourceSet {
         self.cameras.remove(&id);
         self.source_ms.remove(&id);
         source.set_room_light(self.room_light);
+        source.set_audio_pulse(self.pulse);
         self.sources.insert(id, source);
+    }
+
+    /// Tells every source what the music is doing this frame, before it is polled:
+    /// [`AudioPulse::QUIET`] while nothing plays. Only a generator whose `audio_reactive`
+    /// switch is on draws anything different for it. Every source is told every time, so one
+    /// opened since the last pulse hears the music too.
+    pub fn set_audio_pulse(&mut self, pulse: AudioPulse) {
+        let pulse = pulse.clamped();
+        self.pulse = pulse;
+        for src in self.sources.values_mut() {
+            src.set_audio_pulse(pulse);
+        }
+    }
+
+    /// What the music was doing at the last [`SourceSet::set_audio_pulse`].
+    #[must_use]
+    pub fn audio_pulse(&self) -> AudioPulse {
+        self.pulse
     }
 
     /// Sets the active room-light adaptation across clocks and ambient widgets (`None` disables).
@@ -494,16 +514,7 @@ impl SourceSet {
         let widget_ids: Vec<String> = self
             .opened_kinds
             .iter()
-            .filter(|(_, kind)| {
-                matches!(
-                    kind,
-                    SourceKind::Clock { .. }
-                        | SourceKind::Notifications { .. }
-                        | SourceKind::NoticeGlow { .. }
-                        | SourceKind::DeviceStatus(_)
-                        | SourceKind::NowPlaying(_)
-                )
-            })
+            .filter(|(_, kind)| ambient_post::restyled(kind))
             .map(|(id, _)| id.clone())
             .collect();
         for id in widget_ids {

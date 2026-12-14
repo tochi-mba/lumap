@@ -10,9 +10,19 @@ use lumap_core::cues::{capture, Cue};
 use lumap_core::midimap::{MidiEvent, MidiMode};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 
+/// A value as the console says it: `0.50`, `true`, or the text itself.
+fn plain(value: &ParamValue) -> String {
+    match value {
+        ParamValue::Bool(on) => on.to_string(),
+        ParamValue::Number(n) => format!("{n:.2}"),
+        ParamValue::Text(text) => text.clone(),
+    }
+}
+
 impl Editor {
     /// Applies a patch from a controller (OSC, MIDI, the phone remote). Cue addresses
-    /// (`/cue/go`, `/cue/<id>/go`, `/cue/stop`) are handled here; everything else goes to the
+    /// (`/cue/go`, `/cue/<id>/go`, `/cue/stop`, `/cue/back`, `/cue/pause`, `/cue/resume` and
+    /// `/cue/seek <seconds>`) are handled here; everything else goes to the
     /// project directly, without undo, and is echoed to OSC feedback.
     pub fn handle_control(&mut self, patch: &ParamPatch, now: f64) -> bool {
         let segs: Vec<&str> = patch
@@ -21,16 +31,26 @@ impl Editor {
             .iter()
             .map(String::as_str)
             .collect();
+        // Asked before the patch lands: it reaches a whole-room effect on every projector.
+        let kin = self.kin_patches(patch);
         let ok = match segs.as_slice() {
             ["cue", "go"] => self.cue_go_with_countdown(None, now),
+            ["cue", "back"] => self.cue_back(now),
             ["cue", "stop"] => {
                 self.cue_stop();
                 true
             }
+            // A button that sends 0 when it is let go does not undo its own press.
+            ["cue", "pause"] => patch.value.as_bool() == Some(false) || self.pause_show(now),
+            ["cue", "resume"] => patch.value.as_bool() == Some(false) || self.resume_show(now),
+            ["cue", "seek"] => match patch.value {
+                ParamValue::Number(at) => self.seek_show(at, now),
+                _ => false,
+            },
             ["cue", id, "go"] => self.cue_go_id(id, now),
             ["paint", id, "clear"] => super::super::room::clear_paint(id),
             ["record", verb] => self.record_control(verb, &patch.value),
-            ["ambient", verb @ ("on" | "toggle" | "hold")] => {
+            ["ambient", verb @ ("on" | "toggle" | "hold" | "resume" | "override")] => {
                 self.ambient_control(verb, &patch.value, now)
             }
             ["game", "rumble"] => self.game_rumble_control(&patch.value),
@@ -53,10 +73,18 @@ impl Editor {
             _ => match self.project.apply_patch(patch) {
                 Ok(()) => {
                     self.dirty = true;
+                    for other in &kin {
+                        if self.project.apply_patch(other).is_ok() {
+                            if let Some(fb) = &self.feedback {
+                                fb.send(other);
+                            }
+                        }
+                    }
                     if self.project.blackout {
                         self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
-                        self.jukebox.stop();
                     }
+                    // The music goes down with a blackout and comes back up with its end.
+                    self.sync_music_mute();
                     // A hand on a fader keeps the ambient scene waiting; its own values do not.
                     if segs.first() != Some(&"ambient") && !self.ambient.showing() {
                         self.ambient.activity(now, false);
@@ -74,8 +102,11 @@ impl Editor {
             },
         };
         if ok {
+            if super::ambient_presence::takes_over(&patch.address.to_string()) {
+                self.take_over("changed from a controller");
+            }
             self.ambient_on_since = None;
-            self.last_patch = Some(format!("{} = {:?}", patch.address, patch.value));
+            self.last_patch = Some(format!("{} = {}", patch.address, plain(&patch.value)));
             self.invalidate_frame_scenes();
         }
         ok
@@ -127,8 +158,8 @@ impl Editor {
         let ok = self.set_param("/show/blackout", value);
         if self.project.blackout {
             self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
-            self.jukebox.stop();
         }
+        self.sync_music_mute();
         self.commit();
         ok
     }
@@ -236,6 +267,7 @@ impl Editor {
     /// Opens (or closes, with an empty name) the MIDI input port.
     pub fn set_midi_port(&mut self, name: Option<&str>) -> Result<(), String> {
         self.midi = None;
+        self.midi_error = None;
         let Some(name) = name else { return Ok(()) };
         match MidiListener::open(name) {
             Ok(l) => {
@@ -245,15 +277,55 @@ impl Editor {
             }
             Err(e) => {
                 self.status = e.to_string();
+                self.midi_error = Some(e.to_string());
                 Err(e.to_string())
             }
         }
     }
 
-    /// Arms learn mode: the next MIDI message maps to `address`.
+    /// Arms learn mode: the next MIDI message maps to `address`, a fader over 0 to 1.
     pub fn arm_midi_learn(&mut self, address: &str, mode: MidiMode) {
         self.midi_learn = Some((address.to_string(), mode));
+        self.midi_learn_range = None;
         self.status = format!("move a control to map it to {address}");
+    }
+
+    /// Arms learn mode with a fader range: the control at its lowest gives `min`, at its
+    /// highest `max` (`min` above `max` turns it upside down).
+    pub fn arm_midi_learn_ranged(&mut self, address: &str, mode: MidiMode, min: f64, max: f64) {
+        self.arm_midi_learn(address, mode);
+        self.midi_learn_range = Some((min, max));
+    }
+
+    /// Stops waiting for a control to learn.
+    pub fn cancel_midi_learn(&mut self) {
+        self.midi_learn = None;
+        self.midi_learn_range = None;
+    }
+
+    /// Forgets the MIDI mapping at `index` in the list, and only that one: another control
+    /// on the same address stays mapped.
+    pub fn forget_midi(&mut self, index: usize) -> bool {
+        let Some(mapping) = self.project.midi.mappings.get(index).cloned() else {
+            return false;
+        };
+        let done = self.edit_named("Forget MIDI control", move |p| {
+            p.midi.forget_index(index);
+        });
+        if done {
+            self.status = format!("forgot the control for {}", mapping.address);
+        }
+        done
+    }
+
+    /// Sets the fader range of the MIDI mapping at `index` in the list.
+    pub fn set_midi_range(&mut self, index: usize, min: f64, max: f64) -> bool {
+        if index >= self.project.midi.mappings.len() || !(min.is_finite() && max.is_finite()) {
+            return false;
+        }
+        self.edit_named("Change MIDI range", move |p| {
+            p.midi.set_range(index, min, max);
+        })
     }
 
     /// Handles one MIDI event: completes learn mode, or applies the mapped patches.
@@ -261,8 +333,13 @@ impl Editor {
         self.last_midi = Some(event);
         if let Some((address, mode)) = self.midi_learn.take() {
             let key = event.key;
-            self.edit(move |p| p.midi.learn(key, &address, mode));
-            self.status = "mapped".into();
+            let (min, max) = self.midi_learn_range.take().unwrap_or((0.0, 1.0));
+            let learned = self.edit(move |p| p.midi.learn_ranged(key, &address, mode, min, max));
+            self.status = if learned {
+                "mapped".into()
+            } else {
+                "not mapped: the show is locked while it is live".into()
+            };
             return 0;
         }
         let patches = self.project.midi.translate(&event);
@@ -300,6 +377,7 @@ impl Editor {
     /// Sets (or restarts) the OSC server on `port` (`0` disables); binds `0.0.0.0` only when `lan` is true.
     pub fn set_osc_port_with_bind(&mut self, port: u16, lan: bool) -> Result<(), String> {
         self.osc = None;
+        self.osc_error = None;
         if port == 0 {
             return Ok(());
         }
@@ -324,6 +402,7 @@ impl Editor {
                     e.to_string()
                 };
                 self.status.clone_from(&msg);
+                self.osc_error = Some(msg.clone());
                 Err(msg)
             }
         }
@@ -375,19 +454,43 @@ impl Editor {
         port
     }
 
-    /// Base URL (`http://<ip>:<port>`) of the phone remote server without query token.
+    /// Base URL (`http://<ip>:<port>`) of the phone remote server without query token. The
+    /// address is the one the person picked (`remote_host`), or else the one lumap picks: the
+    /// default route's, unless that is a VPN's or a virtual switch's.
     pub fn remote_base_url(&self) -> Option<String> {
         let r = self.remote.as_ref()?;
-        let ip = lumap_control::web::lan_ip()
-            .map_or_else(|| "127.0.0.1".to_string(), |ip| ip.to_string());
-        Some(format!("http://{ip}:{}", r.addr().port()))
+        // A network picked at home is not there at the venue: then lumap picks again.
+        let ip = self
+            .remote_host
+            .filter(|ip| {
+                lumap_control::web::nics::still_present(*ip, &lumap_control::web::lan_interfaces())
+            })
+            .or_else(lumap_control::web::lan_ip)
+            .unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
+        Some(format!(
+            "http://{}",
+            std::net::SocketAddr::new(ip, r.addr().port())
+        ))
     }
 
     /// URL a phone on the same network can open, including its one-tap session token.
     pub fn remote_url(&self) -> Option<String> {
+        self.remote_role_url(lumap_control::web::RemoteRole::Full)
+    }
+
+    /// URL of the phone remote for one role: the full remote, or a link that can only run the
+    /// show, only the room, only the lamp and the game, or only the game. The token in the
+    /// link is that role's own, and the server holds whoever opens it to the role; the
+    /// `role=` word only tells the page what to draw before it has asked.
+    pub fn remote_role_url(&self, role: lumap_control::web::RemoteRole) -> Option<String> {
         let r = self.remote.as_ref()?;
         let base = self.remote_base_url()?;
-        Some(format!("{base}/?token={}", r.token()))
+        let token = r.role_token(role);
+        Some(if role == lumap_control::web::RemoteRole::Full {
+            format!("{base}/?token={token}")
+        } else {
+            format!("{base}/?token={token}&role={}", role.slug())
+        })
     }
 
     /// 6-digit pairing PIN displayed beside the phone remote QR code.
@@ -421,6 +524,15 @@ impl Editor {
                         now,
                     )
                     .is_ok_and(|o| o.changed),
+                RemoteCommand::Bus(command) => self
+                    .dispatch(
+                        lumap_core::command::CommandEnvelope::new(
+                            lumap_core::command::Actor::Mcp,
+                            command,
+                        ),
+                        now,
+                    )
+                    .is_ok(),
                 RemoteCommand::CueGo(id) => self
                     .dispatch(
                         lumap_core::command::CommandEnvelope::new(
@@ -489,7 +601,8 @@ impl Editor {
                 }
                 other @ (RemoteCommand::AssistantAsk(_)
                 | RemoteCommand::AssistantApprove { .. }
-                | RemoteCommand::AssistantStop) => {
+                | RemoteCommand::AssistantStop
+                | RemoteCommand::AssistantUndo) => {
                     self.pending_phone_assistant.push(other);
                     self.remote_dirty = true;
                     true
@@ -545,6 +658,19 @@ impl Editor {
                     }
                 });
                 let mut params = capture(&self.project);
+                // Not in a cue's snapshot, but the page draws them: without the blackout
+                // the phone could turn it on and never see it to turn it off.
+                params.insert(
+                    "/show/master".into(),
+                    ParamValue::Number(self.project.master),
+                );
+                params.insert(
+                    "/show/blackout".into(),
+                    ParamValue::Bool(self.project.blackout),
+                );
+                if let Some(rgb) = self.project.game.lightbar.param(&["rgb"]) {
+                    params.insert("/lightbar/rgb".into(), rgb);
+                }
                 params.insert(
                     "/ambient/enabled".into(),
                     ParamValue::Bool(self.project.ambient.enabled),
@@ -561,6 +687,8 @@ impl Editor {
                     "/lightbar/effect".into(),
                     ParamValue::Text(self.project.game.lightbar.effect.slug().to_string()),
                 );
+                // A made show's layers are driven by its own cues: no faders for them.
+                params.retain(|address, _| !lumap_core::autoshow::is_made_address(address));
                 r.publish(RemoteState {
                     name: self.project.name.clone(),
                     params,

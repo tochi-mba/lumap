@@ -23,7 +23,7 @@ surfaces through one or many projectors. It is a native Rust application (`egui`
   perspective-correct sampling; curved surfaces use bicubic Bezier meshes; overlaps blend in
   linear light with gamma-correct falloffs. A CPU reference renderer is the specification,
   golden images come from it, and the GPU renderer is compared against it on every push.
-- **45 built-in looks & always-on Ambient Mode.** Photorealistic architectural scenes,
+- **57 built-in looks & always-on Ambient Mode.** Photorealistic architectural scenes,
   view-independent optical illusions, procedural shaders, and live ambient widgets (*Now
   playing*, *Device status*, clocks, notifications) fill rooms with zero media files.
   *Ambient Mode* fades in gracefully between shows and on boot (*Start with Windows*).
@@ -39,7 +39,7 @@ surfaces through one or many projectors. It is a native Rust application (`egui`
   vision simulation keep avatars and speech bubbles off blurry, shadowed, or cluttered areas.
 - **Show-day reliability & automation.** Locked Show Mode (`Ctrl+K` command palette, double-Escape
   to leave), autosave with crash recovery, atomic `.lumap.toml` saves, a render watchdog, IFTTT
-  *When -> Then* automations, *Power & Energy Saver* controller dimming, and a 4-tab Phone Remote.
+  *When -> Then* automations, *Power & Energy Saver* controller dimming, and a 5-tab Phone Remote with links per role.
 - **Scriptable, testable, free.** `lumap render`, `export-stage`, `crop-recording`, `validate`,
   `migrate`, and `/lab` HTTP automation cover headless workflows. MIT OR Apache-2.0, one
   executable, no watermark, no subscription.
@@ -81,13 +81,17 @@ Read the full [Web Documentation Hub](https://tochi-mba.github.io/lumap/docs.htm
 
 Built-in animated content, photorealistic scenes, and optical illusions that need no media: pick
 one on the welcome screen (*Try a look*), from Step 3's *Content Library*, in a surface's
-inspector, or from the CLI with `lumap new show.lumap.toml --look "Astrolabe vault"`. **45
+inspector, or from the CLI with `lumap new show.lumap.toml --look "Astrolabe vault"`. **57
 built-in looks** (`lumap looks` lists them all) include spatial scenes (*Astrolabe vault*,
 *Kyoto rain window*, *Cathedral corridor*, *Kintsugi moon*, *Cove molding*, *Water caustics*,
 *Orbital airlock*, *Escher stairwell*, *Neon subway portal*, *Cathedral stained glass*, ...), seven
 view-independent optical illusions (*Cafe wall*, *Barber pole*, *Infinite shaft*, *Spinning column*,
 *Stepping feet*, *Lilac chaser*, *Waterfall drift*), live widgets (*Now playing*, *Device status*,
-clocks, notifications), and ambient generators.
+clocks, notifications), architectural and kinetic graphics (*Topo contours*, *Bauhaus grid*,
+*Sun shafts*, *CRT phosphor*, *Kinetic moire*), the hearth and the sky (*Hearth embers*, *Solar
+nebula*, *Ink flow*), *Laser lissajous* for a dance floor, seasonal looks (*Cherry blossoms*, *Sky
+lanterns*, *Frost crystal*), and ambient generators. Every generator can move with the music
+that plays (`/source/<id>/audio_reactive`).
 
 | Look | What it does | Preview |
 |---|---|---|
@@ -109,7 +113,7 @@ clocks, notifications), and ambient generators.
 ## Game Mode & Developer Kits
 
 - **Build projection-mapped games (Unity / Spout + Stage Kit):** Export `stage.json` and
-  `stage_template.png` via **4 Show → Game Mode → Export Stage Kit…** (or
+  `stage_template.png` via **Interactive → Game Mode → For game developers → Export the room for game engines (Stage Kit)...** (or
   `lumap export-stage show.lumap.toml --out Assets/StreamingAssets`). Render your game to a flat
   sRGB Spout texture over pure `#000000` black — lumap handles all projector `source_quad` warps,
   focus protection (`keep_game_focus`), Ambient fallback, camera Vision OSC events
@@ -138,7 +142,7 @@ lumap crop-recording video.mp4 show.lumap.toml
 lumap validate show.lumap.toml           check references and geometry (exit 1 on errors)
 lumap migrate old.lumap.toml             rewrite in the current schema
 lumap new my-show.lumap.toml [--look "Campfire"]
-lumap looks                              list all 45 built-in looks
+lumap looks                              list all 57 built-in looks
 ```
 
 ### Objects
@@ -149,7 +153,7 @@ lumap looks                              list all 45 built-in looks
 - **Surfaces** place a source on an output: corner-pin homography or Bezier mesh, opacity,
   z-order, blend mode, source crop, feathered polygon masks, lock, duplicate, reorder, and align.
 - **Sources**: test patterns, solid colours, PNG/JPEG, video (any format `ffmpeg` reads),
-  numbered image sequences, GIFs, animated generators, 45 built-in looks, live widgets,
+  numbered image sequences, GIFs, animated generators, 57 built-in looks, live widgets,
   `room_view` / `room_edges`, and Spout senders.
 - **Cues** snapshot every live parameter (including surface warps/opacity and Room Lamp shade)
   with a fade time. GO fades numbers, crossfades lighting, and switches booleans half way.
@@ -163,7 +167,7 @@ lumap looks                              list all 45 built-in looks
 | OSC feedback | Show inspector → *Feedback host:port*: echoes every change live |
 | Vision OSC (`port 9001`) | Streams `/lumap/zone/<id>`, `/lumap/point/0`, and `/lumap/hand/0` to Unity / Spout games |
 | MIDI | Open a port, press *MIDI learn* on any parameter, move a fader or pad; saved in the project |
-| Phone Remote (`--remote-port 8080`) | Scan the QR code for 4-tab mobile control: *Show*, *Room* (Ambient, Room Lamp, notices), *Companion*, and *Game* touchpad |
+| Phone Remote (`--remote-port 8080`) | Scan the QR code for 5-tab mobile control, synced live: *Show*, *Room* (Ambient, Room Lamp, notices), *Companion*, *Game* touchpad and *Ask*; separate links for a show operator, the room, a guest or a game pad |
 | Gamepad & Room Lamp | DS4Windows XInput + direct Sony DualShock 4 HID lightbar LEDs, 0–30 Hz modulated motors, Optical Beacon scan, and Light Bridge |
 | Automations | *When -> Then* rules linking HTTP/OSC notifications, cues, Ambient transitions, camera zones/gestures, time of day, and controller buttons |
 | Local Lab HTTP (`--lab`) | Scriptable rig API (`docs/lab.md`): screenshots, scans, camera frames, companion vision, and `POST /lab/act` |

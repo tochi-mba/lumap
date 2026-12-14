@@ -347,7 +347,7 @@ pub fn draw_identify(
         Stroke::new(12.0, color),
         egui::StrokeKind::Inside,
     );
-    let size = (rect.height() * 0.18).clamp(24.0, 240.0);
+    let size = identify_text_size(rect, id);
     painter.text(
         rect.center(),
         egui::Align2::CENTER_CENTER,
@@ -358,10 +358,19 @@ pub fn draw_identify(
     painter.text(
         rect.center() + vec2(0.0, size * 0.8),
         egui::Align2::CENTER_CENTER,
-        format!("{width} × {height}"),
+        format!("{width} x {height}"),
         egui::FontId::proportional(size * 0.4),
         Color32::WHITE,
     );
+}
+
+/// The size of the identify name: a sixth of the window's height, made smaller so a long name
+/// still fits inside the coloured frame (a proportional letter is about 0.6 of an em wide).
+#[allow(clippy::cast_precision_loss)]
+fn identify_text_size(rect: Rect, id: &str) -> f32 {
+    let letters = id.chars().count().max(1) as f32;
+    let by_width = (rect.width() - 48.0).max(0.0) / (letters * 0.6);
+    (rect.height() * 0.18).min(by_width).clamp(12.0, 240.0)
 }
 
 /// Paints wireframes for all visible surfaces on the canvas/output view.
@@ -392,5 +401,22 @@ pub fn paint_surface_wireframes(
             is_selected.then(|| selected.and_then(|s| s.1)).flatten(),
             color,
         );
+    }
+}
+
+#[cfg(test)]
+mod identify_tests {
+    use super::*;
+
+    #[test]
+    fn identify_name_shrinks_to_fit_a_narrow_window() {
+        let wide = Rect::from_min_size(egui::pos2(0.0, 0.0), vec2(1920.0, 1080.0));
+        let short = identify_text_size(wide, "left");
+        assert!((short - 194.4).abs() < 0.5, "{short}");
+        let long = identify_text_size(wide, "projector-left-balcony-wall-2");
+        // 29 letters at 0.6 em each must fit in 1920 - 48 pixels.
+        assert!(long * 0.6 * 29.0 <= 1872.5, "{long}");
+        let tiny = Rect::from_min_size(egui::pos2(0.0, 0.0), vec2(60.0, 40.0));
+        assert!((identify_text_size(tiny, "a-very-long-name") - 12.0).abs() < 1e-3);
     }
 }

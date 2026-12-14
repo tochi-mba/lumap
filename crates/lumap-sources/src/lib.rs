@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ambient_post;
 pub mod ambient_sound;
 pub mod audio;
 pub mod banner;
@@ -25,13 +26,18 @@ pub mod now_playing;
 pub mod overlay;
 pub mod pattern;
 pub mod pet;
+pub mod phase;
 mod pool;
+mod pulse;
+pub use pulse::AudioPulse;
 pub mod record;
 pub mod recorder;
 pub mod room_edges;
 pub mod room_light;
 pub mod sequence;
+pub mod showcase;
 pub mod showmaker;
+pub mod soundscape;
 #[cfg(feature = "spout")]
 pub use live_input::spout;
 pub mod status;
@@ -253,9 +259,20 @@ pub trait FrameSource: Send {
     fn configure(&mut self, _kind: &SourceKind) {}
     /// Updates project-level state that sources such as [`illusion::IllusionSource`] read.
     fn configure_project(&mut self, _project: &Project) {}
+    /// Told how many times as wide as it is tall the place it is shown in is (see
+    /// [`shown_aspect`]; `None` when nothing shows it). A source that can draw its picture at
+    /// any shape (a generator, the alignment grid) draws it at this one, and says `true` when
+    /// that changes the picture it gives. Every other source ignores it.
+    fn set_shown_aspect(&mut self, _aspect: Option<f64>) -> bool {
+        false
+    }
     /// Applies room-light visual adaptation (bright-room boldness vs night dimming). Other
     /// sources ignore this; [`SourceSet`] also adapts ambient widget outputs when active.
     fn set_room_light(&mut self, _adapt: Option<room_light::LightAdaptation>) {}
+    /// Told what the music is doing this frame ([`AudioPulse::QUIET`] while nothing plays). A
+    /// generator whose `audio_reactive` switch is on moves with it; every other source ignores
+    /// it.
+    fn set_audio_pulse(&mut self, _pulse: AudioPulse) {}
     /// Why the source shows a stand-in instead of a picture of its own, while it does. Only
     /// sources that open in the background (cameras) ever say.
     fn standby(&self) -> Option<Standby> {
@@ -353,11 +370,8 @@ pub fn open_source_with(
     base_dir: &Path,
     cameras: &Arc<dyn CameraBackend>,
 ) -> Result<Box<dyn FrameSource>, SourceError> {
-    let (w, h) = PATTERN_SIZE;
     match &source.kind {
-        SourceKind::TestPattern { pattern } => Ok(Box::new(StaticSource(Arc::new(
-            pattern::generate(*pattern, w, h),
-        )))),
+        SourceKind::TestPattern { pattern } => Ok(Box::new(pattern::PatternSource::new(*pattern))),
         SourceKind::Solid { color } => {
             let c = color.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
             Ok(Box::new(StaticSource(Arc::new(Frame::solid(16, 16, c)))))
@@ -398,9 +412,11 @@ pub fn open_source_with(
             pattern,
             speed,
             color,
-        } => Ok(Box::new(generator::GeneratorSource::new(
-            *pattern, *speed, *color,
-        ))),
+            audio_reactive,
+        } => Ok(Box::new(
+            generator::GeneratorSource::new(*pattern, *speed, *color)
+                .with_audio_reactive(*audio_reactive),
+        )),
         SourceKind::Clock {
             face,
             seconds,
@@ -437,6 +453,8 @@ pub fn open_source_with(
     }
 }
 
+mod shape;
+pub use shape::{shown_aspect, size_at_aspect};
 mod source_set;
 pub use source_set::{missing_frame, SourceSet};
 

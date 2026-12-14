@@ -1,0 +1,119 @@
+//! The light and relief room effects in the editor: their tuning in the content panel and
+//! their actions in the command palette.
+
+use super::*;
+use lumap_core::project::{RoomEffect, RoomTuning, SourceKind};
+
+fn room(effect: RoomEffect) -> SourceKind {
+    SourceKind::Room {
+        projector: "left".into(),
+        effect,
+        color: [1.0; 4],
+        speed: 1.0,
+        text: String::new(),
+        tuning: RoomTuning::default(),
+    }
+}
+
+fn tuning_of(h: &Harness<'static, LumapApp>, id: &str) -> RoomTuning {
+    match h.state().editor.project.source(id).map(|s| &s.kind) {
+        Some(SourceKind::Room { tuning, .. }) => *tuning,
+        _ => panic!("{id} is not a room source"),
+    }
+}
+
+#[test]
+fn a_light_effect_shows_its_tuning_with_midi_learn_and_the_first_seven_do_not() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let id = h
+        .state_mut()
+        .editor
+        .add_source(room(RoomEffect::Topography));
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+    for slider in ["Intensity", "Audio reactivity"] {
+        assert!(
+            h.query_by_role_and_label(Role::Slider, slider).is_some(),
+            "{slider}"
+        );
+    }
+    for check in ["Respect keep-dark clutter", "Live camera reaction"] {
+        assert!(
+            h.query_by_role_and_label(Role::CheckBox, check).is_some(),
+            "{check}"
+        );
+    }
+    for param in [
+        "intensity",
+        "audio_react",
+        "respect_clutter",
+        "camera_react",
+    ] {
+        let learn = format!("MIDI learn /source/{id}/{param}");
+        assert!(h.query_by_label(&learn).is_some(), "{learn}");
+    }
+    // The scan layers it reads, as badges.
+    assert!(h.query_by_label("Reads the scan's").is_some());
+    // Turning the camera's reaction on is an edit of the source, undone in one step.
+    assert!(!tuning_of(&h, &id).camera_react);
+    click(&mut h, "Live camera reaction");
+    assert!(tuning_of(&h, &id).camera_react);
+    click(&mut h, "Respect keep-dark clutter");
+    assert!(!tuning_of(&h, &id).respect_clutter);
+    assert!(h.state_mut().editor.undo());
+    assert!(tuning_of(&h, &id).respect_clutter);
+    // Arming MIDI learn for the intensity.
+    click(&mut h, &format!("MIDI learn /source/{id}/intensity"));
+    assert_eq!(
+        h.state().editor.midi_learn.as_ref().map(|(a, _)| a.clone()),
+        Some(format!("/source/{id}/intensity"))
+    );
+
+    // Trace draws the same whatever its tuning says, so it shows none.
+    let trace = h.state_mut().editor.add_source(room(RoomEffect::Trace));
+    h.state_mut().editor.selection = Selection::Source(trace);
+    settle(&mut h);
+    assert!(h
+        .query_by_role_and_label(Role::Slider, "Intensity")
+        .is_none());
+    assert!(h.query_by_label("Live camera reaction").is_none());
+    // Shadow portals read the sound and the camera but not the controller.
+    let portals = h
+        .state_mut()
+        .editor
+        .add_source(room(RoomEffect::ShadowPortals));
+    h.state_mut().editor.selection = Selection::Source(portals);
+    settle(&mut h);
+    assert!(h
+        .query_by_role_and_label(Role::Slider, "Audio reactivity")
+        .is_some());
+    assert!(h
+        .query_by_label("Follows the game controller once it is located in the room.")
+        .is_none());
+}
+
+#[test]
+fn the_palette_puts_a_light_effect_across_the_room() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.key_press_modifiers(Modifiers::COMMAND, Key::K);
+    settle(&mut h);
+    assert!(h.state().panels.palette.open);
+    h.state_mut().panels.palette.query = "Apply room effect: Kintsugi".into();
+    h.state_mut().panels.palette.selected = 0;
+    settle(&mut h);
+    h.key_press(Key::Enter);
+    settle(&mut h);
+    assert!(!h.state().panels.palette.open);
+    let kintsugi = h.state().editor.project.sources.iter().any(|s| {
+        matches!(
+            s.kind,
+            SourceKind::Room {
+                effect: RoomEffect::Kintsugi,
+                ..
+            }
+        )
+    });
+    assert!(kintsugi, "Kintsugi is live");
+}

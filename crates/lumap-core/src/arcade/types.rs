@@ -84,15 +84,49 @@ pub(crate) struct SurfaceZone {
     pub flash: f32,
 }
 
+impl SurfaceZone {
+    /// A zone that is the upright box `bounds` (`[x, y, w, h]`).
+    pub fn upright(bounds: [f32; 4]) -> Self {
+        let [x, y, w, h] = bounds;
+        Self {
+            bounds,
+            corners: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]],
+            flash: 0.0,
+        }
+    }
+
+    /// The middle of the zone's box.
+    pub fn centre(&self) -> [f32; 2] {
+        [
+            self.bounds[0] + self.bounds[2] * 0.5,
+            self.bounds[1] + self.bounds[3] * 0.5,
+        ]
+    }
+}
+
+/// One brick: `quad` is its four corners on the stage, following its bank's perspective.
 #[derive(Debug, Clone)]
 pub(crate) struct Brick {
-    pub rect: [f32; 4],
+    pub quad: [[f32; 2]; 4],
     pub color: [u8; 3],
     pub hp: u8,
     pub alive: bool,
     pub bank_index: usize,
 }
 
+impl Brick {
+    /// The middle of the brick: the mean of its corners, always inside it.
+    pub fn centre(&self) -> [f32; 2] {
+        let sum = self
+            .quad
+            .iter()
+            .fold([0.0, 0.0], |s, c| [s[0] + c[0], s[1] + c[1]]);
+        [sum[0] * 0.25, sum[1] * 0.25]
+    }
+}
+
+/// A ball. Its place is in normalised stage coordinates; its speed is in stage heights a
+/// second both ways, so it flies as fast across the wall as up it.
 #[derive(Debug, Clone)]
 pub(crate) struct Ball {
     pub x: f32,
@@ -103,6 +137,8 @@ pub(crate) struct Ball {
     pub warp_cooldown: f32,
     pub trail: [(f32, f32); 6],
     pub trail_len: usize,
+    /// Time flown since the trail's newest point was dropped.
+    pub trail_clock: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -60,9 +60,9 @@ fn style_pack_selector_and_ambient_lint_route_work_in_ui() {
         other => panic!("expected lint json reply, got {other:?}"),
     }
 
-    // Open Step 4 -> Room -> Ambient card: verify Style pack ComboBox & Check lint button.
+    // Open Step 4 -> Room -> Ambient card: verify Style pack ComboBox & Check legibility button.
     workspace(&mut h, "Ambient");
-    assert!(h.query_by_label("Check lint").is_some());
+    assert!(h.query_by_label("Check legibility").is_some());
     assert!(h
         .query_by_role_and_label(Role::ComboBox, "Style pack")
         .is_some());

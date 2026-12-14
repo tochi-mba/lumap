@@ -1,5 +1,5 @@
 use super::ambient::{Piece, OWN_SOURCE};
-use super::{is_valid_id, Issue, Mask, Project, Surface, Vec2, WarpKind};
+use super::{is_valid_id, Crop, Issue, Mask, Project, Surface, Vec2, WarpKind};
 use crate::warp::Quad;
 use std::collections::HashSet;
 
@@ -86,6 +86,51 @@ impl Project {
         hour: Option<f64>,
         today: Option<crate::sun::SunTimes>,
     ) -> Self {
+        self.with_ambient_present(
+            mix,
+            hour,
+            today,
+            &crate::presence::PresenceOutput::default(),
+        )
+    }
+
+    /// The pieces drawn while room presence is `presence`: all of them, or only the clocks
+    /// while it rests clock-only (when the scene has a clock; a scene without one rests as a
+    /// dim glow of everything instead).
+    #[must_use]
+    pub fn ambient_pieces_present(
+        &self,
+        hour: Option<f64>,
+        today: Option<crate::sun::SunTimes>,
+        presence: &crate::presence::PresenceOutput,
+    ) -> Vec<(&Piece, &Surface)> {
+        let mut active = self.ambient_pieces_at_with_sun(hour, today);
+        if presence.clock_only {
+            let is_clock = |p: &Piece| {
+                self.source(&p.source)
+                    .is_some_and(|s| matches!(s.kind, super::SourceKind::Clock { .. }))
+            };
+            if active.iter().any(|(p, _)| is_clock(p)) {
+                active.retain(|(p, _)| is_clock(p));
+            }
+        }
+        active
+    }
+
+    /// [`Self::with_ambient_at_with_sun`] while room presence is `presence`: the pieces are
+    /// drawn at its [`crate::presence::PresenceOutput::shown_level`] (dim while resting, black
+    /// while dark, lifted by a greeting), and only the clocks stay while it rests clock-only.
+    /// The show under it stays faded out by `mix`: an empty room goes dark, it does not get the
+    /// show back.
+    #[must_use]
+    pub fn with_ambient_present(
+        &self,
+        mix: f64,
+        hour: Option<f64>,
+        today: Option<crate::sun::SunTimes>,
+        presence: &crate::presence::PresenceOutput,
+    ) -> Self {
+        let scale = presence.shown_level();
         let mix = if mix.is_finite() {
             mix.clamp(0.0, 1.0)
         } else {
@@ -101,8 +146,20 @@ impl Project {
             .collect();
         let top = self.surfaces.iter().map(|s| s.z).max().unwrap_or(0);
         let mut next_z = top.saturating_add(1);
-        let active = self.ambient_pieces_at_with_sun(hour, today);
+        let active = self.ambient_pieces_present(hour, today, presence);
         for &(piece, on) in &active {
+            // A piece with a zone is drawn on that part of its surface, with its whole picture.
+            let on = &match piece.zone {
+                Some(zone) => Surface {
+                    warp: zone.warp(&on.warp),
+                    masks: on.masks.iter().map(|m| zone.mask(m)).collect(),
+                    crop: Crop::default(),
+                    source_quad: None,
+                    pins: Vec::new(),
+                    ..on.clone()
+                },
+                None => on.clone(),
+            };
             let mut masks = on.masks.clone();
             if piece.backdrop {
                 masks.extend(backdrop_clear_masks(self, &active, piece, on));
@@ -113,7 +170,7 @@ impl Project {
                 z: next_z,
                 visible: true,
                 opacity: piece.opacity.clamp(0.0, 1.0) * mix,
-                level: (on.level * self.ambient.level).clamp(0.0, 1.0),
+                level: (on.level * self.ambient.level * scale).clamp(0.0, 1.0),
                 blend_mode: piece.blend_mode,
                 locked: true,
                 masks: masks.clone(),
@@ -130,7 +187,7 @@ impl Project {
                     z: next_z,
                     visible: true,
                     opacity: (piece.opacity * layer.opacity).clamp(0.0, 1.0) * mix,
-                    level: (on.level * self.ambient.level).clamp(0.0, 1.0),
+                    level: (on.level * self.ambient.level * scale).clamp(0.0, 1.0),
                     blend_mode: layer.blend_mode,
                     locked: true,
                     masks: masks.clone(),
@@ -149,6 +206,49 @@ impl Project {
             surfaces,
             ..Self::default()
         }
+    }
+
+    /// Where a piece is on its output: its surface's warp, or the part of it the piece's
+    /// zone keeps to. `None` when its surface is gone.
+    #[must_use]
+    pub fn ambient_piece_warp(&self, piece: &Piece) -> Option<WarpKind> {
+        let on = self.surface(&piece.surface)?;
+        Some(piece_warp(piece, on))
+    }
+
+    /// The ambient piece drawn at point `at` of output `output` (0 to 1), the topmost where
+    /// several are: a piece is clicked, not the show's surface under it. A piece drawn in a
+    /// zone answers only inside its zone; a hidden piece only when no shown piece is there.
+    #[must_use]
+    pub fn ambient_piece_at(&self, output: &str, at: Vec2) -> Option<&Piece> {
+        let covers = |piece: &Piece| {
+            let Some(on) = self.surface(&piece.surface).filter(|s| s.output == output) else {
+                return false;
+            };
+            crate::ambient::zones::uv_inside(&piece_warp(piece, on), at).is_some()
+        };
+        let mut under = self.ambient.pieces.iter().rev().filter(|p| covers(p));
+        let first = under.next()?;
+        if first.visible {
+            return Some(first);
+        }
+        under.find(|p| p.visible).or(Some(first))
+    }
+
+    /// The topmost visible surface on output `output` at point `at` (0 to 1), and where on it
+    /// (its own 0 to 1), for something dropped there.
+    #[must_use]
+    pub fn surface_at(&self, output: &str, at: Vec2) -> Option<(&Surface, Vec2)> {
+        let mut on: Vec<&Surface> = self
+            .surfaces
+            .iter()
+            .filter(|s| s.output == output && s.visible)
+            .collect();
+        // Drawn in z order, later ones over earlier: the last one there is on top.
+        on.sort_by_key(|s| s.z);
+        on.into_iter()
+            .rev()
+            .find_map(|s| crate::ambient::zones::uv_inside(&s.warp, at).map(|uv| (s, uv)))
     }
 
     /// Takes out the pieces whose surface or source is gone, and the sources made for a piece
@@ -276,6 +376,13 @@ impl Project {
 const BACKDROP_CLEAR_PAD: f64 = 0.025;
 const BACKDROP_CLEAR_FEATHER: f64 = 0.03;
 
+/// A piece's own warp on its surface.
+fn piece_warp(piece: &Piece, on: &Surface) -> WarpKind {
+    piece
+        .zone
+        .map_or_else(|| on.warp.clone(), |zone| zone.warp(&on.warp))
+}
+
 fn warp_outer_quad(warp: &WarpKind) -> Quad {
     match warp {
         WarpKind::Quad(q) => *q,
@@ -303,7 +410,7 @@ fn backdrop_clear_masks(
         if !is_text {
             continue;
         }
-        let corners = warp_outer_quad(&other_surface.warp).corners;
+        let corners = warp_outer_quad(&piece_warp(other_piece, other_surface)).corners;
         let mut u = [Vec2::ZERO; 4];
         let mut ok = true;
         for (idx, c) in corners.into_iter().enumerate() {

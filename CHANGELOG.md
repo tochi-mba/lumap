@@ -6,6 +6,101 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-13
+
+### Added
+- **Unified Room Calibration Studio & Scan Isolation (Phase 4)**:
+  - Unified `optical_scan_active()` isolation gating across scan patterns, outline alignment, controller beacon scans, glare checks, and close-up checks — suspending heavy panel trees, ambient light syncing, background sources, vision workers, companion updates, and 30fps caps during optical capture.
+  - Added Step 0 Async Camera Pre-Flight checks (`Room Calibration Studio` modal with `Quick Scan` and `Verify & Refine` tracks), plain-English camera error recovery (`Busy by Zoom/OBS`, `Frozen USB`, `Wi-Fi offline` + Retry / Switch Cam / Manual 4-corner pin), and a 15-second warm-camera grace window (`camera_warm_until`) across Setup -> Scan transitions.
+  - Consolidated duplicate surface/projector verification controls into `Room Calibration Studio` (`Quick Scan` skips automatic closeups by default via `scan_closeups = false`, with explicit `"Sharpen unsure spots"` opt-in and collapsible raw diagnostics).
+- **Offline Simulated Wall Mini-Window (GPU Optical Compositor & Dual-Mode PiP)**:
+  - Added `WallSimGpu` + `wall_sim.wgsl` 60 FPS compositor blending up to 4 `FocusBlur`-filtered projector outputs onto real scanned room photos (`camera_preview`) with albedo recovery, cast shadows, `MeasuredFromScan` vs custom `Dark-Light` slider, interactive Split Wipe comparison, and Virtual Controller lightbar spill.
+  - Added dual-mode host (`EmbeddedPip` floating over canvas + `DetachedViewport` native OS window), Top Bar `"Wall Sim"` toggle, `Ctrl+Shift+M` shortcut everywhere (Editor, Game Mode, Show Mode), unplugged-projector auto-prompt bar, Show Mode `"Wall Sim"` button, Command Palette actions, offline `Room Breaker` auto-launch, and `sim_touch_mode` shadow/spot pointer injection into `room::Runtime`.
+- **Perform Console & LIVE LOCK (Phase 7)**: going live keeps the Perform console under a `LIVE LOCK` bar instead of a separate show-mode screen: a safety bus (`GO` with a GO guard `/show/go_guard`, `Back` `/cue/back`, `Stop all`, countdown with `Cancel countdown`/`GO NOW`, fade bar, `Panic blackout`, `Master`, `Music level` `/music/volume`, stereo VU, projector monitors, camera/MIDI/OSC/remote/sound/power health and the last controller activity), the locked cue list with autoshow `Hit`/`Fall` cues folded under their scene, and a fixed right console (ambient, playlist, phone remote).
+- **Go-live check & MIDI Learn v2**: `F10` opens the same check as `Go live` (pressed again: go live), and the check now catches blackout, master at 0, missing media, ambient sound without a player, OSC/MIDI trouble, Eco and failed cameras. MIDI ports list themselves with one-click `Connect`; `Learn target` presets, `Fader from`/`Fader to` ranges, per-control range edits and a per-control `Forget`.
+
+### Changed
+- **Walkaround says where to walk**: the next photo spot is given as walking directions (`Walk about 2 big steps to your left, aim the camera at the wall, then take the next photo`), and the room map draws the wall, rings the last photo spot and explains every mark in its legend.
+- **Scan results point at what they name**: found areas can be renamed in the list (the name becomes the surface's id), hovering or clicking a row rings it on the picture, trouble spots are counted in plain words (`2 too bright, 1 blurry`) with what to do about each, the cut-off edge is drawn, and the adjust step has a legend for its marks.
+- **Stage view & Wall Sim clarity**: each display on the Stage says which projector a click puts there, overlaps are labelled with their size (`Overlap 384x1080 px`), and the unplaced dock scrolls and accepts drags onto a display. Wall Sim's toggles have tooltips, `Lamp` is `Controller glow` and `Optics` is `Blur and shadows`, an `Options` button holds the presets that were right-click only, the touch simulator is off in Wipe, both wipe directions carry `BARE WALL` / `PROJECTED`, and the resize grip shows a resize cursor.
+- **Projector inspector clarity**: the calibration chips and the `Test pattern` menu are one `Test pattern` picker (with `Show it on the wall` when the projector's window is closed), `Edge blending` folds away and hides `Suggest blends` for a single projector, the blend graph has a legend and a plain caption, `Reset colour` is `Reset white balance`, the `Gamma match` tooltip and the manual name `Alt+[` / `Alt+]`, and glare results read in plain English.
+- `Stop fade` and `Stop show` are one `Stop all`.
+- **Phone Remote: live sync, links per role & a complete Ask tab**:
+  - Replaced the 500/800 ms polling with one event stream (`GET /api/v1/events`: `state`, then `patch`, `ask`, `ping`) and a slim `/api/state`; the page reconnects by itself behind a slim *Reconnecting...* pill, holds no connection while hidden, says when a request failed, throttles sliders (60 ms, last value always sent), sends the lamp colour as one `/lightbar/rgb`, and wants **Hold to Blackout** held for 600 ms on a thumb bar that follows the tab.
+  - Added a token and QR link per role (*Full*, *Show operator*, *Room*, *Guest*, *Game pad*) enforced by the server, *Copy remote URL*, and a *Remote network* picker that avoids VPN/WSL/virtual adapters; the Ask tab gained Stop, Undo, Enter-to-send, quick questions, a spinner, a budget bar, the live-show notice, a camera-photo warning and recovery after a restart. Wake Lock, *Hold to talk* and the light sensor need HTTPS, so they are inactive over plain-HTTP Wi-Fi for now.
+- **Map toolbar**: one *View* switcher (the room and its cameras are listed once a scan exists), *+ Add* and *Tools* menus, *Hands* only under *Edit on the wall*, and the simulation pill, tool strips and found areas docked in one corner so nothing overlaps; the room simulation is called *Simulate room optics* everywhere.
+- **Surface inspector**: Opacity, Level and Feather read in percent with tooltips; one *Check alignment*; a *Fit to scan* menu (*Snap to edges*, *Make level*, *Square to the object*); the curve grid sits beside *Make it curved*; Precise rows are named by corner with X and Y; Crop dims what it leaves out and has *Reset crop*; a mask is switched between *Cut-out* and *Window*; Pins has an empty state; the action bar is *Lock*, *Duplicate*, *Curve*, *More*, *Delete*.
+- **True-Black Looks, Surface-Shaped Rendering & Seamless Loops**:
+  - Procedural looks and all photo scenes now throw `0` RGB where nothing is lit (zeroed background floors, soft edge vignette, `< 0.02` dark-floor crush), with one-pixel smoothstep edges and ordered dithering; `Water` is ripple rings on dark water, `Fire` is blackbody, `Aurora` is dual-hue, and a new tapered `Candle` generator backs the Candlelight look.
+  - Generators and `TestPattern::Grid` render at the shape of the surface that shows them (the grid's circle is round at 16:9) and portrait photo scenes keep their native aspect; loop seams are closed on `Scan`, `Blocks`, `NeonSubway`, `Waterfall`, `LilacChaser`, `CafeWall` and the other audited scenes; `Strobe` defaults to 2.5 flashes a second with a validator and inspector warning above 3.
+- A MIDI controller that is pulled out and plugged in again is opened again by itself, in a live show too, and the status line says so; one disconnected by hand stays closed.
+
+- Room fields: each scan's room-wide geometry (distance and direction to the nearest real edge, relief, depth steps, cast shadows with their rims, a feathered keep-dark field round clutter, light and dark wall, projector sharpness, and the ledges, lips, corners and peaks) is worked out once and shared by every room effect on that projector.
+- Live signals: every room effect is handed the controller's place and light-bar colour, trigger presses, the sound's level, beat, bar energy and tempo, and the Simulated Wall's pointer each frame.
+
+- Right-click menus on the Map canvas and the Stage. A surface offers the Layers menu plus Zoom to this surface, Bend into a curve / Back to four corners, Match source aspect, Look closer with the camera, Check alignment on the wall and Copy surface; a corner can be reset, snapped to the room edge or pinned; a cut-out point deleted or the cut-out turned inside out; a pin removed. Empty canvas adds, picks or pastes a surface where you clicked, toggles grid, snap and scan overlays, switches views and fits the view. On the Stage a projector opens or closes its window, identifies itself, goes onto a display, scans, suggests blends and switches on or off for show mode; empty stage adds a projector, makes one per display, or suggests every blend. Each edit is one undo step.
+
+- Generators and solid colours have live colour addresses, `/source/<id>/color/r|g|b|a`, for OSC, MIDI and cues.
+
+- The Ambient workspace has one room switch (On Now, Auto Between Shows, Off), a room canvas where a click picks a piece rather than the surface under it and widgets, looks and sounds are dropped where they go, and an inline piece inspector (visible, blend, backdrop, stacking, sound, a 24-hour day-part strip, layers).
+- Atmospheres (Warm room, Desk focus, Calm night, Rainy day) put up a whole scene in one undo step, live or not: a backdrop look, widgets in non-overlapping zones placed where the projector is sharp, a style pack, the room lamp's ambient shade and a built-in soundscape. They, the room switch, the ambient theme and brightness are also on the LIVE LOCK console and Perform.
+- Four built-in soundscapes made in code (Hearth, Rain on the window, Night garden, Focus hum); no audio file is shipped or downloaded.
+- The ambient scene belongs to the room: it is kept in `ambient-room.toml` and comes back with a new show, a show opened without a scene of its own, and the next start.
+- Songs play through the mixer: the show can be paused, resumed and scrubbed with the music following, and a blackout mutes the music.
+- The beat is kept with the project: a Beat & energy strip (half, double, Tap BPM), Keep my surface content when the show is made again, and made layers hidden from lists by default.
+- Every greyed-out control says why it waits.
+- One way into the calibration checks and one controller-locate row; the start page offers three clear paths; live tools say what they do, with protocol names in tooltips and folds.
+
+- Pause show / Resume show and a Show position bar on the safety bus pause and scrub the cues and music together; new OSC addresses `/cue/pause`, `/cue/resume`, `/cue/seek <seconds>`. The Music level, a blackout's mute and a pause reach a playing song, and the VU meters it.
+- Setlists: save and open a show playlist as `name.lumap-setlist.toml`, with the shows beside it stored relative. A setlist's countdown to the next show is shown on the projectors, and LIVE LOCK has a Setlist section to play, skip, stop and open setlists.
+- The content library drops jargon: Room FX say they cover the full wall; room features have names like "Ledge 2 on left"; source settings show the file's name and offer Open Settings when ffmpeg is missing; Starter mode hides MIDI chips and raw OSC addresses; groups can be renamed from their right-click menu.
+
+- Physics and nature room effects that run from the scan alone: *Cascade and pool* pools water on real ledges and spills it off their ends; *Bioluminescent overgrowth* grows glowing vines out of the projector's blind spots, along the room's edges and away from clutter; *Room wave tank* sends waves that bounce off edges, slow over relief and die in the shadows; *Perching fireflies* settle on ledges and come to flash together. Each answers to intensity, sound, the controller, people and keep-dark clutter, and allocates nothing once running.
+
+- Light and relief room effects that need no camera: *Relief contours* draws contour lines over whatever stands off the wall under a drifting lamp or the controller; *Tesla arcs* throws lightning between the room's corners, ledges and peaks and taps the controller when it strikes it; *Kintsugi* sends waves of molten gold along the room's edges and depth steps; *Shadow portals* makes the rims of cast shadows burn and shed embers. Room effects that read their tuning show Intensity, Audio reactivity, Respect keep-dark clutter and Live camera reaction with MIDI learn, under badges for the scan layers they read; every room effect has a drawn Library tile, and the command palette applies each one.
+- Twelve new looks and a Seasonal group: Topo contours, Bauhaus grid, Sun shafts, CRT phosphor, Kinetic moire, Hearth embers, Solar nebula, Ink flow, Laser lissajous, Cherry blossoms, Sky lanterns and Frost crystal (57 looks from 61 generators); the show maker gains Solar nebula, Contour map, Bauhaus and Laser lines scenes.
+- Looks that move with the music: a generator with `audio_reactive` (`/source/<id>/audio_reactive`) follows the songs and ambient sounds that play, at most three beats a second.
+
+- Lumap Co-Pilot is native: Claude streams straight into the editor and into `lumap assistant chat` / `fix-scan` (default model `claude-opus-5-5`, key from `ANTHROPIC_API_KEY`, no Python sidecar). Every change is first tried without touching the show and shown as a list and a translucent ghost of the surfaces it touches; nothing happens until you approve it, approved steps wait while you are dragging or typing, and Undo Co-Pilot changes takes back only its own edits. MCP gains `--profile show|studio` with a tool for every command and query; `lab.py` names itself on the Lab pill and gains `post`.
+- The Room Lamp card has one Controller Lamp selector (Follow Show, Ambient Glow with Fixed shade or Solar Sun, Light Bridge, Lamp Off) with a priority badge, in place of two overlapping selectors; old shows and every wire load unchanged. The Light Bridge travels between the ambient pieces that are up and animates only once the controller is located in a projector's light, and Solar Sun follows today's sunrise and sunset.
+
+- Right-click menus in Rig and on scan results: a projector's card offers the stage's projector menu plus a name field, a test pattern, the wall checks and Delete this projector; the Camera card turns, mirrors, shows, holds or lends out the camera, refreshes the list and opens the Calibration Studio; an extra camera's row sets what it is for, renames and removes it; a finished scan's picture and found surfaces go to Map, play the reveal, try an effect, sharpen unsure spots, ask Claude and switch the picture's layers.
+
+- Ambient presence and manual override. *Wake on camera motion* on the Ambient card watches the camera lumap already has open: the room is full while someone is there, comes straight up with a greeting when someone walks in, rests to a dim clock when quiet and goes dark when it stays empty. It is debounced, with wake and stay thresholds, and with no camera picture the room is run by hand. Every whole empty minute is sent to the rules, so a *Room empty N min* rule fires once per empty spell. A change by hand (On Now or Off, the brightness, an Atmosphere, `/ambient/...`) starts a *Manual override*: presence and rules leave the scene alone and timed pieces stay at their hour, until *Resume Auto* (`/ambient/resume`) or an empty room for the set time. Settings are at `/ambient/presence/*`, with feedback on `/ambient/presence/state` and `/ambient/override`. See `docs/presence.md`.
+
+- Wall widgets rebuilt. Countdown to a real date, the moon carved to its phase with today's sunrise and sunset, Pomodoro with breaks, rounds, pause and reset, a crossfading photo frame, a daily quote, a ticked to-do list and typed weather with hourly bars. All text fits its box, there is a wide shape, and the Card and Editorial styles draw hairlines instead of grey plates. New widget parameters: `break_minutes`, `paused`, `reset`, `wide`, `photo_seconds`, `target_date`, `path`. Style packs and room light no longer lay boxes on the wall or lift faint edges, and now apply to widgets too. An unchanged widget frame is no longer re-uploaded every frame. Text Rain draws every letter, digit and common mark. The wall toast, pre-show countdown and identify text fit their window. Companion plates are black. OSC and phone notifications reach the wall banner, and there is a "Send test notification" button. Every greyed-out Ambient control says why.
+
+- Right-click any parameter slider or switch (Master, Music level, a surface's Opacity, Level and Visible, a projector's colour and blend, a source's speed, a room effect's tuning) for Reset to default (one undo step), MIDI Learn over the slider's range, Camera Learn (zone / gesture), Clear MIDI / Camera binding and Copy OSC path. Master's menu has Master to 0% (black). The top bar's Blackout has Toggle blackout, Hold wall snapshot and Master to 0%; the output pill has Open all placed windows, Identify all and Stage Layout. Right-clicking a slider no longer moves it.
+
+### Fixed
+- **Live Glare Check & Quick Scan Entry**:
+  - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
+  - Fixed `quick_scan_room` to auto-place unplaced displays and `quick_room_effect` to open floating projector windows so room effects like `Snow that settles` appear immediately.
+  - Drained `ScanStore::receive()` inside `Editor::tick_show` (and kept frames repainting while `scans.any_loading()`) so background-loaded scans from saved room spots and reopened shows finish loading immediately.
+- **Room effects and Paint polish**: Snow, Marble run and Bouncing light now feel live shadows and settle on the scan's real ledges instead of poster print; Trace keeps the speed asked for and draws anti-aliased comets; Letters land on anything under their whole foot at any speed; Shadow fill and Shadow monsters no longer strobe against their own light and work on a dark wall (backlight, soft silhouettes, tracked monsters).
+- **Paint**: each stroke keeps the brush, colour and width it was drawn with; a desk drawing camera is mirrored correctly; the light tracker no longer follows its own paint; a build or install without hand-tracking models says so; room and paint sources keep running when unrelated content changes.
+- **Whole room**: a room effect or paint from the library now covers every scanned projector in one undo step, with a `Show on` list (whole room or one projector) in the inspector; the room's edges also use the lit photo and depth steps, so they show in a dark room.
+- **Room Breaker**: no longer runs away on rooms with only low surfaces, is stepped and drawn once a frame, cannot tunnel through bricks on a long frame, and stays round on a two-projector stage; bricks follow their surface's perspective, the backdrop no longer shows beside warped surfaces, the picture is anti-aliased with a readable score, and a hand or light steers by its scanned place on the stage.
+- **Mote**: stands on its ledge, patrols it by itself (`/source/<id>/patrol`), keeps its 24 fps cache and can snap its path to a scanned ledge; it is drawn smooth with glowing, blinking eyes.
+- **3D illusions**: use their depth (globe, box hole, layered sprite), are round at 16:9, rest when still, fit viewpoints by least squares, and walkaround spots no longer reuse a stale or made-up scan map.
+- The room lamp's one-message colour `/lightbar/rgb` is listed among the OSC addresses; the *Pin a point* tooltip says what a pin really is; a wide Perform window shows one `Master` fader, not two.
+- **Room Breaker**: no longer runs away on rooms with only low surfaces, is stepped and drawn once a frame, cannot tunnel through bricks on a long frame, and stays round on a two-projector stage; bricks follow their surface's perspective, the backdrop no longer shows beside warped surfaces, the picture is anti-aliased with a readable score, and a hand or light steers by its scanned place on the stage.
+- **Mote**: stands on its ledge, patrols it by itself (`/source/<id>/patrol`), keeps its 24 fps cache and can snap its path to a scanned ledge; it is drawn smooth with glowing, blinking eyes.
+- **3D illusions**: use their depth (globe, box hole, layered sprite), are round at 16:9, rest when still, fit viewpoints by least squares, and walkaround spots no longer reuse a stale or made-up scan map.
+- The room lamp's one-message colour `/lightbar/rgb` is listed among the OSC addresses; the *Pin a point* tooltip says what a pin really is; a wide Perform window shows one `Master` fader, not two.
+- A made show's *Candlelight* scene puts the library look's own candle on the smaller surfaces and a low hearth glow on the biggest one, instead of a bed of flame everywhere.
+- The Candlelight scene of a made show puts the look's own candle on the small surfaces and a slow hearth on the wall, in place of one fire everywhere.
+- A MIDI controller that is pulled out and plugged in again is opened again by itself, once, and the status line says so.
+- A source shown through a source quad that is simply the whole picture keeps the shape of its surface, so it draws exactly what no quad draws.
+- Dropped audio files join the music at once, and the Music card marks the song that is sounding.
+- Ambient pieces keep to a zone of their surface and can show in several parts of the day; an ambient piece's Settings lead back to Ambient.
+- Room effects carry intensity, audio, clutter and camera settings with parameter addresses, and a controller reaches every projector of a whole-room effect.
+- Editing a look's speed (or a room-edges light's, or a 3D illusion's spin) during a show carries it on smoothly instead of throwing it far ahead.
+- Generators reuse their frame and layer buffers instead of allocating megabytes a frame.
+- A Spout input moved to another sender no longer shows the old sender's last picture.
+- Content library: the notification, device status and now-playing tiles show the widget at work instead of a blank; look previews keep their shape and fill in under Eco; thumbnails show each switch of a test pattern at once, and thin grids no longer alias.
+- A shade chip that the ambient glow would cover switches the lamp to hold it, instead of being overwritten on the next frame.
+
 ## [0.12.0] - 2026-12-13
 
 ### Added
@@ -670,293 +765,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   could not read. A room view leaves the guessed ones out, instead of drawing them squeezed or
   stretched.
 
-## [0.7.1] - 2026-10-30
+## Older releases
 
-### Added
-
-- **Fix the camera first.** Before the stripes, a scan checks what the camera sees. If the
-  projection runs off the edge of the picture, is too small or too dim, or something blocks it,
-  the scan pauses and says what to move. *Check again* looks once more, and *Scan anyway* carries
-  on.
-- **A scan you can watch.** The scan sheet shows the live camera with the projection outlined,
-  beside a picture of where every pixel lands that fills in stripe by stripe.
-- **The scan says what it sees.** It measures the room's light against the projector's and says
-  how it is coping (a dark room, some light, or a bright room it reads more carefully), with the
-  time left. No message asks for a dark room any more: lumap adjusts to the light it finds.
-- **Sharpness** per projector (Setup, Picture): crisps up a projector that is a little out of
-  focus.
-
-### Fixed
-
-- Scanning with a phone used as a webcam (such as a phone linked to Windows) failed every time.
-  Scans now wait out the phone's start-up spinner, its delay and its auto-exposure. A scan takes
-  under a minute per projector, down from about six, and works with the room lights on.
-- The wall photo filled only a few percent of the projection when the camera has fewer pixels
-  than the projector. It now fills the whole projection, ignoring light bounced off the room.
-- Finding surfaces after a scan could take over a minute. It now takes under a second.
-- Projector windows now cover their whole display, so no desktop shows at the edges.
-- Scans skip projectors that are not on a display, and one failed projector no longer costs the
-  others their scans.
-- No console windows flash up while lumap uses its bundled video tools.
-
-## [0.7.0] - 2026-10-30
-
-### Added
-
-- **The camera.** Point a webcam at the wall (a laptop's own camera sitting on the projector
-  works) and lumap uses it:
-  - **Scan the room** (Setup): each projector shows stripe patterns for about twenty seconds
-    while the camera watches, and lumap learns where every projector pixel lands. The scan is
-    kept beside the show in `<show>.scan/`.
-  - **Wall photo** (Map): what each projector sees, under the canvas, so you map on screen with
-    the real wall in view. Corners snap to real corners and edges.
-  - **Find surfaces** (Map): the faces of boxes, frames, doors and round things the scan found,
-    as outlines you click to use. **Pick an object**: click anything on the photo to outline it
-    as a surface or cut it out of one.
-  - **Measured blends**: overlaps measured from the scans become edge-blend widths in one click.
-  - **Re-align**: the Go live check can test with the camera that nothing moved, and a bumped
-    projector's surfaces follow it in one click.
-  - **Room content** (Content): Trace the room, Letters (they land on your shadow), Shadow fill,
-    Shadow monsters, Snow that settles, Bouncing light and Marble run.
-  - **Paint** on the wall with a phone torch, a laser or your hand (pinch to draw, fist to
-    clear), and the **Camera** itself as live content.
-  - **Zones and gestures** (Show): motion in a zone of the camera picture, or a hand gesture,
-    drives any parameter through **Camera learn**, the way MIDI learn does.
-- **The lab**: `lumap --lab` serves a local automation API (127.0.0.1 only, token protected) that
-  drives the editor, the projectors and the camera from scripts, with `scripts/lab/lab.py` as
-  its client. See [docs/lab.md](docs/lab.md).
-
-## [0.5.1] - 2026-10-30
-
-### Added
-
-- A test that walks a first-timer from the start page through all four steps to a live show.
-
-### Changed
-
-- Plain words in the last corners that still said output or source: *Remove from the show*,
-  *Fit the projector*, *Match the content's shape*, projector window titles, the drop overlay,
-  the stage hint and the status messages.
-- The keyboard shortcuts window groups its keys by step: Everywhere, Setup, Map and Show.
-- Screenshots of every step and of the check before going live, with a short running order on
-  the Show step.
-
-### Fixed
-
-- F10 pressed while the check before going live is open closes it, instead of leaving it to
-  reappear after the show.
-
-## [0.5.0] - 2026-10-30
-
-lumap in four steps: Setup, Map, Content and Show.
-
-### Changed
-
-- A new shell: lumap now works in four steps, **1 Setup** (projectors), **2 Map** (surfaces),
-  **3 Content** (what they show) and **4 Show** (cues, control, going live), as tabs across the
-  top with a tick on each finished step, a coach line that says what to do now with a
-  *Next* button, and keys 1 to 4. The File, Edit and View menus become one *Menu*; Undo, Redo,
-  Identify, Blackout, Master and **Go live** sit in the top bar; Grid, Snap, Edit on the wall,
-  Stage view and Fit view sit above the canvas.
-- A start page replaces the welcome window: create a projector per display, start from the
-  demo, open a show, recent shows, and *Try a look*. Menu ▸ Home returns to it.
-- App settings (start page, ffmpeg, updates) move to a Settings window; messages appear as
-  toasts in the corner, and problems as a toast that stays until dismissed.
-- **Setup step**: projector cards (colour, size, where each one is, and pills for an open
-  window, an overlay or "off in show"), and one projector panel: a *Display* picker that puts
-  the projector on a display at full size or back to a floating window, window and in-show
-  toggles, Picture, Edge blending with *Suggest blends* and plainly named curves (Straight,
-  Smooth, Soft), Calibration chips with a *Gamma match* helper, and a *Precise* section for
-  size and position. The stage view is Setup's canvas.
-- **Map step**: *Layers* lists the surfaces of the projector being mapped, top first, with
-  an eye to show or hide, a lock badge, the content each one shows, and six dots to drag it
-  up or down; right-click for the rest. A tab per projector, *Add surface* and *Add cut-out*
-  sit above the canvas with the canvas toggles. Beside the selected surface a small action
-  bar offers Lock, Duplicate, Flip, Rotate, Fit, Curve (or Corners) and Delete. The surface
-  panel groups Content, Looks, Appearance (blend modes named Normal, Brighten, Light, Darken),
-  Shape (*Make it curved*, *Flatten the curve*, *Back to four corners*, *Reset shape*),
-  Arrange, Crop, Cut-outs and Precise (corners in pixels, order, curve patches, MIDI learn).
-  The canvas readout says "Point 2 · 1024.0, 512.5 px".
-- **Content step**: a library replaces the list of sources. Tiles for every look, with a small
-  moving preview; *In this show* for everything already in the project (right-click a tile for
-  its settings, or to remove it when no surface shows it); a live input field for Spout; test
-  patterns and plain white. Chips filter by look category, your media or patterns. Click a tile
-  to put it on the selected surface, or on every surface of the projector when none is
-  selected; or drag it onto a surface on the canvas, which lights up as you hover. *+ media*
-  and *+ generator* sit in the library's header. Previews are drawn only for tiles on screen,
-  at most three per frame.
-- **Show step**: the cue list moves from the bottom strip to the left as cards: a big *GO*
-  with the cue it will fade to under it, *Store this look* with a name and fade, and one card
-  per cue (number, name, fade, its own GO, a "live" pill on the running cue). Drag a card by
-  its dots to reorder; the selected card renames the cue (its OSC id stays), sets its fade,
-  updates it with the live look or deletes it; right-click for the rest. The right panel holds
-  a card per controller with an On/Off pill: Keyboard, Phone remote (with its QR code), OSC
-  (start and stop listening from here, feedback, and every address in a list) and MIDI (port,
-  learn, learned controls named like "CC 7 · channel 1").
-- **Go live** checks the show first: projectors on their displays, content on every surface,
-  ffmpeg when there is video, the show saved, and cues to fade between. Each line ticks, or
-  offers one click that puts it right (*Place on free displays*, *Choose content*, *Save the
-  show*, *Store the first cue* and so on); *Go live anyway* is always there. F10 still goes
-  live at once.
-- Projector tabs above the canvas on Map, Content and Show.
-- Information toasts let clicks through to whatever is under them; a problem shows at the
-  top until dismissed.
-- Plain words: Projector, Surface and Content in the interface. Project files and OSC
-  addresses keep `output`, `surface` and `source`.
-
-### Fixed
-
-- Typing in the show's name in the top bar keeps every key: the field used to be rebuilt from
-  the project every frame, so what was typed was thrown away.
-- Moving a cue keeps GO in order: the running cue used to be remembered by position, so after a
-  move GO could skip or repeat a cue.
-- The crop preview keeps its corner handles clear of the panel's scrollbar, which used to
-  take the drag when the panel was narrow.
-- A projector's width and height can be dragged or typed again: the fields used to re-read
-  the size every frame, so a drag never accumulated.
-
-## [0.4.0] - 2026-10-30
-
-Looks: something worth seeing on the wall before you own a single clip.
-
-### Added
-
-- Looks: seventeen ready-made animated looks that need no media, chosen from *Try a look* on the
-  welcome screen, the surface inspector's *Looks* section, or `lumap new FILE --look NAME`
-  (`lumap looks` lists them). Among them *Anniversary* (soft hearts drifting up, beating
-  together), *Candlelight*, *Edge chase*, *Night windows*, *Campfire*, *Northern lights* and
-  *Disco floor*.
-- Fourteen new generators behind them, grouped in the *+ source* menu: Edges (edge chase,
-  outline, scan), Facade (bricks, windows, blocks, wireframe), Nature (water, fire, aurora,
-  stars), Party (disco, kaleidoscope) and Romance (hearts). All are drawn by the CPU reference
-  renderer and proven against the GPU by a new golden case.
-- macOS groundwork: CI tests on macOS and builds a universal (Apple silicon + Intel),
-  ad-hoc-signed binary with a macOS 12 floor on every push; `docs/platforms.md` (from
-  `docs/platforms.json`, checked by `cargo xtask check-platforms`) says what works where and
-  which test proves it; live inputs go through `lumap_sources::live_input` (Spout on Windows,
-  Syphon planned), so a project naming a provider the platform lacks reports that plainly.
-
-### Changed
-
-- CI publishes releases: every green push to main whose `Cargo.toml` version has no release
-  yet becomes `v<version>` on GitHub Releases, with the installer, its fixed-name copy, the
-  portable zip and the SHA-256 files from the same run that installed and tested them. Bumping
-  the version is the release; tags are no longer pushed by hand. `release.yml` only builds
-  pre-releases on demand.
-
-## [0.3.1] - 2026-10-29
-
-### Fixed
-
-- lumap no longer dies silently on launch on PCs whose Intel Vulkan driver crashes when wgpu
-  creates the device: on Windows it now uses DirectX 12 unless `WGPU_BACKEND` says otherwise,
-  in the window and in `lumap render` alike.
-
-### Changed
-
-- The REX Technologies look: the ink, panel, raised and line greys of the REX product sites,
-  signal (`#D7FF3F`) as the one accent for selection, handles, the active cue and primary
-  buttons, live (`#FF774D`) for show mode, blackout and destructive choices, and Inter
-  (OFL 1.1, embedded) for every label. Welcome screen, toolbar, status bar, cue panel, show
-  screen, dialogs, inspectors, handles and the stage view were tidied to match; the layout is
-  unchanged and every button keeps its name. `docs/images/editor.png` and `welcome.png` are
-  rendered by an ignored UI test (`render_doc_screenshots`).
-
-## [0.3.0] - 2026-10-29
-
-The first release with an installer and an updater: from here on lumap keeps itself current.
-
-### Added
-
-- Product site at <https://tochi-mba.github.io/lumap/>, in the REX Technologies style, with a
-  download button that follows the visitor's platform and the latest release. `site/` is checked
-  by `scripts/check_site.py` and its tests (`cargo xtask site`, also on CI) and published by the
-  Pages workflow.
-- `.portfolio/project.json`, so the REX portfolio lists lumap.
-- Windows installer `lumap-Setup-<version>.exe` (Inno Setup, per user, no administrator
-  prompt): bundles ffmpeg and ffprobe (a pinned LGPL build, verified by SHA-256), the demo
-  project, the manual and the licences; offers a desktop shortcut, the `lumap` command on the
-  PATH and opening `.lumap.toml` projects with lumap. Every release also publishes it under the
-  fixed name `lumap-Setup.exe`, so `releases/latest/download/lumap-Setup.exe` is always the
-  newest. CI installs, runs and uninstalls it on every push.
-- lumap finds ffmpeg beside its own executable (`ffmpeg\ffmpeg.exe`, then `ffmpeg.exe`)
-  between the settings path and the PATH, and the show inspector says which copy is in use.
-- `lumap icon OUT` writes the app icon as a multi-size `.ico` (`cargo xtask icon` refreshes
-  `assets/lumap.ico`).
-- In-app updates: lumap asks GitHub for the latest release once a day (never during a show or
-  with an output window open), offers it in the status bar, downloads the installer only when
-  the *Updates* setting or the user says so, verifies it against the published SHA-256, and
-  installs only on *Install and restart*. Later and Skip as you would expect; developer builds
-  never update. Settings: `update.mode` (`notify`, `download`, `off`).
-
-## [0.2.0] - 2026-10-29
-
-First release under the lumap name, as a REX Technologies product, in its own repository.
-
-### Added
-
-- Welcome screen that creates an output per detected display, recent files, native file
-  dialogs, drag-and-drop of media, unsaved-changes prompts and a keyboard cheat sheet.
-- Edit on the wall: output windows show the same handles as the canvas; identify flashes
-  each output's name on its projector; cursor hides on idle outputs.
-- Canvas zoom and pan, output-space grid with snapping, numeric readout of the active
-  handle, fine and coarse nudges, align operations, duplicate, lock, rename, reorder and
-  context menus.
-- Video (`ffmpeg` subprocess), image sequences, GIFs and six animated generators with a
-  shared transport (`/source/<id>/play|loop|speed|restart`); thumbnails and a draggable
-  crop preview.
-- Cues: stored looks with crossfades, GO on Space, a button, OSC (`/cue/go`,
-  `/cue/<id>/go`, `/cue/stop`), MIDI or the phone remote.
-- MIDI learn for any parameter (fader, button and switch modes), saved in the project.
-- OSC feedback of every changed parameter to a `host:port`.
-- Phone remote: `lumap show --remote-port 8080` serves a page with blackout, master,
-  output levels, surface opacities and the cue list; the editor shows a QR code of it.
-- Settings file (`settings.toml` in the OS config directory) for ports, grid, snap,
-  autosave interval and the ffmpeg path.
-- Stage view (`T`): every placed output drawn to scale on the virtual desktop with monitor
-  outlines and the overlaps highlighted; click selects, drag moves the placement.
-- "Suggest blends" sets left/right or top/bottom blend widths from the overlap of placed
-  outputs.
-- Calibration overlays per output (grid, crosshair, colour bars, grey steps, blend check),
-  never shown in show mode, and a gamma match tool (`[` / `]` nudge the blend gamma).
-- Native Spout receiver on Windows (`--features spout`, vendored Spout2 SDK through
-  `spout2-rs`, DirectX 11 CPU path, no `unsafe` in lumap); a stub elsewhere.
-- Dark theme tuned for a booth, app and window icon, `docs/manual.md`.
-- `cargo xtask file-lengths` (also in `cargo xtask ci`): no source file over 1000 lines.
-
-### Changed
-
-- Project files can name only the blend edges and playback fields they set; the rest take
-  defaults (gamma 2.2, smooth curve, speed 1).
-- Source files over 1000 lines were split into modules (`editor/state/`, `editor/panels/`,
-  `project/`, `editor/ui_tests/`).
-- Linux CI installs `libasound2-dev` (MIDI) and `ffmpeg`, and requires the video tests.
-
-## [0.1.0] - 2026-10-29
-
-### Added
-
-- Corner-pin (homography) and bicubic Bezier mesh warps with perspective-correct sampling.
-- Gamma-correct soft-edge blending on all four edges with linear, smoothstep and cosine
-  curves; per-output brightness, contrast and gamma; master level and blackout.
-- Feathered polygon masks (holes and windows) per surface; four blend modes; source crop.
-- Sources: grid, bars, checker and ramp patterns, solid colours, PNG/JPEG images, and a
-  Spout receiver interface behind the `spout` feature.
-- Plain-text `.lumap.toml` projects with schema versioning, migration from the pre-release
-  format, validation and atomic saves.
-- egui editor with draggable handles, undo/redo with drag coalescing, inspector, object
-  tree, and per-output borderless always-on-top windows.
-- Locked show mode, autosave with recovery, render-loop watchdog with optional relaunch.
-- OSC control over every live parameter.
-- Headless CLI: `render`, `validate`, `migrate`, `new`.
-- CPU reference renderer, wgpu renderer, golden-image tests and GPU-versus-oracle tests.
-- CI on Linux and Windows with clippy, cargo-deny, coverage floors and a release workflow.
+Versions 0.7.1 and earlier are in [docs/changelog-archive.md](docs/changelog-archive.md).
 
 [Unreleased]: https://github.com/tochi-mba/lumap/compare/v0.8.0...HEAD
 [0.8.0]: https://github.com/tochi-mba/lumap/compare/v0.7.1...v0.8.0
-[0.7.1]: https://github.com/tochi-mba/lumap/compare/v0.7.0...v0.7.1
-[0.7.0]: https://github.com/tochi-mba/lumap/compare/v0.5.1...v0.7.0
-[0.5.1]: https://github.com/tochi-mba/lumap/compare/v0.5.0...v0.5.1
-[0.5.0]: https://github.com/tochi-mba/lumap/compare/v0.4.0...v0.5.0
-[0.2.0]: https://github.com/tochi-mba/lumap/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/tochi-mba/lumap/releases/tag/v0.1.0

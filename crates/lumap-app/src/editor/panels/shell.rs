@@ -10,6 +10,13 @@ use crate::settings::{Settings, UiMode};
 use eframe::egui::{self, Color32, RichText};
 use std::time::Instant;
 
+/// Why Undo is greyed out.
+pub const NOTHING_TO_UNDO: &str = "Nothing to undo yet.";
+/// Why Redo is greyed out.
+pub const NOTHING_TO_REDO: &str = "Nothing to redo: Redo brings back what Undo took away.";
+/// Why Menu > Recent shows is greyed out.
+pub const NO_RECENT_SHOWS: &str = "No recent shows yet: shows you open or save are listed here.";
+
 /// The five non-linear studio workspaces replacing the old 4-step wizard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Workspace {
@@ -200,12 +207,12 @@ fn top_controls_items(
 ) {
     menu(ui, editor, state, settings, actions);
     let go = crate::theme::primary_button(ui, "Go live").on_hover_text(
-        "Check the show, then lock editing and open every projector. F10 goes live without the check.",
+        "Check the show, then lock editing and open every projector. F10 opens the same check; F10 again goes live.",
     );
     hint_on_hover(
         &mut state.info_hint,
         &go,
-        "Go live: validate and lock full-screen show mode (F10 skips check).",
+        "Go live: check the show, then lock the Perform console for the show (F10).",
     );
     if go.clicked() {
         state.golive = true;
@@ -220,6 +227,41 @@ fn top_controls_items(
         editor_monitor,
         actions,
     );
+
+    let sim_btn = ui
+        .add(
+            egui::Button::new(
+                RichText::new("Wall Sim")
+                    .small()
+                    .color(if state.wall_sim_open {
+                        crate::theme::INK
+                    } else {
+                        crate::theme::TEXT
+                    }),
+            )
+            .fill(if state.wall_sim_open {
+                crate::theme::SIGNAL
+            } else {
+                crate::theme::RAISED
+            })
+            .stroke(egui::Stroke::new(
+                1.0,
+                if state.wall_sim_open {
+                    crate::theme::SIGNAL
+                } else {
+                    crate::theme::LINE
+                },
+            )),
+        )
+        .on_hover_text("Simulated Wall Mini-Window (Ctrl+Shift+M)");
+    hint_on_hover(
+        &mut state.info_hint,
+        &sim_btn,
+        "Toggle Offline Simulated Wall Mini-Window to preview your show without a projector.",
+    );
+    if sim_btn.clicked() {
+        actions.toggle_wall_sim = true;
+    }
 
     ui_mode_switch(ui, vp_w, state, actions);
 
@@ -276,6 +318,7 @@ fn top_controls_items(
             let now = editor.sources.time();
             editor.toggle_blackout(now);
         }
+        super::param_menu::blackout_menu(&bo_r, editor);
     }
 
     if vp_w >= 1220.0 {
@@ -293,6 +336,7 @@ fn top_controls_items(
         if ui
             .add_enabled(editor.history.can_redo(), egui::Button::new("Redo"))
             .on_hover_text(redo_hover)
+            .on_disabled_hover_text(NOTHING_TO_REDO)
             .clicked()
         {
             editor.redo();
@@ -304,6 +348,7 @@ fn top_controls_items(
         if ui
             .add_enabled(editor.history.can_undo(), egui::Button::new("Undo"))
             .on_hover_text(undo_hover)
+            .on_disabled_hover_text(NOTHING_TO_UNDO)
             .clicked()
         {
             editor.undo();
@@ -325,7 +370,10 @@ fn top_controls_items(
     super::lab_pill::pill_and_popover(ui, state, Instant::now());
 
     if vp_w >= 1520.0 {
-        param_slider(ui, editor, "Master", "/show/master", 0.0..=1.0);
+        // Perform has Master on its safety bus, right under this bar: one fader, not two.
+        if state.workspace != Workspace::Perform {
+            param_slider(ui, editor, "Master", "/show/master", 0.0..=1.0);
+        }
         super::steps::ambient::sound_toggle(ui, editor);
     }
 }
@@ -477,7 +525,9 @@ fn menu(
                         ui.close();
                     }
                 }
-            });
+            })
+            .response
+            .on_disabled_hover_text(NO_RECENT_SHOWS);
         });
         if ui.button("Save").on_hover_text("Ctrl+S").clicked() {
             actions.save = true;

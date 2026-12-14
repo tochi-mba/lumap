@@ -6,6 +6,7 @@
 //! and never draws on projector windows.
 
 use super::super::panels::shell::Workspace;
+use super::super::panels::steps::map::{ADD_MENU, TOOLS_MENU};
 use super::super::{LumapApp, Selection};
 use super::{guard, plugin};
 use eframe::egui;
@@ -85,7 +86,7 @@ pub fn place_for_address(addr: &ParamAddress, project: &Project) -> Place {
         ["ambient", "enabled"] => Place {
             step: Some(Workspace::Ambient),
             select: Some(Selection::None),
-            control: Some("Show between shows".into()),
+            control: Some("Room: Auto Between Shows".into()),
             fallback: Some("Ambient".into()),
             ..Default::default()
         },
@@ -240,10 +241,12 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
                 ..Default::default()
             });
         }
-        Action::AddSurface { projector, .. } => Place {
+        // "Add surface" and "Straight screen" are items of the toolbar's "+ Add" menu: ring
+        // the menu.
+        Action::AddSurface { projector, .. } | Action::StraightScreen { projector, .. } => Place {
             step: Some(Workspace::Design),
             output: Some(projector.clone()),
-            control: Some("Add surface".into()),
+            control: Some(ADD_MENU.into()),
             fallback: Some("Design".into()),
             ..Default::default()
         },
@@ -258,13 +261,6 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
             fallback: Some("Design".into()),
             ..Default::default()
         },
-        Action::StraightScreen { projector, .. } => Place {
-            step: Some(Workspace::Design),
-            output: Some(projector.clone()),
-            control: Some("Straight screen".into()),
-            fallback: Some("Design".into()),
-            ..Default::default()
-        },
         Action::OutlineSurface { projector, .. } => Place {
             step: Some(Workspace::Design),
             output: Some(projector.clone()),
@@ -272,7 +268,8 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
             fallback: Some("Design".into()),
             ..Default::default()
         },
-        Action::BalanceLevels => simple(Some(Workspace::Design), "Balance levels", Some("Design")),
+        // "Balance levels" and "Pin a point" are items of the toolbar's "Tools" menu.
+        Action::BalanceLevels => simple(Some(Workspace::Design), TOOLS_MENU, Some("Design")),
         Action::FollowCamera { .. } => simple(None, "Re-align", None),
         Action::SquareSurface { surface, .. }
         | Action::SnapEdges { surface, .. }
@@ -343,7 +340,7 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
                 id: surface.clone(),
                 mask: None,
             }),
-            control: Some("Pin a point".into()),
+            control: Some(TOOLS_MENU.into()),
             fallback: Some("Design".into()),
             ..Default::default()
         },
@@ -399,7 +396,7 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
             ..Default::default()
         },
         Action::Go { .. } => simple(Some(Workspace::Perform), "GO", Some("Perform")),
-        Action::StopShow => simple(Some(Workspace::Perform), "Stop show", Some("Perform")),
+        Action::StopShow => simple(Some(Workspace::Perform), "Stop all", Some("Perform")),
         Action::AddSongs { .. } => simple(Some(Workspace::Perform), "Add songs", Some("Perform")),
         Action::MakeShow { .. } => {
             simple(Some(Workspace::Perform), "Make the show", Some("Perform"))
@@ -459,11 +456,7 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
         Action::Recording { .. } => {
             simple(Some(Workspace::Perform), "Record the show", Some("Perform"))
         }
-        Action::Ambient { .. } => simple(
-            Some(Workspace::Ambient),
-            "Show ambient now",
-            Some("Ambient"),
-        ),
+        Action::Ambient { .. } => simple(Some(Workspace::Ambient), "Room: On Now", Some("Ambient")),
         Action::AmbientPut { .. } => {
             simple(Some(Workspace::Ambient), "Add to ambient", Some("Ambient"))
         }

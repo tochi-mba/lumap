@@ -38,7 +38,10 @@ pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceK
             let label = ui.label("Now playing colour");
             color_resp = Some(
                 ui.color_edit_button_rgba_unmultiplied(&mut c)
-                    .labelled_by(label.id),
+                    .labelled_by(label.id)
+                    .on_disabled_hover_text(
+                        "Tick \"Now playing colour of its own\" to pick a colour.",
+                    ),
             );
         });
     });

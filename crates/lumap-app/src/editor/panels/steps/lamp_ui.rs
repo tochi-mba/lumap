@@ -1,13 +1,33 @@
-//! Unified Room Lamp & Granular Controller Lab UI controls (colour, brightness, animated effects,
-//! priority mode selector, ambient lamp schedule, independent motor strength, Hz pulse rate, & flash timing).
+//! Unified Room Lamp & Granular Controller Lab UI controls: one four-tile Controller Lamp
+//! selector (Follow Show, Ambient Glow, Light Bridge, Lamp Off) over the stored `LampMode` and
+//! `AmbientLampMode`, brightness and effects, the shade chips, the Light Bridge's readiness, and
+//! the motor, pulse-rate and flash lab.
 
 use super::super::super::Editor;
 use super::super::Actions;
 use eframe::egui::{self, RichText};
 use lumap_core::game::{
-    day_cycle_rgb, eval_light_bridge, AmbientLampMode, LampEffect, LampMode, RumblePulse,
-    MAX_RATE_HZ, MAX_RUMBLE_MS,
+    day_cycle_rgb, eval_light_bridge, BridgeReadiness, LampEffect, RumblePulse, MAX_RATE_HZ,
+    MAX_RUMBLE_MS,
 };
+use lumap_core::haptics::{chip_hidden, priority_text, GlowKind, LampChoice, LampTile};
+
+/// Why the rumble buttons are greyed out.
+const VIBRATION_OFF: &str =
+    "Tick Vibration in the controller's settings (and clear Blackout) to feel these.";
+
+/// The Follow Show tile's checkbox: hold the shade chips' colour (stored as Manual).
+pub const HOLD_SHADE: &str = "Hold my shade";
+
+/// The Ambient Glow and Light Bridge checkbox: keep glowing through shows (stored as Ambient).
+pub const THROUGH_SHOWS: &str = "Glow through shows";
+
+/// The badge beside the tiles; its tooltip is the lamp's priority order.
+pub const PRIORITY_BADGE: &str = "Priority";
+
+/// What the shade chips say when picking one switches the lamp to holding it.
+pub const CHIP_SWITCHES: &str =
+    "Picking a shade switches the lamp to Follow Show, holding your shade, so you see it.";
 
 /// Shared rumble preset choices `(label, spec, pulse)` used by both Room Lamp and Automations.
 pub const RUMBLE_CHOICES: &[(&str, &str, RumblePulse)] = &[
@@ -25,8 +45,8 @@ pub fn pill(editor: &Editor) -> (String, bool) {
     (owner.to_string(), on)
 }
 
-/// Draws the unified Room Lamp card (active priority owner, mode, brightness/effects, colour
-/// swatches, ambient lamp schedule, and granular motor/flash lab).
+/// Draws the unified Room Lamp card (active owner, the Controller Lamp tiles and what each
+/// needs, brightness/effects, the shade chips, and the granular motor/flash lab).
 pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     let owner = editor.game.lamp_owner;
     ui.horizontal_wrapped(|ui| {
@@ -53,44 +73,214 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         }
     });
     ui.add_space(4.0);
-    mode_and_brightness_row(ui, editor);
+    tiles(ui, editor);
+    tile_details(ui, editor, actions);
+    ui.add_space(4.0);
+    ui.separator();
+    brightness_row(ui, editor);
     ui.add_space(4.0);
     lightbar_row(ui, editor);
-    ui.add_space(6.0);
-    ui.separator();
-    ui.add_space(4.0);
-    ambient_schedule_row(ui, editor, actions);
     ui.add_space(4.0);
     granular_lab(ui, editor);
 }
 
-fn mode_and_brightness_row(ui: &mut egui::Ui, editor: &mut Editor) {
-    let cur_mode = editor.project.game.lightbar.lamp_mode;
-    let cur_eff = editor.project.game.lightbar.effect;
-    let mut bri = editor.project.game.lightbar.brightness;
+/// Picks `choice` for the lamp (one undo step) when it differs from what is stored.
+fn choose(editor: &mut Editor, choice: LampChoice) {
+    if LampChoice::from_config(&editor.project.game.lightbar) != choice {
+        editor.game_settings(|g| choice.apply(&mut g.lightbar));
+    }
+}
 
+/// The four Controller Lamp tiles and the priority badge.
+fn tiles(ui: &mut egui::Ui, editor: &mut Editor) {
+    let now = LampChoice::from_config(&editor.project.game.lightbar);
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("Lamp mode").weak().small());
-        for mode in LampMode::ALL {
-            let active = cur_mode == mode;
-            let txt = RichText::new(mode.label()).small();
-            let btn = if active {
+        ui.label(RichText::new("Controller Lamp").strong());
+        crate::theme::pill_tone(ui, PRIORITY_BADGE, crate::theme::PillTone::Neutral)
+            .on_hover_text(priority_text());
+    });
+    ui.horizontal_wrapped(|ui| {
+        for tile in LampTile::ALL {
+            let txt = RichText::new(tile.label());
+            let btn = if now.tile == tile {
+                egui::Button::new(txt.color(crate::theme::INK)).fill(crate::theme::SIGNAL)
+            } else {
+                egui::Button::new(txt)
+            };
+            if ui
+                .add(btn.min_size(egui::vec2(96.0, 28.0)))
+                .on_hover_text(tile.help())
+                .clicked()
+            {
+                choose(editor, now.with_tile(tile));
+            }
+        }
+    });
+    ui.label(RichText::new(now.tile.help()).weak().small());
+}
+
+/// What the chosen tile needs: Follow Show's hold, Ambient Glow's shade or sun, the Light
+/// Bridge's readiness and locate row.
+fn tile_details(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
+    let now = LampChoice::from_config(&editor.project.game.lightbar);
+    match now.tile {
+        LampTile::FollowShow => {
+            let mut hold = now.hold_shade;
+            if ui
+                .checkbox(&mut hold, HOLD_SHADE)
+                .on_hover_text(
+                    "Keep the shade chips' colour and never blend to an ambient glow between \
+                     shows (show cues still change the shade).",
+                )
+                .changed()
+            {
+                choose(
+                    editor,
+                    LampChoice {
+                        hold_shade: hold,
+                        ..now
+                    },
+                );
+            }
+        }
+        LampTile::AmbientGlow => {
+            glow_row(ui, editor, now);
+            through_shows(ui, editor, now);
+        }
+        LampTile::LightBridge => {
+            bridge_rows(ui, editor, actions);
+            through_shows(ui, editor, now);
+        }
+        LampTile::Off => {}
+    }
+}
+
+fn through_shows(ui: &mut egui::Ui, editor: &mut Editor, now: LampChoice) {
+    let mut through = now.through_shows;
+    if ui
+        .checkbox(&mut through, THROUGH_SHOWS)
+        .on_hover_text(
+            "Keep this glow even while a show runs, instead of handing the lamp to show cues.",
+        )
+        .changed()
+    {
+        choose(
+            editor,
+            LampChoice {
+                through_shows: through,
+                ..now
+            },
+        );
+    }
+}
+
+fn swatch(ui: &mut egui::Ui, rgb: [u8; 3]) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+    ui.painter().circle_filled(
+        r.center(),
+        5.5,
+        egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
+    );
+}
+
+/// Ambient Glow's sub-toggle (Fixed shade / Solar Sun) and its shade or today's sun.
+fn glow_row(ui: &mut egui::Ui, editor: &mut Editor, now: LampChoice) {
+    ui.horizontal_wrapped(|ui| {
+        for kind in GlowKind::ALL {
+            let txt = RichText::new(kind.label()).small();
+            let btn = if now.glow == kind {
                 egui::Button::new(txt.color(crate::theme::INK)).fill(crate::theme::SIGNAL)
             } else {
                 egui::Button::new(txt)
             };
             if ui.add(btn).clicked() {
-                editor.game_settings(|g| g.lightbar.lamp_mode = mode);
+                choose(editor, LampChoice { glow: kind, ..now });
+            }
+        }
+        match now.glow {
+            GlowKind::Fixed => {
+                let mut rgb = editor.project.game.lightbar.ambient_rgb;
+                if ui.color_edit_button_srgb(&mut rgb).changed() {
+                    editor.game_settings(|g| g.lightbar.ambient_rgb = rgb);
+                }
+                for &(lbl, col) in &[
+                    ("Amber shade", [255, 160, 72]),
+                    ("Cool mist", [140, 200, 255]),
+                ] {
+                    if ui.small_button(lbl).clicked() {
+                        editor.game_settings(|g| g.lightbar.ambient_rgb = col);
+                    }
+                }
+            }
+            GlowKind::SolarSun => {
+                swatch(ui, day_cycle_rgb(editor.lamp_hour()));
+                ui.label(RichText::new("Now").weak().small());
             }
         }
     });
+    if now.glow == GlowKind::SolarSun {
+        let note = match editor.today_sun() {
+            Some(sun) => format!(
+                "Follows today's sun: sunrise {}, sunset {}.",
+                lumap_core::sun::format_hour(sun.sunrise),
+                lumap_core::sun::format_hour(sun.sunset)
+            ),
+            None => "Walks through the day on fixed hours. Set the Ambient schedule to Follow \
+                     real sun to follow today's sunrise and sunset."
+                .to_string(),
+        };
+        ui.label(RichText::new(note).weak().small());
+    }
+}
 
+/// The Light Bridge's readiness banner, its live phase once ready, and the locate row.
+fn bridge_rows(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
+    let readiness = editor.light_bridge_readiness();
+    ui.horizontal_wrapped(|ui| {
+        let tone = if readiness.is_ready() {
+            crate::theme::PillTone::Signal
+        } else {
+            crate::theme::PillTone::Neutral
+        };
+        crate::theme::pill_tone(ui, &readiness.banner(), tone);
+        if readiness.is_ready() {
+            let bridge = eval_light_bridge(editor.sources.time(), [0.5, 0.5], &[]);
+            swatch(ui, bridge.lamp_rgb);
+            ui.label(RichText::new(bridge.phase.label()).weak().small());
+        }
+    });
+    let note = match &readiness {
+        BridgeReadiness::Ready { projector } => format!(
+            "Linked to the controller on {projector}: light flows between the ambient pieces \
+             (or the surfaces) and the controller."
+        ),
+        BridgeReadiness::OutsideBeam => "The controller was found outside every projector's \
+             light: move it into one and locate it again. Until then the lamp glows the \
+             steady ambient shade."
+            .to_string(),
+        BridgeReadiness::NotLocated | BridgeReadiness::ControllerOff => "Locate the controller \
+             with the camera so projector light can enter and leave it. Until then the lamp \
+             glows the steady ambient shade."
+            .to_string(),
+    };
+    ui.label(RichText::new(note).weak().small());
+    super::locate_ui::row(
+        ui,
+        editor,
+        actions,
+        "The Light Bridge passes light between it and the wall.",
+    );
+}
+
+fn brightness_row(ui: &mut egui::Ui, editor: &mut Editor) {
+    let cur_eff = editor.project.game.lightbar.effect;
+    let mut bri = editor.project.game.lightbar.brightness;
     ui.horizontal_wrapped(|ui| {
         let blbl = ui.label(RichText::new("Lamp glow").weak().small());
         let bri_r = ui
             .add(egui::Slider::new(&mut bri, 0..=100).suffix("%"))
             .labelled_by(blbl.id)
-            .on_hover_text("Master brightness for Show Cue, Ambient Lamp, and Manual Lamp");
+            .on_hover_text("Master brightness for the show, the ambient glow and your shade");
         if bri_r.changed() {
             editor.game_settings_live(false, |g| g.lightbar.brightness = bri);
         }
@@ -112,6 +302,30 @@ fn mode_and_brightness_row(ui: &mut egui::Ui, editor: &mut Editor) {
     });
 }
 
+/// Sets the show shade to `rgb`; when another owner would cover it (lamp off, an ambient glow
+/// all the time or between shows), also switches to Follow Show holding the shade, in the same
+/// undo step, so the colour is seen at once instead of being overwritten next frame.
+fn pick_shade(editor: &mut Editor, rgb: [u8; 3]) {
+    #[allow(clippy::cast_possible_truncation)]
+    let hidden = chip_hidden(&editor.project.game.lightbar, editor.ambient_mix() as f32);
+    editor.game_settings(|g| {
+        g.lightbar.rgb = rgb;
+        if hidden {
+            LampChoice {
+                tile: LampTile::FollowShow,
+                hold_shade: true,
+                ..LampChoice::from_config(&g.lightbar)
+            }
+            .apply(&mut g.lightbar);
+        }
+    });
+    let (on, off) = (
+        editor.project.game.lightbar.flash_on,
+        editor.project.game.lightbar.flash_off,
+    );
+    editor.set_lightbar(rgb, on, off);
+}
+
 fn lightbar_row(ui: &mut egui::Ui, editor: &mut Editor) {
     const CHIPS: &[(&str, [u8; 3])] = &[
         ("CandleGlow", [255, 132, 40]),
@@ -125,13 +339,12 @@ fn lightbar_row(ui: &mut egui::Ui, editor: &mut Editor) {
         ("LED Off", [0, 0, 0]),
     ];
     let mut rgb = editor.project.game.lightbar.rgb;
-    let flash_on = editor.project.game.lightbar.flash_on;
-    let flash_off = editor.project.game.lightbar.flash_off;
+    #[allow(clippy::cast_possible_truncation)]
+    let hidden = chip_hidden(&editor.project.game.lightbar, editor.ambient_mix() as f32);
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("Shade").weak().small());
         if ui.color_edit_button_srgb(&mut rgb).changed() {
-            editor.game_settings(|g| g.lightbar.rgb = rgb);
-            editor.set_lightbar(rgb, flash_on, flash_off);
+            pick_shade(editor, rgb);
         }
         for &(name, col) in CHIPS {
             let active = rgb == col;
@@ -141,98 +354,17 @@ fn lightbar_row(ui: &mut egui::Ui, editor: &mut Editor) {
             } else {
                 egui::Button::new(text)
             };
-            if ui.add(btn).clicked() {
-                editor.game_settings(|g| g.lightbar.rgb = col);
-                editor.set_lightbar(col, flash_on, flash_off);
+            let mut r = ui.add(btn);
+            if hidden {
+                r = r.on_hover_text(CHIP_SWITCHES);
+            }
+            if r.clicked() {
+                pick_shade(editor, col);
             }
         }
     });
-}
-
-fn ambient_schedule_row(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
-    let cur = editor.project.game.lightbar.ambient_lamp;
-    let mut chosen = cur;
-    ui.horizontal_wrapped(|ui| {
-        egui::ComboBox::from_label("Room lamp (ambient)")
-            .selected_text(chosen.label())
-            .show_ui(ui, |ui| {
-                for mode in AmbientLampMode::ALL {
-                    ui.selectable_value(&mut chosen, mode, mode.label());
-                }
-            });
-        if chosen != cur {
-            editor.game_settings(|g| g.lightbar.ambient_lamp = chosen);
-        }
-        match chosen {
-            AmbientLampMode::Off => {}
-            AmbientLampMode::Fixed => {
-                let mut rgb = editor.project.game.lightbar.ambient_rgb;
-                if ui.color_edit_button_srgb(&mut rgb).changed() {
-                    editor.game_settings(|g| g.lightbar.ambient_rgb = rgb);
-                }
-                for &(lbl, col) in &[
-                    ("Amber shade", [255, 160, 72]),
-                    ("Cool mist", [140, 200, 255]),
-                ] {
-                    if ui.small_button(lbl).clicked() {
-                        editor.game_settings(|g| g.lightbar.ambient_rgb = col);
-                    }
-                }
-            }
-            AmbientLampMode::DayCycle => {
-                let rgb = day_cycle_rgb(editor.local_hour());
-                let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
-                ui.painter().circle_filled(
-                    r.center(),
-                    5.5,
-                    egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
-                );
-                ui.label(RichText::new("Now").weak().small());
-            }
-            AmbientLampMode::LightBridge => {
-                let bridge = eval_light_bridge(editor.sources.time(), [0.5, 0.5], &[]);
-                let [r, g, b] = bridge.lamp_rgb;
-                let (sw, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
-                ui.painter()
-                    .circle_filled(sw.center(), 5.5, egui::Color32::from_rgb(r, g, b));
-                ui.label(RichText::new(bridge.phase.label()).weak().small());
-            }
-        }
-    });
-    if chosen == AmbientLampMode::LightBridge {
-        if let Some(loc) = &editor.project.game.controller_location {
-            if let (Some(proj), Some(_)) = (&loc.projector, loc.projector_pos) {
-                ui.label(
-                    RichText::new(format!(
-                        "Linked to controller on {proj} — light flows between room surfaces and the controller."
-                    ))
-                    .weak()
-                    .small(),
-                );
-            } else {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new("Controller seen outside scanned projector beams; re-locate inside a projector beam for wall hand-off.")
-                            .weak()
-                            .small(),
-                    );
-                    if ui.small_button("Locate for Light Bridge").clicked() {
-                        actions.locate_controller = Some(true);
-                    }
-                });
-            }
-        } else {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    RichText::new("Locate controller with the camera so projector light can enter and leave it.")
-                        .weak()
-                        .small(),
-                );
-                if ui.small_button("Locate for Light Bridge").clicked() {
-                    actions.locate_controller = Some(true);
-                }
-            });
-        }
+    if hidden {
+        ui.label(RichText::new(CHIP_SWITCHES).weak().small());
     }
 }
 
@@ -309,6 +441,7 @@ fn granular_lab(ui: &mut egui::Ui, editor: &mut Editor) {
                 let vib = editor.project.game.vibration && !editor.project.blackout;
                 if ui
                     .add_enabled(vib, egui::Button::new("Fire custom"))
+                    .on_disabled_hover_text(VIBRATION_OFF)
                     .clicked()
                 {
                     editor.trigger_rumble(RumblePulse::with_rate(
@@ -322,7 +455,11 @@ fn granular_lab(ui: &mut egui::Ui, editor: &mut Editor) {
                     editor.trigger_rumble(RumblePulse::STOP);
                 }
                 for &(name, _, preset) in RUMBLE_CHOICES {
-                    if ui.add_enabled(vib, egui::Button::new(name)).clicked() {
+                    if ui
+                        .add_enabled(vib, egui::Button::new(name))
+                        .on_disabled_hover_text(VIBRATION_OFF)
+                        .clicked()
+                    {
                         editor.game.custom_left = preset.left;
                         editor.game.custom_right = preset.right;
                         editor.game.custom_ms = preset.duration_ms;

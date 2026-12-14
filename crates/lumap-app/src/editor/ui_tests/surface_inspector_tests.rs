@@ -1,0 +1,438 @@
+//! The Surface inspector through the real UI: Opacity and Level in percent, the one alignment
+//! check, the Fit to scan menu, the curve grid beside Make it curved, the Precise rows named by
+//! corner, Reset crop, the Cut-out / Window switch, the Pins empty state and the short action
+//! bar with its More menu.
+
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
+
+use super::*;
+use crate::editor::panels::steps::map_actions::{MORE_MENU, NO_PINS, NO_PINS_HINT};
+use crate::editor::panels::steps::surface_masks::ADD_POINT_TIP;
+use crate::editor::panels::steps::surface_shape::FIT_MENU;
+use crate::editor::panels::steps::surface_values::{percent_text, LEVEL_HINT, OPACITY_HINT};
+use egui_kittest::kittest::NodeT;
+use lumap_core::project::Crop;
+use lumap_core::warp::Quad;
+
+fn on_map() -> Harness<'static, LumapApp> {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    h
+}
+
+/// The Transform tab of wall-left's inspector.
+fn on_transform() -> Harness<'static, LumapApp> {
+    let mut h = on_map();
+    click(&mut h, "wall-left");
+    click(&mut h, "Transform");
+    h
+}
+
+/// Gives the first projector a scan, named by the show the way a real scan leaves it.
+fn scan_left(h: &mut Harness<'static, LumapApp>) {
+    let left = h.state().editor.project.outputs[0].id.clone();
+    let scan = crate::editor::wall::tests::leaning_scan(&left);
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    h.state_mut().editor.scans.put(scan);
+    settle(h);
+}
+
+/// What the number field named `label` shows.
+fn field(h: &Harness<'static, LumapApp>, label: &str) -> Option<String> {
+    h.get_by_role_and_label(Role::SpinButton, label).value()
+}
+
+/// The number in the number field named `label`.
+fn number(h: &Harness<'static, LumapApp>, label: &str) -> f64 {
+    h.get_by_role_and_label(Role::SpinButton, label)
+        .accesskit_node()
+        .numeric_value()
+        .unwrap()
+}
+
+fn undo_len(h: &Harness<'static, LumapApp>) -> usize {
+    h.state().editor.history.undo_len()
+}
+
+#[test]
+fn opacity_and_level_read_as_percentages_while_the_show_keeps_fractions() {
+    let mut h = on_transform();
+    assert_eq!(field(&h, "Opacity").as_deref(), Some("100%"));
+    assert_eq!(field(&h, "Level").as_deref(), Some("100%"));
+    // Each says what it is: Level is the brightness trim that Balance levels sets.
+    for (label, hint) in [("Opacity", OPACITY_HINT), ("Level", LEVEL_HINT)] {
+        let slider = h.get_by_role_and_label(Role::Slider, label);
+        assert_eq!(
+            slider.accesskit_node().description().as_deref(),
+            Some(hint),
+            "{label}"
+        );
+    }
+
+    // The logo is stored at 0.8 and reads 80%: showing it changes nothing.
+    click(&mut h, "right");
+    h.state_mut().editor.select_surface("logo", false);
+    settle(&mut h);
+    assert_eq!(field(&h, "Opacity").as_deref(), Some("80%"));
+    assert_eq!(
+        h.state().editor.project.surface("logo").unwrap().opacity,
+        0.8
+    );
+
+    // Dragging it stores a fraction, as one undo step, and the field follows in percent.
+    let before_undo = undo_len(&h);
+    h.get_by_role_and_label(Role::Slider, "Opacity")
+        .scroll_to_me();
+    settle(&mut h);
+    let r = h.get_by_role_and_label(Role::Slider, "Opacity").rect();
+    drag(
+        &mut h,
+        egui::pos2(r.right() - 8.0, r.center().y),
+        egui::pos2(r.left() + 8.0, r.center().y),
+    );
+    let stored = h.state().editor.project.surface("logo").unwrap().opacity;
+    assert!(
+        (0.0..0.5).contains(&stored),
+        "a fraction near the low end, got {stored}"
+    );
+    assert_eq!(undo_len(&h), before_undo + 1);
+    assert_eq!(field(&h, "Opacity"), Some(percent_text(stored)));
+    assert!(h.state_mut().editor.undo());
+    assert_eq!(
+        h.state().editor.project.surface("logo").unwrap().opacity,
+        0.8
+    );
+}
+
+#[test]
+fn one_check_alignment_button_replaces_the_two_checks() {
+    let mut h = on_transform();
+    // Before a scan there is nothing to look closer at, but the check is offered.
+    assert!(h.query_by_label("Check alignment").is_some());
+    assert!(h.query_by_label("Look closer").is_none());
+    for gone in ["Check the outline", "Check this surface's alignment"] {
+        assert!(h.query_by_label(gone).is_none(), "{gone}");
+    }
+    click(&mut h, "Check alignment");
+    assert_eq!(h.state().live.align.asked, vec!["wall-left".to_string()]);
+    assert!(h.state().live.align.open);
+    click(&mut h, "Close alignment check");
+    assert!(!h.state().live.align.open);
+
+    // With a scan: still one alignment check, beside Look closer.
+    scan_left(&mut h);
+    for there in ["Look closer", "Slowly, for daylight", "Check alignment"] {
+        assert!(h.query_by_label(there).is_some(), "{there}");
+    }
+    for gone in ["Check the outline", "Check this surface's alignment"] {
+        assert!(h.query_by_label(gone).is_none(), "{gone}");
+    }
+}
+
+#[test]
+fn fit_to_scan_is_one_menu_that_waits_for_a_scan() {
+    let fits = ["Snap to edges", "Make level", "Square to the object"];
+    let mut h = on_transform();
+    // No scan: one greyed-out button where three used to be.
+    assert!(h.get_by_label(FIT_MENU).accesskit_node().is_disabled());
+    for item in fits {
+        assert!(h.query_by_label(item).is_none(), "{item}");
+    }
+
+    // A plain rectangle, the shape the scan's own tests square up.
+    h.state_mut().editor.set_warp(
+        "wall-left",
+        WarpKind::Quad(Quad {
+            corners: [
+                Vec2::new(0.3, 0.3),
+                Vec2::new(0.7, 0.3),
+                Vec2::new(0.7, 0.7),
+                Vec2::new(0.3, 0.7),
+            ],
+        }),
+    );
+    h.state_mut().editor.commit();
+    scan_left(&mut h);
+    assert!(!h.get_by_label(FIT_MENU).accesskit_node().is_disabled());
+    for item in fits {
+        assert!(h.query_by_label(item).is_none(), "{item} waits in the menu");
+    }
+    click(&mut h, FIT_MENU);
+    for item in fits {
+        assert!(h.query_by_label(item).is_some(), "{item}");
+    }
+
+    let before = surface_warp(&h, "wall-left");
+    click(&mut h, "Square to the object");
+    assert_ne!(surface_warp(&h, "wall-left"), before);
+    assert!(
+        h.state().editor.status.starts_with("Squared to the object"),
+        "{}",
+        h.state().editor.status
+    );
+    assert!(
+        h.query_by_label("Snap to edges").is_none(),
+        "picking one closes the menu"
+    );
+    // One undo step, like the button it replaces.
+    assert!(h.state_mut().editor.undo());
+    assert_eq!(surface_warp(&h, "wall-left"), before);
+}
+
+#[test]
+fn the_curve_grid_is_set_beside_make_it_curved_and_not_under_precise() {
+    let grid = ["Curve patches across", "Curve patches down"];
+    let mut h = on_transform();
+    // Precise is still folded away: the grid is in Shape, with the button that uses it,
+    // above the next row.
+    let make = h.get_by_label("Make it curved").rect();
+    let next_row = h.get_by_label(FIT_MENU).rect();
+    for name in grid {
+        let r = h.get_by_role_and_label(Role::SpinButton, name).rect();
+        assert!(
+            r.top() >= make.top() - 2.0 && r.bottom() <= next_row.top() + 2.0,
+            "{name} sits with Make it curved: {r:?}, {make:?}, {next_row:?}"
+        );
+    }
+
+    // The button makes a curve of the size the steppers say.
+    h.state_mut().panels.mesh_cols = 3;
+    settle(&mut h);
+    click(&mut h, "Make it curved");
+    let WarpKind::Bezier(b) = surface_warp(&h, "wall-left") else {
+        panic!("curved")
+    };
+    assert_eq!((b.cols, b.rows), (3, 2));
+
+    // Curved: the same steppers change the grid, and Apply waits until they differ.
+    assert!(h
+        .get_by_label("Apply patches")
+        .accesskit_node()
+        .is_disabled());
+    h.state_mut().panels.mesh_rows = 4;
+    settle(&mut h);
+    click(&mut h, "Apply patches");
+    let WarpKind::Bezier(b) = surface_warp(&h, "wall-left") else {
+        panic!("still curved")
+    };
+    assert_eq!((b.cols, b.rows), (3, 4));
+
+    // Opening Precise adds no second set of steppers.
+    click(&mut h, "Precise");
+    for name in grid {
+        assert_eq!(
+            h.get_all_by_role_and_label(Role::SpinButton, name).count(),
+            1,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_precise_rows_are_named_by_corner_and_axis() {
+    let mut h = on_transform();
+    click(&mut h, "Precise");
+    for corner in ["Top left", "Top right", "Bottom right", "Bottom left"] {
+        assert!(h.query_by_label(corner).is_some(), "{corner}");
+        for axis in ["X", "Y"] {
+            let name = format!("{corner} {axis}");
+            assert!(
+                h.query_by_role_and_label(Role::SpinButton, &name).is_some(),
+                "{name}"
+            );
+        }
+    }
+    assert!(h.query_by_label("Corner 1").is_none());
+    for old in ["Corner 1 across", "Corner 1 down"] {
+        assert!(
+            h.query_by_role_and_label(Role::SpinButton, old).is_none(),
+            "{old}"
+        );
+    }
+
+    // Each field is that corner, in projector pixels: wall-left's corners on a 1920 x 1080
+    // projector.
+    let (w, tall) = {
+        let out = h.state().editor.project.output("left").unwrap();
+        (f64::from(out.width), f64::from(out.height))
+    };
+    for (name, expected) in [
+        ("Top left X", 0.05 * w),
+        ("Top left Y", 0.08 * tall),
+        ("Top right X", 0.98 * w),
+        ("Top right Y", 0.04 * tall),
+        ("Bottom right X", 0.96 * w),
+        ("Bottom right Y", 0.95 * tall),
+        ("Bottom left X", 0.03 * w),
+        ("Bottom left Y", 0.9 * tall),
+    ] {
+        let shown = number(&h, name);
+        assert!(
+            (shown - expected).abs() < 1e-6,
+            "{name}: {shown} is not {expected}"
+        );
+    }
+    assert!(h.query_by_label("MIDI learn opacity").is_some());
+
+    // A curved surface's rows have the same names.
+    click(&mut h, "Make it curved");
+    for name in ["Top left X", "Bottom right Y"] {
+        assert!(
+            h.query_by_role_and_label(Role::SpinButton, name).is_some(),
+            "{name} on a curve"
+        );
+    }
+    assert!((number(&h, "Top left X") - 0.05 * w).abs() < 1e-3);
+    assert!((number(&h, "Bottom right Y") - 0.95 * tall).abs() < 1e-3);
+}
+
+#[test]
+fn the_crop_reads_in_percent_and_reset_crop_goes_back_to_the_whole_picture() {
+    let mut h = on_transform();
+    click(&mut h, "Crop");
+    // wall-left shows the left 60% of its content.
+    assert!(h
+        .query_by_label("Left 0%, top 0%, width 60%, height 100%")
+        .is_some());
+    assert!(!h.get_by_label("Reset crop").accesskit_node().is_disabled());
+
+    let before_undo = undo_len(&h);
+    click(&mut h, "Reset crop");
+    assert_eq!(
+        h.state().editor.project.surface("wall-left").unwrap().crop,
+        Crop::default()
+    );
+    assert_eq!(undo_len(&h), before_undo + 1);
+    assert!(h
+        .query_by_label("The whole picture is used (100%).")
+        .is_some());
+    assert!(
+        h.get_by_label("Reset crop").accesskit_node().is_disabled(),
+        "nothing left to reset"
+    );
+
+    // One undo brings the crop back, and with it something to reset.
+    assert!(h.state_mut().editor.undo());
+    settle(&mut h);
+    assert_eq!(
+        h.state()
+            .editor
+            .project
+            .surface("wall-left")
+            .unwrap()
+            .crop
+            .w,
+        0.6
+    );
+    assert!(h
+        .query_by_label("Left 0%, top 0%, width 60%, height 100%")
+        .is_some());
+    assert!(!h.get_by_label("Reset crop").accesskit_node().is_disabled());
+}
+
+#[test]
+fn a_shape_is_a_cut_out_or_a_window_and_its_feather_reads_in_percent() {
+    let subtract = |h: &Harness<'static, LumapApp>| {
+        h.state().editor.project.surface("wall-left").unwrap().masks[0].subtract
+    };
+    let mut h = on_map();
+    click(&mut h, "wall-left");
+    click(&mut h, "Masks & Pins");
+    click(&mut h, "+ cut-out");
+    // A new shape is a cut-out. The checkbox is gone: two named halves say what it is.
+    assert!(subtract(&h));
+    assert!(h
+        .query_by_label("Hide what is inside (off: show only inside)")
+        .is_none());
+    assert!(h.query_by_label("Cut-out 1 \u{b7} 4 points").is_some());
+    assert!(h.query_by_label(ADD_POINT_TIP).is_some());
+    // Stored as 0.02 of the surface, shown as 2%.
+    assert_eq!(field(&h, "Feather").as_deref(), Some("2%"));
+
+    let before_undo = undo_len(&h);
+    click(&mut h, "Window");
+    assert!(!subtract(&h));
+    assert_eq!(undo_len(&h), before_undo + 1);
+    assert!(h.query_by_label("Window 1 \u{b7} 4 points").is_some());
+    // Picking the kind it already is changes nothing.
+    click(&mut h, "Window");
+    assert!(!subtract(&h));
+    assert_eq!(undo_len(&h), before_undo + 1);
+    click(&mut h, "Cut-out");
+    assert!(subtract(&h));
+    assert_eq!(undo_len(&h), before_undo + 2);
+    assert_eq!(
+        h.state().editor.project.surface("wall-left").unwrap().masks[0].feather,
+        0.02,
+        "the feather is still a fraction of the surface"
+    );
+}
+
+#[test]
+fn a_surface_without_pins_says_what_a_pin_is_and_lists_them_once_it_has_some() {
+    let mut h = on_map();
+    click(&mut h, "wall-left");
+    click(&mut h, "Masks & Pins");
+    // The section is there before the first pin, and says where pins come from.
+    assert!(h.query_by_label("Pins").is_some());
+    assert!(h.query_by_label(NO_PINS).is_some());
+    assert!(h.query_by_label(NO_PINS_HINT).is_some());
+
+    crate::editor::square::pins::pin(
+        &mut h.state_mut().editor,
+        "wall-left",
+        "keyhole",
+        Vec2::new(0.5, 0.5),
+    )
+    .unwrap();
+    settle(&mut h);
+    assert!(h.query_by_label(NO_PINS).is_none());
+    assert!(h.query_by_label("Pins").is_some());
+    click(&mut h, "Remove keyhole");
+    assert!(h
+        .state()
+        .editor
+        .project
+        .surface("wall-left")
+        .unwrap()
+        .pins
+        .is_empty());
+    assert!(h.query_by_label(NO_PINS).is_some());
+}
+
+#[test]
+fn the_action_bar_has_five_buttons_and_the_rest_are_under_more() {
+    let more = ["Flip", "Rotate", "Fit", "Front", "Back"];
+    let order = |h: &Harness<'static, LumapApp>| -> Vec<String> {
+        h.state()
+            .editor
+            .project
+            .surfaces_for_output("right")
+            .iter()
+            .map(|s| s.id.clone())
+            .collect()
+    };
+    let mut h = on_map();
+    click(&mut h, "right");
+    click(&mut h, "logo");
+    for label in ["Lock", "Duplicate", "Curve", MORE_MENU, "Delete"] {
+        assert!(h.query_by_label(label).is_some(), "{label} is on the bar");
+    }
+    for label in more {
+        assert!(h.query_by_label(label).is_none(), "{label} waits in More");
+    }
+
+    assert_eq!(order(&h), ["wall-right", "logo"]);
+    click(&mut h, MORE_MENU);
+    for label in more {
+        assert!(h.query_by_label(label).is_some(), "{label} is in More");
+    }
+    click(&mut h, "Back");
+    assert_eq!(order(&h), ["logo", "wall-right"]);
+    assert!(
+        h.query_by_label("Back").is_none(),
+        "picking one closes the menu"
+    );
+    menu(&mut h, MORE_MENU, "Front");
+    assert_eq!(order(&h), ["wall-right", "logo"]);
+}

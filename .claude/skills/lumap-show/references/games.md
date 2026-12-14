@@ -70,6 +70,9 @@ non-blocking UDP OSC to `osc_host:osc_port`:
     `"portal"`, `"door"`, `"heavy"`, `"heartbeat"`, `"max"`, `"stop"`, `0..1`, or `"l,r,ms,hz"`)
     and `/game/lightbar` (`"off"`, preset name, `"#RRGGBB"`, `"r,g,b"`, or `"r,g,b,on,off"`). Both
     zero immediately on blackout or helper exit.
+  - **Room Lamp colour in one message:** send `/lightbar/rgb` with `"#RRGGBB"` to set the lamp's
+    colour at once, so it never shows a mix of the old and the new channel (the phone remote
+    does). `/lightbar/r`, `/g` and `/b` remain for a fader per channel.
   - **Room Lamp integration (`/lightbar/*`):** `/lightbar/r`, `/lightbar/g`, `/lightbar/b`, and
     `/lightbar/brightness` are included in `cues::live_addresses`, so storing a Cue captures
     the controller lamp shade and **GO** crossfades it alongside projector surfaces (shown as a
@@ -78,8 +81,17 @@ non-blocking UDP OSC to `osc_host:osc_port`:
     / `Pulse` effects plus `AmbientLampMode::DayCycle` and `AmbientLampMode::LightBridge`
     (`crates/lumap-core/src/light_bridge.rs` + `crates/lumap-app/src/editor/light_bridge.rs`: an
     animated comet orb glides across projector surfaces into the optically located controller,
-    dives into its physical lightbar while shifting colour, and launches back onto the wall), and
+    dives into its physical lightbar while shifting colour, and launches back onto the wall,
+    travelling between the ambient pieces that are up; it animates only once the controller is
+    located inside a projector's light, glowing the steady ambient shade until then), and
     throttles Bluetooth HID writes to 20 Hz.
+  - **One Controller Lamp selector in the editor:** the Room Lamp card shows four tiles over the
+    two stored enums (`LampChoice` in `crates/lumap-core/src/haptics/choice.rs`): *Follow Show*
+    (*Hold my shade* = `LampMode::Manual`), *Ambient Glow* (*Fixed shade* = `Fixed`, *Solar Sun*
+    = `DayCycle`, which follows today's sunrise and sunset when the Ambient schedule follows the
+    real sun), *Light Bridge*, *Lamp Off*; *Glow through shows* = `LampMode::Ambient`. OSC, the
+    phone and `/lab/act` still send `mode` and `ambient`. A shade chip that another owner would
+    cover switches the lamp to Follow Show holding it, so the colour is seen.
   - **`/lab` rig automation:** `GET /lab/state` exposes `game.*` (Game Mode, HUD, controller
     status + location, lamp, Light Bridge phase) and `automations.*`, `POST /lab/locate_controller`
     runs the dark->white optical beacon scan, and `POST /lab/act` accepts `{"do": "game", ...}`,

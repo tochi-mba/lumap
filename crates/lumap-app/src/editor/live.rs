@@ -25,6 +25,8 @@ pub struct LiveState {
     pub(super) previous: Vec<CamEvent>,
     /// Shadow inputs per projector and when they were made.
     pub(super) shadows: HashMap<String, (Instant, ShadowInput)>,
+    /// What each projector somebody paints on with a light shows, and when that was worked out.
+    pub(super) lit: HashMap<String, (Instant, ShadowInput)>,
     /// A corner held by a pinching hand: surface, corner index.
     pub(super) grab: Option<(String, usize)>,
     /// The outcome of the last scan, for the lab.
@@ -61,6 +63,9 @@ pub struct LiveState {
     /// Until when the camera is kept open with nothing else using it (the lab's photos, or
     /// `{"do": "camera", "hold": ...}`).
     pub camera_hold: Option<Instant>,
+    /// Short warm-camera grace window (`15 s`) keeping the webcam alive between Setup preview and
+    /// opening Room Calibration Studio or starting a scan.
+    pub camera_warm_until: Option<Instant>,
     /// The camera is held off (`{"do": "camera", "busy": true}`): nothing opens it.
     pub camera_busy: bool,
     /// Per-camera busy locks keyed by camera slot id or device name.
@@ -242,7 +247,9 @@ impl LumapApp {
         }
         if let Some(why) = self.pace.slow_for_scan(&self.editor.sources) {
             log::warn!("starting scan while editor is slow (pausing live previews): {why}");
-            self.editor.status = "Pausing live previews for a smooth scan…".into();
+            self.editor.status =
+                "lumap was busy drawing your looks, so it paused them for the scan. They come                  back when it ends."
+                    .into();
         }
         if let Some(s) = &mut self.scan {
             if matches!(s.phase(), Phase::Adjust(_)) {
@@ -325,6 +332,7 @@ impl LumapApp {
         self.live.lab_scan = false;
         self.live.warnings.clear();
         self.panels.scan_sheet = true;
+        self.touch_camera_warm(now);
         Ok(())
     }
 
@@ -519,7 +527,8 @@ impl LumapApp {
         if self.panels.scan_sheet {
             panels::scan::sheet(
                 ctx,
-                &self.editor,
+                &mut self.editor,
+                &mut self.camera,
                 self.scan.as_ref(),
                 closer.as_ref().filter(|_| !self.live.closer.manual),
                 &self.live.skipped,
@@ -562,14 +571,20 @@ impl LumapApp {
         self.watch_camera(now);
         self.followed_camera();
         self.tick_vision(now);
+        self.room.set_sim_pointer(self.wall_sim.sim_pointer.clone());
         let shared = self.vision.as_ref().map(Vision::shared);
         self.room.sync(&mut self.editor, shared.as_ref());
+        // A Tesla arc that struck the controller taps it.
+        if let Some(tap) = lumap_session::room::light_fx::take_rumble() {
+            self.editor.trigger_rumble(tap);
+        }
         self.panels.seen = self.vision.as_ref().map(Vision::seen);
         let now_secs = self.editor.sources.time();
         self.editor
             .tick_companion(now, now_secs, self.panels.seen.as_ref());
         let pause_view = self.editor.power.pause_previews && !self.editor.show_mode;
         if !pause_view
+            && !self.optical_scan_active()
             && crate::editor::state::companion_view::should_publish_companion_view(
                 &self.editor,
                 now,
@@ -594,7 +609,11 @@ impl LumapApp {
                 now,
             );
         }
-        // A picture nothing shows any more is let go with its camera.
+        // Keep the 15 s warm-camera grace window alive across Calibration Studio and optical
+        // scans without holding the OS camera open once the user closes Setup's "Look through it".
+        if self.panels.scan_sheet || self.optical_scan_active() {
+            self.touch_camera_warm(now);
+        }
         self.panels.camera_frame = if std::mem::take(&mut self.panels.want_camera) {
             self.camera_device()
                 .and_then(|d| self.camera.latest(&d, now))
@@ -606,9 +625,34 @@ impl LumapApp {
         self.camera.tick();
     }
 
+    /// Refreshes the 15-second warm-camera grace window across Setup -> Scan transitions.
+    pub(crate) fn touch_camera_warm(&mut self, now: Instant) {
+        if self.editor.show_mode || self.live.camera_busy {
+            self.live.camera_warm_until = None;
+            return;
+        }
+        let until = now + Duration::from_secs(15);
+        if self.live.camera_warm_until.is_none_or(|t| t < until) {
+            self.live.camera_warm_until = Some(until);
+        }
+    }
+
     /// Runs the vision worker while something wants it and feeds its reports to Camera learn,
-    /// gestures, paint clearing and the hand cursor.
+    /// gestures, paint clearing, the hand cursor and room presence. Presence reads the same
+    /// worker on the hub's one camera stream; with no fresh picture it gets nothing and the
+    /// room is run by hand.
     pub(crate) fn tick_vision(&mut self, now: Instant) {
+        let presence = self.editor.presence_wants_camera();
+        let reading = self.watch_vision(now, presence);
+        let clock = self.editor.sources.time();
+        self.editor.feed_presence(clock, reading);
+    }
+
+    fn watch_vision(
+        &mut self,
+        now: Instant,
+        presence: bool,
+    ) -> Option<crate::editor::state::ambient_presence::PresenceReading> {
         self.flush_phone_gamepad_osc();
         let (spot, hand_paint, shadows) = self.room.needs_camera();
         let setup = &self.editor.project.camera;
@@ -644,20 +688,21 @@ impl LumapApp {
             || shadows
             || game_vision
             || companion_vision
+            || presence
             || (!zones.is_empty() && (!setup.map.mappings.is_empty() || learning || meters));
-        if !wanted || self.editor.scan_pattern.is_some() {
+        if !wanted || self.optical_scan_active() {
             self.vision = None;
             self.editor.hand_cursor.clear();
-            return;
+            return None;
         }
         let hands = hands || companion_vision;
         let Some(device) = self.camera.resolve(&vision_device) else {
             self.vision = None;
-            return;
+            return None;
         };
         let Some(stream) = self.camera.ensure(&device, now) else {
             self.vision = None;
-            return;
+            return None;
         };
         if self
             .vision
@@ -671,23 +716,30 @@ impl LumapApp {
         } else {
             Vec::new()
         };
-        let Some(v) = &self.vision else { return };
+        let lit = self.spot_inputs(now);
+        let v = self.vision.as_ref()?;
         v.want(Wants {
             spot,
             zones,
             shadows: shadow_inputs,
             hands,
+            lit,
+            presence,
         });
         let seen = v.seen();
         self.camera_events(&seen);
         self.hand_cursor(&seen);
         self.stream_game_vision(&seen);
+        super::live_camera::presence_reading(&seen, presence, now)
     }
 
     /// Updates `editor.room_light` from dark camera photos or scan black frames and syncs
     /// [`lumap_sources::SourceSet::set_room_light`] for Ambient room-light adaptation.
     pub(crate) fn sync_ambient_room_light(&mut self, _now: Instant) {
         use lumap_sources::room_light::{LightAdaptation, LightSource, RoomLightReading};
+        if self.optical_scan_active() {
+            return;
+        }
         if self.editor.scan_pattern.is_none()
             && !self.live.camera_busy
             && (self.editor.project.blackout || self.editor.open_outputs.is_empty())

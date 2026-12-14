@@ -4,13 +4,61 @@
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, Color32, RichText};
-use lumap_core::midimap::{MidiKey, MidiMode};
+
+/// The OSC card's title: what it is for first, the protocol's name after.
+pub const OSC_CARD: &str = "Control from other apps (OSC)";
+/// Starts the OSC listener.
+pub const OSC_START: &str = "Start listening";
+/// Stops it.
+pub const OSC_STOP: &str = "Stop listening";
+/// Lets other devices on the network reach it.
+pub const OSC_LAN: &str = "Accept messages from other devices on this network";
+/// Sends every change back to a control surface.
+pub const FEEDBACK_APPLY: &str = "Send changes back";
+/// The example address the card offers to copy.
+pub const OSC_EXAMPLE: &str = "/cue/go";
+/// Copies [`OSC_EXAMPLE`].
+pub const OSC_COPY: &str = "Copy /cue/go";
+
+/// Where the count of OSC messages that changed something is kept, frame to frame.
+fn osc_seen_id() -> egui::Id {
+    egui::Id::unique("lumap-osc-messages-applied")
+}
+
+/// Counts `n` more OSC messages that changed something, for the card's status line.
+pub fn count_osc(ctx: &egui::Context, n: usize) {
+    if n > 0 {
+        ctx.data_mut(|d| *d.get_temp_mut_or_default::<usize>(osc_seen_id()) += n);
+    }
+}
+
+/// How many OSC messages have changed something since lumap started.
+fn osc_seen(ctx: &egui::Context) -> usize {
+    ctx.data(|d| d.get_temp::<usize>(osc_seen_id()))
+        .unwrap_or(0)
+}
+
+/// The OSC card's status line: off, or the port and what has come in.
+#[must_use]
+pub fn osc_status(port: Option<u16>, applied: usize) -> String {
+    match port {
+        None => "Not listening. Start listening to take messages from TouchOSC, QLab, \
+                 Companion and the like."
+            .to_string(),
+        Some(p) if applied == 1 => format!("Listening on port {p}: 1 message received"),
+        Some(p) => format!("Listening on port {p}: {applied} messages received"),
+    }
+}
 
 /// Every OSC address lumap answers, for the Addresses list.
 const OSC_ADDRESSES: &[(&str, &str)] = &[
     ("/cue/go", "GO the next cue"),
     ("/cue/<id>/go", "GO one cue"),
-    ("/cue/stop", "Stop the fade"),
+    ("/cue/back", "Back to the cue before"),
+    ("/cue/stop", "Stop the fade, the list and the music"),
+    ("/cue/pause", "Hold the show: fade, next cue, music"),
+    ("/cue/resume", "Let a paused show run on"),
+    ("/cue/seek", "Move the show and its music to N s"),
     ("/record/start", "Record the show through the camera"),
     ("/record/stop", "Stop recording"),
     ("/record/toggle", "Start or stop recording"),
@@ -26,6 +74,8 @@ const OSC_ADDRESSES: &[(&str, &str)] = &[
     ("/ambient/active", "Sent back: 1 while it is on the wall"),
     ("/show/blackout", "0 or 1"),
     ("/show/master", "0 to 1"),
+    ("/show/go_guard", "Seconds a doubled GO is ignored"),
+    ("/music/volume", "How loud the songs are, 0 to 1"),
     (
         "/game/rumble",
         "Vibrate controller: 0..1, preset, or l,r,ms,hz",
@@ -38,6 +88,7 @@ const OSC_ADDRESSES: &[(&str, &str)] = &[
         "/lightbar/r",
         "Room lamp red, 0 to 1 (also /g, /b, stored in cues)",
     ),
+    ("/lightbar/rgb", "Room lamp colour in one message, #RRGGBB"),
     ("/lightbar/brightness", "Room lamp brightness, 0 to 1"),
     ("/lightbar/mode", "show, ambient, manual, or off"),
     ("/lightbar/effect", "solid, breathe, candle, or pulse"),
@@ -71,7 +122,7 @@ const KEYS: &[(&str, &str)] = &[
     ("M", "Ambient sound on and off"),
     ("R", "Record on and off (twice to stop)"),
     ("? / F1", "Keyboard shortcuts"),
-    ("F10", "Go live without the check"),
+    ("F10", "Check the show and go live (again: go live)"),
     ("Esc Esc", "Leave show mode"),
 ];
 
@@ -175,17 +226,17 @@ fn control_tab(
                 }
             });
     });
-    let remote = editor.remote_url();
+    let remote_on = editor.remote.is_some();
     card(
         ui,
         "Phone remote",
-        if remote.is_some() { "On" } else { "Off" },
-        remote.is_some(),
-        |ui| phone(ui, remote.as_deref(), editor.remote_pin(), state, actions),
+        if remote_on { "On" } else { "Off" },
+        remote_on,
+        |ui| phone(ui, editor, state, actions),
     );
     let osc = editor.osc.as_ref().map(|s| s.local_addr().port());
     let osc_pill = osc.map_or_else(|| "Off".to_string(), |p| format!("Port {p}"));
-    card(ui, "OSC", &osc_pill, osc.is_some(), |ui| {
+    card(ui, OSC_CARD, &osc_pill, osc.is_some(), |ui| {
         osc_card(ui, editor, osc, state, actions);
     });
     let watching = state.seen.is_some();
@@ -202,7 +253,7 @@ fn control_tab(
         "MIDI",
         midi.as_deref().unwrap_or("Off"),
         midi.is_some(),
-        |ui| midi_card(ui, editor, state, actions),
+        |ui| super::midi::card(ui, editor, state, actions),
     );
 }
 
@@ -227,19 +278,15 @@ pub(in crate::editor) fn card(
         .show(ui, body);
 }
 
-/// The phone remote: a port, start and stop, pairing PIN, and the address with a QR code.
-fn phone(
-    ui: &mut egui::Ui,
-    url: Option<&str>,
-    pin: Option<&str>,
-    state: &mut PanelState,
-    actions: &mut Actions,
-) {
+/// The phone remote: a port, start and stop, then who the link is for, the network it points
+/// at, the address with a QR code, and the pairing PIN.
+fn phone(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, actions: &mut Actions) {
+    let running = editor.remote.is_some();
     ui.horizontal_wrapped(|ui| {
         let label = ui.label("Remote port");
         ui.add(egui::DragValue::new(&mut state.remote_port).range(0..=65535))
             .labelled_by(label.id);
-        if url.is_some() {
+        if running {
             if ui.button("Stop remote").clicked() {
                 actions.remote_port = Some(0);
             }
@@ -247,28 +294,109 @@ fn phone(
             actions.remote_port = Some(state.remote_port);
         }
     });
-    let Some(url) = url else {
+    if !running {
         ui.label(
             RichText::new("GO, blackout and the master fader from any phone on the same Wi-Fi.")
                 .weak()
                 .small(),
         );
         return;
+    }
+    let role = remote_role_picker(ui);
+    remote_network_picker(ui, editor.remote_host, actions);
+    let Some(url) = editor.remote_role_url(role) else {
+        return;
     };
-    ui.label(RichText::new(url).monospace().color(crate::theme::SIGNAL));
-    if let Some(pin) = pin {
+    remote_link(ui, &url, role);
+    if let Some(pin) = editor.remote_pin() {
         ui.label(
             RichText::new(format!("Pairing PIN: {pin}"))
                 .monospace()
                 .strong(),
-        );
+        )
+        .on_hover_text("Typed into the page instead of scanning. It pairs the full remote.");
     }
     ui.label(
         RichText::new("Scan with a phone on the same Wi-Fi:")
             .weak()
             .small(),
     );
-    qr_code(ui, url);
+    qr_code(ui, &url);
+}
+
+/// Who the link on screen is for: everything, or only the show, the room, a guest's lamp and
+/// game, or the game. Each has a token of its own and lumap holds whoever opens the link to
+/// it, so a guest's QR code cannot run the show. The choice lasts as long as the window.
+fn remote_role_picker(ui: &mut egui::Ui) -> lumap_control::web::RemoteRole {
+    use lumap_control::web::RemoteRole;
+    let key = ui.make_persistent_id("lumap-remote-role");
+    let mut role: RemoteRole = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_default();
+    ui.label(RichText::new("Who is this link for?").weak().small());
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        for choice in RemoteRole::ALL {
+            if ui
+                .selectable_label(role == choice, choice.label())
+                .clicked()
+            {
+                role = choice;
+            }
+        }
+    });
+    ui.ctx().data_mut(|d| d.insert_temp(key, role));
+    ui.label(RichText::new(role.summary()).weak().small());
+    role
+}
+
+/// Which of this machine's networks the link points at. Automatic takes the one a phone is
+/// most likely on and never a VPN or a virtual switch (WSL, Hyper-V, Docker); the list is
+/// for the day the phone is somewhere else.
+fn remote_network_picker(ui: &mut egui::Ui, host: Option<std::net::IpAddr>, actions: &mut Actions) {
+    let networks = lumap_control::web::lan_interfaces();
+    let address = |nic: &lumap_control::web::LanInterface| std::net::IpAddr::V4(nic.ip);
+    let chosen = host.map_or_else(
+        || "Automatic".to_string(),
+        |ip| {
+            networks
+                .iter()
+                .find(|nic| address(nic) == ip)
+                .map_or_else(|| ip.to_string(), lumap_control::web::LanInterface::label)
+        },
+    );
+    ui.horizontal_wrapped(|ui| {
+        egui::ComboBox::from_label("Remote network")
+            .selected_text(chosen)
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(host.is_none(), "Automatic").clicked() {
+                    actions.remote_host = Some(String::new());
+                }
+                for nic in &networks {
+                    let ip = address(nic);
+                    if ui.selectable_label(host == Some(ip), nic.label()).clicked() {
+                        actions.remote_host = Some(ip.to_string());
+                    }
+                }
+            });
+        if ui
+            .button("Rescan networks")
+            .on_hover_text("Look again after plugging in a cable or joining another Wi-Fi.")
+            .clicked()
+        {
+            lumap_control::web::rescan_lan_interfaces();
+        }
+    });
+}
+
+/// The link itself, and a button that copies it for a message or an email.
+fn remote_link(ui: &mut egui::Ui, url: &str, role: lumap_control::web::RemoteRole) {
+    ui.label(RichText::new(url).monospace().color(crate::theme::SIGNAL));
+    if ui
+        .button("Copy remote URL")
+        .on_hover_text(format!("Copies the {} link.", role.label()))
+        .clicked()
+    {
+        ui.ctx().copy_text(url.to_string());
+    }
 }
 
 /// Paints a scannable QR code for `url` in black-on-white (cached as a texture per URL).
@@ -309,7 +437,8 @@ pub(in crate::editor::panels) fn qr_code(ui: &mut egui::Ui, url: &str) {
     );
 }
 
-/// OSC: the listening port, where changes are echoed to, and every address.
+/// OSC: what it is for, the listening port and its status, an address to copy, where
+/// changes are echoed to, and every address.
 fn osc_card(
     ui: &mut egui::Ui,
     editor: &Editor,
@@ -317,23 +446,53 @@ fn osc_card(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
+    ui.label(
+        RichText::new(
+            "Lets lighting desks, show controllers and phone apps press GO, black out or move \
+             a fader by sending OSC messages over the network.",
+        )
+        .weak()
+        .small(),
+    );
     ui.horizontal(|ui| {
         let label = ui.label("OSC port");
         ui.add(egui::DragValue::new(&mut state.osc_port).range(1..=65535))
             .labelled_by(label.id);
         if port.is_some() {
-            if ui.button("Stop OSC").clicked() {
+            if ui.button(OSC_STOP).clicked() {
                 actions.osc_port = Some(0);
             }
-        } else if ui.button("Listen").clicked() {
+        } else if ui
+            .button(OSC_START)
+            .on_hover_text("Open the OSC port so other apps can reach lumap")
+            .clicked()
+        {
             actions.osc_port = Some(state.osc_port);
+        }
+    });
+    ui.label(RichText::new(osc_status(port, osc_seen(ui.ctx()))).small());
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Try it: send").weak().small());
+        ui.label(RichText::new(OSC_EXAMPLE).monospace().small());
+        ui.label(
+            RichText::new("with no arguments to press GO.")
+                .weak()
+                .small(),
+        );
+        if ui
+            .small_button(OSC_COPY)
+            .on_hover_text("Copy the address to paste into your OSC app")
+            .clicked()
+        {
+            ui.ctx().copy_text(OSC_EXAMPLE.to_string());
         }
     });
     let mut osc_lan = state.osc_lan;
     if ui
-        .checkbox(&mut osc_lan, "Accept OSC from other devices on LAN")
+        .checkbox(&mut osc_lan, OSC_LAN)
         .on_hover_text(
-            "Off binds 127.0.0.1 only (same computer); on binds 0.0.0.0 for TouchOSC / hardware controllers on Wi-Fi",
+            "Off: only apps on this computer can send (127.0.0.1). On: other devices on the \
+             Wi-Fi can too, such as TouchOSC on a tablet or a hardware controller (0.0.0.0)",
         )
         .changed()
     {
@@ -353,7 +512,14 @@ fn osc_card(
         )
         .labelled_by(label.id)
         .on_hover_text("Every change is sent back here, so a control surface stays in step");
-        if ui.button("Apply feedback").clicked() {
+        if ui
+            .button(FEEDBACK_APPLY)
+            .on_hover_text(
+                "Send every change (from the screen, cues, MIDI or the phone) back to this \
+                 address, so a TouchOSC or Lemur layout follows lumap. Empty turns it off",
+            )
+            .clicked()
+        {
             actions.feedback = Some(state.feedback_target.trim().to_string());
         }
     });
@@ -374,117 +540,4 @@ fn osc_card(
                 }
             });
     });
-}
-
-/// "CC 7 · channel 1", "Note 60 · channel 10": channels counted from one, as on the hardware.
-fn key_label(key: MidiKey) -> String {
-    match key {
-        MidiKey::Cc {
-            channel,
-            controller,
-        } => format!("CC {controller} · channel {}", channel + 1),
-        MidiKey::Note { channel, note } => format!("Note {note} · channel {}", channel + 1),
-    }
-}
-
-fn mode_label(mode: MidiMode) -> &'static str {
-    match mode {
-        MidiMode::Fader => "fader",
-        MidiMode::Button => "button",
-        MidiMode::Switch => "switch",
-    }
-}
-
-/// MIDI: the input port, learning a control for an address, and what is learned.
-fn midi_card(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    state: &mut PanelState,
-    actions: &mut Actions,
-) {
-    ui.horizontal(|ui| {
-        egui::ComboBox::from_label("MIDI port")
-            .selected_text(if state.midi_port.is_empty() {
-                "None"
-            } else {
-                state.midi_port.as_str()
-            })
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut state.midi_port, String::new(), "None");
-                let ports = state.midi_ports.clone();
-                for port in ports {
-                    ui.selectable_value(&mut state.midi_port, port.clone(), port);
-                }
-            });
-    });
-    ui.horizontal(|ui| {
-        if ui.button("Refresh MIDI ports").clicked() {
-            state.midi_ports = lumap_control::midi::ports().unwrap_or_default();
-        }
-        if ui.button("Open MIDI port").clicked() {
-            actions.midi_port = Some(state.midi_port.clone());
-        }
-    });
-    if let Some(e) = editor.last_midi {
-        ui.label(
-            RichText::new(format!("Last message: {} = {}", key_label(e.key), e.value))
-                .monospace()
-                .small(),
-        );
-    }
-    crate::theme::section_header(ui, "Learn");
-    ui.horizontal_wrapped(|ui| {
-        let label = ui.label("Learn address");
-        let w = (ui.available_width() - 12.0).clamp(90.0, 170.0);
-        ui.add(egui::TextEdit::singleline(&mut state.midi_address).desired_width(w))
-            .labelled_by(label.id)
-            .on_hover_text("Any OSC address above, such as /show/master or /cue/go");
-    });
-    ui.horizontal_wrapped(|ui| {
-        for (what, mode) in [
-            ("Learn fader", MidiMode::Fader),
-            ("Learn button", MidiMode::Button),
-            ("Learn switch", MidiMode::Switch),
-        ] {
-            if ui.button(what).clicked() {
-                editor.arm_midi_learn(state.midi_address.trim(), mode);
-            }
-        }
-    });
-    if let Some((address, _)) = editor.midi_learn.clone() {
-        ui.horizontal(|ui| {
-            crate::theme::pill(ui, "learning", true);
-            ui.label(format!("move a control for {address}"));
-            if ui.button("Cancel learn").clicked() {
-                editor.midi_learn = None;
-            }
-        });
-    }
-    let mappings = editor.project.midi.mappings.clone();
-    for m in mappings {
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(format!(
-                    "{} → {} ({})",
-                    key_label(m.key),
-                    m.address,
-                    mode_label(m.mode)
-                ))
-                .small(),
-            );
-            ui.push_id((&m.key, &m.address), |ui| {
-                let forget_btn = ui
-                    .small_button("Forget")
-                    .on_hover_text(format!("Remove mapping for {}", m.address));
-                let forget_label = format!("Forget {}", m.address);
-                forget_btn.widget_info(move || {
-                    egui::WidgetInfo::labeled(egui::Role::Button, true, forget_label.clone())
-                });
-                if forget_btn.clicked() {
-                    let address = m.address.clone();
-                    editor.edit(move |p| p.midi.forget(&address));
-                }
-            });
-        });
-    }
 }

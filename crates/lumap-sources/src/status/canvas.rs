@@ -167,6 +167,12 @@ pub fn polygon(x: f32, y: f32, points: &[(f32, f32)]) -> f32 {
     sign * d.sqrt()
 }
 
+thread_local! {
+    /// The glyph mask and the halo blur's buffers [`Canvas::text`] reuses, so writing a line
+    /// does not allocate four buffers every time.
+    static TEXT_SCRATCH: std::cell::RefCell<[Vec<f32>; 4]> = std::cell::RefCell::default();
+}
+
 /// Where light is gathered before it becomes a frame.
 pub struct Canvas {
     /// Width in pixels.
@@ -506,56 +512,58 @@ impl Canvas {
             (pen + 2.0 * pad).ceil() as usize + 2,
             (size * 1.4 + 2.0 * pad).ceil() as usize,
         );
-        let mut mask = vec![0.0_f32; mw * mh];
-        for (id, at) in placed {
-            let glyph = id.with_scale_and_position(scale, ab_glyph::point(left + at, baseline));
-            if let Some(outline) = font.outline_glyph(glyph) {
-                let b = outline.px_bounds();
-                outline.draw(|gx, gy, cov| {
-                    let px = (b.min.x - mx) as i64 + i64::from(gx);
-                    let py = (b.min.y - my) as i64 + i64::from(gy);
-                    if px >= 0 && py >= 0 && (px as usize) < mw && (py as usize) < mh {
-                        let i = py as usize * mw + px as usize;
-                        mask[i] = mask[i].max(cov.clamp(0.0, 1.0));
+        TEXT_SCRATCH.with(|cell| {
+            let mut bufs = cell.borrow_mut();
+            let [mask, scratch, pass1, pass2] = &mut *bufs;
+            mask.clear();
+            mask.resize(mw * mh, 0.0);
+            for (id, at) in placed {
+                let glyph = id.with_scale_and_position(scale, ab_glyph::point(left + at, baseline));
+                if let Some(outline) = font.outline_glyph(glyph) {
+                    let b = outline.px_bounds();
+                    outline.draw(|gx, gy, cov| {
+                        let px = (b.min.x - mx) as i64 + i64::from(gx);
+                        let py = (b.min.y - my) as i64 + i64::from(gy);
+                        if px >= 0 && py >= 0 && (px as usize) < mw && (py as usize) < mh {
+                            let i = py as usize * mw + px as usize;
+                            mask[i] = mask[i].max(cov.clamp(0.0, 1.0));
+                        }
+                    });
+                }
+            }
+            let halo = if ink.glow > 0.0 && ink.reach >= 1.0 {
+                let r = (ink.reach / 2.5).ceil().max(1.0) as usize;
+                blur_into(mask, mw, mh, r, scratch, pass1);
+                blur_into(pass1, mw, mh, r, scratch, pass2);
+                Some(&*pass2)
+            } else {
+                None
+            };
+            for my_i in 0..mh {
+                let cy = my as i64 + my_i as i64;
+                if cy < 0 || cy >= i64::from(self.height) {
+                    continue;
+                }
+                for mx_i in 0..mw {
+                    let cx = mx as i64 + mx_i as i64;
+                    if cx < 0 || cx >= i64::from(self.width) {
+                        continue;
                     }
-                });
-            }
-        }
-        let halo = if ink.glow > 0.0 && ink.reach >= 1.0 {
-            let r = (ink.reach / 2.5).ceil().max(1.0) as usize;
-            let mut scratch = vec![0.0_f32; mask.len()];
-            let mut pass1 = vec![0.0_f32; mask.len()];
-            let mut pass2 = vec![0.0_f32; mask.len()];
-            blur_into(&mask, mw, mh, r, &mut scratch, &mut pass1);
-            blur_into(&pass1, mw, mh, r, &mut scratch, &mut pass2);
-            Some(pass2)
-        } else {
-            None
-        };
-        for my_i in 0..mh {
-            let cy = my as i64 + my_i as i64;
-            if cy < 0 || cy >= i64::from(self.height) {
-                continue;
-            }
-            for mx_i in 0..mw {
-                let cx = mx as i64 + mx_i as i64;
-                if cx < 0 || cx >= i64::from(self.width) {
-                    continue;
-                }
-                let i = my_i * mw + mx_i;
-                let mut k = mask[i];
-                if let Some(h) = &halo {
-                    k += (1.0 - k) * (h[i] * ink.glow * 1.6).min(1.0);
-                }
-                if k <= 0.0 {
-                    continue;
-                }
-                let p = &mut self.light[(cy as u32 * self.width + cx as u32) as usize];
-                for (v, c) in p.iter_mut().zip(ink.color) {
-                    *v += c * ink.alpha * k;
+                    let i = my_i * mw + mx_i;
+                    let mut k = mask[i];
+                    if let Some(h) = halo {
+                        k += (1.0 - k) * (h[i] * ink.glow * 1.6).min(1.0);
+                    }
+                    if k <= 0.0 {
+                        continue;
+                    }
+                    let p = &mut self.light[(cy as u32 * self.width + cx as u32) as usize];
+                    for (v, c) in p.iter_mut().zip(ink.color) {
+                        *v += c * ink.alpha * k;
+                    }
                 }
             }
-        }
+        });
         pen
     }
 

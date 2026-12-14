@@ -5,6 +5,9 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+mod setlist;
+pub use setlist::{setlist_file_name, with_setlist_extension, SETLIST_EXTENSION};
+
 /// Default gap (seconds) between one show finishing and the next entry starting.
 pub const DEFAULT_GAP_SECONDS: f64 = 5.0;
 

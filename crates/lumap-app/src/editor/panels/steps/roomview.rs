@@ -35,8 +35,7 @@ pub fn lay(editor: &mut Editor, pick: &str) {
             .map(|o| o.id.clone())
         else {
             editor.status =
-                "Scan the room in step 1, Setup, first: a room view draws through the scans."
-                    .into();
+                "Scan the room in Rig first: a room view draws through the scans.".into();
             return;
         };
         let found = editor.project.sources.iter().find(
@@ -92,7 +91,7 @@ pub fn library_section(ui: &mut egui::Ui, editor: &mut Editor) {
         let scanned = editor.project.outputs.iter().any(|o| o.scan.is_some());
         if ui
             .add_enabled(scanned, egui::Button::new("Lay over the room"))
-            .on_disabled_hover_text("Scan the room in step 1, Setup, first")
+            .on_disabled_hover_text("Scan the room in Rig first")
             .clicked()
         {
             lay(editor, &pick);

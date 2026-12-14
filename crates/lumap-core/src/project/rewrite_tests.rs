@@ -35,6 +35,7 @@ fn rich_cross_referenced_project() -> Project {
             color: [1.0; 4],
             speed: 1.0,
             text: String::new(),
+            tuning: RoomTuning::default(),
         },
     });
     p.sources.push(Source {
@@ -126,7 +127,7 @@ fn rich_cross_referenced_project() -> Project {
     });
 
     let mut piece = Piece::new("backdrop", "wall-left", "overview");
-    piece.layers.push(ambient::PieceLayer::new("top", "bars"));
+    piece.layers.push(PieceLayer::new("top", "bars"));
     piece.sound = Some(PieceSound::new("rain.wav"));
     p.ambient.pieces.push(piece);
     p.ambient.enabled = true;

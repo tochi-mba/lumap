@@ -52,6 +52,7 @@ struct Shortcuts {
     order_up: bool,
     order_down: bool,
     close_outputs: bool,
+    toggle_wall_sim: bool,
     select_all: bool,
     zoom_selection: bool,
     workspace: Option<panels::shell::Workspace>,
@@ -74,7 +75,7 @@ impl LumapApp {
             Some(ActiveModal::SaveMapping)
         } else if self.panels.golive {
             Some(ActiveModal::GoLive)
-        } else if self.panels.scan_sheet && self.scan.is_some() {
+        } else if self.panels.scan_sheet {
             Some(ActiveModal::ScanSheet)
         } else if self
             .live
@@ -174,7 +175,7 @@ impl LumapApp {
                     if self
                         .scan
                         .as_ref()
-                        .is_some_and(lumap_session::scan::ScanSession::finished)
+                        .is_none_or(lumap_session::scan::ScanSession::finished)
                         && !self.live.closer.busy()
                     {
                         self.close_scan();
@@ -195,6 +196,11 @@ impl LumapApp {
             self.panels.palette.toggle();
             return;
         }
+        if k.toggle_wall_sim && !self.panels.home && active_modal.is_none() {
+            self.wall_sim.open = !self.wall_sim.open;
+            self.panels.wall_sim_open = self.wall_sim.open;
+            return;
+        }
         let modal_open = active_modal.is_some();
         if self.panels.home {
             if !live && !modal_open {
@@ -213,6 +219,11 @@ impl LumapApp {
         if modal_open {
             if k.help && !typing && active_modal == Some(ActiveModal::Help) {
                 self.panels.help = false;
+            }
+            // With the check before going live open, F10 again is its Go live button.
+            if k.show && !live && active_modal == Some(ActiveModal::GoLive) {
+                self.panels.golive = false;
+                self.editor.enter_show_mode();
             }
             return;
         }
@@ -239,10 +250,10 @@ impl LumapApp {
                 self.request(Pending::New);
             }
         }
-        // F10 only goes live; leaving show mode always takes Escape twice.
+        // F10 opens the same check as the Go live button (and, pressed again, goes live); it
+        // never leaves show mode: that always takes Escape twice.
         if k.show && !live && !typing {
-            self.panels.golive = false;
-            self.editor.enter_show_mode();
+            self.panels.golive = true;
         }
         if k.escape {
             if self.canvas.tool != super::canvas::Tool::Edit {
@@ -412,6 +423,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
     let new = i.consume_key(Modifiers::COMMAND, Key::N);
     let palette = i.consume_key(Modifiers::COMMAND, Key::K);
     let close_outputs = i.consume_key(shift_cmd, Key::D);
+    let toggle_wall_sim = i.consume_key(shift_cmd, Key::M);
     let workspace_cmd = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5]
         .into_iter()
         .zip(panels::shell::Workspace::ALL)
@@ -425,6 +437,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
             new,
             palette,
             close_outputs,
+            toggle_wall_sim,
             workspace: workspace_cmd,
             ..Shortcuts::default()
         };
@@ -438,6 +451,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
             new,
             show,
             close_outputs,
+            toggle_wall_sim,
             workspace: workspace_cmd,
             escape: i.consume_key(Modifiers::NONE, Key::Escape),
             blackout: i.consume_key(Modifiers::NONE, Key::B),
@@ -465,6 +479,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
         palette,
         show,
         close_outputs,
+        toggle_wall_sim,
         duplicate: i.consume_key(Modifiers::COMMAND, Key::D),
         escape: i.consume_key(Modifiers::NONE, Key::Escape),
         go: i.consume_key(Modifiers::NONE, Key::Space),

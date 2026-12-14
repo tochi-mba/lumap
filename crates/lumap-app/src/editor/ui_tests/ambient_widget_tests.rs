@@ -17,7 +17,9 @@ fn ambient_widget_gallery_adds_widget_to_surface_and_refuses_blurry_or_tiny_spot
     workspace(&mut h, "Ambient");
     settle(&mut h);
 
-    // Click "Add Timer & Pomodoro" directly in the Ambient Widget Gallery.
+    // The Widget Gallery starts folded: open it, then click "Add Timer & Pomodoro".
+    click(&mut h, "Widget gallery");
+    settle(&mut h);
     click(&mut h, "Add Timer & Pomodoro");
     settle(&mut h);
 

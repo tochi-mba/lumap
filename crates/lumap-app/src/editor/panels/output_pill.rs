@@ -13,6 +13,10 @@ use eframe::egui::{self, RichText, Stroke};
 use lumap_core::project::Overlay;
 use std::time::Instant;
 
+/// Why "Push to Wall (Fade)" is greyed out.
+pub const NOTHING_HELD: &str =
+    "Nothing is held. Press Hold Wall first, edit in private, then push the changes here.";
+
 /// High-level state surfaced on the top-bar Output Status Pill.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OutputStatus {
@@ -182,6 +186,7 @@ pub fn pill_and_popover(
     if pill_r.clicked() {
         state.output_popover_open = !state.output_popover_open;
     }
+    super::param_menu::output_pill_menu(&pill_r, editor, actions);
 
     if vp_w >= 1180.0 && stage.owner != WallOwner::Show {
         pill_tone(
@@ -234,7 +239,7 @@ fn popover_area(
                 ui.set_width(max_w);
                 popover_header(ui, editor, state);
                 ui.add_space(6.0);
-                popover_wall_actions(ui, editor, actions);
+                popover_wall_actions(ui, editor, state, actions);
                 ui.separator();
                 popover_monitor_list(ui, editor, monitors, editor_monitor, actions);
                 ui.separator();
@@ -267,7 +272,12 @@ fn popover_header(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState) {
     });
 }
 
-fn popover_wall_actions(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
+fn popover_wall_actions(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
     let open = !editor.open_outputs.is_empty();
     let held = editor.stage.wall_held;
     let blackout = editor.project.blackout;
@@ -330,6 +340,7 @@ fn popover_wall_actions(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Ac
         if ui
             .add_enabled(held, egui::Button::new("Push to Wall (Fade)").small())
             .on_hover_text("Crossfade private canvas changes onto held projector outputs")
+            .on_disabled_hover_text(NOTHING_HELD)
             .clicked()
         {
             editor.push_to_wall_fade();
@@ -348,6 +359,21 @@ fn popover_wall_actions(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Ac
         {
             let now = editor.sources.time();
             editor.toggle_blackout(now);
+        }
+        if ui
+            .selectable_label(
+                state.wall_sim_open,
+                if state.wall_sim_open {
+                    "Close Wall Sim"
+                } else {
+                    "Open Wall Sim"
+                },
+            )
+            .on_hover_text("Toggle Offline Simulated Wall Mini-Window (Ctrl+Shift+M)")
+            .clicked()
+        {
+            actions.toggle_wall_sim = true;
+            state.output_popover_open = false;
         }
     });
 }

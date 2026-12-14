@@ -3,7 +3,9 @@
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 
 use super::{click, harness, menu, settle};
-use crate::editor::assistant::{AssistantEvent, FakeSidecar, SidecarRequest};
+use crate::editor::assistant::{
+    AssistantEvent, DiffLine, FakeSidecar, GhostKind, GhostShape, SidecarRequest,
+};
 use crate::editor::Editor;
 use eframe::egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
@@ -29,6 +31,17 @@ fn assistant_panel_drives_approvals_stop_undo_and_show_mode_guard() {
                 action: "snap_door".into(),
                 summary: "Snap wall-left onto door frame".into(),
                 uses_photo: true,
+                diff: vec![DiffLine {
+                    path: "surfaces[wall-left].warp".into(),
+                    before: "quad A".into(),
+                    after: "quad B".into(),
+                }],
+                ghost: vec![GhostShape {
+                    output: "left".into(),
+                    surface: "wall-left".into(),
+                    points: vec![[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]],
+                    kind: GhostKind::Changed,
+                }],
             },
         ],
         vec![
@@ -56,6 +69,11 @@ fn assistant_panel_drives_approvals_stop_undo_and_show_mode_guard() {
     assert!(h.query_by_label("1. Inspecting room").is_some());
     assert!(h.query_by_label("Approval needed: snap_door").is_some());
     assert!(h.query_by_label("Allow photos & approve").is_some());
+    // The card shows the structured diff and a ghost of the surface over the projector.
+    assert!(h
+        .query_by_label("surfaces[wall-left].warp: quad A -> quad B")
+        .is_some());
+    assert!(h.query_by_label("Ghost preview left").is_some());
 
     // Grant photo consent & approve -> completes the run cleanly.
     click(&mut h, "Allow photos & approve");
@@ -63,13 +81,34 @@ fn assistant_panel_drives_approvals_stop_undo_and_show_mode_guard() {
     assert!(h.query_by_label("2. Applied fix").is_some());
     assert!(h.query_by_label("Completed scan fix.").is_some());
 
-    // Simulate an edit recorded after assistant undo checkpoint, then Undo Claude's changes.
-    h.state_mut().editor.edit_named("Claude tweak", |p| {
-        p.surfaces[0].opacity = 0.42;
-    });
+    // A Co-Pilot change through the bus, then a person's edit; Undo takes back only the first.
+    let first = h.state().editor.project.surfaces[0].id.clone();
+    let second = h.state().editor.project.surfaces[1].id.clone();
+    {
+        let st = h.state_mut();
+        let call = crate::editor::assistant_loop::ToolCall {
+            id: "c1".into(),
+            name: "lumap_command".into(),
+            input: serde_json::json!({"command": {
+                "cmd": "set_param",
+                "address": format!("/surface/{first}/opacity"),
+                "value": 0.42
+            }}),
+        };
+        let settings = st.settings.assistant.clone();
+        let r = st
+            .live
+            .assistant
+            .execute_tool(&mut st.editor, &settings, &call, 0.0);
+        assert!(!r.is_error, "{}", r.content);
+        st.editor
+            .edit_named("Person tweak", |p| p.surfaces[1].opacity = 0.6);
+    }
     settle(&mut h);
-    click(&mut h, "Undo Claude's changes");
-    assert!((h.state().editor.project.surfaces[0].opacity - 1.0).abs() < 1e-6);
+    click(&mut h, "Undo Co-Pilot changes");
+    let p = &h.state().editor.project;
+    assert!((p.surface(&first).unwrap().opacity - 1.0).abs() < 1e-6);
+    assert!((p.surface(&second).unwrap().opacity - 0.6).abs() < 1e-6);
 
     // Test Stop button cleanly stops a running session and clears pending approvals.
     h.state_mut()
@@ -81,6 +120,8 @@ fn assistant_panel_drives_approvals_stop_undo_and_show_mode_guard() {
                 action: "move_surface".into(),
                 summary: "Move surface".into(),
                 uses_photo: false,
+                diff: Vec::new(),
+                ghost: Vec::new(),
             }],
             vec![],
             vec![],

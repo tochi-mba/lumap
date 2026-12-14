@@ -44,8 +44,10 @@ impl Editor {
         }
     }
 
-    /// Draws the content for this frame (or all sources when `everything` is set).
+    /// Draws the content for this frame (or all sources when `everything` is set), after
+    /// telling it what the music is doing (see [`Editor::hear_music`]).
     pub fn poll_sources(&mut self, everything: bool) {
+        self.hear_music(std::time::Instant::now());
         if everything {
             self.sources.poll();
             return;
@@ -90,6 +92,15 @@ impl Editor {
             }
         }
         self.sources.poll_shown(|id| shown.contains(id));
+    }
+
+    /// Hears the songs and the ambient sounds at `now` and tells every source what the music
+    /// is doing: the looks whose `audio_reactive` switch is on move with it. Silent when
+    /// nothing plays ([`lumap_sources::AudioPulse::QUIET`]).
+    pub fn hear_music(&mut self, now: std::time::Instant) {
+        let levels = [self.jukebox.levels(), self.ambient_sound.levels()];
+        let pulse = self.pulse.follow(levels, now);
+        self.sources.set_audio_pulse(pulse);
     }
 
     /// True while something moves by itself and needs every frame: a fade, a list that runs

@@ -3,6 +3,9 @@
 #![allow(clippy::unwrap_used, clippy::float_cmp, clippy::too_many_lines)]
 
 use super::*;
+use crate::editor::panels::steps::controllers::{
+    osc_status, FEEDBACK_APPLY, OSC_COPY, OSC_START, OSC_STOP,
+};
 use crate::editor::Editor;
 use eframe::egui::{self, accesskit::Role, Key};
 use egui_kittest::kittest::Queryable;
@@ -69,7 +72,7 @@ fn cue_cards_store_go_update_rename_reorder_and_delete() {
     h.key_press(Key::Space);
     settle(&mut h);
     assert_eq!(h.state().editor.cues.current, Some(1));
-    click(&mut h, "Stop fade");
+    click(&mut h, "Stop all");
     assert!(h.state().editor.cues.fade.is_none());
 
     // The selected (just fired) cue: update it with the live look, rename it, change its fade.
@@ -228,16 +231,16 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     h.state_mut().editor.selection = Selection::None;
     settle(&mut h);
     h.state_mut().panels.feedback_target = "not a host".into();
-    click(&mut h, "Apply feedback");
+    click(&mut h, FEEDBACK_APPLY);
     assert!(h.state().panels.error.is_some());
     assert!(h.state().editor.feedback.is_none());
     h.state_mut().panels.feedback_target = "127.0.0.1:1".into();
-    click(&mut h, "Apply feedback");
+    click(&mut h, FEEDBACK_APPLY);
     assert!(h.state().editor.feedback.is_some());
     assert_eq!(h.state().settings.osc_feedback, "127.0.0.1:1");
     assert!(h.query_by_label("Sending changes to 127.0.0.1:1").is_some());
     h.state_mut().panels.feedback_target.clear();
-    click(&mut h, "Apply feedback");
+    click(&mut h, FEEDBACK_APPLY);
     assert!(h.state().editor.feedback.is_none());
 
     // Phone remote on an ephemeral port: the URL and a QR code appear, Stop removes them.
@@ -253,6 +256,8 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
         l.local_addr().unwrap().port()
     };
     h.state_mut().panels.remote_port = free;
+    // Pin the address the links point at, so nothing here depends on this machine's networks.
+    h.state_mut().editor.remote_host = Some(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
     click(&mut h, "Start remote");
     assert!(
         h.state().editor.remote.is_some(),
@@ -260,11 +265,36 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     );
     assert_eq!(h.state().settings.remote_port, free);
     let url = h.state().editor.remote_url().unwrap();
+    assert!(url.starts_with(&format!("http://127.0.0.1:{free}/?token=")));
     assert!(h.query_by_label(url.as_str()).is_some());
     assert!(h
         .query_by_label("Scan with a phone on the same Wi-Fi:")
         .is_some());
     assert!(h.query_by_label("On").is_some());
+
+    // A link for a guest: its own token, and in words what it can do.
+    let guest_role = lumap_control::web::RemoteRole::Guest;
+    click(&mut h, guest_role.label());
+    let guest = h.state().editor.remote_role_url(guest_role).unwrap();
+    assert!(guest.ends_with("&role=guest"), "{guest}");
+    assert!(h.query_by_label(guest.as_str()).is_some());
+    assert!(
+        h.query_by_label(url.as_str()).is_none(),
+        "one link at a time"
+    );
+    assert!(h.query_by_label(guest_role.summary()).is_some());
+    click(&mut h, "Copy remote URL");
+    click(&mut h, lumap_control::web::RemoteRole::Full.label());
+    assert!(h.query_by_label(url.as_str()).is_some());
+
+    // The network: Automatic forgets the pinned address, and that is remembered.
+    click(&mut h, "Rescan networks");
+    h.get_by_role_and_label(Role::ComboBox, "Remote network")
+        .click();
+    settle(&mut h);
+    click(&mut h, "Automatic");
+    assert_eq!(h.state().editor.remote_host, None);
+    assert!(h.state().settings.remote_host.is_empty());
     click(&mut h, "Stop remote");
     assert!(h.state().editor.remote.is_none());
     h.state_mut().panels.remote_port = blocker.addr().port();
@@ -279,15 +309,134 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
         l.local_addr().unwrap().port()
     };
     h.state_mut().panels.osc_port = free;
-    click(&mut h, "Listen");
+    assert!(h.query_by_label(&osc_status(None, 0)).is_some());
+    click(&mut h, OSC_START);
     assert!(h.state().editor.osc.is_some());
     assert_eq!(h.state().settings.osc_port, free);
     assert!(h.query_by_label(&format!("Port {free}")).is_some());
+    // The card says it is listening, and offers an address to try.
+    assert!(h
+        .query_by_label(&format!("Listening on port {free}: 0 messages received"))
+        .is_some());
+    assert!(h.query_by_label(OSC_COPY).is_some());
     click(&mut h, "OSC addresses");
     assert!(h.query_by_label("/cue/<id>/go").is_some());
-    click(&mut h, "Stop OSC");
+    click(&mut h, OSC_STOP);
     assert!(h.state().editor.osc.is_none());
     assert_eq!(h.state().settings.osc_port, 0);
+}
+
+#[test]
+fn midi_learn_finds_ports_takes_a_target_and_a_range_and_forgets_one_control() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.midi_lister = || vec!["lumap test pad 7f3a".to_string()];
+    workspace(&mut h, "Perform");
+    click(&mut h, "Control");
+    // The ports list themselves: nobody presses Refresh, and a found controller is one
+    // click away.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while h.state().panels.midi_ports.is_empty() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the MIDI ports never listed themselves"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        h.run_steps(1);
+    }
+    settle(&mut h);
+    click(&mut h, "Connect lumap test pad 7f3a");
+    assert_eq!(h.state().panels.midi_port, "lumap test pad 7f3a");
+    assert!(
+        h.state().editor.midi.is_none() && h.state().editor.midi_error.is_some(),
+        "no such controller on a test machine: it is said, not hidden"
+    );
+    assert!(h
+        .query_by_label_contains("The MIDI port did not open")
+        .is_some());
+    assert!(h.query_by_label("MIDI: did not open").is_some());
+    h.state_mut().editor.midi_error = None;
+    h.state_mut().panels.error = None;
+
+    // A ready-made target fills in the address; the range is the fader's own.
+    h.get_by_role_and_label(Role::ComboBox, "Learn target")
+        .scroll_to_me();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::ComboBox, "Learn target")
+        .click();
+    settle(&mut h);
+    click(&mut h, "Ambient brightness · /ambient/level");
+    assert_eq!(h.state().panels.midi_address, "/ambient/level");
+    h.state_mut().panels.midi_range = (0.2, 0.8);
+    settle(&mut h);
+    click(&mut h, "Learn fader");
+    assert_eq!(
+        h.state().editor.midi_learn,
+        Some(("/ambient/level".to_string(), MidiMode::Fader))
+    );
+    assert_eq!(h.state().editor.midi_learn_range, Some((0.2, 0.8)));
+    let cc = |controller: u8, value: u8| MidiEvent {
+        key: MidiKey::Cc {
+            channel: 0,
+            controller,
+        },
+        value,
+    };
+    h.state_mut().editor.handle_midi_event(cc(7, 0), 0.0);
+    settle(&mut h);
+    {
+        let map = &h.state().editor.project.midi.mappings;
+        assert_eq!(map.len(), 1);
+        assert_eq!((map[0].min, map[0].max), (0.2, 0.8));
+    }
+    // The fader all the way up is the top of its range, not 1.
+    h.state_mut().editor.handle_midi_event(cc(7, 127), 0.0);
+    settle(&mut h);
+    let level = h
+        .state()
+        .editor
+        .get_param("/ambient/level")
+        .and_then(|v| v.as_f64())
+        .unwrap();
+    assert!((level - 0.8).abs() < 1e-9, "{level}");
+    assert!(h
+        .query_by_label("CC 7 · channel 1 → /ambient/level (fader)")
+        .is_some());
+    assert!(h.query_by_label("Forget /ambient/level").is_some());
+
+    // A second control on the same address: each row forgets its own.
+    click(&mut h, "Learn fader");
+    h.state_mut().editor.handle_midi_event(cc(8, 0), 0.0);
+    settle(&mut h);
+    assert_eq!(h.state().editor.project.midi.mappings.len(), 2);
+    assert!(h.query_by_label("Forget /ambient/level").is_none());
+    // Its range is changed on its row: a drag is one change.
+    h.get_by_role_and_label(Role::SpinButton, "Highest of CC 8 · channel 1")
+        .scroll_to_me();
+    settle(&mut h);
+    let high = h
+        .get_by_role_and_label(Role::SpinButton, "Highest of CC 8 · channel 1")
+        .rect();
+    drag(&mut h, high.center(), high.center() + egui::vec2(30.0, 0.0));
+    {
+        let map = &h.state().editor.project.midi.mappings;
+        assert!(map[1].max > 0.8, "dragged up: {}", map[1].max);
+        assert_eq!((map[0].min, map[0].max), (0.2, 0.8), "the other row stays");
+    }
+    click(&mut h, "Forget /ambient/level (CC 7 · channel 1)");
+    {
+        let map = &h.state().editor.project.midi.mappings;
+        assert_eq!(map.len(), 1, "one control went, the other stayed");
+        assert_eq!(
+            map[0].key,
+            MidiKey::Cc {
+                channel: 0,
+                controller: 8
+            }
+        );
+    }
+    click(&mut h, "Forget /ambient/level");
+    assert!(h.state().editor.project.midi.mappings.is_empty());
 }
 
 #[test]
@@ -302,6 +451,7 @@ fn settings_open_controllers_and_show_launch_takes_a_remote_port() {
         midi_port: "no such midi port".into(),
         osc_feedback: "127.0.0.1:1".into(),
         remote_port: free,
+        remote_host: " 127.0.0.1 ".into(),
         ..crate::settings::Settings::default()
     };
     let mut a = app(Editor::new(demo_project(), None));
@@ -314,6 +464,21 @@ fn settings_open_controllers_and_show_launch_takes_a_remote_port() {
     assert!(a.editor.feedback.is_some());
     assert!(a.editor.remote.is_some());
     assert_eq!(a.panels.remote_port, free);
+    // The network picked for the phone remote's links comes back with the settings.
+    assert_eq!(
+        a.editor.remote_host,
+        Some(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST))
+    );
+    assert!(a
+        .editor
+        .remote_url()
+        .unwrap()
+        .starts_with(&format!("http://127.0.0.1:{free}/?token=")));
+    a.apply_settings(crate::settings::Settings {
+        remote_host: "not an address".into(),
+        ..crate::settings::Settings::default()
+    });
+    assert_eq!(a.editor.remote_host, None, "nonsense means automatic");
     drop(a);
 
     // A fresh port: Windows keeps the one the dropped app bound busy for a while.
@@ -431,10 +596,11 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
             .width
             > 0.0
     );
-    // Back to the output view; overlay combo and gamma keys on the shown output.
+    // Back to the output view; the test pattern picker and gamma keys on the shown output.
     click(&mut h, "Stage view");
     assert!(!h.state().canvas.is_stage());
     click(&mut h, "Select projector left");
+    click(&mut h, "Test pattern");
     click(&mut h, "Crosshair");
     assert_eq!(
         h.state().editor.project.output("left").unwrap().overlay,
@@ -452,6 +618,7 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
     h.key_press_modifiers(Modifiers::ALT, Key::OpenBracket);
     settle(&mut h);
     assert!((h.state().editor.project.output("left").unwrap().blend.gamma - g).abs() < 1e-9);
+    click(&mut h, "Test pattern");
     click(&mut h, "Off");
     assert_eq!(
         h.state().editor.project.output("left").unwrap().overlay,

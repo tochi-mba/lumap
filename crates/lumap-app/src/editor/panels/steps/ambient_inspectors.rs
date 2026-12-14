@@ -1,7 +1,8 @@
 //! Inspectors for ambient-oriented clock, notifications glow, and banner sources.
 
 use super::super::super::Editor;
-use super::super::{draft_field, finish_drag, midi_learn_button, Actions, PanelState};
+use super::super::{draft_area, draft_field, finish_drag, midi_learn_button, Actions, PanelState};
+use super::ambient_widgets::{timer_controls, widget_text_hint};
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
 use lumap_core::project::{
@@ -38,13 +39,15 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
     ui.add_enabled(
         matches!(chosen, ClockFace::Digital | ClockFace::Pulse),
         egui::Checkbox::new(&mut h24, "24 hours"),
-    );
+    )
+    .on_disabled_hover_text("Only the Digital and Pulse faces write the hour as digits.");
     let mut is_wide = *wide;
     ui.add_enabled(
         chosen == ClockFace::Digital,
         egui::Checkbox::new(&mut is_wide, "Wide digits"),
     )
-    .on_hover_text("For a wide place: the digits fill it instead of sitting in a square.");
+    .on_hover_text("For a wide place: the digits fill it instead of sitting in a square.")
+    .on_disabled_hover_text("Only the Digital face can spread its digits wide.");
     let mut halo = *glow;
     let halo_resp = ui
         .horizontal(|ui| {
@@ -122,6 +125,24 @@ pub fn notice_glow_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, ki
     }
     finish_drag(editor, &top_resp);
     finish_drag(editor, &color_resp);
+    test_notification_button(ui);
+}
+
+/// Puts a sample notification on the wall, to see the banner and the glow at work.
+fn test_notification_button(ui: &mut egui::Ui) {
+    if ui
+        .button("Send test notification")
+        .on_hover_text(
+            "Puts a sample message on every notification banner and glow, as a message from              the computer, OSC /notify or the phone remote would.",
+        )
+        .clicked()
+    {
+        lumap_sources::live_input::notices::push(
+            "lumap",
+            "Test notification",
+            "This is how a message looks on the wall.",
+        );
+    }
 }
 
 /// A notifications banner's timing, colour, words and pictures.
@@ -172,7 +193,9 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
             .inner,
         );
         scale_resp = Some(picture_controls(ui, id, &mut look));
-    });
+    })
+    .response
+    .on_disabled_hover_text("Turn on Show notification pictures first.");
     let col_moved = c
         .iter()
         .zip(color.iter())
@@ -438,9 +461,13 @@ fn pet_controls(
     let (wp_changed, wp_discrete) = pet_waypoints_ui(ui, &mut next.path);
     changed |= wp_changed;
     discrete |= wp_discrete;
+    let (snapped, patrol_r) = super::pet_ledge::controls(ui, editor, id, &mut next);
+    changed |= snapped || patrol_r.changed();
+    discrete |= snapped;
     if changed {
         editor.edit_source_live(id, discrete, |k| *k = SourceKind::Pet(next));
     }
+    finish_drag(editor, &patrol_r);
     finish_drag(editor, &pos_r);
     finish_drag(editor, &scale_r);
     finish_drag(editor, &col_r);
@@ -554,7 +581,12 @@ fn illusion_controls(
     changed |= r_resp.changed();
     let ax_r = ui.add(egui::Slider::new(&mut next.position[0], 0.0..=1.0).text("Anchor X"));
     let ay_r = ui.add(egui::Slider::new(&mut next.position[1], 0.0..=1.0).text("Anchor Y"));
-    let dp_r = ui.add(egui::Slider::new(&mut next.position[2], 0.2..=2.0).text("Depth"));
+    let dp_r = ui
+        .add(egui::Slider::new(&mut next.position[2], 0.2..=2.0).text("Depth"))
+        .on_hover_text(
+            "Under 1 the object floats in front of the wall and looks bigger; over 1 it sits \
+             behind the wall. For the box hole: how deep the hole goes.",
+        );
     let sp_r = ui
         .horizontal(|ui| {
             let r = ui.add(egui::Slider::new(&mut next.spin_speed, -4.0..=4.0).text("Spin speed"));
@@ -640,23 +672,33 @@ pub fn widget_controls(
             discrete = true;
         }
     });
-    ui.horizontal(|ui| {
-        let lbl = ui.label("Text");
-        let (r, done) = draft_field(
-            ui,
-            &mut state.draft,
-            &format!("widget-text:{id}"),
-            &next.text,
-            w,
-            "Widget text",
-        );
-        r.labelled_by(lbl.id);
-        if let Some(t) = done {
-            next.text = t;
-            changed = true;
-            discrete = true;
-        }
-    });
+    let lbl = ui.label("Text");
+    let (r, done) = draft_area(
+        ui,
+        &mut state.draft,
+        &format!("widget-text:{id}"),
+        &next.text,
+        w + 40.0,
+        widget_text_hint(next.kind),
+    );
+    r.labelled_by(lbl.id)
+        .on_hover_text(format!("OSC: /source/{id}/text"));
+    if let Some(t) = done {
+        next.text = t;
+        changed = true;
+        discrete = true;
+    }
+    if ui
+        .checkbox(&mut next.wide, "Wide widget layout")
+        .on_hover_text(format!(
+            "For a long low surface: the widget is drawn about two and a half times as wide as \
+             it is tall. OSC: /source/{id}/wide"
+        ))
+        .changed()
+    {
+        changed = true;
+        discrete = true;
+    }
     let col_r = ui
         .horizontal(|ui| {
             let lbl = ui.label("Accent colour");
@@ -706,6 +748,7 @@ fn widget_kind_controls(
             changed = true;
         }
         finish_drag(editor, &r);
+        changed |= timer_controls(ui, editor, id, next, discrete);
     } else if next.kind == WidgetKind::Countdown {
         ui.horizontal(|ui| {
             let lbl = ui.label("Target date");
@@ -715,7 +758,7 @@ fn widget_kind_controls(
                 &format!("widget-date:{id}"),
                 &next.target_date,
                 w,
-                "YYYY-MM-DD",
+                "YYYY-MM-DD or YYYY-MM-DD HH:MM",
             );
             r.labelled_by(lbl.id);
             if let Some(d) = done {
@@ -741,11 +784,25 @@ fn widget_kind_controls(
                 changed = true;
                 *discrete = true;
             }
-            if ui.small_button("Browse…").clicked() {
+            if ui.small_button("Browse...").clicked() {
                 actions.browse_widget_path =
                     Some((id.to_string(), next.kind == WidgetKind::PhotoFrame));
             }
         });
+        if next.kind == WidgetKind::PhotoFrame {
+            let mut secs = next.photo_seconds;
+            let r = ui
+                .add(egui::Slider::new(&mut secs, 2.0..=120.0).text("Seconds per photo"))
+                .on_hover_text(format!(
+                    "How long each photo stays before the next fades in. OSC: \
+                     /source/{id}/photo_seconds"
+                ));
+            if r.changed() {
+                next.photo_seconds = secs;
+                changed = true;
+            }
+            finish_drag(editor, &r);
+        }
     }
     if next.kind.supports_internet()
         && ui
@@ -760,6 +817,7 @@ fn widget_kind_controls(
 
 /// How a banner draws its words: its style, its entrance, its plate and its app colours.
 fn banner_controls(ui: &mut egui::Ui, id: &str, look: &mut BannerLook) {
+    test_notification_button(ui);
     egui::ComboBox::from_label("Banner style")
         .selected_text(look.style.label())
         .show_ui(ui, |ui| {
@@ -796,7 +854,9 @@ fn banner_controls(ui: &mut egui::Ui, id: &str, look: &mut BannerLook) {
                 "Each app's name and accents in its own colour, the same every time. Off, every \
                  app is amber. OSC: /source/{id}/app_colours"
             ));
-    });
+    })
+    .response
+    .on_disabled_hover_text("Only the Rich banner style has an entrance, a plate and app colours.");
 }
 
 /// A banner picture's size, its frame and the frame's colour rule.
@@ -839,6 +899,8 @@ fn picture_controls(ui: &mut egui::Ui, id: &str, look: &mut PictureFrame) -> egu
             "The words take the frame's hue, lighter, so picture, frame and words read as \
                  one. OSC: /source/{id}/text_follows_frame"
         ));
-    });
+    })
+    .response
+    .on_disabled_hover_text("Turn on Frame notification pictures first.");
     scale_resp
 }

@@ -1,6 +1,11 @@
 //! Restyles rendered ambient widget [`Frame`]s according to an active [`PackStyle`],
-//! transforming foreground strokes/glyphs, adding subtle idle shimmer or glow, and
-//! optionally laying down a matte dark floor.
+//! transforming foreground strokes/glyphs and adding subtle idle shimmer or glow.
+//!
+//! A projector draws light, so where a widget is clear the wall must stay dark: the pack only
+//! ever recolours light that is already there. It never fills a clear pixel and never raises a
+//! pixel's alpha, so no pack can lay a plate or a box on the wall (the pack's `bg_floor` is a
+//! screen colour and is not drawn). Warning reds keep reading as warnings: they take the
+//! pack's alert colour instead of its accent.
 
 use crate::Frame;
 use lumap_core::style_pack::PackStyle;
@@ -15,18 +20,10 @@ pub fn apply_pack_to_frame(frame: &mut Frame, style: &PackStyle, time: f64) {
     } else {
         1.0
     };
-    let floor_a = (style.bg_floor[3].clamp(0.0, 1.0) * 255.0).round() as u8;
     let glow_boost = (style.glow.clamp(0.0, 1.0) * 0.16).min(0.25);
 
     for px in frame.rgba.chunks_exact_mut(4) {
-        let a = px[3];
-        if a == 0 {
-            if floor_a > 0 {
-                px[0] = (style.bg_floor[0].clamp(0.0, 1.0) * 255.0).round() as u8;
-                px[1] = (style.bg_floor[1].clamp(0.0, 1.0) * 255.0).round() as u8;
-                px[2] = (style.bg_floor[2].clamp(0.0, 1.0) * 255.0).round() as u8;
-                px[3] = floor_a;
-            }
+        if px[3] == 0 {
             continue;
         }
         let r = f32::from(px[0]) / 255.0;
@@ -37,8 +34,11 @@ pub fn apply_pack_to_frame(frame: &mut Frame, style: &PackStyle, time: f64) {
         let min_c = r.min(g).min(b);
         let sat = max_c - min_c;
 
-        // Saturated pixels track `accent`; neutral bright pixels track `primary`; mid/dim track `muted`.
-        let tint = if sat > 0.22 {
+        // Warning reds track `alert_color`; other saturated pixels track `accent`; neutral
+        // bright pixels track `primary`; mid/dim track `muted`.
+        let tint = if is_alert_red(r, g, b) {
+            style.alert_color
+        } else if sat > 0.22 {
             style.accent
         } else if luma < 0.45 {
             style.muted
@@ -49,11 +49,12 @@ pub fn apply_pack_to_frame(frame: &mut Frame, style: &PackStyle, time: f64) {
         px[0] = (tint[0] * strength * 255.0).clamp(0.0, 255.0).round() as u8;
         px[1] = (tint[1] * strength * 255.0).clamp(0.0, 255.0).round() as u8;
         px[2] = (tint[2] * strength * 255.0).clamp(0.0, 255.0).round() as u8;
-
-        if floor_a > 0 && a < floor_a {
-            px[3] = floor_a;
-        }
     }
+}
+
+/// A clearly red hue (a low battery, an error): red well above both green and blue.
+fn is_alert_red(r: f32, g: f32, b: f32) -> bool {
+    r > 0.7 && g < r * 0.55 && b < r * 0.55
 }
 
 #[cfg(test)]
@@ -124,5 +125,34 @@ mod tests {
         assert_ne!(before[0], after[0], "clock did not restyle in one frame");
         assert_ne!(before[1], after[1], "notifications did not restyle");
         assert_ne!(before[2], after[2], "device status did not restyle");
+    }
+
+    #[test]
+    fn no_pack_fills_clear_pixels_or_raises_alpha() {
+        // Clear background, a faint fringe, a lit stroke and a warning red.
+        let src = Frame::from_fn(4, 1, |x, _| match x {
+            0 => [0, 0, 0, 0],
+            1 => [200, 220, 255, 3],
+            2 => [235, 240, 250, 255],
+            _ => [255, 40, 30, 200],
+        });
+        for pack in StylePack::ALL {
+            let style = PackStyle::resolve(pack, None);
+            let mut f = src.clone();
+            apply_pack_to_frame(&mut f, &style, 2.0);
+            assert_eq!(
+                &f.rgba[0..4],
+                &[0, 0, 0, 0],
+                "{pack:?} filled a clear pixel"
+            );
+            let alphas: Vec<u8> = f.rgba.chunks_exact(4).map(|p| p[3]).collect();
+            assert_eq!(alphas, vec![0, 3, 255, 200], "{pack:?} changed alpha");
+            // The warning stays red: red clearly above green and blue.
+            let red = &f.rgba[12..15];
+            assert!(
+                red[0] > red[1] && red[0] > red[2],
+                "{pack:?} lost the red: {red:?}"
+            );
+        }
     }
 }

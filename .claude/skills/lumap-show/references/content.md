@@ -31,8 +31,11 @@ Measured on the rig, through a phone camera:
 A generator or a look on a fitted surface is a show in one line (`references/project-format.md`
 has the kinds): `edge_chase` or `outline` on boxes and frames, `bricks` or `windows` on a wall,
 `water`, `fire`, `aurora`, `stars` for mood, `kaleidoscope` or `radar` on round things, `hearts`
-for a romantic brief. Tint with `color`, slow down with `speed`, combine two with `screen`.
-Generators are drawn at 256x256, so they are soft: fine for fills and glows, not for crisp lines.
+or `candle` for a romantic brief. Tint with `color`, slow down with `speed`, combine two with
+`screen`. Generators are drawn at about 256x256 pixels, in the shape of the largest surface
+that shows them (a radar stays round on a 16:9 wall), so they are soft: fine for fills and
+glows, not for crisp lines. What a generator does not light is true black (RGB 0), so it
+throws nothing there: no grey rectangle round an outline, a starfield or a candle.
 
 ## A designed piece: one film in projector space
 

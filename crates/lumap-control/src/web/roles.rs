@@ -1,0 +1,284 @@
+//! Who a phone-remote link is for. Every link carries its own token, the server reads the role
+//! from the token, and the role decides what its holder may read and change. The page hides
+//! what a role cannot use, but the refusal is made here, on the server.
+
+use super::RemoteCommand;
+use serde::{Deserialize, Serialize};
+
+/// What a phone-remote link may do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RemoteRole {
+    /// Everything: the default link, and what the pairing PIN gives.
+    #[default]
+    Full,
+    /// The show operator: cues, GO, blackout, master, outputs and surfaces, recording.
+    Show,
+    /// The room: ambient scene, room lamp, notices, the companion, and blackout.
+    Room,
+    /// A visitor: the room lamp's colour and the game pad, nothing else.
+    Guest,
+    /// A player: the game pad only.
+    Game,
+}
+
+impl RemoteRole {
+    /// Every role, the full one first.
+    pub const ALL: [Self; 5] = [Self::Full, Self::Show, Self::Room, Self::Guest, Self::Game];
+
+    /// The roles a `?role=` link can name (all but the full one).
+    pub const SCOPED: [Self; 4] = [Self::Show, Self::Room, Self::Guest, Self::Game];
+
+    /// The word used in `?role=` and in the state the page reads.
+    #[must_use]
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Show => "show",
+            Self::Room => "room",
+            Self::Guest => "guest",
+            Self::Game => "game",
+        }
+    }
+
+    /// Reads a role's word, whatever its case.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let wanted = text.trim().to_ascii_lowercase();
+        Self::ALL.into_iter().find(|r| r.slug() == wanted)
+    }
+
+    /// The name shown beside the QR code.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Full => "Full remote",
+            Self::Show => "Show operator",
+            Self::Room => "Room remote",
+            Self::Guest => "Guest remote",
+            Self::Game => "Game pad",
+        }
+    }
+
+    /// One line on what the link's holder can do.
+    #[must_use]
+    pub const fn summary(self) -> &'static str {
+        match self {
+            Self::Full => "Everything: show, room, companion, game and Ask.",
+            Self::Show => "Cues, GO, blackout, master, outputs and surfaces. No room or Ask.",
+            Self::Room => "Ambient, room lamp, notices, companion and blackout. No cues.",
+            Self::Guest => "Room lamp colour and the game pad. Nothing else.",
+            Self::Game => "The game pad only.",
+        }
+    }
+
+    /// Whether this role may set the parameter at `address`.
+    #[must_use]
+    pub fn may_set(self, address: &str) -> bool {
+        let under = |prefixes: &[&str]| prefixes.iter().any(|p| address.starts_with(p));
+        match self {
+            Self::Full => true,
+            Self::Show => under(&[
+                "/show/",
+                "/output/",
+                "/surface/",
+                "/source/",
+                "/cue/",
+                "/record/",
+            ]),
+            Self::Room => {
+                address == "/show/blackout" || under(&["/ambient/", "/lightbar/", "/companion/"])
+            }
+            Self::Guest => under(&["/lightbar/"]),
+            Self::Game => false,
+        }
+    }
+
+    /// Whether this role is told the value at `address`. Blackout is told to everyone, because
+    /// every page explains why its controls went quiet.
+    #[must_use]
+    pub fn may_see(self, address: &str) -> bool {
+        address == "/show/blackout" || self.may_set(address)
+    }
+
+    /// Whether this role may do what `command` asks.
+    #[must_use]
+    pub fn permits(self, command: &RemoteCommand) -> bool {
+        match command {
+            RemoteCommand::Param(patch) => self.may_set(&patch.address.to_string()),
+            RemoteCommand::CueGo(_) | RemoteCommand::CueStop => self.runs_the_show(),
+            RemoteCommand::Notify { .. }
+            | RemoteCommand::Companion(_)
+            | RemoteCommand::RoomLightLux(_)
+            | RemoteCommand::AmbientStylePack(_) => self.runs_the_room(),
+            RemoteCommand::GameInput { .. } => self.plays(),
+            RemoteCommand::AssistantAsk(_)
+            | RemoteCommand::AssistantApprove { .. }
+            | RemoteCommand::AssistantStop
+            | RemoteCommand::AssistantUndo
+            | RemoteCommand::Bus(_) => self == Self::Full,
+        }
+    }
+
+    /// Whether this role may `GET` `path`. Anything not listed is refused to scoped roles, so
+    /// a read added later is closed to them until someone decides otherwise.
+    #[must_use]
+    pub fn may_read(self, path: &str) -> bool {
+        match path {
+            "/api/state" | "/api/v1/events" => true,
+            "/api/companion"
+            | "/api/companion/zones"
+            | "/api/companion/events"
+            | "/api/companion/view.png" => self.runs_the_room(),
+            _ => self == Self::Full,
+        }
+    }
+
+    /// Cues, GO and recording.
+    #[must_use]
+    pub const fn runs_the_show(self) -> bool {
+        matches!(self, Self::Full | Self::Show)
+    }
+
+    /// Ambient, lamp, notices and the companion.
+    #[must_use]
+    pub const fn runs_the_room(self) -> bool {
+        matches!(self, Self::Full | Self::Room)
+    }
+
+    /// The game pad.
+    #[must_use]
+    pub const fn plays(self) -> bool {
+        matches!(self, Self::Full | Self::Guest | Self::Game)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+
+    fn param(address: &str) -> RemoteCommand {
+        RemoteCommand::Param(ParamPatch {
+            address: ParamAddress::parse(address).unwrap(),
+            value: ParamValue::Number(0.5),
+        })
+    }
+
+    #[test]
+    fn roles_have_words_names_and_summaries() {
+        for role in RemoteRole::ALL {
+            assert_eq!(RemoteRole::parse(role.slug()), Some(role));
+            assert_eq!(
+                RemoteRole::parse(&role.slug().to_ascii_uppercase()),
+                Some(role)
+            );
+            assert!(!role.label().is_empty() && !role.summary().is_empty());
+        }
+        assert_eq!(RemoteRole::parse("admin"), None);
+        assert_eq!(RemoteRole::default(), RemoteRole::Full);
+        assert!(!RemoteRole::SCOPED.contains(&RemoteRole::Full));
+        assert_eq!(
+            serde_json::to_string(&RemoteRole::Guest).unwrap(),
+            "\"guest\""
+        );
+    }
+
+    #[test]
+    fn each_role_sets_only_its_own_parameters() {
+        use RemoteRole::{Full, Game, Guest, Room, Show};
+        let table: [(&str, &[RemoteRole]); 9] = [
+            ("/show/master", &[Full, Show]),
+            ("/show/blackout", &[Full, Show, Room]),
+            ("/surface/wall/opacity", &[Full, Show]),
+            ("/output/left/brightness", &[Full, Show]),
+            ("/record/active", &[Full, Show]),
+            ("/ambient/level", &[Full, Room]),
+            ("/companion/enabled", &[Full, Room]),
+            ("/lightbar/rgb", &[Full, Room, Guest]),
+            ("/game/vibration", &[Full]),
+        ];
+        for (address, allowed) in table {
+            for role in RemoteRole::ALL {
+                assert_eq!(
+                    role.may_set(address),
+                    allowed.contains(&role),
+                    "{role:?} {address}"
+                );
+                assert_eq!(
+                    role.permits(&param(address)),
+                    allowed.contains(&role),
+                    "{role:?} {address}"
+                );
+            }
+        }
+        // Everyone is told about blackout; only some may cause it.
+        assert!(Game.may_see("/show/blackout") && !Game.may_set("/show/blackout"));
+        assert!(!Guest.may_see("/show/master"));
+        // A prefix is a whole segment: `/showcase/x` is not under `/show/`.
+        assert!(!Show.may_set("/showcase/x"));
+    }
+
+    #[test]
+    fn each_role_runs_only_its_own_commands() {
+        use RemoteRole::{Full, Game, Guest, Room, Show};
+        let game = RemoteCommand::GameInput {
+            steer: Some(1.0),
+            pointer_x: None,
+            launch: false,
+            restart: false,
+        };
+        let notify = RemoteCommand::Notify {
+            topic: "alert".into(),
+            title: "Door".into(),
+            body: String::new(),
+            color: None,
+        };
+        let table: [(RemoteCommand, &[RemoteRole]); 11] = [
+            (RemoteCommand::CueGo(None), &[Full, Show]),
+            (RemoteCommand::CueStop, &[Full, Show]),
+            (notify, &[Full, Room]),
+            (RemoteCommand::RoomLightLux(300.0), &[Full, Room]),
+            (RemoteCommand::AmbientStylePack(None), &[Full, Room]),
+            (
+                RemoteCommand::Companion(lumap_core::companion::CompanionCommand::ClearDeadZones),
+                &[Full, Room],
+            ),
+            (game, &[Full, Guest, Game]),
+            (RemoteCommand::AssistantAsk("hi".into()), &[Full]),
+            (
+                RemoteCommand::AssistantApprove {
+                    id: "a".into(),
+                    allow: true,
+                },
+                &[Full],
+            ),
+            (RemoteCommand::AssistantStop, &[Full]),
+            (RemoteCommand::AssistantUndo, &[Full]),
+        ];
+        for (command, allowed) in &table {
+            for role in RemoteRole::ALL {
+                assert_eq!(
+                    role.permits(command),
+                    allowed.contains(&role),
+                    "{role:?} {command:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn scoped_roles_read_only_what_is_listed() {
+        for role in RemoteRole::ALL {
+            assert!(role.may_read("/api/state") && role.may_read("/api/v1/events"));
+            assert_eq!(
+                role.may_read("/api/companion/view.png"),
+                role.runs_the_room()
+            );
+            assert_eq!(role.may_read("/api/companion/zones"), role.runs_the_room());
+            assert_eq!(role.may_read("/remote/assistant"), role == RemoteRole::Full);
+            assert_eq!(role.may_read("/api/anything-new"), role == RemoteRole::Full);
+        }
+    }
+}

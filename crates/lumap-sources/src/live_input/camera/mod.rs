@@ -114,10 +114,36 @@ pub trait CameraBackend: Send + Sync {
     ) -> Result<Arc<dyn CameraStream>, SourceError>;
 }
 
-/// The default backend for this platform: ffmpeg found the way videos find it, each time it is
-/// run, so a camera opened after the ffmpeg path setting changed uses the new one.
+/// Combined platform backend routing `actioncam://` keys to [`ActionCamBackend`] and all
+/// other camera devices to [`FfmpegCamera`].
+#[derive(Default)]
+pub struct CompositeCameraBackend {
+    ffmpeg: FfmpegCamera,
+    actioncam: ActionCamBackend,
+}
+
+impl CameraBackend for CompositeCameraBackend {
+    fn list(&self) -> Vec<CameraInfo> {
+        self.ffmpeg.list()
+    }
+
+    fn open(
+        &self,
+        device: &str,
+        settings: &CaptureSettings,
+    ) -> Result<Arc<dyn CameraStream>, SourceError> {
+        if device.starts_with("actioncam://") {
+            self.actioncam.open(device, settings)
+        } else {
+            self.ffmpeg.open(device, settings)
+        }
+    }
+}
+
+/// The default backend for this platform: routes `actioncam://...` targets to
+/// [`ActionCamBackend`] and standard USB/virtual cameras to [`FfmpegCamera`].
 pub fn backend() -> Arc<dyn CameraBackend> {
-    Arc::new(FfmpegCamera::default())
+    Arc::new(CompositeCameraBackend::default())
 }
 
 /// The error for a camera that cannot be opened. Cameras reuse the video error: a camera is a

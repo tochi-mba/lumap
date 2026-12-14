@@ -149,6 +149,7 @@ fn new_kinds_open_and_playback_syncs() {
             pattern: lumap_core::project::GeneratorKind::Plasma,
             speed: 1.0,
             color: [1.0; 4],
+            audio_reactive: false,
         },
     });
     p.sources.push(Source {
@@ -279,6 +280,7 @@ fn a_look_nobody_shows_rests_and_one_with_no_picture_is_polled_once() {
                 pattern: GeneratorKind::Plasma,
                 speed: 1.0,
                 color: [1.0; 4],
+                audio_reactive: false,
             },
         });
     }
@@ -394,5 +396,114 @@ fn static_and_sequence_configure_live_without_reopen() {
     assert!(
         (pos - 0.2).abs() < 1e-4,
         "relative progress preserved: {pos}"
+    );
+}
+
+#[test]
+fn a_spout_input_moved_to_another_sender_drops_the_old_senders_picture() {
+    // A receiver as Spout's is: live, and empty again when told to listen to another sender.
+    struct Receiver(Option<Arc<Frame>>);
+    impl FrameSource for Receiver {
+        fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+            self.0.clone()
+        }
+        fn is_live(&self) -> bool {
+            true
+        }
+        fn configure(&mut self, _kind: &SourceKind) {
+            self.0 = None;
+        }
+    }
+    let spout = |sender: &str| SourceKind::Spout {
+        sender: sender.into(),
+    };
+    let mut p = Project::default();
+    p.sources.push(Source {
+        id: "sp".into(),
+        kind: spout("Resolume"),
+    });
+    let (mut set, _) = SourceSet::open(&p, Path::new("."));
+    let receiver = Receiver(Some(Arc::new(Frame::solid(2, 2, [7; 4]))));
+    set.insert("sp".into(), Box::new(receiver));
+    assert!(set.is_live("sp"));
+    assert!(!set.is_live("ghost"));
+    set.poll();
+    assert_eq!(set.frame("sp").unwrap().pixel(0, 0), [7; 4]);
+    set.sync(&p);
+    assert!(
+        set.frame("sp").is_some(),
+        "the same sender keeps its picture"
+    );
+    p.sources[0].kind = spout("TouchDesigner");
+    set.sync(&p);
+    assert!(
+        set.frame("sp").is_none(),
+        "the old sender's picture is gone"
+    );
+    set.poll();
+    assert!(
+        set.frame("sp").is_none(),
+        "and nothing shows until the new sender sends"
+    );
+}
+
+#[test]
+fn the_set_tells_every_source_what_the_music_does_and_only_a_reactive_one_answers() {
+    use lumap_core::project::GeneratorKind;
+    let laser = |id: &str, audio_reactive| Source {
+        id: id.into(),
+        kind: SourceKind::Generator {
+            pattern: GeneratorKind::LissajousLaser,
+            speed: 1.0,
+            color: [1.0; 4],
+            audio_reactive,
+        },
+    };
+    let mut p = Project::default();
+    p.sources.push(laser("hears", true));
+    p.sources.push(laser("deaf", false));
+    let (mut set, errors) = SourceSet::open(&p, Path::new("."));
+    assert!(errors.is_empty());
+    assert_eq!(set.audio_pulse(), AudioPulse::QUIET);
+    set.poll_at(2.0);
+    let plain = generator::render_sized(GeneratorKind::LissajousLaser, 2.0, [1.0; 4], 256, 256);
+    assert_eq!(
+        **set.frame("hears").unwrap(),
+        plain,
+        "silence changes nothing"
+    );
+    let beat = AudioPulse {
+        env: 0.7,
+        bass: 0.4,
+        beat_phase: 0.0,
+        beat_hit: 1.0,
+    };
+    set.set_audio_pulse(beat);
+    assert_eq!(set.audio_pulse(), beat);
+    set.poll_at(2.0);
+    assert_eq!(
+        **set.frame("hears").unwrap(),
+        generator::render_live(GeneratorKind::LissajousLaser, 2.0, [1.0; 4], 256, 256, beat)
+    );
+    assert_ne!(**set.frame("hears").unwrap(), plain);
+    assert_eq!(**set.frame("deaf").unwrap(), plain);
+    // Whatever comes in is kept in range; a source put in later hears the music too.
+    set.set_audio_pulse(AudioPulse {
+        beat_hit: 7.0,
+        ..beat
+    });
+    assert_eq!(set.audio_pulse(), beat);
+    set.insert(
+        "late".into(),
+        Box::new(
+            generator::GeneratorSource::new(GeneratorKind::LissajousLaser, 1.0, [1.0; 4])
+                .with_audio_reactive(true),
+        ),
+    );
+    set.poll_at(2.0);
+    assert_eq!(
+        set.frame("late").unwrap(),
+        set.frame("hears").unwrap(),
+        "the same picture"
     );
 }

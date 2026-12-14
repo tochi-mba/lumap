@@ -22,12 +22,12 @@ fn walkaround_ui_captures_spots_marks_seat_and_flies_to_seat() {
     };
 
     click_label(&mut h, "Rig");
-    click_label(&mut h, "Walkaround mode");
+    click_label(&mut h, "Use walkaround");
     assert!(
         h.state().panels.walkaround.enabled,
         "Walkaround mode checkbox should enable WalkaroundState"
     );
-    click_label(&mut h, "Capture walkaround spot");
+    click_label(&mut h, "Take photo from here");
     assert_eq!(h.state().panels.walkaround.spots.len(), 1);
 
     click_label(&mut h, "I watch from here");
@@ -43,7 +43,7 @@ fn walkaround_ui_captures_spots_marks_seat_and_flies_to_seat() {
         "marking Walkaround seat should sync into Project::viewpoints"
     );
 
-    click_label(&mut h, "Fly to seat");
+    click_label(&mut h, "View from seat");
     assert_eq!(
         h.state().panels.walkaround.preview.active_seat.as_deref(),
         Some("spot-1")

@@ -2,17 +2,50 @@
 //! and Source Inspector.
 
 use super::super::{camera::CameraHub, Editor};
+use super::param_menu::{param_menu, plain};
 use super::{apply_source_drag, draft_field, finish_drag, midi_learn_button, Actions, PanelState};
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
 use lumap_core::project::{GeneratorKind, SourceKind, TestPattern};
 
+/// Why the Open Settings button sits beside a video that cannot play.
+pub const NO_FFMPEG: &str = "ffmpeg was not found, so this video cannot play.";
+
+/// The button that opens Settings where ffmpeg is set.
+pub const OPEN_SETTINGS: &str = "Open Settings";
+
+/// The file's own name, the last part of `path`, for showing; the full path goes in a tooltip.
+#[must_use]
+pub fn file_name(path: &str) -> &str {
+    path.rsplit(['/', '\\'])
+        .find(|part| !part.is_empty())
+        .unwrap_or(path)
+}
+
+/// The file's name, with the full path when the pointer rests on it, and Relink.
+fn file_row(ui: &mut egui::Ui, id: &str, path: &str, actions: &mut Actions) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label(format!("File: {}", file_name(path)))
+            .on_hover_text(path);
+        if ui
+            .small_button("Relink file…")
+            .on_hover_text("Point this source at the file again, if it moved")
+            .clicked()
+        {
+            actions.relink_source = Some(id.to_string());
+        }
+    });
+}
+
 /// Play/Pause, Restart, Loop, Position scrub, Speed slider, and MIDI learn for Video & Sequence.
-pub(in crate::editor::panels) fn source_transport(
+/// The MIDI chip and the raw OSC addresses show in Studio mode only (`studio`); in Starter the
+/// addresses are in the Speed slider's tooltip.
+fn source_transport(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     id: &str,
     kind: &SourceKind,
+    studio: bool,
 ) {
     let Some(pb) = kind.playback() else {
         return;
@@ -59,23 +92,29 @@ pub(in crate::editor::panels) fn source_transport(
         }
     }
     let mut speed = pb.speed;
+    let addresses = format!("OSC: /source/{id}/play|loop|speed|restart");
     ui.horizontal(|ui| {
-        let r = ui.add(egui::Slider::new(&mut speed, 0.0..=4.0).text("Speed"));
+        let r = ui
+            .add(egui::Slider::new(&mut speed, 0.0..=4.0).text("Speed"))
+            .on_hover_text(&addresses);
+        let speed_address = format!("/source/{id}/speed");
+        param_menu(&r, editor, &speed_address, Some((0.0, 4.0)), plain);
         apply_source_drag(editor, id, &r, |k| {
             if let Some(p) = k.playback_mut() {
                 p.speed = speed;
             }
         });
-        midi_learn_button(ui, editor, &format!("/source/{id}/speed"), MidiMode::Fader);
+        if studio {
+            midi_learn_button(ui, editor, &format!("/source/{id}/speed"), MidiMode::Fader);
+        }
     });
-    ui.label(
-        RichText::new(format!("OSC: /source/{id}/play|loop|speed|restart"))
-            .weak()
-            .small(),
-    );
+    if studio {
+        ui.label(RichText::new(addresses).weak().small());
+    }
 }
 
-/// Parameters specific to each [`SourceKind`] variant.
+/// The transport (for sources that play), then the parameters specific to each
+/// [`SourceKind`] variant.
 pub(in crate::editor::panels) fn source_settings(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -85,28 +124,37 @@ pub(in crate::editor::panels) fn source_settings(
     actions: &mut Actions,
     kind: &SourceKind,
 ) {
+    source_transport(ui, editor, id, kind, state.ui_mode.is_studio());
     match kind {
         SourceKind::Generator {
             pattern,
             speed,
             color,
-        } => generator_controls(ui, editor, id, *pattern, *speed, *color),
+            ..
+        } => generator_controls(
+            ui,
+            editor,
+            id,
+            (*pattern, *speed, *color),
+            state.ui_mode.is_studio(),
+        ),
         SourceKind::Sequence { fps, path, .. } => {
             sequence_controls(ui, editor, id, actions, *fps, path);
         }
         SourceKind::Video { path, .. } | SourceKind::Image { path } => {
             ui.separator();
-            ui.horizontal_wrapped(|ui| {
-                ui.label(format!("Path: {path}"));
-                if ui.small_button("Relink file…").clicked() {
-                    actions.relink_source = Some(id.to_string());
-                }
-            });
+            file_row(ui, id, path, actions);
             if matches!(kind, SourceKind::Video { .. }) && !state.ffmpeg_ok {
-                ui.colored_label(
-                    crate::theme::LIVE,
-                    "ffmpeg not found: this video cannot play. Set its path in Menu → Settings.",
-                );
+                ui.horizontal_wrapped(|ui| {
+                    ui.colored_label(crate::theme::LIVE, NO_FFMPEG);
+                    if ui
+                        .small_button(OPEN_SETTINGS)
+                        .on_hover_text("Settings > Video: find ffmpeg, or point lumap at it")
+                        .clicked()
+                    {
+                        state.settings_open = true;
+                    }
+                });
             }
         }
         SourceKind::Solid { color } => solid_controls(ui, editor, id, *color),
@@ -146,9 +194,8 @@ fn generator_controls(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     id: &str,
-    pattern: GeneratorKind,
-    speed: f32,
-    color: [f32; 4],
+    (pattern, speed, color): (GeneratorKind, f32, [f32; 4]),
+    studio: bool,
 ) {
     ui.separator();
     let mut chosen = pattern;
@@ -168,14 +215,28 @@ fn generator_controls(
     }
     let mut sp = speed;
     ui.horizontal(|ui| {
-        let r = ui.add(egui::Slider::new(&mut sp, 0.0..=4.0).text("Animation speed"));
+        let r = ui
+            .add(egui::Slider::new(&mut sp, 0.0..=4.0).text("Animation speed"))
+            .on_hover_text(format!("OSC: /source/{id}/speed"));
+        param_menu(
+            &r,
+            editor,
+            &format!("/source/{id}/speed"),
+            Some((0.0, 4.0)),
+            plain,
+        );
         apply_source_drag(editor, id, &r, |k| {
             if let SourceKind::Generator { speed, .. } = k {
                 *speed = sp;
             }
         });
-        midi_learn_button(ui, editor, &format!("/source/{id}/speed"), MidiMode::Fader);
+        if studio {
+            midi_learn_button(ui, editor, &format!("/source/{id}/speed"), MidiMode::Fader);
+        }
     });
+    if let Some(warning) = chosen.photosensitivity_warning(sp) {
+        ui.colored_label(crate::theme::LIVE, warning);
+    }
     let mut c = color;
     ui.horizontal(|ui| {
         let label = ui.label("Tint");
@@ -206,12 +267,7 @@ fn sequence_controls(
     path: &str,
 ) {
     ui.separator();
-    ui.horizontal_wrapped(|ui| {
-        ui.label(format!("Path: {path}"));
-        if ui.small_button("Relink file…").clicked() {
-            actions.relink_source = Some(id.to_string());
-        }
-    });
+    file_row(ui, id, path, actions);
     if !path.to_ascii_lowercase().ends_with(".gif") {
         let mut f = fps;
         let r = ui.add(egui::Slider::new(&mut f, 1.0..=120.0).text("Frames per second"));
@@ -312,4 +368,17 @@ fn spout_controls(
 fn clock(seconds: f64) -> String {
     let tenths = (seconds.max(0.0) * 10.0).round() as u64;
     format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::file_name;
+
+    #[test]
+    fn a_file_is_shown_by_its_own_name() {
+        assert_eq!(file_name("C:/shows/clips/intro.mp4"), "intro.mp4");
+        assert_eq!(file_name(r"C:\shows\clips\intro.mp4"), "intro.mp4");
+        assert_eq!(file_name("/home/rex/frames/"), "frames");
+        assert_eq!(file_name("clip.mp4"), "clip.mp4");
+    }
 }

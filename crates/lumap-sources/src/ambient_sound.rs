@@ -9,6 +9,7 @@
 use crate::audio::bake::{self, Bake};
 use crate::audio::mixer::MixedAudioOut;
 use crate::audio::player::{AudioOut, Ffplay, Play, Voice};
+use crate::soundscape::Soundscape;
 use crate::video::Tools;
 use lumap_core::project::ambient_sound::{
     along, commands, hearing, hearing_with_presence, Hearing, PieceSound, TrackPoint, NEAREST_HZ,
@@ -42,6 +43,8 @@ pub struct Job {
     pub at: Hearing,
     /// Its moves along a track.
     pub commands: Option<String>,
+    /// The built-in soundscape `input` is the loop of: it is written there first.
+    pub built_in: Option<Soundscape>,
 }
 
 /// Makes a sound ready: `ffmpeg` in the app, a fake in tests.
@@ -113,6 +116,8 @@ pub struct AmbientSound {
     /// Current presence brightness scale (`0..=1`) and normalized room position `person_xy`.
     presence_level: f64,
     person_xy: Option<[f64; 2]>,
+    /// Whether the player is there, once asked.
+    able: std::sync::OnceLock<bool>,
 }
 
 impl Default for AmbientSound {
@@ -151,7 +156,20 @@ impl AmbientSound {
             trouble: None,
             presence_level: 1.0,
             person_xy: None,
+            able: std::sync::OnceLock::new(),
         }
+    }
+
+    /// True when the room's sounds can be played at all: the player is there. Asked once and
+    /// remembered, so the check before going live can ask every frame.
+    pub fn can_play(&self) -> bool {
+        *self.able.get_or_init(|| self.out.available())
+    }
+
+    /// How loud the room's sounds are right now, left and right, 0 to 1: `None` when the
+    /// player has no meter to read.
+    pub fn levels(&self) -> Option<[f32; 2]> {
+        self.out.levels()
     }
 
     /// Updates room-presence attenuation (`level` in `0..=1`) and optional nearby person coords.
@@ -213,7 +231,14 @@ impl AmbientSound {
             .sound
             .as_ref()
             .ok_or_else(|| format!("Piece {piece_id} has no sound."))?;
-        let input = crate::resolve(&sound.path.to_string_lossy(), base);
+        let input = match Soundscape::of(&sound.path) {
+            Some(scape) => {
+                let made = self.cache.join(scape.file_name());
+                scape.write_to(&made)?;
+                made
+            }
+            None => crate::resolve(&sound.path.to_string_lossy(), base),
+        };
         let play = Play {
             from: 0.0,
             end: f64::INFINITY,
@@ -402,7 +427,10 @@ impl AmbientSound {
         let spawned = std::thread::Builder::new()
             .name("lumap-ambient-sound".into())
             .spawn(move || {
-                let _ = tx.send(baker(&job));
+                // A built-in soundscape is computed where its file would be, then placed in
+                // the room like any other.
+                let written = job.built_in.map_or(Ok(()), |s| s.write_to(&job.input));
+                let _ = tx.send(written.and_then(|()| baker(&job)));
             });
         self.ready.insert(
             w.key,
@@ -451,13 +479,20 @@ impl AmbientSound {
             .sound
             .as_ref()
             .filter(|_| piece.visible && piece.opacity > 0.0)?;
-        let input = crate::resolve(&sound.path.to_string_lossy(), base);
+        let built_in = Soundscape::of(&sound.path);
+        let input = built_in.map_or_else(
+            || crate::resolve(&sound.path.to_string_lossy(), base),
+            |scape| self.cache.join(scape.file_name()),
+        );
         let width = project
             .outputs
             .iter()
             .find(|o| o.id == surface.output)
             .map_or(1920.0, |o| f64::from(o.width));
-        let centre = surface.warp.centre();
+        // Heard from where the piece is: its zone of the surface when it has one.
+        let centre = piece
+            .zone
+            .map_or_else(|| surface.warp.centre(), |z| z.warp(&surface.warp).centre());
         let x = sound.at.map_or(centre.x, |a| a[0]);
         let cy = sound.at.map_or(centre.y, |a| a[1]);
         let track = sound.track.as_ref().and_then(|t| {
@@ -490,7 +525,10 @@ impl AmbientSound {
         };
         let mut h = DefaultHasher::new();
         input.hash(&mut h);
-        stamp(&input).hash(&mut h);
+        // A file is made again when it changes; a soundscape's loop is named by its version.
+        built_in
+            .map_or_else(|| stamp(&input), |_| None)
+            .hash(&mut h);
         format!("{length:?} {at:?}").hash(&mut h);
         cmds.hash(&mut h);
         let key = h.finish();
@@ -503,6 +541,7 @@ impl AmbientSound {
                 length,
                 at,
                 commands: cmds,
+                built_in,
             },
             key,
             volume,
@@ -519,11 +558,12 @@ fn scene_key(project: &Project, pieces: &[(&Piece, &Surface)], base: &Path) -> u
     for (p, s) in pieces {
         if let Some(sound) = &p.sound {
             format!(
-                "{} {} {} {sound:?} {:?} {}",
+                "{} {} {} {sound:?} {:?} {:?} {}",
                 p.id,
                 p.opacity,
                 p.visible,
                 s.warp.centre(),
+                p.zone,
                 s.output
             )
             .hash(&mut h);
@@ -585,6 +625,35 @@ mod tests {
         fn available(&self) -> bool {
             true
         }
+    }
+
+    #[test]
+    fn it_says_whether_it_can_play_and_reads_the_meter_of_a_player_that_has_one() {
+        // A player with no meter: nothing to read, but it can play.
+        let plain = AmbientSound::new(
+            Arc::new(FakeOut::default()),
+            Arc::new(|_| Ok(())),
+            PathBuf::from("."),
+        );
+        assert!(plain.can_play());
+        assert_eq!(plain.levels(), None);
+        // The mixer has one.
+        let mixed = AmbientSound::new(
+            Arc::new(MixedAudioOut::headless(Arc::new(|_| {
+                Err("nothing to decode".to_string())
+            }))),
+            Arc::new(|_| Ok(())),
+            PathBuf::from("."),
+        );
+        assert!(mixed.can_play());
+        assert_eq!(mixed.levels(), Some([0.0, 0.0]));
+        // A player that is not there.
+        let none = AmbientSound::new(
+            Arc::new(crate::audio::player::FakeOut::broken("no ffplay")),
+            Arc::new(|_| Ok(())),
+            PathBuf::from("."),
+        );
+        assert!(!none.can_play());
     }
 
     #[test]
@@ -660,6 +729,61 @@ mod tests {
         assert!(mgr.sounding().is_empty());
         assert_eq!(out.stopped(), 0);
         assert!(out.volume_changes().contains(&0.0));
+    }
+
+    #[test]
+    fn a_built_in_soundscape_is_computed_into_the_cache_then_placed_and_played() {
+        let out = Arc::new(crate::audio::player::FakeOut::default());
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("cache");
+        let jobs: Arc<Mutex<Vec<Job>>> = Arc::default();
+        let seen = Arc::clone(&jobs);
+        let mut mgr = AmbientSound::new(
+            out.clone(),
+            Arc::new(move |j| {
+                // Its loop is on the disk before it is placed in the room.
+                if !j.input.is_file() {
+                    return Err("the loop was not written first".to_string());
+                }
+                seen.lock().unwrap().push(j.clone());
+                std::fs::write(&j.output, b"RIFF").map_err(|e| e.to_string())
+            }),
+            cache.clone(),
+        );
+        let mut p = demo_project();
+        let sid = p.surfaces[0].id.clone();
+        let src = p.sources[0].id.clone();
+        let mut piece = Piece::new("fire", &sid, &src);
+        piece.sound = Some(PieceSound::new(Soundscape::Hearth.path()));
+        p.ambient.put(piece);
+
+        // No file of the show's is read: the base folder does not even exist.
+        let base = dir.path().join("no-such-folder");
+        mgr.tick_mix(&p, &base, 1.0, false, 1.0, None, None);
+        for _ in 0..1500 {
+            if !out.started().is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+            mgr.tick_mix(&p, &base, 1.0, false, 1.0, None, None);
+        }
+        assert_eq!(out.started().len(), 1);
+        assert_eq!(mgr.sounding(), vec!["fire"]);
+        {
+            let jobs = jobs.lock().unwrap();
+            assert_eq!(jobs.len(), 1);
+            assert_eq!(jobs[0].built_in, Some(Soundscape::Hearth));
+            assert_eq!(jobs[0].input, cache.join(Soundscape::Hearth.file_name()));
+            assert!(jobs[0].output.starts_with(&cache));
+        }
+        // Looked at again it is the same sound: its name does not hang on its file's date.
+        mgr.tick_mix(&p, &base, 1.0, false, 1.0, None, None);
+        assert_eq!(jobs.lock().unwrap().len(), 1);
+        assert_eq!(out.started().len(), 1);
+
+        // Heard once from the Customize drawer: the loop itself, no file of the show's.
+        mgr.preview_once(&p, "fire", &base).unwrap();
+        assert_eq!(out.started().len(), 2);
     }
 
     #[test]

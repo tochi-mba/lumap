@@ -1,5 +1,5 @@
-//! Multi-camera `"Seen from"` view switcher and corner-drag mapper for Step 2 (Map)
-//! (`multicam-map-seen-from`).
+//! The canvas's one view switcher (the projector's picture, or the room through a camera or
+//! from a seat) and the corner-drag mapper for the room views (`multicam-map-seen-from`).
 
 use super::super::super::canvas::{CanvasState, CanvasView};
 use super::super::super::scan::ScanData;
@@ -283,63 +283,150 @@ pub fn drag_surface_corner_in_view(
     drag_surface_handle_in_view(editor, surface_id, corner_idx, seen_from, new_view_norm)
 }
 
-/// `"Seen from"` `ComboBox` in Design toolbar: switches cleanly between Projector Output Space and
-/// Room Camera Space (`MainCamera`, aux cameras, and unified `Project::viewpoints` seats).
-pub fn seen_from_combo(
+/// What the view switcher says, in its list, while no projector has a scan: why the room is
+/// not offered yet and where to get one.
+pub const NEEDS_SCAN: &str = "Scan the room in Rig to also see it through the camera here.";
+
+/// What the view switcher lists, in order: each choice and the words it goes by. The
+/// projector's own picture is always there. The room through a camera or from a seat is drawn
+/// from a scan, so those choices only appear once one exists: picked before, they could only
+/// bounce back to the projector.
+#[must_use]
+pub fn view_choices(
+    has_scan: bool,
+    cameras: &[String],
+    seats: &[(String, String)],
+) -> Vec<(SeenFrom, String)> {
+    let mut choices = vec![(SeenFrom::Projector, "Projector".to_string())];
+    if !has_scan {
+        return choices;
+    }
+    choices.push((SeenFrom::MainCamera, "Whole room".to_string()));
+    for id in cameras {
+        choices.push((SeenFrom::AuxCamera(id.clone()), format!("Camera: {id}")));
+    }
+    for (id, name) in seats {
+        choices.push((SeenFrom::Audience(id.clone()), format!("Audience: {name}")));
+    }
+    choices
+}
+
+/// Which choice the canvas is on. `None` in the stage view, which has its own button.
+#[must_use]
+pub fn current_choice(view: CanvasView, seen_from: &SeenFrom) -> Option<SeenFrom> {
+    match view {
+        CanvasView::Stage => None,
+        CanvasView::Projector => Some(SeenFrom::Projector),
+        CanvasView::WholeRoom => Some(if *seen_from == SeenFrom::Projector {
+            SeenFrom::MainCamera
+        } else {
+            seen_from.clone()
+        }),
+    }
+}
+
+/// The words on the closed switcher: the current choice as the list names it.
+#[must_use]
+pub fn view_label(current: Option<&SeenFrom>, choices: &[(SeenFrom, String)]) -> String {
+    let Some(current) = current else {
+        return "Stage view".into();
+    };
+    choices.iter().find(|(c, _)| c == current).map_or_else(
+        || {
+            if *current == SeenFrom::MainCamera {
+                "Whole room".into()
+            } else {
+                current.label()
+            }
+        },
+        |(_, label)| label.clone(),
+    )
+}
+
+/// Puts the canvas on `choice`: the view and the viewpoint together, so they cannot disagree.
+pub fn apply_choice(canvas: &mut CanvasState, choice: SeenFrom) {
+    canvas.view = if choice == SeenFrom::Projector {
+        CanvasView::Projector
+    } else {
+        CanvasView::WholeRoom
+    };
+    canvas.seen_from = choice;
+}
+
+fn choice_hint(choice: &SeenFrom) -> &'static str {
+    match choice {
+        SeenFrom::Projector => {
+            "Edit the picture exactly as the projector sends it, pixel for pixel"
+        }
+        SeenFrom::MainCamera => {
+            "See the room through the camera and edit surfaces where they land on the real wall"
+        }
+        SeenFrom::AuxCamera(_) => "The room through this extra camera",
+        SeenFrom::Audience(_) => "The room as it looks from this seat",
+    }
+}
+
+/// The canvas toolbar's one view switcher: the projector's own picture, or the room through
+/// the main camera, an extra camera or an audience seat (`Project::viewpoints`).
+pub fn view_switcher(
     ui: &mut egui::Ui,
     editor: &Editor,
     canvas: &mut CanvasState,
     current_projector: Option<&str>,
 ) {
-    let mut options: Vec<(SeenFrom, String)> = vec![
-        (SeenFrom::Projector, SeenFrom::Projector.label()),
-        (SeenFrom::MainCamera, SeenFrom::MainCamera.label()),
-    ];
-    let mut aux_ids: Vec<String> = current_projector
+    let has_scan = editor
+        .project
+        .outputs
+        .iter()
+        .any(|o| editor.scans.get(&o.id).is_some());
+    let mut cameras: Vec<String> = current_projector
         .and_then(|o| editor.scans.get(o))
         .map(|s| s.views.keys().cloned().collect())
         .unwrap_or_default();
     for slot in &editor.project.camera.views {
-        if !aux_ids.contains(&slot.id) {
-            aux_ids.push(slot.id.clone());
+        if !cameras.contains(&slot.id) {
+            cameras.push(slot.id.clone());
         }
     }
-    aux_ids.sort();
-    for id in aux_ids {
-        let opt = SeenFrom::AuxCamera(id);
-        let lbl = opt.label();
-        options.push((opt, lbl));
-    }
-    for vp in &editor.project.viewpoints {
-        options.push((
-            SeenFrom::Audience(vp.id.clone()),
-            format!("Audience: {}", vp.name),
-        ));
-    }
-
-    let selected_text = options
+    cameras.sort();
+    let seats: Vec<(String, String)> = editor
+        .project
+        .viewpoints
         .iter()
-        .find(|(opt, _)| *opt == canvas.seen_from)
-        .map_or_else(|| canvas.seen_from.label(), |(_, l)| l.clone());
-    let prev = canvas.seen_from.clone();
-    egui::ComboBox::from_label("Seen from")
-        .selected_text(selected_text)
+        .map(|v| (v.id.clone(), v.name.clone()))
+        .collect();
+    let choices = view_choices(has_scan, &cameras, &seats);
+    let current = current_choice(canvas.view, &canvas.seen_from);
+    let mut picked = None;
+    egui::ComboBox::from_label("View")
+        .selected_text(view_label(current.as_ref(), &choices))
         .show_ui(ui, |ui| {
-            for (opt, lbl) in options {
-                ui.selectable_value(&mut canvas.seen_from, opt, lbl);
+            for (choice, label) in &choices {
+                if ui
+                    .selectable_label(current.as_ref() == Some(choice), label.as_str())
+                    .on_hover_text(choice_hint(choice))
+                    .clicked()
+                {
+                    picked = Some(choice.clone());
+                }
             }
-        });
-    if canvas.seen_from != prev {
-        canvas.view = if canvas.seen_from == SeenFrom::Projector {
-            CanvasView::Projector
-        } else {
-            CanvasView::WholeRoom
-        };
+            if !has_scan {
+                ui.separator();
+                ui.label(egui::RichText::new(NEEDS_SCAN).weak().small());
+            }
+        })
+        .response
+        .on_hover_text(
+            "What the canvas shows: the projector's own picture, or the whole room through a \
+             camera",
+        );
+    if let Some(choice) = picked {
+        apply_choice(canvas, choice);
     }
 }
 
 /// Draws view-specific hatching for aux-only areas (in Main view) and interactive Quad/Bezier
-/// handles mapped into the active `Room Camera Space`. Returns `true` if a handle was interacted.
+/// handles mapped into the whole-room view. Returns `true` if a handle was interacted.
 pub fn draw_seen_from_overlay(
     ui: &mut egui::Ui,
     rect: Rect,
@@ -598,5 +685,58 @@ mod tests {
             !editor.undo(),
             "repeated view drags before commit should collapse to a single undo step"
         );
+    }
+
+    #[test]
+    fn the_view_switcher_offers_the_room_only_once_a_scan_exists() {
+        let cameras = vec!["side".to_string()];
+        let seats = vec![("seat-1".to_string(), "Front row".to_string())];
+        // No scan: the projector's picture is all there is to show, so it is all that is listed.
+        assert_eq!(
+            view_choices(false, &cameras, &seats),
+            vec![(SeenFrom::Projector, "Projector".to_string())]
+        );
+        let all = view_choices(true, &cameras, &seats);
+        let labels: Vec<&str> = all.iter().map(|(_, l)| l.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "Projector",
+                "Whole room",
+                "Camera: side",
+                "Audience: Front row"
+            ]
+        );
+        assert_eq!(all[1].0, SeenFrom::MainCamera);
+        assert_eq!(all[3].0, SeenFrom::Audience("seat-1".into()));
+        assert!(NEEDS_SCAN.is_ascii());
+    }
+
+    #[test]
+    fn the_switcher_names_the_view_the_canvas_is_on_and_a_pick_sets_view_and_viewpoint() {
+        let choices = view_choices(true, &["side".to_string()], &[]);
+        // The whole room with no camera chosen yet is the main camera's view.
+        let room = current_choice(CanvasView::WholeRoom, &SeenFrom::Projector);
+        assert_eq!(room, Some(SeenFrom::MainCamera));
+        assert_eq!(view_label(room.as_ref(), &choices), "Whole room");
+        // The projector's picture, whatever viewpoint was last used in the room.
+        let projector = current_choice(CanvasView::Projector, &SeenFrom::MainCamera);
+        assert_eq!(view_label(projector.as_ref(), &choices), "Projector");
+        let side = current_choice(CanvasView::WholeRoom, &SeenFrom::AuxCamera("side".into()));
+        assert_eq!(view_label(side.as_ref(), &choices), "Camera: side");
+        let stage = current_choice(CanvasView::Stage, &SeenFrom::Projector);
+        assert_eq!(stage, None);
+        assert_eq!(view_label(stage.as_ref(), &choices), "Stage view");
+        // A camera that is no longer listed still names itself.
+        let gone = SeenFrom::AuxCamera("gone".into());
+        assert_eq!(view_label(Some(&gone), &choices), "Camera: gone");
+
+        let mut canvas = CanvasState::default();
+        apply_choice(&mut canvas, SeenFrom::AuxCamera("side".into()));
+        assert_eq!(canvas.view, CanvasView::WholeRoom);
+        assert_eq!(canvas.seen_from, SeenFrom::AuxCamera("side".into()));
+        apply_choice(&mut canvas, SeenFrom::Projector);
+        assert_eq!(canvas.view, CanvasView::Projector);
+        assert_eq!(canvas.seen_from, SeenFrom::Projector);
     }
 }

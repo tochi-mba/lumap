@@ -381,7 +381,7 @@ pub fn show_output_windows(
                     super::light_bridge::paint(ui.painter(), rect, &bridge, mix);
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
                 }
-                if let Some((rem, total, msg)) = editor.countdown_remaining(editor.sources.time()) {
+                if let Some((rem, total, msg)) = editor.wall_countdown(editor.sources.time()) {
                     draw_countdown(ui.painter(), rect, rem, total, msg);
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
                 } else if let Some((msg, accent, alpha)) = editor.active_wall_toast(now) {
@@ -474,7 +474,9 @@ pub fn show_output_windows(
             editor.cue_go_with_countdown(None, clock);
         }
         if let Some(gi) = child_game_input {
-            editor.tick_builtin_game(now, gi);
+            // For the frame's one step of the game: stepping it here as well played it twice
+            // as fast with a projector window in front.
+            editor.queue_game_input(gi);
         }
         if scan.is_none() {
             state.pattern = None;

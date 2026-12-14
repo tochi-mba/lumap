@@ -76,6 +76,8 @@ pub(crate) fn app(editor: Editor) -> LumapApp {
     let mut app = LumapApp::new(editor, &launch, monitors(), wgpu::TextureFormat::Rgba8Unorm);
     app.editor.autosave = crate::autosave::Autosave::new(std::time::Duration::from_hours(1));
     app.panels.dialogs = Box::new(FakeDialogs::default());
+    // No test lists the machine's MIDI ports: the list is empty unless a test scripts one.
+    app.panels.midi_lister = Vec::new;
     // A fake camera, so no test touches a real webcam or lists the machine's devices: for the
     // editor's own camera use and for camera content alike.
     let cameras: std::sync::Arc<dyn lumap_sources::live_input::camera::CameraBackend> =
@@ -118,8 +120,10 @@ pub(super) fn settle(h: &mut Harness<'static, LumapApp>) {
 
 pub(super) fn click(h: &mut Harness<'static, LumapApp>, label: &str) {
     // Inspectors scroll; bring the control into view and let ScrollArea settle before clicking.
+    // A long page scrolls for up to 0.3 s (18 frames here): clicking sooner misses a control
+    // that is still moving.
     h.get_by_label(label).scroll_to_me();
-    h.run_steps(6);
+    h.run_steps(20);
     h.get_by_label(label).click();
     settle(h);
 }
@@ -185,31 +189,44 @@ mod ambient_tests;
 mod ambient_widget_tests;
 mod batch4_tests;
 mod batch5_tests;
+mod bus_tests;
 mod camera_tests;
 mod canvas_tests;
 mod companion_tests;
 mod content_tests;
+mod context_menu_tests;
 mod control_tests;
 mod core_tests;
+mod disabled_reason_tests;
 mod game_tests;
 mod golive_tests;
 mod journey_tests;
 mod lab_batch3_tests;
 mod lab_pill_tests;
+mod lamp_tests;
 mod layout_tests;
 mod looks_tests;
 mod map_tests;
+mod map_toolbar_tests;
 mod multicam_map_tests;
 mod music_tests;
 mod now_playing_tests;
+mod param_menu_tests;
 mod record_tests;
+mod rig_menu_tests;
+mod room_fx_tests;
+mod setup_tests;
 mod shortcut_tests;
 mod show_tests;
 mod slider_tests;
+mod soundtrack_tests;
+mod stage_tests;
 mod startup_tests;
 mod status_tests;
+mod surface_inspector_tests;
 mod turn_tests;
 mod update_tests;
+mod wall_sim_tests;
 
 /// Renders the welcome screen and the editor on the demo project to `docs/images/`, through
 /// the same harness the UI tests use, so the README and the website show the real app. Ignored
@@ -307,13 +324,20 @@ fn setup_cards_list_projectors_and_add_or_create_them() {
     let first = h.state().editor.project.outputs[0].id.clone();
     click(&mut h, &first);
     assert_eq!(h.state().editor.selection, Selection::Output(first.clone()));
+    assert!(
+        h.query_by_label("Grid").is_none(),
+        "no pattern is on, and the picker's list is closed"
+    );
+    click(&mut h, "Test pattern");
     click(&mut h, "Grid");
     assert_eq!(
         h.state().editor.project.output(&first).unwrap().overlay,
         Some(lumap_core::project::Overlay::Grid)
     );
+    // The list has closed again, so a Grid still on screen is the pill on the card.
+    assert!(h.query_by_label("Crosshair").is_none());
     assert!(
-        h.get_all_by_label("Grid").count() >= 2,
-        "the card shows the overlay"
+        h.query_all_by_label("Grid").count() >= 1,
+        "the card shows the test pattern"
     );
 }

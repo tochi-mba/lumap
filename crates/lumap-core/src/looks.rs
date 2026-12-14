@@ -38,6 +38,7 @@ impl Look {
             pattern: self.kind,
             speed: self.speed,
             color: self.color,
+            audio_reactive: false,
         }
     }
 
@@ -351,6 +352,46 @@ pub const LOOKS: &[Look] = &[
         blurb: "A rotating wireframe cube. Best on a flat, square surface.",
     },
     Look {
+        name: "Topo contours",
+        kind: GeneratorKind::TopoContour,
+        color: [0.45, 0.95, 0.85, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Add,
+        blurb: "Contour lines of a drifting relief map on black, a bright line every fourth. Calm on a wall or a floor.",
+    },
+    Look {
+        name: "Bauhaus grid",
+        kind: GeneratorKind::BauhausGrid,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Primary-coloured circles, quarter discs and frames turning in a grid. Line the cells up with tiles or panels.",
+    },
+    Look {
+        name: "Sun shafts",
+        kind: GeneratorKind::SunShafts,
+        color: [1.0, 0.86, 0.6, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Screen,
+        blurb: "Warm shafts of light fanning down from above, dust drifting in them. For a tall wall or a stairwell.",
+    },
+    Look {
+        name: "CRT phosphor",
+        kind: GeneratorKind::CrtPhosphor,
+        color: [0.55, 1.0, 0.6, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "An old green screen with scanlines and a rolling band. Put it on a box, a frame or a monitor-sized panel.",
+    },
+    Look {
+        name: "Kinetic moire",
+        kind: GeneratorKind::KineticMoire,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Add,
+        blurb: "Two sets of fine rings drifting past each other in a slow moire. Best on a flat, sharp surface.",
+    },
+    Look {
         name: "Rain on glass",
         kind: GeneratorKind::Water,
         color: [0.35, 0.7, 1.0, 1.0],
@@ -383,6 +424,30 @@ pub const LOOKS: &[Look] = &[
         blurb: "Twinkling stars drifting slowly. Works on any dark surface.",
     },
     Look {
+        name: "Hearth embers",
+        kind: GeneratorKind::HearthEmbers,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Add,
+        blurb: "A low bed of smouldering coals with sparks curling up on black. For a fireplace, a hearth or a low wall.",
+    },
+    Look {
+        name: "Solar nebula",
+        kind: GeneratorKind::SolarNebula,
+        color: WHITE,
+        speed: 0.8,
+        blend: BlendMode::Screen,
+        blurb: "A swirling magenta-and-gold gas cloud round a bright star. For a ceiling, a dome or a round surface.",
+    },
+    Look {
+        name: "Ink flow",
+        kind: GeneratorKind::InkFlow,
+        color: [0.6, 0.75, 1.0, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Screen,
+        blurb: "Luminous tendrils of ink unfurling and sinking slowly through black water.",
+    },
+    Look {
         name: "Disco floor",
         kind: GeneratorKind::Disco,
         color: [1.0, 0.3, 0.8, 1.0],
@@ -398,8 +463,40 @@ pub const LOOKS: &[Look] = &[
         blend: BlendMode::Screen,
         blurb: "A turning kaleidoscope. Centre it on a round surface.",
     },
+    Look {
+        name: "Laser lissajous",
+        kind: GeneratorKind::LissajousLaser,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Add,
+        blurb: "Laser ribbons tracing turning Lissajous figures over a fan of rays that flares on the beat when it moves with the music.",
+    },
     Look { name: "Anniversary", kind: GeneratorKind::Hearts, color: [1.0, 0.35, 0.55, 1.0], speed: 1.0, blend: BlendMode::Screen, blurb: "Soft hearts drifting up the wall, beating together. For an anniversary or a first dance." },
-    Look { name: "Candlelight", kind: GeneratorKind::Fire, color: [1.0, 0.62, 0.28, 1.0], speed: 0.45, blend: BlendMode::Add, blurb: "Slow, warm flicker. Low and gentle, for a dinner table or an alcove." },
+    Look { name: "Candlelight", kind: GeneratorKind::Candle, color: [1.0, 0.62, 0.28, 1.0], speed: 1.0, blend: BlendMode::Add, blurb: "One tapered candle flame in a soft warm halo, flickering slowly. For a dinner table or an alcove." },
+    Look {
+        name: "Cherry blossoms",
+        kind: GeneratorKind::CherryDrift,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Add,
+        blurb: "Cherry blossom petals tumbling across the dark. For spring, a garden party or a wedding.",
+    },
+    Look {
+        name: "Sky lanterns",
+        kind: GeneratorKind::AutumnLanterns,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Add,
+        blurb: "Sky lanterns rising at three depths, their flames flickering. For an autumn evening or a festival.",
+    },
+    Look {
+        name: "Frost crystal",
+        kind: GeneratorKind::FrostCrystal,
+        color: [0.75, 0.9, 1.0, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Add,
+        blurb: "A six-fold frost crystal growing its branches and melting back. For winter, on a window or a round surface.",
+    },
     Look {
         name: "Plasma",
         kind: GeneratorKind::Plasma,
@@ -498,6 +595,6 @@ mod tests {
 #[cfg(test)]
 #[test]
 fn the_docs_count_the_looks_right() {
-    // README, CHANGELOG and the website say "forty-five"; change them together with this list.
-    assert_eq!(LOOKS.len(), 45);
+    // README, the manual and the website say "fifty-seven"; change them together with this list.
+    assert_eq!(LOOKS.len(), 57);
 }

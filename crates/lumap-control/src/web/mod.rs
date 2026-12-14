@@ -1,8 +1,11 @@
 //! The phone remote: a tiny HTTP server with one static page and a JSON API.
 //!
-//! The app publishes a [`RemoteState`] snapshot each frame; the server answers `GET
-//! /api/state` from it and turns `POST /api/param` and `POST /api/cue/go` into
-//! [`RemoteCommand`]s the app drains. Vanilla JS, no CDN, works on any phone browser.
+//! The app publishes a [`RemoteState`] snapshot when something changes; the server pushes
+//! what changed to every open page over `GET /api/v1/events` (server-sent events), answers
+//! `GET /api/state` with the same slim view, and turns `POST /api/param` and `POST
+//! /api/cue/go` into [`RemoteCommand`]s the app drains. Every link carries a token that says
+//! which [`RemoteRole`] it is for, and the server refuses what that role may not do. Vanilla
+//! JS, no CDN, works on any phone browser.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -10,7 +13,7 @@ use std::io::Read;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -20,6 +23,31 @@ use lumap_core::params::{ParamPatch, ParamValue};
 
 /// The page served at `/`.
 pub const PAGE: &str = include_str!("../../assets/remote.html");
+/// The page's style sheet, served at `/remote.css`.
+pub const PAGE_CSS: &str = include_str!("../../assets/remote.css");
+/// The page's script, served at `/remote.js`: sync, the tabs and every control but Ask.
+pub const PAGE_JS: &str = include_str!("../../assets/remote.js");
+/// The Ask tab's script, served at `/remote-ask.js`. It runs last and starts the page.
+pub const PAGE_ASK_JS: &str = include_str!("../../assets/remote-ask.js");
+/// The web-app manifest, served at `/manifest.webmanifest` ("Add to Home Screen").
+pub const PAGE_MANIFEST: &str = include_str!("../../assets/remote.webmanifest");
+/// The page's icon, served at `/icon.svg`.
+pub const PAGE_ICON: &str = include_str!("../../assets/remote-icon.svg");
+
+/// The files the page is made of, by path: the MIME type and the text. They hold no secrets
+/// and are served to anyone, because the page has to load before it can ask for the PIN.
+#[must_use]
+pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
+    match path {
+        "/" | "/index.html" => Some(("text/html; charset=utf-8", PAGE)),
+        "/remote.css" => Some(("text/css; charset=utf-8", PAGE_CSS)),
+        "/remote.js" => Some(("text/javascript; charset=utf-8", PAGE_JS)),
+        "/remote-ask.js" => Some(("text/javascript; charset=utf-8", PAGE_ASK_JS)),
+        "/manifest.webmanifest" => Some(("application/manifest+json", PAGE_MANIFEST)),
+        "/icon.svg" => Some(("image/svg+xml", PAGE_ICON)),
+        _ => None,
+    }
+}
 
 /// What the page shows.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -168,6 +196,11 @@ pub enum RemoteCommand {
     },
     /// Stop the running assistant run from the Phone Remote.
     AssistantStop,
+    /// Undo every change the assistant's last run made (`POST /remote/assistant/undo`).
+    AssistantUndo,
+    /// A canonical command from an MCP client (`show` / `studio` profiles), run through the
+    /// command bus as the MCP actor so its scope and live-show policy apply.
+    Bus(lumap_core::command::Command),
 }
 
 #[derive(Debug, Deserialize)]
@@ -244,8 +277,15 @@ impl NotifyBody {
 mod assistant;
 pub mod auth;
 mod companion;
+pub mod nics;
+pub mod roles;
+mod stream;
+pub mod wire;
 use auth::RemoteAuth;
 use companion::companion_view_response;
+pub use nics::{lan_interfaces, lan_ip, rescan_lan_interfaces, LanInterface, NicKind};
+pub use roles::RemoteRole;
+use stream::Hub;
 
 #[derive(Debug, Deserialize, Default)]
 #[serde(default)]
@@ -255,7 +295,12 @@ struct PairBody {
 }
 
 mod routes;
-pub use routes::{commands, parse_request, post_allowed, route, ParsedWebRequest};
+pub use routes::{
+    commands, parse_request, parse_request_as, post_allowed, route, ParsedWebRequest,
+};
+
+/// What a role is told when it asks for something that is not its to ask for.
+const FORBIDDEN: &str = r#"{"error":"this link is not allowed to do that"}"#;
 
 fn respond_mcp(
     allowed: bool,
@@ -264,9 +309,16 @@ fn respond_mcp(
     view_t: &Mutex<Option<Vec<u8>>>,
     view_req_t: &AtomicU64,
     tx: &Sender<RemoteCommand>,
+    profile: Option<&str>,
 ) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
-    let (status, mime, text) = if allowed {
-        let outcome = crate::mcp::handle_http_json_rpc(body, snapshot, view_t, view_req_t);
+    let profile = crate::mcp::McpProfile::parse(profile.unwrap_or(""));
+    let (status, mime, text) = if !allowed {
+        (403, "text/plain", "forbidden".into())
+    } else if let Err(why) = &profile {
+        (400, "text/plain", why.clone())
+    } else {
+        let profile = profile.unwrap_or_default();
+        let outcome = crate::mcp::handle_http_json_rpc(body, snapshot, view_t, view_req_t, profile);
         for c in outcome.commands {
             let _ = tx.send(c);
         }
@@ -274,8 +326,6 @@ fn respond_mcp(
             serde_json::to_string(&v).unwrap_or_else(|_| "{}".into())
         });
         (outcome.status, "application/json", text)
-    } else {
-        (403, "text/plain", "forbidden".into())
     };
     let header = tiny_http::Header::from_bytes("Content-Type", mime).ok();
     let mut response = tiny_http::Response::from_string(text).with_status_code(status);
@@ -310,18 +360,19 @@ fn handle_pair(
             None,
         );
     };
-    let ok = parsed.pin.as_deref().is_some_and(|p| auth.verify_pin(p))
-        || parsed
-            .token
-            .as_deref()
-            .is_some_and(|t| auth.verify_token(t));
-    if ok {
+    // The PIN is read off the desktop, so it gives everything; a token gives its own role.
+    let role = if parsed.pin.as_deref().is_some_and(|p| auth.verify_pin(p)) {
+        Some(RemoteRole::Full)
+    } else {
+        parsed.token.as_deref().and_then(|t| auth.role_of_token(t))
+    };
+    if let Some(role) = role {
         auth.reset_failures();
         (
             200,
             "application/json",
-            "{\"ok\":true}".into(),
-            Some(auth.set_session_cookie_header()),
+            format!("{{\"ok\":true,\"role\":\"{}\"}}", role.slug()),
+            Some(auth.session_cookie_for(role)),
         )
     } else {
         auth.record_failure(now);
@@ -353,11 +404,32 @@ fn send_http_text(
     let _ = request.respond(response);
 }
 
+/// Sends one of the page's own files. `no-cache` makes the browser ask again each time, so a
+/// newer lumap is never driven by an older copy of its page.
+fn send_static(
+    request: tiny_http::Request,
+    mime: &str,
+    text: &'static str,
+    set_cookie: Option<String>,
+) {
+    let mut response = tiny_http::Response::from_string(text).with_status_code(200);
+    for (name, value) in [
+        ("Content-Type", Some(mime.to_string())),
+        ("Cache-Control", Some("no-cache".to_string())),
+        ("Set-Cookie", set_cookie),
+    ] {
+        if let Some(Ok(header)) = value.map(|v| tiny_http::Header::from_bytes(name, v.as_bytes())) {
+            response = response.with_header(header);
+        }
+    }
+    let _ = request.respond(response);
+}
+
 /// The running server.
 pub struct RemoteServer {
     addr: SocketAddr,
     auth: Arc<RemoteAuth>,
-    state: Arc<Mutex<Arc<RemoteState>>>,
+    hub: Arc<Hub>,
     companion_view_png: Arc<Mutex<Option<Vec<u8>>>>,
     last_view_request: Arc<AtomicU64>,
     rx: Receiver<RemoteCommand>,
@@ -373,88 +445,142 @@ impl std::fmt::Debug for RemoteServer {
     }
 }
 
-fn handle_remote_request(
-    mut request: tiny_http::Request,
-    auth: &RemoteAuth,
-    state: &Mutex<Arc<RemoteState>>,
-    view: &Mutex<Option<Vec<u8>>>,
-    view_req: &AtomicU64,
-    tx: &Sender<RemoteCommand>,
-) {
+/// What a request says about itself, read once.
+struct RequestMeta {
+    method: String,
+    url: String,
+    headers: Vec<(String, String)>,
+}
+
+impl RequestMeta {
+    fn of(request: &tiny_http::Request) -> Self {
+        Self {
+            method: request.method().as_str().to_ascii_uppercase(),
+            url: request.url().to_string(),
+            headers: request
+                .headers()
+                .iter()
+                .map(|h| {
+                    (
+                        h.field.as_str().as_str().to_string(),
+                        h.value.as_str().to_string(),
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    fn path(&self) -> &str {
+        self.url.split('?').next().unwrap_or("")
+    }
+
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+
+    /// See [`post_allowed`].
+    fn may_post(&self) -> bool {
+        post_allowed(
+            &self.method,
+            self.header("Content-Type"),
+            self.header("Origin"),
+            self.header("Host"),
+        )
+    }
+}
+
+/// The parts of a running server a request is answered from.
+struct Served<'a> {
+    auth: &'a RemoteAuth,
+    hub: &'a Arc<Hub>,
+    view: &'a Mutex<Option<Vec<u8>>>,
+    view_req: &'a AtomicU64,
+    tx: &'a Sender<RemoteCommand>,
+}
+
+fn handle_remote_request(mut request: tiny_http::Request, served: &Served<'_>) {
     let mut body = String::new();
     let _ = request
         .as_reader()
         .take(64 * 1024)
         .read_to_string(&mut body);
-    let method = request.method().as_str().to_ascii_uppercase();
-    let url = request.url().to_string();
-    let path = url.split('?').next().unwrap_or("");
-    let headers: Vec<(String, String)> = request
-        .headers()
-        .iter()
-        .map(|h| {
-            (
-                h.field.as_str().as_str().to_string(),
-                h.value.as_str().to_string(),
-            )
-        })
-        .collect();
-    let hdr = |name: &str| {
-        headers
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case(name))
-            .map(|(_, v)| v.as_str())
+    let meta = RequestMeta::of(&request);
+    let (method, path) = (meta.method.as_str(), meta.path());
+    let allowed = meta.may_post();
+    let refuse = |request: tiny_http::Request, status: u16, text: &str| {
+        send_http_text(request, status, "application/json", text.into(), None);
     };
-    let allowed = post_allowed(&method, hdr("Content-Type"), hdr("Origin"), hdr("Host"));
-    if method == "GET" && (path == "/" || path == "/index.html") {
-        let cookie = auth
-            .matches_query_token(&url)
-            .then(|| auth.set_session_cookie_header());
-        send_http_text(
-            request,
-            200,
-            "text/html; charset=utf-8",
-            PAGE.into(),
-            cookie,
-        );
-        return;
+    if method == "GET" {
+        if let Some((mime, text)) = static_asset(path) {
+            // A link's token becomes its role's cookie, so the page can drop it from the
+            // address bar and still be let in.
+            let cookie = served
+                .auth
+                .query_role(&meta.url)
+                .map(|role| served.auth.session_cookie_for(role));
+            send_static(request, mime, text, cookie);
+            return;
+        }
     }
     if method == "POST" && path == "/api/pair" {
-        let (st, mime, text, cookie) = handle_pair(auth, allowed, &body);
+        let (st, mime, text, cookie) = handle_pair(served.auth, allowed, &body);
         send_http_text(request, st, mime, text, cookie);
         return;
     }
-    if !auth.is_authorized(&headers, &url) {
-        send_http_text(
-            request,
-            401,
-            "application/json",
-            "{\"error\":\"authentication required\"}".into(),
-            None,
-        );
+    let Some(role) = served.auth.role_for(&meta.headers, &meta.url) else {
+        refuse(request, 401, "{\"error\":\"authentication required\"}");
+        return;
+    };
+    if method == "GET" && !role.may_read(path) {
+        refuse(request, 403, FORBIDDEN);
+        return;
+    }
+    if method == "GET" && path == "/api/v1/events" {
+        let ask_seq = auth::query_value(&meta.url, "ask_since")
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0);
+        stream::serve(request, served.hub, role, ask_seq);
         return;
     }
     if method == "GET" && path == "/api/companion/view.png" {
-        view_req.store(unix_secs().max(1), Ordering::Relaxed);
-        let _ = request.respond(companion_view_response(view));
+        served.view_req.store(unix_secs().max(1), Ordering::Relaxed);
+        let _ = request.respond(companion_view_response(served.view));
         return;
     }
-    let snapshot = state.lock().map(|s| Arc::clone(&*s)).unwrap_or_default();
+    let snapshot = served.hub.snapshot();
     if method == "POST" && path == "/api/companion/mcp" {
-        let response = respond_mcp(allowed, &body, &snapshot, view, view_req, tx);
-        let _ = request.respond(response);
+        if role == RemoteRole::Full {
+            let response = respond_mcp(
+                allowed,
+                &body,
+                &snapshot,
+                served.view,
+                served.view_req,
+                served.tx,
+                auth::query_value(&meta.url, "profile"),
+            );
+            let _ = request.respond(response);
+        } else {
+            refuse(request, 403, FORBIDDEN);
+        }
         return;
     }
     let (status, mime, text) = if allowed {
-        let parsed = parse_request(&method, &url, &body, &snapshot);
+        let parsed = parse_request_as(role, method, &meta.url, &body, &snapshot);
         if parsed.status == 200 {
             for c in parsed.commands {
-                let _ = tx.send(c);
+                let _ = served.tx.send(c);
             }
         }
         (parsed.status, parsed.mime, parsed.body)
     } else {
-        log::warn!("phone remote: refused a {method} {url} from another page");
+        log::warn!(
+            "phone remote: refused a {method} {} from another page",
+            meta.url
+        );
         (403, "text/plain", "forbidden".into())
     };
     send_http_text(request, status, mime, text, None);
@@ -466,14 +592,14 @@ impl RemoteServer {
         let server = tiny_http::Server::http(("0.0.0.0", port)).map_err(|e| e.to_string())?;
         let addr = crate::platform::listen_addr_ip(server.server_addr())?;
         let auth = Arc::new(RemoteAuth::new());
-        let state = Arc::new(Mutex::new(Arc::new(RemoteState::default())));
+        let hub = Arc::new(Hub::new());
         let companion_view_png = Arc::new(Mutex::new(None::<Vec<u8>>));
         let last_view_request = Arc::new(AtomicU64::new(0));
         let (tx, rx): (Sender<RemoteCommand>, Receiver<RemoteCommand>) = channel();
         let stop = Arc::new(AtomicBool::new(false));
-        let (auth_t, state_t, view_t, view_req_t, stop_t) = (
+        let (auth_t, hub_t, view_t, view_req_t, stop_t) = (
             Arc::clone(&auth),
-            Arc::clone(&state),
+            Arc::clone(&hub),
             Arc::clone(&companion_view_png),
             Arc::clone(&last_view_request),
             Arc::clone(&stop),
@@ -481,11 +607,18 @@ impl RemoteServer {
         let thread = std::thread::Builder::new()
             .name("lumap-remote".into())
             .spawn(move || {
+                let served = Served {
+                    auth: &auth_t,
+                    hub: &hub_t,
+                    view: &view_t,
+                    view_req: &view_req_t,
+                    tx: &tx,
+                };
                 while !stop_t.load(Ordering::Relaxed) {
                     let Ok(Some(request)) = server.recv_timeout(Duration::from_millis(100)) else {
                         continue;
                     };
-                    handle_remote_request(request, &auth_t, &state_t, &view_t, &view_req_t, &tx);
+                    handle_remote_request(request, &served);
                 }
             })
             .map_err(|e| e.to_string())?;
@@ -493,7 +626,7 @@ impl RemoteServer {
         Ok(Self {
             addr,
             auth,
-            state,
+            hub,
             companion_view_png,
             last_view_request,
             rx,
@@ -512,16 +645,25 @@ impl RemoteServer {
         self.auth.token()
     }
 
+    /// The token a link for `role` carries. A request that shows it is held to that role.
+    pub fn role_token(&self, role: RemoteRole) -> &str {
+        self.auth.token_for(role)
+    }
+
     /// 6-digit numeric PIN displayed alongside the QR code for manual browser pairing.
     pub fn pin(&self) -> &str {
         self.auth.pin()
     }
 
-    /// Publishes a new snapshot for the page.
+    /// Publishes a new snapshot for the page. Open pages are sent what changed; publishing
+    /// the same snapshot again sends nothing.
     pub fn publish(&self, state: RemoteState) {
-        if let Ok(mut s) = self.state.lock() {
-            *s = Arc::new(state);
-        }
+        self.hub.publish(state);
+    }
+
+    /// Pages listening for changes right now (open event streams).
+    pub fn connected(&self) -> usize {
+        self.hub.streams()
     }
 
     /// Publishes the latest PNG frame served on `GET /api/companion/view.png`.
@@ -559,6 +701,8 @@ impl RemoteServer {
 impl Drop for RemoteServer {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        // Every open page is told the remote stopped, then its stream ends.
+        self.hub.close();
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
@@ -569,33 +713,6 @@ fn unix_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
-}
-
-/// The LAN address other devices can reach this machine on, best effort (cached 30 s).
-pub fn lan_ip() -> Option<std::net::IpAddr> {
-    static CACHE: OnceLock<Mutex<Option<(Instant, Option<std::net::IpAddr>)>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(None));
-    let now = Instant::now();
-    if let Ok(guard) = cache.lock() {
-        if let Some((at, ip)) = *guard {
-            if now.saturating_duration_since(at) < Duration::from_secs(30) {
-                return ip;
-            }
-        }
-    }
-    let ip = probe_lan_ip();
-    if let Ok(mut guard) = cache.lock() {
-        *guard = Some((now, ip));
-    }
-    ip
-}
-
-fn probe_lan_ip() -> Option<std::net::IpAddr> {
-    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
-    // Connecting a UDP socket sends nothing; it only selects the outbound interface.
-    s.connect("192.0.2.1:9").ok()?;
-    let ip = s.local_addr().ok()?.ip();
-    (!ip.is_unspecified()).then_some(ip)
 }
 
 /// QR code modules for a URL (true = dark), row-major with its width.
@@ -611,6 +728,8 @@ pub fn qr_modules(text: &str) -> Option<(usize, Vec<bool>)> {
     ))
 }
 
+#[cfg(test)]
+mod sync_tests;
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;

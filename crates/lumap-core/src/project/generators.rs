@@ -11,21 +11,31 @@ pub enum GeneratorCategory {
     Illusions,
     /// For mapped boxes, frames and windows.
     Edges,
-    /// For walls and buildings.
+    /// For walls and buildings: facade tricks, architectural graphics and kinetic patterns.
     Facade,
-    /// Water, fire, sky.
+    /// Water, fire, sky, the hearth.
     Nature,
     /// For a dance floor.
     Party,
     /// For an anniversary, a proposal, a first dance.
     Romance,
+    /// For the time of year: blossom, autumn lanterns, frost.
+    Seasonal,
     /// The original six: plasma, noise, colour cycle, strobe, radar, grid pulse.
     Classic,
 }
 
+/// The most whole-picture flashes a second that is safe to show: faster flashing can trigger a
+/// seizure in someone with photosensitive epilepsy.
+pub const PHOTOSAFE_FLASHES_PER_SECOND: f32 = 3.0;
+
+/// How many times a second the strobe flashes at speed 1: under
+/// [`PHOTOSAFE_FLASHES_PER_SECOND`], so the strobe is safe as it comes.
+pub const STROBE_FLASHES_PER_SECOND: f32 = 2.5;
+
 impl GeneratorCategory {
     /// Every category, in menu order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Scenes,
         Self::Illusions,
         Self::Edges,
@@ -33,6 +43,7 @@ impl GeneratorCategory {
         Self::Nature,
         Self::Party,
         Self::Romance,
+        Self::Seasonal,
         Self::Classic,
     ];
 
@@ -47,13 +58,14 @@ impl GeneratorCategory {
             Self::Nature => "Nature",
             Self::Party => "Party",
             Self::Romance => "Romance",
+            Self::Seasonal => "Seasonal",
         }
     }
 }
 
 impl GeneratorKind {
     /// Every kind, for menus.
-    pub const ALL: [Self; 48] = [
+    pub const ALL: [Self; 61] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -102,6 +114,19 @@ impl GeneratorKind {
         Self::Disco,
         Self::Kaleidoscope,
         Self::Hearts,
+        Self::Candle,
+        Self::TopoContour,
+        Self::BauhausGrid,
+        Self::SunShafts,
+        Self::CrtPhosphor,
+        Self::KineticMoire,
+        Self::HearthEmbers,
+        Self::SolarNebula,
+        Self::InkFlow,
+        Self::LissajousLaser,
+        Self::CherryDrift,
+        Self::AutumnLanterns,
+        Self::FrostCrystal,
     ];
 
     /// Which menu group the kind belongs to.
@@ -142,12 +167,27 @@ impl GeneratorKind {
             | Self::Radar
             | Self::GridPulse => GeneratorCategory::Classic,
             Self::EdgeChase | Self::Outline | Self::Scan => GeneratorCategory::Edges,
-            Self::Bricks | Self::Windows | Self::Blocks | Self::Wireframe => {
-                GeneratorCategory::Facade
+            Self::Bricks
+            | Self::Windows
+            | Self::Blocks
+            | Self::Wireframe
+            | Self::TopoContour
+            | Self::BauhausGrid
+            | Self::SunShafts
+            | Self::CrtPhosphor
+            | Self::KineticMoire => GeneratorCategory::Facade,
+            Self::Water
+            | Self::Fire
+            | Self::Aurora
+            | Self::Stars
+            | Self::HearthEmbers
+            | Self::SolarNebula
+            | Self::InkFlow => GeneratorCategory::Nature,
+            Self::Disco | Self::Kaleidoscope | Self::LissajousLaser => GeneratorCategory::Party,
+            Self::Hearts | Self::Candle => GeneratorCategory::Romance,
+            Self::CherryDrift | Self::AutumnLanterns | Self::FrostCrystal => {
+                GeneratorCategory::Seasonal
             }
-            Self::Water | Self::Fire | Self::Aurora | Self::Stars => GeneratorCategory::Nature,
-            Self::Disco | Self::Kaleidoscope => GeneratorCategory::Party,
-            Self::Hearts => GeneratorCategory::Romance,
         }
     }
 
@@ -202,6 +242,43 @@ impl GeneratorKind {
             Self::Disco => "Disco",
             Self::Kaleidoscope => "Kaleidoscope",
             Self::Hearts => "Hearts",
+            Self::Candle => "Candle",
+            Self::TopoContour => "Topographic contours",
+            Self::BauhausGrid => "Bauhaus grid",
+            Self::SunShafts => "Sun shafts",
+            Self::CrtPhosphor => "CRT phosphor",
+            Self::KineticMoire => "Kinetic moire",
+            Self::HearthEmbers => "Hearth embers",
+            Self::SolarNebula => "Solar nebula",
+            Self::InkFlow => "Ink flow",
+            Self::LissajousLaser => "Lissajous laser",
+            Self::CherryDrift => "Cherry blossom drift",
+            Self::AutumnLanterns => "Autumn lanterns",
+            Self::FrostCrystal => "Frost crystal",
         }
+    }
+
+    /// How many times a second the whole picture flashes from dark to light at `speed`, for a
+    /// kind that flashes; `None` for every other kind.
+    pub fn flashes_per_second(self, speed: f32) -> Option<f32> {
+        match self {
+            Self::Strobe => Some(STROBE_FLASHES_PER_SECOND * speed.abs()),
+            _ => None,
+        }
+    }
+
+    /// What to tell whoever sets `speed` when the kind then flashes faster than is safe to
+    /// show: `None` while it is safe, and for a kind that does not flash.
+    pub fn photosensitivity_warning(self, speed: f32) -> Option<String> {
+        let rate = self.flashes_per_second(speed)?;
+        (rate > PHOTOSAFE_FLASHES_PER_SECOND).then(|| {
+            format!(
+                "{} flashes {rate:.1} times a second at this speed. More than \
+                 {PHOTOSAFE_FLASHES_PER_SECOND:.0} flashes a second can trigger seizures in \
+                 people with photosensitive epilepsy: keep the speed at {:.1} or under.",
+                self.label(),
+                PHOTOSAFE_FLASHES_PER_SECOND / STROBE_FLASHES_PER_SECOND
+            )
+        })
     }
 }

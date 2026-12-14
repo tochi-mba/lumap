@@ -126,8 +126,16 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
     }
 }
 
-/// External game engine (Unity / Spout + Stage Kit + Vision OSC) controls.
-#[allow(clippy::too_many_lines)]
+/// The fold the game-engine controls live in: open in Studio mode, closed in Starter.
+pub const DEV_SECTION: &str = "For game developers";
+/// Takes a game's picture over Spout and maps it across the room.
+pub const SPOUT_TOGGLE: &str = "Show a game's picture on the walls (Spout)";
+/// Writes the room's layout for a game engine.
+pub const STAGE_KIT: &str = "Export the room for game engines (Stage Kit)...";
+/// Sends the camera's zones, points and hands to the game.
+pub const STREAM_VISION: &str = "Send what the camera sees to the game (OSC)";
+
+/// External game engines (Unity and the like): one plain line, then the controls in a fold.
 fn external_section(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -135,24 +143,47 @@ fn external_section(
     actions: &mut Actions,
 ) {
     ui.label(
-        RichText::new("External engine (Unity / Spout)")
-            .small()
-            .strong(),
+        RichText::new(
+            "Making your own game in Unity or another engine? It can draw on your walls and \
+             hear what the room's camera sees.",
+        )
+        .weak()
+        .small(),
     );
+    let mode = state.ui_mode;
+    super::super::studio_section(ui, "game-developers", DEV_SECTION, mode, |ui| {
+        external_body(ui, editor, state, actions);
+    });
+}
+
+/// External game engine (Unity / Spout + Stage Kit + Vision OSC) controls.
+#[allow(clippy::too_many_lines)]
+fn external_body(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
     let standing = editor.game_standing();
     let cfg = editor.project.game.clone();
     let mut enabled = cfg.enabled;
     ui.horizontal_wrapped(|ui| {
         if ui
-            .checkbox(&mut enabled, "Enable Spout receiver")
-            .on_hover_text("Receive live frames over Spout and map them across your room")
+            .checkbox(&mut enabled, SPOUT_TOGGLE)
+            .on_hover_text(
+                "Your game sends its picture over Spout (a Windows way for apps to share \
+                 video); lumap maps it across your surfaces",
+            )
             .changed()
         {
             editor.toggle_game_mode(enabled);
         }
         if ui
-            .button("Export Stage Kit…")
-            .on_hover_text("Writes stage.json and stage_template.png for Unity or other engines")
+            .button(STAGE_KIT)
+            .on_hover_text(
+                "Writes stage.json (where every surface is) and stage_template.png, so a Unity \
+                 or other game lines its picture up with your room",
+            )
             .clicked()
         {
             actions.export_stage_kit = true;
@@ -284,8 +315,11 @@ fn external_section(
 
     let mut stream_vision = cfg.stream_vision;
     if ui
-        .checkbox(&mut stream_vision, "Stream camera events over OSC")
-        .on_hover_text("Send /lumap/zone/*, /lumap/point/0, and /lumap/hand/0 to the game")
+        .checkbox(&mut stream_vision, STREAM_VISION)
+        .on_hover_text(
+            "Tells the game where people and hands are, as OSC messages: /lumap/zone/*, \
+             /lumap/point/0 and /lumap/hand/0, to the Vision OSC port",
+        )
         .changed()
     {
         editor.game_settings(|g| g.stream_vision = stream_vision);

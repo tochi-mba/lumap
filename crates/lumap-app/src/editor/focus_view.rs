@@ -1,12 +1,12 @@
-//! Seeing the projector's focus while designing: the Focus map and Preview focus toggles of
-//! the canvas toolbar.
+//! Seeing the projector's focus while designing: the Focus map and Simulate room optics
+//! toggles of the canvas toolbar's Overlays menu.
 //!
 //! The scan measures how sharp the projector's picture is across the room (`sharp.png`, see
 //! [`lumap_vision::focus`]); [`lumap_vision::focus::field`] turns that into a blur radius in
 //! projector pixels over the projector's picture. The **Focus map** lays it over the canvas as
 //! a heat layer (clean where sharp, the signal colour where soft, the live colour where
 //! blurred, neutral where the scan read nothing) with a legend and the blur under the pointer.
-//! **Preview focus** draws the canvas and stage previews blurred by it, on the GPU
+//! **Simulate room optics** draws the canvas and stage previews blurred by it, on the GPU
 //! ([`lumap_render::focus::gpu::FocusBlur`]). Neither ever reaches a projector's window: the
 //! windows draw through [`super::outputs::paint_scene`] alone. Off, they cost nothing.
 
@@ -24,6 +24,19 @@ use std::sync::Arc;
 /// Cells across a projector's blur field: fine enough to follow a box's edge on the wall,
 /// coarse enough to make in a moment.
 const CELLS: u32 = 160;
+
+/// The one name of the room simulation. The Overlays checkbox, its tooltip, the pill on the
+/// canvas and the command palette all say it, so it reads as one thing wherever it shows.
+pub const SIMULATE: &str = "Simulate room optics";
+
+/// What the pill on the canvas says while the simulation is drawing. Not the bare name, so
+/// the checkbox is still the only control called that.
+pub const SIMULATE_PILL: &str = "Simulate room optics: on";
+
+/// The checkbox's tooltip.
+pub const SIMULATE_HINT: &str = "Simulate room optics draws the picture the way the room will \
+     really show it: soft where the projector is out of focus, shadowed behind objects and \
+     faded by room light. Only this preview changes; the projectors stay sharp.";
 
 /// The two toggles and what they keep.
 #[derive(Default)]
@@ -94,7 +107,8 @@ impl FocusView {
 }
 
 /// Draws `scene` into `rect` like [`super::outputs::paint_scene`], simulating the scan's blur,
-/// cast shadows, and ambient washout when Room preview is on. Only for previews in the editor.
+/// cast shadows, and ambient washout when Simulate room optics is on. Only for previews in the
+/// editor.
 pub fn paint_scene(
     ui: &egui::Ui,
     rect: Rect,
@@ -308,10 +322,28 @@ pub fn overlay(ui: &egui::Ui, rect: Rect, clip: Rect, view: &mut FocusView, scan
     }
 }
 
+/// Rows in the Focus map's key under its title.
+const LEGEND_ROWS: usize = 4;
+/// Height of one row of the key.
+const LEGEND_ROW: f32 = 18.0;
+
+/// Where the Focus map's key sits: the top-right corner of `clip`. The canvas puts its own
+/// overlay tags under this, so the key never hides them.
+pub fn legend_rect(clip: Rect) -> Rect {
+    let height = LEGEND_ROW * (LEGEND_ROWS as f32 + 1.0);
+    let width = (clip.width() - 16.0).clamp(160.0, 250.0);
+    let top = (clip.top() + 8.0).min((clip.bottom() - height - 16.0).max(clip.top() + 8.0));
+    let right = clip.right() - 8.0;
+    Rect::from_min_size(
+        Pos2::new((right - width).max(clip.left() + 8.0), top),
+        Vec2::new(width, height + 8.0),
+    )
+}
+
 /// The key to the heat layer, in the top-right corner of `clip`.
 fn legend(painter: &egui::Painter, clip: Rect) {
     let (soft, blurred) = (focus::soft_px(), focus::blurred_px());
-    let rows = [
+    let rows: [(Color32, String); LEGEND_ROWS] = [
         (Color32::TRANSPARENT, format!("sharp: under {soft:.0} px")),
         (
             colour(Some(f64::midpoint(soft, blurred) as f32)),
@@ -323,17 +355,8 @@ fn legend(painter: &egui::Painter, clip: Rect) {
         ),
         (colour(None), "not read by the scan".to_string()),
     ];
-    let row = 18.0;
-    let width = (clip.width() - 16.0).clamp(160.0, 250.0);
-    let top_right = Pos2::new(
-        clip.right() - 8.0,
-        (clip.top() + 8.0)
-            .min((clip.bottom() - row * (rows.len() as f32 + 1.0) - 16.0).max(clip.top() + 8.0)),
-    );
-    let frame = Rect::from_min_size(
-        Pos2::new((top_right.x - width).max(clip.left() + 8.0), top_right.y),
-        Vec2::new(width, row * (rows.len() as f32 + 1.0) + 8.0),
-    );
+    let row = LEGEND_ROW;
+    let frame = legend_rect(clip);
     let leg_painter = painter.with_clip_rect(frame);
     leg_painter.rect_filled(frame, 4.0, theme::PANEL.gamma_multiply(0.92));
     leg_painter.rect_stroke(
@@ -392,5 +415,30 @@ mod tests {
             FocusView::default().state(),
             serde_json::json!({ "map": false, "preview": false, "hover": null })
         );
+    }
+
+    #[test]
+    fn the_simulation_has_one_name_everywhere() {
+        // The pill and the tooltip start with the checkbox's own words, and the pill is not
+        // the bare name: the checkbox stays the only control called that.
+        assert_eq!(SIMULATE, "Simulate room optics");
+        assert!(SIMULATE_PILL.starts_with(SIMULATE) && SIMULATE_PILL != SIMULATE);
+        assert!(SIMULATE_HINT.starts_with(SIMULATE));
+        assert!(SIMULATE_HINT.is_ascii() && SIMULATE_PILL.is_ascii());
+    }
+
+    #[test]
+    #[allow(clippy::float_cmp)]
+    fn the_focus_key_sits_in_the_top_right_corner_inside_the_canvas() {
+        let clip = Rect::from_min_size(Pos2::new(100.0, 50.0), Vec2::new(800.0, 600.0));
+        let key = legend_rect(clip);
+        assert_eq!(key.right(), clip.right() - 8.0);
+        assert_eq!(key.top(), clip.top() + 8.0);
+        assert_eq!(key.width(), 250.0);
+        assert_eq!(key.height(), LEGEND_ROW * 5.0 + 8.0);
+        assert!(clip.contains_rect(key));
+        // A canvas too narrow for the key keeps it against the left edge, not off screen.
+        let narrow = Rect::from_min_size(Pos2::new(100.0, 50.0), Vec2::new(120.0, 600.0));
+        assert_eq!(legend_rect(narrow).left(), narrow.left() + 8.0);
     }
 }

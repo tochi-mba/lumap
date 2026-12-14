@@ -39,6 +39,17 @@ pub fn inspector(
                         Workspace::Ambient | Workspace::Interactive | Workspace::Perform
                     );
                     if lock_right_rail {
+                        // An ambient piece's Settings button selects its source: show those
+                        // settings here, so the button never looks like it did nothing.
+                        if let (Workspace::Ambient, Selection::Source(id)) =
+                            (state.workspace, editor.selection.clone())
+                        {
+                            if editor.project.sources.iter().any(|s| s.id == id) {
+                                piece_settings_header(ui, editor, &id);
+                                source_inspector(ui, editor, &id, camera, state, actions);
+                                return;
+                            }
+                        }
                         selection_chip(ui, editor, state);
                         workspace_inspector(ui, editor, state, comp_ui, current_output, actions);
                         return;
@@ -70,6 +81,25 @@ pub fn inspector(
                     }
                 });
         });
+}
+
+/// Title row above an ambient piece's settings, with the way back to the room lamp.
+fn piece_settings_header(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
+    ui.horizontal_wrapped(|ui| {
+        if crate::theme::primary_button(ui, "Back to Ambient")
+            .on_hover_text("Close these settings and go back to the room lamp and schedule.")
+            .clicked()
+        {
+            editor.selection = Selection::None;
+            editor.extra_selected.clear();
+        }
+        ui.label(
+            RichText::new(format!("Settings: {id}"))
+                .family(crate::theme::strong_family())
+                .color(crate::theme::TEXT),
+        );
+    });
+    ui.add_space(6.0);
 }
 
 fn selection_chip(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
@@ -220,6 +250,7 @@ fn workspace_inspector(
             });
         }
         Workspace::Perform => {
+            super::steps::ambient::perform_room(ui, editor, actions);
             super::steps::controllers::panel(ui, editor, state, comp_ui, actions);
         }
     }
@@ -259,7 +290,6 @@ fn source_inspector(
                 .small(),
         );
     }
-    super::source_settings::source_transport(ui, editor, id, &source.kind);
     super::source_settings::source_settings(ui, editor, id, camera, state, actions, &source.kind);
     ui.separator();
     let used_surfaces = editor
@@ -281,17 +311,118 @@ fn source_inspector(
         .add_enabled_ui(!in_use, |ui| {
             crate::theme::danger_button(ui, "Remove from the show")
         })
-        .inner;
-    if remove_resp
-        .on_disabled_hover_text("In use by a surface, ambient piece, or room view")
-        .clicked()
-    {
+        .inner
+        .on_disabled_hover_text("In use by a surface, ambient piece, or room view");
+    if remove_resp.clicked() {
         editor.selection = Selection::Source(id.to_string());
         editor.delete_selection();
     }
 }
 
-/// Source preview with a draggable crop box.
+/// The button under the crop preview that goes back to the whole picture.
+pub const CROP_RESET: &str = "Reset crop";
+
+/// How dark the part of the preview that the crop leaves out is drawn (black, of 255).
+const CROP_DIM: u8 = 150;
+
+/// True when the crop uses the whole picture: there is nothing to reset.
+#[must_use]
+pub fn crop_is_whole(c: lumap_core::project::Crop) -> bool {
+    const NEAR: f64 = 1e-6;
+    c.x.abs() < NEAR && c.y.abs() < NEAR && (c.w - 1.0).abs() < NEAR && (c.h - 1.0).abs() < NEAR
+}
+
+/// The crop in words, as percentages of the content's width and height: where the box starts
+/// and how much it takes.
+#[must_use]
+pub fn crop_readout(c: lumap_core::project::Crop) -> String {
+    use super::steps::surface_values::percent_text;
+    if crop_is_whole(c) {
+        return "The whole picture is used (100%).".into();
+    }
+    format!(
+        "Left {}, top {}, width {}, height {}",
+        percent_text(c.x),
+        percent_text(c.y),
+        percent_text(c.w),
+        percent_text(c.h)
+    )
+}
+
+/// The four bands of `outer` that `inner` leaves out: above it, below it, left of it and right
+/// of it. A band has no area where `inner` reaches that side of `outer`.
+#[must_use]
+pub fn crop_outside(outer: egui::Rect, inner: egui::Rect) -> [egui::Rect; 4] {
+    let inner = inner.intersect(outer);
+    [
+        egui::Rect::from_min_max(
+            outer.left_top(),
+            egui::Pos2::new(outer.right(), inner.top()),
+        ),
+        egui::Rect::from_min_max(
+            egui::Pos2::new(outer.left(), inner.bottom()),
+            outer.right_bottom(),
+        ),
+        egui::Rect::from_min_max(
+            egui::Pos2::new(outer.left(), inner.top()),
+            egui::Pos2::new(inner.left(), inner.bottom()),
+        ),
+        egui::Rect::from_min_max(
+            egui::Pos2::new(inner.right(), inner.top()),
+            egui::Pos2::new(outer.right(), inner.bottom()),
+        ),
+    ]
+}
+
+/// Draws the crop over the preview `rect`: what it leaves out dimmed, the box and its corner
+/// handles in signal. Returns the box on screen.
+fn paint_crop_box(ui: &egui::Ui, rect: egui::Rect, c: lumap_core::project::Crop) -> egui::Rect {
+    let to_screen = |x: f64, y: f64| {
+        egui::Pos2::new(
+            rect.min.x + x as f32 * rect.width(),
+            rect.min.y + y as f32 * rect.height(),
+        )
+    };
+    let box_rect = egui::Rect::from_min_max(to_screen(c.x, c.y), to_screen(c.x + c.w, c.y + c.h));
+    for band in crop_outside(rect, box_rect) {
+        if band.is_positive() {
+            ui.painter()
+                .rect_filled(band, 0.0, Color32::from_black_alpha(CROP_DIM));
+        }
+    }
+    ui.painter().rect_stroke(
+        box_rect,
+        0.0,
+        egui::Stroke::new(1.5, crate::theme::SIGNAL),
+        egui::StrokeKind::Outside,
+    );
+    for p in [
+        box_rect.left_top(),
+        box_rect.right_top(),
+        box_rect.right_bottom(),
+        box_rect.left_bottom(),
+    ] {
+        ui.painter().circle_filled(p, 5.0, crate::theme::SIGNAL);
+    }
+    box_rect
+}
+
+/// Under the preview: the crop in percentages, and the button back to the whole picture.
+fn crop_footer(ui: &mut egui::Ui, editor: &mut Editor, id: &str, c: lumap_core::project::Crop) {
+    ui.label(RichText::new(crop_readout(c)).weak().small());
+    if ui
+        .add_enabled(!crop_is_whole(c), egui::Button::new(CROP_RESET))
+        .on_hover_text("Use the whole picture again. Double-clicking the preview does the same.")
+        .on_disabled_hover_text("Nothing to reset: the whole picture is already used.")
+        .clicked()
+    {
+        editor.set_crop(id, lumap_core::project::Crop::default());
+        editor.commit();
+    }
+}
+
+/// Source preview with a draggable crop box: what the crop leaves out is dimmed, and under it
+/// are the crop in percentages and a Reset button.
 pub(in crate::editor::panels) fn crop_preview(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -299,8 +430,10 @@ pub(in crate::editor::panels) fn crop_preview(
     id: &str,
     surface: &lumap_core::project::Surface,
 ) {
+    let c = surface.crop;
     let Some(frame) = editor.sources.frame(&surface.source).cloned() else {
         ui.label(RichText::new("(no frame yet)").weak());
+        crop_footer(ui, editor, id, c);
         return;
     };
     let (tex, size) = state.thumbs.get(ui.ctx(), &surface.source, &frame);
@@ -316,28 +449,7 @@ pub(in crate::editor::panels) fn crop_preview(
         egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
         Color32::WHITE,
     );
-    let c = surface.crop;
-    let to_screen = |x: f64, y: f64| {
-        egui::Pos2::new(
-            rect.min.x + x as f32 * rect.width(),
-            rect.min.y + y as f32 * rect.height(),
-        )
-    };
-    let box_rect = egui::Rect::from_min_max(to_screen(c.x, c.y), to_screen(c.x + c.w, c.y + c.h));
-    ui.painter().rect_stroke(
-        box_rect,
-        0.0,
-        egui::Stroke::new(1.5, crate::theme::SIGNAL),
-        egui::StrokeKind::Outside,
-    );
-    for p in [
-        box_rect.left_top(),
-        box_rect.right_top(),
-        box_rect.right_bottom(),
-        box_rect.left_bottom(),
-    ] {
-        ui.painter().circle_filled(p, 5.0, crate::theme::SIGNAL);
-    }
+    let box_rect = paint_crop_box(ui, rect, c);
     let drag_key = response.id.with("crop-drag-handle");
     if response.drag_started() {
         let origin = ui
@@ -372,14 +484,7 @@ pub(in crate::editor::panels) fn crop_preview(
         editor.set_crop(id, lumap_core::project::Crop::default());
         editor.commit();
     }
-    ui.label(
-        RichText::new(format!(
-            "x {:.3}  y {:.3}  w {:.3}  h {:.3}  (double-click to reset)",
-            c.x, c.y, c.w, c.h
-        ))
-        .weak()
-        .small(),
-    );
+    crop_footer(ui, editor, id, c);
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -485,4 +590,73 @@ fn apply_crop_handle(
         }
     }
     crop
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumap_core::project::Crop;
+
+    #[test]
+    fn the_crop_reads_in_percentages_and_says_when_it_is_the_whole_picture() {
+        assert!(crop_is_whole(Crop::default()));
+        assert_eq!(
+            crop_readout(Crop::default()),
+            "The whole picture is used (100%)."
+        );
+        let part = Crop {
+            x: 0.1,
+            y: 0.2,
+            w: 0.5,
+            h: 0.4,
+        };
+        assert!(!crop_is_whole(part));
+        assert_eq!(
+            crop_readout(part),
+            "Left 10%, top 20%, width 50%, height 40%"
+        );
+        // A crop a hair off the whole picture is still a crop: Reset has something to do.
+        let nearly = Crop {
+            w: 0.99,
+            ..Crop::default()
+        };
+        assert!(!crop_is_whole(nearly));
+        assert_eq!(
+            crop_readout(nearly),
+            "Left 0%, top 0%, width 99%, height 100%"
+        );
+        assert_eq!(CROP_RESET, "Reset crop");
+    }
+
+    #[test]
+    fn what_the_crop_leaves_out_is_four_bands_around_the_box() {
+        let outer = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(100.0, 50.0));
+        let inner = egui::Rect::from_min_max(egui::pos2(10.0, 10.0), egui::pos2(60.0, 30.0));
+        let bands = crop_outside(outer, inner);
+        assert_eq!(
+            bands[0],
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(100.0, 10.0)),
+            "above"
+        );
+        assert_eq!(
+            bands[1],
+            egui::Rect::from_min_max(egui::pos2(0.0, 30.0), egui::pos2(100.0, 50.0)),
+            "below"
+        );
+        assert_eq!(
+            bands[2],
+            egui::Rect::from_min_max(egui::pos2(0.0, 10.0), egui::pos2(10.0, 30.0)),
+            "left"
+        );
+        assert_eq!(
+            bands[3],
+            egui::Rect::from_min_max(egui::pos2(60.0, 10.0), egui::pos2(100.0, 30.0)),
+            "right"
+        );
+        // Together with the box they cover the preview exactly: nothing is dimmed twice.
+        let dimmed: f32 = bands.iter().map(egui::Rect::area).sum();
+        assert!((dimmed + inner.area() - outer.area()).abs() < 1e-3);
+        // The whole picture leaves nothing out.
+        assert!(crop_outside(outer, outer).iter().all(|b| !b.is_positive()));
+    }
 }

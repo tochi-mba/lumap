@@ -244,19 +244,38 @@ impl ActionCamBackend {
         Self { config }
     }
 
-    /// Parses overrides from `actioncam://host:port` when passed as `device`, else uses `config`.
+    /// Parses overrides from `actioncam://host:port?bind=ip&gpsocket=port` when passed as
+    /// `device`, else uses `config`.
     fn resolve_target(&self, device: &str) -> ActionCamConfig {
         let mut cfg = self.config.clone();
         if let Some(rest) = device.strip_prefix("actioncam://") {
-            if let Some((host, port)) = rest.split_once(':') {
+            let (authority, query) = rest.split_once('?').unwrap_or((rest, ""));
+            if let Some((host, port)) = authority.split_once(':') {
                 if !host.is_empty() {
                     cfg.host = host.to_string();
                 }
                 if let Ok(p) = port.parse::<u16>() {
                     cfg.rtsp_port = p;
                 }
-            } else if !rest.is_empty() {
-                cfg.host = rest.to_string();
+            } else if !authority.is_empty() {
+                cfg.host = authority.to_string();
+            }
+            for pair in query.split('&').filter(|p| !p.is_empty()) {
+                if let Some((k, v)) = pair.split_once('=') {
+                    match k {
+                        "bind" => {
+                            if let Ok(ip) = v.parse::<Ipv4Addr>() {
+                                cfg.bind_addr = Some(ip);
+                            }
+                        }
+                        "gpsocket" => {
+                            if let Ok(p) = v.parse::<u16>() {
+                                cfg.gpsocket_port = p;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
             }
         }
         cfg

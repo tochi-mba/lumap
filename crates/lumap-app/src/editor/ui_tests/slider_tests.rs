@@ -23,6 +23,7 @@ fn generator_speed_slider_retains_dragged_value_with_one_undo_step() {
         pattern: GeneratorKind::Plasma,
         speed: 1.0,
         color: [1.0; 4],
+        audio_reactive: false,
     });
     h.state_mut().editor.selection = Selection::Source(id.clone());
     settle(&mut h);
@@ -313,6 +314,94 @@ fn solid_pet_and_widget_edits_commit_single_undo_steps() {
 }
 
 #[test]
+fn pet_path_snaps_to_a_scanned_ledge_in_one_click_and_one_undo_step() {
+    use lumap_core::pet::PetConfig;
+    use lumap_vision::room_features::{FeatureKind, RoomFeature};
+
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let pet_id = h
+        .state_mut()
+        .editor
+        .add_source(SourceKind::Pet(PetConfig::default()));
+    h.state_mut().editor.selection = Selection::Source(pet_id.clone());
+    settle(&mut h);
+    let path_of = |h: &Harness<'static, LumapApp>| match &h
+        .state()
+        .editor
+        .project
+        .source(&pet_id)
+        .unwrap()
+        .kind
+    {
+        SourceKind::Pet(cfg) => cfg.path.clone(),
+        other => panic!("not a pet: {other:?}"),
+    };
+    // On no surface yet, then on one whose projector is not scanned: the picker says why.
+    assert!(h
+        .query_by_label_contains("Put Mote on a surface first")
+        .is_some());
+    let on_wall = pet_id.clone();
+    h.state_mut()
+        .editor
+        .edit(move |p| p.surface_mut("wall-left").unwrap().source = on_wall);
+    h.state_mut().editor.commit();
+    settle(&mut h);
+    assert!(h
+        .query_by_label_contains("Scan this projector in Setup first")
+        .is_some());
+
+    // The scan found a shelf under the left wall.
+    let left = h.state().editor.project.outputs[0].id.clone();
+    let mut scan = crate::editor::wall::tests::leaning_scan(&left);
+    scan.features.push(RoomFeature {
+        id: "shelf-1".into(),
+        kind: FeatureKind::Ledge,
+        outline: vec![
+            Vec2::new(0.2, 0.5),
+            Vec2::new(0.7, 0.5),
+            Vec2::new(0.7, 0.55),
+            Vec2::new(0.2, 0.55),
+        ],
+        normal: [0.0, -1.0],
+        keep_dark: false,
+        score: 0.9,
+    });
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    h.state_mut().editor.scans.put(scan);
+    settle(&mut h);
+    assert!(path_of(&h).is_empty());
+
+    let before = h.state().editor.history.undo_len();
+    click(&mut h, "Snap path to scanned ledge");
+    let path = path_of(&h);
+    assert_eq!(path.len(), 2, "a straight ledge is two waypoints: {path:?}");
+    assert_eq!(h.state().editor.history.undo_len(), before + 1);
+    // The path is in the pet's own picture: shown through the surface it lands on the top
+    // edge of the shelf, left end first.
+    let surface = h
+        .state()
+        .editor
+        .project
+        .surface("wall-left")
+        .unwrap()
+        .clone();
+    for (pt, want) in path.iter().zip([[0.2, 0.5], [0.7, 0.5]]) {
+        let uv = Vec2::new(
+            (pt[0] - surface.crop.x) / surface.crop.w,
+            (pt[1] - surface.crop.y) / surface.crop.h,
+        );
+        let on_wall = surface.warp.uv_to_output(uv);
+        assert!(
+            (on_wall.x - want[0]).abs() < 1e-6 && (on_wall.y - want[1]).abs() < 1e-6,
+            "{pt:?} shows at {on_wall:?}, not {want:?}"
+        );
+    }
+    assert!(h.state_mut().editor.undo());
+    assert!(path_of(&h).is_empty());
+}
+
+#[test]
 fn surface_inspector_content_tab_shows_inline_transport_and_new_params() {
     use lumap_core::illusion::{IllusionConfig, IllusionShape};
     use lumap_core::project::{BannerLook, PictureFrame, Playback, RoomEffect};
@@ -378,6 +467,7 @@ fn surface_inspector_content_tab_shows_inline_transport_and_new_params() {
         color: [1.0; 4],
         speed: 1.0,
         text: String::new(),
+        tuning: lumap_core::project::RoomTuning::default(),
     });
     h.state_mut().editor.selection = Selection::Source(l_id);
     settle(&mut h);

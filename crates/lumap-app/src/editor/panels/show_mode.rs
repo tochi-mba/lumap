@@ -1,9 +1,13 @@
-//! Locked Show Mode screen rendered when going live: a scrollable, touch-friendly booth
-//! operator deck with large GO / Blackout / Master / Record / Ambient / Phone Remote controls
-//! and an Escape countdown banner + touch unlock control.
+//! LIVE LOCK: what going live makes of the Perform console. The console stays (the safety bus,
+//! the cue list, the projector monitors) and locks: nothing on it edits the show. This module
+//! lays it out and draws what only a live show has: the bar that says the show is locked and
+//! how to unlock it, the right-hand console (the ambient scene, the playlist, the phone
+//! remote), the status line, and the monitors, large, in the middle.
 
+use super::super::canvas::CanvasState;
 use super::super::record::Ask;
 use super::super::Editor;
+use super::steps::bus::{self, BusCtx};
 use super::{param_slider, steps, Actions, PanelState};
 use eframe::egui::{self, RichText};
 use std::fmt::Write as _;
@@ -11,16 +15,58 @@ use std::time::{Duration, Instant};
 
 const ESCAPE_WINDOW: Duration = Duration::from_secs(2);
 
-#[allow(clippy::too_many_lines)]
-pub fn show_mode_screen(
+/// What the live console reads besides the show itself.
+pub struct LiveCtx<'a> {
+    /// The canvas, for the cue list's panel.
+    pub canvas: &'a CanvasState,
+    /// The cameras, for the health strip.
+    pub hub: &'a lumap_sources::camera_hub::CameraHub,
+    /// The texture format the monitors paint in.
+    pub format: wgpu::TextureFormat,
+    /// The frame pace, for the status line.
+    pub pace: &'a crate::editor::pace::Pace,
+    /// The frame's time.
+    pub now: Instant,
+    /// The show's clock.
+    pub clock: f64,
+}
+
+/// The whole screen of a live show: the lock bar, the safety bus, the status line, the cue
+/// list on the left, the console on the right and the monitors between them.
+pub fn live_lock_screen(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     state: &mut PanelState,
-    pace: &crate::editor::pace::Pace,
+    ctx: &LiveCtx<'_>,
+    actions: &mut Actions,
+) {
+    lock_bar(ui, editor, state, actions, ctx.now);
+    bus::safety_bus(
+        ui,
+        editor,
+        state,
+        &BusCtx {
+            hub: ctx.hub,
+            format: ctx.format,
+        },
+        actions,
+        ctx.clock,
+    );
+    status(ui, editor, state, ctx.pace);
+    steps::show::cue_list(ui, editor, ctx.canvas, state, actions, ctx.clock);
+    console(ui, editor, state, actions, ctx.clock);
+    stage(ui, editor, ctx.format);
+}
+
+/// The bar across the top of a live show: LIVE LOCK, the show's name, and on the right the
+/// way out (Escape twice, or two taps on Unlock editor), the simulated wall and the recorder.
+fn lock_bar(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
     actions: &mut Actions,
     now: Instant,
 ) {
-    let fps = pace.fps();
     let escape_left = editor
         .escape_armed
         .and_then(|armed| ESCAPE_WINDOW.checked_sub(now.saturating_duration_since(armed)))
@@ -28,348 +74,296 @@ pub fn show_mode_screen(
     if escape_left.is_some() {
         ui.ctx().request_repaint_after(Duration::from_millis(100));
     }
-
-    egui::CentralPanel::default()
-        .frame(egui::Frame::NONE.fill(crate::theme::INK))
+    let armed = state
+        .show_unlock_armed
+        .is_some_and(|t| now.saturating_duration_since(t) < ESCAPE_WINDOW);
+    if !armed {
+        state.show_unlock_armed = None;
+    }
+    egui::Panel::top("lumap-live-lock")
+        .frame(
+            egui::Frame::new()
+                .fill(crate::theme::INK)
+                .inner_margin(egui::Margin::symmetric(10, 6)),
+        )
         .show(ui, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.add_space(20.0);
-                ui.vertical_centered(|ui| {
-                    ui.set_max_width(640.0);
-                    ui.label(
-                        RichText::new("REX TECHNOLOGIES")
-                            .size(11.0)
-                            .family(crate::theme::strong_family())
-                            .color(crate::theme::SIGNAL),
-                    );
-                    ui.label(
-                        RichText::new("SHOW MODE")
-                            .size(30.0)
+            ui.horizontal(|ui| {
+                crate::theme::pill_tone(ui, "LIVE LOCK", crate::theme::PillTone::Live)
+                    .on_hover_text("The show is live: editing is locked until you unlock it");
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(&editor.project.name)
                             .family(crate::theme::strong_family())
                             .color(crate::theme::TEXT),
-                    );
-                    ui.label(
-                        RichText::new(&editor.project.name)
-                            .size(16.0)
-                            .color(crate::theme::MUTED),
-                    );
-                    if editor.power.eco_active || editor.power.pad_low {
-                        let pill_label = if editor.power.pad_low && !editor.power.eco_active {
-                            "Pad low"
+                    )
+                    .truncate(),
+                );
+                if editor.power.eco_active || editor.power.pad_low {
+                    let text = if editor.power.pad_low && !editor.power.eco_active {
+                        "Pad low"
+                    } else {
+                        "Eco"
+                    };
+                    crate::theme::pill_tone(ui, text, crate::theme::PillTone::Warning)
+                        .on_hover_text(format!("Power saving: {}", editor.power.reason));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let unlock = if armed {
+                        crate::theme::danger_button(ui, "Tap again to unlock editor")
+                    } else {
+                        ui.button("Unlock editor")
+                    };
+                    if unlock
+                        .on_hover_text("Press Escape twice, or tap twice for touchscreens")
+                        .clicked()
+                    {
+                        if armed {
+                            state.show_unlock_armed = None;
+                            editor.exit_show_mode();
                         } else {
-                            "Eco"
-                        };
-                        ui.add_space(4.0);
-                        crate::theme::pill(ui, pill_label, false);
-                    }
-
-                    if let Some(rem) = escape_left {
-                        let secs = rem.as_secs_f32().ceil() as u64;
-                        ui.add_space(8.0);
-                        crate::theme::toast_frame(true).show(ui, |ui| {
-                            ui.label(
-                                RichText::new(format!(
-                                    "Press Escape again within {secs}s to unlock the editor"
-                                ))
-                                .strong()
-                                .color(crate::theme::LIVE),
-                            );
-                        });
-                    }
-
-                    ui.add_space(12.0);
-                    crate::theme::card_frame().show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        let clock = editor.sources.time();
-                        let next_text = editor
-                            .cues
-                            .next_index(editor.project.cues.len())
-                            .and_then(|i| editor.project.cues.get(i).map(|c| (i, c)))
-                            .map_or_else(
-                                || {
-                                    if editor.project.cues.is_empty() {
-                                        "No cues stored".to_string()
-                                    } else {
-                                        "End of cue list".to_string()
-                                    }
-                                },
-                                |(i, c)| {
-                                    let title = if c.name.is_empty() { &c.id } else { &c.name };
-                                    format!("Next: {} · {title} ({:.1} s)", i + 1, c.fade_seconds)
-                                },
-                            );
-                        let cd_rem = editor
-                            .countdown_remaining(clock)
-                            .map(|(rem, tot, msg)| (rem, tot, msg.to_string()));
-                        ui.horizontal(|ui| {
-                            let go_label = match &cd_rem {
-                                Some((rem, _, _)) => format!("GO NOW ({rem:.0}s)"),
-                                None => "GO".to_string(),
-                            };
-                            if ui
-                                .add(
-                                    egui::Button::new(
-                                        RichText::new(go_label)
-                                            .size(22.0)
-                                            .family(crate::theme::strong_family())
-                                            .color(crate::theme::INK),
-                                    )
-                                    .fill(crate::theme::SIGNAL)
-                                    .min_size(egui::vec2(120.0, 48.0)),
-                                )
-                                .clicked()
-                            {
-                                editor.cue_go_with_countdown(None, clock);
-                            }
-                            ui.vertical(|ui| {
-                                if let Some((rem, _, ref msg)) = cd_rem {
-                                    ui.label(
-                                        RichText::new(format!(
-                                            "{msg} · {:.0}s remaining",
-                                            rem.ceil()
-                                        ))
-                                        .color(crate::theme::SIGNAL)
-                                        .strong(),
-                                    );
-                                }
-                                ui.add(
-                                    egui::Label::new(RichText::new(next_text).strong()).truncate(),
-                                );
-                                if let Some(t) = editor.transport(clock) {
-                                    ui.label(
-                                        RichText::new(steps::show::run_line(&t))
-                                            .color(crate::theme::SIGNAL),
-                                    );
-                                    if let Some(song) = &t.song {
-                                        ui.add(
-                                            egui::Label::new(RichText::new(song).weak().small())
-                                                .truncate(),
-                                        );
-                                    }
-                                }
-                            });
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if cd_rem.is_some()
-                                        && ui
-                                            .add(
-                                                egui::Button::new("Cancel countdown")
-                                                    .min_size(egui::vec2(0.0, 40.0)),
-                                            )
-                                            .clicked()
-                                    {
-                                        editor.countdown = None;
-                                    }
-                                    if (editor.show_running() || editor.cues.is_fading())
-                                        && ui
-                                            .add(
-                                                egui::Button::new("Stop show")
-                                                    .min_size(egui::vec2(0.0, 40.0)),
-                                            )
-                                            .clicked()
-                                    {
-                                        editor.cue_stop();
-                                        editor.countdown = None;
-                                    }
-                                },
-                            );
-                        });
-                        ui.add_space(8.0);
-                        ui.separator();
-                        ui.add_space(6.0);
-                        ui.horizontal_wrapped(|ui| {
-                            let blackout = editor.project.blackout;
-                            let bo = ui.add(
-                                egui::Button::new(if blackout {
-                                    RichText::new("BLACKOUT ON")
-                                        .color(crate::theme::LIVE)
-                                        .strong()
-                                } else {
-                                    RichText::new("Blackout").strong()
-                                })
-                                .fill(if blackout {
-                                    crate::theme::LIVE.linear_multiply(0.22)
-                                } else {
-                                    crate::theme::RAISED
-                                })
-                                .min_size(egui::vec2(110.0, 34.0)),
-                            );
-                            if bo.clicked() {
-                                editor.toggle_blackout(clock);
-                            }
-                            param_slider(ui, editor, "Master", "/show/master", 0.0..=1.0);
-                            if state.record.active() {
-                                if crate::theme::danger_button(ui, "Stop recording").clicked() {
-                                    editor.record_ask = Some(Ask::Stop);
-                                }
-                                if let Some(pill) = state.record.pill() {
-                                    crate::theme::pill(ui, &pill, true);
-                                }
-                                ui.label(
-                                    RichText::new("press R twice to stop")
-                                        .small()
-                                        .color(crate::theme::MUTED),
-                                );
-                            } else if ui.button("Record show").clicked() {
-                                editor.record_ask = Some(Ask::Start);
-                            }
-                        });
-                    });
-
-                    ui.add_space(10.0);
-                    crate::theme::card_frame().show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        crate::theme::section_header(ui, "Ambient & sound");
-                        ui.horizontal_wrapped(|ui| {
-                            let drawable = editor.current_ambient_drawable();
-                            let showing = editor.ambient.showing();
-                            if ui
-                                .add_enabled(
-                                    drawable,
-                                    egui::Button::new(if showing {
-                                        "Send ambient away"
-                                    } else {
-                                        "Show ambient"
-                                    }),
-                                )
-                                .clicked()
-                            {
-                                editor.ambient_toggle();
-                            }
-                            steps::ambient::sound_toggle(ui, editor);
-                            param_slider(ui, editor, "Ambient level", "/ambient/level", 0.0..=1.0);
-                        });
-                    });
-
-                    ui.add_space(10.0);
-                    crate::theme::card_frame().show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        let url = editor.remote_url();
-                        egui::CollapsingHeader::new(if let Some(u) = &url {
-                            format!("Phone remote · {u}")
-                        } else {
-                            "Phone remote · Off".to_string()
-                        })
-                        .id_salt("lumap-show-mode-remote")
-                        .default_open(false)
-                        .show(ui, |ui| {
-                            if let Some(u) = &url {
-                                if let Some(pin) = editor.remote_pin() {
-                                    ui.label(
-                                        RichText::new(format!("Pairing PIN: {pin}"))
-                                            .monospace()
-                                            .strong(),
-                                    );
-                                }
-                                steps::controllers::qr_code(ui, u);
-                            } else {
-                                ui.horizontal(|ui| {
-                                    ui.label(RichText::new("Remote server is off.").weak().small());
-                                    if ui.button("Start remote").clicked() {
-                                        actions.remote_port = Some(if state.remote_port == 0 {
-                                            8080
-                                        } else {
-                                            state.remote_port
-                                        });
-                                    }
-                                });
-                            }
-                        });
-                    });
-
-                    ui.add_space(10.0);
-                    let mut fps_line = format!(
-                        "{} projector window(s) · {fps:.0} fps · {}",
-                        editor.open_outputs.len(),
-                        match &editor.osc {
-                            Some(s) => format!("OSC {}", s.local_addr()),
-                            None => "OSC off".into(),
-                        }
-                    );
-                    if let Some(c) = pace.costs() {
-                        if fps > 0.0 && fps < crate::editor::pace::WARN_FPS {
-                            let (part, ms) = c.bottleneck();
-                            let _ = write!(fps_line, " ({part} {ms:.0} ms)");
+                            state.show_unlock_armed = Some(now);
                         }
                     }
-                    let fps_color =
-                        if pace.is_busy() || (fps > 0.0 && fps < crate::editor::pace::BUSY_FPS) {
-                            crate::theme::LIVE
-                        } else if fps > 0.0 && fps < crate::editor::pace::WARN_FPS {
-                            crate::theme::SIGNAL
-                        } else {
-                            crate::theme::MUTED
-                        };
-                    ui.label(RichText::new(fps_line).color(fps_color).small());
-                    if let Some(msg) = pace.busy_message() {
-                        ui.add_space(4.0);
-                        crate::theme::pill(ui, &msg, true);
-                        let heavy = editor.sources.heaviest_sources(3);
-                        if !heavy.is_empty() {
-                            let list: Vec<String> = heavy
-                                .into_iter()
-                                .map(|(id, ms)| format!("{id} {ms:.1} ms"))
-                                .collect();
-                            ui.label(
-                                RichText::new(format!("Heaviest sources: {}", list.join(", ")))
-                                    .small()
-                                    .color(crate::theme::LIVE),
-                            );
-                        }
+                    if ui
+                        .selectable_label(state.wall_sim_open, "Wall Sim")
+                        .on_hover_text("Toggle Simulated Wall Mini-Window (Ctrl+Shift+M)")
+                        .clicked()
+                    {
+                        actions.toggle_wall_sim = true;
                     }
-
-                    ui.add_space(10.0);
-                    let armed = state
-                        .show_unlock_armed
-                        .is_some_and(|t| now.saturating_duration_since(t) < ESCAPE_WINDOW);
-                    if !armed && state.show_unlock_armed.is_some() {
-                        state.show_unlock_armed = None;
-                    }
-                    ui.horizontal(|ui| {
-                        let unlock_lbl = if armed {
-                            "Tap again to unlock editor"
-                        } else {
-                            "Unlock editor"
-                        };
-                        let btn = if armed {
-                            crate::theme::danger_button(ui, unlock_lbl)
-                        } else {
-                            ui.button(unlock_lbl)
-                        };
-                        if btn
-                            .on_hover_text("Press Escape twice, or tap twice for touchscreens")
-                            .clicked()
-                        {
-                            if armed {
-                                state.show_unlock_armed = None;
-                                editor.exit_show_mode();
-                            } else {
-                                state.show_unlock_armed = Some(now);
-                            }
-                        }
-                        ui.label(
-                            RichText::new("or press Escape twice")
-                                .small()
-                                .color(crate::theme::MUTED),
-                        );
-                    });
-                    if !editor.status.is_empty() {
-                        ui.add_space(6.0);
-                        ui.label(
-                            RichText::new(&editor.status)
-                                .small()
-                                .color(crate::theme::MUTED),
-                        );
-                    }
-                    if state.lab.active {
-                        if let Some(line) = &state.lab.last_line {
-                            ui.add_space(4.0);
-                            ui.label(RichText::new(line).small().color(crate::theme::SIGNAL));
-                        }
-                    }
+                    recorder(ui, editor, state);
                 });
-                ui.add_space(20.0);
             });
+            if let Some(rem) = escape_left {
+                let secs = rem.as_secs_f32().ceil().max(1.0);
+                ui.label(
+                    RichText::new(format!(
+                        "Press Escape again within {secs:.0}s to unlock the editor"
+                    ))
+                    .strong()
+                    .color(crate::theme::LIVE),
+                );
+            }
+        });
+}
+
+/// Record show, or the running recording and how to stop it.
+fn recorder(ui: &mut egui::Ui, editor: &mut Editor, state: &PanelState) {
+    if state.record.active() {
+        ui.label(
+            RichText::new("press R twice to stop")
+                .small()
+                .color(crate::theme::MUTED),
+        );
+        if let Some(pill) = state.record.pill() {
+            crate::theme::pill(ui, &pill, true);
+        }
+        if crate::theme::danger_button(ui, "Stop recording").clicked() {
+            editor.record_ask = Some(Ask::Stop);
+        }
+    } else if ui
+        .button("Record show")
+        .on_hover_text("Films the wall through the camera (R)")
+        .clicked()
+    {
+        editor.record_ask = Some(Ask::Start);
+    }
+}
+
+/// The right-hand console of a live show: the ambient scene and its sound, the playlist, and
+/// the phone remote. Nothing here edits the show, and nothing clicked elsewhere replaces it.
+fn console(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+    clock: f64,
+) {
+    let vp = ui.ctx().content_rect();
+    egui::Panel::right("lumap-live-console")
+        .default_size((vp.width() * 0.24).clamp(190.0, 340.0))
+        .size_range(170.0..=(vp.width() * 0.4).max(220.0))
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-live-console-scroll")
+                .show(ui, |ui| {
+                    ui.spacing_mut().slider_width =
+                        (ui.available_width() * 0.42).clamp(76.0, 140.0);
+                    crate::theme::section_header(ui, "Ambient & sound");
+                    steps::ambient::live_room(ui, editor, actions, false);
+                    param_slider(ui, editor, "Ambient level", "/ambient/level", 0.0..=1.0);
+                    playlist(ui, editor, clock);
+                    steps::live_setlist::section(ui, state, actions);
+                    remote(ui, editor, state, actions);
+                });
+        });
+}
+
+/// The show's songs in playing order, the one that sounds marked. Read only.
+fn playlist(ui: &mut egui::Ui, editor: &Editor, clock: f64) {
+    let music = &editor.project.soundtrack;
+    if music.is_empty() {
+        return;
+    }
+    crate::theme::section_header(ui, "Playlist");
+    let sounding = editor
+        .jukebox
+        .position(clock)
+        .and_then(|t| music.track_at(t));
+    for (i, track) in music.tracks.iter().enumerate() {
+        let line = format!(
+            "{}. {} ({})",
+            i + 1,
+            track.label(),
+            lumap_core::soundtrack::clock(track.seconds)
+        );
+        let text = if sounding == Some(i) {
+            RichText::new(line).small().color(crate::theme::SIGNAL)
+        } else {
+            RichText::new(line).small().weak()
+        };
+        ui.add(egui::Label::new(text).truncate());
+    }
+}
+
+/// The phone remote: its address, PIN and QR code, or the button that starts it.
+fn remote(ui: &mut egui::Ui, editor: &Editor, state: &PanelState, actions: &mut Actions) {
+    ui.add_space(6.0);
+    let url = editor.remote_url();
+    egui::CollapsingHeader::new(if let Some(u) = &url {
+        format!("Phone remote · {u}")
+    } else {
+        "Phone remote · Off".to_string()
+    })
+    .id_salt("lumap-show-mode-remote")
+    .default_open(false)
+    .show(ui, |ui| {
+        if let Some(u) = &url {
+            if let Some(pin) = editor.remote_pin() {
+                ui.label(
+                    RichText::new(format!("Pairing PIN: {pin}"))
+                        .monospace()
+                        .strong(),
+                );
+            }
+            steps::controllers::qr_code(ui, u);
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Remote server is off.").weak().small());
+                if ui.button("Start remote").clicked() {
+                    actions.remote_port = Some(if state.remote_port == 0 {
+                        8080
+                    } else {
+                        state.remote_port
+                    });
+                }
+            });
+        }
+    });
+}
+
+/// The status line under a live show: windows, frame rate, a busy computer, the last thing
+/// that happened, and what the lab last did.
+fn status(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    state: &PanelState,
+    pace: &crate::editor::pace::Pace,
+) {
+    egui::Panel::bottom("lumap-live-status").show(ui, |ui| {
+        let fps = pace.fps();
+        let mut fps_line = format!(
+            "{} projector window(s) · {fps:.0} fps · {}",
+            editor.open_outputs.len(),
+            match &editor.osc {
+                Some(s) => format!("OSC {}", s.local_addr()),
+                None => "OSC off".into(),
+            }
+        );
+        if let Some(c) = pace.costs() {
+            if fps > 0.0 && fps < crate::editor::pace::WARN_FPS {
+                let (part, ms) = c.bottleneck();
+                let _ = write!(fps_line, " ({part} {ms:.0} ms)");
+            }
+        }
+        let fps_color = if pace.is_busy() || (fps > 0.0 && fps < crate::editor::pace::BUSY_FPS) {
+            crate::theme::LIVE
+        } else if fps > 0.0 && fps < crate::editor::pace::WARN_FPS {
+            crate::theme::SIGNAL
+        } else {
+            crate::theme::MUTED
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(fps_line).color(fps_color).small());
+            ui.label(
+                RichText::new("Escape twice unlocks the editor")
+                    .small()
+                    .color(crate::theme::MUTED),
+            );
+            if !editor.status.is_empty() {
+                ui.label(
+                    RichText::new(&editor.status)
+                        .small()
+                        .color(crate::theme::MUTED),
+                );
+            }
+            if state.lab.active {
+                if let Some(line) = &state.lab.last_line {
+                    ui.label(RichText::new(line).small().color(crate::theme::SIGNAL));
+                }
+            }
+        });
+        if let Some(msg) = pace.busy_message() {
+            ui.horizontal_wrapped(|ui| {
+                crate::theme::pill(ui, &msg, true);
+                let heavy = editor.sources.heaviest_sources(3);
+                if !heavy.is_empty() {
+                    let list: Vec<String> = heavy
+                        .into_iter()
+                        .map(|(id, ms)| format!("{id} {ms:.1} ms"))
+                        .collect();
+                    ui.label(
+                        RichText::new(format!("Heaviest sources: {}", list.join(", ")))
+                            .small()
+                            .color(crate::theme::LIVE),
+                    );
+                }
+            });
+        }
+    });
+}
+
+/// The middle of a live show: every projector's picture, as large as fits.
+fn stage(ui: &mut egui::Ui, editor: &mut Editor, format: wgpu::TextureFormat) {
+    egui::CentralPanel::default()
+        .frame(
+            egui::Frame::NONE
+                .fill(crate::theme::CANVAS_BG)
+                .inner_margin(egui::Margin::same(12)),
+        )
+        .show(ui, |ui| {
+            let shown = editor.project.outputs.iter().filter(|o| o.enabled).count();
+            if shown == 0 {
+                crate::theme::empty_state(
+                    ui,
+                    "No projector is on",
+                    "Unlock the editor and switch a projector on in Rig.",
+                );
+                return;
+            }
+            crate::theme::section_header(ui, "Projectors");
+            let avail = ui.available_size();
+            let per_row = if avail.x > 620.0 { shown.min(2) } else { 1 };
+            let rows = shown.div_ceil(per_row);
+            let by_width = (avail.x / per_row as f32 - 16.0) * 9.0 / 16.0;
+            let by_height = avail.y / rows as f32 - 16.0;
+            let height = by_width.min(by_height).clamp(60.0, 420.0);
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-live-stage-scroll")
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        bus::monitors(ui, editor, format, height);
+                    });
+                });
         });
 }

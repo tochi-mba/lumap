@@ -9,6 +9,9 @@ use crate::settings::Settings;
 use crate::theme::{INFO, LIVE, MUTED, SIGNAL, WARNING};
 use eframe::egui::{self, RichText};
 
+/// Why the buttons that change the room are greyed out during a show.
+const SHOW_IS_LIVE: &str = "The show is live: Claude cannot change the room until it ends.";
+
 /// Renders the slide-over Lumap Co-Pilot drawer while [`AssistantState::open`] is true.
 #[allow(clippy::too_many_lines)]
 pub fn show(
@@ -96,10 +99,16 @@ pub fn show(
                     let can_ask = settings.assistant.enabled
                         && !assistant.running
                         && !assistant.prompt.trim().is_empty();
-                    if (ui.add_enabled(can_ask, egui::Button::new("Ask")).clicked()
-                        || (can_ask && enter))
-                        && settings.assistant.enabled
-                    {
+                    let ask = ui
+                        .add_enabled(can_ask, egui::Button::new("Ask"))
+                        .on_disabled_hover_text(if !settings.assistant.enabled {
+                            "Co-Pilot is turned off in Menu > Settings."
+                        } else if assistant.running {
+                            "Claude is still working on the last question."
+                        } else {
+                            "Type a question first."
+                        });
+                    if (ask.clicked() || (can_ask && enter)) && settings.assistant.enabled {
                         let prompt = assistant.prompt.clone();
                         assistant.start_run(editor, &settings.assistant, prompt);
                     }
@@ -113,6 +122,11 @@ pub fn show(
                             !live_read_only && !assistant.prompt.trim().is_empty(),
                             egui::Button::new("Design from prompt").small(),
                         )
+                        .on_disabled_hover_text(if live_read_only {
+                            SHOW_IS_LIVE
+                        } else {
+                            "Type what the room should look like first."
+                        })
                         .clicked()
                     {
                         let p = assistant.prompt.clone();
@@ -134,8 +148,13 @@ pub fn show(
                     if ui
                         .add_enabled(
                             assistant.can_undo(editor) && !live_read_only,
-                            egui::Button::new("Undo Claude's changes"),
+                            egui::Button::new("Undo Co-Pilot changes"),
                         )
+                        .on_disabled_hover_text(if live_read_only {
+                            SHOW_IS_LIVE
+                        } else {
+                            "Claude has changed nothing in this show yet."
+                        })
                         .clicked()
                     {
                         assistant.undo_changes(editor);
@@ -205,6 +224,7 @@ pub fn show(
                     crate::theme::card_frame().show(ui, |ui| {
                         ui.strong(format!("Approval needed: {}", pending.action));
                         ui.label(RichText::new(&pending.summary).small());
+                        approval_preview(ui, editor, &pending);
                         if pending.uses_photo && !settings.assistant.allow_photos {
                             ui.label(
                                 RichText::new("Requires permission to send a room photograph.")
@@ -228,6 +248,7 @@ pub fn show(
                                         !live_read_only,
                                         egui::Button::new("Allow photos & approve"),
                                     )
+                                    .on_disabled_hover_text(SHOW_IS_LIVE)
                                     .clicked()
                                 {
                                     let mut next = settings.assistant.clone();
@@ -238,6 +259,7 @@ pub fn show(
                                 }
                             } else if ui
                                 .add_enabled(!live_read_only, egui::Button::new("Approve"))
+                                .on_disabled_hover_text(SHOW_IS_LIVE)
                                 .clicked()
                             {
                                 assistant.decide_approval(true, live_read_only);
@@ -249,6 +271,7 @@ pub fn show(
                     });
                 }
 
+                streaming_reply(ui, assistant);
                 ui.add_space(6.0);
                 ui.label(RichText::new("Steps").small().color(INFO));
                 egui::ScrollArea::vertical()
@@ -273,4 +296,85 @@ pub fn show(
                     });
             });
         });
+}
+
+/// The answer as it streams in, until the step it belongs to lands.
+fn streaming_reply(ui: &mut egui::Ui, assistant: &AssistantState) {
+    if assistant.streaming.trim().is_empty() {
+        return;
+    }
+    ui.add_space(4.0);
+    ui.label(RichText::new("Co-Pilot is writing").small().color(INFO));
+    ui.label(RichText::new(assistant.streaming.trim()).small());
+}
+
+/// The structured diff and a ghost of each touched surface, drawn over the surface as it is now.
+fn approval_preview(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    pending: &crate::editor::assistant::PendingApproval,
+) {
+    use crate::editor::assistant::GhostKind;
+    if !pending.diff.is_empty() {
+        ui.label(RichText::new("Changes").small().color(INFO));
+        for d in &pending.diff {
+            ui.label(
+                RichText::new(format!("{}: {} -> {}", d.path, d.before, d.after))
+                    .small()
+                    .monospace(),
+            );
+        }
+    }
+    let mut outputs: Vec<&str> = pending.ghost.iter().map(|g| g.output.as_str()).collect();
+    outputs.dedup();
+    for out_id in outputs {
+        let aspect = editor
+            .project
+            .outputs
+            .iter()
+            .find(|o| o.id == out_id)
+            .map_or(16.0 / 9.0, |o| {
+                o.width.max(1) as f32 / o.height.max(1) as f32
+            });
+        let w = ui.available_width().min(260.0);
+        let (resp, painter) =
+            ui.allocate_painter(egui::vec2(w, w / aspect.max(0.1)), egui::Sense::hover());
+        let rect = resp.rect;
+        resp.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Image, true, format!("Ghost preview {out_id}"))
+        });
+        painter.rect_stroke(
+            rect,
+            2.0,
+            egui::Stroke::new(1.0, MUTED),
+            egui::StrokeKind::Inside,
+        );
+        let to_screen =
+            |p: [f32; 2]| rect.min + egui::vec2(p[0] * rect.width(), p[1] * rect.height());
+        for s in editor
+            .project
+            .surfaces
+            .iter()
+            .filter(|s| s.output == out_id)
+        {
+            let now: Vec<egui::Pos2> = crate::editor::assistant_bus::outline(&s.warp)
+                .into_iter()
+                .map(to_screen)
+                .collect();
+            painter.add(egui::Shape::closed_line(now, egui::Stroke::new(1.0, MUTED)));
+        }
+        for g in pending.ghost.iter().filter(|g| g.output == out_id) {
+            let pts: Vec<egui::Pos2> = g.points.iter().copied().map(to_screen).collect();
+            let colour = if g.kind == GhostKind::Removed {
+                LIVE
+            } else {
+                SIGNAL
+            };
+            painter.add(egui::Shape::convex_polygon(
+                pts,
+                colour.gamma_multiply(0.25),
+                egui::Stroke::new(1.5, colour),
+            ));
+        }
+    }
 }

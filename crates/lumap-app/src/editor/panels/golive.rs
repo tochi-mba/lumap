@@ -19,6 +19,7 @@ pub fn sheet(
     placed: &[PlacedReport],
     placed_checking: bool,
     pace: &crate::editor::pace::Pace,
+    hub: &lumap_sources::camera_hub::CameraHub,
     actions: &mut Actions,
 ) {
     if !state.golive {
@@ -28,6 +29,11 @@ pub fn sheet(
     checks.extend(editor.preflight_camera(drift));
     checks.extend(editor.preflight_placed(placed, placed_checking));
     checks.extend(Editor::preflight_recording(&state.record));
+    // A controller the show counts on is looked for while the check is open.
+    if editor.midi.is_some() || !editor.project.midi.mappings.is_empty() {
+        state.poll_midi_ports(std::time::Instant::now());
+    }
+    checks.extend(editor.preflight_live(state.known_midi_ports(), |device| hub.status_for(device)));
     let busy_fps = pace
         .costs()
         .filter(|c| {
@@ -80,7 +86,7 @@ pub fn sheet(
             let ok_count = checks.iter().filter(|c| c.ok).count();
             ui.label(
                 RichText::new(format!(
-                    "{ok_count} of {} checks ready · Show mode locks editing and opens every projector. Press Escape twice to leave it.",
+                    "{ok_count} of {} checks ready · Going live locks editing and opens every projector. F10 again goes live; press Escape twice to leave it.",
                     checks.len()
                 ))
                 .weak()
@@ -214,5 +220,21 @@ fn apply(
         Fix::CheckPosition => {
             actions.check_placed = true;
         }
+        Fix::BlackoutOff => {
+            editor.set_param(
+                "/show/blackout",
+                lumap_core::params::ParamValue::Bool(false),
+            );
+            editor.commit();
+        }
+        Fix::MasterFull => {
+            editor.set_param("/show/master", lumap_core::params::ParamValue::Number(1.0));
+            editor.commit();
+        }
+        Fix::Control => {
+            state.show_tab = super::steps::controllers::ShowTab::Control;
+            go_to(Workspace::Perform, None, state);
+        }
+        Fix::Ambient => go_to(Workspace::Ambient, None, state),
     }
 }
