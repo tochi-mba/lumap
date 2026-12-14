@@ -40,6 +40,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - Right-click menus on the Map canvas and the Stage. A surface offers the Layers menu plus Zoom to this surface, Bend into a curve / Back to four corners, Match source aspect, Look closer with the camera, Check alignment on the wall and Copy surface; a corner can be reset, snapped to the room edge or pinned; a cut-out point deleted or the cut-out turned inside out; a pin removed. Empty canvas adds, picks or pastes a surface where you clicked, toggles grid, snap and scan overlays, switches views and fits the view. On the Stage a projector opens or closes its window, identifies itself, goes onto a display, scans, suggests blends and switches on or off for show mode; empty stage adds a projector, makes one per display, or suggests every blend. Each edit is one undo step.
 
+- Generators and solid colours have live colour addresses, `/source/<id>/color/r|g|b|a`, for OSC, MIDI and cues.
+
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
@@ -63,6 +65,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Dropped audio files join the music at once, and the Music card marks the song that is sounding.
 - Ambient pieces keep to a zone of their surface and can show in several parts of the day; an ambient piece's Settings lead back to Ambient.
 - Room effects carry intensity, audio, clutter and camera settings with parameter addresses, and a controller reaches every projector of a whole-room effect.
+- Editing a look's speed (or a room-edges light's, or a 3D illusion's spin) during a show carries it on smoothly instead of throwing it far ahead.
+- Generators reuse their frame and layer buffers instead of allocating megabytes a frame.
+- A Spout input moved to another sender no longer shows the old sender's last picture.
+- Content library: the notification, device status and now-playing tiles show the widget at work instead of a blank; look previews keep their shape and fill in under Eco; thumbnails show each switch of a test pattern at once, and thin grids no longer alias.
 
 ## [0.12.0] - 2026-12-13
 
