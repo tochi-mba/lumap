@@ -230,6 +230,10 @@ impl Editor {
             self.bus.record(&env, &meta, false, Some(msg.clone()));
             return Err(msg);
         }
+        if let Some(why) = self.command_precheck(&env.command) {
+            self.bus.record(&env, &meta, false, Some(why.clone()));
+            return Err(why);
+        }
         if env.dry_run {
             self.bus.record(&env, &meta, true, None);
             return Ok(CommandOutcome {
@@ -383,6 +387,22 @@ impl Editor {
             Command::RenameSurface { old, new } => {
                 let renamed = self.rename_surface_live(&old, &new, false)?;
                 message = Some(renamed);
+            }
+            Command::SetSurfaceNicknames { surface, nicknames } => {
+                self.set_surface_nicknames(&surface, &nicknames)?;
+            }
+            cmd @ (Command::AmbientAddPiece { .. }
+            | Command::AmbientRemovePiece { .. }
+            | Command::AmbientReplacePiece { .. }
+            | Command::AmbientMovePiece { .. }
+            | Command::AmbientSetPiece { .. }) => {
+                let req = cmd
+                    .ambient_request()
+                    .ok_or_else(|| "not an ambient command".to_string())?;
+                let done = self
+                    .ambient_request(&req, env.actor.label(), false)
+                    .map_err(|u| u.message)?;
+                message = Some(done);
             }
             Command::ApplyLook { look, surface } => {
                 let found = looks::find(&look).ok_or_else(|| format!("Unknown look {look:?}"))?;

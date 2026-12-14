@@ -499,6 +499,8 @@ fn apply(
             idle_sleep_seconds,
             auto_avoid_clutter,
             adaptive_text_scale,
+            allow_ambient_edits,
+            ambient,
         } => {
             use lumap_core::companion::{
                 CompanionCommand, CompanionMood, DeadZoneReason, FollowCameraMode,
@@ -517,6 +519,7 @@ fn apply(
                 || idle_sleep_seconds.is_some()
                 || auto_avoid_clutter.is_some()
                 || adaptive_text_scale.is_some()
+                || allow_ambient_edits.is_some()
             {
                 let fc = follow_camera
                     .as_deref()
@@ -559,7 +562,14 @@ fn apply(
                     if let Some(scale) = *adaptive_text_scale {
                         c.adaptive_text_scale = scale;
                     }
+                    if let Some(allow) = *allow_ambient_edits {
+                        c.allow_ambient_edits = allow;
+                    }
                 });
+            }
+            if let Some(req) = ambient {
+                e.ambient_request(req, "Companion", true)
+                    .map_err(|u| u.to_string())?;
             }
             if let Some(patch) = vision {
                 e.apply_companion_command(CompanionCommand::SetVision(patch.clone()));

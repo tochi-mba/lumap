@@ -109,6 +109,7 @@ impl RemoteRole {
             RemoteCommand::CueGo(_) | RemoteCommand::CueStop => self.runs_the_show(),
             RemoteCommand::Notify { .. }
             | RemoteCommand::Companion(_)
+            | RemoteCommand::CompanionAmbient(_)
             | RemoteCommand::RoomLightLux(_)
             | RemoteCommand::AmbientStylePack(_) => self.runs_the_room(),
             RemoteCommand::GameInput { .. } => self.plays(),
@@ -129,6 +130,7 @@ impl RemoteRole {
             "/api/companion"
             | "/api/companion/zones"
             | "/api/companion/events"
+            | "/api/companion/ambient"
             | "/api/companion/view.png" => self.runs_the_room(),
             _ => self == Self::Full,
         }

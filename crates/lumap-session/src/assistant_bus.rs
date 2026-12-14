@@ -161,6 +161,9 @@ pub fn simulate(project: &Project, cmd: &Command) -> Option<Project> {
             }
         }
         Command::RenameSurface { old, new } => p.surface_mut(old)?.id.clone_from(new),
+        Command::SetSurfaceNicknames { surface, nicknames } => {
+            p.surface_mut(surface)?.nicknames.clone_from(nicknames);
+        }
         Command::SetOverlay { output, overlay } => p.output_mut(output)?.overlay = *overlay,
         Command::ToggleBlackout => p.blackout = !p.blackout,
         Command::StoreCue { name, fade_seconds } => {
@@ -326,6 +329,7 @@ pub fn answer_query(editor: &Editor, query: &Query) -> Value {
             "unsaved": editor.dirty,
         }),
         Query::StageState => json!({ "stage": format!("{:?}", editor.stage_state()) }),
+        Query::Ambient => editor.ambient_listing_json(false),
         Query::Surfaces => Value::Array(
             p.surfaces
                 .iter()
@@ -389,6 +393,22 @@ impl BusTools<'_> {
         if let Err(why) = self.editor.dispatch(env, self.now) {
             return ToolPreview {
                 refused: Some(format!("{} was refused: {why}", meta.id)),
+                ..ToolPreview::default()
+            };
+        }
+        // An ambient change says what its names came to: "put the globe on wall-right".
+        if let Some(op) = cmd
+            .ambient_request()
+            .and_then(|r| self.editor.ambient_resolve(&r, false).ok())
+        {
+            return ToolPreview {
+                needs_approval: true,
+                summary: format!("{} ({})", meta.title, op.says()),
+                diff: vec![DiffLine {
+                    path: "ambient".into(),
+                    before: String::new(),
+                    after: op.says(),
+                }],
                 ..ToolPreview::default()
             };
         }

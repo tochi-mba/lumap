@@ -3,6 +3,7 @@
 //! no catch-all: a new variant does not compile until it is listed here.
 
 use super::{Command, Query};
+use crate::companion::ambient::PieceWhat;
 use crate::params::ParamValue;
 use crate::project::RoomEffect;
 
@@ -32,6 +33,12 @@ pub fn variant_name(cmd: &Command) -> &'static str {
         Command::SelectSurface { .. } => "select_surface",
         Command::AddSurface { .. } => "add_surface",
         Command::RenameSurface { .. } => "rename_surface",
+        Command::SetSurfaceNicknames { .. } => "set_surface_nicknames",
+        Command::AmbientAddPiece { .. } => "ambient_add_piece",
+        Command::AmbientRemovePiece { .. } => "ambient_remove_piece",
+        Command::AmbientReplacePiece { .. } => "ambient_replace_piece",
+        Command::AmbientMovePiece { .. } => "ambient_move_piece",
+        Command::AmbientSetPiece { .. } => "ambient_set_piece",
         Command::ApplyLook { .. } => "apply_look",
         Command::SetOverlay { .. } => "set_overlay",
         Command::OpenWindow { .. } => "open_window",
@@ -85,6 +92,44 @@ pub fn command_examples() -> Vec<Command> {
         Command::SelectSurface { id: s() },
         Command::AddSurface { output: s() },
         Command::RenameSurface { old: s(), new: s() },
+        Command::SetSurfaceNicknames {
+            surface: s(),
+            nicknames: vec![s()],
+        },
+        Command::AmbientAddPiece {
+            what: PieceWhat {
+                illusion: Some("globe".into()),
+                ..PieceWhat::default()
+            },
+            place: "surface 2".into(),
+            zone: None,
+        },
+        Command::AmbientRemovePiece {
+            piece: None,
+            shows: Some("clock".into()),
+            place: None,
+            all: false,
+        },
+        Command::AmbientReplacePiece {
+            piece: None,
+            shows: None,
+            place: Some("the shelf".into()),
+            what: PieceWhat::default(),
+        },
+        Command::AmbientMovePiece {
+            piece: None,
+            shows: Some("clock".into()),
+            place: None,
+            to: s(),
+            zone: None,
+        },
+        Command::AmbientSetPiece {
+            piece: None,
+            shows: None,
+            place: None,
+            visible: Some(false),
+            day_parts: None,
+        },
         Command::ApplyLook {
             look: s(),
             surface: None,
@@ -112,6 +157,7 @@ pub fn query_name(q: &Query) -> &'static str {
         Query::State => "state",
         Query::StageState => "stage_state",
         Query::Surfaces => "surfaces",
+        Query::Ambient => "ambient",
         Query::Cues => "cues",
         Query::CompanionZones => "companion_zones",
         Query::CompanionEvents { .. } => "companion_events",
@@ -128,6 +174,7 @@ pub fn query_examples() -> Vec<Query> {
         Query::State,
         Query::StageState,
         Query::Surfaces,
+        Query::Ambient,
         Query::Cues,
         Query::CompanionZones,
         Query::CompanionEvents { since: None },

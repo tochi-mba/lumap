@@ -185,7 +185,14 @@ impl Editor {
             .surface_at(output, at)
             .map(|(s, uv)| (s.id.clone(), uv))
             .ok_or_else(|| "Drop it on a surface.".to_string())?;
-        let shape = super::ambient::shape_of(&self.project, &surface).unwrap_or(16.0 / 9.0);
+        let zone = self.widget_zone(&surface, uv, aspect)?;
+        self.ambient_put_at(put(String::new(), surface, Content::Kind(kind)), Some(zone))
+    }
+
+    /// Where on `surface` a widget `aspect` times as wide as tall goes near `uv`: clear of
+    /// the zones already there and where the projector is sharp.
+    pub(super) fn widget_zone(&self, surface: &str, uv: Vec2, aspect: f64) -> Result<Zone, String> {
+        let shape = super::ambient::shape_of(&self.project, surface).unwrap_or(16.0 / 9.0);
         // Pieces of the whole surface are behind (a look); zoned pieces are what it must miss.
         let taken: Vec<Zone> = self
             .project
@@ -197,12 +204,11 @@ impl Editor {
             .collect();
         let sharp = self
             .surface_sharpness()
-            .remove(&surface)
+            .remove(surface)
             .unwrap_or_else(Sharpness::flat);
         let want = Want::sized(DROP_HEIGHT, aspect, shape, uv);
-        let zone = place(want, &taken, &sharp)
-            .ok_or_else(|| format!("{surface} has no room left for another piece."))?;
-        self.ambient_put_at(put(String::new(), surface, Content::Kind(kind)), Some(zone))
+        place(want, &taken, &sharp)
+            .ok_or_else(|| format!("{surface} has no room left for another piece."))
     }
 
     /// Moves a piece `by` places in the stack (up is drawn over more). Returns whether it moved.

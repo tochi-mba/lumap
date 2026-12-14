@@ -1,0 +1,494 @@
+//! Naming a place in the room with no camera: the mapped surfaces as an agent sees them (id,
+//! name, nicknames, number, where each sits on its projector and how big it is) and a resolver
+//! that turns "surface 2", "the shelf" or "the wall in front" into one surface id. A phrase
+//! that fits more than one surface is answered with the candidates, never guessed.
+
+use crate::geom::Vec2;
+use crate::project::Project;
+use serde::{Deserialize, Serialize};
+
+/// One mapped surface as the companion's AI sees it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RoomSurface {
+    /// Its id.
+    pub id: String,
+    /// Its id in words (`wall-left` reads "wall left").
+    pub name: String,
+    /// What the people in the room call it.
+    #[serde(default)]
+    pub nicknames: Vec<String>,
+    /// Its number, from 1, in the order the show lists its surfaces ("surface 2").
+    pub number: usize,
+    /// The projector it is on.
+    pub projector: String,
+    /// Its middle in its projector's picture, 0 to 1 across and down.
+    pub center: [f64; 2],
+    /// The width and height of the box round it in its projector's picture, 0 to 1.
+    pub size: [f64; 2],
+    /// How much of its projector's picture it covers, 0 to 1.
+    pub area: f64,
+    /// Where it is from left to right across all the projectors, 0 to 1 (projectors are taken
+    /// side by side in the show's order).
+    pub across: f64,
+}
+
+/// A place (or a piece, or a thing to put up) that was not clear: why, and what it could be.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Unclear {
+    /// What to tell the person, ending in a question when there is a choice.
+    pub message: String,
+    /// What it could have meant.
+    pub candidates: Vec<String>,
+}
+
+impl Unclear {
+    /// An answer with no choice to offer.
+    #[must_use]
+    pub fn plain(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            candidates: Vec::new(),
+        }
+    }
+}
+
+impl std::fmt::Display for Unclear {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+/// Words that say nothing about which place is meant.
+const FILLER: &[&str] = &[
+    "the", "a", "an", "my", "our", "on", "onto", "to", "in", "at", "of", "please", "that", "this",
+    "one", "over", "up", "into", "there", "side",
+];
+
+/// The lowercase ASCII words of `text`.
+#[must_use]
+pub fn words(text: &str) -> Vec<String> {
+    text.to_ascii_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// The words of `text` that matter (no articles or prepositions).
+#[must_use]
+pub fn key_words(text: &str) -> Vec<String> {
+    words(text)
+        .into_iter()
+        .filter(|w| !FILLER.contains(&w.as_str()))
+        .collect()
+}
+
+fn sorted(mut v: Vec<String>) -> Vec<String> {
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// A surface's id in words.
+#[must_use]
+pub fn surface_name(id: &str) -> String {
+    words(id).join(" ")
+}
+
+/// The surfaces of `project` as the companion's AI sees them.
+#[must_use]
+pub fn room_surfaces(project: &Project) -> Vec<RoomSurface> {
+    let outputs = project.outputs.len().max(1) as f64;
+    project
+        .surfaces
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let corners = [
+                Vec2::new(0.0, 0.0),
+                Vec2::new(1.0, 0.0),
+                Vec2::new(1.0, 1.0),
+                Vec2::new(0.0, 1.0),
+            ]
+            .map(|uv| s.warp.uv_to_output(uv));
+            let (mut lo, mut hi) = (Vec2::new(1.0, 1.0), Vec2::new(0.0, 0.0));
+            for c in corners {
+                lo = Vec2::new(lo.x.min(c.x), lo.y.min(c.y));
+                hi = Vec2::new(hi.x.max(c.x), hi.y.max(c.y));
+            }
+            let area = (0..4)
+                .map(|k| {
+                    let (a, b) = (corners[k], corners[(k + 1) % 4]);
+                    a.x * b.y - b.x * a.y
+                })
+                .sum::<f64>()
+                .abs()
+                / 2.0;
+            let center = s.warp.uv_to_output(Vec2::new(0.5, 0.5));
+            let out = project
+                .outputs
+                .iter()
+                .position(|o| o.id == s.output)
+                .unwrap_or(0) as f64;
+            RoomSurface {
+                id: s.id.clone(),
+                name: surface_name(&s.id),
+                nicknames: s.nicknames.clone(),
+                number: i + 1,
+                projector: s.output.clone(),
+                center: [round(center.x), round(center.y)],
+                size: [round(hi.x - lo.x), round(hi.y - lo.y)],
+                area: round(area.min(1.0)),
+                across: round((out + center.x.clamp(0.0, 1.0)) / outputs),
+            }
+        })
+        .collect()
+}
+
+fn round(v: f64) -> f64 {
+    if v.is_finite() {
+        (v * 1000.0).round() / 1000.0
+    } else {
+        0.0
+    }
+}
+
+/// How a surface is offered as a candidate: `wall-left (surface 1, "the shelf")`.
+#[must_use]
+pub fn describe(s: &RoomSurface) -> String {
+    let mut out = format!("{} (surface {}", s.id, s.number);
+    for n in &s.nicknames {
+        out.push_str(", \"");
+        out.push_str(n);
+        out.push('"');
+    }
+    out.push(')');
+    out
+}
+
+fn one_of(found: &[&RoomSurface], phrase: &str) -> Result<String, Unclear> {
+    match found {
+        [only] => Ok(only.id.clone()),
+        _ => Err(Unclear {
+            message: format!(
+                "\"{phrase}\" could be {}. Which one?",
+                found
+                    .iter()
+                    .map(|s| describe(s))
+                    .collect::<Vec<_>>()
+                    .join(" or ")
+            ),
+            candidates: found.iter().map(|s| s.id.clone()).collect(),
+        }),
+    }
+}
+
+fn everything(surfaces: &[RoomSurface], message: &str) -> Unclear {
+    Unclear {
+        message: format!(
+            "{message} The surfaces are: {}.",
+            surfaces.iter().map(describe).collect::<Vec<_>>().join(", ")
+        ),
+        candidates: surfaces.iter().map(|s| s.id.clone()).collect(),
+    }
+}
+
+const ORDINALS: &[&str] = &[
+    "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
+];
+
+/// The number in "surface 2", "number 2", "#2", "2" or "the second surface".
+fn number_in(keys: &[String]) -> Option<usize> {
+    let rest: Vec<&String> = keys
+        .iter()
+        .filter(|w| !matches!(w.as_str(), "surface" | "number" | "no" | "num"))
+        .collect();
+    let [only] = rest.as_slice() else {
+        return None;
+    };
+    only.parse::<usize>()
+        .ok()
+        .or_else(|| ORDINALS.iter().position(|o| o == only).map(|i| i + 1))
+        .filter(|n| *n > 0)
+}
+
+/// A direction a place can be named by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Direction {
+    Left,
+    Right,
+    Top,
+    Bottom,
+    Middle,
+    /// The largest and most central: "in front", "the main wall".
+    Front,
+    Smallest,
+}
+
+fn direction(word: &str) -> Option<Direction> {
+    Some(match word {
+        "left" | "leftmost" => Direction::Left,
+        "right" | "rightmost" => Direction::Right,
+        "top" | "upper" | "above" | "high" | "higher" => Direction::Top,
+        "bottom" | "lower" | "below" | "low" => Direction::Bottom,
+        "middle" | "center" | "centre" | "central" => Direction::Middle,
+        "front" | "ahead" | "main" | "big" | "bigger" | "biggest" | "large" | "larger"
+        | "largest" | "straight" => Direction::Front,
+        "small" | "smaller" | "smallest" | "little" | "tiny" => Direction::Smallest,
+        _ => return None,
+    })
+}
+
+/// How far `s` is from what `d` asks for: lower is better.
+fn cost(s: &RoomSurface, d: Direction, biggest: f64) -> f64 {
+    let centrality = 1.0 - ((s.across - 0.5).hypot(s.center[1] - 0.5) / 0.71).min(1.0);
+    match d {
+        Direction::Left => s.across,
+        Direction::Right => 1.0 - s.across,
+        Direction::Top => s.center[1],
+        Direction::Bottom => 1.0 - s.center[1],
+        Direction::Middle => 1.0 - centrality,
+        Direction::Front => 1.0 - s.area * (0.5 + 0.5 * centrality) / biggest.max(1e-9),
+        Direction::Smallest => s.area,
+    }
+}
+
+fn by_direction(
+    pool: &[&RoomSurface],
+    dirs: &[Direction],
+    phrase: &str,
+) -> Result<String, Unclear> {
+    let biggest = pool
+        .iter()
+        .map(|s| {
+            let c = 1.0 - ((s.across - 0.5).hypot(s.center[1] - 0.5) / 0.71).min(1.0);
+            s.area * (0.5 + 0.5 * c)
+        })
+        .fold(0.0_f64, f64::max);
+    let mut ranked: Vec<(f64, &RoomSurface)> = pool
+        .iter()
+        .map(|s| (dirs.iter().map(|d| cost(s, *d, biggest)).sum(), *s))
+        .collect();
+    ranked.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let margin = if dirs.contains(&Direction::Front) {
+        0.15
+    } else {
+        0.05
+    };
+    let close: Vec<&RoomSurface> = ranked
+        .iter()
+        .take_while(|(c, _)| *c - ranked[0].0 < margin)
+        .map(|(_, s)| *s)
+        .collect();
+    one_of(&close, phrase)
+}
+
+fn all_words(s: &RoomSurface) -> Vec<String> {
+    let mut w = key_words(&s.name);
+    for n in &s.nicknames {
+        w.extend(key_words(n));
+    }
+    w
+}
+
+/// The surface `phrase` names: its id, its name in words, a nickname, "surface N" (the number
+/// listed), or a position on the projectors ("left", "top", "in front" is the largest, most
+/// central). An unclear phrase is answered with the candidates.
+pub fn resolve_place(surfaces: &[RoomSurface], phrase: &str) -> Result<String, Unclear> {
+    let raw = phrase.trim();
+    if surfaces.is_empty() {
+        return Err(Unclear::plain(
+            "The room has no mapped surfaces yet: map one first.",
+        ));
+    }
+    if raw.is_empty() {
+        return Err(everything(surfaces, "Say which surface."));
+    }
+    if let Some(s) = surfaces.iter().find(|s| s.id.eq_ignore_ascii_case(raw)) {
+        return Ok(s.id.clone());
+    }
+    let keys = key_words(raw);
+    let joined = keys.join(" ");
+    let nick: Vec<&RoomSurface> = surfaces
+        .iter()
+        .filter(|s| s.nicknames.iter().any(|n| key_words(n).join(" ") == joined))
+        .collect();
+    if !nick.is_empty() {
+        return one_of(&nick, raw);
+    }
+    if let Some(n) = number_in(&keys) {
+        let listed = surfaces.iter().find(|s| s.number == n);
+        // A surface whose id reads "surface N" is what the editor shows by that name.
+        let labelled = surfaces.iter().find(|s| {
+            let k = key_words(&s.name);
+            k == ["surface".to_string(), n.to_string()] || (n == 1 && k == ["surface"])
+        });
+        return match (labelled, listed) {
+            (Some(a), Some(b)) if a.id != b.id => one_of(&[a, b], raw),
+            (Some(s), _) | (None, Some(s)) => Ok(s.id.clone()),
+            (None, None) => Err(everything(
+                surfaces,
+                &format!("There is no surface {n}: the room has {}.", surfaces.len()),
+            )),
+        };
+    }
+    let wanted = sorted(keys.clone());
+    let named: Vec<&RoomSurface> = surfaces
+        .iter()
+        .filter(|s| sorted(key_words(&s.name)) == wanted)
+        .collect();
+    if !named.is_empty() {
+        return one_of(&named, raw);
+    }
+    let dirs: Vec<Direction> = keys.iter().filter_map(|w| direction(w)).collect();
+    if !dirs.is_empty() {
+        let rest: Vec<&String> = keys
+            .iter()
+            .filter(|w| direction(w).is_none() && w.as_str() != "surface")
+            .collect();
+        let narrowed: Vec<&RoomSurface> = surfaces
+            .iter()
+            .filter(|s| {
+                let w = all_words(s);
+                rest.iter().all(|r| w.contains(r))
+            })
+            .collect();
+        let pool: Vec<&RoomSurface> = if narrowed.is_empty() {
+            surfaces.iter().collect()
+        } else {
+            narrowed
+        };
+        return by_direction(&pool, &dirs, raw);
+    }
+    let partial: Vec<&RoomSurface> = surfaces
+        .iter()
+        .filter(|s| {
+            let w = all_words(s);
+            !keys.is_empty() && keys.iter().all(|k| w.contains(k))
+        })
+        .collect();
+    if !partial.is_empty() {
+        return one_of(&partial, raw);
+    }
+    Err(everything(
+        surfaces,
+        &format!("No surface is called \"{raw}\"."),
+    ))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::project::demo_project;
+
+    fn surf(id: &str, number: usize, across: f64, y: f64, area: f64, nick: &[&str]) -> RoomSurface {
+        RoomSurface {
+            id: id.into(),
+            name: surface_name(id),
+            nicknames: nick.iter().map(|n| (*n).to_string()).collect(),
+            number,
+            projector: "p".into(),
+            center: [across, y],
+            size: [area.sqrt(), area.sqrt()],
+            area,
+            across,
+        }
+    }
+
+    fn room() -> Vec<RoomSurface> {
+        vec![
+            surf("wall-left", 1, 0.2, 0.5, 0.3, &[]),
+            surf("wall-main", 2, 0.5, 0.5, 0.6, &["the big wall"]),
+            surf("shelf", 3, 0.8, 0.2, 0.05, &["top shelf", "Over the sofa"]),
+            surf("surface-2", 4, 0.8, 0.8, 0.05, &[]),
+        ]
+    }
+
+    #[test]
+    fn ids_names_nicknames_and_numbers_resolve() {
+        let r = room();
+        assert_eq!(resolve_place(&r, "WALL-LEFT").unwrap(), "wall-left");
+        assert_eq!(resolve_place(&r, "the left wall").unwrap(), "wall-left");
+        assert_eq!(resolve_place(&r, "over the sofa").unwrap(), "shelf");
+        assert_eq!(resolve_place(&r, "on the big wall").unwrap(), "wall-main");
+        assert_eq!(resolve_place(&r, "surface 3").unwrap(), "shelf");
+        assert_eq!(resolve_place(&r, "the third surface").unwrap(), "shelf");
+        assert_eq!(resolve_place(&r, "#1").unwrap(), "wall-left");
+        // A partial nickname still names it.
+        assert_eq!(resolve_place(&r, "the sofa").unwrap(), "shelf");
+    }
+
+    #[test]
+    fn a_number_that_is_also_a_label_asks_back() {
+        let r = room();
+        let e = resolve_place(&r, "surface 2").unwrap_err();
+        assert_eq!(e.candidates, vec!["surface-2", "wall-main"]);
+        assert!(e.message.ends_with("Which one?"), "{e}");
+        let none = resolve_place(&r, "surface 9").unwrap_err();
+        assert_eq!(none.candidates.len(), 4);
+        assert!(none.message.contains("no surface 9"), "{none}");
+    }
+
+    #[test]
+    fn positions_need_no_camera() {
+        let r = room();
+        assert_eq!(resolve_place(&r, "the wall in front").unwrap(), "wall-main");
+        assert_eq!(resolve_place(&r, "left").unwrap(), "wall-left");
+        assert_eq!(resolve_place(&r, "the top one").unwrap(), "shelf");
+        assert_eq!(resolve_place(&r, "bottom").unwrap(), "surface-2");
+        assert_eq!(resolve_place(&r, "middle").unwrap(), "wall-main");
+        // Two equally small surfaces: ask.
+        let e = resolve_place(&r, "the smallest").unwrap_err();
+        assert_eq!(e.candidates.len(), 2);
+        // Right is a tie between the shelf and surface-2.
+        assert!(resolve_place(&r, "right").is_err());
+        assert_eq!(resolve_place(&r, "top right").unwrap(), "shelf");
+    }
+
+    #[test]
+    fn unknown_and_empty_places_list_everything() {
+        let r = room();
+        let e = resolve_place(&r, "the ceiling").unwrap_err();
+        assert_eq!(e.candidates.len(), 4);
+        assert!(e.message.contains("\"top shelf\""), "{e}");
+        assert!(resolve_place(&r, "  ")
+            .unwrap_err()
+            .message
+            .starts_with("Say"));
+        assert!(resolve_place(&[], "left")
+            .unwrap_err()
+            .candidates
+            .is_empty());
+        let shared = vec![
+            surf("a", 1, 0.2, 0.5, 0.3, &["shelf"]),
+            surf("b", 2, 0.8, 0.5, 0.3, &["shelf"]),
+        ];
+        assert_eq!(
+            resolve_place(&shared, "the shelf").unwrap_err().candidates,
+            ["a", "b"]
+        );
+        assert_eq!(Unclear::plain("x").to_string(), "x");
+    }
+
+    #[test]
+    fn the_demo_room_is_listed_with_places_and_sizes() {
+        let mut p = demo_project();
+        p.surfaces[2].nicknames = vec!["the shelf".into()];
+        let r = room_surfaces(&p);
+        assert_eq!(r.len(), 3);
+        assert_eq!(r[0].name, "wall left");
+        assert_eq!(r[1].number, 2);
+        // wall-right fills the right projector; the logo is a small part of it.
+        assert!((r[1].area - 1.0).abs() < 1e-6, "{:?}", r[1]);
+        assert!(r[2].area < 0.2 && r[2].area > 0.0);
+        assert!(r[0].across < 0.5 && r[1].across > 0.5);
+        assert_eq!(resolve_place(&r, "surface 2").unwrap(), "wall-right");
+        assert_eq!(resolve_place(&r, "on the shelf").unwrap(), "logo");
+        assert_eq!(
+            resolve_place(&r, "the wall in front").unwrap(),
+            "wall-right"
+        );
+        assert_eq!(describe(&r[2]), "logo (surface 3, \"the shelf\")");
+    }
+}

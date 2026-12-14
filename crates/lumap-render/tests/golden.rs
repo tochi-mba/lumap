@@ -271,6 +271,7 @@ fn per_output_colour_gain_matches_between_gpu_and_software_oracle() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn backdrop_ambient_piece_clears_under_text_surface_even_when_drawn_above() {
     use lumap_core::geom::Vec2;
     use lumap_core::project::{
@@ -327,6 +328,7 @@ fn backdrop_ambient_piece_clears_under_text_surface_even_when_drawn_above() {
         locked: false,
         pins: Vec::new(),
         face_anchor: None,
+        nicknames: Vec::new(),
     });
     project.surfaces.push(Surface {
         id: "clk".into(),
@@ -351,6 +353,7 @@ fn backdrop_ambient_piece_clears_under_text_surface_even_when_drawn_above() {
         locked: false,
         pins: Vec::new(),
         face_anchor: None,
+        nicknames: Vec::new(),
     });
 
     project.ambient.enabled = true;

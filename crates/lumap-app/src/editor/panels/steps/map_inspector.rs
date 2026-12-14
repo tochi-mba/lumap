@@ -61,6 +61,7 @@ pub fn surface_panel(
     let Some(surface) = editor.project.surface(id).cloned() else {
         return;
     };
+    nicknames_box(ui, editor, &surface);
 
     let mut switched_away = false;
     ui.horizontal_wrapped(|ui| {
@@ -435,4 +436,38 @@ fn batch_selection_card(ui: &mut egui::Ui, editor: &mut Editor) {
         });
     });
     ui.add_space(4.0);
+}
+
+/// What the people in the room call this surface ("the shelf"), comma-separated: the
+/// companion's AI and the Co-Pilot find the surface by these names.
+fn nicknames_box(ui: &mut egui::Ui, editor: &mut Editor, surface: &Surface) {
+    let key = egui::Id::NULL.with(("lumap-surface-nicknames", &surface.id));
+    let saved = surface.nicknames.join(", ");
+    let mut text = ui
+        .data(|d| d.get_temp::<String>(key))
+        .unwrap_or_else(|| saved.clone());
+    ui.horizontal(|ui| {
+        let label = ui.label("Also called");
+        let edit = ui
+            .add(
+                egui::TextEdit::singleline(&mut text)
+                    .hint_text("the shelf, the big wall")
+                    .desired_width(180.0),
+            )
+            .labelled_by(label.id)
+            .on_hover_text(
+                "Names people use for this surface, so the AI companion knows which one they mean.",
+            );
+        if edit.lost_focus() && text != saved {
+            let names: Vec<String> = text.split(',').map(str::to_string).collect();
+            if let Err(e) = editor.set_surface_nicknames(&surface.id, &names) {
+                editor.status = e;
+            }
+            ui.data_mut(|d| d.remove::<String>(key));
+        } else if edit.has_focus() {
+            ui.data_mut(|d| d.insert_temp(key, text.clone()));
+        } else {
+            ui.data_mut(|d| d.remove::<String>(key));
+        }
+    });
 }

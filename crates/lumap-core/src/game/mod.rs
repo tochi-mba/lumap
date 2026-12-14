@@ -503,6 +503,7 @@ impl Project {
                 masks: backdrop::holes(&proj.surfaces, &o.id),
                 locked: false,
                 face_anchor: None,
+                nicknames: Vec::new(),
             });
         }
         if !stage_backdrops.is_empty() {

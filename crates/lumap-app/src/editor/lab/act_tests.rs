@@ -819,3 +819,38 @@ fn editor_ops_mutate_project_and_viewpoints() {
     assert_eq!(run(&mut app, &del)["ok"], json!(true));
     assert!(app.editor.project.surface(&copy_id).is_none());
 }
+
+#[test]
+fn the_companion_action_changes_the_ambient_scene_by_name() {
+    let mut app = app(demo_project());
+    let put: Action = serde_json::from_value(json!({
+        "do": "companion",
+        "ambient": {"op": "put", "what": {"illusion": "globe"}, "place": "surface 2"}
+    }))
+    .unwrap();
+    assert_eq!(run(&mut app, &put)["ok"], json!(true));
+    assert_eq!(
+        app.editor.project.ambient.piece("globe").unwrap().surface,
+        "wall-right"
+    );
+    let unclear: Action = serde_json::from_value(json!({
+        "do": "companion",
+        "ambient": {"op": "remove", "place": "the ceiling"}
+    }))
+    .unwrap();
+    let reply = run(&mut app, &unclear);
+    assert_eq!(reply["ok"], json!(false));
+    assert!(
+        reply["error"].as_str().unwrap().contains("wall-left"),
+        "{reply}"
+    );
+    let off: Action = serde_json::from_value(json!({
+        "do": "companion",
+        "allow_ambient_edits": false,
+        "ambient": {"op": "remove", "shows": "globe"}
+    }))
+    .unwrap();
+    assert_eq!(run(&mut app, &off)["ok"], json!(false));
+    assert!(!app.editor.project.companion.allow_ambient_edits);
+    assert!(app.editor.project.ambient.piece("globe").is_some());
+}

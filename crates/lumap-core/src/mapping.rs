@@ -204,6 +204,7 @@ impl MappedSurface {
             locked: self.locked,
             pins: self.pins.clone(),
             face_anchor: None,
+            nicknames: Vec::new(),
         }
     }
 }

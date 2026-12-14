@@ -456,9 +456,9 @@ fn render_room_effect(
         RoomEffect::Topography
         | RoomEffect::RoomArcs
         | RoomEffect::Kintsugi
-        | RoomEffect::ShadowPortals => {}
+        | RoomEffect::ShadowPortals
         // Physics and nature: drawn by `nature::render`, from `render`.
-        RoomEffect::Waterfall
+        | RoomEffect::Waterfall
         | RoomEffect::ShadowVines
         | RoomEffect::AcousticRipples
         | RoomEffect::Fireflies => {}
