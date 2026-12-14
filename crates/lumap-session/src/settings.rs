@@ -66,6 +66,9 @@ pub struct Settings {
     /// Offline Simulated Wall Mini-Window defaults (`EmbeddedPip` vs detached viewport, lighting).
     #[serde(default)]
     pub wall_sim: WallSimSettings,
+    /// The setlist saved or opened last, offered as "Open last setlist".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_setlist: Option<PathBuf>,
 }
 
 /// Host mode for the Offline Simulated Wall Mini-Window.
@@ -439,6 +442,7 @@ impl Default for Settings {
             assistant: AssistantSettings::default(),
             ui_mode: UiMode::Starter,
             wall_sim: WallSimSettings::default(),
+            last_setlist: None,
         }
     }
 }
@@ -528,6 +532,11 @@ impl Settings {
         self.recent.truncate(MAX_RECENT);
     }
 
+    /// The last setlist, when its file is still there.
+    pub fn existing_last_setlist(&self) -> Option<&Path> {
+        self.last_setlist.as_deref().filter(|p| p.is_file())
+    }
+
     /// Recent entries that still exist on disk.
     pub fn existing_recent(&self) -> Vec<PathBuf> {
         self.recent.iter().filter(|p| p.exists()).cloned().collect()
@@ -571,6 +580,29 @@ mod tests {
         assert!(Settings::default()
             .save_to(&dir.path().join("file-as-dir").join("x").join("s.toml"))
             .is_err());
+    }
+
+    #[test]
+    fn the_last_setlist_is_kept_and_says_when_its_file_is_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        let setlist = dir.path().join("friday.lumap-setlist.toml");
+        assert_eq!(Settings::default().last_setlist, None);
+        let s = Settings {
+            last_setlist: Some(setlist.clone()),
+            ..Settings::default()
+        };
+        s.save_to(&path).unwrap();
+        let back = Settings::load_from(&path).unwrap();
+        assert_eq!(back.last_setlist, Some(setlist.clone()));
+        assert_eq!(back.existing_last_setlist(), None, "not written yet");
+        std::fs::write(&setlist, "").unwrap();
+        assert_eq!(back.existing_last_setlist(), Some(setlist.as_path()));
+        // A file from before there was one reads as none, and none is not written.
+        Settings::default().save_to(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("last_setlist"), "{text}");
+        assert_eq!(Settings::load_from(&path).unwrap().last_setlist, None);
     }
 
     #[test]

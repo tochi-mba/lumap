@@ -450,6 +450,8 @@ pub struct PanelState {
     pub leave_home_after_pending: bool,
     /// Multi-show playlist configuration and live playback state.
     pub playlist: lumap_core::playlist::PlaylistRunner,
+    /// The setlist saved or opened last ("Open last setlist").
+    pub last_setlist: crate::editor::setlist::LastSetlist,
     /// Mirror of `live.camera_hold` for toolbar / floating pill / camera card.
     pub camera_hold: Option<Instant>,
     /// Mirror of `live.camera_busy` for floating pill / camera card.
@@ -563,6 +565,7 @@ impl Default for PanelState {
             output_popover_open: false,
             leave_home_after_pending: false,
             playlist: lumap_core::playlist::PlaylistRunner::default(),
+            last_setlist: crate::editor::setlist::LastSetlist::default(),
             camera_hold: None,
             camera_busy: false,
             closeup_slow: false,
@@ -775,6 +778,7 @@ pub use inspectors::inspector;
 pub use settings::settings_window;
 pub use start::{start_page, StartPageCtx};
 
+pub mod confirm_delete;
 pub mod dialogs;
 mod show_mode;
 mod status_bar;

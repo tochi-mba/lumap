@@ -461,11 +461,6 @@ impl LumapApp {
                     "Interactive mode"
                 });
                 ui.add_space(4.0);
-                // A solid bar beside the content, not egui's floating one over it: the floating
-                // bar is invisible until hovered yet takes every click on the panel's rightmost
-                // 10 px, so a Done, a Remove or a strip's last cell laid out there could not
-                // be clicked.
-                ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
                 egui::ScrollArea::vertical()
                     .id_salt(if is_ambient {
                         "lumap-ambient-left-scroll"
@@ -542,6 +537,11 @@ impl LumapApp {
         self.panels.room_light = self.editor.room_light;
         self.panels.glare_reports = self.live.glare_reports.clone();
         self.panels.moved_alert = self.live.moved_alert.clone();
+        // The last setlist is looked for on the disk only when its path changes.
+        if self.panels.last_setlist.path != self.settings.last_setlist {
+            self.panels.last_setlist =
+                super::setlist::LastSetlist::of(self.settings.last_setlist.as_deref());
+        }
         self.sync_wall_sim_runtime(now);
         self.tick_copilot(now, clock);
         self.tick_playlist(now);

@@ -8,4 +8,10 @@ files: [crates/lumap-app/src/theme.rs, crates/lumap-app/src/editor/frame.rs]
 depends: []
 added: 2026-12-14
 ---
-egui's default floating scroll bar is invisible until hovered but senses click and drag over the full 10 px at a scroll area's right edge (egui 0.37 scroll_area.rs, max_bar_rect), above the content laid under it. The Ambient and Interactive left panel now uses ScrollStyle::solid() (frame.rs), which fixed the Ambient piece inspector's Remove, Done and the day strip's last cell. The Design left panel, the inspectors, settings and dialogs still float. Decide whether the theme should set solid (or thin, which allocates 6 px) everywhere; done: no clickable control can sit under a scroll bar's sense area, and the doc screenshots are rerun.
+Done in code: every scroll area takes theme::scroll_style() (egui's solid bar: 6 px, 4 px from
+the content, allocating its own room), set once in theme::apply; the per-panel override in
+editor/frame.rs is gone; ui_tests/scroll_bar_tests.rs clicks a button's last pixels at a
+scrolling panel's right edge. Left: rerun the ignored render_doc_screenshots test on Windows
+(DX12) and commit the images, as every scrolling panel is now up to 10 px narrower with a
+visible bar when it overflows. The Stage dock's own floating override is its own task
+(stage-dock-scroll-bar-floats).

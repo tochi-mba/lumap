@@ -1,6 +1,7 @@
 //! Right-click menus in Perform and Interactive: a cue card's quick fade, follow-on, duplicate
 //! and delete, the empty cue list, a song of the music, a show of the setlist, a mapped MIDI
-//! control, a camera zone, the controller card and the companion's face.
+//! control, a camera zone, the controller card (the role of the pad it is opened on) and the
+//! companion's face.
 
 #![allow(clippy::unwrap_used)]
 
@@ -9,12 +10,16 @@ use super::*;
 use crate::editor::panels::steps::{
     companion_menu, control_menus, controller_menu, cue_menu, music_menus,
 };
-use lumap_core::haptics::{LampChoice, LampTile};
+use egui_kittest::kittest::NodeT;
+use lumap_core::haptics::{ControllerRole, LampChoice, LampTile};
 use lumap_core::midimap::{MidiKey, MidiMode};
 use lumap_session::jukebox::Jukebox;
 use lumap_session::showmaker::ShowMaker;
 use lumap_sources::audio::player::FakeOut;
 use lumap_sources::audio::FakeEar;
+use lumap_sources::live_input::gamepad::{
+    ControllerDevice, ControllerKey, GamepadSource, GamepadState,
+};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -169,6 +174,75 @@ fn a_songs_menu_listens_to_that_song_alone_again() {
     assert!(h.state().editor.song_beat(1).is_some());
 }
 
+/// Runs frames until the show maker has finished listening.
+fn wait_for_maker(h: &mut Harness<'static, LumapApp>) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while h.state().editor.maker.busy() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(2));
+        h.run_steps(1);
+    }
+    settle(h);
+}
+
+#[test]
+fn a_songs_menu_rebuilds_the_cues_of_that_song_alone() {
+    use lumap_core::cues::start_times;
+    let _settings = settings_guard();
+    let mut h = with_songs();
+    // No show made yet: the item is greyed out.
+    menu_on(&mut h, "outro");
+    let node = h
+        .get_all_by_label(music_menus::REBUILD_SONG)
+        .last()
+        .unwrap();
+    assert!(node.accesskit_node().is_disabled());
+    item(&mut h, music_menus::LISTEN);
+    wait_for_maker(&mut h);
+    assert!(h.state().editor.has_made_show());
+    assert_eq!(h.state().editor.rebuild_song_blocked(1), None);
+
+    // A hand edit in the first song, and a made cue of the second song changed by hand.
+    let second = h.state().editor.project.soundtrack.segments()[1].start;
+    let times = start_times(&h.state().editor.project.cues);
+    let k = times.iter().position(|t| *t > second + 0.5).unwrap();
+    h.state_mut().editor.edit(|p| {
+        p.cues[0].fade_seconds = 7.5;
+        p.cues[k].name = "Edited".into();
+    });
+    settle(&mut h);
+    let steps = h.state().editor.history.undo_len();
+
+    menu_on(&mut h, "outro");
+    item(&mut h, music_menus::REBUILD_SONG);
+    let cues = &h.state().editor.project.cues;
+    assert!(
+        (cues[0].fade_seconds - 7.5).abs() < 1e-9,
+        "the first song is yours"
+    );
+    assert!(
+        cues.iter().all(|c| c.name != "Edited"),
+        "the second is made again"
+    );
+    assert_eq!(
+        h.state().editor.history.undo_len(),
+        steps + 1,
+        "one undo step"
+    );
+    assert!(h.state_mut().editor.undo());
+    assert!(h
+        .state()
+        .editor
+        .project
+        .cues
+        .iter()
+        .any(|c| c.name == "Edited"));
+
+    // While the show is live it says why it will not.
+    h.state_mut().editor.show_mode = true;
+    let why = h.state().editor.rebuild_song_blocked(1).unwrap();
+    assert!(why.contains("locked live"), "{why}");
+}
+
 #[test]
 fn a_setlist_shows_menu_moves_records_and_removes_it() {
     let _settings = settings_guard();
@@ -285,6 +359,69 @@ fn the_controller_cards_menu_sets_its_lamp_and_tests_the_rumble() {
     menu_on(&mut h, header);
     item(&mut h, controller_menu::FLASH);
     assert!(h.state().editor.rules.notice_lightbar.is_some());
+}
+
+/// A connected DS4 over UDP in `slot`, told apart by `mac`.
+fn fake_pad(slot: u8, mac: u8) -> ControllerDevice {
+    ControllerDevice {
+        key: ControllerKey::Mac([mac, 0, 0, 0, 0, 1]),
+        slot,
+        rumble_slot: Some(slot),
+        state: GamepadState {
+            connected: true,
+            source: GamepadSource::Ds4Udp,
+            ..GamepadState::default()
+        },
+    }
+}
+
+#[test]
+fn the_controller_cards_menu_sets_the_role_of_the_pad_it_was_opened_on() {
+    use eframe::egui::accesskit::Toggled;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    let pads = [fake_pad(0, 0x10), fake_pad(1, 0x20)];
+    h.state_mut().editor.set_pads(&pads);
+    settle(&mut h);
+
+    // Opened on the second pad's card: its role, Player 2 (the free seat it took), is ticked.
+    menu_on(&mut h, "Identify Pad 2 (DS4Windows UDP)");
+    item(&mut h, controller_menu::ROLE);
+    assert!(h.query_by_label("For Pad 2 (DS4Windows UDP)").is_some());
+    let ticked = |h: &Harness<'static, LumapApp>, role: ControllerRole| {
+        h.get_all_by_label(&controller_menu::role_item(role))
+            .last()
+            .unwrap()
+            .accesskit_node()
+            .toggled()
+    };
+    assert_eq!(ticked(&h, ControllerRole::Player2), Some(Toggled::True));
+    assert_eq!(ticked(&h, ControllerRole::Player1), Some(Toggled::False));
+    item(
+        &mut h,
+        &controller_menu::role_item(ControllerRole::ShowRemote),
+    );
+    let roles = h.state().editor.project.game.controller_roles.clone();
+    assert_eq!(roles.len(), 1);
+    assert_eq!(roles[0].id, ControllerKey::Mac([0x20, 0, 0, 0, 0, 1]).id());
+    assert_eq!(roles[0].role, ControllerRole::ShowRemote);
+
+    // The next frame's list gives it that role; the first pad was not touched.
+    h.state_mut().editor.set_pads(&pads);
+    settle(&mut h);
+    assert_eq!(
+        h.state().editor.game.pads.pads[1].role,
+        ControllerRole::ShowRemote
+    );
+    assert_eq!(
+        h.state().editor.game.pads.pads[0].role,
+        ControllerRole::Player1
+    );
+    menu_on(&mut h, "Identify Pad 1 (DS4Windows UDP)");
+    item(&mut h, controller_menu::ROLE);
+    assert!(h.query_by_label("For Pad 1 (DS4Windows UDP)").is_some());
+    assert_eq!(ticked(&h, ControllerRole::Player1), Some(Toggled::True));
 }
 
 #[test]

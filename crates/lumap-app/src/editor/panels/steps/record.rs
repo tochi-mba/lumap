@@ -126,11 +126,18 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
         ui.label(RichText::new(WHAT).weak().small());
         return;
     };
+    if last.files.iter().any(|f| state.cut.deleted.contains(f)) {
+        ui.label(RichText::new("The last take was deleted.").weak().small());
+        return;
+    }
     let line = ui.add(
         egui::Label::new(RichText::new(last.summary()).weak().small()).sense(egui::Sense::click()),
     );
     if let Some(file) = last.files.last() {
-        line.context_menu(|ui| super::music_menus::take(ui, actions, file));
+        let show = super::super::super::record::files::clean_name(&editor.project.name);
+        line.context_menu(|ui| {
+            super::music_menus::take(ui, actions, file, &show, &mut state.cut.delete);
+        });
     }
     if let Some(folder) = last.files.last().and_then(|f| f.parent()) {
         let folder = folder.display().to_string();

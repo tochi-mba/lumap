@@ -82,3 +82,8 @@ newest first, and cuts the one you choose on the bars of the show's music.
   a second of its bar line. A take that has its music brings it along; one whose music could not
   be added gets the songs laid under the cut. A bar shows the progress; *Cancel the cut* gives
   it up and leaves nothing behind. The cut waits while a show is live or a recording runs.
+- **Deleting a take.** Right-click the chosen take's *Film* line, its *Cut* line or the last
+  recording's line for *Delete this take*. A dialog names the film and its size and says it
+  cannot be undone; *Keep it* is the default (Enter and Escape keep the file), *Delete for good*
+  removes the take's films and their beat maps, and its beat cut only when *Delete its beat cut
+  too* is ticked. A take being recorded or cut cannot be deleted until that is over.

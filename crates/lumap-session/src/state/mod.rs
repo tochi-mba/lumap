@@ -579,6 +579,7 @@ pub mod notify;
 mod objects;
 pub mod pads;
 mod readiness;
+mod rebuild_song;
 pub mod reconcile;
 pub mod rules;
 mod rules_watch;

@@ -10,6 +10,7 @@ use lumap_core::playlist::PlaylistPhase;
 fn setlist_row(
     ui: &mut egui::Ui,
     runner: &mut lumap_core::playlist::PlaylistRunner,
+    last: &crate::editor::setlist::LastSetlist,
     active: bool,
     actions: &mut Actions,
 ) {
@@ -40,12 +41,40 @@ fn setlist_row(
         {
             actions.playlist = Some(PlaylistAction::OpenSetlist);
         }
+        open_last(ui, last, active, actions);
     });
+}
+
+/// "Open last setlist": greyed out with the reason when there is none, its file is gone or the
+/// playlist runs. Shared with LIVE LOCK's Setlist section.
+pub fn open_last(
+    ui: &mut egui::Ui,
+    last: &crate::editor::setlist::LastSetlist,
+    active: bool,
+    actions: &mut Actions,
+) {
+    let why = if active {
+        Some("Stop the playlist first")
+    } else {
+        last.blocked()
+    };
+    if ui
+        .add_enabled(
+            why.is_none(),
+            egui::Button::new(crate::editor::setlist::OPEN_LAST),
+        )
+        .on_hover_text(last.hover())
+        .on_disabled_hover_text(why.unwrap_or_default())
+        .clicked()
+    {
+        actions.playlist = Some(PlaylistAction::OpenLastSetlist);
+    }
 }
 
 /// Collapsible card in `ShowTab::Show` for running multiple shows in sequence.
 #[allow(clippy::too_many_lines)]
 pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions) {
+    let last = state.last_setlist.clone();
     let runner = &mut state.playlist;
     let pill_text = match &runner.phase {
         PlaylistPhase::Idle => format!("{} shows", runner.playlist.entries.len()),
@@ -97,7 +126,7 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
                 }
             }
         });
-        setlist_row(ui, runner, active, actions);
+        setlist_row(ui, runner, &last, active, actions);
         ui.checkbox(
             &mut runner.playlist.return_to_ambient,
             "Return to ambient at the end",
