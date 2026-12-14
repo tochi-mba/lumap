@@ -193,6 +193,7 @@ fn console(
                     steps::ambient::live_room(ui, editor, actions, false);
                     param_slider(ui, editor, "Ambient level", "/ambient/level", 0.0..=1.0);
                     playlist(ui, editor, clock);
+                    steps::live_setlist::section(ui, state, actions);
                     remote(ui, editor, state, actions);
                 });
         });

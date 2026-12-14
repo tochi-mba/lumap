@@ -6,6 +6,43 @@ use super::controllers::card;
 use eframe::egui::{self, RichText};
 use lumap_core::playlist::PlaylistPhase;
 
+/// The setlist's name, and saving and opening it as a `.lumap-setlist.toml` file.
+fn setlist_row(
+    ui: &mut egui::Ui,
+    runner: &mut lumap_core::playlist::PlaylistRunner,
+    active: bool,
+    actions: &mut Actions,
+) {
+    ui.horizontal_wrapped(|ui| {
+        let label = ui.label(RichText::new("Setlist name").weak().small());
+        ui.add(
+            egui::TextEdit::singleline(&mut runner.playlist.name)
+                .desired_width(140.0)
+                .hint_text("Friday night"),
+        )
+        .labelled_by(label.id);
+        if ui
+            .add_enabled(
+                !runner.playlist.entries.is_empty(),
+                egui::Button::new("Save setlist"),
+            )
+            .on_hover_text("Save these shows in order as a .lumap-setlist.toml file")
+            .on_disabled_hover_text("Add a show first")
+            .clicked()
+        {
+            actions.playlist = Some(PlaylistAction::SaveSetlist);
+        }
+        if ui
+            .add_enabled(!active, egui::Button::new("Open setlist"))
+            .on_hover_text("Open a saved .lumap-setlist.toml in place of this playlist")
+            .on_disabled_hover_text("Stop the playlist first")
+            .clicked()
+        {
+            actions.playlist = Some(PlaylistAction::OpenSetlist);
+        }
+    });
+}
+
 /// Collapsible card in `ShowTab::Show` for running multiple shows in sequence.
 #[allow(clippy::too_many_lines)]
 pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions) {
@@ -60,6 +97,7 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
                 }
             }
         });
+        setlist_row(ui, runner, active, actions);
         ui.checkbox(
             &mut runner.playlist.return_to_ambient,
             "Return to ambient at the end",

@@ -27,6 +27,10 @@ pub enum PlaylistAction {
     SkipNext,
     /// Stop the running playlist.
     Stop,
+    /// Save the playlist as a `.lumap-setlist.toml` setlist.
+    SaveSetlist,
+    /// Open a `.lumap-setlist.toml` setlist in place of the playlist.
+    OpenSetlist,
 }
 
 /// Runtime timing & recording tracking held on `LiveState` for multi-show playlist playback.
@@ -92,13 +96,56 @@ impl LumapApp {
                 self.panels.playlist.stop();
                 self.editor.status = "Playlist stopped.".into();
             }
+            PlaylistAction::SaveSetlist => self.save_setlist(),
+            PlaylistAction::OpenSetlist => self.open_setlist(),
         }
+        self.sync_setlist_countdown();
+    }
+
+    /// Saves the playlist as a setlist file, where the save dialog says.
+    fn save_setlist(&mut self) {
+        let playlist = self.panels.playlist.playlist.clone();
+        let suggested = lumap_core::playlist::setlist_file_name(&playlist.name);
+        let Some(path) = self.panels.dialogs.save_setlist(&suggested) else {
+            return;
+        };
+        match super::setlist::save_setlist(&playlist, &path) {
+            Ok(written) => {
+                self.editor.status = format!("Setlist saved: {}", written.display());
+            }
+            Err(why) => self.panels.error = Some(why),
+        }
+    }
+
+    /// Opens a setlist file in place of the playlist. Not while the playlist runs.
+    fn open_setlist(&mut self) {
+        if self.panels.playlist.phase.is_active() {
+            self.editor.status = "Stop the playlist before opening another setlist.".into();
+            return;
+        }
+        let Some(path) = self.panels.dialogs.pick_setlist() else {
+            return;
+        };
+        match super::setlist::load_setlist(&path) {
+            Ok(playlist) => {
+                let count = playlist.entries.len();
+                self.editor.status = format!("Setlist {}: {count} shows.", playlist.name);
+                self.panels.playlist = lumap_core::playlist::PlaylistRunner::new(playlist);
+            }
+            Err(why) => self.panels.error = Some(why),
+        }
+    }
+
+    /// Hands the setlist's countdown to its next show to the editor, for the projectors.
+    fn sync_setlist_countdown(&mut self) {
+        self.editor.setlist_countdown = super::setlist::wall_countdown(&self.panels.playlist);
     }
 
     /// Advances countdowns, gaps, and show-completion transitions once per frame.
     pub(crate) fn tick_playlist(&mut self, now: Instant) {
         if !self.panels.playlist.phase.is_active() {
             self.live.playlist.last_tick = None;
+            self.editor.setlist_countdown = None;
             return;
         }
         let prev = self.live.playlist.last_tick.replace(now).unwrap_or(now);
@@ -112,6 +159,7 @@ impl LumapApp {
         if let Some(cmd) = self.panels.playlist.tick(dt, finished) {
             self.apply_playlist_command(cmd, now);
         }
+        self.sync_setlist_countdown();
     }
 
     fn apply_playlist_command(&mut self, cmd: PlaylistCommand, now: Instant) {
@@ -226,5 +274,43 @@ mod tests {
         app.editor.tick_show(clock);
         app.tick_playlist(t0 + std::time::Duration::from_millis(800));
         assert!(app.editor.status.contains("returned to ambient"));
+    }
+
+    #[test]
+    fn a_setlist_is_saved_opened_again_and_counts_down_on_the_projectors() {
+        use crate::editor::panels::FakeDialogs;
+        let dir = tempfile::tempdir().unwrap();
+        let show = write_show(dir.path(), "a.lumap.toml", "Show A", false);
+        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+        let mut entry = PlaylistEntry::new(show.display().to_string());
+        entry.countdown_seconds = 10.0;
+        app.panels.playlist.playlist.name = "Friday".into();
+        app.panels.playlist.playlist.add_entry(entry);
+        let saved = app.panels.playlist.playlist.clone();
+        let file = dir.path().join("friday.lumap-setlist.toml");
+        app.panels.dialogs = Box::new(FakeDialogs {
+            setlist_save: Some(dir.path().join("friday")),
+            setlist_open: Some(file.clone()),
+            ..FakeDialogs::default()
+        });
+        let t0 = Instant::now();
+        app.run_playlist_action(PlaylistAction::SaveSetlist, t0);
+        assert!(file.exists(), "{}", app.editor.status);
+        app.panels.playlist.playlist = lumap_core::playlist::Playlist::default();
+        app.run_playlist_action(PlaylistAction::OpenSetlist, t0);
+        assert_eq!(app.panels.playlist.playlist, saved);
+        assert_eq!(app.editor.status, "Setlist Friday: 1 shows.");
+        // Played, it counts down on the projectors before the show opens.
+        assert_eq!(app.editor.setlist_countdown, None);
+        app.run_playlist_action(PlaylistAction::PlayFrom(0), t0);
+        let clock = app.editor.sources.time();
+        let (left, total, words) = app.editor.wall_countdown(clock).unwrap();
+        assert!((left - 10.0).abs() < 1e-9 && (total - 10.0).abs() < 1e-9);
+        assert_eq!(words, "Next: a");
+        app.tick_playlist(t0 + std::time::Duration::from_secs(4));
+        assert!((app.editor.setlist_countdown.as_ref().unwrap().0 - 6.0).abs() < 1e-9);
+        // Stopped, the countdown leaves the walls.
+        app.run_playlist_action(PlaylistAction::Stop, t0);
+        assert_eq!(app.editor.wall_countdown(clock), None);
     }
 }

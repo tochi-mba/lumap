@@ -381,7 +381,7 @@ pub fn show_output_windows(
                     super::light_bridge::paint(ui.painter(), rect, &bridge, mix);
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
                 }
-                if let Some((rem, total, msg)) = editor.countdown_remaining(editor.sources.time()) {
+                if let Some((rem, total, msg)) = editor.wall_countdown(editor.sources.time()) {
                     draw_countdown(ui.painter(), rect, rem, total, msg);
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
                 } else if let Some((msg, accent, alpha)) = editor.active_wall_toast(now) {
