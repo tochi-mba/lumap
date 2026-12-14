@@ -68,7 +68,7 @@ fn night_sky(t: f64, c: &Canvas) -> Vec<f64> {
 
 /// The colour of something glowing at `heat`, 0 cold and black to 1 white hot: it reddens
 /// first, then yellows, then whitens, the way a coal or a flame does.
-fn blackbody(heat: f64) -> [f64; 3] {
+pub(super) fn blackbody(heat: f64) -> [f64; 3] {
     let h = heat.clamp(0.0, 1.0);
     [
         smoothstep(0.0, 0.5, h),

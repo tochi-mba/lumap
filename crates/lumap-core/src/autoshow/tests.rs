@@ -405,3 +405,35 @@ fn candlelight_is_the_looks_own_candle_on_the_small_surfaces_and_a_hearth_on_the
     assert!(hearth.speed < candle.speed);
     assert_ne!(hearth.slug, candle.slug, "two looks, two ids");
 }
+
+#[test]
+fn the_standout_new_looks_are_the_librarys_own_and_each_has_a_scene() {
+    let standouts: [(&Ink, &str); 5] = [
+        (&TOPO, "Topo contours"),
+        (&BAUHAUS, "Bauhaus grid"),
+        (&CRT, "CRT phosphor"),
+        (&LASER, "Laser lissajous"),
+        (&NEBULA, "Solar nebula"),
+    ];
+    let scenes: Vec<&Scene> = CALM.iter().chain(&MID).chain(&HIGH).collect();
+    for (ink, name) in standouts {
+        let look = crate::looks::find(name).unwrap();
+        assert_eq!(ink.draw, Draw::Pattern(look.kind), "{name}");
+        assert_eq!(ink.color, look.color, "{name}");
+        assert!(
+            scenes.iter().any(|s| s
+                .main
+                .iter()
+                .chain(s.accent)
+                .any(|(i, _)| i.slug == ink.slug)),
+            "{name} is in a scene"
+        );
+    }
+    // Their fine lines blur away on a soft surface, like the other thin looks.
+    assert!(TOPO.thin() && CRT.thin() && LASER.thin());
+    assert!(!BAUHAUS.thin() && !NEBULA.thin());
+    let mut names: Vec<&str> = scenes.iter().map(|s| s.name).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), scenes.len(), "scene names are unique");
+}

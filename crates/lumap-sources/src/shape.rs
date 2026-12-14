@@ -181,6 +181,7 @@ mod tests {
                 pattern: lumap_core::project::GeneratorKind::Radar,
                 speed: 1.0,
                 color: [1.0; 4],
+                audio_reactive: false,
             },
         });
         let mut dish = p.surfaces[0].clone();

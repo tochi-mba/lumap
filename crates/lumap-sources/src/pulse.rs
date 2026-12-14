@@ -1,0 +1,134 @@
+//! The live beat bus: what the music that plays is doing this frame, handed to every source
+//! by [`crate::SourceSet::set_audio_pulse`]. A generator whose `audio_reactive` switch is on
+//! moves with it; every other source ignores it. It is an input like the show time, never read
+//! from a clock here, so a generator given the same pulse draws the same picture.
+
+/// What the music is doing this frame, every part `0..=1`. [`AudioPulse::QUIET`] (all zero)
+/// while nothing plays, and a look given it draws exactly what it draws without music.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct AudioPulse {
+    /// How loud the sound is right now.
+    pub env: f32,
+    /// The slow body of the sound: how loud the last bar or so has been, as a share of the
+    /// loudest it has lately been. lumap meters levels, not frequency bands, so this swells
+    /// with the bass line and the kick rather than following them exactly.
+    pub bass: f32,
+    /// How far through the beat the music is: 0 on the beat, rising towards 1 as the next is
+    /// due. 0 until a tempo is known.
+    pub beat_phase: f32,
+    /// 1 on a beat, dying away after (to about a third in 0.15 s).
+    pub beat_hit: f32,
+}
+
+/// How much of a reactive look's light the music can take away between beats: it dips by at
+/// most this share while music plays and comes back to full on each beat.
+const PUMP_DEPTH: f32 = 0.3;
+
+impl AudioPulse {
+    /// Nothing playing.
+    pub const QUIET: Self = Self {
+        env: 0.0,
+        bass: 0.0,
+        beat_phase: 0.0,
+        beat_hit: 0.0,
+    };
+
+    /// The same pulse with every part a number in its range: anything not a number is 0, and
+    /// the beat's phase is under 1.
+    #[must_use]
+    pub fn clamped(self) -> Self {
+        let unit = |v: f32| {
+            if v.is_finite() {
+                v.clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        };
+        Self {
+            env: unit(self.env),
+            bass: unit(self.bass),
+            beat_phase: unit(self.beat_phase).min(1.0 - f32::EPSILON),
+            beat_hit: unit(self.beat_hit),
+        }
+    }
+
+    /// True when it carries nothing: a look draws as it does without music.
+    #[must_use]
+    pub fn is_quiet(&self) -> bool {
+        self.clamped() == Self::QUIET
+    }
+
+    /// How much of its light a reactive look that has no beat response of its own keeps this
+    /// frame: all of it while nothing plays and on each beat, a little less between beats while
+    /// music plays, so the look breathes with the song. Never more than all of it, so a tint
+    /// is never pushed past white, and the dip is smooth (the beat dies away over 0.15 s), not
+    /// a flash.
+    #[must_use]
+    pub fn pump(&self) -> f32 {
+        let p = self.clamped();
+        let presence = (2.0 * p.env.max(p.bass)).min(1.0);
+        1.0 - PUMP_DEPTH * presence * (1.0 - p.beat_hit)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::float_cmp)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quiet_is_all_zero_and_a_pulse_is_kept_in_range() {
+        assert_eq!(AudioPulse::default(), AudioPulse::QUIET);
+        assert!(AudioPulse::QUIET.is_quiet());
+        let wild = AudioPulse {
+            env: f32::NAN,
+            bass: 3.0,
+            beat_phase: 1.0,
+            beat_hit: -2.0,
+        }
+        .clamped();
+        assert_eq!(wild.env, 0.0);
+        assert_eq!(wild.bass, 1.0);
+        assert!(wild.beat_phase < 1.0 && wild.beat_phase > 0.99);
+        assert_eq!(wild.beat_hit, 0.0);
+        assert!(!wild.is_quiet());
+        // Nonsense alone is still quiet.
+        let nonsense = AudioPulse {
+            env: f32::INFINITY,
+            bass: -1.0,
+            beat_phase: f32::NAN,
+            beat_hit: f32::NEG_INFINITY,
+        };
+        assert!(nonsense.is_quiet());
+    }
+
+    #[test]
+    fn the_pump_dips_between_beats_only_while_music_plays() {
+        assert_eq!(AudioPulse::QUIET.pump(), 1.0, "silence keeps every bit");
+        let between = AudioPulse {
+            env: 0.6,
+            bass: 0.4,
+            beat_phase: 0.5,
+            beat_hit: 0.0,
+        };
+        assert!((between.pump() - 0.7).abs() < 1e-6, "{}", between.pump());
+        let on_beat = AudioPulse {
+            beat_hit: 1.0,
+            ..between
+        };
+        assert_eq!(on_beat.pump(), 1.0);
+        let soft = AudioPulse {
+            env: 0.1,
+            ..between
+        };
+        // The louder of the level and the bar: 2 * 0.4 = 0.8 of the depth.
+        assert!((soft.pump() - (1.0 - 0.3 * 0.8)).abs() < 1e-6);
+        for hit in [0.0, 0.3, 0.9] {
+            let p = AudioPulse {
+                beat_hit: hit,
+                ..between
+            };
+            assert!((0.7..=1.0).contains(&p.pump()));
+        }
+    }
+}

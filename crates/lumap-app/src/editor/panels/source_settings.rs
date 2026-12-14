@@ -90,6 +90,7 @@ pub(in crate::editor::panels) fn source_settings(
             pattern,
             speed,
             color,
+            ..
         } => generator_controls(ui, editor, id, *pattern, *speed, *color),
         SourceKind::Sequence { fps, path, .. } => {
             sequence_controls(ui, editor, id, actions, *fps, path);

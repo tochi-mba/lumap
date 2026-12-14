@@ -23,7 +23,7 @@ surfaces through one or many projectors. It is a native Rust application (`egui`
   perspective-correct sampling; curved surfaces use bicubic Bezier meshes; overlaps blend in
   linear light with gamma-correct falloffs. A CPU reference renderer is the specification,
   golden images come from it, and the GPU renderer is compared against it on every push.
-- **45 built-in looks & always-on Ambient Mode.** Photorealistic architectural scenes,
+- **57 built-in looks & always-on Ambient Mode.** Photorealistic architectural scenes,
   view-independent optical illusions, procedural shaders, and live ambient widgets (*Now
   playing*, *Device status*, clocks, notifications) fill rooms with zero media files.
   *Ambient Mode* fades in gracefully between shows and on boot (*Start with Windows*).
@@ -81,13 +81,17 @@ Read the full [Web Documentation Hub](https://tochi-mba.github.io/lumap/docs.htm
 
 Built-in animated content, photorealistic scenes, and optical illusions that need no media: pick
 one on the welcome screen (*Try a look*), from Step 3's *Content Library*, in a surface's
-inspector, or from the CLI with `lumap new show.lumap.toml --look "Astrolabe vault"`. **45
+inspector, or from the CLI with `lumap new show.lumap.toml --look "Astrolabe vault"`. **57
 built-in looks** (`lumap looks` lists them all) include spatial scenes (*Astrolabe vault*,
 *Kyoto rain window*, *Cathedral corridor*, *Kintsugi moon*, *Cove molding*, *Water caustics*,
 *Orbital airlock*, *Escher stairwell*, *Neon subway portal*, *Cathedral stained glass*, ...), seven
 view-independent optical illusions (*Cafe wall*, *Barber pole*, *Infinite shaft*, *Spinning column*,
 *Stepping feet*, *Lilac chaser*, *Waterfall drift*), live widgets (*Now playing*, *Device status*,
-clocks, notifications), and ambient generators.
+clocks, notifications), architectural and kinetic graphics (*Topo contours*, *Bauhaus grid*,
+*Sun shafts*, *CRT phosphor*, *Kinetic moire*), the hearth and the sky (*Hearth embers*, *Solar
+nebula*, *Ink flow*), *Laser lissajous* for a dance floor, seasonal looks (*Cherry blossoms*, *Sky
+lanterns*, *Frost crystal*), and ambient generators. Every generator can move with the music
+that plays (`/source/<id>/audio_reactive`).
 
 | Look | What it does | Preview |
 |---|---|---|
@@ -138,7 +142,7 @@ lumap crop-recording video.mp4 show.lumap.toml
 lumap validate show.lumap.toml           check references and geometry (exit 1 on errors)
 lumap migrate old.lumap.toml             rewrite in the current schema
 lumap new my-show.lumap.toml [--look "Campfire"]
-lumap looks                              list all 45 built-in looks
+lumap looks                              list all 57 built-in looks
 ```
 
 ### Objects
@@ -149,7 +153,7 @@ lumap looks                              list all 45 built-in looks
 - **Surfaces** place a source on an output: corner-pin homography or Bezier mesh, opacity,
   z-order, blend mode, source crop, feathered polygon masks, lock, duplicate, reorder, and align.
 - **Sources**: test patterns, solid colours, PNG/JPEG, video (any format `ffmpeg` reads),
-  numbered image sequences, GIFs, animated generators, 45 built-in looks, live widgets,
+  numbered image sequences, GIFs, animated generators, 57 built-in looks, live widgets,
   `room_view` / `room_edges`, and Spout senders.
 - **Cues** snapshot every live parameter (including surface warps/opacity and Room Lamp shade)
   with a fade time. GO fades numbers, crossfades lighting, and switches booleans half way.

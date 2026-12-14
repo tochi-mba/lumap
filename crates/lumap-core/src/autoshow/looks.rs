@@ -58,6 +58,9 @@ impl Ink {
                     | GeneratorKind::Bricks
                     | GeneratorKind::Stars
                     | GeneratorKind::Radar
+                    | GeneratorKind::TopoContour
+                    | GeneratorKind::CrtPhosphor
+                    | GeneratorKind::LissajousLaser
             )
         )
     }
@@ -68,6 +71,7 @@ impl Ink {
                 pattern,
                 speed: self.speed_at(bpm),
                 color: self.color,
+                audio_reactive: false,
             },
             Draw::Flat => SourceKind::Solid { color: self.color },
         };
@@ -278,6 +282,52 @@ pub(super) static RADAR: Ink = ink(
     BlendMode::Add,
     Some((BREATH, 8.0)),
 );
+/// The library's Topo contours look: fine contour lines of a drifting relief.
+pub(super) static TOPO: Ink = ink(
+    "topo",
+    GeneratorKind::TopoContour,
+    [0.45, 0.95, 0.85, 1.0],
+    1.0,
+    BlendMode::Add,
+    None,
+);
+/// The library's Bauhaus grid look: primary shapes turning in their cells.
+pub(super) static BAUHAUS: Ink = ink(
+    "bauhaus",
+    GeneratorKind::BauhausGrid,
+    WHITE,
+    1.0,
+    BlendMode::Add,
+    None,
+);
+/// The library's CRT phosphor look, on the smaller surfaces of a scene: a screen reads at
+/// the size of a box or a frame.
+pub(super) static CRT: Ink = ink(
+    "crt",
+    GeneratorKind::CrtPhosphor,
+    [0.55, 1.0, 0.6, 1.0],
+    1.0,
+    BlendMode::Add,
+    None,
+);
+/// The library's Laser lissajous look.
+pub(super) static LASER: Ink = ink(
+    "laser",
+    GeneratorKind::LissajousLaser,
+    WHITE,
+    1.0,
+    BlendMode::Add,
+    None,
+);
+/// The library's Solar nebula look, a little slower: a calm scene's main surface.
+pub(super) static NEBULA: Ink = ink(
+    "nebula",
+    GeneratorKind::SolarNebula,
+    WHITE,
+    0.8,
+    BlendMode::Screen,
+    None,
+);
 /// The light a hit throws over a surface on the first beat of a bar.
 pub(super) static FLASH: Ink = Ink {
     slug: "flash",
@@ -311,7 +361,7 @@ pub(super) static OPENING: Scene = Scene {
     room: &[(RoomEffect::Trace, 1.0)],
 };
 
-pub(super) static CALM: [Scene; 5] = [
+pub(super) static CALM: [Scene; 6] = [
     Scene {
         name: "Night sky",
         main: &[(&STARS, 1.0)],
@@ -342,9 +392,15 @@ pub(super) static CALM: [Scene; 5] = [
         accent: &[(&CANDLE, 0.9)],
         room: &[],
     },
+    Scene {
+        name: "Solar nebula",
+        main: &[(&NEBULA, 1.0), (&STARS, 0.4)],
+        accent: &[(&OUTLINE_SOFT, 0.5)],
+        room: &[],
+    },
 ];
 
-pub(super) static MID: [Scene; 6] = [
+pub(super) static MID: [Scene; 9] = [
     Scene {
         name: "Night windows",
         main: &[(&WINDOWS, 1.0)],
@@ -380,6 +436,24 @@ pub(super) static MID: [Scene; 6] = [
         main: &[(&TETRIS, 1.0)],
         accent: &[(&CUBE, 1.0)],
         room: &[],
+    },
+    Scene {
+        name: "Contour map",
+        main: &[(&TOPO, 1.0)],
+        accent: &[(&CRT, 0.9)],
+        room: &[],
+    },
+    Scene {
+        name: "Bauhaus",
+        main: &[(&BAUHAUS, 1.0)],
+        accent: &[(&CHASE, 0.8)],
+        room: &[],
+    },
+    Scene {
+        name: "Laser lines",
+        main: &[(&LASER, 1.0), (&STARS, 0.4)],
+        accent: &[(&LASER, 0.9)],
+        room: &[(RoomEffect::Trace, 0.5)],
     },
 ];
 

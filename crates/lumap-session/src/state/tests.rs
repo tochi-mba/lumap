@@ -788,3 +788,19 @@ fn frame_scene_cache_reuses_arc_without_marking_remote_dirty() {
     let third = super::super::scene_for(&mut e, &out_id).unwrap();
     assert!(!Arc::ptr_eq(&first, &third));
 }
+
+#[test]
+fn with_nothing_playing_the_looks_hear_silence() {
+    let mut e = editor();
+    // A loud pulse left over from before: hearing the silent players puts it back to quiet.
+    e.sources.set_audio_pulse(lumap_sources::AudioPulse {
+        env: 1.0,
+        bass: 1.0,
+        beat_phase: 0.5,
+        beat_hit: 1.0,
+    });
+    e.poll_sources(false);
+    assert_eq!(e.sources.audio_pulse(), lumap_sources::AudioPulse::QUIET);
+    e.hear_music(Instant::now() + Duration::from_millis(16));
+    assert_eq!(e.sources.audio_pulse(), lumap_sources::AudioPulse::QUIET);
+}

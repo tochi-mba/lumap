@@ -1,18 +1,21 @@
 //! Procedural animated sources, rendered on the CPU so the oracle can test them.
 
+mod architectural;
 mod canvas;
+mod hearth;
 mod illusions;
 mod looks;
 mod nature;
 mod scenes;
 mod scenes_odyssey;
 mod scratch;
+mod seasonal;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod wall_tests;
 
 use crate::phase::Phase;
-use crate::{Frame, FrameSource};
+use crate::{AudioPulse, Frame, FrameSource};
 pub(crate) use canvas::cover;
 use canvas::Canvas;
 use lumap_core::project::{GeneratorKind, Playback, SourceKind, STROBE_FLASHES_PER_SECOND};
@@ -88,6 +91,9 @@ pub fn render_sized(
     height: u32,
 ) -> Frame {
     let c = Canvas::new(width, height);
+    if let Some(frame) = moving(kind, t, c, color, AudioPulse::QUIET) {
+        return frame;
+    }
     if let Some(frame) = looks::render(kind, t, c, color) {
         return frame;
     }
@@ -147,6 +153,45 @@ pub fn render_sized(
         // Drawn by `looks::render` above.
         _ => Frame::solid(2, 2, tint_px(0.0, color)),
     }
+}
+
+/// Renders the generators that answer the music themselves (the architectural, hearth and
+/// seasonal looks), or `None` for any other kind.
+fn moving(
+    kind: GeneratorKind,
+    t: f64,
+    c: Canvas,
+    color: [f32; 4],
+    pulse: AudioPulse,
+) -> Option<Frame> {
+    architectural::render(kind, t, c, color, pulse)
+        .or_else(|| hearth::render(kind, t, c, color, pulse))
+        .or_else(|| seasonal::render(kind, t, c, color, pulse))
+}
+
+/// Renders a pattern as [`render_sized`] does, moving with the music as `pulse` says. Given
+/// [`AudioPulse::QUIET`] it is exactly [`render_sized`]. A look with a beat response of its
+/// own (the laser's fan of rays, the embers' sparks) answers in its own way; every other look
+/// breathes with the song through [`AudioPulse::pump`]. The pulse is an input, like `t`: the
+/// same pulse draws the same picture.
+pub fn render_live(
+    kind: GeneratorKind,
+    t: f64,
+    color: [f32; 4],
+    width: u32,
+    height: u32,
+    pulse: AudioPulse,
+) -> Frame {
+    let pulse = pulse.clamped();
+    if pulse.is_quiet() {
+        return render_sized(kind, t, color, width, height);
+    }
+    if let Some(frame) = moving(kind, t, Canvas::new(width, height), color, pulse) {
+        return frame;
+    }
+    let gain = pulse.pump();
+    let dimmed = [color[0] * gain, color[1] * gain, color[2] * gain, color[3]];
+    render_sized(kind, t, dimmed, width, height)
 }
 
 fn hsv_to_rgb(h: f64, s: f64, v: f64) -> [f64; 3] {
@@ -291,6 +336,10 @@ pub struct GeneratorSource {
     /// The frame before `frame`: by the time the next one is drawn nothing shows it any
     /// more, and its bytes are drawn into again instead of new ones.
     spare: Option<Arc<Frame>>,
+    /// Whether it moves with the music.
+    audio_reactive: bool,
+    /// What the music is doing, as last told.
+    pulse: AudioPulse,
 }
 
 impl GeneratorSource {
@@ -306,6 +355,25 @@ impl GeneratorSource {
             last_t: None,
             frame: None,
             spare: None,
+            audio_reactive: false,
+            pulse: AudioPulse::QUIET,
+        }
+    }
+
+    /// The same generator, moving with the music when `on` is true.
+    #[must_use]
+    pub fn with_audio_reactive(mut self, on: bool) -> Self {
+        self.audio_reactive = on;
+        self
+    }
+
+    /// The pulse it draws with: what the music is doing when it moves with the music, and
+    /// [`AudioPulse::QUIET`] when it does not.
+    fn drawn_pulse(&self) -> AudioPulse {
+        if self.audio_reactive {
+            self.pulse
+        } else {
+            AudioPulse::QUIET
         }
     }
 
@@ -335,12 +403,13 @@ impl FrameSource for GeneratorSource {
             if let Some(spare) = self.spare.take().and_then(|f| Arc::try_unwrap(f).ok()) {
                 scratch::give_rgba(spare.rgba);
             }
-            let next = Arc::new(render_sized(
+            let next = Arc::new(render_live(
                 self.kind,
                 self.phase.at(t),
                 self.color,
                 self.size.0,
                 self.size.1,
+                self.drawn_pulse(),
             ));
             self.spare = self.frame.replace(next);
             self.last_t = Some(t);
@@ -359,14 +428,29 @@ impl FrameSource for GeneratorSource {
             pattern,
             speed,
             color,
+            audio_reactive,
         } = kind
         {
+            if *audio_reactive != self.audio_reactive {
+                let before = self.drawn_pulse();
+                self.audio_reactive = *audio_reactive;
+                if self.drawn_pulse() != before {
+                    self.last_t = None;
+                }
+            }
             if *pattern != self.kind {
                 self.kind = *pattern;
                 self.size = size_for(*pattern, self.aspect);
                 self.last_t = None;
             }
             self.configure(*speed, *color);
+        }
+    }
+    fn set_audio_pulse(&mut self, pulse: AudioPulse) {
+        let before = self.drawn_pulse();
+        self.pulse = pulse.clamped();
+        if self.drawn_pulse() != before {
+            self.last_t = None;
         }
     }
     fn set_shown_aspect(&mut self, aspect: Option<f64>) -> bool {
@@ -530,6 +614,7 @@ mod tests {
                 pattern: GeneratorKind::Radar,
                 speed: 2.0,
                 color: [1.0; 4],
+                audio_reactive: false,
             },
         );
         let f = g.frame(1.5).unwrap();
@@ -563,6 +648,100 @@ mod tests {
         assert_eq!(
             *g.frame(120.5).unwrap(),
             render_sized(GeneratorKind::Plasma, 121.5, [0.5; 4], 256, 256)
+        );
+    }
+
+    #[test]
+    fn silence_draws_every_look_as_it_always_has() {
+        for kind in GeneratorKind::ALL {
+            assert_eq!(
+                render_live(kind, 1.7, [1.0, 0.5, 0.25, 1.0], 24, 20, AudioPulse::QUIET),
+                render_sized(kind, 1.7, [1.0, 0.5, 0.25, 1.0], 24, 20),
+                "{kind:?}"
+            );
+        }
+        // A look with no beat of its own breathes with the song: dimmer between beats, as
+        // bright as ever on one.
+        let between = AudioPulse {
+            env: 0.8,
+            bass: 0.6,
+            beat_phase: 0.5,
+            beat_hit: 0.0,
+        };
+        let on_beat = AudioPulse {
+            beat_hit: 1.0,
+            beat_phase: 0.0,
+            ..between
+        };
+        let plain = render_sized(GeneratorKind::Plasma, 1.7, [1.0; 4], 32, 32);
+        assert_eq!(
+            render_live(GeneratorKind::Plasma, 1.7, [1.0; 4], 32, 32, on_beat),
+            plain
+        );
+        let dipped = render_live(GeneratorKind::Plasma, 1.7, [1.0; 4], 32, 32, between);
+        assert_eq!(
+            dipped,
+            render_sized(GeneratorKind::Plasma, 1.7, [0.7, 0.7, 0.7, 1.0], 32, 32)
+        );
+    }
+
+    #[test]
+    fn only_an_audio_reactive_generator_moves_with_the_music() {
+        let ink = [1.0; 4];
+        let beat = AudioPulse {
+            env: 0.7,
+            bass: 0.5,
+            beat_phase: 0.0,
+            beat_hit: 1.0,
+        };
+        let kind = GeneratorKind::LissajousLaser;
+        let mut deaf = GeneratorSource::new(kind, 1.0, ink);
+        deaf.set_audio_pulse(beat);
+        assert_eq!(
+            *deaf.frame(2.0).unwrap(),
+            render_sized(kind, 2.0, ink, 256, 256)
+        );
+
+        let mut hearing = GeneratorSource::new(kind, 1.0, ink).with_audio_reactive(true);
+        let quiet = hearing.frame(2.0).unwrap();
+        assert_eq!(*quiet, render_sized(kind, 2.0, ink, 256, 256));
+        // The same instant is drawn again for a beat, and again for silence.
+        hearing.set_audio_pulse(beat);
+        let loud = hearing.frame(2.0).unwrap();
+        assert!(!Arc::ptr_eq(&quiet, &loud));
+        assert_eq!(*loud, render_live(kind, 2.0, ink, 256, 256, beat));
+        hearing.set_audio_pulse(beat);
+        assert!(
+            Arc::ptr_eq(&loud, &hearing.frame(2.0).unwrap()),
+            "same pulse"
+        );
+        hearing.set_audio_pulse(AudioPulse::QUIET);
+        assert_eq!(*hearing.frame(2.0).unwrap(), *quiet);
+
+        // A held pattern (speed 0) still answers the beat.
+        let mut held = GeneratorSource::new(kind, 0.0, ink).with_audio_reactive(true);
+        let still = held.frame(1.0).unwrap();
+        held.set_audio_pulse(beat);
+        assert_ne!(*held.frame(1.0).unwrap(), *still);
+
+        // The switch comes from the project, and turning it off draws the look plain again.
+        let mut g = GeneratorSource::new(kind, 1.0, ink);
+        g.set_audio_pulse(beat);
+        let source = |audio_reactive| SourceKind::Generator {
+            pattern: kind,
+            speed: 1.0,
+            color: ink,
+            audio_reactive,
+        };
+        FrameSource::configure(&mut g, &source(true));
+        assert_eq!(
+            *g.frame(3.0).unwrap(),
+            render_live(kind, 3.0, ink, 256, 256, beat)
+        );
+        FrameSource::configure(&mut g, &source(false));
+        assert_eq!(
+            *g.frame(3.0).unwrap(),
+            render_sized(kind, 3.0, ink, 256, 256)
         );
     }
 
@@ -673,6 +852,7 @@ mod tests {
             pattern,
             speed: 1.0,
             color: [1.0; 4],
+            audio_reactive: false,
         };
         FrameSource::configure(&mut g, &pattern(GeneratorKind::Bricks));
         assert_eq!(g.size(), (341, 192));

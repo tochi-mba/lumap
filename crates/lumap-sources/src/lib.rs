@@ -27,6 +27,8 @@ pub mod pattern;
 pub mod pet;
 pub mod phase;
 mod pool;
+mod pulse;
+pub use pulse::AudioPulse;
 pub mod record;
 pub mod recorder;
 pub mod room_edges;
@@ -265,6 +267,10 @@ pub trait FrameSource: Send {
     /// Applies room-light visual adaptation (bright-room boldness vs night dimming). Other
     /// sources ignore this; [`SourceSet`] also adapts ambient widget outputs when active.
     fn set_room_light(&mut self, _adapt: Option<room_light::LightAdaptation>) {}
+    /// Told what the music is doing this frame ([`AudioPulse::QUIET`] while nothing plays). A
+    /// generator whose `audio_reactive` switch is on moves with it; every other source ignores
+    /// it.
+    fn set_audio_pulse(&mut self, _pulse: AudioPulse) {}
     /// Why the source shows a stand-in instead of a picture of its own, while it does. Only
     /// sources that open in the background (cameras) ever say.
     fn standby(&self) -> Option<Standby> {
@@ -404,9 +410,11 @@ pub fn open_source_with(
             pattern,
             speed,
             color,
-        } => Ok(Box::new(generator::GeneratorSource::new(
-            *pattern, *speed, *color,
-        ))),
+            audio_reactive,
+        } => Ok(Box::new(
+            generator::GeneratorSource::new(*pattern, *speed, *color)
+                .with_audio_reactive(*audio_reactive),
+        )),
         SourceKind::Clock {
             face,
             seconds,

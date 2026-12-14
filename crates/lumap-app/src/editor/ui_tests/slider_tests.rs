@@ -23,6 +23,7 @@ fn generator_speed_slider_retains_dragged_value_with_one_undo_step() {
         pattern: GeneratorKind::Plasma,
         speed: 1.0,
         color: [1.0; 4],
+        audio_reactive: false,
     });
     h.state_mut().editor.selection = Selection::Source(id.clone());
     settle(&mut h);
