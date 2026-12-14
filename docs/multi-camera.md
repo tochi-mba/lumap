@@ -1,0 +1,75 @@
+# Several cameras
+
+One camera is all lumap needs, and with one camera nothing on this page changes anything.
+A second camera somewhere else sees what the first cannot (the side of a box, under a shelf,
+through glare on a glossy door). The reasoning behind the design is in
+[plans/multi-camera.md](plans/multi-camera.md).
+
+## Adding a camera
+
+Setup's Camera card lists the main camera at the top and every extra camera under it.
+*+ Add camera* opens a short sheet: the device (any system camera, or *Action camera (Wi-Fi)*),
+its purpose (*Second view*, *Audience view*, *Drawing*, *Film only*) and a name.
+
+Every camera is equal to the main one:
+
+- *Rotate (id) left*, *Rotate (id) right* and *Mirror (id)* turn and flip its own picture, kept
+  in the show with the camera (`[[camera.views]]` `view`), so a phone on its side is upright in
+  scans, checks and the room view;
+- *Look through (id)* shows its live picture, to aim it;
+- under it, its lag behind the projectors as the last scan measured it (*Runs 640 ms behind
+  the projectors*). The main camera shows its lag the same way.
+
+## Scanning with several cameras
+
+Pre-Flight in the Calibration Studio opens every extra camera and shows a pill for each
+(*ready*, *waking*, *frozen*, *problem*), so a slow phone is awake before the stripes start.
+
+During the scan every camera photographs every pattern. Each camera is timed on the white
+picture at the start: lumap watches when its picture turns brighter, and that is its lag. Each
+pattern is then photographed by each camera only once its own lag (plus a short settle) has
+passed, from the median of several fresh frames (seven in a careful scan, three otherwise), and
+the projector moves on to the next pattern only when every camera has it. A careful scan, asked
+for or turned on by the room's light, is careful for every camera.
+
+An extra camera never fails the scan. If it has not started when the stripes begin, never shows
+the projector's light, falls behind, freezes or stops, the scan carries on with the cameras
+that work and says which one it left out and why (the sheet's *Participating cameras* pills, and
+a line on the result).
+
+## Place by light
+
+With a *Second view* or *Audience view* camera and a scanned projector, *Place by light* lights
+every projector pixel the main camera could not see in the signal colour. Carry the new camera
+until its live picture shows the lit patches (the card says how much of its picture they fill),
+then press *Done placing*: the patches go off and a quick check runs with every camera. Its real
+result says what the new camera adds (*Sees 18% the wall camera cannot; agrees within 1.2 px*).
+
+## Walkaround
+
+*Use walkaround* (Setup's Camera card) builds a view of the room from one camera carried to
+several spots. *Take photo from here* keeps what the camera sees; a photo from where the last
+one was taken is refused (*carry it to the next spot first*). A spot that matches the room's
+scan takes its map of the wall; a spot somewhere new offers *Scan from this spot*, which scans
+from there and gives the spot its own map. The spots with a map are fused into one view (lines
+under the card say what each spot adds), and the room map shows the wall flat, each part
+counted by how many spots saw it. A saved show keeps its spots with its scans, in
+`<show>.scan/walkaround/<spot>/` (`white.png`, `black.png`, `cam2proj.png`, `spot.toml`), and
+loads them when it opens again.
+
+## Action cameras over Wi-Fi
+
+An action camera makes its own Wi-Fi network and answers at `192.168.100.1`. Joining it
+changes this computer's connection, so lumap never joins by itself. *Action camera Wi-Fi* (on
+the Camera card, and in the Calibration Studio) lists this computer's Wi-Fi adapters and the
+action cameras in range, and says which adapter to use:
+
+- with a spare adapter, *Join (network)* joins on it straight away;
+- when the only free adapter carries the internet, the first click says in plain words what
+  joining cuts off, and nothing is joined until *Yes, join (network)*;
+- with one adapter, which also carries the phone remote or a Wi-Fi webcam, no join is offered:
+  plug in a second (USB) Wi-Fi adapter, or join by hand.
+
+Joining is never offered while the show is live or a projector window is open. Once joined,
+*Add (network) as a camera* adds it as an extra camera. Two action cameras need two adapters,
+because both answer at the same address.

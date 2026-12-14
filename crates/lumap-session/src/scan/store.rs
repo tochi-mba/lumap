@@ -111,6 +111,20 @@ pub struct ScanStore {
     view: CameraView,
     /// Names the user gave found surfaces this session, by projector and place in its list.
     names: HashMap<(String, usize), String>,
+    /// Each camera's lag behind the projectors as the last scan measured it, by camera.
+    lags: HashMap<String, std::time::Duration>,
+    /// What the extra cameras read of each projector in the last quick (coarse) check, by
+    /// projector, with when it landed: Place by light judges a camera's new spot from it.
+    coarse: HashMap<String, Coarse>,
+}
+
+/// One projector's extra-camera views from a quick check, and when it landed.
+#[derive(Clone)]
+pub struct Coarse {
+    /// When it landed.
+    pub at: std::time::Instant,
+    /// What each extra camera read, by camera slot.
+    pub views: Arc<HashMap<String, super::multicam::AuxScanView>>,
 }
 
 impl ScanStore {
@@ -206,6 +220,37 @@ impl ScanStore {
         self.names
             .get(&(projector.to_string(), index))
             .map(String::as_str)
+    }
+
+    /// Remembers `camera`'s lag behind the projectors as a scan measured it.
+    pub fn note_lag(&mut self, camera: &str, lag: std::time::Duration) {
+        self.lags.insert(camera.to_string(), lag);
+    }
+
+    /// `camera`'s lag behind the projectors as the last scan measured it.
+    pub fn lag(&self, camera: &str) -> Option<std::time::Duration> {
+        self.lags.get(camera).copied()
+    }
+
+    /// Keeps what the extra cameras read of `projector` in a quick check.
+    pub fn put_coarse(
+        &mut self,
+        projector: &str,
+        views: HashMap<String, super::multicam::AuxScanView>,
+        at: std::time::Instant,
+    ) {
+        self.coarse.insert(
+            projector.to_string(),
+            Coarse {
+                at,
+                views: Arc::new(views),
+            },
+        );
+    }
+
+    /// What the extra cameras read of `projector` in the last quick check.
+    pub fn coarse(&self, projector: &str) -> Option<Coarse> {
+        self.coarse.get(projector).cloned()
     }
 
     /// Adopts a scan just taken. Names given to the old scan's found surfaces go with it.

@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: vision
 files: [crates/lumap-vision/src/depth.rs, crates/lumap-vision/src/touch.rs, crates/lumap-vision/src/shadow.rs, crates/lumap-app/src/editor/live_camera.rs, crates/lumap-render/src/shaders/post.wgsl, crates/lumap-render/src/gpu.rs]
-depends: [overhaul-p4-actioncam-multicam-sync]
+depends: []
 added: 2026-12-12
 ---
 Connect Batch 16 multi-camera vision modules (3D stereo depth, 3D touch vs hover, and eye-safe beam dimming) end-to-end.

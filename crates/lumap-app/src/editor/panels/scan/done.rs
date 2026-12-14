@@ -45,6 +45,9 @@ pub(super) fn show(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
+    for lost in session.lost_cameras() {
+        ui.add(egui::Label::new(RichText::new(lost).color(crate::theme::WARNING).small()).wrap());
+    }
     if session.kind == Kind::Drift {
         drift(ui, session, actions);
         return;

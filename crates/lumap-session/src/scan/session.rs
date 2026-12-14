@@ -154,7 +154,8 @@ type WorkerResult = Result<Finished, String>;
 /// A worker's answer.
 enum Finished {
     Scan(Box<ScanData>),
-    Drift(DriftReport),
+    /// A drift check, with what the extra cameras read of the projector (its coarse stripes).
+    Drift(DriftReport, super::multicam::AuxViews),
 }
 
 /// One scan in progress.
@@ -255,8 +256,13 @@ pub struct ScanSession {
     restore_open: Vec<String>,
     phase: Phase,
     root: PathBuf,
-    aux_slots: Vec<lumap_core::project::CameraSlot>,
+    /// The extra cameras watching with the main one (none on a one-camera rig).
+    extras: super::extra_cams::ExtraCams,
+    /// What the extra cameras have photographed of the projector being scanned.
     multicam: Option<super::multicam::MultiCamCapture>,
+    /// The main camera's photo of the pattern up, held while an extra camera that runs further
+    /// behind still waits for its own.
+    held: Option<(PatternFrame, Gray)>,
 }
 
 impl ScanSession {
@@ -341,14 +347,17 @@ impl ScanSession {
             restore_open: editor.open_outputs.clone(),
             phase,
             root,
-            aux_slots: editor
-                .project
-                .camera
-                .view_cameras()
-                .into_iter()
-                .cloned()
-                .collect(),
+            extras: super::extra_cams::ExtraCams::new(
+                editor
+                    .project
+                    .camera
+                    .view_cameras()
+                    .into_iter()
+                    .cloned()
+                    .collect(),
+            ),
             multicam: None,
+            held: None,
         }
     }
 
@@ -443,6 +452,18 @@ impl ScanSession {
         self.lag
     }
 
+    /// How each extra camera stands: its lag, and why it was left out if it was. Empty on a
+    /// one-camera rig.
+    pub fn extra_cameras(&self) -> Vec<super::extra_cams::ExtraCam> {
+        self.extras.status()
+    }
+
+    /// The extra cameras the scan lost on the way, and why, in words. The scan finished without
+    /// them.
+    pub fn lost_cameras(&self) -> Vec<String> {
+        self.extras.lost()
+    }
+
     /// How unevenly the camera lags (see `sync::jitter`).
     pub fn jitter(&self) -> Duration {
         sync::jitter(&self.lags)
@@ -515,6 +536,9 @@ mod workers;
 #[cfg(test)]
 #[path = "session_more_tests.rs"]
 mod more_tests;
+#[cfg(test)]
+#[path = "session_multicam_tests.rs"]
+mod multicam_tests;
 #[cfg(test)]
 #[path = "session_tests.rs"]
 mod tests;

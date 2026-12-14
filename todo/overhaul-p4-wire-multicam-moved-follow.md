@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: vision
 files: [crates/lumap-app/src/editor/moved.rs, crates/lumap-session/src/follow.rs, crates/lumap-app/src/editor/live.rs, crates/lumap-app/src/editor/panels/follow_wizard.rs]
-depends: [overhaul-p4-actioncam-multicam-sync]
+depends: []
 added: 2026-12-12
 ---
 Connect multi-camera move disambiguation and live projector-follow auto-refit / redesign into runtime.

@@ -131,6 +131,10 @@ impl ScanSession {
             decoder.add(1, black);
         }
         self.decoder = Some(decoder);
+        if let Some(mc) = &mut self.multicam {
+            // The extra cameras turn careful with the main one, keeping their white and black.
+            mc.recode(code.clone(), true);
+        }
         self.code = Some(code);
         self.pace = Some((self.frame, now));
     }

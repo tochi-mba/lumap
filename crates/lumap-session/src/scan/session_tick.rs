@@ -5,6 +5,7 @@ use super::{
     Kind, PatternFrame, Phase, Ready, ScanSession, Watch, AFTER_CHANGE, BLIND_WAIT, PATIENCE,
     SETTLE, STALL, STEADY_FRAMES, STEADY_WAIT, WARM_UP, WHITE_WAIT,
 };
+use crate::scan::extra_cams::Moment;
 
 impl ScanSession {
     /// Advances the scan; call once per frame.
@@ -24,6 +25,8 @@ impl ScanSession {
             self.fail(editor, "Show mode started, so the scan stopped.");
             return;
         }
+        // Extra cameras are kept open from the scan's first frame, before the stripes.
+        self.extras.keep_open(hub, now);
         let Some(stream) = hub.ensure_through_black(&self.camera, now) else {
             self.await_camera(editor, hub, now);
             return;
@@ -47,9 +50,11 @@ impl ScanSession {
             let code = self.code_for(w, h);
             let (cw, ch) = stream.size();
             self.decoder = Some(Decoder::new(&code, cw, ch));
-            self.multicam = (!self.aux_slots.is_empty()).then(|| {
-                let pairs: Vec<_> = self.aux_slots.iter().map(|s| (s.clone(), 0u64)).collect();
-                crate::scan::multicam::MultiCamCapture::new(code.clone(), &pairs)
+            self.extras.next_projector();
+            self.held = None;
+            self.multicam = (!self.extras.is_empty()).then(|| {
+                crate::scan::multicam::MultiCamCapture::new(code.clone(), &self.extras.pairs())
+                    .carefully(self.careful)
             });
             self.code = Some(code);
             self.frame = 0;
@@ -88,11 +93,29 @@ impl ScanSession {
         let warm = self
             .live_since
             .is_some_and(|t| now.duration_since(t) >= WARM_UP);
+        if !self.extras.is_empty() {
+            let moment = Moment {
+                now,
+                led: self.led,
+                up: self.shown.then_some((self.frame, self.shown_at)),
+                frames: self.frames_per_pattern(),
+            };
+            self.extras.tick(hub, moment, self.multicam.as_mut());
+        }
         if leading || !warm || self.phase != Phase::Showing {
             return;
         }
         let Some(code) = &self.code else { return };
         let frames = code.frames().to_vec();
+        if let Some((pattern, gray)) = self.held.take() {
+            // The main camera has its photo; a slower extra camera is still due one.
+            if self.extras.done(self.frame) {
+                self.advance(editor, &id, (pattern, gray), frames.len(), now);
+            } else {
+                self.held = Some((pattern, gray));
+            }
+            return;
+        }
         if !self.shown {
             let gray = code.render(&frames[self.frame]);
             editor.scan_pattern = Some((id, Arc::new(gray_frame(&gray))));
@@ -191,27 +214,36 @@ impl ScanSession {
         if let Some(d) = &mut self.decoder {
             d.add(self.frame, &gray);
         }
-        if let Some(mc) = &mut self.multicam {
-            let mut streams = Vec::with_capacity(self.aux_slots.len());
-            for slot in &self.aux_slots {
-                if let Some(st) = hub.ensure_through_black(slot.kind.device_name(), now) {
-                    streams.push((slot.id.clone(), st));
-                }
-            }
-            mc.snapshot_streams(self.frame, &streams);
-        }
-        self.frame += 1;
-        self.shown = false;
-        if self.read(editor, &id, pattern, gray, now) {
+        if !self.extras.done(self.frame) {
+            // Held up until every extra camera has photographed this pattern too.
+            self.held = Some((pattern, gray));
             return;
         }
-        if self.frame >= frames.len() {
+        self.advance(editor, &id, (pattern, gray), frames.len(), now);
+    }
+
+    /// The pattern is photographed by every camera: on to the next, and to the next projector
+    /// after the last.
+    fn advance(
+        &mut self,
+        editor: &mut Editor,
+        id: &str,
+        (pattern, gray): (PatternFrame, Gray),
+        count: usize,
+        now: Instant,
+    ) {
+        self.frame += 1;
+        self.shown = false;
+        if self.read(editor, id, pattern, gray, now) {
+            return;
+        }
+        if self.frame >= count {
             log::info!(
                 target: "lumap::scan",
                 "{id}: {}",
-                self.tally.summary(frames.len(), now.duration_since(self.began), &self.lags)
+                self.tally.summary(count, now.duration_since(self.began), &self.lags)
             );
-            self.dispatch(editor, &id);
+            self.dispatch(editor, id);
             self.current += 1;
             self.code = None;
             self.decoder = None;

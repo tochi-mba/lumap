@@ -217,6 +217,85 @@ pub fn advise_adapter(
     ))
 }
 
+/// What joining an action camera's network would do, worked out before anything is joined:
+/// the adapter to use (none when lumap should not switch any), what joining it cuts off in
+/// plain words, and whether a second Wi-Fi adapter is the answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JoinPlan {
+    /// The adapter lumap would join on; `None` when it must not switch any.
+    pub adapter: Option<String>,
+    /// The advice, in plain words.
+    pub advice: String,
+    /// What joining cuts off, said before the join is offered; `None` when nothing is.
+    pub cuts_off: Option<String>,
+    /// A second (USB) Wi-Fi adapter would let the action camera join without cutting anything.
+    pub second_adapter: bool,
+}
+
+/// Plans joining an action camera's network over `adapters` (those already given to another
+/// action camera in `claimed`). lumap cannot tell which network a phone webcam or the phone
+/// remote uses, so it takes the network the computer is on to carry them: with one adapter,
+/// joining would cut them off, and no join is offered; a second adapter on another network is
+/// offered with what it cuts off said first; a free adapter cuts off nothing.
+#[must_use]
+pub fn plan_join(adapters: &[WifiAdapter], claimed: &[String]) -> JoinPlan {
+    let on_network = |a: &&WifiAdapter| {
+        a.state.starts_with("connected") && a.ssid.as_deref().is_some_and(|s| !is_actioncam_ssid(s))
+    };
+    let main = adapters.iter().find(on_network);
+    let internet = adapters
+        .iter()
+        .filter(on_network)
+        .find(|a| main.is_none_or(|m| m.name != a.name));
+    let main_ssid = main.and_then(|m| m.ssid.as_deref());
+    match advise_adapter(
+        adapters,
+        main_ssid,
+        internet.map(|a| a.name.as_str()),
+        claimed,
+    ) {
+        Ok(advice) => {
+            let cuts_off = advice.carries_internet.then(|| {
+                let ssid = adapters
+                    .iter()
+                    .find(|a| a.name == advice.adapter_name)
+                    .and_then(|a| a.ssid.clone())
+                    .unwrap_or_else(|| "its network".into());
+                format!(
+                    "Joining on {:?} disconnects it from {ssid:?}: the internet and anything else \
+                     reaching this computer over that network stop until you switch back.",
+                    advice.adapter_name
+                )
+            });
+            JoinPlan {
+                adapter: Some(advice.adapter_name),
+                advice: advice.cost_warning,
+                cuts_off,
+                second_adapter: false,
+            }
+        }
+        Err(why) => {
+            let advice = match main {
+                Some(m) if adapters.len() == 1 => format!(
+                    "This computer's only Wi-Fi adapter, {:?}, is on {:?}. Joining the action \
+                     camera on it would cut off everything on that network: the phone remote, a \
+                     phone or Wi-Fi webcam (your main camera, if it is one) and the internet. \
+                     Plug in a second USB Wi-Fi adapter, or {MANUAL_JOIN_FALLBACK}.",
+                    m.name,
+                    m.ssid.as_deref().unwrap_or("its network")
+                ),
+                _ => why,
+            };
+            JoinPlan {
+                adapter: None,
+                advice,
+                cuts_off: None,
+                second_adapter: true,
+            }
+        }
+    }
+}
+
 /// Lists local Wi-Fi adapters via `netsh wlan show interfaces` on Windows.
 pub fn list_adapters() -> Result<Vec<WifiAdapter>, String> {
     #[cfg(target_os = "windows")]
@@ -364,6 +443,52 @@ SSID 3 : Sightline_02
             advise_adapter(&main_only, Some("StudioPhoneAP"), Some("Wi-Fi"), &[]).unwrap_err();
         assert!(err.contains("Main camera"));
         assert!(err.contains("join it in Windows yourself"));
+    }
+
+    #[test]
+    fn a_join_says_what_it_cuts_off_and_never_takes_the_only_adapter() {
+        // The user's rig: one adapter, on the network the phone webcam and the remote use.
+        let one = parse_netsh_interfaces(
+            "    Name                   : Wi-Fi\n    State                  : connected\n    SSID                   : HomeNet\n",
+        );
+        let plan = plan_join(&one, &[]);
+        assert_eq!(plan.adapter, None, "no join is offered on the only adapter");
+        assert!(plan.second_adapter);
+        assert!(plan.advice.contains("phone remote"), "{}", plan.advice);
+        assert!(plan.advice.contains("\"HomeNet\""), "{}", plan.advice);
+        assert!(plan.advice.contains("second USB Wi-Fi adapter"));
+        // A spare adapter cuts off nothing.
+        let two = parse_netsh_interfaces(SAMPLE_INTERFACES);
+        let plan = plan_join(&two, &[]);
+        assert_eq!(plan.adapter.as_deref(), Some("Wi-Fi 2"));
+        assert_eq!(plan.cuts_off, None);
+        assert!(!plan.second_adapter);
+        // Two adapters on two networks: the second is offered, with what it cuts off first.
+        let mut busy = two.clone();
+        busy[1].state = "connected".into();
+        busy[1].ssid = Some("Office".into());
+        let plan = plan_join(&busy, &[]);
+        assert_eq!(plan.adapter.as_deref(), Some("Wi-Fi 2"));
+        let cut = plan.cuts_off.unwrap();
+        assert!(
+            cut.contains("\"Office\"") && cut.contains("internet"),
+            "{cut}"
+        );
+        // The spare already holds another action camera: none left to give.
+        let plan = plan_join(&two, &["Wi-Fi 2".into()]);
+        assert_eq!(plan.adapter, None);
+        assert!(plan.second_adapter);
+        // No adapter at all says so.
+        let plan = plan_join(&[], &[]);
+        assert_eq!(plan.adapter, None);
+        assert!(
+            plan.advice.contains("No spare Wi-Fi adapter"),
+            "{}",
+            plan.advice
+        );
+        for p in [plan_join(&one, &[]), plan_join(&busy, &[])] {
+            assert!(p.advice.is_ascii());
+        }
     }
 
     #[test]

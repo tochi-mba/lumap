@@ -2,10 +2,11 @@
 
 use super::super::super::camera::CameraHub;
 use super::super::super::scan::walkaround::{
-    check_spot_before_scan, WalkaroundSpot, WalkaroundState,
+    check_spot_before_scan, detect_spot_change, SpotChange, WalkaroundSpot, WalkaroundState,
 };
+use super::super::super::scan::{self, walkaround_store, Kind};
 use super::super::super::Editor;
-use super::super::PanelState;
+use super::super::{Actions, PanelState};
 use eframe::egui::{self, Color32, RichText, Stroke};
 use lumap_vision::walkaround_sample::{self, ScanView, SpotSample, Unplaced};
 use lumap_vision::Gray;
@@ -51,6 +52,7 @@ pub fn section(
     editor: &mut Editor,
     hub: &mut CameraHub,
     state: &mut PanelState,
+    actions: &mut Actions,
 ) {
     ui.separator();
     egui::CollapsingHeader::new("Walk around the room (one camera)")
@@ -76,8 +78,14 @@ pub fn section(
             if !wk.enabled {
                 return;
             }
+            load_saved(editor, wk);
+            take_scanned_map(editor, wk);
             capture_row(ui, editor, hub, wk);
+            scan_here_row(ui, wk, actions);
             check_result(ui, wk);
+            for line in &wk.fused {
+                ui.add(egui::Label::new(RichText::new(line).weak().small()).wrap());
+            }
             next_step(ui, wk);
             seat_row(ui, editor, wk);
             draw_3d_preview(ui, wk);
@@ -136,13 +144,132 @@ fn capture_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, wk: &mut
                 black: seen.black,
                 coverage: seen.coverage,
             };
+            let change = wk
+                .spots
+                .last()
+                .filter(|last| last.white.width > 0 && spot.white.width > 0)
+                .map(|last| detect_spot_change(&last.white, &spot.white));
+            if matches!(change, Some(SpotChange::SameSpot)) {
+                wk.status = "The camera has not moved since the last photo: carry it to the next \
+                             spot first."
+                    .into();
+                return;
+            }
+            let id = spot.id.clone();
             wk.record_spot(spot);
+            if let Some(SpotChange::Bumped(px)) = change {
+                wk.status = format!(
+                    "The camera only moved about {px:.0} pixels: a little further makes a better \
+                     second view."
+                );
+            }
             if let Some(why) = why {
                 // The spot is on the map, but it knows nothing of the wall: say why.
                 wk.status = why.says().into();
+                if why != Unplaced::NoPicture {
+                    wk.pending_scan = Some((id, 0));
+                }
             }
+            save_spots(editor, wk);
         }
     });
+}
+
+/// Where a show's walkaround spots are kept: beside its scans.
+fn spots_folder(editor: &Editor) -> std::path::PathBuf {
+    walkaround_store::folder(&scan::scan_root(editor.path.as_deref()))
+}
+
+/// Saves the spots with the show's scans; says so when that fails. An unsaved show keeps them
+/// in memory: they are saved with the next photo once the show has a file.
+fn save_spots(editor: &Editor, wk: &mut WalkaroundState) {
+    if editor.path.is_none() {
+        return;
+    }
+    if let Err(e) = walkaround_store::save(&spots_folder(editor), &wk.spots) {
+        wk.status = format!("Could not save the photo spots: {e}");
+    }
+}
+
+/// Loads a saved show's spots once. An unsaved show starts with none.
+fn load_saved(editor: &Editor, wk: &mut WalkaroundState) {
+    if editor.path.is_none() {
+        return;
+    }
+    let dir = spots_folder(editor);
+    if wk.loaded.as_ref() == Some(&dir) {
+        return;
+    }
+    let spots = walkaround_store::load(&dir);
+    wk.loaded = Some(dir);
+    if !spots.is_empty() && wk.spots.is_empty() {
+        wk.spots = spots;
+        wk.refresh();
+    }
+}
+
+/// Offers a scan from where the camera stands, for a spot that has no map of the wall.
+fn scan_here_row(ui: &mut egui::Ui, wk: &mut WalkaroundState, actions: &mut Actions) {
+    let Some((id, asked)) = wk.pending_scan.clone() else {
+        return;
+    };
+    if asked > 0 {
+        ui.label(
+            RichText::new(format!("Waiting for the scan from {id}..."))
+                .weak()
+                .small(),
+        );
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        if crate::theme::primary_button(ui, "Scan from this spot")
+            .on_hover_text(
+                "Scans the room with the camera where it stands now: the photo spot gets its own                  map of the wall",
+            )
+            .clicked()
+        {
+            wk.pending_scan = Some((id.clone(), now_secs()));
+            actions.scan = Some((Kind::Full, None));
+        }
+        if ui.small_button("Not now").clicked() {
+            wk.pending_scan = None;
+        }
+    });
+}
+
+/// Seconds since 1970, as a scan records when it was taken.
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+        .max(1)
+}
+
+/// The scan asked for from a spot has landed: the spot takes its map, and is saved.
+fn take_scanned_map(editor: &Editor, wk: &mut WalkaroundState) {
+    let Some((id, asked)) = wk.pending_scan.clone() else {
+        return;
+    };
+    if asked == 0 {
+        return;
+    }
+    let landed = editor
+        .scans
+        .ready()
+        .into_iter()
+        .find(|s| s.stats.taken >= asked);
+    if let Some(scan) = landed {
+        if wk.give_map(
+            &id,
+            scan.corr.clone(),
+            scan.white.clone(),
+            scan.black.clone(),
+        ) {
+            wk.status = format!("{id} has its own map of the wall now.");
+            save_spots(editor, wk);
+        }
+        wk.pending_scan = None;
+    }
 }
 
 /// `"Spot 2 (right, 35 degrees)"`: plain ASCII so every font draws it.

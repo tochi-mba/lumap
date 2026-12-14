@@ -67,5 +67,8 @@ Copy-Item (Join-Path $extracted "$Build\LICENSE.txt") (Join-Path $Destination "L
     "lumap runs these programs as separate processes and does not link against them."
 ) | Set-Content -Path (Join-Path $Destination "VERSION.txt") -Encoding ascii
 
-& (Join-Path $Destination "ffmpeg.exe") -version 2>&1 | Select-Object -First 1 | ForEach-Object { Write-Host "Bundled $_" }
+# All of the output first: a pipeline that stops reading early ends the program before it
+# sets the exit code, and strict mode then refuses to read it.
+$said = & (Join-Path $Destination "ffmpeg.exe") -version 2>&1
 if ($LASTEXITCODE -ne 0) { throw "The bundled ffmpeg does not run." }
+Write-Host "Bundled $($said | Select-Object -First 1)"

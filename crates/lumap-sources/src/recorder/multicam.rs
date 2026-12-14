@@ -195,58 +195,70 @@ pub fn record_multi_angle_take(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use crate::live_input::camera::{CameraBackend, CameraInfo, CaptureSettings, FakeCamera};
     use crate::record::FakeEncoders;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    /// A camera whose every look shows a new frame: frame `n` is `paint(n)`, and asking how many
+    /// frames it has seen moves it on by one. The recorder polls, so it gets every frame in
+    /// order with no thread and no clock (a feeder thread stepping on a sleep let a loaded
+    /// runner's recorder miss a frame of one camera and shift its flash).
+    struct Scripted {
+        name: String,
+        seen: AtomicU64,
+        paint: fn(u64) -> u8,
+    }
+
+    impl CameraStream for Scripted {
+        fn latest(&self) -> Option<Arc<Frame>> {
+            let n = self.seen.load(Ordering::SeqCst).checked_sub(1)?;
+            let v = (self.paint)(n);
+            Some(Arc::new(Frame::solid(32, 24, [v, v, v, 255])))
+        }
+        fn frames_seen(&self) -> u64 {
+            self.seen.fetch_add(1, Ordering::SeqCst) + 1
+        }
+        fn size(&self) -> (u32, u32) {
+            (32, 24)
+        }
+        fn name(&self) -> &str {
+            &self.name
+        }
+        fn error(&self) -> Option<String> {
+            None
+        }
+        fn stop(&self, _why: &str) {}
+    }
+
+    fn scripted(name: &str, paint: fn(u64) -> u8) -> Arc<dyn CameraStream> {
+        Arc::new(Scripted {
+            name: name.into(),
+            seen: AtomicU64::new(0),
+            paint,
+        })
+    }
 
     #[test]
     fn two_camera_recording_writes_both_takes_and_aligns_by_flash_code() {
-        let cam_main = FakeCamera::stepped(
-            vec![CameraInfo::new("Main", "main")],
-            Arc::new(|n| {
-                // Flash pulse starts at frame index 2.
-                let v = if (2..=4).contains(&n) { 235 } else { 20 };
-                Frame::solid(32, 24, [v, v, v, 255])
-            }),
-        );
-        let cam_side = FakeCamera::stepped(
-            vec![CameraInfo::new("Side", "side")],
-            Arc::new(|n| {
-                // Independent clock lags by 3 frames: flash starts at frame index 5.
-                let v = if (5..=7).contains(&n) { 235 } else { 20 };
-                Frame::solid(32, 24, [v, v, v, 255])
-            }),
-        );
-
-        let s_main = cam_main.open("main", &CaptureSettings::default()).unwrap();
-        let s_side = cam_side.open("side", &CaptureSettings::default()).unwrap();
+        // Flash pulse starts at frame index 2.
+        let s_main = scripted("Main", |n| if (2..=4).contains(&n) { 235 } else { 20 });
+        // Independent clock lags by 3 frames: flash starts at frame index 5.
+        let s_side = scripted("Side", |n| if (5..=7).contains(&n) { 235 } else { 20 });
         let dir = tempfile::tempdir().unwrap();
         let encoders = FakeEncoders::default();
 
-        let takes = std::thread::scope(|scope| {
-            let feeder = scope.spawn(|| {
-                // Give encoders.start() time to register frame 0 on both streams before advancing
-                // on busy macOS CI runners, and keep steps wide so both cameras advance together.
-                std::thread::sleep(Duration::from_millis(35));
-                for _ in 0..12 {
-                    cam_main.advance();
-                    cam_side.advance();
-                    std::thread::sleep(Duration::from_millis(45));
-                }
-            });
-            let res = record_multi_angle_take(
-                dir.path(),
-                "Studio Show",
-                1,
-                "Studio Show",
-                &[("Main", s_main), ("Side", s_side)],
-                &encoders,
-                10,
-            );
-            let _ = feeder.join();
-            res
-        })
+        let takes = record_multi_angle_take(
+            dir.path(),
+            "Studio Show",
+            1,
+            "Studio Show",
+            &[("Main", s_main), ("Side", s_side)],
+            &encoders,
+            10,
+        )
         .unwrap();
 
+        assert_eq!(takes[0].frames_written, 10);
+        assert_eq!(takes[1].frames_written, 10);
         assert_eq!(takes.len(), 2);
         assert!(takes[0]
             .path

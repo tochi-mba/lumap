@@ -1,0 +1,303 @@
+//! Extra cameras through the real UI: each turns, mirrors and shows its lag and picture in
+//! Setup like the main camera; Place by light really lights the main camera's blind spots;
+//! and the action camera Wi-Fi joins only on a click, after saying what it cuts off.
+//! No real camera and no real Wi-Fi: fake cameras, and literal `netsh` text.
+
+#![allow(clippy::unwrap_used)]
+
+use super::*;
+use crate::editor::camera::fakes::{eventually, listed};
+use crate::editor::camera::CameraHub;
+use crate::editor::panels::steps::camera_wifi::{Found, WifiTools};
+use crate::editor::scan::{placement, ScanData};
+use crate::editor::Editor;
+use egui_kittest::kittest::Queryable;
+use lumap_core::camview::CameraView;
+use lumap_core::project::{demo_project, CameraKind, CameraRole, CameraSlot};
+use lumap_sources::live_input::actioncam_wifi::{parse_netsh_interfaces, parse_netsh_networks};
+use lumap_sources::live_input::camera::{FakeCamera, FakeRig};
+use lumap_vision::correspondence::Correspondence;
+use lumap_vision::{Gray, Rgba};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// An editor with one extra camera, `id`, on the fake camera `device` (each test its own: the
+/// cameras that run are shared by name across the process).
+fn with_extra(id: &str, device: &str, colour: [u8; 4]) -> Harness<'static, LumapApp> {
+    let rig = Arc::new(FakeRig::new(vec![FakeCamera::solid(
+        device, 64, 36, colour,
+    )]));
+    let mut editor = Editor::new(demo_project(), None);
+    editor.project.camera.views.push(CameraSlot {
+        id: id.into(),
+        name: format!("{id} camera"),
+        kind: CameraKind::Device {
+            device: device.into(),
+        },
+        role: CameraRole::SecondView,
+        view: CameraView::default(),
+    });
+    let mut h = harness(editor);
+    h.state_mut().editor.cameras = Arc::clone(&rig) as Arc<_>;
+    h.state_mut().camera = listed(CameraHub::new(rig as Arc<_>));
+    workspace(&mut h, "Rig");
+    h.run_steps(2);
+    h
+}
+
+#[test]
+fn every_extra_camera_turns_mirrors_and_shows_its_lag_and_picture_in_setup() {
+    let _settings = settings_guard();
+    let mut h = with_extra("sofa", "Sofa Cam (setup test)", [40, 40, 40, 255]);
+    click(&mut h, "Rotate sofa right");
+    click(&mut h, "Rotate sofa right");
+    click(&mut h, "Rotate sofa left");
+    assert_eq!(h.state().editor.project.camera.views[0].view.degrees(), 90);
+    click(&mut h, "Mirror sofa");
+    assert!(h.state().editor.project.camera.views[0].view.mirror);
+    // Undo takes the mirror back, like any edit.
+    assert!(h.state_mut().editor.undo());
+    assert!(!h.state().editor.project.camera.views[0].view.mirror);
+
+    // The main camera says the same, so there are two.
+    assert!(h
+        .query_all_by_label_contains("Lag not measured yet")
+        .next()
+        .is_some());
+    h.state_mut()
+        .editor
+        .scans
+        .note_lag("Sofa Cam (setup test)", Duration::from_millis(640));
+    settle(&mut h);
+    // The row says it and so does the picture's caption.
+    assert!(h
+        .query_all_by_label("Runs 640 ms behind the projectors (measured by the last scan).")
+        .next()
+        .is_some());
+
+    click(&mut h, "Look through sofa");
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("sofa camera picture").is_some()
+    }));
+}
+
+/// A scan of the demo's first projector that reached only the left half of it.
+fn half_scan(editor: &mut Editor) -> (String, Correspondence) {
+    let out = editor.project.outputs[0].id.clone();
+    let (w, h) = (32u32, 24u32);
+    let mut proj = vec![[f32::NAN, f32::NAN]; (w * h) as usize];
+    for y in 0..h {
+        for x in 0..16 {
+            proj[(y * w + x) as usize] = [x as f32, y as f32];
+        }
+    }
+    let corr = Correspondence {
+        cam_w: w,
+        cam_h: h,
+        proj_w: w,
+        proj_h: h,
+        proj,
+        confidence: vec![220; (w * h) as usize],
+        band: Vec::new(),
+    };
+    // The show names the scan's folder, as a saved scan does: the store forgets every scan
+    // the show does not name, on the next frame.
+    let folder = std::env::temp_dir().join("lumap-place-by-light-test");
+    editor.project.outputs[0].scan = Some(folder.to_string_lossy().into_owned());
+    let scan = ScanData::build(
+        &out,
+        folder,
+        "Main Cam",
+        corr,
+        Gray::from_fn(w, h, |_, _| 200),
+        Gray::from_fn(w, h, |_, _| 20),
+        &Rgba::new(w, h),
+        &lumap_vision::graycode::ScanStats::default(),
+    );
+    // A scan is kept only while the camera is set upright the way it was taken.
+    editor.project.camera.view = scan.stats.view;
+    let corr = scan.corr.clone();
+    editor.scans.put(scan);
+    (out, corr)
+}
+
+#[test]
+fn place_by_light_projects_the_blind_spots_and_watches_the_new_camera() {
+    let _settings = settings_guard();
+    // The new camera sees nothing but the signal colour.
+    let mut h = with_extra("side", "Side Cam (place test)", [215, 255, 63, 255]);
+    let (out, corr) = half_scan(&mut h.state_mut().editor);
+    let was_open = h.state().editor.open_outputs.contains(&out);
+
+    // The new camera's picture arrives a few frames late and moves the row: click until the
+    // patches are up (the button is a toggle, so only while they are not).
+    for _ in 0..4 {
+        click(&mut h, "Place by light");
+        if h.state().editor.scan_pattern.is_some() {
+            break;
+        }
+    }
+    assert!(
+        h.state().editor.scan_pattern.is_some(),
+        "no patches: active {}, problem {:?}, scans {}; {}",
+        h.state().panels.place_by_light.active,
+        h.state().panels.place_by_light.problem,
+        h.state().editor.scans.ready().len(),
+        whereabouts(&h, &["Place by light", "Resize panel"])
+    );
+    let (shown_on, frame) = h.state().editor.scan_pattern.clone().unwrap();
+    assert_eq!(shown_on, out);
+    assert_eq!(*frame, placement::signal_frame(&corr));
+    assert!(h.state().editor.open_outputs.contains(&out));
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label_contains("sees the lit patches over 100%")
+            .is_some()
+    }));
+
+    click(&mut h, "Cancel placing");
+    assert!(h.state().editor.scan_pattern.is_none());
+    assert_eq!(h.state().editor.open_outputs.contains(&out), was_open);
+
+    click(&mut h, "Place by light");
+    assert!(h.state().editor.scan_pattern.is_some());
+    click(&mut h, "Done placing");
+    // The patches are off, and a quick check with every camera is under way to judge it.
+    assert!(!h.state().panels.place_by_light.active);
+    assert!(h.state().panels.place_by_light.check.is_some());
+    assert!(h
+        .state()
+        .editor
+        .scan_pattern
+        .as_ref()
+        .is_none_or(|(_, f)| **f != placement::signal_frame(&corr)));
+}
+
+const TWO_ADAPTERS: &str = "\
+    Name                   : Wi-Fi
+    State                  : connected
+    SSID                   : StudioPhoneAP
+
+    Name                   : Wi-Fi 2
+    State                  : connected
+    SSID                   : OfficeNet
+";
+
+const ONE_ADAPTER: &str = "\
+    Name                   : Wi-Fi
+    State                  : connected
+    SSID                   : StudioPhoneAP
+";
+
+const NETWORKS: &str = "\
+SSID 1 : HomeWifi
+    Signal             : 90%
+
+SSID 2 : ActionCam_7B12
+    BSSID 1            : aa:bb:cc:dd:ee:01
+         Signal        : 88%
+";
+
+static JOINS: AtomicUsize = AtomicUsize::new(0);
+
+#[allow(clippy::unnecessary_wraps)] // the shape `WifiTools` takes
+fn two_adapters() -> Found {
+    Ok((
+        parse_netsh_interfaces(TWO_ADAPTERS),
+        parse_netsh_networks(NETWORKS),
+    ))
+}
+
+#[allow(clippy::unnecessary_wraps)] // the shape `WifiTools` takes
+fn one_adapter() -> Found {
+    Ok((
+        parse_netsh_interfaces(ONE_ADAPTER),
+        parse_netsh_networks(NETWORKS),
+    ))
+}
+
+#[allow(clippy::unnecessary_wraps)] // the shape `WifiTools` takes
+fn fake_join(adapter: &str, ssid: &str) -> Result<String, String> {
+    JOINS.fetch_add(1, Ordering::SeqCst);
+    Ok(format!("Joined {ssid} on {adapter}."))
+}
+
+/// Opens the Wi-Fi section with `find` as the computer's Wi-Fi, and looks.
+fn look(h: &mut Harness<'static, LumapApp>, find: fn() -> Found) {
+    h.state_mut().panels.cameras_ui.wifi.tools = WifiTools {
+        find,
+        join: fake_join,
+    };
+    click(h, "Action camera Wi-Fi (Setup)");
+    click(h, "Look for action cameras (Setup)");
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.state().panels.cameras_ui.wifi.found.is_some()
+    }));
+    settle(h);
+}
+
+#[test]
+fn an_action_camera_is_joined_only_on_a_click_after_saying_what_it_cuts_off() {
+    let _settings = settings_guard();
+    let mut h = with_extra("desk", "Desk Cam (wifi test)", [40, 40, 40, 255]);
+    look(&mut h, two_adapters);
+    let joins = JOINS.load(Ordering::SeqCst);
+    assert!(h.query_by_label("ActionCam_7B12 (88% signal)").is_some());
+    assert!(h.query_by_label_contains("HomeWifi").is_none());
+
+    // The second adapter carries the internet: the first click only says so.
+    click(&mut h, "Join ActionCam_7B12");
+    assert_eq!(JOINS.load(Ordering::SeqCst), joins, "nothing joined yet");
+    assert!(h
+        .query_by_label_contains("disconnects it from \"OfficeNet\"")
+        .is_some());
+    click(&mut h, "Keep my connection");
+    assert!(h.state().panels.cameras_ui.wifi.confirm.is_none());
+    assert_eq!(JOINS.load(Ordering::SeqCst), joins);
+
+    // Not while a projector window is open.
+    let out = h.state().editor.project.outputs[0].id.clone();
+    h.state_mut().editor.open_outputs.push(out);
+    settle(&mut h);
+    click(&mut h, "Join ActionCam_7B12");
+    assert!(h.state().panels.cameras_ui.wifi.confirm.is_none());
+    h.state_mut().editor.open_outputs.clear();
+    settle(&mut h);
+
+    click(&mut h, "Join ActionCam_7B12");
+    click(&mut h, "Yes, join ActionCam_7B12");
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.state().panels.cameras_ui.wifi.joined.is_some()
+    }));
+    assert_eq!(JOINS.load(Ordering::SeqCst), joins + 1);
+    settle(&mut h);
+    click(&mut h, "Add ActionCam_7B12 as a camera");
+    let added = h
+        .state()
+        .editor
+        .project
+        .camera
+        .views
+        .last()
+        .unwrap()
+        .clone();
+    assert_eq!(added.name, "ActionCam_7B12");
+    assert!(added.is_actioncam());
+}
+
+#[test]
+fn with_one_wifi_adapter_no_join_is_offered_and_a_second_adapter_is_recommended() {
+    let _settings = settings_guard();
+    let mut h = with_extra("door", "Door Cam (wifi test)", [40, 40, 40, 255]);
+    look(&mut h, one_adapter);
+    assert!(h.query_by_label("ActionCam_7B12 (88% signal)").is_some());
+    assert!(h.query_by_label("Join ActionCam_7B12").is_none());
+    assert!(h.query_by_label_contains("only Wi-Fi adapter").is_some());
+    assert!(h
+        .query_by_label("Recommended: a second (USB) Wi-Fi adapter for the action camera.")
+        .is_some());
+}
