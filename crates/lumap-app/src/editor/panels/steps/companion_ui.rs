@@ -104,7 +104,7 @@ fn identity_and_avatar_section(ui: &mut egui::Ui, editor: &mut Editor, actions: 
     let cfg = editor.project.companion.clone();
 
     ui.horizontal_wrapped(|ui| {
-        avatar_thumbnail(ui, &cfg);
+        super::companion_menu::around(ui, editor, actions, |ui| avatar_thumbnail(ui, &cfg));
         let lbl = ui.label("Assistant name");
         let mut name = cfg.name.clone();
         let name_r = ui

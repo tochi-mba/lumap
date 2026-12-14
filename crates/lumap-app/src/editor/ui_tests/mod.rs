@@ -210,6 +210,7 @@ mod multicam_map_tests;
 mod music_tests;
 mod now_playing_tests;
 mod param_menu_tests;
+mod perform_menu_tests;
 mod record_tests;
 mod rig_menu_tests;
 mod room_fx_tests;

@@ -264,6 +264,70 @@ impl Editor {
         })
     }
 
+    /// Copies cue `index` (its look, fade and follow) to just after it, under a fresh id, and
+    /// selects the copy. Returns the copy's id.
+    pub fn duplicate_cue(&mut self, index: usize) -> Option<String> {
+        let source = self.project.cues.get(index)?.clone();
+        let taken =
+            |id: &str| self.project.id_in_use(id) || self.project.cues.iter().any(|c| c.id == id);
+        let id = (2..self.project.cues.len() + 3)
+            .map(|n| format!("{}-{n}", source.id))
+            .find(|id| !taken(id))?;
+        let copy = Cue {
+            id: id.clone(),
+            name: if source.name.is_empty() {
+                String::new()
+            } else {
+                format!("{} copy", source.name)
+            },
+            ..source
+        };
+        let at = index + 1;
+        self.edit_named(format!("Duplicate cue {id}"), move |p| {
+            p.cues.insert(at, copy);
+        })
+        .then(|| {
+            self.selected_cue = Some(at);
+            id
+        })
+    }
+
+    /// Sets how long GO takes to fade into cue `index` (`0` cuts). False when nothing changes.
+    pub fn set_cue_fade(&mut self, index: usize, seconds: f64) -> bool {
+        if !seconds.is_finite()
+            || self
+                .project
+                .cues
+                .get(index)
+                .is_none_or(|c| (c.fade_seconds - seconds.max(0.0)).abs() < 1e-9)
+        {
+            return false;
+        }
+        let seconds = seconds.max(0.0);
+        self.edit_named("Edit cue fade", move |p| {
+            if let Some(c) = p.cues.get_mut(index) {
+                c.fade_seconds = seconds;
+            }
+        })
+    }
+
+    /// Turns cue `index`'s follow-on on (the next cue goes by itself, after its fade or a
+    /// second, whichever is longer) or off again.
+    pub fn toggle_cue_follow(&mut self, index: usize) -> bool {
+        let Some(cue) = self.project.cues.get(index) else {
+            return false;
+        };
+        let next = match cue.follow_seconds {
+            Some(_) => None,
+            None => Some(cue.fade_seconds.max(1.0)),
+        };
+        self.edit_named("Toggle cue follow", move |p| {
+            if let Some(c) = p.cues.get_mut(index) {
+                c.follow_seconds = next;
+            }
+        })
+    }
+
     /// Opens (or closes, with an empty name) the MIDI input port.
     pub fn set_midi_port(&mut self, name: Option<&str>) -> Result<(), String> {
         self.midi = None;
