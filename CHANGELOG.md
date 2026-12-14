@@ -24,6 +24,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A new version is published without waiting for the macOS build. The Mac is not released yet, and a shortage of GitHub macOS runners left 0.13.0 unpublished though every check had passed.
+
 - An update stops everything running from lumap's folder before it replaces files: lumap,
   the ffmpeg and Python it brings, and a lumap that starts itself again while it closes. Until
   everything is gone it keeps looking, so the Windows Restart Manager, which once left CI's

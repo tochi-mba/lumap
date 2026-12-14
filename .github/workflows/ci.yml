@@ -281,7 +281,8 @@ jobs:
   publish:
     name: Publish a new version
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [lint, default-features, deny, test, coverage, msrv, site, build-windows, build-macos]
+    # Not build-macos: the Mac is not released yet, and a release must not wait on a macOS runner.
+    needs: [lint, default-features, deny, test, coverage, msrv, site, build-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
