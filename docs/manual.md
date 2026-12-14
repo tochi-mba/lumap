@@ -85,7 +85,7 @@ files) is not content: it joins the show's music, and lumap opens Perform on the
 | Image | PNG, JPEG |
 | Video | Any format `ffmpeg` decodes. The installer bundles ffmpeg; see "Where ffmpeg comes from" in section 7 |
 | Sequence | Folder of numbered PNG/JPEG frames, or a GIF, with a frame rate |
-| Generator | Twenty-one patterns in six groups, speed and tint: **Edges** (edge chase, outline, scan), **Facade** (bricks, windows, blocks, wireframe), **Nature** (water, fire, aurora, stars), **Party** (disco, kaleidoscope), **Romance** (hearts, candle), **Classic** (plasma, noise, colour cycle, strobe, radar, grid pulse). What a pattern does not light is true black, so the projector throws nothing there. A pattern is drawn at the shape of the surface that shows it; a scene painted from a tall photograph keeps the photograph's shape. The strobe flashes 2.5 times a second at speed 1; above 3 flashes a second (speed over 1.2) the inspector and `lumap validate` warn, because that can trigger seizures in people with photosensitive epilepsy |
+| Generator | Thirty-three patterns in seven groups, speed and tint: **Edges** (edge chase, outline, scan), **Facade** (bricks, windows, blocks, wireframe, topographic contours, Bauhaus grid, sun shafts, CRT phosphor, kinetic moire), **Nature** (water, fire, aurora, stars, hearth embers, solar nebula, ink flow), **Party** (disco, kaleidoscope, Lissajous laser), **Romance** (hearts, candle), **Seasonal** (cherry blossom drift, autumn lanterns, frost crystal), **Classic** (plasma, noise, colour cycle, strobe, radar, grid pulse). With `audio_reactive = true` (`/source/<id>/audio_reactive`, off when not given) a generator moves with the songs and ambient sounds that play: the Lissajous laser's rays, the embers' sparks and the seasonal and architectural looks answer each beat in their own way, every other pattern dims a little between beats and comes back to full on each one; nothing changes while nothing plays, and the looks answer at most three beats a second. What a pattern does not light is true black, so the projector throws nothing there. A pattern is drawn at the shape of the surface that shows it; a scene painted from a tall photograph keeps the photograph's shape. The strobe flashes 2.5 times a second at speed 1; above 3 flashes a second (speed over 1.2) the inspector and `lumap validate` warn, because that can trigger seizures in people with photosensitive epilepsy |
 | Spout | Windows builds: any Spout sender by name (empty = the active sender) |
 | Room view | Other content laid over the camera's picture of the room, each scanned projector showing its share; see "Design on the room" in section 8 |
 | Room edges | The room's edges from a projector's scan, in camera space, as content for a room view |
@@ -248,6 +248,7 @@ arguments means `true`.
 /output/<id>/enabled bool     /output/<id>/brightness|contrast|gamma
 /output/<id>/blend/<left|right|top|bottom>/width 0..0.5    /output/<id>/blend/gamma
 /source/<id>/play bool        /source/<id>/loop bool    /source/<id>/speed    /source/<id>/restart
+/source/<id>/audio_reactive bool (generators: move with the music)
 /cue/go                       /cue/<id>/go              /cue/stop         /cue/back
 /cue/pause                    /cue/resume               /cue/seek <seconds>
 /show/go_guard 0..5 s         /music/volume 0..1
@@ -530,7 +531,7 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   *Nocturnal alley*, *Tesseract prism*, *Clockmaker workshop*, *Neon subway portal*,
   *Paper-cut forest*, *Ukiyo-e torii storm*, *Cathedral stained glass*, *Lantern attic village*) and *Illusions* (*Cafe wall*, *Barber pole*,
   *Infinite shaft*, *Spinning column*, *Stepping feet*, *Lilac chaser*, *Waterfall drift*),
-  bringing forty-five ready-to-use looks out of the box alongside click-or-drag *Widgets*.
+  bringing fifty-seven ready-to-use looks out of the box alongside click-or-drag *Widgets*.
 - **Device status.** *Device status, orb* (or *minimal*, *neon*, *retro*) in a piece's content
   menu, or `"content": {"kind": "device_status", "style": "neon"}`, is a live panel of the
   computer's battery, its Wi-Fi and the phone's battery, each with a big number and a small

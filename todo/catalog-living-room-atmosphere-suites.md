@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: ambient
 files: [crates/lumap-core/src/haptics/mod.rs, crates/lumap-core/src/haptics/lamp.rs, crates/lumap-sources/src/ambient_sound.rs, crates/lumap-session/src/state/ambient_presets.rs, crates/lumap-app/src/editor/panels/command_palette.rs, crates/lumap-app/src/editor/panels/steps/ambient.rs]
-depends: [catalog-art-clocks-and-style-packs, catalog-pro-room-widgets, catalog-procedural-looks-and-audio-sync]
+depends: [catalog-art-clocks-and-style-packs, catalog-pro-room-widgets]
 added: 2026-12-13
 ---
 Combine the new Art Clocks, Pro Widgets, Procedural Looks, offline procedural audio soundscapes, and DS4 lightbar/haptics into 5 one-click Living-Room Atmosphere Suites.

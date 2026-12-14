@@ -127,6 +127,10 @@ pub enum SourceKind {
         /// Tint colour, RGBA in `[0,1]`.
         #[serde(default = "default_white")]
         color: [f32; 4],
+        /// Whether it moves with the music that is playing (`/source/<id>/audio_reactive`):
+        /// off unless asked for, and nothing changes while nothing plays.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        audio_reactive: bool,
     },
     /// The time of day, drawn as a clock. Clear where nothing is drawn.
     Clock {

@@ -202,6 +202,7 @@ fn look_source(name: &str, speed: f32) -> SourceKind {
             pattern: GeneratorKind::Plasma,
             speed,
             color: [0.5, 0.8, 1.0, 1.0],
+            audio_reactive: false,
         },
         Look::source_kind,
     )

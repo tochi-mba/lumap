@@ -127,6 +127,7 @@ pub(in crate::editor::panels) fn source_settings(
             pattern,
             speed,
             color,
+            ..
         } => generator_controls(
             ui,
             editor,

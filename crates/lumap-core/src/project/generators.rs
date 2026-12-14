@@ -11,14 +11,16 @@ pub enum GeneratorCategory {
     Illusions,
     /// For mapped boxes, frames and windows.
     Edges,
-    /// For walls and buildings.
+    /// For walls and buildings: facade tricks, architectural graphics and kinetic patterns.
     Facade,
-    /// Water, fire, sky.
+    /// Water, fire, sky, the hearth.
     Nature,
     /// For a dance floor.
     Party,
     /// For an anniversary, a proposal, a first dance.
     Romance,
+    /// For the time of year: blossom, autumn lanterns, frost.
+    Seasonal,
     /// The original six: plasma, noise, colour cycle, strobe, radar, grid pulse.
     Classic,
 }
@@ -33,7 +35,7 @@ pub const STROBE_FLASHES_PER_SECOND: f32 = 2.5;
 
 impl GeneratorCategory {
     /// Every category, in menu order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Scenes,
         Self::Illusions,
         Self::Edges,
@@ -41,6 +43,7 @@ impl GeneratorCategory {
         Self::Nature,
         Self::Party,
         Self::Romance,
+        Self::Seasonal,
         Self::Classic,
     ];
 
@@ -55,13 +58,14 @@ impl GeneratorCategory {
             Self::Nature => "Nature",
             Self::Party => "Party",
             Self::Romance => "Romance",
+            Self::Seasonal => "Seasonal",
         }
     }
 }
 
 impl GeneratorKind {
     /// Every kind, for menus.
-    pub const ALL: [Self; 49] = [
+    pub const ALL: [Self; 61] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -111,6 +115,18 @@ impl GeneratorKind {
         Self::Kaleidoscope,
         Self::Hearts,
         Self::Candle,
+        Self::TopoContour,
+        Self::BauhausGrid,
+        Self::SunShafts,
+        Self::CrtPhosphor,
+        Self::KineticMoire,
+        Self::HearthEmbers,
+        Self::SolarNebula,
+        Self::InkFlow,
+        Self::LissajousLaser,
+        Self::CherryDrift,
+        Self::AutumnLanterns,
+        Self::FrostCrystal,
     ];
 
     /// Which menu group the kind belongs to.
@@ -151,12 +167,27 @@ impl GeneratorKind {
             | Self::Radar
             | Self::GridPulse => GeneratorCategory::Classic,
             Self::EdgeChase | Self::Outline | Self::Scan => GeneratorCategory::Edges,
-            Self::Bricks | Self::Windows | Self::Blocks | Self::Wireframe => {
-                GeneratorCategory::Facade
-            }
-            Self::Water | Self::Fire | Self::Aurora | Self::Stars => GeneratorCategory::Nature,
-            Self::Disco | Self::Kaleidoscope => GeneratorCategory::Party,
+            Self::Bricks
+            | Self::Windows
+            | Self::Blocks
+            | Self::Wireframe
+            | Self::TopoContour
+            | Self::BauhausGrid
+            | Self::SunShafts
+            | Self::CrtPhosphor
+            | Self::KineticMoire => GeneratorCategory::Facade,
+            Self::Water
+            | Self::Fire
+            | Self::Aurora
+            | Self::Stars
+            | Self::HearthEmbers
+            | Self::SolarNebula
+            | Self::InkFlow => GeneratorCategory::Nature,
+            Self::Disco | Self::Kaleidoscope | Self::LissajousLaser => GeneratorCategory::Party,
             Self::Hearts | Self::Candle => GeneratorCategory::Romance,
+            Self::CherryDrift | Self::AutumnLanterns | Self::FrostCrystal => {
+                GeneratorCategory::Seasonal
+            }
         }
     }
 
@@ -212,6 +243,18 @@ impl GeneratorKind {
             Self::Kaleidoscope => "Kaleidoscope",
             Self::Hearts => "Hearts",
             Self::Candle => "Candle",
+            Self::TopoContour => "Topographic contours",
+            Self::BauhausGrid => "Bauhaus grid",
+            Self::SunShafts => "Sun shafts",
+            Self::CrtPhosphor => "CRT phosphor",
+            Self::KineticMoire => "Kinetic moire",
+            Self::HearthEmbers => "Hearth embers",
+            Self::SolarNebula => "Solar nebula",
+            Self::InkFlow => "Ink flow",
+            Self::LissajousLaser => "Lissajous laser",
+            Self::CherryDrift => "Cherry blossom drift",
+            Self::AutumnLanterns => "Autumn lanterns",
+            Self::FrostCrystal => "Frost crystal",
         }
     }
 

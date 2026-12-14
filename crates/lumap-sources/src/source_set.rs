@@ -2,8 +2,8 @@
 
 use crate::live_input::camera::CameraBackend;
 use crate::{
-    instep, live_input, open_source_with, room_light, style_pack, Frame, FrameSource, SourceError,
-    Standby, StaticSource,
+    instep, live_input, open_source_with, room_light, style_pack, AudioPulse, Frame, FrameSource,
+    SourceError, Standby, StaticSource,
 };
 use lumap_core::project::{Project, SourceKind};
 use std::collections::HashMap;
@@ -32,6 +32,8 @@ pub struct SourceSet {
     style_pack: Option<lumap_core::style_pack::PackStyle>,
     /// Per-source style pack overrides keyed by source id.
     source_style_overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
+    /// What the music is doing this frame (see [`SourceSet::set_audio_pulse`]).
+    pulse: AudioPulse,
 }
 
 /// The camera a camera source shows: the one it names, or the show's camera when it names none
@@ -108,6 +110,7 @@ impl SourceSet {
                 room_light: None,
                 style_pack: None,
                 source_style_overrides: HashMap::new(),
+                pulse: AudioPulse::QUIET,
             },
             errors,
         )
@@ -489,7 +492,26 @@ impl SourceSet {
         self.cameras.remove(&id);
         self.source_ms.remove(&id);
         source.set_room_light(self.room_light);
+        source.set_audio_pulse(self.pulse);
         self.sources.insert(id, source);
+    }
+
+    /// Tells every source what the music is doing this frame, before it is polled:
+    /// [`AudioPulse::QUIET`] while nothing plays. Only a generator whose `audio_reactive`
+    /// switch is on draws anything different for it. Every source is told every time, so one
+    /// opened since the last pulse hears the music too.
+    pub fn set_audio_pulse(&mut self, pulse: AudioPulse) {
+        let pulse = pulse.clamped();
+        self.pulse = pulse;
+        for src in self.sources.values_mut() {
+            src.set_audio_pulse(pulse);
+        }
+    }
+
+    /// What the music was doing at the last [`SourceSet::set_audio_pulse`].
+    #[must_use]
+    pub fn audio_pulse(&self) -> AudioPulse {
+        self.pulse
     }
 
     /// Sets the active room-light adaptation across clocks and ambient widgets (`None` disables).

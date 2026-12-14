@@ -366,6 +366,7 @@ fn a_generator_and_a_solid_colour_have_live_colour_parts() {
             pattern: GeneratorKind::Plasma,
             speed: 1.0,
             color: [1.0, 0.5, 0.25, 1.0],
+            audio_reactive: false,
         },
     });
     p.sources.push(Source {
@@ -431,6 +432,7 @@ fn source_transport_params() {
             pattern: GeneratorKind::Plasma,
             speed: 1.0,
             color: [1.0; 4],
+            audio_reactive: false,
         },
     });
     let set = |p: &mut Project, a: &str, v: ParamValue| {
@@ -499,6 +501,7 @@ fn source_transport_params() {
             pattern: GeneratorKind::Noise,
             speed: 1.0,
             color: [1.0; 4],
+            audio_reactive: false,
         },
         SourceKind::Image { path: "i".into() },
         SourceKind::Spout {
@@ -528,10 +531,11 @@ fn source_transport_params() {
         SourceKind::Generator {
             pattern: GeneratorKind::Radar,
             speed: 1.0,
-            color: [1.0; 4]
+            color: [1.0; 4],
+            audio_reactive: false,
         }
     );
-    assert_eq!(GeneratorKind::ALL.len(), 49);
+    assert_eq!(GeneratorKind::ALL.len(), 61);
     let names: std::collections::HashSet<_> =
         GeneratorKind::ALL.iter().map(|g| g.label()).collect();
     assert_eq!(names.len(), GeneratorKind::ALL.len(), "labels are unique");
@@ -545,6 +549,105 @@ fn source_transport_params() {
         }
     ));
     assert_eq!(GeneratorKind::Candle.category(), GeneratorCategory::Romance);
+}
+
+#[test]
+fn the_seasonal_and_new_architectural_looks_read_and_audio_reactive_is_a_live_switch() {
+    // The seasonal group, in the menu before the classics.
+    assert_eq!(GeneratorCategory::ALL.len(), 9);
+    assert_eq!(GeneratorCategory::Seasonal.label(), "Seasonal");
+    let seasonal: Vec<GeneratorKind> = GeneratorKind::ALL
+        .into_iter()
+        .filter(|k| k.category() == GeneratorCategory::Seasonal)
+        .collect();
+    assert_eq!(
+        seasonal,
+        [
+            GeneratorKind::CherryDrift,
+            GeneratorKind::AutumnLanterns,
+            GeneratorKind::FrostCrystal
+        ]
+    );
+    assert_eq!(
+        GeneratorKind::LissajousLaser.category(),
+        GeneratorCategory::Party
+    );
+    assert_eq!(
+        GeneratorKind::HearthEmbers.category(),
+        GeneratorCategory::Nature
+    );
+    assert_eq!(
+        GeneratorKind::BauhausGrid.category(),
+        GeneratorCategory::Facade
+    );
+    // A file names them in snake case; a generator without the switch is not reactive, and
+    // one that is says so.
+    let g: Source = toml::from_str(
+        "id = \"g\"
+kind = \"generator\"
+pattern = \"frost_crystal\"
+audio_reactive = true
+",
+    )
+    .unwrap();
+    assert_eq!(
+        g.kind,
+        SourceKind::Generator {
+            pattern: GeneratorKind::FrostCrystal,
+            speed: 1.0,
+            color: [1.0; 4],
+            audio_reactive: true,
+        }
+    );
+    let quiet: Source = toml::from_str(
+        "id = \"q\"
+kind = \"generator\"
+pattern = \"crt_phosphor\"
+",
+    )
+    .unwrap();
+    assert!(matches!(
+        quiet.kind,
+        SourceKind::Generator {
+            pattern: GeneratorKind::CrtPhosphor,
+            audio_reactive: false,
+            ..
+        }
+    ));
+    // Off is not written; on is.
+    assert!(!toml::to_string(&quiet).unwrap().contains("audio_reactive"));
+    assert!(toml::to_string(&g)
+        .unwrap()
+        .contains("audio_reactive = true"));
+
+    // Live: OSC, MIDI and cues reach it as /source/<id>/audio_reactive, a bool or 0 and 1.
+    let mut p = demo_project();
+    p.sources.push(quiet);
+    let address = "/source/q/audio_reactive";
+    let get = |p: &Project, at: &str| p.get_param(&ParamAddress::parse(at).unwrap());
+    assert_eq!(get(&p, address), Some(ParamValue::Bool(false)));
+    let set = |p: &mut Project, value: ParamValue| {
+        p.apply_patch(&ParamPatch {
+            address: ParamAddress::parse(address).unwrap(),
+            value,
+        })
+    };
+    set(&mut p, ParamValue::Bool(true)).unwrap();
+    assert_eq!(get(&p, address), Some(ParamValue::Bool(true)));
+    set(&mut p, ParamValue::Number(0.0)).unwrap();
+    assert_eq!(get(&p, address), Some(ParamValue::Bool(false)));
+    set(&mut p, ParamValue::Number(1.0)).unwrap();
+    assert_eq!(get(&p, address), Some(ParamValue::Bool(true)));
+    assert!(set(&mut p, ParamValue::Text("loud".into())).is_err());
+    // Only a generator has the switch: the demo's grid is a test pattern.
+    let other = "/source/grid/audio_reactive";
+    assert_eq!(get(&p, other), None);
+    assert!(p
+        .apply_patch(&ParamPatch {
+            address: ParamAddress::parse(other).unwrap(),
+            value: ParamValue::Bool(true),
+        })
+        .is_err());
 }
 
 #[test]
@@ -582,6 +685,7 @@ fn the_strobe_is_safe_as_it_comes_and_warns_when_it_is_not() {
             pattern: GeneratorKind::Strobe,
             speed,
             color: [1.0; 4],
+            audio_reactive: false,
         },
     };
     p.sources.push(strobe_at(1.0));

@@ -1,0 +1,163 @@
+//! Feeds the live beat bus ([`lumap_sources::AudioPulse`]) from the sound that plays: the
+//! show's songs and the ambient scene's sounds, the louder of them, heard by the same
+//! [`Ear`] the room effects listen with, so the looks and the room keep the same beat.
+//!
+//! What is heard is turned into a pulse here and nowhere else, and only from the meters the
+//! players already keep: the follower never reads a clock of its own (the caller says what time
+//! it is), so a test can hear a song frame by frame.
+
+use crate::room::signals::Ear;
+use lumap_sources::AudioPulse;
+use std::time::Instant;
+
+/// The fewest seconds between two beats the looks answer: at most three a second, the most
+/// whole-picture flashes a second that is safe to show (see
+/// [`lumap_core::project::PHOTOSAFE_FLASHES_PER_SECOND`]). A faster beat is answered every
+/// other time.
+pub const BEAT_GAP_LEAST: f64 = 1.0 / 3.0;
+/// How long the pulse of a beat takes to fall to a third of itself, in seconds: as the room's.
+const BEAT_TAU: f64 = 0.15;
+/// A level under this is silence, as it is for the room's ear.
+const SILENT: f32 = 0.01;
+
+/// Follows the sound frame by frame and says what it is doing as an [`AudioPulse`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PulseFollower {
+    ear: Ear,
+    /// When it first heard, the clock [`PulseFollower::follow`] counts from.
+    born: Option<Instant>,
+    /// The ear's beat pulse at the last hearing: a rise is a new beat.
+    last_pulse: f32,
+    /// When the last beat the looks answer came, in seconds of the follower's clock.
+    beat_at: Option<f64>,
+}
+
+impl PulseFollower {
+    /// What the sound is doing at `now`, from the levels of the players (left and right, `0..1`;
+    /// `None` for one that is not playing). [`AudioPulse::QUIET`] while none plays.
+    pub fn follow(&mut self, levels: [Option<[f32; 2]>; 2], now: Instant) -> AudioPulse {
+        let secs = now
+            .saturating_duration_since(*self.born.get_or_insert(now))
+            .as_secs_f64();
+        let level = levels
+            .into_iter()
+            .flatten()
+            .map(|[l, r]| l.max(r))
+            .reduce(f32::max);
+        self.hear(level, secs)
+    }
+
+    /// What the sound is doing at clock time `now` (seconds, rising) when it is as loud as
+    /// `level` (`0..1`), or `None` when nothing plays. While nothing plays, or the sound is
+    /// too quiet to hear, the pulse is [`AudioPulse::QUIET`]; the ear still hears the silence,
+    /// so the tempo is forgotten after a while as it is for the room.
+    pub fn hear(&mut self, level: Option<f32>, now: f64) -> AudioPulse {
+        self.ear.hear(level.unwrap_or(0.0), now);
+        let pulse = self.ear.beat_pulse(now);
+        // The ear's pulse only ever falls between beats; a rise is a beat just heard.
+        let rose = pulse > self.last_pulse + 1e-4;
+        self.last_pulse = pulse;
+        if rose && self.beat_at.is_none_or(|at| now - at >= BEAT_GAP_LEAST) {
+            self.beat_at = Some(now);
+        }
+        if level.is_none_or(|l| l.is_nan() || l < SILENT) {
+            return AudioPulse::QUIET;
+        }
+        let since = self.beat_at.map(|at| (now - at).max(0.0));
+        let hit = since.map_or(0.0, |s| (-s / BEAT_TAU).exp() as f32);
+        let phase = match (since, self.ear.bpm()) {
+            (Some(s), Some(bpm)) => (s * f64::from(bpm) / 60.0).fract() as f32,
+            _ => 0.0,
+        };
+        AudioPulse {
+            env: self.ear.peak(),
+            bass: self.ear.bar_energy(),
+            beat_phase: phase,
+            beat_hit: hit,
+        }
+        .clamped()
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::float_cmp)]
+mod tests {
+    use super::*;
+
+    /// Plays a click track: `level` on the first frame of every beat `every` frames apart, a
+    /// low hum between, 60 frames a second, for `frames` frames. Returns the pulse of every
+    /// frame.
+    fn click_track(f: &mut PulseFollower, every: u32, frames: u32) -> Vec<AudioPulse> {
+        (0..frames)
+            .map(|k| {
+                let level = if k > 0 && k % every == 0 { 0.8 } else { 0.1 };
+                f.hear(Some(level), f64::from(k) / 60.0)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn nothing_playing_is_quiet() {
+        let mut f = PulseFollower::default();
+        for k in 0..120 {
+            assert_eq!(f.hear(None, f64::from(k) / 60.0), AudioPulse::QUIET);
+        }
+        let now = Instant::now();
+        assert_eq!(f.follow([None, None], now), AudioPulse::QUIET);
+    }
+
+    #[test]
+    fn a_steady_beat_hits_on_the_beat_and_its_phase_runs_between() {
+        let mut f = PulseFollower::default();
+        // A beat every half second (120 a minute) for four seconds.
+        let pulses = click_track(&mut f, 30, 241);
+        // On the beat at 3 s: the hit is whole and the beat has just begun.
+        let on = pulses[180];
+        assert!(on.beat_hit > 0.99, "{on:?}");
+        assert!(on.beat_phase < 0.01, "{on:?}");
+        assert!(on.env > 0.79, "{on:?}");
+        // A quarter of a second on, half way to the next beat: the hit has died to a fifth.
+        let half = pulses[195];
+        assert!((0.45..0.55).contains(&half.beat_phase), "{half:?}");
+        assert!((0.1..0.25).contains(&half.beat_hit), "{half:?}");
+        assert!((half.env - 0.1).abs() < 1e-6, "{half:?}");
+        assert!(half.bass > 0.0 && half.bass < 1.0, "{half:?}");
+        // Every beat is answered.
+        let hits = pulses
+            .windows(2)
+            .filter(|w| w[1].beat_hit > w[0].beat_hit + 0.5)
+            .count();
+        assert_eq!(hits, 8, "a beat at every half second from 0.5 s to 4 s");
+    }
+
+    #[test]
+    fn a_beat_faster_than_three_a_second_is_answered_every_other_time() {
+        let mut f = PulseFollower::default();
+        // A beat every 16 frames, nearly four a second, for four seconds.
+        let pulses = click_track(&mut f, 16, 240);
+        let hits: Vec<usize> = pulses
+            .windows(2)
+            .enumerate()
+            .filter(|(_, w)| w[1].beat_hit > w[0].beat_hit + 0.5)
+            .map(|(i, _)| i + 1)
+            .collect();
+        assert!((5..=8).contains(&hits.len()), "{hits:?}");
+        for pair in hits.windows(2) {
+            let gap = (pair[1] - pair[0]) as f64 / 60.0;
+            assert!(gap >= BEAT_GAP_LEAST - 1e-9, "{hits:?}");
+        }
+    }
+
+    #[test]
+    fn the_louder_player_and_side_is_heard() {
+        let mut f = PulseFollower::default();
+        let t0 = Instant::now();
+        let p = f.follow([Some([0.2, 0.5]), Some([0.3, 0.1])], t0);
+        assert!((p.env - 0.5).abs() < 1e-6, "{p:?}");
+        let p = f.follow([None, Some([0.3, 0.1])], t0);
+        assert!((p.env - 0.3).abs() < 1e-6, "{p:?}");
+        assert_eq!(f.follow([None, None], t0), AudioPulse::QUIET);
+        // A player whose meter reads silence is as good as none.
+        assert_eq!(f.follow([Some([0.0, 0.004]), None], t0), AudioPulse::QUIET);
+    }
+}

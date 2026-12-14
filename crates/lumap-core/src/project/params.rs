@@ -89,6 +89,9 @@ impl Project {
                         ["color", part],
                         SourceKind::Generator { color, .. } | SourceKind::Solid { color },
                     ) => color_part(part).map(|i| Number(f64::from(color[i]))),
+                    (["audio_reactive"], SourceKind::Generator { audio_reactive, .. }) => {
+                        Some(Bool(*audio_reactive))
+                    }
                     (["text"], SourceKind::Room { text, .. }) => {
                         Some(ParamValue::Text(text.clone()))
                     }
@@ -303,6 +306,12 @@ impl Project {
                 {
                     let i = color_part(part).ok_or_else(unknown)?;
                     color[i] = num()?.clamp(0.0, 1.0) as f32;
+                    return Ok(());
+                }
+                if let (["audio_reactive"], SourceKind::Generator { audio_reactive, .. }) =
+                    (rest, &mut s.kind)
+                {
+                    *audio_reactive = boolean()?;
                     return Ok(());
                 }
                 if let (["text"], SourceKind::Room { text, .. }) = (rest, &mut s.kind) {

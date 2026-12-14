@@ -286,6 +286,8 @@ pub struct Editor {
     pub jukebox: super::jukebox::Jukebox,
     /// The ambient scene's sounds, playing.
     pub ambient_sound: super::ambient_sound::AmbientSound,
+    /// Hears the songs and the ambient sounds for the looks that move with the music.
+    pub pulse: super::pulse::PulseFollower,
     /// Reads picked songs and listens to the music for a show, in the background.
     pub maker: super::showmaker::ShowMaker,
     /// When the ambient scene plays (the scene itself is in the project).
@@ -469,6 +471,7 @@ impl Editor {
             room_views: super::room_view::RoomViews::default(),
             jukebox: super::jukebox::Jukebox::default(),
             ambient_sound: super::ambient_sound::AmbientSound::default(),
+            pulse: super::pulse::PulseFollower::default(),
             maker: super::showmaker::ShowMaker::default(),
             ambient: lumap_core::ambient::Flow::new(),
             ambient_on_since: None,

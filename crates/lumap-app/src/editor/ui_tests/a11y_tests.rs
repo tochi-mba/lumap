@@ -46,6 +46,7 @@ fn every_control_has_a_name() {
             pattern: GeneratorKind::Plasma,
             speed: 1.0,
             color: [1.0, 1.0, 1.0, 1.0],
+            audio_reactive: false,
         },
     });
     project.sources.push(lumap_core::project::Source {
