@@ -20,3 +20,5 @@ Changes:
 
 Done looks like:
 - `cargo xtask check-docs`, `cargo xtask site`, `python scripts/check_site.py`, and `installer/smoke-test.ps1` pass with zero doc/code drift.
+
+Note (2026-12-14, claude/lumap-docs-ui-ux-review-b5edc3): The docs review of 2026-12-14 split work out of this task so it need not wait for the perf chain. Taken by docs-fix-stale-facts: the look count (LOOKS has 57 today, not 45 or 47), the phone remote's tab count, the pasted break in docs/manual.md, the invalid .lumap.toml snippet in site/docs.html. Taken by docs-reference-from-code: shortcut, OSC and command-line tables generated from the code. Taken by docs-developers-area: validating every TOML and JSON snippet. Taken by docs-manual-split-by-workspace and app-help-opens-docs: the installer bundling the full docs. What is left here: the xtask check-docs cross-checks nothing else covers (SourceKind count, settings defaults), --features spout,hands, archiving the finished plan docs, the installer wizard copy and engine starter packs.

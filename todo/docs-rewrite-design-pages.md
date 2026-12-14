@@ -1,0 +1,55 @@
+---
+id: docs-rewrite-design-pages
+title: Rewrite the Design pages as tasks: surfaces, warps, masks, the library and looks, with menus as tables
+status: open
+priority: 3
+area: docs
+files: [docs/manual.md, docs/room-effects.md, docs/audience-view.md, crates/lumap-core/src/looks.rs]
+depends: [docs-manual-split-by-workspace, docs-screenshots-five-workspaces]
+added: 2026-12-14
+---
+From the docs review of 2026-12-14. One of four rewrite tasks (Rig, Design, Ambient and
+Interactive, Perform). `docs-manual-split-by-workspace` has moved the text onto pages; this
+makes those pages easy to follow, to `docs/STYLE.md`.
+
+What is wrong with the text today (line numbers are of `docs/manual.md` before the split):
+- Section 2's bullet "Right-click on the canvas" is one bullet of about 330 words that lists
+  every menu item for a surface, a corner, a cut-out point, a pin, empty canvas, a projector
+  on the stage, empty stage, a projector's card in Rig, the Camera card and a finished scan.
+  Nobody can find one item in it.
+- The sources table's "Generator" row (line 105) is a single table cell of 1,394 characters.
+  It holds all 33 patterns in seven groups, how audio reaction works, the rule about true
+  black, and, at the very end, a safety warning: the strobe above three flashes a second can
+  trigger seizures in people with photosensitive epilepsy. A warning like that must not be the
+  last clause of a table cell.
+- "Masks", "Library right-click" and "Opacity and Level" are single bullets carrying four or
+  five separate tasks each.
+- The canvas views (Projector, Whole room, extra cameras, audience seats) and the overlays
+  (Wall photo, Focus map, Simulate room optics) are explained inside "The camera".
+
+For each page under Design (Surfaces; Corner pin; Bezier mesh; Masks and pins; Align, lock
+and order; The canvas; Whole room and mapping with the wall; Focus map and room optics; The
+content library; Images, video and sequences; Looks; Room effects; Design on the room; The
+camera as content; Spout):
+1. The how-to template: what you will have, "Before you start", numbered steps of one action,
+   "You should see" with a named shot, "If it goes wrong".
+2. Right-click menus as reference tables, one per place: "What you right-click" against "What
+   the menu offers", built from the menus in the code, not from the old bullet.
+3. Content kinds: one row per kind (test pattern, solid, image, video, sequence, generator,
+   Spout, room view, room edges) with one line each and a link to its page. The generator
+   groups become a table of their own on the Looks page (or link to `docs-looks-gallery`).
+4. The strobe warning becomes a Warning callout on the Looks page and on the generator's own
+   entry, and says the same thing the inspector and `lumap validate` say.
+5. A short "Which view am I in?" explanation for the canvas: what each view draws, when it is
+   offered (Whole room only after a scan), and where handles can be edited.
+6. Mouse and key actions for the canvas as a table (drag, Shift-drag, Alt-click, arrows with
+   Shift and Alt, scroll, middle-drag, `0`, `G`, `S`, `L`, Ctrl+D), agreeing with `SHORTCUTS`.
+7. The TOML for `room_edges` and `room_view` moves to the project file reference with a link
+   from the page.
+
+Done looks like:
+- Each Design page fits the template, has at least one picture, and its steps were followed
+  once in the app by the person writing them.
+- No table cell over about 40 words and no bullet over about 60.
+- The seizure warning is a callout a reader cannot miss.
+- Every menu item named exists in the code under that menu (listed in the PR).
