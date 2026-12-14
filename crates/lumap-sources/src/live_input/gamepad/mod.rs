@@ -9,8 +9,8 @@
 //! Several controllers at once: the helper reports every `XInput` slot and the DSU listener
 //! keeps every slot's pad apart by slot and MAC, so [`GamepadHub::devices`] lists each pad
 //! under a stable id ([`devices`]) and [`GamepadHub::rumble_on`] buzzes one of them. Sticks
-//! are handed on raw; the one user deadzone is applied where they are read
-//! ([`apply_deadzone`]).
+//! are handed on raw; each pad's measured rest is taken off first ([`rest::centre_state`]),
+//! then the one user deadzone is applied where they are read ([`apply_deadzone`]).
 
 use super::awake::System;
 use std::io::Write;
@@ -440,6 +440,7 @@ pub mod devices;
 pub mod dualsense;
 mod helper;
 mod protocol;
+pub mod rest;
 use devices::merge_devices;
 pub use devices::{ControllerDevice, ControllerKey};
 pub use protocol::{

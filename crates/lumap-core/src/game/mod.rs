@@ -78,6 +78,9 @@ pub struct GameConfig {
     /// take the role their name suggests ([`infer_surface_role`]).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub surface_roles: BTreeMap<String, String>,
+    /// How hard the built-in game plays (`/game/difficulty`); Chill unless the show chose.
+    #[serde(default, skip_serializing_if = "crate::arcade::Difficulty::is_default")]
+    pub difficulty: crate::arcade::Difficulty,
 }
 
 impl Default for GameConfig {
@@ -98,6 +101,7 @@ impl Default for GameConfig {
             controller_location: None,
             controller_roles: Vec::new(),
             surface_roles: BTreeMap::new(),
+            difficulty: crate::arcade::Difficulty::default(),
         }
     }
 }
@@ -145,6 +149,7 @@ impl GameConfig {
             ["deadzone"] => Some(ParamValue::Number(f64::from(self.stick_deadzone))),
             ["spout_sender"] => Some(ParamValue::Text(self.spout_sender.clone())),
             ["osc_port"] => Some(ParamValue::Number(f64::from(self.osc_port))),
+            ["difficulty"] => Some(ParamValue::Text(self.difficulty.name().to_string())),
             _ => None,
         }
     }
@@ -195,6 +200,15 @@ impl GameConfig {
                     .map(|v| self.osc_port = v.round() as u16)
                     .is_some(),
             ),
+            ["difficulty"] => {
+                let d = match value {
+                    ParamValue::Text(t) => crate::arcade::Difficulty::parse(t),
+                    other => other
+                        .as_f64()
+                        .and_then(crate::arcade::Difficulty::from_number),
+                };
+                Some(d.map(|d| self.difficulty = d).is_some())
+            }
             _ => None,
         }
     }

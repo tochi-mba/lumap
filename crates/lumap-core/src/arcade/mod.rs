@@ -15,12 +15,15 @@ mod geom;
 mod hud_font;
 mod render;
 
+mod tuning;
 mod types;
 use crate::game::{RumblePulse, StageKit};
+pub use tuning::Difficulty;
+use tuning::Tuning;
 pub use types::{ArcadeHud, ArcadeInput, ArcadeSfx};
 use types::{Ball, Brick, Particle, PowerCapsule, PowerKind, SurfaceZone};
 
-/// Base ball speed in stage heights per second.
+/// Base ball speed in stage heights per second (Normal; see [`Difficulty`]).
 const BASE_BALL_SPEED: f32 = 0.62;
 /// Maximum ball speed after portal boosts.
 const MAX_BALL_SPEED: f32 = 1.15;
@@ -34,6 +37,10 @@ const PADDLE_HALF_H: f32 = 0.012;
 const BASE_PADDLE_W: f32 = 0.16;
 /// Widened paddle width during a `WidePaddle` power-up.
 const WIDE_PADDLE_W: f32 = 0.25;
+/// How fast a full stick moves the paddle, in stage widths a second.
+const STICK_SPEED: f32 = 1.05;
+/// How quickly an eased stick brings the paddle up to speed, per second.
+const STICK_EASE: f32 = 10.0;
 /// Maximum simultaneous balls in multiball.
 const MAX_BALLS: usize = 4;
 /// Radius of a falling power capsule, in stage heights.
@@ -101,10 +108,18 @@ pub struct RoomBreaker {
     pub(super) steps: u64,
     /// How many times the game may have changed what it shows: its steps and its restarts.
     pub(super) revision: u64,
+    /// How hard it plays.
+    pub(super) difficulty: Difficulty,
+    /// The numbers [`Self::difficulty`] plays with.
+    pub(super) tuning: Tuning,
+    /// The paddle's speed from an eased stick, in stage widths a second.
+    pub(super) stick_vel: f32,
 }
 
 impl RoomBreaker {
-    /// Builds a new game directly from the calibrated surfaces in `kit`.
+    /// Builds a new game directly from the calibrated surfaces in `kit`, at
+    /// [`Difficulty::Normal`] (the editor hands it the show's own with
+    /// [`Self::with_difficulty`]).
     #[must_use]
     pub fn from_stage_kit(kit: &StageKit) -> Self {
         let mut banks = Vec::new();
@@ -156,6 +171,9 @@ impl RoomBreaker {
             pending_sfx: Vec::new(),
             steps: 0,
             revision: 0,
+            difficulty: Difficulty::Normal,
+            tuning: Difficulty::Normal.tuning(),
+            stick_vel: 0.0,
         };
         game.paddle_x = game.home_x();
         game.populate_bricks();
@@ -163,16 +181,41 @@ impl RoomBreaker {
         game
     }
 
+    /// The same game at `difficulty`, started again at wave 1.
+    #[must_use]
+    pub fn with_difficulty(mut self, difficulty: Difficulty) -> Self {
+        self.set_difficulty(difficulty);
+        self
+    }
+
+    /// Plays at `difficulty` from now on: a change starts the game again at wave 1 (its lives,
+    /// paddle and ball are the difficulty's). The same difficulty changes nothing.
+    pub fn set_difficulty(&mut self, difficulty: Difficulty) {
+        if difficulty == self.difficulty {
+            return;
+        }
+        self.difficulty = difficulty;
+        self.tuning = difficulty.tuning();
+        self.restart();
+    }
+
+    /// How hard it plays.
+    #[must_use]
+    pub fn difficulty(&self) -> Difficulty {
+        self.difficulty
+    }
+
     /// Resets score, wave, lives, bricks, and ball while keeping the calibrated room layout.
     pub fn restart(&mut self) {
         self.revision += 1;
         self.score = 0;
         self.wave = 1;
-        self.lives = 3;
+        self.lives = self.tuning.lives;
         self.combo = 0;
         self.bricks_broken_total = 0;
         self.wide_timer = 0.0;
-        self.paddle_w = BASE_PADDLE_W;
+        self.stick_vel = 0.0;
+        self.paddle_w = self.tuning.paddle_w;
         self.paddle_x = self.home_x();
         self.game_over = false;
         self.pending_rumble = None;
@@ -361,7 +404,7 @@ impl RoomBreaker {
             x: self.paddle_x,
             y: PADDLE_Y - PADDLE_HALF_H - BALL_RADIUS - 0.004,
             vx: 0.24,
-            vy: -BASE_BALL_SPEED,
+            vy: -self.tuning.base_speed,
             stuck: true,
             warp_cooldown: 0.0,
             trail: [(self.paddle_x, PADDLE_Y); 6],
@@ -374,7 +417,7 @@ impl RoomBreaker {
         if self.wide_timer > 0.0 {
             self.wide_timer = (self.wide_timer - dt).max(0.0);
             if self.wide_timer == 0.0 {
-                self.paddle_w = BASE_PADDLE_W;
+                self.paddle_w = self.tuning.paddle_w;
             }
         }
         for z in self
@@ -396,10 +439,16 @@ impl RoomBreaker {
     fn update_paddle(&mut self, dt: f32, input: ArcadeInput) {
         let half = self.paddle_w * 0.5;
         let dir = (i32::from(input.right) - i32::from(input.left)) as f32;
+        let stick = dir == 0.0 && input.axis_x.abs() > 0.01;
+        if !stick {
+            self.stick_vel = 0.0;
+        }
         if dir != 0.0 {
             self.paddle_x += dir * 0.95 * dt;
-        } else if input.axis_x.abs() > 0.01 {
-            self.paddle_x += input.axis_x.clamp(-1.0, 1.0) * 1.05 * dt;
+        } else if stick && self.tuning.eased_stick {
+            self.paddle_x += self.eased_stick(dt, input.axis_x) * dt;
+        } else if stick {
+            self.paddle_x += input.axis_x.clamp(-1.0, 1.0) * STICK_SPEED * dt;
         } else if let Some(px) = input.pointer_x {
             let target = px.clamp(half, 1.0 - half);
             let delta = target - self.paddle_x;
@@ -415,9 +464,20 @@ impl RoomBreaker {
         }
     }
 
+    /// The paddle's speed this step from a stick held at `axis`: eased towards the speed it
+    /// asks for, which grows with the square of how far it is pushed (fine control near the
+    /// middle, full speed at the edge).
+    fn eased_stick(&mut self, dt: f32, axis: f32) -> f32 {
+        let a = axis.clamp(-1.0, 1.0);
+        let want = a * a.abs() * STICK_SPEED;
+        self.stick_vel += (want - self.stick_vel) * (dt * STICK_EASE).min(1.0);
+        self.stick_vel
+    }
+
     fn launch_stuck_balls(&mut self) {
+        let t = self.tuning;
         let speed =
-            (BASE_BALL_SPEED + 0.04 * (self.wave.saturating_sub(1) as f32)).min(MAX_BALL_SPEED);
+            (t.base_speed + t.per_wave * (self.wave.saturating_sub(1) as f32)).min(t.max_speed);
         for b in &mut self.balls {
             if b.stuck {
                 b.stuck = false;
@@ -480,6 +540,14 @@ impl RoomBreaker {
             b.trail_len = kept + 1;
         }
 
+        if self.tuning.hard_cap {
+            let speed = b.vx.hypot(b.vy);
+            if speed > self.tuning.max_speed {
+                let k = self.tuning.max_speed / speed;
+                b.vx *= k;
+                b.vy *= k;
+            }
+        }
         b.x += b.vx * piece / aspect;
         b.y += b.vy * piece;
 
@@ -509,7 +577,7 @@ impl RoomBreaker {
         }
         let offset = ((bx - self.paddle_x) / half_pad).clamp(-1.0, 1.0);
         let b = &mut self.balls[idx];
-        let speed = b.vx.hypot(b.vy).max(BASE_BALL_SPEED);
+        let speed = b.vx.hypot(b.vy).max(self.tuning.base_speed);
         let angle = offset * 1.12;
         b.vx = speed * angle.sin();
         b.vy = -(speed * angle.cos()).abs().max(0.28);
@@ -565,7 +633,8 @@ impl RoomBreaker {
         }
         // A little faster out than in, never past the fastest a ball may fly.
         let speed = b.vx.hypot(b.vy).max(1e-6);
-        let boost = (speed * 1.08).min(MAX_BALL_SPEED.max(speed)) / speed;
+        let top = self.tuning.max_speed;
+        let boost = (speed * self.tuning.portal_boost).min(top.max(speed)) / speed;
         b.vx *= boost;
         b.vy *= boost;
         let (nx, ny) = (b.x, b.y);
@@ -670,7 +739,7 @@ impl RoomBreaker {
             self.queue_sfx(ArcadeSfx::PowerUp);
             match c.kind {
                 PowerKind::Wide => {
-                    self.paddle_w = WIDE_PADDLE_W;
+                    self.paddle_w = self.tuning.wide_w;
                     self.wide_timer = 10.0;
                 }
                 PowerKind::Multi => {
@@ -736,5 +805,7 @@ impl RoomBreaker {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_difficulty;
 #[cfg(test)]
 mod tests_room;

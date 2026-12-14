@@ -143,6 +143,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Music played outside lumap moves audio-reactive looks through the Now Playing meter, room effects beat on a listened song's own beats and follow its bars, and the Audio scope draws sixteen frequency bands of what lumap's mixer plays.
 - `/lab/state` reports `perf`: the median, 95th and 99th percentile of recent frame times.
 - CI runs the phone remote's page tests, the Windows jobs run the video, sound and recording tests against the pinned ffmpeg the installer ships and the installer's update-in-place test, and there are property tests for lyrics, agendas, recording file names, settings and setlists, an accessibility check of every content inspector and dialog, and a scene-build time budget.
+- *Centre sticks* on the controller card: let go of the controller for a second and lumap learns where each stick rests and takes that off from then on, before the deadzone, so a worn stick no longer nudges the paddle by itself. The card notices a drifting stick by itself ("Left stick drifts (rests at +0.15)") and puts the button beside the warning. The rest is kept per controller on this computer.
+- Room Breaker difficulty (Chill, Normal, Arcade; `/game/difficulty`). Chill, the new default, starts the ball slower, caps its speed, speeds up only per wave, gives a wide paddle and five lives, draws a faint line where the ball will land, and eases the paddle along from the stick. Normal plays as before; Arcade is faster with a narrower paddle.
 
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
@@ -192,6 +194,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - The manual, README, site and portfolio card describe lumap as it is: five workspaces instead of four steps, 61 generator patterns in nine groups, the five-tab phone remote, every CLI command, the real update and power defaults, today's scan button names, and which camera pictures can leave the computer.
 - The Ambient panel no longer creeps wider frame by frame: the Atmospheres cards were four pixels wider than the panel, which kept growing and moved its controls out from under a click.
 - The scan's *Switch camera* menu has an accessible name; workflow actions are pinned to exact commits; the coverage gate enforces the promised 85 % and prints each crate's coverage.
+- The controller card lit a stick and printed its value without the deadzone, so a resting stick looked pushed; it now shows the value the game reads, with the raw value small beside it. *Controller connected* no longer draws underneath the source pill at narrow widths.
 
 ## [0.12.0] - 2026-12-13
 

@@ -6,7 +6,9 @@ use super::super::super::Editor;
 use super::super::Actions;
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use lumap_core::game::{RumblePulse, MAX_DEADZONE_PERCENT};
-use lumap_sources::live_input::gamepad::{GamepadButtons, GamepadSource, GamepadState};
+use lumap_sources::live_input::gamepad::{
+    apply_deadzone, GamepadButtons, GamepadSource, GamepadState,
+};
 use std::time::Instant;
 
 /// Draws the controller status header, live vector graphic, vibration controls, and Room Lamp.
@@ -18,6 +20,7 @@ pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         .rumble_flash_until
         .is_some_and(|until| Instant::now() < until);
     let conn = pad.connected;
+    let dz = f32::from(editor.project.game.stick_deadzone) / 100.0;
     let blink_on = lightbar_blink_on(editor.game.active_flash, ui.input(|i| i.time));
     let bar_rgb = if editor.project.blackout || !blink_on {
         [0, 0, 0]
@@ -85,24 +88,14 @@ pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                                 rumbling,
                                 editor.game.active_rumble_motors,
                                 bar_rgb,
+                                dz,
                             );
                         });
                     });
             }
             ui.add_space(4.0);
             if conn {
-                let mut tel = format!(
-                    "LX {:+.2} · LY {:+.2} · L2 {:>3}% · R2 {:>3}%",
-                    pad.left_x,
-                    pad.left_y,
-                    (u16::from(pad.lt) * 100) / 255,
-                    (u16::from(pad.rt) * 100) / 255
-                );
-                if let Some((tx, ty)) = pad.touch {
-                    use std::fmt::Write;
-                    let _ = write!(tel, " · TP ({tx:.2},{ty:.2})");
-                }
-                ui.label(RichText::new(tel).monospace().weak().small());
+                telemetry_row(ui, &pad, &editor.player_raw_pad(), dz);
             } else {
                 ui.label(
                     RichText::new("Connect via DS4Windows (XInput or UDP port 26760 for touchpad)")
@@ -117,10 +110,72 @@ pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             super::haptic_studio::section(ui, editor);
             ui.add_space(4.0);
             deadzone_row(ui, editor);
+            sticks_row(ui, editor);
             ui.add_space(4.0);
             location_row(ui, editor, actions);
         });
     super::controller_menu::card(&card.response, editor, actions);
+}
+
+/// The sticks as the game reads them (centred on their rest, after the deadzone), the
+/// triggers and the touchpad, with the raw stick reading small and muted beside them.
+fn telemetry_row(ui: &mut egui::Ui, pad: &GamepadState, raw: &GamepadState, dz: f32) {
+    ui.horizontal_wrapped(|ui| {
+        let mut tel = format!(
+            "LX {:+.2} · LY {:+.2} · L2 {:>3}% · R2 {:>3}%",
+            apply_deadzone(pad.left_x, dz),
+            apply_deadzone(pad.left_y, dz),
+            (u16::from(pad.lt) * 100) / 255,
+            (u16::from(pad.rt) * 100) / 255
+        );
+        if let Some((tx, ty)) = pad.touch {
+            use std::fmt::Write;
+            let _ = write!(tel, " · TP ({tx:.2},{ty:.2})");
+        }
+        ui.label(RichText::new(tel).monospace().weak().small());
+        ui.label(
+            RichText::new(format!("raw {:+.2} {:+.2}", raw.left_x, raw.left_y))
+                .monospace()
+                .small()
+                .color(crate::theme::MUTED),
+        )
+        .on_hover_text(
+            "The left stick as the controller sends it, before its rest and the deadzone",
+        );
+    });
+}
+
+/// The label of the button that measures where the sticks rest.
+pub const CENTRE_STICKS: &str = "Centre sticks";
+
+/// "Centre sticks", with the drift line beside it when a stick rests off the middle, and what
+/// the last centring came to.
+fn sticks_row(ui: &mut egui::Ui, editor: &mut Editor) {
+    let conn = editor.game.gamepad_state.connected;
+    let centring = editor.centring_sticks();
+    ui.horizontal_wrapped(|ui| {
+        if let Some(line) = editor.stick_drift_line() {
+            ui.label(RichText::new(line).small().strong());
+        }
+        let clicked = ui
+            .add_enabled(conn && !centring, egui::Button::new(CENTRE_STICKS).small())
+            .on_hover_text(
+                "Let go of the controller: lumap reads where the sticks rest for a second and \
+                 takes that off from now on, on this computer",
+            )
+            .on_disabled_hover_text(if conn {
+                "Centring now: hands off the controller."
+            } else {
+                "Connect a controller to centre its sticks."
+            })
+            .clicked();
+        if clicked {
+            editor.centre_sticks();
+        }
+    });
+    if let Some(note) = &editor.game.sticks.note {
+        ui.label(RichText::new(note.as_str()).small().weak());
+    }
 }
 
 fn deadzone_row(ui: &mut egui::Ui, editor: &mut Editor) {
@@ -202,8 +257,68 @@ fn vibration_row(ui: &mut egui::Ui, editor: &mut Editor) {
     });
 }
 
+/// The header's pills, right to left as they are drawn: the lamp owner first, the source last.
+fn header_pills(
+    pad: &GamepadState,
+    rumbling: bool,
+    lamp_owner: &str,
+) -> Vec<(String, crate::theme::PillTone)> {
+    use crate::theme::PillTone;
+    let mut pills = vec![(
+        lamp_owner.to_string(),
+        if lamp_owner == "Game" || lamp_owner == "Ambient" {
+            PillTone::Signal
+        } else {
+            PillTone::Neutral
+        },
+    )];
+    if rumbling {
+        pills.push(("Rumble".into(), PillTone::Signal));
+    }
+    if pad.hid_connected {
+        pills.push(("HID".into(), PillTone::Neutral));
+    }
+    if let Some(bat) = pad.battery {
+        pills.push((format!("Bat {bat}"), PillTone::Neutral));
+    }
+    let proto = match pad.source {
+        GamepadSource::None => "Off",
+        GamepadSource::XInput | GamepadSource::Ds4Udp => pad.source.label(),
+    };
+    pills.push((
+        proto.to_string(),
+        if pad.connected {
+            PillTone::Signal
+        } else {
+            PillTone::Neutral
+        },
+    ));
+    pills
+}
+
+/// A generous guess at how wide the header needs to be to hold the words and every pill on one
+/// line (small text, the pills' margins and the spacing between them).
+#[must_use]
+pub fn header_width(words: &str, pills: &[String]) -> f32 {
+    #[allow(clippy::cast_precision_loss)]
+    let text = |t: &str| t.chars().count() as f32 * 7.0;
+    let pills: f32 = pills.iter().map(|p| text(p) + 16.0 + 8.0).sum();
+    8.0 + 8.0 + text(words) + 16.0 + pills
+}
+
+/// The status dot, "Controller connected" and the pills. On one line when there is room; at the
+/// card's narrow width the pills go on a line of their own under the words, so nothing is drawn
+/// over anything.
 fn header_row(ui: &mut egui::Ui, pad: &GamepadState, rumbling: bool, lamp_owner: &str) {
-    ui.horizontal_wrapped(|ui| {
+    let words = if pad.connected {
+        "Controller connected"
+    } else {
+        "No controller detected"
+    };
+    let pills = header_pills(pad, rumbling, lamp_owner);
+    let names: Vec<String> = pills.iter().map(|(t, _)| t.clone()).collect();
+    let one_line = ui.available_width() >= header_width(words, &names);
+    ui.horizontal(|ui| {
         let dot_col = if pad.connected {
             crate::theme::SIGNAL
         } else {
@@ -211,49 +326,22 @@ fn header_row(ui: &mut egui::Ui, pad: &GamepadState, rumbling: bool, lamp_owner:
         };
         let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
         ui.painter().circle_filled(dot_rect.center(), 4.0, dot_col);
-        ui.label(
-            RichText::new(if pad.connected {
-                "Controller connected"
-            } else {
-                "No controller detected"
-            })
-            .small()
-            .strong(),
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            crate::theme::pill_tone(
-                ui,
-                lamp_owner,
-                if lamp_owner == "Game" || lamp_owner == "Ambient" {
-                    crate::theme::PillTone::Signal
-                } else {
-                    crate::theme::PillTone::Neutral
-                },
-            );
-            if rumbling {
-                crate::theme::pill_tone(ui, "Rumble", crate::theme::PillTone::Signal);
-            }
-            if pad.hid_connected {
-                crate::theme::pill_tone(ui, "HID", crate::theme::PillTone::Neutral);
-            }
-            if let Some(bat) = pad.battery {
-                crate::theme::pill_tone(ui, &format!("Bat {bat}"), crate::theme::PillTone::Neutral);
-            }
-            let proto = match pad.source {
-                GamepadSource::None => "Off",
-                GamepadSource::XInput | GamepadSource::Ds4Udp => pad.source.label(),
-            };
-            crate::theme::pill_tone(
-                ui,
-                proto,
-                if pad.connected {
-                    crate::theme::PillTone::Signal
-                } else {
-                    crate::theme::PillTone::Neutral
-                },
-            );
-        });
+        ui.label(RichText::new(words).small().strong());
+        if one_line {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                for (text, tone) in &pills {
+                    crate::theme::pill_tone(ui, text, *tone);
+                }
+            });
+        }
     });
+    if !one_line {
+        ui.horizontal_wrapped(|ui| {
+            for (text, tone) in pills.iter().rev() {
+                crate::theme::pill_tone(ui, text, *tone);
+            }
+        });
+    }
 }
 
 #[allow(clippy::too_many_lines)]
@@ -263,10 +351,24 @@ fn draw_controller_graphic(
     rumbling: bool,
     motors: (f32, f32),
     bar_rgb: [u8; 3],
+    dz: f32,
 ) {
     let avail_w = ui.available_width().clamp(180.0, 248.0);
     let height = (avail_w * 0.54).clamp(96.0, 134.0);
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(avail_w, height), Sense::hover());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(avail_w, height), Sense::hover());
+    let left_lit = stick_lit(pad.left_x, pad.left_y, dz);
+    let right_lit = stick_lit(pad.right_x, pad.right_y, dz);
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Image,
+            true,
+            format!(
+                "Controller diagram, left stick {}, right stick {}",
+                if left_lit { "moved" } else { "at rest" },
+                if right_lit { "moved" } else { "at rest" }
+            ),
+        )
+    });
     let p = ui.painter();
 
     let ink = crate::theme::INK;
@@ -535,6 +637,7 @@ fn draw_controller_graphic(
         at(0.36, 0.66),
         12.5 * s,
         [pad.left_x, pad.left_y],
+        pad.buttons.has(GamepadButtons::L3) || left_lit,
         pad.buttons.has(GamepadButtons::L3),
         pal,
     );
@@ -543,6 +646,7 @@ fn draw_controller_graphic(
         at(0.64, 0.66),
         12.5 * s,
         [pad.right_x, pad.right_y],
+        pad.buttons.has(GamepadButtons::R3) || right_lit,
         pad.buttons.has(GamepadButtons::R3),
         pal,
     );
@@ -714,11 +818,19 @@ fn draw_face_btn(
     }
 }
 
+/// True when a stick (centred on its rest) is out of the deadzone ring `dz`: the same test the
+/// device cards draw their ring with.
+#[must_use]
+pub fn stick_lit(x: f32, y: f32, dz: f32) -> bool {
+    x.hypot(y) > dz
+}
+
 fn draw_stick(
     p: &egui::Painter,
     center: Pos2,
     well_r: f32,
     axes: [f32; 2],
+    active: bool,
     clicked: bool,
     pal: PadPalette,
 ) {
@@ -733,7 +845,6 @@ fn draw_stick(
     p.circle(center, well_r, ink, Stroke::new(1.0, line));
     let travel = well_r * 0.42;
     let pos = center + Vec2::new(x.clamp(-1.0, 1.0) * travel, -y.clamp(-1.0, 1.0) * travel);
-    let active = clicked || x.abs() > 0.05 || y.abs() > 0.05;
     p.circle(
         pos,
         well_r * 0.62,

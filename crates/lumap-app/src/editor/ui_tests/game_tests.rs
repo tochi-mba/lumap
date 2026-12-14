@@ -343,3 +343,78 @@ fn dragging_on_the_canvas_steers_the_paddle() {
         "a drag does not end the game"
     );
 }
+
+#[test]
+fn a_resting_stick_lights_nothing_after_centre_sticks() {
+    use crate::editor::panels::steps::gamepad_ui::CENTRE_STICKS;
+    use lumap_sources::live_input::gamepad::{
+        ControllerDevice, ControllerKey, GamepadSource, GamepadState,
+    };
+    use std::time::{Duration, Instant};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    // A worn left stick resting just past the default 15 % deadzone, as seen on the rig.
+    let worn = ControllerDevice {
+        key: ControllerKey::Slot(0),
+        slot: 0,
+        rumble_slot: Some(0),
+        state: GamepadState {
+            connected: true,
+            source: GamepadSource::XInput,
+            left_y: 0.16,
+            ..GamepadState::default()
+        },
+    };
+    h.state_mut().editor.set_pads(&[worn]);
+    settle(&mut h);
+    assert!(h
+        .query_by_label("Controller diagram, left stick moved, right stick at rest")
+        .is_some());
+
+    click(&mut h, CENTRE_STICKS);
+    assert!(h.state().editor.centring_sticks());
+    // A second and more of hands-off readings.
+    let later = Instant::now() + Duration::from_secs(2);
+    for _ in 0..6 {
+        h.state_mut().editor.set_pads_at(&[worn], later);
+    }
+    assert!(!h.state().editor.centring_sticks());
+    settle(&mut h);
+    assert!(h
+        .query_by_label("Controller diagram, left stick at rest, right stick at rest")
+        .is_some());
+    let id = ControllerKey::Slot(0).id();
+    assert!(h.state().editor.game.sticks.rests.contains_key(&id));
+    // Kept for this computer in the settings file.
+    assert!(h.state().settings.stick_rests.contains_key(&id));
+}
+
+#[test]
+fn the_difficulty_picker_sets_how_hard_room_breaker_plays() {
+    use crate::editor::panels::steps::game::DIFFICULTY;
+    use lumap_core::arcade::Difficulty;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    assert_eq!(h.state().editor.project.game.difficulty, Difficulty::Chill);
+    click(&mut h, DIFFICULTY);
+    click(&mut h, "Arcade");
+    assert_eq!(h.state().editor.project.game.difficulty, Difficulty::Arcade);
+    // A game started now plays at it.
+    click(&mut h, PLAY_ROOM_BREAKER);
+    let playing = h
+        .state()
+        .editor
+        .game
+        .arcade
+        .as_ref()
+        .unwrap()
+        .lock()
+        .unwrap()
+        .difficulty();
+    assert_eq!(playing, Difficulty::Arcade);
+    // Undo gives Chill back.
+    h.state_mut().editor.undo();
+    assert_eq!(h.state().editor.project.game.difficulty, Difficulty::Chill);
+}
