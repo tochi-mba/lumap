@@ -89,6 +89,40 @@ fn resolve_lamp_respects_priority_day_cycle_and_effects() {
 }
 
 #[test]
+fn the_lamp_colour_is_one_parameter() {
+    // The whole colour in one patch: hex, `r,g,b` or a preset name, never a number. A phone
+    // that sends three channels one after another shows two wrong colours on the way.
+    let mut cfg = LightbarConfig {
+        rgb: [255, 0, 128],
+        ..LightbarConfig::default()
+    };
+    assert_eq!(
+        cfg.param(&["rgb"]),
+        Some(ParamValue::Text("#ff0080".into()))
+    );
+    assert_eq!(
+        cfg.apply(&["rgb"], &ParamValue::Text("#0a141e".into())),
+        Some(true)
+    );
+    assert_eq!(cfg.rgb, [10, 20, 30]);
+    assert_eq!(
+        cfg.param(&["rgb"]),
+        Some(ParamValue::Text("#0a141e".into()))
+    );
+    assert_eq!(
+        cfg.apply(&["rgb"], &ParamValue::Text("1,2,3".into())),
+        Some(true)
+    );
+    assert_eq!(cfg.rgb, [1, 2, 3]);
+    assert_eq!(
+        cfg.apply(&["rgb"], &ParamValue::Text("not a colour".into())),
+        Some(false)
+    );
+    assert_eq!(cfg.apply(&["rgb"], &ParamValue::Number(0.5)), Some(false));
+    assert_eq!(cfg.rgb, [1, 2, 3], "a refused colour changes nothing");
+}
+
+#[test]
 fn lightbar_params_round_trip() {
     let mut cfg = LightbarConfig::default();
     assert_eq!(cfg.apply(&["r"], &ParamValue::Number(1.0)), Some(true));
