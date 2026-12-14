@@ -28,6 +28,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Room Breaker's difficulty (Chill, Normal, Arcade) can be picked from the phone remote's Game page, and every phone shows the current one; game-pad and guest links may change it, and no other game setting.
+
+- The phone remote can serve itself over https as well, through a certificate lumap makes on this machine for its own addresses (the key never leaves it). The app does not open that door yet, so phones still see plain http until the QR link follows.
+
 - A 'Move the looks with music from other apps' switch on the Music card: audio-reactive looks follow Spotify or a browser through the computer's sound meter even with no Now Playing widget on the wall (`/music/outside`).
 
 - A 'Flash on tile alerts' switch for the room lamp (`/lightbar/tile_alert`), so a Status tile like 'Lamp: On' no longer has to flash the lamp every time a light is switched on.
@@ -57,6 +61,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Action camera Wi-Fi in Setup and the Studio lists adapters and cameras and joins only on a click, after saying what it cuts off.
 
 ### Fixed
+
+- An MCP client's `lumap_preview` waiting on a busy editor no longer holds up the phone remote: phones, the live connection and the companion API keep being answered while it waits.
+
+- Over plain http the phone remote no longer shows a Hold to talk button that cannot hear; where lumap also serves the secure page, the Ask tab offers it instead.
 
 - The room lamp's Paced breath follows a Breath pacer only while it is really on the wall (the ambient scene up, within the piece's hours), and says under the chip whether it follows the pacer or its own 5.5 s breath.
 
