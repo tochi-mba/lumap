@@ -85,6 +85,10 @@ pub struct RemoteState {
     /// Live AI Assistant feed, pending approvals, and session cost for the Phone Remote Ask tab.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assistant: Option<serde_json::Value>,
+    /// Today's date where the show is (`YYYY-MM-DD`), for a Habit grid check-in sent without
+    /// a date. Empty until the app says.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub today: String,
 }
 
 /// The ambient scene (what the room shows between shows) as the page sees it.
@@ -287,6 +291,7 @@ mod companion;
 pub mod nics;
 pub mod roles;
 mod stream;
+mod widget_routes;
 pub mod wire;
 use auth::RemoteAuth;
 pub(crate) use companion::companion_ambient_change;

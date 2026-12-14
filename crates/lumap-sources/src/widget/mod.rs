@@ -1,25 +1,40 @@
 //! Live ambient wall widgets (`ambient-widgets`): Timer & Pomodoro, Countdown, Moon & sun,
-//! Photo frame, Quote of the day, To-do list, Message board, and Local Weather.
+//! Photo frame, Quote of the day, To-do list, Message board and Local Weather, and the room
+//! and studio widgets: Audio scope ([`media`]), Habit grid, Day agenda and Status tiles
+//! ([`productivity`]), System HUD ([`telemetry`]), Breath pacer ([`wellness`]) and Kinetic
+//! lyrics ([`media`], [`lyrics`]).
 //!
 //! All widgets default strictly to local computation/assets (clock, local files, phone remote
-//! messages) unless `allow_internet` is explicitly enabled on internet-capable widgets.
+//! messages, the beat bus, this computer's own readings) unless `allow_internet` is explicitly
+//! enabled on internet-capable widgets (only the weather).
 //!
 //! A widget is light on a dark wall: it never draws a plate or a box behind itself, only its
 //! strokes, glyphs and photos, so where it is clear the wall stays dark. Words are fitted to
 //! their boxes ([`layout`]): wrapped, shrunk and trimmed so nothing runs off the widget, in the
-//! usual shape or the wide one.
+//! usual shape or the wide one. Most redraw once a second; the moving ones faster (see
+//! [`redraw_rate`]).
 
+pub mod agenda;
 mod draw;
 mod files;
+pub mod habit;
 mod kinds;
 pub mod layout;
+mod live;
+pub mod lyrics;
+pub mod media;
+pub mod productivity;
+pub mod telemetry;
 #[cfg(test)]
 mod tests;
 pub mod weather;
+pub mod wellness;
 
+use crate::live_input::now_playing::{MediaFeed, SystemMediaFeed};
+use crate::live_input::telemetry::{Reading, SystemTelemetry, TelemetryFeed};
 use crate::room_light::LightAdaptation;
 use crate::status::canvas::{Canvas, Ink, Rgb};
-use crate::{Frame, FrameSource};
+use crate::{AudioPulse, Frame, FrameSource};
 use ab_glyph::FontRef;
 use lumap_core::project::{Project, SourceKind, WidgetConfig, WidgetKind, WidgetStyle};
 use lumap_core::sun::SunLocation;
@@ -30,6 +45,7 @@ pub use kinds::{
     countdown, moon_phase, pomodoro, quote_for_day, todo_items, weather, Countdown, MoonPhase,
     Pomodoro, Weather,
 };
+pub use live::{FpsMeter, TrackInfo, WidgetLive};
 
 /// Standard panel dimensions (`448 x 288`, crisp for mapped wall surfaces and thumbnails).
 pub const WIDGET_SIZE: (u32, u32) = (448, 288);
@@ -218,7 +234,8 @@ fn draw_style(canvas: &mut Canvas, cfg: &WidgetConfig, b: &Boxes, look: &Look) {
 }
 
 /// Renders one widget frame at `width x height`, as it is at `time`, in a room `light` adapts
-/// to. Text needs `font`; without one only the shapes are drawn.
+/// to. Text needs `font`; without one only the shapes are drawn. Nothing live is known: no
+/// music, no track, no readings (see [`render_widget_frame_live`]).
 #[must_use]
 pub fn render_widget_frame(
     cfg: &WidgetConfig,
@@ -227,6 +244,29 @@ pub fn render_widget_frame(
     time: &WidgetTime,
     light: Option<LightAdaptation>,
     font: Option<&FontRef<'_>>,
+) -> Frame {
+    render_widget_frame_live(
+        cfg,
+        width,
+        height,
+        time,
+        light,
+        font,
+        &WidgetLive::default(),
+    )
+}
+
+/// [`render_widget_frame`] with what the music, the media session and the computer are doing.
+/// The brightest light is held under `0.88` of the widget's `peak`.
+#[must_use]
+pub fn render_widget_frame_live(
+    cfg: &WidgetConfig,
+    width: u32,
+    height: u32,
+    time: &WidgetTime,
+    light: Option<LightAdaptation>,
+    font: Option<&FontRef<'_>>,
+    live: &WidgetLive,
 ) -> Frame {
     let (w, h) = (width.max(64), height.max(64));
     let mut canvas = Canvas::new(w, h);
@@ -263,6 +303,7 @@ pub fn render_widget_frame(
         look,
         time,
         font,
+        live,
     };
     match cfg.kind {
         WidgetKind::TimerPomodoro => draw::timer(&mut ctx),
@@ -273,26 +314,56 @@ pub fn render_widget_frame(
         WidgetKind::TodoList => draw::todo(&mut ctx),
         WidgetKind::MessageBoard => draw::message(&mut ctx),
         WidgetKind::WeatherLocal => draw::weather(&mut ctx),
+        WidgetKind::AudioScope => match cfg.mode_name() {
+            "radial" => media::radial(&mut ctx),
+            "oscilloscope" => media::oscilloscope(&mut ctx),
+            "vu" => media::vu(&mut ctx),
+            _ => media::vinyl(&mut ctx),
+        },
+        WidgetKind::HabitGrid => productivity::habit_grid(&mut ctx),
+        WidgetKind::DayAgenda => productivity::day_agenda(&mut ctx),
+        WidgetKind::SystemHud => telemetry::system_hud(&mut ctx),
+        WidgetKind::StatusTiles => productivity::status_tiles(&mut ctx),
+        WidgetKind::BreathPacer => wellness::breath_pacer(&mut ctx),
+        WidgetKind::KineticType => media::kinetic(&mut ctx),
     }
-    canvas.into_frame(0.88)
+    let peak = if cfg.peak.is_finite() {
+        cfg.peak.clamp(0.05, 1.0)
+    } else {
+        1.0
+    };
+    canvas.into_frame(0.88 * peak)
 }
 
 /// A widget as it looks at work, for library tiles and gallery thumbnails: drawn with the
-/// panel font at [`WidgetTime::sample`].
+/// panel font at [`WidgetTime::sample`], with a song playing and a busy computer.
 #[must_use]
 pub fn preview_frame(cfg: &WidgetConfig, width: u32, height: u32) -> Frame {
     let font = crate::banner::font();
-    render_widget_frame(
+    render_widget_frame_live(
         cfg,
         width,
         height,
         &WidgetTime::sample(),
         None,
         font.as_ref(),
+        &WidgetLive::sample(),
     )
 }
 
-/// How often a widget redraws: once a second, but fifteen times a second while a photo fades
+/// Frames a second a widget draws: the music and the breath move smoothly, lyrics a dozen
+/// times a second, the HUD twice, every other widget once.
+#[must_use]
+pub fn redraw_rate(cfg: &WidgetConfig) -> f64 {
+    match cfg.kind {
+        WidgetKind::AudioScope | WidgetKind::BreathPacer => 24.0,
+        WidgetKind::KineticType => 12.0,
+        WidgetKind::SystemHud => 2.0,
+        _ => 1.0,
+    }
+}
+
+/// When a widget redraws: at [`redraw_rate`], but fifteen times a second while a photo fades
 /// into the next.
 fn redraw_key(cfg: &WidgetConfig, t: f64) -> i64 {
     if cfg.kind == WidgetKind::PhotoFrame {
@@ -301,7 +372,12 @@ fn redraw_key(cfg: &WidgetConfig, t: f64) -> i64 {
             return (t * 15.0).floor() as i64;
         }
     }
-    t.floor() as i64 * 15
+    let rate = redraw_rate(cfg);
+    if rate > 1.0 {
+        (t * rate).floor() as i64
+    } else {
+        t.floor() as i64 * 15
+    }
 }
 
 /// Live [`FrameSource`] rendering [`WidgetConfig`].
@@ -321,6 +397,19 @@ pub struct WidgetSource {
     last_t: Option<f64>,
     last_key: Option<i64>,
     cached: Option<Arc<Frame>>,
+    /// The music, the track and the readings the moving widgets draw.
+    live: WidgetLive,
+    /// The last 24th of a second the scope stepped on.
+    audio_tick: Option<i64>,
+    /// The media session, for the vinyl label and the lyrics (made when first needed).
+    media: Option<Box<dyn MediaFeed>>,
+    /// The computer's readings, for the HUD (made when first needed).
+    telemetry: Option<Box<dyn TelemetryFeed>>,
+    /// The readings come from a system lumap cannot read: an empty one is logged every two
+    /// seconds so the frame rate still shows.
+    telemetry_quiet: bool,
+    hud_tick: Option<i64>,
+    fps: FpsMeter,
 }
 
 impl WidgetSource {
@@ -338,7 +427,89 @@ impl WidgetSource {
             last_t: None,
             last_key: None,
             cached: None,
+            live: WidgetLive::default(),
+            audio_tick: None,
+            media: None,
+            telemetry: None,
+            telemetry_quiet: false,
+            hud_tick: None,
+            fps: FpsMeter::default(),
         }
+    }
+
+    /// A widget whose track comes from `feed` and whose readings from `readings` (tests).
+    #[must_use]
+    pub fn with_feeds(
+        config: WidgetConfig,
+        feed: Box<dyn MediaFeed>,
+        readings: Box<dyn TelemetryFeed>,
+    ) -> Self {
+        Self {
+            media: Some(feed),
+            telemetry: Some(readings),
+            ..Self::new(config)
+        }
+    }
+
+    /// What the widget last drew from beyond its settings.
+    #[must_use]
+    pub fn live(&self) -> &WidgetLive {
+        &self.live
+    }
+
+    /// Takes in the track, the readings and the music for the moving widgets; true when
+    /// something came that the picture should show at once.
+    fn poll_live(&mut self, t: f64) -> bool {
+        let kind = self.config.kind;
+        let mut fresh = false;
+        let wants_track = kind == WidgetKind::KineticType
+            || (kind == WidgetKind::AudioScope && self.config.mode_name() == "vinyl");
+        if wants_track {
+            let feed = self
+                .media
+                .get_or_insert_with(|| Box::new(SystemMediaFeed::default()));
+            if let Some((_, reading)) = feed.latest(false) {
+                let track = TrackInfo::from_reading(&reading);
+                fresh |= track.as_ref().map(|t| (&t.title, t.playing))
+                    != self.live.track.as_ref().map(|t| (&t.title, t.playing));
+                self.live.track = track;
+            }
+        }
+        if kind == WidgetKind::SystemHud {
+            fresh |= self.poll_readings(t);
+        }
+        if kind == WidgetKind::AudioScope {
+            let tick = (t * 24.0).floor() as i64;
+            if self.audio_tick != Some(tick) {
+                self.audio_tick = Some(tick);
+                self.live.step_audio();
+            }
+        }
+        fresh
+    }
+
+    /// Takes the latest reading of the computer into the HUD's history.
+    fn poll_readings(&mut self, t: f64) -> bool {
+        if self.telemetry.is_none() {
+            self.telemetry_quiet = !SystemTelemetry::supported();
+            self.telemetry = Some(Box::new(SystemTelemetry::default()));
+        }
+        let got = self.telemetry.as_mut().and_then(|f| f.latest());
+        let tick = (t / 2.0).floor() as i64;
+        let reading = match got {
+            Some((_, r)) => Some(r),
+            None if self.telemetry_quiet && self.hud_tick != Some(tick) => Some(Reading::default()),
+            None => None,
+        };
+        let Some(reading) = reading else {
+            return false;
+        };
+        self.hud_tick = Some(tick);
+        self.live
+            .hud
+            .get_or_insert_with(Default::default)
+            .push(reading, self.fps.fps);
+        true
     }
 
     /// A widget whose weather, if it fetches any, comes through `feed` (used in tests).
@@ -399,9 +570,13 @@ impl WidgetSource {
 impl FrameSource for WidgetSource {
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
         self.advance(t);
+        self.fps.tick(t);
         let fetched = self.weather_text();
         if fetched != self.weather_shown {
             self.weather_shown = fetched;
+            self.cached = None;
+        }
+        if self.poll_live(t) {
             self.cached = None;
         }
         let key = redraw_key(&self.config, t);
@@ -409,16 +584,21 @@ impl FrameSource for WidgetSource {
             self.last_key = Some(key);
             let (w, h) = widget_size(&self.config);
             let time = WidgetTime::now(t, self.timer).at(self.place);
+            let font = self.font.as_ref();
             let frame = if let Some(text) = &self.weather_shown {
                 let mut cfg = self.config.clone();
                 cfg.text.clone_from(text);
-                render_widget_frame(&cfg, w, h, &time, self.light, self.font.as_ref())
+                render_widget_frame_live(&cfg, w, h, &time, self.light, font, &self.live)
             } else {
-                render_widget_frame(&self.config, w, h, &time, self.light, self.font.as_ref())
+                render_widget_frame_live(&self.config, w, h, &time, self.light, font, &self.live)
             };
             self.cached = Some(Arc::new(frame));
         }
         self.cached.clone()
+    }
+
+    fn set_audio_pulse(&mut self, pulse: AudioPulse) {
+        self.live.pulse = pulse.clamped();
     }
 
     fn is_live(&self) -> bool {

@@ -621,3 +621,94 @@ fn phone_remote_page_exposes_lamp_color_effects_and_blackout_note() {
         );
     }
 }
+
+/// A show with a Status tiles widget `home` and a Habit grid `move`, as the app publishes it.
+fn widget_show() -> RemoteState {
+    let mut state = RemoteState {
+        today: "2026-12-14".into(),
+        ..RemoteState::default()
+    };
+    for (k, v) in [
+        ("/source/home/tile/0", "Front door: Locked"),
+        ("/source/home/tile/1", ""),
+        ("/source/move/checkin", ""),
+    ] {
+        state.params.insert(k.into(), ParamValue::Text(v.into()));
+    }
+    state
+}
+
+fn one_patch(parsed: &ParsedWebRequest) -> (String, ParamValue) {
+    assert_eq!(parsed.status, 200, "{}", parsed.body);
+    match parsed.commands.as_slice() {
+        [RemoteCommand::Param(p)] => (p.address.to_string(), p.value.clone()),
+        other => panic!("one parameter, not {other:?}"),
+    }
+}
+
+#[test]
+fn a_tile_post_sets_one_badge_of_the_first_or_named_widget() {
+    let state = widget_show();
+    let post = |body: &str| parse_request("POST", "/api/widget/tile", body, &state);
+    let (address, value) = one_patch(&post(r#"{"tile":0,"text":"Front door: Open"}"#));
+    assert_eq!(address, "/source/home/tile/0");
+    assert_eq!(value, ParamValue::Text("Front door: Open".into()));
+    let (address, value) = one_patch(&post(
+        r#"{"source":"porch","tile":3,"label":"Mail","value":"In"}"#,
+    ));
+    assert_eq!(address, "/source/porch/tile/3");
+    assert_eq!(value, ParamValue::Text("Mail: In".into()));
+    let (_, value) = one_patch(&post(r#"{"tile":1,"value":"Online"}"#));
+    assert_eq!(value, ParamValue::Text("Online".into()));
+    for bad in [
+        r#"{"tile":6,"text":"x"}"#,
+        r#"{"tile":0}"#,
+        r#"{"tile":0,"text":"a","value":"b"}"#,
+        r#"{"tile":0,"text":"two\nlines"}"#,
+        r#"{"tile":0,"text":"x","colour":"red"}"#,
+        r#"{"source":"bad id","tile":0,"text":"x"}"#,
+        "nonsense",
+    ] {
+        let parsed = post(bad);
+        assert_eq!(parsed.status, 400, "{bad}");
+        assert!(parsed.commands.is_empty());
+    }
+    // No Status tiles widget in the show: nothing to set.
+    let empty = parse_request(
+        "POST",
+        "/api/widget/tile",
+        r#"{"tile":0,"text":"x"}"#,
+        &RemoteState::default(),
+    );
+    assert_eq!(empty.status, 400);
+    assert!(empty.body.contains("no widget"));
+}
+
+#[test]
+fn a_habit_post_checks_in_today_or_a_given_day_and_can_take_it_back() {
+    let state = widget_show();
+    let post = |body: &str| parse_request("POST", "/api/widget/habit", body, &state);
+    let (address, value) = one_patch(&post(""));
+    assert_eq!(address, "/source/move/checkin");
+    assert_eq!(
+        value,
+        ParamValue::Text("2026-12-14".into()),
+        "today, where the show is"
+    );
+    let (_, value) = one_patch(&post(r#"{"date":"2026-12-10","undo":true}"#));
+    assert_eq!(value, ParamValue::Text("-2026-12-10".into()));
+    let (address, _) = one_patch(&post(r#"{"source":"read"}"#));
+    assert_eq!(address, "/source/read/checkin");
+    assert_eq!(post(r#"{"date":"2026-02-30"}"#).status, 400);
+    assert_eq!(post(r#"{"when":"now"}"#).status, 400);
+    let mut unsure = widget_show();
+    unsure.today.clear();
+    let parsed = parse_request("POST", "/api/widget/habit", "{}", &unsure);
+    assert_eq!(parsed.status, 400);
+    assert!(parsed.body.contains("date"));
+    // The room link may not change sources; the full link may.
+    let room = parse_request_as(RemoteRole::Room, "POST", "/api/widget/habit", "{}", &state);
+    assert_eq!(room.status, 403);
+    let show = parse_request_as(RemoteRole::Show, "POST", "/api/widget/habit", "{}", &state);
+    assert_eq!(show.status, 200);
+}

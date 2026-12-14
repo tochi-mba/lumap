@@ -19,11 +19,13 @@ pub(crate) struct Ctx<'a, 'f> {
     pub look: Look,
     pub time: &'a WidgetTime,
     pub font: Option<&'a FontRef<'f>>,
+    /// What the music, the media session and the machine are doing.
+    pub live: &'a super::WidgetLive,
 }
 
 impl Ctx<'_, '_> {
     /// The square for a graphic at the body's left: its centre and side.
-    fn graphic(&self) -> (f32, f32, f32) {
+    pub(crate) fn graphic(&self) -> (f32, f32, f32) {
         let side = self.b.body_h().min(self.b.body_w() * 0.4);
         (
             self.b.body[0] + side * 0.5,
@@ -33,21 +35,21 @@ impl Ctx<'_, '_> {
     }
 
     /// The column right of the graphic: its left edge and width.
-    fn column(&self) -> (f32, f32) {
+    pub(crate) fn column(&self) -> (f32, f32) {
         let (_, _, side) = self.graphic();
         let x = self.b.body[0] + side + self.b.pad * 0.8;
         (x, (self.b.body[2] - x).max(8.0))
     }
 
     /// A point `share` of the way down the body.
-    fn y(&self, share: f32) -> f32 {
+    pub(crate) fn y(&self, share: f32) -> f32 {
         self.b.body[1] + self.b.body_h() * share
     }
 
     /// One line at `(x, y)` fitted to `max_w` (shrunk, then cut short); returns how wide it
     /// was drawn.
     #[allow(clippy::too_many_arguments)]
-    fn line(
+    pub(crate) fn line(
         &mut self,
         text: &str,
         (x, y): (f32, f32),
@@ -65,7 +67,7 @@ impl Ctx<'_, '_> {
 
     /// `text` fitted to the box `(x, top, w, h)` and drawn with its lines centred in its
     /// height; returns the fit.
-    fn block(
+    pub(crate) fn block(
         &mut self,
         text: &str,
         (x, top, w, h): (f32, f32, f32, f32),
@@ -80,15 +82,15 @@ impl Ctx<'_, '_> {
         Some(fitted)
     }
 
-    fn text_ink(&self, alpha: f32) -> Ink {
+    pub(crate) fn text_ink(&self, alpha: f32) -> Ink {
         Ink::new(self.look.text, alpha)
     }
 
-    fn soft_ink(&self, alpha: f32) -> Ink {
+    pub(crate) fn soft_ink(&self, alpha: f32) -> Ink {
         Ink::new(self.look.soft, alpha)
     }
 
-    fn accent_ink(&self, alpha: f32) -> Ink {
+    pub(crate) fn accent_ink(&self, alpha: f32) -> Ink {
         Ink::new(self.look.accent, alpha)
     }
 }

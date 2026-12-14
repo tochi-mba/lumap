@@ -9,7 +9,7 @@ fn lit(frame: &Frame) -> usize {
 }
 
 #[test]
-fn all_eight_widgets_render_non_empty_local_frames() {
+fn every_widget_renders_non_empty_local_frames() {
     for kind in WidgetKind::ALL {
         let mut src = WidgetSource::new(WidgetConfig::preset(kind));
         let frame = src.frame(3.5).unwrap();
@@ -263,6 +263,150 @@ fn a_bright_room_thickens_the_timer_ring() {
         lit(&bold),
         lit(&plain)
     );
+}
+
+#[test]
+fn all_fifteen_widgets_keep_black_margins_and_stay_under_their_peak() {
+    assert_eq!(WidgetKind::ALL.len(), 15);
+    let time = WidgetTime::sample();
+    let font = crate::banner::font();
+    let live = WidgetLive::sample();
+    for kind in WidgetKind::ALL {
+        let modes: Vec<&str> = if kind.modes().is_empty() {
+            vec![""]
+        } else {
+            kind.modes().to_vec()
+        };
+        for mode in modes {
+            for wide in [false, true] {
+                let mut cfg = WidgetConfig::preset(kind);
+                cfg.mode = mode.to_string();
+                cfg.wide = wide;
+                cfg.peak = 0.4;
+                let (w, h) = widget_size(&cfg);
+                let f = render_widget_frame_live(&cfg, w, h, &time, None, font.as_ref(), &live);
+                let brightest = f.rgba.chunks_exact(4).map(|p| p[3]).max().unwrap_or(0);
+                // 0.4 of the usual 0.88: at most 90 of 255.
+                assert!(brightest <= 90, "{kind:?} {mode} lit to {brightest}");
+                assert!(lit(&f) > 50, "{kind:?} {mode} drew nothing");
+                for y in 0..h {
+                    for x in (0..4).chain(w - 4..w) {
+                        let a = f.rgba[((y * w + x) * 4 + 3) as usize];
+                        assert!(a < 8, "{kind:?} {mode} wide={wide} lit ({x}, {y}): {a}");
+                    }
+                }
+                for x in 0..w {
+                    for y in (0..4).chain(h - 4..h) {
+                        let a = f.rgba[((y * w + x) * 4 + 3) as usize];
+                        assert!(a < 8, "{kind:?} {mode} wide={wide} lit ({x}, {y}): {a}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_audio_scope_moves_with_the_music_in_every_mode() {
+    use crate::live_input::now_playing::{Direct, NoMedia};
+    use crate::live_input::telemetry::FakeTelemetry;
+    let time = WidgetTime::sample();
+    for mode in WidgetKind::AudioScope.modes() {
+        let mut cfg = WidgetConfig::preset(WidgetKind::AudioScope);
+        cfg.mode = (*mode).to_string();
+        let quiet =
+            render_widget_frame_live(&cfg, 448, 288, &time, None, None, &WidgetLive::default());
+        let loud =
+            render_widget_frame_live(&cfg, 448, 288, &time, None, None, &WidgetLive::sample());
+        assert_ne!(quiet.rgba, loud.rgba, "{mode}");
+    }
+    let mut cfg = WidgetConfig::preset(WidgetKind::AudioScope);
+    cfg.mode = "vu".into();
+    let mut src = WidgetSource::with_feeds(
+        cfg,
+        Box::new(Direct::new(Arc::new(NoMedia))),
+        Box::new(FakeTelemetry::default()),
+    );
+    src.set_audio_pulse(AudioPulse {
+        env: 1.0,
+        ..AudioPulse::QUIET
+    });
+    src.frame(0.0);
+    src.frame(1.0 / 24.0 + 1e-6);
+    // Two steps towards full: 0.45, then 0.6975.
+    assert!(
+        (src.live().vu[0] - 0.6975).abs() < 1e-4,
+        "{}",
+        src.live().vu[0]
+    );
+    assert_eq!(src.live().levels.len(), 2);
+    assert!((redraw_rate(&WidgetConfig::preset(WidgetKind::AudioScope)) - 24.0).abs() < 1e-9);
+    assert!((redraw_rate(&WidgetConfig::preset(WidgetKind::QuoteOfDay)) - 1.0).abs() < 1e-9);
+}
+
+#[test]
+fn the_hud_draws_what_the_fake_telemetry_reads() {
+    use crate::live_input::now_playing::{Direct, NoMedia};
+    use crate::live_input::telemetry::{FakeTelemetry, Reading};
+    let fake = FakeTelemetry::new(Reading {
+        cpu: Some(80.0),
+        memory: Some(40.0),
+        ..Reading::default()
+    });
+    let mut src = WidgetSource::with_feeds(
+        WidgetConfig::preset(WidgetKind::SystemHud),
+        Box::new(Direct::new(Arc::new(NoMedia))),
+        Box::new(fake.clone()),
+    );
+    let first = src.frame(0.0).unwrap();
+    let hud = src.live().hud.clone().unwrap_or_default();
+    assert_eq!(hud.len(), 1);
+    assert_eq!(hud.gauges()[0].words, "80%");
+    assert_eq!(hud.gauges()[1].words, "40%");
+    // A new reading is drawn at once; nothing new keeps the frame.
+    fake.set(Reading {
+        cpu: Some(10.0),
+        ..Reading::default()
+    });
+    let second = src.frame(0.1).unwrap();
+    assert!(!Arc::ptr_eq(&first, &second));
+    assert_eq!(
+        src.live().hud.as_ref().map(telemetry::HudHistory::len),
+        Some(2)
+    );
+    let third = src.frame(0.2).unwrap();
+    assert!(Arc::ptr_eq(&second, &third));
+}
+
+#[test]
+fn kinetic_lyrics_follow_the_track_from_the_media_session() {
+    use crate::live_input::now_playing::{Direct, FakeMedia, MediaReading, Track};
+    use crate::live_input::telemetry::FakeTelemetry;
+    let reading = MediaReading {
+        track: Some(Track {
+            title: "Glass Rooms".into(),
+            artist: "REX".into(),
+            app: "Player".into(),
+            playing: false,
+            position_s: 6.0,
+            length_s: 200.0,
+            art: None,
+        }),
+        ..MediaReading::default()
+    };
+    let cfg = WidgetConfig::preset(WidgetKind::KineticType);
+    let mut src = WidgetSource::with_feeds(
+        cfg.clone(),
+        Box::new(Direct::new(Arc::new(FakeMedia::new(reading)))),
+        Box::new(FakeTelemetry::default()),
+    );
+    let _ = src.frame(0.5);
+    let track = src.live().track.clone().unwrap_or_default();
+    assert_eq!(track.title, "Glass Rooms");
+    let words = lyrics::parse_lrc(&cfg.text);
+    let at = media::lyric_clock(&words, Some(&track), 0.5);
+    assert!((at - 6.0).abs() < 1e-9);
+    assert_eq!(words.at(at).line, "Slow and bright");
 }
 
 #[test]
