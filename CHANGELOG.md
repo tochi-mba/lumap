@@ -140,6 +140,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - The Content Library offers the Word, Split flap, Sun horizon and Bauhaus clocks as live widgets; Split flap and Bauhaus are wide, for a shelf. Library tiles show clocks at a fixed moment, a full to-do list and a sample photo in the photo frame.
 - `cargo xtask check-docs` (in `cargo xtask ci` and CI's lint job) checks the documents' counts, the update and power defaults and the CLI command lists against the code, and validates every project snippet in the README, the guides and the site.
 - New guides: Workspaces and Perform (`docs/workspaces.md`), Camera vision (`docs/vision.md`), and Widgets, clocks and looks (`docs/widgets.md`). The installer now installs every user guide and the Unity and Godot starter packs.
+- Music played outside lumap moves audio-reactive looks through the Now Playing meter, room effects beat on a listened song's own beats and follow its bars, and the Audio scope draws sixteen frequency bands of what lumap's mixer plays.
+- `/lab/state` reports `perf`: the median, 95th and 99th percentile of recent frame times.
+- CI runs the phone remote's page tests, the Windows jobs run the video, sound and recording tests against the pinned ffmpeg the installer ships and the installer's update-in-place test, and there are property tests for lyrics, agendas, recording file names, settings and setlists, an accessibility check of every content inspector and dialog, and a scene-build time budget.
 
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
@@ -188,6 +191,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - The widget inspector's Minutes, Seconds per photo and brightness cap sliders have the right-click parameter menu, and so has the Clock glow slider.
 - The manual, README, site and portfolio card describe lumap as it is: five workspaces instead of four steps, 61 generator patterns in nine groups, the five-tab phone remote, every CLI command, the real update and power defaults, today's scan button names, and which camera pictures can leave the computer.
 - The Ambient panel no longer creeps wider frame by frame: the Atmospheres cards were four pixels wider than the panel, which kept growing and moved its controls out from under a click.
+- The scan's *Switch camera* menu has an accessible name; workflow actions are pinned to exact commits; the coverage gate enforces the promised 85 % and prints each crate's coverage.
 
 ## [0.12.0] - 2026-12-13
 
