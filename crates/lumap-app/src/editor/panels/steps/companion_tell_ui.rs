@@ -42,6 +42,7 @@ pub fn tell_section(ui: &mut egui::Ui, editor: &mut Editor) {
         if ui
             .add_enabled(has_text, egui::Button::new(TELL_BUTTON))
             .on_hover_text(TELL_PRIVACY)
+            .on_disabled_hover_text("Type a message for the companion first.")
             .clicked()
         {
             send = true;

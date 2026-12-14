@@ -123,6 +123,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - A game surface that was deleted or sits on a switched-off projector now plays across the whole stage instead of on nothing.
 
+- A copy of an automation gets its own id; before, it shared the original's.
+
 ## [0.12.0] - 2026-12-13
 
 ### Added

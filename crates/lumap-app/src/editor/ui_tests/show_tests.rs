@@ -18,7 +18,7 @@ fn settings_of(h: &mut Harness<'static, LumapApp>, id: &str) {
     settle(h);
     h.get_by_label(id).click_secondary();
     settle(h);
-    click(h, "Settings");
+    click(h, crate::editor::panels::steps::library_menu::INSPECT);
 }
 
 #[test]

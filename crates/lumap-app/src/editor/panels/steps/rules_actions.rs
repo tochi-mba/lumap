@@ -158,7 +158,9 @@ fn edit_action_row(
                     for m in LampMode::ALL {
                         ui.selectable_value(mode, m, m.label());
                     }
-                });
+                })
+                .response
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Lamp mode"));
         }
         RuleAction::CueGo { cue } => {
             ui.label("Cue GO");

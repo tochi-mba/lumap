@@ -134,8 +134,16 @@ impl Editor {
         } else {
             rule.id.trim()
         };
-        rule.id = self.fresh_id(base);
-        let id = rule.id.clone();
+        // The project's fresh ids do not look at rules, so a copy needs its own check.
+        let stem = self.fresh_id(base);
+        let taken = |id: &str| self.project.rules.iter().any(|r| r.id == id);
+        let mut id = stem.clone();
+        let mut n = 2;
+        while taken(&id) {
+            id = format!("{stem}-{n}");
+            n += 1;
+        }
+        rule.id.clone_from(&id);
         let label = format!("Add rule {id}");
         self.edit_rules(label, move |rules| rules.push(rule));
         id
