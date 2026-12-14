@@ -14,7 +14,9 @@ pub use crate::haptics::{
     LampMode, LightbarConfig, RumblePulse, DEFAULT_DEADZONE_PERCENT, MAX_DEADZONE_PERCENT,
     MAX_RATE_HZ, MAX_RUMBLE_MS,
 };
-pub use crate::light_bridge::{eval_light_bridge, BridgePhase, LightBridgeState};
+pub use crate::light_bridge::{
+    bridge_anchors, eval_light_bridge, BridgePhase, BridgeReadiness, LightBridgeState,
+};
 use crate::params::ParamValue;
 use crate::project::{Crop, Issue, Output, Project, Surface};
 use crate::warp::WarpKind;

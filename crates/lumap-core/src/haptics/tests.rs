@@ -210,3 +210,41 @@ fn lightbar_params_round_trip() {
     );
     assert_eq!(black.rgb, [0, 0, 0]);
 }
+
+#[test]
+fn solar_sun_glow_follows_todays_sunrise_and_sunset() {
+    use crate::sun::SunTimes;
+    let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    // Fixed hours: the clock hour is used as it is.
+    assert!(close(solar_lamp_hour(9.25, None), 9.25));
+    // A short winter day (08:00 to 16:00): sunrise and sunset land on the curve's own.
+    let winter = Some(SunTimes {
+        sunrise: 8.0,
+        sunset: 16.0,
+    });
+    assert!(close(solar_lamp_hour(8.0, winter), CURVE_SUNRISE));
+    assert!(close(solar_lamp_hour(16.0, winter), CURVE_SUNSET));
+    // Solar noon (12:00) is half-way through the day: 6 + 12.5 / 2 = 12.25.
+    assert!(close(solar_lamp_hour(12.0, winter), 12.25));
+    // Half-way through the 16 h night (00:00) is half-way through the curve's 11.5 h night:
+    // 18.5 + 5.75 = 24.25, which wraps to 0.25.
+    assert!(close(solar_lamp_hour(0.0, winter), 0.25));
+    // So at 16:30 in winter the glow is already past sunset, while on fixed hours it is still
+    // afternoon light.
+    assert_ne!(
+        day_cycle_rgb(solar_lamp_hour(16.5, winter)),
+        day_cycle_rgb(16.5)
+    );
+    // Polar day and polar night, and a broken clock, fall back to the clock hour.
+    let polar = Some(SunTimes {
+        sunrise: 0.0,
+        sunset: 23.9,
+    });
+    assert!(close(solar_lamp_hour(3.0, polar), 3.0));
+    let dark = Some(SunTimes {
+        sunrise: 12.0,
+        sunset: 12.2,
+    });
+    assert!(close(solar_lamp_hour(3.0, dark), 3.0));
+    assert!(solar_lamp_hour(f64::NAN, winter).is_nan());
+}

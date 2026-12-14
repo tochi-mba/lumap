@@ -584,6 +584,22 @@ impl Editor {
             .unwrap_or_else(|| lumap_sources::timepiece::wall_clock().seconds_of_day() / 3600.0)
     }
 
+    /// The hour the controller lamp's Solar Sun glow reads: the local hour, moved so the glow's
+    /// sunrise and sunset fall on today's real ones when the ambient schedule follows the sun.
+    #[must_use]
+    pub fn lamp_hour(&self) -> f64 {
+        lumap_core::haptics::solar_lamp_hour(self.local_hour(), self.today_sun())
+    }
+
+    /// How far the Light Bridge is from running: controller on, then located in a beam.
+    #[must_use]
+    pub fn light_bridge_readiness(&self) -> lumap_core::game::BridgeReadiness {
+        lumap_core::game::BridgeReadiness::of(
+            self.game.gamepad_state.connected,
+            self.project.game.controller_location.as_ref(),
+        )
+    }
+
     /// Resolves the live Room Lamp colour, blink state, and owner for this frame.
     pub fn eval_lamp(&mut self, time_s: f64) -> ([u8; 3], u8, u8) {
         let now = Instant::now();
@@ -613,14 +629,18 @@ impl Editor {
         if reactive.is_none() {
             self.game.game_reactive_rgb = None;
         }
+        let lamp = lumap_core::haptics::gate_light_bridge(
+            self.project.game.lightbar,
+            self.light_bridge_readiness().is_ready(),
+        );
         #[allow(clippy::cast_possible_truncation)]
         let raw_eval = resolve_lamp(
             self.project.blackout,
             reactive,
             self.ambient_mix() as f32,
-            self.local_hour(),
+            self.lamp_hour(),
             time_s,
-            &self.project.game.lightbar,
+            &lamp,
         );
         let eval = lumap_core::haptics::apply_power_dim(raw_eval, self.power.controller_dim);
         self.game.active_lightbar = eval.rgb;

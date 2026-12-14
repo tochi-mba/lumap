@@ -514,9 +514,14 @@ impl LightbarConfig {
     }
 }
 
+mod choice;
 mod lamp;
+pub use choice::{
+    chip_hidden, gate_light_bridge, priority_text, GlowKind, LampChoice, LampTile, LAMP_PRIORITY,
+};
 pub use lamp::{
-    apply_power_dim, day_cycle_rgb, resolve_lamp, ControllerLocation, LampEval, PowerDimConfig,
+    apply_power_dim, day_cycle_rgb, resolve_lamp, solar_lamp_hour, ControllerLocation, LampEval,
+    PowerDimConfig, CURVE_SUNRISE, CURVE_SUNSET,
 };
 
 #[cfg(test)]

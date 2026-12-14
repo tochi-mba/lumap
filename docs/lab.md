@@ -340,8 +340,10 @@ short of processor.
 
 `game` in `/lab/state` reports Game Mode (`enabled`, `phase`, `sender`, `builtin`, `hud`,
 `last_export`), connected controller status + `location`, beacon scan state, and Room Lamp /
-Ambient Light Bridge state (`lamp.mode`, `effect`, `ambient`, `brightness`, `active_rgb`, `owner`,
-`bridge`). `{"do": "game", "builtin": true, "rumble": "portal", "export": "<dir>"}` starts or
+Ambient Light Bridge state (`lamp.mode`, `tile` (the editor's Controller Lamp tile: `Follow
+Show`, `Ambient Glow`, `Light Bridge` or `Lamp Off`), `effect`, `ambient`, `brightness`,
+`active_rgb`, `owner`, `bridge` with `ready` and its `readiness` banner: the bridge animates
+only once the controller is located inside a projector's light). `{"do": "game", "builtin": true, "rumble": "portal", "export": "<dir>"}` starts or
 stops Room Breaker, toggles Spout Game Mode (`enabled`), restarts (`restart`), exports Stage Kit,
 or triggers haptic rumble (`rumble`); `{"do": "lamp", "mode": "ambient", "ambient":
 "light_bridge"}` drives the Room Lamp and Ambient Light Bridge live.

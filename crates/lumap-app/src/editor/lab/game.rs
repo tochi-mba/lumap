@@ -259,7 +259,10 @@ pub fn state(app: &LumapApp) -> Value {
             .and_then(|l| l.projector_pos)
             .map_or([0.5, 0.5], |[x, y]| [x as f32, y as f32]);
         let eval = eval_light_bridge(e.sources.time(), pad_pos, &[]);
+        let readiness = e.light_bridge_readiness();
         json!({
+            "ready": readiness.is_ready(),
+            "readiness": readiness.banner(),
             "phase": eval.phase.name(),
             "label": eval.phase.label(),
             "lamp_rgb": eval.lamp_rgb,
@@ -288,6 +291,7 @@ pub fn state(app: &LumapApp) -> Value {
         "beacon": beacon,
         "lamp": {
             "mode": lb.lamp_mode.label(),
+            "tile": lumap_core::haptics::LampChoice::from_config(lb).tile.label(),
             "effect": lb.effect.label(),
             "ambient": lb.ambient_lamp.label(),
             "brightness": lb.brightness,
@@ -395,6 +399,7 @@ mod tests {
         assert_eq!(res["lamp"]["ambient"], "Light Bridge (projector <-> pad)");
         assert_eq!(res["lamp"]["brightness"], 90);
         assert_eq!(res["lamp"]["owner"], "Ambient");
+        assert_eq!(res["lamp"]["tile"], "Light Bridge");
         assert!(res["lamp"]["bridge"]["phase"].is_string());
     }
 
