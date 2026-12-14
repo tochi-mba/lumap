@@ -718,6 +718,10 @@ width and fade; *Clear the paint* (or `/paint/<id>/clear`). Below *Design on the
 *Room features* lists detected ledges, lips, corners and keep-dark clutter areas from ready
 scans (`/lab/scan/<id>/features.json`) with *Put light here* to frame a ledge right away.
 A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described in [Room effects that read the scan](room-effects.md).
+The panel's *Show on* list puts a room or paint source on one projector or the *Whole room*
+(every scanned projector, edited as one). Shadow fill and Shadow monsters lay a soft
+backlight where the wall is dark, so a shadow has light to stand in. Paint with your hand
+needs the hand tracking models (a `models` folder beside lumap, or `LUMAP_MODELS`).
 
 **Design on the room** (step 3, Library ▸ Design on the room). A *room view* lays content over
 the camera's picture of the whole room instead of one projector's pixels: pick the content in
