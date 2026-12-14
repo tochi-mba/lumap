@@ -199,6 +199,7 @@ mod lab_pill_tests;
 mod layout_tests;
 mod looks_tests;
 mod map_tests;
+mod map_toolbar_tests;
 mod multicam_map_tests;
 mod music_tests;
 mod now_playing_tests;

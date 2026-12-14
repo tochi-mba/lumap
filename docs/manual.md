@@ -92,10 +92,11 @@ project, and never shown in show mode.
 
 Move a projector to a second shelf or venue without losing your calibration:
 
-- **Save spot** (*Mappings ▸ Save current spot…* in Step 2, *Room spots & backups* under Layers, or
-  *Menu ▸ Room mappings*) saves your projector placements, edge blends, surface shapes, masks, pins
-  and companion camera scans as a named `.lumap-map.toml` under lumap's config folder (`mappings/`).
-- **Recall a spot** in one click from *Room spots & backups*, the *Mappings* menu, or the welcome
+- **Save spot** (*Tools ▸ Mappings ▸ Save current spot…* in Step 2, *Room spots & backups* under
+  Layers, or *Menu ▸ Room mappings*) saves your projector placements, edge blends, surface shapes,
+  masks, pins and companion camera scans as a named `.lumap-map.toml` under lumap's config folder
+  (`mappings/`).
+- **Recall a spot** in one click from *Room spots & backups*, *Tools ▸ Mappings*, or the welcome
   screen's *Start from a saved spot* card. When applied to an open show, surfaces keep their
   existing content assignments by id; new surfaces pick up a default grid/source.
 - **Export & Import** (*Export mapping…* / *Import mapping…*, dropping any `.lumap-map.toml` file onto
@@ -646,23 +647,31 @@ or the projectors: unlock it and the picture is back within about eight seconds.
 Anything else in the camera's view (a television, a window, someone walking past) is ignored
 once the projection is found: only the part of the picture the projector lights is watched.
 
-**Whole room** (step 2, once any projector has a scan). The canvas shows the room as the
-camera sees it instead of one projector's picture: the scan's photo, lit by what every scanned
-projector is showing, with each surface outlined where it lands in the room and named. Click a
-surface to select it; its handles are edited back in the projector's own picture (turn *Whole
-room* off). The picture is redrawn a few times a second.
+**Whole room** (step 2, once any projector has a scan). The toolbar's one *View* switcher
+chooses what the canvas shows: *Projector* is one projector's own picture, and once a scan
+exists it also lists *Whole room*, each extra camera and each audience seat (before a scan
+they are not listed: there is nothing to draw them from). *Whole room* shows the room as the
+camera sees it: the scan's photo, lit by what every scanned projector is showing, with each
+surface outlined where it lands in the room and named. Click a surface to select it; its
+handles are edited back in the projector's own picture (pick *Projector* in *View*). The
+picture is redrawn a few times a second.
 
-**Map with the wall** (step 2). *Wall photo* draws what the projector sees over the canvas
-(slider for strength). With snapping on (S), corners snap to real corners and edges.
-*Straight screen* adds the biggest screen that looks upright and rectangular from where the
-camera stood, however the projector leans: *Whole picture* squares up the whole projection
-(what stands in front of the wall is lit too), *Clear wall only* keeps to wall with nothing in
-front of it. Put the camera where the audience sits before scanning, then fine-tune the corners
-by hand if you like.
-*Find surfaces* shows what the scan found as dashed outlines: click one, then *Use this surface*
-or *Use all*. *Pick an object*: click anything on the photo to outline it, then *Make a surface*
-or *Cut it out of* the selected surface. *Hands*: with Edit on the wall on, pinch near a corner
-on the wall to grab it. A quad surface's inspector also offers *Snap to edges* (pulls each
+**Map with the wall** (step 2). The toolbar is in groups: *+ Add* (a surface, a cut-out, a
+straight screen), *Tools* (what works on the scan's wall photo, and *Mappings*), *Overlays*,
+*Snap*, *Edit on the wall* and *Fit view*. *Wall photo* (in *Overlays*) draws what the
+projector sees over the canvas (slider for strength). With snapping on (S), corners snap to
+real corners and edges.
+*+ Add ▸ Straight screen* adds the biggest screen that looks upright and rectangular from
+where the camera stood, however the projector leans: *Whole picture* squares up the whole
+projection (what stands in front of the wall is lit too), *Clear wall only* keeps to wall with
+nothing in front of it. Put the camera where the audience sits before scanning, then fine-tune
+the corners by hand if you like.
+*Tools ▸ Find surfaces* shows what the scan found as dashed outlines: click one, then *Use only
+this* or *Combine all into one*. *Tools ▸ Pick Surface*: click anything on the photo to outline
+it, then *Make a surface* or *Cut it out of* the selected surface. The strip of the tool in use,
+the found areas and the *Simulate room optics* pill are stacked in the canvas's top-left corner,
+so none covers another. *Hands* appears beside *Edit on the wall* while that is on: pinch near a
+corner on the wall to grab it. A quad surface's inspector also offers *Snap to edges* (pulls each
 side onto the strongest edge in the white scan photo) and *Make level* (squares a tilted
 rectangle to real horizontal and vertical on the scanned wall), and warns whenever an unreached
 shadow sits right beside one of its edges (`/lab/scan/<id>/unreached.png`).
@@ -693,12 +702,12 @@ picture is sharp, tinted in signal where it is soft (no fine text or thin lines)
 colour where it is blurred (broad looks only: colour, light, big shapes), and grey where the
 scan read nothing (unknown, not sharp). A key in the corner gives the bands in projector
 pixels of blur (sharp under about 5 px, soft to about 24, blurred beyond), and the pointer
-reads the blur under it ("12 px blur: soft: no fine text"). *Room preview* is on automatically
-whenever a scan exists and draws the canvas, stage view, and *Whole room* view the way the room
-really shows them: blurred by the scan's focus, dimmed where objects cast shadows or block the
-beam, and lifted slightly by room light washout so you see shadows and readability gaps before
-going live. It is a preview only: the projectors themselves always stay sharp, and toggling it
-off shows the clean unshaded scene.
+reads the blur under it ("12 px blur: soft: no fine text"). *Simulate room optics* (in
+*Overlays*, off until you turn it on) draws the canvas, stage view, and *Whole room* view the
+way the room really shows them: blurred by the scan's focus, dimmed where objects cast shadows
+or block the beam, and lifted slightly by room light washout so you see shadows and readability
+gaps before going live. While it is on, a pill on the canvas says so. It is a preview only: the
+projectors themselves always stay sharp, and toggling it off shows the clean unshaded scene.
 
 **Room content** (step 3, Library ▸ Room). Trace the room, Letters, Shadow fill, Shadow
 monsters, Snow that settles, Bouncing light, Marble run; Paint with light (a phone torch, laser

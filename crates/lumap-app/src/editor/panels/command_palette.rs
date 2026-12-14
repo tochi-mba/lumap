@@ -309,7 +309,7 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             None,
         ),
         (
-            "Toggle room preview overlay",
+            "Toggle Simulate room optics",
             CommandOp::ToggleFocusPreview,
             None,
             None,

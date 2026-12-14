@@ -97,7 +97,7 @@ fn seen_from_side_view_drags_surface_corner_and_hatches_aux_only_areas() {
 
     let mut h = harness(editor);
     design_surfaces(&mut h);
-    h.get_by_role_and_label(Role::ComboBox, "Seen from").click();
+    h.get_by_role_and_label(Role::ComboBox, "View").click();
     settle(&mut h);
     click(&mut h, "Camera: side");
     assert_eq!(
@@ -107,13 +107,13 @@ fn seen_from_side_view_drags_surface_corner_and_hatches_aux_only_areas() {
     assert_eq!(
         h.state().canvas.view,
         CanvasView::WholeRoom,
-        "selecting Camera: side enters Room Camera Space"
+        "selecting Camera: side shows the whole room"
     );
     let cam_rect = h.state().canvas.last_rect.unwrap();
     let aspect = cam_rect.width() / cam_rect.height().max(1.0);
     assert!(
         (aspect - 2.5).abs() < 0.05,
-        "Room Camera Space must use the side camera's 40x16 framing, got aspect {aspect}"
+        "the whole-room view must use the side camera's 40x16 framing, got aspect {aspect}"
     );
 
     let before = match surface_warp(&h, &surf_id) {
@@ -218,11 +218,13 @@ fn companion_overlay_and_overlays_menu_are_isolated_per_space_and_output() {
     click(&mut h, "right");
     assert!(h.query_by_label("Move AI Companion anchor").is_none());
 
-    // Entering Room Camera Space restricts the Overlays menu to Room preview checkbox only.
+    // In the whole-room view the Overlays menu has the Simulate room optics checkbox only.
+    h.get_by_role_and_label(Role::ComboBox, "View").click();
+    settle(&mut h);
     click(&mut h, "Whole room");
     click(&mut h, "Overlays");
     assert!(h
-        .query_by_role_and_label(Role::CheckBox, "Room preview")
+        .query_by_role_and_label(Role::CheckBox, "Simulate room optics")
         .is_some());
     assert!(h
         .query_by_role_and_label(Role::CheckBox, "Wall photo")

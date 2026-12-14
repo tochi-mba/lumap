@@ -44,9 +44,9 @@ fn layers_list_one_projector_top_first_and_tabs_switch_it() {
         .filter(|s| s.output == "right" && !s.visible)
         .count();
     assert_eq!(hidden, 1);
-    // Add a surface from the toolbar and from the layers header.
+    // Add a surface from the toolbar's "+ Add" menu and from the layers header.
     let before = h.state().editor.project.surfaces.len();
-    click(&mut h, "Add surface");
+    menu(&mut h, "Add to canvas", "Add surface");
     click(&mut h, "+ surface");
     assert_eq!(h.state().editor.project.surfaces.len(), before + 2);
 }
@@ -111,7 +111,7 @@ fn the_action_bar_locks_duplicates_flips_rotates_fits_curves_and_deletes() {
         h.state().editor.project.surface("wall-left").unwrap().warp,
         WarpKind::Quad(_)
     ));
-    click(&mut h, "Add cut-out");
+    menu(&mut h, "Add to canvas", "Add cut-out");
     assert_eq!(
         h.state()
             .editor
@@ -180,11 +180,18 @@ fn a_layers_right_click_menu_duplicates_locks_orders_resets_and_deletes() {
 
 #[test]
 fn straight_screen_adds_a_squared_up_screen_once_the_projector_is_scanned() {
+    use egui_kittest::kittest::NodeT;
     let mut h = on_map();
+    // Before a scan the item is in the "+ Add" menu but greyed out: nothing to square up yet.
+    click(&mut h, "Add to canvas");
     assert!(
-        h.query_by_label("Straight screen").is_none(),
+        h.get_by_label("Straight screen")
+            .accesskit_node()
+            .is_disabled(),
         "nothing to square up before a scan"
     );
+    click(&mut h, "Add to canvas");
+    assert!(h.query_by_label("Straight screen").is_none());
     let left = h.state().editor.project.outputs[0].id.clone();
     let scan = crate::editor::wall::tests::leaning_scan(&left);
     // The show names the scan's folder, as it does after a real scan; a scan it does not name
@@ -194,6 +201,10 @@ fn straight_screen_adds_a_squared_up_screen_once_the_projector_is_scanned() {
     settle(&mut h);
     let before = h.state().editor.project.surfaces.len();
     for kind in ["Whole picture", "Clear wall only"] {
+        // Picking a kind closes the menu; open it again for the next one.
+        if h.query_by_label("Straight screen").is_none() {
+            click(&mut h, "Add to canvas");
+        }
         click(&mut h, "Straight screen");
         click(&mut h, kind);
         assert!(
@@ -274,13 +285,13 @@ fn focus_map_and_preview_focus_switch_once_the_scan_measured_focus() {
     assert_eq!(
         focus(&h),
         (false, false),
-        "Room preview starts off to keep idle CPU low"
+        "Simulate room optics starts off to keep idle CPU low"
     );
     click(&mut h, "Overlays");
     click(&mut h, "Focus map");
     assert_eq!(focus(&h), (true, false));
     click(&mut h, "Overlays");
-    click(&mut h, "Room preview");
+    click(&mut h, "Simulate room optics");
     assert_eq!(focus(&h), (true, true));
     // The pointer over the picture reads the blur there.
     let mid = h.state().canvas.last_rect.unwrap().center();
@@ -295,7 +306,7 @@ fn focus_map_and_preview_focus_switch_once_the_scan_measured_focus() {
     click(&mut h, "Overlays");
     click(&mut h, "Focus map");
     click(&mut h, "Overlays");
-    click(&mut h, "Room preview");
+    click(&mut h, "Simulate room optics");
     assert_eq!(focus(&h), (false, false));
     assert_eq!(h.state().canvas.focus.hover, None);
 }
@@ -311,6 +322,8 @@ fn canvas_views_are_mutually_exclusive_and_projector_tab_returns_to_projector() 
     settle(&mut h);
 
     assert_eq!(h.state().canvas.view, CanvasView::Projector);
+    h.get_by_role_and_label(Role::ComboBox, "View").click();
+    settle(&mut h);
     click(&mut h, "Whole room");
     assert_eq!(h.state().canvas.view, CanvasView::WholeRoom);
     click(&mut h, "Stage view");
