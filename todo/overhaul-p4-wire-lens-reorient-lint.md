@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: vision
 files: [crates/lumap-vision/src/lens.rs, crates/lumap-vision/src/homography.rs, crates/lumap-vision/src/wall_lint.rs, crates/lumap-session/src/scan/data.rs, crates/lumap-session/src/scan/reorient.rs, crates/lumap-session/src/state/readiness.rs]
-depends: [overhaul-p4-actioncam-multicam-sync]
+depends: []
 added: 2026-12-12
 ---
 Connect existing vision quality, multi-view merge, lens undistortion, and linting algorithms into everyday app paths.
