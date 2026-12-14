@@ -364,10 +364,12 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   moves with what is seen and goes muffled while the character is behind a door. Sounds play
   while the scene is up and stop when a show takes over. *Ambient sound* in the top bar and on
   the show-mode screen (the `M` key, `/ambient/sound`) mutes or hears them all at once;
-  *Ambient sound level* sets how loud. In Step 4's Ambient card, each piece row now has a
-  **Sound** button opening an inline drawer to pick an audio file, adjust piece level and
-  near-to-far distance (`depth`), attach or clear a spatial JSON track, and preview the sound
-  once; the phone remote also surfaces ambient sound mute and level controls whenever pieces have
+  *Ambient sound level* sets how loud. In the Ambient workspace, each piece has a
+  **Customize** button that opens a drawer under it: its own style (*Piece style*), whether it
+  is a *Backdrop* that dims behind clocks and banners, and its sound (pick an audio file, set
+  the piece's level and near-to-far distance (`depth`), attach or clear a spatial JSON track,
+  and preview the sound once). **Settings** beside it shows what the piece shows in the panel
+  on the right; *Back to Ambient* there returns to the room lamp. The phone remote also surfaces ambient sound mute and level controls whenever pieces have
   sound. Each sound is made ready once with ffmpeg the first time
   it plays (a few seconds), into the computer's temporary folder.
 - **Notifications banner.** *Notifications banner* in a piece's content menu (or

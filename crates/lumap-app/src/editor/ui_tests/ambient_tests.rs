@@ -87,6 +87,50 @@ fn removing_a_piece_from_the_card_leaves_the_others() {
 }
 
 #[test]
+fn a_pieces_settings_open_in_place_and_customize_holds_style_backdrop_and_sound() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Ambient");
+    click(&mut h, "Add to ambient");
+    let piece = h.state().editor.project.ambient.pieces[0].clone();
+    let backdrop = format!("Backdrop {}", piece.id);
+
+    // The drawer is folded until it is asked for: the row is the piece, when, and three buttons.
+    assert!(h.query_by_label("Piece style").is_none());
+    assert!(h.query_by_label(&backdrop).is_none());
+    assert!(h.query_by_label("No sound attached").is_none());
+    click(&mut h, &format!("Customize {}", piece.id));
+    assert!(h.query_by_label("Piece style").is_some());
+    assert!(h.query_by_label("No sound attached").is_some());
+    click(&mut h, &backdrop);
+    assert!(h.state().editor.project.ambient.pieces[0].backdrop);
+    click(&mut h, "Piece style");
+    click(&mut h, "Neon");
+    assert_eq!(
+        h.state().editor.project.ambient.pieces[0].style_pack,
+        Some(lumap_core::style_pack::StylePack::Neon)
+    );
+    click(&mut h, &format!("Customize {}", piece.id));
+    assert!(h.query_by_label(&backdrop).is_none(), "folded again");
+
+    // Settings shows what the piece shows in the right-hand panel, with the way back.
+    assert!(h.query_by_label("Room Lamp").is_some());
+    click(&mut h, &format!("Settings {}", piece.id));
+    assert_eq!(
+        h.state().editor.selection,
+        Selection::Source(piece.source.clone())
+    );
+    assert!(h.query_by_label("Back to Ambient").is_some());
+    assert!(
+        h.query_by_label("Room Lamp").is_none(),
+        "the piece's settings take the panel"
+    );
+    click(&mut h, "Back to Ambient");
+    assert_eq!(h.state().editor.selection, Selection::None);
+    assert!(h.query_by_label("Room Lamp").is_some());
+}
+
+#[test]
 fn a_banners_pictures_are_sized_and_framed_from_its_inspector() {
     use lumap_core::project::{FrameHarmony, PictureFrame, NOTICE_IMAGE_PEAK};
     let _settings = settings_guard();

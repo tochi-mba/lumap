@@ -453,6 +453,17 @@ impl Editor {
     /// Puts a piece on a surface: a new one, or in place of the piece with the same id. Every
     /// other piece stays exactly as it is. Returns the piece's id.
     pub fn ambient_put(&mut self, put: Put) -> Result<String, String> {
+        self.ambient_put_at(put, None)
+    }
+
+    /// [`Self::ambient_put`] on one part of the surface: `zone` is the part the piece keeps
+    /// to, so several pieces share a surface. `None` keeps the replaced piece's zone (the
+    /// whole surface for a new piece).
+    pub fn ambient_put_at(
+        &mut self,
+        put: Put,
+        zone: Option<lumap_core::ambient::zones::Zone>,
+    ) -> Result<String, String> {
         let p = &self.project;
         if p.surface(&put.surface).is_none() {
             return Err(format!("no surface {:?}", put.surface));
@@ -468,6 +479,10 @@ impl Editor {
             ));
         }
         let own = format!("{OWN_SOURCE}{id}");
+        let zone = zone.or_else(|| p.ambient.piece(&id).and_then(|o| o.zone));
+        // The shape of the place it is put: its surface's, or its zone's part of it.
+        let shape =
+            || shape_of(p, &put.surface).map(|a| zone.map_or(a, |z| a * z.w / z.h.max(1e-9)));
         let (source, made) = match put.content {
             Content::Source(s) => {
                 if p.source(&s).is_none() {
@@ -483,13 +498,13 @@ impl Editor {
             Content::Kind(SourceKind::DeviceStatus(mut d)) => {
                 // A status panel keeps its icons' shape on the place it is put.
                 if d.wide <= 0.0 {
-                    d.wide = shape_of(p, &put.surface).unwrap_or(0.0) as f32;
+                    d.wide = shape().unwrap_or(0.0) as f32;
                 }
                 (own, Some(SourceKind::DeviceStatus(d)))
             }
             Content::Kind(SourceKind::NowPlaying(mut np)) => {
                 if np.wide <= 0.0 {
-                    np.wide = shape_of(p, &put.surface).unwrap_or(0.0) as f32;
+                    np.wide = shape().unwrap_or(0.0) as f32;
                 }
                 (own, Some(SourceKind::NowPlaying(np)))
             }
@@ -509,10 +524,17 @@ impl Editor {
             visible: old.is_none_or(|o| o.visible),
             backdrop: old.is_some_and(|o| o.backdrop),
             hours: put.hours.unwrap_or(old.and_then(|o| o.hours)),
+            // New hours replace every stretch of the day the old piece had.
+            more_hours: match (put.hours, old) {
+                (None, Some(o)) => o.more_hours.clone(),
+                _ => Vec::new(),
+            },
             sound: put
                 .sound
                 .unwrap_or_else(|| old.and_then(|o| o.sound.clone())),
             style_pack: old.and_then(|o| o.style_pack),
+            layers: old.map(|o| o.layers.clone()).unwrap_or_default(),
+            zone,
             ..Piece::new(&id, &put.surface, &source)
         };
         self.check_ambient_piece_travel(
