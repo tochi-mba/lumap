@@ -94,7 +94,7 @@ non-blocking UDP OSC to `osc_host:osc_port`:
     colour dot in the Cue list). `resolve_lamp` (`crates/lumap-core/src/haptics.rs`) enforces
     `Blackout > Game > Off > Manual > Ambient > Show Cue`, supports `Solid` / `Breathe` / `Candle`
     / `Pulse` / `AudioPulse` (music glow, smoothed to 3 Hz; `resolve_lamp_heard`) /
-    `BreathSync` (5.5 s in, 5.5 s out; `/lightbar/breath_rumble` adds a faint swell at each
+    `BreathSync` (5.5 s in, 5.5 s out, or the rhythm of the Breath pacer widget on the wall, from `lumap_core::haptics::breath`; `/lightbar/breath_rumble` adds a faint swell at each
     turn, `/game/rumble breath_in|breath_out|milestone`) effects plus `AmbientLampMode::DayCycle` and `AmbientLampMode::LightBridge`
     (`crates/lumap-core/src/light_bridge.rs` + `crates/lumap-app/src/editor/light_bridge.rs`: an
     animated comet orb glides across projector surfaces into the optically located controller,

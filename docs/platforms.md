@@ -2,7 +2,7 @@
 
 What lumap does on each platform, generated from `docs/platforms.json` by `cargo xtask platforms`; CI fails when this file is stale. A *supported* cell names the test or file that proves it; *planned* is on the way; *n/a* does not apply there.
 
-Totals: windows: 36 supported, macos: 26 supported, linux: 25 supported.
+Totals: windows: 38 supported, macos: 27 supported, linux: 27 supported.
 
 | Capability | Windows | macOS | Linux | Proof |
 |---|---|---|---|---|
@@ -42,4 +42,6 @@ Totals: windows: 36 supported, macos: 26 supported, linux: 25 supported.
 | Device status panel: the computer's battery and Wi-Fi and the linked phone's battery, read live | supported | planned | planned | `only_windows_reads_device_status_and_elsewhere_it_is_unknown` |
 | Now Playing panel: active media track, album art, spectrum visualizer, and speaker volume read live | supported | planned | planned | `windows_media_reader_matches_os_capabilities` |
 | Notifications banner: the computer's own notifications scroll across the wall as they arrive | supported | planned | planned | `only_windows_has_a_reader_and_it_ends_with_lumap` |
+| System HUD widget: processor, memory and disk load read live (graphics too on Windows and macOS; on macOS the disk is its throughput) | supported | supported | supported | `crates/lumap-sources/src/live_input/telemetry.rs` |
+| System HUD temperature: the warmest thermal zone, read without administrator rights | supported | n/a | supported | `the_windows_line_reads_into_percentages_and_unknowns` |
 | Built and tested on every push | supported | supported | supported | `.github/workflows/ci.yml` |

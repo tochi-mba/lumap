@@ -1,123 +1,26 @@
 //! The Breath pacer: where in a breathing rhythm a moment is, and a petal sculpture that opens
 //! as the breath comes in and closes as it goes out.
 //!
-//! [`breath_at`] is pure, so anything else that wants to breathe with the wall (a gamepad's
-//! light bar, a rumble) can take the same `(phase, stage)` from it.
+//! The rhythm itself is `lumap_core::haptics::breath`, the one breathing clock the room lamp's
+//! *Paced breath* and the breath rumble read too, so wall, lamp and controller turn together.
 
 use super::draw::Ctx;
 use crate::status::canvas::Ink;
+use lumap_core::haptics::breath::paced_breath;
+pub use lumap_core::haptics::breath::{Breath, BreathPace, BreathStage as Stage};
 use std::f32::consts::{PI, TAU};
-
-/// A part of a breath.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Stage {
-    /// Breathing in.
-    In,
-    /// Holding, full.
-    Hold,
-    /// Breathing out.
-    Out,
-    /// Holding, empty.
-    Rest,
-}
-
-impl Stage {
-    /// What the wall says during it.
-    #[must_use]
-    pub const fn words(self) -> &'static str {
-        match self {
-            Self::In => "Breathe in",
-            Self::Hold => "Hold",
-            Self::Out => "Breathe out",
-            Self::Rest => "Rest",
-        }
-    }
-}
 
 /// The stages of a rhythm and their seconds: `box` 4-4-4-4, `478` (in 4, hold 7, out 8) and
 /// `coherent` (5.5 in, 5.5 out); anything else is box.
 #[must_use]
 pub fn pattern(mode: &str) -> &'static [(Stage, f64)] {
-    match mode {
-        "478" => &[(Stage::In, 4.0), (Stage::Hold, 7.0), (Stage::Out, 8.0)],
-        "coherent" => &[(Stage::In, 5.5), (Stage::Out, 5.5)],
-        _ => &[
-            (Stage::In, 4.0),
-            (Stage::Hold, 4.0),
-            (Stage::Out, 4.0),
-            (Stage::Rest, 4.0),
-        ],
-    }
-}
-
-/// Where a breath is.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Breath {
-    /// The stage.
-    pub stage: Stage,
-    /// Seconds left in it.
-    pub left: f64,
-    /// How far through the stage, 0 to 1.
-    pub share: f32,
-    /// How full the lungs are, 0 (empty) to 1 (full), eased.
-    pub size: f32,
-    /// How far through the whole breath, 0 to 1.
-    pub phase: f32,
-    /// Seconds one whole breath takes.
-    pub cycle: f64,
-}
-
-impl Breath {
-    /// A light level for anything breathing along (a light bar): dim when empty, full when
-    /// full, never quite dark.
-    #[must_use]
-    pub fn glow(&self) -> f32 {
-        0.15 + 0.85 * self.size
-    }
-}
-
-/// Eases `0..1` in and out.
-fn ease(s: f32) -> f32 {
-    let s = s.clamp(0.0, 1.0);
-    s * s * (3.0 - 2.0 * s)
+    BreathPace::from_mode(mode).stages()
 }
 
 /// The breath `t` seconds into the rhythm `mode` (see [`pattern`]).
 #[must_use]
 pub fn breath_at(mode: &str, t: f64) -> Breath {
-    let stages = pattern(mode);
-    let cycle: f64 = stages.iter().map(|(_, s)| s).sum();
-    let t = if t.is_finite() { t } else { 0.0 };
-    let pos = t.rem_euclid(cycle);
-    let mut start = 0.0;
-    for &(stage, secs) in stages {
-        if pos < start + secs {
-            let share = ((pos - start) / secs) as f32;
-            let size = match stage {
-                Stage::In => ease(share),
-                Stage::Hold => 1.0,
-                Stage::Out => 1.0 - ease(share),
-                Stage::Rest => 0.0,
-            };
-            return Breath {
-                stage,
-                left: start + secs - pos,
-                share,
-                size,
-                phase: (pos / cycle) as f32,
-                cycle,
-            };
-        }
-        start += secs;
-    }
-    Breath {
-        stage: Stage::Rest,
-        left: 0.0,
-        share: 1.0,
-        size: 0.0,
-        phase: 0.0,
-        cycle,
-    }
+    paced_breath(BreathPace::from_mode(mode), t)
 }
 
 /// A leaf from `(cx, cy)` out along `angle`, `len` long and `width` wide at its widest.
@@ -227,6 +130,7 @@ mod tests {
         assert!((c.glow() - 0.575).abs() < 1e-6);
         assert_eq!(breath_at("coherent", f64::NAN).stage, Stage::In);
         assert_eq!(Stage::Rest.words(), "Rest");
+        assert_eq!(pattern("coherent").len(), 2);
         // A petal closes on its root.
         let p = petal(0.0, 0.0, 0.0, 10.0, 4.0);
         assert_eq!(p.len(), 16);
