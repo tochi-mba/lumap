@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 pub mod fields;
+mod nature;
 mod shadows;
 pub mod signals;
 mod solids;
@@ -212,6 +213,8 @@ struct State {
     /// The effect's own time in seconds: real time scaled by its speed as it passes, so a
     /// change of speed changes the pace from here on and never where things are.
     clock: f64,
+    /// A physics and nature effect's simulation.
+    nature: Option<nature::Nature>,
     out: Rgba,
 }
 
@@ -283,6 +286,29 @@ fn render(
     let (w, h) = size;
     let shadow = shadow_mask(inputs, kind, size);
     match kind {
+        SourceKind::Room {
+            effect,
+            color,
+            speed,
+            tuning,
+            ..
+        } if nature::owns(*effect) => {
+            let look = nature::Look {
+                effect: *effect,
+                color: *color,
+                speed: *speed,
+                tuning: *tuning,
+            };
+            nature::render(
+                &mut state.nature,
+                &mut state.out,
+                inputs,
+                &shadow,
+                size,
+                &look,
+                dt,
+            );
+        }
         SourceKind::Room {
             effect,
             color,
@@ -406,6 +432,11 @@ fn render_room_effect(
                 world.render(&mut state.out, color, t);
             }
         }
+        // Physics and nature: drawn by `nature::render`, from `render`.
+        RoomEffect::Waterfall
+        | RoomEffect::ShadowVines
+        | RoomEffect::AcousticRipples
+        | RoomEffect::Fireflies => {}
     }
 }
 

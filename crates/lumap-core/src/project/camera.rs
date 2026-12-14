@@ -335,11 +335,21 @@ pub enum RoomEffect {
     Bounce,
     /// Marbles roll down the room's edges.
     MarbleRun,
+
+    // Physics and nature
+    /// Water pools on the room's ledges and spills off them.
+    Waterfall,
+    /// Glowing vines grow out of the room's shadows along its edges.
+    ShadowVines,
+    /// The wall is a tank of water: waves bounce off the room's edges.
+    AcousticRipples,
+    /// Fireflies perch on the ledges and come to flash together.
+    Fireflies,
 }
 
 impl RoomEffect {
     /// Every effect, in library order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 11] = [
         Self::Trace,
         Self::Letters,
         Self::ShadowFill,
@@ -347,6 +357,11 @@ impl RoomEffect {
         Self::Snow,
         Self::Bounce,
         Self::MarbleRun,
+        // Physics and nature
+        Self::Waterfall,
+        Self::ShadowVines,
+        Self::AcousticRipples,
+        Self::Fireflies,
     ];
 
     /// What the library calls it.
@@ -359,6 +374,11 @@ impl RoomEffect {
             Self::Snow => "Snow that settles",
             Self::Bounce => "Bouncing light",
             Self::MarbleRun => "Marble run",
+            // Physics and nature
+            Self::Waterfall => "Cascade and pool",
+            Self::ShadowVines => "Bioluminescent overgrowth",
+            Self::AcousticRipples => "Room wave tank",
+            Self::Fireflies => "Perching fireflies",
         }
     }
 
@@ -372,6 +392,11 @@ impl RoomEffect {
             Self::Snow => "Snow drifts down and piles up on shelves and frames.",
             Self::Bounce => "Balls of light bounce off the room and off people.",
             Self::MarbleRun => "Marbles roll along the room's edges.",
+            // Physics and nature
+            Self::Waterfall => "Water pools on real ledges and spills off their ends.",
+            Self::ShadowVines => "Glowing vines creep out of the room's shadows and bloom.",
+            Self::AcousticRipples => "Waves ripple across the wall and bounce off its edges.",
+            Self::Fireflies => "Fireflies settle on ledges and learn to flash together.",
         }
     }
 
@@ -404,6 +429,8 @@ impl RoomEffect {
             | Self::Snow
             | Self::Bounce
             | Self::MarbleRun => false,
+            // Physics and nature: people's shadows and hands join in.
+            Self::Waterfall | Self::ShadowVines | Self::AcousticRipples | Self::Fireflies => true,
         }
     }
 
@@ -426,6 +453,8 @@ impl RoomEffect {
             | Self::Snow
             | Self::Bounce
             | Self::MarbleRun => false,
+            // Physics and nature
+            Self::Waterfall | Self::ShadowVines | Self::AcousticRipples | Self::Fireflies => true,
         }
     }
 
@@ -441,6 +470,8 @@ impl RoomEffect {
             | Self::Snow
             | Self::Bounce
             | Self::MarbleRun => false,
+            // Physics and nature: a fountain, a sun, a subwoofer, a lantern.
+            Self::Waterfall | Self::ShadowVines | Self::AcousticRipples | Self::Fireflies => true,
         }
     }
 
@@ -458,6 +489,27 @@ impl RoomEffect {
                 ScanLayer::Features,
                 ScanLayer::Steps,
                 ScanLayer::Clutter,
+            ],
+            // Physics and nature
+            Self::Waterfall => &[ScanLayer::Features, ScanLayer::Clutter],
+            Self::ShadowVines => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Unreached,
+                ScanLayer::Clutter,
+            ],
+            Self::AcousticRipples => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Relief,
+                ScanLayer::Unreached,
+                ScanLayer::Clutter,
+            ],
+            Self::Fireflies => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Clutter,
+                ScanLayer::Albedo,
             ],
         }
     }
@@ -554,8 +606,11 @@ mod tests {
         assert!(!RoomEffect::Trace.needs_camera());
         // Snow settles on shoulders and marbles are shoved by shadows: both watch the camera.
         assert!(RoomEffect::Snow.needs_camera() && RoomEffect::MarbleRun.needs_camera());
-        let watching = RoomEffect::ALL.iter().filter(|e| e.needs_camera()).count();
-        assert_eq!(watching, RoomEffect::ALL.len() - 1);
+        let watching = RoomEffect::ALL[..7]
+            .iter()
+            .filter(|e| e.needs_camera())
+            .count();
+        assert_eq!(watching, 6);
         for layer in ScanLayer::ALL {
             assert!(!layer.label().is_empty());
         }
@@ -570,6 +625,18 @@ mod tests {
     #[test]
     fn every_effect_says_what_it_draws_from_and_answers_to() {
         for e in RoomEffect::ALL {
+            // No layer of the scan is named twice, and they come in badge order.
+            let tags = e.scan_tags();
+            for (i, tag) in tags.iter().enumerate() {
+                assert!(!tags[..i].contains(tag), "{e:?} names {tag:?} twice");
+            }
+            let order: Vec<usize> = tags
+                .iter()
+                .map(|t| ScanLayer::ALL.iter().position(|l| l == t).unwrap_or(99))
+                .collect();
+            assert!(order.windows(2).all(|w| w[0] < w[1]), "{e:?}");
+        }
+        for e in RoomEffect::ALL[..7].iter().copied() {
             // The first seven take nothing from sound or the controller, and none of them
             // treats the camera as an extra: they need it, or never look.
             assert!(!e.uses_audio() && !e.uses_controller());
@@ -577,11 +644,6 @@ mod tests {
             // So a show's camera reaction changes nothing about who watches the camera.
             assert_eq!(e.watches_camera(true), e.needs_camera());
             assert_eq!(e.watches_camera(false), e.needs_camera());
-            // No layer of the scan is named twice.
-            let tags = e.scan_tags();
-            for (i, tag) in tags.iter().enumerate() {
-                assert!(!tags[..i].contains(tag), "{e:?} names {tag:?} twice");
-            }
         }
         assert_eq!(RoomEffect::Trace.scan_tags(), [ScanLayer::Edges]);
         assert!(RoomEffect::ShadowFill.scan_tags().is_empty());
@@ -597,6 +659,50 @@ mod tests {
             assert!(e.scan_tags().contains(&ScanLayer::Clutter), "{e:?}");
             assert!(!e.scan_tags().contains(&ScanLayer::Relief), "{e:?}");
         }
+    }
+
+    #[test]
+    fn the_physics_and_nature_effects_run_from_the_scan_and_answer_to_the_room() {
+        let nature = [
+            RoomEffect::Waterfall,
+            RoomEffect::ShadowVines,
+            RoomEffect::AcousticRipples,
+            RoomEffect::Fireflies,
+        ];
+        assert_eq!(&RoomEffect::ALL[7..], &nature);
+        for e in nature {
+            // They work with no camera at all; the camera only joins in when asked.
+            assert!(!e.needs_camera() && e.uses_live_camera_bonus(), "{e:?}");
+            assert!(e.watches_camera(true) && !e.watches_camera(false), "{e:?}");
+            assert!(e.uses_audio() && e.uses_controller(), "{e:?}");
+            assert!(e.scan_tags().contains(&ScanLayer::Features), "{e:?}");
+            assert!(e.scan_tags().contains(&ScanLayer::Clutter), "{e:?}");
+        }
+        assert!(RoomEffect::ShadowVines
+            .scan_tags()
+            .contains(&ScanLayer::Unreached));
+        assert!(RoomEffect::AcousticRipples
+            .scan_tags()
+            .contains(&ScanLayer::Relief));
+        assert!(RoomEffect::Fireflies
+            .scan_tags()
+            .contains(&ScanLayer::Albedo));
+        // Their names in a project file.
+        for (e, name) in
+            nature
+                .into_iter()
+                .zip(["waterfall", "shadow_vines", "acoustic_ripples", "fireflies"])
+        {
+            let text = toml::to_string(&Named { effect: e }).unwrap();
+            assert_eq!(text.trim(), format!("effect = \"{name}\""));
+            assert_eq!(toml::from_str::<Named>(&text).unwrap().effect, e);
+        }
+    }
+
+    /// A room effect as a project file names it.
+    #[derive(Debug, Serialize, Deserialize)]
+    struct Named {
+        effect: RoomEffect,
     }
 
     #[test]

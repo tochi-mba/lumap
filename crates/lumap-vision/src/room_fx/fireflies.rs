@@ -1,0 +1,511 @@
+//! Perching fireflies: a swarm that flits about the room, settles on the tops of its real
+//! ledges and lips and in its corners (the darker the wall, the more they like it), and
+//! flashes: each firefly's flashing clock pulls toward its neighbours' (Kuramoto coupling), so
+//! a swarm that starts flashing at random comes to flash together, tighter on the beat. A
+//! located game controller is a lantern half of them circle; a hand or a shadow among them
+//! scatters them.
+//!
+//! [`FLIES`] boids, their neighbours found through a spatial hash rebuilt every step with a
+//! counting sort into fixed buffers: nothing is allocated once it runs.
+
+use super::nature::{share, wrap_angle, Drive};
+use crate::image::Rgba;
+use crate::paint::light;
+use crate::physics::rng::Rng;
+use crate::room_fields::RoomFields;
+use lumap_core::geom::Vec2;
+use std::f32::consts::TAU;
+
+/// How many fireflies there are at most (at full intensity).
+pub const FLIES: usize = 260;
+/// The hash's cell, and how far a firefly sees its neighbours, in pixels.
+const SEE: f32 = 24.0;
+/// The most places to perch.
+const SLOTS: usize = 512;
+/// How far apart the perches on a rail are, in pixels.
+const SLOT_GAP: f32 = 6.0;
+/// The flashing rhythm, in turns a second, and how far one firefly's is off it at most.
+const RHYTHM: f32 = 0.7;
+const RHYTHM_SPREAD: f32 = 0.1;
+/// How hard a firefly's clock pulls toward its neighbours', and toward the whole swarm's.
+const K_NEAR: f32 = 1.0;
+const K_SWARM: f32 = 1.5;
+/// Flying speed, and the speed a scare throws them at, in pixels a second.
+const FLY: f32 = 45.0;
+const SCATTER: f32 = 80.0;
+/// How long a scare lasts, in seconds.
+const SCARED: f32 = 1.5;
+/// How far the lantern's circle is from it, in pixels.
+const ORBIT: f32 = 18.0;
+/// No perch.
+const NONE: u32 = u32::MAX;
+
+#[derive(Debug, Clone, Copy)]
+struct Fly {
+    p: [f32; 2],
+    v: [f32; 2],
+    phase: f32,
+    omega: f32,
+    /// The perch it is heading for or sitting on.
+    slot: u32,
+    perched: bool,
+    /// How long it stays perched.
+    rest: f32,
+    scared: f32,
+}
+
+/// The Perching fireflies simulation.
+#[derive(Debug, Clone)]
+pub struct Fireflies {
+    width: u32,
+    height: u32,
+    flies: Vec<Fly>,
+    slots: Vec<[f32; 2]>,
+    taken: Vec<bool>,
+    cols: usize,
+    rows: usize,
+    /// Where each hash cell's flies start in `items` (one more than there are cells).
+    starts: Vec<u32>,
+    items: Vec<u16>,
+    cell_of: Vec<u32>,
+    turn: Vec<f32>,
+    rng: Rng,
+    time: f32,
+    active: usize,
+    work: usize,
+}
+
+/// `v` at unit length, or zero.
+fn unit(v: [f32; 2]) -> [f32; 2] {
+    let len = v[0].hypot(v[1]);
+    if len.is_finite() && len > 1e-6 {
+        [v[0] / len, v[1] / len]
+    } else {
+        [0.0; 2]
+    }
+}
+
+/// The perches in `fields`: along the top of every level rail and in every corner; failing
+/// those along the room's edges; failing those a line across the lower wall.
+fn perches(fields: &RoomFields) -> Vec<[f32; 2]> {
+    let (w, h) = (fields.width, fields.height);
+    let mut out = Vec::with_capacity(SLOTS);
+    for rail in fields.anchors.rails().filter(|r| r.is_level()) {
+        let n = (rail.length() / SLOT_GAP).floor() as usize;
+        for k in 0..=n {
+            if out.len() < SLOTS {
+                let p = rail.at(k as f32 / n.max(1) as f32);
+                out.push([p[0], p[1] - 1.5]);
+            }
+        }
+    }
+    for c in &fields.anchors.corners {
+        if out.len() < SLOTS {
+            out.push(c.at);
+        }
+    }
+    if out.is_empty() {
+        let step = (SLOT_GAP as u32).max(1);
+        for y in (0..h).step_by(step as usize) {
+            for x in (0..w).step_by(step as usize) {
+                if out.len() < SLOTS / 4 && fields.edge_dt.get(x, y) < 1.5 {
+                    out.push([x as f32 + 0.5, y as f32 + 0.5]);
+                }
+            }
+        }
+    }
+    if out.is_empty() && w > 0 {
+        let n = ((w as f32 / SLOT_GAP) as usize).clamp(1, SLOTS);
+        out.extend((0..n).map(|k| [(k as f32 + 0.5) * SLOT_GAP, h as f32 * 0.75]));
+    }
+    out
+}
+
+impl Fireflies {
+    /// A swarm scattered over `fields`' frame, each flashing at its own moment.
+    #[must_use]
+    pub fn new(fields: &RoomFields, seed: u64) -> Self {
+        let (w, h) = (fields.width.max(1), fields.height.max(1));
+        let mut rng = Rng::new(seed);
+        let flies = (0..FLIES)
+            .map(|_| Fly {
+                p: [rng.unit() as f32 * w as f32, rng.unit() as f32 * h as f32],
+                v: [0.0; 2],
+                phase: rng.unit() as f32 * TAU,
+                omega: TAU * RHYTHM * (1.0 + RHYTHM_SPREAD * (2.0 * rng.unit() as f32 - 1.0)),
+                slot: NONE,
+                perched: false,
+                rest: 0.0,
+                scared: 0.0,
+            })
+            .collect();
+        let slots = perches(fields);
+        let (cols, rows) = (
+            (w as f32 / SEE).ceil() as usize,
+            (h as f32 / SEE).ceil() as usize,
+        );
+        Self {
+            width: w,
+            height: h,
+            flies,
+            taken: vec![false; slots.len()],
+            slots,
+            cols,
+            rows,
+            starts: vec![0; cols * rows + 1],
+            items: vec![0; FLIES],
+            cell_of: vec![0; FLIES],
+            turn: vec![0.0; FLIES],
+            rng,
+            time: 0.0,
+            active: FLIES,
+            work: 0,
+        }
+    }
+
+    /// The hash cell `p` is in.
+    fn cell(&self, p: [f32; 2]) -> (usize, usize) {
+        (
+            ((p[0] / SEE).max(0.0) as usize).min(self.cols - 1),
+            ((p[1] / SEE).max(0.0) as usize).min(self.rows - 1),
+        )
+    }
+
+    /// Sorts the active flies into the hash's cells.
+    fn hash(&mut self) {
+        self.starts.fill(0);
+        for i in 0..self.active {
+            let (cx, cy) = self.cell(self.flies[i].p);
+            let c = cy * self.cols + cx;
+            self.cell_of[i] = c as u32;
+            self.starts[c + 1] += 1;
+        }
+        for c in 0..self.cols * self.rows {
+            self.starts[c + 1] += self.starts[c];
+        }
+        // Fill each cell from its end, so `starts` is left pointing at each cell's start.
+        for i in (0..self.active).rev() {
+            let c = self.cell_of[i] as usize + 1;
+            self.starts[c] -= 1;
+            self.items[self.starts[c] as usize] = i as u16;
+        }
+        // `starts[c + 1]` now holds cell c's start; shift back so `starts[c]` does.
+        for c in 0..self.cols * self.rows {
+            self.starts[c] = self.starts[c + 1];
+        }
+        self.starts[self.cols * self.rows] = self.active as u32;
+    }
+
+    /// Calls `f(j)` for every active fly in the cells round `p` (itself included).
+    fn near(&self, p: [f32; 2], mut f: impl FnMut(usize)) -> usize {
+        let (cx, cy) = self.cell(p);
+        let mut seen = 0;
+        for y in cy.saturating_sub(1)..=(cy + 1).min(self.rows - 1) {
+            for x in cx.saturating_sub(1)..=(cx + 1).min(self.cols - 1) {
+                let c = y * self.cols + x;
+                for k in self.starts[c]..self.starts[c + 1] {
+                    f(self.items[k as usize] as usize);
+                    seen += 1;
+                }
+            }
+        }
+        seen
+    }
+
+    /// Moves the swarm on by `dt` seconds.
+    pub fn step(&mut self, drive: &Drive<'_>, dt: f32) {
+        self.work = 0;
+        if !dt.is_finite() || dt <= 0.0 {
+            return;
+        }
+        let dt = dt.min(0.1);
+        self.time += dt;
+        let wanted = ((FLIES as f32 * (0.3 + 0.7 * drive.strength())).round() as usize).min(FLIES);
+        for i in wanted..self.active {
+            self.land_off(i);
+        }
+        self.active = wanted.max(1);
+        self.hash();
+        self.sync(drive, dt);
+        for i in 0..self.active {
+            self.fly(i, drive, dt);
+        }
+    }
+
+    /// Pulls every flashing clock toward its neighbours' and the swarm's (Kuramoto).
+    fn sync(&mut self, drive: &Drive<'_>, dt: f32) {
+        let n = self.active;
+        let (mut c, mut s) = (0.0f32, 0.0f32);
+        for f in &self.flies[..n] {
+            c += f.phase.cos();
+            s += f.phase.sin();
+        }
+        let (c, s) = (c / n as f32, s / n as f32);
+        let urge = 1.0 + 2.0 * share(drive.beat);
+        let mut work = 0;
+        for i in 0..n {
+            let me = self.flies[i];
+            let (mut pull, mut count) = (0.0f32, 0u32);
+            work += self.near(me.p, |j| {
+                let o = &self.flies[j];
+                if j != i && (o.p[0] - me.p[0]).hypot(o.p[1] - me.p[1]) < SEE {
+                    pull += (o.phase - me.phase).sin();
+                    count += 1;
+                }
+            });
+            let near = if count > 0 {
+                K_NEAR * pull / count as f32
+            } else {
+                0.0
+            };
+            let swarm = K_SWARM * (s * me.phase.cos() - c * me.phase.sin());
+            let perched = if me.perched { 1.5 } else { 1.0 };
+            self.turn[i] = me.omega + urge * perched * (near + swarm);
+        }
+        for i in 0..n {
+            self.flies[i].phase = wrap_angle(self.flies[i].phase + self.turn[i] * dt);
+        }
+        self.work = work;
+    }
+
+    /// Lets fly `i` go of its perch.
+    fn land_off(&mut self, i: usize) {
+        let f = &mut self.flies[i];
+        if f.slot != NONE {
+            if let Some(t) = self.taken.get_mut(f.slot as usize) {
+                *t = false;
+            }
+        }
+        f.slot = NONE;
+        f.perched = false;
+    }
+
+    /// A free perch out of the people's way, the darker the better of a few tried.
+    fn pick(&mut self, drive: &Drive<'_>) -> u32 {
+        let mut best = (NONE, f32::MIN);
+        if self.slots.is_empty() {
+            return NONE;
+        }
+        for _ in 0..8 {
+            let k = (self.rng.next_u64() % self.slots.len() as u64) as usize;
+            let at = self.slots[k];
+            if self.taken[k] || drive.person_at(at) || !drive.open(at) {
+                continue;
+            }
+            let dark = drive.fields.darkness_pref.sample(at[0], at[1]);
+            if dark > best.1 {
+                best = (k as u32, dark);
+            }
+        }
+        if best.0 != NONE {
+            self.taken[best.0 as usize] = true;
+        }
+        best.0
+    }
+
+    /// One firefly's flight: scattered by people, circling the lantern, sitting on its
+    /// perch, or flocking toward it.
+    fn fly(&mut self, i: usize, drive: &Drive<'_>, dt: f32) {
+        let mut f = self.flies[i];
+        f.scared = (f.scared - dt).max(0.0);
+        if let Some(out) = drive.away_from_people(f.p, 4.0) {
+            self.land_off(i);
+            f.slot = NONE;
+            f.perched = false;
+            f.v = [out[0] * SCATTER, out[1] * SCATTER];
+            f.scared = SCARED;
+        } else if f.perched {
+            f.rest -= dt;
+            if f.rest <= 0.0 {
+                self.land_off(i);
+                f.slot = NONE;
+                f.perched = false;
+                f.v = [(self.rng.unit() as f32 - 0.5) * 20.0, -20.0];
+            }
+        } else {
+            let acc = self.steer(i, &mut f, drive);
+            let top = if f.scared > 0.0 { SCATTER } else { FLY };
+            f.v = [f.v[0] + acc[0] * dt, f.v[1] + acc[1] * dt];
+            let speed = f.v[0].hypot(f.v[1]);
+            if speed > top {
+                f.v = [f.v[0] * top / speed, f.v[1] * top / speed];
+            }
+        }
+        if !f.perched {
+            f.p = [f.p[0] + f.v[0] * dt, f.p[1] + f.v[1] * dt];
+            let (w, h) = (self.width as f32, self.height as f32);
+            if f.p[0] < 0.0 || f.p[0] >= w {
+                f.v[0] = -f.v[0];
+                f.p[0] = f.p[0].clamp(0.0, w - 0.01);
+            }
+            if f.p[1] < 0.0 || f.p[1] >= h {
+                f.v[1] = -f.v[1];
+                f.p[1] = f.p[1].clamp(0.0, h - 0.01);
+            }
+        }
+        self.flies[i] = f;
+    }
+
+    /// Where a flying firefly wants to go: its perch (or the lantern's circle), clear of its
+    /// neighbours, along with them, toward darker wall and away from clutter.
+    fn steer(&mut self, i: usize, f: &mut Fly, drive: &Drive<'_>) -> [f32; 2] {
+        let mut acc = [0.0f32; 2];
+        let lantern = drive.controller.filter(|_| i.is_multiple_of(2));
+        if let Some(c) = lantern {
+            if f.slot != NONE {
+                self.land_off(i);
+                f.slot = NONE;
+            }
+            let a = self.time * 1.2 + i as f32 * 2.399;
+            let goal = [c[0] + ORBIT * a.cos(), c[1] + ORBIT * a.sin()];
+            let to = [goal[0] - f.p[0], goal[1] - f.p[1]];
+            acc = [to[0] * 4.0 - f.v[0] * 1.5, to[1] * 4.0 - f.v[1] * 1.5];
+        } else if f.scared <= 0.0 {
+            if f.slot == NONE {
+                f.slot = self.pick(drive);
+            }
+            if let Some(&at) = self.slots.get(f.slot as usize) {
+                let to = [at[0] - f.p[0], at[1] - f.p[1]];
+                let dist = to[0].hypot(to[1]);
+                if dist < 2.0 {
+                    f.p = at;
+                    f.v = [0.0; 2];
+                    f.perched = true;
+                    f.rest = 4.0 + 8.0 * self.rng.unit() as f32;
+                    return [0.0; 2];
+                }
+                let want = unit(to);
+                let speed = FLY.min(dist * 2.0);
+                acc = [
+                    (want[0] * speed - f.v[0]) * 2.0,
+                    (want[1] * speed - f.v[1]) * 2.0,
+                ];
+            }
+        }
+        let (mut apart, mut along, mut n) = ([0.0f32; 2], [0.0f32; 2], 0.0f32);
+        let me = f.p;
+        self.near(me, |j| {
+            let o = &self.flies[j];
+            let d = [me[0] - o.p[0], me[1] - o.p[1]];
+            let dist = d[0].hypot(d[1]);
+            if j != i && dist < SEE && !o.perched {
+                if dist < 6.0 && dist > 1e-3 {
+                    apart = [apart[0] + d[0] / dist, apart[1] + d[1] / dist];
+                }
+                along = [along[0] + o.v[0], along[1] + o.v[1]];
+                n += 1.0;
+            }
+        });
+        acc = [acc[0] + apart[0] * 30.0, acc[1] + apart[1] * 30.0];
+        if n > 0.0 {
+            acc = [
+                acc[0] + (along[0] / n - f.v[0]) * 0.3,
+                acc[1] + (along[1] / n - f.v[1]) * 0.3,
+            ];
+        }
+        let dark = &drive.fields.darkness_pref;
+        let g = [
+            dark.sample(me[0] + 4.0, me[1]) - dark.sample(me[0] - 4.0, me[1]),
+            dark.sample(me[0], me[1] + 4.0) - dark.sample(me[0], me[1] - 4.0),
+        ];
+        let wander = (self.rng.unit() as f32 - 0.5) * 40.0;
+        acc = [acc[0] + g[0] * 30.0 + wander, acc[1] + g[1] * 30.0];
+        let ahead = [me[0] + f.v[0] * 0.2, me[1] + f.v[1] * 0.2];
+        if !drive.open(ahead) {
+            let k = &drive.fields.clutter_keep;
+            let up = unit([
+                k.sample(ahead[0] + 2.0, ahead[1]) - k.sample(ahead[0] - 2.0, ahead[1]),
+                k.sample(ahead[0], ahead[1] + 2.0) - k.sample(ahead[0], ahead[1] - 2.0),
+            ]);
+            acc = [acc[0] + up[0] * 120.0, acc[1] + up[1] * 120.0];
+        }
+        acc
+    }
+
+    /// Draws the swarm in `color` onto true black: each firefly a faint body that flares as
+    /// its clock comes round, the lantern's circle in the light bar's colour.
+    pub fn render(&self, out: &mut Rgba, color: [f32; 4], drive: &Drive<'_>) {
+        light::begin(out, self.width, self.height);
+        let (rgb, alpha) = light::split(color);
+        let alpha = alpha * (0.5 + 0.5 * drive.strength());
+        let beat = share(drive.beat);
+        for (i, f) in self.flies[..self.active].iter().enumerate() {
+            let flash = f.phase.cos().max(0.0).powi(6);
+            let glow = alpha * (0.08 + 0.92 * flash) * (0.8 + 0.2 * beat);
+            let tone = if drive.controller.is_some() && i.is_multiple_of(2) {
+                drive.controller_rgb.map(|c| c.max(0.2))
+            } else {
+                rgb
+            };
+            let r = 1.2 + 2.0 * f64::from(flash);
+            let at = Vec2::new(f64::from(f.p[0]), f64::from(f.p[1]));
+            light::radial(out, at, r + 2.0, |d, _| {
+                light::tint(tone, glow * light::glow(d, r), 0.3 * flash)
+            });
+        }
+        light::finish(out);
+    }
+
+    /// How together the swarm flashes: the Kuramoto order parameter, 0 (at random) to 1 (as
+    /// one).
+    #[must_use]
+    pub fn order(&self) -> f32 {
+        let n = self.active.max(1) as f32;
+        let (c, s) = self.flies[..self.active]
+            .iter()
+            .fold((0.0f32, 0.0f32), |(c, s), f| {
+                (c + f.phase.cos(), s + f.phase.sin())
+            });
+        (c / n).hypot(s / n)
+    }
+
+    /// How many fireflies are flying about.
+    #[must_use]
+    pub fn active(&self) -> usize {
+        self.active
+    }
+
+    /// How many are sitting on a perch.
+    #[must_use]
+    pub fn perched(&self) -> usize {
+        self.flies[..self.active]
+            .iter()
+            .filter(|f| f.perched)
+            .count()
+    }
+
+    /// Where every active firefly is, and whether it is perched.
+    pub fn positions(&self) -> impl Iterator<Item = ([f32; 2], bool)> + '_ {
+        self.flies[..self.active].iter().map(|f| (f.p, f.perched))
+    }
+
+    /// The perches.
+    #[must_use]
+    pub fn perches(&self) -> &[[f32; 2]] {
+        &self.slots
+    }
+
+    /// How many neighbour pairs the last step looked at.
+    #[must_use]
+    pub fn work(&self) -> usize {
+        self.work
+    }
+
+    /// The capacities of every buffer: unchanged from one frame to the next once running.
+    #[must_use]
+    pub fn capacities(&self) -> [usize; 7] {
+        [
+            self.flies.capacity(),
+            self.slots.capacity(),
+            self.taken.capacity(),
+            self.starts.capacity(),
+            self.items.capacity(),
+            self.cell_of.capacity(),
+            self.turn.capacity(),
+        ]
+    }
+}
+
+#[cfg(test)]
+#[path = "fireflies_tests.rs"]
+mod tests;

@@ -264,6 +264,11 @@ fn draw_room_effect(painter: &egui::Painter, img: Rect, effect: RoomEffect) {
                 crate::theme::TEXT,
             );
         }
+        // Physics and nature: their tiles are drawn with the other next-generation effects.
+        RoomEffect::Waterfall
+        | RoomEffect::ShadowVines
+        | RoomEffect::AcousticRipples
+        | RoomEffect::Fireflies => {}
     }
 }
 

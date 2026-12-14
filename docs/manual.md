@@ -770,7 +770,8 @@ gaps before going live. While it is on, a pill on the canvas says so. It is a pr
 projectors themselves always stay sharp, and toggling it off shows the clean unshaded scene.
 
 **Room content** (step 3, Library ▸ Room). Trace the room, Letters, Shadow fill, Shadow
-monsters, Snow that settles, Bouncing light, Marble run; Paint with light (a phone torch, laser
+monsters, Snow that settles, Bouncing light, Marble run, Cascade and pool, Bioluminescent
+overgrowth, Room wave tank, Perching fireflies; Paint with light (a phone torch, laser
 or glow stick), Paint with your hand (pinch to draw, open hand to stop, fist to
 clear) and the Camera itself. The content panel sets effect, tint and speed, or brush, colour,
 width and fade; *Clear the paint* (or `/paint/<id>/clear`). Below *Design on the room*,
@@ -781,7 +782,24 @@ A room effect's source also carries four settings, in the project file and live 
 the music moves it, 0 to 1, 0.5 when not given), `/source/<id>/respect_clutter` (stay off the
 scan's keep-dark clutter, on when not given) and `/source/<id>/camera_react` (let the live
 camera add to an effect that works without it, off when not given). They are there for the
-effects that read them; the seven above draw the same whatever they say. A controller's value
+effects that read them; the seven above draw the same whatever they say.
+
+Four more room effects are simulations that run from the scan alone and answer to the room:
+*Cascade and pool* (`waterfall`) rains water down the wall that pools on the scan's level
+ledges and lips, runs along them and pours off their ends (faster the deeper the pool) and
+over their fronts when full; *Bioluminescent overgrowth* (`shadow_vines`) grows glowing vines
+out of the rims of the patches the projector's light never reached (and the room's corners)
+that creep along its real edges; *Room wave tank* (`acoustic_ripples`) turns the wall into
+water whose waves bounce off the room's edges and ledges, slow over what stands off the wall
+and die in its blind spots, only the crests lit; *Perching fireflies* (`fireflies`) settle on
+the tops of the ledges and in the corners, the darker the wall the better, and come to flash
+together. For all four, *intensity* sets how much there is and how bright, the beat (by
+`audio_react`) sends a surge of foam, a bloom of flowers, a wave or tighter flashing, a
+controller located on the projector is a fountain, a sun the vines lean toward, a humming
+subwoofer or a lantern half the fireflies circle (the Simulated Wall's light pointer stands
+in for it), and with `camera_react` on people's shadows and hands deflect the water, shed
+pollen from the vines, push waves and scatter the fireflies. With `respect_clutter` on
+(the default) nothing of them lights the scan's keep-dark clutter. A controller's value
 for one projector's share of a whole-room effect (its speed, its words or any of these) moves
 every projector's share.
 
