@@ -1,6 +1,7 @@
 //! Developer tasks: `cargo xtask ci` runs the same gate as the CI workflow, locally.
 //!
-//! Steps: file-length check (no source file over 1000 lines), fmt check, clippy (all targets, all features, warnings denied), rustdoc, the website checks, cargo-deny,
+//! Steps: file-length check (no source file over 1000 lines), fmt check, clippy (all targets, all features, warnings denied), rustdoc, the website checks and the Python and
+//! JavaScript suites (`scripts.rs`), cargo-deny,
 //! tests (nextest when installed, `cargo test` otherwise) and, when `cargo-llvm-cov` is
 //! installed, the same measured coverage baseline CI enforces (see `coverage.rs`).
 
@@ -11,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 mod coverage;
+mod scripts;
 
 /// Longest a source file may be; longer ones get split into modules.
 pub const MAX_FILE_LINES: usize = 1000;
@@ -190,7 +192,8 @@ fn tool(names: &[&str]) -> Option<String> {
 }
 
 /// Checks the GitHub Pages site the way the Pages workflow does: the checker, its tests, and
-/// the page script's tests. Python is required; Node is used when present.
+/// the page script's tests, then the lab, assistant and phone remote suites (`scripts.rs`).
+/// Python is required; Node is used when present.
 fn site() -> anyhow::Result<()> {
     let python = tool(&["python3", "python"]).context("python is needed to check the site")?;
     let mut check = Command::new(&python);
@@ -210,8 +213,9 @@ fn site() -> anyhow::Result<()> {
         .current_dir(root());
     run("site checker tests", tests)?;
     todo_list(&python)?;
+    scripts::python_suites(&python)?;
     if let Some(node) = tool(&["node"]) {
-        let mut script = Command::new(node);
+        let mut script = Command::new(&node);
         script
             .args([
                 "--test",
@@ -224,8 +228,9 @@ fn site() -> anyhow::Result<()> {
             ])
             .current_dir(root());
         run("site script tests", script)?;
+        scripts::remote_page(&node)?;
     } else {
-        println!("==> site script tests skipped (node not installed)");
+        println!("==> site script and remote page tests skipped (node not installed)");
     }
     Ok(())
 }
