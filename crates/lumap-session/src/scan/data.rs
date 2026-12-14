@@ -10,6 +10,7 @@ use super::store::{load_gray, load_rgba, save_gray, save_rgba, stretches};
 use lumap_core::camview::CameraView;
 use lumap_vision::correspondence::{Correspondence, ProjectorMap};
 use lumap_vision::graycode::ScanStats;
+use lumap_vision::merge::MergedProjectorMap;
 use lumap_vision::{features, find, photo, room_features, screen, snap, unreached, Gray, Rgba};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -66,7 +67,21 @@ pub struct ScanData {
     pub camera_preview: Option<Arc<Rgba>>,
     /// Lazily cached 48-cell room optics used by AI Companion safe-map and vision simulation.
     optics_cache: std::sync::OnceLock<Arc<lumap_vision::focus::RoomOptics>>,
+    /// Every camera's view merged in projector pixels, made when first asked for, with the
+    /// views it was made from (see [`ScanData::merged`]).
+    merged_cache: std::sync::Mutex<Option<MergedFrom>>,
 }
+
+/// A merged map with the camera views it was made from.
+type MergedFrom = (Vec<String>, Arc<MergedProjectorMap>);
+
+/// A trouble counts as seen past when another camera saw all but this share of it clean.
+const RESCUED_UNDER: f64 = 0.25;
+/// Side of the projector-pixel squares unsure readings are gathered in.
+const UNSURE_CELL: u32 = 32;
+/// The share of a square's reached pixels the cameras must disagree on for it to be read
+/// again closer.
+const UNSURE_SHARE: f64 = 0.05;
 
 /// How far off the wall, as a share of the projector's longer side, [`ScanData::relief`] shades
 /// fully.
@@ -301,9 +316,12 @@ impl ScanData {
         let edges = features::canny(&features::blur(&grey, 1.2), 25.0, 70.0);
         let found = find::find_surfaces(&photo, Some(&map.cam), &find::FindSettings::default());
         let snap = snap::SnapIndex::build(&photo);
-        let wall = screen::wall(&corr);
+        // A wide-angle camera bends the wall: its pixels are straightened before any plane is
+        // fitted to them, or the far parts of a flat wall read as standing off it.
+        let lens = stats.lens.map(LensInfo::to_lens);
+        let wall = screen::wall_with_lens(&corr, lens.as_ref());
         let steps = lumap_vision::depth::steps(&corr);
-        let stretch = stretches(&map, &found, wall.as_ref(), &corr);
+        let stretch = stretches(&map, &found, wall.as_ref(), &corr, lens.as_ref());
         let lit = lumap_vision::framing::check(&white, &black).bounds;
         let features = room_features::extract(&white, &black, &edges, &map);
         let unreached = unreached::compute(&white, &black, lit);
@@ -331,7 +349,127 @@ impl ScanData {
             views: HashMap::new(),
             camera_preview,
             optics_cache: std::sync::OnceLock::new(),
+            merged_cache: std::sync::Mutex::new(None),
         }
+    }
+
+    /// Every camera that scanned this projector, merged in its pixels: what the second view
+    /// saw that the wall camera could not, where it saw clean light through the wall camera's
+    /// glare, and where the cameras disagree (light bouncing off something). `None` with only
+    /// the wall camera. Made when first asked for, and again when the views change.
+    pub fn merged(&self) -> Option<Arc<MergedProjectorMap>> {
+        if self.views.is_empty() {
+            return None;
+        }
+        let mut ids: Vec<String> = self.views.keys().cloned().collect();
+        ids.sort();
+        let mut cache = self
+            .merged_cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((made_from, merged)) = cache.as_ref() {
+            if *made_from == ids {
+                return Some(Arc::clone(merged));
+            }
+        }
+        let merged = Arc::new(super::multicam::merge_views(self)?);
+        *cache = Some((ids, Arc::clone(&merged)));
+        Some(merged)
+    }
+
+    /// The share of the projector's pixels some camera saw: the wall camera's, and the pixels
+    /// only another camera reached on top, once there is more than one.
+    #[must_use]
+    pub fn coverage(&self) -> f64 {
+        let Some(m) = self.merged() else {
+            return self.stats.coverage;
+        };
+        // Blind spots of the wall camera that another camera saw.
+        let filled: usize = m
+            .contributions
+            .iter()
+            .skip(1)
+            .map(|c| c.blind_spots_filled)
+            .sum();
+        (self.stats.coverage + filled as f64 / m.reached.len().max(1) as f64).min(1.0)
+    }
+
+    /// The projector pixels the camera pixels of `area` (left, top, width, height) see, as a
+    /// box: left, top, width, height. `None` where they see none.
+    fn projector_box(&self, area: [u32; 4]) -> Option<[u32; 4]> {
+        let [ax, ay, aw, ah] = area;
+        let (mut lo, mut hi) = ((u32::MAX, u32::MAX), (0u32, 0u32));
+        let step = (aw.max(ah) / 24).max(1);
+        for y in (ay..ay.saturating_add(ah).min(self.corr.cam_h)).step_by(step as usize) {
+            for x in (ax..ax.saturating_add(aw).min(self.corr.cam_w)).step_by(step as usize) {
+                if let Some(p) = self.corr.get(x, y) {
+                    let (px, py) = (p.x.max(0.0) as u32, p.y.max(0.0) as u32);
+                    lo = (lo.0.min(px), lo.1.min(py));
+                    hi = (hi.0.max(px), hi.1.max(py));
+                }
+            }
+        }
+        (lo.0 <= hi.0).then(|| [lo.0, lo.1, hi.0 - lo.0 + 1, hi.1 - lo.1 + 1])
+    }
+
+    /// The areas the scan could not read well that no camera saw past: a glare spot the
+    /// second view saw clean is not a trouble any more. All of them with one camera.
+    #[must_use]
+    pub fn open_troubles(&self) -> Vec<&Trouble> {
+        let Some(merged) = self.merged() else {
+            return self.stats.troubles.iter().collect();
+        };
+        self.stats
+            .troubles
+            .iter()
+            .filter(|t| {
+                self.projector_box(t.area)
+                    .is_none_or(|b| merged.unresolved_trouble_fraction(b) >= RESCUED_UNDER)
+            })
+            .collect()
+    }
+
+    /// Where the cameras disagree about which projector pixel they see (light bounced off
+    /// something on its way, most often): projector-pixel boxes (left, top, width, height) to
+    /// read again closer. Empty with one camera.
+    #[must_use]
+    pub fn unsure_areas(&self) -> Vec<[u32; 4]> {
+        let Some(m) = self.merged() else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for cy in (0..m.proj_h).step_by(UNSURE_CELL as usize) {
+            for cx in (0..m.proj_w).step_by(UNSURE_CELL as usize) {
+                let (w, h) = (
+                    UNSURE_CELL.min(m.proj_w - cx),
+                    UNSURE_CELL.min(m.proj_h - cy),
+                );
+                let (mut reached, mut unsure) = (0usize, 0usize);
+                for y in cy..cy + h {
+                    for x in cx..cx + w {
+                        let i = (y * m.proj_w + x) as usize;
+                        if m.reached[i] > 0 {
+                            reached += 1;
+                            unsure += usize::from(m.unsure[i]);
+                        }
+                    }
+                }
+                if reached > 0 && unsure as f64 >= reached as f64 * UNSURE_SHARE {
+                    out.push([cx, cy, w, h]);
+                }
+            }
+        }
+        out
+    }
+
+    /// The camera's lens as the scan fitted it, when it bends the picture enough to matter:
+    /// what plane fits straighten camera pixels with (see [`lumap_vision::lens`]).
+    #[must_use]
+    pub fn lens(&self) -> Option<lumap_vision::lens::LensDistortion> {
+        self.stats
+            .lens
+            .map(LensInfo::to_lens)
+            .filter(|l| !l.is_identity())
     }
 
     /// Full-color camera-space photo (`<= 960 px` wide), falling back to `self.white` grayscale.
@@ -566,6 +704,7 @@ impl ScanData {
             stats,
         });
         data.sharp = self.sharp.clone();
+        data.views.clone_from(&self.views);
         data.save(&color)?;
         Ok((data, put))
     }
@@ -608,6 +747,7 @@ impl ScanData {
             stats,
         });
         data.sharp = self.sharp.clone();
+        data.views.clone_from(&self.views);
         let (w, h) = (data.sharp.width, data.sharp.height);
         if !merged.moved && (w, h) == (data.corr.cam_w, data.corr.cam_h) {
             for ((x, y), px) in sharp {
@@ -676,6 +816,8 @@ impl ScanData {
             color: &color,
             stats,
         });
+        // The other cameras did not move with this one: their views stay as they were.
+        data.views.clone_from(&self.views);
         if self.sharp.width == w && self.sharp.height == h {
             data.sharp = Rgba::from_fn(w, h, |x, y| {
                 from(x, y).map_or([lumap_vision::focus::UNKNOWN; 4], |j| {
@@ -739,8 +881,57 @@ fn downscale_rgba(src: &Rgba, max_w: u32) -> Rgba {
 pub use super::store::{Coarse, ScanStore, TURNED};
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod data_tests {
     use super::*;
+
+    #[test]
+    fn a_second_camera_sees_clean_light_through_the_wall_camera_s_glare() {
+        let mut scan = crate::scan::leaning_scan("wall");
+        let (w, h) = (scan.corr.cam_w, scan.corr.cam_h);
+        // A glare spot: the wall camera's picture is white there.
+        let glare = |x: u32, y: u32| (60..80).contains(&x) && (30..50).contains(&y);
+        scan.white = Gray::from_fn(w, h, |x, y| if glare(x, y) { 255 } else { 120 });
+        scan.stats.troubles = vec![Trouble {
+            kind: "clipped".into(),
+            area: [60, 30, 20, 20],
+            clipped: 1.0,
+            unread: 0,
+            text: "glare".into(),
+        }];
+        // One camera: nothing merged, the trouble stands.
+        assert!(scan.merged().is_none());
+        assert_eq!(scan.open_troubles().len(), 1);
+        assert_eq!(scan.coverage(), scan.stats.coverage);
+        assert!(scan.unsure_areas().is_empty());
+        // A second camera that sees the same wall, with no glare.
+        let side = super::super::multicam::AuxScanView {
+            camera_id: "side".into(),
+            camera_name: "Side".into(),
+            role: lumap_core::project::CameraRole::SecondView,
+            corr: scan.corr.clone(),
+            map: scan.map.clone(),
+            white: Gray::from_fn(w, h, |_, _| 120),
+            black: Gray::new(w, h),
+            stats: scan.stats.clone(),
+            lag_ms: 0,
+        };
+        scan.views.insert("side".into(), side);
+        let merged = scan.merged().unwrap();
+        assert_eq!(merged.camera_ids, vec!["main".to_string(), "side".into()]);
+        assert!(merged.contributions[1].glare_rescued > 0);
+        // Made once, kept while the views stay.
+        assert!(Arc::ptr_eq(&merged, &scan.merged().unwrap()));
+        // The glare is seen past; the cameras agree everywhere; nothing new reached.
+        assert!(scan.open_troubles().is_empty());
+        assert!(scan.unsure_areas().is_empty());
+        assert_eq!(scan.coverage(), scan.stats.coverage);
+        // Another camera joins: merged again.
+        let mut third = scan.views["side"].clone();
+        third.camera_id = "sofa".into();
+        scan.views.insert("sofa".into(), third);
+        assert!(!Arc::ptr_eq(&merged, &scan.merged().unwrap()));
+    }
 
     #[test]
     fn downscale_rgba_clamps_width_and_preserves_aspect() {

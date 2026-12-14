@@ -11,6 +11,7 @@
 
 use crate::correspondence::Correspondence;
 use crate::homography::{self, RansacSettings};
+use crate::lens::LensDistortion;
 use lumap_core::geom::{Homography, Vec2};
 
 /// A screen that looks upright and rectangular from where the camera stands.
@@ -62,8 +63,13 @@ pub enum Cell {
 /// The main flat wall of a scan, judged in square cells of the camera's picture.
 #[derive(Debug, Clone)]
 pub struct Wall {
-    /// Camera pixels to projector pixels on the wall's plane.
+    /// Camera pixels to projector pixels on the wall's plane: straightened camera pixels (see
+    /// `lens`) when the camera's lens bends the picture. [`Wall::to_projector`] takes the
+    /// camera's own pixels.
     pub map: Homography,
+    /// The camera's lens, when it bends the picture enough to matter: its pixels are
+    /// straightened before `map`, so a wide-angle camera's flat wall stays one plane.
+    pub lens: Option<LensDistortion>,
     /// Side of a cell in camera pixels.
     pub step: u32,
     /// Cells across and down.
@@ -74,9 +80,26 @@ pub struct Wall {
     pub off: Vec<Option<f32>>,
 }
 
+impl Wall {
+    /// The projector pixel the camera's own pixel `c` sees, if it is on the wall's plane.
+    #[must_use]
+    pub fn to_projector(&self, c: Vec2) -> Option<Vec2> {
+        let c = self.lens.map_or(c, |l| l.undistort(c));
+        self.map.map(c)
+    }
+}
+
 /// Finds the wall: the plane most of the scan lies on. One projective map from camera to
 /// projector pixels fits a flat wall, and nothing standing in front of it.
 pub fn wall(corr: &Correspondence) -> Option<Wall> {
+    wall_with_lens(corr, None)
+}
+
+/// [`wall`] through a camera whose `lens` bends its picture: each camera pixel is straightened
+/// before the plane is fitted and judged, so the far corners of a wide-angle camera's wall are
+/// not taken for something standing off it.
+pub fn wall_with_lens(corr: &Correspondence, lens: Option<&LensDistortion>) -> Option<Wall> {
+    let lens = lens.filter(|l| !l.is_identity()).copied();
     if corr.cam_w == 0 || corr.cam_h == 0 {
         return None;
     }
@@ -120,7 +143,11 @@ pub fn wall(corr: &Correspondence) -> Option<Wall> {
         iterations: 400,
         seed: 7,
     };
-    let (map, _) = homography::ransac(&search, &settings)?;
+    let (map, _) = match &lens {
+        Some(l) => homography::ransac_undistorted(&search, l, &settings)?,
+        None => homography::ransac(&search, &settings)?,
+    };
+    let straight = |c: Vec2| lens.map_or(c, |l| l.undistort(c));
     let mut cells = vec![Cell::Unread; gw * gh];
     let mut off = vec![None; gw * gh];
     for (i, r) in readings.iter().enumerate() {
@@ -129,7 +156,7 @@ pub fn wall(corr: &Correspondence) -> Option<Wall> {
         }
         let mut away: Vec<f64> = r
             .iter()
-            .map(|&(c, p)| map.map(c).map_or(1e6, |q| q.distance(p)).min(1e6))
+            .map(|&(c, p)| map.map(straight(c)).map_or(1e6, |q| q.distance(p)).min(1e6))
             .collect();
         away.sort_by(f64::total_cmp);
         // The cell is what most of its readings are.
@@ -144,6 +171,7 @@ pub fn wall(corr: &Correspondence) -> Option<Wall> {
     bridge(&mut cells, gw, gh);
     Some(Wall {
         map,
+        lens,
         step,
         size: (gw, gh),
         cells,
@@ -155,10 +183,20 @@ pub fn wall(corr: &Correspondence) -> Option<Wall> {
 /// picture, on the main flat wall of a scan. `None` when the scan is too sparse or has no
 /// flat wall big enough.
 pub fn straight(corr: &Correspondence, aspect: f64, cover: Cover) -> Option<Screen> {
+    straight_with_lens(corr, aspect, cover, None)
+}
+
+/// [`straight`] through a camera whose `lens` bends its picture (see [`wall_with_lens`]).
+pub fn straight_with_lens(
+    corr: &Correspondence,
+    aspect: f64,
+    cover: Cover,
+    lens: Option<&LensDistortion>,
+) -> Option<Screen> {
     if !(aspect.is_finite() && aspect > 0.0) {
         return None;
     }
-    let wall = wall(corr)?;
+    let wall = wall_with_lens(corr, lens)?;
     let (gw, gh) = wall.size;
     let step = f64::from(wall.step);
     let (pw, ph) = (f64::from(corr.proj_w), f64::from(corr.proj_h));
@@ -172,8 +210,7 @@ pub fn straight(corr: &Correspondence, aspect: f64, cover: Cover) -> Option<Scre
                     ((i % gw) as f64 + 0.5) * step,
                     ((i / gw) as f64 + 0.5) * step,
                 );
-                wall.map
-                    .map(c)
+                wall.to_projector(c)
                     .is_some_and(|p| (0.0..=pw).contains(&p.x) && (0.0..=ph).contains(&p.y))
             })
             .collect(),
@@ -190,8 +227,7 @@ pub fn straight(corr: &Correspondence, aspect: f64, cover: Cover) -> Option<Scre
         (y0 + ch) as f64 * step - inset,
     );
     let corner = |x: f64, y: f64| {
-        wall.map
-            .map(Vec2::new(x, y))
+        wall.to_projector(Vec2::new(x, y))
             .filter(|p| p.is_finite())
             .map(|p| Vec2::new(p.x.clamp(0.0, pw), p.y.clamp(0.0, ph)))
     };
@@ -468,6 +504,61 @@ mod tests {
         assert!(straight(&whole_scan_of_size_zero(), 16.0 / 9.0, Cover::Picture).is_none());
         assert!(straight(&scan(|_, _| false), 0.0, Cover::Picture).is_none());
         assert!(straight(&scan(|_, _| false), f64::NAN, Cover::ClearWall).is_none());
+    }
+
+    #[test]
+    fn a_wide_angle_camera_s_wall_is_one_plane_once_straightened() {
+        // The leaning wall seen through a lens that bends it (barrel distortion).
+        let lens = LensDistortion {
+            k1: -0.25,
+            k2: 0.05,
+            cx: f64::from(CW) * 0.5,
+            cy: f64::from(CH) * 0.5,
+            scale: f64::from(CW.max(CH)) * 0.5,
+        };
+        let plane = leaning();
+        let mut proj = Vec::new();
+        for y in 0..CH {
+            for x in 0..CW {
+                let c = lens.undistort(Vec2::new(f64::from(x), f64::from(y)));
+                proj.push(match plane.map(c) {
+                    Some(p)
+                        if (0.0..f64::from(PW)).contains(&p.x)
+                            && (0.0..f64::from(PH)).contains(&p.y) =>
+                    {
+                        [p.x as f32, p.y as f32]
+                    }
+                    _ => [f32::NAN, f32::NAN],
+                });
+            }
+        }
+        let corr = Correspondence {
+            cam_w: CW,
+            cam_h: CH,
+            proj_w: PW,
+            proj_h: PH,
+            confidence: vec![255; proj.len()],
+            band: Vec::new(),
+            proj,
+        };
+        let off = |w: &Wall| w.cells.iter().filter(|c| **c == Cell::Off).count();
+        let bent = wall(&corr).unwrap();
+        let straightened = wall_with_lens(&corr, Some(&lens)).unwrap();
+        assert!(bent.lens.is_none());
+        assert_eq!(straightened.lens, Some(lens));
+        // Bent, the far parts of the flat wall read as standing off it; straightened, none do.
+        assert!(
+            off(&bent) > 0,
+            "the bend should push some of the wall off its plane"
+        );
+        assert_eq!(off(&straightened), 0);
+        // The camera's own pixel goes to the projector pixel the scan read there.
+        let p = straightened.to_projector(Vec2::new(100.0, 70.0)).unwrap();
+        assert!(p.distance(corr.get(100, 70).unwrap()) < 1.0, "{p:?}");
+        // A lens that bends nothing is no lens.
+        let none = LensDistortion::identity(CW, CH);
+        assert!(wall_with_lens(&corr, Some(&none)).unwrap().lens.is_none());
+        assert!(straight_with_lens(&corr, 16.0 / 9.0, Cover::ClearWall, Some(&lens)).is_some());
     }
 
     fn whole_scan_of_size_zero() -> Correspondence {

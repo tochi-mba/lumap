@@ -9,6 +9,7 @@
 
 use crate::correspondence::ProjectorMap;
 use crate::homography::{self, RansacSettings};
+use crate::lens::LensDistortion;
 use lumap_core::geom::{Homography, Vec2};
 
 /// Points across and down the surface its plane is fitted to.
@@ -35,6 +36,30 @@ pub struct Squared {
 /// (camera pixels, even where the camera did not read them), and the share of seen points on
 /// that plane. `None` when the camera saw too little of it, or the corners make no quad.
 pub fn seen(map: &ProjectorMap, corners: [Vec2; 4]) -> Option<(Homography, [Vec2; 4], f64)> {
+    seen_with_lens(map, corners, None)
+}
+
+/// Robust plane fit to `(camera, projector)` pairs, the camera points straightened through
+/// `lens` first when there is one.
+fn fit_plane(
+    pairs: &[(Vec2, Vec2)],
+    lens: Option<&LensDistortion>,
+    settings: &RansacSettings,
+) -> Option<(Homography, Vec<bool>)> {
+    match lens.filter(|l| !l.is_identity()) {
+        Some(l) => homography::ransac_undistorted(pairs, l, settings),
+        None => homography::ransac(pairs, settings),
+    }
+}
+
+/// [`seen`] through a camera whose `lens` bends its picture: the plane is fitted to the
+/// straightened camera pixels, and the corners are given in them, where a flat face is one
+/// projective map.
+pub fn seen_with_lens(
+    map: &ProjectorMap,
+    corners: [Vec2; 4],
+    lens: Option<&LensDistortion>,
+) -> Option<(Homography, [Vec2; 4], f64)> {
     let quad = Homography::unit_square_to(corners).ok()?;
     let mut pairs = Vec::new();
     for j in 0..GRID {
@@ -58,7 +83,7 @@ pub fn seen(map: &ProjectorMap, corners: [Vec2; 4]) -> Option<(Homography, [Vec2
         iterations: 300,
         seed: 11,
     };
-    let (plane, inliers) = homography::ransac(&pairs, &settings)?;
+    let (plane, inliers) = fit_plane(&pairs, lens, &settings)?;
     let flat = inliers.iter().filter(|i| **i).count() as f64 / pairs.len() as f64;
     // The surface as the camera sees it on that plane.
     let seen: Vec<Vec2> = corners
@@ -71,7 +96,18 @@ pub fn seen(map: &ProjectorMap, corners: [Vec2; 4]) -> Option<(Homography, [Vec2
 /// Squares the surface with `corners` (projector pixels, in order round it). `None` when the
 /// camera saw too little of it, or the corners do not make a quad.
 pub fn square(map: &ProjectorMap, corners: [Vec2; 4]) -> Option<Squared> {
-    let (plane, seen, flat) = seen(map, corners)?;
+    square_with_lens(map, corners, None)
+}
+
+/// [`square`] through a camera whose `lens` bends its picture: the surface is made a rectangle
+/// in the straightened picture, the one a person standing at the camera sees, rather than in
+/// the bent one. `in_camera` is then the camera's own pixels, bent with the lens.
+pub fn square_with_lens(
+    map: &ProjectorMap,
+    corners: [Vec2; 4],
+    lens: Option<&LensDistortion>,
+) -> Option<Squared> {
+    let (plane, seen, flat) = seen_with_lens(map, corners, lens)?;
     let (top, bottom) = (seen[1] - seen[0], seen[2] - seen[3]);
     let along =
         top.scale(1.0 / top.length().max(1e-9)) + bottom.scale(1.0 / bottom.length().max(1e-9));
@@ -100,9 +136,10 @@ pub fn square(map: &ProjectorMap, corners: [Vec2; 4]) -> Option<Squared> {
         .iter()
         .map(|c| plane.map(*c).filter(|p| p.is_finite()))
         .collect::<Option<_>>()?;
+    let bend = |c: Vec2| lens.map_or(c, |l| l.distort(c));
     Some(Squared {
         corners: [back[0], back[1], back[2], back[3]],
-        in_camera,
+        in_camera: in_camera.map(bend),
         flat,
     })
 }
@@ -116,6 +153,16 @@ pub const SHALLOW: f64 = 2.5;
 /// The plane of the face inside `outline` (projector pixels, any shape): camera pixels to
 /// projector pixels, fitted to what the camera saw there, with the share of points on it.
 pub fn face(map: &ProjectorMap, outline: &[Vec2]) -> Option<(Homography, f64)> {
+    face_with_lens(map, outline, None)
+}
+
+/// [`face`] through a camera whose `lens` bends its picture: the plane maps straightened
+/// camera pixels to projector pixels.
+pub fn face_with_lens(
+    map: &ProjectorMap,
+    outline: &[Vec2],
+    lens: Option<&LensDistortion>,
+) -> Option<(Homography, f64)> {
     if outline.len() < 3 {
         return None;
     }
@@ -151,7 +198,7 @@ pub fn face(map: &ProjectorMap, outline: &[Vec2]) -> Option<(Homography, f64)> {
         iterations: 300,
         seed: 13,
     };
-    let (plane, inliers) = homography::ransac(&pairs, &settings)?;
+    let (plane, inliers) = fit_plane(&pairs, lens, &settings)?;
     let flat = inliers.iter().filter(|i| **i).count() as f64 / pairs.len() as f64;
     Some((plane, flat))
 }
@@ -286,6 +333,93 @@ mod tests {
             Vec2::new(450.0, 400.0),
         ];
         assert!(face(&map, &off).is_none());
+    }
+
+    /// A flat wall seen through a wide-angle camera that bends it (barrel distortion): the
+    /// map, the camera-to-projector plane of the straightened picture, and the lens.
+    fn barrel() -> (ProjectorMap, Homography, LensDistortion) {
+        let (cw, ch, pw, ph) = (320u32, 180u32, 320u32, 180u32);
+        let wall_in_cam = [
+            Vec2::new(20.0, 12.0),
+            Vec2::new(300.0, 8.0),
+            Vec2::new(306.0, 172.0),
+            Vec2::new(14.0, 166.0),
+        ];
+        let frame = [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(f64::from(pw), 0.0),
+            Vec2::new(f64::from(pw), f64::from(ph)),
+            Vec2::new(0.0, f64::from(ph)),
+        ];
+        let ideal = Homography::from_points(wall_in_cam, frame).unwrap();
+        let lens = LensDistortion {
+            k1: -0.25,
+            k2: 0.05,
+            cx: f64::from(cw) * 0.5,
+            cy: f64::from(ch) * 0.5,
+            scale: f64::from(cw.max(ch)) * 0.5,
+        };
+        let proj: Vec<[f32; 2]> = (0..ch)
+            .flat_map(|y| (0..cw).map(move |x| Vec2::new(f64::from(x), f64::from(y))))
+            .map(|c| match ideal.map(lens.undistort(c)) {
+                Some(p) if (0.0..320.0).contains(&p.x) && (0.0..180.0).contains(&p.y) => {
+                    [p.x as f32, p.y as f32]
+                }
+                _ => [f32::NAN, f32::NAN],
+            })
+            .collect();
+        let corr = Correspondence {
+            cam_w: cw,
+            cam_h: ch,
+            proj_w: pw,
+            proj_h: ph,
+            confidence: vec![255; proj.len()],
+            band: Vec::new(),
+            proj,
+        };
+        (corr.invert(), ideal, lens)
+    }
+
+    /// How far squared `corners` are from a rectangle in the straightened picture: the worst
+    /// corner's cosine plus how unequal opposite sides are, as a share.
+    fn out_of_square(corners: &[Vec2; 4], ideal: &Homography) -> f64 {
+        let c: Vec<Vec2> = corners.iter().map(|p| ideal.unmap(*p).unwrap()).collect();
+        let mut worst: f64 = 0.0;
+        for i in 0..4 {
+            let (a, b) = (c[(i + 1) % 4] - c[i], c[(i + 3) % 4] - c[i]);
+            worst = worst.max((a.dot(b) / (a.length() * b.length())).abs());
+        }
+        let sides = |i: usize, j: usize| {
+            let (a, b) = ((c[i + 1] - c[i]).length(), (c[(j + 1) % 4] - c[j]).length());
+            (a - b).abs() / a.max(b)
+        };
+        worst + sides(0, 2).max(sides(1, 3))
+    }
+
+    #[test]
+    fn a_bent_lens_is_straightened_before_squaring() {
+        let (map, ideal, lens) = barrel();
+        let corners = [
+            Vec2::new(20.0, 15.0),
+            Vec2::new(300.0, 15.0),
+            Vec2::new(300.0, 165.0),
+            Vec2::new(20.0, 165.0),
+        ];
+        let bent = square(&map, corners).unwrap();
+        let straight = square_with_lens(&map, corners, Some(&lens)).unwrap();
+        let (before, after) = (
+            out_of_square(&bent.corners, &ideal),
+            out_of_square(&straight.corners, &ideal),
+        );
+        assert!(after < 0.01, "{after}");
+        assert!(after < before, "{after} vs {before}");
+        // Straightened, every point of the face is on its plane.
+        assert!(straight.flat > 0.95, "{}", straight.flat);
+        assert!(straight.flat >= bent.flat);
+        // No lens is the plain squaring.
+        assert_eq!(square_with_lens(&map, corners, None), Some(bent));
+        let (_, flat) = face_with_lens(&map, &corners, Some(&lens)).unwrap();
+        assert!(flat > 0.95, "{flat}");
     }
 
     #[test]
