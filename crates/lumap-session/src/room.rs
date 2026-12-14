@@ -22,6 +22,7 @@ mod shadows;
 mod solids;
 #[cfg(test)]
 mod tests;
+pub mod whole;
 
 pub use shadows::{brightest, expectation, Expectation};
 

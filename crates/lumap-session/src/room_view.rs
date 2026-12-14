@@ -216,7 +216,14 @@ impl RoomViews {
                 return Arc::clone(g);
             }
         }
-        let g = Arc::new(lumap_vision::room_view::edges(&scan.black));
+        // The dark photo alone shows next to nothing in a dark room: the lit photo's edges
+        // and the room's depth steps count too.
+        let g = Arc::new(lumap_vision::room_view::blended_edges(
+            &scan.black,
+            &scan.edges,
+            &scan.corr,
+            &scan.steps,
+        ));
         self.found
             .insert(projector.to_string(), (Arc::clone(scan), Arc::clone(&g)));
         g
