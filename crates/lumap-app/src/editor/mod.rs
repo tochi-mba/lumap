@@ -26,6 +26,8 @@ mod outputs_paint;
 mod panels;
 mod placed_check;
 mod playlist;
+#[cfg(test)]
+mod prop_tests;
 mod record;
 pub(crate) mod room_canvas;
 mod rule_feeds;
