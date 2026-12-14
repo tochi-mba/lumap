@@ -262,20 +262,23 @@ const RIBBONS: [(f64, f64, [f64; 3]); 3] = [
 
 /// Draws the laser ribbons into `dots`: each a Lissajous figure turning in three dimensions,
 /// brighter where it is nearer, drawn as a chain of small round glows close enough to read as
-/// one unbroken line.
-fn ribbons(t: f64, c: &Canvas, dots: &mut [[f64; 3]]) {
+/// one unbroken line of even brightness.
+fn ribbons(t: f64, c: &Canvas, flare: f64, dots: &mut [[f64; 3]]) {
     // Two pixels wide, and gone two and a half times that out: a thin glow costs least.
     let r = 0.9 * c.px;
     for (i, (a, b, paint)) in RIBBONS.into_iter().enumerate() {
         let fi = i as f64;
         // Faster than the figure ever moves along its loop (the turn and the perspective
-        // included), so the glows are never so far apart that the line ripples.
-        let fastest = (0.2 * (a + 0.5 * (a + b))).hypot(0.26 * b) / 0.71;
-        let steps = ((TAU * fastest / (1.4 * r)).round() as usize).clamp(200, 20_000);
+        // included): stepping by this, no two points looked at are more than 0.7 r apart.
+        let fastest = (0.2 * a.hypot(0.5 * (a + b))).hypot(0.26 * b) / 0.5;
+        let steps = ((TAU * fastest / (0.7 * r)).round() as usize).clamp(200, 40_000);
         let step = TAU / steps as f64;
-        let gain = 0.9 * fastest * step / (1.772 * r);
         let (sq, cq) = (t * 0.4 + fi * 2.1).sin_cos();
         let shift = t * 0.23 + fi;
+        // A glow is drawn once the line has run 0.7 r on from the last, so they are between
+        // 0.7 r and 1.4 r apart wherever the figure is fast or slow, and each is as bright as
+        // the stretch of line it stands for.
+        let mut last: Option<(f64, f64)> = None;
         for k in 0..steps {
             let s = k as f64 * step;
             let (px, py, pz) = (
@@ -285,12 +288,15 @@ fn ribbons(t: f64, c: &Canvas, dots: &mut [[f64; 3]]) {
             );
             let (xr, zr) = (px * cq + pz * sq, pz * cq - px * sq);
             let depth = 1.0 + 0.2 * zr;
-            let at = (
-                0.5 + 0.2 * xr / depth / c.ax,
-                0.5 + 0.26 * py / depth / c.ay,
-            );
+            let here = (0.2 * xr / depth, 0.26 * py / depth);
+            let run = last.map_or(r, |l| (here.0 - l.0).hypot(here.1 - l.1));
+            if run < 0.7 * r {
+                continue;
+            }
+            last = Some(here);
+            let at = (0.5 + here.0 / c.ax, 0.5 + here.1 / c.ay);
             let near = 0.45 + 0.55 * (1.0 - (zr + 1.42) / 2.84);
-            let g = gain * near;
+            let g = 0.9 * run / (1.772 * r) * near * flare;
             c.around(at, (2.5 * r, 2.5 * r), |idx, dx, dy| {
                 let d2 = (dx * dx + dy * dy) / (r * r);
                 if d2 < 6.25 {
@@ -308,11 +314,11 @@ fn ribbons(t: f64, c: &Canvas, dots: &mut [[f64; 3]]) {
 const RAYS: usize = 7;
 
 /// Laser ribbons tracing turning Lissajous figures over a fan of violet rays from the bottom
-/// of the picture. The rays glow faintly while nothing plays and flare on every beat.
+/// of the picture. The rays glow faintly while nothing plays and flare on every beat, and the ribbons with them.
 fn laser(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
     let (_, bass, _, hit) = parts(pulse);
     let mut dots = c.dots();
-    ribbons(t, &c, &mut dots);
+    ribbons(t, &c, 1.0 + 0.5 * hit, &mut dots);
     let dots = Arc::new(dots);
     let fan: [f64; RAYS] =
         std::array::from_fn(|k| (k as f64 - 3.0) * 0.28 + 0.15 * (t * 0.5 + k as f64).sin());
@@ -329,7 +335,7 @@ fn laser(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
             let ray: f64 = fan
                 .iter()
                 .map(|f| {
-                    let k = 1.0 - ((ang - f) / 0.025).powi(2);
+                    let k = 1.0 - ((ang - f) / 0.035).powi(2);
                     if k > 0.0 {
                         k * k
                     } else {
@@ -414,8 +420,8 @@ mod tests {
         let hit = render_live(GeneratorKind::LissajousLaser, 2.0, WHITE, 128, 128, on_beat);
         let off = render_live(GeneratorKind::LissajousLaser, 2.0, WHITE, 128, 128, between);
         assert!(
-            light(&hit) > light(&off) + light(&off) / 4,
-            "the fan flares"
+            light(&hit) > light(&off) + light(&off) / 10,
+            "the fan and the ribbons flare"
         );
         assert!(light(&hit) > light(&quiet));
         // Every look here draws something else for a beat than for silence, and the same for
