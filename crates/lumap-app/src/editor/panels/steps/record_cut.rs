@@ -329,7 +329,11 @@ pub fn film_label(file: &std::path::Path) -> String {
     format!("Film: {}", takes::file_name(file))
 }
 
-/// Each camera of the take, with the wide one marked.
+/// What is said beside a camera's tick when nothing lines its film up with the show's camera's.
+pub const NO_FLASH: &str = "no flash found";
+
+/// Each camera of the take, with the wide one marked and, with several, how each lines up with
+/// the show's camera's film (where it saw the projectors' sync flash, and its offset).
 fn cameras(ui: &mut egui::Ui, state: &mut PanelState, busy: bool) {
     let cut = &mut state.cut;
     let selected = cut.selected;
@@ -340,20 +344,30 @@ fn cameras(ui: &mut egui::Ui, state: &mut PanelState, busy: bool) {
     let mut wide = None;
     for (i, angle) in take.angles.iter().enumerate() {
         let mut on = angle.wide;
-        let response = ui
-            .add_enabled(
-                several && !busy,
-                egui::Checkbox::new(&mut on, format!("Wide: {}", angle.label)),
-            )
-            .on_hover_text("The camera that frames the whole wall: quiet bars hold it")
-            .on_disabled_hover_text(if busy {
-                "The cameras cannot change while the cut is being made."
-            } else {
-                "With one camera, its film is the wide one."
-            });
-        if response.changed() && on {
-            wide = Some(i);
-        }
+        ui.horizontal(|ui| {
+            let response = ui
+                .add_enabled(
+                    several && !busy,
+                    egui::Checkbox::new(&mut on, format!("Wide: {}", angle.label)),
+                )
+                .on_hover_text("The camera that frames the whole wall: quiet bars hold it")
+                .on_disabled_hover_text(if busy {
+                    "The cameras cannot change while the cut is being made."
+                } else {
+                    "With one camera, its film is the wide one."
+                });
+            if response.changed() && on {
+                wide = Some(i);
+            }
+            if several {
+                ui.label(RichText::new(angle.sync_text()).weak().small())
+                    .on_hover_text(
+                        "How this camera's film lines up with the show camera's: where it saw \
+                         the projectors' sync flash, and how many seconds on its film runs. \
+                         Its pieces of the cut are trimmed that far on.",
+                    );
+            }
+        });
     }
     if let Some(w) = wide {
         for (i, angle) in take.angles.iter_mut().enumerate() {
@@ -486,20 +500,21 @@ fn preview(ui: &mut egui::Ui, plan: &Plan) {
         painter.rect_filled(r, 1.0, colour);
     }
     let line = rect.bottom() - 3.0;
-    for (i, piece) in plan.pieces.iter().enumerate() {
+    // Where each piece is on the show's camera's film, where the bars are: a piece from another
+    // camera is at another second of its own film.
+    let spans: Vec<(f64, f64)> = if plan.timeline.len() == plan.pieces.len() {
+        plan.timeline.clone()
+    } else {
+        plan.pieces.iter().map(|p| (p.from, p.to)).collect()
+    };
+    for (i, (from, to)) in spans.into_iter().enumerate() {
         painter.line_segment(
-            [
-                egui::pos2(x(piece.from), line),
-                egui::pos2(x(piece.to), line),
-            ],
+            [egui::pos2(x(from), line), egui::pos2(x(to), line)],
             egui::Stroke::new(2.0, crate::theme::TEXT),
         );
         if i > 0 {
             painter.line_segment(
-                [
-                    egui::pos2(x(piece.from), top),
-                    egui::pos2(x(piece.from), rect.bottom()),
-                ],
+                [egui::pos2(x(from), top), egui::pos2(x(from), rect.bottom())],
                 egui::Stroke::new(1.0, crate::theme::TEXT),
             );
         }

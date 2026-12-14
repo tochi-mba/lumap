@@ -183,6 +183,10 @@ pub fn show_output_windows(
     ui_state.retain(|k, _| ids.contains(k));
     let now = Instant::now();
     let identify = editor.identify_active(now);
+    // A recording's sync flash lights every projector, over everything, bit by bit.
+    let flash = editor.sync_flash.and_then(|at| {
+        lumap_sources::recorder::multicam::flash_lit(now.saturating_duration_since(at))
+    });
     for id in ids {
         let Some(output) = editor.project.output(&id).cloned() else {
             editor.open_outputs.retain(|o| *o != id);
@@ -400,6 +404,15 @@ pub fn show_output_windows(
             }
             if identify && scan.is_none() && !editor.project.blackout {
                 handles::draw_identify(ui.painter(), rect, &id, output.width, output.height, index);
+            }
+            if let Some(lit) = flash.filter(|_| scan.is_none()) {
+                let colour = if lit {
+                    egui::Color32::WHITE
+                } else {
+                    egui::Color32::BLACK
+                };
+                ui.painter().rect_filled(rect, 0.0, colour);
+                ui.ctx().request_repaint();
             }
             let pos = ui.input(|i| i.pointer.hover_pos());
             if cursor_idle(state, pos, now) || editor.show_mode {

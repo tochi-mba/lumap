@@ -32,6 +32,10 @@ const BEHIND: u64 = FPS as u64 * 2;
 const FINISH: Duration = Duration::from_secs(10);
 /// The free disk space is read once in this many slots (two seconds).
 const SPACE_EVERY: u64 = FPS as u64 * 2;
+/// How many slots at the start of a film keep their brightness (twenty seconds), where the
+/// projectors' sync flash is looked for when several cameras film a take
+/// ([`super::multicam::SYNC_FLASH_CODE`]).
+pub(super) const FLASH_SLOTS: usize = FPS as usize * 20;
 
 pub(super) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -65,6 +69,8 @@ pub struct Outcome {
     pub notes: Vec<String>,
     /// Whether it has the show's music.
     pub sound: Sound,
+    /// The other cameras' films of the take, each lined up with the show's camera's.
+    pub angles: Vec<super::angles::AngleFilm>,
 }
 
 impl Outcome {
@@ -85,6 +91,13 @@ impl Outcome {
             let _ = write!(line, " and {} more file(s)", self.files.len() - 1);
         }
         line.push('.');
+        match self.angles.len() {
+            0 => {}
+            1 => line.push_str(" One more camera filmed it too."),
+            n => {
+                let _ = write!(line, " {n} more cameras filmed it too.");
+            }
+        }
         if let Some(why) = &self.problem {
             let _ = write!(line, " It stopped early: {why}.");
         }
@@ -133,6 +146,9 @@ pub(super) struct Report {
     pub outcome: Option<Outcome>,
     /// Every file it finished, with the times the music is laid under it by.
     pub takes: Vec<Take>,
+    /// The first file it finished: when its first slot was due, and the brightness of its
+    /// first [`FLASH_SLOTS`] slots, where a sync flash is looked for.
+    pub first: Option<super::angles::First>,
 }
 
 /// What the app and the writer share.
@@ -169,6 +185,10 @@ struct Roll {
     dark: bool,
     /// The slot at which the free disk space was last read.
     space_at: u64,
+    /// How bright `held` is (`0..=255`), while the first slots' brightness is kept.
+    luma: f64,
+    /// The brightness of each of the first [`FLASH_SLOTS`] slots.
+    lumas: Vec<f64>,
 }
 
 /// Starting a file that took at least this long moves the start of the film's clock.
@@ -192,6 +212,9 @@ pub(super) struct Writer {
     notes: Vec<String>,
     over: bool,
     clock: Arc<dyn Fn() -> Instant + Send + Sync>,
+    /// For another camera's film of a take: its camera's name and the take's number, which the
+    /// show's camera claimed (`<show> - take NN - <camera>.mp4`).
+    angle: Option<(String, u32)>,
 }
 
 impl Writer {
@@ -229,7 +252,15 @@ impl Writer {
             notes: Vec::new(),
             over: false,
             clock,
+            angle: None,
         }
+    }
+
+    /// This writer films take `take` from the camera called `camera`, beside the show's
+    /// camera's film of it, into the plan's first folder only.
+    pub fn for_angle(mut self, camera: &str, take: u32) -> Self {
+        self.angle = Some((camera.to_string(), take));
+        self
     }
 
     /// One round at `now`. Returns how long to wait before the next, or `None` once the
@@ -299,6 +330,9 @@ impl Writer {
         if let Some(frame) = stream.latest() {
             roll.dark = lumap_core::feed::is_dead(frame.width, frame.height, &frame.rgba);
             roll.held = fitted(framed(frame, area), roll.size);
+            if roll.lumas.len() < FLASH_SLOTS {
+                roll.luma = luma(&roll.held);
+            }
         }
     }
 
@@ -317,12 +351,19 @@ impl Writer {
             roll.slots += given_up;
             self.skipped += given_up;
             due = 1;
+            // The brightness stays counted by slot: the skipped ones held the last picture.
+            let keep = FLASH_SLOTS.saturating_sub(roll.lumas.len());
+            let skipped = usize::try_from(given_up).unwrap_or(usize::MAX).min(keep);
+            roll.lumas.extend(std::iter::repeat_n(roll.luma, skipped));
         }
         for _ in 0..due.min(BURST) {
             roll.sink.write(&roll.held)?;
             roll.slots += 1;
             self.frames += 1;
             self.dark += u64::from(roll.dark);
+            if roll.lumas.len() < FLASH_SLOTS {
+                roll.lumas.push(roll.luma);
+            }
         }
         Ok(())
     }
@@ -346,6 +387,7 @@ impl Writer {
         let first = &framed(Arc::clone(first), self.plan.crop);
         let size = fit((first.width, first.height));
         let name = files::clean_name(&self.plan.show);
+        let luma = luma(first);
         let mut why = String::from("there is no folder to record into");
         // Starting a file can take seconds (an encoder tried for the first time, an
         // interrupted recording finished first): the film's clock starts after that, or the
@@ -374,6 +416,8 @@ impl Writer {
                         seen: (0, 0),
                         dark: false,
                         space_at: 0,
+                        luma,
+                        lumas: Vec::new(),
                     });
                 }
                 Err(e) => {
@@ -397,7 +441,11 @@ impl Writer {
             return Err("the disk is almost full".into());
         }
         files::leftovers(&*self.encoders, dir, SystemTime::now());
-        let (part, done) = files::claim(dir, name).map_err(|e| plain(&e.to_string()))?;
+        let claimed = match &self.angle {
+            Some((camera, take)) => files::claim_angle(dir, &self.plan.show, *take, camera),
+            None => files::claim(dir, name),
+        };
+        let (part, done) = claimed.map_err(|e| plain(&e.to_string()))?;
         match self.encoders.start(size, &self.plan.show, &part) {
             Ok(sink) => Ok((sink, part, done)),
             Err(e) => {
@@ -421,7 +469,11 @@ impl Writer {
         };
         let per = f64::from(FPS);
         let given_up: u64 = roll.gaps.iter().map(|(_, n)| n).sum();
-        lock(&self.shared.report).takes.push(Take {
+        let mut report = lock(&self.shared.report);
+        if report.first.is_none() {
+            report.first = Some((roll.t0, roll.lumas));
+        }
+        report.takes.push(Take {
             file: file.clone(),
             t0: roll.t0,
             seconds: roll.slots.saturating_sub(given_up) as f64 / per,
@@ -431,6 +483,7 @@ impl Writer {
                 .map(|(at, n)| (*at as f64 / per, *n as f64 / per))
                 .collect(),
         });
+        drop(report);
         self.files.push(file);
     }
 
@@ -477,12 +530,29 @@ impl Writer {
             problem,
             notes: std::mem::take(&mut self.notes),
             sound: Sound::None,
+            angles: Vec::new(),
         };
         log::info!("{}", outcome.summary());
         let mut report = lock(&self.shared.report);
         report.frames = self.frames;
         report.outcome = Some(outcome);
         None
+    }
+}
+
+/// How bright a picture is, `0..=255`: the mean of its channels over a sample of its pixels
+/// (one in eight, enough to tell a flash from the dark between), cheap enough for every new
+/// picture the camera sends.
+pub(super) fn luma(frame: &Frame) -> f64 {
+    let (mut sum, mut count) = (0u64, 0u64);
+    for px in frame.rgba.chunks_exact(4).step_by(8) {
+        sum += u64::from(px[0]) + u64::from(px[1]) + u64::from(px[2]);
+        count += 3;
+    }
+    if count == 0 {
+        0.0
+    } else {
+        sum as f64 / count as f64
     }
 }
 

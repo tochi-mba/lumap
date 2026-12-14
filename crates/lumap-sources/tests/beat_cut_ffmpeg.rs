@@ -42,6 +42,7 @@ fn a_take_is_cut_on_its_loud_bars_by_copying() {
             label: "main".into(),
             file: film,
             wide: true,
+            sync: None,
         }],
         cut: None,
         beats: Some(BeatMap {

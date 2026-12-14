@@ -1,10 +1,48 @@
 //! The Show step's recording card: start and stop the film of the show, "record every show",
-//! and how the last recording went.
+//! the other cameras that film it too and the projectors' sync flash, how the last recording
+//! went, and pulling an action camera's own clip off its card.
 
 use super::super::super::record::{Ask, Blocked, Phase, View};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
+use lumap_core::project::{CameraRole, CameraSlot};
+
+/// What the card shows of the recording preferences and asks of the app.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Card {
+    /// The other cameras chosen to film each take (camera slot ids), as the settings have them.
+    pub chosen: Vec<String>,
+    /// The projectors flash at the start of a take, as the settings have it.
+    pub flash: bool,
+    /// A camera just switched on or off for filming.
+    pub choose: Option<(String, bool)>,
+    /// The sync flash just switched on or off.
+    pub flash_set: Option<bool>,
+    /// The action camera (slot id) whose card is to be pulled.
+    pub pull: Option<String>,
+}
+
+/// The cameras of the show that may film a take beside the show's camera, each with the name
+/// its film carries (`<show> - take NN - <name>.mp4`): every camera slot but the show's.
+pub fn others(slots: &[CameraSlot]) -> Vec<(&CameraSlot, String)> {
+    let others: Vec<&CameraSlot> = slots
+        .iter()
+        .filter(|s| s.role != CameraRole::Main)
+        .collect();
+    let names: Vec<String> = others
+        .iter()
+        .map(|s| {
+            if s.name.trim().is_empty() {
+                s.id.clone()
+            } else {
+                s.name.clone()
+            }
+        })
+        .collect();
+    let names = super::super::super::record::angles::unique(&names);
+    others.into_iter().zip(names).collect()
+}
 
 /// Free disk space for a person: `1.4 GB`, `350 MB`.
 pub fn megabytes(bytes: u64) -> String {
@@ -103,6 +141,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     {
         state.record_every = Some(every);
     }
+    cameras(ui, editor, state, view);
     if view.active() {
         if view.phase == Phase::Waiting {
             ui.label(
@@ -116,6 +155,23 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
         }
         if let Some(name) = view.file.as_ref().and_then(|f| f.file_name()) {
             ui.label(RichText::new(name.to_string_lossy()).weak().small());
+        }
+        match view.angles {
+            0 => {}
+            1 => {
+                ui.label(
+                    RichText::new("One more camera films it too.")
+                        .weak()
+                        .small(),
+                );
+            }
+            n => {
+                ui.label(
+                    RichText::new(format!("{n} more cameras film it too."))
+                        .weak()
+                        .small(),
+                );
+            }
         }
         return;
     }
@@ -156,6 +212,88 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
             {
                 ui.ctx().copy_text(folder.clone());
             }
+        });
+    }
+    cards(ui, editor, state, view);
+}
+
+/// The other cameras that may film the show beside its camera, each with its tick, and the
+/// projectors' sync flash that lines their films up.
+fn cameras(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, view: &View) {
+    let others = others(&editor.project.camera.views);
+    if others.is_empty() {
+        return;
+    }
+    ui.label(
+        RichText::new("Other cameras that film each take:")
+            .weak()
+            .small(),
+    );
+    for (slot, name) in others {
+        let mut on = state.record_card.chosen.contains(&slot.id);
+        let tick = ui
+            .add_enabled(
+                !view.active(),
+                egui::Checkbox::new(&mut on, format!("Film with {name}")),
+            )
+            .on_hover_text(format!(
+                "Films each take through {name} too, into a file of its own beside the show's"
+            ))
+            .on_disabled_hover_text("Cameras are chosen before a recording starts");
+        if tick.changed() {
+            state.record_card.choose = Some((slot.id.clone(), on));
+        }
+    }
+    let mut flash = state.record_card.flash;
+    if ui
+        .checkbox(&mut flash, "Flash the projectors to line the cameras up")
+        .on_hover_text(
+            "Half a second of light at the start of each take, so every camera's film can be \
+             lined up by it. Not while a show is running.",
+        )
+        .changed()
+    {
+        state.record_card.flash_set = Some(flash);
+    }
+}
+
+/// The action cameras whose own 1080p clip can be pulled off their card, beside the last take.
+fn cards(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, view: &View) {
+    let others = others(&editor.project.camera.views);
+    let action: Vec<_> = others.iter().filter(|(s, _)| s.is_actioncam()).collect();
+    if action.is_empty() {
+        return;
+    }
+    let pulling = view.card.as_ref().is_some_and(|(_, stage)| !stage.over());
+    ui.horizontal_wrapped(|ui| {
+        for (slot, name) in action {
+            if ui
+                .add_enabled(
+                    !pulling,
+                    egui::Button::new(format!("Pull 1080p SD card clip from {name}")),
+                )
+                .on_hover_text(
+                    "Copies the camera's own clip of the take off its card, beside the take",
+                )
+                .clicked()
+            {
+                state.record_card.pull = Some(slot.id.clone());
+            }
+        }
+    });
+    ui.label(
+        RichText::new(
+            "Pulling a clip off the card stops that camera's live picture until it is done.",
+        )
+        .color(crate::theme::LIVE)
+        .small(),
+    );
+    if let Some((_, stage)) = &view.card {
+        ui.horizontal_wrapped(|ui| {
+            if !stage.over() {
+                ui.spinner();
+            }
+            ui.label(RichText::new(stage.text()).weak().small());
         });
     }
 }

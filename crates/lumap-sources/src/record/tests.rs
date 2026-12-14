@@ -318,3 +318,46 @@ fn real_ffmpeg_records_what_it_is_given_and_a_killed_recording_still_plays() {
         "{info:?}"
     );
 }
+
+#[test]
+fn real_ffmpeg_reads_how_bright_each_picture_of_a_film_is() {
+    let tools = Tools::from_env();
+    if !tools.available() {
+        assert!(
+            std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none_or(|v| v.is_empty()),
+            "LUMAP_REQUIRE_FFMPEG set but ffmpeg is missing"
+        );
+        eprintln!("skipping: ffmpeg not available");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let ffmpeg = Ffmpeg::new(tools);
+    // A second of a dark wall, then the projectors' flash.
+    let part = dir.path().join(format!("flash{PART_SUFFIX}"));
+    let mut sink = ffmpeg.start((320, 240), "flash", &part).unwrap();
+    for i in 0..FPS * 2 {
+        let v = if i < FPS { 20 } else { 230 };
+        sink.write(&Frame::solid(320, 240, [v, v, v, 255])).unwrap();
+    }
+    sink.finish(Duration::from_secs(30)).unwrap();
+    let done = dir.path().join("flash.mp4");
+    ffmpeg.tidy(&part, &done).unwrap();
+    let lumas = ffmpeg.lumas(&done, 2.0).unwrap();
+    assert!(lumas.len() >= 55 && lumas.len() <= 61, "{}", lumas.len());
+    let at = crate::recorder::multicam::detect_flash_start_frame(&lumas).unwrap();
+    assert!(at.abs_diff(FPS as usize) <= 2, "{at}");
+    assert!(ffmpeg.lumas(&dir.path().join("none.mp4"), 2.0).is_err());
+}
+
+#[test]
+fn fake_encoders_read_the_brightness_they_are_given() {
+    let dir = tempfile::tempdir().unwrap();
+    let done = dir.path().join("flash.mp4");
+    std::fs::write(&done, b"film").unwrap();
+    // Encoders that cannot read a film say so.
+    let fake = FakeEncoders::default();
+    assert!(fake.lumas(&done, 2.0).is_err());
+    fake.read_lumas(Some(vec![1.0, 2.0]));
+    assert_eq!(fake.lumas(&done, 2.0).unwrap(), vec![1.0, 2.0]);
+    assert!(fake.lumas(&dir.path().join("none.mp4"), 2.0).is_err());
+}

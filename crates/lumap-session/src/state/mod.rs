@@ -260,6 +260,9 @@ pub struct Editor {
     pub record_ask: Option<crate::record::Ask>,
     /// A recording is under way (the app says so each frame), for the phone remote.
     pub recording: bool,
+    /// When the projectors' sync flash for a recording began, while it shows
+    /// (`lumap_sources::recorder::multicam::flash_lit`).
+    pub sync_flash: Option<std::time::Instant>,
     /// Phone remote server.
     pub remote: Option<RemoteServer>,
     /// Projector scans, loaded in the background.
@@ -465,6 +468,7 @@ impl Editor {
             feedback: None,
             record_ask: None,
             recording: false,
+            sync_flash: None,
             remote: None,
             scans: super::scan::ScanStore::default(),
             scan_pattern: None,

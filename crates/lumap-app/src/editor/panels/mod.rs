@@ -412,6 +412,8 @@ pub struct PanelState {
     pub record: crate::editor::record::View,
     /// "Record every show" was just switched on or off.
     pub record_every: Option<bool>,
+    /// The recording card's other cameras, sync flash and card pulls.
+    pub record_card: steps::record::Card,
     /// The takes browser and the beat cut.
     pub cut: steps::record_cut::CutPanel,
     /// Recordings folder field.
@@ -546,6 +548,7 @@ impl Default for PanelState {
             cue_scrolled: None,
             record: crate::editor::record::View::default(),
             record_every: None,
+            record_card: steps::record::Card::default(),
             cut: steps::record_cut::CutPanel::default(),
             record_folder: String::new(),
             record_folder_set: None,
