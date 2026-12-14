@@ -38,8 +38,8 @@ surfaces through one or many projectors. It is a native Rust application (`egui`
 - **Room-aware AI Companion SDK.** Plug in any LLM or script over HTTP/OSC or the exported
   Python/Node SDK (`lumap.companion.v1`). lumap's `SafeMap` solver and *What your AI sees*
   vision simulation keep avatars and speech bubbles off blurry, shadowed, or cluttered areas.
-- **Show-day reliability & automation.** A `Ctrl+K` command palette while editing, locked Show
-  Mode (double-Escape to leave), autosave with crash recovery, atomic `.lumap.toml` saves, a render watchdog, IFTTT
+- **Show-day reliability & automation.** A `Ctrl+K` command palette while editing, locked show
+  mode (double-Escape to leave), autosave with crash recovery, atomic `.lumap.toml` saves, a render watchdog, IFTTT
   *When -> Then* automations, *Power & Energy Saver* controller dimming, and a 5-tab Phone Remote with links per role.
 - **Scriptable, testable, free.** `lumap render`, `export-stage`, `export-mapping`,
   `crop-recording`, `validate`, `migrate`, `assistant`, `mcp-companion` and `/lab` HTTP automation cover headless workflows. MIT OR Apache-2.0, one

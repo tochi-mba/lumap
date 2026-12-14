@@ -15,6 +15,8 @@
 
 #[path = "docs_labels.rs"]
 pub mod labels;
+#[path = "docs_words.rs"]
+pub mod wordlist;
 
 use anyhow::Context;
 use lumap_core::project::{
@@ -900,6 +902,9 @@ pub fn check(root: &Path) -> anyhow::Result<Vec<String>> {
         problems.extend(percent_default_drift(&file, &text, &defaults.power));
         if is_ext(&file, "md") || is_ext(&file, "html") {
             problems.extend(snippet_problems(&file, &text));
+            if file != STYLE_GUIDE {
+                problems.extend(wordlist::banned_words(&file, &text));
+            }
         }
     }
     problems.extend(platform_counts(

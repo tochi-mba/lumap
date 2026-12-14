@@ -6,7 +6,7 @@ lights, and it never fights a person who changes the room by hand.
 ## Presence
 
 On the Ambient card, under the room switch, tick *Wake on camera motion*. lumap watches the
-camera it already has open (Setup's camera; it never opens a second stream) for motion over
+camera it already has open (the one on Rig's **Camera** card; it never opens a second stream) for motion over
 the whole picture, and the badge beside the switch says what it decided:
 
 - **Presence: Active**: somebody is there; the scene is as bright as it is set.
