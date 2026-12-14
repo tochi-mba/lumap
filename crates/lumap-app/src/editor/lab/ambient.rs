@@ -145,10 +145,10 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
                 if !path.is_file() {
                     return Err(format!("No picture file at {}.", path.display()));
                 }
-                lumap_sources::live_input::notices::push_with_image(app, title, body, path);
+                lumap_sources::live_input::notices::simulate(app, title, body, Some(path));
                 Ok(Some(json!({ "image": "reading" })))
             } else {
-                lumap_sources::live_input::notices::push(app, title, body);
+                lumap_sources::live_input::notices::simulate(app, title, body, None);
                 Ok(None)
             }
         }

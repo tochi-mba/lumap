@@ -1,0 +1,236 @@
+#![allow(clippy::unwrap_used)]
+
+use super::*;
+use lumap_core::params::ParamValue;
+use lumap_core::project::demo_project;
+use lumap_core::rules::{Rule, RuleAction};
+use lumap_sources::live_input::notices::{FakeFeed, FeedState, Incoming};
+
+fn note(title: &str) -> Notification {
+    Notification::new("mail", title, "body")
+}
+
+fn calm() -> Moment {
+    Moment::default()
+}
+
+fn rule(id: &str, topic: &str, actions: Vec<RuleAction>) -> Rule {
+    Rule {
+        id: id.into(),
+        name: id.into(),
+        enabled: true,
+        trigger: RuleTrigger::Notification {
+            topic: topic.into(),
+        },
+        conditions: Vec::new(),
+        run_during_show: true,
+        actions,
+        cooldown_seconds: 0.0,
+    }
+}
+
+#[test]
+fn the_same_again_is_dropped_until_the_window_passes() {
+    let mut g = NoticeGate::default();
+    let web = NoticeOrigin::Web;
+    assert!(matches!(
+        g.judge(web, &note("Hi"), calm(), 1.0),
+        Verdict::Pass(_)
+    ));
+    // Another source, same words: a mirrored message shows once.
+    assert_eq!(
+        g.judge(NoticeOrigin::System, &note("hi"), calm(), 3.0),
+        Verdict::Same
+    );
+    assert_eq!(g.held_back, 1);
+    assert!(matches!(
+        g.judge(web, &note("Hi"), calm(), 1.0 + SAME_WITHIN + 0.5),
+        Verdict::Pass(_)
+    ));
+    // On purpose: never dropped as the same.
+    assert!(matches!(
+        g.judge(NoticeOrigin::Hand, &note("Hi"), calm(), 10.0),
+        Verdict::Pass(_)
+    ));
+    // Words-less notices are told apart by topic.
+    let bell = Notification::new("doorbell", "", "");
+    let alarm = Notification::new("alarm", "", "");
+    assert!(matches!(
+        g.judge(web, &bell, calm(), 20.0),
+        Verdict::Pass(_)
+    ));
+    assert!(matches!(
+        g.judge(web, &alarm, calm(), 20.0),
+        Verdict::Pass(_)
+    ));
+    assert_eq!(g.judge(web, &bell, calm(), 21.0), Verdict::Same);
+}
+
+#[test]
+fn a_flood_is_held_back_until_its_window_passes() {
+    let mut g = NoticeGate::default();
+    for i in 0..FLOOD_MAX {
+        let v = g.judge(NoticeOrigin::Osc, &note(&format!("n{i}")), calm(), 1.0);
+        assert!(matches!(v, Verdict::Pass(_)), "{i}");
+    }
+    assert_eq!(
+        g.judge(NoticeOrigin::Osc, &note("one more"), calm(), 2.0),
+        Verdict::Flood
+    );
+    assert!(matches!(
+        g.judge(NoticeOrigin::Hand, &note("by hand"), calm(), 2.0),
+        Verdict::Pass(_)
+    ));
+    assert!(matches!(
+        g.judge(
+            NoticeOrigin::Osc,
+            &note("later"),
+            calm(),
+            1.0 + FLOOD_WINDOW + 0.5
+        ),
+        Verdict::Pass(_)
+    ));
+}
+
+#[test]
+fn the_route_keeps_the_wall_quiet_in_a_show_and_rules_off_their_own() {
+    let mut g = NoticeGate::default();
+    let route = |g: &mut NoticeGate, o, m, t| match g.judge(o, &note(&format!("{t}")), m, t) {
+        Verdict::Pass(r) => r,
+        v => panic!("{v:?}"),
+    };
+    let show = Moment {
+        show_running: true,
+        ..Moment::default()
+    };
+    let r = route(&mut g, NoticeOrigin::Web, show, 1.0);
+    assert!(!r.wall && r.rules && r.share_words);
+    let allowed = Moment {
+        show_allows: true,
+        ..show
+    };
+    assert!(route(&mut g, NoticeOrigin::Web, allowed, 2.0).wall);
+    let dark = Moment {
+        blackout: true,
+        ..Moment::default()
+    };
+    assert!(!route(&mut g, NoticeOrigin::Web, dark, 3.0).wall);
+    let own = route(&mut g, NoticeOrigin::Rule, calm(), 4.0);
+    assert!(own.wall && !own.rules);
+    assert!(!route(&mut g, NoticeOrigin::System, calm(), 5.0).share_words);
+}
+
+#[test]
+fn origins_follow_their_actors() {
+    assert_eq!(NoticeOrigin::from_actor(Actor::Person), NoticeOrigin::Hand);
+    assert_eq!(NoticeOrigin::from_actor(Actor::Mcp), NoticeOrigin::Agent);
+    assert_eq!(
+        NoticeOrigin::from_actor(Actor::PhoneRemote),
+        NoticeOrigin::Phone
+    );
+    assert_eq!(NoticeOrigin::from_actor(Actor::Midi), NoticeOrigin::Osc);
+    assert_eq!(NoticeOrigin::from_actor(Actor::Rule), NoticeOrigin::Rule);
+    assert_eq!(NoticeOrigin::System.label(), "computer");
+    assert_eq!(NoticeOrigin::Web.label(), "webhook");
+}
+
+#[test]
+fn a_computer_notification_fires_rules_and_reaches_the_wall_without_sharing_its_words() {
+    let mut e = Editor::new(demo_project(), None);
+    e.companion_settings(|c| c.enabled = true);
+    let feed = FakeFeed::new(FeedState::Listening);
+    e.pump_system_notices(&feed, 0.5);
+    assert!(!feed.wanted(), "no rule listens yet");
+    e.add_rule(rule(
+        "chat",
+        "discord",
+        vec![RuleAction::Rumble {
+            spec: "heavy".into(),
+        }],
+    ));
+    let before = notices::newest();
+    feed.send(Incoming::words(
+        "Discord",
+        "Sam pinged",
+        "secret plans 7f3a",
+    ));
+    assert_eq!(e.pump_system_notices(&feed, 1.0), 1);
+    assert!(feed.wanted(), "a notification rule starts the reader");
+    assert!(e.game.pending_rumble.is_some(), "the rule fired");
+    let wall: Vec<_> = notices::since(before)
+        .into_iter()
+        .filter(|n| n.body == "secret plans 7f3a")
+        .collect();
+    assert_eq!(wall.len(), 1, "the banner and glow get it");
+    assert_eq!(wall[0].app, "Discord");
+    let rec = e.rules.recent.front().unwrap();
+    assert_eq!((rec.title.as_str(), rec.body.as_str()), ("Discord", ""));
+    assert_eq!(rec.fired_rules, 1);
+    let ev = e.companion.events.back().unwrap();
+    assert!(!ev.message.contains("Sam"), "{}", ev.message);
+    assert!(ev.data.as_ref().unwrap().get("body").is_none());
+    // The same toast twice (Windows writes some twice): once.
+    feed.send(Incoming::words(
+        "Discord",
+        "Sam pinged",
+        "secret plans 7f3a",
+    ));
+    assert_eq!(e.pump_system_notices(&feed, 2.0), 0);
+    assert_eq!(e.rules.recent.len(), 1);
+}
+
+#[test]
+fn a_rule_that_sends_a_notification_cannot_set_itself_off() {
+    let mut e = Editor::new(demo_project(), None);
+    e.add_rule(rule(
+        "echo",
+        "*",
+        vec![RuleAction::Param {
+            address: "/notify/echo".into(),
+            value: ParamValue::Text("again".into()),
+        }],
+    ));
+    let fired = e.receive_notice(NoticeOrigin::Web, note("start"), None, 1.0);
+    assert_eq!(fired, Some(1));
+    assert!(e.rules.recent.len() <= 2, "{:?}", e.rules.recent);
+    assert_eq!(e.rules.recent.front().unwrap().title, "start");
+}
+
+#[test]
+fn osc_and_direct_notifications_take_the_same_road() {
+    let mut e = Editor::new(demo_project(), None);
+    e.add_rule(Rule::preset("notification_rumble").unwrap());
+    let n = e.dispatch_notification(Notification::new("doorbell", "Door", ""), 1.0);
+    assert_eq!(n, 1);
+    assert_eq!(e.rules.recent.front().unwrap().title, "Door");
+    let out = e
+        .dispatch(
+            lumap_core::command::CommandEnvelope::new(
+                Actor::Lab,
+                lumap_core::command::Command::DispatchNotification {
+                    topic: "doorbell".into(),
+                    title: "Door".into(),
+                    body: String::new(),
+                },
+            ),
+            2.0,
+        )
+        .unwrap();
+    assert!(out.ok);
+    assert_eq!(e.rules.recent.len(), 2, "the direct one was by hand");
+    let again = e
+        .dispatch(
+            lumap_core::command::CommandEnvelope::new(
+                Actor::Lab,
+                lumap_core::command::Command::DispatchNotification {
+                    topic: "doorbell".into(),
+                    title: "Door".into(),
+                    body: String::new(),
+                },
+            ),
+            3.0,
+        )
+        .unwrap();
+    assert!(again.message.unwrap().contains("held back"));
+    assert_eq!(e.rules.recent.len(), 2);
+}

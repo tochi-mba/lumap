@@ -61,6 +61,10 @@ impl LumapApp {
             self.editor.remote_dirty = true;
         }
         self.editor.poll_remote(clock);
+        let feed = lumap_sources::live_input::notices::SystemFeed;
+        if self.editor.pump_system_notices(&feed, clock) > 0 {
+            ctx.request_repaint();
+        }
         for cmd in std::mem::take(&mut self.editor.pending_phone_assistant) {
             match cmd {
                 lumap_control::web::RemoteCommand::AssistantAsk(prompt) => {

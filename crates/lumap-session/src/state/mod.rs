@@ -316,6 +316,8 @@ pub struct Editor {
     pub bus: command_bus::CommandBus,
     /// IFTTT rules & incoming notification runtime state.
     pub rules: rules::RuleRuntime,
+    /// The one notification road's memory: what came lately, for de-duplication and floods.
+    pub notices: notify::NoticeGate,
     /// Spatial AI Companion runtime (`lumap.companion.v1`).
     pub companion: companion::CompanionRuntime,
     /// Latest power & battery status snapshot evaluated against user settings.
@@ -487,6 +489,7 @@ impl Editor {
             stage: stage::StageArbiter::default(),
             bus: command_bus::CommandBus::default(),
             rules: rules::RuleRuntime::default(),
+            notices: notify::NoticeGate::default(),
             companion: companion::CompanionRuntime::default(),
             power: crate::settings::PowerStatus::default(),
             frame_scenes: None,
@@ -561,6 +564,7 @@ pub mod groups;
 pub mod keep;
 mod live_checks;
 mod music;
+pub mod notify;
 mod objects;
 mod readiness;
 pub mod reconcile;
