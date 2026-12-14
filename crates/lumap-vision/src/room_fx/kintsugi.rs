@@ -312,29 +312,29 @@ mod tests {
         };
         let mut crests = Vec::new();
         for _ in 0..2 {
-            // 1.25 s on: the crest has run 30 px of seam.
+            // 1 s on (the longest step a frame may take): the crest has run 24 px of seam.
             k.render(
                 &mut out,
                 &fields,
                 &Drive {
-                    dt: 1.25,
+                    dt: 1.0,
                     ..Drive::default()
                 },
             );
             crests.push((k.crest(), brightest(&out)));
         }
-        assert!((crests[0].0 - 30.0).abs() < 1e-3, "{crests:?}");
-        assert!((crests[1].0 - 60.0).abs() < 1e-3, "{crests:?}");
-        assert!((crests[0].1 as i32 - 40).abs() <= 1, "{crests:?}");
-        assert!((crests[1].1 as i32 - 70).abs() <= 1, "{crests:?}");
+        assert!((crests[0].0 - 24.0).abs() < 1e-3, "{crests:?}");
+        assert!((crests[1].0 - 48.0).abs() < 1e-3, "{crests:?}");
+        assert!((crests[0].1 as i32 - 34).abs() <= 1, "{crests:?}");
+        assert!((crests[1].1 as i32 - 58).abs() <= 1, "{crests:?}");
         // Ahead of the crest the gold only rests; behind it, it is still warm.
         let at = |x: u32| out.get(x, 20)[3];
-        assert!(at(100) < at(70));
-        assert!(at(60) > at(100), "cooling behind, resting ahead");
+        assert!(at(100) < at(58));
+        assert!(at(50) > at(100), "cooling behind, resting ahead");
         // Off the seams, true black.
         assert_eq!(out.get(60, 5), [0, 0, 0, 0]);
         // The crest is white-hot: more blue in it than in the resting gold.
-        assert!(out.get(70, 20)[2] > out.get(100, 20)[2]);
+        assert!(out.get(58, 20)[2] > out.get(100, 20)[2]);
     }
 
     #[test]

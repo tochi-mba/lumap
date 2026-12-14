@@ -360,9 +360,15 @@ mod tests {
     fn the_look_generators_render_and_the_first_batch_kinds_do_not() {
         for kind in GeneratorKind::ALL {
             let drawn = render(kind, 1.0, Canvas::new(24, 24), [1.0; 4]);
+            // The looks that follow the music are drawn by modules of their own.
+            let (c, quiet) = (Canvas::new(24, 24), crate::AudioPulse::QUIET);
+            let elsewhere = super::super::architectural::render(kind, 1.0, c, [1.0; 4], quiet)
+                .or_else(|| super::super::hearth::render(kind, 1.0, c, [1.0; 4], quiet))
+                .or_else(|| super::super::seasonal::render(kind, 1.0, c, [1.0; 4], quiet))
+                .is_some();
             assert_eq!(
                 drawn.is_some(),
-                kind.category() != lumap_core::project::GeneratorCategory::Classic,
+                kind.category() != lumap_core::project::GeneratorCategory::Classic && !elsewhere,
                 "{kind:?}"
             );
             if let Some(f) = drawn {

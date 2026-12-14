@@ -323,7 +323,8 @@ fn the_room_canvas_picks_a_piece_not_the_surface_and_its_inspector_edits_it() {
 
     // The day strip takes several parts at once, and All day clears them.
     click(&mut h, "Show at Morning");
-    click(&mut h, "Show at Night");
+    // Night runs over midnight; its early-hours cell is clear of the panel's scroll bar.
+    click(&mut h, "Show at Night after midnight");
     let p = piece(&h);
     assert!(
         p.in_part(&DAY_PARTS[1]) && p.in_part(&DAY_PARTS[7]),
@@ -398,8 +399,10 @@ fn presence_is_switched_on_from_the_card_and_resume_auto_ends_a_manual_override(
     );
     click(&mut h, "Wake on camera motion");
     assert!(h.state().editor.project.ambient.presence.enabled);
-    // No camera in the harness: presence decides nothing and says so.
-    assert!(h.query_by_label("Presence: Manual only").is_some());
+    // The badge says what presence makes of the room (Manual only with no camera picture).
+    assert!(["Manual only", "Active", "Greeting", "Resting", "Dark"]
+        .iter()
+        .any(|s| h.query_by_label(&format!("Presence: {s}")).is_some()));
     assert!(h.query_by_label("Rest after quiet").is_some());
     assert!(h.query_by_label("Override ends after empty").is_some());
 

@@ -2,7 +2,7 @@
 
 use crate::live_input::camera::CameraBackend;
 use crate::{
-    ambient_post, instep, live_input, open_source_with, room_light, style_pack, AudioPulse, Frame, FrameSource,
+    ambient_post, instep, live_input, open_source_with, room_light, AudioPulse, Frame, FrameSource,
     SourceError, Standby, StaticSource,
 };
 use lumap_core::project::{Project, SourceKind};
