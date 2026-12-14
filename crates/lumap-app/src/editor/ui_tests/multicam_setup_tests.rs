@@ -133,6 +133,14 @@ fn place_by_light_projects_the_blind_spots_and_watches_the_new_camera() {
             break;
         }
     }
+    assert!(
+        h.state().editor.scan_pattern.is_some(),
+        "no patches: active {}, problem {:?}, scans {}; {}",
+        h.state().panels.place_by_light.active,
+        h.state().panels.place_by_light.problem,
+        h.state().editor.scans.ready().len(),
+        whereabouts(&h, &["Place by light", "Resize panel"])
+    );
     let (shown_on, frame) = h.state().editor.scan_pattern.clone().unwrap();
     assert_eq!(shown_on, out);
     assert_eq!(*frame, placement::signal_frame(&corr));

@@ -690,6 +690,11 @@ fn a_zones_menu_test_fires_it_and_renames_it_with_its_ties() {
             h.key_press(Key::Escape);
             h.run_steps(3);
         }
+        let delete = format!("Delete zone {name}");
+        panic!(
+            "no menu on {name}: {}",
+            whereabouts(h, &[name, delete.as_str(), "Camera picture with zones"])
+        );
     };
 
     open(&mut h, "door");
