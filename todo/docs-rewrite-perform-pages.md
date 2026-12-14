@@ -1,0 +1,65 @@
+---
+id: docs-rewrite-perform-pages
+title: Rewrite the Perform pages as tasks: cues, music, the show maker, control, going live and the live console
+status: open
+priority: 3
+area: docs
+files: [docs/manual.md, docs/recording.md, crates/lumap-app/src/editor/panels/steps/controllers.rs]
+depends: [docs-manual-split-by-workspace, docs-screenshots-five-workspaces]
+added: 2026-12-14
+---
+From the docs review of 2026-12-14. One of four rewrite tasks (Rig, Design, Ambient and
+Interactive, Perform). `docs-manual-split-by-workspace` has moved the text onto pages; this
+makes those pages easy to follow, to `docs/STYLE.md`. Perform is what people read on show
+day, often in a hurry, so it matters most that these pages can be scanned.
+
+What is wrong with the text today (line numbers are of `docs/manual.md` before the split):
+- Line 344, the paragraph that begins "Go live in the top bar checks the show first", is one
+  paragraph of 2,645 characters. It contains the list of checks, the extra warnings, what
+  `F10` does, what locks, what the LIVE LOCK bar keeps, what the meter measures, what is on
+  the left and right of the console, how to unlock and which keys still work. It is the page
+  an operator needs most and the hardest to read in the manual.
+- "A list that runs itself" explains follow-ons, Stop all, Pause, Resume, the Show position
+  bar and From the top in one paragraph.
+- "The show maker" is four long paragraphs of explanation with the two buttons you press
+  inside them.
+- MIDI learn is already numbered steps: the model to copy.
+
+Pages under Perform (Cues; A list that runs itself; Music; The show maker; Keyboard, OSC and
+MIDI; Go live and show mode; Setlists; Record the show; When something fails mid-show):
+1. Go live and show mode, in this order:
+   - "Before you go live": the checks as a table with three columns: what the line says, what
+     it means, the one-click fix it offers. Take every line from the code that builds the
+     check, so none is missing.
+   - "Go live": three steps.
+   - "The live console": the LIVE LOCK screenshot with numbered callouts (GO, Back, Stop all,
+     the countdown, the fade bar, Panic blackout, Master, Music level, the meter, the
+     projector monitors, the health row, the last controller message), and a legend.
+   - "Keys that work while live": a table (`Space`, `B`, `A`, `R`, `?`, `F10`, Escape twice).
+   - "Leave show mode".
+   - "What is saved while live, and what is not": the paragraph about projector settings
+     written two seconds after a change, as a short table.
+2. Cues: store, update, reorder, GO, Back, Stop all, the GO guard, each a short how-to; a
+   short explanation of what a cue holds and how a fade treats numbers and switches.
+3. A list that runs itself: one how-to ("make the list run by itself") and one table of the
+   transport (Stop all, Pause show, Resume show, Show position, From the top) with the OSC
+   address for each.
+4. Music and the show maker: how-to first (add songs, set the crossfade, press Make the
+   show, fix a tempo heard twice too fast), then "How the show maker chooses" as an
+   explanation page.
+5. Control: one how-to each for the keyboard, OSC ("send your first message", with the
+   address to copy), OSC feedback, MIDI learn and the right-click shortcut to it. The address
+   lists live in the reference (`docs-reference-from-code`) and are linked, not repeated.
+6. When something fails mid-show: the graphics card stops answering, the frame rate drops, a
+   projector is bumped, the camera goes away, a controller is unplugged, the computer
+   restarts. For each: what lumap does by itself, what you see, what you do. The facts are in
+   the manual already, spread across three sections.
+7. Record the show and Setlists to the same template.
+
+Done looks like:
+- An operator can find "what does this warning in the go-live check mean" in under ten
+  seconds: it is a row in a table on a page titled for it.
+- No paragraph over about 90 words on any Perform page.
+- The check table has a row for every line the code can show (the PR names the function it
+  was read from).
+- Each page has at least one picture, and the live console picture has callouts.
