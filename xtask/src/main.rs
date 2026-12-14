@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 mod coverage;
+mod docs;
 
 /// Longest a source file may be; longer ones get split into modules.
 pub const MAX_FILE_LINES: usize = 1000;
@@ -110,6 +111,7 @@ fn has_subcommand(name: &str) -> bool {
 fn ci() -> anyhow::Result<()> {
     check_file_lengths()?;
     platforms(false)?;
+    docs::run(&root())?;
     run_platforms_isolation()?;
     run("fmt", cargo(&["fmt", "--all", "--check"]))?;
     run(
@@ -570,6 +572,7 @@ fn main() -> anyhow::Result<()> {
         "site" => site(),
         "platforms" => platforms(true),
         "check-platforms" => platforms(false),
+        "check-docs" => docs::run(&root()),
         "check-platforms-isolation" => run_platforms_isolation(),
         "icon" => run(
             "icon",

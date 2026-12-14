@@ -5648,6 +5648,7 @@ name = "xtask"
 version = "0.13.0"
 dependencies = [
  "anyhow",
+ "lumap-core",
  "serde",
  "serde_json",
 ]
