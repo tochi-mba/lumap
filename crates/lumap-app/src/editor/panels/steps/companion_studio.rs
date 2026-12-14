@@ -1,6 +1,6 @@
 //! The Companion Studio: the AI Companion card's settings in four tabs, each a step further
 //! (how it looks, where it goes, what it hears and sees, how an AI plugs in). The tab is kept
-//! in [`CompanionUiState`](crate::editor::canvas::CompanionUiState), so selecting something on
+//! in `CompanionUiState` (the canvas state), so selecting something on
 //! the canvas never changes it.
 
 use super::super::super::Editor;

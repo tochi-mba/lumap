@@ -321,7 +321,7 @@ impl Editor {
 pub const TOKEN_PLACEHOLDER: &str = "PASTE_YOUR_LUMAP_TOKEN";
 
 /// The MCP half of the SDK export: every MCP tool with its input schema, worked avatar rigs, and
-/// the Claude Desktop and Cursor set-up files (with [`TOKEN_PLACEHOLDER`] for the token).
+/// the Claude Desktop and Cursor set-up files (with `TOKEN_PLACEHOLDER` for the token).
 #[must_use]
 pub fn mcp_kit_files(api_base: &str) -> Vec<(&'static str, String)> {
     use lumap_control::mcp::McpProfile;
