@@ -2,8 +2,63 @@
 
 use super::{
     GamepadButtons, GamepadSource, GamepadState, DSU_DATA_EVENT, MAX_RATE_HZ, MAX_RUMBLE_MS,
-    STICK_DEADZONE,
 };
+
+/// The lightbar link the helper reports on every `X` line: whether a Sony HID handle is open,
+/// which product it is and how long its output reports are.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HidLink {
+    /// True when a Sony HID output handle is open.
+    pub open: bool,
+    /// USB product id (`0` when the helper did not say: an older helper, a `DualShock` 4).
+    pub pid: u16,
+    /// Output report length in bytes (`0` when not said).
+    pub out_len: u16,
+}
+
+impl HidLink {
+    /// Reads the field: `0` (closed), `1` (open, product unknown) or `<pid>:<out_len>`.
+    #[must_use]
+    pub fn parse(field: &str) -> Self {
+        match field.split_once(':') {
+            Some((pid, len)) => {
+                let pid: u16 = pid.parse().unwrap_or(0);
+                Self {
+                    open: pid != 0,
+                    pid,
+                    out_len: len.parse().unwrap_or(0),
+                }
+            }
+            None => Self {
+                open: field.parse::<u32>().is_ok_and(|v| v != 0),
+                ..Self::default()
+            },
+        }
+    }
+}
+
+/// One `X` line from the helper: the pad in one `XInput` slot (or none at all) and the HID link.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct XInputLine {
+    /// The `XInput` slot (`0..=3`) the line is about; `None` on the "no pad at all" line or a
+    /// line from an older helper that named no slot.
+    pub slot: Option<u8>,
+    /// The pad (disconnected on the "no pad" line), sticks raw: no deadzone.
+    pub state: GamepadState,
+    /// The lightbar link.
+    pub hid: HidLink,
+}
+
+/// A DSU controller-data packet's pad, with the slot and MAC address that tell several pads apart.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DsuReading {
+    /// The server's slot (`0..=3` for `DS4Windows`).
+    pub slot: u8,
+    /// The pad's MAC address (all zero when the server does not know it).
+    pub mac: [u8; 6],
+    /// The pad (disconnected when the slot reports no pad), sticks raw: no deadzone.
+    pub state: GamepadState,
+}
 
 /// Formats one rumble command (`R <left_u16> <right_u16> <ms> <hz_x10>\n`) for the `XInput` helper.
 #[must_use]
@@ -28,6 +83,39 @@ pub fn format_rumble_command(left: f32, right: f32, duration_ms: u32, rate_hz: f
     format!("R {} {} {ms} {hz_x10}\n", to_u16(left), to_u16(right))
 }
 
+/// Formats one rumble command aimed at `XInput` slot `slot` (`R <l> <r> <ms> <hz_x10> <slot>`),
+/// or, with `None`, at the first pad (the HID motors when there is no `XInput` pad). A zero
+/// length stops that slot only; [`format_rumble_command`] with a zero length stops them all.
+#[must_use]
+pub fn format_rumble_command_for(
+    slot: Option<u8>,
+    left: f32,
+    right: f32,
+    duration_ms: u32,
+    rate_hz: f32,
+) -> String {
+    let plain = format_rumble_command(left, right, duration_ms, rate_hz);
+    match slot {
+        Some(k) if k < 4 => format!("{} {k}\n", plain.trim_end()),
+        _ => plain,
+    }
+}
+
+/// Formats one raw HID output report command (`H <hex>\n`): the helper writes the bytes to the
+/// open HID handle, padded to its output length. Used for the `DualSense`, whose reports
+/// lumap builds itself ([`super::dualsense::encode_output`]).
+#[must_use]
+pub fn format_hid_command(report: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut out = String::with_capacity(3 + report.len() * 2);
+    out.push_str("H ");
+    for b in report {
+        let _ = write!(out, "{b:02x}");
+    }
+    out.push('\n');
+    out
+}
+
 /// Formats one lightbar command (`L <r> <g> <b> <on> <off>\n`) for the `DualShock` 4 HID helper.
 #[must_use]
 pub fn format_lightbar_command(rgb: [u8; 3], flash_on: u8, flash_off: u8) -> String {
@@ -37,23 +125,40 @@ pub fn format_lightbar_command(rgb: [u8; 3], flash_on: u8, flash_off: u8) -> Str
     )
 }
 
-/// Applies a symmetric radial deadzone to a normalised `-1.0..=1.0` axis value.
+/// Applies a symmetric deadzone of `deadzone` (`0.0..1.0`, a share of full travel) to a
+/// `-1.0..=1.0` axis value, rescaling what is left to the full range. The hub hands sticks on
+/// raw; the user's one deadzone (`/game/deadzone`) is applied once, where they are read.
 #[must_use]
-pub fn apply_deadzone(raw: f32) -> f32 {
-    let clamped = raw.clamp(-1.0, 1.0);
-    if clamped.abs() < STICK_DEADZONE {
+pub fn apply_deadzone(raw: f32, deadzone: f32) -> f32 {
+    let clamped = if raw.is_finite() {
+        raw.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    };
+    let dz = if deadzone.is_finite() {
+        deadzone.clamp(0.0, 0.99)
+    } else {
+        0.0
+    };
+    if clamped.abs() <= dz {
         0.0
     } else {
-        let sign = clamped.signum();
-        let mag = (clamped.abs() - STICK_DEADZONE) / (1.0 - STICK_DEADZONE);
-        (sign * mag).clamp(-1.0, 1.0)
+        let mag = (clamped.abs() - dz) / (1.0 - dz);
+        (clamped.signum() * mag).clamp(-1.0, 1.0)
     }
 }
 
 /// Parses one stdout line emitted by the Windows `XInput` helper
-/// (`X <connected> <lx> <ly> <rx> <ry> <lt> <rt> <buttons> [<hid>]`).
+/// (`X <connected> <lx> <ly> <rx> <ry> <lt> <rt> <buttons> [<hid>]`); the pad alone.
 #[must_use]
 pub fn parse_xinput_line(line: &str) -> Option<GamepadState> {
+    parse_xinput_slot_line(line).map(|l| l.state)
+}
+
+/// Parses one stdout line emitted by the Windows `XInput` helper
+/// (`X <connected> <lx> <ly> <rx> <ry> <lt> <rt> <buttons> [<hid> [<slot>]]`).
+#[must_use]
+pub fn parse_xinput_slot_line(line: &str) -> Option<XInputLine> {
     let mut parts = line.split_whitespace();
     if parts.next()? != "X" {
         return None;
@@ -66,18 +171,25 @@ pub fn parse_xinput_line(line: &str) -> Option<GamepadState> {
     let lt: u8 = parts.next()?.parse().ok()?;
     let rt: u8 = parts.next()?.parse().ok()?;
     let buttons: u16 = parts.next()?.parse().ok()?;
-    let hid_connected = parts
+    let hid = parts.next().map(HidLink::parse).unwrap_or_default();
+    let slot = parts
         .next()
         .and_then(|s| s.parse::<u8>().ok())
-        .is_some_and(|v| v != 0);
+        .filter(|k| *k < 4);
+    let hid_connected = hid.open;
     if conn == 0 {
-        return Some(GamepadState {
-            hid_connected,
-            ..GamepadState::default()
+        return Some(XInputLine {
+            slot,
+            state: GamepadState {
+                hid_connected,
+                hid_pid: hid.pid,
+                ..GamepadState::default()
+            },
+            hid,
         });
     }
-    let norm = |v: i32| apply_deadzone((v as f32 / 32767.0).clamp(-1.0, 1.0));
-    Some(GamepadState {
+    let norm = |v: i32| (v as f32 / 32767.0).clamp(-1.0, 1.0);
+    let state = GamepadState {
         connected: true,
         source: GamepadSource::XInput,
         left_x: norm(lx),
@@ -90,7 +202,9 @@ pub fn parse_xinput_line(line: &str) -> Option<GamepadState> {
         touch: None,
         battery: None,
         hid_connected,
-    })
+        hid_pid: hid.pid,
+    };
+    Some(XInputLine { slot, state, hid })
 }
 
 /// Builds a 28-byte Cemuhook / `DS4Windows` `DSUC` controller-data subscribe packet for all slots.
@@ -107,9 +221,16 @@ pub fn build_dsu_subscribe_packet() -> [u8; 28] {
     pkt
 }
 
-/// Parses a `DSUS` controller-data packet from `DS4Windows` UDP server.
+/// Parses a `DSUS` controller-data packet from `DS4Windows` UDP server; the pad alone.
 #[must_use]
 pub fn parse_dsu_packet(pkt: &[u8]) -> Option<GamepadState> {
+    parse_dsu_reading(pkt).map(|r| r.state)
+}
+
+/// Parses a `DSUS` controller-data packet with the slot (`pkt[20]`) and MAC (`pkt[24..30]`)
+/// that tell the server's pads apart.
+#[must_use]
+pub fn parse_dsu_reading(pkt: &[u8]) -> Option<DsuReading> {
     if pkt.len() < 62 || &pkt[0..4] != b"DSUS" {
         return None;
     }
@@ -117,9 +238,19 @@ pub fn parse_dsu_packet(pkt: &[u8]) -> Option<GamepadState> {
     if msg_type != DSU_DATA_EVENT {
         return None;
     }
-    if pkt[21] != 2 {
-        return Some(GamepadState::default());
-    }
+    let slot = pkt[20];
+    let mut mac = [0u8; 6];
+    mac.copy_from_slice(&pkt[24..30]);
+    let state = if pkt[21] == 2 {
+        dsu_pad(pkt)
+    } else {
+        GamepadState::default()
+    };
+    Some(DsuReading { slot, mac, state })
+}
+
+/// The pad in a connected slot's packet.
+fn dsu_pad(pkt: &[u8]) -> GamepadState {
     let b1 = pkt[36];
     let b2 = pkt[37];
     let mut mask = 0u16;
@@ -166,7 +297,7 @@ pub fn parse_dsu_packet(pkt: &[u8]) -> Option<GamepadState> {
         mask |= GamepadButtons::NORTH;
     }
 
-    let axis = |byte: u8| apply_deadzone((f32::from(byte) - 128.0) / 127.0);
+    let axis = |byte: u8| ((f32::from(byte) - 128.0) / 127.0).clamp(-1.0, 1.0);
     let touch = if pkt[56] != 0 {
         let tx = u16::from_le_bytes([pkt[58], pkt[59]]);
         let ty = u16::from_le_bytes([pkt[60], pkt[61]]);
@@ -188,7 +319,7 @@ pub fn parse_dsu_packet(pkt: &[u8]) -> Option<GamepadState> {
         _ => None,
     };
 
-    Some(GamepadState {
+    GamepadState {
         connected: true,
         source: GamepadSource::Ds4Udp,
         left_x: axis(pkt[40]),
@@ -201,11 +332,17 @@ pub fn parse_dsu_packet(pkt: &[u8]) -> Option<GamepadState> {
         touch,
         battery,
         hid_connected: false,
-    })
+        hid_pid: 0,
+    }
 }
 
-fn crc32_ieee(data: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
+pub(super) fn crc32_ieee(data: &[u8]) -> u32 {
+    crc32_ieee_from(0xFFFF_FFFF, data)
+}
+
+/// Continues an IEEE CRC-32 (pre-inverted register `crc`) over `data`, returning the final value.
+pub(super) fn crc32_ieee_from(start: u32, data: &[u8]) -> u32 {
+    let mut crc = start;
     for &b in data {
         crc ^= u32::from(b);
         for _ in 0..8 {

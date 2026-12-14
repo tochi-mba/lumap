@@ -1,0 +1,63 @@
+# Several controllers, roles and haptic clips
+
+The controller card (on the Interactive step, and wherever the Game card shows) lists every
+controller lumap sees under **Controllers and roles**, one small card each: its name and
+battery, a role menu, an *Identify* button, and its two sticks inside the deadzone ring with
+both trigger fills.
+
+## Where controllers come from
+
+- **DS4Windows** shows each pad twice: as an Xbox (XInput) controller, which carries the
+  buttons, sticks and rumble, and on its UDP server (port 26760), which adds the touchpad, the
+  battery and the pad's MAC address. lumap joins the two by slot number, so one pad is one card.
+- **Xbox controllers** (XInput) appear on their own, without touchpad or battery.
+- A pad keeps its id while it is plugged in, out and in again: its MAC address once DS4Windows
+  has reported it, otherwise its XInput slot (`slot:0`..`slot:3`).
+- Hints under the cards say when something is missing: no controller at all, a pad that
+  reaches lumap over UDP only (it cannot rumble until DS4Windows' Xbox 360 output is on), or no
+  UDP server (no touchpad or battery).
+
+## Roles
+
+| Role | What it does |
+| --- | --- |
+| Player 1 | Plays the built-in game; game rumble (`/game/rumble`) goes to it. |
+| Player 2..4 | Seats for external games. |
+| Room lamp | Its triggers pulse the room effects, it holds the light bar and the Light Bridge, it is the controller to locate, and a Tesla arc that strikes the controller buzzes it. |
+| Show remote | Its buttons fire the controller rules (Automations). |
+| Off | Ignored. |
+
+A controller with no role chosen takes the first free player seat. With no Room lamp pad the
+room follows Player 1, and with no Show remote the rules follow Player 1, so one controller on
+its own does everything, exactly as before. Roles are kept with the show
+(`[[game.controller_roles]]`) and undo like any edit; choosing a seat another pad holds takes it
+from that pad.
+
+*Identify* buzzes that controller (even with Vibration off, never in a blackout) and flashes
+the light bar.
+
+## Haptic clip studio
+
+A clip is a rumble shaped over time: keyframes for the heavy (left) and light (right) motor,
+each reached by a step, a ramp or a smooth ease, gated by a pulse rate with its own duty
+cycle. Pick a preset (Tap, Heartbeat, Ramp up, Fade out, Engine, Sweep left to right,
+Thunder), set the pulse rate and duty, watch both curves, and *Play clip* on Player 1 at the
+Vibration strength. Games and OSC play a preset with `/game/rumble clip:<name>`, for example
+`clip:heartbeat`.
+
+## The deadzone
+
+Sticks reach lumap raw; the one *Stick deadzone* (`/game/deadzone`, default 15 %) is applied
+where they are read. Earlier versions also cut a fixed 15 % first, so a stick now answers a
+little sooner off centre.
+
+## What only a real controller shows
+
+These were built against fake pads and recorded packets; check them on the rig:
+
+- Two pads in DS4Windows at once, each with its own card, rumble and triggers.
+- Rumble on two pads at the same time (each XInput slot has its own motors).
+- A DualSense's light bar over USB and over Bluetooth (lumap builds the report; DS4Windows
+  still gives it rumble and buttons).
+- Moving between steps without the controller helper restarting (it is kept two minutes after
+  nothing needs it).

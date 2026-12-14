@@ -515,14 +515,18 @@ impl LightbarConfig {
 }
 
 mod choice;
+mod clip;
 mod lamp;
+mod roles;
 pub use choice::{
     chip_hidden, gate_light_bridge, priority_text, GlowKind, LampChoice, LampTile, LAMP_PRIORITY,
 };
+pub use clip::{Ease, HapticClip, HapticKey, CLIP_PRESETS, PULSE_DUTY};
 pub use lamp::{
     apply_power_dim, day_cycle_rgb, resolve_lamp, solar_lamp_hour, ControllerLocation, LampEval,
     PowerDimConfig, CURVE_SUNRISE, CURVE_SUNSET,
 };
+pub use roles::{assign_roles, bind_role, ControllerRole, RoleBinding, RoleLookup};
 
 #[cfg(test)]
 mod tests;

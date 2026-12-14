@@ -221,6 +221,8 @@ pub struct GameRuntime {
     pub pending_game_osc: Vec<(String, Vec<f32>)>,
     /// Queued retro sound events emitted by [`RoomBreaker`] for [`super::super::game_sfx::GameSfxPlayer`].
     pub pending_sfx: Vec<ArcadeSfx>,
+    /// Every connected controller, its role, and the rumble and clip queued for each.
+    pub pads: super::pads::PadRoster,
 }
 
 impl Default for GameRuntime {
@@ -261,6 +263,7 @@ impl Default for GameRuntime {
             phone_restart: false,
             pending_game_osc: Vec::new(),
             pending_sfx: Vec::new(),
+            pads: super::pads::PadRoster::default(),
         }
     }
 }
@@ -595,7 +598,7 @@ impl Editor {
     #[must_use]
     pub fn light_bridge_readiness(&self) -> lumap_core::game::BridgeReadiness {
         lumap_core::game::BridgeReadiness::of(
-            self.game.gamepad_state.connected,
+            self.room_pad().connected,
             self.project.game.controller_location.as_ref(),
         )
     }
@@ -720,7 +723,8 @@ impl Editor {
 
     /// Handles `/game/rumble` from OSC, the phone remote, or Unity (`LumapHaptics.cs`).
     /// Accepts `Bool(false)` / `0` to stop, `Number(0..=1)` for symmetric pulse,
-    /// or `Text("tap" | "brick" | "portal" | "door" | "heavy" | "heartbeat" | "max" | "stop" | "l,r,ms[,hz]")`.
+    /// or `Text("tap" | "brick" | "portal" | "door" | "heavy" | "heartbeat" | "max" | "stop" | "l,r,ms[,hz]")`,
+    /// or `Text("clip:<name>")` to play a haptic clip ([`lumap_core::haptics::CLIP_PRESETS`]) on Player 1.
     #[allow(clippy::cast_possible_truncation)]
     pub fn game_rumble_control(&mut self, value: &ParamValue) -> bool {
         let pulse = match value {
@@ -734,7 +738,15 @@ impl Editor {
                     Some(RumblePulse::new(amp, amp, 220))
                 }
             }
-            ParamValue::Text(spec) => RumblePulse::parse_spec(spec),
+            ParamValue::Text(spec) => {
+                if let Some(name) = spec.trim().strip_prefix("clip:") {
+                    return lumap_core::haptics::HapticClip::preset(name).is_some_and(|clip| {
+                        self.play_haptic_clip(clip, super::pads::PadTarget::Player);
+                        true
+                    });
+                }
+                RumblePulse::parse_spec(spec)
+            }
         };
         let Some(pulse) = pulse else {
             return false;
@@ -756,14 +768,9 @@ impl Editor {
         let start = pad.buttons.has(GamepadButtons::OPTIONS);
         input.left |= pad.buttons.has(GamepadButtons::DPAD_LEFT);
         input.right |= pad.buttons.has(GamepadButtons::DPAD_RIGHT);
+        // The hub hands sticks on raw: this is the one deadzone.
         let dz = f32::from(self.project.game.stick_deadzone) / 100.0;
-        let lx = if pad.left_x.abs() <= dz {
-            0.0
-        } else if dz > 0.0 && dz < 0.99 {
-            pad.left_x.signum() * ((pad.left_x.abs() - dz) / (1.0 - dz)).clamp(0.0, 1.0)
-        } else {
-            pad.left_x
-        };
+        let lx = live_input::gamepad::apply_deadzone(pad.left_x, dz);
         if lx.abs() > input.axis_x.abs() {
             input.axis_x = lx;
         }

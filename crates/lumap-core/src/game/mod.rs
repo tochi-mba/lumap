@@ -10,8 +10,9 @@ pub use crate::game_warp::{
 };
 use crate::geom::Vec2;
 pub use crate::haptics::{
-    day_cycle_rgb, resolve_lamp, AmbientLampMode, ControllerLocation, LampEffect, LampEval,
-    LampMode, LightbarConfig, RumblePulse, DEFAULT_DEADZONE_PERCENT, MAX_DEADZONE_PERCENT,
+    assign_roles, bind_role, day_cycle_rgb, resolve_lamp, AmbientLampMode, ControllerLocation,
+    ControllerRole, HapticClip, HapticKey, LampEffect, LampEval, LampMode, LightbarConfig,
+    RoleBinding, RoleLookup, RumblePulse, DEFAULT_DEADZONE_PERCENT, MAX_DEADZONE_PERCENT,
     MAX_RATE_HZ, MAX_RUMBLE_MS,
 };
 pub use crate::light_bridge::{
@@ -69,6 +70,10 @@ pub struct GameConfig {
     /// Last optically scanned position of the controller in the room (persisted with show).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controller_location: Option<ControllerLocation>,
+    /// Each controller's chosen role, by its stable id (see [`crate::haptics::assign_roles`]).
+    /// Controllers with none take the free player seats in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub controller_roles: Vec<RoleBinding>,
 }
 
 impl Default for GameConfig {
@@ -87,6 +92,7 @@ impl Default for GameConfig {
             stick_deadzone: DEFAULT_DEADZONE_PERCENT,
             lightbar: LightbarConfig::default(),
             controller_location: None,
+            controller_roles: Vec::new(),
         }
     }
 }

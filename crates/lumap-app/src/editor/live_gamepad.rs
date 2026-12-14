@@ -3,7 +3,16 @@
 use super::live_camera::surface_projector_box;
 use super::panels::shell::Workspace;
 use super::{panels, scan, LumapApp};
+use lumap_session::state::pads::{PadTarget, IDENTIFY_MS};
 use std::time::{Duration, Instant};
+
+/// How long the controller hub is kept after nothing needs it, so moving between steps does
+/// not restart (and recompile) the Windows helper each time.
+pub(crate) const HUB_LINGER: Duration = Duration::from_mins(2);
+/// How long each streamed clip command keeps the motors going (refreshed every frame).
+const CLIP_STEP_MS: u32 = 120;
+/// How often an unchanged clip level is sent again.
+const CLIP_REFRESH: Duration = Duration::from_millis(50);
 
 impl LumapApp {
     /// True whenever an optical camera/projector scan, alignment check, beacon locator, glare
@@ -131,34 +140,61 @@ impl LumapApp {
                 || self.editor.rules_need_gamepad()
                 || lamp_active);
         if !want {
-            if let Some(hub) = self.live.gamepad.take() {
-                hub.stop_rumble();
-                self.editor.game.pending_rumble = None;
-                self.editor.game.last_sent_lightbar = None;
-                self.editor.game.last_lightbar_sent_at = None;
-            }
-            let pad = self.editor.game.gamepad_state;
-            self.editor
-                .tick_rule_edges(self.editor.sources.time(), pad.buttons.0, pad.connected);
-            return pad;
+            self.idle_gamepad(Instant::now());
+            let remote = self.editor.remote_pad();
+            self.editor.tick_rule_edges(
+                self.editor.sources.time(),
+                remote.buttons.0,
+                remote.connected,
+            );
+            return self.editor.game.gamepad_state;
         }
+        self.live.gamepad_idle_since = None;
         let freshly_started = self.live.gamepad.is_none();
-        let _ = self
+        let hub = self
             .live
             .gamepad
             .get_or_insert_with(lumap_sources::live_input::gamepad::GamepadHub::start);
+        let devices = hub.devices();
+        let hints = hub.hints(&devices);
         if freshly_started {
             self.editor.game.last_sent_lightbar = None;
         }
-        let pad = self.live.gamepad.as_ref().map_or(
-            self.editor.game.gamepad_state,
-            lumap_sources::live_input::gamepad::GamepadHub::state,
+        let pad = self.editor.set_pads(&devices);
+        self.editor.game.pads.hints = hints;
+        let remote = self.editor.remote_pad();
+        self.editor.tick_rule_edges(
+            self.editor.sources.time(),
+            remote.buttons.0,
+            remote.connected,
         );
-        self.editor.game.gamepad_state = pad;
-        self.editor
-            .tick_rule_edges(self.editor.sources.time(), pad.buttons.0, pad.connected);
         self.flush_gamepad_rumble();
         pad
+    }
+
+    /// Nothing needs the hub this frame: stop its rumble once, keep it for [`HUB_LINGER`],
+    /// then drop it.
+    fn idle_gamepad(&mut self, now: Instant) {
+        let Some(hub) = &self.live.gamepad else {
+            self.live.gamepad_idle_since = None;
+            return;
+        };
+        let since = if let Some(since) = self.live.gamepad_idle_since {
+            since
+        } else {
+            hub.stop_rumble();
+            self.editor.game.pending_rumble = None;
+            self.editor.game.pads.pending_room_rumble = None;
+            self.editor.game.pads.clip = None;
+            self.live.gamepad_idle_since = Some(now);
+            now
+        };
+        if now.saturating_duration_since(since) >= HUB_LINGER {
+            self.live.gamepad = None;
+            self.live.gamepad_idle_since = None;
+            self.editor.game.last_sent_lightbar = None;
+            self.editor.game.last_lightbar_sent_at = None;
+        }
     }
 
     /// Sends pending rumble pulses immediately and throttles Room Lamp HID writes to 20 Hz.
@@ -177,17 +213,38 @@ impl LumapApp {
         let Some(hub) = &self.live.gamepad else {
             return;
         };
+        let pads = &mut self.editor.game.pads;
         if suppressing_rumble {
             hub.stop_rumble();
             self.editor.game.pending_rumble = None;
             self.editor.game.rumble_flash_until = None;
             self.editor.game.active_rumble_motors = (0.0, 0.0);
-        } else if let Some(pulse) = self.editor.game.pending_rumble.take() {
-            if pulse.is_stop() {
-                hub.stop_rumble();
-            } else {
-                hub.rumble_modulated(pulse.left, pulse.right, pulse.duration_ms, pulse.rate_hz);
+            pads.pending_room_rumble = None;
+            pads.pending_identify = None;
+            pads.clip = None;
+        } else {
+            if let Some(pulse) = self.editor.game.pending_rumble.take() {
+                if pulse.is_stop() {
+                    hub.stop_rumble();
+                } else {
+                    hub.rumble_on(
+                        pads.rumble_slot(&PadTarget::Player),
+                        pulse.left,
+                        pulse.right,
+                        pulse.duration_ms,
+                        pulse.rate_hz,
+                    );
+                }
             }
+            if let Some(p) = pads.pending_room_rumble.take() {
+                let slot = pads.rumble_slot(&PadTarget::Room);
+                hub.rumble_on(slot, p.left, p.right, p.duration_ms, p.rate_hz);
+            }
+            if let Some(id) = pads.pending_identify.take() {
+                let slot = pads.rumble_slot(&PadTarget::Id(id));
+                hub.rumble_on(slot, 0.8, 0.8, IDENTIFY_MS, 0.0);
+            }
+            stream_clip(hub, pads, now);
         }
         if self.editor.game.last_sent_lightbar != Some(target) {
             let due =
@@ -290,5 +347,33 @@ impl LumapApp {
                 );
             }
         }
+    }
+}
+
+/// Sends this frame's level of the clip being played to its pad: when it changed, or every
+/// [`CLIP_REFRESH`] (each command keeps the motors going for [`CLIP_STEP_MS`]); a stop once
+/// the clip has ended.
+fn stream_clip(
+    hub: &lumap_sources::live_input::gamepad::GamepadHub,
+    pads: &mut lumap_session::state::pads::PadRoster,
+    now: Instant,
+) {
+    let Some(target) = pads.clip.as_ref().map(|c| c.target.clone()) else {
+        return;
+    };
+    let slot = pads.rumble_slot(&target);
+    if let Some((l, r)) = pads.clip_motors(now) {
+        let due = pads.clip_sent.is_none_or(|(at, pl, pr)| {
+            now.saturating_duration_since(at) >= CLIP_REFRESH
+                || (pl - l).abs() > 0.02
+                || (pr - r).abs() > 0.02
+        });
+        if due {
+            hub.rumble_on(slot, l, r, CLIP_STEP_MS, 0.0);
+            pads.clip_sent = Some((now, l, r));
+        }
+    } else {
+        hub.rumble_on(slot, 0.0, 0.0, 0, 0.0);
+        pads.clip_sent = None;
     }
 }

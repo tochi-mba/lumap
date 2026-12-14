@@ -111,7 +111,10 @@ pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                 );
             }
             ui.add_space(4.0);
+            super::pads_ui::section(ui, editor);
+            ui.add_space(4.0);
             vibration_row(ui, editor);
+            super::haptic_studio::section(ui, editor);
             ui.add_space(4.0);
             deadzone_row(ui, editor);
             ui.add_space(4.0);
