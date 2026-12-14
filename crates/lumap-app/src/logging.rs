@@ -4,7 +4,7 @@
 //! the app goes down, so a crash leaves its reason in the file.
 //!
 //! The level per module comes from `LUMAP_LOG` in the usual `env_logger` form,
-//! for example `info,lumap::editor::scan=trace`. Without either, lumap's own modules log at
+//! for example `info,lumap::editor::scan=trace`. Without it, lumap's own modules log at
 //! debug and everything else at info, with the chatty GPU crates at warn.
 
 use log::{Level, LevelFilter, Log, Metadata, Record};

@@ -32,6 +32,7 @@ Windows.
   into a module directory, as `editor/state/` and `lumap-core/src/project/` are.
 - No `unsafe` outside a future native Spout module.
 - Public items are documented. Doc comments say what and why, not how.
+- Docs: read [docs/STYLE.md](docs/STYLE.md) before writing or changing a page in `docs/`, the README or the site; `cargo xtask check-docs` checks counts, labels, shortcuts and the word list.
 - Commits: `lumap: <imperative summary>`, body explains the why. Keep `CHANGELOG.md` current
   under *Unreleased*.
 

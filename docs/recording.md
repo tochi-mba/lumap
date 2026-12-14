@@ -2,7 +2,7 @@
 
 Part of the [lumap manual](manual.md), chapter 8, The camera.
 
-*Record the show* on the Show step (or `R`, `/record/start`, the phone remote's button) films
+*Record the show* on the **Recording** card in Perform (or `R`, `/record/start`, the phone remote's button) films
 the wall through the show's camera into a video file: H.264, 30 pictures a second, the camera's
 own size up to 1920x1080, **with the show's music** (AAC) when music played. *Record every show*, there and in Settings, starts a
 recording when the show goes live and ends it when the show does; the check before going live

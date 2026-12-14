@@ -238,8 +238,9 @@ fn internet_controls(
         && ui
             .checkbox(&mut next.allow_internet, "Allow internet fetch (opt-in)")
             .on_hover_text(
-                "Fetches the weather for the place below every half hour. Only the place's \
-                 name is sent, to the free Open-Meteo service.",
+                "Fetches the weather for the place below every half hour from the free \
+                 Open-Meteo service: the place's name goes to its geocoding service, then the \
+                 coordinates it answers with (three decimals) to its forecast service.",
             )
             .changed()
     {

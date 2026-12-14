@@ -1,9 +1,10 @@
 //! The weather widget's forecast from the internet, only when the user turned internet on for
 //! that widget and typed the place it is for.
 //!
-//! Two requests to Open-Meteo (no account, no key): the place's name to its coordinates, then
-//! the coordinates to the temperature now, the sky and the next twelve hours. The place the
-//! user typed is the only thing sent. lumap has no HTTP crate: the requests go through a
+//! Two requests to Open-Meteo (no account, no key): the place's name, as the user typed it, to
+//! `geocoding-api.open-meteo.com`, which answers with its coordinates; then those coordinates,
+//! rounded to three decimals, to `api.open-meteo.com` for the temperature now, the sky and the
+//! next twelve hours. Nothing else about the user or the show is sent. lumap has no HTTP crate: the requests go through a
 //! [`Fetcher`], which by default runs `curl` (as the updater does); tests give a fake one.
 //! Fetching happens on a thread, never in a frame, at most every [`REFRESH`] (sooner after a
 //! failure, [`RETRY`]); the result is written in the same words a user would type, so the

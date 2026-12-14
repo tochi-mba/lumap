@@ -17,7 +17,7 @@ Plug any external AI agent (local LLM, Python script, Node bot, OpenClaw/MCP cli
 
 3. **`lumap-app`: Interactive -> Wall Residents**:
    - The Interactive workspace's right rail is **Wall Residents**: the room's characters in one place, unaffected by what is selected on the canvas. The **Creatures** card adds a Mote pet (*Add Mote Pet*) or a 3D illusion (*Add 3D illusion*), puts it on a surface (*Show creature on*), and holds its full settings (pose, mood, path, scale, colour, waypoints, patrol speed, *Snap path to scanned ledge*, and *Roam every ledge*: one patrol over every ledge the scan found, left to right and back, leaping in an arc across the gaps between them). Picking a Mote selects it and draws its path on the canvas, each waypoint a handle to drag (*Mote waypoint N*); when the companion is on, the card warns if Mote's path crosses the companion's keep-out zones.
-   - The **AI Companion** card is the **Companion Studio**, four tabs that go a step further each:
+   - The **AI Companion** card is the Companion Studio, four tabs that go a step further each:
      - **Appearance & Rig**: name, target projector, face image, style, accent, mood and screen size, and **Animated face** (*Face animation*: *Still face*, *Sprite sheet* with its image, columns, rows, or *Layered parts* with head, eyes open/shut and mouth shut/open layers; blink interval, talk frames per second and head bob). *Browse* picks each image.
      - **Presence & Boundaries**: where it is now, *Move to clearest spot*, *Return home*, camera awareness, *Where it goes* and *What it avoids*, the blur and light thresholds in **Simple** (one *Strictness* slider, relaxed to strict: 24 px of blur and 15 % light up to 6 px and 60 %) or **Studio** mode (*Maximum blur threshold*, *Min light*), the dead zones, and the per-surface allow/block chips.
      - **Voice & Senses**: speech bubbles, *Tell the companion*, *Voice and text* (TTS, adaptive text size, idle sleep), **Privacy** (*Private*: no microphone, camera or wall view; *Ask first*: the microphone only while *Talk now* is on and the simulated wall, never the camera; *Open room*: the wake word and the camera; *Custom* when mixed by hand), **Microphone** (*Listen through the microphone*, *Push to talk*, *Mute microphone*, *Wake word*, *Talk now*), and **What your AI sees**.
@@ -30,7 +30,7 @@ Plug any external AI agent (local LLM, Python script, Node bot, OpenClaw/MCP cli
 
 ### Phone Remote / Local HTTP API (`lumap.companion.v1`)
 
-Enable the Phone Remote server in Step 4, Show (`http://<host>:<port>`):
+Start the phone remote with *Start remote* on the **Phone remote** card (Perform, **Control** tab) (`http://<host>:<port>`):
 
 | Method & Path | Payload | Purpose |
 |---|---|---|

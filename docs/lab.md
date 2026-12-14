@@ -135,7 +135,7 @@ action list.
   the moment: one frame, taken as it comes. The camera stays open for a minute after each
   photo, and `{"do": "camera", "hold": true}` keeps it open for 30 minutes (a number holds it
   that many seconds, `false` lets it go): a phone's camera opened afresh can frame the room up
-  to a hundred pixels differently, which a scan does not survive. The Map step keeps the camera
+  to a hundred pixels differently, which a scan does not survive. Design keeps the camera
   open too, once a projector has a scan. Each photo's `X-Lumap-Framing` header says, per
   scanned projector, how far its framing is from the scan's photo of the room (`dx`, `dy`,
   `moved` in camera pixels, `score`, `sure`); `lab.py snap` prints it. Photos only accept frames

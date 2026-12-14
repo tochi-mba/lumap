@@ -75,7 +75,7 @@
         <div><strong>Camera room scan</strong><span>Maps walls, focus &amp; blends automatically</span></div>
         <div><strong>57 looks &amp; Ambient</strong><span>Scenes, illusions, clocks &amp; boot mode</span></div>
         <div><strong>Game &amp; Companion SDK</strong><span>Unity Stage Kit, Vision OSC &amp; SafeMap AI</span></div>
-        <div><strong>Show-night reliability</strong><span>Locked Show Mode, watchdog, 5-tab remote</span></div>
+        <div><strong>Show-night reliability</strong><span>Locked show mode, watchdog, 5-tab remote</span></div>
       </div>
     </section>
 
@@ -193,7 +193,7 @@
         <figure class="wide"><img src="images/right.png" width="640" height="360" alt="The right output of the demo: the overlap with the left projector, a logo in screen blend mode and a feathered mask." loading="lazy"><figcaption>Right output: linear-light overlap blend, screen-mode logo and feathered mask.</figcaption></figure>
         <figure><img src="images/bezier.png" width="640" height="360" alt="A test pattern warped by a bicubic Bezier mesh onto a curved surface." loading="lazy"><figcaption>Bicubic Bezier mesh on a curve.</figcaption></figure>
         <figure><img src="images/generators.png" width="640" height="360" alt="Six animated generators, plasma, noise, colour cycle, strobe, radar and grid pulse, at one instant." loading="lazy"><figcaption>Six animated generators.</figcaption></figure>
-        <figure class="wide"><img src="images/overlay-grid.png" width="640" height="360" alt="A calibration grid drawn over a checker pattern." loading="lazy"><figcaption>Calibration overlay on checker. Overlays never show in Show Mode.</figcaption></figure>
+        <figure class="wide"><img src="images/overlay-grid.png" width="640" height="360" alt="A calibration grid drawn over a checker pattern." loading="lazy"><figcaption>Calibration overlay on checker. Overlays never show in show mode.</figcaption></figure>
       </div>
     </section>
 
@@ -220,7 +220,7 @@
       </div>
       <ol class="install-steps">
         <li>Download <a href="https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe" data-latest-installer>the installer</a> (or grab the portable zip from the <a href="https://github.com/tochi-mba/lumap/releases/latest">latest release</a>). User-level install with bundled <code>ffmpeg</code> and optional <em>Start with Windows</em>.</li>
-        <li>Open lumap, click <strong>Create projector(s)</strong> (or <strong>Scan the room</strong> with a camera), or scaffold the two-projector demo from a terminal:
+        <li>Open lumap and create your projectors from the welcome screen (one for each display beside the main one), or click <strong>Scan my room</strong> with a camera, or scaffold the two-projector demo from a terminal:
           <div class="command-row"><code>lumap new my-show.lumap.toml --look "Astrolabe vault"</code><button class="copy-button" type="button" data-copy="lumap new my-show.lumap.toml --look &quot;Astrolabe vault&quot;">Copy</button></div>
         </li>
         <li>Making a Unity or Spout game? Export your room's Stage Kit straight into <code>Assets/StreamingAssets</code>:
@@ -240,12 +240,12 @@
         <h2>Fair questions.</h2>
       </div>
       <div class="faq">
-        <details open><summary>Do I have to re-map my game inside Unity for slanted walls?</summary><p>No. Keep all calibration in lumap. Export a Stage Kit (<code>stage.json</code> + <code>stage_template.png</code>), render your game onto a flat sRGB texture over pure <code>#000000</code> black, and stream it via Spout: lumap perspective-warps every wall, portal, and door automatically using <code>source_quad</code>.</p></details>
-        <details><summary>How does AI Companion avoid blurry walls or clutter?</summary><p>From a webcam room scan, lumap builds a spatial <code>SafeMap</code> combining projector focus blur, shadows, room clutter, mapped surface boundaries, and user dead zones. Any <code>/api/companion/move</code> target is automatically placed at the nearest sharp, legible spot.</p></details>
-        <details><summary>Does it need a particular graphics card?</summary><p>Anything with a Vulkan or DirectX 12 driver. The renderer uses <code>wgpu</code> and is checked frame-for-frame against a pure CPU reference oracle on every change.</p></details>
-        <details><summary>Do I need a camera?</summary><p>No — everything maps manually with handles and grids. Adding any webcam unlocks one-click room scans, auto-focus warnings, shadow reactivity, drift re-alignment, cropped recordings, torch/hand input, and Vision OSC for games.</p></details>
-        <details><summary>Where does my show live and does it phone home?</summary><p>Zero telemetry, zero accounts. Shows live in a single diffable <code>.lumap.toml</code> file beside your media, safe for git.</p></details>
+        <details open><summary>What do I need?</summary><p>A Windows 10 or 11 PC (64-bit) with a DirectX 12 graphics card, and a projector on each display output you want to use. A camera is optional. The full list is on the <a href="https://github.com/tochi-mba/lumap/blob/main/docs/requirements.md">system requirements</a> page.</p></details>
+        <details><summary>Do I need a camera?</summary><p>No: everything maps by hand with corner handles and grids. Any webcam, or a phone that shows up as a camera, adds one-click room scans, focus warnings, the check that a projector was bumped, recordings of the show, and hand and torch input for games.</p></details>
+        <details><summary>Which projectors work?</summary><p>Any projector the computer sees as a display. lumap opens one borderless window per projector, so a projector needs its own display output (or a splitter the computer sees as separate displays).</p></details>
         <details><summary>Is it free?</summary><p>Yes. Dual-licensed MIT OR Apache-2.0, single executable, no watermark, no subscription.</p></details>
+        <details><summary>Where does my show live and does it phone home?</summary><p>No telemetry, no account. A show is one diffable <code>.lumap.toml</code> file beside your media, safe for git. lumap goes online only to check for updates (you can turn that off) and for a weather widget you allowed to fetch.</p></details>
+        <details><summary>Something is not working. Where do I look?</summary><p>The <a href="https://github.com/tochi-mba/lumap/blob/main/docs/troubleshooting.md">troubleshooting page</a> is organised by what you see on the wall or on screen, and says what to send when you ask for help.</p></details>
       </div>
     </section>
 

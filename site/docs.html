@@ -99,7 +99,7 @@
           <a href="#companion" data-doc-link><strong>06 · AI Companion SDK</strong><span>SafeMap, vision masks, Python/Node</span></a>
           <a href="#automations" data-doc-link><strong>07 · Automations &amp; Control</strong><span>Rules, Phone Remote, OSC, MIDI</span></a>
           <a href="#reference" data-doc-link><strong>08 · CLI, TOML &amp; Lab API</strong><span>Commands, shortcuts, schema, /lab</span></a>
-          <a href="#troubleshooting" data-doc-link><strong>09 · Show-Day Troubleshooting</strong><span>Bleed, DS4 colors, focus, drift</span></a>
+          <a href="#troubleshooting" data-doc-link><strong>09 · Show-Day Troubleshooting</strong><span>Nothing on the wall, video, camera, remote, drift</span></a>
         </nav>
       </aside>
 
@@ -408,14 +408,49 @@ lumap icon assets/lumap.ico                 # write the app icon (developers)
 lumap --lab                                 # enable local authenticated automation API</code></pre><button class="copy-button" type="button" data-copy="lumap show my-show.lumap.toml --start-up&#10;lumap render my-show.lumap.toml --out out/&#10;lumap export-stage show.lumap.toml --out d/&#10;lumap crop-recording vid.mp4 show.lumap.toml&#10;lumap new demo.lumap.toml --look &quot;Campfire&quot;&#10;lumap looks&#10;lumap validate show.lumap.toml&#10;lumap migrate old.lumap.toml&#10;lumap export-mapping show.lumap.toml -o room.lumap-map.toml&#10;lumap import-mapping show.lumap.toml room.lumap-map.toml&#10;lumap mappings&#10;lumap assistant chat &quot;dim the logo&quot; --project show.lumap.toml&#10;lumap mcp-companion --profile show&#10;lumap icon assets/lumap.ico&#10;lumap --lab">Copy</button></div>
 
           <h3>Keyboard Shortcuts</h3>
+          <p>The same list is in the app: press <kbd>?</kbd> or <kbd>F1</kbd>.</p>
           <div class="table-wrap">
             <table class="api-table">
-              <thead><tr><th>Key</th><th>Action</th><th>Key</th><th>Action</th></tr></thead>
+              <thead><tr><th>Key</th><th>Action</th></tr></thead>
               <tbody>
-                <tr><td><kbd>Ctrl+K</kbd></td><td>Command Palette (jump to anything; not while live)</td><td><kbd>Space</kbd></td><td>Cue GO / Launch Room Breaker ball</td></tr>
-                <tr><td><kbd>B</kbd></td><td>Toggle Show Blackout (also zeroes haptics)</td><td><kbd>I</kbd></td><td>Flash output IDs on connected projectors</td></tr>
-                <tr><td><kbd>T</kbd></td><td>Toggle Stage view across all outputs</td><td><kbd>G</kbd> / <kbd>S</kbd></td><td>Toggle alignment grid / corner snapping</td></tr>
-                <tr><td><kbd>Alt+[</kbd> / <kbd>Alt+]</kbd></td><td>Adjust blend gamma of the shown output</td><td><kbd>F10</kbd> / <kbd>Esc Esc</kbd></td><td>Enter Show Mode / double-tap to unlock</td></tr>
+                <tr><th colspan="2" scope="rowgroup">Everywhere</th></tr>
+                <tr><td><kbd>Ctrl+K</kbd></td><td>Command palette (jump to anything)</td></tr>
+                <tr><td><kbd>1-5</kbd> / <kbd>Ctrl+1-5</kbd></td><td>Rig / Design / Ambient / Interactive / Perform</td></tr>
+                <tr><td><kbd>Ctrl+Z</kbd></td><td>Undo</td></tr>
+                <tr><td><kbd>Ctrl+Y</kbd> / <kbd>Ctrl+Shift+Z</kbd></td><td>Redo</td></tr>
+                <tr><td><kbd>Ctrl+N</kbd> / <kbd>Ctrl+O</kbd></td><td>New / open show</td></tr>
+                <tr><td><kbd>Ctrl+S</kbd> / <kbd>Ctrl+Shift+S</kbd></td><td>Save / save as</td></tr>
+                <tr><td><kbd>B</kbd></td><td>Blackout</td></tr>
+                <tr><td><kbd>A</kbd></td><td>Show or hide the ambient scene</td></tr>
+                <tr><td><kbd>M</kbd></td><td>Ambient sound on and off</td></tr>
+                <tr><td><kbd>R</kbd></td><td>Record the show (twice to stop when live)</td></tr>
+                <tr><td><kbd>?</kbd> / <kbd>F1</kbd></td><td>This list</td></tr>
+                <tr><th colspan="2" scope="rowgroup">Rig</th></tr>
+                <tr><td><kbd>I</kbd></td><td>Identify: flash each projector&#39;s name on its wall</td></tr>
+                <tr><td><kbd>T</kbd></td><td>Stage view: every placed projector on the desktop</td></tr>
+                <tr><td><kbd>Alt+[</kbd> / <kbd>Alt+]</kbd></td><td>Blend gamma of the shown projector down / up (gamma match)</td></tr>
+                <tr><th colspan="2" scope="rowgroup">Design</th></tr>
+                <tr><td>Drag handle / body</td><td>Move a corner, control point, cut-out point, or whole surface</td></tr>
+                <tr><td>Shift+click / Ctrl+click</td><td>Add range or toggle selection; drag empty space for marquee</td></tr>
+                <tr><td>Alt+click</td><td>Cycle through stacked surfaces under the pointer</td></tr>
+                <tr><td>Arrows / <kbd>Tab</kbd></td><td>Nudge active handle by 1 px (Shift x10, Alt x0.1); Tab cycles corners</td></tr>
+                <tr><td>Scroll / Space+drag / middle-drag</td><td>Zoom and pan the canvas (Shift+2 fits selection, 0 resets)</td></tr>
+                <tr><td><kbd>G</kbd> / <kbd>S</kbd></td><td>Grid / snapping (to edges, grid, and sibling surfaces)</td></tr>
+                <tr><td><kbd>Ctrl+A</kbd></td><td>Select all visible unlocked surfaces on the projector</td></tr>
+                <tr><td><kbd>L</kbd></td><td>Lock or unlock the selected surface</td></tr>
+                <tr><td><kbd>Ctrl+[</kbd> / <kbd>Ctrl+]</kbd></td><td>Send surface backward / bring forward (Shift: back / front)</td></tr>
+                <tr><td><kbd>Ctrl+D</kbd></td><td>Duplicate the selected surface(s)</td></tr>
+                <tr><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td><td>Delete the selection (or active mask vertex)</td></tr>
+                <tr><th colspan="2" scope="rowgroup">Perform</th></tr>
+                <tr><td><kbd>Space</kbd></td><td>GO: fade to the next cue</td></tr>
+                <tr><td><kbd>F10</kbd></td><td>Check the show and go live (again: go live)</td></tr>
+                <tr><td><kbd>Ctrl+Shift+M</kbd></td><td>Open or close Wall Sim, the simulated wall</td></tr>
+                <tr><td>Escape twice</td><td>Leave show mode</td></tr>
+                <tr><th colspan="2" scope="rowgroup">Built-in game mode</th></tr>
+                <tr><td>Left / Right or A / D</td><td>Move paddle / ship</td></tr>
+                <tr><td><kbd>Space</kbd></td><td>Launch ball / fire</td></tr>
+                <tr><td><kbd>R</kbd></td><td>Restart game</td></tr>
+                <tr><td><kbd>Escape</kbd></td><td>Stop game</td></tr>
               </tbody>
             </table>
           </div>
@@ -445,28 +480,28 @@ warp = { kind = "quad", corners = [{ x = 0.08, y = 0.06 }, { x = 0.92, y = 0.08 
 
         <article class="docs-section" id="troubleshooting" data-doc-section>
           <p class="eyebrow signal">09 · Show-Day Rescue</p>
-          <h2>Troubleshooting &amp; Show-Day Checklist</h2>
-          <p>Common hardware and setup answers so nothing surprises you when doors open:</p>
+          <h2>Troubleshoot</h2>
+          <p>The five things operators run into most. Every symptom, with the exact message lumap shows, is on the <a href="https://github.com/tochi-mba/lumap/blob/main/docs/troubleshooting.md">troubleshooting page</a>; what the computer needs is on the <a href="https://github.com/tochi-mba/lumap/blob/main/docs/requirements.md">system requirements</a> page.</p>
           <div class="faq">
             <details open>
-              <summary>Projected game washes out the room with a grey rectangle instead of pure black</summary>
-              <p>Projectors emit light for every non-zero pixel. Verify Unity's Camera <strong>Clear Flags</strong> is set to <strong>Solid Color</strong> with <code>#000000</code> (all zero alpha/RGB) — avoid default skyboxes or dark-grey LUT lifts.</p>
+              <summary>Nothing on the wall</summary>
+              <p>Click the output pill on the right of the top bar: <em>Output: Off</em> means no projector window is open, so choose <strong>Show on wall</strong>. If the bar above the canvas says <em>BLACKOUT</em>, press <kbd>B</kbd>. Press <kbd>I</kbd> to flash each projector's name on its wall. <a href="https://github.com/tochi-mba/lumap/blob/main/docs/troubleshooting.md#nothing-on-the-wall">More</a>.</p>
             </details>
             <details>
-              <summary>DualShock 4 lightbar stays blue instead of showing Lumap or Room Lamp colours</summary>
-              <p>Open DS4Windows profile settings and set <strong>Lightbar Mode</strong> to <strong>Passthru</strong>. Keep DS4Windows' own optional OSC server/sender disabled (or off ports <code>9000</code>/<code>9001</code>) so lumap binds cleanly.</p>
+              <summary>A video will not play</summary>
+              <p>The inspector says <em>ffmpeg was not found, so this video cannot play.</em> Press <strong>Open Settings</strong> and point <strong>ffmpeg path</strong> at <code>ffmpeg.exe</code>, or reinstall lumap, which brings its own. <a href="https://github.com/tochi-mba/lumap/blob/main/docs/troubleshooting.md#a-video-will-not-play">More</a>.</p>
             </details>
             <details>
-              <summary>A projector or camera got bumped before the show starts</summary>
-              <p>Do not re-drag every corner by hand: run <strong>Check with the camera</strong> in the go-live check and press <strong>Re-align</strong> to flash reference frames and snap warps back automatically (if the camera only moved slightly, lumap compensates for that too).</p>
+              <summary>The camera will not start</summary>
+              <p>Close other apps that use the camera, check Windows' camera privacy setting (Settings, Privacy &amp; security, Camera), and keep a phone unlocked with its camera app open. Then press <strong>Retry camera</strong>. <a href="https://github.com/tochi-mba/lumap/blob/main/docs/troubleshooting.md#starting-the-camera-never-ends">More</a>.</p>
             </details>
             <details>
-              <summary>Text or AI Companion speech bubbles look blurry on a foreground surface</summary>
-              <p>Turn on <strong>Focus map</strong> and <strong>Room features</strong> in Design's <em>Overlays</em>: surfaces close to the lens or angled sharply report their minimum readable pixel height, and AI Companion's <code>SafeMap</code> automatically moves to the sharpest safe anchor.</p>
+              <summary>The phone remote's page will not open</summary>
+              <p>Put the phone on the same network as the computer, turn off any VPN, pick the right <strong>Remote network</strong> under <strong>Phone remote</strong>, and let lumap through Windows Firewall. <a href="https://github.com/tochi-mba/lumap/blob/main/docs/troubleshooting.md#the-phone-remotes-page-will-not-open">More</a>.</p>
             </details>
             <details>
-              <summary>Sharing a <code>.lumap.toml</code> file publicly or in git</summary>
-              <p>Run <code>lumap validate show.lumap.toml</code> before committing and strip any personal <code>[camera] device = "..."</code> line if sharing show files externally.</p>
+              <summary>A projector or camera got bumped before the show</summary>
+              <p>Do not re-drag every corner by hand: press <kbd>F10</kbd> and use <strong>Check with the camera</strong>, then <strong>Re-align</strong>. If only the camera moved, <strong>Re-align</strong> in the status bar moves the scans without projecting anything. <a href="https://github.com/tochi-mba/lumap/blob/main/docs/troubleshooting.md#a-projector-was-bumped">More</a>.</p>
             </details>
           </div>
         </article>
