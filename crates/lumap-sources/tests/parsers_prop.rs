@@ -150,15 +150,15 @@ proptest! {
 
     #[test]
     fn an_angles_file_name_is_an_mp4_without_refused_characters(
-        show in "\\PC{0,60}",
+        show in "[\\PC\\x00-\\x1f\\x7f]{0,60}",
         take in 0u32..1000,
-        camera in "\\PC{0,30}",
+        camera in "[\\PC\\x00-\\x1f\\x7f]{0,30}",
     ) {
         let name = angle_filename(&show, take, &camera);
         prop_assert!(name.ends_with(".mp4"), "{name:?}");
         let take_part = format!(" - take {take:02} - ");
         prop_assert!(name.contains(&take_part), "{name:?}");
-        prop_assert!(!name.chars().any(|c| REFUSED.contains(c)), "{name:?}");
+        prop_assert!(!name.chars().any(|c| c.is_control() || REFUSED.contains(c)), "{name:?}");
     }
 
     #[test]

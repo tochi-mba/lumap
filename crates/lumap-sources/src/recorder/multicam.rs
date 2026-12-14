@@ -1,5 +1,6 @@
 //! Multi-angle camera recording with projector flash-code alignment (`multicam-record-angles`).
 
+use super::files;
 use crate::live_input::camera::CameraStream;
 use crate::record::{Encoders, PART_SUFFIX};
 use crate::Frame;
@@ -26,31 +27,14 @@ pub struct AngleTakeResult {
     pub sync_offset_frames: i64,
 }
 
-fn clean_segment(raw: &str, fallback: &str) -> String {
-    let cleaned: String = raw
-        .trim()
-        .chars()
-        .map(|c| {
-            if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect();
-    let trimmed = cleaned.trim_matches(['.', ' ']);
-    if trimmed.is_empty() {
-        fallback.to_string()
-    } else {
-        trimmed.to_string()
-    }
-}
-
-/// Formats `<show> - take NN - <camera>.mp4` cleanly for all chosen angles.
+/// Formats `<show> - take NN - <camera>.mp4` cleanly for all chosen angles: the show's name
+/// as the show's own camera's take is named ([`files::clean_name`]), so the takes browser
+/// groups them, and the camera's by the same rules (no control character, nothing Windows
+/// refuses, no device name).
 #[must_use]
 pub fn angle_filename(show_name: &str, take: u32, camera_label: &str) -> String {
-    let show = clean_segment(show_name, "Show");
-    let cam = clean_segment(camera_label, "Camera");
+    let show = files::clean_name(show_name);
+    let cam = files::clean_segment(camera_label, "camera");
     format!("{show} - take {take:02} - {cam}.mp4")
 }
 
@@ -235,6 +219,42 @@ mod tests {
             seen: AtomicU64::new(0),
             paint,
         })
+    }
+
+    #[test]
+    fn an_angles_file_name_has_no_control_character_and_no_device_name() {
+        assert_eq!(
+            angle_filename("Dream", 3, "cam\tA"),
+            "Dream - take 03 - cam A.mp4"
+        );
+        assert_eq!(
+            angle_filename("Dream", 3, "CON"),
+            "Dream - take 03 - CON camera.mp4"
+        );
+        assert_eq!(
+            angle_filename("CON", 1, "com1"),
+            "CON show - take 01 - com1 camera.mp4"
+        );
+        assert_eq!(
+            angle_filename("Dre\nam\u{7}", 12, "\u{1b}Side: <left>\r\n"),
+            "Dre am - take 12 - Side left.mp4"
+        );
+        assert_eq!(angle_filename("  ", 1, "\t"), "show - take 01 - camera.mp4");
+        for name in [
+            angle_filename("a\u{0}b", 1, "c\u{7f}d"),
+            angle_filename("NUL", 2, "aux"),
+            angle_filename("LPT9", 3, "PRN"),
+        ] {
+            assert!(!name.chars().any(char::is_control), "{name:?}");
+            let stems: Vec<&str> = name.trim_end_matches(".mp4").split(" - ").collect();
+            for stem in [stems[0], stems[2]] {
+                let upper = stem.to_uppercase();
+                assert!(
+                    !["CON", "PRN", "AUX", "NUL", "COM1", "LPT9"].contains(&upper.as_str()),
+                    "{name:?}"
+                );
+            }
+        }
     }
 
     #[test]

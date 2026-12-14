@@ -81,7 +81,15 @@ pub fn folders(chosen: &str, show: Option<&Path>, videos: Option<PathBuf>) -> Ve
 /// A show's name as a file name every system takes: nothing Windows refuses, no longer than
 /// `NAME_CHARS`, never empty and never one of the names Windows keeps for devices.
 pub fn clean_name(show: &str) -> String {
-    let cleaned: String = show
+    clean_segment(show, "show")
+}
+
+/// Any piece of a file name (a show's name, a camera's) cleaned by [`clean_name`]'s rules:
+/// control characters and what Windows refuses become spaces, runs of spaces one, dots and
+/// spaces at the ends go, it is cut to `NAME_CHARS`, `fallback` stands in for nothing left, and
+/// a device name (`CON`, `NUL`, `COM1`...) is followed by `fallback` so Windows takes it.
+pub fn clean_segment(raw: &str, fallback: &str) -> String {
+    let cleaned: String = raw
         .chars()
         .map(|c| {
             if c.is_control() || "<>:\"/\\|?*".contains(c) {
@@ -95,7 +103,7 @@ pub fn clean_name(show: &str) -> String {
     let joined: String = words.join(" ").chars().take(NAME_CHARS).collect();
     let name = joined.trim_matches([' ', '.']).to_string();
     if name.is_empty() {
-        return "show".into();
+        return fallback.into();
     }
     let upper = name.to_uppercase();
     let device = ["CON", "PRN", "AUX", "NUL"].contains(&upper.as_str())
@@ -103,7 +111,7 @@ pub fn clean_name(show: &str) -> String {
             && (upper.starts_with("COM") || upper.starts_with("LPT"))
             && upper.ends_with(|c: char| c.is_ascii_digit()));
     if device {
-        format!("{name} show")
+        format!("{name} {fallback}")
     } else {
         name
     }
