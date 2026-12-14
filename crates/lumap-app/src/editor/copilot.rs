@@ -44,6 +44,9 @@ impl LumapApp {
             }
         }
         self.live.assistant.tick();
+        self.canvas
+            .ghost
+            .sync(self.live.assistant.pending_approval.as_ref());
         self.answer_companion();
     }
 

@@ -46,7 +46,7 @@ impl PetSource {
 }
 
 /// One number that changes whenever any setting of `cfg` does: pose, mood, position, scale,
-/// colour, patrol speed and every waypoint of the path.
+/// colour, patrol speed, every waypoint of the path and the gaps it leaps.
 fn fingerprint(cfg: &PetConfig) -> u64 {
     let mut h = DefaultHasher::new();
     cfg.pose.hash(&mut h);
@@ -62,6 +62,7 @@ fn fingerprint(cfg: &PetConfig) -> u64 {
         p[0].to_bits().hash(&mut h);
         p[1].to_bits().hash(&mut h);
     }
+    cfg.gaps.hash(&mut h);
     h.finish()
 }
 
@@ -400,8 +401,24 @@ fn render_pet(cfg: &PetConfig, t: f64) -> Frame {
     );
     let facing = place.facing as f32;
     let r = (cfg.scale.clamp(0.06, 0.5) as f32 * PET_H as f32 / HEIGHT_IN_R).max(8.0);
-    let stride = stride_phase(cfg, place.progress, place.moving, t, r);
-    let rig = pose_rig(cfg, t, r, stride);
+    // Across a gap between two ledges it leaps, in an arc over the straight line between them.
+    let rig = match place.leap {
+        Some(height) => {
+            let leaping = PetConfig {
+                pose: PetPose::Leap,
+                ..cfg.clone()
+            };
+            let mut rig = pose_rig(&leaping, t, r, None);
+            rig.lift = height as f32 * PET_H as f32;
+            rig
+        }
+        None => pose_rig(
+            cfg,
+            t,
+            r,
+            stride_phase(cfg, place.progress, place.moving, t, r),
+        ),
+    };
     let fur = [0, 1, 2].map(|i| cfg.color[i].clamp(0.0, 1.0));
     let opacity = cfg.color[3].clamp(0.0, 1.0);
     let halo = 0.35 * r;
@@ -641,6 +658,41 @@ mod tests {
         let ledge = f64::from(PET_H) * 0.78;
         let (_, leap_bottom, ..) = top_of(PetPose::Leap, 0.3);
         assert!(ledge - f64::from(leap_bottom) > 4.0);
+    }
+
+    #[test]
+    fn across_a_gap_between_ledges_mote_leaps_in_an_arc() {
+        // Two ledges, the second higher; halfway across the gap the straight line between them
+        // is at (0.5, 0.65), and the arc is half the gap's length (about 0.18 of the frame) up.
+        let walked = PetConfig {
+            position: 0.5,
+            path: vec![[0.1, 0.8], [0.4, 0.8], [0.6, 0.5], [0.9, 0.5]],
+            ..Default::default()
+        };
+        let total = walked.path_length();
+        let mid = (0.3 + 0.13_f64.sqrt() * 0.5) / total;
+        let walked = PetConfig {
+            position: mid,
+            ..walked
+        };
+        let leapt = PetConfig {
+            gaps: vec![1],
+            ..walked.clone()
+        };
+        assert_ne!(fingerprint(&walked), fingerprint(&leapt));
+        let height = leapt.placement(0.0).leap.unwrap();
+        let (_, walk_bottom, ..) = extent(&render_pet(&walked, 0.5), 200).unwrap();
+        let (_, leap_bottom, ..) = extent(&render_pet(&leapt, 0.5), 200).unwrap();
+        // Walking, it stands on the line; leaping, it is well up in the air above it.
+        let line = f64::from(PET_H) * 0.65;
+        assert!(
+            line - f64::from(walk_bottom) <= 6.0,
+            "{walk_bottom} vs {line}"
+        );
+        assert!(
+            f64::from(walk_bottom) - f64::from(leap_bottom) > 0.5 * height * f64::from(PET_H),
+            "{leap_bottom} not above {walk_bottom}"
+        );
     }
 
     /// Mean column of the brightest eye pixels (white-hot centres).

@@ -387,7 +387,7 @@ seconds. Autosaves go next to the project; on the next open lumap offers to reco
   `claude-opus-5-5` by default; the key comes from `ANTHROPIC_API_KEY`). The answer streams in as it is written.
   Every change is tried first without touching the show: its card lists what would change
   (`surfaces[logo].opacity: 1 -> 0.25`) and draws the touched surfaces as a translucent ghost
-  over the projector, and nothing happens until you press **Approve** (or **Deny**). Read-only
+  over the projector (and in place on the Map canvas and the Stage view), and nothing happens until you press **Approve** (or **Deny**). Read-only
   looks can skip the card (*Settings > Auto-approve read-only Co-Pilot steps*). An approved step waits while you are
   dragging or typing, is listed in the Lab activity as `Co-Pilot` with the ring pointing at the
   control, and is refused by the show-mode rules like any other command. **Undo Co-Pilot
@@ -402,7 +402,8 @@ seconds. Autosaves go next to the project; on the next open lumap offers to reco
   companion tools (`--profile companion`, the default), plus the queries and every live-safe
   command as `lumap_<command>` tools (`show`), or every command an MCP client may run
   (`studio`). The tools and their inputs come from lumap's own command list, and each call
-  runs through the same checks as the editor. Over HTTP, `POST /api/companion/mcp?profile=show`.
+  runs through the same checks as the editor; `lumap_preview` says what one would change first,
+  changing nothing. Over HTTP, `POST /api/companion/mcp?profile=show`.
 - **Automations (`IFTTT`).** The Ambient workspace's panel opens with *Automations*:
   `WHEN -> AND IF -> THEN DO` recipe cards triggered by notifications, cues, the sun, schedules,
   battery, Wi-Fi, the empty or returning room, presence, music, the rig moving, camera zones or

@@ -11,6 +11,7 @@ mod e2e_tests;
 mod focus_view;
 mod frame;
 mod frame_actions;
+mod ghost_overlay;
 mod handles;
 mod handles_draw;
 mod idle;

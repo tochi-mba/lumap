@@ -157,3 +157,96 @@ fn assistant_panel_drives_approvals_stop_undo_and_show_mode_guard() {
     click(&mut h, "Close settings");
     let _ = SidecarRequest::Stop;
 }
+
+/// One approval whose ghost touches a surface on each projector.
+fn ghost_approval(id: &str) -> AssistantEvent {
+    let quad = vec![[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]];
+    AssistantEvent::ApprovalNeeded {
+        id: id.into(),
+        action: "move_surfaces".into(),
+        summary: "Move both walls".into(),
+        uses_photo: false,
+        diff: Vec::new(),
+        ghost: vec![
+            GhostShape {
+                output: "left".into(),
+                surface: "wall-left".into(),
+                points: quad.clone(),
+                kind: GhostKind::Changed,
+            },
+            GhostShape {
+                output: "right".into(),
+                surface: "wall-right".into(),
+                points: quad,
+                kind: GhostKind::Removed,
+            },
+        ],
+    }
+}
+
+/// Starts a scripted Co-Pilot run that stops on `ghost_approval(id)`.
+fn ask_with_ghost(h: &mut egui_kittest::Harness<'static, crate::editor::LumapApp>, id: &str) {
+    let fake = FakeSidecar::scripted(
+        vec![ghost_approval(id)],
+        vec![AssistantEvent::Done {
+            summary: "Moved.".into(),
+        }],
+        vec![AssistantEvent::Done {
+            summary: "Left alone.".into(),
+        }],
+    );
+    let st = h.state_mut();
+    st.live.assistant.set_sidecar(Box::new(fake));
+    let settings = st.settings.assistant.clone();
+    st.live
+        .assistant
+        .start_run(&st.editor, &settings, "Move the walls".into());
+    settle(h);
+}
+
+#[test]
+fn a_pending_approval_paints_its_ghost_on_the_canvas_and_stage_until_answered() {
+    use crate::editor::canvas::CanvasView;
+    use lumap_core::project::Placement;
+    let mut h = harness(Editor::new(demo_project(), None));
+    assert_eq!(h.state().canvas.ghost.drawn, 0);
+
+    // The Map canvas shows one projector: the ghost of the surface on it is painted there.
+    ask_with_ghost(&mut h, "g-1");
+    assert!(h.state().live.assistant.pending_approval.is_some());
+    assert_eq!(h.state().canvas.ghost.shapes.len(), 2);
+    assert_eq!(h.state().canvas.ghost.drawn, 1);
+
+    // The Stage view shows both projectors: both ghosts are painted.
+    h.state_mut().editor.edit(|p| {
+        p.outputs[0].placement = Some(Placement {
+            monitor: "DISPLAY1".into(),
+            x: 0,
+            y: 0,
+        });
+        p.outputs[1].placement = Some(Placement {
+            monitor: "DISPLAY2".into(),
+            x: 1920,
+            y: 0,
+        });
+    });
+    h.state_mut().canvas.view = CanvasView::Stage;
+    settle(&mut h);
+    assert_eq!(h.state().canvas.stage_rects.len(), 2);
+    assert_eq!(h.state().canvas.ghost.drawn, 2);
+
+    // Approving clears it.
+    click(&mut h, "Approve");
+    assert!(h.state().live.assistant.pending_approval.is_none());
+    assert!(h.state().canvas.ghost.shapes.is_empty());
+    assert_eq!(h.state().canvas.ghost.drawn, 0);
+
+    // So does refusing, back on the Map canvas.
+    h.state_mut().canvas.view = CanvasView::Projector;
+    ask_with_ghost(&mut h, "g-2");
+    assert_eq!(h.state().canvas.ghost.drawn, 1);
+    click(&mut h, "Deny");
+    assert!(h.state().live.assistant.pending_approval.is_none());
+    assert!(h.state().canvas.ghost.shapes.is_empty());
+    assert_eq!(h.state().canvas.ghost.drawn, 0);
+}

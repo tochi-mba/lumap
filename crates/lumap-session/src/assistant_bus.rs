@@ -312,6 +312,76 @@ pub fn ghost_shapes(before: &Project, after: &Project) -> Vec<GhostShape> {
     out
 }
 
+/// What `cmd` would change: the structured diff and the ghost of each surface it touches, from
+/// [`simulate`]; a command whose effect is not the project alone is one `stage` line saying what
+/// it does (and a new surface's default outline).
+fn simulated_change(
+    project: &Project,
+    cmd: &Command,
+    says: &str,
+) -> (Vec<DiffLine>, Vec<GhostShape>) {
+    match simulate(project, cmd) {
+        Some(after) => (
+            diff_projects(project, &after),
+            ghost_shapes(project, &after),
+        ),
+        None => (
+            vec![DiffLine {
+                path: "stage".into(),
+                before: String::new(),
+                after: says.to_string(),
+            }],
+            match cmd {
+                Command::AddSurface { output } => vec![GhostShape {
+                    output: output.clone(),
+                    surface: "new surface".into(),
+                    points: outline(&WarpKind::default()),
+                    kind: GhostKind::Added,
+                }],
+                _ => Vec::new(),
+            },
+        ),
+    }
+}
+
+/// The answer to an MCP `lumap_preview`: `cmd` tried on the bus as `actor` without running it
+/// (the dry-run verdict, which leaves the show, its undo history and its unsaved flag alone),
+/// with the structured diff and the ghost outlines it would make.
+pub fn dry_run_answer(editor: &mut Editor, actor: Actor, cmd: &Command, now: f64) -> Value {
+    let meta = cmd.meta();
+    let verdict = editor.dispatch(
+        CommandEnvelope {
+            actor,
+            command: cmd.clone(),
+            dry_run: true,
+            batch_id: None,
+        },
+        now,
+    );
+    let ambient = cmd
+        .ambient_request()
+        .and_then(|r| editor.ambient_resolve(&r, false).ok());
+    let (diff, ghost) = match ambient {
+        Some(op) => (
+            vec![DiffLine {
+                path: "ambient".into(),
+                before: String::new(),
+                after: op.says(),
+            }],
+            Vec::new(),
+        ),
+        None => simulated_change(&editor.project, cmd, &meta.says),
+    };
+    json!({
+        "ok": verdict.is_ok(),
+        "refused": verdict.err(),
+        "command": meta.id,
+        "says": meta.says,
+        "diff": diff,
+        "ghost": ghost,
+    })
+}
+
 /// Answers a read-only [`Query`] from the editor.
 #[must_use]
 pub fn answer_query(editor: &Editor, query: &Query) -> Value {
@@ -412,28 +482,7 @@ impl BusTools<'_> {
                 ..ToolPreview::default()
             };
         }
-        let (diff, ghost) = match simulate(&self.editor.project, &cmd) {
-            Some(after) => (
-                diff_projects(&self.editor.project, &after),
-                ghost_shapes(&self.editor.project, &after),
-            ),
-            None => (
-                vec![DiffLine {
-                    path: "stage".into(),
-                    before: String::new(),
-                    after: meta.says.clone(),
-                }],
-                match &cmd {
-                    Command::AddSurface { output } => vec![GhostShape {
-                        output: output.clone(),
-                        surface: "new surface".into(),
-                        points: outline(&WarpKind::default()),
-                        kind: GhostKind::Added,
-                    }],
-                    _ => Vec::new(),
-                },
-            ),
-        };
+        let (diff, ghost) = simulated_change(&self.editor.project, &cmd, &meta.says);
         ToolPreview {
             needs_approval: !(self.auto_approve_read_only && meta.risk == Risk::ReadOnly),
             uses_photo: meta.camera_sensitive,

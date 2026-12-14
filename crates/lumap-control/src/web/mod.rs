@@ -242,6 +242,9 @@ pub enum RemoteCommand {
     /// A canonical command from an MCP client (`show` / `studio` profiles), run through the
     /// command bus as the MCP actor so its scope and live-show policy apply.
     Bus(lumap_core::command::Command),
+    /// An MCP client's `lumap_preview`: try the command without running it and answer with the
+    /// dry-run verdict, the diff and the ghost outlines.
+    Preview(crate::mcp_preview::PreviewRequest),
 }
 
 #[derive(Debug, Deserialize)]
@@ -362,13 +365,14 @@ fn respond_mcp(
     } else {
         let profile = profile.unwrap_or_default();
         let outcome = crate::mcp::handle_http_json_rpc(body, snapshot, view_t, view_req_t, profile);
-        for c in outcome.commands {
+        let status = outcome.status;
+        let response = outcome.deliver(|c| {
             let _ = tx.send(c);
-        }
-        let text = outcome.response.map_or_else(String::new, |v| {
+        });
+        let text = response.map_or_else(String::new, |v| {
             serde_json::to_string(&v).unwrap_or_else(|_| "{}".into())
         });
-        (outcome.status, "application/json", text)
+        (status, "application/json", text)
     };
     let header = tiny_http::Header::from_bytes("Content-Type", mime).ok();
     let mut response = tiny_http::Response::from_string(text).with_status_code(status);

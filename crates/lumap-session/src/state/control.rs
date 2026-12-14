@@ -608,6 +608,18 @@ impl Editor {
         self.remote.as_ref().map(RemoteServer::pin)
     }
 
+    /// Answers an MCP client's `lumap_preview` on this (the editor's) thread: the command tried
+    /// as the MCP actor without running it, with its diff and ghost. Changes nothing.
+    pub fn answer_preview(&mut self, req: lumap_control::mcp_preview::PreviewRequest, now: f64) {
+        let answer = crate::assistant_bus::dry_run_answer(
+            self,
+            lumap_core::command::Actor::Mcp,
+            &req.command,
+            now,
+        );
+        req.reply(answer);
+    }
+
     /// Drains remote commands and publishes the current state to the page.
     #[allow(clippy::too_many_lines)]
     pub fn poll_remote(&mut self, now: f64) -> usize {
@@ -643,6 +655,10 @@ impl Editor {
                         now,
                     )
                     .is_ok(),
+                RemoteCommand::Preview(req) => {
+                    self.answer_preview(req, now);
+                    false
+                }
                 RemoteCommand::CueGo(id) => self
                     .dispatch(
                         lumap_core::command::CommandEnvelope::new(

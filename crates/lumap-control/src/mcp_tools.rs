@@ -151,6 +151,7 @@ pub fn generated_tools(profile: McpProfile) -> Vec<Value> {
             "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
         }));
     }
+    out.push(crate::mcp_preview::tool_definition());
     out
 }
 
@@ -297,6 +298,39 @@ mod tests {
             &out.commands[..],
             [RemoteCommand::Bus(Command::ToggleBlackout)]
         ));
+        // The preview tool is offered with the generated tools, never to the companion.
+        let has_preview = |p: McpProfile| {
+            generated_tools(p)
+                .iter()
+                .any(|t| t["name"] == crate::mcp_preview::PREVIEW_TOOL)
+        };
+        assert!(has_preview(McpProfile::Show) && has_preview(McpProfile::Studio));
+        assert!(!has_preview(McpProfile::Companion));
+        let preview = r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"lumap_preview","arguments":{"command":{"cmd":"toggle_blackout"}}}}"#;
+        let queued = crate::mcp::handle_json_rpc_profile(preview, &state, None, McpProfile::Show);
+        assert!(queued.response.is_none() && queued.preview.is_some());
+        assert!(matches!(
+            &queued.commands[..],
+            [RemoteCommand::Preview(req)] if req.command == Command::ToggleBlackout
+        ));
+        let answered = queued
+            .deliver(|c| {
+                if let RemoteCommand::Preview(req) = c {
+                    req.reply(json!({"ok": true, "diff": [], "ghost": []}));
+                }
+            })
+            .unwrap();
+        assert!(answered["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("\"ghost\""));
+        let companion =
+            crate::mcp::handle_json_rpc_profile(preview, &state, None, McpProfile::Companion);
+        assert!(companion.commands.is_empty());
+        assert_eq!(
+            companion.response.unwrap()["result"]["isError"],
+            json!(true)
+        );
         let refused = crate::mcp::handle_json_rpc_profile(
             r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lumap_toggle_blackout","arguments":{}}}"#,
             &state,
