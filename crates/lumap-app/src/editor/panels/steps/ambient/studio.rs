@@ -140,7 +140,14 @@ pub fn live_room(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions, 
             )
             .labelled_by(label.id)
             .on_hover_text("How bright the whole ambient scene is.");
-        if r.changed() {
+        crate::editor::panels::param_menu::param_menu(
+            &r,
+            editor,
+            "/ambient/level",
+            Some((0.0, 1.0)),
+            crate::editor::panels::steps::surface_values::percent_text,
+        );
+        if crate::editor::panels::param_menu::moved(&r) {
             editor.ambient_settings_live(false, |a| a.level = pct / 100.0);
         }
         if r.drag_stopped() || (r.changed() && !r.dragged()) {

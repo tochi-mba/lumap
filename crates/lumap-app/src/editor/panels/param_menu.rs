@@ -111,6 +111,20 @@ pub fn param_default(project: &Project, address: &str) -> Option<ParamValue> {
     let addr = ParamAddress::parse(address).ok()?;
     let segs: Vec<&str> = addr.segments().iter().map(String::as_str).collect();
     match segs.as_slice() {
+        ["ambient", "piece", id, rest @ ..] => {
+            let piece = project.ambient.pieces.iter().find(|p| p.id == *id)?;
+            match rest {
+                ["opacity"] => Some(ParamValue::Number(1.0)),
+                ["visible"] => Some(ParamValue::Bool(true)),
+                ["backdrop"] => Some(ParamValue::Bool(false)),
+                ["layer", lid, "opacity"] => piece
+                    .layers
+                    .iter()
+                    .any(|l| l.id == *lid)
+                    .then_some(ParamValue::Number(1.0)),
+                _ => None,
+            }
+        }
         ["show" | "music" | "ambient" | "game" | "lightbar", ..] => {
             Project::default().get_param(&addr)
         }
@@ -129,9 +143,55 @@ pub fn param_default(project: &Project, address: &str) -> Option<ParamValue> {
             project.surface(id).map(|_| ParamValue::Number(1.0))
         }
         ["surface", id, "visible"] => project.surface(id).map(|_| ParamValue::Bool(true)),
-        ["source", id, rest @ ..] => source_default(&project.source(id)?.kind, rest),
+        ["source", id, rest @ ..] => {
+            let kind = &project.source(id)?.kind;
+            source_default(kind, rest).or_else(|| fresh_number(kind, &addr))
+        }
         _ => None,
     }
+}
+
+/// The kind a new source of `kind`'s sort starts as: the built-in configs' own defaults, and
+/// for the rest every field at its file default (`None` for a kind with fields a file must
+/// give).
+fn fresh_kind(kind: &SourceKind) -> Option<SourceKind> {
+    match kind {
+        SourceKind::Pet(_) => Some(SourceKind::Pet(lumap_core::pet::PetConfig::default())),
+        SourceKind::Illusion(_) => Some(SourceKind::Illusion(
+            lumap_core::illusion::IllusionConfig::default(),
+        )),
+        SourceKind::Widget(_) => Some(SourceKind::Widget(
+            lumap_core::project::WidgetConfig::default(),
+        )),
+        SourceKind::DeviceStatus(_) => Some(SourceKind::DeviceStatus(
+            lumap_core::project::DeviceStatus::default(),
+        )),
+        SourceKind::NowPlaying(_) => Some(SourceKind::NowPlaying(
+            lumap_core::project::NowPlaying::default(),
+        )),
+        _ => {
+            let value = serde_json::to_value(kind).ok()?;
+            let tag = value.get("kind")?.clone();
+            serde_json::from_value(serde_json::json!({ "kind": tag })).ok()
+        }
+    }
+}
+
+/// A source's number at `addr` as a fresh source of its kind has it (a banner's speed, a
+/// pet's scale, a widget's minutes). Numbers only: a fresh source's words or switches are not
+/// something to go back to.
+fn fresh_number(kind: &SourceKind, addr: &ParamAddress) -> Option<ParamValue> {
+    let source = lumap_core::project::Source {
+        id: addr.segments().get(1)?.clone(),
+        kind: fresh_kind(kind)?,
+    };
+    let fresh = Project {
+        sources: vec![source],
+        ..Project::default()
+    };
+    fresh
+        .get_param(addr)
+        .filter(|v| matches!(v, ParamValue::Number(_)))
 }
 
 fn source_default(kind: &SourceKind, rest: &[&str]) -> Option<ParamValue> {
@@ -189,6 +249,14 @@ pub fn moved(r: &egui::Response) -> bool {
             i.pointer.button_down(egui::PointerButton::Secondary)
                 || i.pointer.button_released(egui::PointerButton::Secondary)
         })
+}
+
+/// Puts `value` back to `was` when `r` changed only because the right button opened the menu
+/// (see [`moved`]), for a control whose edit is found by comparing values afterwards.
+pub fn hold<T>(r: &egui::Response, value: &mut T, was: T) {
+    if r.changed() && !moved(r) {
+        *value = was;
+    }
 }
 
 /// Attaches the shared parameter menu to `r`, the response of a slider or a toggle bound to
@@ -600,6 +668,100 @@ mod tests {
             Some(ParamValue::Number(1.0))
         );
         assert_eq!(param_default(&p, "/source/nobody/speed"), None);
+    }
+
+    #[test]
+    fn an_ambient_piece_defaults_to_full_shown_and_not_a_backdrop() {
+        let mut p = demo_project();
+        let mut piece = lumap_core::project::Piece::new("glow", "wall-left", "grid");
+        piece.opacity = 0.3;
+        piece.visible = false;
+        piece.backdrop = true;
+        let mut layer = lumap_core::project::PieceLayer::new("layer-1", "grid");
+        layer.opacity = 0.2;
+        piece.layers.push(layer);
+        p.ambient.pieces.push(piece);
+        let d = |key: &str| param_default(&p, &format!("/ambient/piece/glow/{key}"));
+        assert!((num(d("opacity")) - 1.0).abs() < 1e-9);
+        assert_eq!(d("visible"), Some(ParamValue::Bool(true)));
+        assert_eq!(d("backdrop"), Some(ParamValue::Bool(false)));
+        assert!((num(d("layer/layer-1/opacity")) - 1.0).abs() < 1e-9);
+        assert_eq!(d("layer/nobody/opacity"), None);
+        assert_eq!(d("blend"), None);
+        assert_eq!(param_default(&p, "/ambient/piece/nobody/opacity"), None);
+        // The scene's own level still comes from a fresh show.
+        assert!((num(param_default(&p, "/ambient/level")) - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_banner_a_pet_a_widget_and_the_panels_default_to_a_fresh_source_of_their_kind() {
+        use lumap_core::project::{BannerLook, PictureFrame, Source, WidgetConfig};
+        let mut p = demo_project();
+        let mut add = |id: &str, kind: SourceKind| {
+            p.sources.push(Source {
+                id: id.into(),
+                kind,
+            });
+        };
+        add(
+            "banner",
+            SourceKind::Notifications {
+                speed: 7.0,
+                color: [0.1; 4],
+                passes: 5,
+                wide: 9.0,
+                images: false,
+                image_peak: 0.1,
+                picture: PictureFrame::default(),
+                banner: BannerLook::default(),
+            },
+        );
+        let pet = lumap_core::pet::PetConfig {
+            scale: 0.4,
+            ..lumap_core::pet::PetConfig::default()
+        };
+        add("pet", SourceKind::Pet(pet));
+        let widget = WidgetConfig {
+            minutes: 50,
+            ..WidgetConfig::default()
+        };
+        add("timer", SourceKind::Widget(widget));
+        add(
+            "status",
+            SourceKind::DeviceStatus(lumap_core::project::DeviceStatus::default()),
+        );
+        add(
+            "playing",
+            SourceKind::NowPlaying(lumap_core::project::NowPlaying::default()),
+        );
+        let d = |a: &str| param_default(&p, a).and_then(|v| v.as_f64());
+        let near = |a: Option<f64>, b: f64| a.is_some_and(|a| (a - b).abs() < 1e-6);
+        assert!(near(d("/source/banner/speed"), 2.5));
+        assert!(near(d("/source/banner/passes"), 2.0));
+        assert!(near(d("/source/banner/wide"), 4.0));
+        assert!(near(
+            d("/source/banner/image_peak"),
+            f64::from(lumap_core::project::NOTICE_IMAGE_PEAK)
+        ));
+        // Words and switches of a fresh source are not something to go back to.
+        assert_eq!(param_default(&p, "/source/banner/images"), None);
+        assert!(near(
+            d("/source/pet/scale"),
+            lumap_core::pet::PetConfig::default().scale
+        ));
+        assert!(near(
+            d("/source/timer/minutes"),
+            f64::from(WidgetConfig::default().minutes)
+        ));
+        assert_eq!(param_default(&p, "/source/timer/title"), None);
+        assert!(near(
+            d("/source/status/peak"),
+            f64::from(lumap_core::project::STATUS_PEAK)
+        ));
+        assert!(near(
+            d("/source/playing/peak"),
+            f64::from(lumap_core::project::NOW_PLAYING_PEAK)
+        ));
     }
 
     #[test]

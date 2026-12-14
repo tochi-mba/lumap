@@ -232,6 +232,62 @@ fn the_top_bars_blackout_and_output_pill_have_menus() {
     assert_eq!(h.state().panels.workspace.label(), "Rig");
 }
 
+#[test]
+fn a_banners_sliders_have_the_parameter_menu_and_reset_to_a_fresh_banner() {
+    use lumap_core::project::{BannerLook, PictureFrame, SourceKind};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "wall-left".into(),
+        mask: None,
+    };
+    settle(&mut h);
+    click(&mut h, "Content");
+    let id = h.state_mut().editor.add_source(SourceKind::Notifications {
+        speed: 6.0,
+        color: [1.0; 4],
+        passes: 5,
+        wide: 4.0,
+        images: true,
+        image_peak: 0.6,
+        picture: PictureFrame::default(),
+        banner: BannerLook::default(),
+    });
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+    let banner = |h: &Harness<'static, LumapApp>| match &h
+        .state()
+        .editor
+        .project
+        .source(&id)
+        .unwrap()
+        .kind
+    {
+        SourceKind::Notifications { speed, passes, .. } => (f64::from(*speed), *passes),
+        _ => unreachable!(),
+    };
+
+    let before = undo_len(&h);
+    menu_on(&mut h, Role::Slider, "Scroll speed");
+    assert!(
+        (banner(&h).0 - 6.0).abs() < 1e-6,
+        "the right-click opens the menu without moving the slider, got {:?}",
+        banner(&h)
+    );
+    item(&mut h, &reset_label("2.50"));
+    assert!((banner(&h).0 - 2.5).abs() < 1e-6, "got {:?}", banner(&h));
+    assert_eq!(undo_len(&h), before + 1, "one undo step");
+
+    menu_on(&mut h, Role::Slider, "Passes");
+    assert_eq!(banner(&h).1, 5, "the right-click leaves the passes be");
+    item(&mut h, COPY_OSC);
+    assert_eq!(
+        h.state().editor.status,
+        copied_status(&format!("/source/{id}/passes"))
+    );
+}
+
 /// Where a running Master fade is headed, if one runs.
 fn fading_to(h: &Harness<'static, LumapApp>) -> Option<f64> {
     h.state().editor.master_fade.fade.map(|f| f.to)

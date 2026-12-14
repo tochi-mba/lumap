@@ -1,6 +1,7 @@
 //! Inspectors for ambient-oriented clock, notifications glow, and banner sources.
 
 use super::super::super::Editor;
+use super::super::param_menu::{hold, moved, param_menu, plain};
 use super::super::{draft_area, draft_field, finish_drag, midi_learn_button, Actions, PanelState};
 use super::ambient_widgets::{timer_controls, widget_text_hint};
 use eframe::egui::{self, RichText};
@@ -103,6 +104,14 @@ pub fn notice_glow_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, ki
                 ))
         })
         .inner;
+    param_menu(
+        &top_resp,
+        editor,
+        &format!("/source/{id}/peak"),
+        Some((0.0, 1.0)),
+        plain,
+    );
+    hold(&top_resp, &mut top, *peak);
     let mut c = *color;
     let color_resp = ui
         .horizontal(|ui| {
@@ -183,25 +192,13 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
         ));
     let mut top = *image_peak;
     let mut look = *picture;
-    let mut top_resp = None;
-    let mut scale_resp = None;
-    ui.add_enabled_ui(show, |ui| {
-        top_resp = Some(
-            ui.horizontal(|ui| {
-                let label = ui.label("Picture brightness");
-                ui.add(egui::Slider::new(&mut top, 0.0..=1.0))
-                    .labelled_by(label.id)
-                    .on_hover_text(format!(
-                        "The brightest a picture gets, so a white photo cannot light the room. \
-                         OSC: /source/{id}/image_peak"
-                    ))
-            })
-            .inner,
-        );
-        scale_resp = Some(picture_controls(ui, id, &mut look));
-    })
-    .response
-    .on_disabled_hover_text("Turn on Show notification pictures first.");
+    let (top_resp, scale_resp) = picture_sliders(
+        ui,
+        editor,
+        (id, show),
+        (&mut top, *image_peak),
+        (&mut look, picture),
+    );
     let col_moved = c
         .iter()
         .zip(color.iter())
@@ -255,6 +252,59 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
     suggested_text_bands_ui(ui, editor, id, 36);
 }
 
+/// A banner picture's brightness and size (greyed out while pictures are off), each with the
+/// parameter menu, the right-click kept from moving either.
+fn picture_sliders(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    (id, show): (&str, bool),
+    (top, image_peak): (&mut f32, f32),
+    (look, picture): (&mut PictureFrame, &PictureFrame),
+) -> (Option<egui::Response>, Option<egui::Response>) {
+    let mut top_resp = None;
+    let mut scale_resp = None;
+    ui.add_enabled_ui(show, |ui| {
+        top_resp = Some(
+            ui.horizontal(|ui| {
+                let label = ui.label("Picture brightness");
+                ui.add(egui::Slider::new(&mut *top, 0.0..=1.0))
+                    .labelled_by(label.id)
+                    .on_hover_text(format!(
+                        "The brightest a picture gets, so a white photo cannot light the room. \
+                         OSC: /source/{id}/image_peak"
+                    ))
+            })
+            .inner,
+        );
+        scale_resp = Some(picture_controls(ui, id, look));
+    })
+    .response
+    .on_disabled_hover_text("Turn on Show notification pictures first.");
+    if let Some(r) = &top_resp {
+        param_menu(
+            r,
+            editor,
+            &format!("/source/{id}/image_peak"),
+            Some((0.0, 1.0)),
+            plain,
+        );
+        hold(r, top, image_peak);
+    }
+    if let Some(r) = &scale_resp {
+        let (lo, hi) = PICTURE_SCALE_RANGE;
+        let address = format!("/source/{id}/picture_scale");
+        param_menu(
+            r,
+            editor,
+            &address,
+            Some((f64::from(lo), f64::from(hi))),
+            plain,
+        );
+        hold(r, &mut look.picture_scale, picture.picture_scale);
+    }
+    (top_resp, scale_resp)
+}
+
 fn notice_timing_controls(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -269,6 +319,7 @@ fn notice_timing_controls(
     egui::Response,
     egui::Response,
 ) {
+    let was = *speed;
     let sp_r = ui
         .horizontal(|ui| {
             let r = ui.add(egui::Slider::new(speed, 0.5..=8.0).text("Scroll speed"));
@@ -276,6 +327,14 @@ fn notice_timing_controls(
             r
         })
         .inner;
+    param_menu(
+        &sp_r,
+        editor,
+        &format!("/source/{id}/speed"),
+        Some((0.5, 8.0)),
+        plain,
+    );
+    hold(&sp_r, speed, was);
     let col_r = ui
         .horizontal(|ui| {
             let lbl = ui.label("Text colour");
@@ -291,14 +350,30 @@ fn notice_timing_controls(
                     .step_by(1.0)
                     .text("Passes"),
             );
-            if r.changed() {
+            if moved(&r) {
                 *passes = p.round().clamp(1.0, 6.0) as u32;
             }
             midi_learn_button(ui, editor, &format!("/source/{id}/passes"), MidiMode::Fader);
             r
         })
         .inner;
+    param_menu(
+        &ps_r,
+        editor,
+        &format!("/source/{id}/passes"),
+        Some((1.0, 6.0)),
+        plain,
+    );
+    let was = *wide;
     let wd_r = ui.add(egui::Slider::new(wide, 1.5..=12.0).text("Band aspect"));
+    param_menu(
+        &wd_r,
+        editor,
+        &format!("/source/{id}/wide"),
+        Some((1.5, 12.0)),
+        plain,
+    );
+    hold(&wd_r, wide, was);
     (sp_r, col_r, ps_r, wd_r)
 }
 
@@ -447,7 +522,14 @@ fn pet_controls(
             r
         })
         .inner;
-    changed |= pos_r.changed();
+    param_menu(
+        &pos_r,
+        editor,
+        &format!("/source/{id}/position"),
+        Some((0.0, 1.0)),
+        plain,
+    );
+    changed |= moved(&pos_r);
     let scale_r = ui
         .horizontal(|ui| {
             let r = ui.add(egui::Slider::new(&mut next.scale, 0.06..=0.5).text("Scale"));
@@ -455,7 +537,14 @@ fn pet_controls(
             r
         })
         .inner;
-    changed |= scale_r.changed();
+    param_menu(
+        &scale_r,
+        editor,
+        &format!("/source/{id}/scale"),
+        Some((0.06, 0.5)),
+        plain,
+    );
+    changed |= moved(&scale_r);
     let col_r = ui
         .horizontal(|ui| {
             let lbl = ui.label("Pet colour");
@@ -584,7 +673,14 @@ fn illusion_controls(
             r
         })
         .inner;
-    changed |= r_resp.changed();
+    param_menu(
+        &r_resp,
+        editor,
+        &format!("/source/{id}/radius"),
+        Some((0.05, 0.45)),
+        plain,
+    );
+    changed |= moved(&r_resp);
     let ax_r = ui.add(egui::Slider::new(&mut next.position[0], 0.0..=1.0).text("Anchor X"));
     let ay_r = ui.add(egui::Slider::new(&mut next.position[1], 0.0..=1.0).text("Anchor Y"));
     let dp_r = ui
@@ -612,8 +708,21 @@ fn illusion_controls(
                 .labelled_by(lbl.id)
         })
         .inner;
-    changed |=
-        ax_r.changed() || ay_r.changed() || dp_r.changed() || sp_r.changed() || col_r.changed();
+    for (r, key, range) in [
+        (&ax_r, "position/x", (0.0, 1.0)),
+        (&ay_r, "position/y", (0.0, 1.0)),
+        (&dp_r, "position/depth", (0.2, 2.0)),
+        (&sp_r, "spin_speed", (-4.0, 4.0)),
+    ] {
+        param_menu(
+            r,
+            editor,
+            &format!("/source/{id}/{key}"),
+            Some(range),
+            plain,
+        );
+    }
+    changed |= moved(&ax_r) || moved(&ay_r) || moved(&dp_r) || moved(&sp_r) || col_r.changed();
     if changed {
         editor.edit_source_live(id, discrete, |k| *k = SourceKind::Illusion(next));
     }
@@ -749,7 +858,14 @@ fn widget_kind_controls(
                 r
             })
             .inner;
-        if r.changed() {
+        param_menu(
+            &r,
+            editor,
+            &format!("/source/{id}/minutes"),
+            Some((1.0, 90.0)),
+            plain,
+        );
+        if moved(&r) {
             next.minutes = mins.round().max(1.0) as u32;
             changed = true;
         }
@@ -803,7 +919,9 @@ fn widget_kind_controls(
                     "How long each photo stays before the next fades in. OSC: \
                      /source/{id}/photo_seconds"
                 ));
-            if r.changed() {
+            let address = format!("/source/{id}/photo_seconds");
+            param_menu(&r, editor, &address, Some((2.0, 120.0)), plain);
+            if moved(&r) {
                 next.photo_seconds = secs;
                 changed = true;
             }

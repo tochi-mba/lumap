@@ -300,7 +300,8 @@ value, so a TouchOSC or Lemur layout follows the app.
 
 Quicker: right-click any parameter slider or switch (Master, Music level, a surface's
 Opacity, Level and Visible, a projector's colour and blend, a source's speed, a room effect's
-tuning) for **Reset to default** (one undo step), **MIDI Learn** (over the slider's own
+tuning, the ambient brightness and each piece's and layer's, and the sliders of a banner, a
+glow, a pet, an illusion, a widget and the status and now-playing panels) for **Reset to default** (one undo step), **MIDI Learn** (over the slider's own
 range), **Camera Learn (zone / gesture)**, *Clear MIDI binding* and *Clear Camera binding*
 when something is tied to it, and **Copy OSC path**. Master's menu also has *Master to 0%
 (black)*, and both it and the top bar's *Blackout* button (with *Toggle blackout*, *Hold
