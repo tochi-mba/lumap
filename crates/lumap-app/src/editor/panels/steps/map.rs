@@ -278,10 +278,7 @@ fn scan_tools(
             has_surface || pinning,
             egui::Button::selectable(pinning, "Pin a point"),
         )
-        .on_hover_text(
-            "Mark a spot of the real wall (a light switch, a frame corner) on the selected \
-             surface. If the projector moves, lumap uses pins to put the surface back.",
-        )
+        .on_hover_text(super::map_actions::PIN_HINT)
         .on_disabled_hover_text(if found.is_some() {
             "Select a surface first, then click the wall photo."
         } else {

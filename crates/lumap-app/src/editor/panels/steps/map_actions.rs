@@ -17,6 +17,10 @@ pub const NO_PINS_HINT: &str = "A pin is a named spot on this surface, such as a
      name. To add one, scan this projector, open Tools above the canvas, choose Pin a point, \
      and click the spot on the wall photo.";
 
+/// What "Pin a point" does, said on the tool that makes one. The same story as
+/// [`NO_PINS_HINT`]: a pin is a named spot that stays with its surface, nothing more.
+pub const PIN_HINT: &str = "Mark a spot of the real wall (a light switch, a frame corner) on the      selected surface and give it a name. The pin stays on that spot when the surface moves,      so content can be aimed at it by name.";
+
 /// The surface's named pins: rename or remove each. With none, what a pin is for and where
 /// to make one, so the section is never just missing.
 pub(super) fn pins_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
@@ -452,5 +456,18 @@ mod tests {
         assert!(NO_PINS_HINT.contains("Pin a point"));
         assert!(NO_PINS_HINT.contains("Tools"));
         assert!(NO_PINS_HINT.is_ascii());
+    }
+
+    #[test]
+    fn the_pin_tool_promises_only_what_a_pin_does() {
+        // A pin is a named spot that moves with its surface. Nothing re-aligns a surface from
+        // its pins, so neither text may say so.
+        for text in [PIN_HINT, NO_PINS_HINT] {
+            assert!(text.contains("by name"), "{text}");
+            assert!(text.contains("when the surface moves"), "{text}");
+            assert!(!text.contains("projector moves"), "{text}");
+            assert!(!text.contains("put the surface back"), "{text}");
+            assert!(text.is_ascii());
+        }
     }
 }

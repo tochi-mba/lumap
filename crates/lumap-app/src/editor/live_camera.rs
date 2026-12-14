@@ -528,23 +528,6 @@ pub(super) fn surface_projector_box(
     ))
 }
 
-pub(super) fn surface_projector_outline(
-    editor: &super::Editor,
-    sid: &str,
-) -> Option<(String, Vec<[f64; 2]>)> {
-    let s = editor.project.surface(sid)?;
-    let out = editor.project.output(&s.output)?;
-    let corners = match &s.warp {
-        WarpKind::Quad(q) => q.corners.to_vec(),
-        WarpKind::Bezier(b) => b.outer_quad().corners.to_vec(),
-    };
-    let pts = corners
-        .into_iter()
-        .map(|p| [p.x * f64::from(out.width), p.y * f64::from(out.height)])
-        .collect();
-    Some((s.output.clone(), pts))
-}
-
 /// The nearest quad corner of a surface on `projector` to `n` (normalised), within reach.
 fn nearest_corner(editor: &super::Editor, projector: &str, n: Vec2) -> Option<(String, usize)> {
     let mut best: Option<(String, usize, f64)> = None;

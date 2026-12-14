@@ -70,6 +70,9 @@ non-blocking UDP OSC to `osc_host:osc_port`:
     `"portal"`, `"door"`, `"heavy"`, `"heartbeat"`, `"max"`, `"stop"`, `0..1`, or `"l,r,ms,hz"`)
     and `/game/lightbar` (`"off"`, preset name, `"#RRGGBB"`, `"r,g,b"`, or `"r,g,b,on,off"`). Both
     zero immediately on blackout or helper exit.
+  - **Room Lamp colour in one message:** send `/lightbar/rgb` with `"#RRGGBB"` to set the lamp's
+    colour at once, so it never shows a mix of the old and the new channel (the phone remote
+    does). `/lightbar/r`, `/g` and `/b` remain for a fader per channel.
   - **Room Lamp integration (`/lightbar/*`):** `/lightbar/r`, `/lightbar/g`, `/lightbar/b`, and
     `/lightbar/brightness` are included in `cues::live_addresses`, so storing a Cue captures
     the controller lamp shade and **GO** crossfades it alongside projector surfaces (shown as a

@@ -40,6 +40,7 @@ const OSC_ADDRESSES: &[(&str, &str)] = &[
         "/lightbar/r",
         "Room lamp red, 0 to 1 (also /g, /b, stored in cues)",
     ),
+    ("/lightbar/rgb", "Room lamp colour in one message, #RRGGBB"),
     ("/lightbar/brightness", "Room lamp brightness, 0 to 1"),
     ("/lightbar/mode", "show, ambient, manual, or off"),
     ("/lightbar/effect", "solid, breathe, candle, or pulse"),

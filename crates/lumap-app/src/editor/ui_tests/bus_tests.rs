@@ -95,3 +95,27 @@ fn a_health_pill_opens_the_controllers() {
     click(&mut h, "MIDI: off");
     assert_eq!(h.state().panels.show_tab, ShowTab::Control);
 }
+
+#[test]
+fn a_wide_perform_window_has_one_master_fader() {
+    let _settings = settings_guard();
+    // From 1520 px the top bar has room for a Master of its own.
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(1600.0, 900.0))
+        .build_ui_state(
+            |ui, app: &mut LumapApp| app.frame(ui),
+            app(Editor::new(demo_project(), None)),
+        );
+    crate::theme::apply(&h.ctx);
+    h.run_steps(3);
+    let masters = |h: &Harness<'static, LumapApp>| {
+        h.query_all_by_role_and_label(Role::Slider, "Master")
+            .count()
+    };
+
+    workspace(&mut h, "Design");
+    assert_eq!(masters(&h), 1, "the wide top bar has Master");
+    // On Perform the safety bus has it, right under the bar: the bar leaves its own out.
+    workspace(&mut h, "Perform");
+    assert_eq!(masters(&h), 1, "one fader, not the bar's and the bus's");
+}

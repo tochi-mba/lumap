@@ -1,6 +1,6 @@
 //! Gamepad HID/DS4 lightbar & rumble runtime and lab check actions for [`LumapApp`].
 
-use super::live_camera::{surface_projector_box, surface_projector_outline};
+use super::live_camera::surface_projector_box;
 use super::panels::shell::Workspace;
 use super::{panels, scan, LumapApp};
 use std::time::{Duration, Instant};
@@ -240,17 +240,6 @@ impl LumapApp {
                     levels: None,
                     finest: None,
                     slow: *slow,
-                });
-            }
-        }
-        if let Some(sid) = &actions.outline_check_surface {
-            if let Some((proj, points)) = surface_projector_outline(&self.editor, sid) {
-                let _ = self.lab.submit(LabRequest::OutlineCheck {
-                    projector: proj,
-                    outlines: vec![points],
-                    many: false,
-                    step: "either".into(),
-                    reach: None,
                 });
             }
         }

@@ -360,7 +360,10 @@ fn top_controls_items(
     super::lab_pill::pill_and_popover(ui, state, Instant::now());
 
     if vp_w >= 1520.0 {
-        param_slider(ui, editor, "Master", "/show/master", 0.0..=1.0);
+        // Perform has Master on its safety bus, right under this bar: one fader, not two.
+        if state.workspace != Workspace::Perform {
+            param_slider(ui, editor, "Master", "/show/master", 0.0..=1.0);
+        }
         super::steps::ambient::sound_toggle(ui, editor);
     }
 }
