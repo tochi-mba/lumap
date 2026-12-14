@@ -192,14 +192,18 @@ pub fn render(args: &RenderArgs) -> anyhow::Result<ExitCode> {
 /// frame or a file-fed widget is drawn with its photo or file rather than its placeholder.
 fn wait_for_widget_files(sources: &mut SourceSet) {
     let deadline = Instant::now() + FILE_WAIT;
+    // The loader's count when `sources` was last polled: a load that lands before the first
+    // count is read is still drawn, since the first round always polls.
+    let mut polled_at = None;
     for _ in 0..FILE_ROUNDS {
-        let before = lumap_sources::widget::file_changes();
         let left = deadline.saturating_duration_since(Instant::now());
         let idle = lumap_sources::widget::wait_for_files(left);
-        if lumap_sources::widget::file_changes() == before {
+        let changes = lumap_sources::widget::file_changes();
+        if polled_at == Some(changes) {
             break;
         }
         sources.poll();
+        polled_at = Some(changes);
         if !idle {
             eprintln!("warning: a widget's files are still being read; drawing without them");
             break;

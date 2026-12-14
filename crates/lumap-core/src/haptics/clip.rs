@@ -266,7 +266,7 @@ pub const MAX_KEYS: usize = 32;
 impl HapticClip {
     /// Adds a key at `at_ms` with the strengths the clip has there now (so the shape does
     /// not change until it is moved), reached by a straight ramp. A key already at that time
-    /// is returned instead. `None` when the clip is full ([`MAX_KEYS`]).
+    /// is returned instead. `None` when the clip is full (`MAX_KEYS`).
     pub fn insert_key(&mut self, at_ms: u32) -> Option<usize> {
         let at_ms = at_ms.min(MAX_RUMBLE_MS);
         if let Some(i) = self.keys.iter().position(|k| k.at_ms == at_ms) {
