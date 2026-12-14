@@ -1,0 +1,277 @@
+//! [`WidgetSource`]: a widget as a live source of the show, redrawn when its picture changes,
+//! taking in the timer, the weather it may fetch, the music, the track and the readings.
+
+use super::{
+    redraw_key, render_widget_frame_live, weather, widget_size, FpsMeter, TrackInfo, WidgetLive,
+    WidgetTime,
+};
+use crate::live_input::now_playing::{MediaFeed, SystemMediaFeed};
+use crate::live_input::telemetry::{Reading, SystemTelemetry, TelemetryFeed};
+use crate::room_light::LightAdaptation;
+use crate::{AudioPulse, Frame, FrameSource};
+use ab_glyph::FontRef;
+use lumap_core::project::{Project, SourceKind, WidgetConfig, WidgetKind};
+use lumap_core::sun::SunLocation;
+use std::sync::Arc;
+
+/// Live [`FrameSource`] rendering [`WidgetConfig`].
+pub struct WidgetSource {
+    config: WidgetConfig,
+    font: Option<FontRef<'static>>,
+    light: Option<LightAdaptation>,
+    /// Where the show is, from the project's Ambient scene (sunrise and sunset).
+    pub(super) place: Option<SunLocation>,
+    /// The weather fetched for a `WeatherLocal` widget allowed the internet (made when first
+    /// needed), and the words last drawn from it.
+    weather: Option<weather::WeatherFeed>,
+    pub(super) weather_shown: Option<String>,
+    /// Seconds the timer has run since its last reset.
+    timer: f64,
+    /// The frame-clock time last seen, to advance the timer by.
+    last_t: Option<f64>,
+    last_key: Option<i64>,
+    cached: Option<Arc<Frame>>,
+    /// The music, the track and the readings the moving widgets draw.
+    live: WidgetLive,
+    /// The last 24th of a second the scope stepped on.
+    audio_tick: Option<i64>,
+    /// The media session, for the vinyl label and the lyrics (made when first needed).
+    media: Option<Box<dyn MediaFeed>>,
+    /// The computer's readings, for the HUD (made when first needed).
+    telemetry: Option<Box<dyn TelemetryFeed>>,
+    /// The readings come from a system lumap cannot read: an empty one is logged every two
+    /// seconds so the frame rate still shows.
+    telemetry_quiet: bool,
+    hud_tick: Option<i64>,
+    fps: FpsMeter,
+}
+
+impl WidgetSource {
+    /// Creates a new widget source rendered at [`widget_size`].
+    #[must_use]
+    pub fn new(config: WidgetConfig) -> Self {
+        Self {
+            config,
+            font: crate::banner::font(),
+            light: None,
+            place: None,
+            weather: None,
+            weather_shown: None,
+            timer: 0.0,
+            last_t: None,
+            last_key: None,
+            cached: None,
+            live: WidgetLive::default(),
+            audio_tick: None,
+            media: None,
+            telemetry: None,
+            telemetry_quiet: false,
+            hud_tick: None,
+            fps: FpsMeter::default(),
+        }
+    }
+
+    /// A widget whose track comes from `feed` and whose readings from `readings` (tests).
+    #[must_use]
+    pub fn with_feeds(
+        config: WidgetConfig,
+        feed: Box<dyn MediaFeed>,
+        readings: Box<dyn TelemetryFeed>,
+    ) -> Self {
+        Self {
+            media: Some(feed),
+            telemetry: Some(readings),
+            ..Self::new(config)
+        }
+    }
+
+    /// What the widget last drew from beyond its settings.
+    #[must_use]
+    pub fn live(&self) -> &WidgetLive {
+        &self.live
+    }
+
+    /// Takes in the track, the readings and the music for the moving widgets; true when
+    /// something came that the picture should show at once.
+    fn poll_live(&mut self, t: f64) -> bool {
+        let kind = self.config.kind;
+        let mut fresh = false;
+        let wants_track = kind == WidgetKind::KineticType
+            || (kind == WidgetKind::AudioScope && self.config.mode_name() == "vinyl");
+        if wants_track {
+            let feed = self
+                .media
+                .get_or_insert_with(|| Box::new(SystemMediaFeed::default()));
+            if let Some((_, reading)) = feed.latest(false) {
+                let track = TrackInfo::from_reading(&reading);
+                fresh |= track.as_ref().map(|t| (&t.title, t.playing))
+                    != self.live.track.as_ref().map(|t| (&t.title, t.playing));
+                self.live.track = track;
+            }
+        }
+        if kind == WidgetKind::SystemHud {
+            fresh |= self.poll_readings(t);
+        }
+        if kind == WidgetKind::AudioScope {
+            let tick = (t * 24.0).floor() as i64;
+            if self.audio_tick != Some(tick) {
+                self.audio_tick = Some(tick);
+                self.live.step_audio();
+            }
+        }
+        fresh
+    }
+
+    /// Takes the latest reading of the computer into the HUD's history.
+    fn poll_readings(&mut self, t: f64) -> bool {
+        if self.telemetry.is_none() {
+            self.telemetry_quiet = !SystemTelemetry::supported();
+            self.telemetry = Some(Box::new(SystemTelemetry::default()));
+        }
+        let got = self.telemetry.as_mut().and_then(|f| f.latest());
+        let tick = (t / 2.0).floor() as i64;
+        let reading = match got {
+            Some((_, r)) => Some(r),
+            None if self.telemetry_quiet && self.hud_tick != Some(tick) => Some(Reading::default()),
+            None => None,
+        };
+        let Some(reading) = reading else {
+            return false;
+        };
+        self.hud_tick = Some(tick);
+        self.live
+            .hud
+            .get_or_insert_with(Default::default)
+            .push(reading, self.fps.fps);
+        true
+    }
+
+    /// A widget whose weather, if it fetches any, comes through `feed` (used in tests).
+    #[must_use]
+    pub fn with_weather(config: WidgetConfig, feed: weather::WeatherFeed) -> Self {
+        Self {
+            weather: Some(feed),
+            ..Self::new(config)
+        }
+    }
+
+    /// The words a `WeatherLocal` widget allowed the internet shows: the fetched forecast, a
+    /// sentence while it comes or when it failed. `None` for every other widget, which draws
+    /// its own text.
+    fn weather_text(&mut self) -> Option<String> {
+        let cfg = &self.config;
+        if cfg.kind != WidgetKind::WeatherLocal || !cfg.allow_internet {
+            return None;
+        }
+        let place = cfg.place.clone();
+        let feed = self
+            .weather
+            .get_or_insert_with(weather::WeatherFeed::default);
+        let answer = if place.trim().is_empty() {
+            None
+        } else {
+            feed.poll(&place)
+        };
+        Some(weather::shown_text(&place, answer))
+    }
+
+    /// Waits for a weather fetch under way (for tests).
+    pub fn wait_for_weather(&mut self) {
+        if let Some(feed) = self.weather.as_mut() {
+            feed.wait();
+        }
+    }
+
+    /// Seconds the timer has run since its last reset.
+    #[must_use]
+    pub fn timer(&self) -> f64 {
+        self.timer
+    }
+
+    /// Moves the timer on to frame-clock time `t`, unless it is paused. A jump back in time
+    /// (a show restarted) or of more than a minute (a stall) does not count.
+    fn advance(&mut self, t: f64) {
+        if let Some(last) = self.last_t {
+            let dt = t - last;
+            if !self.config.paused && (0.0..=60.0).contains(&dt) {
+                self.timer += dt;
+            }
+        }
+        self.last_t = Some(t);
+    }
+}
+
+impl FrameSource for WidgetSource {
+    fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
+        self.advance(t);
+        self.fps.tick(t);
+        let fetched = self.weather_text();
+        if fetched != self.weather_shown {
+            self.weather_shown = fetched;
+            self.cached = None;
+        }
+        if self.poll_live(t) {
+            self.cached = None;
+        }
+        let key = redraw_key(&self.config, t);
+        if self.last_key != Some(key) || self.cached.is_none() {
+            self.last_key = Some(key);
+            let (w, h) = widget_size(&self.config);
+            let time = WidgetTime::now(t, self.timer).at(self.place);
+            let font = self.font.as_ref();
+            let frame = if let Some(text) = &self.weather_shown {
+                let mut cfg = self.config.clone();
+                cfg.text.clone_from(text);
+                render_widget_frame_live(&cfg, w, h, &time, self.light, font, &self.live)
+            } else {
+                render_widget_frame_live(&self.config, w, h, &time, self.light, font, &self.live)
+            };
+            self.cached = Some(Arc::new(frame));
+        }
+        self.cached.clone()
+    }
+
+    fn set_audio_pulse(&mut self, pulse: AudioPulse) {
+        self.live.pulse = pulse.clamped();
+    }
+
+    fn is_live(&self) -> bool {
+        true
+    }
+
+    fn configure(&mut self, kind: &SourceKind) {
+        if let SourceKind::Widget(cfg) = kind {
+            if &self.config != cfg {
+                if cfg.reset != self.config.reset {
+                    self.timer = 0.0;
+                }
+                self.config = cfg.clone();
+                self.cached = None;
+            }
+        }
+    }
+
+    fn configure_project(&mut self, project: &Project) {
+        let place = project.ambient.location;
+        if self.place != place {
+            self.place = place;
+            self.cached = None;
+        }
+    }
+
+    fn set_room_light(&mut self, adapt: Option<LightAdaptation>) {
+        if self.light != adapt {
+            self.light = adapt;
+            self.cached = None;
+        }
+    }
+
+    fn rests(&self) -> bool {
+        true
+    }
+
+    fn rest(&mut self, t: f64) {
+        // The timer keeps time while nothing shows it.
+        self.advance(t);
+    }
+}

@@ -171,6 +171,13 @@ pub fn widget_text_hint(kind: WidgetKind) -> &'static str {
         WidgetKind::MoonSun => "Not shown: the moon and sun are worked out",
         WidgetKind::PhotoFrame => "Shown until a folder of photos is chosen",
         WidgetKind::TimerPomodoro => "A line under the timer",
+        WidgetKind::AudioScope => "A line under the scope, when no track is playing",
+        WidgetKind::HabitGrid => "What the habit is",
+        WidgetKind::DayAgenda => "One event per line: 09:00-10:00 Title (or choose a .ics file)",
+        WidgetKind::SystemHud => "Not shown: the gauges read this computer",
+        WidgetKind::StatusTiles => "One badge per line: Label: Value (up to six)",
+        WidgetKind::BreathPacer => "A line under the flower",
+        WidgetKind::KineticType => "Lyrics, [mm:ss.xx] before each line (or choose a .lrc file)",
     }
 }
 

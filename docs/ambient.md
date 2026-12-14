@@ -217,3 +217,31 @@ time zone's guess only when none is set). A *Message board* can be rewritten fro
 remote's Show tab. The *Weather forecast* card shows what was typed until *Allow internet
 fetch* is on and a *Weather place* is typed: then it fetches the forecast for that place from
 Open-Meteo every half hour (only the place's name is sent) and says so plainly when it cannot.
+
+Room and studio widgets, all light on black with nothing drawn behind them and nothing fetched
+from the internet. Every widget has a *Widget brightness cap* (OSC `/source/<id>/peak`, 0.05 to
+1) for a dark room, and the ones with several looks a *Widget mode* (`/source/<id>/mode`).
+
+- **Audio scope** moves with the music lumap hears (the beat bus): a *Vinyl platter* turning
+  with the track's title on its label, a *Radial spectrum*, an *Oscilloscope* trace or a pair of
+  *VU meters* with peak hold. It draws 24 times a second.
+- **Habit grid** keeps twelve weeks of check-ins with the current and best streak. *Check in
+  today* in the inspector, OSC `/source/<id>/checkin` (`YYYY-MM-DD`; a leading `-` takes a day
+  back), or `POST /api/widget/habit` with `{}` (today where the show is), `{"date": ...}`,
+  `{"undo": true}` or `{"source": id}`.
+- **Day agenda** shows today's events on a timeline with a glowing needle at now and *NEXT
+  UP*. Type `09:00-10:00 Title` lines, or choose a `.ics` file (repeats, all-day events and
+  time zones written as UTC are read; excluded dates are not yet).
+- **System HUD** shows this computer's CPU, memory, graphics (or the output's frame rate) and
+  disk (or temperature) as four arcs with half a minute of history. On Windows it is read every
+  two seconds through PowerShell and CIM, on Linux from `/proc` and `/sys`; the readings stay
+  on the machine, and the reading stops 20 seconds after nothing shows the widget.
+- **Status tiles** are six badges (`Label: Value`, 3 x 2 or 2 x 3); a value like *Open*,
+  *Offline* or *Low* makes its badge's dot glow. Set one with OSC `/source/<id>/tile/<0-5>` or
+  `POST /api/widget/tile` `{"tile": 0, "text": "Door: Open"}` (or `"label"` and `"value"`;
+  `"source"` for a widget other than the first), from Home Assistant or a shortcut.
+- **Breath pacer** opens and closes a flower of light to *Box* (4-4-4-4), *4-7-8* or
+  *Coherent* (5.5 in, 5.5 out) breathing, naming each stage and its seconds.
+- **Kinetic lyrics** sings `[mm:ss.xx]` lines (typed, or a `.lrc` file, or a folder of them
+  matched to the song by name) in time with the track the computer's media session is playing,
+  or round by themselves when nothing plays. Untimed lines take four seconds each.

@@ -755,7 +755,9 @@ pub use now_playing::{
 pub use rewrite::IdKind;
 pub use room_tuning::{RoomTuning, ROOM_AUDIO_REACT, ROOM_INTENSITY};
 pub use source_types::{GeneratorKind, Playback, TestPattern};
-pub use widget::{WidgetConfig, WidgetKind, WidgetStyle};
+pub use widget::{
+    is_date, mode_label, WidgetConfig, WidgetKind, WidgetStyle, MAX_CHECKINS, MAX_TILES,
+};
 
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used, clippy::too_many_lines)]

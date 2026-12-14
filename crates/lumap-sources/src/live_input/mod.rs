@@ -18,6 +18,7 @@ pub mod os;
 #[cfg(feature = "spout")]
 pub mod spout;
 pub mod startup;
+pub mod telemetry;
 
 /// A command for a console program (ffmpeg, ffprobe) that never opens a console window. lumap is
 /// a windowed app on Windows, where a console child would otherwise pop up its own black

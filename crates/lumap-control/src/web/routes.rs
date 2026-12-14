@@ -251,6 +251,17 @@ fn parse_routes(
                 format!("{{\"error\":{:?}}}", e.to_string()),
             ),
         },
+        ("POST", p @ ("/api/widget/tile" | "/api/widget/habit")) => {
+            let made = if p.ends_with("tile") {
+                super::widget_routes::tile(body, state)
+            } else {
+                super::widget_routes::habit(body, state)
+            };
+            match made {
+                Ok(commands) => ok(commands),
+                Err(why) => reply(400, "application/json", format!("{{\"error\":{why:?}}}")),
+            }
+        }
         ("GET", "/remote/assistant") => {
             let (s, m, t) = assistant_reply(
                 state.assistant.as_ref(),

@@ -734,15 +734,11 @@ impl Editor {
                     }
                 });
                 let mut params = capture(&self.project);
-                // What each Message board says, so the page can show and change it.
+                // What each Message board says, so the page can show and change it; and the
+                // badges and check-ins the widget routes find their widget by.
                 for s in &self.project.sources {
                     if let lumap_core::project::SourceKind::Widget(w) = &s.kind {
-                        if w.kind == lumap_core::project::WidgetKind::MessageBoard {
-                            params.insert(
-                                format!("/source/{}/text", s.id),
-                                ParamValue::Text(w.text.clone()),
-                            );
-                        }
+                        params.extend(super::widget_publish::widget_params(&s.id, w));
                     }
                 }
                 // Not in a cue's snapshot, but the page draws them: without the blackout
@@ -809,6 +805,9 @@ impl Editor {
                     companion_ambient,
                     game,
                     assistant: self.remote_assistant.clone(),
+                    today: lumap_sources::widget::habit::today(
+                        &lumap_sources::widget::WidgetTime::now(0.0, 0.0),
+                    ),
                 });
             }
         }

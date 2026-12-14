@@ -19,11 +19,13 @@ pub(crate) struct Ctx<'a, 'f> {
     pub look: Look,
     pub time: &'a WidgetTime,
     pub font: Option<&'a FontRef<'f>>,
+    /// What the music, the media session and the machine are doing.
+    pub live: &'a super::WidgetLive,
 }
 
 impl Ctx<'_, '_> {
     /// The square for a graphic at the body's left: its centre and side.
-    fn graphic(&self) -> (f32, f32, f32) {
+    pub(crate) fn graphic(&self) -> (f32, f32, f32) {
         let side = self.b.body_h().min(self.b.body_w() * 0.4);
         (
             self.b.body[0] + side * 0.5,
@@ -33,21 +35,21 @@ impl Ctx<'_, '_> {
     }
 
     /// The column right of the graphic: its left edge and width.
-    fn column(&self) -> (f32, f32) {
+    pub(crate) fn column(&self) -> (f32, f32) {
         let (_, _, side) = self.graphic();
         let x = self.b.body[0] + side + self.b.pad * 0.8;
         (x, (self.b.body[2] - x).max(8.0))
     }
 
     /// A point `share` of the way down the body.
-    fn y(&self, share: f32) -> f32 {
+    pub(crate) fn y(&self, share: f32) -> f32 {
         self.b.body[1] + self.b.body_h() * share
     }
 
     /// One line at `(x, y)` fitted to `max_w` (shrunk, then cut short); returns how wide it
     /// was drawn.
     #[allow(clippy::too_many_arguments)]
-    fn line(
+    pub(crate) fn line(
         &mut self,
         text: &str,
         (x, y): (f32, f32),
@@ -65,7 +67,7 @@ impl Ctx<'_, '_> {
 
     /// `text` fitted to the box `(x, top, w, h)` and drawn with its lines centred in its
     /// height; returns the fit.
-    fn block(
+    pub(crate) fn block(
         &mut self,
         text: &str,
         (x, top, w, h): (f32, f32, f32, f32),
@@ -80,15 +82,15 @@ impl Ctx<'_, '_> {
         Some(fitted)
     }
 
-    fn text_ink(&self, alpha: f32) -> Ink {
+    pub(crate) fn text_ink(&self, alpha: f32) -> Ink {
         Ink::new(self.look.text, alpha)
     }
 
-    fn soft_ink(&self, alpha: f32) -> Ink {
+    pub(crate) fn soft_ink(&self, alpha: f32) -> Ink {
         Ink::new(self.look.soft, alpha)
     }
 
-    fn accent_ink(&self, alpha: f32) -> Ink {
+    pub(crate) fn accent_ink(&self, alpha: f32) -> Ink {
         Ink::new(self.look.accent, alpha)
     }
 }
@@ -354,167 +356,5 @@ pub(crate) fn photos(c: &mut Ctx<'_, '_>) {
         };
         c.canvas
             .blit_rounded_rgb((cx, cy), (hw, hh), 8.0, (iw, ih), rgba, 0.82 * gain);
-    }
-}
-
-/// Today's quote, as large as it fits, by an accent bar; a `" -- "` in it starts the name of
-/// who said it.
-pub(crate) fn quote(c: &mut Ctx<'_, '_>) {
-    let q = kinds::quote_for_day(&c.cfg.text, c.time.unix, c.time.utc_offset).unwrap_or_default();
-    let (words, who) = match q.split_once(" -- ") {
-        Some((w, who)) => (w.trim().to_string(), Some(who.trim().to_string())),
-        None => (q, None),
-    };
-    let s = c.look.stroke;
-    let bar_x = c.b.body[0] + 2.0;
-    c.canvas.line(
-        (bar_x, c.y(0.08)),
-        (bar_x, c.y(0.92)),
-        3.0 * s,
-        c.accent_ink(0.85),
-    );
-    let x = c.b.body[0] + c.b.pad * 0.9;
-    let w = c.b.body[2] - x;
-    let h = c.b.body_h() * if who.is_some() { 0.78 } else { 1.0 };
-    let big = (c.b.body_h() * 0.24).clamp(10.0, 48.0);
-    c.block(&words, (x, c.b.body[1], w, h), (big, 9.0), c.text_ink(0.95));
-    if let Some(who) = who {
-        let size = (c.b.body_h() * 0.09).clamp(8.0, 16.0);
-        let line = format!("- {who}");
-        c.line(&line, (x, c.y(0.9)), size, w, 0.0, c.soft_ink(0.85));
-    }
-}
-
-/// The to-do items with a box each, ticked and struck through when done.
-pub(crate) fn todo(c: &mut Ctx<'_, '_>) {
-    let file = files::todo_text(&c.cfg.path);
-    let items = kinds::todo_items(file.as_deref().unwrap_or(&c.cfg.text));
-    if items.is_empty() {
-        let size = (c.b.body_h() * 0.12).clamp(9.0, 22.0);
-        let (x, w) = (c.b.body[0], c.b.body_w());
-        c.line(
-            "Nothing to do",
-            (x, c.y(0.4)),
-            size,
-            w,
-            0.0,
-            c.soft_ink(0.8),
-        );
-        return;
-    }
-    let rows = items.len().clamp(3, 6);
-    let row_h = c.b.body_h() / rows as f32;
-    let size = (row_h * 0.5).clamp(9.0, 26.0);
-    let s = c.look.stroke;
-    for (i, (done, label)) in items.iter().take(6).enumerate() {
-        let y = c.b.body[1] + row_h * (i as f32 + 0.5);
-        let half = size * 0.36;
-        let bx = c.b.body[0] + half + 1.0;
-        let box_ink = if *done {
-            c.soft_ink(0.6)
-        } else {
-            c.accent_ink(0.85)
-        };
-        c.canvas
-            .rounded_outline(bx, y, half, half, 2.0, 1.5 * s, box_ink);
-        if *done {
-            let tick = c.accent_ink(0.9);
-            let mid = (bx - half * 0.1, y + half * 0.5);
-            c.canvas.line((bx - half * 0.55, y), mid, 1.8 * s, tick);
-            c.canvas
-                .line(mid, (bx + half * 0.65, y - half * 0.6), 1.8 * s, tick);
-        }
-        let x = bx + half + size * 0.5;
-        let w = (c.b.body[2] - x).max(8.0);
-        let ink = if *done {
-            c.soft_ink(0.55)
-        } else {
-            c.text_ink(0.92)
-        };
-        let drawn = c.line(label, (x, y), size, w, 0.0, ink);
-        if *done && c.look.fine && drawn > 0.0 {
-            c.canvas
-                .line((x, y), (x + drawn, y), 1.2 * s, c.soft_ink(0.5));
-        }
-    }
-}
-
-/// A note sent from the phone remote (or typed), as large as it fits.
-pub(crate) fn message(c: &mut Ctx<'_, '_>) {
-    let msg = c.cfg.text.trim().to_string();
-    let (text, ink) = if msg.is_empty() {
-        (
-            "Send a note from the phone remote".to_string(),
-            c.soft_ink(0.8),
-        )
-    } else {
-        (msg, c.text_ink(0.95))
-    };
-    let big = (c.b.body_h() * 0.30).clamp(10.0, 56.0);
-    let area = (c.b.body[0], c.b.body[1], c.b.body_w(), c.b.body_h());
-    c.block(&text, area, (big, 9.0), ink);
-}
-
-/// The weather a user typed: the temperature large, the sky beside it, and the hourly
-/// temperatures as bars.
-pub(crate) fn weather(c: &mut Ctx<'_, '_>) {
-    let wx = kinds::weather(&c.cfg.text);
-    let top_share = if wx.hourly.is_empty() { 1.0 } else { 0.55 };
-    let top_h = c.b.body_h() * top_share;
-    let mid = c.b.body[1] + top_h * 0.5;
-    let mut x = c.b.body[0];
-    if let Some(temp) = wx.temp.as_ref() {
-        let big = (top_h * 0.62).clamp(14.0, 72.0);
-        let ink = c.text_ink(0.95);
-        let drawn = c.line(temp, (x, mid), big, c.b.body_w() * 0.5, 0.0, ink);
-        x += drawn + c.b.pad;
-    }
-    if !wx.sky.is_empty() {
-        let w = (c.b.body[2] - x).max(8.0);
-        let size = (top_h * 0.24).clamp(9.0, 24.0);
-        let sky = wx.sky.clone();
-        c.block(
-            &sky,
-            (x, c.b.body[1], w, top_h),
-            (size, 8.0),
-            c.soft_ink(0.9),
-        );
-    }
-    if wx.hourly.is_empty() {
-        return;
-    }
-    let n = wx.hourly.len();
-    let lo = wx.hourly.iter().copied().fold(f32::INFINITY, f32::min);
-    let hi = wx.hourly.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-    let span = (hi - lo).max(1e-3);
-    let bars_top = c.y(0.62);
-    let label = (c.b.body_h() * 0.08).clamp(8.0, 14.0);
-    let floor = c.b.body[3] - if c.look.fine { label * 1.4 } else { 0.0 };
-    let tall = (floor - bars_top).max(4.0);
-    let slot = c.b.body_w() / n as f32;
-    for (i, v) in wx.hourly.iter().enumerate() {
-        let bx = c.b.body[0] + slot * (i as f32 + 0.5);
-        let bh = tall * (0.25 + 0.75 * (v - lo) / span);
-        let hw = (slot * 0.22).max(1.5);
-        c.canvas.rounded(
-            bx,
-            floor - bh * 0.5,
-            hw,
-            bh * 0.5,
-            hw.min(4.0),
-            c.accent_ink(0.82),
-        );
-        if c.look.fine {
-            let text = format!("{v:.0}");
-            let ink = c.soft_ink(0.8);
-            c.line(
-                &text,
-                (bx, c.b.body[3] - label * 0.5),
-                label,
-                slot * 0.9,
-                0.5,
-                ink,
-            );
-        }
     }
 }
