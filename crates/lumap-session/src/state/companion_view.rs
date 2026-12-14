@@ -301,7 +301,11 @@ fn draw_annotations(
     }
     if cfg.annotate_dead_zones {
         for z in &snap.dead_zones {
-            draw_rect_outline(img, z.rect, [239, 68, 68, 255]);
+            if z.has_outline() {
+                draw_polygon_outline(img, &z.outline, [239, 68, 68, 255]);
+            } else {
+                draw_rect_outline(img, z.rect, [239, 68, 68, 255]);
+            }
         }
     }
     if cfg.annotate_safe_spots {
@@ -333,6 +337,48 @@ fn draw_rect_outline(img: &mut RgbaImage, rect: [f32; 4], rgba: [u8; 4]) {
     for y in y0..=y1 {
         set_px(img, x0, y, rgba);
         set_px(img, x1, y, rgba);
+    }
+}
+
+/// Draws a closed polygon through normalised `points`, a line between each neighbouring pair
+/// and one from the last back to the first.
+fn draw_polygon_outline(img: &mut RgbaImage, points: &[[f32; 2]], rgba: [u8; 4]) {
+    let (w, h) = (img.width() as i32, img.height() as i32);
+    if w <= 0 || h <= 0 || points.is_empty() {
+        return;
+    }
+    let to_px = |p: [f32; 2]| {
+        (
+            (p[0].clamp(0.0, 1.0) * (w - 1) as f32).round() as i32,
+            (p[1].clamp(0.0, 1.0) * (h - 1) as f32).round() as i32,
+        )
+    };
+    for (i, &a) in points.iter().enumerate() {
+        let b = points[(i + 1) % points.len()];
+        draw_line(img, to_px(a), to_px(b), rgba);
+    }
+}
+
+/// Bresenham line between two pixel positions, both ends included.
+fn draw_line(img: &mut RgbaImage, from: (i32, i32), to: (i32, i32), rgba: [u8; 4]) {
+    let (mut x, mut y) = from;
+    let (dx, dy) = ((to.0 - x).abs(), -(to.1 - y).abs());
+    let (sx, sy) = (if x < to.0 { 1 } else { -1 }, if y < to.1 { 1 } else { -1 });
+    let mut err = dx + dy;
+    loop {
+        set_px(img, x, y, rgba);
+        if (x, y) == to {
+            break;
+        }
+        let e2 = 2 * err;
+        if e2 >= dy {
+            err += dy;
+            x += sx;
+        }
+        if e2 <= dx {
+            err += dx;
+            y += sy;
+        }
     }
 }
 
@@ -663,6 +709,74 @@ mod tests {
         .unwrap();
         assert_ne!(hatched.get_pixel(10, 45).0, [0, 0, 0, 0]);
         assert_ne!(hatched.as_raw(), black.as_raw());
+    }
+
+    #[test]
+    fn an_outlined_dead_zone_is_drawn_by_its_outline_not_its_box() {
+        let mut editor = Editor::new(demo_project(), None);
+        editor
+            .project
+            .companion
+            .dead_zones
+            .push(lumap_core::companion::DeadZone {
+                id: "diamond".into(),
+                label: "Diamond".into(),
+                rect: [0.2, 0.2, 0.6, 0.6],
+                outline: vec![[0.5, 0.2], [0.8, 0.5], [0.5, 0.8], [0.2, 0.5]],
+                ..Default::default()
+            });
+        let img = render_companion_view(
+            &mut editor,
+            None,
+            &CompanionVisionConfig {
+                mode: CompanionViewMode::CleanProjector,
+                annotate_dead_zones: true,
+                annotate_surfaces: false,
+                annotate_safe_spots: false,
+                include_self: false,
+                mask_blurry_zones: false,
+                mask_shadow_zones: false,
+                mask_user_dead_zones: false,
+                mask_unmapped_areas: false,
+                width: 160,
+                height: 90,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let red = [239, 68, 68, 255];
+        // The box's top-left corner (0.2, 0.2) is bare wall outside the diamond.
+        assert_ne!(img.get_pixel(32, 18).0, red);
+        assert_ne!(img.get_pixel(127, 71).0, red);
+        // The diamond's top and left corners, and the middle of its top-left edge.
+        assert_eq!(img.get_pixel(80, 18).0, red);
+        assert_eq!(img.get_pixel(32, 45).0, red);
+        let (mx, my) = (56_u32, 31_i32);
+        let near_edge = (-1..=1).any(|d| img.get_pixel(mx, (my + d) as u32).0 == red);
+        assert!(near_edge, "no red on the diamond's edge near ({mx}, {my})");
+
+        // Without an outline the zone is its rectangle again.
+        editor.project.companion.dead_zones[0].outline.clear();
+        let boxed = render_companion_view(
+            &mut editor,
+            None,
+            &CompanionVisionConfig {
+                mode: CompanionViewMode::CleanProjector,
+                annotate_dead_zones: true,
+                annotate_surfaces: false,
+                annotate_safe_spots: false,
+                include_self: false,
+                mask_blurry_zones: false,
+                mask_shadow_zones: false,
+                mask_user_dead_zones: false,
+                mask_unmapped_areas: false,
+                width: 160,
+                height: 90,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(boxed.get_pixel(32, 18).0, red);
     }
 
     #[test]

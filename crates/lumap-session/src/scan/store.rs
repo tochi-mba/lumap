@@ -15,6 +15,7 @@ pub(super) fn stretches(
     found: &[find::Suggestion],
     wall: Option<&screen::Wall>,
     corr: &Correspondence,
+    lens: Option<&lumap_vision::lens::LensDistortion>,
 ) -> Vec<Option<f64>> {
     use lumap_vision::square;
     let middle =
@@ -25,7 +26,7 @@ pub(super) fn stretches(
     found
         .iter()
         .map(|s| {
-            let (plane, _) = square::face(map, &s.points)?;
+            let (plane, _) = square::face_with_lens(map, &s.points, lens)?;
             let n = s.points.len().max(1) as f64;
             let centre = s
                 .points
@@ -278,8 +279,9 @@ impl ScanStore {
         ready.len()
     }
 
-    /// Reorients ready scans in-place on worker threads when the camera view is rotated or
-    /// mirrored without changing its crop, so scans stay in use across turns. Returns how many.
+    /// Reorients ready scans in-place on worker threads when the camera view is rotated,
+    /// mirrored or cropped differently, so scans stay in use across turns and trimmed
+    /// letterboxes. Returns how many.
     pub fn reorient_all(&mut self, new_view: CameraView) -> usize {
         self.view = new_view;
         let targets: Vec<(String, PathBuf, Arc<ScanData>)> = self
@@ -287,7 +289,11 @@ impl ScanStore {
             .iter()
             .filter_map(|(id, slot)| match slot {
                 Slot::Ready(scan)
-                    if scan.stats.view.crop == new_view.crop && scan.stats.view != new_view =>
+                    if super::reorient::can_reorient(
+                        scan.stats.view,
+                        new_view,
+                        (scan.corr.cam_w, scan.corr.cam_h),
+                    ) =>
                 {
                     Some((id.clone(), scan.folder.clone(), Arc::clone(scan)))
                 }

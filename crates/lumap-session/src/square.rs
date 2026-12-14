@@ -41,7 +41,8 @@ pub fn square_surface(editor: &mut Editor, id: &str, checker: bool) -> Result<Do
         .ok_or_else(|| format!("{} has no scan: scan the room first.", surface.output))?;
     let (w, h) = (f64::from(scan.corr.proj_w), f64::from(scan.corr.proj_h));
     let px = q.corners.map(|p| Vec2::new(p.x * w, p.y * h));
-    let squared = lumap_vision::square::square(&scan.map, px).ok_or(
+    let lens = scan.lens();
+    let squared = lumap_vision::square::square_with_lens(&scan.map, px, lens.as_ref()).ok_or(
         "The camera saw too little of this surface to square it: move a corner onto the \
          object, or scan it closer.",
     )?;

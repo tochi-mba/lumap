@@ -105,10 +105,10 @@ pub fn seen(scan: &ScanData, surface: &Surface) -> Option<Seen> {
         v.sort_unstable();
         v.get(v.len() / 2).copied()
     };
+    // What no camera saw past: a glare spot a second camera saw clean is no trouble.
     let troubles = scan
-        .stats
-        .troubles
-        .iter()
+        .open_troubles()
+        .into_iter()
         .filter(|t| {
             let [x, y, w, h] = t.area;
             at.iter()
