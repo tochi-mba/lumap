@@ -1,0 +1,57 @@
+---
+id: docs-rewrite-rig-pages
+title: Rewrite the Rig pages as tasks: projectors, blending, the camera and the scan, with the internals folded away
+status: open
+priority: 3
+area: docs
+files: [docs/manual.md, docs/controllers.md, docs/platforms.json]
+depends: [docs-manual-split-by-workspace, docs-screenshots-five-workspaces]
+added: 2026-12-14
+---
+From the docs review of 2026-12-14. One of four rewrite tasks (Rig, Design, Ambient and
+Interactive, Perform), split so each is one change. `docs-manual-split-by-workspace` has moved
+the text onto pages; this makes those pages easy to follow, to `docs/STYLE.md`.
+
+What is wrong with the text today (line numbers are of `docs/manual.md` before the split):
+- "The camera" (section 8) is the longest part of the manual and is written as an
+  explanation of how the scan works, with the things to do scattered inside it. "A phone as
+  the camera" is a single block of about 560 words that mixes what you should do (keep the
+  phone unlocked, set its screen to stay on) with how lumap times its photographs.
+- "Scanning in daylight" gives the mechanism (a 1.8 s wait, the median of seven frames, three
+  grey levels) before it says what to tick.
+- "Watching a scan" and "How the scan checks itself" are good writing but nobody learning to
+  scan needs them first.
+- What the camera card can say ("Starting the camera", "Looking for cameras", sending no
+  picture, the padlock, the crossed-out phone) is spread over six paragraphs.
+- The blending section (section 4) is the model to copy: four numbered steps and a short
+  reason first.
+What the others do: Photoshop's "Work with the Layers panel" is one sentence of purpose and
+five numbered steps of one action each; Resolume keeps the why in short "Tip!" paragraphs.
+
+For each page under Rig (Projectors and displays; Stage view; Colour; Edge blending; Test
+patterns; The camera; Scan the room; Scanning in daylight; A phone as the camera; Check
+alignment and re-align; Room spots; Controllers):
+1. The how-to template: what you will have at the end, "Before you start", numbered steps of
+   one action each with the label as on screen, "You should see" with a named shot, "If it
+   goes wrong".
+2. Keep every fact, but put mechanism under a fold titled "How it works" (a details element,
+   or a separate explanation page linked at the foot). The numbers people quote (how long a
+   scan takes, how many patterns, what the tolerances are) stay visible in a small table.
+3. A table "What the camera card says, what it means, what to do" for every state the code
+   can show; take the strings from the app, not from memory.
+4. A table of the scan's result folder (`photo.png`, `camera.png`, `white.png`, `black.png`,
+   `cam2proj.png`, `scan.toml`) and what each is for.
+5. The right-click menus of Rig (a projector on the stage, a projector's card, the Camera
+   card, a finished scan) as one reference table, taken out of the run-on bullet in the old
+   section 2.
+6. Mark what only shows in Studio mode with the "Studio only" callout.
+7. Platform facts (the display-awake hold works on Windows and macOS; Linux must turn
+   blanking off) come from `docs/platforms.json`, not from prose that can drift.
+
+Done looks like:
+- Each Rig page fits the template, has at least one picture, and its steps were followed once
+  in the app by the person writing them (say so in the PR, with what was found wrong).
+- No paragraph over about 90 words outside a "How it works" fold.
+- Every interface name on these pages exists in the app (a grep of the label in
+  `crates/lumap-app/src/editor/panels/` for each, listed in the PR).
+- The banned-word check from `docs-style-guide-glossary` passes.

@@ -1,0 +1,69 @@
+---
+id: docs-developers-area
+title: A Developers area apart from the user docs: games, the companion SDK, control APIs, the lab, with every snippet tested
+status: open
+priority: 3
+area: docs
+files: [site/docs.html, site/index.html, docs/companion.md, docs/game-dev-kit.md, docs/controllers.md, docs/lab.md, docs/audience-view.md, README.md, examples/unity-starter/README.md, examples/atelier-room-game.lumap.toml]
+depends: [docs-site-generator, docs-manual-split-by-workspace]
+added: 2026-12-14
+---
+From the docs review of 2026-12-14.
+
+What is wrong: two audiences are mixed on every page, and neither is served.
+- Six of the nine sections of `site/docs.html` are for programmers (games, controllers,
+  companion SDK, automations and APIs, CLI and TOML, and three of five troubleshooting
+  entries). The page calls itself a "Developer & Operator Handbook".
+- "05 Controllers" opens with "USB Report 0x05 & Bluetooth Report 0x11 padded with
+  0xA2-seeded IEEE CRC-32". That is an implementation note, in the first sentence of a user
+  guide.
+- The landing page's feature cards say `source_quad`, `lumap.companion.v1`, `SafeMap`,
+  `room_view`, "Sony HID" and "/lab REST" to someone who has not yet been told what the
+  product does.
+- For the developer the material is thin where it should be exact: the companion's HTTP
+  routes are one table cell (`POST /api/companion/{move,say,card,mood,avatar,dead_zones,
+  vision,surfaces}`) with no bodies, responses or errors; `docs/lab.md` is one page of 4,900
+  words.
+- The `.lumap.toml` example on `site/docs.html` is reported not to pass `lumap validate`.
+What the others do: Resolume keeps a section called "Nerds" (OSC, Websocket API, REST API,
+Expressions) apart from Workflow and Output; QLab has "Scripting & Automation" with an OSC
+dictionary and an AppleScript dictionary.
+
+Changes:
+1. A Developers section in the docs tree with its own front page, "Build on lumap", and four
+   quick starts, each under ten steps and ending with something visible:
+   - Make a game for the room: play Room Breaker, export the Stage Kit, open the Unity
+     starter, see your game on the wall.
+   - Put a companion on the wall: the Python client and the Node client, move it and make it
+     speak.
+   - Drive lumap from another program: one OSC message, one HTTP request, one notification
+     (`POST /api/notify`).
+   - Script the rig: the lab, a screenshot and a camera photo.
+2. Reference pages, exact and complete:
+   - `stage.json` version 2: every field with its type, meaning and an example; the surface
+     roles table; Vision OSC; the haptics and lightbar addresses; other engines (the Godot
+     starter); the same-PC checklist; what only the real rig shows.
+   - Companion: every route with method, path, body, response, errors, and which role's
+     token may call it; the event stream; the vision feeds; SafeMap explained with a picture;
+     MCP and its profiles.
+   - Phone remote HTTP API and `/api/v1/events`.
+   - The lab, split by group of endpoints.
+   - The project file: every table and key of `.lumap.toml` with type and default.
+3. Every snippet is checked in CI: TOML through `Project::from_toml` and `validate()`
+   (`overhaul-p9-docs-site-installer-sync` plans an `xtask check-docs` for this; do it in one
+   place and note it there), JSON parsed, Python and Node at least syntax-checked, shell
+   commands run with `--help` or against the example projects where that is cheap.
+4. Internals (report ids, CRC seeds, throttle rates) go under a "How it works" fold on the
+   developer page they belong to, or stay in code comments.
+5. The other direction: things a user does (use a controller as a room lamp, switch the
+   companion on, play the built-in game) move to user pages under Ambient and Interactive
+   (`docs-rewrite-ambient-interactive-pages`) with a link each way.
+6. `site/index.html` keeps one band, "Build on lumap", that links here; the SDK detail leaves
+   the landing page (`site-landing-plain-language`).
+
+Done looks like:
+- No user page names a crate, a report id, an endpoint or an SDK file.
+- Each quick start was followed once from a clean machine or folder, as written (say so in
+  the PR).
+- The snippet check runs in `cargo xtask ci` and fails on a snippet that does not parse or
+  validate; the example on the old page is fixed or gone.

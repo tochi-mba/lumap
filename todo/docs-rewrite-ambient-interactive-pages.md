@@ -1,0 +1,57 @@
+---
+id: docs-rewrite-ambient-interactive-pages
+title: Rewrite the Ambient and Interactive pages as tasks: the room between shows, automations, the phone remote, companion and games for users
+status: open
+priority: 3
+area: docs
+files: [docs/ambient.md, docs/automations.md, docs/presence.md, docs/companion.md, docs/controllers.md, docs/game-dev-kit.md, docs/manual.md]
+depends: [docs-manual-split-by-workspace, docs-screenshots-five-workspaces]
+added: 2026-12-14
+---
+From the docs review of 2026-12-14. One of four rewrite tasks (Rig, Design, Ambient and
+Interactive, Perform). `docs-manual-split-by-workspace` has moved the text onto pages; this
+makes those pages easy to follow, to `docs/STYLE.md`.
+
+What is wrong with the text today:
+- `docs/ambient.md` is one page of about 4,300 words. It is the feature a home user is most
+  likely to want (a room that looks good when nothing is running) and the hardest to get into.
+- The phone remote (in `docs/manual.md`) has a good table of who each link is for, then one
+  long paragraph, "The page.", that explains the live connection, reconnecting, slider send
+  rates and the five tabs together, and ends with the HTTP API, which is for programmers.
+- `docs/companion.md`, `docs/controllers.md` and `docs/game-dev-kit.md` are written for the
+  person building on lumap. The person who only wants to switch the companion on, hand a
+  guest the game pad link or play Room Breaker has no page.
+- `docs/automations.md` lists triggers, conditions and actions but gives no worked recipe.
+- "Keep the room running" and "Power and energy saver" are sub-headings of other sections in
+  the manual.
+
+For each page under Ambient (The room switch; Atmospheres; Pieces; Zones; Day parts; Sound;
+Room lamp; Automations; Presence and the manual override; Keep the room running after a
+restart; Power and energy saver) and under Interactive (Phone remote; AI Companion; Game Mode
+and Room Breaker; Zones and gestures; Co-Pilot; Audience view):
+1. The how-to template: what you will have, "Before you start", numbered steps of one action,
+   "You should see" with a named shot, "If it goes wrong".
+2. Start Ambient with a five-minute "Make the room look good when nothing is on": switch it
+   on, pick an atmosphere, set when it comes on. Everything else hangs off that page.
+3. Automations: keep the reference lists, and add three recipes written as steps, each a
+   thing people want: "Flash the wall when the doorbell rings", "Dim the room at sunset",
+   "Wake the room when someone walks in". Each names the blueprint to start from.
+4. Phone remote: "Put the remote on your phone" (three steps and the QR picture), "Give
+   someone a link that can only do X" (the roles table), "It will not connect" (network,
+   VPN, firewall, the Remote network picker, the PIN), then one short section per tab with a
+   picture of that tab on a phone. What plain HTTP cannot do on a phone (screen wake, hold to
+   talk) is a Note, kept in step with `remote-secure-context-wake-voice`.
+5. User pages for the companion, the game and controllers: switch it on, choose where it may
+   go, what the guest sees. Everything about endpoints, SDKs, report formats and `stage.json`
+   moves to the Developers area (`docs-developers-area`) with a link each way.
+6. Keep the room running: steps, then a table "After a restart, what happens and when" (the
+   show goes live, each projector finds its display, the camera when it answers, the
+   watchdog), from the bullets the manual has.
+7. Mark what only shows in Studio mode.
+
+Done looks like:
+- No user page in these two sections names an endpoint, an SDK file or a crate.
+- `ambient.md` is at least six pages, none over about 1,200 words.
+- The three automation recipes were built once in the app as written and work (say so in the
+  PR).
+- Each page fits the template and has at least one picture.
