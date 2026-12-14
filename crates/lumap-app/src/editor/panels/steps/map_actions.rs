@@ -8,17 +8,28 @@ use eframe::egui::{self, Stroke};
 use lumap_core::project::Surface;
 use lumap_core::warp::WarpKind;
 
-/// The surface's named pins: rename or remove each.
+/// What the Pins section is titled when the surface has none.
+pub const NO_PINS: &str = "No pins yet";
+
+/// What a pin is and how to make one, said while the surface has none.
+pub const NO_PINS_HINT: &str = "A pin is a named spot on this surface, such as a keyhole or a \
+     nose. It stays on that spot when the surface moves, so content can be aimed at it by \
+     name. To add one, scan this projector, open Tools above the canvas, choose Pin a point, \
+     and click the spot on the wall photo.";
+
+/// The surface's named pins: rename or remove each. With none, what a pin is for and where
+/// to make one, so the section is never just missing.
 pub(super) fn pins_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
     let names: Vec<String> = editor
         .project
         .surface(id)
         .map(|s| s.pins.iter().map(|p| p.name.clone()).collect())
         .unwrap_or_default();
+    crate::theme::section_header(ui, "Pins");
     if names.is_empty() {
+        crate::theme::empty_state(ui, NO_PINS, NO_PINS_HINT);
         return;
     }
-    crate::theme::section_header(ui, "Pins");
     for name in names {
         ui.horizontal(|ui| {
             let key = ui.scope_id().with(("pin", id, &name));
@@ -288,6 +299,50 @@ pub fn action_bar(
         });
 }
 
+/// The accessible name of the action bar's "More" menu.
+pub const MORE_MENU: &str = "More surface actions";
+
+/// What a button of the action bar's "More" menu does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoreAction {
+    /// Flip, rotate or fit the surface.
+    Align(AlignOp),
+    /// Bring it in front of every other surface (`true`) or send it behind them (`false`).
+    Send(bool),
+}
+
+/// The "More" menu, in order: each button's label, what it says on hover, and what it does.
+/// These are the things done now and then; what is done all the time stays on the bar.
+pub const MORE: [(&str, &str, MoreAction); 5] = [
+    (
+        "Flip",
+        "Mirror left and right",
+        MoreAction::Align(AlignOp::FlipHorizontal),
+    ),
+    (
+        "Rotate",
+        "A quarter turn",
+        MoreAction::Align(AlignOp::RotateQuarter),
+    ),
+    (
+        "Fit",
+        "Cover the whole projector",
+        MoreAction::Align(AlignOp::FitOutput),
+    ),
+    (
+        "Front",
+        "Bring in front of every other surface",
+        MoreAction::Send(true),
+    ),
+    (
+        "Back",
+        "Send behind every other surface",
+        MoreAction::Send(false),
+    ),
+];
+
+/// The action bar: Lock, Duplicate, Curve, More and Delete. Five buttons, so it reads at a
+/// glance; the rest are one click away in More.
 fn actions(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -304,33 +359,6 @@ fn actions(
     }
     if ui.button("Duplicate").on_hover_text("Ctrl+D").clicked() {
         editor.duplicate_surface(id);
-    }
-    if ui
-        .button("Flip")
-        .on_hover_text("Mirror left and right")
-        .clicked()
-    {
-        editor.align(id, AlignOp::FlipHorizontal);
-    }
-    if ui
-        .button("Rotate")
-        .on_hover_text("A quarter turn")
-        .clicked()
-    {
-        editor.align(id, AlignOp::RotateQuarter);
-    }
-    if ui
-        .button("Fit")
-        .on_hover_text("Cover the whole projector")
-        .clicked()
-    {
-        editor.align(id, AlignOp::FitOutput);
-    }
-    if ui.button("Front").on_hover_text("Bring to front").clicked() {
-        editor.send_surface(id, true);
-    }
-    if ui.button("Back").on_hover_text("Send to back").clicked() {
-        editor.send_surface(id, false);
     }
     let curved = matches!(surface.warp, WarpKind::Bezier(_));
     if ui
@@ -354,6 +382,22 @@ fn actions(
             editor.commit();
         }
     }
+    let more = ui.menu_button("More", |ui| {
+        for (label, hint, action) in MORE {
+            if ui.button(label).on_hover_text(hint).clicked() {
+                match action {
+                    MoreAction::Align(op) => {
+                        editor.align(id, op);
+                    }
+                    MoreAction::Send(front) => editor.send_surface(id, front),
+                }
+                ui.close();
+            }
+        }
+    });
+    more.response
+        .on_hover_text("Flip, rotate, fit the projector, bring to front, send to back")
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, MORE_MENU));
     if crate::theme::danger_button(ui, "Delete").clicked() {
         editor.selection = Selection::Surface {
             id: id.to_string(),
@@ -389,5 +433,24 @@ mod tests {
         assert_eq!(current_projector(&e, &canvas).as_deref(), Some("left"));
         let empty = Editor::new(lumap_core::project::Project::default(), None);
         assert_eq!(current_projector(&empty, &canvas), None);
+    }
+
+    #[test]
+    fn the_more_menu_keeps_the_occasional_actions_one_click_away() {
+        let labels: Vec<&str> = MORE.iter().map(|(label, _, _)| *label).collect();
+        assert_eq!(labels, ["Flip", "Rotate", "Fit", "Front", "Back"]);
+        assert_eq!(MORE[0].2, MoreAction::Align(AlignOp::FlipHorizontal));
+        assert_eq!(MORE[2].2, MoreAction::Align(AlignOp::FitOutput));
+        assert_eq!(MORE[3].2, MoreAction::Send(true));
+        assert_eq!(MORE[4].2, MoreAction::Send(false));
+        assert!(MORE.iter().all(|(_, hint, _)| !hint.is_empty()));
+    }
+
+    #[test]
+    fn a_surface_without_pins_is_told_what_a_pin_is_and_where_to_make_one() {
+        assert_eq!(NO_PINS, "No pins yet");
+        assert!(NO_PINS_HINT.contains("Pin a point"));
+        assert!(NO_PINS_HINT.contains("Tools"));
+        assert!(NO_PINS_HINT.is_ascii());
     }
 }

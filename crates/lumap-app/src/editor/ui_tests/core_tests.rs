@@ -128,7 +128,7 @@ fn surface_inspector_buttons_edit_the_project() {
             .len(),
         5
     );
-    click(&mut h, "Hide what is inside (off: show only inside)");
+    click(&mut h, "Window");
     assert!(!h.state().editor.project.surface("wall-left").unwrap().masks[0].subtract);
     click(&mut h, "Delete cut-out");
     assert!(h

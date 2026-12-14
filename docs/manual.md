@@ -30,19 +30,28 @@ selected or exist).
 - **Corner pin**: drag the four corners. Shift-drag moves the whole surface. Arrow keys nudge
   the active handle by one output pixel; Shift ×10, Alt ×0.1. The status bar shows the active
   handle in output pixels.
-- **Bezier mesh**: *Convert to Bezier mesh* (choose columns and rows), then drag the control
-  points. *Reset to flat mesh* and *Back to corner pin* are one click.
+- **Bezier mesh**: *Make it curved* (the two numbers beside the button set the grid: patches
+  across and down), then drag the control points. *Flatten the curve* and *Back to four
+  corners* are one click.
 - **Canvas**: scroll to zoom, middle-drag or Ctrl-drag to pan, `0` fits. `G` toggles a grid in
   output space, `S` snapping to edges, centre and grid lines.
 - **Align** menu: flip horizontal/vertical, rotate 90°, fit to output, centre, match the
   source's aspect.
 - **Lock** (`L`) hides the handles so a finished surface cannot be nudged by accident.
   **Duplicate** (Ctrl+D), **Forward/Backward** change draw order, rename in the inspector,
-  right-click a tree item or the canvas for the same actions.
-- **Masks**: *Add mask* creates a feathered polygon (hole or window); drag its points on the
-  canvas.
-- **Opacity**, **blend mode** (normal, add, multiply, screen) and **crop** (drag the rectangle
-  on the preview) are in the inspector.
+  right-click a tree item or the canvas for the same actions. The bar beside a selected
+  surface has *Lock*, *Duplicate*, *Curve*, *Delete* and *More* (flip, rotate, fit the
+  projector, bring to front, send to back).
+- **Masks** (the *Masks & Pins* tab): *+ cut-out* adds a feathered polygon. Switch it between
+  *Cut-out* (hides what is inside) and *Window* (shows only what is inside), set *Feather* in
+  percent, drag its points on the canvas, and double-click an edge to add a point. The tab
+  also lists the surface's named *Pins*, and says how to add the first one.
+- **Opacity** and **Level** (both in percent; Level is the brightness trim that *Balance
+  levels* sets), **blend mode** (normal, add, multiply, screen) and **crop** are in the
+  inspector's *Transform* tab. Drag the crop rectangle on the preview: what it leaves out is
+  dimmed, the crop reads in percent, and *Reset crop* goes back to the whole picture.
+  *Precise* has each corner by name (*Top left*, *Top right*, ...) with its X and Y in
+  projector pixels.
 
 ## 3. Sources
 
@@ -671,13 +680,15 @@ this* or *Combine all into one*. *Tools ▸ Pick Surface*: click anything on the
 it, then *Make a surface* or *Cut it out of* the selected surface. The strip of the tool in use,
 the found areas and the *Simulate room optics* pill are stacked in the canvas's top-left corner,
 so none covers another. *Hands* appears beside *Edit on the wall* while that is on: pinch near a
-corner on the wall to grab it. A quad surface's inspector also offers *Snap to edges* (pulls each
-side onto the strongest edge in the white scan photo) and *Make level* (squares a tilted
-rectangle to real horizontal and vertical on the scanned wall), and warns whenever an unreached
-shadow sits right beside one of its edges (`/lab/scan/<id>/unreached.png`).
+corner on the wall to grab it. A quad surface's inspector also offers the *Fit to scan* menu:
+*Snap to edges* (pulls each side onto the strongest edge in the white scan photo), *Make level*
+(squares a tilted rectangle to real horizontal and vertical on the scanned wall) and *Square to
+the object* (a rectangle on the object as the camera sees it). The inspector warns whenever an
+unreached shadow sits right beside one of the surface's edges
+(`/lab/scan/<id>/unreached.png`).
 
 **Check the alignment** (steps 1 and 2: *Check alignment of all surfaces* with nothing
-selected, or *Check this surface's alignment* in a surface's inspector). Each surface's outline
+selected, or *Check alignment* in a surface's inspector). Each surface's outline
 goes up on its projector as a thin line over plain grey, and the camera photographs the wall
 with the lines and without. For every side lumap finds the object's real edge in the grey photo
 and measures, sample by sample along the side, how far the line landed from it in camera

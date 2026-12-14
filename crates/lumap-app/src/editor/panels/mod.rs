@@ -56,7 +56,9 @@ pub struct Actions {
     pub camera_release_busy: bool,
     /// Trigger a close-up scan covering this surface `(surface_id, slow)`.
     pub closeup_surface: Option<(String, bool)>,
-    /// Trigger an outline check covering this surface.
+    /// Trigger an outline check covering this surface. No button asks for it any more: the
+    /// surface inspector's one "Check alignment" took its place (the lab still has
+    /// `POST /lab/outline_check`).
     pub outline_check_surface: Option<String>,
     /// Add media through the dialog.
     pub add_media: bool,
