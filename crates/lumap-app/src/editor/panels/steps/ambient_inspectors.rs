@@ -128,21 +128,27 @@ pub fn notice_glow_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, ki
     test_notification_button(ui);
 }
 
-/// Puts a sample notification on the wall, to see the banner and the glow at work.
+/// Puts a sample notification on the wall, to see the banner and the glow at work, and says
+/// whether this computer's own notifications are read.
 fn test_notification_button(ui: &mut egui::Ui) {
+    use lumap_sources::live_input::notices::{self, NoticeFeed};
     if ui
         .button("Send test notification")
         .on_hover_text(
-            "Puts a sample message on every notification banner and glow, as a message from              the computer, OSC /notify or the phone remote would.",
+            "Sends a sample message down the same road as a message from the computer, OSC \
+             /notify or the phone remote: every notification banner and glow shows it and \
+             notification rules for the app lumap fire.",
         )
         .clicked()
     {
-        lumap_sources::live_input::notices::push(
+        notices::simulate(
             "lumap",
             "Test notification",
             "This is how a message looks on the wall.",
+            None,
         );
     }
+    ui.small(notices::SystemFeed.state().says());
 }
 
 /// A notifications banner's timing, colour, words and pictures.

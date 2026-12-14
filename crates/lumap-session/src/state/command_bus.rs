@@ -377,11 +377,17 @@ impl Editor {
                 );
             }
             Command::DispatchNotification { topic, title, body } => {
-                let count = self.dispatch_notification(
-                    lumap_core::rules::Notification::new(&topic, &title, &body),
-                    now,
+                message = Some(
+                    match self.receive_notice(
+                        super::notify::NoticeOrigin::from_actor(env.actor),
+                        lumap_core::rules::Notification::new(&topic, &title, &body),
+                        None,
+                        now,
+                    ) {
+                        Some(count) => format!("fired {count} rule(s)"),
+                        None => "held back: the same again, or too many at once".to_string(),
+                    },
                 );
-                message = Some(format!("fired {count} rule(s)"));
             }
             Command::SelectSurface { id } => {
                 if self.project.surface(&id).is_none() {

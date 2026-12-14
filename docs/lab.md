@@ -76,7 +76,9 @@ action list.
   `ambient_keep_wall` (one piece for every lit surface) are the rest.
   `{"do": "notice", "app": "Mail", "title": "Dinner at 8", "body": "see you there"}` shows a
   notification on every notifications banner (`"content": {"kind": "notifications"}`), as if
-  the computer had just had one: how a banner is checked on the wall. `"image": "<path>"`
+  the computer had just had one: how a banner is checked on the wall. It takes the same road
+  as the computer's own (it reaches the wall on the next frame and fires any notification rule
+  whose topic matches the app). `"image": "<path>"`
   gives it a picture (PNG, JPEG or GIF) as a message's photo would have: the file is read in
   the background and the notice comes once it has been (`{"image": "reading"}`; no such file
   is an error).

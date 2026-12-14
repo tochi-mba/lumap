@@ -194,54 +194,11 @@ impl Editor {
         true
     }
 
-    /// Dispatches an incoming [`Notification`] into the IFTTT engine and records it. The one
-    /// place a notification becomes a rule event, so the notices pipeline can be re-pointed
-    /// here without touching the rules.
+    /// Sends a [`Notification`] asked for directly down the one notification road
+    /// ([`super::notify`]): wall, rules, companion feed and recent list.
     pub fn dispatch_notification(&mut self, notice: Notification, now_s: f64) -> usize {
-        let fired = self.dispatch_rule_event(RuleEvent::Notification(notice.clone()), now_s);
-        let title = if notice.title.is_empty() {
-            notice.topic.clone()
-        } else {
-            notice.title
-        };
-        // An OSC /notify or a phone notification also reaches the wall's notification banner
-        // and glow, as a computer notification does.
-        lumap_sources::live_input::notices::push(&notice.topic, &title, &notice.body);
-        if self.project.companion.enabled {
-            self.push_companion_event(
-                lumap_core::companion::CompanionEventKind::Notification,
-                format!("[{}] {title}", notice.topic),
-                Some(self.companion.position),
-                Some(serde_json::json!({
-                    "topic": notice.topic,
-                    "title": title,
-                    "body": notice.body,
-                    "fired_rules": fired,
-                })),
-            );
-        }
-        self.rules.recent.push_front(NotificationRecord {
-            topic: notice.topic.clone(),
-            title: title.clone(),
-            body: notice.body,
-            fired_rules: fired,
-            at: Instant::now(),
-        });
-        while self.rules.recent.len() > MAX_RECENT_NOTIFICATIONS {
-            self.rules.recent.pop_back();
-        }
-        self.status = if fired > 0 {
-            format!(
-                "Notification [{}: {title}] -> fired {fired} rule(s)",
-                notice.topic
-            )
-        } else {
-            format!(
-                "Notification [{}: {title}] (no matching rule)",
-                notice.topic
-            )
-        };
-        fired
+        self.receive_notice(super::notify::NoticeOrigin::Hand, notice, None, now_s)
+            .unwrap_or(0)
     }
 
     /// True while a rule's actions are being carried out: what changes now is automation, not

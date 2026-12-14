@@ -66,7 +66,13 @@ impl Editor {
                 };
                 if !text.is_empty() || segs.len() > 1 {
                     let notice = lumap_core::rules::Notification::new(topic, &text, "");
-                    self.dispatch_notification(notice, now);
+                    // A rule's own /notify patch is marked as such, so it cannot set rules off.
+                    let origin = if self.rule_is_acting() {
+                        super::notify::NoticeOrigin::Rule
+                    } else {
+                        super::notify::NoticeOrigin::Osc
+                    };
+                    self.receive_notice(origin, notice, None, now);
                 }
                 true
             }
@@ -560,7 +566,7 @@ impl Editor {
                     if color.is_some() {
                         let mut n = lumap_core::rules::Notification::new(&topic, &title, &body);
                         n.color = color;
-                        self.dispatch_notification(n, now);
+                        self.receive_notice(super::notify::NoticeOrigin::Web, n, None, now);
                         true
                     } else {
                         self.dispatch(
