@@ -411,9 +411,7 @@ pub fn show(
     let pan_active = handle_canvas_pan_zoom(ui, editor, state, &response, base);
     if !pan_active {
         if editor.builtin_game_active() {
-            if response.clicked() && editor.builtin_game_hud().is_some_and(|h| h.waiting_launch) {
-                editor.launch_builtin_game();
-            }
+            super::canvas_arcade::play(ui, editor, &response, rect, &output_id);
         } else if !companion_consumed {
             let map = Mapping { rect };
             let consumed = super::wall::tools(

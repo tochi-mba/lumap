@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: game
 files: [crates/lumap-core/src/game/mod.rs, crates/lumap-core/src/game_warp.rs, crates/lumap-app/src/cli.rs, crates/lumap-app/src/editor/panels/steps/game.rs]
-depends: [overhaul-p6-arcade-launcher-ux]
+depends: []
 added: 2026-12-12
 ---
 Eliminate game-developer friction between lumap GUI, Unity/Godot engines, Spout discovery, and haptics OSC.

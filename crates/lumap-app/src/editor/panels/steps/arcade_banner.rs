@@ -1,0 +1,124 @@
+//! The Active Play banner over the canvas while the built-in game has the wall: score and
+//! wave, Launch, Pause or Resume, Restart, Mute SFX and Exit to wall. Going to the Design
+//! workspace (the map tools) pauses the game, so a click on the canvas there is never quietly
+//! taken by it.
+
+use super::super::super::Editor;
+use super::super::shell::Workspace;
+use eframe::egui::{self, RichText};
+
+/// Launches the waiting ball.
+pub const LAUNCH: &str = "Launch";
+/// Holds the game still.
+pub const PAUSE: &str = "Pause game";
+/// Lets a paused game go on.
+pub const RESUME: &str = "Resume game";
+/// Starts again at Wave 1.
+pub const RESTART: &str = "Restart";
+/// Switches the game's sound effects off and on.
+pub const MUTE_SFX: &str = "Mute SFX";
+/// Ends the game and gives the wall back.
+pub const EXIT: &str = "Exit to wall";
+/// The pill shown while the game is paused.
+pub const PAUSED_PILL: &str = "Game paused";
+
+/// Draws the banner's game part inside the wall mode bar, for workspace `ws`.
+pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
+    pause_on_entering_design(ui, editor, ws);
+    let paused = editor.builtin_game_paused();
+    crate::theme::pill_tone(ui, "Room Breaker", crate::theme::PillTone::Signal);
+    if paused {
+        crate::theme::pill_tone(ui, PAUSED_PILL, crate::theme::PillTone::Warning);
+    }
+    let Some(hud) = editor.builtin_game_hud() else {
+        return;
+    };
+    ui.label(
+        RichText::new(format!("Score: {}", hud.score))
+            .family(crate::theme::strong_family())
+            .color(crate::theme::SIGNAL),
+    );
+    ui.label(RichText::new(format!("Wave: {} | {} lives", hud.wave, hud.lives)).small());
+    if hud.waiting_launch && !paused {
+        let launch = crate::theme::primary_button(ui, LAUNCH)
+            .on_hover_text("Launch the ball from the paddle (Space or Enter)");
+        if launch.clicked() {
+            editor.launch_builtin_game();
+            editor.game.release_focus = true;
+        }
+    }
+    if paused {
+        if crate::theme::primary_button(ui, RESUME)
+            .on_hover_text("Play on from where the game was paused")
+            .clicked()
+        {
+            editor.pause_builtin_game(false);
+        }
+    } else if ui
+        .small_button(PAUSE)
+        .on_hover_text("Hold the ball and the paddle still")
+        .clicked()
+    {
+        editor.pause_builtin_game(true);
+    }
+    if ui
+        .small_button(RESTART)
+        .on_hover_text("Reset Room Breaker to Wave 1 (R)")
+        .clicked()
+    {
+        editor.restart_builtin_game();
+    }
+    let mut muted = editor.game.sfx_muted;
+    if ui
+        .toggle_value(&mut muted, MUTE_SFX)
+        .on_hover_text("Switch the game's sound effects off or on (blackout mutes them too)")
+        .changed()
+    {
+        editor.set_game_sfx_muted(muted);
+    }
+    if crate::theme::danger_button(ui, EXIT)
+        .on_hover_text("End Room Breaker and give the wall back to your surfaces (Esc)")
+        .clicked()
+    {
+        editor.exit_arcade_to_wall();
+        return;
+    }
+    let hint = if paused {
+        "Paused: Resume game to play on, or Exit to wall to edit surfaces"
+    } else {
+        "Space/Enter launch | A/D, Arrows or drag on the canvas to steer | Esc stop"
+    };
+    ui.label(RichText::new(hint).weak().small());
+}
+
+/// Pauses the game once when the editor turns to the Design workspace, where the canvas is for
+/// the map tools. Resuming there plays on: it is the arrival that pauses, not being there.
+fn pause_on_entering_design(ui: &egui::Ui, editor: &mut Editor, ws: Workspace) {
+    let id = egui::Id::unique("lumap-arcade-banner-workspace");
+    let before: Option<Workspace> = ui.data(|d| d.get_temp(id));
+    ui.data_mut(|d| d.insert_temp(id, ws));
+    if entered_design(before, ws) && !editor.show_mode {
+        editor.pause_builtin_game(true);
+    }
+}
+
+/// Whether the workspace just turned to Design from another one.
+fn entered_design(before: Option<Workspace>, now: Workspace) -> bool {
+    now == Workspace::Design && before.is_some_and(|b| b != Workspace::Design)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_arriving_in_design_pauses() {
+        assert!(entered_design(
+            Some(Workspace::Interactive),
+            Workspace::Design
+        ));
+        assert!(!entered_design(Some(Workspace::Design), Workspace::Design));
+        assert!(!entered_design(None, Workspace::Design));
+        assert!(!entered_design(Some(Workspace::Design), Workspace::Perform));
+    }
+}

@@ -1,5 +1,8 @@
 use super::*;
-use crate::editor::panels::steps::game::{DEV_SECTION, SPOUT_TOGGLE, STAGE_KIT, STREAM_VISION};
+use crate::editor::panels::steps::arcade_banner::{EXIT, MUTE_SFX, PAUSE, PAUSED_PILL, RESUME};
+use crate::editor::panels::steps::game::{
+    CONNECT_OWN_GAME, DEV_SECTION, PLAY_ROOM_BREAKER, SPOUT_TOGGLE, STAGE_KIT, STREAM_VISION,
+};
 use crate::editor::panels::steps::locate_ui::{Status, LOCATE};
 use lumap_core::game::GAME_SOURCE_ID;
 use lumap_sources::{Frame, StaticSource};
@@ -189,7 +192,7 @@ fn room_breaker_launches_via_button_and_space_and_exits_when_applying_snow() {
     click(&mut h, "Play Room Breaker");
     assert!(h.state().editor.builtin_game_active());
     assert!(h.query_by_label("Launch ball").is_some());
-    assert!(h.query_by_label("Exit game").is_some());
+    assert!(h.query_by_label(EXIT).is_some());
 
     // Pressing Space launches the ball instead of activating a focused button (like Stop game).
     h.key_press(Key::Space);
@@ -203,10 +206,89 @@ fn room_breaker_launches_via_button_and_space_and_exits_when_applying_snow() {
         "Space must launch the waiting ball"
     );
 
-    // Switching to Design Library still shows the top Exit game bar, and applying Snow exits Game Mode.
+    // Switching to Design Library still shows the top Exit to wall bar, pauses the game, and
+    // applying Snow exits Game Mode.
     design_library(&mut h);
-    assert!(h.query_by_label("Exit game").is_some());
+    assert!(h.query_by_label(EXIT).is_some());
+    assert!(h.state().editor.builtin_game_paused());
+    assert!(h.query_by_label(PAUSED_PILL).is_some());
     click(&mut h, "Snow that settles");
     assert!(!h.state().editor.builtin_game_active());
     assert!(!h.state().editor.project.game.enabled);
+}
+
+#[test]
+fn the_play_banner_pauses_mutes_and_gives_the_wall_back() {
+    use crate::editor::state::stage::WallOwner;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    // The launcher offers each game as a tile with its own button.
+    assert!(h.query_by_label(CONNECT_OWN_GAME).is_some());
+    click(&mut h, PLAY_ROOM_BREAKER);
+    assert_eq!(h.state().editor.stage_state().owner, WallOwner::Arcade);
+    assert!(h.query_by_label_contains("Wave: 1").is_some());
+
+    click(&mut h, MUTE_SFX);
+    assert!(h.state().editor.game.sfx_muted);
+    click(&mut h, MUTE_SFX);
+    assert!(!h.state().editor.game.sfx_muted);
+
+    click(&mut h, PAUSE);
+    assert!(h.state().editor.builtin_game_paused());
+    let ticks = h.state().editor.game.ticks;
+    settle(&mut h);
+    assert_eq!(
+        h.state().editor.game.ticks,
+        ticks,
+        "a paused game is not stepped"
+    );
+    click(&mut h, RESUME);
+    assert!(!h.state().editor.builtin_game_paused());
+    settle(&mut h);
+    assert!(h.state().editor.game.ticks > ticks);
+
+    // A handle on the wall would sit over the game: none while it plays.
+    h.state_mut().editor.edit_on_wall = true;
+    assert!(!h.state().editor.edit_on_wall_active());
+
+    click(&mut h, EXIT);
+    assert!(!h.state().editor.builtin_game_active());
+    assert_eq!(h.state().editor.stage_state().owner, WallOwner::Show);
+    assert!(h.state().editor.edit_on_wall_active());
+    assert!(h.query_by_label(EXIT).is_none());
+    assert!(h.query_by_label(PLAY_ROOM_BREAKER).is_some());
+}
+
+#[test]
+fn dragging_on_the_canvas_steers_the_paddle() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    click(&mut h, PLAY_ROOM_BREAKER);
+    let paddle = |h: &Harness<'static, LumapApp>| {
+        h.state()
+            .editor
+            .game
+            .arcade
+            .as_ref()
+            .unwrap()
+            .lock()
+            .unwrap()
+            .paddle_x()
+    };
+    let start = paddle(&h);
+    assert!((start - 0.5).abs() < 1e-3, "{start}");
+    // The canvas shows the left projector: its left edge is the stage's left end.
+    let rect = h.state().canvas.last_rect.unwrap();
+    let from = rect.lerp_inside(egui::vec2(0.5, 0.6));
+    let to = rect.lerp_inside(egui::vec2(0.05, 0.6));
+    drag(&mut h, from, to);
+    assert!(h.state().editor.game.last_manual_input.is_some());
+    let moved = paddle(&h);
+    assert!(moved < start - 0.01, "{start} -> {moved}");
+    assert!(
+        h.state().editor.builtin_game_active(),
+        "a drag does not end the game"
+    );
 }

@@ -309,8 +309,7 @@ pub fn show_output_windows(
         state.handles.grid = grid;
         state.handles.wall = editor.scans.get(&id);
         let editing = !editor.project.blackout
-            && !editor.show_mode
-            && editor.edit_on_wall
+            && editor.edit_on_wall_active()
             && scan.is_none()
             && revealed.is_none();
         let mut child_escape = false;

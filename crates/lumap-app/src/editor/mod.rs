@@ -1,6 +1,7 @@
 //! The egui editor and show player.
 
 mod canvas;
+mod canvas_arcade;
 mod canvas_dock;
 mod canvas_menu;
 mod copilot;

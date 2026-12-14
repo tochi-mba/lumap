@@ -208,6 +208,12 @@ impl RoomBreaker {
         )
     }
 
+    /// Where the paddle's middle is across the picture, 0 to 1.
+    #[must_use]
+    pub fn paddle_x(&self) -> f32 {
+        self.paddle_x
+    }
+
     /// How many times [`Self::step`] has run.
     #[must_use]
     pub fn steps(&self) -> u64 {

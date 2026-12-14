@@ -223,6 +223,15 @@ pub struct GameRuntime {
     pub pending_sfx: Vec<ArcadeSfx>,
     /// Every connected controller, its role, and the rumble and clip queued for each.
     pub pads: super::pads::PadRoster,
+    /// The running built-in game is held still (switching to the map tools pauses it).
+    pub paused: bool,
+    /// The built-in game's sound effects are switched off (apart from the blackout's mute).
+    pub sfx_muted: bool,
+    /// How loud the built-in game's sound effects play, 0 to 1.
+    pub sfx_volume: f32,
+    /// The editor's keyboard focus is to be let go of at the next frame, so Space and the
+    /// arrows reach the game rather than the button or field that had it.
+    pub release_focus: bool,
 }
 
 impl Default for GameRuntime {
@@ -264,6 +273,11 @@ impl Default for GameRuntime {
             pending_game_osc: Vec::new(),
             pending_sfx: Vec::new(),
             pads: super::pads::PadRoster::default(),
+            paused: false,
+            sfx_muted: false,
+            #[allow(clippy::cast_possible_truncation)]
+            sfx_volume: lumap_sources::game_sfx::DEFAULT_SFX_VOLUME as f32,
+            release_focus: false,
         }
     }
 }
@@ -319,7 +333,7 @@ impl Editor {
     pub fn start_builtin_game(&mut self) {
         self.request_stage_owner(super::stage::StageTarget::Arcade, "Room Breaker");
         let mut kit = build_stage_kit(&self.project);
-        if self.project.game.surface_id.is_some() {
+        if self.project.game_surface().is_some() {
             // The game is the whole of one surface: where the controller is along the stage
             // is not where it is along the picture.
             kit.controller_location = None;
@@ -329,6 +343,8 @@ impl Editor {
         self.game.last_tick = Some(Instant::now());
         self.game.ticks = 0;
         self.game.queued_input = None;
+        self.game.paused = false;
+        self.game.release_focus = true;
         self.game.pointer_x = None;
         self.game.last_camera_pointer_x = None;
         self.game.last_manual_input = None;
@@ -347,6 +363,7 @@ impl Editor {
         self.game.arcade = None;
         self.game.last_tick = None;
         self.game.queued_input = None;
+        self.game.paused = false;
         self.game.pointer_x = None;
         self.game.last_camera_pointer_x = None;
         self.game.last_manual_input = None;
@@ -410,6 +427,8 @@ impl Editor {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .restart();
+            self.game.paused = false;
+            self.game.release_focus = true;
             self.poll_game_source();
             self.invalidate_frame_scenes();
             self.status = "Room Breaker restarted".to_string();
@@ -481,6 +500,13 @@ impl Editor {
             .map_or(1.0 / 60.0, |prev| now.duration_since(prev).as_secs_f32())
             .clamp(0.001, 0.05);
         self.game.last_tick = Some(now);
+        if self.game.paused {
+            // Held still: nothing queued while paused is played when it goes on.
+            self.game.queued_input = None;
+            self.game.phone_launch = false;
+            self.game.phone_restart = false;
+            return;
+        }
         self.game.ticks += 1;
         let mut input = match self.game.queued_input.take() {
             Some(queued) => super::game_input::merged(queued, input),

@@ -27,7 +27,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     );
     ui.add_space(4.0);
 
-    // Clicking "Play Room Breaker" surrenders focus so Space/Arrows drive the game cleanly.
+    // Starting or restarting the game lets go of the focus so Space/Arrows drive it cleanly.
     builtin_section(ui, editor, actions);
     ui.add_space(6.0);
     super::gamepad_ui::widget(ui, editor, actions);
@@ -49,10 +49,8 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
                     .on_hover_text("Launch the ball from the paddle (Space or Enter)")
                     .clicked()
             {
-                if let Some(fid) = ui.ctx().memory(egui::Memory::focused) {
-                    ui.ctx().memory_mut(|m| m.surrender_focus(fid));
-                }
                 editor.launch_builtin_game();
+                editor.game.release_focus = true;
             }
             if crate::theme::danger_button(ui, "Stop game")
                 .on_hover_text("Stop Room Breaker (or press Esc)")
@@ -101,29 +99,114 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
                 ui.label(RichText::new(prompt).weak().small());
             });
     } else {
-        ui.horizontal_wrapped(|ui| {
-            if crate::theme::primary_button(ui, "Play Room Breaker")
-                .on_hover_text(
-                    "Launch the built-in room-aware breakout game across your mapped walls, \
-                     portals, and doors",
-                )
-                .clicked()
-            {
-                if let Some(fid) = ui.ctx().memory(egui::Memory::focused) {
-                    ui.ctx().memory_mut(|m| m.surrender_focus(fid));
-                }
-                editor.start_builtin_game();
-                if editor.open_outputs.is_empty() {
-                    actions.open_placed_outputs = true;
-                }
-            }
-        });
-        ui.label(
-            RichText::new("Built-in arcade mode: bricks on walls, warp portals, unlockable door.")
-                .weak()
-                .small(),
-        );
+        launcher(ui, editor, actions);
     }
+    sfx_volume(ui, editor);
+}
+
+/// Starts Room Breaker.
+pub const PLAY_ROOM_BREAKER: &str = "Play Room Breaker";
+/// Switches Game Mode (Spout) on from the launcher.
+pub const CONNECT_OWN_GAME: &str = "Connect your own game";
+/// The game sound effects' loudness.
+pub const SFX_VOLUME: &str = "Game sound volume";
+
+/// One game in the Arcade launcher.
+struct Tile {
+    /// The game's name.
+    name: &'static str,
+    /// What it is, in a line.
+    blurb: &'static str,
+}
+
+/// Every game the launcher offers: the built-in ones, then your own over Spout.
+const TILES: [Tile; 2] = [
+    Tile {
+        name: "Room Breaker",
+        blurb: "Bricks on your walls, warp portals, a door to unlock.",
+    },
+    Tile {
+        name: "Your own game",
+        blurb: "Unity or another engine, drawn on your walls over Spout.",
+    },
+];
+
+/// The Arcade launcher: a tile for each game, each with its one button.
+fn launcher(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
+    ui.horizontal_wrapped(|ui| {
+        for (i, tile) in TILES.iter().enumerate() {
+            egui::Frame::new()
+                .fill(crate::theme::RAISED)
+                .stroke(egui::Stroke::new(1.0, crate::theme::LINE))
+                .corner_radius(egui::CornerRadius::same(6))
+                .inner_margin(egui::Margin::same(8))
+                .show(ui, |ui| {
+                    ui.set_width(190.0);
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(tile.name).family(crate::theme::strong_family()));
+                        ui.label(RichText::new(tile.blurb).weak().small());
+                        ui.add_space(4.0);
+                        if i == 0 {
+                            play_button(ui, editor, actions);
+                        } else {
+                            connect_button(ui, editor);
+                        }
+                    });
+                });
+        }
+    });
+}
+
+fn play_button(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
+    if crate::theme::primary_button(ui, PLAY_ROOM_BREAKER)
+        .on_hover_text(
+            "Launch the built-in room-aware breakout game across your mapped walls, portals, \
+             and doors",
+        )
+        .clicked()
+    {
+        // Starting it lets go of the keyboard focus, so Space and the arrows reach the game.
+        editor.start_builtin_game();
+        if editor.open_outputs.is_empty() {
+            actions.open_placed_outputs = true;
+        }
+    }
+}
+
+fn connect_button(ui: &mut egui::Ui, editor: &mut Editor) {
+    let on = editor.project.game.enabled;
+    let resp = ui
+        .add_enabled(!on, egui::Button::new(CONNECT_OWN_GAME))
+        .on_hover_text("Show the picture your game sends over Spout across your surfaces")
+        .on_disabled_hover_text(
+            "Game Mode (Spout) is already on: switch it off under For game developers",
+        );
+    if resp.clicked() {
+        editor.toggle_game_mode(true);
+    }
+}
+
+/// How loud the game's sound effects are, beside whichever launcher or score shows.
+fn sfx_volume(ui: &mut egui::Ui, editor: &mut Editor) {
+    ui.horizontal(|ui| {
+        let label = ui.label(RichText::new(SFX_VOLUME).small());
+        let mut volume = editor.game.sfx_volume;
+        let muted = editor.game.sfx_muted;
+        if ui
+            .add_enabled(
+                !muted,
+                egui::Slider::new(&mut volume, 0.0..=1.0).show_value(false),
+            )
+            .labelled_by(label.id)
+            .on_hover_text(
+                "How loud Room Breaker's sound effects play, apart from the show's sound",
+            )
+            .on_disabled_hover_text("Game sound is muted: Mute SFX in the bar over the canvas")
+            .changed()
+        {
+            editor.set_game_sfx_volume(volume);
+        }
+    });
 }
 
 /// The fold the game-engine controls live in: open in Studio mode, closed in Starter.
