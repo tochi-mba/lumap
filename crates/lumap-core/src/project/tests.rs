@@ -455,10 +455,72 @@ fn source_transport_params() {
             color: [1.0; 4]
         }
     );
-    assert_eq!(GeneratorKind::ALL.len(), 48);
+    assert_eq!(GeneratorKind::ALL.len(), 49);
     let names: std::collections::HashSet<_> =
         GeneratorKind::ALL.iter().map(|g| g.label()).collect();
     assert_eq!(names.len(), GeneratorKind::ALL.len(), "labels are unique");
+    let candle: Source =
+        toml::from_str("id = \"c\"\nkind = \"generator\"\npattern = \"candle\"\n").unwrap();
+    assert!(matches!(
+        candle.kind,
+        SourceKind::Generator {
+            pattern: GeneratorKind::Candle,
+            ..
+        }
+    ));
+    assert_eq!(GeneratorKind::Candle.category(), GeneratorCategory::Romance);
+}
+
+#[test]
+fn the_strobe_is_safe_as_it_comes_and_warns_when_it_is_not() {
+    let strobe = GeneratorKind::Strobe;
+    let at_rest = strobe.flashes_per_second(1.0).unwrap();
+    assert!((at_rest - STROBE_FLASHES_PER_SECOND).abs() < 1e-6);
+    assert!(at_rest <= 2.5, "{at_rest} flashes a second at speed 1");
+    assert!(at_rest < PHOTOSAFE_FLASHES_PER_SECOND);
+    assert_eq!(strobe.photosensitivity_warning(1.0), None);
+    assert_eq!(
+        strobe.photosensitivity_warning(1.1),
+        None,
+        "under 3 a second"
+    );
+    let fast = strobe.photosensitivity_warning(2.0).unwrap();
+    assert!(fast.contains("5.0 times a second"), "{fast}");
+    assert!(fast.contains("photosensitive epilepsy"), "{fast}");
+    assert!(fast.contains("1.2 or under"), "{fast}");
+    assert!(
+        strobe.photosensitivity_warning(-2.0).is_some(),
+        "backwards is as fast"
+    );
+    for kind in GeneratorKind::ALL {
+        if kind != strobe {
+            assert_eq!(kind.flashes_per_second(4.0), None, "{kind:?}");
+            assert_eq!(kind.photosensitivity_warning(4.0), None, "{kind:?}");
+        }
+    }
+
+    let mut p = demo_project();
+    let strobe_at = |speed: f32| Source {
+        id: "strobe".into(),
+        kind: SourceKind::Generator {
+            pattern: GeneratorKind::Strobe,
+            speed,
+            color: [1.0; 4],
+        },
+    };
+    p.sources.push(strobe_at(1.0));
+    assert!(p.validate().is_empty(), "{:?}", p.validate());
+    p.sources.pop();
+    p.sources.push(strobe_at(3.0));
+    let issues = p.validate();
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert!(!issues[0].error, "a warning: the show still runs");
+    assert!(p.is_valid());
+    let said = issues[0].to_string();
+    assert!(
+        said.starts_with("warning: source \"strobe\": Strobe flashes 7.5 times a second"),
+        "{said}"
+    );
 }
 
 #[test]

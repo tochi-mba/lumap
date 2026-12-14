@@ -72,6 +72,8 @@ pub enum GeneratorKind {
     Kaleidoscope,
     /// Soft glowing hearts drifting upwards, with a gentle heartbeat.
     Hearts,
+    /// One tapered candle flame with a soft warm halo, flickering gently.
+    Candle,
     /// Deep obsidian-and-gold recessed coffered gallery vault with floating kinetic astrolabe.
     AstrolabeVault,
     /// Midnight rain-drenched Kyoto garden window with lanterns and falling raindrops.

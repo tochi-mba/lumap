@@ -81,7 +81,8 @@ impl SourceSet {
                 open_source_with(s, base_dir, cameras)
             };
             match opened {
-                Ok(src) => {
+                Ok(mut src) => {
+                    src.set_shown_aspect(crate::shown_aspect(project, &s.id));
                     sources.insert(s.id.clone(), src);
                 }
                 Err(e) => {
@@ -173,6 +174,7 @@ impl SourceSet {
             match open_source_with(s, base_dir, cameras) {
                 Ok(mut src) => {
                     src.set_room_light(self.room_light);
+                    src.set_shown_aspect(crate::shown_aspect(project, &s.id));
                     self.sources.insert(s.id.clone(), src);
                 }
                 Err(e) => {
@@ -410,6 +412,18 @@ impl SourceSet {
                     }
                 }
                 src.configure_project(project);
+                // A picture that takes the shape of the place it is shown in follows it as
+                // its surface is reshaped; a still one is drawn again at once.
+                if matches!(
+                    s.kind,
+                    SourceKind::Generator { .. } | SourceKind::TestPattern { .. }
+                ) && src.set_shown_aspect(crate::shown_aspect(project, &s.id))
+                    && !src.is_live()
+                {
+                    if let Some(frame) = src.frame(self.time) {
+                        self.cache.insert(s.id.clone(), frame);
+                    }
+                }
             }
         }
     }

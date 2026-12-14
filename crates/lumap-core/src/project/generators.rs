@@ -23,6 +23,14 @@ pub enum GeneratorCategory {
     Classic,
 }
 
+/// The most whole-picture flashes a second that is safe to show: faster flashing can trigger a
+/// seizure in someone with photosensitive epilepsy.
+pub const PHOTOSAFE_FLASHES_PER_SECOND: f32 = 3.0;
+
+/// How many times a second the strobe flashes at speed 1: under
+/// [`PHOTOSAFE_FLASHES_PER_SECOND`], so the strobe is safe as it comes.
+pub const STROBE_FLASHES_PER_SECOND: f32 = 2.5;
+
 impl GeneratorCategory {
     /// Every category, in menu order.
     pub const ALL: [Self; 8] = [
@@ -53,7 +61,7 @@ impl GeneratorCategory {
 
 impl GeneratorKind {
     /// Every kind, for menus.
-    pub const ALL: [Self; 48] = [
+    pub const ALL: [Self; 49] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -102,6 +110,7 @@ impl GeneratorKind {
         Self::Disco,
         Self::Kaleidoscope,
         Self::Hearts,
+        Self::Candle,
     ];
 
     /// Which menu group the kind belongs to.
@@ -147,7 +156,7 @@ impl GeneratorKind {
             }
             Self::Water | Self::Fire | Self::Aurora | Self::Stars => GeneratorCategory::Nature,
             Self::Disco | Self::Kaleidoscope => GeneratorCategory::Party,
-            Self::Hearts => GeneratorCategory::Romance,
+            Self::Hearts | Self::Candle => GeneratorCategory::Romance,
         }
     }
 
@@ -202,6 +211,31 @@ impl GeneratorKind {
             Self::Disco => "Disco",
             Self::Kaleidoscope => "Kaleidoscope",
             Self::Hearts => "Hearts",
+            Self::Candle => "Candle",
         }
+    }
+
+    /// How many times a second the whole picture flashes from dark to light at `speed`, for a
+    /// kind that flashes; `None` for every other kind.
+    pub fn flashes_per_second(self, speed: f32) -> Option<f32> {
+        match self {
+            Self::Strobe => Some(STROBE_FLASHES_PER_SECOND * speed.abs()),
+            _ => None,
+        }
+    }
+
+    /// What to tell whoever sets `speed` when the kind then flashes faster than is safe to
+    /// show: `None` while it is safe, and for a kind that does not flash.
+    pub fn photosensitivity_warning(self, speed: f32) -> Option<String> {
+        let rate = self.flashes_per_second(speed)?;
+        (rate > PHOTOSAFE_FLASHES_PER_SECOND).then(|| {
+            format!(
+                "{} flashes {rate:.1} times a second at this speed. More than \
+                 {PHOTOSAFE_FLASHES_PER_SECOND:.0} flashes a second can trigger seizures in \
+                 people with photosensitive epilepsy: keep the speed at {:.1} or under.",
+                self.label(),
+                PHOTOSAFE_FLASHES_PER_SECOND / STROBE_FLASHES_PER_SECOND
+            )
+        })
     }
 }

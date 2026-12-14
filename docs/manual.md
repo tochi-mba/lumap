@@ -51,12 +51,12 @@ files anywhere on the window.
 
 | Kind | Notes |
 |---|---|
-| Test pattern | Grid, bars, checker, ramp. The grid has a crosshair and a circle to reveal aspect errors |
+| Test pattern | Grid, bars, checker, ramp. The grid has a crosshair and a circle to reveal aspect errors: it is drawn at the shape of the surface that shows it, so the circle is round on the wall when the surface is mapped true |
 | Solid | Colour with alpha |
 | Image | PNG, JPEG |
 | Video | Any format `ffmpeg` decodes. The installer bundles ffmpeg; see "Where ffmpeg comes from" in section 7 |
 | Sequence | Folder of numbered PNG/JPEG frames, or a GIF, with a frame rate |
-| Generator | Twenty patterns in six groups, speed and tint: **Edges** (edge chase, outline, scan), **Facade** (bricks, windows, blocks, wireframe), **Nature** (water, fire, aurora, stars), **Party** (disco, kaleidoscope), **Romance** (hearts), **Classic** (plasma, noise, colour cycle, strobe, radar, grid pulse) |
+| Generator | Twenty-one patterns in six groups, speed and tint: **Edges** (edge chase, outline, scan), **Facade** (bricks, windows, blocks, wireframe), **Nature** (water, fire, aurora, stars), **Party** (disco, kaleidoscope), **Romance** (hearts, candle), **Classic** (plasma, noise, colour cycle, strobe, radar, grid pulse). What a pattern does not light is true black, so the projector throws nothing there. A pattern is drawn at the shape of the surface that shows it; a scene painted from a tall photograph keeps the photograph's shape. The strobe flashes 2.5 times a second at speed 1; above 3 flashes a second (speed over 1.2) the inspector and `lumap validate` warn, because that can trigger seizures in people with photosensitive epilepsy |
 | Spout | Windows builds: any Spout sender by name (empty = the active sender) |
 | Room view | Other content laid over the camera's picture of the room, each scanned projector showing its share; see "Design on the room" in section 8 |
 | Room edges | The room's edges from a projector's scan, in camera space, as content for a room view |

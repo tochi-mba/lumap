@@ -1,18 +1,25 @@
 //! Procedural animated sources, rendered on the CPU so the oracle can test them.
 
+mod canvas;
 mod illusions;
 mod looks;
+mod nature;
 mod scenes;
 mod scenes_odyssey;
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod wall_tests;
 
 use crate::{Frame, FrameSource};
-use lumap_core::project::{GeneratorKind, Playback, SourceKind};
+pub(crate) use canvas::cover;
+use canvas::Canvas;
+use lumap_core::project::{GeneratorKind, Playback, SourceKind, STROBE_FLASHES_PER_SECOND};
+use std::f64::consts::TAU;
 use std::sync::Arc;
 
-/// Side length of generated frames.
+/// Side length of a generated frame that is square.
 pub const GENERATOR_SIZE: u32 = 256;
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 #[inline]
 fn tint_px(v: f64, color: [f32; 4]) -> [u8; 4] {
     let v = v.clamp(0.0, 1.0);
@@ -24,73 +31,115 @@ fn tint_px(v: f64, color: [f32; 4]) -> [u8; 4] {
     ]
 }
 
-/// Renders a pattern at time `t` (seconds, already scaled by speed) tinted with `color`.
+/// The size a generator draws at when nothing says where it is shown: square, or for a scene
+/// painted from a tall photograph, that photograph's own shape (9:16, 2:3 or 3:4), so a door
+/// or a panel gets the picture as it was made, at more of its own resolution.
+pub fn native_size(kind: GeneratorKind) -> (u32, u32) {
+    match kind {
+        GeneratorKind::AbyssalHallway
+        | GeneratorKind::NeonSubway
+        | GeneratorKind::NocturnalAlley
+        | GeneratorKind::OrbitalAirlock
+        | GeneratorKind::PaperForest
+        | GeneratorKind::StainedGlassWaltz
+        | GeneratorKind::UkiyoeStorm => (256, 456),
+        // The corridor is cut narrower than its photograph, to the walls.
+        GeneratorKind::CathedralCorridor => (224, 456),
+        GeneratorKind::KyotoWindow => (256, 384),
+        GeneratorKind::AstrolabeVault
+        | GeneratorKind::EscherStairwell
+        | GeneratorKind::GhibliWorkshop
+        | GeneratorKind::MonolithRift
+        | GeneratorKind::StopmotionVillage => (288, 384),
+        _ => (GENERATOR_SIZE, GENERATOR_SIZE),
+    }
+}
+
+/// The size a generator draws at for a place `aspect` times as wide as it is tall (`None`
+/// when that is not known). A tall photograph keeps its own shape whatever shows it. Every
+/// other kind takes the shape of the place, for about as many pixels as its square picture
+/// has, and draws what must stay round (a dish, a moon, a heart) round in it.
+pub fn size_for(kind: GeneratorKind, aspect: Option<f64>) -> (u32, u32) {
+    let native = native_size(kind);
+    match aspect {
+        Some(aspect) if native == (GENERATOR_SIZE, GENERATOR_SIZE) => {
+            crate::size_at_aspect(aspect, GENERATOR_SIZE)
+        }
+        _ => native,
+    }
+}
+
+/// Renders a pattern at time `t` (seconds, already scaled by speed) tinted with `color`, as a
+/// square picture `size` pixels a side.
 pub fn render(kind: GeneratorKind, t: f64, color: [f32; 4], size: u32) -> Frame {
-    let n = size.max(2);
-    let fsize = f64::from(n);
-    if let Some(frame) = looks::render(kind, t, n, color) {
+    render_sized(kind, t, color, size, size)
+}
+
+/// Renders a pattern at time `t` (seconds, already scaled by speed) tinted with `color`, as a
+/// picture `width` by `height` pixels: what fills a surface (bricks, a photograph) fills the
+/// picture, and what must keep its shape (a circle, a heart) keeps it.
+pub fn render_sized(
+    kind: GeneratorKind,
+    t: f64,
+    color: [f32; 4],
+    width: u32,
+    height: u32,
+) -> Frame {
+    let c = Canvas::new(width, height);
+    if let Some(frame) = looks::render(kind, t, c, color) {
         return frame;
     }
     match kind {
-        GeneratorKind::Plasma => Frame::from_fn_shared(n, n, move |x, y| {
-            let (u, v) = (f64::from(x) / fsize, f64::from(y) / fsize);
+        GeneratorKind::Plasma => c.shade(color, move |x, y| {
+            let (u, v) = c.uv(x, y);
             let s = (u * 8.0 + t).sin()
                 + (v * 6.0 - t * 1.3).sin()
                 + ((u + v) * 5.0 + t * 0.7).sin()
                 + ((u * u + v * v).sqrt() * 9.0 - t * 2.0).sin();
-            tint_px(s.mul_add(0.125, 0.5), color)
+            s.mul_add(0.125, 0.5)
         }),
-        GeneratorKind::Noise => Frame::from_fn_shared(n, n, move |x, y| {
-            let (u, v) = (f64::from(x) / fsize * 6.0, f64::from(y) / fsize * 6.0);
-            tint_px(value_noise(u, v, t * 0.8), color)
+        GeneratorKind::Noise => c.shade(color, move |x, y| {
+            let (u, v) = c.uv(x, y);
+            value_noise(u * 6.0, v * 6.0, t * 0.8)
         }),
-        GeneratorKind::ColorCycle => Frame::from_fn_shared(n, n, move |x, y| {
-            let hue = (f64::from(x) / fsize + t * 0.1).rem_euclid(1.0);
-            let [r, g, b] = hsv_to_rgb(hue, 1.0, 1.0);
-            let a = (f64::from(color[3].clamp(0.0, 1.0)) * 255.0).round() as u8;
-            let _ = y;
-            [
-                (r * f64::from(color[0].clamp(0.0, 1.0)) * 255.0).round() as u8,
-                (g * f64::from(color[1].clamp(0.0, 1.0)) * 255.0).round() as u8,
-                (b * f64::from(color[2].clamp(0.0, 1.0)) * 255.0).round() as u8,
-                a,
-            ]
+        GeneratorKind::ColorCycle => c.paint(color, move |x, y| {
+            let (u, _) = c.uv(x, y);
+            hsv_to_rgb((u + t * 0.1).rem_euclid(1.0), 1.0, 1.0)
         }),
         GeneratorKind::Strobe => {
-            let on = (t * 4.0).fract() < 0.5;
+            let on = (t * f64::from(STROBE_FLASHES_PER_SECOND)).rem_euclid(1.0) < 0.5;
             Frame::solid(2, 2, tint_px(if on { 1.0 } else { 0.0 }, color))
         }
         GeneratorKind::Radar => {
-            let sweep = (t * 1.5).rem_euclid(std::f64::consts::TAU);
-            Frame::from_fn_shared(n, n, move |x, y| {
-                let (dx, dy) = (f64::from(x) / fsize - 0.5, f64::from(y) / fsize - 0.5);
-                let angle = dy.atan2(dx).rem_euclid(std::f64::consts::TAU);
-                let behind =
-                    (sweep - angle).rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU;
-                let r = (dx * dx + dy * dy).sqrt();
-                let ring = if (r * 10.0).fract() < 0.08 { 0.25 } else { 0.0 };
-                let v = if r > 0.5 {
-                    0.0
-                } else {
-                    (1.0 - behind).powi(3) * 0.9 + ring
-                };
-                tint_px(v, color)
+            let sweep = (t * 1.5).rem_euclid(TAU);
+            // A range ring every tenth of the dish, never thinner than the pixels can show.
+            let ring_half = 0.004_f64.max(0.75 * c.px);
+            c.shade(color, move |x, y| {
+                let (u, v) = c.uv(x, y);
+                let (dx, dy) = c.sq(u, v);
+                let r = dx.hypot(dy);
+                let dish = cover(0.5 - r, c.px);
+                if dish <= 0.0 {
+                    return 0.0;
+                }
+                let angle = dy.atan2(dx).rem_euclid(TAU);
+                let behind = (sweep - angle).rem_euclid(TAU) / TAU;
+                // The beam's leading edge, a pixel wide along its arc instead of a staircase.
+                let ahead = TAU * (1.0 - behind) * r;
+                let lead = (1.0 - ahead / c.px).clamp(0.0, 1.0);
+                let from_ring = ((r * 10.0 + 0.5).rem_euclid(1.0) - 0.5).abs() / 10.0;
+                let ring = 0.25 * cover(ring_half - from_ring, c.px);
+                (((1.0 - behind).powi(3) + lead) * 0.9 + ring) * dish
             })
         }
         GeneratorKind::GridPulse => {
-            let cell = (n / 8).max(1);
             let pulse = (t * 2.0).sin().mul_add(0.5, 0.5);
-            Frame::from_fn_shared(n, n, move |x, y| {
-                let (cx, cy) = (x % cell, y % cell);
-                let line = cx < 2 || cy < 2;
-                tint_px(
-                    if line {
-                        0.6 + 0.4 * pulse
-                    } else {
-                        0.05 * pulse
-                    },
-                    color,
-                )
+            c.shade(color, move |x, y| {
+                let (u, v) = c.uv(x, y);
+                // Lines two pixels wide on every eighth of the picture; black between them.
+                let near = |p: f64| ((p * 8.0 + 0.5).rem_euclid(1.0) - 0.5).abs() / 8.0;
+                let line = cover(c.du - near(u), c.du).max(cover(c.dv - near(v), c.dv));
+                (0.6 + 0.4 * pulse) * line
             })
         }
         // Drawn by `looks::render` above.
@@ -230,19 +279,22 @@ pub struct GeneratorSource {
     kind: GeneratorKind,
     speed: f32,
     color: [f32; 4],
-    size: u32,
+    size: (u32, u32),
+    /// The shape of the place it is shown in, when that is known.
+    aspect: Option<f64>,
     last_t: Option<f64>,
     frame: Option<Arc<Frame>>,
 }
 
 impl GeneratorSource {
-    /// Creates a generator rendering at [`GENERATOR_SIZE`].
+    /// Creates a generator rendering at its [`native_size`].
     pub fn new(kind: GeneratorKind, speed: f32, color: [f32; 4]) -> Self {
         Self {
             kind,
             speed,
             color,
-            size: GENERATOR_SIZE,
+            size: native_size(kind),
+            aspect: None,
             last_t: None,
             frame: None,
         }
@@ -256,6 +308,11 @@ impl GeneratorSource {
             self.last_t = None;
         }
     }
+
+    /// The size its pictures are drawn at.
+    pub fn size(&self) -> (u32, u32) {
+        self.size
+    }
 }
 
 impl FrameSource for GeneratorSource {
@@ -264,11 +321,12 @@ impl FrameSource for GeneratorSource {
             return self.frame.clone();
         }
         if self.last_t != Some(t) || self.frame.is_none() {
-            self.frame = Some(Arc::new(render(
+            self.frame = Some(Arc::new(render_sized(
                 self.kind,
                 t * f64::from(self.speed),
                 self.color,
-                self.size,
+                self.size.0,
+                self.size.1,
             )));
             self.last_t = Some(t);
         }
@@ -290,10 +348,21 @@ impl FrameSource for GeneratorSource {
         {
             if *pattern != self.kind {
                 self.kind = *pattern;
+                self.size = size_for(*pattern, self.aspect);
                 self.last_t = None;
             }
             self.configure(*speed, *color);
         }
+    }
+    fn set_shown_aspect(&mut self, aspect: Option<f64>) -> bool {
+        self.aspect = aspect;
+        let size = size_for(self.kind, aspect);
+        if size == self.size {
+            return false;
+        }
+        self.size = size;
+        self.last_t = None;
+        true
     }
 }
 
@@ -309,7 +378,7 @@ mod tests {
             let b = render(kind, 1.25, [1.0, 0.5, 0.25, 1.0], 32);
             assert_eq!(a, b, "{kind:?} is deterministic");
             assert!(a.is_consistent());
-            let later = render(kind, 2.13, [1.0, 0.5, 0.25, 1.0], 32);
+            let later = render(kind, 2.3, [1.0, 0.5, 0.25, 1.0], 32);
             assert_ne!(a, later, "{kind:?} animates");
             assert!(a.rgba.chunks_exact(4).all(|p| p[3] == 255));
             let tinted = render(kind, 1.25, [0.0, 1.0, 0.0, 0.5], 32);
@@ -334,11 +403,11 @@ mod tests {
         GeneratorKind::ALL
             .into_iter()
             .map(|kind| {
+                let (w, h) = native_size(kind);
                 let best = (0..5)
                     .map(|i| {
                         let start = std::time::Instant::now();
-                        let frame =
-                            render(kind, 1.0 + f64::from(i) * 0.37, [1.0; 4], GENERATOR_SIZE);
+                        let frame = render_sized(kind, 1.0 + f64::from(i) * 0.37, [1.0; 4], w, h);
                         std::hint::black_box(frame);
                         start.elapsed()
                     })
@@ -398,7 +467,7 @@ mod tests {
     #[test]
     fn strobe_flashes_and_radar_sweeps() {
         let on = render(GeneratorKind::Strobe, 0.0, [1.0; 4], 4);
-        let off = render(GeneratorKind::Strobe, 0.13, [1.0; 4], 4);
+        let off = render(GeneratorKind::Strobe, 0.3, [1.0; 4], 4);
         assert_eq!(on.pixel(0, 0)[0], 255);
         assert_eq!(off.pixel(0, 0)[0], 0);
         let r = render(GeneratorKind::Radar, 0.0, [1.0; 4], 64);
@@ -455,5 +524,92 @@ mod tests {
             Arc::ptr_eq(&f, &g.frame(1.5).unwrap()),
             "foreign kinds are ignored"
         );
+    }
+
+    #[test]
+    fn a_picture_is_drawn_at_the_shape_it_is_asked_for() {
+        for kind in GeneratorKind::ALL {
+            // The strobe is one colour all over, and says so with four pixels.
+            if kind == GeneratorKind::Strobe {
+                continue;
+            }
+            for (w, h) in [(40, 40), (64, 36), (36, 64)] {
+                let f = render_sized(kind, 0.7, [1.0; 4], w, h);
+                assert_eq!((f.width, f.height), (w, h), "{kind:?}");
+                assert!(f.is_consistent());
+            }
+            let square = render(kind, 0.7, [1.0; 4], 40);
+            assert_eq!(
+                square,
+                render_sized(kind, 0.7, [1.0; 4], 40, 40),
+                "{kind:?}"
+            );
+        }
+        let strobe = render_sized(GeneratorKind::Strobe, 0.0, [1.0; 4], 64, 36);
+        assert!(strobe.rgba.chunks_exact(4).all(|p| p == [255; 4]));
+    }
+
+    #[test]
+    fn a_generator_takes_the_shape_of_its_place_and_a_tall_photograph_keeps_its_own() {
+        // Nothing known about the place: square, or the photograph's shape.
+        assert_eq!(native_size(GeneratorKind::Plasma), (256, 256));
+        assert_eq!(size_for(GeneratorKind::Plasma, None), (256, 256));
+        assert_eq!(size_for(GeneratorKind::NeonSubway, None), (256, 456));
+        // A 16:9 wall, a tall door and a square: about the same number of pixels each.
+        assert_eq!(
+            size_for(GeneratorKind::Plasma, Some(16.0 / 9.0)),
+            (341, 192)
+        );
+        assert_eq!(size_for(GeneratorKind::Hearts, Some(0.5)), (181, 362));
+        assert_eq!(size_for(GeneratorKind::Radar, Some(1.0)), (256, 256));
+        assert_eq!(size_for(GeneratorKind::Radar, Some(f64::NAN)), (256, 256));
+        // A photograph is not reshaped by the place it is shown in.
+        for aspect in [None, Some(16.0 / 9.0), Some(0.3)] {
+            assert_eq!(size_for(GeneratorKind::NeonSubway, aspect), (256, 456));
+            assert_eq!(size_for(GeneratorKind::KyotoWindow, aspect), (256, 384));
+            assert_eq!(
+                size_for(GeneratorKind::CathedralCorridor, aspect),
+                (224, 456)
+            );
+            assert_eq!(size_for(GeneratorKind::EscherStairwell, aspect), (288, 384));
+        }
+
+        let mut g = GeneratorSource::new(GeneratorKind::Radar, 1.0, [1.0; 4]);
+        assert_eq!(g.size(), (256, 256));
+        let square = g.frame(1.0).unwrap();
+        assert_eq!((square.width, square.height), (256, 256));
+        assert!(!g.set_shown_aspect(None), "nothing changed");
+        assert!(
+            !g.set_shown_aspect(Some(1.0)),
+            "a square place is a square picture"
+        );
+        assert!(Arc::ptr_eq(&square, &g.frame(1.0).unwrap()));
+        assert!(g.set_shown_aspect(Some(16.0 / 9.0)));
+        assert_eq!(g.size(), (341, 192));
+        let wide = g.frame(1.0).unwrap();
+        assert_eq!((wide.width, wide.height), (341, 192), "drawn again at once");
+        assert!(!g.set_shown_aspect(Some(16.0 / 9.0)), "the same place");
+        assert!(Arc::ptr_eq(&wide, &g.frame(1.0).unwrap()));
+        // Another pattern is drawn for the same place; a photograph at its own shape; and
+        // back from the photograph the place is remembered.
+        let pattern = |pattern| SourceKind::Generator {
+            pattern,
+            speed: 1.0,
+            color: [1.0; 4],
+        };
+        FrameSource::configure(&mut g, &pattern(GeneratorKind::Bricks));
+        assert_eq!(g.size(), (341, 192));
+        FrameSource::configure(&mut g, &pattern(GeneratorKind::PaperForest));
+        assert_eq!(g.size(), (256, 456));
+        let tall = g.frame(1.0).unwrap();
+        assert_eq!((tall.width, tall.height), (256, 456));
+        assert!(
+            !g.set_shown_aspect(Some(2.0)),
+            "a photograph keeps its shape"
+        );
+        FrameSource::configure(&mut g, &pattern(GeneratorKind::Stars));
+        assert_eq!(g.size(), (362, 181));
+        assert!(g.set_shown_aspect(None));
+        assert_eq!(g.size(), (256, 256));
     }
 }
