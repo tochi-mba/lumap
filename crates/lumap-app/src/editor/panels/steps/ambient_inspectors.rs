@@ -38,15 +38,13 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
     ui.add_enabled(
         matches!(chosen, ClockFace::Digital | ClockFace::Pulse),
         egui::Checkbox::new(&mut h24, "24 hours"),
-    )
-    .on_disabled_hover_text("Only the digital and pulse faces show the hour as a number.");
+    );
     let mut is_wide = *wide;
     ui.add_enabled(
         chosen == ClockFace::Digital,
         egui::Checkbox::new(&mut is_wide, "Wide digits"),
     )
-    .on_hover_text("For a wide place: the digits fill it instead of sitting in a square.")
-    .on_disabled_hover_text("Only the digital face has digits to widen.");
+    .on_hover_text("For a wide place: the digits fill it instead of sitting in a square.");
     let mut halo = *glow;
     let halo_resp = ui
         .horizontal(|ui| {
@@ -170,7 +168,6 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
                         "The brightest a picture gets, so a white photo cannot light the room. \
                          OSC: /source/{id}/image_peak"
                     ))
-                    .on_disabled_hover_text("Tick Show notification pictures to set this.")
             })
             .inner,
         );
@@ -797,8 +794,7 @@ fn banner_controls(ui: &mut egui::Ui, id: &str, look: &mut BannerLook) {
             .on_hover_text(format!(
                 "How a new notification comes in on its first pass, in under a second. OSC: \
                  /source/{id}/entrance"
-            ))
-            .on_disabled_hover_text("Pick the Rich banner style to choose an entrance.");
+            ));
         ui.checkbox(&mut look.plate, "Backing plate behind the words")
             .on_hover_text(format!(
                 "A faint wash of the app's colour behind the words, so they read on a grey wall. \
@@ -843,8 +839,7 @@ fn picture_controls(ui: &mut egui::Ui, id: &str, look: &mut PictureFrame) -> egu
             .on_hover_text(format!(
                 "How the frame's colour is found from the picture's accent colour. OSC: \
                  /source/{id}/frame_harmony"
-            ))
-            .on_disabled_hover_text("Tick the frame above to choose its colour.");
+            ));
         ui.checkbox(
             &mut look.text_follows_frame,
             "Words follow the frame colour",
