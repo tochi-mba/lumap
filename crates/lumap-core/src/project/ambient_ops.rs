@@ -1,5 +1,5 @@
 use super::ambient::{Piece, OWN_SOURCE};
-use super::{is_valid_id, Issue, Mask, Project, Surface, Vec2, WarpKind};
+use super::{is_valid_id, Crop, Issue, Mask, Project, Surface, Vec2, WarpKind};
 use crate::warp::Quad;
 use std::collections::HashSet;
 
@@ -103,6 +103,18 @@ impl Project {
         let mut next_z = top.saturating_add(1);
         let active = self.ambient_pieces_at_with_sun(hour, today);
         for &(piece, on) in &active {
+            // A piece with a zone is drawn on that part of its surface, with its whole picture.
+            let on = &match piece.zone {
+                Some(zone) => Surface {
+                    warp: zone.warp(&on.warp),
+                    masks: on.masks.iter().map(|m| zone.mask(m)).collect(),
+                    crop: Crop::default(),
+                    source_quad: None,
+                    pins: Vec::new(),
+                    ..on.clone()
+                },
+                None => on.clone(),
+            };
             let mut masks = on.masks.clone();
             if piece.backdrop {
                 masks.extend(backdrop_clear_masks(self, &active, piece, on));
@@ -149,6 +161,14 @@ impl Project {
             surfaces,
             ..Self::default()
         }
+    }
+
+    /// Where a piece is on its output: its surface's warp, or the part of it the piece's
+    /// zone keeps to. `None` when its surface is gone.
+    #[must_use]
+    pub fn ambient_piece_warp(&self, piece: &Piece) -> Option<WarpKind> {
+        let on = self.surface(&piece.surface)?;
+        Some(piece_warp(piece, on))
     }
 
     /// Takes out the pieces whose surface or source is gone, and the sources made for a piece
@@ -276,6 +296,13 @@ impl Project {
 const BACKDROP_CLEAR_PAD: f64 = 0.025;
 const BACKDROP_CLEAR_FEATHER: f64 = 0.03;
 
+/// A piece's own warp on its surface.
+fn piece_warp(piece: &Piece, on: &Surface) -> WarpKind {
+    piece
+        .zone
+        .map_or_else(|| on.warp.clone(), |zone| zone.warp(&on.warp))
+}
+
 fn warp_outer_quad(warp: &WarpKind) -> Quad {
     match warp {
         WarpKind::Quad(q) => *q,
@@ -303,7 +330,7 @@ fn backdrop_clear_masks(
         if !is_text {
             continue;
         }
-        let corners = warp_outer_quad(&other_surface.warp).corners;
+        let corners = warp_outer_quad(&piece_warp(other_piece, other_surface)).corners;
         let mut u = [Vec2::ZERO; 4];
         let mut ok = true;
         for (idx, c) in corners.into_iter().enumerate() {
