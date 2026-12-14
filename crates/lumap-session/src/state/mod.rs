@@ -562,6 +562,7 @@ pub mod keep;
 mod live_checks;
 mod music;
 mod objects;
+pub mod pads;
 mod readiness;
 pub mod reconcile;
 pub mod rules;

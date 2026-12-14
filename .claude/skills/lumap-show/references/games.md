@@ -58,6 +58,14 @@ non-blocking UDP OSC to `osc_host:osc_port`:
   steering), and opens Sony DualShock 4 HID handles (`VID_054C`, `PID_09CC`/`05C4`/`0BA0`) in
   shared mode while **4 Show** or Game Mode is open. Headless tests skip spawning the child helper
   whenever `live.keep_awake == false`.
+- **Several controllers and roles** (`gamepad/devices.rs`, `lumap-core::haptics::roles`,
+  `lumap-session::state::pads`, user page `docs/controllers.md`): every XInput slot and every
+  DSU slot (told apart by slot `pkt[20]` and MAC `pkt[24..30]`) is one card with a role (Player
+  1..4, Room lamp, Show remote, Off), kept by id in `[[game.controller_roles]]`. Room effects,
+  the light bar, locating and Tesla-arc rumble follow the room pad (room lamp, else Player 1);
+  rules follow the show remote (else Player 1). Shaped rumble: `/game/rumble "clip:heartbeat"`
+  (`HapticClip` presets). Sticks arrive raw; `/game/deadzone` is the only deadzone. DualSense
+  (`PID_0CE6`/`0DF2`) light bar reports are built in Rust (`gamepad/dualsense.rs`).
 - **Granular dual-motor vibration, Hz pulse rate & lightbar control:**
   - `RumblePulse` (`crates/lumap-core/src/haptics.rs`) supports independent `left`/`right` motors
     (`0..=1`), durations up to `MAX_RUMBLE_MS = 4000`, software pulse speed `rate_hz` (`0..=30` Hz,

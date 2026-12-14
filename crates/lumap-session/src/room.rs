@@ -704,7 +704,8 @@ impl Runtime {
             .map(|[l, r]| l.max(r))
             .fold(0.0, f32::max);
         self.ear.hear(level, secs);
-        let pad = &editor.game.gamepad_state;
+        // The room pad: the room-lamp controller, else Player 1 (see `state::pads`).
+        let pad = editor.room_pad();
         let pressure = if pad.connected {
             f32::from(pad.lt.max(pad.rt)) / 255.0
         } else {
