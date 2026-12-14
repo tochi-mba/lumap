@@ -412,6 +412,8 @@ pub struct PanelState {
     pub record: crate::editor::record::View,
     /// "Record every show" was just switched on or off.
     pub record_every: Option<bool>,
+    /// The takes browser and the beat cut.
+    pub cut: steps::record_cut::CutPanel,
     /// Recordings folder field.
     pub record_folder: String,
     /// A new recordings folder to remember and use.
@@ -542,6 +544,7 @@ impl Default for PanelState {
             cue_scrolled: None,
             record: crate::editor::record::View::default(),
             record_every: None,
+            cut: steps::record_cut::CutPanel::default(),
             record_folder: String::new(),
             record_folder_set: None,
             start_up: crate::editor::startup::View::default(),

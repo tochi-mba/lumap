@@ -28,6 +28,9 @@ use std::time::{Duration, Instant};
 /// Frames per second of every recording. The camera's own rate varies (a phone over Wi-Fi
 /// more than most), so the recorder repeats and skips pictures to hold this one.
 pub const FPS: u32 = 30;
+/// Every recording has a keyframe on each multiple of this many seconds: a piece copied from
+/// it without encoding starts exactly there, which is where a beat cut cuts.
+pub const KEY_SECONDS: u32 = 1;
 /// Recordings are no larger than this; a bigger camera picture is scaled down to fit.
 pub const MAX_SIZE: (u32, u32) = (1920, 1080);
 /// What a file still being written ends in. [`Encoders::tidy`] makes the plain `.mp4`.
@@ -175,6 +178,10 @@ fn picture_args(codec: Codec, size: (u32, u32)) -> Vec<OsString> {
         [
             "-g",
             &(FPS * 2).to_string(),
+            // A keyframe on every whole second as well, so a beat cut copies pieces that
+            // start where it asked them to (see [`KEY_SECONDS`]).
+            "-force_key_frames",
+            &format!("expr:gte(t,n_forced*{KEY_SECONDS})"),
             "-colorspace",
             "bt709",
             "-color_primaries",
@@ -319,6 +326,13 @@ pub trait Encoders: Send + Sync {
         out: &Path,
         halt: &Halt,
     ) -> Result<(), String>;
+    /// Writes `out`: `from..to` seconds of `film`, its pictures and sound copied, not encoded
+    /// again (a piece of a beat cut). Nothing is left at `out` when it fails or `halt` is
+    /// raised. Call it on a thread.
+    fn trim(&self, film: &Path, from: f64, to: f64, out: &Path, halt: &Halt) -> Result<(), String>;
+    /// Writes `out`: the films listed in the ffmpeg concat list `list`, one after the other,
+    /// copied. Nothing is left at `out` when it fails or `halt` is raised. Call it on a thread.
+    fn join(&self, list: &Path, out: &Path, halt: &Halt) -> Result<(), String>;
 }
 
 /// Recording through ffmpeg: the default [`Encoders`].
@@ -575,6 +589,61 @@ impl Encoders for Ffmpeg {
         }
         result
     }
+
+    fn trim(&self, film: &Path, from: f64, to: f64, out: &Path, halt: &Halt) -> Result<(), String> {
+        let piece = lumap_core::cut_plan::CutSegment {
+            angle_index: 0,
+            path: film.to_path_buf(),
+            in_secs: from,
+            out_secs: to,
+        };
+        let args = lumap_core::cut_plan::build_ffmpeg_trim_args(&piece, out);
+        self.copy_run(film, args, out, halt)
+    }
+
+    fn join(&self, list: &Path, out: &Path, halt: &Halt) -> Result<(), String> {
+        let args = lumap_core::cut_plan::build_ffmpeg_concat_args(list, out);
+        // The list names the pieces: they are what is read.
+        let dir = list.parent().unwrap_or(list);
+        self.copy_run(dir, args, out, halt)
+    }
+}
+
+impl Ffmpeg {
+    /// Runs ffmpeg quietly with `args`, a run that copies what it reads (as fast as the disk:
+    /// a slow one is allowed 2 MB a second of `read`, a file or a folder of them). Nothing is
+    /// left at `out` when it fails or is halted.
+    fn copy_run(
+        &self,
+        read: &Path,
+        args: Vec<String>,
+        out: &Path,
+        halt: &Halt,
+    ) -> Result<(), String> {
+        let size = if read.is_dir() {
+            std::fs::read_dir(read).map_or(0, |entries| {
+                entries
+                    .flatten()
+                    .filter_map(|e| e.metadata().ok())
+                    .map(|m| m.len())
+                    .sum()
+            })
+        } else {
+            std::fs::metadata(read).map_or(0, |m| m.len())
+        };
+        let patience = Duration::from_secs(30 + size / 2_000_000);
+        let mut all: Vec<OsString> = ["-hide_banner", "-loglevel", "error", "-nostats"]
+            .iter()
+            .map(OsString::from)
+            .collect();
+        all.extend(args.into_iter().map(OsString::from));
+        let mut run = Run::start(&self.tools(), all)?;
+        let result = run.end_unless(patience, halt);
+        if result.is_err() {
+            let _ = std::fs::remove_file(out);
+        }
+        result
+    }
 }
 
 pub mod crop;
@@ -585,5 +654,5 @@ mod sound_tests;
 #[cfg(test)]
 mod tests;
 
-pub use fake::{FakeEncoders, Sounded, Written, FAKE_SOUND};
+pub use fake::{FakeEncoders, Sounded, Trimmed, Written, FAKE_SOUND};
 pub use sound::{sound_args, Clip, Halt, HALTED};

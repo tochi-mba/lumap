@@ -12,13 +12,16 @@
 //! A recording is not part of the show: it is not saved with it, not in its cues and not
 //! undone. Controllers start and stop it the way they fire a cue ([`Ask`]).
 
+pub mod beats;
 pub mod card_film;
 pub mod cut_music;
 pub mod files;
+pub mod montage;
 pub mod multicam;
 pub mod sound;
 #[cfg(test)]
 mod sound_tests;
+pub mod takes;
 #[cfg(test)]
 mod tests;
 mod writer;
@@ -159,6 +162,8 @@ struct Job {
     film: Option<Outcome>,
     /// The thread that lays the music under the film, and what gives it up.
     sound: Option<(JoinHandle<Sound>, Halt)>,
+    /// The beat map of each film that heard music, kept beside it when the recording ends.
+    beats: Vec<(PathBuf, beats::BeatMap)>,
 }
 
 /// Records the show through the camera: one recording at a time.
@@ -181,6 +186,11 @@ impl Recorder {
     /// The real one: ffmpeg, found the way video finds it.
     pub fn platform() -> Self {
         Self::new(Arc::new(Ffmpeg::default()))
+    }
+
+    /// What it writes video files with: a beat cut of a take is made with the same.
+    pub fn encoders(&self) -> Arc<dyn Encoders> {
+        Arc::clone(&self.encoders)
     }
 
     /// What it is doing.
@@ -243,6 +253,7 @@ impl Recorder {
                     killed: false,
                     film: None,
                     sound: None,
+                    beats: Vec::new(),
                 });
                 true
             }
@@ -328,7 +339,9 @@ impl Recorder {
         }
         // The film is written. Music that sounded meanwhile goes under it, on a thread.
         let takes = std::mem::take(&mut lock(&job.shared.report).takes);
-        let work = sound::plan(&takes, &music(), now);
+        let music = music();
+        let work = sound::plan(&takes, &music, now);
+        job.beats = sound::beat_maps(&takes, &music, &work, now);
         if work.is_empty() {
             return Some(self.ended(outcome));
         }
@@ -358,7 +371,16 @@ impl Recorder {
 
     /// The recording is over.
     fn ended(&mut self, outcome: Outcome) -> Outcome {
-        self.job = None;
+        if let Some(job) = self.job.take() {
+            // Kept beside each film, so it can be cut to the music later.
+            let sound = outcome.sound == Sound::Added;
+            for (film, mut map) in job.beats {
+                map.sound = sound;
+                if let Err(e) = map.write(&film) {
+                    log::warn!("cannot keep the beat map of {}: {e}", film.display());
+                }
+            }
+        }
         self.last = Some(outcome.clone());
         outcome
     }

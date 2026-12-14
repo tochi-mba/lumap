@@ -53,6 +53,7 @@ pub mod pet_canvas;
 pub mod pet_ledge;
 pub mod playlist;
 pub mod record;
+pub mod record_cut;
 pub mod residents;
 pub mod rig_menus;
 pub mod room;

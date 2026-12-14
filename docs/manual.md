@@ -780,7 +780,8 @@ follow it; if the camera itself moved, *Scan again*.
 
 *Record the show* on the Show step (or `R`, `/record/start`, the phone remote's button) films
 the wall through the camera. How it works, where takes go and what to do when one fails is in
-[Recording the show](recording.md).
+[Recording the show](recording.md); cutting a take on the bars of the music is in
+[Takes and beat cut](recording.md#takes-and-beat-cut).
 
 ### Power & Energy Saver
 

@@ -123,18 +123,61 @@ pub fn clips(heard: &[Heard], zero: f64, lag: f64, seconds: f64, gaps: &[(f64, f
     out
 }
 
+/// The cue clock at the first picture of `take`, told from `music.clock` read at `now`.
+#[must_use]
+pub fn zero(take: &Take, music: &Music, now: Instant) -> f64 {
+    let ago = now.saturating_duration_since(take.t0).as_secs_f64()
+        - take.t0.saturating_duration_since(now).as_secs_f64();
+    music.clock - ago
+}
+
+/// The beat map of every film of a recording that heard music: where the music's timeline sits
+/// in it and the songs `work` lays under it (see [`super::beats`]). `now` is the moment
+/// `music.clock` was read.
+pub fn beat_maps(
+    takes: &[Take],
+    music: &Music,
+    work: &[Work],
+    now: Instant,
+) -> Vec<(PathBuf, super::beats::BeatMap)> {
+    takes
+        .iter()
+        .filter_map(|take| {
+            let spans = super::beats::spans(
+                &music.heard,
+                zero(take, music, now),
+                music.lag.as_secs_f64(),
+                take.seconds,
+                &take.gaps,
+            );
+            if spans.is_empty() {
+                return None;
+            }
+            let clips = work
+                .iter()
+                .find(|w| w.file == take.file)
+                .map(|w| w.clips.clone())
+                .unwrap_or_default();
+            let map = super::beats::BeatMap {
+                spans,
+                clips,
+                sound: false,
+                seconds: take.seconds,
+            };
+            Some((take.file.clone(), map))
+        })
+        .collect()
+}
+
 /// The films of a recording that music was heard in, each with what was heard. `now` is the
 /// moment `music.clock` was read.
 pub fn plan(takes: &[Take], music: &Music, now: Instant) -> Vec<Work> {
     takes
         .iter()
         .filter_map(|take| {
-            // The cue clock at the film's first picture.
-            let ago = now.saturating_duration_since(take.t0).as_secs_f64()
-                - take.t0.saturating_duration_since(now).as_secs_f64();
             let clips = clips(
                 &music.heard,
-                music.clock - ago,
+                zero(take, music, now),
                 music.lag.as_secs_f64(),
                 take.seconds,
                 &take.gaps,
