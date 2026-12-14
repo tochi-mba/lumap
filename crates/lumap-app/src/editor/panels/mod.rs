@@ -344,8 +344,18 @@ pub struct PanelState {
     pub midi_port: String,
     /// MIDI ports found last time the list was refreshed.
     pub midi_ports: Vec<String>,
+    /// When the MIDI ports were last listed (`None`: never, so the list says nothing yet).
+    pub midi_ports_at: Option<Instant>,
+    /// How the MIDI ports are listed: the system's, or a scripted list in tests.
+    pub midi_lister: fn() -> Vec<String>,
+    /// A list of the MIDI ports being fetched on another thread, if one is.
+    pub midi_listing: Option<std::sync::mpsc::Receiver<Vec<String>>>,
     /// Address typed into the MIDI learn box.
     pub midi_address: String,
+    /// The fader range the next learned control gets: its lowest and highest value.
+    pub midi_range: (f64, f64),
+    /// Scenes of a made show whose hits are listed under them, by cue id.
+    pub open_scenes: std::collections::BTreeSet<String>,
     /// OSC address selected for Camera learn.
     pub cam_address: String,
     /// OSC feedback field.
@@ -490,7 +500,12 @@ impl Default for PanelState {
             cue_fade: 2.0,
             midi_port: String::new(),
             midi_ports: Vec::new(),
+            midi_ports_at: None,
+            midi_lister: || lumap_control::midi::ports().unwrap_or_default(),
+            midi_listing: None,
             midi_address: "/show/master".into(),
+            midi_range: (0.0, 1.0),
+            open_scenes: std::collections::BTreeSet::new(),
             cam_address: "/show/master".into(),
             feedback_target: String::new(),
             remote_port: 8080,
@@ -622,7 +637,7 @@ fn param_slider(
         let live_allowed = editor.show_mode
             && matches!(
                 address,
-                "/show/master" | "/ambient/level" | "/ambient/sound_level"
+                "/show/master" | "/music/volume" | "/ambient/level" | "/ambient/sound_level"
             );
         if live_allowed {
             if let Ok(addr) = lumap_core::params::ParamAddress::parse(address) {
@@ -650,7 +665,7 @@ fn param_toggle(ui: &mut egui::Ui, editor: &mut Editor, label: &str, address: &s
     }
 }
 
-pub use show_mode::show_mode_screen;
+pub use show_mode::{live_lock_screen, LiveCtx};
 pub(super) use status_bar::update_banner;
 pub use status_bar::{status_bar, StatusBarCtx};
 

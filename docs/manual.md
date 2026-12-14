@@ -122,11 +122,15 @@ output levels, blend widths, transport) plus a fade time.
   rename it (its id, used by OSC, stays), change its fade, **Update cue** with the live look,
   or delete it. Drag a card by its six dots to reorder; right-click for GO, update, move and
   delete.
-- **GO** (`Space`, the big GO, a cue's own GO button, `/cue/go`, `/cue/<id>/go`, a MIDI
-  button, the phone) fades to the next cue: numbers interpolate, booleans switch half way.
-  Under GO, *Next* names the cue it will fade to; the running cue carries a *live* pill.
-  GO stops at the last cue rather than starting the list again: GO a cue by name to go back.
-  **Stop fade** freezes a fade where it is.
+- **GO** (`Space`, the big GO on the bar across the top of Perform, a cue's own GO button,
+  `/cue/go`, `/cue/<id>/go`, a MIDI button, the phone) fades to the next cue: numbers
+  interpolate, booleans switch half way. Beside GO, *Next* names the cue it will fade to; the
+  running cue carries a *live* pill. GO stops at the last cue rather than starting the list
+  again: GO a cue by name to go back. **Back** (`/cue/back`) fades to the cue before the live
+  one. **Stop all** freezes a fade where it is.
+- The **GO guard** on the same bar (`/show/go_guard`, 0 to 5 seconds, 0 is off) ignores a
+  second GO of the next cue that comes that soon after one, wherever it comes from: a doubled
+  press does not skip a cue. A cue's own GO and Back are never held.
 - **Blackout** (`B`) and **master** are always live and are captured by cues too.
 
 ### A list that runs itself
@@ -134,8 +138,8 @@ output levels, blend widths, transport) plus a fade time.
 Tick **Then go on by itself** on a selected cue and set *Follow after*: the next cue goes that
 many seconds after this one, with nobody pressing GO. A run of such cues is a show on a
 timeline: each card shows the time its cue goes instead of its fade, and while the list runs a
-clock under GO says how far in it is, how long it lasts, what plays and when the next cue goes.
-**Stop show** (or `/cue/stop`) stops the fade, the cues that would follow and the music; the
+clock beside GO says how far in it is, how long it lasts, what plays and when the next cue goes.
+**Stop all** (or `/cue/stop`) stops the fade, the cues that would follow and the music; the
 look stays as it is and GO carries on with the next cue. **From the top** starts again. When
 the last cue follows on too, the list loops. A cue goes at the moment it was due, not at the
 frame that noticed, so a long list does not drift.
@@ -177,8 +181,9 @@ same shape: it starts quietly, builds in waves and comes down again.
 
 Everything the show maker adds is named `show-...`. Making the show again replaces the last one
 and leaves the surfaces, content and cues you made yourself alone (your cues stay after the
-made ones), and it is one undo step. *Remove made show* takes it out again. The hits are left
-out of the running order unless you tick *List hits too*; they still run.
+made ones), and it is one undo step. *Remove made show* takes it out again. The hits are
+folded under their scene in the running order: the **+** on a scene lists its own, and *List
+hits too* lists them all. Folded or not, they run.
 
 ### OSC
 
@@ -197,7 +202,8 @@ arguments means `true`.
 /output/<id>/enabled bool     /output/<id>/brightness|contrast|gamma
 /output/<id>/blend/<left|right|top|bottom>/width 0..0.5    /output/<id>/blend/gamma
 /source/<id>/play bool        /source/<id>/loop bool    /source/<id>/speed    /source/<id>/restart
-/cue/go                       /cue/<id>/go              /cue/stop
+/cue/go                       /cue/<id>/go              /cue/stop         /cue/back
+/show/go_guard 0..5 s         /music/volume 0..1
 /record/start                 /record/stop              /record/toggle    /record/active bool
 ```
 
@@ -207,13 +213,22 @@ value, so a TouchOSC or Lemur layout follows the app.
 
 ### MIDI learn
 
-1. The MIDI card in step 4, Show → *Refresh MIDI ports*, pick one, *Open MIDI port* (saved in
-   settings).
-2. Type the address to drive (or press *MIDI learn opacity* in a surface inspector, which
-   fills it in) and choose **Learn fader** (0–127 scaled to the parameter), **Learn button**
-   (sends `true` on press, for GO and restart) or **Learn switch** (`true` on press, `false` on
+1. The MIDI card in Perform, *Control*. The ports list themselves every few seconds
+   (*Refresh MIDI ports* lists them at once): a controller that is plugged in gets a
+   **Connect** button of its own, or pick one and *Open MIDI port* (saved in settings). A port
+   that does not open, or a controller pulled out since, is said on the card, on the bar across
+   Perform and in the check before going live.
+2. Pick a **Learn target** (master, blackout, GO, stop, the music and ambient levels, every
+   cue, every surface's opacity and every projector's brightness, each with its address), or
+   type any address in *Learn address* (*MIDI learn opacity* in a surface inspector fills it
+   in). *Fader from* and *Fader to* are the values at the bottom and the top of the fader's
+   travel: 0.2 to 0.8 keeps a level between those, and a *from* above the *to* turns the fader
+   upside down. Then **Learn fader** (0-127 scaled over that range), **Learn button** (sends
+   `true` on press, for GO and restart) or **Learn switch** (`true` on press, `false` on
    release, for blackout and visibility).
-3. Move the control. The mapping is saved in the project; *Forget* removes it.
+3. Move the control. The mapping is saved in the project. Each mapped control has a row: a
+   fader's range can be changed there, and *Forget* removes that one control and leaves any
+   other control on the same address alone.
 
 ### Phone remote
 
@@ -228,7 +243,7 @@ API requests use JSON (`GET /api/state`, `POST /api/param {address, value}`, `PO
 
 ## 6. Show mode
 
-**Go live** in the top bar checks the show first ("N of M checks ready", scrollable): projectors on their displays, content on every surface, ffmpeg when there is video, the show saved, cues to fade between, the music's files and player when the show has songs, and—when a scanned show opens or goes live—an automatic white/black camera check confirming no projector moved since its scan (offering *Check position* or *Re-align*, and reporting *Cannot tell* non-blockingly in bright daylight), listing heaviest sources if FPS drops. Camera scans, checks, and recordings also wait patiently with a clear *"wake the phone and open its camera app"* prompt until a sleeping camera sends its first real picture. Each line ticks or offers a one-click fix; *Go live anyway* is always there. `F10` goes live without the check, and `lumap show project.lumap.toml` starts in it. Editing is locked, every enabled output opens where it is placed, OSC/MIDI/remote stay live, overlays are hidden, and autosave pauses. The Show Mode window acts as a scrollable booth operator deck (**GO**, next cue, **Stop fade**, **Blackout**, **Master**, **Record show**, **Ambient & sound**, collapsible **Phone remote** QR, live FPS/status, an Escape countdown banner on first `Escape`, and a two-tap **Unlock editor** button for touchscreens). Keyboard controls remain `Space` (GO), `B` (blackout), `A` (ambient), `R` (record), `?`, `F10`, and double-`Escape` (or two taps on **Unlock editor**) to unlock.
+**Go live** in the top bar checks the show first ("N of M checks ready", scrollable): projectors on their displays, content on every surface, ffmpeg when there is video, the show saved, cues to fade between, the music's files and player when the show has songs, and—when a scanned show opens or goes live—an automatic white/black camera check confirming no projector moved since its scan (offering *Check position* or *Re-align*, and reporting *Cannot tell* non-blockingly in bright daylight), listing heaviest sources if FPS drops. Camera scans, checks, and recordings also wait patiently with a clear *"wake the phone and open its camera app"* prompt until a sleeping camera sends its first real picture. Each line ticks or offers a one-click fix; *Go live anyway* is always there. The check also says when blackout is on, the master is at 0, a picture or film a surface shows is missing on the disk, the ambient sound has no player, OSC would not listen, MIDI is mapped but not connected, Eco is on, or one of several cameras sends no picture. `F10` opens the same check and, pressed again, goes live; `lumap show project.lumap.toml` starts live. Editing is locked, every enabled output opens where it is placed, OSC/MIDI/remote stay live, overlays are hidden, and autosave pauses. Going live does not change the screen: the Perform console stays, under a **LIVE LOCK** bar. Its safety bus keeps **GO** (with an optional *GO guard* that ignores a doubled press), **Back**, **Stop all**, the countdown with **Cancel countdown** and *GO NOW*, the fade bar, **Panic blackout**, **Master**, **Music level** and the VU meter (it meters what plays through lumap's own mixer; songs played through ffplay have no meter, and their level changes from the next song); under it are a live monitor of every projector, the health of camera, MIDI, OSC, remote, sound and power, and what a controller last sent (the last MIDI message and the last change), so a fader that is moved is seen to arrive. The cue list stays on the left (GO a cue; storing and editing wait for the unlock), with **Record show**, **Wall Sim**, **Ambient & sound**, the playlist and the collapsible **Phone remote** QR on the right, an Escape countdown banner on first `Escape`, and a two-tap **Unlock editor** button for touchscreens. Keyboard controls remain `Space` (GO), `B` (blackout), `A` (ambient), `R` (record), `?`, `F10`, and double-`Escape` (or two taps on **Unlock editor**) to unlock.
 
 While a projector window is open, in show mode or not, lumap holds the computer's displays on:
 a show that runs on cues, OSC, MIDI or the phone remote is not blacked out when the system's
@@ -877,7 +892,7 @@ needs the token in `%LOCALAPPDATA%\lumap\lab\session.json`. See [lab.md](lab.md)
 | `A` | The ambient scene now, or away |
 | `R` | Record the show through the camera; in show mode, twice within two seconds to stop |
 | `Space` | GO |
-| `F10`, Escape Escape | Go live without the check; leave show mode |
+| `F10`, Escape Escape | Check the show and go live (`F10` again goes live); leave show mode |
 | `?` | This list, in the app |
 
 While a text field has the keyboard, keys go to the field (Backspace, Delete, arrows, Ctrl+Z);

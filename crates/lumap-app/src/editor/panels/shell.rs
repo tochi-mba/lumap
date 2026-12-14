@@ -200,12 +200,12 @@ fn top_controls_items(
 ) {
     menu(ui, editor, state, settings, actions);
     let go = crate::theme::primary_button(ui, "Go live").on_hover_text(
-        "Check the show, then lock editing and open every projector. F10 goes live without the check.",
+        "Check the show, then lock editing and open every projector. F10 opens the same check; F10 again goes live.",
     );
     hint_on_hover(
         &mut state.info_hint,
         &go,
-        "Go live: validate and lock full-screen show mode (F10 skips check).",
+        "Go live: check the show, then lock the Perform console for the show (F10).",
     );
     if go.clicked() {
         state.golive = true;

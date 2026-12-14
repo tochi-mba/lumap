@@ -396,7 +396,7 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
             ..Default::default()
         },
         Action::Go { .. } => simple(Some(Workspace::Perform), "GO", Some("Perform")),
-        Action::StopShow => simple(Some(Workspace::Perform), "Stop show", Some("Perform")),
+        Action::StopShow => simple(Some(Workspace::Perform), "Stop all", Some("Perform")),
         Action::AddSongs { .. } => simple(Some(Workspace::Perform), "Add songs", Some("Perform")),
         Action::MakeShow { .. } => {
             simple(Some(Workspace::Perform), "Make the show", Some("Perform"))

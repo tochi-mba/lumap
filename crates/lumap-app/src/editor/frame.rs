@@ -242,6 +242,7 @@ impl LumapApp {
             &self.live.placed_reports,
             self.live.auto_placed.is_some(),
             &self.pace,
+            &self.camera,
             &mut actions,
         );
         self.scan_sheet(ctx, &mut actions);
@@ -276,6 +277,19 @@ impl LumapApp {
         optical: bool,
         actions: &mut panels::Actions,
     ) {
+        if ws == panels::shell::Workspace::Perform {
+            panels::steps::bus::safety_bus(
+                ui,
+                &mut self.editor,
+                &mut self.panels,
+                &panels::steps::bus::BusCtx {
+                    hub: &self.camera,
+                    format: self.surface_format,
+                },
+                actions,
+                clock,
+            );
+        }
         self.editor_left_rail(ui, ctx, ws, clock, actions);
         let current_output = panels::steps::map::current_projector(&self.editor, &self.canvas);
         panels::inspector(
@@ -444,6 +458,31 @@ impl LumapApp {
             });
     }
 
+    /// A live show: the Perform console, locked, with the windows a live show can still open.
+    fn live_frame(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, now: Instant, clock: f64) {
+        let mut actions = panels::Actions::default();
+        panels::live_lock_screen(
+            ui,
+            &mut self.editor,
+            &mut self.panels,
+            &panels::LiveCtx {
+                canvas: &self.canvas,
+                hub: &self.camera,
+                format: self.surface_format,
+                pace: &self.pace,
+                now,
+                clock,
+            },
+            &mut actions,
+        );
+        // System close confirmations and the shortcuts sheet still render during show mode.
+        if self.editor.pending.is_some() || self.panels.help {
+            panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
+        }
+        self.show_wall_sim(ctx, now, &mut actions);
+        self.run_actions(actions, ctx);
+    }
+
     /// One frame of the whole application: input, panels, canvas, output windows.
     pub fn frame(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
@@ -482,21 +521,7 @@ impl LumapApp {
 
         self.editor.frame_scenes = Some(std::collections::HashMap::new());
         if self.editor.show_mode {
-            let mut actions = panels::Actions::default();
-            panels::show_mode_screen(
-                ui,
-                &mut self.editor,
-                &mut self.panels,
-                &self.pace,
-                &mut actions,
-                now,
-            );
-            // System close confirmations and the shortcuts sheet still render during show mode.
-            if self.editor.pending.is_some() || self.panels.help {
-                panels::dialogs(&ctx, &mut self.editor, &mut self.panels, &mut actions);
-            }
-            self.show_wall_sim(&ctx, now, &mut actions);
-            self.run_actions(actions, &ctx);
+            self.live_frame(ui, &ctx, now, clock);
         } else if self.panels.home {
             self.home_frame(ui, &ctx, now);
         } else {

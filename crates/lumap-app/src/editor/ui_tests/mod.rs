@@ -76,6 +76,8 @@ pub(crate) fn app(editor: Editor) -> LumapApp {
     let mut app = LumapApp::new(editor, &launch, monitors(), wgpu::TextureFormat::Rgba8Unorm);
     app.editor.autosave = crate::autosave::Autosave::new(std::time::Duration::from_hours(1));
     app.panels.dialogs = Box::new(FakeDialogs::default());
+    // No test lists the machine's MIDI ports: the list is empty unless a test scripts one.
+    app.panels.midi_lister = Vec::new;
     // A fake camera, so no test touches a real webcam or lists the machine's devices: for the
     // editor's own camera use and for camera content alike.
     let cameras: std::sync::Arc<dyn lumap_sources::live_input::camera::CameraBackend> =
@@ -185,6 +187,7 @@ mod ambient_tests;
 mod ambient_widget_tests;
 mod batch4_tests;
 mod batch5_tests;
+mod bus_tests;
 mod camera_tests;
 mod canvas_tests;
 mod companion_tests;

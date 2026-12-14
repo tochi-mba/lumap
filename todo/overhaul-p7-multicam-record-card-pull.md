@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: record
 files: [crates/lumap-app/src/editor/record/mod.rs, crates/lumap-app/src/editor/record/app.rs, crates/lumap-sources/src/recorder/multicam.rs, crates/lumap-sources/src/recorder/card_film.rs, crates/lumap-app/src/editor/panels/steps/record.rs]
-depends: [overhaul-p4-actioncam-multicam-sync, overhaul-p7-perform-console-livelock]
+depends: [overhaul-p4-actioncam-multicam-sync]
 added: 2026-12-12
 ---
 Connect existing Batch 15/16 multi-angle recording and Sightline SD-card pull backends into live UI.

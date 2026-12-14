@@ -4,13 +4,13 @@
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, Color32, RichText};
-use lumap_core::midimap::{MidiKey, MidiMode};
 
 /// Every OSC address lumap answers, for the Addresses list.
 const OSC_ADDRESSES: &[(&str, &str)] = &[
     ("/cue/go", "GO the next cue"),
     ("/cue/<id>/go", "GO one cue"),
-    ("/cue/stop", "Stop the fade"),
+    ("/cue/back", "Back to the cue before"),
+    ("/cue/stop", "Stop the fade, the list and the music"),
     ("/record/start", "Record the show through the camera"),
     ("/record/stop", "Stop recording"),
     ("/record/toggle", "Start or stop recording"),
@@ -26,6 +26,8 @@ const OSC_ADDRESSES: &[(&str, &str)] = &[
     ("/ambient/active", "Sent back: 1 while it is on the wall"),
     ("/show/blackout", "0 or 1"),
     ("/show/master", "0 to 1"),
+    ("/show/go_guard", "Seconds a doubled GO is ignored"),
+    ("/music/volume", "How loud the songs are, 0 to 1"),
     (
         "/game/rumble",
         "Vibrate controller: 0..1, preset, or l,r,ms,hz",
@@ -71,7 +73,7 @@ const KEYS: &[(&str, &str)] = &[
     ("M", "Ambient sound on and off"),
     ("R", "Record on and off (twice to stop)"),
     ("? / F1", "Keyboard shortcuts"),
-    ("F10", "Go live without the check"),
+    ("F10", "Check the show and go live (again: go live)"),
     ("Esc Esc", "Leave show mode"),
 ];
 
@@ -202,7 +204,7 @@ fn control_tab(
         "MIDI",
         midi.as_deref().unwrap_or("Off"),
         midi.is_some(),
-        |ui| midi_card(ui, editor, state, actions),
+        |ui| super::midi::card(ui, editor, state, actions),
     );
 }
 
@@ -451,117 +453,4 @@ fn osc_card(
                 }
             });
     });
-}
-
-/// "CC 7 · channel 1", "Note 60 · channel 10": channels counted from one, as on the hardware.
-fn key_label(key: MidiKey) -> String {
-    match key {
-        MidiKey::Cc {
-            channel,
-            controller,
-        } => format!("CC {controller} · channel {}", channel + 1),
-        MidiKey::Note { channel, note } => format!("Note {note} · channel {}", channel + 1),
-    }
-}
-
-fn mode_label(mode: MidiMode) -> &'static str {
-    match mode {
-        MidiMode::Fader => "fader",
-        MidiMode::Button => "button",
-        MidiMode::Switch => "switch",
-    }
-}
-
-/// MIDI: the input port, learning a control for an address, and what is learned.
-fn midi_card(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    state: &mut PanelState,
-    actions: &mut Actions,
-) {
-    ui.horizontal(|ui| {
-        egui::ComboBox::from_label("MIDI port")
-            .selected_text(if state.midi_port.is_empty() {
-                "None"
-            } else {
-                state.midi_port.as_str()
-            })
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut state.midi_port, String::new(), "None");
-                let ports = state.midi_ports.clone();
-                for port in ports {
-                    ui.selectable_value(&mut state.midi_port, port.clone(), port);
-                }
-            });
-    });
-    ui.horizontal(|ui| {
-        if ui.button("Refresh MIDI ports").clicked() {
-            state.midi_ports = lumap_control::midi::ports().unwrap_or_default();
-        }
-        if ui.button("Open MIDI port").clicked() {
-            actions.midi_port = Some(state.midi_port.clone());
-        }
-    });
-    if let Some(e) = editor.last_midi {
-        ui.label(
-            RichText::new(format!("Last message: {} = {}", key_label(e.key), e.value))
-                .monospace()
-                .small(),
-        );
-    }
-    crate::theme::section_header(ui, "Learn");
-    ui.horizontal_wrapped(|ui| {
-        let label = ui.label("Learn address");
-        let w = (ui.available_width() - 12.0).clamp(90.0, 170.0);
-        ui.add(egui::TextEdit::singleline(&mut state.midi_address).desired_width(w))
-            .labelled_by(label.id)
-            .on_hover_text("Any OSC address above, such as /show/master or /cue/go");
-    });
-    ui.horizontal_wrapped(|ui| {
-        for (what, mode) in [
-            ("Learn fader", MidiMode::Fader),
-            ("Learn button", MidiMode::Button),
-            ("Learn switch", MidiMode::Switch),
-        ] {
-            if ui.button(what).clicked() {
-                editor.arm_midi_learn(state.midi_address.trim(), mode);
-            }
-        }
-    });
-    if let Some((address, _)) = editor.midi_learn.clone() {
-        ui.horizontal(|ui| {
-            crate::theme::pill(ui, "learning", true);
-            ui.label(format!("move a control for {address}"));
-            if ui.button("Cancel learn").clicked() {
-                editor.midi_learn = None;
-            }
-        });
-    }
-    let mappings = editor.project.midi.mappings.clone();
-    for m in mappings {
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(format!(
-                    "{} → {} ({})",
-                    key_label(m.key),
-                    m.address,
-                    mode_label(m.mode)
-                ))
-                .small(),
-            );
-            ui.push_id((&m.key, &m.address), |ui| {
-                let forget_btn = ui
-                    .small_button("Forget")
-                    .on_hover_text(format!("Remove mapping for {}", m.address));
-                let forget_label = format!("Forget {}", m.address);
-                forget_btn.widget_info(move || {
-                    egui::WidgetInfo::labeled(egui::Role::Button, true, forget_label.clone())
-                });
-                if forget_btn.clicked() {
-                    let address = m.address.clone();
-                    editor.edit(move |p| p.midi.forget(&address));
-                }
-            });
-        });
-    }
 }

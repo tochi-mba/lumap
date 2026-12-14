@@ -69,7 +69,7 @@ fn cue_cards_store_go_update_rename_reorder_and_delete() {
     h.key_press(Key::Space);
     settle(&mut h);
     assert_eq!(h.state().editor.cues.current, Some(1));
-    click(&mut h, "Stop fade");
+    click(&mut h, "Stop all");
     assert!(h.state().editor.cues.fade.is_none());
 
     // The selected (just fired) cue: update it with the live look, rename it, change its fade.
@@ -315,6 +315,119 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     click(&mut h, "Stop OSC");
     assert!(h.state().editor.osc.is_none());
     assert_eq!(h.state().settings.osc_port, 0);
+}
+
+#[test]
+fn midi_learn_finds_ports_takes_a_target_and_a_range_and_forgets_one_control() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.midi_lister = || vec!["lumap test pad 7f3a".to_string()];
+    workspace(&mut h, "Perform");
+    click(&mut h, "Control");
+    // The ports list themselves: nobody presses Refresh, and a found controller is one
+    // click away.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while h.state().panels.midi_ports.is_empty() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the MIDI ports never listed themselves"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        h.run_steps(1);
+    }
+    settle(&mut h);
+    click(&mut h, "Connect lumap test pad 7f3a");
+    assert_eq!(h.state().panels.midi_port, "lumap test pad 7f3a");
+    assert!(
+        h.state().editor.midi.is_none() && h.state().editor.midi_error.is_some(),
+        "no such controller on a test machine: it is said, not hidden"
+    );
+    assert!(h
+        .query_by_label_contains("The MIDI port did not open")
+        .is_some());
+    assert!(h.query_by_label("MIDI: did not open").is_some());
+    h.state_mut().editor.midi_error = None;
+    h.state_mut().panels.error = None;
+
+    // A ready-made target fills in the address; the range is the fader's own.
+    h.get_by_role_and_label(Role::ComboBox, "Learn target")
+        .scroll_to_me();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::ComboBox, "Learn target")
+        .click();
+    settle(&mut h);
+    click(&mut h, "Ambient brightness · /ambient/level");
+    assert_eq!(h.state().panels.midi_address, "/ambient/level");
+    h.state_mut().panels.midi_range = (0.2, 0.8);
+    settle(&mut h);
+    click(&mut h, "Learn fader");
+    assert_eq!(
+        h.state().editor.midi_learn,
+        Some(("/ambient/level".to_string(), MidiMode::Fader))
+    );
+    assert_eq!(h.state().editor.midi_learn_range, Some((0.2, 0.8)));
+    let cc = |controller: u8, value: u8| MidiEvent {
+        key: MidiKey::Cc {
+            channel: 0,
+            controller,
+        },
+        value,
+    };
+    h.state_mut().editor.handle_midi_event(cc(7, 0), 0.0);
+    settle(&mut h);
+    {
+        let map = &h.state().editor.project.midi.mappings;
+        assert_eq!(map.len(), 1);
+        assert_eq!((map[0].min, map[0].max), (0.2, 0.8));
+    }
+    // The fader all the way up is the top of its range, not 1.
+    h.state_mut().editor.handle_midi_event(cc(7, 127), 0.0);
+    settle(&mut h);
+    let level = h
+        .state()
+        .editor
+        .get_param("/ambient/level")
+        .and_then(|v| v.as_f64())
+        .unwrap();
+    assert!((level - 0.8).abs() < 1e-9, "{level}");
+    assert!(h
+        .query_by_label("CC 7 · channel 1 → /ambient/level (fader)")
+        .is_some());
+    assert!(h.query_by_label("Forget /ambient/level").is_some());
+
+    // A second control on the same address: each row forgets its own.
+    click(&mut h, "Learn fader");
+    h.state_mut().editor.handle_midi_event(cc(8, 0), 0.0);
+    settle(&mut h);
+    assert_eq!(h.state().editor.project.midi.mappings.len(), 2);
+    assert!(h.query_by_label("Forget /ambient/level").is_none());
+    // Its range is changed on its row: a drag is one change.
+    h.get_by_role_and_label(Role::SpinButton, "Highest of CC 8 · channel 1")
+        .scroll_to_me();
+    settle(&mut h);
+    let high = h
+        .get_by_role_and_label(Role::SpinButton, "Highest of CC 8 · channel 1")
+        .rect();
+    drag(&mut h, high.center(), high.center() + egui::vec2(30.0, 0.0));
+    {
+        let map = &h.state().editor.project.midi.mappings;
+        assert!(map[1].max > 0.8, "dragged up: {}", map[1].max);
+        assert_eq!((map[0].min, map[0].max), (0.2, 0.8), "the other row stays");
+    }
+    click(&mut h, "Forget /ambient/level (CC 7 · channel 1)");
+    {
+        let map = &h.state().editor.project.midi.mappings;
+        assert_eq!(map.len(), 1, "one control went, the other stayed");
+        assert_eq!(
+            map[0].key,
+            MidiKey::Cc {
+                channel: 0,
+                controller: 8
+            }
+        );
+    }
+    click(&mut h, "Forget /ambient/level");
+    assert!(h.state().editor.project.midi.mappings.is_empty());
 }
 
 #[test]

@@ -56,6 +56,17 @@ fn every_control_has_a_name() {
     });
     let mut h = harness(Editor::new(project, None));
     h.state_mut().editor.store_cue("one", 1.0);
+    // A mapped fader, so the MIDI card draws a row with its range and its Forget.
+    h.state_mut().editor.project.midi.learn(
+        lumap_core::midimap::MidiKey::Cc {
+            channel: 0,
+            controller: 7,
+        },
+        "/show/master",
+        lumap_core::midimap::MidiMode::Fader,
+    );
+    // A countdown, so its length and message are drawn beside the tick box.
+    h.state_mut().editor.project.countdown.enabled = true;
     settle(&mut h);
     let mut found = Vec::new();
     let mut look = |h: &egui_kittest::Harness<'static, crate::editor::LumapApp>, at: &str| {
