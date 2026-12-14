@@ -1,14 +1,18 @@
-//! The time of day as a picture: a clock with hands, or digits.
+//! The time of day as a picture: a clock with hands, or digits, or one of the art faces
+//! ([`ClockFace::Word`], [`ClockFace::SplitFlip`], [`ClockFace::SolarHorizon`],
+//! [`ClockFace::Bauhaus`]) drawn on the light canvas in `art`.
 //!
 //! Everything is drawn from line segments with round ends (hands, ticks, the seven strokes of a
 //! digit), so it needs no font and stays sharp at any size. The picture is clear where nothing
 //! is drawn: on a wall that is no light. It is redrawn when the second changes and not before.
 //!
 //! The time comes through [`WallClock`], so tests and renders can hold it still
-//! (`LUMAP_CLOCK_TIME=10:10:30`).
+//! (`LUMAP_CLOCK_TIME=10:10:30`; a clock held still also holds its date at the March equinox,
+//! so the sun horizon's arc stands still too).
 
 use crate::{Frame, FrameSource};
-use lumap_core::project::{ClockFace, SourceKind};
+use lumap_core::project::{ClockFace, Project, SourceKind};
+use lumap_core::sun::{SunLocation, SunTimes};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -20,12 +24,31 @@ pub const FIXED_TIME_VAR: &str = "LUMAP_CLOCK_TIME";
 
 const DAY: f64 = 86_400.0;
 
+mod art;
+mod flap;
 mod modern;
+mod poster;
+
+/// Sunrise and sunset for a clock that has not been told the show's place: six and six.
+pub const DEFAULT_SUN: SunTimes = SunTimes {
+    sunrise: 6.0,
+    sunset: 18.0,
+};
+
+/// Noon UTC on the March equinox of 2026, the date a clock held still reads.
+pub const FIXED_DATE_UNIX: i64 = 1_774_008_000;
 
 /// Where a clock reads the time of day.
 pub trait WallClock: Send {
     /// Seconds since local midnight, `0..86400`.
     fn seconds_of_day(&mut self) -> f64;
+    /// Seconds since 1970 in UTC, for the date (the sun horizon's sunrise and sunset). The
+    /// computer's clock unless the clock says otherwise.
+    fn unix_secs(&mut self) -> i64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64)
+    }
 }
 
 /// The computer's clock, in the local time zone.
@@ -48,6 +71,9 @@ pub struct FixedClock(pub f64);
 impl WallClock for FixedClock {
     fn seconds_of_day(&mut self) -> f64 {
         self.0.rem_euclid(DAY)
+    }
+    fn unix_secs(&mut self) -> i64 {
+        FIXED_DATE_UNIX
     }
 }
 
@@ -99,7 +125,8 @@ pub struct Look {
     pub color: [f32; 4],
     /// A soft halo round every stroke, 0 to 1.
     pub glow: f32,
-    /// Digits (the Digital and Pulse faces) in a picture three times as wide as tall.
+    /// A picture three times as wide as tall, for the faces that can go wide
+    /// ([`ClockFace::can_go_wide`]).
     pub wide: bool,
 }
 
@@ -115,10 +142,10 @@ impl Look {
     }
 
     /// The picture's size in pixels when its longer side is `size`: square, or three to one
-    /// for wide digits (the Digital and Pulse faces).
+    /// for a wide face that can go wide ([`ClockFace::can_go_wide`]).
     #[must_use]
     pub fn picture(self, size: u32) -> (u32, u32) {
-        if self.wide && matches!(self.face, ClockFace::Digital | ClockFace::Pulse) {
+        if self.wide && self.face.can_go_wide() {
             (size, (size / 3).max(1))
         } else {
             (size, size)
@@ -357,7 +384,8 @@ pub fn draw(look: Look, s: f64, size: u32) -> Frame {
 }
 
 /// Draws the clock with optional [`crate::room_light::LightAdaptation`] applied (thickening
-/// strokes and dropping minor ticks in bright rooms; dimming peak and warming at night).
+/// strokes and dropping minor ticks in bright rooms; dimming peak and warming at night). The
+/// sun horizon takes [`DEFAULT_SUN`].
 #[must_use]
 pub fn draw_with_light(
     look: Look,
@@ -365,8 +393,46 @@ pub fn draw_with_light(
     size: u32,
     light: Option<crate::room_light::LightAdaptation>,
 ) -> Frame {
+    draw_with_sun(look, s, size, light, Some(DEFAULT_SUN))
+}
+
+/// Draws the clock as [`draw_with_light`] does, the sun horizon with today's `sun` (`None`: a
+/// day with no sunrise or no sunset).
+#[must_use]
+pub fn draw_with_sun(
+    look: Look,
+    s: f64,
+    size: u32,
+    light: Option<crate::room_light::LightAdaptation>,
+    sun: Option<SunTimes>,
+) -> Frame {
     let adapt = light.unwrap_or_default();
     let (width, height) = look.picture(size);
+    if art::is_art(look.face) {
+        let mut frame = art::draw_art(
+            look,
+            s,
+            (width, height),
+            !adapt.drop_fine_detail,
+            adapt.stroke_scale,
+            sun,
+        );
+        if let Some(light) = light {
+            light.apply_to_frame(&mut frame);
+        }
+        return frame;
+    }
+    draw_strokes(look, s, (width, height), light)
+}
+
+/// Draws a stroke face (hands, digits, Orbit, Pulse) in a picture `width` by `height`.
+fn draw_strokes(
+    look: Look,
+    s: f64,
+    (width, height): (u32, u32),
+    light: Option<crate::room_light::LightAdaptation>,
+) -> Frame {
+    let adapt = light.unwrap_or_default();
     let full = |v: Vec<Stroke>| v.into_iter().map(|s| (s, 1.0)).collect::<Vec<_>>();
     let fine = !adapt.drop_fine_detail;
     let wide = height != width;
@@ -384,6 +450,10 @@ pub fn draw_with_light(
                 wide,
             },
         ),
+        // Drawn on the canvas above.
+        ClockFace::Word | ClockFace::SplitFlip | ClockFace::SolarHorizon | ClockFace::Bauhaus => {
+            Vec::new()
+        }
     };
     // Everything is laid out in a unit square; a wide picture takes the square's middle
     // band, shrunk to fit, and puts it in its own middle.
@@ -476,7 +546,12 @@ pub struct ClockSource {
     look: Look,
     clock: Box<dyn WallClock>,
     light: Option<crate::room_light::LightAdaptation>,
-    drawn: Option<(u32, Arc<Frame>)>,
+    drawn: Option<(u64, Arc<Frame>)>,
+    /// The show's place (the Ambient scene's location); `None` guesses from the time zone.
+    place: Option<SunLocation>,
+    /// Today's sunrise and sunset, and the local day and place they were worked out for.
+    sun: Option<SunTimes>,
+    sun_for: Option<(i64, Option<SunLocation>)>,
 }
 
 impl ClockSource {
@@ -488,6 +563,29 @@ impl ClockSource {
             clock,
             light: None,
             drawn: None,
+            place: None,
+            sun: Some(DEFAULT_SUN),
+            sun_for: None,
+        }
+    }
+
+    /// Works out today's sunrise and sunset again when the day or the place has changed since
+    /// they were last worked out (only the sun horizon asks).
+    fn refresh_sun(&mut self) {
+        let offset = crate::live_input::localtime::utc_offset();
+        let unix = self.clock.unix_secs();
+        let day = (unix + i64::from(offset)).div_euclid(86_400);
+        if self.sun_for == Some((day, self.place)) {
+            return;
+        }
+        let place = self
+            .place
+            .unwrap_or_else(|| SunLocation::from_utc_offset(offset));
+        let sun = lumap_core::sun::sun_times_unix(place, unix, offset);
+        self.sun_for = Some((day, self.place));
+        if sun != self.sun {
+            self.sun = sun;
+            self.drawn = None;
         }
     }
 }
@@ -495,23 +593,19 @@ impl ClockSource {
 impl FrameSource for ClockSource {
     fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
         let s = self.clock.seconds_of_day();
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let second = s.floor() as u32;
-        let key = if !self.look.seconds
-            && matches!(self.look.face, ClockFace::Digital | ClockFace::Pulse)
-        {
-            (second / 60) * 60
-        } else {
-            second
-        };
+        if self.look.face == ClockFace::SolarHorizon {
+            self.refresh_sun();
+        }
+        let (key, at) = art::frame_key(self.look, s);
         match &self.drawn {
-            Some((at, frame)) if *at == key => Some(frame.clone()),
+            Some((drawn, frame)) if *drawn == key => Some(frame.clone()),
             _ => {
-                let frame = Arc::new(draw_with_light(
+                let frame = Arc::new(draw_with_sun(
                     self.look,
-                    f64::from(key),
+                    at,
                     self.look.size(),
                     self.light,
+                    self.sun,
                 ));
                 self.drawn = Some((key, frame.clone()));
                 Some(frame)
@@ -538,7 +632,13 @@ impl FrameSource for ClockSource {
             self.drawn = None;
         }
     }
+    fn configure_project(&mut self, project: &Project) {
+        // The next sun horizon frame works the sun out again for the new place.
+        self.place = project.ambient.location;
+    }
 }
 
+#[cfg(test)]
+mod art_tests;
 #[cfg(test)]
 mod tests;

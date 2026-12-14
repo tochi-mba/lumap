@@ -31,28 +31,46 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
             for f in ClockFace::ALL {
                 ui.selectable_value(&mut chosen, f, f.label());
             }
-        });
+        })
+        .response
+        .on_hover_text(format!(
+            "Words, Split flap, Sun horizon and Bauhaus are the art faces. OSC: /source/{id}/face"
+        ));
     let mut secs = *seconds;
-    ui.checkbox(&mut secs, "Show seconds");
+    ui.add_enabled(
+        chosen.shows_seconds(),
+        egui::Checkbox::new(&mut secs, "Show seconds"),
+    )
+    .on_hover_text(format!("OSC: /source/{id}/seconds"))
+    .on_disabled_hover_text("A word clock reads in words, to the minute: it has no seconds.");
     let mut h24 = *hours24;
     ui.add_enabled(
-        matches!(chosen, ClockFace::Digital | ClockFace::Pulse),
+        chosen.writes_the_hour(),
         egui::Checkbox::new(&mut h24, "24 hours"),
     )
-    .on_disabled_hover_text("Only the Digital and Pulse faces write the hour as digits.");
+    .on_hover_text(format!("OSC: /source/{id}/hours24"))
+    .on_disabled_hover_text(
+        "Only the faces that write the hour as a number (Digits, Pulse, Split flap, Sun horizon \
+         and Bauhaus) have 12 or 24 hours.",
+    );
     let mut is_wide = *wide;
     ui.add_enabled(
-        matches!(chosen, ClockFace::Digital | ClockFace::Pulse),
+        chosen.can_go_wide(),
         egui::Checkbox::new(&mut is_wide, "Wide digits"),
     )
-    .on_hover_text("For a wide place: the digits fill it instead of sitting in a square.")
-    .on_disabled_hover_text("Only the Digital and Pulse faces can spread their digits wide.");
+    .on_hover_text(format!(
+        "For a wide place: the clock fills it instead of sitting in a square. OSC: /source/{id}/wide"
+    ))
+    .on_disabled_hover_text(
+        "Only Digits, Pulse, Split flap and Bauhaus can spread wide; the other faces stay square.",
+    );
     let mut halo = *glow;
     let halo_resp = ui
         .horizontal(|ui| {
             let label = ui.label("Clock glow");
             ui.add(egui::Slider::new(&mut halo, 0.0..=1.0).show_value(false))
                 .labelled_by(label.id)
+                .on_hover_text(format!("OSC: /source/{id}/glow"))
         })
         .inner;
     let mut c = *color;

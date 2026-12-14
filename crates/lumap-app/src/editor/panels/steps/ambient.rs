@@ -73,6 +73,13 @@ pub(super) fn choices(editor: &Editor) -> Vec<(String, Content)> {
         ("Clock with digits".to_string(), clock(ClockFace::Digital)),
         ("Orbit clock".to_string(), clock(ClockFace::Orbit)),
         ("Pulse clock".to_string(), clock(ClockFace::Pulse)),
+        ("Word clock".to_string(), clock(ClockFace::Word)),
+        ("Split flap clock".to_string(), clock(ClockFace::SplitFlip)),
+        (
+            "Sun horizon clock".to_string(),
+            clock(ClockFace::SolarHorizon),
+        ),
+        ("Bauhaus clock".to_string(), clock(ClockFace::Bauhaus)),
         (
             "Notifications banner".to_string(),
             Content::Kind(SourceKind::Notifications {

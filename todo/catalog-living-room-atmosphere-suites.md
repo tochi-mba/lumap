@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: ambient
 files: [crates/lumap-session/src/state/ambient_recipes.rs, crates/lumap-session/src/state/ambient_atmosphere.rs, crates/lumap-session/src/state/lamp_glow.rs]
-depends: [catalog-art-clocks-and-style-packs, catalog-pro-room-widgets]
+depends: [catalog-pro-room-widgets]
 added: 2026-12-13
 ---
 Done already (pr45-atmos): the five suites exist and work (`AmbientPreset::LivingLoft`,
