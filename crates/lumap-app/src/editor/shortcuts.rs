@@ -131,6 +131,7 @@ impl LumapApp {
                 })
             };
             self.editor.apply_gamepad(pad, &mut input);
+            self.editor.apply_tilt(&pad, &mut input);
             self.editor.tick_builtin_game(now, input);
             self.live.game_sfx.set_route(self.editor.game.sfx_route);
             self.flush_gamepad_rumble();

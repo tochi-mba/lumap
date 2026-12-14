@@ -81,6 +81,12 @@ pub struct GameConfig {
     /// How hard the built-in game plays (`/game/difficulty`); Chill unless the show chose.
     #[serde(default, skip_serializing_if = "crate::arcade::Difficulty::is_default")]
     pub difficulty: crate::arcade::Difficulty,
+    /// Tilting the controller sideways steers the game (`/game/tilt`; pads with motion only).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tilt_steer: bool,
+    /// Haptic clips shaped in the clip studio and saved with the show ([`SavedClip`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub haptic_clips: Vec<SavedClip>,
 }
 
 impl Default for GameConfig {
@@ -102,6 +108,8 @@ impl Default for GameConfig {
             controller_roles: Vec::new(),
             surface_roles: BTreeMap::new(),
             difficulty: crate::arcade::Difficulty::default(),
+            tilt_steer: false,
+            haptic_clips: Vec::new(),
         }
     }
 }
@@ -147,6 +155,7 @@ impl GameConfig {
             ["vibration"] => Some(ParamValue::Bool(self.vibration)),
             ["vibration_percent"] => Some(ParamValue::Number(f64::from(self.vibration_percent))),
             ["deadzone"] => Some(ParamValue::Number(f64::from(self.stick_deadzone))),
+            ["tilt"] => Some(ParamValue::Bool(self.tilt_steer)),
             ["spout_sender"] => Some(ParamValue::Text(self.spout_sender.clone())),
             ["osc_port"] => Some(ParamValue::Number(f64::from(self.osc_port))),
             ["difficulty"] => Some(ParamValue::Text(self.difficulty.name().to_string())),
@@ -169,6 +178,7 @@ impl GameConfig {
                 Some(value.as_bool().map(|v| self.keep_game_focus = v).is_some())
             }
             ["vibration"] => Some(value.as_bool().map(|v| self.vibration = v).is_some()),
+            ["tilt"] => Some(value.as_bool().map(|v| self.tilt_steer = v).is_some()),
             ["vibration_percent"] => Some(
                 value
                     .as_f64()
@@ -665,6 +675,8 @@ impl Project {
 }
 
 mod backdrop;
+mod clips;
+pub use clips::{clean_clip_name, SavedClip, MAX_CLIP_NAME, MAX_SAVED_CLIPS};
 mod stage_v2;
 mod template;
 pub use stage_v2::{

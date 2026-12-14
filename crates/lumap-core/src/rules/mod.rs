@@ -175,6 +175,8 @@ pub enum RuleTrigger {
     },
     /// Someone came back into a room that had been empty for a minute or more.
     RoomActive,
+    /// The show remote controller was shaken (three quick swings; see [`shake`]).
+    GamepadShake,
 }
 
 fn default_button() -> String {
@@ -218,6 +220,7 @@ impl RuleTrigger {
             Self::ProjectorMoved => "Projector moved",
             Self::Presence { .. } => "Presence",
             Self::RoomActive => "Someone comes in",
+            Self::GamepadShake => "Controller shaken",
         }
     }
 
@@ -271,6 +274,7 @@ impl RuleTrigger {
             }
             Self::Presence { state } => format!("Room turns {}", state.trim()),
             Self::RoomActive => "Someone comes in".to_string(),
+            Self::GamepadShake => "Controller shaken".to_string(),
         }
     }
 
@@ -348,7 +352,8 @@ impl RuleTrigger {
             }
             (Self::WifiLost, RuleEvent::WifiLost)
             | (Self::ProjectorMoved, RuleEvent::ProjectorMoved)
-            | (Self::RoomActive, RuleEvent::RoomActive) => true,
+            | (Self::RoomActive, RuleEvent::RoomActive)
+            | (Self::GamepadShake, RuleEvent::GamepadShake) => true,
             (Self::RoomEmpty { minutes: need }, RuleEvent::RoomEmpty { minutes, from }) => {
                 // Fires once, when the quiet spell reaches `need`, however the minutes came.
                 *from < *need && *minutes >= *need
@@ -746,6 +751,8 @@ pub enum RuleEvent {
     },
     /// Someone came back into a room that had been empty.
     RoomActive,
+    /// The show remote controller was shaken.
+    GamepadShake,
 }
 
 /// Output produced by [`RuleEngine::evaluate`] for one rule firing.
@@ -770,6 +777,7 @@ pub struct RuleEngine {
 
 mod presets;
 pub mod remap;
+pub mod shake;
 pub mod trace;
 pub mod watch;
 
