@@ -234,6 +234,11 @@ pub struct GameRuntime {
     pub sfx_muted: bool,
     /// How loud the built-in game's sound effects play, 0 to 1.
     pub sfx_volume: f32,
+    /// Where the built-in game's sound effects play: the room's speakers or the controller's.
+    pub sfx_route: lumap_sources::game_sfx::SfxRoute,
+    /// What the sound player says about the controller route (still looking, the speaker it
+    /// plays on, or none found), shown under the choice.
+    pub sfx_route_note: Option<String>,
     /// The editor's keyboard focus is to be let go of at the next frame, so Space and the
     /// arrows reach the game rather than the button or field that had it.
     pub release_focus: bool,
@@ -289,6 +294,8 @@ impl Default for GameRuntime {
             sfx_muted: false,
             #[allow(clippy::cast_possible_truncation)]
             sfx_volume: lumap_sources::game_sfx::DEFAULT_SFX_VOLUME as f32,
+            sfx_route: lumap_sources::game_sfx::SfxRoute::default(),
+            sfx_route_note: None,
             release_focus: false,
             dev: super::game_dev::GameDev::default(),
             glow: super::lamp_glow::LampGlow::default(),

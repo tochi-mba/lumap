@@ -103,6 +103,16 @@ impl Editor {
         }
     }
 
+    /// Chooses where the built-in game's sound effects play: the room's speakers, or the
+    /// speaker of a controller plugged in by USB.
+    pub fn set_game_sfx_route(&mut self, route: lumap_sources::game_sfx::SfxRoute) {
+        if route == self.game.sfx_route {
+            return;
+        }
+        self.game.sfx_route = route;
+        self.status = format!("Game sounds: {}", route.label());
+    }
+
     /// Whether the editor's keyboard focus is to be let go of this frame, so the game's keys
     /// reach it; asking clears it.
     pub fn take_focus_release(&mut self) -> bool {
@@ -229,5 +239,13 @@ mod tests {
         assert!((e.game.sfx_volume - 1.0).abs() < 1e-6);
         e.set_game_sfx_volume(f32::NAN);
         assert!((e.game.sfx_volume - 1.0).abs() < 1e-6);
+        use lumap_sources::game_sfx::SfxRoute;
+        assert_eq!(e.game.sfx_route, SfxRoute::RoomSpeakers);
+        e.set_game_sfx_route(SfxRoute::Controller);
+        assert_eq!(e.game.sfx_route, SfxRoute::Controller);
+        assert_eq!(e.status, "Game sounds: Controller (USB only)");
+        e.status.clear();
+        e.set_game_sfx_route(SfxRoute::Controller);
+        assert!(e.status.is_empty(), "choosing it again says nothing");
     }
 }

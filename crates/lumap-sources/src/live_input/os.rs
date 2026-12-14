@@ -39,3 +39,64 @@ pub fn speak_text(clean: &str) {
         }
     }
 }
+
+/// The names of this machine's sound outputs that are plugged in, as the operating system
+/// names them (`Speakers (Wireless Controller)`): the names `ffplay` takes in
+/// `SDL_AUDIO_DEVICE_NAME` to play somewhere other than the default output. Listed on Windows
+/// (its playback endpoints, through `PowerShell`; this takes about a second, so ask from a
+/// thread); empty elsewhere.
+#[must_use]
+pub fn audio_outputs() -> Vec<String> {
+    #[cfg(target_os = "windows")]
+    {
+        // Render endpoints are `{0.0.0.*}`; capture ones (microphones) are `{0.0.1.*}`.
+        let script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; \
+             Get-PnpDevice -Class AudioEndpoint -Status OK -ErrorAction SilentlyContinue | \
+             Where-Object { $_.InstanceId -like 'SWD\\MMDEVAPI\\{0.0.0.*' } | \
+             ForEach-Object { $_.FriendlyName }";
+        super::background("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .map(|out| parse_audio_outputs(&String::from_utf8_lossy(&out.stdout)))
+            .unwrap_or_default()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Vec::new()
+    }
+}
+
+/// The output names in a listing of one per line: trimmed, blank lines and repeats left out.
+#[must_use]
+pub fn parse_audio_outputs(text: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if !names.iter().any(|n| n == line) {
+            names.push(line.to_string());
+        }
+    }
+    names
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_output_listing_is_read_one_name_a_line() {
+        let text = "Speakers (Realtek(R) Audio)\r\n\r\n  Speakers (Wireless Controller)  \r\n\
+                    Speakers (Realtek(R) Audio)\r\n";
+        assert_eq!(
+            parse_audio_outputs(text),
+            [
+                "Speakers (Realtek(R) Audio)",
+                "Speakers (Wireless Controller)"
+            ]
+        );
+        assert!(parse_audio_outputs("").is_empty());
+        // Whatever this machine has, listing never fails.
+        let _ = audio_outputs();
+    }
+}

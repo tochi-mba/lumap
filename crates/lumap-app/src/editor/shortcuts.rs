@@ -132,6 +132,7 @@ impl LumapApp {
             };
             self.editor.apply_gamepad(pad, &mut input);
             self.editor.tick_builtin_game(now, input);
+            self.live.game_sfx.set_route(self.editor.game.sfx_route);
             self.flush_gamepad_rumble();
             let sfx = self.editor.take_game_sfx();
             self.live
@@ -142,8 +143,11 @@ impl LumapApp {
                 .game_sfx
                 .play_all(&sfx, self.editor.project.blackout, now);
         } else {
+            self.live.game_sfx.set_route(self.editor.game.sfx_route);
+            self.live.game_sfx.poll_outputs();
             self.live.game_sfx.reap();
         }
+        self.editor.game.sfx_route_note = self.live.game_sfx.route_note();
         let k = ctx.input_mut(|i| read_keys(i, typing, game_active));
         let live = self.editor.show_mode;
         let active_modal = self.active_modal();

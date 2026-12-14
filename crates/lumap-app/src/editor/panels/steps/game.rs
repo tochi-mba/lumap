@@ -7,6 +7,7 @@ use super::super::super::Editor;
 use super::super::{draft_field, Actions, PanelState};
 use eframe::egui::{self, RichText};
 use lumap_core::arcade::{ArcadeHud, GameKind};
+use lumap_sources::game_sfx::SfxRoute;
 
 /// What the pill on the Game Mode card says, and whether it is lit.
 pub fn pill(editor: &Editor) -> (String, bool) {
@@ -265,7 +266,33 @@ fn sfx_volume(ui: &mut egui::Ui, editor: &mut Editor) {
             editor.set_game_sfx_volume(volume);
         }
     });
+    ui.horizontal_wrapped(|ui| {
+        let current = editor.game.sfx_route;
+        let mut chosen = current;
+        egui::ComboBox::from_label(SFX_ROUTE)
+            .selected_text(current.label())
+            .show_ui(ui, |ui| {
+                for route in SfxRoute::ALL {
+                    ui.selectable_value(&mut chosen, route, route.label());
+                }
+            })
+            .response
+            .on_hover_text(
+                "Play the game's short sound effects on the room's speakers, or on the \
+                 controller's own speaker. The controller needs to be plugged in by USB: over \
+                 Bluetooth Windows gives it no speaker to play on.",
+            );
+        if chosen != current {
+            editor.set_game_sfx_route(chosen);
+        }
+    });
+    if let Some(note) = editor.game.sfx_route_note.clone() {
+        ui.label(RichText::new(note).weak().small());
+    }
 }
+
+/// Chooses where the game's sound effects play.
+pub const SFX_ROUTE: &str = "Game sounds";
 
 /// The fold the game-engine controls live in: open in Studio mode, closed in Starter.
 pub const DEV_SECTION: &str = "For game developers";
