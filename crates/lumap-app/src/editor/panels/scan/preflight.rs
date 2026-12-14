@@ -133,10 +133,15 @@ fn contains_any(haystack: &str, needles: &[&str]) -> bool {
 }
 
 /// Renders an inline plain-English camera recovery box with Retry, Switch Cam, and 4-corner pin.
+///
+/// `in_use` is the camera the caller resolved and is looking at: the show's choice, or the
+/// first camera when the show names none. Retry camera closes that one so the hub opens it
+/// afresh on its next `ensure`.
 pub fn recovery_card(
     ui: &mut egui::Ui,
     recovery: &CameraRecovery,
     device_names: &[String],
+    in_use: &str,
     editor: &mut Editor,
     hub: &mut CameraHub,
     actions: &mut Actions,
@@ -159,28 +164,44 @@ pub fn recovery_card(
             );
             ui.add(egui::Label::new(RichText::new(&recovery.detail).weak().small()).wrap());
             ui.add_space(4.0);
-            recovery_actions_row(ui, device_names, editor, hub, actions);
+            recovery_actions_row(ui, device_names, in_use, editor, hub, actions);
         });
 }
+
+/// The label of the recovery row's button that opens the camera in use afresh.
+pub const RETRY_CAMERA: &str = "Retry camera";
+/// The accessible name of the recovery row's camera picker.
+pub const SWITCH_CAMERA: &str = "Switch camera";
 
 fn recovery_actions_row(
     ui: &mut egui::Ui,
     device_names: &[String],
+    in_use: &str,
     editor: &mut Editor,
     hub: &mut CameraHub,
     actions: &mut Actions,
 ) {
     let chosen = editor.project.camera.device.clone();
     ui.horizontal_wrapped(|ui| {
-        if ui.small_button("Retry camera").clicked() {
-            if !chosen.is_empty() {
-                hub.close_device(&chosen);
+        if ui.small_button(RETRY_CAMERA).clicked() {
+            // The camera actually in use, which is the first camera when none was picked (a
+            // phone webcam, usually): closing only the picked one left a frozen phone frozen.
+            let device = if in_use.is_empty() {
+                chosen.as_str()
+            } else {
+                in_use
+            };
+            if !device.is_empty() {
+                // Stopped first, so a stream shared with camera content is not handed back
+                // as it was when the hub opens the camera again.
+                hub.restart(device);
+                hub.close_device(device);
             }
             hub.refresh();
         }
         if device_names.len() > 1 {
             let label = if chosen.is_empty() {
-                "Switch camera".to_string()
+                SWITCH_CAMERA.to_string()
             } else {
                 format!("Camera: {chosen}")
             };
@@ -196,11 +217,7 @@ fn recovery_actions_row(
                 })
                 .response
                 .widget_info(|| {
-                    egui::WidgetInfo::labeled(
-                        egui::accesskit::Role::ComboBox,
-                        true,
-                        "Switch camera",
-                    )
+                    egui::WidgetInfo::labeled(egui::accesskit::Role::ComboBox, true, SWITCH_CAMERA)
                 });
         }
         if ui
@@ -250,7 +267,7 @@ pub fn preflight_panel(
             preflight_header(ui, &selected, &status, recovery.as_ref(), hub);
             ui.add_space(4.0);
             if let Some(rec) = &recovery {
-                recovery_card(ui, rec, &names, editor, hub, actions);
+                recovery_card(ui, rec, &names, &selected, editor, hub, actions);
                 ui.add_space(4.0);
             }
             if !selected.is_empty() {

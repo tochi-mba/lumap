@@ -179,12 +179,15 @@ fn sheet_body(
         Phase::Done => done::show(ui, editor, session, skipped, max_h, state, actions),
         Phase::Failed(why) => {
             let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
+            let in_use = hub
+                .resolve_kept(&editor.project.camera.device)
+                .unwrap_or_default();
             let status = hub.status();
             let problem = Some(why.as_str());
             if let Some(rec) =
                 preflight::classify_camera_problem(&status, problem, !names.is_empty())
             {
-                preflight::recovery_card(ui, &rec, &names, editor, hub, actions);
+                preflight::recovery_card(ui, &rec, &names, &in_use, editor, hub, actions);
             } else {
                 ui.label(RichText::new(why).color(crate::theme::LIVE));
             }
