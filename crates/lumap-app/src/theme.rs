@@ -275,6 +275,16 @@ pub fn fonts() -> FontDefinitions {
     f
 }
 
+/// Every scroll area's bar: a slim solid one (6 px, 4 px from the content) that takes its own
+/// room beside the content. egui's default floating bar is invisible until hovered yet senses
+/// clicks over the area's rightmost 10 px, above whatever is laid there, so a button at a
+/// panel's right edge could not be clicked. The handle takes the widget colours of
+/// [`visuals`], so it stays in the REX palette.
+#[must_use]
+pub fn scroll_style() -> egui::style::ScrollStyle {
+    egui::style::ScrollStyle::solid()
+}
+
 /// Applies the theme, fonts, spacing and text sizes to a context. Idempotent.
 pub fn apply(ctx: &egui::Context) {
     ctx.set_fonts(fonts());
@@ -286,6 +296,7 @@ pub fn apply(ctx: &egui::Context) {
         style.spacing.interact_size.y = 22.0;
         style.spacing.window_margin = egui::Margin::same(14);
         style.spacing.menu_margin = egui::Margin::same(8);
+        style.spacing.scroll = scroll_style();
         style.text_styles = [
             (
                 TextStyle::Small,
