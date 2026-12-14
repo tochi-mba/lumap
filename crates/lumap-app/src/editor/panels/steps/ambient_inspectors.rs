@@ -125,6 +125,24 @@ pub fn notice_glow_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, ki
     }
     finish_drag(editor, &top_resp);
     finish_drag(editor, &color_resp);
+    test_notification_button(ui);
+}
+
+/// Puts a sample notification on the wall, to see the banner and the glow at work.
+fn test_notification_button(ui: &mut egui::Ui) {
+    if ui
+        .button("Send test notification")
+        .on_hover_text(
+            "Puts a sample message on every notification banner and glow, as a message from              the computer, OSC /notify or the phone remote would.",
+        )
+        .clicked()
+    {
+        lumap_sources::live_input::notices::push(
+            "lumap",
+            "Test notification",
+            "This is how a message looks on the wall.",
+        );
+    }
 }
 
 /// A notifications banner's timing, colour, words and pictures.
@@ -799,6 +817,7 @@ fn widget_kind_controls(
 
 /// How a banner draws its words: its style, its entrance, its plate and its app colours.
 fn banner_controls(ui: &mut egui::Ui, id: &str, look: &mut BannerLook) {
+    test_notification_button(ui);
     egui::ComboBox::from_label("Banner style")
         .selected_text(look.style.label())
         .show_ui(ui, |ui| {

@@ -138,6 +138,9 @@ impl Editor {
         } else {
             notice.title
         };
+        // An OSC /notify or a phone notification also reaches the wall's notification banner
+        // and glow, as a computer notification does.
+        lumap_sources::live_input::notices::push(&notice.topic, &title, &notice.body);
         if self.project.companion.enabled {
             self.push_companion_event(
                 lumap_core::companion::CompanionEventKind::Notification,
