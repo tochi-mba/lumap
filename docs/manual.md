@@ -387,7 +387,7 @@ seconds. Autosaves go next to the project; on the next open lumap offers to reco
   `claude-opus-5-5` by default; the key comes from `ANTHROPIC_API_KEY`). The answer streams in as it is written.
   Every change is tried first without touching the show: its card lists what would change
   (`surfaces[logo].opacity: 1 -> 0.25`) and draws the touched surfaces as a translucent ghost
-  over the projector, and nothing happens until you press **Approve** (or **Deny**). Read-only
+  over the projector (and in place on the Map canvas and the Stage view), and nothing happens until you press **Approve** (or **Deny**). Read-only
   looks can skip the card (*Settings > Auto-approve read-only Co-Pilot steps*). An approved step waits while you are
   dragging or typing, is listed in the Lab activity as `Co-Pilot` with the ring pointing at the
   control, and is refused by the show-mode rules like any other command. **Undo Co-Pilot

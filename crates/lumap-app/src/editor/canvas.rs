@@ -94,6 +94,8 @@ pub struct CanvasState {
     pub companion: CompanionUiState,
     /// What the right-click menus remember: what was clicked, the copied surface.
     pub menu: super::canvas_menu::MenuState,
+    /// The Co-Pilot's pending change, painted over the surfaces it touches.
+    pub ghost: super::ghost_overlay::GhostOverlay,
 }
 
 /// UI-only toggles for rendering and editing the AI Companion overlay on the canvas.
@@ -182,6 +184,7 @@ impl Default for CanvasState {
             focus: super::focus_view::FocusView::default(),
             companion: CompanionUiState::default(),
             menu: super::canvas_menu::MenuState::default(),
+            ghost: super::ghost_overlay::GhostOverlay::default(),
         }
     }
 }
@@ -425,6 +428,7 @@ pub fn show(
             &output_id,
         ) | super::panels::steps::pet_canvas::waypoint_overlay(ui, rect, avail, editor, &output_id);
     state.handles.wall.clone_from(&scan);
+    state.ghost.paint_canvas(&painter, rect, &output_id);
     painter.rect_stroke(
         rect,
         0.0,

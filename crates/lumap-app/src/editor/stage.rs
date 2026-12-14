@@ -198,6 +198,7 @@ pub fn show(
     draw_placed_outputs(ui, &painter, editor, state, avail, format);
     draw_overlaps(ui, &painter, &placed, (origin, scale));
     draw_output_chrome(&painter, editor, monitors, &state.stage_rects);
+    state.ghost.paint_stage(&painter, &state.stage_rects);
 
     if dock_h > 0.0 {
         let dock_area = Rect::from_min_max(Pos2::new(avail.min.x, avail.max.y - dock_h), avail.max);
