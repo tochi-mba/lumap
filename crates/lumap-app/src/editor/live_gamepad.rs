@@ -252,7 +252,9 @@ impl LumapApp {
                     now.saturating_duration_since(at) >= Duration::from_millis(50)
                 });
             if immediate || due {
-                hub.set_lightbar(target.0, target.1, target.2);
+                // The room pad's own light bar, when it is a Sony pad lumap reads directly.
+                let room = self.editor.game.pads.rumble_slot(&PadTarget::Room);
+                hub.set_lightbar_on(room, target.0, target.1, target.2);
                 self.editor.game.last_sent_lightbar = Some(target);
                 self.editor.game.last_lightbar_sent_at = Some(now);
             }

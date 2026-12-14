@@ -81,6 +81,9 @@ pub struct GameConfig {
     /// How hard the built-in game plays (`/game/difficulty`); Chill unless the show chose.
     #[serde(default, skip_serializing_if = "crate::arcade::Difficulty::is_default")]
     pub difficulty: crate::arcade::Difficulty,
+    /// Haptic clips shaped in the clip studio and saved with the show ([`SavedClip`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub haptic_clips: Vec<SavedClip>,
 }
 
 impl Default for GameConfig {
@@ -102,6 +105,7 @@ impl Default for GameConfig {
             controller_roles: Vec::new(),
             surface_roles: BTreeMap::new(),
             difficulty: crate::arcade::Difficulty::default(),
+            haptic_clips: Vec::new(),
         }
     }
 }
@@ -647,6 +651,8 @@ impl Project {
 }
 
 mod backdrop;
+mod clips;
+pub use clips::{clean_clip_name, SavedClip, MAX_CLIP_NAME, MAX_SAVED_CLIPS};
 mod stage_v2;
 mod template;
 pub use stage_v2::{

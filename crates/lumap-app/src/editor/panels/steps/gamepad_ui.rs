@@ -283,7 +283,9 @@ fn header_pills(
     }
     let proto = match pad.source {
         GamepadSource::None => "Off",
-        GamepadSource::XInput | GamepadSource::Ds4Udp => pad.source.label(),
+        GamepadSource::XInput | GamepadSource::Ds4Udp | GamepadSource::SonyHid => {
+            pad.source.label()
+        }
     };
     pills.push((
         proto.to_string(),

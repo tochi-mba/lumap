@@ -8,7 +8,9 @@
 //!
 //! Several controllers at once: the helper reports every `XInput` slot and the DSU listener
 //! keeps every slot's pad apart by slot and MAC, so [`GamepadHub::devices`] lists each pad
-//! under a stable id ([`devices`]) and [`GamepadHub::rumble_on`] buzzes one of them. Sticks
+//! under a stable id ([`devices`]) and [`GamepadHub::rumble_on`] buzzes one of them. A Sony
+//! pad with no `DS4Windows` is read and driven straight over HID by the helper ([`sony`]): its
+//! own card, its own rumble and its own light bar. Sticks
 //! are handed on raw; each pad's measured rest is taken off first ([`rest::centre_state`]),
 //! then the one user deadzone is applied where they are read ([`apply_deadzone`]).
 
@@ -43,6 +45,8 @@ pub enum GamepadSource {
     XInput,
     /// `DS4Windows` DSU / Cemuhook UDP server (includes `DualShock` 4 touchpad).
     Ds4Udp,
+    /// A Sony `DualSense` or `DualShock` 4 read straight over HID, with no `DS4Windows`.
+    SonyHid,
 }
 
 impl GamepadSource {
@@ -53,6 +57,7 @@ impl GamepadSource {
             Self::None => "No controller",
             Self::XInput => "XInput (DS4Windows)",
             Self::Ds4Udp => "DS4Windows UDP",
+            Self::SonyHid => "Sony direct",
         }
     }
 }
@@ -160,6 +165,17 @@ struct Shared {
     hid: HidLink,
     /// The MAC each occupied slot had (see [`devices::merge_devices`]).
     slot_mac: [Option<[u8; 6]>; 4],
+    /// Each Sony HID handle's last `S` line (link, MAC, pad) and when it came.
+    sony: [Option<SonyPad>; sony::MAX_SONY],
+}
+
+/// One Sony HID handle as the helper last reported it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct SonyPad {
+    link: HidLink,
+    mac: Option<[u8; 6]>,
+    state: Option<GamepadState>,
+    at: Instant,
 }
 
 impl Shared {
@@ -190,6 +206,34 @@ impl Shared {
         }
     }
 
+    /// Takes one helper `S` line: a Sony HID handle and the pad its latest report shows.
+    fn take_sony(&mut self, line: &SonyLine, now: Instant) {
+        if let Some(e) = self.sony.get_mut(usize::from(line.idx)) {
+            *e = Some(SonyPad {
+                link: line.link,
+                mac: line.mac,
+                state: line.state(),
+                at: now,
+            });
+        }
+    }
+
+    /// The Sony handles open at `now` (heard within [`XINPUT_FRESH`]).
+    fn sony_links(&self, now: Instant) -> [Option<HidLink>; sony::MAX_SONY] {
+        self.sony.map(|e| {
+            e.filter(|p| now.saturating_duration_since(p.at) <= XINPUT_FRESH)
+                .map(|p| p.link)
+        })
+    }
+
+    /// True when an `XInput` pad is live at `now` (`DS4Windows` drives the motors then).
+    fn xinput_live(&self, now: Instant) -> bool {
+        self.xinput
+            .iter()
+            .flatten()
+            .any(|(s, at)| s.connected && now.saturating_duration_since(*at) <= XINPUT_FRESH)
+    }
+
     /// Every pad fresh at `now`, joined (see [`devices::merge_devices`]).
     fn devices(&mut self, now: Instant) -> Vec<ControllerDevice> {
         let fresh_x = self.xinput.map(|e| {
@@ -207,6 +251,17 @@ impl Shared {
             d.state.hid_connected = self.hid.open;
             d.state.hid_pid = self.hid.pid;
         }
+        let fresh_s: Vec<(u8, Option<[u8; 6]>, GamepadState)> = self
+            .sony
+            .iter()
+            .zip(0u8..)
+            .filter_map(|(e, i)| {
+                let p = e.filter(|p| now.saturating_duration_since(p.at) <= XINPUT_FRESH)?;
+                Some((i, p.mac, p.state?))
+            })
+            .collect();
+        let heard = self.dsu_heard(now);
+        sony::add_sony_pads(&mut devs, &fresh_s, heard);
         devs
     }
 
@@ -226,13 +281,10 @@ pub struct GamepadHub {
     xinput_stdin: Mutex<Option<ChildStdin>>,
     xinput_thread: Option<JoinHandle<()>>,
     dsu_thread: Option<JoinHandle<()>>,
-    /// The last lightbar asked for and the HID product it was sent to, so a `DualSense` that
-    /// links again (or late) is given its colour.
-    lightbar: Mutex<LastLightbar>,
+    /// Every Sony handle's motors and light bar, resent whenever either changes or the handle
+    /// links again.
+    hid: Mutex<HidPads>,
 }
-
-/// The last lightbar `(rgb, flash_on, flash_off)` asked for, and the HID product it went to.
-type LastLightbar = (Option<([u8; 3], u8, u8)>, u16);
 
 impl GamepadHub {
     /// Starts polling `DS4Windows` UDP (`127.0.0.1:26760`) and, on Windows, `XInput`.
@@ -274,7 +326,7 @@ impl GamepadHub {
             xinput_stdin: Mutex::new(xinput_stdin),
             xinput_thread,
             dsu_thread,
-            lightbar: Mutex::new((None, 0)),
+            hid: Mutex::new(HidPads::default()),
         }
     }
 
@@ -288,11 +340,14 @@ impl GamepadHub {
     /// Triggers dual-motor controller vibration on the first pad with optional pulse
     /// modulation rate in Hz (`0.0` = steady continuous rumble, `0.5..=30.0` = oscillating).
     pub fn rumble_modulated(&self, left: f32, right: f32, duration_ms: u32, rate_hz: f32) {
-        self.send_helper_cmd(&format_rumble_command(left, right, duration_ms, rate_hz));
+        self.rumble_on(None, left, right, duration_ms, rate_hz);
     }
 
-    /// Vibration on one pad's `XInput` slot (`None`: the first pad, as [`Self::rumble_modulated`]).
-    /// A zero length stops that slot only. Each slot rumbles on its own, at the same time.
+    /// Vibration on one pad: its `XInput` slot (`0..=3`), a Sony pad read over HID
+    /// ([`sony::SONY_RUMBLE_BASE`] `+ handle`, as its [`ControllerDevice::rumble_slot`] says),
+    /// or with `None` the first pad (the first Sony pad when no `XInput` pad is live). A zero
+    /// length stops that pad only (with `None`, every pad). Each pad rumbles on its own, at
+    /// the same time.
     pub fn rumble_on(
         &self,
         slot: Option<u8>,
@@ -301,50 +356,82 @@ impl GamepadHub {
         duration_ms: u32,
         rate_hz: f32,
     ) {
-        self.send_helper_cmd(&format_rumble_command_for(
-            slot,
-            left,
-            right,
-            duration_ms,
-            rate_hz,
-        ));
+        if slot.is_none() && duration_ms == 0 {
+            self.stop_rumble();
+            return;
+        }
+        let now = Instant::now();
+        let (links, xinput_live) = self.sony_now(now);
+        let sony_target = {
+            let mut hid = self.hid.lock().unwrap_or_else(PoisonError::into_inner);
+            hid.set_links(&links);
+            let idx = sony::sony_index(slot)
+                .or_else(|| hid.first_open().filter(|_| slot.is_none() && !xinput_live));
+            idx.map(|i| {
+                hid.rumble(i, left, right, duration_ms, rate_hz, now);
+                hid.tick(now, !xinput_live)
+            })
+        };
+        match sony_target {
+            Some(cmds) => {
+                for c in cmds {
+                    self.send_helper_cmd(&c);
+                }
+            }
+            None => self.send_helper_cmd(&format_rumble_command_for(
+                slot,
+                left,
+                right,
+                duration_ms,
+                rate_hz,
+            )),
+        }
     }
 
-    /// Updates the Sony HID lightbar RGB colour and hardware blink duty cycle (`0` = steady):
-    /// the `DualShock` 4 report the helper builds, or a `DualSense` report built here.
+    /// Updates the light bar RGB colour and hardware blink duty cycle (`0` = steady; a
+    /// `DualSense` shows a blinking colour steady) of the first Sony pad linked.
     pub fn set_lightbar(&self, rgb: [u8; 3], flash_on: u8, flash_off: u8) {
-        let hid = self.hid_link();
-        {
-            let mut g = self.lightbar.lock().unwrap_or_else(PoisonError::into_inner);
-            *g = (Some((rgb, flash_on, flash_off)), hid.pid);
-        }
-        self.send_lightbar(hid, rgb, flash_on, flash_off);
+        self.set_lightbar_on(None, rgb, flash_on, flash_off);
     }
 
-    fn send_lightbar(&self, hid: HidLink, rgb: [u8; 3], flash_on: u8, flash_off: u8) {
-        if dualsense::is_dualsense(hid.pid) {
-            // The DualSense has no hardware blink: a blinking lamp shows its colour steady.
-            let _ = (flash_on, flash_off);
-            let report = dualsense::encode_for_link(
-                dualsense::Output {
-                    rgb,
-                    player_leds: 0x04,
-                    ..dualsense::Output::default()
-                },
-                hid.out_len,
-                0,
-            );
-            self.send_helper_cmd(&format_hid_command(&report));
-        } else {
-            self.send_helper_cmd(&format_lightbar_command(rgb, flash_on, flash_off));
+    /// The light bar of one pad: a Sony pad read over HID by its rumble slot
+    /// ([`sony::SONY_RUMBLE_BASE`] `+ handle`), else (an `XInput` slot, or `None`) the first
+    /// Sony pad linked. A pad not linked yet is given its colour when it links.
+    pub fn set_lightbar_on(&self, slot: Option<u8>, rgb: [u8; 3], flash_on: u8, flash_off: u8) {
+        let now = Instant::now();
+        let (links, xinput_live) = self.sony_now(now);
+        let cmds = {
+            let mut hid = self.hid.lock().unwrap_or_else(PoisonError::into_inner);
+            hid.set_links(&links);
+            let idx = sony::sony_index(slot)
+                .or_else(|| hid.first_open())
+                .unwrap_or(0);
+            hid.set_lightbar(idx, rgb, flash_on, flash_off);
+            hid.tick(now, !xinput_live)
+        };
+        for c in cmds {
+            self.send_helper_cmd(&c);
         }
     }
 
-    fn hid_link(&self) -> HidLink {
-        self.shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .hid
+    /// The Sony handles open at `now` and whether an `XInput` pad is live.
+    fn sony_now(&self, now: Instant) -> ([Option<HidLink>; sony::MAX_SONY], bool) {
+        let g = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        (g.sony_links(now), g.xinput_live(now))
+    }
+
+    /// Brings every Sony pad's report up to date (a rumble's level over time, a pad that
+    /// linked again).
+    fn tick_sony(&self, now: Instant) {
+        let (links, xinput_live) = self.sony_now(now);
+        let cmds = {
+            let mut hid = self.hid.lock().unwrap_or_else(PoisonError::into_inner);
+            hid.set_links(&links);
+            hid.tick(now, !xinput_live)
+        };
+        for c in cmds {
+            self.send_helper_cmd(&c);
+        }
     }
 
     fn send_helper_cmd(&self, cmd: &str) {
@@ -361,26 +448,26 @@ impl GamepadHub {
 
     /// Immediately stops all controller vibration on every pad.
     pub fn stop_rumble(&self) {
-        self.rumble(0.0, 0.0, 0);
+        self.send_helper_cmd(&format_rumble_command(0.0, 0.0, 0, 0.0));
+        let now = Instant::now();
+        self.hid
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .stop_all(now);
+        self.tick_sony(now);
     }
 
-    /// Every controller connected now, in slot order (see [`devices`]). Also gives a
-    /// `DualSense` that has just linked the last lightbar colour.
+    /// Every controller connected now, in slot order (see [`devices`]), Sony pads read over
+    /// HID last. Also brings each Sony pad's motors and light bar up to date (a rumble's level
+    /// over time, the colour of a pad that has just linked).
     #[must_use]
     pub fn devices(&self) -> Vec<ControllerDevice> {
-        let (devs, hid) = {
+        let now = Instant::now();
+        let devs = {
             let mut g = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
-            (g.devices(Instant::now()), g.hid)
+            g.devices(now)
         };
-        let resend = {
-            let mut lb = self.lightbar.lock().unwrap_or_else(PoisonError::into_inner);
-            let changed = lb.1 != hid.pid;
-            lb.1 = hid.pid;
-            lb.0.filter(|_| changed && dualsense::is_dualsense(hid.pid))
-        };
-        if let Some((rgb, on, off)) = resend {
-            self.send_lightbar(hid, rgb, on, off);
-        }
+        self.tick_sony(now);
         devs
     }
 
@@ -441,13 +528,15 @@ pub mod dualsense;
 mod helper;
 mod protocol;
 pub mod rest;
+pub mod sony;
 use devices::merge_devices;
 pub use devices::{ControllerDevice, ControllerKey};
 pub use protocol::{
-    apply_deadzone, build_dsu_subscribe_packet, format_hid_command, format_lightbar_command,
-    format_rumble_command, format_rumble_command_for, parse_dsu_packet, parse_dsu_reading,
-    parse_xinput_line, parse_xinput_slot_line, DsuReading, HidLink, XInputLine,
+    apply_deadzone, build_dsu_subscribe_packet, format_hid_command, format_hid_command_to,
+    format_lightbar_command, format_rumble_command, format_rumble_command_for, parse_dsu_packet,
+    parse_dsu_reading, parse_xinput_line, parse_xinput_slot_line, DsuReading, HidLink, XInputLine,
 };
+use sony::{HidPads, SonyLine};
 
 fn run_dsu_loop(addr: SocketAddr, shared: &Arc<Mutex<Shared>>, stop: &Arc<AtomicBool>) {
     let Ok(socket) = UdpSocket::bind("127.0.0.1:0") else {

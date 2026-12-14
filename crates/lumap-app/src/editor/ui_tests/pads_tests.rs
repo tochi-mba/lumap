@@ -2,7 +2,10 @@
 //! controller is attached where the tests run).
 
 use super::*;
-use crate::editor::panels::steps::haptic_studio::{PLAY_CLIP, STOP_CLIP, STUDIO};
+use crate::editor::panels::steps::haptic_studio::{
+    ADD_KEY, CLIP_NAME, DELETE_KEY, KEY_TIME, PLAY_CLIP, REMOVE_CLIP, SAVE_CLIP, STOP_CLIP, STUDIO,
+    WAVEFORM,
+};
 use crate::editor::panels::steps::pads_ui::{rest_line, CONTROLLERS};
 use lumap_core::haptics::ControllerRole;
 use lumap_sources::live_input::gamepad::{
@@ -111,4 +114,41 @@ fn each_pad_centres_on_its_own_card_and_forget_drops_its_rest() {
     // Centre Pad 2 samples pad 2, not Player 1.
     click(&mut h, "Centre Pad 2 (DS4Windows UDP)");
     assert_eq!(h.state().editor.centring_pad(), Some(p2.as_str()));
+}
+
+#[test]
+fn the_clip_studio_adds_and_deletes_a_keyframe_and_saves_the_clip_with_the_show() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    h.state_mut().editor.set_pads(&[fake_pad(0, 0x10)]);
+    settle(&mut h);
+    click(&mut h, STUDIO);
+    assert!(h.query_by_label(WAVEFORM).is_some());
+    let before = h.state().editor.game.pads.studio.clip.keys.len();
+    let length = h.state().editor.game.pads.studio.clip.length_ms();
+    // Nothing selected: the new key goes 200 ms past the end, and is selected.
+    click(&mut h, ADD_KEY);
+    let clip = h.state().editor.game.pads.studio.clip.clone();
+    assert_eq!(clip.keys.len(), before + 1);
+    assert_eq!(clip.length_ms(), length + 200);
+    assert!(
+        h.query_by_label(KEY_TIME).is_some(),
+        "the new key is selected"
+    );
+    click(&mut h, DELETE_KEY);
+    assert_eq!(h.state().editor.game.pads.studio.clip.keys.len(), before);
+
+    click(&mut h, ADD_KEY);
+    let field = h.get_by_role_and_label(Role::TextInput, CLIP_NAME);
+    field.focus();
+    field.type_text("Door slam");
+    settle(&mut h);
+    click(&mut h, SAVE_CLIP);
+    let saved = &h.state().editor.project.game.haptic_clips;
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].name, "Door slam");
+    assert_eq!(saved[0].clip.keys.len(), before + 1);
+    // The menu offers it after the presets, and it can be taken out again.
+    click(&mut h, REMOVE_CLIP);
+    assert!(h.state().editor.project.game.haptic_clips.is_empty());
 }

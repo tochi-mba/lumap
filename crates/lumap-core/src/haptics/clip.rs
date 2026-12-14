@@ -257,6 +257,90 @@ impl HapticClip {
     }
 }
 
+/// The most keyframes a clip edited in the studio may hold.
+pub const MAX_KEYS: usize = 32;
+
+/// Editing a clip's keyframes (the clip studio): add, move, change and delete one key. Each
+/// keeps the keys in time order and inside `0..=MAX_RUMBLE_MS`, and returns where the key it
+/// touched sits now.
+impl HapticClip {
+    /// Adds a key at `at_ms` with the strengths the clip has there now (so the shape does
+    /// not change until it is moved), reached by a straight ramp. A key already at that time
+    /// is returned instead. `None` when the clip is full ([`MAX_KEYS`]).
+    pub fn insert_key(&mut self, at_ms: u32) -> Option<usize> {
+        let at_ms = at_ms.min(MAX_RUMBLE_MS);
+        if let Some(i) = self.keys.iter().position(|k| k.at_ms == at_ms) {
+            return Some(i);
+        }
+        if self.keys.len() >= MAX_KEYS {
+            return None;
+        }
+        let (left, right) = if self.keys.is_empty() || at_ms > self.length_ms() {
+            self.keys.last().map_or((0.0, 0.0), |k| (k.left, k.right))
+        } else {
+            self.envelope(at_ms as f32)
+        };
+        self.keys
+            .push(HapticKey::new(at_ms, left, right, Ease::Linear));
+        self.keys.sort_by_key(|k| k.at_ms);
+        self.keys.iter().position(|k| k.at_ms == at_ms)
+    }
+
+    /// Adds a key halfway between key `after` and the next one, or 200 ms past the last key
+    /// (`None` when there is no key yet: a key at 0). See [`Self::insert_key`].
+    pub fn add_key_after(&mut self, after: Option<usize>) -> Option<usize> {
+        let at = match (after, self.keys.last()) {
+            (_, None) => 0,
+            (Some(i), Some(last)) if i + 1 < self.keys.len() => {
+                let (a, b) = (self.keys[i].at_ms, self.keys[i + 1].at_ms);
+                if b - a < 2 {
+                    last.at_ms.saturating_add(200)
+                } else {
+                    a + (b - a) / 2
+                }
+            }
+            (_, Some(last)) => last.at_ms.saturating_add(200),
+        };
+        self.insert_key(at)
+    }
+
+    /// Moves key `i` to `at_ms` with strengths `left` and `right` (clamped), keeping its ease.
+    /// Another key already at that time is not overrun: the move stops one millisecond short.
+    /// `None` when there is no key `i`.
+    pub fn set_key(&mut self, i: usize, at_ms: u32, left: f32, right: f32) -> Option<usize> {
+        let ease = self.keys.get(i)?.ease;
+        let mut at = at_ms.min(MAX_RUMBLE_MS);
+        let taken = |t: u32, keys: &[HapticKey]| {
+            keys.iter().enumerate().any(|(j, k)| j != i && k.at_ms == t)
+        };
+        let old = self.keys[i].at_ms;
+        while taken(at, &self.keys) {
+            at = if at > old { at - 1 } else { at + 1 };
+        }
+        self.keys[i] = HapticKey::new(at, left, right, ease);
+        self.keys.sort_by_key(|k| k.at_ms);
+        self.keys.iter().position(|k| k.at_ms == at)
+    }
+
+    /// Sets how key `i` is reached. `false` when there is no key `i`.
+    pub fn set_key_ease(&mut self, i: usize, ease: Ease) -> bool {
+        self.keys.get_mut(i).is_some_and(|k| {
+            k.ease = ease;
+            true
+        })
+    }
+
+    /// Deletes key `i`. `false` when there is no key `i`.
+    pub fn remove_key(&mut self, i: usize) -> bool {
+        if i < self.keys.len() {
+            self.keys.remove(i);
+            true
+        } else {
+            false
+        }
+    }
+}
+
 impl Default for HapticClip {
     fn default() -> Self {
         Self::preset(CLIP_PRESETS[1]).unwrap_or_else(|| Self::from_pulse(RumblePulse::TAP))
@@ -366,5 +450,87 @@ mod tests {
         assert!(near(empty.eval(0.0), (0.0, 0.0)));
         let single = HapticClip::new(vec![HapticKey::new(0, 0.4, 0.2, Ease::Step)], 0.0, 1.0);
         assert!(near(single.envelope(0.0), (0.4, 0.2)));
+    }
+    #[test]
+    fn keys_are_added_moved_eased_and_deleted_in_time_order() {
+        let mut clip = HapticClip::new(
+            vec![
+                HapticKey::new(0, 0.0, 0.0, Ease::Step),
+                HapticKey::new(400, 1.0, 0.5, Ease::Linear),
+            ],
+            0.0,
+            1.0,
+        );
+        // A new key takes the strength the clip has there: the shape does not change.
+        assert_eq!(clip.insert_key(100), Some(1));
+        assert!(near((clip.keys[1].left, clip.keys[1].right), (0.25, 0.125)));
+        assert_eq!(clip.insert_key(100), Some(1), "one key per time");
+        // Past the end it holds the last key's strength.
+        assert_eq!(clip.insert_key(600), Some(3));
+        assert!(near((clip.keys[3].left, clip.keys[3].right), (1.0, 0.5)));
+        assert_eq!(clip.length_ms(), 600);
+        // Halfway between a key and the next, or 200 ms on from the last.
+        assert_eq!(clip.add_key_after(Some(0)), Some(1));
+        assert_eq!(clip.keys[1].at_ms, 50);
+        assert_eq!(clip.add_key_after(None), Some(5));
+        assert_eq!(clip.keys[5].at_ms, 800);
+        assert_eq!(clip.keys.len(), 6);
+
+        // Dragging a key past another re-sorts the keys and says where it went.
+        let at = clip.set_key(1, 500, 0.9, 2.0);
+        assert_eq!(at, Some(3));
+        assert_eq!(clip.keys[3].at_ms, 500);
+        assert!(near((clip.keys[3].left, clip.keys[3].right), (0.9, 1.0)));
+        assert!(clip.keys.windows(2).all(|w| w[0].at_ms < w[1].at_ms));
+        // Onto another key's time it stops a millisecond short.
+        let at = clip.set_key(3, 600, 0.1, 0.1).unwrap_or(99);
+        assert_eq!(clip.keys[at].at_ms, 599);
+        let at = clip.set_key(at, 100, 0.2, 0.2).unwrap_or(99);
+        assert_eq!(clip.keys[at].at_ms, 101);
+        assert_eq!(clip.set_key(99, 0, 0.0, 0.0), None);
+        assert_eq!(
+            clip.set_key(0, 9999, 0.0, 0.0).map(|i| clip.keys[i].at_ms),
+            Some(MAX_RUMBLE_MS)
+        );
+
+        assert!(clip.set_key_ease(0, Ease::Smooth));
+        assert!(!clip.set_key_ease(99, Ease::Smooth));
+        let n = clip.keys.len();
+        assert!(clip.remove_key(0));
+        assert!(!clip.remove_key(99));
+        assert_eq!(clip.keys.len(), n - 1);
+    }
+
+    #[test]
+    fn an_empty_clip_starts_at_zero_and_a_full_one_takes_no_more() {
+        let mut empty = HapticClip::new(Vec::new(), 0.0, 1.0);
+        assert_eq!(empty.add_key_after(None), Some(0));
+        assert_eq!(empty.keys[0].at_ms, 0);
+        assert!(near((empty.keys[0].left, empty.keys[0].right), (0.0, 0.0)));
+        let n = u32::try_from(MAX_KEYS).unwrap_or(32);
+        let mut full = HapticClip::new(
+            (0..n)
+                .map(|i| HapticKey::new(i * 10, 0.5, 0.5, Ease::Linear))
+                .collect(),
+            0.0,
+            1.0,
+        );
+        assert_eq!(full.insert_key(5), None);
+        assert_eq!(
+            full.insert_key(10),
+            Some(1),
+            "an existing key is still found"
+        );
+        // Keys a millisecond apart: the next one goes on past the end.
+        let mut tight = HapticClip::new(
+            vec![
+                HapticKey::new(0, 0.0, 0.0, Ease::Step),
+                HapticKey::new(1, 1.0, 1.0, Ease::Step),
+            ],
+            0.0,
+            1.0,
+        );
+        assert_eq!(tight.add_key_after(Some(0)), Some(2));
+        assert_eq!(tight.keys[2].at_ms, 201);
     }
 }

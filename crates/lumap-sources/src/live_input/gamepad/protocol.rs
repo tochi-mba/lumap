@@ -116,6 +116,13 @@ pub fn format_hid_command(report: &[u8]) -> String {
     out
 }
 
+/// Formats one raw HID output report command for Sony handle `idx` (`H <hex> <idx>\n`; see
+/// [`super::sony`]).
+#[must_use]
+pub fn format_hid_command_to(idx: u8, report: &[u8]) -> String {
+    format!("{} {idx}\n", format_hid_command(report).trim_end())
+}
+
 /// Formats one lightbar command (`L <r> <g> <b> <on> <off>\n`) for the `DualShock` 4 HID helper.
 #[must_use]
 pub fn format_lightbar_command(rgb: [u8; 3], flash_on: u8, flash_off: u8) -> String {
