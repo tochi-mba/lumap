@@ -44,6 +44,31 @@ impl LumapApp {
             }
         }
         self.live.assistant.tick();
+        self.answer_companion();
+    }
+
+    /// Hands what was typed to the companion to the Co-Pilot when it is the one to answer (see
+    /// `state::companion_tell`), and has the companion say how the run went in a bubble.
+    fn answer_companion(&mut self) {
+        self.editor.companion.tell.copilot_ready = self.settings.assistant.enabled;
+        if !self.live.assistant.running && self.live.assistant.pending_approval.is_none() {
+            if let Some(text) = self.editor.take_companion_message() {
+                self.live.assistant.start_companion_run(
+                    &self.editor,
+                    &self.settings.assistant,
+                    &text,
+                );
+            }
+        }
+        if let Some(said) = self.live.assistant.take_companion_reply() {
+            self.editor
+                .apply_companion_command(lumap_core::companion::CompanionCommand::Say {
+                    text: said,
+                    mood: None,
+                    duration: None,
+                    speak: None,
+                });
+        }
     }
 }
 

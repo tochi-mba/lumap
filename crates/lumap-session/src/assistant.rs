@@ -306,6 +306,8 @@ pub struct AssistantState {
     pub phone_events: Vec<serde_json::Value>,
     /// Approved steps waiting for the person at the editor to finish what they are doing.
     pub waiting: VecDeque<ToolJob>,
+    /// The current run answers a message typed to the companion (see `assistant_companion`).
+    pub companion: super::assistant_companion::CompanionRun,
     sidecar: Box<dyn AssistantSidecar>,
 }
 
@@ -329,6 +331,7 @@ impl Default for AssistantState {
             phone_seq: 0,
             phone_events: Vec::new(),
             waiting: VecDeque::new(),
+            companion: super::assistant_companion::CompanionRun::default(),
             sidecar: Box::new(NativeSidecar::default()),
         }
     }
@@ -370,6 +373,7 @@ impl AssistantState {
         self.last_undone_steps = 0;
         self.ledger.clear();
         self.waiting.clear();
+        self.companion = super::assistant_companion::CompanionRun::default();
         self.record_phone_event("prompt", "Asked", &trimmed);
         self.read_only = !editor.wall_can_be_borrowed();
         let req = SidecarRequest::Start {
@@ -537,7 +541,11 @@ impl AssistantState {
                         auto_approve_read_only: settings.auto_approve_read_only,
                         now,
                     };
-                    let _ = reply.send(tools.preview(&call));
+                    let mut preview = tools.preview(&call);
+                    if self.companion.may_skip_approval(editor, &call) {
+                        preview.needs_approval = false;
+                    }
+                    let _ = reply.send(preview);
                 }
                 ToolJob::Execute { call, reply } => {
                     let mutating = super::assistant_bus::call_is_mutating(&call);

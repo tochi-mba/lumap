@@ -41,8 +41,8 @@ pub fn build_companion_sdk(
             "GET /api/companion": "Read current position, mood, camera person coordinates, mapped surfaces, safe_spots, vision settings, and dead_zones.",
             "GET /api/companion/view.png": "Fetch rendered simulated wall / clean projector / masked PNG frame showing what lumap exposes to the AI.",
             "GET /api/companion/zones": "Fetch per-surface legibility stats, blurry/shadow rect clusters, and active zone policies.",
-            "GET /api/companion/events": "Poll incremental room events (person_entered, person_left, placement_clamped, notification, speech_finished, vision_changed, ambient_changed) with ?since=<seq>.",
-            "GET /api/companion/ambient": "The ambient scene in plain words: pieces (id, surface, shows, zone, visible), surfaces (id, name, nicknames, number, position, size), can_put (widgets, looks, illusions such as the globe, soundscapes), may_change / why_not. Needs no camera.",
+            "GET /api/companion/events": "Poll incremental room events (person_entered, person_left, placement_clamped, notification, speech_finished, vision_changed, ambient_changed, user_message) with ?since=<seq>. A user_message is what the person typed to the companion in lumap: data.text, and data.answered_by (outside_ai, copilot or nobody); answer only those marked outside_ai.",
+            "GET /api/companion/ambient": "The ambient scene in plain words: pieces (id, surface, shows, zone, visible), surfaces (id, name, nicknames, scanned features, number, position, size), can_put (widgets, looks, illusions such as the globe, soundscapes), may_change / why_not. Needs no camera.",
             "POST /api/companion/vision": "Update granular AI vision simulation, zone masking, fill style, and overlays.",
             "POST /api/companion/surfaces": "{ allow?: string[], block?: string[], clear?: bool }",
             "POST /api/companion/move": "{ x?: 0..1, y?: 0..1, surface?: string, size?: [w, h], instant?: bool }",
@@ -109,6 +109,10 @@ class CompanionClient:
     def events(self, since: int = 0) -> dict:
         return self._req("GET", f"/api/companion/events?since={{int(since)}}")
 
+    def messages(self, since: int = 0) -> list:
+        """What the person typed to the companion in lumap that is yours to answer (user_message events marked outside_ai)."""
+        return [e for e in self.events(since).get("events", []) if e.get("kind") == "user_message" and (e.get("data") or {{}}).get("answered_by") == "outside_ai"]
+
     def set_vision(self, **kwargs) -> dict:
         return self._req("POST", "/api/companion/vision", kwargs)
 
@@ -168,6 +172,11 @@ export class CompanionClient {{
   }}
   zones() {{ return this._req("GET", "/api/companion/zones"); }}
   events(since = 0) {{ return this._req("GET", `/api/companion/events?since=${{since}}`); }}
+  // What the person typed to the companion in lumap that is yours to answer.
+  async messages(since = 0) {{
+    const feed = await this.events(since);
+    return (feed.events || []).filter((e) => e.kind === "user_message" && e.data && e.data.answered_by === "outside_ai");
+  }}
   setVision(patch) {{ return this._req("POST", "/api/companion/vision", patch); }}
   setSurfacePolicy(policy) {{ return this._req("POST", "/api/companion/surfaces", policy); }}
   ambient() {{ return this._req("GET", "/api/companion/ambient"); }}
@@ -198,8 +207,15 @@ export class CompanionClient {{
          `GET /api/companion/ambient` names every piece and surface; `POST` one request:\n\
          `{{\"op\": \"remove\", \"shows\": \"the clock\"}}`,\n\
          `{{\"op\": \"put\", \"what\": {{\"illusion\": \"globe\"}}, \"place\": \"surface 2\"}}`.\n\
-         A place may be a surface id, name, nickname, number or position (\"the wall in front\");\n\
-         an unclear one comes back (409) with its candidates. No camera needed.\n"
+         A place may be a surface id, name, nickname, number, a scanned feature on it (\"ledge 2\")\n\
+         or a position (\"the wall in front\"); an unclear one comes back (409) with its\n\
+         candidates. No camera needed.\n\n\
+         ## Being told things\n\n\
+         What the person types in lumap's *Tell the companion* box arrives on\n\
+         `GET /api/companion/events` as `user_message` events (`data.text`). Answer only those whose\n\
+         `data.answered_by` is `outside_ai` (`messages()` in both clients): lumap marks a message\n\
+         `outside_ai` while something read the event feed in the last 30 seconds, and otherwise\n\
+         hands it to its own Co-Pilot, so nobody answers twice. Say what you did with `say`.\n"
     );
 
     vec![
@@ -231,14 +247,19 @@ mod tests {
         assert!(files.iter().any(|(n, c)| n == "lumap_companion.py"
             && c.contains("class CompanionClient")
             && c.contains("def events(")
-            && c.contains("def change_ambient(")));
+            && c.contains("def change_ambient(")
+            && c.contains("def messages(")));
         assert!(files.iter().any(|(n, c)| n == "lumap_companion.mjs"
             && c.contains("export class CompanionClient")
             && c.contains("events(")
             && c.contains("setVision")
-            && c.contains("changeAmbient(")));
+            && c.contains("changeAmbient(")
+            && c.contains("messages(since")));
         assert!(files
             .iter()
-            .any(|(n, c)| n == "README.md" && c.contains("the clock")));
+            .any(|(n, c)| n == "README.md" && c.contains("the clock") && c.contains("outside_ai")));
+        assert!(files
+            .iter()
+            .any(|(n, c)| n == "companion_protocol.json" && c.contains("user_message")));
     }
 }

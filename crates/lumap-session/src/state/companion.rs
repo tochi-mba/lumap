@@ -75,6 +75,8 @@ pub struct CompanionRuntime {
     pub(super) zones_json_cache: Option<Value>,
     /// Cached `/api/companion/events` JSON value keyed by `next_event_seq`.
     events_json_cache: Option<(u64, Value)>,
+    /// The *Tell the companion* box: its draft, who answers, what waits for the Co-Pilot.
+    pub tell: super::companion_tell::CompanionTell,
 }
 
 impl Default for CompanionRuntime {
@@ -105,6 +107,7 @@ impl Default for CompanionRuntime {
             view_worker_busy: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             zones_json_cache: None,
             events_json_cache: None,
+            tell: super::companion_tell::CompanionTell::default(),
         }
     }
 }

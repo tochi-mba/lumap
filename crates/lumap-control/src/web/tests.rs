@@ -447,6 +447,36 @@ fn companion_events_filters_by_since() {
 }
 
 #[test]
+fn reading_the_companion_event_feed_is_how_an_outside_ai_is_seen() {
+    assert!(reads_companion_events("GET", "/api/companion/events", ""));
+    assert!(!reads_companion_events("GET", "/api/companion", ""));
+    let call = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"companion_events","arguments":{}}}"#;
+    assert!(reads_companion_events("POST", "/api/companion/mcp", call));
+    assert!(reads_companion_events(
+        "POST",
+        "/api/companion/mcp",
+        &format!("[{call}]")
+    ));
+    let other = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"companion_say","arguments":{}}}"#;
+    assert!(!reads_companion_events("POST", "/api/companion/mcp", other));
+    assert!(!reads_companion_events(
+        "POST",
+        "/api/companion/mcp",
+        "not json"
+    ));
+
+    let server = RemoteServer::bind(0).unwrap();
+    assert!(!server.recent_events_read(30));
+    let token = server.token().to_string();
+    let addr = SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
+    let _ = http_auth(addr, &token, "GET", "/api/companion/zones", "");
+    assert!(!server.recent_events_read(30), "other reads do not count");
+    let (status, _) = http_auth(addr, &token, "GET", "/api/companion/events", "");
+    assert_eq!(status, 200);
+    assert!(server.recent_events_read(30));
+}
+
+#[test]
 fn gamepad_endpoints_parse_and_validate() {
     let state = RemoteState {
         game: Some(RemoteGame {

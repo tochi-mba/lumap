@@ -440,6 +440,7 @@ pub struct RemoteServer {
     hub: Arc<Hub>,
     companion_view_png: Arc<Mutex<Option<Vec<u8>>>>,
     last_view_request: Arc<AtomicU64>,
+    last_events_read: Arc<AtomicU64>,
     rx: Receiver<RemoteCommand>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -506,7 +507,28 @@ struct Served<'a> {
     hub: &'a Arc<Hub>,
     view: &'a Mutex<Option<Vec<u8>>>,
     view_req: &'a AtomicU64,
+    events_read: &'a AtomicU64,
     tx: &'a Sender<RemoteCommand>,
+}
+
+/// True when a request reads the companion's event feed (`GET /api/companion/events`, or the
+/// MCP `companion_events` tool): an outside AI is listening.
+#[must_use]
+pub fn reads_companion_events(method: &str, path: &str, body: &str) -> bool {
+    match (method, path) {
+        ("GET", "/api/companion/events") => true,
+        ("POST", "/api/companion/mcp") => serde_json::from_str::<serde_json::Value>(body)
+            .is_ok_and(|v| {
+                let calls = match v {
+                    serde_json::Value::Array(batch) => batch,
+                    one => vec![one],
+                };
+                calls
+                    .iter()
+                    .any(|c| c["params"]["name"].as_str() == Some("companion_events"))
+            }),
+        _ => false,
+    }
 }
 
 fn handle_remote_request(mut request: tiny_http::Request, served: &Served<'_>) {
@@ -545,6 +567,11 @@ fn handle_remote_request(mut request: tiny_http::Request, served: &Served<'_>) {
     if method == "GET" && !role.may_read(path) {
         refuse(request, 403, FORBIDDEN);
         return;
+    }
+    if reads_companion_events(method, path, &body) {
+        served
+            .events_read
+            .store(unix_secs().max(1), Ordering::Relaxed);
     }
     if method == "GET" && path == "/api/v1/events" {
         let ask_seq = auth::query_value(&meta.url, "ask_since")
@@ -603,6 +630,7 @@ impl RemoteServer {
         let hub = Arc::new(Hub::new());
         let companion_view_png = Arc::new(Mutex::new(None::<Vec<u8>>));
         let last_view_request = Arc::new(AtomicU64::new(0));
+        let last_events_read = Arc::new(AtomicU64::new(0));
         let (tx, rx): (Sender<RemoteCommand>, Receiver<RemoteCommand>) = channel();
         let stop = Arc::new(AtomicBool::new(false));
         let (auth_t, hub_t, view_t, view_req_t, stop_t) = (
@@ -612,6 +640,7 @@ impl RemoteServer {
             Arc::clone(&last_view_request),
             Arc::clone(&stop),
         );
+        let events_read_t = Arc::clone(&last_events_read);
         let thread = std::thread::Builder::new()
             .name("lumap-remote".into())
             .spawn(move || {
@@ -620,6 +649,7 @@ impl RemoteServer {
                     hub: &hub_t,
                     view: &view_t,
                     view_req: &view_req_t,
+                    events_read: &events_read_t,
                     tx: &tx,
                 };
                 while !stop_t.load(Ordering::Relaxed) {
@@ -637,6 +667,7 @@ impl RemoteServer {
             hub,
             companion_view_png,
             last_view_request,
+            last_events_read,
             rx,
             stop,
             thread: Some(thread),
@@ -691,6 +722,14 @@ impl RemoteServer {
     #[must_use]
     pub fn recent_view_request(&self, within_secs: u64) -> bool {
         let last = self.last_view_request.load(Ordering::Relaxed);
+        last > 0 && unix_secs().saturating_sub(last) <= within_secs
+    }
+
+    /// True if a client read the companion's event feed (`GET /api/companion/events` or the
+    /// MCP `companion_events` tool) within `within_secs`: an outside AI is listening.
+    #[must_use]
+    pub fn recent_events_read(&self, within_secs: u64) -> bool {
+        let last = self.last_events_read.load(Ordering::Relaxed);
         last > 0 && unix_secs().saturating_sub(last) <= within_secs
     }
 

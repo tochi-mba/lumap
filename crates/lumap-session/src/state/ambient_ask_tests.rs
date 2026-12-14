@@ -464,3 +464,58 @@ fn the_companion_stays_on_the_wall_while_only_the_ambient_scene_plays() {
     // And the companion's AI may still change the scene there.
     assert!(e.ambient_listing(true).may_change);
 }
+
+fn feature(
+    id: &str,
+    kind: lumap_vision::room_features::FeatureKind,
+    x: f64,
+    y: f64,
+) -> lumap_vision::room_features::RoomFeature {
+    use lumap_core::geom::Vec2;
+    lumap_vision::room_features::RoomFeature {
+        id: id.into(),
+        kind,
+        outline: vec![
+            Vec2::new(x - 0.1, y - 0.02),
+            Vec2::new(x + 0.1, y - 0.02),
+            Vec2::new(x + 0.1, y + 0.02),
+            Vec2::new(x - 0.1, y + 0.02),
+        ],
+        normal: [0.0, -1.0],
+        keep_dark: kind == lumap_vision::room_features::FeatureKind::Clutter,
+        score: 0.9,
+    }
+}
+
+#[test]
+fn a_scanned_ledge_names_the_wall_it_is_on() {
+    use lumap_vision::room_features::FeatureKind;
+    let mut e = room();
+    // No scan: no features, and places still resolve with no camera.
+    assert!(e.scanned_places().is_empty());
+    assert!(e
+        .ambient_listing(true)
+        .surfaces
+        .iter()
+        .all(|s| s.features.is_empty()));
+    let mut scan = crate::scan::leaning_scan("left");
+    scan.features = vec![
+        feature("ledge-1", FeatureKind::Ledge, 0.5, 0.3),
+        feature("clutter-1", FeatureKind::Clutter, 0.5, 0.7),
+    ];
+    e.scans.put(scan);
+    let places = e.scanned_places();
+    assert_eq!(places.len(), 1, "keep-dark clutter is no place");
+    assert_eq!(places[0].name, "ledge 1");
+    assert_eq!(places[0].projector, "left");
+    assert!((places[0].center[0] - 0.5).abs() < 1e-9 && (places[0].center[1] - 0.3).abs() < 1e-9);
+    let listing = e.ambient_listing(true);
+    assert_eq!(listing.surfaces[0].features, ["ledge 1"]);
+    let said = e
+        .ambient_request(&put(globe(), "the ledge"), "Companion", true)
+        .unwrap();
+    assert_eq!(said, "put the globe on wall-left");
+    assert!(e
+        .ambient_request(&put(globe(), "the clutter"), "Companion", true)
+        .is_err());
+}

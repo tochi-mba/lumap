@@ -418,6 +418,10 @@ pub enum CompanionEventKind {
     UserSpeech,
     /// The ambient scene was changed by the companion's AI (or refused when applied).
     AmbientChanged,
+    /// The person typed something to the companion in lumap ("Tell the companion"). `data`
+    /// carries `text` and `answered_by` (`outside_ai`, `copilot` or `nobody`): an outside AI
+    /// answers only the messages marked `outside_ai`, so nobody answers twice.
+    UserMessage,
 }
 
 /// One structured event item readable by polling `/api/companion/events?since=<seq>`.
