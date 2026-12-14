@@ -538,3 +538,38 @@ fn the_runtime_names_the_shadow_watchers_and_hands_the_backlit_ones_a_backdrop()
     runtime.sync(&mut editor, None);
     assert!(handed(&runtime, "fill").backdrop.is_none());
 }
+
+#[test]
+#[allow(clippy::float_cmp)]
+fn every_room_source_is_handed_the_room_s_live_signals() {
+    let mut editor = show_with(&[("snow", RoomEffect::Snow)]);
+    editor.project.game.controller_location = Some(lumap_core::game::ControllerLocation {
+        camera_pos: [0.5, 0.5],
+        projector: Some("left".into()),
+        projector_pos: Some([0.25, 0.75]),
+        stage_pos: [0.1, 0.4],
+        surface_id: None,
+        confidence: 0.9,
+    });
+    editor.game.active_lightbar = [255, 0, 51];
+    let mut runtime = Runtime::default();
+    runtime.set_sim_pointer(Some(("left".into(), [0.5, 0.5], true)));
+    runtime.sync(&mut editor, None);
+    let signals = handed(&runtime, "snow").signals;
+    assert_eq!(signals.controller_pos, Some([0.25, 0.75]));
+    assert_eq!(signals.controller_rgb, [1.0, 0.0, 0.2]);
+    assert_eq!(signals.sim_pointer, Some(([0.5, 0.5], true)));
+    // No controller connected and no beat heard yet: no pulses.
+    assert_eq!(signals.trigger_pulse, 0.0);
+    assert_eq!(signals.beat_pulse, 0.0);
+    assert_eq!(signals.bpm, None);
+    // Located on the other projector, it is not on this one's picture.
+    if let Some(l) = editor.project.game.controller_location.as_mut() {
+        l.projector = Some("right".into());
+    }
+    runtime.set_sim_pointer(None);
+    runtime.sync(&mut editor, None);
+    let signals = handed(&runtime, "snow").signals;
+    assert_eq!(signals.controller_pos, None);
+    assert_eq!(signals.sim_pointer, None);
+}
