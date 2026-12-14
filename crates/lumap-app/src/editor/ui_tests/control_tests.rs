@@ -3,6 +3,9 @@
 #![allow(clippy::unwrap_used, clippy::float_cmp, clippy::too_many_lines)]
 
 use super::*;
+use crate::editor::panels::steps::controllers::{
+    osc_status, FEEDBACK_APPLY, OSC_COPY, OSC_START, OSC_STOP,
+};
 use crate::editor::Editor;
 use eframe::egui::{self, accesskit::Role, Key};
 use egui_kittest::kittest::Queryable;
@@ -228,16 +231,16 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     h.state_mut().editor.selection = Selection::None;
     settle(&mut h);
     h.state_mut().panels.feedback_target = "not a host".into();
-    click(&mut h, "Apply feedback");
+    click(&mut h, FEEDBACK_APPLY);
     assert!(h.state().panels.error.is_some());
     assert!(h.state().editor.feedback.is_none());
     h.state_mut().panels.feedback_target = "127.0.0.1:1".into();
-    click(&mut h, "Apply feedback");
+    click(&mut h, FEEDBACK_APPLY);
     assert!(h.state().editor.feedback.is_some());
     assert_eq!(h.state().settings.osc_feedback, "127.0.0.1:1");
     assert!(h.query_by_label("Sending changes to 127.0.0.1:1").is_some());
     h.state_mut().panels.feedback_target.clear();
-    click(&mut h, "Apply feedback");
+    click(&mut h, FEEDBACK_APPLY);
     assert!(h.state().editor.feedback.is_none());
 
     // Phone remote on an ephemeral port: the URL and a QR code appear, Stop removes them.
@@ -306,13 +309,19 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
         l.local_addr().unwrap().port()
     };
     h.state_mut().panels.osc_port = free;
-    click(&mut h, "Listen");
+    assert!(h.query_by_label(&osc_status(None, 0)).is_some());
+    click(&mut h, OSC_START);
     assert!(h.state().editor.osc.is_some());
     assert_eq!(h.state().settings.osc_port, free);
     assert!(h.query_by_label(&format!("Port {free}")).is_some());
+    // The card says it is listening, and offers an address to try.
+    assert!(h
+        .query_by_label(&format!("Listening on port {free}: 0 messages received"))
+        .is_some());
+    assert!(h.query_by_label(OSC_COPY).is_some());
     click(&mut h, "OSC addresses");
     assert!(h.query_by_label("/cue/<id>/go").is_some());
-    click(&mut h, "Stop OSC");
+    click(&mut h, OSC_STOP);
     assert!(h.state().editor.osc.is_none());
     assert_eq!(h.state().settings.osc_port, 0);
 }

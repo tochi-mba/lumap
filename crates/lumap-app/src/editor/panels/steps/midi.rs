@@ -99,11 +99,37 @@ fn forget_label(mappings: &[MidiMapping], index: usize) -> String {
     }
 }
 
+/// The pill while an open port has sent nothing yet.
+pub const MIDI_WAITING: &str = "Waiting for a control";
+/// The pill once it has.
+pub const MIDI_HEARD: &str = "Controller heard";
+/// What to do to test an open port.
+pub const MIDI_TEST: &str =
+    "Move a knob or press a pad to test it: what it sends shows here, and the pill lights up.";
+
 /// MIDI: the input port, learning a control for an address, and what is learned.
 pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions: &mut Actions) {
     let now = Instant::now();
     state.poll_midi_ports(now);
     ports(ui, editor, state, actions, now);
+    if let Some(name) = editor.midi.as_ref().map(|m| m.name().to_string()) {
+        ui.horizontal_wrapped(|ui| {
+            let heard = editor.last_midi.is_some();
+            crate::theme::pill_tone(
+                ui,
+                if heard { MIDI_HEARD } else { MIDI_WAITING },
+                if heard {
+                    crate::theme::PillTone::Signal
+                } else {
+                    crate::theme::PillTone::Neutral
+                },
+            );
+            ui.label(RichText::new(format!("{name} is open.")).small());
+        });
+        if editor.last_midi.is_none() {
+            ui.label(RichText::new(MIDI_TEST).weak().small());
+        }
+    }
     if let Some(e) = editor.last_midi {
         ui.label(
             RichText::new(format!("Last message: {} = {}", key_label(e.key), e.value))

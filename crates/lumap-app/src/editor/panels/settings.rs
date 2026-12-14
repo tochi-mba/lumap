@@ -297,6 +297,24 @@ fn start_with_the_computer(ui: &mut egui::Ui, state: &mut PanelState) {
     }
 }
 
+/// What each power mode does, in plain words, under the Power mode choice.
+#[must_use]
+pub fn power_mode_note(mode: crate::settings::PowerMode) -> &'static str {
+    use crate::settings::PowerMode;
+    match mode {
+        PowerMode::Auto => {
+            "Saves power by itself when Windows Energy Saver is on or a battery runs low: the \
+             options below take effect only then."
+        }
+        PowerMode::AlwaysOn => {
+            "Always saves power, even plugged in: the options below are always in effect."
+        }
+        PowerMode::Off => {
+            "Never saves power: full speed and full controller light, even on a low battery."
+        }
+    }
+}
+
 /// Settings ▸ Power & battery: Energy Saver / battery dimming and frame pacing.
 fn power_section(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
     let mut p = settings.power.clone();
@@ -306,10 +324,14 @@ fn power_section(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) 
         .selected_text(mode.label())
         .show_ui(ui, |ui| {
             for candidate in crate::settings::PowerMode::ALL {
-                ui.selectable_value(&mut mode, candidate, candidate.label());
+                ui.selectable_value(&mut mode, candidate, candidate.label())
+                    .on_hover_text(power_mode_note(candidate));
             }
-        });
+        })
+        .response
+        .on_hover_text("When lumap saves power: the choices below say what it does then");
     p.mode = mode;
+    ui.label(RichText::new(power_mode_note(mode)).weak().small());
 
     ui.horizontal(|ui| {
         let lbl = ui.label("Low laptop battery threshold");

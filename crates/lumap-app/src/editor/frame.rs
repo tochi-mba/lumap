@@ -40,7 +40,9 @@ impl LumapApp {
             Some(&self.editor.game.gamepad_state),
         );
         let clock = self.editor.sources.time();
-        if self.editor.poll_osc() > 0 {
+        let applied = self.editor.poll_osc();
+        if applied > 0 {
+            panels::steps::controllers::count_osc(ctx, applied);
             ctx.request_repaint();
         }
         self.editor.poll_midi(clock);

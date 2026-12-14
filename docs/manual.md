@@ -202,8 +202,9 @@ hits too* lists them all. Folded or not, they run.
 
 ### OSC
 
-The OSC card in step 4, Show: set the port and *Listen* (lumap remembers it, 9000 at first),
-*Stop OSC* to close it. `--osc-port` overrides the remembered port for one run (`0` disables).
+The *Control from other apps (OSC)* card in Perform, Control: set the port and *Start
+listening* (lumap remembers it, 9000 at first), *Stop listening* to close it. The card says
+how many messages have changed something, and *Copy /cue/go* copies an address to try. `--osc-port` overrides the remembered port for one run (`0` disables).
 OSC keeps running when you open or start another show. Values that are not finite numbers
 (NaN, infinity) are refused. The card's *OSC addresses* list
 every address. One message per parameter, the first argument is the value; a message with no
@@ -222,7 +223,8 @@ arguments means `true`.
 /record/start                 /record/stop              /record/toggle    /record/active bool
 ```
 
-**OSC feedback**: type `host:port` into *Feedback host:port* on the OSC card and *Apply*.
+**OSC feedback**: type `host:port` into *Feedback host:port* on the OSC card and *Send
+changes back*.
 Every change (from the UI, cues, MIDI or the remote) is sent back as the same address and
 value, so a TouchOSC or Lemur layout follows the app.
 

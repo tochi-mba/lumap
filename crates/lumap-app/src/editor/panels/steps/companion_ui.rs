@@ -283,7 +283,6 @@ fn speech_and_movement_section(ui: &mut egui::Ui, editor: &mut Editor) {
     let cfg = editor.project.companion.clone();
     let mut mood = editor.companion.mood;
     let mut size = cfg.screen_size[0];
-    let mut speak_audio = cfg.speak_audio;
     ui.horizontal_wrapped(|ui| {
         egui::ComboBox::from_label("Companion mood")
             .selected_text(mood.label())
@@ -301,9 +300,6 @@ fn speech_and_movement_section(ui: &mut egui::Ui, editor: &mut Editor) {
         }
         if r.drag_stopped() || r.lost_focus() {
             editor.commit();
-        }
-        if ui.checkbox(&mut speak_audio, "Speak aloud (TTS)").changed() {
-            editor.companion_settings(|c| c.speak_audio = speak_audio);
         }
     });
 
@@ -395,6 +391,13 @@ fn speech_and_movement_section(ui: &mut egui::Ui, editor: &mut Editor) {
     });
 }
 
+/// The companion settings' three groups, under its face and speech.
+pub const VOICE_GROUP: &str = "Voice and text";
+/// Where it may go.
+pub const WHERE_GROUP: &str = "Where it goes";
+/// What it keeps away from.
+pub const AVOID_GROUP: &str = "What it avoids";
+
 #[allow(clippy::too_many_lines)]
 fn legibility_and_dead_zones_section(
     ui: &mut egui::Ui,
@@ -403,37 +406,20 @@ fn legibility_and_dead_zones_section(
 ) {
     let cfg = editor.project.companion.clone();
     ui.add_space(6.0);
-    crate::theme::section_header(ui, "Legibility & dead zones");
+    crate::theme::section_header(ui, VOICE_GROUP);
     ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut comp_ui.show_dead_zones, "Show dead zones on canvas");
-        ui.toggle_value(&mut comp_ui.draw_dead_zone, "Draw dead zone on canvas")
-            .on_hover_text("Click and drag on the canvas to mark a keep-out rectangle");
-        let mut mapped_only = cfg.stay_on_mapped_surfaces;
+        let mut speak_audio = cfg.speak_audio;
         if ui
-            .checkbox(&mut mapped_only, "Stay on mapped surfaces")
+            .checkbox(&mut speak_audio, "Speak aloud (TTS)")
+            .on_hover_text("Reads its speech bubbles out loud through the computer's voice")
             .changed()
         {
-            editor.companion_settings(|c| c.stay_on_mapped_surfaces = mapped_only);
-        }
-        let mut avoid_clutter = cfg.auto_avoid_clutter;
-        if ui
-            .checkbox(&mut avoid_clutter, "Auto-avoid cluttered areas")
-            .changed()
-        {
-            editor.companion_settings(|c| c.auto_avoid_clutter = avoid_clutter);
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        let mut pause_show = cfg.pause_during_show;
-        if ui
-            .checkbox(&mut pause_show, "Pause during running shows")
-            .changed()
-        {
-            editor.companion_settings(|c| c.pause_during_show = pause_show);
+            editor.companion_settings(|c| c.speak_audio = speak_audio);
         }
         let mut adaptive = cfg.adaptive_text_scale;
         if ui
             .checkbox(&mut adaptive, "Adaptive text size on soft walls")
+            .on_hover_text("Bigger words where the projector is out of focus, so they still read")
             .changed()
         {
             editor.companion_settings(|c| c.adaptive_text_scale = adaptive);
@@ -453,6 +439,42 @@ fn legibility_and_dead_zones_section(
         }
         if idle_resp.drag_stopped() || idle_resp.lost_focus() {
             editor.commit();
+        }
+    });
+
+    crate::theme::section_header(ui, WHERE_GROUP);
+    ui.horizontal_wrapped(|ui| {
+        let mut mapped_only = cfg.stay_on_mapped_surfaces;
+        if ui
+            .checkbox(&mut mapped_only, "Stay on mapped surfaces")
+            .on_hover_text("Only on the surfaces you mapped, never on bare wall")
+            .changed()
+        {
+            editor.companion_settings(|c| c.stay_on_mapped_surfaces = mapped_only);
+        }
+        ui.checkbox(&mut comp_ui.show_dead_zones, "Show dead zones on canvas")
+            .on_hover_text("Shade the places it keeps out of, on the canvas");
+        ui.toggle_value(&mut comp_ui.draw_dead_zone, "Draw dead zone on canvas")
+            .on_hover_text("Click and drag on the canvas to mark a keep-out rectangle");
+    });
+
+    crate::theme::section_header(ui, AVOID_GROUP);
+    ui.horizontal_wrapped(|ui| {
+        let mut avoid_clutter = cfg.auto_avoid_clutter;
+        if ui
+            .checkbox(&mut avoid_clutter, "Auto-avoid cluttered areas")
+            .on_hover_text("Keeps off shelves, pictures and busy places the scan found")
+            .changed()
+        {
+            editor.companion_settings(|c| c.auto_avoid_clutter = avoid_clutter);
+        }
+        let mut pause_show = cfg.pause_during_show;
+        if ui
+            .checkbox(&mut pause_show, "Pause during running shows")
+            .on_hover_text("Steps aside while a cue list runs, so it never covers the show")
+            .changed()
+        {
+            editor.companion_settings(|c| c.pause_during_show = pause_show);
         }
     });
     ui.horizontal_wrapped(|ui| {
