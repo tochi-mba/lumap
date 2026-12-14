@@ -558,6 +558,7 @@ pub mod ambient_presence;
 pub mod ambient_room;
 pub mod ambient_studio;
 mod beat;
+mod camera_zones;
 pub mod command_bus;
 pub mod companion;
 pub mod companion_mic;

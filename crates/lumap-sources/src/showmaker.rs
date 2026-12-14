@@ -121,6 +121,34 @@ impl ShowMaker {
     /// `seconds` long. Reports [`Report::Score`]; a newer call makes an older one's report
     /// vanish.
     pub fn listen(&mut self, soundtrack: &Soundtrack, base: &Path, seconds: f64) {
+        self.listen_with(soundtrack, base, seconds, Vec::new());
+    }
+
+    /// Listens to song `track` of `soundtrack` again, taking the others as `kept` has them
+    /// (what was heard in each before, by track; a song with nothing kept is listened to as
+    /// well). Reports [`Report::Score`] for the whole music, with the beats of the songs it
+    /// listened to; a newer call makes an older one's report vanish.
+    pub fn listen_one(
+        &mut self,
+        soundtrack: &Soundtrack,
+        base: &Path,
+        seconds: f64,
+        track: usize,
+        mut kept: Vec<Option<Heard>>,
+    ) {
+        if let Some(slot) = kept.get_mut(track) {
+            *slot = None;
+        }
+        self.listen_with(soundtrack, base, seconds, kept);
+    }
+
+    fn listen_with(
+        &mut self,
+        soundtrack: &Soundtrack,
+        base: &Path,
+        seconds: f64,
+        kept: Vec<Option<Heard>>,
+    ) {
         self.listening += 1;
         let job = self.listening;
         let mut whole = soundtrack.clone();
@@ -128,8 +156,14 @@ impl ShowMaker {
         let base = base.to_path_buf();
         self.run("Listening to the music", move |tx, ear| {
             let count = whole.tracks.len();
-            let (mut heard, mut failed) = (Vec::new(), Vec::new());
+            let (mut heard, mut failed, mut fresh) = (Vec::new(), Vec::new(), Vec::new());
             for (i, track) in whole.tracks.iter().enumerate() {
+                if let Some(Some(h)) = kept.get(i) {
+                    heard.push(Some(h.clone()));
+                    fresh.push(false);
+                    continue;
+                }
+                fresh.push(true);
                 let _ = tx.send(Message::Doing(format!(
                     "Listening to {} ({} of {count})",
                     track.label(),
@@ -147,8 +181,9 @@ impl ShowMaker {
                 .tracks
                 .iter()
                 .zip(&heard)
-                .filter_map(|(track, h)| {
-                    let h = h.as_ref()?;
+                .zip(&fresh)
+                .filter_map(|((track, h), fresh)| {
+                    let h = h.as_ref().filter(|_| *fresh)?;
                     Some(SongBeat {
                         path: track.path.clone(),
                         bpm: h.bpm,
@@ -371,5 +406,51 @@ mod tests {
         assert_eq!(name(Path::new("/music/a.flac")), "a.flac");
         assert_eq!(name(Path::new("/")), "/");
         assert!(!ShowMaker::default().busy());
+    }
+
+    #[test]
+    fn listening_to_one_song_keeps_what_was_heard_in_the_others() {
+        let mut maker = ShowMaker::new(Arc::new(FakeEar::default()));
+        let soundtrack = Soundtrack {
+            crossfade: 0.0,
+            length: None,
+            tracks: vec![track("a.flac", 60.0), track("b.flac", 60.0)],
+        };
+        let kept_a = Heard {
+            bpm: 60.0,
+            beats: Vec::new(),
+            bars: vec![0.0, 4.0],
+            energy: vec![0.2, 0.9],
+        };
+        let kept_b = Heard {
+            bpm: 90.0,
+            beats: Vec::new(),
+            bars: vec![1.0],
+            energy: vec![0.5],
+        };
+        maker.listen_one(
+            &soundtrack,
+            Path::new("."),
+            120.0,
+            1,
+            vec![Some(kept_a.clone()), Some(kept_b)],
+        );
+        let reports = settle(&mut maker);
+        let [Report::Score { score, beats, .. }] = reports.as_slice() else {
+            panic!("{reports:?}");
+        };
+        // The first song is what was kept; only the second was listened to and reported.
+        assert_eq!(score.songs[0].bars, kept_a.bars);
+        assert_eq!(score.songs[0].bpm, 60.0);
+        assert_eq!(beats.len(), 1);
+        assert_eq!(beats[0].path, "b.flac");
+        assert_ne!(beats[0].bars, vec![1.0], "the song was heard afresh");
+        // Nothing kept for a song: it is listened to as well.
+        maker.listen_one(&soundtrack, Path::new("."), 120.0, 0, vec![]);
+        let reports = settle(&mut maker);
+        let [Report::Score { beats, .. }] = reports.as_slice() else {
+            panic!("{reports:?}");
+        };
+        assert_eq!(beats.len(), 2);
     }
 }

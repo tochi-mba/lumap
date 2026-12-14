@@ -564,6 +564,7 @@ fn dead_zone_list(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CompanionConfig)
                 let mut label = z.label.clone();
                 let mut reason = z.reason;
                 let mut rect = z.rect;
+                super::companion_menu::dead_zone_handle_ui(ui, editor, &z.id);
                 let lbl_r = ui.add(egui::TextEdit::singleline(&mut label).desired_width(92.0));
                 lbl_r.widget_info(|| {
                     egui::WidgetInfo::labeled(

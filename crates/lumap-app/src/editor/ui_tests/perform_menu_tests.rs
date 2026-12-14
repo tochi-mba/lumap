@@ -153,6 +153,23 @@ fn a_songs_menu_moves_removes_and_plays_from_it() {
 }
 
 #[test]
+fn a_songs_menu_listens_to_that_song_alone_again() {
+    let _settings = settings_guard();
+    let mut h = with_songs();
+    menu_on(&mut h, "outro");
+    item(&mut h, music_menus::LISTEN_ONE);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while h.state().editor.maker.busy() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(2));
+        h.run_steps(1);
+    }
+    settle(&mut h);
+    // Nothing was kept of either song yet, so both were heard and kept.
+    assert!(h.state().editor.song_beat(0).is_some());
+    assert!(h.state().editor.song_beat(1).is_some());
+}
+
+#[test]
 fn a_setlist_shows_menu_moves_records_and_removes_it() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
@@ -293,4 +310,42 @@ fn the_companions_face_menu_shares_the_camera_and_exports_the_sdk() {
     menu_on(&mut h, companion_menu::FACE);
     item(&mut h, companion_menu::EXPORT);
     assert!(h.state().editor.companion.last_sdk_export.is_some());
+}
+
+#[test]
+fn a_companion_dead_zones_menu_renames_and_deletes_it() {
+    use crate::editor::panels::steps::companion_studio::StudioTab;
+    use lumap_core::companion::{CompanionCommand, DeadZoneReason};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    click(&mut h, "Enable AI Companion");
+    h.state_mut()
+        .editor
+        .apply_companion_command(CompanionCommand::AddDeadZone {
+            label: "Window".into(),
+            rect: [0.1, 0.1, 0.2, 0.2],
+            reason: DeadZoneReason::Window,
+        });
+    click(&mut h, StudioTab::Presence.label());
+    settle(&mut h);
+    let id = h.state().editor.project.companion.dead_zones[0].id.clone();
+    let handle = companion_menu::dead_zone_handle(&id);
+
+    menu_on(&mut h, &handle);
+    let field = h.get_by_role_and_label(Role::TextInput, companion_menu::NEW_DEAD_ZONE_NAME);
+    field.focus();
+    field.type_text("Bright window");
+    settle(&mut h);
+    item(&mut h, companion_menu::RENAME_DEAD_ZONE);
+    assert_eq!(
+        h.state().editor.project.companion.dead_zones[0].label,
+        "Bright window"
+    );
+
+    menu_on(&mut h, &handle);
+    item(&mut h, companion_menu::DELETE_DEAD_ZONE);
+    assert!(h.state().editor.project.companion.dead_zones.is_empty());
+    assert!(h.state_mut().editor.undo());
+    assert_eq!(h.state().editor.project.companion.dead_zones.len(), 1);
 }

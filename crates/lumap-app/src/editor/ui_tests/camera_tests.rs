@@ -659,3 +659,51 @@ fn the_camera_card_has_one_way_into_the_checks_and_one_locate_row() {
         "a greyed-out Locate controller says the controller is off"
     );
 }
+
+#[test]
+fn a_zones_menu_test_fires_it_and_renames_it_with_its_ties() {
+    use super::context_menu_tests::{item, right_click_at};
+    use crate::editor::panels::steps::control_menus::{NEW_ZONE_NAME, RENAME_ZONE, TEST_FIRE};
+    let _settings = settings_guard();
+    let camera = camera("Camera for the zone menu (ui test)");
+    let mut h = show_step(&camera);
+    let door = Zone::rect("door", Vec2::new(0.1, 0.1), Vec2::new(0.5, 0.5));
+    h.state_mut().editor.project.camera.zones.push(door);
+    let key = CamKey::Zone {
+        zone: "door".into(),
+    };
+    let map = &mut h.state_mut().editor.project.camera.map;
+    map.learn(key, "/show/blackout", MidiMode::Switch);
+    h.run_steps(3);
+    let open = |h: &mut Harness<'static, LumapApp>, name: &str| {
+        h.get_by_label(&format!("Delete zone {name}"))
+            .scroll_to_me();
+        h.run_steps(6);
+        let at = h.get_by_role_and_label(Role::Label, name).rect().center();
+        right_click_at(h, at);
+    };
+
+    open(&mut h, "door");
+    item(&mut h, TEST_FIRE);
+    assert!(
+        h.state().editor.project.blackout,
+        "what is learned for the zone fired"
+    );
+    h.state_mut().editor.project.blackout = false;
+
+    open(&mut h, "door");
+    let field = h.get_by_role_and_label(Role::TextInput, NEW_ZONE_NAME);
+    field.focus();
+    field.type_text("front door");
+    settle(&mut h);
+    item(&mut h, RENAME_ZONE);
+    let project = &h.state().editor.project;
+    assert_eq!(project.camera.zones.last().unwrap().id, "front-door");
+    assert_eq!(
+        project.camera.map.mappings[0].key,
+        CamKey::Zone {
+            zone: "front-door".into()
+        },
+        "its camera tie follows the new name"
+    );
+}
