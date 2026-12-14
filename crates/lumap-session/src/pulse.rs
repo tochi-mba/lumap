@@ -34,6 +34,24 @@ fn loudest(levels: [Option<[f32; 2]>; 2], outside: Option<f32>) -> Option<f32> {
     }
 }
 
+/// How loud each frequency band of lumap's own sound is, from the players that sound now
+/// (`levels` as for [`PulseFollower::follow`], `bands` from the same players in the same
+/// order): the louder of them band by band. `None` when no player that sounds has samples to
+/// look at, so the Audio scope falls back to the level, as it does for music played outside
+/// lumap.
+#[must_use]
+pub fn bands_heard(
+    levels: [Option<[f32; 2]>; 2],
+    bands: [Option<lumap_sources::bands::Bands>; 2],
+) -> Option<lumap_sources::bands::Bands> {
+    levels
+        .into_iter()
+        .zip(bands)
+        .filter(|(level, _)| level.is_some_and(|[l, r]| l.max(r) >= SILENT))
+        .filter_map(|(_, bands)| bands)
+        .reduce(|a, b| std::array::from_fn(|i| a[i].max(b[i])))
+}
+
 /// Follows the sound frame by frame and says what it is doing as an [`AudioPulse`].
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PulseFollower {
@@ -213,5 +231,38 @@ mod tests {
         assert_eq!(loudest([Some([0.0, 0.004]), None], None), Some(0.004));
         assert_eq!(loudest([None, None], Some(f32::NAN)), None);
         assert_eq!(loudest([None, None], None), None);
+    }
+
+    #[test]
+    fn the_bands_come_from_the_players_that_sound() {
+        let low = {
+            let mut b = [0.0; lumap_sources::bands::BANDS];
+            b[1] = 0.8;
+            b
+        };
+        let high = {
+            let mut b = [0.0; lumap_sources::bands::BANDS];
+            b[13] = 0.6;
+            b
+        };
+        let both = bands_heard(
+            [Some([0.5, 0.4]), Some([0.2, 0.3])],
+            [Some(low), Some(high)],
+        )
+        .unwrap_or_default();
+        assert_eq!((both[1], both[13], both[7]), (0.8, 0.6, 0.0));
+        // A silent player's bands are not heard; nor are a player's with no meter.
+        assert_eq!(
+            bands_heard(
+                [Some([0.5, 0.4]), Some([0.0, 0.0])],
+                [Some(low), Some(high)]
+            ),
+            Some(low)
+        );
+        assert_eq!(
+            bands_heard([None, Some([0.5, 0.5])], [Some(low), None]),
+            None
+        );
+        assert_eq!(bands_heard([None, None], [None, None]), None);
     }
 }

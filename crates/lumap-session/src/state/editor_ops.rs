@@ -103,6 +103,9 @@ impl Editor {
         let outside = self.sources.outside_peak();
         let pulse = self.pulse.follow(levels, outside, now);
         self.sources.set_audio_pulse(pulse);
+        let bands = [self.jukebox.bands(), self.ambient_sound.bands()];
+        self.sources
+            .set_audio_bands(crate::pulse::bands_heard(levels, bands));
     }
 
     /// True while something moves by itself and needs every frame: a fade, a list that runs

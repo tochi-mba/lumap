@@ -244,6 +244,15 @@ impl Jukebox {
         }
     }
 
+    /// How loud each frequency band of the songs is right now: `None` when the player has no
+    /// samples to look at (or has not been needed yet).
+    pub fn bands(&self) -> Option<crate::bands::Bands> {
+        match &self.player {
+            Player::Given(out) => out.bands(),
+            Player::System(made) => made.get().and_then(|out| out.bands()),
+        }
+    }
+
     /// True when songs can be played: the player is there. Asked once and remembered until
     /// [`Jukebox::forget`]. Asking does not make the computer's own player: both kinds of it
     /// need `ffplay`, so whether that is there is the answer.

@@ -70,6 +70,11 @@ pub trait AudioOut: Send + Sync {
     fn levels(&self) -> Option<[f32; 2]> {
         None
     }
+    /// How loud each frequency band of what it plays is right now (see [`crate::bands`]):
+    /// `None` when it has no samples to look at, as with a player that runs outside lumap.
+    fn bands(&self) -> Option<crate::bands::Bands> {
+        None
+    }
     /// True when a song can be changed while it plays: its level, held and let go, moved to
     /// another place. A player that runs outside lumap, one process a song, cannot; lumap's
     /// own mixer can.

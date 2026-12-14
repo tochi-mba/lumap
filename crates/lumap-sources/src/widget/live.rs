@@ -3,6 +3,7 @@
 //! the Kinetic lyrics and the System HUD draw from it; every other widget ignores it.
 
 use super::telemetry::HudHistory;
+use crate::bands::{Bands, BANDS};
 use crate::live_input::now_playing::MediaReading;
 use crate::live_input::telemetry::Reading;
 use crate::AudioPulse;
@@ -60,6 +61,13 @@ impl TrackInfo {
 pub struct WidgetLive {
     /// What the music is doing this frame.
     pub pulse: AudioPulse,
+    /// How loud each frequency band of the music is, as the beat bus last said: `None` while
+    /// only a level meter is known (see [`crate::SourceSet::set_audio_bands`]).
+    pub heard_bands: Option<Bands>,
+    /// The spectrum the scope draws: [`WidgetLive::heard_bands`] with ballistics, quick up
+    /// and slower down. `None` while no bands are heard, and the scope draws from the
+    /// loudness history instead.
+    pub bands: Option<Bands>,
     /// Recent loudness, newest first (at most [`LEVELS`]).
     pub levels: Vec<f32>,
     /// The VU needles, left and right, with their ballistics.
@@ -94,6 +102,8 @@ impl WidgetLive {
         };
         Self {
             pulse,
+            heard_bands: None,
+            bands: None,
             levels,
             vu: [0.66, 0.58],
             peak_hold: [0.8, 0.74],
@@ -116,6 +126,13 @@ impl WidgetLive {
         let level = p.env.max(p.bass * 0.8);
         self.levels.insert(0, level);
         self.levels.truncate(LEVELS);
+        self.bands = self.heard_bands.map(|heard| {
+            let was = self.bands.unwrap_or([0.0; BANDS]);
+            std::array::from_fn(|i| {
+                let k = if heard[i] > was[i] { 0.6 } else { 0.2 };
+                was[i] + (heard[i] - was[i]) * k
+            })
+        });
         let targets = [p.env, p.env * 0.6 + p.bass * 0.4];
         for (i, target) in targets.into_iter().enumerate() {
             let k = if target > self.vu[i] { 0.45 } else { 0.12 };
@@ -185,6 +202,26 @@ mod tests {
             live.step_audio();
         }
         assert_eq!(live.levels.len(), LEVELS);
+    }
+
+    #[test]
+    fn the_spectrum_rises_fast_falls_slower_and_goes_with_the_bands() {
+        let mut live = WidgetLive::default();
+        live.step_audio();
+        assert!(live.bands.is_none(), "no bands heard: none drawn");
+        let mut loud = [0.0; BANDS];
+        loud[2] = 1.0;
+        live.heard_bands = Some(loud);
+        live.step_audio();
+        let b = live.bands.unwrap_or_default();
+        assert!((b[2] - 0.6).abs() < 1e-6 && b[9].abs() < 1e-6, "{b:?}");
+        live.heard_bands = Some([0.0; BANDS]);
+        live.step_audio();
+        let b = live.bands.unwrap_or_default();
+        assert!((b[2] - 0.48).abs() < 1e-6, "{b:?}");
+        live.heard_bands = None;
+        live.step_audio();
+        assert!(live.bands.is_none());
     }
 
     #[test]

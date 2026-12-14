@@ -235,6 +235,10 @@ impl FrameSource for WidgetSource {
         self.live.pulse = pulse.clamped();
     }
 
+    fn set_audio_bands(&mut self, bands: Option<crate::bands::Bands>) {
+        self.live.heard_bands = bands;
+    }
+
     fn is_live(&self) -> bool {
         true
     }

@@ -10,6 +10,7 @@
 pub mod ambient_post;
 pub mod ambient_sound;
 pub mod audio;
+pub mod bands;
 pub mod banner;
 pub mod camera_hub;
 pub mod clock;
@@ -281,6 +282,10 @@ pub trait FrameSource: Send {
     fn outside_peak(&self) -> Option<f32> {
         None
     }
+    /// Told how loud each frequency band of the music is this frame, when lumap's own mixer
+    /// plays it (`None` while only a level meter is known, or nothing plays). The Audio scope
+    /// draws its spectrum from it; every other source ignores it.
+    fn set_audio_bands(&mut self, _bands: Option<bands::Bands>) {}
     /// Why the source shows a stand-in instead of a picture of its own, while it does. Only
     /// sources that open in the background (cameras) ever say.
     fn standby(&self) -> Option<Standby> {

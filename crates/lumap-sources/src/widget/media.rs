@@ -1,13 +1,16 @@
 //! Drawing the Audio scope (vinyl platter, radial spectrum, oscilloscope ribbon, VU meters)
 //! and the Kinetic lyrics.
 //!
-//! lumap meters loudness, not frequency bands (see [`crate::AudioPulse`]), so the spectrum is
-//! the recent loudness history fanned round a circle and shaped, not a Fourier transform: it
-//! swells and dances with the song, and rests in a slow idle wave when nothing plays.
+//! While lumap's own mixer plays the music, the radial spectrum and the oscilloscope draw its
+//! sixteen frequency bands (see [`crate::bands`]). Where only a level meter is known (music
+//! played outside lumap, a player with no samples) the spectrum is the recent loudness
+//! history fanned round a circle and shaped instead: it swells and dances with the song, and
+//! rests in a slow idle wave when nothing plays.
 
 use super::draw::Ctx;
 use super::lyrics::{self, Lyrics};
 use super::{files, TrackInfo};
+use crate::bands::{Bands, BANDS};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::path::Path;
 
@@ -28,6 +31,14 @@ fn level(c: &Ctx<'_, '_>) -> f32 {
 /// The loudness `i` frames ago (0 now), or the level when the history is short.
 fn past(c: &Ctx<'_, '_>, i: usize) -> f32 {
     c.live.levels.get(i).copied().unwrap_or_else(|| level(c))
+}
+
+/// The spectrum at `x` across it (0 the lowest band, 1 the highest), between bands.
+fn band_at(bands: &Bands, x: f32) -> f32 {
+    let at = x.clamp(0.0, 1.0) * (BANDS - 1) as f32;
+    let i = (at.floor() as usize).min(BANDS - 2);
+    let f = at - i as f32;
+    bands[i] * (1.0 - f) + bands[i + 1] * f
 }
 
 /// The words beside a platter or spectrum: the track playing, else the widget's text.
@@ -128,8 +139,14 @@ pub(crate) fn radial(c: &mut Ctx<'_, '_>) {
     for i in 0..SPOKES {
         // Mirrored, so the shape is calm left to right.
         let k = i.min(SPOKES - i);
-        let shape = 0.6 + 0.4 * ((k as f32 * 2.399 + t * 1.7).sin() * 0.5 + 0.5);
-        let v = ((0.6 * past(c, k) + 0.4 * level(c)) * shape + 0.12 * hit).clamp(0.03, 1.0);
+        // With bands: the lowest at the top, the highest at the bottom.
+        let v = if let Some(bands) = &c.live.bands {
+            let x = k as f32 / (SPOKES / 2) as f32;
+            (0.85 * band_at(bands, x) + 0.1 * level(c) + 0.12 * hit).clamp(0.03, 1.0)
+        } else {
+            let shape = 0.6 + 0.4 * ((k as f32 * 2.399 + t * 1.7).sin() * 0.5 + 0.5);
+            ((0.6 * past(c, k) + 0.4 * level(c)) * shape + 0.12 * hit).clamp(0.03, 1.0)
+        };
         let a = i as f32 / SPOKES as f32 * TAU - FRAC_PI_2;
         let (ca, sa) = (a.cos(), a.sin());
         let from = (gx + ca * (r0 + 3.0), gy + sa * (r0 + 3.0));
@@ -143,9 +160,14 @@ pub(crate) fn radial(c: &mut Ctx<'_, '_>) {
     track_words(c, None);
 }
 
-/// A Lissajous figure three against two, its size the loudness, trailing two fainter copies.
+/// A Lissajous figure three against two, its size the loudness, trailing two fainter copies;
+/// while the bands are known, a trace across made of them instead.
 pub(crate) fn oscilloscope(c: &mut Ctx<'_, '_>) {
     const STEPS: usize = 160;
+    if let Some(bands) = c.live.bands {
+        band_trace(c, &bands);
+        return;
+    }
     let (cx, cy) = (
         (c.b.body[0] + c.b.body[2]) * 0.5,
         (c.b.body[1] + c.b.body[3]) * 0.5,
@@ -161,6 +183,45 @@ pub(crate) fn oscilloscope(c: &mut Ctx<'_, '_>) {
         let point = |k: usize| {
             let u = k as f32 / STEPS as f32 * TAU;
             (cx + ax * (3.0 * u + phase).sin(), cy + ay * (2.0 * u).sin())
+        };
+        let mut prev = point(0);
+        for k in 1..=STEPS {
+            let next = point(k);
+            c.canvas.line(prev, next, 1.4 * s, ink);
+            prev = next;
+        }
+    }
+}
+
+/// A trace across the scope made of the bands, each a wave of its own pitch (the lowest one
+/// cycle across, the highest sixteen) as loud as its band, so a bass line rolls and a hi-hat
+/// shivers; its height the loudness, trailing two fainter copies.
+fn band_trace(c: &mut Ctx<'_, '_>, bands: &Bands) {
+    const STEPS: usize = 240;
+    let inset = c.b.body_w() * 0.04;
+    let (x0, x1) = (c.b.body[0] + inset, c.b.body[2] - inset);
+    let cy = (c.b.body[1] + c.b.body[3]) * 0.5;
+    let size = 0.25 + 0.75 * level(c).clamp(0.0, 1.0);
+    let ay = c.b.body_h() * 0.44 * size;
+    // Each band's share, so the waves together never pass the height.
+    let total = bands.iter().sum::<f32>().max(1e-3);
+    let s = c.look.stroke;
+    let t = c.time.elapsed as f32;
+    for (lag, alpha) in [(0.16, 0.22), (0.08, 0.42), (0.0, 0.9)] {
+        let ink = c.accent_ink(alpha).glow(0.25, 4.0);
+        let point = |k: usize| {
+            let u = k as f32 / STEPS as f32;
+            let wave: f32 = bands
+                .iter()
+                .enumerate()
+                .map(|(i, b)| {
+                    let n = i as f32 + 1.0;
+                    b / total * (TAU * n * u + (t - lag) * (1.5 + 0.4 * n)).sin()
+                })
+                .sum();
+            // Tapered at the ends, so the trace starts and ends on the middle line.
+            let taper = (PI * u).sin();
+            (x0 + (x1 - x0) * u, cy + ay * wave * taper)
         };
         let mut prev = point(0);
         for k in 1..=STEPS {
@@ -317,6 +378,59 @@ mod tests {
             length: Some(200.0),
             playing: true,
             sampled: None,
+        }
+    }
+
+    #[test]
+    fn the_spectrum_is_read_between_bands() {
+        let mut bands = [0.0; BANDS];
+        bands[0] = 1.0;
+        bands[BANDS - 1] = 0.5;
+        assert!((band_at(&bands, 0.0) - 1.0).abs() < 1e-6);
+        assert!((band_at(&bands, 1.0) - 0.5).abs() < 1e-6);
+        assert!((band_at(&bands, 0.5 / 15.0) - 0.5).abs() < 1e-5);
+        assert!(band_at(&bands, 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_scope_draws_the_bands_inside_its_margins_and_under_its_peak() {
+        use crate::widget::{render_widget_frame_live, widget_size, WidgetLive, WidgetTime};
+        use lumap_core::project::{WidgetConfig, WidgetKind};
+        let time = WidgetTime::sample();
+        let font = crate::banner::font();
+        let plain = WidgetLive::sample();
+        let mut low = [0.0; BANDS];
+        low[..4].copy_from_slice(&[0.9, 0.8, 0.6, 0.3]);
+        let mut high = [0.0; BANDS];
+        high[11..].copy_from_slice(&[0.3, 0.6, 0.9, 0.7, 0.4]);
+        for mode in ["radial", "oscilloscope"] {
+            let mut cfg = WidgetConfig::preset(WidgetKind::AudioScope);
+            cfg.mode = mode.to_string();
+            cfg.peak = 0.4;
+            let (w, h) = widget_size(&cfg);
+            let draw = |bands: Option<Bands>| {
+                let live = WidgetLive {
+                    bands,
+                    ..plain.clone()
+                };
+                render_widget_frame_live(&cfg, w, h, &time, None, font.as_ref(), &live)
+            };
+            let (none, lows, highs) = (draw(None), draw(Some(low)), draw(Some(high)));
+            assert_ne!(none.rgba, lows.rgba, "{mode}: the bands are drawn");
+            assert_ne!(lows.rgba, highs.rgba, "{mode}: low and high music differ");
+            for f in [&lows, &highs] {
+                let brightest = f.rgba.chunks_exact(4).map(|p| p[3]).max().unwrap_or(0);
+                assert!(brightest <= 90, "{mode} lit to {brightest}");
+                assert!(f.rgba.chunks_exact(4).filter(|p| p[3] > 0).count() > 50);
+                for y in 0..h {
+                    for x in 0..w {
+                        if x < 4 || x >= w - 4 || y < 4 || y >= h - 4 {
+                            let a = f.rgba[((y * w + x) * 4 + 3) as usize];
+                            assert!(a < 8, "{mode} lit ({x}, {y}): {a}");
+                        }
+                    }
+                }
+            }
         }
     }
 
