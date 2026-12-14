@@ -43,6 +43,48 @@ pub fn load_setlist(path: &Path) -> Result<Playlist, String> {
     Ok(playlist)
 }
 
+/// The button that opens the setlist saved or opened last.
+pub const OPEN_LAST: &str = "Open last setlist";
+
+/// The setlist saved or opened last, as the Show playlist card and LIVE LOCK offer it. Whether
+/// its file is there is read when the path changes and again when it is opened, not every frame.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LastSetlist {
+    /// Its file.
+    pub path: Option<PathBuf>,
+    /// The file was there when last looked at.
+    pub there: bool,
+}
+
+impl LastSetlist {
+    /// The last setlist at `path`, looked for on the disk now.
+    #[must_use]
+    pub fn of(path: Option<&Path>) -> Self {
+        Self {
+            path: path.map(Path::to_path_buf),
+            there: path.is_some_and(Path::is_file),
+        }
+    }
+
+    /// Why it cannot be opened, or `None` when it can.
+    #[must_use]
+    pub fn blocked(&self) -> Option<&'static str> {
+        match (&self.path, self.there) {
+            (None, _) => Some("No setlist has been saved or opened yet."),
+            (Some(_), false) => Some("The last setlist's file is gone: it was moved or deleted."),
+            (Some(_), true) => None,
+        }
+    }
+
+    /// What the button's hover says: the file it opens.
+    #[must_use]
+    pub fn hover(&self) -> String {
+        self.path.as_ref().map_or_else(String::new, |p| {
+            format!("Open {} in place of this playlist", p.display())
+        })
+    }
+}
+
 /// What the projectors should count down while `runner` counts down to its next show: seconds
 /// left, seconds in all and the words, or nothing.
 #[must_use]
@@ -98,6 +140,21 @@ mod tests {
         std::fs::write(dir.path().join("bad.lumap-setlist.toml"), "entries = 3").unwrap();
         let bad = load_setlist(&dir.path().join("bad.lumap-setlist.toml")).unwrap_err();
         assert!(bad.contains("not a setlist"), "{bad}");
+    }
+
+    #[test]
+    fn the_last_setlist_says_why_it_cannot_be_opened() {
+        let dir = tempfile::tempdir().unwrap();
+        let none = LastSetlist::of(None);
+        assert!(none.blocked().unwrap().contains("No setlist"));
+        assert_eq!(none.hover(), "");
+        let file = dir.path().join("friday.lumap-setlist.toml");
+        let gone = LastSetlist::of(Some(&file));
+        assert!(gone.blocked().unwrap().contains("gone"));
+        std::fs::write(&file, "").unwrap();
+        let there = LastSetlist::of(Some(&file));
+        assert_eq!(there.blocked(), None);
+        assert!(there.hover().contains("friday.lumap-setlist.toml"));
     }
 
     #[test]

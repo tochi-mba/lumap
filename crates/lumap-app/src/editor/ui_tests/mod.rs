@@ -227,6 +227,7 @@ mod record_tests;
 mod residents_tests;
 mod rig_menu_tests;
 mod room_fx_tests;
+mod setlist_recent_tests;
 mod setup_tests;
 mod shortcut_tests;
 mod show_tests;

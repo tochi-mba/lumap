@@ -100,6 +100,7 @@ pub fn section(ui: &mut egui::Ui, state: &PanelState, actions: &mut Actions) {
             {
                 actions.playlist = Some(PlaylistAction::OpenSetlist);
             }
+            super::playlist::open_last(ui, &state.last_setlist, false, actions);
         }
     });
 }
