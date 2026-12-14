@@ -1,7 +1,11 @@
 # lumap manual
 
 This is the user guide. The README has the two-minute start; this page covers everything
-else, in the order a show comes together.
+else, in the order a show comes together. Where things are on screen: [Workspaces and
+Perform](workspaces.md). Pages of their own: [Camera vision](vision.md), [Widgets, clocks and
+looks](widgets.md), [Ambient](ambient.md), [Automations](automations.md),
+[Companion](companion.md), [Controllers](controllers.md), [Room effects](room-effects.md),
+[Recording](recording.md), [Presence](presence.md), [Game kit](game-dev-kit.md), [Lab](lab.md).
 
 ## 1. Outputs and projectors
 
@@ -12,7 +16,7 @@ each action needs beside it) and **Open a show**. It lists the displays it found
 one *Rescan displays*.
 
 An **output** is one projector. Create them from the welcome screen (*Create N projector(s)*
-makes one per secondary display, placed and full size) or with *+ output* in the tree.
+makes one per secondary display, placed and full size) or with *+ projector* in Rig.
 
 - **Placement** ties an output to a monitor. *Fill monitor …* sets size and position from the
   OS; *Use current window position* takes the preview window where you dragged it. Placed
@@ -21,7 +25,7 @@ makes one per secondary display, placed and full size) or with *+ output* in the
   seconds.
 - **Edit on the wall**: while not in show mode, output windows draw the same handles as the
   canvas and accept the same drags and keys, so you can calibrate while looking at the
-  surface. *View → Handles on output windows* turns it off. The cursor hides after two seconds
+  surface. *Edit on the wall* in Design's toolbar turns it off. The cursor hides after two seconds
   of stillness on an output.
 - **Stage view** (`T`) draws every placed output to scale on the virtual desktop with monitor
   outlines; overlaps are highlighted and labelled with their size (*Overlap 384x1080 px*). Click
@@ -102,14 +106,18 @@ files) is not content: it joins the show's music, and lumap opens Perform on the
 | Image | PNG, JPEG |
 | Video | Any format `ffmpeg` decodes. The installer bundles ffmpeg; see "Where ffmpeg comes from" in section 7 |
 | Sequence | Folder of numbered PNG/JPEG frames, or a GIF, with a frame rate |
-| Generator | Thirty-three patterns in seven groups, speed and tint: **Edges** (edge chase, outline, scan), **Facade** (bricks, windows, blocks, wireframe, topographic contours, Bauhaus grid, sun shafts, CRT phosphor, kinetic moire), **Nature** (water, fire, aurora, stars, hearth embers, solar nebula, ink flow), **Party** (disco, kaleidoscope, Lissajous laser), **Romance** (hearts, candle), **Seasonal** (cherry blossom drift, autumn lanterns, frost crystal), **Classic** (plasma, noise, colour cycle, strobe, radar, grid pulse). With `audio_reactive = true` (`/source/<id>/audio_reactive`, off when not given) a generator moves with the songs and ambient sounds that play: the Lissajous laser's rays, the embers' sparks and the seasonal and architectural looks answer each beat in their own way, every other pattern dims a little between beats and comes back to full on each one; nothing changes while nothing plays, and the looks answer at most three beats a second. What a pattern does not light is true black, so the projector throws nothing there. A pattern is drawn at the shape of the surface that shows it; a scene painted from a tall photograph keeps the photograph's shape. The strobe flashes 2.5 times a second at speed 1; above 3 flashes a second (speed over 1.2) the inspector and `lumap validate` warn, because that can trigger seizures in people with photosensitive epilepsy |
+| Generator | 61 patterns in nine groups, speed and tint: **Scenes** (painted rooms, windows and alcoves), **Illusions** (optical illusions tuned for a wall), **Edges** (edge chase, outline, scan), **Facade** (bricks, windows, blocks, wireframe, topographic contours, Bauhaus grid, sun shafts, CRT phosphor, kinetic moire), **Nature** (water, fire, aurora, stars, hearth embers, solar nebula, ink flow), **Party** (disco, kaleidoscope, Lissajous laser), **Romance** (hearts, candle), **Seasonal** (cherry blossom drift, autumn lanterns, frost crystal), **Classic** (plasma, noise, colour cycle, strobe, radar, grid pulse). With `audio_reactive = true` (`/source/<id>/audio_reactive`, off when not given) a generator moves with the songs and ambient sounds that play: the Lissajous laser's rays, the embers' sparks and the seasonal and architectural looks answer each beat in their own way, every other pattern dims a little between beats and comes back to full on each one; nothing changes while nothing plays, and the looks answer at most three beats a second. What a pattern does not light is true black, so the projector throws nothing there. A pattern is drawn at the shape of the surface that shows it; a scene painted from a tall photograph keeps the photograph's shape. The strobe flashes 2.5 times a second at speed 1; above 3 flashes a second (speed over 1.2) the inspector and `lumap validate` warn, because that can trigger seizures in people with photosensitive epilepsy |
 | Spout | Windows builds: any Spout sender by name (empty = the active sender) |
 | Room view | Other content laid over the camera's picture of the room, each scanned projector showing its share; see "Design on the room" in section 8 |
 | Room edges | The room's edges from a projector's scan, in camera space, as content for a room view |
+| Camera | The live picture of the show's camera; see "The camera as content" in section 8 |
+| Room, Paint | Room effects and painting with light or a hand; see "Room content" in section 8 |
+| Clock, Notifications, Notice glow, Device status, Now playing, Widget | Live panels; see [Widgets, clocks and looks](widgets.md) |
+| Pet, Illusion | A creature that walks the room and 3D illusions; see [Widgets, clocks and looks](widgets.md) |
 
 **Looks** are ready-made generators with a colour, speed and blend mode: *Try a look* on the
-welcome screen puts one on every surface; the surface inspector's *Looks* section puts one on
-that surface (one undo step either way); `lumap new FILE --look NAME` writes the demo with it;
+welcome screen puts one on every surface; a tile in Design's *Library* (filter *Looks*) puts one
+on the selected surfaces (one undo step either way); `lumap new FILE --look NAME` writes the demo with it;
 `lumap looks` lists them. Change the generator's tint or speed afterwards like any source.
 
 Video, sequences and generators share a **transport**: play/pause, loop, speed, restart. They
@@ -123,9 +131,9 @@ one projector's worth.
 
 1. Place both outputs (section 1) so their rectangles overlap on the desktop by the amount
    the projectors actually overlap on the wall.
-2. Press **Suggest blends** in the show inspector. lumap sets left/right (or top/bottom) blend
-   widths from the overlap. With one projector there is no neighbour to blend into: the button
-   is not offered, and the projector's *Edge blending* starts folded away.
+2. Press **Suggest blends** in Rig's right panel (with no projector selected). lumap sets
+   left/right (or top/bottom) blend widths from the overlap; with one projector there is no
+   neighbour, so nothing changes, and the projector's *Edge blending* starts folded away.
 3. In each projector's *Calibration*, set **Test pattern** to *Blend check (white)*: flat
    white, so any band or seam is the blend's fault. Adjust the widths and curves until the seam
    is invisible. The graph under the sliders draws this projector fading out across the overlap
@@ -143,11 +151,11 @@ that is closed the inspector offers *Show it on the wall*.
 
 Move a projector to a second shelf or venue without losing your calibration:
 
-- **Save spot** (*Tools ▸ Mappings ▸ Save current spot…* in Step 2, *Room spots & backups* under
+- **Save spot** (*Tools ▸ Mappings ▸ Save current spot…* in Design, *Saved room spots* under
   Layers, or *Menu ▸ Room mappings*) saves your projector placements, edge blends, surface shapes,
   masks, pins and companion camera scans as a named `.lumap-map.toml` under lumap's config folder
   (`mappings/`).
-- **Recall a spot** in one click from *Room spots & backups*, *Tools ▸ Mappings*, or the welcome
+- **Recall a spot** in one click from *Saved room spots*, *Tools ▸ Mappings*, or the welcome
   screen's *Start from a saved spot* card. When applied to an open show, surfaces keep their
   existing content assignments by id; new surfaces pick up a default grid/source.
 - **Export & Import** (*Export mapping…* / *Import mapping…*, dropping any `.lumap-map.toml` file onto
@@ -161,7 +169,7 @@ Move a projector to a second shelf or venue without losing your calibration:
 A **cue** is a snapshot of every live parameter (opacities, visibility, master, blackout,
 output levels, blend widths, transport) plus a fade time.
 
-- **Store this look** in step 4, Show, keeps the live look as a new cue after the selected
+- **Store this look** (Perform, *Cues*) keeps the live look as a new cue after the selected
   one, with the name and fade typed above it. Cues are cards: click one to select it, then
   rename it (its id, used by OSC, stays), change its fade, **Update cue** with the live look,
   or delete it. Drag a card by its six dots to reorder; right-click for GO, update, move and
@@ -312,7 +320,7 @@ Layout*.
 
 ### Phone remote
 
-*Start remote* in Step 4 (*Control* sub-tab, or `lumap show … --remote-port 8080`) serves the REX-themed web remote on the LAN; scan the QR code with a phone (also collapsible directly inside Show Mode).
+*Start remote* in Perform (*Control* tab, *Phone remote* card, or `lumap show … --remote-port 8080`) serves the REX-themed web remote on the LAN; scan the QR code with a phone (also collapsible directly inside Show Mode).
 
 **Who the link is for.** Under *Who is this link for?* pick what the QR code and the address open. Each choice has a token of its own, and lumap holds whoever opens the link to it: a refused request is refused by lumap, not only hidden on the page.
 
@@ -344,9 +352,9 @@ API requests use JSON (`GET /api/state`, `POST /api/param {address, value}`, `PO
 
 ## 6. Show mode
 
-**Go live** in the top bar checks the show first ("N of M checks ready", scrollable): projectors on their displays, content on every surface, ffmpeg when there is video, the show saved, cues to fade between, the music's files and player when the show has songs, and—when a scanned show opens or goes live—an automatic white/black camera check confirming no projector moved since its scan (offering *Check position* or *Re-align*, and reporting *Cannot tell* non-blockingly in bright daylight), listing heaviest sources if FPS drops. Camera scans, checks, and recordings also wait patiently with a clear *"wake the phone and open its camera app"* prompt until a sleeping camera sends its first real picture. Each line ticks or offers a one-click fix; *Go live anyway* is always there. The check also says when blackout is on, the master is at 0, a picture or film a surface shows is missing on the disk, the ambient sound has no player, OSC would not listen, MIDI is mapped but not connected, Eco is on, or one of several cameras sends no picture. `F10` opens the same check and, pressed again, goes live; `lumap show project.lumap.toml` starts live. Editing is locked, every enabled output opens where it is placed, OSC/MIDI/remote stay live, overlays are hidden, and autosave pauses. Going live does not change the screen: the Perform console stays, under a **LIVE LOCK** bar. Its safety bus keeps **GO** (with an optional *GO guard* that ignores a doubled press), **Back**, **Stop all**, the countdown with **Cancel countdown** and *GO NOW*, the fade bar, **Panic blackout**, **Master**, **Music level** and the VU meter (it meters what plays through lumap's own mixer, songs and ambient sound alike; the music level, a blackout's mute and a pause reach a song while it plays. Only when the mixer cannot open a sound output do songs fall back to one ffplay each, with no meter and a level that changes from the next song); under it are a live monitor of every projector, the health of camera, MIDI, OSC, remote, sound and power, and what a controller last sent (the last MIDI message and the last change), so a fader that is moved is seen to arrive. The cue list stays on the left (GO a cue; storing and editing wait for the unlock), with **Record show**, **Wall Sim**, **Ambient & sound**, the playlist, the **Setlist** and the collapsible **Phone remote** QR on the right, an Escape countdown banner on first `Escape`, and a two-tap **Unlock editor** button for touchscreens. Keyboard controls remain `Space` (GO), `B` (blackout), `A` (ambient), `R` (record), `?`, `F10`, and double-`Escape` (or two taps on **Unlock editor**) to unlock.
+**Go live** in the top bar checks the show first ("N of M checks ready", scrollable): projectors on their displays, content on every surface, ffmpeg when there is video, the show saved, cues to fade between, the music's files and player when the show has songs, and—when a scanned show opens or goes live—an automatic white/black camera check confirming no projector moved since its scan (offering *Check position* or *Re-align*, and reporting *Cannot tell* non-blockingly in bright daylight), listing heaviest sources if FPS drops. Camera scans, checks, and recordings also wait patiently with a clear *"wake the phone and open its camera app"* prompt until a sleeping camera sends its first real picture. Each line ticks or offers a one-click fix; *Go live anyway* is always there. The check also says when blackout is on, the master is at 0, a picture or film a surface shows is missing on the disk, the ambient sound has no player, OSC would not listen, MIDI is mapped but not connected, Eco is on, or one of several cameras sends no picture. `F10` opens the same check and, pressed again, goes live; `lumap show project.lumap.toml` starts live. Editing is locked, every enabled output opens where it is placed, OSC/MIDI/remote stay live, overlays are hidden, and autosave pauses. Going live does not change the screen: the Perform console stays, under a **LIVE LOCK** bar. Its safety bus keeps **GO** (with an optional *GO guard* that ignores a doubled press), **Back**, **Stop all**, the countdown with **Cancel countdown** and *GO NOW*, the fade bar, **Panic blackout**, **Master**, **Music level** and the VU meter (it meters what plays through lumap's own mixer, songs and ambient sound alike; the music level, a blackout's mute and a pause reach a song while it plays. Only when the mixer cannot open a sound output do songs fall back to one ffplay each, with no meter and a level that changes from the next song); under it are a live monitor of every projector, the health of camera, MIDI, OSC, remote, sound and power, and what a controller last sent (the last MIDI message and the last change), so a fader that is moved is seen to arrive. The cue list stays on the left (GO a cue; storing and editing wait for the unlock), **Record show** and **Wall Sim** on the LIVE LOCK bar, **Ambient & sound**, the playlist, the **Setlist** and the collapsible **Phone remote** QR on the right, an Escape countdown banner on first `Escape`, and a two-tap **Unlock editor** button for touchscreens. Keyboard controls remain `Space` (GO), `B` (blackout), `A` (ambient), `M` (mute the ambient sound), `R` (record), `?`, `Ctrl+S`, and double-`Escape` (`F10`, `Ctrl+K` and undo wait for the unlock) (or two taps on **Unlock editor**) to unlock.
 
-The **Show playlist** card in step 4 plays several saved shows in a row: each one opens, runs
+The **Show playlist** card (Perform, *Show* tab) plays several saved shows in a row: each one opens, runs
 from its first cue, rests for its gap and hands over to the next, and the room returns to the
 ambient scene at the end. Nothing is recorded unless a show's *Record this show* is ticked. A
 show with a *Countdown* counts down on the projectors before it opens ("Next: finale").
@@ -376,7 +384,7 @@ seconds. Autosaves go next to the project; on the next open lumap offers to reco
   frame rate and slowest frame part (turning warning colour under 30 fps; hovering shows per-part
   milliseconds and the heaviest sources). If a live show stays below 20 fps for several seconds,
   the screen and go-live check warn `"The computer is busy: playing at N fps"`.
-- **AI Companion (`lumap.companion.v1`).** Step 4, Show includes *AI Companion* for plugging any
+- **AI Companion (`lumap.companion.v1`).** The Interactive workspace's *AI Companion* card plugs any
   assistant (HTTP/OSC/Lab or Python/Node SDK) into mapped room surfaces with an uploaded face or
   expressive avatar, speech bubbles + TTS, camera user tracking, automatic blurry/shadowed/cluttered/user
   dead-zone avoidance, show-pause & inactivity sleep options, adaptive bubble text scaling on soft
@@ -474,11 +482,11 @@ to it.
 ### Updates
 
 Once a day, and never while show mode is on or an output window is open, lumap asks GitHub
-whether a newer release exists. The show inspector's *Updates* setting decides what happens
-next: *tell me* (the default) shows a line in the status bar with Download, Later and Skip;
-*download, then tell me* fetches the installer first and offers *Install and restart* once it
-has been checked against the release's SHA-256; *never check* turns it off. *Check now* asks
-at once. Installing always asks: lumap saves, closes, the installer replaces it and opens it
+whether a newer release exists. *Updates* under *Menu ▸ Settings… ▸ Keeping lumap current*
+decides what happens next: *Download automatically* (the default) fetches the installer in the
+background and offers *Install and restart* once it has been checked against the release's
+SHA-256; *Notify only* shows a line in the status bar and downloads only when asked; *Off
+(manual only)* never looks by itself. *Check for updates* asks at once. Installing always asks: lumap saves, closes, the installer replaces it and opens it
 again. Later keeps the offer quiet for a day; Skip never offers that version again. Developer
 builds (any version that is not `x.y.z`) do not update. Downloads live in
 `%LOCALAPPDATA%\lumap\updates`.
@@ -497,9 +505,11 @@ content, or a zone or gesture that drives something. It starts in the background
 that takes seconds to answer does not hold up the editor or the projectors; until its picture
 arrives the place for it says *Starting the camera*. The cameras are looked for in the
 background too: a camera card says *Looking for cameras* until the list arrives, and *Refresh*
-keeps the list it has until the new one is in. Pictures never leave the computer.
+keeps the list it has until the new one is in. Pictures stay on the computer, except a photo
+you allow the Co-Pilot to send to Claude and, with *Allow AI to access live camera* on, the
+companion's view (see [Camera vision](vision.md#where-the-pictures-go)).
 
-**Scan the room** (step 1, Setup ▸ Camera). Pick the camera, *Look through it* to aim it so
+**Scan the room** (Rig ▸ *Camera*). Pick the camera, *Look through it* to aim it so
 every projector's picture is inside the frame, then *Scan the room*. Each projector in turn
 shows white, black and stripe patterns while the others stay black: about twenty seconds each.
 Keep the camera still and stay out of the light. Lights on or off, lumap measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in `<show>.scan/<projector>/`
@@ -507,7 +517,7 @@ Keep the camera still and stay out of the light. Lights on or off, lumap measure
 projector remembers its folder (`scan = "…"` in the project file).
 Beside *Scan the room*, *Check & fine-tune...* opens the Calibration Studio on its checklist
 (before any scan, on the camera check and Quick Scan): *Check projector drift*, *Check
-alignment*, *Check position*, *Check glare* and *Sharpen unsure spots*, each with a line on
+alignment of all surfaces*, *Check position*, *Check glare* and *Sharpen unsure spots*, each with a line on
 when to use it. A connected controller gets one row wherever it is shown (this card, the scan
 results, the controller card, the Light Bridge): *Located*, *Not located yet* or *Controller
 off*, and one *Locate controller* button. With several controllers, the one to locate is the
@@ -541,7 +551,7 @@ pixels wide. It takes a few times as long: about a minute and a half to several 
 projector, with the time left on the sheet. A scan turns careful by itself once the white and
 black photos show a bright room where much of the projection is washed out (the header then
 shows *careful, for daylight*); tick *Scan carefully (slower, for daylight)* under *Scan the
-room* to ask for it whatever the room, or press *Try again carefully* when a scan fails. A
+room* to ask for it whatever the room, or press *Try again carefully (slower, for daylight)* when a scan fails. A
 careful scan of a projector that already has a scan, from the same camera and place, is laid
 over it: it fills the places the earlier scan could not read, and the finer reading of a place
 wins where both read it. The lab asks for one with `{"careful": true}` on `/lab/scan`.
@@ -568,6 +578,11 @@ said about the room's light and how much of the view the projection fills.
 **Aiming the camera.** If the first two photos show a view that would spoil the scan (the
 projection runs off the picture, is tiny, or cannot be seen) the scan stops before the stripes
 and the sheet becomes an aiming aid. The projector stays white; the projection's outline
+follows the camera as you move it, a bar and an arrow mark each side it runs off, and a dashed
+frame shows how much of the picture to fill. When the view has looked right for a second and a
+half the scan checks again by itself (once per projector; after that, *Check again*). *Scan
+anyway* scans with the view as it is.
+
 **How the scan checks itself.** When a scan ends, lumap looks over what it read before it says
 it is done. It cuts the projector's picture into squares of about 64 pixels and scores each for
 doubt: places it read nothing or only guessed, places that read only the coarse stripes,
@@ -588,15 +603,10 @@ checked, why, with what settings and what it changed (`[[closeups]]`). Untick *C
 places close up after a scan* in Settings to turn it off. *Scan closer* in a surface's
 inspector checks that one surface close up whenever the room is not showing.
 
-follows the camera as you move it, a bar and an arrow mark each side it runs off, and a dashed
-frame shows how much of the picture to fill. When the view has looked right for a second and a
-half the scan checks again by itself (once per projector; after that, *Check again*). *Scan
-anyway* scans with the view as it is.
-
 **What it found.** When the scan lands, the sheet shows the wall as the projector sees it with
 the room's edges glowing on it, the found surfaces drawing themselves in with their names, and
 everything standing off the wall shaded by how far it stands off (point at it for the distance
-in projector pixels; *Shade what stands off the wall* turns the shading off). Beside it: how
+in projector pixels; *Relief* turns the shading off). Beside it: how
 much of the projector the camera saw, the surfaces found, how long the scan took. *See them in
 Map*, *Use measured blends* and *Close* are where they were.
 At the same moment the scanned projectors play it **on the real wall** for a few seconds: a
@@ -647,7 +657,7 @@ or the projectors: unlock it and the picture is back within about eight seconds.
 Anything else in the camera's view (a television, a window, someone walking past) is ignored
 once the projection is found: only the part of the picture the projector lights is watched.
 
-**Whole room** (step 2, once any projector has a scan). The toolbar's one *View* switcher
+**Whole room** (Design, once any projector has a scan). The toolbar's one *View* switcher
 chooses what the canvas shows: *Projector* is one projector's own picture, and once a scan
 exists it also lists *Whole room*, each extra camera and each audience seat (before a scan
 they are not listed: there is nothing to draw them from). *Whole room* shows the room as the
@@ -656,7 +666,7 @@ surface outlined where it lands in the room and named. Click a surface to select
 handles are edited back in the projector's own picture (pick *Projector* in *View*). The
 picture is redrawn a few times a second.
 
-**Map with the wall** (step 2). The toolbar is in groups: *+ Add* (a surface, a cut-out, a
+**Map with the wall** (Design). The toolbar is in groups: *+ Add* (a surface, a cut-out, a
 straight screen), *Tools* (what works on the scan's wall photo, and *Mappings*), *Overlays*,
 *Snap*, *Edit on the wall* and *Fit view*. *Wall photo* (in *Overlays*) draws what the
 projector sees over the canvas (slider for strength). With snapping on (S), corners snap to
@@ -678,7 +688,7 @@ the object* (a rectangle on the object as the camera sees it). The inspector war
 unreached shadow sits right beside one of the surface's edges
 (`/lab/scan/<id>/unreached.png`).
 
-**Check the alignment** (steps 1 and 2: *Check alignment of all surfaces* with nothing
+**Check the alignment** (Rig and Design: *Check alignment of all surfaces* with nothing
 selected, or *Check alignment* in a surface's inspector). Each surface's outline
 goes up on its projector as a thin line over plain grey, and the camera photographs the wall
 with the lines and without. For every side lumap finds the object's real edge in the grey photo
@@ -697,7 +707,7 @@ every side is within the tolerance, three rounds at most. Outlines that share an
 photographed separately. It needs the projectors' windows open, a room scan and the camera, and
 waits while a show is running.
 
-**See the focus & room realism** (steps 2 to 4, the canvas toolbar). A projector is sharp at one distance:
+**See the focus & room realism** (the canvas toolbar). A projector is sharp at one distance:
 a box close to the lens, or a lamp well in front of the wall, gets a softer picture than the
 wall, and the scan measures how soft. *Focus map* lays that over the canvas: clear where the
 picture is sharp, tinted in signal where it is soft (no fine text or thin lines), in the live
@@ -711,7 +721,7 @@ or block the beam, and lifted slightly by room light washout so you see shadows 
 gaps before going live. While it is on, a pill on the canvas says so. It is a preview only: the
 projectors themselves always stay sharp, and toggling it off shows the clean unshaded scene.
 
-**Room content** (step 3, Library ▸ Room). Trace the room, Letters, Shadow fill, Shadow
+**Room content** (Design ▸ *Library*, filter *Room FX*). Trace the room, Letters, Shadow fill, Shadow
 monsters, Snow that settles, Bouncing light, Marble run, Cascade and pool, Bioluminescent
 overgrowth, Room wave tank, Perching fireflies; Paint with light (a phone torch, laser
 or glow stick), Paint with your hand (pinch to draw, open hand to stop, fist to
@@ -721,7 +731,7 @@ width and fade; *Clear the paint* (or `/paint/<id>/clear`). Below *Design on the
 scans (`/lab/scan/<id>/features.json`) with *Put light here* to frame a ledge right away.
 A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described in [Room effects that read the scan](room-effects.md).
 
-**Design on the room** (step 3, Library ▸ Design on the room). A *room view* lays content over
+**Design on the room** (Design ▸ *Library* ▸ *Design on the room*). A *room view* lays content over
 the camera's picture of the whole room instead of one projector's pixels: pick the content in
 *Room view of* and press *Lay over the room*. Every projector with a scan gets a surface that
 shows its share, warped through its scan's camera-to-projector map, so one picture runs across
@@ -742,6 +752,7 @@ the scan's photo with the projector dark (`black.png`), with a soft light runnin
 its panel sets which projector's scan, the line colour and the speed of the light
 (`/source/<id>/speed`, `0` holds it still). In a project file:
 
+<!-- check-docs: fragment -->
 ```toml
 [[sources]]
 id = "edges"
@@ -769,8 +780,8 @@ surface keeps the last picture it had and lumap tries the camera again in the ba
 camera's return, with nothing to click. The content panel says when the camera is starting and
 why it is away. Adding or changing other content does not restart a camera that is running.
 
-**Zones and gestures** (step 4, Show ▸ Camera). Drag across the camera picture to draw a zone;
-its meter shows motion or presence. Type an address in the MIDI card's *Learn address* (for
+**Zones and gestures** (Perform, *Control* tab, *Camera* card). Drag across the camera picture to draw a zone;
+its meter shows motion or presence. Under *Camera learn* pick a *Target* or type an *Address* (for
 example `/cue/go`), press *Learn as button* (or fader, or switch) and move in the zone or make a
 gesture (pinch, open hand, fist, swipe left or right, thumbs up, point). Forget a mapping from
 the list. The card's picture and meters run the camera only while they are in view: scrolled
@@ -788,13 +799,19 @@ the wall through the camera. How it works, where takes go and what to do when on
 [Recording the show](recording.md); cutting a take on the bars of the music is in
 [Takes and beat cut](recording.md#takes-and-beat-cut).
 
-### Power & Energy Saver
+### Power & battery
 
-*Settings ▸ Power & Energy Saver* reduces laptop battery drain and dims controller LEDs without interrupting live projection:
+*Menu ▸ Settings… ▸ Power & battery* saves power on a laptop without touching the projectors:
 
-- **Mode**: *Auto* enables energy saving when Windows reports Battery/Energy Saver active, when the laptop is unplugged below the configured laptop threshold (default `25 %`), or when a connected DualShock/DualSense controller drops below its battery threshold (default `20 %`). *Always on* forces energy saving immediately; *Off* disables all automatic throttling and lightbar dimming.
-- **Controller lightbar dimming**: dims connected controller lightbars while power saver is active (down to 35 % below threshold, or 15 % at critical charge under 10 %), while keeping Show Mode and Room Lamp cues full strength unless overridden.
-- **Idle editor throttling**: while editing outside Show Mode, caps idle preview updates to 30 fps, lowers preview texture resolution, and pauses room focus/shadow preview simulation; Show Mode and projector outputs always run at full resolution and rate.
+- **Power mode**: *Automatic (Energy Saver & low battery)* saves power when Windows Energy Saver
+  is on or the laptop is unplugged at or below *Low laptop battery threshold* (laptop default
+  `25 %`); *Always Eco* always saves power; *Off (full performance)* never does.
+- **Controller**: while saving power, and when a controller reports its own battery low, its
+  lightbar dims to *Eco controller lightbar level* (lightbar default `25 %`, at most 15 % when the
+  controller's battery is dying) and rumble is halved (off when dying). Each has its own tick box.
+- **Editor**: *Cap editor preview at 30 fps while Eco mode is active* and *Pause heavy background
+  previews (blur & web PNG) in Eco mode*; the ambient scene can be dimmed too (off unless ticked,
+  ambient default `60 %`). Show mode and the projector windows always run at full rate.
 
 ## 9. The lab
 

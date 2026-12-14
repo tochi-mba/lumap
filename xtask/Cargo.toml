@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+lumap-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
