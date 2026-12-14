@@ -120,8 +120,10 @@ pub(super) fn settle(h: &mut Harness<'static, LumapApp>) {
 
 pub(super) fn click(h: &mut Harness<'static, LumapApp>, label: &str) {
     // Inspectors scroll; bring the control into view and let ScrollArea settle before clicking.
+    // A long page scrolls for up to 0.3 s (18 frames here): clicking sooner misses a control
+    // that is still moving.
     h.get_by_label(label).scroll_to_me();
-    h.run_steps(6);
+    h.run_steps(20);
     h.get_by_label(label).click();
     settle(h);
 }
