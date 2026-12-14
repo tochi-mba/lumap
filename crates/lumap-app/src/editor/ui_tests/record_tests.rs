@@ -9,6 +9,7 @@ use super::*;
 use crate::editor::camera::fakes::listed;
 use crate::editor::camera::CameraHub;
 use crate::editor::record::{Phase, Recorder};
+use egui_kittest::kittest::NodeT;
 use lumap_sources::live_input::camera::FakeCamera;
 use lumap_sources::record::FakeEncoders;
 use std::sync::Arc;

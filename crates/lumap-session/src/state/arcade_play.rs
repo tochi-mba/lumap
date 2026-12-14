@@ -229,6 +229,7 @@ mod tests {
 
     #[test]
     fn the_games_sound_effects_have_their_own_mute_and_volume() {
+        use lumap_sources::game_sfx::SfxRoute;
         let mut e = Editor::new(demo_project(), None);
         assert!(!e.game.sfx_muted);
         e.set_game_sfx_muted(true);
@@ -239,7 +240,6 @@ mod tests {
         assert!((e.game.sfx_volume - 1.0).abs() < 1e-6);
         e.set_game_sfx_volume(f32::NAN);
         assert!((e.game.sfx_volume - 1.0).abs() < 1e-6);
-        use lumap_sources::game_sfx::SfxRoute;
         assert_eq!(e.game.sfx_route, SfxRoute::RoomSpeakers);
         e.set_game_sfx_route(SfxRoute::Controller);
         assert_eq!(e.game.sfx_route, SfxRoute::Controller);

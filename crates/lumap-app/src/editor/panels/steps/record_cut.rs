@@ -329,9 +329,6 @@ pub fn film_label(file: &std::path::Path) -> String {
     format!("Film: {}", takes::file_name(file))
 }
 
-/// What is said beside a camera's tick when nothing lines its film up with the show's camera's.
-pub const NO_FLASH: &str = "no flash found";
-
 /// Each camera of the take, with the wide one marked and, with several, how each lines up with
 /// the show's camera's film (where it saw the projectors' sync flash, and its offset).
 fn cameras(ui: &mut egui::Ui, state: &mut PanelState, busy: bool) {
