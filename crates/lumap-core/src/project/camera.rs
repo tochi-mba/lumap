@@ -449,9 +449,15 @@ impl RoomEffect {
             | Self::Snow
             | Self::Bounce
             | Self::MarbleRun => false,
-            Self::Topography | Self::RoomArcs | Self::Kintsugi | Self::ShadowPortals => true,
-            // Physics and nature: people's shadows and hands join in.
-            Self::Waterfall | Self::ShadowVines | Self::AcousticRipples | Self::Fireflies => true,
+            // Light and relief, physics and nature: they work without the camera.
+            Self::Topography
+            | Self::RoomArcs
+            | Self::Kintsugi
+            | Self::ShadowPortals
+            | Self::Waterfall
+            | Self::ShadowVines
+            | Self::AcousticRipples
+            | Self::Fireflies => true,
         }
     }
 
@@ -474,9 +480,15 @@ impl RoomEffect {
             | Self::Snow
             | Self::Bounce
             | Self::MarbleRun => false,
-            Self::Topography | Self::RoomArcs | Self::Kintsugi | Self::ShadowPortals => true,
-            // Physics and nature
-            Self::Waterfall | Self::ShadowVines | Self::AcousticRipples | Self::Fireflies => true,
+            // Light and relief, physics and nature.
+            Self::Topography
+            | Self::RoomArcs
+            | Self::Kintsugi
+            | Self::ShadowPortals
+            | Self::Waterfall
+            | Self::ShadowVines
+            | Self::AcousticRipples
+            | Self::Fireflies => true,
         }
     }
 
@@ -493,9 +505,14 @@ impl RoomEffect {
             | Self::Bounce
             | Self::MarbleRun
             | Self::ShadowPortals => false,
-            Self::Topography | Self::RoomArcs | Self::Kintsugi => true,
-            // Physics and nature: a fountain, a sun, a subwoofer, a lantern.
-            Self::Waterfall | Self::ShadowVines | Self::AcousticRipples | Self::Fireflies => true,
+            // A lamp, a beacon, a wave's origin; a fountain, a sun, a subwoofer, a lantern.
+            Self::Topography
+            | Self::RoomArcs
+            | Self::Kintsugi
+            | Self::Waterfall
+            | Self::ShadowVines
+            | Self::AcousticRipples
+            | Self::Fireflies => true,
         }
     }
 
