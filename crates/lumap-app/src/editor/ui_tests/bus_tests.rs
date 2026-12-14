@@ -119,3 +119,45 @@ fn a_wide_perform_window_has_one_master_fader() {
     workspace(&mut h, "Perform");
     assert_eq!(masters(&h), 1, "one fader, not the bar's and the bus's");
 }
+
+#[test]
+fn the_top_bars_controls_never_cover_the_workspace_tabs() {
+    let _settings = settings_guard();
+    // Every width at which another group of controls joins the bar, and the ones between.
+    for width in [
+        900.0, 1040.0, 1120.0, 1180.0, 1220.0, 1340.0, 1420.0, 1520.0, 1600.0,
+    ] {
+        let mut h = Harness::builder()
+            .with_size(egui::Vec2::new(width, 900.0))
+            .build_ui_state(
+                |ui, app: &mut LumapApp| app.frame(ui),
+                app(Editor::new(demo_project(), None)),
+            );
+        crate::theme::apply(&h.ctx);
+        h.run_steps(3);
+        workspace(&mut h, "Design");
+        let bar = crate::theme::TOKENS.top_bar_height;
+        let tabs_end = h.get_by_label("Perform").rect().right();
+        for label in [
+            "Master",
+            "Ambient sound",
+            "Ctrl+K",
+            "Undo",
+            "Redo",
+            "Identify",
+            "Blackout",
+            "Co-Pilot",
+        ] {
+            for node in h.query_all_by_label(label) {
+                let rect = node.rect();
+                if rect.center().y < bar {
+                    assert!(
+                        rect.left() >= tabs_end - 0.5,
+                        "{label} starts at {} over the tabs, which end at {tabs_end}, in a {width} px window",
+                        rect.left()
+                    );
+                }
+            }
+        }
+    }
+}

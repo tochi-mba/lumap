@@ -24,6 +24,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- The top bar's controls no longer draw over the workspace tabs. Master, Ambient sound, Ctrl+K and the rest appear only when there is really room left for them, where a recording pill, Push to wall or a long projector name used to push them onto Interactive and Perform.
+
 - A new version is published without waiting for the macOS build. The Mac is not released yet, and a shortage of GitHub macOS runners left 0.13.0 unpublished though every check had passed.
 
 - An update stops everything running from lumap's folder before it replaces files: lumap,

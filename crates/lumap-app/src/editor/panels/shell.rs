@@ -179,6 +179,10 @@ pub fn top_bar(
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // The controls fill from the right towards the tabs. Nothing they draw
+                    // may reach past their own strip onto a tab, whatever the window's width.
+                    let strip = ui.clip_rect().intersect(ui.max_rect());
+                    ui.set_clip_rect(strip);
                     top_controls_items(
                         ui,
                         vp_w,
@@ -192,6 +196,35 @@ pub fn top_bar(
                 });
             });
         });
+}
+
+/// The width a button with this label takes in the bar, with the gap to the next item.
+fn button_room(ui: &egui::Ui, label: &str) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let text = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, Color32::WHITE)
+        .size()
+        .x;
+    text + 2.0 * ui.spacing().button_padding.x + ui.spacing().item_spacing.x
+}
+
+/// Whether the strip still has room for buttons with these labels before it reaches the tabs.
+/// The window's width alone cannot say: a recording pill, the lab's pill, Push to wall and a
+/// long projector name all take room that a fixed threshold never counted.
+fn fits(ui: &egui::Ui, labels: &[&str]) -> bool {
+    let need: f32 = labels.iter().map(|label| button_room(ui, label)).sum();
+    ui.available_width() >= need
+}
+
+/// Whether the strip still has room for a slider with this label and its value box.
+fn slider_fits(ui: &egui::Ui, label: &str) -> bool {
+    let spacing = ui.spacing();
+    let need = button_room(ui, label)
+        + spacing.slider_width
+        + spacing.interact_size.x
+        + 2.0 * spacing.item_spacing.x;
+    ui.available_width() >= need
 }
 
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
@@ -265,7 +298,7 @@ fn top_controls_items(
 
     ui_mode_switch(ui, vp_w, state, actions);
 
-    if vp_w >= 1040.0 {
+    if vp_w >= 1040.0 && fits(ui, &["Co-Pilot"]) {
         let copilot_r = ui
             .add(
                 egui::Button::new(RichText::new("Co-Pilot").small().color(crate::theme::TEXT))
@@ -283,9 +316,14 @@ fn top_controls_items(
         }
     }
 
-    if vp_w >= 1120.0 {
-        if !editor.open_outputs.is_empty()
-            && editor.stage.wall_held
+    let push_to_wall = !editor.open_outputs.is_empty() && editor.stage.wall_held;
+    let safety: &[&str] = if push_to_wall {
+        &["Push to wall", "Blackout"]
+    } else {
+        &["Blackout"]
+    };
+    if vp_w >= 1120.0 && fits(ui, safety) {
+        if push_to_wall
             && crate::theme::primary_button(ui, "Push to wall")
                 .on_hover_text("Publish live canvas edits onto held projector outputs")
                 .clicked()
@@ -321,7 +359,7 @@ fn top_controls_items(
         super::param_menu::blackout_menu(&bo_r, editor);
     }
 
-    if vp_w >= 1220.0 {
+    if vp_w >= 1220.0 && fits(ui, &["Identify", "Redo", "Undo"]) {
         if ui
             .button("Identify")
             .on_hover_text("Flash each projector's name on its wall (I)")
@@ -356,6 +394,7 @@ fn top_controls_items(
     }
 
     if vp_w >= 1340.0
+        && fits(ui, &["Ctrl+K"])
         && ui
             .button("Ctrl+K")
             .on_hover_text("Command palette: jump to any tool, card, surface, cue, or spot")
@@ -371,10 +410,12 @@ fn top_controls_items(
 
     if vp_w >= 1520.0 {
         // Perform has Master on its safety bus, right under this bar: one fader, not two.
-        if state.workspace != Workspace::Perform {
+        if state.workspace != Workspace::Perform && slider_fits(ui, "Master") {
             param_slider(ui, editor, "Master", "/show/master", 0.0..=1.0);
         }
-        super::steps::ambient::sound_toggle(ui, editor);
+        if fits(ui, &["Ambient sound"]) {
+            super::steps::ambient::sound_toggle(ui, editor);
+        }
     }
 }
 
