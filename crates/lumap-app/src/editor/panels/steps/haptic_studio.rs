@@ -450,6 +450,7 @@ fn save_row(
             if ui
                 .add_enabled(!editor.show_mode, egui::Button::new(REMOVE_CLIP))
                 .on_hover_text("Takes this clip out of the show.")
+                .on_disabled_hover_text("A clip cannot be removed during the show.")
                 .clicked()
             {
                 editor.game_settings_live(true, |g| {

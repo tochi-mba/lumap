@@ -164,7 +164,7 @@ fn centre_row(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
                 "Let go of this controller: lumap reads where its sticks rest for a second and \
                  takes that off from now on, on this computer",
             )
-            .on_disabled_hover_text(label)
+            .on_disabled_hover_text(label.as_str())
             .clicked()
         {
             editor.centre_pad(&pad.id);
@@ -181,6 +181,7 @@ fn centre_row(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
                     "Reads this controller's sticks raw again: for a bad centre, or another \
                      controller that took over its slot",
                 )
+                .on_disabled_hover_text(label)
                 .clicked()
             {
                 editor.forget_stick_rest(&pad.id, &pad.label);

@@ -143,7 +143,8 @@ fn the_game_card_plays_light_chase_from_its_own_tile() {
     );
     assert!(h.query_by_label("Live").is_some());
     assert!(h.query_by_label_contains("Caught 0").is_some());
-    assert!(h.query_by_label_contains("1:00 left").is_some());
+    // The card and the Active Play banner both show the round's clock.
+    assert!(h.query_all_by_label_contains("1:00 left").next().is_some());
 
     click(&mut h, START_ROUND);
     for _ in 0..3 {
