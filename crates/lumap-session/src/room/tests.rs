@@ -571,3 +571,75 @@ fn every_room_source_is_handed_the_room_s_live_signals() {
     assert_eq!(signals.controller_pos, None);
     assert_eq!(signals.sim_pointer, None);
 }
+
+#[test]
+fn a_light_painted_canvas_is_handed_to_the_spot_tracker_through_the_scan() {
+    use lumap_core::project::Source;
+    let mut editor = crate::Editor::new(lumap_core::project::demo_project(), None);
+    assert!(editor.edit(|p| {
+        p.sources.push(Source {
+            id: "paint".into(),
+            kind: paint_kind([1.0; 4], 12.0),
+        });
+        p.sources.push(Source {
+            id: "hand".into(),
+            kind: SourceKind::Paint {
+                projector: "left".into(),
+                input: PaintInput::Hand,
+                brush: Brush::Ink,
+                color: [1.0; 4],
+                size: 12.0,
+                fade_seconds: 0.0,
+            },
+        });
+    }));
+    // Made first: the paint rests when nobody looks at it for a moment.
+    let scan = crate::scan::leaning_scan("left");
+    let mut runtime = Runtime::default();
+    runtime.sync(&mut editor, None);
+    // No scan yet: nothing to say where the canvas lands in the camera.
+    assert!(runtime.paint_floors("left").is_empty());
+    editor.scans.put(scan);
+    runtime.sync(&mut editor, None);
+    let floors = runtime.paint_floors("left");
+    // The light paint only: a hand is never taken for a torch.
+    assert_eq!(floors.len(), 1);
+    let (id, floor) = &floors[0];
+    assert_eq!(id, "paint");
+    let scan = editor.scans.get("left").unwrap();
+    assert_eq!(floor.canvas, source_size(Some(&scan)));
+    assert_eq!(floor.canvas, (106, 60));
+    let (cw, ch) = (scan.corr.cam_w, scan.corr.cam_h);
+    assert_eq!(floor.canvas_px.len(), (cw * ch) as usize);
+    // A camera pixel off the wall sees no canvas; one in the middle sees the canvas pixel
+    // the scan says it does.
+    assert_eq!(floor.canvas_px[0], OFF_CANVAS);
+    let p = scan.corr.get(80, 45).unwrap();
+    let (u, v) = (
+        (p.x * 106.0 / 320.0).floor() as u32,
+        (p.y * 60.0 / 180.0).floor() as u32,
+    );
+    assert_eq!(floor.canvas_px[(45 * cw + 80) as usize], v * 106 + u);
+    // Worked out once per scan.
+    let again = runtime.paint_floors("left");
+    assert!(Arc::ptr_eq(&again[0].1.canvas_px, &floor.canvas_px));
+    assert!(runtime.paint_floors("right").is_empty());
+    // The canvas the tracker reads is the one the paint draws into, at the scan's size.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let size = || {
+        floor
+            .frame
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|f| (f.width, f.height))
+    };
+    while size() != Some((106, 60)) {
+        assert!(
+            Instant::now() < deadline,
+            "the paint never drew: {:?}",
+            size()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
