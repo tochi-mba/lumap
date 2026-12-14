@@ -42,6 +42,15 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - Generators and solid colours have live colour addresses, `/source/<id>/color/r|g|b|a`, for OSC, MIDI and cues.
 
+- The Ambient workspace has one room switch (On Now, Auto Between Shows, Off), a room canvas where a click picks a piece rather than the surface under it and widgets, looks and sounds are dropped where they go, and an inline piece inspector (visible, blend, backdrop, stacking, sound, a 24-hour day-part strip, layers).
+- Atmospheres (Warm room, Desk focus, Calm night, Rainy day) put up a whole scene in one undo step, live or not: a backdrop look, widgets in non-overlapping zones placed where the projector is sharp, a style pack, the room lamp's ambient shade and a built-in soundscape. They, the room switch, the ambient theme and brightness are also on the LIVE LOCK console and Perform.
+- Four built-in soundscapes made in code (Hearth, Rain on the window, Night garden, Focus hum); no audio file is shipped or downloaded.
+- The ambient scene belongs to the room: it is kept in `ambient-room.toml` and comes back with a new show, a show opened without a scene of its own, and the next start.
+- Songs play through the mixer: the show can be paused, resumed and scrubbed with the music following, and a blackout mutes the music.
+- The beat is kept with the project: a Beat & energy strip (half, double, Tap BPM), Keep my surface content when the show is made again, and made layers hidden from lists by default.
+- Every greyed-out control says why it waits.
+- One way into the calibration checks and one controller-locate row; the start page offers three clear paths; live tools say what they do, with protocol names in tooltips and folds.
+
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
