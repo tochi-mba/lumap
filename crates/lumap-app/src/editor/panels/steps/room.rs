@@ -8,6 +8,8 @@ use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
 use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
 
+mod tuning;
+
 /// Picks the projector to use for a room/paint effect: `preferred` if valid, else the first
 /// projector that has a ready scan, else the first projector in the show.
 #[must_use]
@@ -239,7 +241,7 @@ pub fn controls(
             color,
             speed,
             text,
-            ..
+            tuning,
         } => {
             ui.separator();
             scan_note(ui, editor, projector, *effect == RoomEffect::Snow, actions);
@@ -290,6 +292,7 @@ pub fn controls(
                 });
             }
             tint_and_speed(ui, editor, id, *color, *speed);
+            tuning::controls(ui, editor, id, *effect, *tuning);
         }
         SourceKind::Paint {
             projector,

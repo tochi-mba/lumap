@@ -1,0 +1,176 @@
+//! A room effect's tuning in the content panel: the scan layers it reads (as badges), and for
+//! the effects that read them its intensity, how much the music moves it, whether it keeps
+//! off the scan's keep-dark clutter and whether the live camera adds to it, each with a MIDI
+//! learn button. Every one is a parameter of the source (`/source/<id>/intensity` and the
+//! rest), so OSC, MIDI, cues and undo reach it too.
+
+use super::{drag_kin, edit_kin};
+use crate::editor::panels::midi_learn_button;
+use crate::editor::Editor;
+use eframe::egui::{self, RichText};
+use lumap_core::midimap::MidiMode;
+use lumap_core::project::{RoomEffect, RoomTuning, SourceKind};
+
+/// Whether `effect` reads its tuning: one that answers to sound, the controller or the camera
+/// as an extra. The first seven draw the same whatever it says, so they do not show it.
+pub(super) fn reads_tuning(effect: RoomEffect) -> bool {
+    effect.uses_audio() || effect.uses_controller() || effect.uses_live_camera_bonus()
+}
+
+/// The badges for the scan layers `effect` reads, in badge order.
+fn badges(ui: &mut egui::Ui, effect: RoomEffect) {
+    let tags = effect.scan_tags();
+    if tags.is_empty() {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Reads the scan's").weak().small());
+        for tag in tags {
+            crate::theme::pill_tone(ui, tag.label(), crate::theme::PillTone::Neutral);
+        }
+    });
+}
+
+/// Sets one setting of source `id`'s tuning (and its family's, over the whole room).
+fn set(editor: &mut Editor, id: &str, commit: bool, f: impl Fn(&mut RoomTuning)) {
+    edit_kin(editor, id, commit, |k| {
+        if let SourceKind::Room { tuning, .. } = k {
+            f(tuning);
+        }
+    });
+}
+
+/// A share from 0 to 1 with its MIDI learn button.
+fn share(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    (label, param): (&str, &str),
+    now: f32,
+    f: impl Fn(&mut RoomTuning, f32),
+) {
+    let mut v = now;
+    ui.horizontal(|ui| {
+        let r = ui.add(egui::Slider::new(&mut v, 0.0..=1.0).text(label));
+        drag_kin(editor, id, &r, |k| {
+            if let SourceKind::Room { tuning, .. } = k {
+                f(tuning, v);
+            }
+        });
+        midi_learn_button(
+            ui,
+            editor,
+            &format!("/source/{id}/{param}"),
+            MidiMode::Fader,
+        );
+    });
+}
+
+/// A switch with its MIDI learn button.
+fn switch(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    (label, param): (&str, &str),
+    now: bool,
+    f: impl Fn(&mut RoomTuning, bool),
+) {
+    let mut on = now;
+    ui.horizontal(|ui| {
+        if ui.checkbox(&mut on, label).changed() {
+            set(editor, id, true, |t| f(t, on));
+        }
+        midi_learn_button(
+            ui,
+            editor,
+            &format!("/source/{id}/{param}"),
+            MidiMode::Switch,
+        );
+    });
+}
+
+/// The tuning of room source `id`, showing `effect` with `tuning`.
+pub(super) fn controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    effect: RoomEffect,
+    tuning: RoomTuning,
+) {
+    badges(ui, effect);
+    if !reads_tuning(effect) {
+        return;
+    }
+    let t = tuning.sane();
+    share(
+        ui,
+        editor,
+        id,
+        ("Intensity", "intensity"),
+        t.intensity,
+        |tuning, v| tuning.intensity = v,
+    );
+    if effect.uses_audio() {
+        share(
+            ui,
+            editor,
+            id,
+            ("Audio reactivity", "audio_react"),
+            t.audio_react,
+            |tuning, v| tuning.audio_react = v,
+        );
+    }
+    switch(
+        ui,
+        editor,
+        id,
+        ("Respect keep-dark clutter", "respect_clutter"),
+        t.respect_clutter,
+        |tuning, on| tuning.respect_clutter = on,
+    );
+    if effect.uses_live_camera_bonus() {
+        switch(
+            ui,
+            editor,
+            id,
+            ("Live camera reaction", "camera_react"),
+            t.camera_react,
+            |tuning, on| tuning.camera_react = on,
+        );
+        ui.label(
+            RichText::new(if t.camera_react {
+                "People's shadows join in while the camera watches."
+            } else {
+                "Runs from the scan alone; the camera stays off."
+            })
+            .weak()
+            .small(),
+        );
+    }
+    if effect.uses_controller() {
+        ui.label(
+            RichText::new("Follows the game controller once it is located in the room.")
+                .weak()
+                .small(),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_effects_that_read_their_tuning_show_it() {
+        assert!(!reads_tuning(RoomEffect::Trace));
+        assert!(!reads_tuning(RoomEffect::Snow));
+        for e in [
+            RoomEffect::Topography,
+            RoomEffect::RoomArcs,
+            RoomEffect::Kintsugi,
+            RoomEffect::ShadowPortals,
+        ] {
+            assert!(reads_tuning(e), "{e:?}");
+        }
+    }
+}

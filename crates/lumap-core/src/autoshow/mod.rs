@@ -344,6 +344,10 @@ fn room_slug(effect: RoomEffect) -> &'static str {
         RoomEffect::ShadowFill => "shadow-fill",
         RoomEffect::ShadowMonsters => "shadow-monsters",
         RoomEffect::Bounce => "bounce",
+        RoomEffect::Topography => "contours",
+        RoomEffect::RoomArcs => "arcs",
+        RoomEffect::Kintsugi => "kintsugi",
+        RoomEffect::ShadowPortals => "portals",
     }
 }
 

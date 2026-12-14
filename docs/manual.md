@@ -772,7 +772,15 @@ projectors themselves always stay sharp, and toggling it off shows the clean uns
 **Room content** (step 3, Library ▸ Room). Trace the room, Letters, Shadow fill, Shadow
 monsters, Snow that settles, Bouncing light, Marble run; Paint with light (a phone torch, laser
 or glow stick), Paint with your hand (pinch to draw, open hand to stop, fist to
-clear) and the Camera itself. The content panel sets effect, tint and speed, or brush, colour,
+clear) and the Camera itself. Four more draw light on the room's shape from the scan alone,
+no camera needed: *Relief contours* (contour lines over whatever stands off the wall, lit by a
+lamp that drifts, or by the controller once it is located), *Tesla arcs* (lightning between the
+room's corners, ledge ends and peaks, reaching for the controller, which feels a light tap when
+one strikes it), *Kintsugi* (waves of molten gold along the room's edges and depth steps, from
+the controller or one anchor after another; a trigger starts a new wave) and *Shadow portals*
+(the rims of the projector's cast shadows burn and shed embers; with none, the depth steps or
+edges stand in). Each moves with the music, keeps off keep-dark clutter, and, with *Live camera
+reaction* on, answers to people's shadows too. The content panel sets effect, tint and speed, or brush, colour,
 width and fade; *Clear the paint* (or `/paint/<id>/clear`). Below *Design on the room*,
 *Room features* lists detected ledges, lips, corners and keep-dark clutter areas from ready
 scans (`/lab/scan/<id>/features.json`) with *Put light here* to frame a ledge right away.
@@ -781,7 +789,10 @@ A room effect's source also carries four settings, in the project file and live 
 the music moves it, 0 to 1, 0.5 when not given), `/source/<id>/respect_clutter` (stay off the
 scan's keep-dark clutter, on when not given) and `/source/<id>/camera_react` (let the live
 camera add to an effect that works without it, off when not given). They are there for the
-effects that read them; the seven above draw the same whatever they say. A controller's value
+effects that read them (the four light effects, whose content panel shows them as *Intensity*,
+*Audio reactivity*, *Respect keep-dark clutter* and *Live camera reaction*, each with a MIDI
+learn button, under badges for the scan layers the effect reads); the first seven draw the
+same whatever they say. A controller's value
 for one projector's share of a whole-room effect (its speed, its words or any of these) moves
 every projector's share.
 

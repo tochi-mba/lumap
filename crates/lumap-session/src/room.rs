@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 pub mod fields;
+pub mod light_fx;
 mod shadows;
 pub mod signals;
 mod solids;
@@ -212,6 +213,8 @@ struct State {
     /// The effect's own time in seconds: real time scaled by its speed as it passes, so a
     /// change of speed changes the pace from here on and never where things are.
     clock: f64,
+    /// The light and relief effects' fields and state.
+    light: light_fx::LightFx,
     out: Rgba,
 }
 
@@ -283,6 +286,23 @@ fn render(
     let (w, h) = size;
     let shadow = shadow_mask(inputs, kind, size);
     match kind {
+        SourceKind::Room {
+            effect,
+            color,
+            speed,
+            tuning,
+            ..
+        } if light_fx::draws(*effect) => {
+            let frame = light_fx::Frame {
+                effect: *effect,
+                color: *color,
+                speed: *speed,
+                tuning,
+                shadow: &shadow,
+                dt,
+            };
+            light_fx::render(&mut state.light, &mut state.out, inputs, &frame, size);
+        }
         SourceKind::Room {
             effect,
             color,
@@ -406,6 +426,11 @@ fn render_room_effect(
                 world.render(&mut state.out, color, t);
             }
         }
+        // Drawn by `light_fx` before this is reached.
+        RoomEffect::Topography
+        | RoomEffect::RoomArcs
+        | RoomEffect::Kintsugi
+        | RoomEffect::ShadowPortals => {}
     }
 }
 

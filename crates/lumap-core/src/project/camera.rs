@@ -335,11 +335,19 @@ pub enum RoomEffect {
     Bounce,
     /// Marbles roll down the room's edges.
     MarbleRun,
+    /// Contour lines run over what stands off the wall, lit by a lamp that moves.
+    Topography,
+    /// Lightning jumps between the room's corners, ledges and peaks.
+    RoomArcs,
+    /// The room's seams and depth steps melt into veins of gold.
+    Kintsugi,
+    /// The rims of the projector's cast shadows burn and leak embers.
+    ShadowPortals,
 }
 
 impl RoomEffect {
     /// Every effect, in library order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 11] = [
         Self::Trace,
         Self::Letters,
         Self::ShadowFill,
@@ -347,6 +355,10 @@ impl RoomEffect {
         Self::Snow,
         Self::Bounce,
         Self::MarbleRun,
+        Self::Topography,
+        Self::RoomArcs,
+        Self::Kintsugi,
+        Self::ShadowPortals,
     ];
 
     /// What the library calls it.
@@ -359,6 +371,10 @@ impl RoomEffect {
             Self::Snow => "Snow that settles",
             Self::Bounce => "Bouncing light",
             Self::MarbleRun => "Marble run",
+            Self::Topography => "Relief contours",
+            Self::RoomArcs => "Tesla arcs",
+            Self::Kintsugi => "Kintsugi",
+            Self::ShadowPortals => "Shadow portals",
         }
     }
 
@@ -372,6 +388,10 @@ impl RoomEffect {
             Self::Snow => "Snow drifts down and piles up on shelves and frames.",
             Self::Bounce => "Balls of light bounce off the room and off people.",
             Self::MarbleRun => "Marbles roll along the room's edges.",
+            Self::Topography => "Contour lines map the depth of the room under a moving lamp.",
+            Self::RoomArcs => "Lightning jumps between the room's corners, ledges and peaks.",
+            Self::Kintsugi => "Waves of molten gold run along the room's seams.",
+            Self::ShadowPortals => "Cast shadows burn at the rim and leak rising embers.",
         }
     }
 
@@ -404,6 +424,7 @@ impl RoomEffect {
             | Self::Snow
             | Self::Bounce
             | Self::MarbleRun => false,
+            Self::Topography | Self::RoomArcs | Self::Kintsugi | Self::ShadowPortals => true,
         }
     }
 
@@ -426,6 +447,7 @@ impl RoomEffect {
             | Self::Snow
             | Self::Bounce
             | Self::MarbleRun => false,
+            Self::Topography | Self::RoomArcs | Self::Kintsugi | Self::ShadowPortals => true,
         }
     }
 
@@ -440,7 +462,9 @@ impl RoomEffect {
             | Self::ShadowMonsters
             | Self::Snow
             | Self::Bounce
-            | Self::MarbleRun => false,
+            | Self::MarbleRun
+            | Self::ShadowPortals => false,
+            Self::Topography | Self::RoomArcs | Self::Kintsugi => true,
         }
     }
 
@@ -457,6 +481,25 @@ impl RoomEffect {
                 ScanLayer::Edges,
                 ScanLayer::Features,
                 ScanLayer::Steps,
+                ScanLayer::Clutter,
+            ],
+            Self::Topography => &[
+                ScanLayer::Edges,
+                ScanLayer::Relief,
+                ScanLayer::Clutter,
+                ScanLayer::Focus,
+            ],
+            Self::RoomArcs => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Relief,
+                ScanLayer::Clutter,
+            ],
+            Self::Kintsugi => &[ScanLayer::Edges, ScanLayer::Steps, ScanLayer::Clutter],
+            Self::ShadowPortals => &[
+                ScanLayer::Edges,
+                ScanLayer::Steps,
+                ScanLayer::Unreached,
                 ScanLayer::Clutter,
             ],
         }
@@ -554,8 +597,8 @@ mod tests {
         assert!(!RoomEffect::Trace.needs_camera());
         // Snow settles on shoulders and marbles are shoved by shadows: both watch the camera.
         assert!(RoomEffect::Snow.needs_camera() && RoomEffect::MarbleRun.needs_camera());
-        let watching = RoomEffect::ALL.iter().filter(|e| e.needs_camera()).count();
-        assert_eq!(watching, RoomEffect::ALL.len() - 1);
+        let watching = FIRST_SEVEN.iter().filter(|e| e.needs_camera()).count();
+        assert_eq!(watching, FIRST_SEVEN.len() - 1);
         for layer in ScanLayer::ALL {
             assert!(!layer.label().is_empty());
         }
@@ -567,9 +610,20 @@ mod tests {
         }
     }
 
+    /// The effects lumap had before room effects were tuned.
+    const FIRST_SEVEN: [RoomEffect; 7] = [
+        RoomEffect::Trace,
+        RoomEffect::Letters,
+        RoomEffect::ShadowFill,
+        RoomEffect::ShadowMonsters,
+        RoomEffect::Snow,
+        RoomEffect::Bounce,
+        RoomEffect::MarbleRun,
+    ];
+
     #[test]
     fn every_effect_says_what_it_draws_from_and_answers_to() {
-        for e in RoomEffect::ALL {
+        for e in FIRST_SEVEN {
             // The first seven take nothing from sound or the controller, and none of them
             // treats the camera as an extra: they need it, or never look.
             assert!(!e.uses_audio() && !e.uses_controller());
@@ -577,11 +631,18 @@ mod tests {
             // So a show's camera reaction changes nothing about who watches the camera.
             assert_eq!(e.watches_camera(true), e.needs_camera());
             assert_eq!(e.watches_camera(false), e.needs_camera());
-            // No layer of the scan is named twice.
+        }
+        for e in RoomEffect::ALL {
+            // No layer of the scan is named twice, and they come in badge order.
             let tags = e.scan_tags();
             for (i, tag) in tags.iter().enumerate() {
                 assert!(!tags[..i].contains(tag), "{e:?} names {tag:?} twice");
             }
+            let order: Vec<usize> = tags
+                .iter()
+                .map(|t| ScanLayer::ALL.iter().position(|l| l == t).unwrap())
+                .collect();
+            assert!(order.windows(2).all(|w| w[0] < w[1]), "{e:?}");
         }
         assert_eq!(RoomEffect::Trace.scan_tags(), [ScanLayer::Edges]);
         assert!(RoomEffect::ShadowFill.scan_tags().is_empty());
@@ -597,6 +658,52 @@ mod tests {
             assert!(e.scan_tags().contains(&ScanLayer::Clutter), "{e:?}");
             assert!(!e.scan_tags().contains(&ScanLayer::Relief), "{e:?}");
         }
+    }
+
+    #[test]
+    fn the_light_and_relief_effects_run_from_the_scan_and_take_the_camera_as_an_extra() {
+        let four = [
+            RoomEffect::Topography,
+            RoomEffect::RoomArcs,
+            RoomEffect::Kintsugi,
+            RoomEffect::ShadowPortals,
+        ];
+        for e in four {
+            assert!(RoomEffect::ALL.contains(&e));
+            assert!(!e.needs_camera(), "{e:?} draws with no camera at all");
+            assert!(e.uses_live_camera_bonus() && e.uses_audio(), "{e:?}");
+            // The camera is opened for it only when the show asks for its reaction.
+            assert!(e.watches_camera(true) && !e.watches_camera(false), "{e:?}");
+            // Every one keeps its light off the scan's clutter and reads its edges.
+            assert!(e.scan_tags().contains(&ScanLayer::Clutter), "{e:?}");
+            assert!(e.scan_tags().contains(&ScanLayer::Edges), "{e:?}");
+            let name = serde_json::to_string(&e).unwrap();
+            let back: RoomEffect = serde_json::from_str(&name).unwrap();
+            assert_eq!(back, e);
+        }
+        assert!(RoomEffect::Topography
+            .scan_tags()
+            .contains(&ScanLayer::Relief));
+        assert!(RoomEffect::RoomArcs
+            .scan_tags()
+            .contains(&ScanLayer::Features));
+        assert!(RoomEffect::Kintsugi.scan_tags().contains(&ScanLayer::Steps));
+        assert!(RoomEffect::ShadowPortals
+            .scan_tags()
+            .contains(&ScanLayer::Unreached));
+        // The lamp, the beacon and the wave's origin follow the controller; the portals do not.
+        assert!(RoomEffect::Topography.uses_controller());
+        assert!(RoomEffect::RoomArcs.uses_controller());
+        assert!(RoomEffect::Kintsugi.uses_controller());
+        assert!(!RoomEffect::ShadowPortals.uses_controller());
+        assert_eq!(
+            serde_json::to_string(&RoomEffect::ShadowPortals).unwrap(),
+            "\"shadow_portals\""
+        );
+        assert_eq!(
+            serde_json::to_string(&RoomEffect::RoomArcs).unwrap(),
+            "\"room_arcs\""
+        );
     }
 
     #[test]

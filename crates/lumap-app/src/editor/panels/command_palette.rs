@@ -79,6 +79,7 @@ enum CommandOp {
     PlayRoomBreaker,
     AmbientPreset(crate::editor::state::ambient::AmbientPreset),
     ApplySnow,
+    ApplyRoomEffect(lumap_core::project::RoomEffect),
     RescanDisplays,
     OrderSelected { forward: bool, extreme: bool },
     GroupSelectedSurfaces,
@@ -480,6 +481,7 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         }
         items.push(item);
     }
+    room_effect_items(editor, &mut items);
     let no_surf_selected = !matches!(editor.selection, Selection::Surface { .. });
     for (label, op, sc) in [
         (
@@ -559,6 +561,31 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         ));
     }
     items
+}
+
+/// One "Apply room effect" action for every room effect but Snow (which has its own), each
+/// put live across the whole scanned room the way its library tile is.
+fn room_effect_items(editor: &Editor, items: &mut Vec<CommandItem>) {
+    use lumap_core::project::RoomEffect;
+    let refused = editor
+        .show_mode
+        .then(|| "Leave show mode to apply room effects".to_string());
+    for effect in RoomEffect::ALL {
+        if effect == RoomEffect::Snow {
+            continue;
+        }
+        let label = format!("Apply room effect: {}", effect.label());
+        let keywords = format!("{label} room fx {}", effect.blurb());
+        items.push(
+            CommandItem::new(
+                "Action",
+                label,
+                keywords,
+                CommandOp::ApplyRoomEffect(effect),
+            )
+            .disabled_when(refused.clone()),
+        );
+    }
 }
 
 fn execute_bus(cmd: lumap_core::command::Command, editor: &mut Editor, state: &mut PanelState) {
@@ -676,6 +703,7 @@ fn execute(
         CommandOp::ApplySnow => {
             actions.quick_room_effect = Some(lumap_core::project::RoomEffect::Snow);
         }
+        CommandOp::ApplyRoomEffect(effect) => actions.quick_room_effect = Some(effect),
         CommandOp::RescanDisplays => actions.rescan_displays = true,
         CommandOp::OrderSelected { forward, extreme } => {
             apply_order_selected(editor, forward, extreme);

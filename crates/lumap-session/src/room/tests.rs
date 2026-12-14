@@ -312,12 +312,10 @@ fn snow_and_marbles_watch_for_shadows_like_the_shadow_effects_do() {
     };
     for effect in RoomEffect::ALL {
         let mask = shadow_mask(&inputs, &room_kind(effect), (120, 80));
-        assert_eq!(
-            mask.get(60, 40) > 0,
-            effect != RoomEffect::Trace,
-            "{effect:?}"
-        );
+        // Every effect that needs the camera; the ones it only adds to wait to be asked.
+        assert_eq!(mask.get(60, 40) > 0, effect.needs_camera(), "{effect:?}");
     }
+    assert!(!RoomEffect::Trace.needs_camera() && RoomEffect::Snow.needs_camera());
 }
 
 #[test]

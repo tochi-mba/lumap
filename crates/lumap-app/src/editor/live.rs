@@ -574,6 +574,10 @@ impl LumapApp {
         self.room.set_sim_pointer(self.wall_sim.sim_pointer.clone());
         let shared = self.vision.as_ref().map(Vision::shared);
         self.room.sync(&mut self.editor, shared.as_ref());
+        // A Tesla arc that struck the controller taps it.
+        if let Some(tap) = lumap_session::room::light_fx::take_rumble() {
+            self.editor.trigger_rumble(tap);
+        }
         self.panels.seen = self.vision.as_ref().map(Vision::seen);
         let now_secs = self.editor.sources.time();
         self.editor
