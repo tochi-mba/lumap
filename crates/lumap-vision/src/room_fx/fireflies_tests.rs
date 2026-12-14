@@ -1,0 +1,137 @@
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
+
+use super::*;
+use crate::image::Gray;
+use crate::room_features::FeatureKind;
+use crate::room_fx::nature::fixture::{clear_is_black, feature, fields, lit};
+use crate::room_fx::nature::person_at;
+
+const DT: f32 = 1.0 / 30.0;
+
+/// A 160 by 90 wall with one ledge from x 16 to 144 at y 54.9: 22 perches 6 px apart.
+fn ledge_wall() -> RoomFields {
+    fields(
+        (160, 90),
+        None,
+        None,
+        None,
+        &[feature(FeatureKind::Ledge, 0.1, 0.6, 0.9, 0.62)],
+    )
+}
+
+#[test]
+fn fireflies_perch_on_the_ledge_and_come_to_flash_together() {
+    let f = ledge_wall();
+    let people = Gray::new(160, 90);
+    let drive = Drive::quiet(&f, &people, 1.0);
+    let mut swarm = Fireflies::new(&f, 21);
+    assert_eq!(swarm.perches().len(), 22);
+    assert!(swarm.perches().iter().all(|p| (p[1] - 53.4).abs() < 1e-3));
+    // 260 clocks started at random barely agree.
+    assert!(swarm.order() < 0.3, "{}", swarm.order());
+    for _ in 0..300 {
+        swarm.step(&drive, DT);
+    }
+    assert_eq!(swarm.active(), FLIES);
+    assert!(swarm.perched() >= 8, "{}", swarm.perched());
+    for (p, perched) in swarm.positions() {
+        if perched {
+            assert!(swarm.perches().contains(&p), "{p:?} is no perch");
+        }
+    }
+    for _ in 0..300 {
+        swarm.step(&drive, DT);
+    }
+    // Twenty seconds of coupling well past the critical strength: they flash as one.
+    assert!(swarm.order() > 0.8, "{}", swarm.order());
+    let mut out = Rgba::default();
+    swarm.render(&mut out, [0.8, 1.0, 0.3, 1.0], &drive);
+    assert!(lit(&out) > 0 && clear_is_black(&out));
+}
+
+#[test]
+fn a_shadow_over_the_ledge_scatters_them() {
+    let f = ledge_wall();
+    let nobody = Gray::new(160, 90);
+    let mut swarm = Fireflies::new(&f, 22);
+    for _ in 0..300 {
+        swarm.step(&Drive::quiet(&f, &nobody, 1.0), DT);
+    }
+    assert!(swarm.perched() > 0);
+    // Someone stands in front of the whole ledge, rows 44 to 65.
+    let shadow = Gray::from_fn(160, 90, |_, y| if (44..66).contains(&y) { 255 } else { 0 });
+    let drive = Drive::quiet(&f, &shadow, 1.0);
+    swarm.step(&drive, DT);
+    assert_eq!(swarm.perched(), 0, "every perch is in the shadow");
+    for _ in 0..30 {
+        swarm.step(&drive, DT);
+        assert_eq!(swarm.perched(), 0);
+    }
+    let inside = swarm
+        .positions()
+        .filter(|(p, _)| person_at(&shadow, *p))
+        .count();
+    assert!(inside <= FLIES / 10, "{inside} still in the shadow");
+}
+
+#[test]
+fn half_the_swarm_circles_the_lantern() {
+    let f = ledge_wall();
+    let people = Gray::new(160, 90);
+    let drive = Drive {
+        controller: Some([80.0, 30.0]),
+        controller_rgb: [1.0, 0.2, 0.2],
+        ..Drive::quiet(&f, &people, 1.0)
+    };
+    let mut swarm = Fireflies::new(&f, 23);
+    for _ in 0..150 {
+        swarm.step(&drive, DT);
+    }
+    let (sum, n) = swarm
+        .positions()
+        .step_by(2)
+        .fold((0.0, 0.0), |(s, n), (p, _)| {
+            (s + (p[0] - 80.0).hypot(p[1] - 30.0), n + 1.0)
+        });
+    assert!(sum / n < 45.0, "{}", sum / n);
+}
+
+#[test]
+fn the_hash_keeps_work_small_and_nothing_grows_once_it_is_running() {
+    let f = fields((640, 360), None, None, None, &[]);
+    // No ledge, corner or edge: they perch on a line across the lower wall.
+    let mut swarm = Fireflies::new(&f, 24);
+    assert!(swarm.perches().iter().all(|p| p[1] == 270.0));
+    let people = Gray::from_fn(640, 360, |x, _| if x < 100 { 255 } else { 0 });
+    let drive = Drive {
+        controller: Some([320.0, 120.0]),
+        beat: 1.0,
+        audio: 1.0,
+        ..Drive::quiet(&f, &people, 1.0)
+    };
+    swarm.step(&drive, DT);
+    // Spread over 27 by 15 cells, each sees a few dozen others, not all 260.
+    assert!(swarm.work() < FLIES * FLIES / 4, "{}", swarm.work());
+    let mut out = Rgba::default();
+    for _ in 0..60 {
+        swarm.step(&drive, DT);
+        swarm.render(&mut out, [1.0; 4], &drive);
+    }
+    let caps = swarm.capacities();
+    let frame_cap = out.data.capacity();
+    for i in 0..300 {
+        let d = Drive {
+            intensity: if i < 150 { 1.0 } else { 0.0 },
+            ..drive
+        };
+        swarm.step(&d, DT);
+        swarm.render(&mut out, [1.0; 4], &d);
+        assert!(swarm.work() <= FLIES * FLIES);
+    }
+    assert_eq!(swarm.capacities(), caps, "no buffer grew");
+    assert_eq!(out.data.capacity(), frame_cap);
+    // At intensity 0 three in ten fly.
+    assert_eq!(swarm.active(), 78);
+    swarm.step(&drive, f32::NAN);
+    assert_eq!(swarm.work(), 0);
+}

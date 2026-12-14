@@ -39,6 +39,7 @@ pub mod placed;
 pub mod realign;
 pub mod room_features;
 pub mod room_fields;
+pub mod room_fx;
 pub mod room_view;
 pub mod screen;
 pub mod shadow;
