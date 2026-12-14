@@ -8,6 +8,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- The platforms table no longer says forty-five built-in looks; `cargo xtask check-docs` now also checks the counts in `docs/platforms.json`.
+
+- The site's FAQ opens on newcomer questions, and the docs page's troubleshooting block covers the five most common operator problems.
+
 - A wide-angle camera's bend is taken out before the wall and Square to object fit their planes; a glare spot a second camera saw clean is no longer listed as a scan trouble.
 
 - Audio-reactive looks and the Audio scope now flash on a listened song's own beats, the same beats the room effects use, instead of guessing from the level meter.
@@ -29,6 +33,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   `note` leaves a dated line on a task, and `check` refuses near-twin areas.
 
 ### Added
+
+- `cargo xtask check-docs` reports, with file and line, any interface name in italic or bold in the docs or the site that no longer exists in the code, keyboard tables that disagree with the app's cheat sheet, and the old step names.
+
+- `docs/STYLE.md` (how to write a lumap docs page) and `docs/glossary.md` (61 terms, one word per thing).
+
+- `docs/troubleshooting.md`, organised by what you see, with the exact messages lumap shows and how to get help, and `docs/requirements.md` (no measured performance numbers yet).
 
 - Each controller card has its own "Centre" button that measures that pad's stick rest while the others keep playing. It shows the rest it keeps, and "Forget centre" drops a bad one, such as a rest another pad left on its slot.
 
@@ -75,6 +85,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Action camera Wi-Fi in Setup and the Studio lists adapters and cameras and joins only on a click, after saying what it cuts off.
 
 ### Fixed
+
+- The manual's Keyboard section and the site's shortcut table now list every key the app's own list has, grouped as the app groups them. Pages that still sent you to the Setup, Map, Content or Show step now name the workspace and card.
+
+- The ambient guide, the weather widget's hover text and its code comment now say exactly what is sent: the place's name to Open-Meteo's geocoding service, then the coordinates (three decimals) to its forecast service.
+
+- The ambient guide uses the app's labels (Digits, Oscilloscope ribbon, Box 4-4-4-4, Coherent 5.5-5.5) and says which pieces a style pack restyles.
 
 - The AI companion's view outlines a blocked surface by its own shape, so a tilted or curved surface no longer marks the bare wall around it as off-limits.
 
