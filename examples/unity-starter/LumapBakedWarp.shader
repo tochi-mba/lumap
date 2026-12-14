@@ -46,8 +46,10 @@ Shader "Custom/LumapBakedWarp"
             fixed4 frag(v2f i) : SV_Target
             {
                 float2 outUv = i.uv;
-                fixed4 enc = tex2D(_WarpMap, outUv);
-                fixed mask = tex2D(_BlendMask, outUv).r;
+                // Full float: a `fixed` (low precision on mobile GPUs) cannot hold the 16-bit
+                // position the two bytes make.
+                float4 enc = tex2D(_WarpMap, outUv);
+                float mask = tex2D(_BlendMask, outUv).r;
                 if (mask <= 0.001)
                 {
                     return fixed4(0, 0, 0, 1);

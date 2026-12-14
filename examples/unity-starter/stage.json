@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "project_name": "Atelier Room (Game Mode)",
   "canvas_width": 1920,
   "canvas_height": 1080,
@@ -12,6 +12,7 @@
       "name": "room",
       "output_id": "wall",
       "role": "surface",
+      "role_auto": true,
       "bounds": [
         0.0,
         0.0,
@@ -36,6 +37,17 @@
           1.0
         ]
       ],
+      "corners_flat": [
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        1.0,
+        1.0,
+        0.0,
+        1.0
+      ],
+      "masks": [],
       "aspect_ratio": 1.7777778
     },
     {
@@ -43,6 +55,7 @@
       "name": "pulse_wall",
       "output_id": "wall",
       "role": "wall",
+      "role_auto": true,
       "bounds": [
         0.064379,
         0.080531,
@@ -67,6 +80,17 @@
           0.266336
         ]
       ],
+      "corners_flat": [
+        0.064379,
+        0.080531,
+        0.208319,
+        0.089926,
+        0.206673,
+        0.275589,
+        0.064528,
+        0.266336
+      ],
+      "masks": [],
       "aspect_ratio": 1.3699846
     },
     {
@@ -74,6 +98,7 @@
       "name": "orbit_strip",
       "output_id": "wall",
       "role": "surface",
+      "role_auto": true,
       "bounds": [
         0.82125,
         0.10787,
@@ -98,6 +123,17 @@
           0.293426
         ]
       ],
+      "corners_flat": [
+        0.829479,
+        0.10787,
+        0.922187,
+        0.123981,
+        0.904583,
+        0.311389,
+        0.82125,
+        0.293426
+      ],
+      "masks": [],
       "aspect_ratio": 0.83701974
     },
     {
@@ -105,6 +141,7 @@
       "name": "status_door",
       "output_id": "wall",
       "role": "door",
+      "role_auto": true,
       "bounds": [
         0.335081,
         0.513325,
@@ -129,6 +166,17 @@
           0.756028
         ]
       ],
+      "corners_flat": [
+        0.335977,
+        0.513325,
+        0.453587,
+        0.530746,
+        0.450714,
+        0.751493,
+        0.335081,
+        0.756028
+      ],
+      "masks": [],
       "aspect_ratio": 0.8962587
     },
     {
@@ -136,6 +184,7 @@
       "name": "farA_portal",
       "output_id": "wall",
       "role": "portal",
+      "role_auto": true,
       "bounds": [
         0.505729,
         0.280556,
@@ -160,6 +209,17 @@
           0.699537
         ]
       ],
+      "corners_flat": [
+        0.514531,
+        0.280556,
+        0.556094,
+        0.301759,
+        0.551198,
+        0.700833,
+        0.505729,
+        0.699537
+      ],
+      "masks": [],
       "aspect_ratio": 0.19270262
     },
     {
@@ -167,6 +227,7 @@
       "name": "farB_portal",
       "output_id": "wall",
       "role": "portal",
+      "role_auto": true,
       "bounds": [
         0.63474,
         0.344907,
@@ -191,6 +252,17 @@
           0.768056
         ]
       ],
+      "corners_flat": [
+        0.650052,
+        0.344907,
+        0.698229,
+        0.370556,
+        0.688229,
+        0.75963,
+        0.63474,
+        0.768056
+      ],
+      "masks": [],
       "aspect_ratio": 0.2272519
     },
     {
@@ -198,6 +270,7 @@
       "name": "notices_wall",
       "output_id": "wall",
       "role": "wall",
+      "role_auto": true,
       "bounds": [
         0.059908,
         0.288864,
@@ -222,7 +295,26 @@
           0.375995
         ]
       ],
+      "corners_flat": [
+        0.059908,
+        0.288864,
+        0.231049,
+        0.300002,
+        0.230131,
+        0.387053,
+        0.060005,
+        0.375995
+      ],
+      "masks": [],
       "aspect_ratio": 3.4851413
     }
-  ]
+  ],
+  "controller": {
+    "located": false,
+    "stage_x": 0.0,
+    "stage_y": 0.0,
+    "surface_id": "",
+    "confidence": 0.0
+  },
+  "room_features": []
 }
