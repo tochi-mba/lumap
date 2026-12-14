@@ -114,6 +114,57 @@ pub struct SafeMap {
     prefix_blocked: Vec<u32>,
 }
 
+/// A mapped surface as the legibility grid sees it: its id, its bounding `[x, y, w, h]`, and
+/// its true outline (a corner-pin quad's four corners, or points round a Bezier mesh's edge),
+/// all in normalised projector coordinates. With fewer than three outline points the bounding
+/// rectangle stands in for the outline.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SurfaceShape {
+    /// Mapped surface id.
+    pub id: String,
+    /// Bounding `[x, y, w, h]`.
+    pub bounds: [f32; 4],
+    /// Outline polygon, in order round the edge.
+    pub outline: Vec<[f32; 2]>,
+}
+
+impl SurfaceShape {
+    /// A surface known only by its bounding rectangle.
+    #[must_use]
+    pub fn rect(id: impl Into<String>, bounds: [f32; 4]) -> Self {
+        Self {
+            id: id.into(),
+            bounds,
+            outline: Vec::new(),
+        }
+    }
+
+    /// True when the point `(u, v)` is on the surface: inside its outline, or inside its
+    /// bounds when it has no outline.
+    #[must_use]
+    pub fn contains(&self, u: f32, v: f32) -> bool {
+        if !rect_contains(self.bounds, u, v) {
+            return false;
+        }
+        self.outline.len() < 3 || polygon_contains(&self.outline, u, v)
+    }
+}
+
+/// Even-odd point-in-polygon test.
+fn polygon_contains(poly: &[[f32; 2]], u: f32, v: f32) -> bool {
+    let mut inside = false;
+    let mut j = poly.len() - 1;
+    for i in 0..poly.len() {
+        let [xi, yi] = poly[i];
+        let [xj, yj] = poly[j];
+        if (yi > v) != (yj > v) && u < (xj - xi) * (v - yi) / (yj - yi) + xi {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
 fn rect_contains(rect: [f32; 4], u: f32, v: f32) -> bool {
     rect[2] > 0.0
         && rect[3] > 0.0
@@ -155,6 +206,24 @@ impl SafeMap {
         light_grid: Option<(u32, u32, &[f32])>,
         clutter_rects: &[[f32; 4]],
     ) -> Self {
+        let shapes: Vec<SurfaceShape> = surfaces
+            .iter()
+            .map(|(id, r)| SurfaceShape::rect(id.clone(), *r))
+            .collect();
+        Self::build_shapes(config, &shapes, blur_grid, light_grid, clutter_rects)
+    }
+
+    /// Builds the spatial legibility map from the surfaces' true outlines (quads and Bezier
+    /// edges, not their bounding boxes), so a tilted or curved surface does not lend the
+    /// companion the bare wall round its corners.
+    #[must_use]
+    pub fn build_shapes(
+        config: &CompanionConfig,
+        surfaces: &[SurfaceShape],
+        blur_grid: Option<(u32, u32, &[Option<f32>])>,
+        light_grid: Option<(u32, u32, &[f32])>,
+        clutter_rects: &[[f32; 4]],
+    ) -> Self {
         let (width, height) = (SAFE_GRID_W, SAFE_GRID_H);
         let len = width * height;
         let mut cells = Vec::with_capacity(len);
@@ -162,7 +231,7 @@ impl SafeMap {
         let mut blur_px = Vec::with_capacity(len);
         let mut light = Vec::with_capacity(len);
         let mut surface_ids = Vec::with_capacity(len);
-        let surface_table: Vec<String> = surfaces.iter().map(|(id, _)| id.clone()).collect();
+        let surface_table: Vec<String> = surfaces.iter().map(|s| s.id.clone()).collect();
 
         for iy in 0..height {
             let v = (iy as f32 + 0.5) / height as f32;
@@ -172,7 +241,7 @@ impl SafeMap {
                     .iter()
                     .enumerate()
                     .rev()
-                    .find(|(_, (_, r))| rect_contains(*r, u, v))
+                    .find(|(_, s)| s.contains(u, v))
                     .and_then(|(idx, _)| u16::try_from(idx).ok());
                 let surface_str = surface_idx.map(|i| surface_table[usize::from(i)].as_str());
                 let raw_blur = sample_grid(blur_grid, u, v).flatten();
@@ -669,6 +738,46 @@ mod tests {
         let spots = map.safe_spots([0.16, 0.16], 3);
         assert!(!spots.is_empty());
         assert!(spots[0].x > 0.72);
+    }
+
+    #[test]
+    fn surface_outlines_not_their_boxes_decide_what_is_mapped() {
+        let cfg = CompanionConfig {
+            stay_on_mapped_surfaces: true,
+            ..Default::default()
+        };
+        // A diamond filling the frame: its bounding box is the whole frame, its corners are not.
+        let diamond = SurfaceShape {
+            id: "diamond".into(),
+            bounds: [0.0, 0.0, 1.0, 1.0],
+            outline: vec![[0.5, 0.0], [1.0, 0.5], [0.5, 1.0], [0.0, 0.5]],
+        };
+        assert!(diamond.contains(0.5, 0.5));
+        assert!(!diamond.contains(0.05, 0.05));
+        assert!(!diamond.contains(0.95, 0.95));
+        // No outline: the box is the surface.
+        assert!(SurfaceShape::rect("box", [0.0, 0.0, 1.0, 1.0]).contains(0.05, 0.05));
+
+        let map = SafeMap::build_shapes(&cfg, &[diamond], None, None, &[]);
+        let corner = map.cell_index(0.02, 0.02);
+        let middle = map.cell_index(0.5, 0.5);
+        assert_eq!(map.cells[corner], CellState::Unmapped);
+        assert_eq!(map.cells[middle], CellState::Clear);
+        assert_eq!(map.surface_name(middle), Some("diamond"));
+        assert_eq!(map.surface_name(corner), None);
+        // Asked for the corner, the companion is moved onto the diamond.
+        let placed = map.resolve([0.08, 0.08], [0.1, 0.1]);
+        assert!(placed.clamped);
+        assert_eq!(placed.surface.as_deref(), Some("diamond"));
+
+        // The same surface known only by its box maps the corner too.
+        let boxed = SafeMap::build(
+            &cfg,
+            &[("diamond".into(), [0.0, 0.0, 1.0, 1.0])],
+            None,
+            None,
+        );
+        assert_eq!(boxed.cells[corner], CellState::Clear);
     }
 
     #[test]

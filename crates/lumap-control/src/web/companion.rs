@@ -168,7 +168,7 @@ pub(super) fn companion_events_reply(
     )
 }
 
-pub(super) fn parse_companion_command(
+pub(crate) fn parse_companion_command(
     path: &str,
     body: &str,
 ) -> Result<lumap_core::companion::CompanionCommand, String> {

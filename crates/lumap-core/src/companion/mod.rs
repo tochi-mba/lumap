@@ -8,13 +8,15 @@
 
 pub mod ambient;
 pub mod places;
+pub mod privacy;
 pub mod rig;
 pub mod safe_map;
 pub mod sdk;
 
 pub mod vision;
+pub use privacy::{strictness_of, strictness_thresholds, PrivacyTier};
 pub use rig::{AvatarRig, LayeredRig, SpriteSheetRig};
-pub use safe_map::{CellState, PlacementResult, SafeMap, SafeSpot, SurfaceZoneStats};
+pub use safe_map::{CellState, PlacementResult, SafeMap, SafeSpot, SurfaceShape, SurfaceZoneStats};
 pub use sdk::build_companion_sdk;
 pub use vision::{
     CompanionViewMode, CompanionVisionConfig, CompanionVisionPatch, DeadZone, DeadZoneReason,
