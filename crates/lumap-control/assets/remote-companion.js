@@ -1,5 +1,5 @@
 // lumap phone remote: the Companion tab (its face, moods, words, cards, the wall pad and the
-// live view) and the Game tab (the touch pad). It loads after remote.js, whose state, sending
+// live view) and the Game tab (the touch pad and Room Breaker's difficulty). It loads after remote.js, whose state, sending
 // and drawing helpers it uses, and before remote-ask.js, which starts the page.
 'use strict';
 
@@ -74,6 +74,14 @@ function renderGame() {
       : 'External game (OSC gamepad active)';
   }
   $('game-hud').textContent = hud;
+  // Room Breaker's difficulty, the same on every phone; Chill unless the show chose.
+  $('game-difficulty-row').hidden = !g;
+  const level = (g && g.difficulty) || 'chill';
+  document.querySelectorAll('#game-difficulty button').forEach(btn => {
+    const on = btn.dataset.difficulty === level;
+    btn.classList.toggle('lit', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
 }
 
 // ---- the game pad -------------------------------------------------------------------
@@ -145,4 +153,7 @@ function bindGame() {
   bindSteer('game-right', 1);
   onTap($('game-launch'), () => post('/api/game/input', { launch: true }), 20);
   onTap($('game-restart'), () => post('/api/game/input', { restart: true }));
+  document.querySelectorAll('#game-difficulty button').forEach(btn => {
+    onTap(btn, () => setParam('/game/difficulty', btn.dataset.difficulty));
+  });
 }

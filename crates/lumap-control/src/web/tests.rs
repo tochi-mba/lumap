@@ -488,6 +488,7 @@ fn gamepad_endpoints_parse_and_validate() {
             wave: 2,
             waiting_launch: true,
             game_over: false,
+            difficulty: lumap_core::arcade::Difficulty::Normal,
         }),
         ..Default::default()
     };

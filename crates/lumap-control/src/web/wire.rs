@@ -67,6 +67,7 @@ pub fn wire_state(state: &RemoteState, role: RemoteRole) -> Value {
             .filter(|_| role == RemoteRole::Full)
             .map_or(Value::Null, wire_assistant),
         "style_packs": if room { style_packs() } else { Value::Null },
+        "secure_port": state.secure_port,
     })
 }
 
@@ -395,6 +396,7 @@ mod tests {
                 "params",
                 "recording",
                 "role",
+                "secure_port",
                 "style_packs",
                 "transport"
             ],
@@ -425,6 +427,10 @@ mod tests {
         assert_eq!(wire["assistant"]["latest_seq"], 2);
         assert_eq!(wire["assistant"]["pending_approval"]["uses_photo"], true);
         assert_eq!(wire["game"]["score"], 120);
+        assert_eq!(
+            wire["game"]["difficulty"], "chill",
+            "Chill unless the show chose"
+        );
         // The style packs: every one the core has, a name and a label each, and nothing more.
         let packs = wire["style_packs"].as_array().unwrap();
         assert_eq!(packs.len(), StylePack::ALL.len());
@@ -485,13 +491,16 @@ mod tests {
         let game = wire_state(&state, RemoteRole::Game);
         assert_eq!(seen(&game), ["/show/blackout"]);
         assert!(game["game"].is_object());
+        // Every phone that plays is told the difficulty, so its switch shows the same one.
+        assert_eq!(game["game"]["difficulty"], guest["game"]["difficulty"]);
         assert_eq!(game["cues"], json!([]));
     }
 
     #[test]
     fn an_empty_state_has_every_key() {
         let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
-        assert_eq!(wire.as_object().unwrap().len(), 12);
+        assert_eq!(wire.as_object().unwrap().len(), 13);
+        assert_eq!(wire["secure_port"], Value::Null, "no secure door, no port");
         assert_eq!(wire["ambient"], Value::Null);
         assert_eq!(wire["assistant"], Value::Null);
         assert_eq!(wire["current"], Value::Null);

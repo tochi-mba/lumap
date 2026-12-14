@@ -156,6 +156,7 @@ button.wide { width: 100%; }
 }
 .notice.warn { border-left-color: var(--warn); }
 .notice.bad { border-left-color: var(--live); }
+.notice a { color: var(--signal); font-weight: 600; }
 .meter { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin: -4px 0 10px; }
 .meter-fill { height: 100%; width: 0; background: var(--signal); transition: width .3s; }
 .meter.warn .meter-fill { background: var(--warn); }

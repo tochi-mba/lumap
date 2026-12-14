@@ -1,0 +1,292 @@
+//! The phone remote's secure door: the same page and API over `https`, because a phone's
+//! browser gives *Hold to talk* (speech recognition), the Wake Lock and the light sensor only
+//! to a secure page.
+//!
+//! `tiny_http` stays on plain HTTP. This listens on a second port, makes the TLS connection with
+//! rustls (on the ring provider), and copies the bytes both ways to the plain server on
+//! 127.0.0.1, a thread each way per connection, as the event stream already holds one per phone.
+//! Nothing is decided here: the token, the roles, the PIN and the same-origin check stay where
+//! they are, on the plain server, which sees exactly the request the phone sent. The plain
+//! server trusts no address, so a request arriving through here from 127.0.0.1 gains nothing.
+
+pub mod cert;
+
+use cert::RemoteCertificate;
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+use rustls::{ServerConfig, ServerConnection};
+use std::io::{Read, Write};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+/// A connection must finish its handshake within this; one that dawdles is dropped.
+pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+/// At most this many secure connections at once (two threads each); more are turned away.
+pub const MAX_CONNECTIONS: usize = 64;
+
+/// The ring crypto provider. rustls marks it deprecated because ring has no post-quantum key
+/// exchange; the other provider, `aws-lc-rs`, needs `CMake` and `NASM` to build on Windows, and a phone
+/// on the venue's Wi-Fi gains nothing from post-quantum keys here, so ring it is.
+#[allow(deprecated)]
+#[must_use]
+pub fn provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
+/// The TLS settings for `cert`: TLS 1.2 and 1.3, no client certificates.
+pub fn server_config(cert: &RemoteCertificate) -> Result<Arc<ServerConfig>, String> {
+    let chain = CertificateDer::pem_slice_iter(cert.cert_pem.as_bytes())
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("the remote certificate cannot be read: {e}"))?;
+    if chain.is_empty() {
+        return Err("the remote certificate file holds no certificate".into());
+    }
+    let key = PrivateKeyDer::from_pem_slice(cert.key_pem.as_bytes())
+        .map_err(|e| format!("the remote key cannot be read: {e}"))?;
+    let config = ServerConfig::builder_with_provider(provider())
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
+        .with_no_client_auth()
+        .with_single_cert(chain, key)
+        .map_err(|e| format!("the remote certificate does not fit its key: {e}"))?;
+    Ok(Arc::new(config))
+}
+
+/// The running secure door. Dropping it stops taking connections.
+pub struct SecureDoor {
+    addr: SocketAddr,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl std::fmt::Debug for SecureDoor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SecureDoor")
+            .field("addr", &self.addr)
+            .finish_non_exhaustive()
+    }
+}
+
+impl SecureDoor {
+    /// Listens on `0.0.0.0:port` (`0` picks a free port) with `cert`, and hands every
+    /// connection's requests to the plain server on `127.0.0.1:plain_port`.
+    pub fn open(port: u16, cert: &RemoteCertificate, plain_port: u16) -> Result<Self, String> {
+        let config = server_config(cert)?;
+        let listener = TcpListener::bind(("0.0.0.0", port)).map_err(|e| e.to_string())?;
+        listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+        let addr = listener.local_addr().map_err(|e| e.to_string())?;
+        let plain = SocketAddr::from(([127, 0, 0, 1], plain_port));
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_t = Arc::clone(&stop);
+        let thread = std::thread::Builder::new()
+            .name("lumap-remote-tls".into())
+            .spawn(move || accept_loop(&listener, &config, plain, &stop_t))
+            .map_err(|e| e.to_string())?;
+        log::info!("phone remote also on https://{addr}");
+        Ok(Self {
+            addr,
+            stop,
+            thread: Some(thread),
+        })
+    }
+
+    /// The address it listens on.
+    #[must_use]
+    pub fn addr(&self) -> SocketAddr {
+        self.addr
+    }
+}
+
+impl Drop for SecureDoor {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+fn accept_loop(
+    listener: &TcpListener,
+    config: &Arc<ServerConfig>,
+    plain: SocketAddr,
+    stop: &AtomicBool,
+) {
+    let open = Arc::new(AtomicUsize::new(0));
+    while !stop.load(Ordering::Relaxed) {
+        let phone = match listener.accept() {
+            Ok((phone, _)) => phone,
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(50));
+                continue;
+            }
+            Err(e) => {
+                log::warn!("phone remote https: {e}");
+                std::thread::sleep(Duration::from_millis(50));
+                continue;
+            }
+        };
+        if open.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
+            open.fetch_sub(1, Ordering::SeqCst);
+            continue;
+        }
+        let (config, count) = (Arc::clone(config), Arc::clone(&open));
+        let spawned = std::thread::Builder::new()
+            .name("lumap-remote-tls-in".into())
+            .spawn(move || {
+                if let Err(e) = relay(phone, config, plain) {
+                    log::debug!("phone remote https connection ended: {e}");
+                }
+                count.fetch_sub(1, Ordering::SeqCst);
+            });
+        if spawned.is_err() {
+            open.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+}
+
+type Shared = Arc<Mutex<ServerConnection>>;
+
+fn lock(conn: &Shared) -> std::sync::MutexGuard<'_, ServerConnection> {
+    conn.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Sends whatever TLS records are waiting to the phone.
+fn flush(conn: &mut ServerConnection, phone: &mut TcpStream) -> std::io::Result<()> {
+    while conn.wants_write() {
+        conn.write_tls(phone)?;
+    }
+    phone.flush()
+}
+
+/// The plain bytes the phone sent that are ready; `None` once it closed its side cleanly.
+fn take_plaintext(conn: &mut ServerConnection) -> std::io::Result<Option<Vec<u8>>> {
+    let mut out = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        match conn.reader().read(&mut chunk) {
+            Ok(0) => return Ok(if out.is_empty() { None } else { Some(out) }),
+            Ok(n) => out.extend_from_slice(&chunk[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return Ok(Some(out)),
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// One phone's connection: the handshake, then the bytes both ways until either side closes.
+fn relay(phone: TcpStream, config: Arc<ServerConfig>, plain: SocketAddr) -> std::io::Result<()> {
+    let mut phone_in = phone;
+    phone_in.set_nonblocking(false)?;
+    phone_in.set_nodelay(true)?;
+    let mut conn = ServerConnection::new(config).map_err(std::io::Error::other)?;
+    let started = Instant::now();
+    phone_in.set_read_timeout(Some(HANDSHAKE_TIMEOUT))?;
+    while conn.is_handshaking() {
+        let (read, wrote) = conn.complete_io(&mut phone_in)?;
+        if (read == 0 && wrote == 0) || started.elapsed() > HANDSHAKE_TIMEOUT {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+    }
+    phone_in.set_read_timeout(None)?;
+    let mut server_in = TcpStream::connect(plain)?;
+    server_in.set_nodelay(true)?;
+    let mut server_out = server_in.try_clone()?;
+    let mut phone_out = phone_in.try_clone()?;
+    // What came with the handshake's last flight (often the first request) goes first.
+    let early = take_plaintext(&mut conn)?;
+    let conn: Shared = Arc::new(Mutex::new(conn));
+    if let Some(bytes) = early {
+        server_out.write_all(&bytes)?;
+    }
+    let back = {
+        let conn = Arc::clone(&conn);
+        let phone = phone_in.try_clone()?;
+        std::thread::Builder::new()
+            .name("lumap-remote-tls-out".into())
+            .spawn(move || server_to_phone(&mut server_in, &conn, phone))?
+    };
+    let result = phone_to_server(&mut phone_in, &conn, &mut phone_out, &mut server_out);
+    // The phone is gone (or broke the protocol): the plain side ends too, and with it `back`.
+    let _ = server_out.shutdown(Shutdown::Both);
+    let _ = back.join();
+    result
+}
+
+fn phone_to_server(
+    phone_in: &mut TcpStream,
+    conn: &Shared,
+    phone_out: &mut TcpStream,
+    server_out: &mut TcpStream,
+) -> std::io::Result<()> {
+    let mut buf = vec![0u8; 16 * 1024];
+    loop {
+        let n = phone_in.read(&mut buf)?;
+        if n == 0 {
+            return Ok(());
+        }
+        let mut rest = &buf[..n];
+        while !rest.is_empty() {
+            let ready = {
+                let mut conn = lock(conn);
+                conn.read_tls(&mut rest)?;
+                if let Err(e) = conn.process_new_packets() {
+                    // Tell the phone why (the alert is queued), then stop.
+                    let _ = flush(&mut conn, phone_out);
+                    return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, e));
+                }
+                let ready = take_plaintext(&mut conn)?;
+                flush(&mut conn, phone_out)?;
+                ready
+            };
+            match ready {
+                Some(bytes) => server_out.write_all(&bytes)?,
+                None => return Ok(()),
+            }
+        }
+    }
+}
+
+fn server_to_phone(
+    server_in: &mut TcpStream,
+    conn: &Shared,
+    mut phone: TcpStream,
+) -> std::io::Result<()> {
+    let result = pump_to_phone(server_in, conn, &mut phone);
+    // The plain server finished (or failed, or the phone did): close the TLS session and the
+    // phone's socket, which also ends the other direction.
+    let mut conn = lock(conn);
+    conn.send_close_notify();
+    let _ = flush(&mut conn, &mut phone);
+    let _ = phone.shutdown(Shutdown::Both);
+    result
+}
+
+fn pump_to_phone(
+    server_in: &mut TcpStream,
+    conn: &Shared,
+    phone: &mut TcpStream,
+) -> std::io::Result<()> {
+    let mut buf = vec![0u8; 16 * 1024];
+    loop {
+        let n = server_in.read(&mut buf)?;
+        if n == 0 {
+            return Ok(());
+        }
+        let mut conn = lock(conn);
+        let mut at = 0;
+        while at < n {
+            let took = conn.writer().write(&buf[at..n])?;
+            flush(&mut conn, phone)?;
+            if took == 0 {
+                return Err(std::io::ErrorKind::WriteZero.into());
+            }
+            at += took;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
