@@ -33,6 +33,7 @@ pub mod outliner;
 pub mod pet_ledge;
 pub mod playlist;
 pub mod record;
+pub mod rig_menus;
 pub mod room;
 pub mod roomview;
 mod rules_actions;

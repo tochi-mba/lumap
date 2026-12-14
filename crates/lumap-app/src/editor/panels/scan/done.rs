@@ -74,7 +74,7 @@ pub(super) fn show(
         ui.add_space(4.0);
     }
     if let Some(scan) = chosen.as_ref().and_then(|id| editor.scans.get(id)) {
-        if let Some((index, name)) = result(ui, editor, session, &scan, max_h, ui_state) {
+        if let Some((index, name)) = result(ui, editor, session, &scan, max_h, ui_state, actions) {
             editor.scans.rename_found(&scan.projector, index, &name);
         }
     }
@@ -239,6 +239,7 @@ fn result(
     scan: &Arc<ScanData>,
     max_h: f32,
     ui_state: &mut ScanUi,
+    actions: &mut Actions,
 ) -> Option<(usize, String)> {
     let t = ui.input(|i| i.time);
     let key = Arc::as_ptr(scan) as usize;
@@ -345,11 +346,24 @@ fn result(
         }
     });
     ui.add_space(4.0);
+    let mut layers = super::done_menu::Layers {
+        relief: results.relief.is_some().then_some(!flat),
+        focus: results.focus.is_some().then_some(show_focus),
+        unreached: results.unreached.is_some().then_some(show_unreached),
+        troubles: (!scan.stats.troubles.is_empty()).then_some(show_troubles),
+        features: (!scan.features.is_empty()).then_some(show_features),
+    };
 
     let avail_w = ui.available_width();
     let max_pic_h = (max_h - 230.0).clamp(180.0, 380.0);
     let paint_done_pane = |ui: &mut egui::Ui, size: egui::Vec2| {
-        let (rect, response) = pane(ui, size, "What the projector sees");
+        let (rect, _) = pane(ui, size, "What the projector sees");
+        // Over the pane, for its tooltip and its right-click menu.
+        let response = ui.interact(
+            rect,
+            ui.make_persistent_id("scan-done-pane"),
+            egui::Sense::click(),
+        );
         let (pw, ph) = (scan.photo.width.max(1), scan.photo.height.max(1));
         let picture = fit(rect, pw as f32 / ph as f32);
         let painter = ui.painter_at(rect);
@@ -445,16 +459,23 @@ fn result(
             spots::paint_cut_off(&painter, picture, edge);
         }
         caption(&painter, rect, "THROUGH THE PROJECTOR");
-        if let Some(at) = response.hover_pos().filter(|p| picture.contains(*p)) {
-            let px = ((at.x - picture.min.x) / picture.width() * pw as f32) as u32;
-            let py = ((at.y - picture.min.y) / picture.height() * ph as f32) as u32;
-            response.on_hover_text_at_pointer(standing(scan, px.min(pw - 1), py.min(ph - 1)));
+        match response.hover_pos().filter(|p| picture.contains(*p)) {
+            Some(at) => {
+                let px = ((at.x - picture.min.x) / picture.width() * pw as f32) as u32;
+                let py = ((at.y - picture.min.y) / picture.height() * ph as f32) as u32;
+                response.on_hover_text_at_pointer(standing(scan, px.min(pw - 1), py.min(ph - 1)))
+            }
+            None => response,
         }
     };
     let pointing = &mut ui_state.spots;
     let mut hovered = None;
     let mut renamed = None;
+    let projector = scan.projector.as_str();
     let mut side = |ui: &mut egui::Ui| {
+        let mut menu = |ui: &mut egui::Ui| {
+            super::done_menu::show(ui, projector, &mut layers, actions);
+        };
         let about = Facts {
             session,
             scan,
@@ -463,27 +484,36 @@ fn result(
             focus_stats: results.focus_stats,
             took,
         };
-        renamed = facts(ui, &about, pointing, &mut hovered);
+        renamed = facts(ui, &about, pointing, &mut hovered, &mut menu);
     };
-    if avail_w >= 640.0 {
+    let picture = if avail_w >= 640.0 {
         let width = (avail_w * 0.60).min(max_pic_h * 16.0 / 9.0).floor();
         let size = egui::vec2(width, (width * 9.0 / 16.0).round());
         let side_w = (avail_w - width - 16.0).max(160.0);
         ui.horizontal_top(|ui| {
-            paint_done_pane(ui, size);
+            let picture = paint_done_pane(ui, size);
             ui.add_space(8.0);
             ui.vertical(|ui| {
                 ui.set_width(side_w);
                 side(ui);
             });
-        });
+            picture
+        })
+        .inner
     } else {
         let width = avail_w.min(max_pic_h * 16.0 / 9.0).floor();
         let size = egui::vec2(width, (width * 9.0 / 16.0).round());
-        paint_done_pane(ui, size);
+        let picture = paint_done_pane(ui, size);
         ui.add_space(8.0);
         side(ui);
-    }
+        picture
+    };
+    picture.context_menu(|ui| super::done_menu::show(ui, projector, &mut layers, actions));
+    flat = layers.relief.map_or(flat, |shade| !shade);
+    show_focus = layers.focus.unwrap_or(show_focus);
+    show_unreached = layers.unreached.unwrap_or(show_unreached);
+    show_troubles = layers.troubles.unwrap_or(show_troubles);
+    show_features = layers.features.unwrap_or(show_features);
     // The picture is drawn before the rows, so what a row points at shows a frame later.
     if ui_state.spots.hover(hovered) {
         ui.ctx().request_repaint();
@@ -575,13 +605,14 @@ struct Facts<'a> {
     took: Option<f64>,
 }
 
-/// The facts of one projector's scan. Its rows say what they point at (`hovered`); returns a
-/// found surface the user just renamed.
+/// The facts of one projector's scan. Its rows say what they point at (`hovered`) and open
+/// `menu` when right-clicked; returns a found surface the user just renamed.
 fn facts(
     ui: &mut egui::Ui,
     about: &Facts<'_>,
     pointing: &mut spots::Pointing,
     hovered: &mut Option<spots::Spot>,
+    menu: &mut dyn FnMut(&mut egui::Ui),
 ) -> Option<(usize, String)> {
     let scan = about.scan;
     ui.label(
@@ -624,7 +655,7 @@ fn facts(
              name to find it on the picture; double-click to rename it. Open Map to turn any of \
              them into a surface.",
         );
-    let renamed = spots::found_rows(ui, about.labels, pointing, hovered);
+    let renamed = spots::found_rows(ui, about.labels, pointing, hovered, menu);
     if scan.found.len() > MOST {
         ui.label(
             RichText::new(format!(

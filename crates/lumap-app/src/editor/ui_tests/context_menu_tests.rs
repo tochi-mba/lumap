@@ -13,7 +13,7 @@ fn on_map() -> Harness<'static, LumapApp> {
 }
 
 /// A secondary click at a screen position (press, release, settle).
-fn right_click_at(h: &mut Harness<'static, LumapApp>, pos: egui::Pos2) {
+pub(super) fn right_click_at(h: &mut Harness<'static, LumapApp>, pos: egui::Pos2) {
     let button = |pressed| egui::Event::PointerButton {
         pos,
         button: egui::PointerButton::Secondary,
@@ -29,7 +29,7 @@ fn right_click_at(h: &mut Harness<'static, LumapApp>, pos: egui::Pos2) {
 }
 
 /// Clicks a menu item: the open menu is drawn over everything else, so the last match.
-fn item(h: &mut Harness<'static, LumapApp>, label: &str) {
+pub(super) fn item(h: &mut Harness<'static, LumapApp>, label: &str) {
     h.get_all_by_label(label).last().unwrap().click();
     settle(h);
 }

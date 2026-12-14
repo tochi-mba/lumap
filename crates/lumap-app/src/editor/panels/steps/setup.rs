@@ -80,7 +80,10 @@ pub fn projector_list(
                 }
                 let outputs = editor.project.outputs.clone();
                 for (index, output) in outputs.iter().enumerate() {
-                    card(ui, editor, monitors, index, output);
+                    let menu = card(ui, editor, monitors, index, output);
+                    super::rig_menus::projector_card(
+                        &menu, editor, monitors, state, actions, &output.id,
+                    );
                     ui.add_space(6.0);
                 }
                 if monitors.len() > 1 && ui.button("One projector per display").clicked() {
@@ -99,14 +102,15 @@ pub fn projector_list(
         });
 }
 
-/// One projector's card: colour, name, resolution, display, and what is on.
+/// One projector's card: colour, name, resolution, display, and what is on. Returns the
+/// card's own response, for its right-click menu.
 fn card(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     monitors: &[MonitorInfo],
     index: usize,
     output: &Output,
-) {
+) -> egui::Response {
     let selected = editor.selection == Selection::Output(output.id.clone());
     let open = editor.open_outputs.contains(&output.id);
     let inner = egui::Frame::new()
@@ -185,6 +189,7 @@ fn card(
         editor.selection = Selection::Output(output.id.clone());
         editor.extra_selected.clear();
     }
+    card_resp
 }
 
 /// The inspector for one projector.
@@ -240,7 +245,7 @@ pub fn projector_inspector(
 }
 
 /// Every test pattern, in the order the picker lists them.
-const TEST_PATTERNS: [Overlay; 7] = [
+pub(super) const TEST_PATTERNS: [Overlay; 7] = [
     Overlay::Grid,
     Overlay::Crosshair,
     Overlay::Bars,
@@ -251,14 +256,14 @@ const TEST_PATTERNS: [Overlay; 7] = [
 ];
 
 /// What the picker calls a choice: the pattern's own name, or Off for none.
-fn pattern_label(pattern: Option<Overlay>) -> &'static str {
+pub(super) fn pattern_label(pattern: Option<Overlay>) -> &'static str {
     pattern.map_or("Off", Overlay::label)
 }
 
 /// Puts `pattern` on a projector in place of whatever is up there: another test pattern, or a
 /// picture a wall check or the lab left behind. Choosing what is already on changes nothing in
 /// the project, so it leaves nothing to undo.
-fn choose_pattern(editor: &mut Editor, id: &str, pattern: Option<Overlay>) {
+pub(super) fn choose_pattern(editor: &mut Editor, id: &str, pattern: Option<Overlay>) {
     if matches!(&editor.scan_pattern, Some((on, _)) if on == id) {
         editor.scan_pattern = None;
     }
@@ -272,7 +277,7 @@ fn choose_pattern(editor: &mut Editor, id: &str, pattern: Option<Overlay>) {
 }
 
 /// Why the test pattern controls are greyed out in show mode.
-const NO_PATTERN_IN_SHOW: &str =
+pub(super) const NO_PATTERN_IN_SHOW: &str =
     "Test patterns never show in show mode. Leave show mode to put one up.";
 
 /// Calibration: the one test pattern picker and the gamma match shortcut. The picker holds

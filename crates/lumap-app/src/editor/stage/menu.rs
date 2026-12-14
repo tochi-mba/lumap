@@ -105,6 +105,18 @@ fn projector_menu(
             .weak()
             .small(),
     );
+    projector_items(ui, editor, monitors, actions, id);
+}
+
+/// The items a projector's menu offers wherever it is right-clicked, on the stage or on its
+/// card in Rig: its window, identify, a display, a scan, blends and the show-mode switch.
+pub fn projector_items(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    monitors: &[MonitorInfo],
+    actions: &mut Actions,
+    id: &str,
+) {
     let open = editor.open_outputs.iter().any(|o| o == id);
     if ui
         .button(window_label(open))

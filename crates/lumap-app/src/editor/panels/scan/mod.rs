@@ -7,6 +7,7 @@
 
 mod adjust;
 mod done;
+pub mod done_menu;
 mod meters;
 pub mod place_by_light;
 pub mod preflight;
