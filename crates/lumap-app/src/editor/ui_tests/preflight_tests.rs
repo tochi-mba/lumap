@@ -1,16 +1,18 @@
 //! The Calibration Studio's Pre-Flight camera recovery through the real UI: Retry camera opens
-//! afresh the camera actually in use.
+//! afresh the camera actually in use, and Switch camera picks another one.
 
 #![allow(clippy::unwrap_used)]
 
 use super::*;
 use crate::editor::camera::fakes::{eventually, listed, Slow};
 use crate::editor::camera::{CameraHub, CameraStatus};
-use crate::editor::panels::scan::preflight::RETRY_CAMERA;
+use crate::editor::panels::scan::preflight::{RETRY_CAMERA, SWITCH_CAMERA};
 use crate::editor::Editor;
 use lumap_core::project::demo_project;
-use lumap_sources::live_input::camera::{CameraInfo, FakeCamera};
-use lumap_sources::Frame;
+use lumap_sources::live_input::camera::{
+    CameraBackend, CameraInfo, CameraStream, CaptureSettings, FakeCamera,
+};
+use lumap_sources::{Frame, SourceError};
 use std::sync::Arc;
 
 /// More identical frames than the hub needs to call a camera frozen.
@@ -86,4 +88,70 @@ fn retry_camera_reopens_the_first_camera_when_none_was_picked() {
     assert_eq!(slow.inner.opens(), 2);
     assert!(h.query_by_label("Camera feed is frozen").is_none());
     assert!(h.state().editor.project.camera.device.is_empty());
+}
+
+/// A computer whose first camera is held by another app and will not open, and a second one
+/// that works.
+struct BusyFirst {
+    busy: CameraInfo,
+    rest: FakeCamera,
+}
+
+impl CameraBackend for BusyFirst {
+    fn list(&self) -> Vec<CameraInfo> {
+        std::iter::once(self.busy.clone())
+            .chain(self.rest.list())
+            .collect()
+    }
+
+    fn open(
+        &self,
+        device: &str,
+        settings: &CaptureSettings,
+    ) -> Result<Arc<dyn CameraStream>, SourceError> {
+        if device.is_empty() || device == self.busy.name {
+            return Err(SourceError::Video(
+                PathBuf::from(&self.busy.name),
+                "the device is already open in another app".into(),
+            ));
+        }
+        self.rest.open(device, settings)
+    }
+}
+
+#[test]
+fn switch_camera_is_found_by_its_name_and_picks_another_camera() {
+    let _settings = settings_guard();
+    let (busy, other) = (
+        "Webcam held by another app (ui test)",
+        "Second webcam to switch to (ui test)",
+    );
+    let backend = Arc::new(BusyFirst {
+        busy: CameraInfo::new(busy, busy),
+        rest: FakeCamera::solid(other, 64, 36, [120, 110, 100, 255]),
+    });
+    let mut h = studio(listed(CameraHub::new(backend as Arc<_>)));
+    // The first camera, the one the show uses, will not open: Pre-Flight says why.
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("Camera is busy in another app").is_some()
+    }));
+
+    // The picker has a name, so it can be found and opened by it.
+    h.get_by_role_and_label(Role::ComboBox, SWITCH_CAMERA)
+        .scroll_to_me();
+    h.run_steps(20);
+    h.get_by_role_and_label(Role::ComboBox, SWITCH_CAMERA)
+        .click();
+    settle(&mut h);
+    click(&mut h, other);
+    assert_eq!(h.state().editor.project.camera.device, other);
+
+    // Pre-Flight looks at the camera picked, which runs, and the trouble is gone.
+    assert!(eventually(|| {
+        h.run_steps(1);
+        matches!(h.state().camera.status_for(other), CameraStatus::On { .. })
+    }));
+    h.run_steps(3);
+    assert!(h.query_by_label("Camera is busy in another app").is_none());
 }
