@@ -83,8 +83,8 @@ impl LumapApp {
                 });
             }
         }
-        if actions.export_stage_kit {
-            self.export_stage_kit_dialog();
+        if let Some(packs) = actions.export_game_kit {
+            self.export_game_kit_dialog(packs);
         }
         if actions.pick_companion_avatar {
             self.pick_companion_avatar_dialog();

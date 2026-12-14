@@ -28,6 +28,9 @@ namespace Lumap.GameMode
         [Range(30, 120)]
         public int targetFrameRate = 60;
 
+        [Tooltip("Reload stage.json whenever lumap rewrites it (lumap: Auto-sync stage.json).")]
+        public bool reloadWhenChanged = true;
+
         [Header("Scene Gizmos")]
         public bool drawSurfaceGizmos = true;
         public float gizmoWorldWidth = 16f;
@@ -40,6 +43,14 @@ namespace Lumap.GameMode
 
         public StageKitData Kit { get; private set; }
 
+        /// <summary>Raised after stage.json is (re)loaded.</summary>
+        public event Action<StageKitData> KitLoaded;
+
+        DateTime _loadedWriteTime;
+        float _nextWatch;
+
+        // stage.json version 2. Unity's JsonUtility cannot read nested arrays, so every shape is
+        // also written flat (corners_flat, points_flat, outline_flat) and read from there.
         [Serializable]
         public class StageKitData
         {
@@ -51,6 +62,9 @@ namespace Lumap.GameMode
             public string spout_sender;
             public int osc_port;
             public List<StageSurfaceData> surfaces = new List<StageSurfaceData>();
+            public StageControllerData controller = new StageControllerData();
+            public List<StageFeatureData> room_features = new List<StageFeatureData>();
+            public StageSafeMapData safe_map;
         }
 
         [Serializable]
@@ -60,8 +74,75 @@ namespace Lumap.GameMode
             public string name;
             public string output_id;
             public string role;
+            public bool role_auto;
             public float[] bounds;
+            public float[] corners_flat;
+            public List<StageMaskData> masks = new List<StageMaskData>();
             public float aspect_ratio;
+
+            /// <summary>Corner <paramref name="i"/> (0 top-left, 1 top-right, 2 bottom-right,
+            /// 3 bottom-left) in normalised stage coordinates, top-left origin.</summary>
+            public Vector2 Corner(int i)
+            {
+                if (corners_flat != null && corners_flat.Length >= 8)
+                {
+                    return new Vector2(corners_flat[i * 2], corners_flat[i * 2 + 1]);
+                }
+                float bx = bounds != null && bounds.Length >= 4 ? bounds[0] : 0f;
+                float by = bounds != null && bounds.Length >= 4 ? bounds[1] : 0f;
+                float bw = bounds != null && bounds.Length >= 4 ? bounds[2] : 1f;
+                float bh = bounds != null && bounds.Length >= 4 ? bounds[3] : 1f;
+                return new Vector2(bx + (i == 1 || i == 2 ? bw : 0f), by + (i >= 2 ? bh : 0f));
+            }
+        }
+
+        [Serializable]
+        public class StageMaskData
+        {
+            public float[] points_flat;
+            public float feather;
+            public bool subtract;
+        }
+
+        [Serializable]
+        public class StageControllerData
+        {
+            public bool located;
+            public float stage_x;
+            public float stage_y;
+            public string surface_id;
+            public float confidence;
+        }
+
+        [Serializable]
+        public class StageFeatureData
+        {
+            public string id;
+            public string kind;
+            public string output_id;
+            public float[] outline_flat;
+            public bool keep_dark;
+            public float score;
+        }
+
+        [Serializable]
+        public class StageSafeSpotData
+        {
+            public float stage_x;
+            public float stage_y;
+            public string surface;
+            public float legibility;
+        }
+
+        [Serializable]
+        public class StageSafeMapData
+        {
+            public string output_id;
+            public int width;
+            public int height;
+            public float[] legibility;
+            public string[] cells;
+            public List<StageSafeSpotData> spots = new List<StageSafeSpotData>();
         }
 
         void Awake()
@@ -98,7 +179,28 @@ namespace Lumap.GameMode
 
             string json = File.ReadAllText(resolved);
             Kit = JsonUtility.FromJson<StageKitData>(json);
+            _loadedWriteTime = File.GetLastWriteTimeUtc(resolved);
+            if (Kit.version < 2)
+            {
+                Debug.LogWarning("[LumapStage] stage.json is version 1: export it again from lumap for corners, masks and room features.");
+            }
+            KitLoaded?.Invoke(Kit);
             Debug.Log($"[LumapStage] Loaded '{Kit.project_name}' ({Kit.canvas_width}x{Kit.canvas_height}, {Kit.surfaces.Count} surfaces, Spout='{Kit.spout_sender}').");
+        }
+
+        void Update()
+        {
+            if (!reloadWhenChanged || Time.unscaledTime < _nextWatch)
+            {
+                return;
+            }
+            _nextWatch = Time.unscaledTime + 1f;
+            string resolved = ResolvePath(stageJsonPath);
+            if (File.Exists(resolved) && File.GetLastWriteTimeUtc(resolved) != _loadedWriteTime)
+            {
+                LoadStageKit();
+                EnsureRenderTexture();
+            }
         }
 
         void EnsureRenderTexture()
@@ -153,6 +255,20 @@ namespace Lumap.GameMode
             float w = bw * gizmoWorldWidth;
             float h = bh * worldH;
             return new Rect(xMin, yMax - h, w, h);
+        }
+
+        /// <summary>A normalised stage point (0..1, top-left origin) in world space, on the
+        /// same plane and scale as the gizmos.</summary>
+        public Vector3 StageToWorld(Vector2 stage)
+        {
+            float stageAspect = Kit != null && Kit.canvas_height > 0
+                ? (float)Kit.canvas_width / Kit.canvas_height
+                : 16f / 9f;
+            float worldH = gizmoWorldWidth / stageAspect;
+            return new Vector3(
+                transform.position.x + (stage.x - 0.5f) * gizmoWorldWidth,
+                transform.position.y + (0.5f - stage.y) * worldH,
+                transform.position.z);
         }
 
         public StageSurfaceData FindSurface(string idOrRole)
@@ -217,9 +333,10 @@ namespace Lumap.GameMode
             Gizmos.color = new Color(0.91f, 0.435f, 0.173f, 1f);
             foreach (StageSurfaceData surface in Kit.surfaces)
             {
-                Rect r = SurfaceWorldRect(surface);
-                Vector3 center = new Vector3(r.center.x, r.center.y, transform.position.z);
-                Gizmos.DrawWireCube(center, new Vector3(r.width, r.height, 0.01f));
+                for (int i = 0; i < 4; i++)
+                {
+                    Gizmos.DrawLine(StageToWorld(surface.Corner(i)), StageToWorld(surface.Corner((i + 1) % 4)));
+                }
             }
         }
     }

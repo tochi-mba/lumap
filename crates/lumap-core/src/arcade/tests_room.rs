@@ -23,8 +23,11 @@ fn kit(width: u32, height: u32, surfaces: &[(&str, [[f32; 2]; 4])]) -> StageKit 
             name: (*role).to_string(),
             output_id: "left".to_string(),
             role: (*role).to_string(),
+            role_auto: false,
             bounds: geom::bounds(corners),
             corners: *corners,
+            corners_flat: crate::game::flatten_corners(corners),
+            masks: Vec::new(),
             aspect_ratio: 1.0,
         })
         .collect();

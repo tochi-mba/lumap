@@ -1,7 +1,11 @@
 use super::*;
 use crate::editor::panels::steps::arcade_banner::{EXIT, MUTE_SFX, PAUSE, PAUSED_PILL, RESUME};
 use crate::editor::panels::steps::game::{
-    CONNECT_OWN_GAME, DEV_SECTION, PLAY_ROOM_BREAKER, SPOUT_TOGGLE, STAGE_KIT, STREAM_VISION,
+    CONNECT_OWN_GAME, DEV_SECTION, PLAY_ROOM_BREAKER, SPOUT_TOGGLE, STREAM_VISION,
+};
+use crate::editor::panels::steps::game_dev_ui::{AUTO_SYNC, CLEAR_MONITOR, OSC_MONITOR};
+use crate::editor::panels::steps::game_kit::{
+    role_label, GAME_KIT, KIT_CLOSE, KIT_EXPORT, KIT_HDRP, KIT_TITLE,
 };
 use crate::editor::panels::steps::locate_ui::{Status, LOCATE};
 use lumap_core::game::GAME_SOURCE_ID;
@@ -9,7 +13,7 @@ use lumap_sources::{Frame, StaticSource};
 use std::sync::Arc;
 
 #[test]
-fn the_game_card_toggles_mode_tracks_live_spout_and_exports_stage_kit() {
+fn the_game_card_toggles_mode_tracks_live_spout_and_exports_the_complete_game_kit() {
     let _settings = settings_guard();
     let dir = tempfile::tempdir().unwrap();
     let mut h = harness(Editor::new(demo_project(), None));
@@ -44,11 +48,58 @@ fn the_game_card_toggles_mode_tracks_live_spout_and_exports_stage_kit() {
     assert!(h.query_by_label("Live").is_some());
     assert!(h.query_by_label_contains("Receiving Spout").is_some());
 
-    // Export Stage Kit -> writes stage.json and stage_template.png via FakeDialogs.
-    click(&mut h, STAGE_KIT);
-    assert!(dir.path().join("stage.json").is_file());
-    assert!(dir.path().join("stage_template.png").is_file());
-    assert!(h.query_by_label_contains("Stage Kit saved to").is_some());
+    // The feed's size shows while the game's picture arrives.
+    assert!(h.query_by_label_contains("Feed 4x4").is_some());
+    // Auto-sync waits for a first export.
+    assert!(h.query_by_label(AUTO_SYNC).is_some());
+    click(&mut h, AUTO_SYNC);
+    assert!(!h.state().editor.game.dev.auto_sync);
+
+    // The Complete Game Kit dialog opens with every pack ticked and closes again.
+    click(&mut h, GAME_KIT);
+    assert!(h.query_by_label(KIT_TITLE).is_some());
+    click(&mut h, KIT_CLOSE);
+    assert!(h.state().panels.game_kit.is_none());
+
+    // Untick HDRP, make the logo a portal, export: stage.json v2, the template, the baked warps
+    // and the chosen starter packs land in the folder FakeDialogs picks.
+    click(&mut h, GAME_KIT);
+    click(&mut h, KIT_HDRP);
+    click(&mut h, &role_label("logo"));
+    click(&mut h, "portal");
+    assert_eq!(h.state().editor.project.game.surface_role("logo"), "portal");
+    click(&mut h, KIT_EXPORT);
+    for rel in [
+        "stage.json",
+        "stage_template.png",
+        "baked_warp.json",
+        "warp_left.png",
+        "blend_right.png",
+        "unity/LumapStage.cs",
+        "unity/builtin/LumapBakedWarp.shader",
+        "unity/urp/LumapBakedWarpURP.shader",
+        "godot/lumap_baked_warp.gdshader",
+    ] {
+        assert!(dir.path().join(rel).is_file(), "{rel} missing");
+    }
+    assert!(!dir.path().join("unity/hdrp").exists());
+    let json = std::fs::read_to_string(dir.path().join("stage.json")).unwrap();
+    assert!(json.contains("\"portal\""));
+    assert!(h.state().panels.game_kit.is_none());
+    assert!(h.query_by_label_contains("Game kit saved to").is_some());
+    click(&mut h, AUTO_SYNC);
+    assert!(h.state().editor.game.dev.auto_sync);
+
+    // The OSC monitor lists what came in.
+    h.state_mut().editor.note_osc(
+        lumap_session::state::game_dev::OscDir::In,
+        "/game/rumble",
+        "\"brick\"".into(),
+    );
+    click(&mut h, OSC_MONITOR);
+    assert!(h.query_by_label_contains("/game/rumble").is_some());
+    click(&mut h, CLEAR_MONITOR);
+    assert!(h.query_by_label_contains("/game/rumble").is_none());
 
     // Toggle checkboxes.
     click(&mut h, "Keep game window focused");

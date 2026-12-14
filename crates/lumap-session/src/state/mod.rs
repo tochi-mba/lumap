@@ -562,6 +562,7 @@ pub mod companion_tell;
 pub mod companion_view;
 pub mod control;
 pub mod game;
+pub mod game_dev;
 mod game_input;
 pub mod groups;
 pub mod keep;

@@ -1,0 +1,156 @@
+//! The Complete Game Kit dialog: which engine packs to write beside `stage.json`, the role a
+//! game gives each surface, and the folder it all goes to.
+
+use super::super::super::Editor;
+use super::super::{Actions, PanelState};
+use eframe::egui::{self, RichText};
+use lumap_core::game::{infer_surface_role, SURFACE_ROLES};
+use lumap_session::stage_kit::KitPacks;
+
+/// Opens the dialog.
+pub const GAME_KIT: &str = "Export Complete Game Kit...";
+/// The dialog's heading.
+pub const KIT_TITLE: &str = "Complete Game Kit";
+/// Each projector's baked warp and blend maps.
+pub const KIT_BAKED: &str = "Baked warps for every projector";
+/// Unity's Built-in pipeline pack.
+pub const KIT_BUILTIN: &str = "Unity Built-in pipeline";
+/// Unity's URP pack.
+pub const KIT_URP: &str = "Unity URP";
+/// Unity's HDRP pack.
+pub const KIT_HDRP: &str = "Unity HDRP";
+/// The Godot 4 pack.
+pub const KIT_GODOT: &str = "Godot 4";
+/// Asks for the folder and writes the kit.
+pub const KIT_EXPORT: &str = "Choose a folder and export the kit";
+/// Closes the dialog.
+pub const KIT_CLOSE: &str = "Close the kit dialog";
+
+/// The accessible name of a surface's role menu.
+#[must_use]
+pub fn role_label(surface: &str) -> String {
+    format!("Role of {surface}")
+}
+
+/// What the role menu says for "the role the name suggests".
+fn auto_text(surface: &str) -> String {
+    format!("Auto ({})", infer_surface_role(surface))
+}
+
+/// The button that opens the dialog, ticking every pack.
+pub fn open_button(ui: &mut egui::Ui, state: &mut PanelState) {
+    if ui
+        .button(GAME_KIT)
+        .on_hover_text(
+            "Writes stage.json (every surface's corners, masks and role, the room's features \
+             and readable places), the template picture, each projector's baked warp, and \
+             starter scripts and shaders for Unity (Built-in, URP, HDRP) and Godot 4",
+        )
+        .clicked()
+    {
+        state.game_kit = Some(KitPacks::ALL);
+    }
+}
+
+/// The dialog, while it is open.
+pub fn dialog(
+    ctx: &egui::Context,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    let Some(mut packs) = state.game_kit else {
+        return;
+    };
+    let mut close = false;
+    let modal = egui::Modal::new(egui::Id::unique("lumap-game-kit"))
+        .frame(crate::theme::modal_frame())
+        .show(ctx, |ui| {
+            ui.set_width(440.0);
+            ui.heading(KIT_TITLE);
+            ui.label(
+                RichText::new(
+                    "Everything a Unity or Godot game needs to play on this room: the layout as \
+                 stage.json (version 2), and what to start from.",
+                )
+                .weak()
+                .small(),
+            );
+            ui.add_space(6.0);
+            ui.checkbox(&mut packs.baked_warp, KIT_BAKED).on_hover_text(
+                "baked_warp.json with warp and blend maps, to play mapped without lumap",
+            );
+            ui.checkbox(&mut packs.unity_builtin, KIT_BUILTIN);
+            ui.checkbox(&mut packs.unity_urp, KIT_URP)
+                .on_hover_text("For URP's Full Screen Pass Renderer Feature (URP 14 and later)");
+            ui.checkbox(&mut packs.unity_hdrp, KIT_HDRP)
+                .on_hover_text("For HDRP's Fullscreen Custom Pass (HDRP 14 and later)");
+            ui.checkbox(&mut packs.godot, KIT_GODOT);
+            ui.add_space(6.0);
+            roles(ui, editor);
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if crate::theme::primary_button(ui, KIT_EXPORT).clicked() {
+                    actions.export_game_kit = Some(packs);
+                }
+                if ui.button(KIT_CLOSE).clicked() {
+                    close = true;
+                }
+            });
+        });
+    if close || modal.should_close() {
+        state.game_kit = None;
+    } else if state.game_kit.is_some() {
+        state.game_kit = Some(packs);
+    }
+}
+
+/// A role menu for each surface: what the game treats it as.
+fn roles(ui: &mut egui::Ui, editor: &mut Editor) {
+    ui.label(RichText::new("Surface roles").family(crate::theme::strong_family()));
+    ui.label(
+        RichText::new("A door unlocks, a portal warps, a floor is walked on: give each surface the role your game needs.")
+            .weak()
+            .small(),
+    );
+    let ids: Vec<String> = editor
+        .project
+        .surfaces
+        .iter()
+        .map(|s| s.id.clone())
+        .collect();
+    egui::ScrollArea::vertical()
+        .max_height(220.0)
+        .show(ui, |ui| {
+            for id in &ids {
+                role_menu(ui, editor, id);
+            }
+        });
+}
+
+/// One surface's role menu.
+fn role_menu(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
+    let chosen = editor.project.game.surface_roles.get(id).cloned();
+    let shown = chosen.clone().unwrap_or_else(|| auto_text(id));
+    let mut pick: Option<Option<String>> = None;
+    egui::ComboBox::from_label(role_label(id))
+        .selected_text(shown)
+        .width(150.0)
+        .show_ui(ui, |ui| {
+            if ui
+                .selectable_label(chosen.is_none(), auto_text(id))
+                .clicked()
+            {
+                pick = Some(None);
+            }
+            for role in SURFACE_ROLES {
+                let on = chosen.as_deref() == Some(role);
+                if ui.selectable_label(on, role).clicked() {
+                    pick = Some(Some(role.to_string()));
+                }
+            }
+        });
+    if let Some(role) = pick {
+        editor.game_settings(|g| g.set_surface_role(id, role.as_deref()));
+    }
+}

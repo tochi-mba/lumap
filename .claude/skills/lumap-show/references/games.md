@@ -76,8 +76,10 @@ non-blocking UDP OSC to `osc_host:osc_port`:
     is active so lightbar writes never interrupt DS4Windows' rumble motors.
   - External Unity games drive both via `LumapHaptics`: OSC `/game/rumble` (`"tap"`, `"brick"`,
     `"portal"`, `"door"`, `"heavy"`, `"heartbeat"`, `"max"`, `"stop"`, `0..1`, or `"l,r,ms,hz"`)
-    and `/game/lightbar` (`"off"`, preset name, `"#RRGGBB"`, `"r,g,b"`, or `"r,g,b,on,off"`). Both
-    zero immediately on blackout or helper exit.
+    and `/game/lightbar` (preset name, `"black"`, `"#RRGGBB"`, `"r,g,b"`, or `"r,g,b,on,off"`
+    holds a colour while the game runs; `"off"` / `"release"` hands the light back to the Room
+    Lamp). The game's colour is a runtime override (`game.dev.osc_lightbar`): it never changes
+    `[game].lightbar` or the undo history. Both zero immediately on blackout or helper exit.
   - **Room Lamp colour in one message:** send `/lightbar/rgb` with `"#RRGGBB"` to set the lamp's
     colour at once, so it never shows a mix of the old and the new channel (the phone remote
     does). `/lightbar/r`, `/g` and `/b` remain for a fader per channel.

@@ -81,6 +81,9 @@ impl Project {
         if self.game.surface_id.as_deref() == Some(old) {
             self.game.surface_id = Some(new.to_string());
         }
+        if let Some(role) = self.game.surface_roles.remove(old) {
+            self.game.surface_roles.insert(new.to_string(), role);
+        }
         if let Some(loc) = &mut self.game.controller_location {
             if loc.surface_id.as_deref() == Some(old) {
                 loc.surface_id = Some(new.to_string());

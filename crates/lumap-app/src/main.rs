@@ -173,6 +173,10 @@ enum Command {
         /// Also export baked 16-bit UV warp maps, L8 edge-blend masks, and `LumapBakedWarp.shader`.
         #[arg(long)]
         baked_warp: bool,
+        /// Export the Complete Game Kit: the baked warps plus the Unity (Built-in, URP, HDRP) and
+        /// Godot 4 starter packs.
+        #[arg(long)]
+        complete: bool,
     },
     /// Run a stdio MCP server forwarding Companion tool calls to a running lumap Remote server.
     McpCompanion {
@@ -271,7 +275,8 @@ fn main() -> ExitCode {
             project,
             out,
             baked_warp,
-        }) => cli::export_stage(&project, &out, baked_warp),
+            complete,
+        }) => cli::export_stage(&project, &out, baked_warp, complete),
         Some(Command::McpCompanion {
             remote,
             token,

@@ -1,5 +1,6 @@
 //! Step 4, Show: the Game Mode card. Play the built-in Room Breaker arcade game right on
-//! your mapped surfaces, or export a Stage Kit for Unity and external engines over Spout + OSC.
+//! your mapped surfaces, or export the Complete Game Kit for Unity, Godot and other engines
+//! over Spout + OSC.
 
 use super::super::super::state::game::GamePhase;
 use super::super::super::Editor;
@@ -34,7 +35,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     ui.add_space(6.0);
     ui.separator();
     ui.add_space(4.0);
-    external_section(ui, editor, state, actions);
+    external_section(ui, editor, state);
 }
 
 /// Built-in Room Breaker launcher and live HUD.
@@ -213,18 +214,11 @@ fn sfx_volume(ui: &mut egui::Ui, editor: &mut Editor) {
 pub const DEV_SECTION: &str = "For game developers";
 /// Takes a game's picture over Spout and maps it across the room.
 pub const SPOUT_TOGGLE: &str = "Show a game's picture on the walls (Spout)";
-/// Writes the room's layout for a game engine.
-pub const STAGE_KIT: &str = "Export the room for game engines (Stage Kit)...";
 /// Sends the camera's zones, points and hands to the game.
 pub const STREAM_VISION: &str = "Send what the camera sees to the game (OSC)";
 
 /// External game engines (Unity and the like): one plain line, then the controls in a fold.
-fn external_section(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    state: &mut PanelState,
-    actions: &mut Actions,
-) {
+fn external_section(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     ui.label(
         RichText::new(
             "Making your own game in Unity or another engine? It can draw on your walls and \
@@ -235,18 +229,13 @@ fn external_section(
     );
     let mode = state.ui_mode;
     super::super::studio_section(ui, "game-developers", DEV_SECTION, mode, |ui| {
-        external_body(ui, editor, state, actions);
+        external_body(ui, editor, state);
     });
 }
 
-/// External game engine (Unity / Spout + Stage Kit + Vision OSC) controls.
+/// External game engine (Unity / Godot over Spout, the Complete Game Kit, Vision OSC) controls.
 #[allow(clippy::too_many_lines)]
-fn external_body(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    state: &mut PanelState,
-    actions: &mut Actions,
-) {
+fn external_body(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     let standing = editor.game_standing();
     let cfg = editor.project.game.clone();
     let mut enabled = cfg.enabled;
@@ -261,16 +250,7 @@ fn external_body(
         {
             editor.toggle_game_mode(enabled);
         }
-        if ui
-            .button(STAGE_KIT)
-            .on_hover_text(
-                "Writes stage.json (where every surface is) and stage_template.png, so a Unity \
-                 or other game lines its picture up with your room",
-            )
-            .clicked()
-        {
-            actions.export_stage_kit = true;
-        }
+        super::game_kit::open_button(ui, state);
     });
 
     if cfg.enabled && !standing.builtin_active {
@@ -309,15 +289,17 @@ fn external_body(
             }
             GamePhase::Off => {}
         }
+        super::game_dev_ui::feed_readout(ui, editor);
     }
 
     if let Some(dir) = &standing.last_export {
         ui.label(
-            RichText::new(format!("Stage Kit saved to {}", dir.display()))
+            RichText::new(format!("Game kit saved to {}", dir.display()))
                 .weak()
                 .small(),
         );
     }
+    super::game_dev_ui::auto_sync(ui, editor);
 
     ui.add_space(4.0);
     egui::Grid::new("lumap-game-settings")
@@ -377,6 +359,7 @@ fn external_body(
             }
             ui.end_row();
         });
+    super::game_dev_ui::sender_picker(ui, editor);
 
     let mut fallback = cfg.fallback_to_ambient;
     if ui
@@ -407,4 +390,5 @@ fn external_body(
     {
         editor.game_settings(|g| g.stream_vision = stream_vision);
     }
+    super::game_dev_ui::monitor(ui, editor);
 }

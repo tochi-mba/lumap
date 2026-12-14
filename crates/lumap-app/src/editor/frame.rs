@@ -43,11 +43,7 @@ impl LumapApp {
         );
         self.feed_rules(now);
         let clock = self.editor.sources.time();
-        let applied = self.editor.poll_osc();
-        if applied > 0 {
-            panels::steps::controllers::count_osc(ctx, applied);
-            ctx.request_repaint();
-        }
+        self.poll_osc_and_game_dev(ctx, now);
         self.editor.poll_midi(clock);
         self.editor.poll_companion_mic(&mut self.live.companion_mic);
         let live_ro = !self.editor.wall_can_be_borrowed();
@@ -107,6 +103,17 @@ impl LumapApp {
         }
         self.editor.write_kept(clock);
         clock
+    }
+
+    /// Applies what came in over OSC, then the game-developer upkeep (the game feed's meter,
+    /// `stage.json` auto-sync).
+    fn poll_osc_and_game_dev(&mut self, ctx: &egui::Context, now: Instant) {
+        let applied = self.editor.poll_osc();
+        if applied > 0 {
+            panels::steps::controllers::count_osc(ctx, applied);
+            ctx.request_repaint();
+        }
+        self.editor.game_dev_tick(now);
     }
 
     /// Fonts and visuals before anything is laid out; idempotent, so the launcher's own call

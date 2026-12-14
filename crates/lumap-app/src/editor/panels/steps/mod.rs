@@ -28,6 +28,8 @@ pub mod controller_menu;
 pub mod controllers;
 pub mod cue_menu;
 pub mod game;
+pub mod game_dev_ui;
+pub mod game_kit;
 pub mod gamepad_ui;
 pub mod haptic_studio;
 pub mod lamp_menu;
