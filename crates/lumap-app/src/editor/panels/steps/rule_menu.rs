@@ -114,7 +114,7 @@ pub fn apply(editor: &mut Editor, id: &str, pick: Pick) {
     }
 }
 
-/// A copy of rule `id` after the others, called "<name> copy". Returns the copy's id.
+/// A copy of rule `id` after the others, called "`<name>` copy". Returns the copy's id.
 pub fn duplicate(editor: &mut Editor, id: &str) -> Option<String> {
     let mut copy = editor.project.rules.iter().find(|r| r.id == id)?.clone();
     copy.name = format!("{} copy", copy.name);
