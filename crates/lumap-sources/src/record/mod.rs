@@ -333,6 +333,13 @@ pub trait Encoders: Send + Sync {
     /// Writes `out`: the films listed in the ffmpeg concat list `list`, one after the other,
     /// copied. Nothing is left at `out` when it fails or `halt` is raised. Call it on a thread.
     fn join(&self, list: &Path, out: &Path, halt: &Halt) -> Result<(), String>;
+    /// How bright each picture of the first `seconds` of `film` is, `0..=255`, at
+    /// [`FPS`] pictures a second: where a camera's film shows the projectors' sync flash
+    /// ([`crate::recorder::multicam::detect_flash_start_frame`]). Call it on a thread.
+    fn lumas(&self, film: &Path, seconds: f64) -> Result<Vec<f64>, String> {
+        let _ = (film, seconds);
+        Err("these encoders cannot read a film's pictures".into())
+    }
 }
 
 /// Recording through ffmpeg: the default [`Encoders`].
@@ -599,6 +606,31 @@ impl Encoders for Ffmpeg {
         };
         let args = lumap_core::cut_plan::build_ffmpeg_trim_args(&piece, out);
         self.copy_run(film, args, out, halt)
+    }
+
+    fn lumas(&self, film: &Path, seconds: f64) -> Result<Vec<f64>, String> {
+        // Each picture shrunk to 16 by 9 grey pixels, at the recorder's pace: enough to see a
+        // flash, and a minute of film is read in a moment.
+        let output = crate::live_input::background(&self.tools().ffmpeg)
+            .args(["-hide_banner", "-loglevel", "error", "-t"])
+            .arg(format!("{:.3}", seconds.clamp(0.0, 3600.0)))
+            .arg("-i")
+            .arg(film)
+            .args(["-an", "-vf"])
+            .arg(format!("fps={FPS},scale=16:9,format=gray"))
+            .args(["-f", "rawvideo", "-"])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .map_err(|e| plain(&e.to_string()))?;
+        if !output.status.success() {
+            return Err("ffmpeg could not read the film".into());
+        }
+        Ok(output
+            .stdout
+            .chunks_exact(16 * 9)
+            .map(|grey| grey.iter().map(|&v| f64::from(v)).sum::<f64>() / (16.0 * 9.0))
+            .collect())
     }
 
     fn join(&self, list: &Path, out: &Path, halt: &Halt) -> Result<(), String> {

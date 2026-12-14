@@ -159,6 +159,33 @@ pub fn claim(dir: &Path, name: &str) -> std::io::Result<(PathBuf, PathBuf)> {
     Err(why)
 }
 
+/// Makes `dir` and claims another camera's film of take `take` of the show called `show`
+/// ([`super::multicam::angle_filename`]): returns the part file (made, empty) and the finished
+/// file's path. Refused when that camera's film of the take is there already.
+pub fn claim_angle(
+    dir: &Path,
+    show: &str,
+    take: u32,
+    camera: &str,
+) -> std::io::Result<(PathBuf, PathBuf)> {
+    std::fs::create_dir_all(dir)?;
+    let name = super::multicam::angle_filename(show, take, camera);
+    let done = dir.join(&name);
+    if done.exists() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            format!("{name} is there already"),
+        ));
+    }
+    let stem = name.strip_suffix(".mp4").unwrap_or(&name);
+    let part = dir.join(format!("{stem}{PART_SUFFIX}"));
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&part)?;
+    Ok((part, done))
+}
+
 /// Turns the part file of a recording that has ended into its finished file and returns it. A
 /// part file that cannot be tidied is kept under the finished name (it still plays), or where
 /// it is when even that fails. An empty one is removed: nothing was recorded.
@@ -308,6 +335,26 @@ mod tests {
         // A folder that cannot be made is an error, not a panic.
         std::fs::write(dir.path().join("a file"), b"x").unwrap();
         assert!(claim(&dir.path().join("a file").join("recordings"), "Dream").is_err());
+    }
+
+    #[test]
+    fn another_camera_claims_its_film_of_the_show_camera_s_take() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("recordings");
+        let (part, done) = claim(&folder, "Dream").unwrap();
+        assert!(done.ends_with("Dream - take 01.mp4"));
+        let (side_part, side) = claim_angle(&folder, "Dream", 1, "Side\tcam").unwrap();
+        assert!(side_part.ends_with("Dream - take 01 - Side cam.recording.mp4"));
+        assert!(side_part.is_file() && side.ends_with("Dream - take 01 - Side cam.mp4"));
+        // The same camera's film of the take is claimed once.
+        assert!(claim_angle(&folder, "Dream", 1, "Side cam").is_err());
+        std::fs::write(&side, b"x").unwrap();
+        std::fs::remove_file(&side_part).unwrap();
+        assert!(claim_angle(&folder, "Dream", 1, "Side cam").is_err());
+        // Another camera's film of a take counts as that take: the next take is 02.
+        std::fs::remove_file(&part).unwrap();
+        let (_, next) = claim(&folder, "Dream").unwrap();
+        assert!(next.ends_with("Dream - take 02.mp4"));
     }
 
     #[test]

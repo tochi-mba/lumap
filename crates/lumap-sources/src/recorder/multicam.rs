@@ -12,6 +12,19 @@ use std::time::{Duration, Instant};
 /// multi-camera take so streams with independent clocks align cleanly.
 pub const SYNC_FLASH_CODE: [bool; 6] = [true, false, true, true, false, true];
 
+/// Whether the projectors are lit `since` the sync flash began: the bits of
+/// [`SYNC_FLASH_CODE`] one after another over [`super::angles::FLASH`]; `None` once it is over.
+#[must_use]
+pub fn flash_lit(since: Duration) -> Option<bool> {
+    let whole = super::angles::FLASH.as_micros();
+    let at = since.as_micros();
+    if at >= whole {
+        return None;
+    }
+    let bit = usize::try_from(at * SYNC_FLASH_CODE.len() as u128 / whole).ok()?;
+    SYNC_FLASH_CODE.get(bit).copied()
+}
+
 /// Summary of one camera angle written during a multi-camera recording take.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AngleTakeResult {
@@ -219,6 +232,19 @@ mod tests {
             seen: AtomicU64::new(0),
             paint,
         })
+    }
+
+    #[test]
+    fn the_sync_flash_shows_its_code_bit_by_bit_for_half_a_second() {
+        let lit: Vec<Option<bool>> = (0..7)
+            .map(|i| flash_lit(Duration::from_micros(i * 500_000 / 6 + 1000)))
+            .collect();
+        let code: Vec<Option<bool>> = SYNC_FLASH_CODE.iter().copied().map(Some).collect();
+        assert_eq!(&lit[..6], code.as_slice());
+        assert_eq!(lit[6], None);
+        assert_eq!(flash_lit(Duration::ZERO), Some(true));
+        assert_eq!(flash_lit(Duration::from_millis(500)), None);
+        assert_eq!(flash_lit(Duration::from_secs(9)), None);
     }
 
     #[test]
