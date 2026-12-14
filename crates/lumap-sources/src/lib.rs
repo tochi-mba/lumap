@@ -25,12 +25,14 @@ pub mod now_playing;
 pub mod overlay;
 pub mod pattern;
 pub mod pet;
+pub mod phase;
 mod pool;
 pub mod record;
 pub mod recorder;
 pub mod room_edges;
 pub mod room_light;
 pub mod sequence;
+pub mod showcase;
 pub mod showmaker;
 #[cfg(feature = "spout")]
 pub use live_input::spout;

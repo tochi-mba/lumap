@@ -6,10 +6,12 @@ mod looks;
 mod nature;
 mod scenes;
 mod scenes_odyssey;
+mod scratch;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod wall_tests;
 
+use crate::phase::Phase;
 use crate::{Frame, FrameSource};
 pub(crate) use canvas::cover;
 use canvas::Canvas;
@@ -282,8 +284,13 @@ pub struct GeneratorSource {
     size: (u32, u32),
     /// The shape of the place it is shown in, when that is known.
     aspect: Option<f64>,
+    /// How far the pattern has run, carried on smoothly when the speed changes.
+    phase: Phase,
     last_t: Option<f64>,
     frame: Option<Arc<Frame>>,
+    /// The frame before `frame`: by the time the next one is drawn nothing shows it any
+    /// more, and its bytes are drawn into again instead of new ones.
+    spare: Option<Arc<Frame>>,
 }
 
 impl GeneratorSource {
@@ -295,14 +302,18 @@ impl GeneratorSource {
             color,
             size: native_size(kind),
             aspect: None,
+            phase: Phase::new(speed),
             last_t: None,
             frame: None,
+            spare: None,
         }
     }
 
-    /// Updates the parameters without resetting time.
+    /// Updates the parameters without resetting time: a new speed carries the pattern on from
+    /// where it is, without a jump.
     pub fn configure(&mut self, speed: f32, color: [f32; 4]) {
         if (speed, color) != (self.speed, self.color) {
+            self.phase.set_speed(speed);
             self.speed = speed;
             self.color = color;
             self.last_t = None;
@@ -321,13 +332,17 @@ impl FrameSource for GeneratorSource {
             return self.frame.clone();
         }
         if self.last_t != Some(t) || self.frame.is_none() {
-            self.frame = Some(Arc::new(render_sized(
+            if let Some(spare) = self.spare.take().and_then(|f| Arc::try_unwrap(f).ok()) {
+                scratch::give_rgba(spare.rgba);
+            }
+            let next = Arc::new(render_sized(
                 self.kind,
-                t * f64::from(self.speed),
+                self.phase.at(t),
                 self.color,
                 self.size.0,
                 self.size.1,
-            )));
+            ));
+            self.spare = self.frame.replace(next);
             self.last_t = Some(t);
         }
         self.frame.clone()
@@ -524,6 +539,68 @@ mod tests {
             Arc::ptr_eq(&f, &g.frame(1.5).unwrap()),
             "foreign kinds are ignored"
         );
+    }
+
+    #[test]
+    fn a_speed_changed_mid_show_carries_the_pattern_on_without_a_jump() {
+        let ink = [1.0; 4];
+        let mut g = GeneratorSource::new(GeneratorKind::Plasma, 1.0, ink);
+        let before = g.frame(120.0).unwrap();
+        assert_eq!(
+            *before,
+            render_sized(GeneratorKind::Plasma, 120.0, ink, 256, 256)
+        );
+        g.configure(3.0, ink);
+        // The same instant is the same picture, not the one 240 seconds on.
+        assert_eq!(*g.frame(120.0).unwrap(), *before);
+        // Half a second later it has run a second and a half.
+        assert_eq!(
+            *g.frame(120.5).unwrap(),
+            render_sized(GeneratorKind::Plasma, 121.5, ink, 256, 256)
+        );
+        // A new colour alone keeps the pattern where it is.
+        g.configure(3.0, [0.5; 4]);
+        assert_eq!(
+            *g.frame(120.5).unwrap(),
+            render_sized(GeneratorKind::Plasma, 121.5, [0.5; 4], 256, 256)
+        );
+    }
+
+    #[test]
+    fn a_running_generator_draws_into_the_bytes_of_a_frame_nothing_shows_any_more() {
+        let ink = [1.0; 4];
+        let mut g = GeneratorSource::new(GeneratorKind::Plasma, 1.0, ink);
+        // The first two frames are new. Nothing holds them afterwards, as when the show has
+        // moved on to the next.
+        drop(g.frame(0.0).unwrap());
+        drop(g.frame(1.0).unwrap());
+        let made = scratch::made();
+        for i in 2..8 {
+            drop(g.frame(f64::from(i)).unwrap());
+        }
+        assert_eq!(scratch::made(), made, "no new frame bytes once it runs");
+        let last = g.frame(7.0).unwrap();
+        assert_eq!(
+            *last,
+            render_sized(GeneratorKind::Plasma, 7.0, ink, 256, 256)
+        );
+    }
+
+    #[test]
+    fn the_kinetic_column_and_the_night_sky_reuse_their_layers_and_draw_the_same() {
+        for kind in [GeneratorKind::KineticColumn, GeneratorKind::Stars] {
+            // Small enough to be drawn on this thread alone, so nothing else holds a layer.
+            let first = render_sized(kind, 0.5, [1.0; 4], 64, 64);
+            let expected = first.clone();
+            scratch::give_rgba(first.rgba);
+            let made = scratch::made();
+            for _ in 0..4 {
+                let again = render_sized(kind, 0.5, [1.0; 4], 64, 64);
+                assert_eq!(again, expected, "{kind:?}");
+                scratch::give_rgba(again.rgba);
+            }
+            assert_eq!(scratch::made(), made, "{kind:?} makes no new buffers");
+        }
     }
 
     #[test]

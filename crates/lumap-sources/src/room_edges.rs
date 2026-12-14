@@ -5,6 +5,7 @@
 //! `lumap render`) find them once from the scan's dark photo and hand them over as a strength
 //! per camera pixel. Until then a room-edges source shows nothing.
 
+use crate::phase::Phase;
 use crate::{Frame, FrameSource};
 use lumap_core::project::{Playback, SourceKind};
 use std::sync::Arc;
@@ -30,6 +31,8 @@ pub struct RoomEdgesSource {
     lines: Vec<(usize, u8)>,
     color: [f32; 4],
     speed: f32,
+    /// How far the light has run, carried on smoothly when the speed changes.
+    phase: Phase,
     frame: Arc<Frame>,
     last_t: Option<f64>,
 }
@@ -51,6 +54,7 @@ impl RoomEdgesSource {
             lines,
             color,
             speed,
+            phase: Phase::new(speed),
             frame: Arc::new(Frame::solid(w, h, [0, 0, 0, 0])),
             last_t: None,
         }
@@ -58,7 +62,7 @@ impl RoomEdgesSource {
 
     /// The picture at time `t` (seconds).
     fn draw(&mut self, t: f64) {
-        let ts = t * f64::from(self.speed);
+        let ts = self.phase.at(t);
         let frame = Arc::make_mut(&mut self.frame);
         let c = self.color.map(|v| f64::from(v.clamp(0.0, 1.0)));
         for &(i, s) in &self.lines {
@@ -100,6 +104,7 @@ impl FrameSource for RoomEdgesSource {
         if let SourceKind::RoomEdges { color, speed, .. } = kind {
             if (*color, *speed) != (self.color, self.speed) {
                 self.color = *color;
+                self.phase.set_speed(*speed);
                 self.speed = *speed;
                 self.last_t = None;
             }
@@ -143,6 +148,27 @@ mod tests {
         assert_eq!(still[3], 128);
         assert_eq!(s.frame(9.0).unwrap().pixel(1, 1), still);
         s.configure(&SourceKind::Solid { color: [1.0; 4] });
+    }
+
+    #[test]
+    fn a_new_speed_carries_the_light_on_from_where_it_is() {
+        let strength = vec![255u8; 8 * 4];
+        let edges = |speed| SourceKind::RoomEdges {
+            projector: "p".into(),
+            color: [1.0; 4],
+            speed,
+        };
+        let mut s = RoomEdgesSource::new(8, 4, &strength, [1.0; 4], 1.0);
+        let before = s.frame(120.0).unwrap();
+        s.configure(&edges(4.0));
+        assert_eq!(*s.frame(120.0).unwrap(), *before, "no jump");
+        let later = s.frame(120.5).unwrap();
+        let mut at_speed_one = RoomEdgesSource::new(8, 4, &strength, [1.0; 4], 1.0);
+        assert_eq!(
+            *later,
+            *at_speed_one.frame(122.0).unwrap(),
+            "half a second at four times the speed is two seconds on"
+        );
     }
 
     #[test]

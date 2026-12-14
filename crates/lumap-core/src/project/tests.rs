@@ -358,6 +358,58 @@ fn validate_flags_non_finite_values() {
 }
 
 #[test]
+fn a_generator_and_a_solid_colour_have_live_colour_parts() {
+    let mut p = demo_project();
+    p.sources.push(Source {
+        id: "gen".into(),
+        kind: SourceKind::Generator {
+            pattern: GeneratorKind::Plasma,
+            speed: 1.0,
+            color: [1.0, 0.5, 0.25, 1.0],
+        },
+    });
+    p.sources.push(Source {
+        id: "fill".into(),
+        kind: SourceKind::Solid { color: [0.0; 4] },
+    });
+    let set = |p: &mut Project, a: &str, v: ParamValue| {
+        p.apply_patch(&ParamPatch {
+            address: ParamAddress::parse(a).unwrap(),
+            value: v,
+        })
+    };
+    let get = |p: &Project, a: &str| p.get_param(&ParamAddress::parse(a).unwrap());
+    assert_eq!(
+        get(&p, "/source/gen/color/g"),
+        Some(ParamValue::Number(0.5))
+    );
+    assert_eq!(
+        get(&p, "/source/gen/color/b"),
+        Some(ParamValue::Number(0.25))
+    );
+    set(&mut p, "/source/gen/color/r", ParamValue::Number(0.75)).unwrap();
+    set(&mut p, "/source/fill/color/a", ParamValue::Number(4.0)).unwrap();
+    set(&mut p, "/source/fill/color/b", ParamValue::Number(-1.0)).unwrap();
+    assert_eq!(
+        get(&p, "/source/gen/color/r"),
+        Some(ParamValue::Number(0.75))
+    );
+    assert_eq!(
+        get(&p, "/source/fill/color/a"),
+        Some(ParamValue::Number(1.0)),
+        "clamped to 0..1"
+    );
+    assert_eq!(
+        get(&p, "/source/fill/color/b"),
+        Some(ParamValue::Number(0.0))
+    );
+    assert_eq!(get(&p, "/source/gen/color/x"), None);
+    assert!(set(&mut p, "/source/gen/color/x", ParamValue::Number(0.5)).is_err());
+    assert!(set(&mut p, "/source/gen/color/r", ParamValue::Bool(true)).is_err());
+    assert_eq!(get(&p, "/source/grid/color/r"), None, "a pattern has none");
+}
+
+#[test]
 fn source_transport_params() {
     let mut p = demo_project();
     p.sources.push(Source {

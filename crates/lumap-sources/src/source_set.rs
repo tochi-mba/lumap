@@ -404,6 +404,11 @@ impl SourceSet {
                 }
                 if kind_changed {
                     src.configure(&s.kind);
+                    // A live input that now listens to another sender must not go on showing
+                    // the last picture the old one sent.
+                    if matches!(s.kind, SourceKind::Spout { .. }) {
+                        self.cache.remove(&s.id);
+                    }
                     if !src.is_live() {
                         self.cache.remove(&s.id);
                         if let Some(frame) = src.frame(self.time) {
@@ -446,6 +451,12 @@ impl SourceSet {
     #[must_use]
     pub fn has_live(&self) -> bool {
         self.sources.values().any(|s| s.is_live())
+    }
+
+    /// True when the source changes over time by itself (a film, a camera, a generator).
+    #[must_use]
+    pub fn is_live(&self, id: &str) -> bool {
+        self.sources.get(id).is_some_and(|s| s.is_live())
     }
 
     /// True when the source exists in this set.

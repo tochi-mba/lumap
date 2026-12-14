@@ -204,6 +204,12 @@ impl NoticeGlowSource {
         }
     }
 
+    /// Lights up as if `n` arrived at `t`, without it going through the notification queue:
+    /// for a sample picture of the glow at work.
+    pub fn arrive_at(&mut self, t: f64, n: &Notice) {
+        self.arrive(t, n);
+    }
+
     /// A notification arrives at `t`.
     fn arrive(&mut self, t: f64, n: &Notice) {
         let crossing = banner::crossing(&self.look.scroll, self.fonts.as_ref(), n);

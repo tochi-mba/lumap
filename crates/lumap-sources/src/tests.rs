@@ -396,3 +396,51 @@ fn static_and_sequence_configure_live_without_reopen() {
         "relative progress preserved: {pos}"
     );
 }
+
+#[test]
+fn a_spout_input_moved_to_another_sender_drops_the_old_senders_picture() {
+    // A receiver as Spout's is: live, and empty again when told to listen to another sender.
+    struct Receiver(Option<Arc<Frame>>);
+    impl FrameSource for Receiver {
+        fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+            self.0.clone()
+        }
+        fn is_live(&self) -> bool {
+            true
+        }
+        fn configure(&mut self, _kind: &SourceKind) {
+            self.0 = None;
+        }
+    }
+    let spout = |sender: &str| SourceKind::Spout {
+        sender: sender.into(),
+    };
+    let mut p = Project::default();
+    p.sources.push(Source {
+        id: "sp".into(),
+        kind: spout("Resolume"),
+    });
+    let (mut set, _) = SourceSet::open(&p, Path::new("."));
+    let receiver = Receiver(Some(Arc::new(Frame::solid(2, 2, [7; 4]))));
+    set.insert("sp".into(), Box::new(receiver));
+    assert!(set.is_live("sp"));
+    assert!(!set.is_live("ghost"));
+    set.poll();
+    assert_eq!(set.frame("sp").unwrap().pixel(0, 0), [7; 4]);
+    set.sync(&p);
+    assert!(
+        set.frame("sp").is_some(),
+        "the same sender keeps its picture"
+    );
+    p.sources[0].kind = spout("TouchDesigner");
+    set.sync(&p);
+    assert!(
+        set.frame("sp").is_none(),
+        "the old sender's picture is gone"
+    );
+    set.poll();
+    assert!(
+        set.frame("sp").is_none(),
+        "and nothing shows until the new sender sends"
+    );
+}

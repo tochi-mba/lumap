@@ -163,6 +163,12 @@ impl BannerSource {
         }
     }
 
+    /// Shows `n` next, as if it had just arrived, without it going through the notification
+    /// queue: for a sample picture of the banner at work.
+    pub fn show_next(&mut self, n: Notice) {
+        self.waiting.push_back(n);
+    }
+
     fn take_new(&mut self) {
         for n in notices::since(self.seen) {
             self.seen = self.seen.max(n.seq);

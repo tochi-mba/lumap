@@ -85,6 +85,10 @@ impl Project {
                         | SourceKind::RoomEdges { speed, .. }
                         | SourceKind::Room { speed, .. },
                     ) => Some(Number(f64::from(*speed))),
+                    (
+                        ["color", part],
+                        SourceKind::Generator { color, .. } | SourceKind::Solid { color },
+                    ) => color_part(part).map(|i| Number(f64::from(color[i]))),
                     (["text"], SourceKind::Room { text, .. }) => {
                         Some(ParamValue::Text(text.clone()))
                     }
@@ -292,6 +296,15 @@ impl Project {
                     *speed = num()?.clamp(0.0, 10.0) as f32;
                     return Ok(());
                 }
+                if let (
+                    ["color", part],
+                    SourceKind::Generator { color, .. } | SourceKind::Solid { color },
+                ) = (rest, &mut s.kind)
+                {
+                    let i = color_part(part).ok_or_else(unknown)?;
+                    color[i] = num()?.clamp(0.0, 1.0) as f32;
+                    return Ok(());
+                }
                 if let (["text"], SourceKind::Room { text, .. }) = (rest, &mut s.kind) {
                     let ParamValue::Text(t) = &patch.value else {
                         return Err(bad());
@@ -428,6 +441,11 @@ impl KeyedValues<ParamValue> for Project {
             });
         }
     }
+}
+
+/// Which part of an RGBA colour `/source/<id>/color/<part>` names: `r`, `g`, `b` or `a`.
+fn color_part(part: &str) -> Option<usize> {
+    ["r", "g", "b", "a"].iter().position(|p| *p == part)
 }
 
 impl super::Crop {
