@@ -42,10 +42,16 @@ fn with_clock() -> Editor {
 
 /// Right-clicks the centre of the first node called `label`, once it is in view.
 fn menu_on(h: &mut Harness<'static, LumapApp>, label: &str) {
-    h.get_all_by_label(label).next().unwrap().scroll_to_me();
+    // The card's slider, number box and day-part menu are labelled by the name too, so pick
+    // the name itself where there is one, and right-click where it is drawn.
+    fn pick<'a>(h: &'a Harness<'static, LumapApp>, label: &'a str) -> egui_kittest::Node<'a> {
+        h.query_by_role_and_label(Role::Label, label)
+            .unwrap_or_else(|| h.get_all_by_label(label).next().unwrap())
+    }
+    pick(h, label).scroll_to_me();
     h.run_steps(20);
-    h.get_all_by_label(label).next().unwrap().click_secondary();
-    settle(h);
+    let centre = pick(h, label).rect().center();
+    context_menu_tests::right_click_at(h, centre);
 }
 
 /// The first piece's card says where it is and what it shows.
