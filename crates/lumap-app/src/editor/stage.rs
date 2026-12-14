@@ -4,6 +4,7 @@
 //! mini-previews for projectors that are not on a display yet.
 
 mod dock;
+pub mod menu;
 
 use super::canvas::CanvasState;
 use super::panels::output_pill::{is_editor_monitor, target_output_for_assignment};
@@ -116,6 +117,7 @@ pub fn show(
     monitors: &[MonitorInfo],
     editor_monitor: Option<&str>,
     format: wgpu::TextureFormat,
+    actions: &mut super::panels::Actions,
 ) {
     let avail = ui.available_rect_before_wrap();
     state.last_rect = Some(avail);
@@ -167,6 +169,7 @@ pub fn show(
             egui::FontId::proportional(13.0),
             crate::theme::MUTED,
         );
+        menu::show(&response, editor, state, monitors, actions);
         return;
     }
 
@@ -205,6 +208,7 @@ pub fn show(
     }
 
     handle_stage_interaction(&response, editor, state, monitors, scale);
+    menu::show(&response, editor, state, monitors, actions);
 }
 
 /// Works out what the pointer would do to the display under it: a dock card being dragged

@@ -327,9 +327,16 @@ impl LumapApp {
                         &self.monitors,
                         self.editor_monitor.as_deref(),
                         self.surface_format,
+                        actions,
                     );
                 } else {
-                    canvas::show(ui, &mut self.editor, &mut self.canvas, self.surface_format);
+                    canvas::show(
+                        ui,
+                        &mut self.editor,
+                        &mut self.canvas,
+                        self.surface_format,
+                        actions,
+                    );
                 }
             });
     }

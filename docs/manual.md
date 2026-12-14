@@ -44,6 +44,17 @@ selected or exist).
   right-click a tree item or the canvas for the same actions. The bar beside a selected
   surface has *Lock*, *Duplicate*, *Curve*, *Delete* and *More* (flip, rotate, fit the
   projector, bring to front, send to back).
+- **Right-click on the canvas**: on a surface (it becomes the selection; one already in a
+  multi-selection keeps the others) the tree's menu plus *Zoom to this surface*, *Bend into a
+  curve* / *Back to four corners*, *Match source aspect*, *Look closer with the camera*,
+  *Check alignment on the wall* and *Copy surface*; on a corner *Reset this corner*, *Snap to
+  the room edge* and *Pin this corner*; on a cut-out point *Delete this cut-out point* and
+  turning the cut-out inside out; on a pin *Remove this pin*; on empty canvas *+ Add surface
+  here*, *+ Pick surface here (Magic Wand)*, *Paste surface here*, the grid, snap and scan
+  overlays, the views and *Fit the view*. On the stage, a projector offers its window,
+  *Identify this projector*, *Put on a display*, *Scan it with the camera*, blends and *Lights
+  up in show mode*; empty stage offers *+ Add a projector*, *Make one projector per display*
+  and blends for every projector.
 - **Masks** (the *Masks & Pins* tab): *+ cut-out* adds a feathered polygon. Switch it between
   *Cut-out* (hides what is inside) and *Window* (shows only what is inside), set *Feather* in
   percent, drag its points on the canvas, and double-click an edge to add a point. The tab

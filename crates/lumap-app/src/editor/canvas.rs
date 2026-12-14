@@ -92,6 +92,8 @@ pub struct CanvasState {
     pub focus: super::focus_view::FocusView,
     /// UI-only toggles for displaying/drawing AI Companion dead zones and previews.
     pub companion: CompanionUiState,
+    /// What the right-click menus remember: what was clicked, the copied surface.
+    pub menu: super::canvas_menu::MenuState,
 }
 
 /// UI-only toggles for rendering and editing the AI Companion overlay on the canvas.
@@ -169,6 +171,7 @@ impl Default for CanvasState {
             seen_from: super::panels::steps::map_views::SeenFrom::default(),
             focus: super::focus_view::FocusView::default(),
             companion: CompanionUiState::default(),
+            menu: super::canvas_menu::MenuState::default(),
         }
     }
 }
@@ -310,6 +313,7 @@ pub fn show(
     editor: &mut Editor,
     state: &mut CanvasState,
     format: wgpu::TextureFormat,
+    actions: &mut super::panels::Actions,
 ) {
     let selected_output = match &editor.selection {
         Selection::Output(id) => Some(id.clone()),
@@ -330,7 +334,7 @@ pub fn show(
     }
     if state.view == CanvasView::WholeRoom {
         let avail = ui.available_rect_before_wrap();
-        if super::room_canvas::show(ui, editor, state, avail) {
+        if super::room_canvas::show(ui, editor, state, avail, actions) {
             return;
         }
         // The room is drawn from a scan and there is none (any more). Say so, and put the view
@@ -353,8 +357,11 @@ pub fn show(
 
     let avail = ui.available_rect_before_wrap().shrink(12.0);
     let base = fit_rect(avail, output.width as f32 / output.height.max(1) as f32);
-    let rect = view_rect(base, state.zoom, state.pan);
     state.base_rect = Some(base);
+    if std::mem::take(&mut state.menu.zoom_pending) {
+        state.zoom_to_selection(editor);
+    }
+    let rect = view_rect(base, state.zoom, state.pan);
     state.last_rect = Some(rect);
     state.handles.grid = if state.show_grid {
         state.grid_divisions
@@ -426,6 +433,19 @@ pub fn show(
     }
     if response.double_clicked_by(egui::PointerButton::Middle) {
         state.reset_view();
+    }
+    if !editor.show_mode && !editor.builtin_game_active() && !companion_consumed {
+        let map = Mapping { rect };
+        super::canvas_menu::projector(
+            ui,
+            editor,
+            state,
+            actions,
+            &response,
+            &map,
+            &output_id,
+            scan.as_ref(),
+        );
     }
 
     // Identify flash and labels.

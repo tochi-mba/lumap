@@ -114,8 +114,8 @@ fn picture_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, scanned: bool
     }
 }
 
-/// Right-click on a layer.
-pub(super) fn surface_context_menu(
+/// Right-click on a layer, or on the surface on the canvas.
+pub(crate) fn surface_context_menu(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     sid: &str,
@@ -303,6 +303,18 @@ pub fn action_bar(
         });
 }
 
+/// A curved surface as four corners again, or four corners bent into a `cols` x `rows` curve.
+#[must_use]
+pub fn curve_toggled(warp: &WarpKind, cols: u32, rows: u32) -> Option<WarpKind> {
+    match warp {
+        WarpKind::Bezier(b) => Some(WarpKind::Quad(b.outer_quad())),
+        WarpKind::Quad(_) => warp
+            .to_bezier(cols.max(1), rows.max(1))
+            .map(WarpKind::Bezier)
+            .ok(),
+    }
+}
+
 /// The accessible name of the action bar's "More" menu.
 pub const MORE_MENU: &str = "More surface actions";
 
@@ -374,14 +386,7 @@ fn actions(
         })
         .clicked()
     {
-        let warp = match &surface.warp {
-            WarpKind::Bezier(b) => Ok(WarpKind::Quad(b.outer_quad())),
-            WarpKind::Quad(_) => surface
-                .warp
-                .to_bezier(state.mesh_cols.max(1), state.mesh_rows.max(1))
-                .map(WarpKind::Bezier),
-        };
-        if let Ok(w) = warp {
+        if let Some(w) = curve_toggled(&surface.warp, state.mesh_cols, state.mesh_rows) {
             editor.set_warp(id, w);
             editor.commit();
         }
