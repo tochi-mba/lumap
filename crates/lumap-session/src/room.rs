@@ -452,13 +452,12 @@ fn render_room_effect(
                 world.render(&mut state.out, color, t);
             }
         }
-        // Drawn by `light_fx` before this is reached.
+        // Drawn before this is reached: by `light_fx`, and by `nature::render` from `render`.
         RoomEffect::Topography
         | RoomEffect::RoomArcs
         | RoomEffect::Kintsugi
-        | RoomEffect::ShadowPortals => {}
-        // Physics and nature: drawn by `nature::render`, from `render`.
-        RoomEffect::Waterfall
+        | RoomEffect::ShadowPortals
+        | RoomEffect::Waterfall
         | RoomEffect::ShadowVines
         | RoomEffect::AcousticRipples
         | RoomEffect::Fireflies => {}
