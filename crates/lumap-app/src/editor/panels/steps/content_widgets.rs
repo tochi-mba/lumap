@@ -113,15 +113,15 @@ impl WidgetPreset {
     /// Builds a [`SourceKind`] sized to `surface` when placed from the library.
     #[must_use]
     pub fn source_kind(self, project: &Project, surface: &str) -> SourceKind {
-        if let Some(kind) = self.widget_kind() {
-            return SourceKind::Widget(WidgetConfig {
-                kind,
-                title: kind.default_title().into(),
-                ..WidgetConfig::default()
-            });
-        }
         let wide =
             super::super::super::state::ambient::shape_of(project, surface).unwrap_or(0.0) as f32;
+        if let Some(kind) = self.widget_kind() {
+            // The kind's own words and settings, laid out wide on a long low surface.
+            return SourceKind::Widget(WidgetConfig {
+                wide: wide > 2.0,
+                ..WidgetConfig::preset(kind)
+            });
+        }
         match self {
             Self::NowPlaying => SourceKind::NowPlaying(NowPlaying {
                 wide,
@@ -201,8 +201,17 @@ pub fn preview_texture(
                 id: "preview".into(),
                 kind: preset.source_kind(&dummy, ""),
             };
-            // A widget that waits for something (a notification, a reading) is shown at work.
-            let frame = lumap_sources::showcase::sample(&src.kind)
+            // A widget that waits for something (a notification, a reading) is shown at work;
+            // a wall widget is drawn at a fixed sample moment with its words.
+            let wall = match &src.kind {
+                SourceKind::Widget(cfg) => {
+                    let (w, h) = lumap_sources::widget::widget_size(cfg);
+                    Some(lumap_sources::widget::preview_frame(cfg, w, h))
+                }
+                _ => None,
+            };
+            let frame = wall
+                .or_else(|| lumap_sources::showcase::sample(&src.kind))
                 .or_else(|| {
                     lumap_sources::open_source(&src, std::path::Path::new("."))
                         .ok()

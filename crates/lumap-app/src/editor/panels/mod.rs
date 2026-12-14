@@ -676,7 +676,7 @@ pub(super) use status_bar::update_banner;
 pub use status_bar::{status_bar, StatusBarCtx};
 
 mod widgets;
-pub(in crate::editor::panels) use widgets::{describe, draft_field, rename_box};
+pub(in crate::editor::panels) use widgets::{describe, draft_area, draft_field, rename_box};
 pub use widgets::{drop_overlay, SHORTCUTS};
 
 /// Render a collapsible Studio-only tuning section (`Starter` hides or collapses low-frequency controls,

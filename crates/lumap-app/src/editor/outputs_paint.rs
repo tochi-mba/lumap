@@ -199,9 +199,11 @@ pub(super) fn draw_wall_toast(
     }
     let font = egui::FontId::proportional((rect.height() * 0.026).clamp(14.0, 26.0));
     let pad = egui::vec2(18.0, 10.0);
+    // At most 72 % of the window, never wider than the window less its margins.
+    let max_w = rect.width() - 24.0;
     let max_text_w = (rect.width() * 0.72 - pad.x * 2.0)
-        .max(rect.width() - 60.0)
-        .max(80.0);
+        .min(max_w - pad.x * 2.0)
+        .max(40.0);
     let galley = painter.layout(
         text.to_string(),
         font,
@@ -209,7 +211,6 @@ pub(super) fn draw_wall_toast(
         max_text_w,
     );
     let box_size = galley.size() + pad * 2.0;
-    let max_w = (rect.width() - 24.0).max(box_size.x.min(rect.width() * 0.78));
     let pill = egui::Rect::from_center_size(
         egui::pos2(
             rect.center().x,
@@ -220,7 +221,7 @@ pub(super) fn draw_wall_toast(
     painter.rect_filled(
         pill,
         egui::CornerRadius::same(12),
-        egui::Color32::from_rgba_unmultiplied(12, 12, 16, a),
+        egui::Color32::from_rgba_unmultiplied(0, 0, 0, a),
     );
     painter.rect_stroke(
         pill,
@@ -253,7 +254,7 @@ pub(super) fn draw_countdown(
     painter.rect_filled(
         rect,
         0.0,
-        egui::Color32::from_rgba_unmultiplied(8, 10, 9, 210),
+        egui::Color32::from_rgba_unmultiplied(0, 0, 0, 230),
     );
     let c = rect.center();
     let r = (rect.height() * 0.16).clamp(24.0, 96.0);
@@ -287,12 +288,17 @@ pub(super) fn draw_countdown(
         egui::Color32::WHITE,
     );
     if !message.is_empty() {
-        painter.text(
-            egui::pos2(c.x, c.y + r + (rect.height() * 0.05).max(18.0)),
-            egui::Align2::CENTER_TOP,
-            message,
+        // Wrapped to most of the window so a long message never runs off the wall.
+        let galley = painter.layout(
+            message.to_string(),
             egui::FontId::proportional((rect.height() * 0.038).clamp(14.0, 32.0)),
             crate::theme::SIGNAL,
+            (rect.width() * 0.8).max(40.0),
         );
+        let top = egui::pos2(
+            c.x - galley.size().x * 0.5,
+            c.y + r + (rect.height() * 0.05).max(18.0),
+        );
+        painter.galley(top, galley, crate::theme::SIGNAL);
     }
 }

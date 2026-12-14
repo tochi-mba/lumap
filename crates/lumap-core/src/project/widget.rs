@@ -154,6 +154,21 @@ pub struct WidgetConfig {
     /// Opt-in consent for widgets capable of external network fetches (`false` by default).
     #[serde(default)]
     pub allow_internet: bool,
+    /// Break length in minutes after each `TimerPomodoro` focus block (`0`: a plain timer).
+    #[serde(default = "default_break_minutes")]
+    pub break_minutes: u32,
+    /// Whether the `TimerPomodoro` is paused (a new timer runs).
+    #[serde(default)]
+    pub paused: bool,
+    /// Bumped to start the `TimerPomodoro` again from the top of a focus block.
+    #[serde(default)]
+    pub reset: u32,
+    /// Seconds each `PhotoFrame` photo stays before the next one fades in.
+    #[serde(default = "default_photo_seconds")]
+    pub photo_seconds: f32,
+    /// Lays the widget out twice as wide as it is tall, for long low surfaces.
+    #[serde(default)]
+    pub wide: bool,
 }
 
 fn default_title() -> String {
@@ -172,6 +187,14 @@ fn default_target_date() -> String {
     "2026-12-31".to_string()
 }
 
+fn default_break_minutes() -> u32 {
+    5
+}
+
+fn default_photo_seconds() -> f32 {
+    12.0
+}
+
 fn default_accent() -> [f32; 4] {
     [0.92, 0.84, 0.56, 1.0]
 }
@@ -188,6 +211,11 @@ impl Default for WidgetConfig {
             path: String::new(),
             color: default_accent(),
             allow_internet: false,
+            break_minutes: default_break_minutes(),
+            paused: false,
+            reset: 0,
+            photo_seconds: default_photo_seconds(),
+            wide: false,
         }
     }
 }
@@ -198,13 +226,19 @@ impl WidgetConfig {
     pub fn preset(kind: WidgetKind) -> Self {
         let text = match kind {
             WidgetKind::TimerPomodoro => "Stay with one calm step.",
-            WidgetKind::Countdown => "New Year Eve Show",
-            WidgetKind::MoonSun => "Waxing Crescent · Dawn 07:12",
-            WidgetKind::PhotoFrame => "Drop a local folder path in Content",
-            WidgetKind::QuoteOfDay => "Notice what the light already reveals.",
+            WidgetKind::Countdown => "New Year's Eve show",
+            WidgetKind::MoonSun => "",
+            WidgetKind::PhotoFrame => "Choose a folder of photos in the inspector",
+            WidgetKind::QuoteOfDay => {
+                "Notice what the light already reveals.\n\
+                 Slow is smooth, and smooth is fast.\n\
+                 The room remembers every song.\n\
+                 Make one thing beautiful today.\n\
+                 Rest is part of the work."
+            }
             WidgetKind::TodoList => "[x] Scan wall\n[ ] Check edge focus\n[ ] Go live",
-            WidgetKind::MessageBoard => "Write a quick note from Phone Remote",
-            WidgetKind::WeatherLocal => "14 C · Clear local sky (offline)",
+            WidgetKind::MessageBoard => "Dinner at eight. Back soon!",
+            WidgetKind::WeatherLocal => "14 C Clear sky\n11 12 14 15 13 10",
         };
         Self {
             kind,
@@ -220,44 +254,123 @@ impl WidgetConfig {
         use crate::params::ParamValue;
         match rest {
             ["minutes"] => Some(ParamValue::Number(f64::from(self.minutes))),
+            ["break_minutes"] => Some(ParamValue::Number(f64::from(self.break_minutes))),
+            ["paused"] => Some(ParamValue::Bool(self.paused)),
+            ["reset"] => Some(ParamValue::Number(f64::from(self.reset))),
+            ["wide"] => Some(ParamValue::Bool(self.wide)),
+            ["photo_seconds"] => Some(ParamValue::Number(f64::from(self.photo_seconds))),
             ["title"] => Some(ParamValue::Text(self.title.clone())),
             ["text"] => Some(ParamValue::Text(self.text.clone())),
+            ["target_date"] => Some(ParamValue::Text(self.target_date.clone())),
+            ["path"] => Some(ParamValue::Text(self.path.clone())),
             _ => None,
         }
     }
 
     /// Writes `/source/<id>/<param>`.
+    ///
+    /// `reset` restarts the timer whatever number is sent (it counts the restarts).
     pub fn apply(&mut self, rest: &[&str], value: &crate::params::ParamValue) -> Option<bool> {
+        let number = || value.as_f64().filter(|v| v.is_finite());
+        let text = |into: &mut String| match value {
+            crate::params::ParamValue::Text(t) => {
+                into.clone_from(t);
+                true
+            }
+            _ => false,
+        };
         match rest {
             ["minutes"] => Some(
-                value
-                    .as_f64()
-                    .filter(|v| v.is_finite())
+                number()
                     .map(|v| self.minutes = v.round().clamp(1.0, 90.0) as u32)
                     .is_some(),
             ),
-            ["title"] => match value {
-                crate::params::ParamValue::Text(t) => {
-                    self.title.clone_from(t);
-                    Some(true)
-                }
-                _ => Some(false),
-            },
-            ["text"] => match value {
-                crate::params::ParamValue::Text(t) => {
-                    self.text.clone_from(t);
-                    Some(true)
-                }
-                _ => Some(false),
-            },
+            ["break_minutes"] => Some(
+                number()
+                    .map(|v| self.break_minutes = v.round().clamp(0.0, 60.0) as u32)
+                    .is_some(),
+            ),
+            ["photo_seconds"] => Some(
+                number()
+                    .map(|v| self.photo_seconds = v.clamp(2.0, 600.0) as f32)
+                    .is_some(),
+            ),
+            ["paused"] => Some(value.as_bool().map(|b| self.paused = b).is_some()),
+            ["wide"] => Some(value.as_bool().map(|b| self.wide = b).is_some()),
+            ["reset"] => Some(
+                number()
+                    .map(|_| self.reset = self.reset.wrapping_add(1))
+                    .is_some(),
+            ),
+            ["title"] => Some(text(&mut self.title)),
+            ["text"] => Some(text(&mut self.text)),
+            ["target_date"] => Some(text(&mut self.target_date)),
+            ["path"] => Some(text(&mut self.path)),
             _ => None,
         }
+    }
+
+    /// The `TimerPomodoro` work and break lengths in seconds.
+    #[must_use]
+    pub fn pomodoro_seconds(&self) -> (f64, f64) {
+        (
+            f64::from(self.minutes.max(1)) * 60.0,
+            f64::from(self.break_minutes) * 60.0,
+        )
     }
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::params::ParamValue;
+
+    #[test]
+    fn an_old_widget_without_the_new_fields_reads_with_their_defaults() {
+        let cfg: WidgetConfig =
+            toml::from_str("kind = \"timer_pomodoro\"\nminutes = 30\n").unwrap();
+        assert_eq!(cfg.minutes, 30);
+        assert_eq!(cfg.break_minutes, 5);
+        assert!(!cfg.paused && !cfg.wide);
+        assert_eq!(cfg.reset, 0);
+        assert!((cfg.photo_seconds - 12.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn widget_params_read_and_write_every_live_value() {
+        let mut cfg = WidgetConfig::preset(WidgetKind::TimerPomodoro);
+        let n = ParamValue::Number;
+        assert_eq!(cfg.apply(&["break_minutes"], &n(7.4)), Some(true));
+        assert_eq!(cfg.break_minutes, 7);
+        assert_eq!(cfg.apply(&["break_minutes"], &n(500.0)), Some(true));
+        assert_eq!(cfg.break_minutes, 60);
+        assert_eq!(cfg.param(&["break_minutes"]), Some(n(60.0)));
+        assert_eq!(cfg.apply(&["paused"], &ParamValue::Bool(true)), Some(true));
+        assert_eq!(cfg.param(&["paused"]), Some(ParamValue::Bool(true)));
+        let maybe = ParamValue::Text("maybe".into());
+        assert_eq!(cfg.apply(&["paused"], &maybe), Some(false));
+        assert_eq!(cfg.apply(&["reset"], &n(1.0)), Some(true));
+        assert_eq!(cfg.apply(&["reset"], &n(1.0)), Some(true));
+        assert_eq!(cfg.param(&["reset"]), Some(n(2.0)));
+        assert_eq!(cfg.apply(&["reset"], &n(f64::NAN)), Some(false));
+        assert_eq!(cfg.apply(&["wide"], &n(1.0)), Some(true));
+        assert_eq!(cfg.param(&["wide"]), Some(ParamValue::Bool(true)));
+        assert_eq!(cfg.apply(&["photo_seconds"], &n(1.0)), Some(true));
+        assert!((cfg.photo_seconds - 2.0).abs() < 1e-6);
+        assert!(cfg.param(&["photo_seconds"]).is_some());
+        let date = ParamValue::Text("2027-01-01".into());
+        assert_eq!(cfg.apply(&["target_date"], &date), Some(true));
+        assert_eq!(cfg.param(&["target_date"]), Some(date));
+        assert_eq!(cfg.apply(&["path"], &n(3.0)), Some(false));
+        let photos = ParamValue::Text("/photos".into());
+        assert_eq!(cfg.apply(&["path"], &photos), Some(true));
+        assert_eq!(cfg.param(&["path"]), Some(photos));
+        assert_eq!(cfg.apply(&["nope"], &n(1.0)), None);
+        assert_eq!(cfg.param(&["nope"]), None);
+        let (work, rest) = cfg.pomodoro_seconds();
+        assert!((work - 1500.0).abs() < 1e-9 && (rest - 3600.0).abs() < 1e-9);
+    }
 
     #[test]
     fn widget_presets_stay_local_by_default_and_round_trip() {
