@@ -5,7 +5,10 @@
 //! it taken off its sticks ([`rest::centre_state`]) before anything reads them, so the game,
 //! the rules, the device cards and the controller card all see the same centred sticks, and
 //! the one deadzone is applied after. "Centre sticks" ([`Editor::centre_sticks`]) samples
-//! Player 1 hands-off for a second; [`Editor::watch_drift`] notices a rest nobody measured.
+//! Player 1 hands-off for a second, and each device card's "Centre Pad N" ([`Editor::centre_pad`])
+//! any one pad while the others play on; "Forget centre of Pad N"
+//! ([`Editor::forget_stick_rest`]) drops a bad rest. [`Editor::watch_drift`] notices a rest
+//! nobody measured.
 
 use super::Editor;
 use lumap_sources::live_input::gamepad::rest::{self, Centring, DriftWatch, RestSampler};
@@ -69,20 +72,66 @@ impl Editor {
     /// Starts measuring where Player 1's sticks rest (hands off for about a second). `false`
     /// when no controller plays.
     pub fn centre_sticks(&mut self) -> bool {
-        self.centre_sticks_at(Instant::now())
+        self.centre_sticks_at(None, Instant::now())
     }
 
-    /// [`Self::centre_sticks`] at `now`.
-    pub fn centre_sticks_at(&mut self, now: Instant) -> bool {
-        let Some(id) = self
-            .player_pad_id()
-            .filter(|_| self.game.gamepad_state.connected)
-        else {
+    /// Starts measuring where pad `id`'s sticks rest (the button on its device card). `false`
+    /// when that pad is not here.
+    pub fn centre_pad(&mut self, id: &str) -> bool {
+        self.centre_sticks_at(Some(id), Instant::now())
+    }
+
+    /// Starts measuring where a pad's sticks rest at `now`: pad `pad` by id, or Player 1 with
+    /// `None`. The other pads play on while it samples. `false` when that pad is not here.
+    pub fn centre_sticks_at(&mut self, pad: Option<&str>, now: Instant) -> bool {
+        let id = match pad {
+            Some(id) => self
+                .game
+                .sticks
+                .raw_of(id)
+                .filter(|s| s.connected)
+                .map(|_| id.to_string()),
+            None => self
+                .player_pad_id()
+                .filter(|_| self.game.gamepad_state.connected),
+        };
+        let Some(id) = id else {
             self.game.sticks.note = Some("No controller to centre.".into());
             return false;
         };
         self.game.sticks.centring = Some((id, RestSampler::new(now)));
         self.game.sticks.note = Some("Centring: hands off the controller.".into());
+        true
+    }
+
+    /// The pad being centred now, by id.
+    #[must_use]
+    pub fn centring_pad(&self) -> Option<&str> {
+        self.game
+            .sticks
+            .centring
+            .as_ref()
+            .map(|(id, _)| id.as_str())
+    }
+
+    /// Pad `id`'s measured rest (`[lx, ly, rx, ry]`), if it has one.
+    #[must_use]
+    pub fn stick_rest_of(&self, id: &str) -> Option<[f32; 4]> {
+        self.game.sticks.rests.get(id).copied()
+    }
+
+    /// Forgets pad `id`'s measured rest (a bad centre, or another pad that took over its
+    /// `XInput` slot): its sticks are read raw again. The app saves the settings file when the
+    /// rests change. `false` when it had none.
+    pub fn forget_stick_rest(&mut self, id: &str, label: &str) -> bool {
+        let care = &mut self.game.sticks;
+        if care.rests.remove(id).is_none() {
+            return false;
+        }
+        care.note = Some(format!("Forgot the centre of {label}."));
+        // A rest nobody measured is watched for again from the start.
+        care.watch = DriftWatch::default();
+        care.drift = [None; 4];
         true
     }
 

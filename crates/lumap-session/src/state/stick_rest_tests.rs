@@ -23,7 +23,7 @@ fn resting(ly: f32) -> ControllerDevice {
 /// Centres pad `d` over a second and a half of readings starting at `t0`.
 fn centre(e: &mut Editor, d: ControllerDevice, t0: Instant) {
     e.set_pads_at(&[d], t0);
-    assert!(e.centre_sticks_at(t0));
+    assert!(e.centre_sticks_at(None, t0));
     assert!(e.centring_sticks());
     for i in 1..=15u64 {
         e.set_pads_at(&[d], t0 + Duration::from_millis(i * 100));
@@ -70,13 +70,13 @@ fn a_centred_rest_reads_zero_everywhere_the_sticks_are_read() {
 fn centring_refuses_a_pushed_stick_and_needs_a_controller() {
     let mut e = Editor::new(demo_project(), None);
     let t0 = Instant::now();
-    assert!(!e.centre_sticks_at(t0), "no controller");
+    assert!(!e.centre_sticks_at(None, t0), "no controller");
     assert_eq!(
         e.game.sticks.note.as_deref(),
         Some("No controller to centre.")
     );
     e.set_pads_at(&[resting(0.0)], t0);
-    assert!(e.centre_sticks_at(t0));
+    assert!(e.centre_sticks_at(None, t0));
     e.set_pads_at(&[resting(0.8)], t0 + Duration::from_millis(100));
     assert!(!e.centring_sticks());
     assert!(e.game.sticks.rests.is_empty());
@@ -89,11 +89,11 @@ fn centring_refuses_a_pushed_stick_and_needs_a_controller() {
         .contains("stick was pushed"));
     let mut held = resting(0.0);
     held.state.buttons = GamepadButtons(GamepadButtons::SOUTH);
-    assert!(e.centre_sticks_at(t0));
+    assert!(e.centre_sticks_at(None, t0));
     e.set_pads_at(&[held], t0 + Duration::from_millis(100));
     assert!(e.game.sticks.rests.is_empty());
     // The pad going away ends it too.
-    assert!(e.centre_sticks_at(t0));
+    assert!(e.centre_sticks_at(None, t0));
     e.set_pads_at(&[], t0 + Duration::from_millis(100));
     assert!(!e.centring_sticks());
     assert!(e.game.sticks.rests.is_empty());
@@ -116,4 +116,58 @@ fn a_resting_stick_is_noticed_as_drift_until_it_is_centred() {
         e.set_pads_at(&[resting(0.15)], t1 + Duration::from_secs(2 + s));
     }
     assert_eq!(e.stick_drift_line(), None);
+}
+
+fn pad_in(slot: u8, lx: f32, ly: f32) -> ControllerDevice {
+    ControllerDevice {
+        key: ControllerKey::Slot(slot),
+        slot,
+        rumble_slot: Some(slot),
+        state: GamepadState {
+            connected: true,
+            source: GamepadSource::XInput,
+            left_x: lx,
+            left_y: ly,
+            ..GamepadState::default()
+        },
+    }
+}
+
+#[test]
+fn pad_two_is_centred_while_pad_one_plays_and_a_bad_centre_is_forgotten() {
+    let mut e = Editor::new(demo_project(), None);
+    let t0 = Instant::now();
+    let p2 = ControllerKey::Slot(1).id();
+    e.set_pads_at(&[pad_in(0, 0.0, 0.0), pad_in(1, 0.0, 0.2)], t0);
+    assert!(!e.centre_sticks_at(Some("slot:7"), t0), "no such pad");
+    assert!(e.centre_sticks_at(Some(&p2), t0));
+    assert_eq!(e.centring_pad(), Some(p2.as_str()));
+    // Player 1 pushes its stick all the way while pad 2 rests: pad 2's centring goes on.
+    for i in 1..=15u64 {
+        let pad = e.set_pads_at(
+            &[pad_in(0, 1.0, 0.0), pad_in(1, 0.0, 0.2)],
+            t0 + Duration::from_millis(i * 100),
+        );
+        assert!((pad.left_x - 1.0).abs() < 1e-6, "Player 1 plays on");
+    }
+    assert!(!e.centring_sticks());
+    assert!(e.stick_rest_of(&ControllerKey::Slot(0).id()).is_none());
+    let rest = e.stick_rest_of(&p2).unwrap_or_default();
+    assert!((rest[1] - 0.2).abs() < 1e-4, "{rest:?}");
+    let later = t0 + Duration::from_secs(2);
+    e.set_pads_at(&[pad_in(0, 0.0, 0.0), pad_in(1, 0.0, 0.2)], later);
+    assert!(e.game.pads.pads[1].state.left_y.abs() < 1e-4, "centred");
+
+    // Another pad in slot 2 inherits that rest; forgetting it reads the sticks raw again.
+    assert!(e.forget_stick_rest(&p2, "Pad 2"));
+    assert!(!e.forget_stick_rest(&p2, "Pad 2"), "already gone");
+    assert_eq!(
+        e.game.sticks.note.as_deref(),
+        Some("Forgot the centre of Pad 2.")
+    );
+    e.set_pads_at(&[pad_in(0, 0.0, 0.0), pad_in(1, 0.0, 0.2)], later);
+    assert!((e.game.pads.pads[1].state.left_y - 0.2).abs() < 1e-6, "raw");
+    // The plain button still centres Player 1.
+    assert!(e.centre_sticks_at(None, later));
+    assert_eq!(e.centring_pad(), Some(ControllerKey::Slot(0).id().as_str()));
 }

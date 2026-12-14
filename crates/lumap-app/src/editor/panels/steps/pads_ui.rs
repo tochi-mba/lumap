@@ -1,6 +1,7 @@
 //! The controller card's device list: one small card per connected controller with its role,
-//! an Identify button, its sticks inside the deadzone ring and its trigger fills, plus the
-//! hub's hints about the `DS4Windows` setup.
+//! an Identify button, its own "Centre" and "Forget centre" buttons with the rest it keeps,
+//! its sticks inside the deadzone ring and its trigger fills, plus the hub's hints about the
+//! `DS4Windows` setup.
 
 use super::super::super::Editor;
 use eframe::egui::{self, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, Vec2};
@@ -24,6 +25,27 @@ pub fn role_label(pad: &PadView) -> String {
 #[must_use]
 pub fn identify_label(pad: &PadView) -> String {
     format!("Identify {}", pad.label)
+}
+
+/// The button that measures where one pad's sticks rest.
+#[must_use]
+pub fn centre_label(pad: &PadView) -> String {
+    format!("Centre {}", pad.label)
+}
+
+/// The button that drops one pad's measured rest.
+#[must_use]
+pub fn forget_label(pad: &PadView) -> String {
+    format!("Forget centre of {}", pad.label)
+}
+
+/// A measured rest as the card shows it, muted: `rest LX +0.00 LY +0.15 RX +0.00 RY +0.00`.
+#[must_use]
+pub fn rest_line(rest: [f32; 4]) -> String {
+    format!(
+        "rest LX {:+.2} LY {:+.2} RX {:+.2} RY {:+.2}",
+        rest[0], rest[1], rest[2], rest[3]
+    )
 }
 
 /// Draws the device cards and the setup hints.
@@ -99,9 +121,52 @@ fn device_card(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView, dz: f32) {
                     editor.identify_pad(&pad.id);
                 }
             });
+            centre_row(ui, editor, pad);
             live_view(ui, pad, dz);
         });
     super::controller_menu::remember_pad_card(ui.ctx(), &pad.id, card.response.rect);
+}
+
+/// "Centre Pad N", the pad's stored rest (muted) and "Forget centre of Pad N".
+fn centre_row(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
+    let centring = editor.centring_pad().map(str::to_owned);
+    let rest = editor.stick_rest_of(&pad.id);
+    ui.horizontal_wrapped(|ui| {
+        let busy = centring.is_some();
+        let label = if centring.as_deref() == Some(pad.id.as_str()) {
+            "Centring: hands off this controller.".to_owned()
+        } else {
+            "Centring another controller.".to_owned()
+        };
+        if ui
+            .add_enabled(!busy, egui::Button::new(centre_label(pad)).small())
+            .on_hover_text(
+                "Let go of this controller: lumap reads where its sticks rest for a second and \
+                 takes that off from now on, on this computer",
+            )
+            .on_disabled_hover_text(label)
+            .clicked()
+        {
+            editor.centre_pad(&pad.id);
+        }
+        if let Some(rest) = rest {
+            ui.label(
+                RichText::new(rest_line(rest))
+                    .small()
+                    .color(crate::theme::MUTED),
+            );
+            if ui
+                .add_enabled(!busy, egui::Button::new(forget_label(pad)).small())
+                .on_hover_text(
+                    "Reads this controller's sticks raw again: for a bad centre, or another \
+                     controller that took over its slot",
+                )
+                .clicked()
+            {
+                editor.forget_stick_rest(&pad.id, &pad.label);
+            }
+        }
+    });
 }
 
 /// Both sticks inside their deadzone ring and both trigger fills, drawn small.
