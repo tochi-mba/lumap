@@ -1,6 +1,7 @@
-//! The game controller card's right-click menu (Interactive): what its lamp does, finding it
-//! with the camera, and a short rumble or flash to check it answers. A right-click anywhere on
-//! the card opens it.
+//! The game controller card's right-click menu (Interactive): the role of the controller it was
+//! opened on, what its lamp does, finding it with the camera, and a short rumble or flash to
+//! check it answers. A right-click anywhere on the card opens it; opened on one controller's
+//! device card (or with only one controller) it offers that controller's role.
 
 use super::super::super::scan::beacon::BeaconView;
 use super::super::super::Editor;
@@ -8,9 +9,12 @@ use super::super::Actions;
 use super::locate_ui::CONTROLLER_OFF;
 use eframe::egui;
 use lumap_core::game::RumblePulse;
-use lumap_core::haptics::{LampChoice, LampTile};
+use lumap_core::haptics::{ControllerRole, LampChoice, LampTile};
+use lumap_session::state::pads::PadView;
 use std::time::{Duration, Instant};
 
+/// The submenu of the role of the controller the menu was opened on.
+pub const ROLE: &str = "Its role";
 /// The submenu of what the controller's lamp does.
 pub const LAMP: &str = "Its lamp";
 /// Finds the controller in the room by its light, as "Locate controller" does.
@@ -29,6 +33,45 @@ pub fn lamp_item(tile: LampTile) -> String {
     format!("Set the lamp to {}", tile.label())
 }
 
+/// What a role is called in the role submenu: "Make it Player 2".
+#[must_use]
+pub fn role_item(role: ControllerRole) -> String {
+    format!("Make it {}", role.label())
+}
+
+/// Where this frame's device cards are, by pad id.
+fn cards_id() -> egui::Id {
+    egui::Id::unique("lumap-pad-card-rects")
+}
+
+/// The pad the menu was opened on (`None`: not on a device card).
+fn picked_id() -> egui::Id {
+    egui::Id::unique("lumap-pad-menu-pick")
+}
+
+/// Remembers where pad `id`'s device card is drawn this frame, so a right-click on it opens
+/// the menu for that pad.
+pub fn remember_pad_card(ctx: &egui::Context, id: &str, rect: egui::Rect) {
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Vec<(String, egui::Rect)>>(cards_id())
+            .push((id.to_string(), rect));
+    });
+}
+
+/// The pad the menu is for: the one whose card it was opened on, or the only one.
+fn menu_pad(ctx: &egui::Context, pads: &[PadView]) -> Option<PadView> {
+    let picked = ctx
+        .data(|d| d.get_temp::<Option<String>>(picked_id()))
+        .flatten();
+    picked
+        .and_then(|id| pads.iter().find(|p| p.id == id))
+        .or(match pads {
+            [only] => Some(only),
+            _ => None,
+        })
+        .cloned()
+}
+
 /// Why the test rumble is greyed out, or `None` when it can run.
 #[must_use]
 pub fn rumble_blocked(vibration: bool, blackout: bool) -> Option<&'static str> {
@@ -44,10 +87,51 @@ pub fn rumble_blocked(vibration: bool, blackout: bool) -> Option<&'static str> {
 /// Opens the menu on a right-click anywhere on the controller card (`card`), even over the
 /// controls inside it.
 pub fn card(card: &egui::Response, editor: &mut Editor, actions: &mut Actions) {
+    let ctx = &card.ctx;
+    let rects = ctx
+        .data_mut(|d| d.remove_temp::<Vec<(String, egui::Rect)>>(cards_id()))
+        .unwrap_or_default();
+    let clicked_at = ctx.input(|i| {
+        i.pointer
+            .secondary_clicked()
+            .then(|| i.pointer.interact_pos())
+            .flatten()
+    });
+    if let Some(at) = clicked_at.filter(|at| card.rect.contains(*at)) {
+        let pick = rects
+            .iter()
+            .find(|(_, r)| r.contains(at))
+            .map(|(id, _)| id.clone());
+        ctx.data_mut(|d| d.insert_temp(picked_id(), pick));
+    }
     card.container_context_menu(|ui| items(ui, editor, actions));
 }
 
+/// The role submenu of one pad, its role now ticked; a choice binds it as the device card's
+/// role picker does.
+fn role_menu(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
+    ui.menu_button(ROLE, |ui| {
+        ui.label(
+            egui::RichText::new(format!("For {}", pad.label))
+                .weak()
+                .small(),
+        );
+        for role in ControllerRole::ALL {
+            let mut on = pad.role == role;
+            if ui.checkbox(&mut on, role_item(role)).clicked() {
+                if pad.role != role {
+                    editor.bind_pad_role(&pad.id, role);
+                }
+                ui.close();
+            }
+        }
+    });
+}
+
 fn items(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
+    if let Some(pad) = menu_pad(ui.ctx(), &editor.game.pads.pads) {
+        role_menu(ui, editor, &pad);
+    }
     let now = LampChoice::from_config(&editor.project.game.lightbar);
     ui.menu_button(LAMP, |ui| {
         for tile in LampTile::ALL {
@@ -120,5 +204,9 @@ mod tests {
         assert!(rumble_blocked(true, true).is_some());
         assert_ne!(RUMBLE, "Test rumble");
         assert_ne!(LOCATE, super::super::locate_ui::LOCATE);
+        assert_eq!(role_item(ControllerRole::Player2), "Make it Player 2");
+        for role in ControllerRole::ALL {
+            assert_ne!(role_item(role), role.label());
+        }
     }
 }

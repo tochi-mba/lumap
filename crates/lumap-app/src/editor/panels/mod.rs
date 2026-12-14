@@ -775,6 +775,7 @@ pub use inspectors::inspector;
 pub use settings::settings_window;
 pub use start::{start_page, StartPageCtx};
 
+pub mod confirm_delete;
 pub mod dialogs;
 mod show_mode;
 mod status_bar;

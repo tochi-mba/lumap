@@ -21,6 +21,8 @@ pub const LISTEN_ONE: &str = "Listen to this song again";
 pub const LISTEN: &str = "Listen to the songs again";
 /// Makes the show again to the music, as "Make the show again" does.
 pub const REBUILD: &str = "Rebuild the cues to the music";
+/// Makes only this song's made cues again; the other songs' cues and your own stay.
+pub const REBUILD_SONG: &str = "Rebuild cues on this track";
 /// Moves the song up, as "Move song up" does.
 pub const SONG_UP: &str = "Move this song up";
 /// Moves it down.
@@ -43,6 +45,8 @@ pub const REMOVE_SHOW: &str = "Take it off the setlist";
 pub const SHOW_TAKE: &str = "Show this take in its folder";
 /// Copies the take's path.
 pub const COPY_TAKE: &str = "Copy this take's path";
+/// Asks, then deletes the take's films from the disk.
+pub const DELETE_TAKE: &str = "Delete this take";
 
 /// Why the editor will not change the music now, or `None` when it will.
 fn locked(editor: &Editor) -> Option<&'static str> {
@@ -140,6 +144,19 @@ pub fn song(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
         .clicked()
     {
         editor.make_show(seconds);
+        ui.close();
+    }
+    let song_why = editor.rebuild_song_blocked(i);
+    if ui
+        .add_enabled(song_why.is_none(), egui::Button::new(REBUILD_SONG))
+        .on_hover_text(
+            "Make only this song's cues again, to what was heard in it now, in one undo step; \
+             the other songs' cues and your own stay as they are",
+        )
+        .on_disabled_hover_text(song_why.unwrap_or_default())
+        .clicked()
+    {
+        editor.rebuild_song_cues(i, seconds);
         ui.close();
     }
     ui.separator();
@@ -250,9 +267,15 @@ pub fn setlist_show(
     }
 }
 
-/// Right-click on the last recording's line. The take's file is never deleted from here: it
-/// is opened in the file manager, where it can be.
-pub fn take(ui: &mut egui::Ui, actions: &mut Actions, file: &Path) {
+/// Right-click on a take's line (the last recording, a take's film or its cut). Deleting it
+/// opens the confirm-first dialog; nothing is deleted from the menu itself.
+pub fn take(
+    ui: &mut egui::Ui,
+    actions: &mut Actions,
+    file: &Path,
+    show: &str,
+    delete: &mut Option<super::record_cut::DeleteTake>,
+) {
     let folder = file.parent().map(Path::to_path_buf);
     if ui
         .add_enabled(folder.is_some(), egui::Button::new(SHOW_TAKE))
@@ -265,6 +288,15 @@ pub fn take(ui: &mut egui::Ui, actions: &mut Actions, file: &Path) {
     }
     if ui.button(COPY_TAKE).clicked() {
         ui.ctx().copy_text(file.display().to_string());
+        ui.close();
+    }
+    ui.separator();
+    if ui
+        .button(RichText::new(DELETE_TAKE).color(crate::theme::LIVE))
+        .on_hover_text("Asks first, then deletes the take's films from the disk for good")
+        .clicked()
+    {
+        *delete = super::record_cut::DeleteTake::of_file(file, show);
         ui.close();
     }
 }

@@ -5,9 +5,9 @@
 //! `<show> - take NN - cut.mp4`. [`scan`] finds them in the recording folders and puts each
 //! take's files together, with the beat map kept beside it ([`super::beats`]).
 
-use super::beats::BeatMap;
+use super::beats::{self, BeatMap};
 use crate::record::PART_SUFFIX;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The camera of a take recorded without a camera name: the show's camera.
 pub const MAIN: &str = "main";
@@ -64,9 +64,7 @@ impl Take {
 #[must_use]
 pub fn parse(file: &str, show: &str) -> Option<(u32, Option<String>)> {
     let lower = file.to_lowercase();
-    let mp4 = std::path::Path::new(&lower)
-        .extension()
-        .is_some_and(|e| e == "mp4");
+    let mp4 = Path::new(&lower).extension().is_some_and(|e| e == "mp4");
     if lower.ends_with(PART_SUFFIX) || !mp4 {
         return None;
     }
@@ -167,6 +165,95 @@ pub fn folder_name(take: &Take) -> String {
     )
 }
 
+/// The files deleting `take` removes, those that are there: each camera's film and the beat
+/// map kept beside it, and with `with_cut` its beat cut and the cut's beat map too.
+#[must_use]
+pub fn files_of(take: &Take, with_cut: bool) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let cut = take.cut.iter().filter(|_| with_cut);
+    for film in take.angles.iter().map(|a| &a.file).chain(cut) {
+        out.push(film.clone());
+        out.push(beats::path_for(film));
+    }
+    out.retain(|p| p.is_file());
+    out
+}
+
+/// How many bytes deleting `take` frees (see [`files_of`]).
+#[must_use]
+pub fn size(take: &Take, with_cut: bool) -> u64 {
+    files_of(take, with_cut)
+        .iter()
+        .filter_map(|p| std::fs::metadata(p).ok())
+        .map(|m| m.len())
+        .sum()
+}
+
+/// True when one of `busy` (files being written or read now: the recording under way, the
+/// take a cut is made from) belongs to `take`: a file of its folder named after one of its
+/// films, whatever it ends in (`.recording.mp4`, `.sound.tmp`, ` - cut.making.mp4`).
+#[must_use]
+pub fn in_use(take: &Take, busy: &[PathBuf]) -> bool {
+    let mut films = take.angles.iter().map(|a| &a.file).chain(take.cut.iter());
+    films.any(|film| {
+        let stem = film
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        busy.iter().any(|b| {
+            let name = b
+                .file_name()
+                .map(|n| n.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            b.parent() == film.parent()
+                && name
+                    .strip_prefix(&stem)
+                    .is_some_and(|rest| rest.starts_with('.') || rest.starts_with(' '))
+        })
+    })
+}
+
+/// Why a take was not deleted.
+#[derive(Debug)]
+pub enum DeleteError {
+    /// It is being recorded or cut (see [`in_use`]); nothing was deleted.
+    InUse,
+    /// A file could not be removed; those before it were.
+    Io(PathBuf, std::io::Error),
+}
+
+impl std::fmt::Display for DeleteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InUse => write!(f, "the take is being recorded or cut"),
+            Self::Io(path, e) => write!(f, "{} could not be deleted ({e})", file_name(path)),
+        }
+    }
+}
+
+/// Deletes `take` from the disk for good: its films and their beat maps, and with `with_cut`
+/// its beat cut. Refused, deleting nothing, while it is in use (see [`in_use`]). Returns the
+/// files removed.
+pub fn delete(take: &Take, with_cut: bool, busy: &[PathBuf]) -> Result<Vec<PathBuf>, DeleteError> {
+    if in_use(take, busy) {
+        return Err(DeleteError::InUse);
+    }
+    let files = files_of(take, with_cut);
+    for file in &files {
+        std::fs::remove_file(file).map_err(|e| DeleteError::Io(file.clone(), e))?;
+    }
+    Ok(files)
+}
+
+/// A file's name, for showing.
+#[must_use]
+pub fn file_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -240,5 +327,86 @@ mod tests {
         assert_eq!(two.beats, Some(map));
         assert!((two.seconds().unwrap() - 31.0).abs() < 1e-9);
         assert_eq!(folder_name(two), "recordings");
+    }
+
+    fn make_take(dir: &Path) -> Take {
+        for name in [
+            "Dream - take 03.mp4",
+            "Dream - take 03 - side.mp4",
+            "Dream - take 03 - cut.mp4",
+            "Dream - take 04.mp4",
+        ] {
+            std::fs::write(dir.join(name), b"12345").unwrap();
+        }
+        BeatMap::default()
+            .write(&dir.join("Dream - take 03.mp4"))
+            .unwrap();
+        scan(&[dir.to_path_buf()], "Dream")
+            .into_iter()
+            .find(|t| t.number == 3)
+            .unwrap()
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut out: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn deleting_a_take_removes_its_films_and_beat_map_and_its_cut_only_when_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let take = make_take(dir.path());
+        assert_eq!(files_of(&take, false).len(), 3, "two films and a beat map");
+        assert_eq!(files_of(&take, true).len(), 4);
+        let beat_map = std::fs::metadata(beats::path_for(&take.angles[0].file))
+            .unwrap()
+            .len();
+        assert_eq!(size(&take, false), 10 + beat_map);
+        assert_eq!(size(&take, true), 15 + beat_map);
+        let gone = delete(&take, false, &[]).unwrap();
+        assert_eq!(gone.len(), 3);
+        assert_eq!(
+            names(dir.path()),
+            ["Dream - take 03 - cut.mp4", "Dream - take 04.mp4"],
+            "the cut and the other take stay"
+        );
+        // Again with the cut: only what is left goes.
+        let gone = delete(&take, true, &[]).unwrap();
+        assert_eq!(gone, vec![dir.path().join("Dream - take 03 - cut.mp4")]);
+        assert_eq!(names(dir.path()), ["Dream - take 04.mp4"]);
+        assert_eq!(file_name(&gone[0]), "Dream - take 03 - cut.mp4");
+    }
+
+    #[test]
+    fn a_take_being_recorded_or_cut_is_not_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let take = make_take(dir.path());
+        let before = names(dir.path());
+        for busy in [
+            "Dream - take 03.recording.mp4",
+            "Dream - take 03.sound.tmp",
+            "Dream - take 03 - cut.making.mp4",
+            "Dream - take 03.mp4",
+        ] {
+            let busy = vec![dir.path().join(busy)];
+            assert!(in_use(&take, &busy), "{busy:?}");
+            let refused = delete(&take, true, &busy).unwrap_err();
+            assert!(matches!(refused, DeleteError::InUse));
+            assert_eq!(refused.to_string(), "the take is being recorded or cut");
+        }
+        assert_eq!(names(dir.path()), before);
+        // Another take, the same name in another folder, or a longer number: not this one.
+        for other in [
+            dir.path().join("Dream - take 04.recording.mp4"),
+            dir.path().join("elsewhere").join("Dream - take 03.mp4"),
+            dir.path().join("Dream - take 030.mp4"),
+        ] {
+            assert!(!in_use(&take, std::slice::from_ref(&other)), "{other:?}");
+        }
     }
 }
