@@ -155,6 +155,7 @@ pub fn cue_list(
                 store_row(ui, editor, state);
                 countdown_settings(ui, editor);
                 super::record::card(ui, editor, state, actions);
+                super::record_cut::section(ui, editor, state, actions);
             }
             running_order(ui, editor, state, now, locked);
         });

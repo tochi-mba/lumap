@@ -34,6 +34,19 @@ pub struct Sounded {
     pub out: PathBuf,
 }
 
+/// One piece a [`FakeEncoders`] was asked to copy out of a film.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Trimmed {
+    /// The film it was copied from.
+    pub film: PathBuf,
+    /// Where in the film it starts, in seconds.
+    pub from: f64,
+    /// Where it ends.
+    pub to: f64,
+    /// Where the piece was written.
+    pub out: PathBuf,
+}
+
 /// What a [`FakeEncoders`] adds to a film it lays sound under.
 pub const FAKE_SOUND: &[u8] = b"+sound";
 
@@ -42,6 +55,10 @@ struct FakeState {
     sounded: Mutex<Vec<Sounded>>,
     sound_fails: AtomicBool,
     sound_stalls: AtomicBool,
+    trims: Mutex<Vec<Trimmed>>,
+    joins: Mutex<Vec<PathBuf>>,
+    cut_fails: AtomicBool,
+    cut_stalls: AtomicBool,
     written: Mutex<Vec<Written>>,
     starts: Mutex<Vec<PathBuf>>,
     refuse: AtomicUsize,
@@ -126,6 +143,44 @@ impl FakeEncoders {
     /// While set, [`Encoders::sound`] does not come back until it is halted.
     pub fn sound_stalls(&self, on: bool) {
         self.state.sound_stalls.store(on, Ordering::Release);
+    }
+
+    /// Every piece copied out of a film so far, in order.
+    #[must_use]
+    pub fn trims(&self) -> Vec<Trimmed> {
+        lock(&self.state.trims).clone()
+    }
+
+    /// The concat list of every join so far, in order.
+    #[must_use]
+    pub fn joins(&self) -> Vec<PathBuf> {
+        lock(&self.state.joins).clone()
+    }
+
+    /// Whether [`Encoders::trim`] and [`Encoders::join`] fail from now on.
+    pub fn cut_fails(&self, on: bool) {
+        self.state.cut_fails.store(on, Ordering::Release);
+    }
+
+    /// While set, [`Encoders::trim`] does not come back until it is halted.
+    pub fn cut_stalls(&self, on: bool) {
+        self.state.cut_stalls.store(on, Ordering::Release);
+    }
+}
+
+impl FakeEncoders {
+    /// Waits out a stall and answers for a halt or a failure, as a cutting run would.
+    fn cut_step(&self, halt: &Halt) -> Result<(), String> {
+        while self.state.cut_stalls.load(Ordering::Acquire) && !halt.raised() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        if halt.raised() {
+            return Err(HALTED.into());
+        }
+        if self.state.cut_fails.load(Ordering::Acquire) {
+            return Err(plain("Error writing trailer: No space left on device"));
+        }
+        Ok(())
     }
 }
 
@@ -245,6 +300,47 @@ impl Encoders for FakeEncoders {
         }
         let mut bytes = std::fs::read(film).map_err(|e| plain(&e.to_string()))?;
         bytes.extend_from_slice(FAKE_SOUND);
+        std::fs::write(out, bytes).map_err(|e| plain(&e.to_string()))
+    }
+
+    /// A line naming the piece, in place of its pictures.
+    fn trim(&self, film: &Path, from: f64, to: f64, out: &Path, halt: &Halt) -> Result<(), String> {
+        lock(&self.state.trims).push(Trimmed {
+            film: film.to_path_buf(),
+            from,
+            to,
+            out: out.to_path_buf(),
+        });
+        self.cut_step(halt)?;
+        if !film.is_file() {
+            return Err(plain(&format!(
+                "{}: No such file or directory",
+                film.display()
+            )));
+        }
+        let name = film.file_name().unwrap_or_default().to_string_lossy();
+        let line = format!("{name} {from:.3}-{to:.3}\n");
+        std::fs::write(out, line).map_err(|e| plain(&e.to_string()))
+    }
+
+    /// The listed files, one after the other.
+    fn join(&self, list: &Path, out: &Path, halt: &Halt) -> Result<(), String> {
+        lock(&self.state.joins).push(list.to_path_buf());
+        self.cut_step(halt)?;
+        let text = std::fs::read_to_string(list).map_err(|e| plain(&e.to_string()))?;
+        let dir = list.parent().unwrap_or(Path::new("."));
+        let mut bytes = Vec::new();
+        for line in text.lines() {
+            let Some(name) = line
+                .strip_prefix("file '")
+                .and_then(|rest| rest.strip_suffix('\''))
+            else {
+                continue;
+            };
+            let name = name.replace("'\\''", "'");
+            let piece = std::fs::read(dir.join(name)).map_err(|e| plain(&e.to_string()))?;
+            bytes.extend(piece);
+        }
         std::fs::write(out, bytes).map_err(|e| plain(&e.to_string()))
     }
 }

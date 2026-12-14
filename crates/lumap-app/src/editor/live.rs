@@ -624,6 +624,7 @@ impl LumapApp {
             None
         };
         self.tick_record(now);
+        self.tick_cut();
         self.keep_camera_held(now);
         self.camera.tick();
     }

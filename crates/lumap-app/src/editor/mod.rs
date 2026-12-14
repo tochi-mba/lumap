@@ -249,6 +249,8 @@ pub struct LumapApp {
     live: live::LiveState,
     /// Films the show through the camera.
     record: record::Recorder,
+    /// The beat cut being made, if one is.
+    montage: Option<record::montage::Montage>,
     /// Last user-visible and operational state written to the run journal.
     journal: journal::Journal,
     /// What runs when the computer starts.
@@ -335,6 +337,7 @@ impl LumapApp {
             lab_port: launch.lab,
             live: live::LiveState::default(),
             record: record::Recorder::platform(),
+            montage: None,
             journal: journal::Journal::default(),
             start_up: startup::StartUp::new(lumap_sources::live_input::startup::platform()),
             displays_listed: None,

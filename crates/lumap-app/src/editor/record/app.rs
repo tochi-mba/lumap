@@ -162,7 +162,7 @@ impl LumapApp {
 
     /// Where the next recording goes: the folder in the settings, `recordings` beside the
     /// show, then lumap's folder among the user's videos.
-    fn record_plan(&self) -> files::Plan {
+    pub(super) fn record_plan(&self) -> files::Plan {
         let mut folders = files::folders(
             &self.settings.record_folder,
             self.editor.path.as_deref(),
