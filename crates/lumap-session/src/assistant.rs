@@ -462,6 +462,22 @@ impl AssistantState {
         count
     }
 
+    /// Undoes the last run's changes because the phone asked (`POST /remote/assistant/undo`).
+    /// Refused, with nothing undone, while a show is live or a run is still going: an Undo
+    /// tapped on a phone must never pull the picture out from under an audience, or fight
+    /// the assistant in the middle of an edit.
+    pub fn undo_from_phone(&mut self, editor: &mut Editor, live_read_only: bool) -> usize {
+        if live_read_only || self.running {
+            editor.status =
+                "The phone asked to undo the assistant's changes: not during a show or a run."
+                    .into();
+            return 0;
+        }
+        let count = self.undo_changes(editor);
+        editor.remote_dirty = true;
+        count
+    }
+
     /// Appends an assistant progress event for `GET /remote/assistant?since=N`.
     pub fn record_phone_event(&mut self, kind: &str, title: &str, detail: &str) {
         self.phone_seq += 1;
@@ -477,14 +493,20 @@ impl AssistantState {
         }
     }
 
-    /// Snapshot JSON published into [`lumap_control::web::RemoteState::assistant`].
+    /// Snapshot JSON published into [`lumap_control::web::RemoteState::assistant`]. `can_undo`
+    /// is whether the phone's Undo would do anything now (see [`Self::can_undo`]; never while
+    /// a live show has made the assistant read-only).
     #[must_use]
     pub fn phone_snapshot(
         &self,
         settings: &AssistantSettings,
         live_read_only: bool,
+        can_undo: bool,
     ) -> serde_json::Value {
         serde_json::json!({
+            "enabled": settings.enabled,
+            "allow_photos": settings.allow_photos,
+            "can_undo": can_undo && !live_read_only && !self.running,
             "running": self.running,
             "read_only": self.read_only || live_read_only,
             "cost_usd": self.cost_usd,
@@ -544,3 +566,7 @@ impl AssistantState {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "assistant_phone_tests.rs"]
+mod phone_tests;

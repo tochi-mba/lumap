@@ -1,0 +1,536 @@
+//! The phone remote's live sync, its role links and its slim state, over real sockets.
+
+#![allow(clippy::unwrap_used)]
+
+use super::*;
+use serde_json::{json, Value};
+use std::io::Write;
+use std::net::TcpStream;
+
+fn local(server: &RemoteServer) -> SocketAddr {
+    SocketAddr::from(([127, 0, 0, 1], server.addr().port()))
+}
+
+/// One request, read to the end: status, head and body.
+fn http(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    headers: &str,
+    body: &str,
+) -> (u16, String, String) {
+    let mut s = TcpStream::connect(addr).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    write!(
+        s,
+        "{method} {path} HTTP/1.1\r\nHost: {addr}\r\n{headers}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut raw = Vec::new();
+    s.read_to_end(&mut raw).unwrap();
+    let split = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .unwrap_or(raw.len());
+    let head = String::from_utf8_lossy(&raw[..split]).into_owned();
+    let mut rest = raw.get(split + 4..).unwrap_or_default().to_vec();
+    // tiny_http sends anything large in chunks.
+    if head
+        .to_ascii_lowercase()
+        .contains("transfer-encoding: chunked")
+    {
+        rest = dechunk(&rest);
+    }
+    let status: u16 = head.split_whitespace().nth(1).unwrap().parse().unwrap();
+    (status, head, String::from_utf8(rest).unwrap())
+}
+
+/// The body of a chunked response, put back together.
+fn dechunk(mut rest: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    while let Some(line_end) = rest.windows(2).position(|w| w == b"\r\n") {
+        let size = std::str::from_utf8(&rest[..line_end]).unwrap();
+        let size = usize::from_str_radix(size.split(';').next().unwrap().trim(), 16).unwrap();
+        if size == 0 {
+            break;
+        }
+        let start = line_end + 2;
+        out.extend_from_slice(&rest[start..start + size]);
+        rest = &rest[start + size + 2..];
+    }
+    out
+}
+
+#[test]
+fn a_chunked_body_is_put_back_together() {
+    assert_eq!(
+        dechunk(b"5\r\nhello\r\n1;x=y\r\n \r\n6\r\nremote\r\n0\r\n\r\n"),
+        b"hello remote"
+    );
+    assert_eq!(dechunk(b"0\r\n\r\n"), b"");
+}
+
+fn bearer(token: &str) -> String {
+    format!("Authorization: Bearer {token}\r\n")
+}
+
+/// An open event stream, read a piece at a time.
+struct Events {
+    sock: TcpStream,
+    seen: String,
+    from: usize,
+}
+
+impl Events {
+    fn open(addr: SocketAddr, path: &str, headers: &str) -> Self {
+        let mut sock = TcpStream::connect(addr).unwrap();
+        sock.set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        write!(
+            sock,
+            "GET {path} HTTP/1.1\r\nHost: {addr}\r\nAccept: text/event-stream\r\n{headers}Connection: close\r\n\r\n"
+        )
+        .unwrap();
+        Self {
+            sock,
+            seen: String::new(),
+            from: 0,
+        }
+    }
+
+    /// Reads on until `needle` has arrived after everything matched before, and returns what
+    /// arrived since then, up to and including it.
+    fn until(&mut self, needle: &str) -> String {
+        loop {
+            if let Some(at) = self.seen[self.from..].find(needle) {
+                let end = self.from + at + needle.len();
+                let piece = self.seen[self.from..end].to_string();
+                self.from = end;
+                return piece;
+            }
+            let mut buf = [0u8; 4096];
+            let n = self
+                .sock
+                .read(&mut buf)
+                .unwrap_or_else(|e| panic!("waiting for {needle:?}: {e}; got {:?}", self.seen));
+            assert!(n > 0, "the stream ended before {needle:?}: {:?}", self.seen);
+            self.seen.push_str(&String::from_utf8_lossy(&buf[..n]));
+        }
+    }
+
+    /// Skips to the next `name` event (pings may come first on a slow machine) and returns
+    /// its data.
+    fn event(&mut self, name: &str) -> Value {
+        self.until(&format!("event: {name}\ndata: "));
+        let data = self.until("\n\n");
+        serde_json::from_str(data.trim()).unwrap_or_else(|e| panic!("{name}: {e}: {data:?}"))
+    }
+}
+
+fn show(name: &str, master: f64) -> RemoteState {
+    let mut state = RemoteState {
+        name: name.into(),
+        ..RemoteState::default()
+    };
+    state
+        .params
+        .insert("/show/master".into(), ParamValue::Number(master));
+    state
+        .params
+        .insert("/show/blackout".into(), ParamValue::Bool(false));
+    state.cues.push(RemoteCue {
+        id: "c1".into(),
+        name: "Opening".into(),
+        fade: 2.0,
+    });
+    state
+}
+
+#[test]
+fn the_event_stream_pushes_changes_live() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = local(&server);
+    server.publish(show("Live", 1.0));
+    let token = server.token().to_string();
+
+    // No token, no stream.
+    assert_eq!(http(addr, "GET", "/api/v1/events", "", "").0, 401);
+
+    let mut events = Events::open(addr, "/api/v1/events", &bearer(&token));
+    let head = events.until("\r\n\r\n");
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert!(head.contains("text/event-stream"));
+    let first = events.event("state");
+    assert_eq!(first["name"], "Live");
+    assert_eq!(first["role"], "full");
+    assert_eq!(first["params"]["/show/master"], 1.0);
+    assert_eq!(first["cues"][0]["name"], "Opening");
+    assert_eq!(server.connected(), 1);
+
+    // The phone moves the master: the POST becomes a command, the app applies it and
+    // publishes, and the stream says what changed and nothing else.
+    let (status, _, _) = http(
+        addr,
+        "POST",
+        "/api/param",
+        &bearer(&token),
+        r#"{"address":"/show/master","value":0.25}"#,
+    );
+    assert_eq!(status, 200);
+    let mut commands = Vec::new();
+    for _ in 0..200 {
+        commands.extend(server.drain());
+        if !commands.is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        matches!(commands.as_slice(), [RemoteCommand::Param(p)] if p.value == ParamValue::Number(0.25)),
+        "{commands:?}"
+    );
+    server.publish(show("Live", 0.25));
+    assert_eq!(
+        events.event("patch"),
+        json!({ "params": { "/show/master": 0.25 } })
+    );
+
+    // Publishing the same thing again says nothing; the next real change is the next event.
+    server.publish(show("Live", 0.25));
+    let mut dark = show("Live", 0.25);
+    dark.params
+        .insert("/show/blackout".into(), ParamValue::Bool(true));
+    dark.current = Some(0);
+    server.publish(dark);
+    assert_eq!(
+        events.event("patch"),
+        json!({ "params": { "/show/blackout": true }, "set": { "current": 0 } })
+    );
+
+    // Stopping the remote tells the page so, then ends the stream.
+    drop(server);
+    let rest = events.until("event: bye");
+    assert!(!rest.contains("event: patch"), "{rest}");
+    assert_eq!(
+        events.seen.matches("event: state").count(),
+        1,
+        "the state once"
+    );
+}
+
+#[test]
+fn a_stream_is_held_to_its_role_and_resumes_the_assistant_feed() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = local(&server);
+    let mut state = show("Roles", 1.0);
+    state.game = Some(RemoteGame {
+        active: true,
+        ..RemoteGame::default()
+    });
+    state.assistant = Some(json!({
+        "running": false,
+        "latest_seq": 2,
+        "events": [
+            { "seq": 1, "kind": "prompt", "title": "Asked", "detail": "First" },
+            { "seq": 2, "kind": "done", "title": "Done", "detail": "Second" }
+        ],
+    }));
+    server.publish(state);
+
+    // A guest's stream: its role, the game, no cues, no assistant.
+    let guest = server.role_token(RemoteRole::Guest).to_string();
+    let mut events = Events::open(addr, "/api/v1/events?role=full", &bearer(&guest));
+    let first = events.event("state");
+    assert_eq!(first["role"], "guest");
+    assert_eq!(first["cues"], json!([]));
+    assert_eq!(first["assistant"], Value::Null);
+    assert_eq!(first["game"]["active"], true);
+    assert_eq!(first["params"], json!({ "/show/blackout": false }));
+
+    // The full role resumes the assistant's feed after the step it already has.
+    let path = "/api/v1/events?ask_since=1";
+    let mut events = Events::open(addr, path, &bearer(server.token()));
+    let state = events.event("state");
+    assert_eq!(state["assistant"]["latest_seq"], 2);
+    assert_eq!(
+        state["assistant"].get("events"),
+        None,
+        "no history in the state"
+    );
+    let ask = events.event("ask");
+    assert_eq!(ask["reset"], false);
+    assert_eq!(ask["latest_seq"], 2);
+    assert_eq!(ask["events"].as_array().map(Vec::len), Some(1));
+    assert_eq!(ask["events"][0]["detail"], "Second");
+    assert!(!events.seen.contains("First"), "{}", events.seen);
+}
+
+#[test]
+fn a_role_link_sets_its_cookie_and_the_server_holds_it_to_the_role() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = local(&server);
+    server.publish(show("Roles", 1.0));
+    let guest = server.role_token(RemoteRole::Guest).to_string();
+    assert_ne!(guest, server.token());
+
+    // Opening the link sets the guest's cookie, whatever role the link says it is.
+    let (status, head, page) = http(addr, "GET", &format!("/?token={guest}&role=full"), "", "");
+    assert_eq!(status, 200);
+    assert!(page.contains("<title>lumap remote"));
+    let cookie = head
+        .lines()
+        .find(|l| l.to_ascii_lowercase().starts_with("set-cookie:"))
+        .unwrap()
+        .split_once(':')
+        .unwrap()
+        .1
+        .split(';')
+        .next()
+        .unwrap()
+        .trim()
+        .to_string();
+    assert!(cookie.ends_with(&guest), "{cookie}");
+    assert!(head.contains("HttpOnly") && head.contains("SameSite=Strict"));
+    let as_guest = format!("Cookie: {cookie}\r\n");
+
+    let (status, _, body) = http(addr, "GET", "/api/state", &as_guest, "");
+    assert_eq!(status, 200);
+    let state: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(state["role"], "guest");
+    assert_eq!(state["cues"], json!([]));
+    assert_eq!(state["params"], json!({ "/show/blackout": false }));
+
+    // What a guest may do goes through; everything else is refused and changes nothing.
+    let allowed = [
+        (
+            "/api/param",
+            r##"{"address":"/lightbar/rgb","value":"#ff8800"}"##,
+        ),
+        ("/api/game/input", r#"{"launch":true}"#),
+    ];
+    for (path, body) in allowed {
+        assert_eq!(http(addr, "POST", path, &as_guest, body).0, 200, "{path}");
+    }
+    let refused = [
+        ("/api/param", r#"{"address":"/show/blackout","value":true}"#),
+        ("/api/param", r#"{"address":"/show/master","value":0}"#),
+        ("/api/cue/go", "{}"),
+        ("/api/cue/stop", "{}"),
+        ("/api/notify", r#"{"topic":"alert","title":"Hi"}"#),
+        ("/api/ambient/style_pack", r#"{"pack":"neon"}"#),
+        ("/api/companion/say", r#"{"text":"hello"}"#),
+        (
+            "/api/companion/mcp",
+            r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
+        ),
+        ("/remote/ask", r#"{"prompt":"Do something expensive"}"#),
+        ("/remote/assistant/undo", "{}"),
+    ];
+    for (path, body) in refused {
+        let (status, _, text) = http(addr, "POST", path, &as_guest, body);
+        assert_eq!(status, 403, "{path}: {text}");
+    }
+    for path in [
+        "/remote/assistant",
+        "/api/companion",
+        "/api/companion/view.png",
+        "/api/anything",
+    ] {
+        assert_eq!(http(addr, "GET", path, &as_guest, "").0, 403, "{path}");
+    }
+    // A request the role may make is still checked: nonsense is 400, not 403 and not 200.
+    assert_eq!(http(addr, "POST", "/api/param", &as_guest, "junk").0, 400);
+
+    let mut commands = Vec::new();
+    for _ in 0..50 {
+        commands.extend(server.drain());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(commands.len(), 2, "{commands:?}");
+    assert!(
+        matches!(&commands[0], RemoteCommand::Param(p) if p.address.to_string() == "/lightbar/rgb")
+    );
+    assert!(matches!(
+        &commands[1],
+        RemoteCommand::GameInput { launch: true, .. }
+    ));
+}
+
+#[test]
+fn pairing_with_a_token_gives_its_role_and_the_pin_gives_everything() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = local(&server);
+    let show_token = server.role_token(RemoteRole::Show).to_string();
+    let (status, head, body) = http(
+        addr,
+        "POST",
+        "/api/pair",
+        "",
+        &json!({ "token": show_token }).to_string(),
+    );
+    assert_eq!(status, 200);
+    assert_eq!(body, r#"{"ok":true,"role":"show"}"#);
+    assert!(
+        head.contains(&format!("lumap_session={show_token}")),
+        "{head}"
+    );
+
+    let (status, head, body) = http(
+        addr,
+        "POST",
+        "/api/pair",
+        "",
+        &json!({ "pin": server.pin() }).to_string(),
+    );
+    assert_eq!(status, 200);
+    assert_eq!(body, r#"{"ok":true,"role":"full"}"#);
+    assert!(head.contains(&format!("lumap_session={}", server.token())));
+
+    let (status, _, _) = http(addr, "POST", "/api/pair", "", r#"{"token":"wrong"}"#);
+    assert_eq!(status, 401);
+    for role in RemoteRole::ALL {
+        assert_eq!(server.role_token(role).len(), 32);
+    }
+}
+
+#[test]
+fn the_pages_files_are_served_to_anyone_and_always_checked_again() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = local(&server);
+    for (path, mime, marker) in [
+        ("/", "text/html", "<title>lumap remote</title>"),
+        ("/index.html", "text/html", "/remote.css"),
+        ("/remote.css", "text/css", "--signal"),
+        ("/remote.js", "text/javascript", "/api/v1/events"),
+        ("/remote-ask.js", "text/javascript", "/remote/ask"),
+        (
+            "/manifest.webmanifest",
+            "application/manifest+json",
+            "lumap remote",
+        ),
+        ("/icon.svg", "image/svg+xml", "<svg"),
+    ] {
+        let (status, head, body) = http(addr, "GET", path, "", "");
+        assert_eq!(status, 200, "{path}");
+        let head = head.to_ascii_lowercase();
+        assert!(
+            head.contains(&format!("content-type: {mime}")),
+            "{path}: {head}"
+        );
+        assert!(head.contains("cache-control: no-cache"), "{path}: {head}");
+        assert!(
+            !head.contains("set-cookie"),
+            "{path} sets a cookie for no token"
+        );
+        assert!(body.contains(marker), "{path} lacks {marker}");
+        assert_eq!(
+            static_asset(path).map(|(_, text)| text),
+            Some(body.as_str())
+        );
+    }
+    assert_eq!(static_asset("/remote.map"), None);
+    // The page loads its files by these very names, and the manifest is real JSON.
+    for name in [
+        "/remote.css",
+        "/remote.js",
+        "/remote-ask.js",
+        "/manifest.webmanifest",
+        "/icon.svg",
+    ] {
+        assert!(
+            PAGE.contains(&format!("\"{name}\"")),
+            "the page never loads {name}"
+        );
+    }
+    let manifest: Value = serde_json::from_str(PAGE_MANIFEST).unwrap();
+    assert_eq!(manifest["display"], "standalone");
+    assert_eq!(manifest["icons"][0]["src"], "/icon.svg");
+    // A wrong token on the page's address sets nothing.
+    let (status, head, _) = http(addr, "GET", "/?token=wrong", "", "");
+    assert_eq!(status, 200);
+    assert!(!head.to_ascii_lowercase().contains("set-cookie"));
+}
+
+#[test]
+fn the_state_is_slim_and_each_role_gets_its_own() {
+    let mut state = show("Slim", 0.5);
+    state.companion = Some(json!({ "enabled": true, "mood": "happy", "safe_spots": [[0.5, 0.5]] }));
+    state.companion_zones = Some(json!({ "surfaces": ["wall"], "dead_zones": [] }));
+    state.companion_events =
+        Some(json!({ "latest_seq": 1, "events": [{ "seq": 1, "kind": "person_entered" }] }));
+    state.assistant = Some(json!({
+        "running": true,
+        "latest_seq": 1,
+        "events": [{ "seq": 1, "kind": "step", "title": "Sixty-four of these", "detail": "" }],
+    }));
+    let (status, mime, body) = route("GET", "/api/state", "", &state);
+    assert_eq!((status, mime), (200, "application/json"));
+    for bloat in [
+        "companion_zones",
+        "companion_events",
+        "person_entered",
+        "safe_spots",
+        "Sixty-four of these",
+    ] {
+        assert!(!body.contains(bloat), "/api/state still carries {bloat}");
+    }
+    let full: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(full["role"], "full");
+    assert_eq!(full["assistant"]["running"], true);
+    assert_eq!(full["companion"]["mood"], "happy");
+    assert_eq!(full["cues"][0]["name"], "Opening");
+    // The routes that own that data still serve it.
+    assert!(route("GET", "/api/companion/zones", "", &state)
+        .2
+        .contains("wall"));
+    assert!(route("GET", "/api/companion/events", "", &state)
+        .2
+        .contains("person_entered"));
+    assert!(route("GET", "/remote/assistant", "", &state)
+        .2
+        .contains("Sixty-four"));
+    // It still reads back as a state, for anything that parses it.
+    let back: RemoteState = serde_json::from_str(&body).unwrap();
+    assert_eq!(back.name, "Slim");
+    assert_eq!(back.cues.len(), 1);
+
+    let as_role = |role: RemoteRole, method: &str, path: &str, body: &str| {
+        parse_request_as(role, method, path, body, &state)
+    };
+    let game: Value =
+        serde_json::from_str(&as_role(RemoteRole::Game, "GET", "/api/state", "").body).unwrap();
+    assert_eq!(game["role"], "game");
+    assert_eq!(game["cues"], json!([]));
+    assert_eq!(game["companion"], Value::Null);
+    let master = r#"{"address":"/show/master","value":0.1}"#;
+    assert_eq!(
+        as_role(RemoteRole::Game, "POST", "/api/param", master).status,
+        403
+    );
+    assert_eq!(
+        as_role(RemoteRole::Room, "POST", "/api/param", master).status,
+        403
+    );
+    let ok = as_role(RemoteRole::Show, "POST", "/api/param", master);
+    assert_eq!((ok.status, ok.commands.len()), (200, 1));
+    let go = as_role(RemoteRole::Show, "POST", "/api/cue/go", "");
+    assert_eq!(go.commands, vec![RemoteCommand::CueGo(None)]);
+    let refused = as_role(RemoteRole::Room, "POST", "/api/cue/go", "");
+    assert_eq!((refused.status, refused.commands.len()), (403, 0));
+    assert!(refused.body.contains("not allowed"));
+    assert_eq!(as_role(RemoteRole::Game, "GET", "/nope", "").status, 403);
+    assert_eq!(as_role(RemoteRole::Full, "GET", "/nope", "").status, 404);
+    assert_eq!(
+        as_role(RemoteRole::Game, "GET", "/remote.js", "").status,
+        200
+    );
+    assert_eq!(
+        as_role(RemoteRole::Guest, "POST", "/api/param", "junk").status,
+        400
+    );
+    assert_eq!(
+        commands("POST", "/remote/assistant/undo", "{}"),
+        vec![RemoteCommand::AssistantUndo]
+    );
+}

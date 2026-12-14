@@ -375,19 +375,43 @@ impl Editor {
         port
     }
 
-    /// Base URL (`http://<ip>:<port>`) of the phone remote server without query token.
+    /// Base URL (`http://<ip>:<port>`) of the phone remote server without query token. The
+    /// address is the one the person picked (`remote_host`), or else the one lumap picks: the
+    /// default route's, unless that is a VPN's or a virtual switch's.
     pub fn remote_base_url(&self) -> Option<String> {
         let r = self.remote.as_ref()?;
-        let ip = lumap_control::web::lan_ip()
-            .map_or_else(|| "127.0.0.1".to_string(), |ip| ip.to_string());
-        Some(format!("http://{ip}:{}", r.addr().port()))
+        // A network picked at home is not there at the venue: then lumap picks again.
+        let ip = self
+            .remote_host
+            .filter(|ip| {
+                lumap_control::web::nics::still_present(*ip, &lumap_control::web::lan_interfaces())
+            })
+            .or_else(lumap_control::web::lan_ip)
+            .unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
+        Some(format!(
+            "http://{}",
+            std::net::SocketAddr::new(ip, r.addr().port())
+        ))
     }
 
     /// URL a phone on the same network can open, including its one-tap session token.
     pub fn remote_url(&self) -> Option<String> {
+        self.remote_role_url(lumap_control::web::RemoteRole::Full)
+    }
+
+    /// URL of the phone remote for one role: the full remote, or a link that can only run the
+    /// show, only the room, only the lamp and the game, or only the game. The token in the
+    /// link is that role's own, and the server holds whoever opens it to the role; the
+    /// `role=` word only tells the page what to draw before it has asked.
+    pub fn remote_role_url(&self, role: lumap_control::web::RemoteRole) -> Option<String> {
         let r = self.remote.as_ref()?;
         let base = self.remote_base_url()?;
-        Some(format!("{base}/?token={}", r.token()))
+        let token = r.role_token(role);
+        Some(if role == lumap_control::web::RemoteRole::Full {
+            format!("{base}/?token={token}")
+        } else {
+            format!("{base}/?token={token}&role={}", role.slug())
+        })
     }
 
     /// 6-digit pairing PIN displayed beside the phone remote QR code.
@@ -489,7 +513,8 @@ impl Editor {
                 }
                 other @ (RemoteCommand::AssistantAsk(_)
                 | RemoteCommand::AssistantApprove { .. }
-                | RemoteCommand::AssistantStop) => {
+                | RemoteCommand::AssistantStop
+                | RemoteCommand::AssistantUndo) => {
                     self.pending_phone_assistant.push(other);
                     self.remote_dirty = true;
                     true
@@ -545,6 +570,19 @@ impl Editor {
                     }
                 });
                 let mut params = capture(&self.project);
+                // Not in a cue's snapshot, but the page draws them: without the blackout
+                // the phone could turn it on and never see it to turn it off.
+                params.insert(
+                    "/show/master".into(),
+                    ParamValue::Number(self.project.master),
+                );
+                params.insert(
+                    "/show/blackout".into(),
+                    ParamValue::Bool(self.project.blackout),
+                );
+                if let Some(rgb) = self.project.game.lightbar.param(&["rgb"]) {
+                    params.insert("/lightbar/rgb".into(), rgb);
+                }
                 params.insert(
                     "/ambient/enabled".into(),
                     ParamValue::Bool(self.project.ambient.enabled),

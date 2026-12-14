@@ -1,6 +1,11 @@
 //! Per-session cryptographic authentication, 6-digit PIN pairing, and HTTP cookie sessions
 //! for the Phone Remote and MCP HTTP endpoints.
+//!
+//! One token gives everything (the default link, and what the PIN pairs to). Each scoped
+//! [`RemoteRole`] has a token of its own, so a link handed to a guest proves only that role:
+//! the server reads the role from the token, never from what the page says it is.
 
+use super::roles::RemoteRole;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -12,6 +17,7 @@ const SESSION_COOKIE: &str = "lumap_session";
 /// Session credentials held by a running [`super::RemoteServer`].
 pub struct RemoteAuth {
     token: String,
+    role_tokens: [(RemoteRole, String); 4],
     pin: String,
     failures: Mutex<Vec<Instant>>,
 }
@@ -22,37 +28,76 @@ impl Default for RemoteAuth {
     }
 }
 
+/// A fresh 128-bit token as 32 hex characters. `salt` keeps tokens apart if the OS has no
+/// randomness to give and the clock has to stand in.
+fn fresh_token(salt: u128) -> String {
+    let mut bytes = [0u8; TOKEN_BYTES];
+    if getrandom::fill(&mut bytes).is_err() {
+        // Fall back only if the OS RNG fails unexpectedly.
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(1, |d| d.as_nanos())
+            .wrapping_add(salt.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        for (i, slot) in bytes.iter_mut().enumerate() {
+            *slot = ((nanos >> ((i % 16) * 8)) ^ (i as u128).wrapping_mul(37)) as u8;
+        }
+    }
+    hex_lower(&bytes)
+}
+
 impl RemoteAuth {
-    /// Generates a fresh 128-bit cryptographic bearer token and 6-digit PIN.
+    /// Generates a fresh 128-bit cryptographic bearer token, one more for each scoped role,
+    /// and a 6-digit PIN.
     #[must_use]
     pub fn new() -> Self {
-        let mut bytes = [0u8; TOKEN_BYTES];
-        if getrandom::fill(&mut bytes).is_err() {
-            // Fall back only if the OS RNG fails unexpectedly.
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(1, |d| d.as_nanos());
-            for (i, slot) in bytes.iter_mut().enumerate() {
-                *slot = ((nanos >> ((i % 16) * 8)) ^ (i as u128).wrapping_mul(37)) as u8;
-            }
-        }
+        let token = fresh_token(0);
+        let role_tokens = [
+            (RemoteRole::Show, fresh_token(1)),
+            (RemoteRole::Room, fresh_token(2)),
+            (RemoteRole::Guest, fresh_token(3)),
+            (RemoteRole::Game, fresh_token(4)),
+        ];
         let mut pin_bytes = [0u8; 4];
         if getrandom::fill(&mut pin_bytes).is_err() {
-            pin_bytes = [bytes[0], bytes[1], bytes[2], bytes[3]];
+            let t = token.as_bytes();
+            pin_bytes = [t[0], t[1], t[2], t[3]];
         }
-        let token = hex_lower(&bytes);
         let pin = format!("{:06}", u32::from_le_bytes(pin_bytes) % 1_000_000);
         Self {
             token,
+            role_tokens,
             pin,
             failures: Mutex::new(Vec::new()),
         }
     }
 
-    /// The 32-character hex bearer/QR token for this session.
+    /// The 32-character hex bearer/QR token for this session. It gives everything.
     #[must_use]
     pub fn token(&self) -> &str {
         &self.token
+    }
+
+    /// The token a link for `role` carries. The full role's is [`Self::token`].
+    #[must_use]
+    pub fn token_for(&self, role: RemoteRole) -> &str {
+        self.role_tokens
+            .iter()
+            .find(|(r, _)| *r == role)
+            .map_or(self.token.as_str(), |(_, t)| t.as_str())
+    }
+
+    /// The role `candidate` proves, if it is one of this session's tokens. Every token is
+    /// compared, in constant time each, so the answer's timing says nothing about which.
+    #[must_use]
+    pub fn role_of_token(&self, candidate: &str) -> Option<RemoteRole> {
+        let candidate = candidate.trim().as_bytes();
+        let mut found = ct_eq(candidate, self.token.as_bytes()).then_some(RemoteRole::Full);
+        for (role, token) in &self.role_tokens {
+            if ct_eq(candidate, token.as_bytes()) {
+                found = Some(*role);
+            }
+        }
+        found
     }
 
     /// The 6-digit numeric pairing PIN displayed in the desktop UI.
@@ -64,13 +109,19 @@ impl RemoteAuth {
     /// `Set-Cookie` header value pinning an `HttpOnly; SameSite=Strict` session cookie.
     #[must_use]
     pub fn set_session_cookie_header(&self) -> String {
+        self.session_cookie_for(RemoteRole::Full)
+    }
+
+    /// `Set-Cookie` header value for a session that holds `role` and no more.
+    #[must_use]
+    pub fn session_cookie_for(&self, role: RemoteRole) -> String {
         format!(
             "{SESSION_COOKIE}={}; Path=/; HttpOnly; SameSite=Strict",
-            self.token
+            self.token_for(role)
         )
     }
 
-    /// True if `candidate` matches the session token using constant-time comparison.
+    /// True if `candidate` matches the full session token using constant-time comparison.
     #[must_use]
     pub fn verify_token(&self, candidate: &str) -> bool {
         ct_eq(candidate.trim().as_bytes(), self.token.as_bytes())
@@ -107,40 +158,48 @@ impl RemoteAuth {
     }
 
     /// True when the request includes a matching session cookie, `Authorization: Bearer`,
-    /// `X-Lumap-Token`, or `?token=` query parameter.
+    /// `X-Lumap-Token`, or `?token=` query parameter, for any role.
     #[must_use]
     pub fn is_authorized(&self, headers: &[(String, String)], url: &str) -> bool {
-        if let Some(tok) = query_token(url) {
-            if self.verify_token(tok) {
-                return true;
-            }
-        }
-        for (k, v) in headers {
-            if k.eq_ignore_ascii_case("Authorization") {
-                if v.len() >= 7
-                    && v[..7].eq_ignore_ascii_case("bearer ")
-                    && self.verify_token(&v[7..])
-                {
-                    return true;
-                }
-            } else if k.eq_ignore_ascii_case("X-Lumap-Token") {
-                if self.verify_token(v) {
-                    return true;
-                }
-            } else if k.eq_ignore_ascii_case("Cookie") {
-                for part in v.split(';') {
-                    if let Some((ck, cv)) = part.trim().split_once('=') {
-                        if ck.trim() == SESSION_COOKIE && self.verify_token(cv) {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-        false
+        self.role_for(headers, url).is_some()
     }
 
-    /// True when the URL includes a valid `?token=` (used on `GET /` to set a cookie).
+    /// The role a request proves: the first valid token among `?token=`, `Authorization:
+    /// Bearer`, `X-Lumap-Token` and the session cookie. `None` when it carries no valid token.
+    #[must_use]
+    pub fn role_for(&self, headers: &[(String, String)], url: &str) -> Option<RemoteRole> {
+        if let Some(role) = self.query_role(url) {
+            return Some(role);
+        }
+        for (k, v) in headers {
+            let role = if k.eq_ignore_ascii_case("Authorization") {
+                v.get(..7)
+                    .filter(|scheme| scheme.eq_ignore_ascii_case("bearer "))
+                    .and_then(|_| self.role_of_token(&v[7..]))
+            } else if k.eq_ignore_ascii_case("X-Lumap-Token") {
+                self.role_of_token(v)
+            } else if k.eq_ignore_ascii_case("Cookie") {
+                v.split(';')
+                    .filter_map(|part| part.trim().split_once('='))
+                    .filter(|(name, _)| name.trim() == SESSION_COOKIE)
+                    .find_map(|(_, value)| self.role_of_token(value))
+            } else {
+                None
+            };
+            if role.is_some() {
+                return role;
+            }
+        }
+        None
+    }
+
+    /// The role a URL's `?token=` proves (used on `GET /` to set that role's cookie).
+    #[must_use]
+    pub fn query_role(&self, url: &str) -> Option<RemoteRole> {
+        query_token(url).and_then(|t| self.role_of_token(t))
+    }
+
+    /// True when the URL includes the full `?token=`.
     #[must_use]
     pub fn matches_query_token(&self, url: &str) -> bool {
         query_token(url).is_some_and(|t| self.verify_token(t))
@@ -150,10 +209,16 @@ impl RemoteAuth {
 /// Extracts `?token=<value>` from a request URL path+query string.
 #[must_use]
 pub fn query_token(url: &str) -> Option<&str> {
+    query_value(url, "token")
+}
+
+/// Extracts `?<key>=<value>` from a request URL path+query string (the first, non-empty one).
+#[must_use]
+pub fn query_value<'a>(url: &'a str, key: &str) -> Option<&'a str> {
     let (_, q) = url.split_once('?')?;
     for pair in q.split('&') {
         if let Some((k, v)) = pair.split_once('=') {
-            if k == "token" && !v.is_empty() {
+            if k == key && !v.is_empty() {
                 return Some(v);
             }
         }
@@ -179,4 +244,86 @@ fn hex_lower(bytes: &[u8]) -> String {
         out.push(HEX[usize::from(b & 0x0f)] as char);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn header(name: &str, value: &str) -> Vec<(String, String)> {
+        vec![(name.to_string(), value.to_string())]
+    }
+
+    #[test]
+    fn every_role_has_its_own_token() {
+        let auth = RemoteAuth::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for role in RemoteRole::ALL {
+            let token = auth.token_for(role);
+            assert_eq!(token.len(), 32);
+            assert!(seen.insert(token.to_string()), "{role:?} shares a token");
+            assert_eq!(auth.role_of_token(token), Some(role));
+            assert_eq!(auth.role_of_token(&format!(" {token} ")), Some(role));
+            assert!(auth.session_cookie_for(role).contains(token));
+        }
+        assert_eq!(auth.token_for(RemoteRole::Full), auth.token());
+        assert!(auth.set_session_cookie_header().contains(auth.token()));
+        assert_eq!(auth.role_of_token("nope"), None);
+        assert_eq!(auth.role_of_token(""), None);
+        // Only the full token is "the" token: a guest's never passes for it.
+        assert!(!auth.verify_token(auth.token_for(RemoteRole::Guest)));
+        assert_ne!(fresh_token(1), fresh_token(1));
+    }
+
+    #[test]
+    fn a_request_proves_the_role_of_the_token_it_carries() {
+        let auth = RemoteAuth::new();
+        let guest = auth.token_for(RemoteRole::Guest).to_string();
+        let full = auth.token().to_string();
+        let none: Vec<(String, String)> = Vec::new();
+        assert_eq!(auth.role_for(&none, "/api/state"), None);
+        assert!(!auth.is_authorized(&none, "/api/state"));
+        assert_eq!(
+            auth.role_for(&none, &format!("/?role=show&token={guest}")),
+            Some(RemoteRole::Guest),
+            "the token decides, not the role the link names"
+        );
+        assert_eq!(
+            auth.query_role(&format!("/?token={full}")),
+            Some(RemoteRole::Full)
+        );
+        assert!(auth.matches_query_token(&format!("/?token={full}")));
+        assert!(!auth.matches_query_token(&format!("/?token={guest}")));
+        for (name, value) in [
+            ("Authorization", format!("Bearer {guest}")),
+            ("authorization", format!("bearer {guest}")),
+            ("X-Lumap-Token", guest.clone()),
+            ("Cookie", format!("theme=dark; lumap_session={guest}")),
+        ] {
+            assert_eq!(
+                auth.role_for(&header(name, &value), "/api/state"),
+                Some(RemoteRole::Guest),
+                "{name}"
+            );
+        }
+        for (name, value) in [
+            ("Authorization", format!("Basic {guest}")),
+            ("Authorization", "Bear".to_string()),
+            ("Cookie", format!("other={guest}")),
+            ("X-Lumap-Token", "wrong".to_string()),
+            ("Accept", guest.clone()),
+        ] {
+            assert_eq!(auth.role_for(&header(name, &value), "/api/state"), None);
+        }
+        assert!(auth.is_authorized(&header("X-Lumap-Token", &full), "/api/state"));
+    }
+
+    #[test]
+    fn query_values_are_read_by_name() {
+        assert_eq!(query_value("/?role=guest&token=abc", "role"), Some("guest"));
+        assert_eq!(query_value("/?role=guest&token=abc", "token"), Some("abc"));
+        assert_eq!(query_token("/?token="), None);
+        assert_eq!(query_value("/api/v1/events", "ask_since"), None);
+        assert_eq!(query_value("/x?flag&ask_since=7", "ask_since"), Some("7"));
+    }
 }

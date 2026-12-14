@@ -318,6 +318,10 @@ pub struct Editor {
     remote_published_port: Option<u16>,
     /// Marks local edits / control changes so `poll_remote` publishes immediately.
     pub remote_dirty: bool,
+    /// The address the phone remote's links and QR codes point at, when the person picked a
+    /// network. `None` lets lumap pick: the default route's, unless that is a VPN's or a
+    /// virtual switch's.
+    pub remote_host: Option<std::net::IpAddr>,
     /// Fixed wall-clock seconds read once from `LUMAP_CLOCK_TIME`, avoiding per-frame env lookups.
     pub(super) fixed_clock_secs: Option<f64>,
     /// Cache of last solar ephemeris lookup.
@@ -462,6 +466,7 @@ impl Editor {
             remote_published_at: None,
             remote_published_port: None,
             remote_dirty: true,
+            remote_host: None,
             fixed_clock_secs: std::env::var(lumap_sources::timepiece::FIXED_TIME_VAR)
                 .ok()
                 .as_deref()

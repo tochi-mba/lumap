@@ -190,6 +190,11 @@ impl LumapApp {
                 Err(e) => self.panels.error = Some(e),
             }
         }
+        if let Some(host) = actions.remote_host {
+            self.editor.remote_host = host.parse().ok();
+            self.settings.remote_host = host;
+            self.settings.save();
+        }
         if let Some(mode) = actions.set_ui_mode {
             self.panels.ui_mode = mode;
             self.settings.ui_mode = mode;

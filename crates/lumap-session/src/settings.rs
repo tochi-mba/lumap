@@ -37,6 +37,10 @@ pub struct Settings {
     pub ffmpeg_path: String,
     /// Phone remote port (`0` off).
     pub remote_port: u16,
+    /// The address the phone remote's links point at (one of this machine's); empty lets
+    /// lumap pick the network a phone is most likely on.
+    #[serde(default)]
+    pub remote_host: String,
     /// MIDI input port name to open at start; empty means none.
     pub midi_port: String,
     /// OSC feedback destination `host:port`; empty means off.
@@ -423,6 +427,7 @@ impl Default for Settings {
             skip_welcome: false,
             ffmpeg_path: String::new(),
             remote_port: 0,
+            remote_host: String::new(),
             midi_port: String::new(),
             osc_feedback: String::new(),
             update: crate::update::flow::UpdateSettings::default(),

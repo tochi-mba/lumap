@@ -427,6 +427,7 @@ impl LumapApp {
         } else {
             self.panels.osc_lan = settings.osc_lan;
         }
+        self.editor.remote_host = settings.remote_host.trim().parse().ok();
         if settings.remote_port != 0 {
             self.panels.remote_port = settings.remote_port;
             if self.editor.remote.is_none() {
