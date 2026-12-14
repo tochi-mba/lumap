@@ -52,6 +52,7 @@ pub(super) fn pins_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
             } else if r.changed() {
                 ui.data_mut(|d| d.insert_temp(key, text));
             }
+            super::mask_pin_menu::pin_menu(&r, editor, id, &name);
             ui.push_id(("pin-rm", id, &name), |ui| {
                 let rm_btn = ui.button("Remove");
                 let rm_label = format!("Remove {name}");

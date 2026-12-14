@@ -69,7 +69,16 @@ selected or exist).
 - **Masks** (the *Masks & Pins* tab): *+ cut-out* adds a feathered polygon. Switch it between
   *Cut-out* (hides what is inside) and *Window* (shows only what is inside), set *Feather* in
   percent, drag its points on the canvas, and double-click an edge to add a point. The tab
-  also lists the surface's named *Pins*, and says how to add the first one.
+  also lists the surface's named *Pins*, and says how to add the first one. Right-click a
+  shape's row to turn it into the other kind, *Duplicate shape*, *Reset feather to 3%* or
+  *Delete this shape*; right-click a pin's name for *Jump to pin* (the canvas centres on it),
+  *Rename pin* and *Unpin*.
+- **Library right-click**: every tile (a look, a widget, a room effect, a creature or 3D
+  illusion, a pattern, the camera, content in the show) offers *Apply to selected surfaces*,
+  *Apply to all on this projector*, *Add to Ambient scene* (room effects and paint: *Apply
+  across the whole room*) and *Inspect settings...*; content from a file adds *Make unique* (a
+  copy with its own settings for the selected surfaces), *Relink file...* and *Open containing
+  folder*, and content nothing shows can be taken out with *Remove from show*.
 - **Opacity** and **Level** (both in percent; Level is the brightness trim that *Balance
   levels* sets), **blend mode** (normal, add, multiply, screen) and **crop** are in the
   inspector's *Transform* tab. Drag the crop rectangle on the preview: what it leaves out is

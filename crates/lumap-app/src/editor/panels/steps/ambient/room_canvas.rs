@@ -253,6 +253,15 @@ fn canvas(ui: &mut egui::Ui, editor: &mut Editor, output: &str, aspect: f32) {
             editor.ambient_pick(output, at(pos));
         }
     }
+    // A right-click picks the piece under it too, and opens that piece's menu.
+    if response.secondary_clicked() {
+        if let Some(pos) = response.interact_pointer_pos().or(response.hover_pos()) {
+            editor.ambient_pick(output, at(pos));
+        }
+    }
+    if let Some(id) = editor.ambient_selected.clone() {
+        super::piece_menu::attach(&response, editor, &id);
+    }
     drag_zone(ui, editor, output, &response, rect);
 }
 

@@ -65,12 +65,14 @@ pub(super) fn cut_outs(
     }
     for (i, m) in surface.masks.iter().enumerate() {
         let selected = mask == Some(i);
-        if ui.selectable_label(selected, row_label(m, i)).clicked() {
+        let row = ui.selectable_label(selected, row_label(m, i));
+        if row.clicked() {
             editor.selection = Selection::Surface {
                 id: id.to_string(),
                 mask: if selected { None } else { Some(i) },
             };
         }
+        super::mask_pin_menu::mask_menu(&row, editor, id, i);
         if selected {
             selected_shape(ui, editor, id, i, m, surface);
         }

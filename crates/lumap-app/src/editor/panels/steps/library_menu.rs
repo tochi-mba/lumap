@@ -1,0 +1,508 @@
+//! The Content Library's right-click menu. Every tile (a look, a live widget, a room effect or
+//! paint, the pet or a 3D illusion, a pattern, the camera, content already in the show) can be
+//! put on the selected surfaces, on every surface of the projector, across the whole room (room
+//! effects and paint), into the ambient scene, or opened in its settings; content from a file
+//! can also be copied, relinked, found on disk or taken out of the show.
+//!
+//! The menu only says what was picked; [`LibraryMenu::apply`] does it once the tiles are drawn,
+//! through the same functions a click or a drop uses.
+
+use super::super::super::canvas::CanvasState;
+use super::super::super::state::ambient::{Content, Put};
+use super::super::super::{Editor, Selection};
+use super::super::Actions;
+use super::content::{apply_tile_to_surfaces, tile_kind, Tile};
+use eframe::egui::{self, RichText};
+use lumap_core::looks::LOOKS;
+use lumap_core::project::Source;
+use std::path::PathBuf;
+
+/// Puts the tile on the selected surfaces.
+pub const APPLY_SELECTED: &str = "Apply to selected surfaces";
+/// Puts the tile on every surface of the projector the library points at.
+pub const APPLY_PROJECTOR: &str = "Apply to all on this projector";
+/// A room effect or paint over every projector's whole picture.
+pub const APPLY_ROOM: &str = "Apply across the whole room";
+/// Makes an ambient piece of the tile.
+pub const ADD_AMBIENT: &str = "Add to Ambient scene";
+/// Opens the settings of the content the tile makes.
+pub const INSPECT: &str = "Inspect settings...";
+/// A copy of file content with its own settings.
+pub const MAKE_UNIQUE: &str = "Make unique";
+/// Points file content at its file again.
+pub const RELINK: &str = "Relink file...";
+/// Shows the file's folder in the file manager.
+pub const OPEN_FOLDER: &str = "Open containing folder";
+/// Takes content out of the show.
+pub const REMOVE: &str = "Remove from show";
+
+/// Why the selected-surfaces item is greyed out.
+const NO_SELECTION: &str = "Select a surface on the canvas or in the Surfaces list first.";
+/// Why the projector and whole-room items are greyed out.
+const NO_PROJECTOR: &str = "Add a projector in Rig first.";
+
+/// What a tile's menu asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pick {
+    /// [`APPLY_SELECTED`].
+    Selected,
+    /// [`APPLY_PROJECTOR`].
+    Projector,
+    /// [`APPLY_ROOM`].
+    Room,
+    /// [`ADD_AMBIENT`].
+    Ambient,
+    /// [`INSPECT`].
+    Inspect,
+    /// [`MAKE_UNIQUE`].
+    Unique,
+    /// [`RELINK`].
+    Relink,
+    /// [`OPEN_FOLDER`].
+    Folder,
+    /// [`REMOVE`].
+    Remove,
+}
+
+/// The library's menus for one frame: the projector it points at, and what was picked.
+#[derive(Debug, Default)]
+pub struct LibraryMenu {
+    projector: Option<String>,
+    picked: Option<(Tile, Pick)>,
+}
+
+/// The surfaces of `projector`, in project order.
+fn on_projector(editor: &Editor, projector: Option<&str>) -> Vec<String> {
+    projector.map_or_else(Vec::new, |out| {
+        editor
+            .project
+            .surfaces_for_output(out)
+            .iter()
+            .map(|s| s.id.clone())
+            .collect()
+    })
+}
+
+/// The surface a new ambient piece sits on: the selected one, else the projector's first.
+fn ambient_surface(editor: &Editor, projector: Option<&str>) -> Option<String> {
+    editor
+        .selected_surfaces()
+        .into_iter()
+        .next()
+        .or_else(|| on_projector(editor, projector).into_iter().next())
+}
+
+/// The content in the show whose settings the tile's [`INSPECT`] opens: the content itself, a
+/// look's generator once it is in the show, or the same kind of content already made.
+#[must_use]
+pub fn settings_source(editor: &Editor, tile: &Tile, projector: Option<&str>) -> Option<String> {
+    let id = match tile {
+        Tile::Source(id) => id.clone(),
+        Tile::Look(i) => LOOKS.get(*i)?.source_id(),
+        other => {
+            let sid = ambient_surface(editor, projector)?;
+            let kind = tile_kind(editor, other, &sid)?;
+            return editor
+                .project
+                .sources
+                .iter()
+                .find(|s| s.kind == kind)
+                .map(|s| s.id.clone());
+        }
+    };
+    editor.project.source(&id).map(|s| s.id.clone())
+}
+
+/// The folder that holds file content `id`'s file, resolved against the show's folder.
+#[must_use]
+pub fn containing_folder(editor: &Editor, id: &str) -> Option<PathBuf> {
+    let path = editor.project.source(id)?.kind.path()?;
+    if path.trim().is_empty() {
+        return None;
+    }
+    let full = editor.base_dir().join(path);
+    full.parent().map(std::path::Path::to_path_buf)
+}
+
+/// A menu item that may be greyed out, with the reason shown on hover.
+fn entry(ui: &mut egui::Ui, on: bool, text: &str, hint: &str, why: &str) -> bool {
+    ui.add_enabled(on, egui::Button::new(text))
+        .on_hover_text(hint)
+        .on_disabled_hover_text(why)
+        .clicked()
+}
+
+impl LibraryMenu {
+    /// The menus for this frame, pointed at the projector the library's clicks go to.
+    #[must_use]
+    pub fn new(projector: Option<String>) -> Self {
+        Self {
+            projector,
+            picked: None,
+        }
+    }
+
+    /// Gives tile `r` its right-click menu.
+    pub fn attach(&mut self, r: &egui::Response, editor: &Editor, tile: &Tile) {
+        r.context_menu(|ui| {
+            if let Some(pick) = self.items(ui, editor, tile) {
+                self.picked = Some((tile.clone(), pick));
+                ui.close();
+            }
+        });
+    }
+
+    fn items(&self, ui: &mut egui::Ui, editor: &Editor, tile: &Tile) -> Option<Pick> {
+        let projector = self.projector.as_deref();
+        let mut pick = None;
+        let selected = editor.selected_surfaces().len();
+        if entry(
+            ui,
+            selected > 0,
+            APPLY_SELECTED,
+            &format!("Put it on the {selected} selected surface(s)"),
+            NO_SELECTION,
+        ) {
+            pick = Some(Pick::Selected);
+        }
+        if entry(
+            ui,
+            projector.is_some(),
+            APPLY_PROJECTOR,
+            &format!(
+                "Put it on every surface of {}",
+                projector.unwrap_or("the projector")
+            ),
+            NO_PROJECTOR,
+        ) {
+            pick = Some(Pick::Projector);
+        }
+        let room = matches!(tile, Tile::Room(_) | Tile::Paint(_));
+        if room
+            && entry(
+                ui,
+                !editor.project.outputs.is_empty(),
+                APPLY_ROOM,
+                "Over every projector's whole picture, settling on the scanned room",
+                NO_PROJECTOR,
+            )
+        {
+            pick = Some(Pick::Room);
+        }
+        if !room
+            && entry(
+                ui,
+                ambient_surface(editor, projector).is_some(),
+                ADD_AMBIENT,
+                "A new piece of the ambient scene, on the selected surface or the projector's first",
+                "Map a surface first: an ambient piece sits on one.",
+            )
+        {
+            pick = Some(Pick::Ambient);
+        }
+        ui.separator();
+        if entry(
+            ui,
+            settings_source(editor, tile, projector).is_some(),
+            INSPECT,
+            "Its settings, in the panel on the right",
+            "Put it on a surface first: its settings belong to the content it makes.",
+        ) {
+            pick = Some(Pick::Inspect);
+        }
+        if let Tile::Source(id) = tile {
+            pick = Self::source_items(ui, editor, id).or(pick);
+        }
+        pick
+    }
+
+    /// The items only content already in the show has.
+    fn source_items(ui: &mut egui::Ui, editor: &Editor, id: &str) -> Option<Pick> {
+        let mut pick = None;
+        if editor
+            .project
+            .source(id)
+            .is_some_and(|s| s.kind.path().is_some())
+        {
+            ui.separator();
+            if ui
+                .button(MAKE_UNIQUE)
+                .on_hover_text(
+                    "A copy with its own settings; the selected surfaces showing it take the copy",
+                )
+                .clicked()
+            {
+                pick = Some(Pick::Unique);
+            }
+            if ui
+                .button(RELINK)
+                .on_hover_text("Point it at its file again, if the file moved")
+                .clicked()
+            {
+                pick = Some(Pick::Relink);
+            }
+            if entry(
+                ui,
+                containing_folder(editor, id).is_some(),
+                OPEN_FOLDER,
+                "Show the file in the file manager",
+                "It has no file yet.",
+            ) {
+                pick = Some(Pick::Folder);
+            }
+        }
+        ui.separator();
+        let used = editor.project.source_in_use(id);
+        if ui
+            .add_enabled(
+                !used,
+                egui::Button::new(RichText::new(REMOVE).color(crate::theme::LIVE)),
+            )
+            .on_hover_text(
+                "Take it out of the show; the file stays where it is. Undo brings it back.",
+            )
+            .on_disabled_hover_text("A surface or a room view still shows it")
+            .clicked()
+        {
+            pick = Some(Pick::Remove);
+        }
+        pick
+    }
+
+    /// Does what a menu asked for this frame.
+    pub fn apply(self, editor: &mut Editor, canvas: &CanvasState, actions: &mut Actions) {
+        let Some((tile, pick)) = self.picked else {
+            return;
+        };
+        let projector = self.projector.as_deref();
+        match pick {
+            Pick::Selected => {
+                let surfaces = editor.selected_surfaces();
+                apply_tile_to_surfaces(editor, &tile, &surfaces);
+            }
+            Pick::Projector => {
+                let mut surfaces = on_projector(editor, projector);
+                if surfaces.is_empty() {
+                    if let Some(sid) =
+                        projector.and_then(|p| super::room::ensure_surface_for_tile(editor, p))
+                    {
+                        surfaces.push(sid);
+                    }
+                }
+                apply_tile_to_surfaces(editor, &tile, &surfaces);
+            }
+            Pick::Room => whole_room(editor, canvas, &tile),
+            Pick::Ambient => add_to_ambient(editor, &tile, projector),
+            Pick::Inspect => {
+                if let Some(id) = settings_source(editor, &tile, projector) {
+                    editor.selection = Selection::Source(id);
+                    editor.extra_selected.clear();
+                }
+            }
+            Pick::Unique => {
+                if let Tile::Source(id) = &tile {
+                    make_unique(editor, id);
+                }
+            }
+            Pick::Relink => {
+                if let Tile::Source(id) = tile {
+                    actions.relink_source = Some(id);
+                }
+            }
+            Pick::Folder => {
+                if let Tile::Source(id) = &tile {
+                    actions.open_folder = containing_folder(editor, id);
+                }
+            }
+            Pick::Remove => {
+                if let Tile::Source(id) = &tile {
+                    remove(editor, id);
+                }
+            }
+        }
+    }
+}
+
+/// A room effect or paint over every projector's whole picture, as a click on its tile does.
+fn whole_room(editor: &mut Editor, canvas: &CanvasState, tile: &Tile) {
+    let preferred = super::map::current_projector(editor, canvas);
+    let Some(proj) = super::room::target_projector(editor, preferred.as_deref()) else {
+        editor.status = NO_PROJECTOR.into();
+        return;
+    };
+    let done = match tile {
+        Tile::Room(effect) => super::room::apply_room_effect(editor, &proj, *effect),
+        Tile::Paint(input) => super::room::apply_paint_effect(editor, &proj, *input),
+        _ => return,
+    };
+    if let Err(e) = done {
+        editor.status = e;
+    }
+}
+
+/// A new ambient piece showing what the tile shows.
+fn add_to_ambient(editor: &mut Editor, tile: &Tile, projector: Option<&str>) {
+    let Some(surface) = ambient_surface(editor, projector) else {
+        return;
+    };
+    let content = match tile {
+        Tile::Look(i) => match LOOKS.get(*i) {
+            Some(look) => Content::Look(look.name.to_string()),
+            None => return,
+        },
+        Tile::Source(id) => Content::Source(id.clone()),
+        other => match tile_kind(editor, other, &surface) {
+            Some(kind) => Content::Kind(kind),
+            None => return,
+        },
+    };
+    let put = Put {
+        id: String::new(),
+        surface,
+        content,
+        opacity: None,
+        blend: None,
+        hours: None,
+        sound: None,
+    };
+    if let Err(why) = editor.ambient_put(put) {
+        editor.status = why;
+    }
+}
+
+/// A copy of content `id` with its own settings, shown in its place on the selected surfaces
+/// that showed it: one undo step.
+pub fn make_unique(editor: &mut Editor, id: &str) -> Option<String> {
+    let kind = editor.project.source(id)?.kind.clone();
+    let fresh = editor.fresh_id(id);
+    let selected = editor.selected_surfaces();
+    let copy = fresh.clone();
+    let mut moved = 0;
+    editor.edit_named(format!("Make {id} unique"), |p| {
+        p.sources.push(Source {
+            id: copy.clone(),
+            kind,
+        });
+        for sid in &selected {
+            if let Some(s) = p.surface_mut(sid).filter(|s| s.source == id) {
+                s.source.clone_from(&copy);
+                moved += 1;
+            }
+        }
+    });
+    editor.reload_sources();
+    editor.status = if moved == 0 {
+        format!("{fresh}: a copy of {id} with its own settings")
+    } else {
+        format!("{fresh}: a copy of {id}, now on {moved} surface(s)")
+    };
+    Some(fresh)
+}
+
+/// Takes content `id` out of the show (refused while a surface or a room view shows it).
+fn remove(editor: &mut Editor, id: &str) {
+    if editor.project.source_in_use(id) {
+        editor.status = format!("{id} is still used by a surface or a room view");
+        return;
+    }
+    let gone = id.to_string();
+    editor.edit_named(format!("Remove {id} from the show"), |p| {
+        p.sources.retain(|s| s.id != gone);
+    });
+    editor.reload_sources();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumap_core::project::{demo_project, SourceKind, TestPattern};
+
+    fn editor() -> Editor {
+        let mut p = demo_project();
+        p.sources.push(Source {
+            id: "poster".into(),
+            kind: SourceKind::Image {
+                path: "pictures/poster.png".into(),
+            },
+        });
+        Editor::new(p, None)
+    }
+
+    #[test]
+    fn settings_are_found_for_content_looks_in_the_show_and_kinds_already_made() {
+        let mut e = editor();
+        let left = Some("left");
+        assert_eq!(
+            settings_source(&e, &Tile::Source("poster".into()), left).as_deref(),
+            Some("poster")
+        );
+        assert_eq!(
+            settings_source(&e, &Tile::Source("gone".into()), left),
+            None
+        );
+        let campfire = LOOKS.iter().position(|l| l.name == "Campfire").unwrap_or(0);
+        assert_eq!(settings_source(&e, &Tile::Look(campfire), left), None);
+        super::super::content::apply_tile(&mut e, &Tile::Look(campfire), "wall-left");
+        assert_eq!(
+            settings_source(&e, &Tile::Look(campfire), left),
+            Some(LOOKS[campfire].source_id())
+        );
+        assert_eq!(settings_source(&e, &Tile::Look(usize::MAX), left), None);
+        // The demo's grid pattern is in the show already; the checker is not.
+        assert_eq!(
+            settings_source(&e, &Tile::Pattern(TestPattern::Grid), left).as_deref(),
+            Some("grid")
+        );
+        assert_eq!(
+            settings_source(&e, &Tile::Pattern(TestPattern::Checker), left),
+            None
+        );
+        assert_eq!(settings_source(&e, &Tile::White, None), None, "no surface");
+    }
+
+    #[test]
+    fn a_files_folder_is_found_beside_the_show_and_content_without_a_file_has_none() {
+        let e = editor();
+        let folder = containing_folder(&e, "poster").unwrap_or_default();
+        assert!(folder.ends_with("pictures"), "{}", folder.display());
+        assert_eq!(containing_folder(&e, "grid"), None);
+        assert_eq!(containing_folder(&e, "gone"), None);
+    }
+
+    #[test]
+    fn making_content_unique_copies_it_onto_the_selected_surfaces_in_one_step() {
+        let mut e = editor();
+        super::super::content::apply_tile(&mut e, &Tile::Source("poster".into()), "logo");
+        e.selection = Selection::Surface {
+            id: "logo".into(),
+            mask: None,
+        };
+        let undo = e.history.undo_len();
+        let copy = make_unique(&mut e, "poster").unwrap_or_default();
+        assert_ne!(copy, "poster");
+        assert_eq!(e.history.undo_len(), undo + 1);
+        assert_eq!(
+            e.project.surface("logo").map(|s| s.source.as_str()),
+            Some(copy.as_str())
+        );
+        assert_eq!(
+            e.project.source(&copy).map(|s| s.kind.clone()),
+            e.project.source("poster").map(|s| s.kind.clone())
+        );
+        assert_eq!(make_unique(&mut e, "gone"), None);
+    }
+
+    #[test]
+    fn content_is_removed_only_when_nothing_shows_it() {
+        let mut e = editor();
+        remove(&mut e, "grid");
+        assert!(
+            e.project.source("grid").is_some(),
+            "the demo's wall shows it"
+        );
+        remove(&mut e, "poster");
+        assert!(e.project.source("poster").is_none());
+        e.undo();
+        assert!(e.project.source("poster").is_some());
+    }
+}

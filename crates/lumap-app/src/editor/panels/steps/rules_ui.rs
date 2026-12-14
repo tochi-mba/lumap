@@ -186,6 +186,7 @@ struct CardOps {
     remove: Option<String>,
     test: Option<String>,
     replace: Option<Rule>,
+    menu: Option<(String, super::rule_menu::Pick)>,
 }
 
 fn rules_list(ui: &mut egui::Ui, editor: &mut Editor) {
@@ -208,6 +209,9 @@ fn rules_list(ui: &mut egui::Ui, editor: &mut Editor) {
     }
     if let Some(id) = ops.remove {
         editor.remove_rule(&id);
+    }
+    if let Some((id, pick)) = ops.menu {
+        super::rule_menu::apply(editor, &id, pick);
     }
 }
 
@@ -240,9 +244,9 @@ fn rule_card(
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.push_id(&rule.id, |ui| {
-                card_header(ui, rule, just_fired, ops);
+                card_header(ui, editor, rule, just_fired, ops);
                 sentence_lanes(ui, rule);
-                trace_line(ui, editor, rule);
+                trace_line(ui, editor, rule, ops);
                 cooldown_chips(ui, rule, ops);
                 egui::CollapsingHeader::new(format!("Edit {}", rule.name))
                     .id_salt(("edit-rule", &rule.id))
@@ -258,7 +262,13 @@ fn rule_card(
         });
 }
 
-fn card_header(ui: &mut egui::Ui, rule: &Rule, just_fired: bool, ops: &mut CardOps) {
+fn card_header(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    rule: &Rule,
+    just_fired: bool,
+    ops: &mut CardOps,
+) {
     ui.horizontal(|ui| {
         let dot = if just_fired {
             crate::theme::SIGNAL
@@ -270,8 +280,12 @@ fn card_header(ui: &mut egui::Ui, rule: &Rule, just_fired: bool, ops: &mut CardO
         let (sw, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
         ui.painter().circle_filled(sw.center(), 4.0, dot);
         let mut enabled = rule.enabled;
-        if ui.checkbox(&mut enabled, &rule.name).changed() {
+        let name = ui.checkbox(&mut enabled, &rule.name);
+        if name.changed() {
             ops.toggle = Some((rule.id.clone(), enabled));
+        }
+        if let Some(pick) = super::rule_menu::attach(&name, editor, rule) {
+            ops.menu = Some((rule.id.clone(), pick));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let del_btn = ui.small_button("Delete");
@@ -341,17 +355,24 @@ fn lane(ui: &mut egui::Ui, word: &str, text: &str) {
         });
 }
 
-/// The Live Trace: what the rule did the last time its trigger came, and why.
-fn trace_line(ui: &mut egui::Ui, editor: &Editor, rule: &Rule) {
+/// The Live Trace: what the rule did the last time its trigger came, and why. It carries the
+/// rule's right-click menu too.
+fn trace_line(ui: &mut egui::Ui, editor: &Editor, rule: &Rule, ops: &mut CardOps) {
     let last = editor.rules.engine.trace(&rule.id);
     let line = trace::line(last, editor.sources.time());
     let fired = last.is_some_and(|t| t.outcome.fired());
     let text = RichText::new(format!("Live trace: {line}")).small();
-    ui.label(if fired {
-        text.color(crate::theme::SIGNAL)
-    } else {
-        text.weak()
-    });
+    let r = ui.add(
+        egui::Label::new(if fired {
+            text.color(crate::theme::SIGNAL)
+        } else {
+            text.weak()
+        })
+        .sense(egui::Sense::click()),
+    );
+    if let Some(pick) = super::rule_menu::attach(&r, editor, rule) {
+        ops.menu = Some((rule.id.clone(), pick));
+    }
 }
 
 fn cooldown_chips(ui: &mut egui::Ui, rule: &Rule, ops: &mut CardOps) {
