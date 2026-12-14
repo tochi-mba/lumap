@@ -59,9 +59,10 @@ pub(super) fn show(
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     dock_ui.set_clip_rect(dock);
-    // A scroll bar that is always there when cards are out of sight, and a mouse wheel that
-    // scrolls the row sideways without Shift.
-    dock_ui.spacing_mut().scroll = egui::style::ScrollStyle::thin();
+    // The theme's solid bar (always shown while cards are out of sight) takes its own room
+    // under the cards, so a press on a card's lower edge picks the card up rather than the bar;
+    // and a mouse wheel scrolls the row sideways without Shift.
+    dock_ui.spacing_mut().scroll = crate::theme::scroll_style();
     dock_ui.style_mut().always_scroll_the_only_direction = true;
     dock_ui.add(
         egui::Label::new(
