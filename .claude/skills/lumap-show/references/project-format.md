@@ -77,11 +77,14 @@ kind = "solid"
 color = [0.0, 0.0, 0.0, 1.0]
 ```
 
-Generator patterns (drawn on the CPU at 256x256, so keep them for soft, big shapes):
+Generator patterns (drawn on the CPU at about 256x256 pixels, in the shape of the surface
+that shows them, so keep them for soft, big shapes; what they do not light is true black):
 `plasma`, `noise`, `color_cycle`, `strobe`, `radar`, `grid_pulse` (classic); `edge_chase`,
 `outline`, `scan` (edges of boxes and frames); `bricks`, `windows`, `blocks`, `wireframe`
 (facades); `water`, `fire`, `aurora`, `stars` (nature); `disco`, `kaleidoscope` (party);
-`hearts`.
+`hearts`, `candle`. `strobe` flashes 2.5 times a second at `speed = 1.0`: keep its speed at
+1.2 or under (3 flashes a second is the photosensitivity limit, and `lumap validate` warns
+above it).
 
 Other kinds, for live effects: `test_pattern` (`grid`, `bars`, `checker`, `ramp`), `camera`
 (`device`), `room` (`projector`, `effect` = `trace` | `letters` | `shadow_fill` |

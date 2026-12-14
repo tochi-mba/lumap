@@ -176,6 +176,9 @@ fn generator_controls(
         });
         midi_learn_button(ui, editor, &format!("/source/{id}/speed"), MidiMode::Fader);
     });
+    if let Some(warning) = chosen.photosensitivity_warning(sp) {
+        ui.colored_label(crate::theme::LIVE, warning);
+    }
     let mut c = color;
     ui.horizontal(|ui| {
         let label = ui.label("Tint");

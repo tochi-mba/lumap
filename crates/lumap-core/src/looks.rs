@@ -399,7 +399,7 @@ pub const LOOKS: &[Look] = &[
         blurb: "A turning kaleidoscope. Centre it on a round surface.",
     },
     Look { name: "Anniversary", kind: GeneratorKind::Hearts, color: [1.0, 0.35, 0.55, 1.0], speed: 1.0, blend: BlendMode::Screen, blurb: "Soft hearts drifting up the wall, beating together. For an anniversary or a first dance." },
-    Look { name: "Candlelight", kind: GeneratorKind::Fire, color: [1.0, 0.62, 0.28, 1.0], speed: 0.45, blend: BlendMode::Add, blurb: "Slow, warm flicker. Low and gentle, for a dinner table or an alcove." },
+    Look { name: "Candlelight", kind: GeneratorKind::Candle, color: [1.0, 0.62, 0.28, 1.0], speed: 1.0, blend: BlendMode::Add, blurb: "One tapered candle flame in a soft warm halo, flickering slowly. For a dinner table or an alcove." },
     Look {
         name: "Plasma",
         kind: GeneratorKind::Plasma,

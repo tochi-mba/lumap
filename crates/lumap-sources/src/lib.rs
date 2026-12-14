@@ -253,6 +253,13 @@ pub trait FrameSource: Send {
     fn configure(&mut self, _kind: &SourceKind) {}
     /// Updates project-level state that sources such as [`illusion::IllusionSource`] read.
     fn configure_project(&mut self, _project: &Project) {}
+    /// Told how many times as wide as it is tall the place it is shown in is (see
+    /// [`shown_aspect`]; `None` when nothing shows it). A source that can draw its picture at
+    /// any shape (a generator, the alignment grid) draws it at this one, and says `true` when
+    /// that changes the picture it gives. Every other source ignores it.
+    fn set_shown_aspect(&mut self, _aspect: Option<f64>) -> bool {
+        false
+    }
     /// Applies room-light visual adaptation (bright-room boldness vs night dimming). Other
     /// sources ignore this; [`SourceSet`] also adapts ambient widget outputs when active.
     fn set_room_light(&mut self, _adapt: Option<room_light::LightAdaptation>) {}
@@ -353,11 +360,8 @@ pub fn open_source_with(
     base_dir: &Path,
     cameras: &Arc<dyn CameraBackend>,
 ) -> Result<Box<dyn FrameSource>, SourceError> {
-    let (w, h) = PATTERN_SIZE;
     match &source.kind {
-        SourceKind::TestPattern { pattern } => Ok(Box::new(StaticSource(Arc::new(
-            pattern::generate(*pattern, w, h),
-        )))),
+        SourceKind::TestPattern { pattern } => Ok(Box::new(pattern::PatternSource::new(*pattern))),
         SourceKind::Solid { color } => {
             let c = color.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
             Ok(Box::new(StaticSource(Arc::new(Frame::solid(16, 16, c)))))
@@ -437,6 +441,8 @@ pub fn open_source_with(
     }
 }
 
+mod shape;
+pub use shape::{shown_aspect, size_at_aspect};
 mod source_set;
 pub use source_set::{missing_frame, SourceSet};
 

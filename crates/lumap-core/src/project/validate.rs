@@ -118,6 +118,7 @@ impl Project {
         self.validate_viewpoints(&mut issues);
         self.validate_soundtrack(&mut issues);
         self.validate_countdown(&mut issues);
+        self.validate_flashing(&mut issues);
         self.validate_numbers(&mut issues);
         if self.outputs.is_empty() {
             issues.push(Issue::warn("project has no outputs"));
@@ -507,6 +508,18 @@ impl Project {
             issues.push(Issue::err(
                 "countdown seconds must be finite and within 1..=120 seconds",
             ));
+        }
+    }
+
+    /// A generator that flashes faster than is safe to show is only a warning: the show still
+    /// renders, and whoever made it may know their audience.
+    fn validate_flashing(&self, issues: &mut Vec<Issue>) {
+        for s in &self.sources {
+            if let SourceKind::Generator { pattern, speed, .. } = &s.kind {
+                if let Some(warning) = pattern.photosensitivity_warning(*speed) {
+                    issues.push(Issue::warn(format!("source {:?}: {warning}", s.id)));
+                }
+            }
         }
     }
 
