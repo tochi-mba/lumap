@@ -30,6 +30,8 @@ impl Editor {
             .iter()
             .map(String::as_str)
             .collect();
+        // Asked before the patch lands: it reaches a whole-room effect on every projector.
+        let kin = self.kin_patches(patch);
         let ok = match segs.as_slice() {
             ["cue", "go"] => self.cue_go_with_countdown(None, now),
             ["cue", "back"] => self.cue_back(now),
@@ -63,6 +65,13 @@ impl Editor {
             _ => match self.project.apply_patch(patch) {
                 Ok(()) => {
                     self.dirty = true;
+                    for other in &kin {
+                        if self.project.apply_patch(other).is_ok() {
+                            if let Some(fb) = &self.feedback {
+                                fb.send(other);
+                            }
+                        }
+                    }
                     if self.project.blackout {
                         self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
                         self.jukebox.stop();

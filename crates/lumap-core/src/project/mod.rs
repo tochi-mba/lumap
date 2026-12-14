@@ -718,6 +718,7 @@ mod notice;
 mod now_playing;
 mod params;
 mod rewrite;
+mod room_tuning;
 mod source_types;
 mod validate;
 pub mod widget;
@@ -726,7 +727,7 @@ pub use ambient::{
     day_part, day_part_at, Ambient, DayPart, Hours, Piece, DAY_PARTS, FASTEST_LEAVE, OWN_SOURCE,
 };
 pub use camera::{
-    Brush, CameraKind, CameraRole, CameraSetup, CameraSlot, PaintInput, RoomEffect, Zone,
+    Brush, CameraKind, CameraRole, CameraSetup, CameraSlot, PaintInput, RoomEffect, ScanLayer, Zone,
 };
 pub use clockface::ClockFace;
 pub use demo::demo_project;
@@ -741,6 +742,7 @@ pub use now_playing::{
     NowPlaying, NowPlayingStyle, NOW_PLAYING_PEAK, NOW_PLAYING_WIDE, NOW_PLAYING_WIDE_RANGE,
 };
 pub use rewrite::IdKind;
+pub use room_tuning::{RoomTuning, ROOM_AUDIO_REACT, ROOM_INTENSITY};
 pub use source_types::{GeneratorKind, Playback, TestPattern};
 pub use widget::{WidgetConfig, WidgetKind, WidgetStyle};
 

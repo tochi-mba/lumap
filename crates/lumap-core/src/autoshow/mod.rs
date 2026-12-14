@@ -421,6 +421,7 @@ impl Stage<'_> {
                 color: room_color(effect),
                 speed: 1.0,
                 text: String::new(),
+                tuning: crate::project::RoomTuning::default(),
             },
         };
         let surface = Surface {

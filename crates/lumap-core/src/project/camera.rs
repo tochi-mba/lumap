@@ -266,6 +266,57 @@ impl Zone {
     }
 }
 
+/// A layer of a projector's scan a room effect draws from. The library shows them as badges, so
+/// it is plain what an effect will find to work with in a given room.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ScanLayer {
+    /// Every edge the scan's photo shows.
+    Edges,
+    /// The ledges, lips and corners the scan named.
+    Features,
+    /// How far things stand off the wall.
+    Relief,
+    /// Where the room steps back: the edge of anything standing in front of something else.
+    Steps,
+    /// Where the projector's light does not reach.
+    Unreached,
+    /// The clutter the scan marked to keep dark.
+    Clutter,
+    /// How light or dark the room's surfaces are.
+    Albedo,
+    /// How sharp the projector's picture is where it lands.
+    Focus,
+}
+
+impl ScanLayer {
+    /// Every layer, in badge order.
+    pub const ALL: [Self; 8] = [
+        Self::Edges,
+        Self::Features,
+        Self::Relief,
+        Self::Steps,
+        Self::Unreached,
+        Self::Clutter,
+        Self::Albedo,
+        Self::Focus,
+    ];
+
+    /// What a badge calls it.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Edges => "Edges",
+            Self::Features => "Ledges and corners",
+            Self::Relief => "Depth",
+            Self::Steps => "Depth steps",
+            Self::Unreached => "Blind spots",
+            Self::Clutter => "Keep-dark clutter",
+            Self::Albedo => "Light and dark",
+            Self::Focus => "Focus",
+        }
+    }
+}
+
 /// An effect drawn from a projector's scan of the room and, for some, the live camera.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -337,6 +388,78 @@ impl RoomEffect {
                 | Self::Bounce
                 | Self::MarbleRun
         )
+    }
+
+    /// Whether the live camera adds to it without being needed: it runs from the scan alone,
+    /// with no camera plugged in, and answers to people in the room once a show turns its
+    /// camera reaction on. None of the first seven: each either needs the camera or never
+    /// looks through it. An effect added here must say which it is.
+    #[must_use]
+    pub const fn uses_live_camera_bonus(self) -> bool {
+        match self {
+            Self::Trace
+            | Self::Letters
+            | Self::ShadowFill
+            | Self::ShadowMonsters
+            | Self::Snow
+            | Self::Bounce
+            | Self::MarbleRun => false,
+        }
+    }
+
+    /// Whether it watches the live camera as a show has set it up: it needs the camera, or the
+    /// camera adds to it and the show asked for that (`camera_react`).
+    #[must_use]
+    pub fn watches_camera(self, camera_react: bool) -> bool {
+        self.needs_camera() || (camera_react && self.uses_live_camera_bonus())
+    }
+
+    /// Whether it moves with the room's sound (its peaks, beats and bars), by as much as a
+    /// show's `audio_react` says.
+    #[must_use]
+    pub const fn uses_audio(self) -> bool {
+        match self {
+            Self::Trace
+            | Self::Letters
+            | Self::ShadowFill
+            | Self::ShadowMonsters
+            | Self::Snow
+            | Self::Bounce
+            | Self::MarbleRun => false,
+        }
+    }
+
+    /// Whether it answers to the game controller: where it sits in the room, the colour of
+    /// its light bar and its triggers.
+    #[must_use]
+    pub const fn uses_controller(self) -> bool {
+        match self {
+            Self::Trace
+            | Self::Letters
+            | Self::ShadowFill
+            | Self::ShadowMonsters
+            | Self::Snow
+            | Self::Bounce
+            | Self::MarbleRun => false,
+        }
+    }
+
+    /// The layers of the scan it draws from, in badge order; empty for an effect that draws
+    /// from the live camera alone. Trace runs along every edge; letters, snow, balls and
+    /// marbles land on the edges the scan vouches for (a named ledge, lip or corner, or a
+    /// depth step) and never on its clutter.
+    #[must_use]
+    pub const fn scan_tags(self) -> &'static [ScanLayer] {
+        match self {
+            Self::Trace => &[ScanLayer::Edges],
+            Self::ShadowFill | Self::ShadowMonsters => &[],
+            Self::Letters | Self::Snow | Self::Bounce | Self::MarbleRun => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Steps,
+                ScanLayer::Clutter,
+            ],
+        }
     }
 }
 
@@ -433,11 +556,46 @@ mod tests {
         assert!(RoomEffect::Snow.needs_camera() && RoomEffect::MarbleRun.needs_camera());
         let watching = RoomEffect::ALL.iter().filter(|e| e.needs_camera()).count();
         assert_eq!(watching, RoomEffect::ALL.len() - 1);
+        for layer in ScanLayer::ALL {
+            assert!(!layer.label().is_empty());
+        }
         for i in PaintInput::ALL {
             assert!(!i.label().is_empty());
         }
         for b in Brush::ALL {
             assert!(!b.label().is_empty());
+        }
+    }
+
+    #[test]
+    fn every_effect_says_what_it_draws_from_and_answers_to() {
+        for e in RoomEffect::ALL {
+            // The first seven take nothing from sound or the controller, and none of them
+            // treats the camera as an extra: they need it, or never look.
+            assert!(!e.uses_audio() && !e.uses_controller());
+            assert!(!e.uses_live_camera_bonus());
+            // So a show's camera reaction changes nothing about who watches the camera.
+            assert_eq!(e.watches_camera(true), e.needs_camera());
+            assert_eq!(e.watches_camera(false), e.needs_camera());
+            // No layer of the scan is named twice.
+            let tags = e.scan_tags();
+            for (i, tag) in tags.iter().enumerate() {
+                assert!(!tags[..i].contains(tag), "{e:?} names {tag:?} twice");
+            }
+        }
+        assert_eq!(RoomEffect::Trace.scan_tags(), [ScanLayer::Edges]);
+        assert!(RoomEffect::ShadowFill.scan_tags().is_empty());
+        assert!(RoomEffect::ShadowMonsters.scan_tags().is_empty());
+        // What lands on the room's solids reads the layers the solids are made from.
+        for e in [
+            RoomEffect::Letters,
+            RoomEffect::Snow,
+            RoomEffect::Bounce,
+            RoomEffect::MarbleRun,
+        ] {
+            assert!(e.scan_tags().contains(&ScanLayer::Features), "{e:?}");
+            assert!(e.scan_tags().contains(&ScanLayer::Clutter), "{e:?}");
+            assert!(!e.scan_tags().contains(&ScanLayer::Relief), "{e:?}");
         }
     }
 

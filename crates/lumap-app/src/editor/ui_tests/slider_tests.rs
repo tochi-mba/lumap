@@ -466,6 +466,7 @@ fn surface_inspector_content_tab_shows_inline_transport_and_new_params() {
         color: [1.0; 4],
         speed: 1.0,
         text: String::new(),
+        tuning: lumap_core::project::RoomTuning::default(),
     });
     h.state_mut().editor.selection = Selection::Source(l_id);
     settle(&mut h);

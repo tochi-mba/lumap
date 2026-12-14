@@ -492,11 +492,19 @@ pub fn map_hand_to_projector(
     })
 }
 
+/// Whether a source watches the camera for people's shadows: a room effect that needs them,
+/// or one the camera only adds to, in a show that set it to react to the camera.
+fn watches_shadows(kind: &SourceKind) -> bool {
+    matches!(
+        kind,
+        SourceKind::Room { effect, tuning, .. } if effect.watches_camera(tuning.camera_react)
+    )
+}
+
 /// People's shadows (or offline Simulated Wall shadow brush) in source pixels.
 fn shadow_mask(inputs: &Inputs, kind: &SourceKind, size: (u32, u32)) -> Gray {
     let (w, h) = size;
-    let wants = matches!(kind, SourceKind::Room { effect, .. } if effect.needs_camera());
-    if !wants {
+    if !watches_shadows(kind) {
         return Gray::new(w, h);
     }
     if let Some(([u, v], false)) = inputs.sim_pointer {
@@ -599,7 +607,7 @@ impl Runtime {
                     projector: p,
                     effect,
                     ..
-                } if p == projector && effect.needs_camera() => {
+                } if p == projector && watches_shadows(kind) => {
                     Some((id.clone(), backlit(*effect)))
                 }
                 _ => None,
@@ -710,7 +718,7 @@ impl Runtime {
                     input: PaintInput::Hand,
                     ..
                 } => hands = true,
-                SourceKind::Room { effect, .. } if effect.needs_camera() => shadows = true,
+                room if watches_shadows(room) => shadows = true,
                 _ => {}
             }
         }
@@ -743,9 +751,7 @@ impl Runtime {
             .attached
             .values()
             .filter_map(|(k, _)| match k {
-                SourceKind::Room {
-                    projector, effect, ..
-                } if effect.needs_camera() => Some(projector.clone()),
+                SourceKind::Room { projector, .. } if watches_shadows(k) => Some(projector.clone()),
                 _ => None,
             })
             .collect();
