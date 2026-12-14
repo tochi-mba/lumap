@@ -195,6 +195,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - The Ambient panel no longer creeps wider frame by frame: the Atmospheres cards were four pixels wider than the panel, which kept growing and moved its controls out from under a click.
 - The scan's *Switch camera* menu has an accessible name; workflow actions are pinned to exact commits; the coverage gate enforces the promised 85 % and prints each crate's coverage.
 - The controller card lit a stick and printed its value without the deadzone, so a resting stick looked pushed; it now shows the value the game reads, with the raw value small beside it. *Controller connected* no longer draws underneath the source pill at narrow widths.
+- Changing a parameter of a whole-room effect from the command palette, the Co-Pilot or the parameter menu changes every projector's copy, as one undo step.
+- Room-edges sources keep running when other sources are reloaded, instead of being attached again.
+- The photographic scenes (Astrolabe vault, Kyoto window, Abyssal hallway, Orbital airlock, Paper forest, Stop-motion village) no longer allocate a new light layer every frame.
 
 ## [0.12.0] - 2026-12-13
 
