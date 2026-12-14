@@ -67,6 +67,7 @@ fn quick_scan_idle(
     actions: &mut Actions,
 ) {
     preflight::preflight_panel(ui, editor, hub, actions);
+    super::super::steps::camera_wifi::section(ui, editor, &mut state.cameras_ui, "Studio");
     ui.add_space(8.0);
     let ready_count = editor.scans.ready().len();
     ui.label(

@@ -6,14 +6,12 @@
 
 use super::data::ScanInfo;
 use lumap_core::project::{CameraRole, CameraSlot};
-use lumap_sources::live_input::camera::CameraStream;
 use lumap_sources::Frame;
 use lumap_vision::correspondence::{Correspondence, ProjectorMap};
 use lumap_vision::graycode::{DecodeSettings, Decoder, GrayCode, PatternFrame};
 use lumap_vision::Gray;
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Duration;
 
 /// Decoded correspondence & stats for one auxiliary (`SecondView` / `AudienceView`) camera.
@@ -39,29 +37,52 @@ pub struct AuxScanView {
     pub lag_ms: u64,
 }
 
+/// Every extra camera's view of one projector, by camera slot.
+pub type AuxViews = HashMap<String, AuxScanView>;
+
 /// Estimates per-camera step lag in milliseconds from a timeline of `(elapsed_ms, mean_luma)`
-/// samples where the projector transitions from black (`black_ms`) to full white.
+/// samples where the projector transitions from black (`black_ms`) to full white; 200 ms when
+/// the timeline never shows the white arrive (see [`lag_from`]).
 #[must_use]
 pub fn measure_lag_ms(samples: &[(u64, f64)], black_ms: u64) -> u64 {
     if samples.is_empty() {
         return 0;
     }
+    lag_from(samples, black_ms).unwrap_or(200)
+}
+
+/// How long after the projector turned white (at `black_ms` on the timeline) a camera first
+/// showed it 12 levels brighter than it showed the black, or `None` while it has not.
+#[must_use]
+pub fn lag_from(samples: &[(u64, f64)], black_ms: u64) -> Option<u64> {
+    let first = samples.first()?;
     let baseline = samples
         .iter()
         .find(|(t, _)| *t <= black_ms)
-        .map_or_else(|| samples[0].1, |(_, l)| *l);
-    let threshold = baseline + 12.0;
+        .map_or(first.1, |(_, l)| *l);
+    let threshold = baseline + LAG_STEP;
     samples
         .iter()
         .find(|(t, luma)| *t > black_ms && *luma >= threshold)
-        .map_or(200, |(t, _)| t.saturating_sub(black_ms))
+        .map(|(t, _)| t.saturating_sub(black_ms))
 }
+
+/// How much brighter (in levels of mean brightness) a camera's picture must turn for the white
+/// to count as arrived.
+const LAG_STEP: f64 = 12.0;
+
+/// The least share of an extra camera's pixels a decode must read for its view to be kept: a
+/// camera that does not see a projector adds nothing to its scan.
+const AUX_MIN_VALID: f64 = 0.02;
 
 struct AuxDecoder {
     slot: CameraSlot,
     dec: Decoder,
     dims: (u32, u32),
     lag_ms: u64,
+    /// The photos of white and black, kept for a scan that turns careful after them.
+    white: Option<Gray>,
+    black: Option<Gray>,
 }
 
 /// Coordinates one Gray-code pattern sequence across Main plus `SecondView` and `AudienceView`
@@ -69,6 +90,7 @@ struct AuxDecoder {
 /// camera's resolvable stripe width (`min_stripe_width`).
 pub struct MultiCamCapture {
     code: GrayCode,
+    careful: bool,
     min_stripe_widths: HashMap<String, u32>,
     decoders: Vec<AuxDecoder>,
 }
@@ -84,13 +106,69 @@ impl MultiCamCapture {
                 dec: Decoder::new(&code, 1, 1),
                 dims: (1, 1),
                 lag_ms: *lag_ms,
+                white: None,
+                black: None,
             })
             .collect();
         Self {
             code,
+            careful: false,
             min_stripe_widths: HashMap::new(),
             decoders,
         }
+    }
+
+    /// Decodes with the careful thresholds (a careful scan, asked for or for a bright room).
+    #[must_use]
+    pub fn carefully(mut self, careful: bool) -> Self {
+        self.careful = careful;
+        self
+    }
+
+    /// The scan turned careful after its white and black (`Care::Auto` in a bright room): the
+    /// stripes from here on follow `code`, and every camera keeps the white and black it took.
+    pub fn recode(&mut self, code: GrayCode, careful: bool) {
+        self.careful = careful;
+        for d in &mut self.decoders {
+            d.dec = Decoder::new(&code, d.dims.0, d.dims.1);
+            if let Some(w) = &d.white {
+                d.dec.add(0, w);
+            }
+            if let Some(b) = &d.black {
+                d.dec.add(1, b);
+            }
+        }
+        self.code = code;
+    }
+
+    /// Whether the cameras are decoded carefully.
+    #[must_use]
+    pub fn is_careful(&self) -> bool {
+        self.careful
+    }
+
+    /// The patterns the cameras photograph.
+    #[must_use]
+    pub fn code(&self) -> &GrayCode {
+        &self.code
+    }
+
+    /// Records `camera_id`'s measured lag.
+    pub fn set_lag(&mut self, camera_id: &str, lag_ms: u64) {
+        if let Some(d) = self.decoders.iter_mut().find(|d| d.slot.id == camera_id) {
+            d.lag_ms = lag_ms;
+        }
+    }
+
+    /// Leaves `camera_id` out: it stopped, froze or fell behind, and the scan goes on without it.
+    pub fn drop_camera(&mut self, camera_id: &str) {
+        self.decoders.retain(|d| d.slot.id != camera_id);
+    }
+
+    /// The cameras still taking part.
+    #[must_use]
+    pub fn cameras(&self) -> Vec<&str> {
+        self.decoders.iter().map(|d| d.slot.id.as_str()).collect()
     }
 
     /// Sets the minimum resolvable stripe width (in projector pixels) for `camera_id`.
@@ -121,40 +199,46 @@ impl MultiCamCapture {
                 return;
             }
         }
+        let kind = self.code.frames().get(pattern_idx).copied();
         if let Some(entry) = self.decoders.iter_mut().find(|d| d.slot.id == camera_id) {
             if entry.dims != (gray.width, gray.height) {
                 entry.dec = Decoder::new(&self.code, gray.width, gray.height);
                 entry.dims = (gray.width, gray.height);
             }
-            entry.dec.add(pattern_idx, gray);
-        }
-    }
-
-    /// Captures the latest frame from each live stream for `pattern_idx`.
-    pub fn snapshot_streams(
-        &mut self,
-        pattern_idx: usize,
-        streams: &[(String, Arc<dyn CameraStream>)],
-    ) {
-        for (cid, stream) in streams {
-            if let Some(frame) = stream.latest() {
-                let gray = frame_to_gray(&frame);
-                self.add_frame(cid, pattern_idx, &gray);
+            match kind {
+                Some(PatternFrame::White) => entry.white = Some(gray.clone()),
+                Some(PatternFrame::Black) => entry.black = Some(gray.clone()),
+                _ => {}
             }
+            entry.dec.add(pattern_idx, gray);
         }
     }
 
     /// Decodes every auxiliary view into [`AuxScanView`] entries ready to save under `<projector>/views/`.
     #[must_use]
     pub fn finish(self) -> HashMap<String, AuxScanView> {
-        let settings = DecodeSettings::default();
+        let settings = if self.careful {
+            lumap_vision::careful::settings()
+        } else {
+            DecodeSettings::default()
+        };
         let mut out = HashMap::new();
         for entry in self.decoders {
             let scan = entry.dec.finish(&settings);
+            if scan.stats.valid_fraction < AUX_MIN_VALID {
+                log::info!(
+                    target: "lumap::scan",
+                    "{}: read too little of this projector to keep ({:.1} %)",
+                    entry.slot.name,
+                    scan.stats.valid_fraction * 100.0
+                );
+                continue;
+            }
             let mut corr = scan.correspondence;
             corr.median_filter();
             let map = corr.invert();
             let dev = entry.slot.kind.device_name().to_string();
+            let key = entry.slot.hub_key();
             let info = ScanInfo {
                 camera: dev.clone(),
                 projector_size: (corr.proj_w, corr.proj_h),
@@ -166,9 +250,9 @@ impl MultiCamCapture {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_secs()),
                 troubles: Vec::new(),
-                careful: false,
+                careful: self.careful,
                 merged: false,
-                view: lumap_sources::live_input::camera::view_of(&dev),
+                view: lumap_sources::live_input::camera::view_of(&key),
                 closeups: Vec::new(),
                 lens: lumap_vision::lens::fit_from_scan(&corr)
                     .filter(|f| !f.lens.is_identity())

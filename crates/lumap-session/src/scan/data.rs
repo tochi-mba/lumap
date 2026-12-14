@@ -736,7 +736,7 @@ fn downscale_rgba(src: &Rgba, max_w: u32) -> Rgba {
     })
 }
 
-pub use super::store::{ScanStore, TURNED};
+pub use super::store::{Coarse, ScanStore, TURNED};
 
 #[cfg(test)]
 mod data_tests {

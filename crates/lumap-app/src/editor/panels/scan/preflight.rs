@@ -256,6 +256,7 @@ pub fn preflight_panel(
             if !selected.is_empty() {
                 turn::row(ui, editor, hub, &selected);
             }
+            extra_cameras_row(ui, editor, hub, now);
             preflight_projectors_row(ui, editor);
         });
 }
@@ -284,6 +285,38 @@ fn preflight_header(
         }
         if !selected.is_empty() {
             ui.label(RichText::new(selected).weak().small());
+        }
+    });
+}
+
+/// The extra cameras, opened and warmed here so they are running before a scan's stripes start
+/// (each opens on a thread of its own, and a phone can take many seconds).
+fn extra_cameras_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, now: Instant) {
+    let extras = editor.project.camera.view_cameras();
+    if extras.is_empty() {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Extra cameras:").weak().small());
+        for slot in extras {
+            let key = slot.hub_key();
+            let _ = hub.ensure(&key, now);
+            let (word, tone) = match hub.status_for(&key) {
+                CameraStatus::On { .. } => ("ready", crate::theme::PillTone::Signal),
+                CameraStatus::Starting | CameraStatus::Off => {
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(200));
+                    ("waking", crate::theme::PillTone::Warning)
+                }
+                CameraStatus::Frozen { .. } => ("frozen", crate::theme::PillTone::Live),
+                CameraStatus::Failed(_) => ("problem", crate::theme::PillTone::Live),
+            };
+            let pill = crate::theme::pill_tone(ui, &format!("{}: {word}", slot.name), tone);
+            if let Some(why) = hub.problem(&key) {
+                pill.on_hover_text(format!(
+                    "{why}. A scan goes on without this camera if it is not ready."
+                ));
+            }
         }
     });
 }

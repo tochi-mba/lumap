@@ -10,6 +10,8 @@ pub mod arcade_banner;
 pub mod beat_strip;
 pub mod bus;
 pub mod camera;
+pub mod camera_slots;
+pub mod camera_wifi;
 mod companion_canvas;
 pub mod companion_connect;
 pub mod companion_menu;

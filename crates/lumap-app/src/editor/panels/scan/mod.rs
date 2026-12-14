@@ -161,20 +161,7 @@ fn sheet_body(
         Phase::Showing | Phase::Decoding => {
             stage::show(ui, session, progress, max_h, state);
             meters::show(ui, session, progress);
-            let aux_views = editor.project.camera.view_cameras();
-            if !aux_views.is_empty() {
-                ui.add_space(4.0);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("Participating cameras:").weak().small());
-                    for slot in aux_views {
-                        crate::theme::pill_tone(
-                            ui,
-                            &format!("{} ({})", slot.name, slot.role.label()),
-                            crate::theme::PillTone::Signal,
-                        );
-                    }
-                });
-            }
+            extra_cameras(ui, session);
             if progress.phase == Phase::Showing {
                 ui.add_space(6.0);
                 if ui.button("Stop scanning").clicked() {
@@ -234,6 +221,38 @@ fn sheet_body(
             }
         }
     }
+}
+
+/// The extra cameras taking part in a scan: each with its measured lag, or why it was left out.
+fn extra_cameras(ui: &mut egui::Ui, session: &ScanSession) {
+    let cams = session.extra_cameras();
+    if cams.is_empty() {
+        return;
+    }
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Participating cameras:").weak().small());
+        for cam in cams {
+            let (text, tone) = match (&cam.lost, cam.lag) {
+                (Some(_), _) => (
+                    format!("{} (left out)", cam.name),
+                    crate::theme::PillTone::Live,
+                ),
+                (None, Some(lag)) => (
+                    format!("{} ({} ms behind)", cam.name, lag.as_millis()),
+                    crate::theme::PillTone::Signal,
+                ),
+                (None, None) => (
+                    format!("{} (timing)", cam.name),
+                    crate::theme::PillTone::Warning,
+                ),
+            };
+            let pill = crate::theme::pill_tone(ui, &text, tone);
+            if let Some(why) = &cam.lost {
+                pill.on_hover_text(why);
+            }
+        }
+    });
 }
 
 /// The title, which projector is up (and how the others stand), and the time left.

@@ -233,6 +233,7 @@ mod map_tests;
 mod map_toolbar_tests;
 mod mask_pin_menu_tests;
 mod multicam_map_tests;
+mod multicam_setup_tests;
 mod music_tests;
 mod now_playing_tests;
 mod pads_tests;
