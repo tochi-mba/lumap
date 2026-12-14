@@ -226,7 +226,9 @@ value, so a TouchOSC or Lemur layout follows the app.
    (*Refresh MIDI ports* lists them at once): a controller that is plugged in gets a
    **Connect** button of its own, or pick one and *Open MIDI port* (saved in settings). A port
    that does not open, or a controller pulled out since, is said on the card, on the bar across
-   Perform and in the check before going live.
+   Perform and in the check before going live. Plugged in again, the controller is opened
+   again by itself (in a live show too) and the status line says so; one you disconnected
+   by hand stays closed.
 2. Pick a **Learn target** (master, blackout, GO, stop, the music and ambient levels, every
    cue, every surface's opacity and every projector's brightness, each with its address), or
    type any address in *Learn address* (*MIDI learn opacity* in a surface inspector fills it

@@ -33,6 +33,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - **True-Black Looks, Surface-Shaped Rendering & Seamless Loops**:
   - Procedural looks and all photo scenes now throw `0` RGB where nothing is lit (zeroed background floors, soft edge vignette, `< 0.02` dark-floor crush), with one-pixel smoothstep edges and ordered dithering; `Water` is ripple rings on dark water, `Fire` is blackbody, `Aurora` is dual-hue, and a new tapered `Candle` generator backs the Candlelight look.
   - Generators and `TestPattern::Grid` render at the shape of the surface that shows them (the grid's circle is round at 16:9) and portrait photo scenes keep their native aspect; loop seams are closed on `Scan`, `Blocks`, `NeonSubway`, `Waterfall`, `LilacChaser`, `CafeWall` and the other audited scenes; `Strobe` defaults to 2.5 flashes a second with a validator and inspector warning above 3.
+- A MIDI controller that is pulled out and plugged in again is opened again by itself, in a live show too, and the status line says so; one disconnected by hand stays closed.
 
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:

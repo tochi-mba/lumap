@@ -59,6 +59,39 @@ impl PanelState {
             .is_some()
             .then_some(self.midi_ports.as_slice())
     }
+
+    /// The controller to open again, asked for once: `open` (the port lumap has open) was
+    /// missing from a list of ports and the list now has it back. A port closed by hand is no
+    /// longer `open`, so it is forgotten and stays closed.
+    pub fn midi_came_back(&mut self, open: Option<&str>) -> Option<String> {
+        let Some(name) = open else {
+            self.midi_gone = None;
+            return None;
+        };
+        let present = self.known_midi_ports()?.iter().any(|p| p == name);
+        let was_gone = self.midi_gone.as_deref() == Some(name);
+        if present {
+            self.midi_gone = None;
+            was_gone.then(|| name.to_string())
+        } else {
+            self.midi_gone = Some(name.to_string());
+            None
+        }
+    }
+}
+
+/// Opens the controller again when it was pulled out and is back among the ports, and says so.
+/// Called wherever the ports are watched (the MIDI card and the safety bus, live show
+/// included), so it needs no click.
+pub fn reconnect(editor: &mut Editor, state: &mut PanelState) {
+    let open = editor.midi.as_ref().map(|m| m.name().to_string());
+    let Some(name) = state.midi_came_back(open.as_deref()) else {
+        return;
+    };
+    // A port that will not open has said why in the status line and on the MIDI card.
+    if editor.set_midi_port(Some(&name)).is_ok() {
+        editor.status = format!("MIDI: {name} is plugged in again, connected by itself");
+    }
 }
 
 /// "CC 7 · channel 1", "Note 60 · channel 10": channels counted from one, as on the hardware.
@@ -103,6 +136,7 @@ fn forget_label(mappings: &[MidiMapping], index: usize) -> String {
 pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions: &mut Actions) {
     let now = Instant::now();
     state.poll_midi_ports(now);
+    reconnect(editor, state);
     ports(ui, editor, state, actions, now);
     if let Some(e) = editor.last_midi {
         ui.label(
@@ -186,7 +220,7 @@ fn ports(
         if gone {
             ui.label(
                 RichText::new(format!(
-                    "{name} is no longer connected. Plug it in again, then Connect."
+                    "{name} is no longer connected. Plug it in again: lumap connects it by itself."
                 ))
                 .small()
                 .color(crate::theme::DANGER_FG),
@@ -397,5 +431,43 @@ mod tests {
         state.refresh_midi_ports(start + REFRESH);
         assert_eq!(state.known_midi_ports(), Some(&[][..]));
         assert!(state.midi_listing.is_none());
+    }
+
+    #[test]
+    fn a_controller_pulled_out_and_plugged_in_again_is_opened_once_by_itself() {
+        let there: fn() -> Vec<String> = || vec!["Pad".to_string(), "Keys".to_string()];
+        let pulled: fn() -> Vec<String> = || vec!["Keys".to_string()];
+        let mut state = PanelState::default();
+        let now = Instant::now();
+        // Before any list there is nothing to go by.
+        assert_eq!(state.midi_came_back(Some("Pad")), None);
+
+        // Present, gone (twice: the list comes every few seconds), present again.
+        let mut asked = Vec::new();
+        for lister in [there, pulled, pulled, there, there] {
+            state.midi_lister = lister;
+            state.refresh_midi_ports(now);
+            // Every frame asks; only the frame that sees it back gets an answer.
+            for _frame in 0..3 {
+                asked.extend(state.midi_came_back(Some("Pad")));
+            }
+        }
+        assert_eq!(asked, ["Pad"], "one reopen, when it is back");
+        assert_eq!(state.midi_gone, None);
+
+        // Closed by hand while it is out: forgotten, so plugging it in opens nothing.
+        state.midi_lister = pulled;
+        state.refresh_midi_ports(now);
+        assert_eq!(state.midi_came_back(Some("Pad")), None);
+        assert_eq!(state.midi_gone.as_deref(), Some("Pad"));
+        assert_eq!(state.midi_came_back(None), None);
+        assert_eq!(state.midi_gone, None);
+        state.midi_lister = there;
+        state.refresh_midi_ports(now);
+        assert_eq!(state.midi_came_back(None), None);
+        // Another controller opened meanwhile is not mistaken for the one that went.
+        state.midi_gone = Some("Pad".to_string());
+        assert_eq!(state.midi_came_back(Some("Keys")), None);
+        assert_eq!(state.midi_gone, None);
     }
 }

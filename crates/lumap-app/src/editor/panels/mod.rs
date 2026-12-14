@@ -348,6 +348,9 @@ pub struct PanelState {
     pub midi_lister: fn() -> Vec<String>,
     /// A list of the MIDI ports being fetched on another thread, if one is.
     pub midi_listing: Option<std::sync::mpsc::Receiver<Vec<String>>>,
+    /// The open controller a list of ports did not have: pulled out, and opened again by
+    /// itself when a later list has it back.
+    pub midi_gone: Option<String>,
     /// Address typed into the MIDI learn box.
     pub midi_address: String,
     /// The fader range the next learned control gets: its lowest and highest value.
@@ -501,6 +504,7 @@ impl Default for PanelState {
             midi_ports_at: None,
             midi_lister: || lumap_control::midi::ports().unwrap_or_default(),
             midi_listing: None,
+            midi_gone: None,
             midi_address: "/show/master".into(),
             midi_range: (0.0, 1.0),
             open_scenes: std::collections::BTreeSet::new(),

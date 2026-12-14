@@ -32,8 +32,10 @@ pub fn safety_bus(
     now: f64,
 ) {
     // A controller that is open or mapped is watched: pulled out, the strip says so.
+    // Plugged in again, it is opened again by itself, in a live show too.
     if editor.midi.is_some() || !editor.project.midi.mappings.is_empty() {
         state.poll_midi_ports(Instant::now());
+        super::midi::reconnect(editor, state);
     }
     egui::Panel::top("lumap-safety-bus").show(ui, |ui| {
         ui.add_space(4.0);
