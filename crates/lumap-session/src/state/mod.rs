@@ -524,6 +524,7 @@ pub mod reconcile;
 pub mod rules;
 pub mod selection;
 mod session;
+mod source_group;
 pub mod stage;
 pub use music::{Transport, CROSSFADE};
 pub use readiness::{Check, Fix, PlacedReport, Readiness};

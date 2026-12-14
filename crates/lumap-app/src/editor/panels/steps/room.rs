@@ -1,14 +1,12 @@
 //! The content panel's controls for camera content: a room effect (which one, tint, speed),
 //! paint (light or hand, brush, colour, width, fade, clear) and the live camera.
 
+use super::super::super::room::whole::{self, ShowOn};
 use super::super::super::{camera::CameraHub, Editor, Selection};
 use super::super::{draft_field, midi_learn_button, Actions, PanelState};
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
-use lumap_core::project::{
-    BlendMode, Brush, Crop, PaintInput, RoomEffect, Source, SourceKind, Surface,
-};
-use lumap_core::warp::{Quad, WarpKind};
+use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
 
 /// Picks the projector to use for a room/paint effect: `preferred` if valid, else the first
 /// projector that has a ready scan, else the first projector in the show.
@@ -52,7 +50,8 @@ pub fn open_placed_window(editor: &mut Editor, projector: &str) {
 }
 
 /// Puts a room effect (such as `Snow that settles`) live across the entire `projector` frame so
-/// scanned ledges and shadows align 1:1 with the real wall.
+/// scanned ledges and shadows align 1:1 with the real wall, and across every other scanned
+/// projector's frame with it: the whole room.
 pub fn apply_room_effect(
     editor: &mut Editor,
     projector: &str,
@@ -80,10 +79,11 @@ pub fn apply_room_effect(
             effect.label()
         )
     };
-    apply_full_frame_effect(editor, projector, effect.label(), kind, status)
+    apply_full_frame_effect(editor, projector, effect.label(), &kind, status)
 }
 
-/// Puts a live wall-painting source (`PaintInput::Light` or `Hand`) across `projector`.
+/// Puts a live wall-painting source (`PaintInput::Light` or `Hand`) across `projector` and
+/// every other scanned projector.
 pub fn apply_paint_effect(
     editor: &mut Editor,
     projector: &str,
@@ -106,7 +106,7 @@ pub fn apply_paint_effect(
         Some(why) => format!("{title} is on {projector}, but hands cannot be followed. {why}"),
         None => format!("{title} is live on {projector}"),
     };
-    apply_full_frame_effect(editor, projector, title, kind, status)
+    apply_full_frame_effect(editor, projector, title, &kind, status)
 }
 
 /// Why hands cannot be followed on this computer, when they cannot (see
@@ -120,7 +120,7 @@ fn apply_full_frame_effect(
     editor: &mut Editor,
     projector: &str,
     action_label: &str,
-    kind: SourceKind,
+    kind: &SourceKind,
     status: String,
 ) -> Result<String, String> {
     if editor.project.output(projector).is_none() {
@@ -129,92 +129,95 @@ fn apply_full_frame_effect(
     if editor.show_mode {
         return Err("Leave show mode before adding a room effect.".into());
     }
-    let full_warp = WarpKind::Quad(Quad::full_frame());
-    let existing_surface = editor
-        .project
-        .surfaces_for_output(projector)
-        .into_iter()
-        .find(|s| {
-            s.warp == full_warp
-                && editor.project.source(&s.source).is_some_and(|src| {
-                    matches!(src.kind, SourceKind::Room { .. } | SourceKind::Paint { .. })
-                })
-        })
-        .map(|s| s.id.clone());
-
-    let mut chosen_surface = existing_surface.clone().unwrap_or_default();
-    let mut added_source = false;
-    let out = projector.to_string();
-    let ok = editor.edit_named(format!("{action_label} on {projector}"), |p| {
-        let source_id = if let Some(existing) = p.sources.iter().find(|s| s.kind == kind) {
-            existing.id.clone()
-        } else {
-            let fresh = p.fresh_id(kind.label());
-            p.sources.push(Source {
-                id: fresh.clone(),
-                kind,
-            });
-            added_source = true;
-            fresh
-        };
-        if let Some(sid) = &existing_surface {
-            if let Some(surf) = p.surface_mut(sid) {
-                surf.source = source_id;
-                surf.visible = true;
-                surf.opacity = 1.0;
-            }
-            return;
-        }
-        let has_other_visible = p
-            .surfaces_for_output(&out)
-            .iter()
-            .any(|s| s.visible && s.opacity > 0.0);
-        let top_z = p
-            .surfaces
-            .iter()
-            .map(|s| s.z)
-            .max()
-            .unwrap_or(-1)
-            .saturating_add(1);
-        let sid = p.fresh_id("room");
-        chosen_surface.clone_from(&sid);
-        p.surfaces.push(Surface {
-            id: sid,
-            output: out,
-            source: source_id,
-            z: top_z,
-            visible: true,
-            opacity: 1.0,
-            level: 1.0,
-            source_quad: None,
-            pins: Vec::new(),
-            blend_mode: if has_other_visible {
-                BlendMode::Add
-            } else {
-                BlendMode::Normal
-            },
-            crop: Crop::default(),
-            warp: full_warp,
-            masks: Vec::new(),
-            locked: false,
-            face_anchor: None,
-        });
-    });
-    if !ok || chosen_surface.is_empty() {
+    // The whole room: the projector asked for and every other scanned one, as one step. The
+    // edit goes through the show's sources itself, and the ones it did not touch keep running.
+    let label = format!("{action_label} on {projector}");
+    let Some(chosen_surface) = whole::lay(editor, projector, &label, kind) else {
         return Err("Could not apply room effect.".into());
-    }
-    if added_source {
-        editor.reload_sources();
-    }
+    };
     editor.selection = Selection::Surface {
         id: chosen_surface.clone(),
         mask: None,
     };
     editor.extra_selected.clear();
     editor.yield_stage_for_content(action_label);
-    open_placed_window(editor, projector);
-    editor.status = status;
+    let covers = whole::room_projectors(editor, projector);
+    for covered in &covers {
+        open_placed_window(editor, covered);
+    }
+    editor.status = if covers.len() > 1 {
+        format!("{status} (whole room: {} projectors)", covers.len())
+    } else {
+        status
+    };
     Ok(chosen_surface)
+}
+
+/// Edits source `id` in the inspector and, when it is one of a family over the whole room,
+/// the same effect on the other projectors with it, as one step.
+fn edit_kin(editor: &mut Editor, id: &str, commit: bool, f: impl Fn(&mut SourceKind)) {
+    let kin = whole::family(&editor.project, id);
+    if kin.len() > 1 {
+        editor.edit_sources_live(&kin, commit, f);
+    } else {
+        editor.edit_source_live(id, commit, f);
+    }
+}
+
+/// A dragged value of source `id` and its family: each step of the drag, then its end.
+fn drag_kin(editor: &mut Editor, id: &str, r: &egui::Response, f: impl Fn(&mut SourceKind)) {
+    if r.changed() {
+        edit_kin(editor, id, false, f);
+    }
+    super::super::finish_drag(editor, r);
+}
+
+/// What the "Show on" list calls a choice.
+fn show_on_label(choice: &ShowOn) -> String {
+    match choice {
+        ShowOn::WholeRoom => "Whole room (every scanned projector)".into(),
+        ShowOn::Projector(id) => id.clone(),
+    }
+}
+
+/// Where a room or paint source is shown: one projector, or the whole room.
+fn show_on_row(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
+    let Some(now) = whole::shown_on(editor, id) else {
+        return;
+    };
+    let mut choices = vec![ShowOn::WholeRoom];
+    choices.extend(
+        editor
+            .project
+            .outputs
+            .iter()
+            .map(|o| ShowOn::Projector(o.id.clone())),
+    );
+    let mut chosen = now.clone();
+    // The list spells the whole room out; the closed box keeps to what fits a narrow panel.
+    let shown = match &chosen {
+        ShowOn::WholeRoom => "Whole room".to_string(),
+        ShowOn::Projector(projector) => projector.clone(),
+    };
+    egui::ComboBox::from_label("Show on")
+        .width((ui.available_width() - 96.0).clamp(80.0, 180.0))
+        .truncate()
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            for choice in choices {
+                let label = show_on_label(&choice);
+                ui.selectable_value(&mut chosen, choice, label);
+            }
+        });
+    if chosen == now {
+        return;
+    }
+    if !whole::show_on(editor, id, &chosen) {
+        editor.status = "Leave show mode to move a room effect.".into();
+    } else if whole::shown_on(editor, id).as_ref() != Some(&chosen) {
+        editor.status =
+            "No other projector is scanned yet: scan one and it joins the whole room.".into();
+    }
 }
 
 /// Controls for a `Room`, `Paint` or `Camera` source; nothing for other kinds.
@@ -238,6 +241,7 @@ pub fn controls(
         } => {
             ui.separator();
             scan_note(ui, editor, projector, *effect == RoomEffect::Snow, actions);
+            show_on_row(ui, editor, id);
             let mut chosen = *effect;
             egui::ComboBox::from_label("Effect")
                 .selected_text(chosen.label())
@@ -247,7 +251,7 @@ pub fn controls(
                     }
                 });
             if chosen != *effect {
-                editor.edit_source(id, |k| {
+                edit_kin(editor, id, true, |k| {
                     if let SourceKind::Room { effect, .. } = k {
                         *effect = chosen;
                     }
@@ -275,9 +279,9 @@ pub fn controls(
                     );
                     r.labelled_by(lbl.id);
                     if let Some(next_text) = done {
-                        editor.edit_source(id, |k| {
+                        edit_kin(editor, id, true, |k| {
                             if let SourceKind::Room { text, .. } = k {
-                                *text = next_text;
+                                text.clone_from(&next_text);
                             }
                         });
                     }
@@ -295,6 +299,7 @@ pub fn controls(
         } => {
             ui.separator();
             scan_note(ui, editor, projector, false, actions);
+            show_on_row(ui, editor, id);
             let mut i = *input;
             egui::ComboBox::from_label("Draw with")
                 .selected_text(i.label())
@@ -312,7 +317,7 @@ pub fn controls(
                     }
                 });
             if i != *input || b != *brush {
-                editor.edit_source(id, |k| {
+                edit_kin(editor, id, true, |k| {
                     if let SourceKind::Paint { input, brush, .. } = k {
                         *input = i;
                         *brush = b;
@@ -327,7 +332,7 @@ pub fn controls(
                     .labelled_by(label.id);
                 #[allow(clippy::float_cmp)]
                 if cr.changed() && c != *color {
-                    editor.edit_source_live(id, false, |k| {
+                    edit_kin(editor, id, false, |k| {
                         if let SourceKind::Paint { color, .. } = k {
                             *color = c;
                         }
@@ -338,7 +343,7 @@ pub fn controls(
             let mut s = *size;
             ui.horizontal(|ui| {
                 let r = ui.add(egui::Slider::new(&mut s, 2.0..=80.0).text("Width (px)"));
-                super::super::apply_source_drag(editor, id, &r, |k| {
+                drag_kin(editor, id, &r, |k| {
                     if let SourceKind::Paint { size, .. } = k {
                         *size = s;
                     }
@@ -347,7 +352,7 @@ pub fn controls(
             });
             let mut f = *fade_seconds;
             let r2 = ui.add(egui::Slider::new(&mut f, 0.0..=30.0).text("Fade after (s, 0 keeps)"));
-            super::super::apply_source_drag(editor, id, &r2, |k| {
+            drag_kin(editor, id, &r2, |k| {
                 if let SourceKind::Paint { fade_seconds, .. } = k {
                     *fade_seconds = f;
                 }
@@ -686,7 +691,7 @@ fn tint_and_speed(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32;
             .labelled_by(label.id);
         #[allow(clippy::float_cmp)]
         if cr.changed() && c != color {
-            editor.edit_source_live(id, false, |k| {
+            edit_kin(editor, id, false, |k| {
                 if let SourceKind::Room { color, .. } = k {
                     *color = c;
                 }
@@ -697,11 +702,99 @@ fn tint_and_speed(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32;
     let mut sp = speed;
     ui.horizontal(|ui| {
         let r = ui.add(egui::Slider::new(&mut sp, 0.0..=4.0).text("Speed"));
-        super::super::apply_source_drag(editor, id, &r, |k| {
+        drag_kin(editor, id, &r, |k| {
             if let SourceKind::Room { speed, .. } = k {
                 *speed = sp;
             }
         });
         midi_learn_button(ui, editor, &format!("/source/{id}/speed"), MidiMode::Fader);
     });
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::project::demo_project;
+
+    /// The source a room effect put on `projector` shows, when that fills its frame.
+    fn snow_on(editor: &Editor, projector: &str) -> Option<String> {
+        editor
+            .project
+            .surfaces_for_output(projector)
+            .into_iter()
+            .find(|s| {
+                matches!(
+                    editor.project.source(&s.source).map(|src| &src.kind),
+                    Some(SourceKind::Room { projector: p, effect: RoomEffect::Snow, .. })
+                        if p == projector
+                )
+            })
+            .map(|s| s.source.clone())
+    }
+
+    #[test]
+    fn a_room_effect_from_the_library_covers_every_scanned_projector() {
+        let mut editor = Editor::new(demo_project(), None);
+        for projector in ["left", "right"] {
+            editor
+                .scans
+                .put(lumap_session::scan::leaning_scan(projector));
+        }
+        let surface = apply_room_effect(&mut editor, "left", RoomEffect::Snow).unwrap();
+        assert_eq!(editor.project.surface(&surface).unwrap().output, "left");
+        assert!(editor.status.contains("whole room: 2 projectors"));
+        let (left, right) = (
+            snow_on(&editor, "left").unwrap(),
+            snow_on(&editor, "right").unwrap(),
+        );
+        assert_ne!(left, right, "each projector draws through its own scan");
+        assert_eq!(whole::shown_on(&editor, &left), Some(ShowOn::WholeRoom));
+        assert_eq!(
+            show_on_label(&ShowOn::WholeRoom),
+            "Whole room (every scanned projector)"
+        );
+        assert_eq!(show_on_label(&ShowOn::Projector("left".into())), "left");
+        // An edit in the inspector reaches the whole family, as one step back.
+        edit_kin(&mut editor, &left, true, |k| {
+            if let SourceKind::Room { speed, .. } = k {
+                *speed = 2.0;
+            }
+        });
+        let speed = |editor: &Editor, id: &str| match editor.project.source(id).map(|s| &s.kind) {
+            Some(SourceKind::Room { speed, .. }) => *speed,
+            _ => f32::NAN,
+        };
+        assert!((speed(&editor, &left) - 2.0).abs() < 1e-6);
+        assert!((speed(&editor, &right) - 2.0).abs() < 1e-6);
+        assert_eq!(whole::shown_on(&editor, &right), Some(ShowOn::WholeRoom));
+        assert!(editor.undo());
+        assert!((speed(&editor, &left) - 1.0).abs() < 1e-6);
+        assert!((speed(&editor, &right) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn with_one_projector_scanned_an_effect_stays_on_it() {
+        let mut editor = Editor::new(demo_project(), None);
+        editor.scans.put(lumap_session::scan::leaning_scan("left"));
+        apply_room_effect(&mut editor, "left", RoomEffect::Snow).unwrap();
+        let left = snow_on(&editor, "left").unwrap();
+        assert!(snow_on(&editor, "right").is_none());
+        assert!(!editor.status.contains("whole room"));
+        assert_eq!(
+            whole::shown_on(&editor, &left),
+            Some(ShowOn::Projector("left".into()))
+        );
+        // A lone source is edited the way it always was.
+        edit_kin(&mut editor, &left, true, |k| {
+            if let SourceKind::Room { speed, .. } = k {
+                *speed = 3.0;
+            }
+        });
+        assert!(matches!(
+            editor.project.source(&left).map(|s| &s.kind),
+            Some(SourceKind::Room { speed, .. }) if (*speed - 3.0).abs() < 1e-6
+        ));
+        assert!(apply_room_effect(&mut editor, "nowhere", RoomEffect::Snow).is_err());
+    }
 }
