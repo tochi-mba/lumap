@@ -472,3 +472,78 @@ fn source_settings_show_the_file_name_keep_addresses_in_tooltips_and_open_settin
     click(&mut h, "Open Settings");
     assert!(h.state().panels.settings_open);
 }
+
+#[test]
+fn the_all_view_folds_the_looks_after_the_first_category() {
+    use crate::editor::panels::steps::content::{FEWER_LOOKS, MORE_LOOKS};
+    let mut h = harness(Editor::new(demo_project(), None));
+    // Not `design_library`: that helper unfolds every category.
+    click(&mut h, "Design");
+    click(&mut h, "Library");
+    // Scenes is open; Nature's Campfire waits behind the button.
+    assert!(h.query_by_label("Astrolabe vault").is_some());
+    assert!(h.query_by_label("Campfire").is_none());
+    click(&mut h, MORE_LOOKS);
+    assert!(h.query_by_label("Campfire").is_some());
+    click(&mut h, FEWER_LOOKS);
+    assert!(h.query_by_label("Campfire").is_none());
+    // A search shows every match, folded or not.
+    h.state_mut().panels.library.search = "campfire".into();
+    settle(&mut h);
+    assert!(h.query_by_label("Campfire").is_some());
+    assert!(h.query_by_label(MORE_LOOKS).is_none(), "nothing to unfold");
+    // The Looks filter shows every category.
+    h.state_mut().panels.library.search.clear();
+    click(&mut h, "Looks");
+    assert!(h.query_by_label("Campfire").is_some());
+}
+
+#[test]
+fn what_add_makes_goes_on_the_selected_surface_or_the_status_says_where_to_put_it() {
+    use crate::editor::panels::steps::content::ADVANCED;
+    use lumap_core::project::SourceKind;
+    let mut h = on_content();
+    // Off the All view, so the "Mote Pet" tile does not share the menu item's name.
+    click(&mut h, "Patterns & Solids");
+    let shown = |h: &Harness<'static, LumapApp>| -> Vec<String> {
+        let p = &h.state().editor.project;
+        p.surfaces.iter().map(|s| s.source.clone()).collect()
+    };
+    let before = shown(&h);
+    let left = source_of(&h, "wall-left");
+    // Nothing selected: the pet joins the show on no surface, and the status says so.
+    click(&mut h, "+ Add");
+    click(&mut h, "Mote Pet");
+    let pet = h.state().editor.project.sources.last().unwrap().clone();
+    assert!(matches!(pet.kind, SourceKind::Pet(_)));
+    assert_eq!(shown(&h), before, "no surface changed");
+    assert!(
+        h.state().editor.status.contains("drag it onto a surface"),
+        "{}",
+        h.state().editor.status
+    );
+    // A selected surface, the Apply to target, takes what + Add makes.
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "logo".into(),
+        mask: None,
+    };
+    settle(&mut h);
+    click(&mut h, "+ Add");
+    click(&mut h, "3D Illusion");
+    let globe = source_of(&h, "logo");
+    assert!(matches!(
+        h.state().editor.project.source(&globe).map(|s| &s.kind),
+        Some(SourceKind::Illusion(_))
+    ));
+    assert_eq!(source_of(&h, "wall-left"), left, "only the selection");
+    // The rarely needed inputs wait under Advanced.
+    click(&mut h, "+ Add");
+    assert!(h.query_by_label("Spout receiver").is_none());
+    click(&mut h, ADVANCED);
+    click(&mut h, "Spout receiver");
+    let spout = source_of(&h, "logo");
+    assert!(matches!(
+        h.state().editor.project.source(&spout).map(|s| &s.kind),
+        Some(SourceKind::Spout { .. })
+    ));
+}

@@ -252,6 +252,8 @@ fn a_first_timer_goes_from_the_start_page_to_a_live_show() {
 
     // Drag a look onto the surface from Design Library.
     click(&mut h, "Library");
+    // Romance is folded behind the All view's "Show every look".
+    click(&mut h, crate::editor::panels::steps::content::MORE_LOOKS);
     let target = h.state().canvas.last_rect.unwrap().center();
     h.get_by_label("Anniversary").scroll_to_me();
     settle(&mut h);

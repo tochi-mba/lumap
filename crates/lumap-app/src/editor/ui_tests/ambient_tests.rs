@@ -339,8 +339,10 @@ fn the_room_canvas_picks_a_piece_not_the_surface_and_its_inspector_edits_it() {
     click(&mut h, "Add layer");
     click(&mut h, "Starfield");
     assert_eq!(piece(&h).layers.len(), 1);
-    // From here on by the accessible action: on this long, scrolled page a pointer click
-    // aimed at where a control was a frame ago has missed on CI.
+    // The layer and piece buttons by the accessible action: a pointer click on them has missed
+    // on CI for a reason not found yet (todo ambient-inspector-pointer-miss). The chip below
+    // is clicked with the pointer: it missed because `dnd_drag_source` laid a drag-only area
+    // over it, fixed in `room_canvas::chip_row`.
     let press = |h: &mut Harness<'static, LumapApp>, label: &str| {
         h.get_by_label(label).scroll_to_me();
         h.run_steps(20);
@@ -351,7 +353,7 @@ fn the_room_canvas_picks_a_piece_not_the_surface_and_its_inspector_edits_it() {
     assert!(piece(&h).layers.is_empty());
 
     // A widget chip clicked drops in the middle of the picked piece's surface, in a zone.
-    press(&mut h, "Drop Digits clock on the room");
+    click(&mut h, "Drop Digits clock on the room");
     let pieces = h.state().editor.project.ambient.pieces.clone();
     assert_eq!(pieces.len(), 2);
     assert_eq!(pieces[1].surface, "wall-left");

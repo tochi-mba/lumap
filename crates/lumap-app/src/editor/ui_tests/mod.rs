@@ -140,9 +140,13 @@ pub(super) fn design_surfaces(h: &mut Harness<'static, LumapApp>) {
 }
 
 /// Switches to `Design` and activates the `Library` left-rail tab.
+/// Every look category is shown (the All view folds all but the first), so a test can reach
+/// any look tile by name; `content_tests` drives the fold itself.
 pub(super) fn design_library(h: &mut Harness<'static, LumapApp>) {
     click(h, "Design");
     click(h, "Library");
+    h.state_mut().panels.library.more_looks = true;
+    settle(h);
 }
 
 pub(super) fn menu(h: &mut Harness<'static, LumapApp>, menu: &str, item: &str) {

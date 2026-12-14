@@ -164,14 +164,34 @@ fn chip_row(ui: &mut egui::Ui, editor: &mut Editor, output: &str) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
         for chip in chips() {
-            let id = egui::Id::unique(("lumap-room-chip", chip.text));
             let name = chip_name(chip.text);
+            // One widget that senses both: `dnd_drag_source` lays a drag-only area over its
+            // button, and egui gives a press on a drag-only widget on top to the drag, so a
+            // click on the chip never clicked.
             let r = ui
-                .dnd_drag_source(id, chip.clone(), |ui| {
-                    ui.add(egui::Button::new(RichText::new(chip.text).small()))
-                })
-                .inner
+                .add(
+                    egui::Button::new(RichText::new(chip.text).small())
+                        .sense(Sense::click_and_drag()),
+                )
                 .on_hover_text("Drag it onto the room below, or click to drop it in the middle.");
+            r.dnd_set_drag_payload(chip.clone());
+            if r.dragged() {
+                // The chip's name follows the pointer while it is carried.
+                if let Some(at) = ui.ctx().pointer_interact_pos() {
+                    ui.ctx()
+                        .layer_painter(egui::LayerId::new(
+                            egui::Order::Tooltip,
+                            egui::Id::unique(("lumap-room-chip-carried", chip.text)),
+                        ))
+                        .text(
+                            at + egui::vec2(10.0, 4.0),
+                            egui::Align2::LEFT_TOP,
+                            chip.text,
+                            egui::FontId::proportional(11.0),
+                            crate::theme::SIGNAL,
+                        );
+                }
+            }
             r.widget_info(move || {
                 egui::WidgetInfo::labeled(egui::Role::Button, true, name.clone())
             });

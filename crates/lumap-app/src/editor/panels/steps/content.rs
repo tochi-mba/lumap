@@ -10,9 +10,9 @@ pub use super::content_drop::canvas_drop;
 pub(super) use super::content_drop::grid;
 use super::content_drop::{filters, header_add_menu};
 use super::content_previews::{look_preview, pattern_preview, tile_response};
-use super::content_widgets;
 pub use super::content_widgets::WidgetPreset;
 use super::library_menu::LibraryMenu;
+use super::{content_drop, content_widgets};
 use eframe::egui::{self, RichText};
 use lumap_core::illusion::{IllusionConfig, IllusionShape};
 use lumap_core::looks::LOOKS;
@@ -30,6 +30,15 @@ pub const TILE: f32 = 96.0;
 pub(super) const PREVIEW_EVERY: f64 = 0.12;
 /// At most this many previews are redrawn per frame; the rest keep their last picture.
 const PREVIEWS_PER_FRAME: usize = 3;
+
+/// The All view's button that shows the look categories after the first.
+pub const MORE_LOOKS: &str = "Show every look";
+/// The same button once they are shown: back to the first category only.
+pub const FEWER_LOOKS: &str = "Show fewer looks";
+/// The `+ Add` submenu holding the inputs most shows never need.
+pub const ADVANCED: &str = "Advanced";
+/// The header of Project Media's fold holding the Spout receiver row.
+pub const SPOUT_FOLD: &str = "Video from another app (Spout)";
 
 /// What a tile puts on a surface.
 #[derive(Debug, Clone, PartialEq)]
@@ -83,6 +92,8 @@ pub struct LibraryState {
     pub filter: Filter,
     /// Case-insensitive text filter across looks, widgets, effects, media, and patterns.
     pub search: String,
+    /// The All view shows every look category, not only the first.
+    pub more_looks: bool,
     /// Look previews: when each was last drawn, and its texture.
     pub(super) previews: HashMap<usize, (f64, egui::TextureHandle)>,
     /// Pattern previews, drawn once.
@@ -478,7 +489,16 @@ pub fn library_contents(
                     shown_any = true;
                     let look_count: usize = cats.iter().map(|(_, v)| v.len()).sum();
                     crate::theme::section_header(ui, &format!("Looks ({look_count})"));
-                    for (category, cat_looks) in cats {
+                    // The All view opens on the first category; the rest wait behind one button
+                    // so the first screen is not a wall of tiles. A search shows every match.
+                    let folded = filter == Filter::All && query.is_empty();
+                    let shown = if folded && !state.library.more_looks { 1 } else { cats.len() };
+                    let more = (folded && cats.len() > 1).then(|| {
+                        let rest = &cats[1..];
+                        let names: Vec<&str> = rest.iter().map(|(c, _)| c.label()).collect();
+                        (rest.iter().map(|(_, v)| v.len()).sum::<usize>(), names.join(", "))
+                    });
+                    for (category, cat_looks) in cats.into_iter().take(shown) {
                         egui::CollapsingHeader::new(format!(
                             "{} ({})",
                             category.label(),
@@ -512,6 +532,9 @@ pub fn library_contents(
                                 }
                             });
                         });
+                    }
+                    if let Some((n, names)) = more {
+                        content_drop::more_looks_toggle(ui, &mut state.library.more_looks, n, &names);
                     }
                 }
             }
@@ -678,22 +701,7 @@ pub fn library_contents(
                             menu.attach(&r, editor, &Tile::Camera);
                         });
                     }
-                    ui.horizontal_wrapped(|ui| {
-                        let label = ui.label("New Spout sender");
-                        let w = (ui.available_width() - 12.0).clamp(90.0, 160.0);
-                        ui.add(
-                            egui::TextEdit::singleline(&mut state.spout_sender).desired_width(w),
-                        )
-                        .labelled_by(label.id)
-                        .on_hover_text(
-                            "The name another app (Resolume, TouchDesigner…) shares its video as",
-                        );
-                        if ui.button("Add Spout receiver").clicked() {
-                            editor.add_source(SourceKind::Spout {
-                                sender: state.spout_sender.trim().to_string(),
-                            });
-                        }
-                    });
+                    content_drop::spout_fold(ui, editor, &mut state.spout_sender);
                 }
             }
             if matches!(filter, Filter::All | Filter::Patterns) {

@@ -6,8 +6,12 @@ use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use lumap_core::looks::LOOKS;
 use lumap_core::project::{GeneratorKind, PaintInput, RoomEffect, TestPattern};
 
-/// A tile: aspect-preserving preview, wrapped/ellipsized name, hover text; click applies it,
-/// dragging carries it to the canvas. Returns `(response, is_visible)`.
+/// Height of a tile's name strip: room for a name wrapped onto two lines.
+const NAME_STRIP: f32 = 36.0;
+
+/// A tile: aspect-preserving preview, its name wrapped onto up to two lines (ellipsized past
+/// that), hover text; click applies it, dragging carries it to the canvas. Returns
+/// `(response, is_visible)`.
 pub fn tile_response(
     ui: &mut egui::Ui,
     t: &Tile,
@@ -15,7 +19,7 @@ pub fn tile_response(
     hint: &str,
     preview: impl FnOnce(&egui::Context) -> Option<(egui::TextureId, (u32, u32))>,
 ) -> (egui::Response, bool) {
-    let size = egui::vec2(TILE, TILE * 9.0 / 16.0 + 22.0);
+    let size = egui::vec2(TILE, TILE * 9.0 / 16.0 + NAME_STRIP);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
     if !ui.is_rect_visible(rect) {
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
@@ -56,15 +60,12 @@ pub fn tile_response(
     );
     job.wrap = egui::text::TextWrapping {
         max_width: TILE - 12.0,
-        max_rows: 1,
-        break_anywhere: true,
+        max_rows: 2,
+        break_anywhere: false,
         overflow_character: Some('…'),
     };
     let galley = painter.fonts_mut(|f| f.layout_job(job));
-    let text_pos = egui::pos2(
-        rect.min.x + 6.0,
-        (rect.max.y - 5.0 - galley.size().y).max(img.bottom() + 2.0),
-    );
+    let text_pos = egui::pos2(rect.min.x + 6.0, img.bottom() + 3.0);
     painter.galley(text_pos, galley, crate::theme::TEXT);
     painter.rect_stroke(
         rect,

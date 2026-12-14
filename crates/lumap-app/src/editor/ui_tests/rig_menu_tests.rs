@@ -206,7 +206,6 @@ fn plain_scan(dir: &std::path::Path) -> crate::editor::scan::ScanData {
 }
 
 #[test]
-#[ignore = "the forced-Done scan does not reach the results view in the harness; see todo scan-done-menu-ui-test"]
 fn the_finished_scans_picture_has_a_menu_that_goes_to_map() {
     let _settings = settings_guard();
     let dir = tempfile::tempdir().unwrap();
@@ -225,8 +224,14 @@ fn the_finished_scans_picture_has_a_menu_that_goes_to_map() {
     h.state_mut()
         .run_scan_action(&actions, std::time::Instant::now());
     h.run_steps(2);
-    // The scan landed: its results are the one put here.
+    // The scan landed: its results are the one put here, and the show points at it as
+    // adopting a scan does. Without that, the next frame's `ScanStore::sync` drops a scan no
+    // projector names, and the results view has nothing to draw.
     let scan = plain_scan(dir.path());
+    let folder = scan.folder.to_string_lossy().into_owned();
+    h.state_mut()
+        .editor
+        .edit(|p| p.outputs[0].scan = Some(folder));
     h.state_mut().editor.scans.put(scan);
     h.state_mut().scan.as_mut().unwrap().set_done_for_test();
     settle(&mut h);
