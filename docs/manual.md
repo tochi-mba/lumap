@@ -573,6 +573,12 @@ shows white, black and stripe patterns while the others stay black: about twenty
 Keep the camera still and stay out of the light. Lights on or off, lumap measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in `<show>.scan/<projector>/`
 (`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `scan.toml`) and the
 projector remembers its folder (`scan = "…"` in the project file).
+Beside *Scan the room*, *Check & fine-tune...* opens the Calibration Studio on its checklist
+(before any scan, on the camera check and Quick Scan): *Check projector drift*, *Check
+alignment*, *Check position*, *Check glare* and *Sharpen unsure spots*, each with a line on
+when to use it. A connected controller gets one row wherever it is shown (this card, the scan
+results, the controller card, the Light Bridge): *Located*, *Not located yet* or *Controller
+off*, and one *Locate controller* button.
 *Check alignment* runs a two-second check per projector. A scan started before the camera is
 ready waits for it and says why if the camera never starts: twenty seconds for a camera that
 has said why it will not open, 45 for one that is still starting (a phone on a busy computer
