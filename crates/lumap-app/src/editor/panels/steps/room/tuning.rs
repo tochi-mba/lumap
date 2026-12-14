@@ -6,6 +6,7 @@
 
 use super::{drag_kin, edit_kin};
 use crate::editor::panels::midi_learn_button;
+use crate::editor::panels::param_menu::{param_menu, plain};
 use crate::editor::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
@@ -52,6 +53,8 @@ fn share(
     let mut v = now;
     ui.horizontal(|ui| {
         let r = ui.add(egui::Slider::new(&mut v, 0.0..=1.0).text(label));
+        let address = format!("/source/{id}/{param}");
+        param_menu(&r, editor, &address, Some((0.0, 1.0)), plain);
         drag_kin(editor, id, &r, |k| {
             if let SourceKind::Room { tuning, .. } = k {
                 f(tuning, v);
@@ -77,9 +80,11 @@ fn switch(
 ) {
     let mut on = now;
     ui.horizontal(|ui| {
-        if ui.checkbox(&mut on, label).changed() {
+        let r = ui.checkbox(&mut on, label);
+        if r.changed() {
             set(editor, id, true, |t| f(t, on));
         }
+        param_menu(&r, editor, &format!("/source/{id}/{param}"), None, plain);
         midi_learn_button(
             ui,
             editor,

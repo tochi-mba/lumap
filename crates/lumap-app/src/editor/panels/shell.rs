@@ -318,6 +318,7 @@ fn top_controls_items(
             let now = editor.sources.time();
             editor.toggle_blackout(now);
         }
+        super::param_menu::blackout_menu(&bo_r, editor);
     }
 
     if vp_w >= 1220.0 {

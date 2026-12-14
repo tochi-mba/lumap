@@ -186,6 +186,7 @@ pub fn pill_and_popover(
     if pill_r.clicked() {
         state.output_popover_open = !state.output_popover_open;
     }
+    super::param_menu::output_pill_menu(&pill_r, editor, actions);
 
     if vp_w >= 1180.0 && stage.owner != WallOwner::Show {
         pill_tone(

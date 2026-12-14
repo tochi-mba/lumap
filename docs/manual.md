@@ -286,6 +286,15 @@ value, so a TouchOSC or Lemur layout follows the app.
    fader's range can be changed there, and *Forget* removes that one control and leaves any
    other control on the same address alone.
 
+Quicker: right-click any parameter slider or switch (Master, Music level, a surface's
+Opacity, Level and Visible, a projector's colour and blend, a source's speed, a room effect's
+tuning) for **Reset to default** (one undo step), **MIDI Learn** (over the slider's own
+range), **Camera Learn (zone / gesture)**, *Clear MIDI binding* and *Clear Camera binding*
+when something is tied to it, and **Copy OSC path**. Master's menu also has *Master to 0%
+(black)*. The top bar's *Blackout* button has *Toggle blackout*, *Hold wall snapshot* and
+*Master to 0%*; the output pill has *Open all placed windows*, *Identify all* and *Stage
+Layout*.
+
 ### Phone remote
 
 *Start remote* in Step 4 (*Control* sub-tab, or `lumap show … --remote-port 8080`) serves the REX-themed web remote on the LAN; scan the QR code with a phone (also collapsible directly inside Show Mode).

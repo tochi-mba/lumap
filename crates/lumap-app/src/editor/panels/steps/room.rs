@@ -169,7 +169,7 @@ fn edit_kin(editor: &mut Editor, id: &str, commit: bool, f: impl Fn(&mut SourceK
 
 /// A dragged value of source `id` and its family: each step of the drag, then its end.
 fn drag_kin(editor: &mut Editor, id: &str, r: &egui::Response, f: impl Fn(&mut SourceKind)) {
-    if r.changed() {
+    if crate::editor::panels::param_menu::moved(r) {
         edit_kin(editor, id, false, f);
     }
     super::super::finish_drag(editor, r);
@@ -717,6 +717,14 @@ fn tint_and_speed(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32;
     let mut sp = speed;
     ui.horizontal(|ui| {
         let r = ui.add(egui::Slider::new(&mut sp, 0.0..=4.0).text("Speed"));
+        let speed_address = format!("/source/{id}/speed");
+        crate::editor::panels::param_menu::param_menu(
+            &r,
+            editor,
+            &speed_address,
+            Some((0.0, 4.0)),
+            crate::editor::panels::param_menu::plain,
+        );
         drag_kin(editor, id, &r, |k| {
             if let SourceKind::Room { speed, .. } = k {
                 *speed = sp;

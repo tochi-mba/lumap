@@ -623,7 +623,7 @@ pub(in crate::editor::panels) fn apply_source_drag(
     r: &egui::Response,
     f: impl FnOnce(&mut SourceKind),
 ) {
-    if r.changed() {
+    if param_menu::moved(r) {
         editor.edit_source_live(id, false, f);
     }
     finish_drag(editor, r);
@@ -638,8 +638,10 @@ fn param_slider(
     range: std::ops::RangeInclusive<f64>,
 ) {
     let mut v = num(editor, address);
+    let span = Some((*range.start(), *range.end()));
     let r = ui.add(egui::Slider::new(&mut v, range).text(label));
-    if r.changed() {
+    param_menu::param_menu(&r, editor, address, span, param_menu::plain);
+    if param_menu::moved(&r) {
         let live_allowed = editor.show_mode
             && matches!(
                 address,
@@ -665,10 +667,12 @@ fn param_toggle(ui: &mut egui::Ui, editor: &mut Editor, label: &str, address: &s
         .get_param(address)
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    if ui.checkbox(&mut v, label).changed() {
+    let r = ui.checkbox(&mut v, label);
+    if r.changed() {
         editor.set_param(address, ParamValue::Bool(v));
         editor.commit();
     }
+    param_menu::param_menu(&r, editor, address, None, param_menu::plain);
 }
 
 pub use show_mode::{live_lock_screen, LiveCtx};
@@ -747,6 +751,7 @@ mod lab_pill;
 pub mod lab_progress;
 pub mod looks;
 pub mod output_pill;
+pub mod param_menu;
 pub mod scan;
 mod settings;
 pub mod shell;
