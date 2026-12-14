@@ -8,15 +8,21 @@ files: [README.md, docs/manual.md, docs/platforms.json, site/index.html, site/do
 depends: [overhaul-p9-ci-perf-coverage-harness]
 added: 2026-12-12
 ---
-Eliminate codebase-vs-documentation drift permanently with automated `xtask check-docs` validation.
+What is left of the docs, site and installer sync (the rest landed in PR 46: `cargo xtask
+check-docs`, the drift fixes, docs/workspaces.md, docs/vision.md, docs/widgets.md, the site, the
+portfolio card, and the installer bundling every user guide and both engine starter packs).
 
-What & Why:
-- Docs & site claim 45 Looks (actually 47), 4 Phone Remote tabs (5 tabs + Ask), 9 `SourceKind`s (20 exist), outdated defaults (`Notify` vs `Download`, `35%/20%` vs `25%`), `--features spout` instead of `spout,hands`, and omit CLI commands & v0.9-2.0 features; `docs/manual.md:569-590` has a pasted mid-sentence break; `site/docs.html:430` has an invalid `.lumap.toml` snippet failing `lumap validate`; `docs/plans/{lab-ui-parity,multi-camera}.md` still claim `"plan, not built"`; `installer/build.ps1` omits `companion.md`/`lab.md`/`audience-view.md`/`unity-starter`.
+1. The installer change is unverified: `installer/build.ps1` now copies `docs/*.md` (all but
+   `changelog-archive.md`, `platforms.md`, `audience-view.md`) and `examples/unity-starter`,
+   `examples/godot-starter` into the payload, and `installer/smoke-test.ps1` now also checks
+   `docs\workspaces.md`, `examples\unity-starter\LumapStage.cs` and
+   `examples\godot-starter\lumap_stage.gd`. Build it on Windows with Inno Setup 6
+   (`installer/build.ps1 -Version x.y.z`) and run the smoke test; fix any path that is off.
+2. Out-of-date pictures (regenerate on a Windows machine with DX12 through the ignored
+   `render_doc_screenshots` test, never by hand): `site/images/steps/{setup,map,content,show}.png`
+   and `docs/images/editor.png` / `site/images/editor.png` show the old four-step editor (Setup,
+   Map, Content, Show) instead of the Rig / Design / Ambient / Interactive / Perform workspaces;
+   `docs/images/welcome.png` likely predates the current welcome screen.
 
-Changes:
-1. Add `cargo xtask check-docs` to cross-check dynamic counts/tables (`LOOKS`, `SourceKind`, CLI commands, Remote tabs, Settings defaults) against code and validate every `.lumap.toml` snippet in `README.md`, `docs/manual.md`, and `site/docs.html` through `Project::from_toml` + `validate()`.
-2. Fix `docs/manual.md:569-590` prose break, `site/docs.html:430` invalid TOML, `--features spout,hands`, default tables, archive completed plan docs, and document all 2.0 Workspaces, Vision, Multi-Cam, Companion, Widgets, Perform & Remote 2.0 features.
-3. Update `installer/build.ps1` & `installer/lumap.iss` to bundle full docs & engine starter packs with accurate wizard copy.
-
-Done looks like:
-- `cargo xtask check-docs`, `cargo xtask site`, `python scripts/check_site.py`, and `installer/smoke-test.ps1` pass with zero doc/code drift.
+Done looks like: the installer installs the guides and starter packs and the smoke test passes;
+the screenshots show the workspaces.
