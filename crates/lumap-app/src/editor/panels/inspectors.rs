@@ -230,23 +230,23 @@ fn workspace_inspector(
             }
         }
         Workspace::Ambient => {
-            ui.heading("Room Lamp & Schedule");
+            ui.heading("Automations & Room Lamp");
             ui.add_space(4.0);
+            let (rules_pill, rules_on) = super::steps::rules_ui::pill(editor);
+            super::steps::controllers::card(ui, "Automations", &rules_pill, rules_on, |ui| {
+                super::steps::rules_ui::card(ui, editor, state, actions);
+            });
             let (lamp_pill, lamp_on) = super::steps::lamp_ui::pill(editor);
             super::steps::controllers::card(ui, "Room Lamp", &lamp_pill, lamp_on, |ui| {
                 super::steps::lamp_ui::card(ui, editor, actions);
             });
         }
         Workspace::Interactive => {
-            ui.heading("Companion & Rules");
+            ui.heading("Companion");
             ui.add_space(4.0);
             let (comp_pill, comp_on) = super::steps::companion_ui::pill(editor);
             super::steps::controllers::card(ui, "AI Companion", &comp_pill, comp_on, |ui| {
                 super::steps::companion_ui::card(ui, editor, state, comp_ui, actions);
-            });
-            let (rules_pill, rules_on) = super::steps::rules_ui::pill(editor);
-            super::steps::controllers::card(ui, "Automations", &rules_pill, rules_on, |ui| {
-                super::steps::rules_ui::card(ui, editor, state, actions);
             });
         }
         Workspace::Perform => {

@@ -144,8 +144,9 @@ pub fn act(app: &mut LumapApp, action: &Action) -> Result<Option<Value>, String>
             test,
         } => {
             if let Some(p) = preset {
-                let r = Rule::preset(p).ok_or_else(|| format!("Unknown rule preset {p:?}."))?;
-                e.add_rule(r);
+                // Fitted to this show: its surface, cue and zone names, like the card's button.
+                e.add_starter_rule(p)
+                    .ok_or_else(|| format!("Unknown rule preset {p:?}."))?;
             }
             if let Some(r) = rule {
                 e.add_rule(r.clone());
@@ -193,6 +194,7 @@ pub fn automations_state(app: &LumapApp) -> Value {
                 "trigger": r.trigger.summary(),
                 "actions": r.actions.iter().map(lumap_core::rules::RuleAction::summary).collect::<Vec<_>>(),
                 "cooldown": r.cooldown_seconds,
+                "trace": lumap_core::rules::trace::line(e.rules.engine.trace(&r.id), e.sources.time()),
             })
         })
         .collect();

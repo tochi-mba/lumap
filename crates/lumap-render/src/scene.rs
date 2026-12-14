@@ -401,6 +401,58 @@ impl Scene {
     }
 }
 
+impl Scene {
+    /// Lays a timed glow over surface `surface_id` (a rule's flash): `rgb` added over what the
+    /// surface shows at `strength` (`0..=1`), inside the surface's own warp and masks, below
+    /// any calibration overlay. It needs nothing from the surface's source, so a surface whose
+    /// content has not started still lights. Nothing happens when the surface is not on this
+    /// output or `strength` is not above zero.
+    pub fn add_flash(
+        &mut self,
+        project: &Project,
+        surface_id: &str,
+        rgb: [u8; 3],
+        strength: f64,
+        mesh_density: u32,
+        cache: &mut MaskCache,
+    ) {
+        if strength.is_nan() || strength <= 0.0 {
+            return;
+        }
+        let Some(s) = project
+            .surface(surface_id)
+            .filter(|s| s.output == self.output_id)
+        else {
+            return;
+        };
+        let (mesh, mask) = match self.draws.iter().find(|d| d.id == s.id) {
+            Some(d) => (Arc::clone(&d.mesh), Arc::clone(&d.mask)),
+            None => match cache.warp(&s.id, &s.warp, mesh_density) {
+                Ok(mesh) => (mesh, cache.get(&s.id, &s.masks)),
+                Err(_) => return,
+            },
+        };
+        let draw = SurfaceDraw {
+            id: format!("flash:{}", s.id),
+            mesh,
+            frame: Arc::new(Frame::solid(2, 2, [rgb[0], rgb[1], rgb[2], 255])),
+            source_id: format!("flash:{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]),
+            opacity: strength.min(1.0),
+            level: 1.0,
+            blend_mode: BlendMode::Add,
+            crop: Crop::default(),
+            source_map: None,
+            mask,
+        };
+        let at = self
+            .draws
+            .iter()
+            .position(|d| d.id.starts_with("overlay:"))
+            .unwrap_or(self.draws.len());
+        self.draws.insert(at, draw);
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used)]
 mod tests {
@@ -438,6 +490,65 @@ mod tests {
         p.outputs[0].overlay = None;
         let plain = Scene::build_cached(&p, "left", &s, 4, &mut cache).unwrap();
         assert_eq!(plain.draws.len(), show.draws.len());
+    }
+
+    #[test]
+    fn a_flash_lights_the_target_surface_pixels_and_nothing_else() {
+        let mut p = demo_project();
+        for o in &mut p.outputs {
+            o.width = 64;
+            o.height = 36;
+        }
+        let s = demo_sources(&p);
+        let mut cache = MaskCache::default();
+        let plain = Scene::build_cached(&p, "right", &s, 4, &mut cache).unwrap();
+        let before = crate::software::render(&plain);
+
+        let mut lit = plain.clone();
+        lit.add_flash(&p, "wall-right", [255, 0, 0], 1.0, 4, &mut cache);
+        assert_eq!(lit.draws.len(), plain.draws.len() + 1);
+        let flash = lit.draws.last().unwrap();
+        assert_eq!(flash.id, "flash:wall-right");
+        assert_eq!(flash.blend_mode, BlendMode::Add);
+        assert_eq!(flash.source_id, "flash:ff0000");
+        let after = crate::software::render(&lit);
+        let reds = |img: &image::RgbaImage| img.pixels().filter(|px| px.0[0] == 255).count();
+        assert!(
+            reds(&after) > reds(&before) + 500,
+            "the flash lights the surface: {} -> {}",
+            reds(&before),
+            reds(&after)
+        );
+        // Far from the blended edge, the surface is fully lit red.
+        assert_eq!(after.get_pixel(48, 18).0[0], 255);
+        for (a, b) in after.pixels().zip(before.pixels()) {
+            assert!(a.0[0] >= b.0[0], "a flash only adds light");
+            assert_eq!(a.0[1], b.0[1], "a red flash leaves green alone");
+        }
+
+        // Another output's surface, no strength, or an unknown surface: nothing changes.
+        let mut same = plain.clone();
+        same.add_flash(&p, "wall-left", [255, 0, 0], 1.0, 4, &mut cache);
+        same.add_flash(&p, "wall-right", [255, 0, 0], 0.0, 4, &mut cache);
+        same.add_flash(&p, "wall-right", [255, 0, 0], f64::NAN, 4, &mut cache);
+        same.add_flash(&p, "ghost", [255, 0, 0], 1.0, 4, &mut cache);
+        assert_eq!(same.draws.len(), plain.draws.len());
+    }
+
+    #[test]
+    fn a_flash_draws_under_the_overlay_even_without_a_source_frame() {
+        let mut p = demo_project();
+        p.outputs[1].overlay = Some(Overlay::Grid);
+        p.surfaces[1].source = "ghost".into();
+        let s = demo_sources(&p);
+        let mut cache = MaskCache::default();
+        let mut scene = Scene::build_cached(&p, "right", &s, 4, &mut cache).unwrap();
+        assert!(scene.draws.iter().all(|d| d.id != "wall-right"));
+        scene.add_flash(&p, "wall-right", [0, 255, 0], 0.5, 4, &mut cache);
+        let n = scene.draws.len();
+        assert_eq!(scene.draws[n - 2].id, "flash:wall-right");
+        assert!((scene.draws[n - 2].opacity - 0.5).abs() < 1e-9);
+        assert!(scene.draws[n - 1].id.starts_with("overlay:"));
     }
 
     #[test]

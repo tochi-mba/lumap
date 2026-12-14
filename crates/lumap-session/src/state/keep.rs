@@ -7,7 +7,9 @@
 //! that comes back after a restart must come back with them. So every value under `/output/`
 //! that arrives while live is written to the show file by itself, a moment after the last one.
 //! So is the ambient scene: a clock or a sound put on the wall while live is part of the room,
-//! and a restart must not take it away. Nothing else of the live show is written.
+//! and a restart must not take it away. So are the automation rules: a rule switched on,
+//! edited or added while live runs the room tomorrow too. Nothing else of the live show is
+//! written.
 
 use super::Editor;
 use lumap_core::params::ParamPatch;
@@ -23,6 +25,8 @@ pub struct Kept {
     patches: Vec<ParamPatch>,
     /// The ambient scene was changed while live.
     ambient: bool,
+    /// The automation rules were changed while live.
+    rules: bool,
     /// When the last one came, on the show clock.
     last: Option<f64>,
 }
@@ -31,7 +35,7 @@ impl Kept {
     /// True while something waits to be written.
     #[must_use]
     pub fn waiting(&self) -> bool {
-        !self.patches.is_empty() || self.ambient
+        !self.patches.is_empty() || self.ambient || self.rules
     }
 }
 
@@ -77,6 +81,15 @@ impl Editor {
         self.kept.last = Some(self.sources.time());
     }
 
+    /// Notes that the automation rules were changed while live, to be written with the rest.
+    pub(super) fn keep_rules_live(&mut self) {
+        if !self.show_mode || self.path.is_none() {
+            return;
+        }
+        self.kept.rules = true;
+        self.kept.last = Some(self.sources.time());
+    }
+
     /// Writes the kept output settings into the show file once they have settled for
     /// [`SETTLE_SECONDS`] (at once with `now = f64::INFINITY`). Only those values change in the
     /// file: an edit made before going live and not saved stays unsaved. Returns true when it
@@ -91,6 +104,7 @@ impl Editor {
         }
         let patches = std::mem::take(&mut self.kept.patches);
         let ambient = std::mem::take(&mut self.kept.ambient);
+        let rules = std::mem::take(&mut self.kept.rules);
         self.kept.last = None;
         let Some(path) = self.path.clone() else {
             return false;
@@ -104,18 +118,22 @@ impl Editor {
             if ambient {
                 keep_ambient(&mut show, &self.project);
             }
+            if rules {
+                show.rules.clone_from(&self.project.rules);
+            }
             show.save(&path).map(|()| show)
         });
         match written {
             Ok(show) => {
                 log::info!(
-                    "kept {} projector setting(s){} changed live in {}",
+                    "kept {} projector setting(s){}{} changed live in {}",
                     patches.len(),
                     if ambient {
                         " and the ambient scene"
                     } else {
                         ""
                     },
+                    if rules { " and the rules" } else { "" },
                     path.display()
                 );
                 if show == self.project {

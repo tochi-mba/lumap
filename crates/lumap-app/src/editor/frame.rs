@@ -41,6 +41,7 @@ impl LumapApp {
             &self.last_power_reading,
             Some(&self.editor.game.gamepad_state),
         );
+        self.feed_rules(now);
         let clock = self.editor.sources.time();
         let applied = self.editor.poll_osc();
         if applied > 0 {

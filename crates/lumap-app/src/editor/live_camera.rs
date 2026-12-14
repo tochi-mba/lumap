@@ -227,6 +227,7 @@ impl LumapApp {
         let clock = self.editor.sources.time();
         let cam_edges = map.edges(&self.live.previous, &events);
         self.editor.dispatch_camera_rules(&cam_edges, clock);
+        self.editor.note_room_levels(&events, clock);
         for e in cam_edges {
             for patch in map.translate(&e) {
                 self.editor.handle_control(&patch, clock);

@@ -96,8 +96,10 @@ non-blocking UDP OSC to `osc_host:osc_port`:
     status + location, lamp, Light Bridge phase) and `automations.*`, `POST /lab/locate_controller`
     runs the dark->white optical beacon scan, and `POST /lab/act` accepts `{"do": "game", ...}`,
     `{"do": "lamp", ...}`, `{"do": "rule", ...}`, and `{"do": "notify", ...}` (see `docs/lab.md`).
-  - **Automations (`When -> Then` IFTTT & notifications):** `crates/lumap-core/src/rules.rs` +
-    `crates/lumap-app/src/editor/state/rules.rs` + `panels/steps/rules_ui.rs` connect incoming
+  - **Automations (`When -> Then` IFTTT & notifications, on the Ambient workspace):**
+    `crates/lumap-core/src/rules/` + `crates/lumap-session/src/state/rules.rs` (and
+    `rules_watch.rs`, which turns the clock, sun, battery, Wi-Fi, room, music and rig into
+    triggers) + `panels/steps/rules_ui.rs` connect incoming
     notifications (`POST /api/notify` on the phone remote server, OSC `/notify/<topic>`,
     `{"do": "notify", ...}`, or the card's tester), cues, Ambient transitions, camera zones/gestures,
     controller buttons, and time-of-day shifts to controller rumble, `"Notification"` priority

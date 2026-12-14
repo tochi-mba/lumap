@@ -561,6 +561,7 @@ mod objects;
 mod readiness;
 pub mod reconcile;
 pub mod rules;
+mod rules_watch;
 pub mod selection;
 mod session;
 mod source_group;

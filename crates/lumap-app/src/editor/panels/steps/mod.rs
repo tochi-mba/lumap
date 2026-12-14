@@ -38,6 +38,7 @@ pub mod room;
 mod room_previews;
 pub mod roomview;
 mod rules_actions;
+mod rules_lanes;
 mod rules_pickers;
 pub mod rules_ui;
 pub mod scrub;
