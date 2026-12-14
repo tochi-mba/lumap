@@ -18,7 +18,9 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
 - **The clock.** Its settings are in the content inspector: hands or digits, seconds, 12 or
   24 hours, its colour, a *Clock glow* (a soft halo round the strokes, like a lit sign) and
   *Wide digits*, which draws the digits three times as wide as tall so they fill a shelf or
-  the dark space under a counter instead of sitting small in a square. Put a clock where the
+  the dark space under a counter instead of sitting small in a square (the Digital and Pulse
+  faces; a 12-hour 9:41 sits in the middle). In a bright room every face drops its faint
+  marks (minor ticks and dots, the seconds digits) and thickens the rest. Put a clock where the
   projector is in focus and the surface is dark: that is where it can be read.
 - **Two modern faces.** *Orbit* is a dial of hour dots and two hands, with the minute counting
   down round the rim as a ring of dots that a bright one eats, one a second; the whole ring
@@ -159,7 +161,8 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   notification mid-glow swells again from where the light already is. `peak` caps how bright
   it gets (0.6 when not given, live as `/source/<id>/peak`), `color` is its colour (the
   banner's amber when not given), and `speed`, `passes`, `wide`, `images` and `style` (`/source/<id>/style`)
-  must be the banner's so the two keep time (the menu copies them from the show's banner). It is clear while idle.
+  must be the banner's so the two keep time (the menu copies them from the show's banner; when
+  the show has a notifications banner the glow keeps that banner's time whatever its own say). It is clear while idle.
 - **Now playing.** *Now playing, atelier* (or *minimal*, *neon*, *retro*) in Step 3's *Widgets*
   library or Step 4's Ambient menu (`"content": {"kind": "now_playing", "style": "atelier"}`),
   displays the active track playing on the computer (title, artist, app, album art thumbnail, and
@@ -203,3 +206,9 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
 
 A clock shows the computer's local time and follows summer time. A piece whose surface or
 content was deleted goes with it, in the same undo step.
+
+Wall widgets: *Moon & sun* works out sunrise and sunset for the Ambient scene's location (the
+time zone's guess only when none is set). A *Message board* can be rewritten from the phone
+remote's Show tab. The *Weather forecast* card shows what was typed until *Allow internet
+fetch* is on and a *Weather place* is typed: then it fetches the forecast for that place from
+Open-Meteo every half hour (only the place's name is sent) and says so plainly when it cannot.

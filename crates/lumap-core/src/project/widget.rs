@@ -154,6 +154,10 @@ pub struct WidgetConfig {
     /// Opt-in consent for widgets capable of external network fetches (`false` by default).
     #[serde(default)]
     pub allow_internet: bool,
+    /// The town or city `WeatherLocal` fetches the weather for when `allow_internet` is on:
+    /// the only thing it sends.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub place: String,
     /// Break length in minutes after each `TimerPomodoro` focus block (`0`: a plain timer).
     #[serde(default = "default_break_minutes")]
     pub break_minutes: u32,
@@ -211,6 +215,7 @@ impl Default for WidgetConfig {
             path: String::new(),
             color: default_accent(),
             allow_internet: false,
+            place: String::new(),
             break_minutes: default_break_minutes(),
             paused: false,
             reset: 0,
@@ -263,6 +268,7 @@ impl WidgetConfig {
             ["text"] => Some(ParamValue::Text(self.text.clone())),
             ["target_date"] => Some(ParamValue::Text(self.target_date.clone())),
             ["path"] => Some(ParamValue::Text(self.path.clone())),
+            ["place"] => Some(ParamValue::Text(self.place.clone())),
             _ => None,
         }
     }
@@ -306,6 +312,7 @@ impl WidgetConfig {
             ["text"] => Some(text(&mut self.text)),
             ["target_date"] => Some(text(&mut self.target_date)),
             ["path"] => Some(text(&mut self.path)),
+            ["place"] => Some(text(&mut self.place)),
             _ => None,
         }
     }
@@ -366,6 +373,10 @@ mod tests {
         let photos = ParamValue::Text("/photos".into());
         assert_eq!(cfg.apply(&["path"], &photos), Some(true));
         assert_eq!(cfg.param(&["path"]), Some(photos));
+        let town = ParamValue::Text("Lagos".into());
+        assert_eq!(cfg.apply(&["place"], &town), Some(true));
+        assert_eq!(cfg.param(&["place"]), Some(town));
+        assert_eq!(cfg.apply(&["place"], &n(2.0)), Some(false));
         assert_eq!(cfg.apply(&["nope"], &n(1.0)), None);
         assert_eq!(cfg.param(&["nope"]), None);
         let (work, rest) = cfg.pomodoro_seconds();
@@ -377,6 +388,10 @@ mod tests {
         for kind in WidgetKind::ALL {
             let cfg = WidgetConfig::preset(kind);
             assert!(!cfg.allow_internet);
+            assert!(
+                cfg.place.is_empty(),
+                "no place is sent anywhere until one is typed"
+            );
             assert!(!cfg.title.is_empty());
         }
     }

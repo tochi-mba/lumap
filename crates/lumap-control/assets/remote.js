@@ -539,51 +539,25 @@ function renderShow() {
   syncCueList($('cues'), cues, state.current);
 }
 
-// ---- message boards: the show's Message board widgets, by their text parameter ----------
-
-const BOARD_TEXT = /^\/source\/(.+)\/text$/;
-const boardSeen = new Map();
-
+const boardSeen = new Map(); // what each Message board widget said when last shown
 function renderBoards() {
-  const boards = Object.entries(state.params || {})
-    .map(([address, value]) => [address.match(BOARD_TEXT), value])
-    .filter(([m, value]) => m && typeof value === 'string')
-    .map(([m, value]) => ({ id: m[1], text: value }));
-  $('board-card').hidden = boards.length === 0;
-  const pick = $('board-pick');
-  $('board-pick-row').hidden = boards.length < 2;
-  const ids = boards.map(b => b.id);
+  const boards = Object.entries(state.params || {}).flatMap(([address, text]) => {
+    const m = address.match(/^\/source\/(.+)\/text$/);
+    return m && typeof text === 'string' ? [{ id: m[1], text }] : [];
+  });
+  const pick = $('board-pick'), box = $('board-text'), ids = boards.map(b => b.id);
+  [$('board-card').hidden, $('board-pick-row').hidden] = [!ids.length, ids.length < 2];
   if ([...pick.children].map(o => o.value).join('\n') !== ids.join('\n')) {
     const keep = pick.value;
-    pick.replaceChildren(...ids.map(id => {
-      const option = document.createElement('option');
-      option.value = id;
-      option.textContent = id;
-      return option;
-    }));
-    pick.value = keep;
-  }
-  if (!ids.includes(pick.value) && ids.length) pick.value = ids[0];
-  const board = boards.find(b => b.id === pick.value) || boards[0];
-  const box = $('board-text');
-  // What the wall says shows in the box, unless someone is typing in it.
+    pick.replaceChildren(...ids.map(id => Object.assign(document.createElement('option'), { value: id, textContent: id })));
+    pick.value = ids.includes(keep) ? keep : (ids[0] || '');
+  } else if (!ids.includes(pick.value) && ids.length) pick.value = ids[0];
+  const board = boards.find(b => b.id === pick.value);
   if (board && document.activeElement !== box && boardSeen.get(board.id) !== board.text) {
-    boardSeen.set(board.id, board.text);
+    boardSeen.set(board.id, board.text); // what the wall says, unless someone is typing
     box.value = board.text;
   }
 }
-
-function bindBoards() {
-  $('board-pick').addEventListener('change', () => {
-    boardSeen.clear();
-    renderBoards();
-  });
-  onTap($('board-send'), () => {
-    const id = $('board-pick').value;
-    if (id) setParam(`/source/${id}/text`, $('board-text').value);
-  });
-}
-
 function renderAmbient() {
   const a = state.ambient;
   const sound = !!(a && a.has_sound);
@@ -890,7 +864,8 @@ function bindShow() {
     if (!state.recording || confirm('Stop recording?')) setParam('/record/active', !state.recording);
   });
   bindRange($('master'), '/show/master', $('master-pct'));
-  bindBoards();
+  $('board-pick').addEventListener('change', () => { boardSeen.clear(); renderBoards(); });
+  onTap($('board-send'), () => setParam(`/source/${$('board-pick').value}/text`, $('board-text').value));
   $('pin-submit').addEventListener('click', submitPin);
   $('pin-input').addEventListener('keydown', event => {
     if (event.key === 'Enter') submitPin();

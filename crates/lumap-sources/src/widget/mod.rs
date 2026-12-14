@@ -15,6 +15,7 @@ mod kinds;
 pub mod layout;
 #[cfg(test)]
 mod tests;
+pub mod weather;
 
 use crate::room_light::LightAdaptation;
 use crate::status::canvas::{Canvas, Ink, Rgb};
@@ -310,6 +311,10 @@ pub struct WidgetSource {
     light: Option<LightAdaptation>,
     /// Where the show is, from the project's Ambient scene (sunrise and sunset).
     place: Option<SunLocation>,
+    /// The weather fetched for a `WeatherLocal` widget allowed the internet (made when first
+    /// needed), and the words last drawn from it.
+    weather: Option<weather::WeatherFeed>,
+    weather_shown: Option<String>,
     /// Seconds the timer has run since its last reset.
     timer: f64,
     /// The frame-clock time last seen, to advance the timer by.
@@ -327,10 +332,48 @@ impl WidgetSource {
             font: crate::banner::font(),
             light: None,
             place: None,
+            weather: None,
+            weather_shown: None,
             timer: 0.0,
             last_t: None,
             last_key: None,
             cached: None,
+        }
+    }
+
+    /// A widget whose weather, if it fetches any, comes through `feed` (used in tests).
+    #[must_use]
+    pub fn with_weather(config: WidgetConfig, feed: weather::WeatherFeed) -> Self {
+        Self {
+            weather: Some(feed),
+            ..Self::new(config)
+        }
+    }
+
+    /// The words a `WeatherLocal` widget allowed the internet shows: the fetched forecast, a
+    /// sentence while it comes or when it failed. `None` for every other widget, which draws
+    /// its own text.
+    fn weather_text(&mut self) -> Option<String> {
+        let cfg = &self.config;
+        if cfg.kind != WidgetKind::WeatherLocal || !cfg.allow_internet {
+            return None;
+        }
+        let place = cfg.place.clone();
+        let feed = self
+            .weather
+            .get_or_insert_with(weather::WeatherFeed::default);
+        let answer = if place.trim().is_empty() {
+            None
+        } else {
+            feed.poll(&place)
+        };
+        Some(weather::shown_text(&place, answer))
+    }
+
+    /// Waits for a weather fetch under way (for tests).
+    pub fn wait_for_weather(&mut self) {
+        if let Some(feed) = self.weather.as_mut() {
+            feed.wait();
         }
     }
 
@@ -356,13 +399,23 @@ impl WidgetSource {
 impl FrameSource for WidgetSource {
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
         self.advance(t);
+        let fetched = self.weather_text();
+        if fetched != self.weather_shown {
+            self.weather_shown = fetched;
+            self.cached = None;
+        }
         let key = redraw_key(&self.config, t);
         if self.last_key != Some(key) || self.cached.is_none() {
             self.last_key = Some(key);
             let (w, h) = widget_size(&self.config);
             let time = WidgetTime::now(t, self.timer).at(self.place);
-            let frame =
-                render_widget_frame(&self.config, w, h, &time, self.light, self.font.as_ref());
+            let frame = if let Some(text) = &self.weather_shown {
+                let mut cfg = self.config.clone();
+                cfg.text.clone_from(text);
+                render_widget_frame(&cfg, w, h, &time, self.light, self.font.as_ref())
+            } else {
+                render_widget_frame(&self.config, w, h, &time, self.light, self.font.as_ref())
+            };
             self.cached = Some(Arc::new(frame));
         }
         self.cached.clone()
