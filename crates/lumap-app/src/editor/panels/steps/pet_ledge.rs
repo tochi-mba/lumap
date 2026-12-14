@@ -138,9 +138,11 @@ pub fn ledge_paths(editor: &Editor, id: &str) -> Result<Vec<LedgePath>, &'static
 pub const ROAM_ALL: &str = "Roam every ledge";
 
 /// One path over every ledge: each walked left to right, ledges taken in order of where they
-/// start across the wall, so a patrol roams them all and back by itself.
+/// start across the wall, so a patrol roams them all and back by itself. With it, the joins
+/// ([`PetConfig::gaps`]): the index of each ledge's last waypoint but the last ledge's, where
+/// Mote leaps to the next ledge.
 #[must_use]
-pub fn roam_path(ledges: &[LedgePath]) -> Vec<[f64; 2]> {
+pub fn roam_path(ledges: &[LedgePath]) -> (Vec<[f64; 2]>, Vec<usize>) {
     let mut runs: Vec<Vec<[f64; 2]>> = ledges
         .iter()
         .filter(|l| !l.path.is_empty())
@@ -153,7 +155,13 @@ pub fn roam_path(ledges: &[LedgePath]) -> Vec<[f64; 2]> {
         })
         .collect();
     runs.sort_by(|a, b| a[0][0].total_cmp(&b[0][0]));
-    runs.concat()
+    let mut gaps = Vec::new();
+    let mut end = 0;
+    for run in runs.iter().take(runs.len().saturating_sub(1)) {
+        end += run.len();
+        gaps.push(end - 1);
+    }
+    (runs.concat(), gaps)
 }
 
 /// The patrol speed slider and the ledge picker of the pet inspector. Returns whether a ledge
@@ -209,7 +217,7 @@ pub fn controls(
         roam = true;
     }
     if roam {
-        cfg.path = roam_path(&ledges);
+        (cfg.path, cfg.gaps) = roam_path(&ledges);
         editor.status = format!("Mote roams {} ledges", ledges.len());
         return (true, patrol);
     }
@@ -235,6 +243,7 @@ pub fn controls(
         return (false, patrol);
     };
     cfg.path.clone_from(&ledge.path);
+    cfg.gaps.clear();
     editor.status = format!("Mote's path follows {}", ledge.label);
     (true, patrol)
 }
@@ -249,12 +258,21 @@ mod roam_tests {
             label: label.into(),
             path,
         };
-        let path = roam_path(&[
+        let (path, gaps) = roam_path(&[
             ledge("Ledge b", vec![[0.9, 0.5], [0.6, 0.5]]),
-            ledge("Ledge a", vec![[0.1, 0.8], [0.4, 0.8]]),
+            ledge("Ledge a", vec![[0.1, 0.8], [0.25, 0.8], [0.4, 0.8]]),
             ledge("Empty", Vec::new()),
         ]);
-        assert_eq!(path, vec![[0.1, 0.8], [0.4, 0.8], [0.6, 0.5], [0.9, 0.5]]);
-        assert!(roam_path(&[]).is_empty());
+        assert_eq!(
+            path,
+            vec![[0.1, 0.8], [0.25, 0.8], [0.4, 0.8], [0.6, 0.5], [0.9, 0.5]]
+        );
+        // Mote leaps from the first ledge's last point to the second ledge, and nowhere else.
+        assert_eq!(gaps, vec![2]);
+        let (none, no_gaps) = roam_path(&[]);
+        assert!(none.is_empty() && no_gaps.is_empty());
+        let (one, one_gaps) = roam_path(&[ledge("Ledge a", vec![[0.1, 0.8], [0.4, 0.8]])]);
+        assert_eq!(one.len(), 2);
+        assert!(one_gaps.is_empty());
     }
 }
