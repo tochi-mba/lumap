@@ -38,6 +38,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Room fields: each scan's room-wide geometry (distance and direction to the nearest real edge, relief, depth steps, cast shadows with their rims, a feathered keep-dark field round clutter, light and dark wall, projector sharpness, and the ledges, lips, corners and peaks) is worked out once and shared by every room effect on that projector.
 - Live signals: every room effect is handed the controller's place and light-bar colour, trigger presses, the sound's level, beat, bar energy and tempo, and the Simulated Wall's pointer each frame.
 
+- Right-click menus on the Map canvas and the Stage. A surface offers the Layers menu plus Zoom to this surface, Bend into a curve / Back to four corners, Match source aspect, Look closer with the camera, Check alignment on the wall and Copy surface; a corner can be reset, snapped to the room edge or pinned; a cut-out point deleted or the cut-out turned inside out; a pin removed. Empty canvas adds, picks or pastes a surface where you clicked, toggles grid, snap and scan overlays, switches views and fits the view. On the Stage a projector opens or closes its window, identifies itself, goes onto a display, scans, suggests blends and switches on or off for show mode; empty stage adds a projector, makes one per display, or suggests every blend. Each edit is one undo step.
+
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
