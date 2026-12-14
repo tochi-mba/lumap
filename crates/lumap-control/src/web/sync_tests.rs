@@ -540,3 +540,51 @@ fn the_state_is_slim_and_each_role_gets_its_own() {
         vec![RemoteCommand::AssistantUndo]
     );
 }
+
+#[test]
+fn a_preview_the_editor_has_not_answered_holds_up_no_other_request() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = local(&server);
+    server.publish(show("Busy", 1.0));
+    let auth = bearer(server.token());
+    let call = r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"lumap_preview","arguments":{"command":{"cmd":"toggle_blackout"}}}}"#;
+    let waiting = {
+        let auth = auth.clone();
+        std::thread::spawn(move || {
+            http(addr, "POST", "/api/companion/mcp?profile=show", &auth, call)
+        })
+    };
+    // The preview reaches the editor's queue, and the editor (this test) sits on it.
+    let mut held = None;
+    for _ in 0..200 {
+        if let Some(RemoteCommand::Preview(req)) = server.drain().into_iter().next() {
+            held = Some(req);
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let held = held.unwrap();
+
+    // Meanwhile a phone still gets its state at once.
+    let asked = Instant::now();
+    let (status, _, body) = http(addr, "GET", "/api/state", &auth, "");
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("Busy"));
+    assert!(
+        asked.elapsed() < Duration::from_secs(1),
+        "waited {:?} behind the preview",
+        asked.elapsed()
+    );
+    assert!(!waiting.is_finished(), "the preview is still waiting");
+
+    // The editor answers, and the preview's own request gets that answer.
+    held.reply(json!({"ok": true, "diff": [], "ghost": []}));
+    let (status, _, text) = waiting.join().unwrap();
+    assert_eq!(status, 200, "{text}");
+    let answer: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(answer["id"], 9);
+    assert!(answer["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("\"ghost\""));
+}

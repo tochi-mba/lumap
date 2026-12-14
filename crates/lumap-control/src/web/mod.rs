@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -321,6 +321,7 @@ impl NotifyBody {
 mod assistant;
 pub mod auth;
 mod companion;
+mod mcp_route;
 pub mod nics;
 pub mod roles;
 mod stream;
@@ -347,40 +348,6 @@ pub use routes::{
 
 /// What a role is told when it asks for something that is not its to ask for.
 const FORBIDDEN: &str = r#"{"error":"this link is not allowed to do that"}"#;
-
-fn respond_mcp(
-    allowed: bool,
-    body: &str,
-    snapshot: &RemoteState,
-    view_t: &Mutex<Option<Vec<u8>>>,
-    view_req_t: &AtomicU64,
-    tx: &Sender<RemoteCommand>,
-    profile: Option<&str>,
-) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
-    let profile = crate::mcp::McpProfile::parse(profile.unwrap_or(""));
-    let (status, mime, text) = if !allowed {
-        (403, "text/plain", "forbidden".into())
-    } else if let Err(why) = &profile {
-        (400, "text/plain", why.clone())
-    } else {
-        let profile = profile.unwrap_or_default();
-        let outcome = crate::mcp::handle_http_json_rpc(body, snapshot, view_t, view_req_t, profile);
-        let status = outcome.status;
-        let response = outcome.deliver(|c| {
-            let _ = tx.send(c);
-        });
-        let text = response.map_or_else(String::new, |v| {
-            serde_json::to_string(&v).unwrap_or_else(|_| "{}".into())
-        });
-        (status, "application/json", text)
-    };
-    let header = tiny_http::Header::from_bytes("Content-Type", mime).ok();
-    let mut response = tiny_http::Response::from_string(text).with_status_code(status);
-    if let Some(h) = header {
-        response = response.with_header(h);
-    }
-    response
-}
 
 fn handle_pair(
     auth: &RemoteAuth,
@@ -548,6 +515,8 @@ struct Served<'a> {
     view_req: &'a AtomicU64,
     events_read: &'a AtomicU64,
     tx: &'a Sender<RemoteCommand>,
+    /// MCP previews waiting for the editor on their own threads.
+    previews: &'a Arc<AtomicUsize>,
 }
 
 /// True when a request reads the companion's event feed (`GET /api/companion/events`, or the
@@ -627,7 +596,7 @@ fn handle_remote_request(mut request: tiny_http::Request, served: &Served<'_>) {
     let snapshot = served.hub.snapshot();
     if method == "POST" && path == "/api/companion/mcp" {
         if role == RemoteRole::Full {
-            let response = respond_mcp(
+            let answer = mcp_route::respond(
                 allowed,
                 &body,
                 &snapshot,
@@ -636,7 +605,14 @@ fn handle_remote_request(mut request: tiny_http::Request, served: &Served<'_>) {
                 served.tx,
                 auth::query_value(&meta.url, "profile"),
             );
-            let _ = request.respond(response);
+            match answer {
+                mcp_route::McpAnswer::Now(response) => {
+                    let _ = request.respond(response);
+                }
+                mcp_route::McpAnswer::Preview(wait) => {
+                    mcp_route::answer_later(request, wait, served.previews);
+                }
+            }
         } else {
             refuse(request, 403, FORBIDDEN);
         }
@@ -680,6 +656,7 @@ impl RemoteServer {
             Arc::clone(&stop),
         );
         let events_read_t = Arc::clone(&last_events_read);
+        let previews_t = Arc::new(AtomicUsize::new(0));
         let thread = std::thread::Builder::new()
             .name("lumap-remote".into())
             .spawn(move || {
@@ -690,6 +667,7 @@ impl RemoteServer {
                     view_req: &view_req_t,
                     events_read: &events_read_t,
                     tx: &tx,
+                    previews: &previews_t,
                 };
                 while !stop_t.load(Ordering::Relaxed) {
                     let Ok(Some(request)) = server.recv_timeout(Duration::from_millis(100)) else {

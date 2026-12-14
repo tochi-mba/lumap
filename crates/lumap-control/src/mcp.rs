@@ -42,13 +42,25 @@ pub struct McpOutcome {
 impl McpOutcome {
     /// Hands the queued commands to `send` (the editor's queue) and returns the response to send
     /// back, waiting up to [`crate::mcp_preview::PREVIEW_TIMEOUT`] for a preview's answer.
-    pub fn deliver(self, mut send: impl FnMut(RemoteCommand)) -> Option<Value> {
+    pub fn deliver(self, send: impl FnMut(RemoteCommand)) -> Option<Value> {
+        match self.hand_off(send) {
+            Ok(response) => response,
+            Err(wait) => Some(wait.finish(crate::mcp_preview::PREVIEW_TIMEOUT)),
+        }
+    }
+
+    /// Hands the queued commands to `send` without waiting: the response to send back now, or
+    /// (as `Err`) the preview still waiting for the editor, for whoever can afford to wait.
+    pub fn hand_off(
+        self,
+        mut send: impl FnMut(RemoteCommand),
+    ) -> Result<Option<Value>, crate::mcp_preview::PreviewWait> {
         for c in self.commands {
             send(c);
         }
         match self.preview {
-            Some(wait) => Some(wait.finish(crate::mcp_preview::PREVIEW_TIMEOUT)),
-            None => self.response,
+            Some(wait) => Err(wait),
+            None => Ok(self.response),
         }
     }
 }
