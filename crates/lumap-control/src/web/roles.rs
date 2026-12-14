@@ -115,7 +115,8 @@ impl RemoteRole {
             RemoteCommand::AssistantAsk(_)
             | RemoteCommand::AssistantApprove { .. }
             | RemoteCommand::AssistantStop
-            | RemoteCommand::AssistantUndo => self == Self::Full,
+            | RemoteCommand::AssistantUndo
+            | RemoteCommand::Bus(_) => self == Self::Full,
         }
     }
 

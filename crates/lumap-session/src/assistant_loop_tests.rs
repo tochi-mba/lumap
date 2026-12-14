@@ -1,9 +1,39 @@
 use super::*;
 
+fn call(id: &str, name: &str, input: Value) -> ToolCall {
+    ToolCall {
+        id: id.into(),
+        name: name.into(),
+        input,
+    }
+}
+
+fn tool_turn(text: &str, calls: Vec<ToolCall>, input: u64, output: u64) -> ModelTurn {
+    ModelTurn {
+        text: text.into(),
+        tool_calls: calls,
+        input_tokens: input,
+        output_tokens: output,
+        stop_reason: StopReason::ToolUse,
+        raw_content: Vec::new(),
+    }
+}
+
+fn end_turn(text: &str, input: u64, output: u64) -> ModelTurn {
+    ModelTurn {
+        text: text.into(),
+        input_tokens: input,
+        output_tokens: output,
+        ..ModelTurn::default()
+    }
+}
+
 #[test]
 fn prompt_generated_from_skill_passes_sync_check_and_detects_drift() {
     let prompt = build_system_prompt(SKILL_MD, PromptMode::FixScan, "- Keep door dark");
     assert!(prompt.contains("Keep door dark"));
+    assert!(prompt.contains("Lumap Co-Pilot"));
+    assert!(!prompt.contains("weftai"));
     check_prompt_sync(SKILL_MD, &prompt).unwrap();
 
     let mutated_skill = format!("{SKILL_MD}\n# Extra edited rule\n");
@@ -18,31 +48,24 @@ fn agent_loop_executes_tools_approves_edits_and_persists_notes() {
     let notes = super::super::assistant_tools::notes_path(Some(&show)).unwrap();
 
     let mut client = FakeModelClient::new(vec![
-        ModelTurn {
-            text: "Fitting surface".into(),
-            tool_calls: vec![
-                ToolCall {
-                    id: "c1".into(),
-                    name: "weftai".into(),
-                    input: serde_json::json!({"cmd": "snap"}),
-                },
-                ToolCall {
-                    id: "c2".into(),
-                    name: "save_note".into(),
-                    input: serde_json::json!({"note": "Curtain should stay closed"}),
-                },
+        tool_turn(
+            "Fitting surface",
+            vec![
+                call(
+                    "c1",
+                    "lumap_command",
+                    serde_json::json!({"command": {"cmd": "identify"}}),
+                ),
+                call(
+                    "c2",
+                    "save_note",
+                    serde_json::json!({"note": "Curtain should stay closed"}),
+                ),
             ],
-            input_tokens: 1_000,
-            output_tokens: 100,
-            stop_reason: StopReason::ToolUse,
-        },
-        ModelTurn {
-            text: "All mapped cleanly.".into(),
-            tool_calls: Vec::new(),
-            input_tokens: 800,
-            output_tokens: 60,
-            stop_reason: StopReason::EndTurn,
-        },
+            1_000,
+            100,
+        ),
+        end_turn("All mapped cleanly.", 800, 60),
     ]);
     let mut exec = FakeToolExecutor::default();
     let cfg = LoopConfig {
@@ -50,7 +73,7 @@ fn agent_loop_executes_tools_approves_edits_and_persists_notes() {
         notes_file: Some(notes.clone()),
         ..Default::default()
     };
-    assert_eq!(cfg.effort.thinking_budget_tokens(), 24_576);
+    assert_eq!(cfg.effort.max_turns(), 32);
     let outcome = AgentLoop::new(cfg).run(
         "Fix the scan",
         PromptMode::FixScan,
@@ -63,29 +86,25 @@ fn agent_loop_executes_tools_approves_edits_and_persists_notes() {
     assert!(!outcome.budget_exceeded);
     let saved = std::fs::read_to_string(&notes).unwrap();
     assert!(saved.contains("Curtain should stay closed"));
+    // Each call is answered by a tool result carrying its id.
+    let second = &client.requests[1].1;
+    assert_eq!(second[1].role, "assistant");
+    assert_eq!(second[1].tool_calls.len(), 2);
+    assert_eq!(second[2].tool_use_id.as_deref(), Some("c1"));
+    assert_eq!(second[3].tool_use_id.as_deref(), Some("c2"));
+    assert!(client.tool_names.contains(&"save_note".to_string()));
 }
 
 #[test]
 fn agent_loop_respects_approval_denial_and_read_only() {
     let mut client = FakeModelClient::new(vec![
-        ModelTurn {
-            text: "Try edit".into(),
-            tool_calls: vec![ToolCall {
-                id: "c1".into(),
-                name: "weftai".into(),
-                input: serde_json::json!({}),
-            }],
-            input_tokens: 500,
-            output_tokens: 50,
-            stop_reason: StopReason::ToolUse,
-        },
-        ModelTurn {
-            text: "Stopped after denial.".into(),
-            tool_calls: Vec::new(),
-            input_tokens: 400,
-            output_tokens: 40,
-            stop_reason: StopReason::EndTurn,
-        },
+        tool_turn(
+            "Try edit",
+            vec![call("c1", "lumap_command", serde_json::json!({}))],
+            500,
+            50,
+        ),
+        end_turn("Stopped after denial.", 400, 40),
     ]);
     let mut exec = FakeToolExecutor::default();
     let outcome = AgentLoop::new(LoopConfig {
@@ -101,29 +120,20 @@ fn agent_loop_respects_approval_denial_and_read_only() {
     );
     assert!(exec.executed.is_empty());
     assert_eq!(outcome.final_text, "Stopped after denial.");
+    let reply = &client.requests[1].1[2];
+    assert!(reply.is_error && reply.content.contains("read-only"));
 
     let mut client2 = FakeModelClient::new(vec![
-        ModelTurn {
-            text: "Try edit".into(),
-            tool_calls: vec![ToolCall {
-                id: "c2".into(),
-                name: "weftai".into(),
-                input: serde_json::json!({}),
-            }],
-            input_tokens: 200,
-            output_tokens: 20,
-            stop_reason: StopReason::ToolUse,
-        },
-        ModelTurn {
-            text: "Denied cleanly.".into(),
-            tool_calls: Vec::new(),
-            input_tokens: 200,
-            output_tokens: 20,
-            stop_reason: StopReason::EndTurn,
-        },
+        tool_turn(
+            "Try edit",
+            vec![call("c2", "lumap_command", serde_json::json!({}))],
+            200,
+            20,
+        ),
+        end_turn("Denied cleanly.", 200, 20),
     ]);
     let mut exec2 = FakeToolExecutor::default();
-    let _ = AgentLoop::new(LoopConfig::default()).run(
+    let out2 = AgentLoop::new(LoopConfig::default()).run(
         "Edit wall",
         PromptMode::Chat,
         &mut client2,
@@ -131,17 +141,16 @@ fn agent_loop_respects_approval_denial_and_read_only() {
         |_, _, _| false,
     );
     assert!(exec2.executed.is_empty());
+    assert!(out2
+        .events
+        .iter()
+        .any(|e| matches!(e, AssistantEvent::ApprovalNeeded { id, .. } if id == "c2")));
+    assert!(client2.requests[1].1[2].content.contains("denied"));
 }
 
 #[test]
 fn agent_loop_stops_when_budget_cap_is_exceeded() {
-    let mut client = FakeModelClient::new(vec![ModelTurn {
-        text: "Too pricey".into(),
-        tool_calls: Vec::new(),
-        input_tokens: 1_000_000,
-        output_tokens: 50_000,
-        stop_reason: StopReason::EndTurn,
-    }]);
+    let mut client = FakeModelClient::new(vec![end_turn("Too pricey", 1_000_000, 50_000)]);
     let mut exec = FakeToolExecutor::default();
     let outcome = AgentLoop::new(LoopConfig {
         max_budget_usd: 0.10,
@@ -159,27 +168,62 @@ fn agent_loop_stops_when_budget_cap_is_exceeded() {
 }
 
 #[test]
+fn refusals_bad_tool_json_and_streamed_events() {
+    let mut client = FakeModelClient::new(vec![
+        tool_turn(
+            "",
+            vec![call(
+                "c1",
+                "lumap_command",
+                serde_json::json!({ super::super::assistant_anthropic::INVALID_INPUT_KEY: "{\"cm" }),
+            )],
+            10,
+            10,
+        ),
+        ModelTurn {
+            stop_reason: StopReason::Refusal,
+            ..ModelTurn::default()
+        },
+    ]);
+    let mut exec = FakeToolExecutor::default();
+    let mut seen = Vec::new();
+    let out = AgentLoop::new(LoopConfig::default()).run_streaming(
+        "x",
+        PromptMode::Chat,
+        &mut client,
+        &mut exec,
+        |_, _, _| true,
+        &mut |ev| seen.push(ev.clone()),
+    );
+    assert!(exec.executed.is_empty(), "invalid input never runs");
+    assert!(client.requests[1].1[2].content.starts_with("INVALID_JSON"));
+    assert_eq!(out.final_text, "Claude declined this request.");
+    assert_eq!(seen, out.events, "every event was streamed as it happened");
+}
+
+#[test]
+fn prices_follow_current_models() {
+    assert_eq!(price_per_million("claude-opus-5-5"), (4.0, 20.0));
+    assert_eq!(price_per_million("claude-sonnet-4-6"), (3.0, 15.0));
+    assert_eq!(price_per_million("claude-sonnet-5-5"), (2.0, 10.0));
+    assert_eq!(price_per_million("claude-haiku-5-5"), (0.10, 0.50));
+    assert_eq!(price_per_million("claude-haiku-4-5"), (1.0, 5.0));
+    assert_eq!(price_per_million("claude-fable-5-2"), (8.0, 40.0));
+    assert_eq!(price_per_million("claude-opus-4-8"), (5.0, 25.0));
+    assert!((estimate_cost_usd("claude-opus-5-5", 1_000_000, 0) - 4.0).abs() < 1e-9);
+}
+
+#[test]
 fn agent_loop_gates_image_attachments_on_allow_photos() {
     let make_turns = || {
         vec![
-            ModelTurn {
-                text: "Take a photo".into(),
-                tool_calls: vec![ToolCall {
-                    id: "p1".into(),
-                    name: "snap_photo".into(),
-                    input: serde_json::json!({}),
-                }],
-                input_tokens: 200,
-                output_tokens: 20,
-                stop_reason: StopReason::ToolUse,
-            },
-            ModelTurn {
-                text: "Done".into(),
-                tool_calls: Vec::new(),
-                input_tokens: 200,
-                output_tokens: 20,
-                stop_reason: StopReason::EndTurn,
-            },
+            tool_turn(
+                "Take a photo",
+                vec![call("p1", "snap_photo", serde_json::json!({}))],
+                200,
+                20,
+            ),
+            end_turn("Done", 200, 20),
         ]
     };
 

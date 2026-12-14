@@ -8,6 +8,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod cli;
+mod cli_assistant;
 mod editor;
 mod logging;
 mod theme;
@@ -181,8 +182,12 @@ enum Command {
         /// Optional bearer token (defaults to `LUMAP_REMOTE_TOKEN` or `?token=` in URL).
         #[arg(long)]
         token: Option<String>,
+        /// Tools offered: `companion` (the companion only), `show` (plus live-safe commands
+        /// and queries) or `studio` (every command the MCP client may run).
+        #[arg(long, default_value = "companion")]
+        profile: String,
     },
-    /// Claude room assistant CLI (`fix-scan`, `chat`, `eval`, `prompts`).
+    /// Lumap Co-Pilot from the command line (`fix-scan`, `chat`, `eval`, `prompts`).
     Assistant(cli::AssistantArgs),
 }
 
@@ -267,9 +272,11 @@ fn main() -> ExitCode {
             out,
             baked_warp,
         }) => cli::export_stage(&project, &out, baked_warp),
-        Some(Command::McpCompanion { remote, token }) => {
-            cli::mcp_companion(&remote, token.as_deref())
-        }
+        Some(Command::McpCompanion {
+            remote,
+            token,
+            profile,
+        }) => cli::mcp_companion(&remote, token.as_deref(), &profile),
         Some(Command::Assistant(assistant)) => cli::assistant(&assistant),
     };
     match result {

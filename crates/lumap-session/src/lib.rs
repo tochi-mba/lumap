@@ -3,8 +3,13 @@
 #![forbid(unsafe_code)]
 
 pub mod assistant;
+pub mod assistant_anthropic;
+pub mod assistant_bus;
+pub mod assistant_eval;
 pub mod assistant_loop;
+pub mod assistant_native;
 pub mod assistant_tools;
+pub mod assistant_undo;
 pub mod autosave;
 pub mod camera;
 pub mod displays;

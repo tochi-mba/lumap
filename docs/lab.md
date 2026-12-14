@@ -12,7 +12,12 @@ python scripts/lab/lab.py snap camera.png --frames 5
 python scripts/lab/lab.py act '[{"do":"step","step":2}]'
 python scripts/lab/lab.py get /lab/state
 python scripts/lab/lab.py experiment scan-quality
+python scripts/lab/lab.py post /lab/act '[{"do":"identify"}]'
 ```
+
+`post PATH JSON` sends any JSON body (or `@file.json`) to any endpoint. The client names itself
+on the Lab pill with `X-Lumap-Lab-Client` (`--client Claude`, or `LUMAP_LAB_CLIENT`; `lab.py`
+by default), and says plainly when no lab is listening instead of printing a traceback.
 
 To have Claude Code make a whole show through the lab, use the `lumap-show` skill
 (`.claude/skills/lumap-show/SKILL.md`): it covers the camera check, scanning, fitting surfaces to

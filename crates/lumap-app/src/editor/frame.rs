@@ -526,7 +526,7 @@ impl LumapApp {
         self.panels.glare_reports = self.live.glare_reports.clone();
         self.panels.moved_alert = self.live.moved_alert.clone();
         self.sync_wall_sim_runtime(now);
-        self.live.assistant.tick();
+        self.tick_copilot(now, clock);
         self.tick_playlist(now);
         self.pace.done(pace::Part::Camera, Instant::now());
         self.keep_awake();

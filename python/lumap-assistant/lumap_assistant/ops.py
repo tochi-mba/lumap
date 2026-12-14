@@ -162,7 +162,7 @@ def describe_json() -> dict[str, Any]:
     return {
         "package": "lumap-assistant",
         "version": __version__,
-        "protocol": "weftai.ops.v1",
+        "protocol": "lumap.ops.v1",
         "operations": [
             {
                 "name": op.name,
