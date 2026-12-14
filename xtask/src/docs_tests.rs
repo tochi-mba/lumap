@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn looks_rule(actual: usize) -> CountRule {
