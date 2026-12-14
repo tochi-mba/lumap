@@ -1,7 +1,7 @@
 //! The Show step's recording card: start and stop the film of the show, "record every show",
 //! and how the last recording went.
 
-use super::super::super::record::{Ask, Phase, View};
+use super::super::super::record::{Ask, Blocked, Phase, View};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
@@ -58,7 +58,11 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
         Phase::Off => {
             let button = ui
                 .add_enabled(view.blocked.is_none(), egui::Button::new("Record the show"))
-                .on_hover_text("Films the wall through the camera (R)");
+                .on_hover_text("Films the wall through the camera (R)")
+                .on_disabled_hover_text(
+                    view.blocked
+                        .map_or("Recording cannot start right now.", Blocked::text),
+                );
             if button.clicked() {
                 editor.record_ask = Some(Ask::Start);
             }
@@ -73,7 +77,10 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
         }
         Phase::Finishing => {
             ui.spinner();
-            ui.add_enabled(false, egui::Button::new("Finishing the recording"));
+            ui.add_enabled(false, egui::Button::new("Finishing the recording"))
+                .on_disabled_hover_text(
+                    "The video file is being finished. Recording can start again in a moment.",
+                );
         }
     });
     if !details_open {

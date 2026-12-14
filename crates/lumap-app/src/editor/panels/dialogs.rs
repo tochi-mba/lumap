@@ -4,6 +4,13 @@ use super::super::{Editor, Pending};
 use super::{Actions, PanelState, PendingChoice, SHORTCUTS};
 use eframe::egui::{self, RichText};
 
+/// Why "Include camera scans" is greyed out in the Save spot dialog.
+pub const NO_SCAN_TO_INCLUDE: &str =
+    "No projector has been scanned yet, so there are no scans to include.";
+
+/// Why "Save spot" is greyed out.
+pub const SPOT_NEEDS_A_NAME: &str = "Give the spot a name first.";
+
 /// Modal prompts: autosave recovery, unsaved changes and the cheat sheet.
 #[allow(clippy::too_many_lines)]
 pub fn dialogs(
@@ -209,7 +216,8 @@ pub fn dialogs(
                                 &mut state.mapping_include_scans,
                                 "Include camera scans (wall photos & optical alignment maps)",
                             ),
-                        );
+                        )
+                        .on_disabled_hover_text(NO_SCAN_TO_INCLUDE);
                         submit_mapping = (name_resp.has_focus() || note_resp.has_focus())
                             && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     });
@@ -218,7 +226,13 @@ pub fn dialogs(
                 let valid = !state.mapping_name.trim().is_empty();
                 let enter_submit = valid && submit_mapping;
                 ui.horizontal(|ui| {
-                    if crate::theme::primary_button_enabled(ui, valid, "Save spot").clicked()
+                    if crate::theme::primary_button_enabled(
+                        ui,
+                        valid,
+                        "Save spot",
+                        SPOT_NEEDS_A_NAME,
+                    )
+                    .clicked()
                         || enter_submit
                     {
                         actions.save_mapping = Some((

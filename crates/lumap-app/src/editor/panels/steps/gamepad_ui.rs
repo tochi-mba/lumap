@@ -209,7 +209,8 @@ fn vibration_row(ui: &mut egui::Ui, editor: &mut Editor) {
         let slider = ui
             .add_enabled(vib, egui::Slider::new(&mut pct, 0..=100).suffix("%"))
             .labelled_by(lbl.id)
-            .on_hover_text("Scales rumble strength for Room Breaker and /game/rumble");
+            .on_hover_text("Scales rumble strength for Room Breaker and /game/rumble")
+            .on_disabled_hover_text("Tick Vibration to set its strength.");
         if slider.changed() {
             editor.game_settings_live(false, |g| g.vibration_percent = pct);
         }
@@ -222,6 +223,11 @@ fn vibration_row(ui: &mut egui::Ui, editor: &mut Editor) {
                 egui::Button::new("Test rumble"),
             )
             .on_hover_text("Fire full-power 500ms dual-motor vibration test")
+            .on_disabled_hover_text(if vib {
+                "Blackout is on: clear it to test the rumble."
+            } else {
+                "Tick Vibration to test it."
+            })
             .clicked()
         {
             editor.trigger_rumble(RumblePulse::MAX);

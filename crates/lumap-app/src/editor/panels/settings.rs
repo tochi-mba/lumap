@@ -9,6 +9,10 @@ use eframe::egui::{self, RichText};
 /// The setting that reads a scan's unsure places again close up.
 pub const CLOSEUPS: &str = "Check unsure places close up after a scan";
 
+/// Why "Keep the room running" is greyed out for a show with no file.
+pub const START_UP_NEEDS_A_FILE: &str =
+    "Save the show first: lumap reopens the saved file when the computer starts.";
+
 /// A consistent one-click update action on the welcome page, status bar and in Settings.
 pub fn check_button(ui: &mut egui::Ui, check: &CheckUi, actions: &mut Actions, label: &str) {
     if check.checking && !check.enabled {
@@ -17,6 +21,7 @@ pub fn check_button(ui: &mut egui::Ui, check: &CheckUi, actions: &mut Actions, l
     } else if ui
         .add_enabled(check.enabled, egui::Button::new(label))
         .on_hover_text(&check.detail)
+        .on_disabled_hover_text(&check.detail)
         .clicked()
     {
         actions.update = Some(Request::CheckNow);
@@ -258,10 +263,16 @@ fn start_with_the_computer(ui: &mut egui::Ui, state: &mut PanelState) {
     let mut on = view.this_show;
     let label = format!("Keep the room running (start with {system})");
     ui.horizontal(|ui| {
-        let r = ui.add_enabled(
-            view.saved && !view.busy,
-            egui::Checkbox::new(&mut on, label.as_str()),
-        );
+        let r = ui
+            .add_enabled(
+                view.saved && !view.busy,
+                egui::Checkbox::new(&mut on, label.as_str()),
+            )
+            .on_disabled_hover_text(if view.busy {
+                "Working on it: this takes a moment."
+            } else {
+                START_UP_NEEDS_A_FILE
+            });
         if r.changed() {
             state.start_up_set = Some(on);
         }

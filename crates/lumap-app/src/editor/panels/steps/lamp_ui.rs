@@ -9,6 +9,10 @@ use lumap_core::game::{
     MAX_RATE_HZ, MAX_RUMBLE_MS,
 };
 
+/// Why the rumble buttons are greyed out.
+const VIBRATION_OFF: &str =
+    "Tick Vibration in the controller's settings (and clear Blackout) to feel these.";
+
 /// Shared rumble preset choices `(label, spec, pulse)` used by both Room Lamp and Automations.
 pub const RUMBLE_CHOICES: &[(&str, &str, RumblePulse)] = &[
     ("Tap", "tap", RumblePulse::TAP),
@@ -309,6 +313,7 @@ fn granular_lab(ui: &mut egui::Ui, editor: &mut Editor) {
                 let vib = editor.project.game.vibration && !editor.project.blackout;
                 if ui
                     .add_enabled(vib, egui::Button::new("Fire custom"))
+                    .on_disabled_hover_text(VIBRATION_OFF)
                     .clicked()
                 {
                     editor.trigger_rumble(RumblePulse::with_rate(
@@ -322,7 +327,11 @@ fn granular_lab(ui: &mut egui::Ui, editor: &mut Editor) {
                     editor.trigger_rumble(RumblePulse::STOP);
                 }
                 for &(name, _, preset) in RUMBLE_CHOICES {
-                    if ui.add_enabled(vib, egui::Button::new(name)).clicked() {
+                    if ui
+                        .add_enabled(vib, egui::Button::new(name))
+                        .on_disabled_hover_text(VIBRATION_OFF)
+                        .clicked()
+                    {
                         editor.game.custom_left = preset.left;
                         editor.game.custom_right = preset.right;
                         editor.game.custom_ms = preset.duration_ms;

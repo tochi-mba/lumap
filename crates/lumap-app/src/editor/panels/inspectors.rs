@@ -311,11 +311,9 @@ fn source_inspector(
         .add_enabled_ui(!in_use, |ui| {
             crate::theme::danger_button(ui, "Remove from the show")
         })
-        .inner;
-    if remove_resp
-        .on_disabled_hover_text("In use by a surface, ambient piece, or room view")
-        .clicked()
-    {
+        .inner
+        .on_disabled_hover_text("In use by a surface, ambient piece, or room view");
+    if remove_resp.clicked() {
         editor.selection = Selection::Source(id.to_string());
         editor.delete_selection();
     }

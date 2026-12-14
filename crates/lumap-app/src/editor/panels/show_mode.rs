@@ -15,6 +15,10 @@ use std::time::{Duration, Instant};
 
 const ESCAPE_WINDOW: Duration = Duration::from_secs(2);
 
+/// Why "Show ambient" is greyed out on the live console.
+pub const NO_AMBIENT_YET: &str =
+    "Nothing to show yet: add ambient pieces in the Ambient workspace first.";
+
 /// What the live console reads besides the show itself.
 pub struct LiveCtx<'a> {
     /// The canvas, for the cue list's panel.
@@ -197,7 +201,11 @@ fn console(
                         } else {
                             "Show ambient"
                         };
-                        if ui.add_enabled(drawable, egui::Button::new(label)).clicked() {
+                        if ui
+                            .add_enabled(drawable, egui::Button::new(label))
+                            .on_disabled_hover_text(NO_AMBIENT_YET)
+                            .clicked()
+                        {
                             editor.ambient_toggle();
                         }
                         steps::ambient::sound_toggle(ui, editor);

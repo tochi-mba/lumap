@@ -752,7 +752,7 @@ pub use inspectors::inspector;
 pub use settings::settings_window;
 pub use start::{start_page, StartPageCtx};
 
-mod dialogs;
+pub mod dialogs;
 mod show_mode;
 mod status_bar;
 

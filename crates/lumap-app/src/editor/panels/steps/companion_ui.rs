@@ -73,7 +73,9 @@ pub fn card(
                 ui.add_enabled_ui(false, |ui| {
                     identity_and_avatar_section(ui, editor, actions);
                     sdk_footer_section(ui, editor, actions);
-                });
+                })
+                .response
+                .on_disabled_hover_text("Turn on AI Companion above to change these.");
             });
         return;
     }
@@ -462,10 +464,12 @@ fn legibility_and_dead_zones_section(
             editor.companion_settings(|c| c.auto_avoid_blur = avoid_blur);
         }
         let mut max_blur = cfg.max_blur_px;
-        let blur_resp = ui.add_enabled(
-            avoid_blur,
-            egui::Slider::new(&mut max_blur, 4.0..=32.0).suffix(" px blur"),
-        );
+        let blur_resp = ui
+            .add_enabled(
+                avoid_blur,
+                egui::Slider::new(&mut max_blur, 4.0..=32.0).suffix(" px blur"),
+            )
+            .on_disabled_hover_text("Tick Auto-avoid blurry zones to set how much blur is allowed.");
         blur_resp.widget_info(|| {
             egui::WidgetInfo::labeled(egui::Role::Slider, true, "Maximum blur threshold")
         });
@@ -485,10 +489,12 @@ fn legibility_and_dead_zones_section(
             editor.companion_settings(|c| c.auto_avoid_shadows = avoid_shadow);
         }
         let mut min_light = cfg.min_light;
-        let light_resp = ui.add_enabled(
-            avoid_shadow,
-            egui::Slider::new(&mut min_light, 0.05..=0.80).text("Min light"),
-        );
+        let light_resp = ui
+            .add_enabled(
+                avoid_shadow,
+                egui::Slider::new(&mut min_light, 0.05..=0.80).text("Min light"),
+            )
+            .on_disabled_hover_text("Tick Auto-avoid shadows to set how much light is needed.");
         if light_resp.changed() {
             editor.companion_settings_live(false, |c| c.min_light = min_light);
         }

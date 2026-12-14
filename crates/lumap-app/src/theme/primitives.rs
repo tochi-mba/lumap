@@ -64,8 +64,9 @@ pub fn primary_button(ui: &mut Ui, text: &str) -> Response {
     )
 }
 
-/// A primary button that dims cleanly to a raised neutral fill when `enabled` is false.
-pub fn primary_button_enabled(ui: &mut Ui, enabled: bool, text: &str) -> Response {
+/// A primary button that dims cleanly to a raised neutral fill when `enabled` is false, and
+/// says `why_not` when the pointer rests on it then.
+pub fn primary_button_enabled(ui: &mut Ui, enabled: bool, text: &str, why_not: &str) -> Response {
     let btn = if enabled {
         egui::Button::new(RichText::new(text).color(INK).family(strong_family()))
             .fill(SIGNAL)
@@ -76,6 +77,7 @@ pub fn primary_button_enabled(ui: &mut Ui, enabled: bool, text: &str) -> Respons
             .stroke(Stroke::new(1.0, LINE))
     };
     ui.add_enabled(enabled, btn)
+        .on_disabled_hover_text(why_not)
 }
 
 /// A button for destructive or hard-to-undo actions: danger outline, danger foreground text.
