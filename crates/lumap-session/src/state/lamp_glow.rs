@@ -97,17 +97,25 @@ impl Editor {
         self.game.glow.follow(0.5 * (p.env + p.bass), time_s)
     }
 
-    /// The widgets on the wall, by source id: the ambient scene's pieces and their layers
-    /// while the scene is switched on, then what the show's visible surfaces show.
+    /// True while the ambient scene is on the wall, or asked for and coming: only then do
+    /// its pieces count as shown.
+    fn ambient_on_wall(&self) -> bool {
+        self.project.ambient.enabled && (self.ambient.showing() || self.ambient.asked_for())
+    }
+
+    /// The widgets on the wall, by source id: the ambient scene's pieces shown at this hour
+    /// (with today's sun) and their layers while the scene is on the wall, then what the
+    /// show's visible surfaces show.
     fn wall_widgets(&self) -> impl Iterator<Item = (&str, &WidgetConfig)> {
         let p = &self.project;
-        let scene = p
-            .ambient
-            .enabled
-            .then_some(&p.ambient.pieces)
+        let pieces = if self.ambient_on_wall() {
+            p.ambient_pieces_at_with_sun(self.ambient_time, self.today_sun())
+        } else {
+            Vec::new()
+        };
+        let scene = pieces
             .into_iter()
-            .flatten()
-            .filter(|piece| piece.visible)
+            .map(|(piece, _)| piece)
             .flat_map(|piece| {
                 let layers = piece.layers.iter().filter(|l| l.visible);
                 std::iter::once(piece.source.as_str()).chain(layers.map(|l| l.source.as_str()))
@@ -125,8 +133,9 @@ impl Editor {
             })
     }
 
-    /// The rhythm of the first Breath pacer on the wall, which the lamp's paced breath and
-    /// the breath rumble follow; `None` when there is none.
+    /// The rhythm of the first Breath pacer really on the wall (an ambient piece counts only
+    /// while the scene is up and within its hours), which the lamp's paced breath and the
+    /// breath rumble follow; `None` when there is none.
     #[must_use]
     pub fn wall_breath_pace(&self) -> Option<BreathPace> {
         self.wall_widgets()
@@ -293,6 +302,39 @@ mod tests {
         assert_eq!(e.wall_breath_pace(), None);
         let own = e.eval_lamp(14.0).0;
         assert!(own[0] > 100, "{own:?}");
+    }
+
+    #[test]
+    fn an_evening_pacer_sets_the_lamp_s_breath_only_in_the_evening_and_while_the_scene_is_up() {
+        let mut p = lumap_core::project::demo_project();
+        p.ambient.pieces.clear();
+        let mut cfg = WidgetConfig::preset(WidgetKind::BreathPacer);
+        cfg.mode = "coherent".into();
+        p.sources.push(lumap_core::project::Source {
+            id: "evening-pacer".into(),
+            kind: SourceKind::Widget(cfg),
+        });
+        let surface = p.surfaces[0].id.clone();
+        let mut piece = lumap_core::project::Piece::new("pacer", &surface, "evening-pacer");
+        piece.hours = Some(lumap_core::project::Hours {
+            from: 18.0,
+            until: 23.0,
+        });
+        p.ambient.pieces.push(piece);
+        p.ambient.enabled = true;
+        let mut e = Editor::new(p, None);
+        e.ambient.show();
+        e.ambient_time = Some(12.0);
+        assert_eq!(
+            e.wall_breath_pace(),
+            None,
+            "kept for the evening: not at noon"
+        );
+        e.ambient_time = Some(20.0);
+        assert_eq!(e.wall_breath_pace(), Some(BreathPace::Coherent));
+        // Sent away, the scene is not on the wall: its pacer sets nothing.
+        e.ambient.dismiss(0.0);
+        assert_eq!(e.wall_breath_pace(), None, "the scene is away");
     }
 
     #[test]
