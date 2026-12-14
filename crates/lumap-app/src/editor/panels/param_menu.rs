@@ -15,6 +15,9 @@ use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{ColorAdjust, Project, RoomTuning, SourceKind};
 use std::time::Instant;
 
+pub mod colour;
+pub(in crate::editor::panels) use colour::colour_menu;
+
 /// Arms MIDI learn for the parameter.
 pub const MIDI_LEARN: &str = "MIDI Learn";
 /// Stops waiting for a MIDI control, once armed.
@@ -160,8 +163,9 @@ fn fresh_kind(kind: &SourceKind) -> Option<SourceKind> {
         SourceKind::Illusion(_) => Some(SourceKind::Illusion(
             lumap_core::illusion::IllusionConfig::default(),
         )),
-        SourceKind::Widget(_) => Some(SourceKind::Widget(
-            lumap_core::project::WidgetConfig::default(),
+        // A fresh widget of the same kind, its kind's own words and first look.
+        SourceKind::Widget(w) => Some(SourceKind::Widget(
+            lumap_core::project::WidgetConfig::preset(w.kind),
         )),
         SourceKind::DeviceStatus(_) => Some(SourceKind::DeviceStatus(
             lumap_core::project::DeviceStatus::default(),

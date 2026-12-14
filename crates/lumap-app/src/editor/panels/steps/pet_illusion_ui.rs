@@ -2,7 +2,7 @@
 //! viewpoint, place and spin.
 
 use super::super::super::Editor;
-use super::super::param_menu::{moved, param_menu, plain};
+use super::super::param_menu::{colour_menu, moved, param_menu, plain};
 use super::super::{finish_drag, midi_learn_button};
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
@@ -109,6 +109,7 @@ fn pet_controls(
     finish_drag(editor, &pos_r);
     finish_drag(editor, &scale_r);
     finish_drag(editor, &col_r);
+    colour_menu(&col_r, editor, id);
 }
 
 fn pet_waypoints_ui(ui: &mut egui::Ui, path: &mut Vec<[f64; 2]>) -> (bool, bool) {
@@ -272,4 +273,5 @@ fn illusion_controls(
     for r in [&r_resp, &ax_r, &ay_r, &dp_r, &sp_r, &col_r] {
         finish_drag(editor, r);
     }
+    colour_menu(&col_r, editor, id);
 }

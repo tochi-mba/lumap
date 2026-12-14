@@ -73,5 +73,6 @@ pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceK
     finish_drag(editor, &peak_resp);
     if let Some(cr) = &color_resp {
         finish_drag(editor, cr);
+        super::super::param_menu::colour_menu(cr, editor, id);
     }
 }
