@@ -16,6 +16,16 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   parks a task that `next` must not hand out, `set` changes a priority, status, area or title,
   `note` leaves a dated line on a task, and `check` refuses near-twin areas.
 
+### Added
+
+- Every extra camera has its own Rotate, Mirror, live picture and measured lag in Setup. Scans with several cameras pace each camera by its own measured lag, take the median of several frames, and turn careful together; Pre-Flight wakes the extra cameras.
+- *Place by light* lights the main camera's blind spots and judges the new camera from a real check. Walkaround refuses a photo from the same spot, scans from a new spot, fuses the spots and saves them with the show.
+- Action camera Wi-Fi in Setup and the Studio lists adapters and cameras and joins only on a click, after saying what it cuts off.
+
+### Fixed
+
+- An extra camera that fails, freezes or drops out no longer fails a scan; the scan says which camera it left out. Extra cameras' scans were paced as if they had no lag, and Walkaround made up depth.
+
 ## [0.13.0] - 2026-12-14
 
 ### Added

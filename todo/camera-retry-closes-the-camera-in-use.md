@@ -2,7 +2,7 @@
 id: camera-retry-closes-the-camera-in-use
 title: Retry camera reopens the camera actually in use, even when none was picked
 status: open
-priority: 2
+priority: 1
 area: camera
 files: [crates/lumap-app/src/editor/panels/scan/preflight.rs]
 depends: []
