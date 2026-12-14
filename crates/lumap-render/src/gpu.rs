@@ -5,7 +5,7 @@
 //! two passes as the software renderer: composite every surface with premultiplied alpha, then
 //! post-process (colour, edge blend, master, blackout).
 
-use crate::scene::{MaskRaster, Post, Scene};
+use crate::scene::{BeamRaster, MaskRaster, Post, Scene};
 use image::RgbaImage;
 use lumap_core::blend::BlendCurve;
 use lumap_core::project::BlendMode;
@@ -129,6 +129,8 @@ struct Composite {
     pub(super) uniforms: wgpu::Buffer,
     pub(super) width: u32,
     pub(super) height: u32,
+    /// The beam dimming bound to the post pass, `None` for the clear texture.
+    pub(super) beam: Option<Arc<BeamRaster>>,
 }
 
 /// Renders scenes with wgpu. One renderer serves every output window.
@@ -145,6 +147,8 @@ pub struct GpuRenderer {
     pub(super) textures: HashMap<String, CachedTexture>,
     pub(super) masks: HashMap<String, CachedMask>,
     pub(super) white_mask_view: wgpu::TextureView,
+    /// A 1 by 1 beam texture that dims nothing.
+    clear_beam_view: wgpu::TextureView,
     pub(super) next_gen: u64,
     /// Each draw's last mesh and its vertex and index buffers: a mesh that has not changed
     /// (a room view's, a still surface's) is not uploaded or checked again.
@@ -271,7 +275,12 @@ impl GpuRenderer {
         }
         let post_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("lumap post"),
-            entries: &[uniform_entry(0), texture_entry(1), sampler_entry(2)],
+            entries: &[
+                uniform_entry(0),
+                texture_entry(1),
+                sampler_entry(2),
+                texture_entry(3),
+            ],
         });
         let post_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("lumap post"),
@@ -292,6 +301,16 @@ impl GpuRenderer {
             &[255],
         );
         let white_mask_view = white_tex.create_view(&wgpu::TextureViewDescriptor::default());
+        let clear_beam = Self::create_and_write_texture(
+            &device,
+            &queue,
+            "lumap clear beam",
+            (1, 1),
+            wgpu::TextureFormat::R8Unorm,
+            1,
+            &[0],
+        );
+        let clear_beam_view = clear_beam.create_view(&wgpu::TextureViewDescriptor::default());
         Self {
             device,
             queue,
@@ -305,6 +324,7 @@ impl GpuRenderer {
             textures: HashMap::new(),
             masks: HashMap::new(),
             white_mask_view,
+            clear_beam_view,
             next_gen: 1,
             meshes: HashMap::new(),
             draws: HashMap::new(),
@@ -333,6 +353,7 @@ impl GpuRenderer {
     ) {
         let (width, height) = (width.max(1), height.max(1));
         self.ensure_composite(key, width, height);
+        self.ensure_beam(key, scene.beam.as_ref());
         self.ensure_post_pipeline(format);
         let draws: Vec<(wgpu::Buffer, wgpu::Buffer, u32, wgpu::BindGroup, BlendMode)> = scene
             .draws
@@ -564,7 +585,28 @@ impl GpuRenderer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let bind_group = self.post_bind_group(&uniforms, &view, &self.clear_beam_view);
+        self.composites.insert(
+            key.to_string(),
+            Composite {
+                view,
+                bind_group,
+                uniforms,
+                width,
+                height,
+                beam: None,
+            },
+        );
+    }
+
+    /// The post pass's bind group over a composite's `uniforms` and `view` and a beam texture.
+    fn post_bind_group(
+        &self,
+        uniforms: &wgpu::Buffer,
+        view: &wgpu::TextureView,
+        beam: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("lumap post"),
             layout: &self.post_layout,
             entries: &[
@@ -574,24 +616,65 @@ impl GpuRenderer {
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&view),
+                    resource: wgpu::BindingResource::TextureView(view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
                     resource: wgpu::BindingResource::Sampler(&self.sampler),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(beam),
+                },
             ],
+        })
+    }
+
+    /// Binds `beam` to the composite named `key` when it is not the one bound already: its
+    /// pixels uploaded as an `R8Unorm` texture, or the clear texture for `None`.
+    fn ensure_beam(&mut self, key: &str, beam: Option<&Arc<BeamRaster>>) {
+        let Some(composite) = self.composites.get(key) else {
+            return;
+        };
+        let same = match (&composite.beam, beam) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        };
+        if same {
+            return;
+        }
+        let max_dim = self.device.limits().max_texture_dimension_2d.max(1);
+        let usable = beam.filter(|b| {
+            b.width > 0
+                && b.height > 0
+                && b.width <= max_dim
+                && b.height <= max_dim
+                && b.data.len() == b.width as usize * b.height as usize
         });
-        self.composites.insert(
-            key.to_string(),
-            Composite {
-                view,
-                bind_group,
-                uniforms,
-                width,
-                height,
-            },
+        let texture = usable.map(|b| {
+            Self::create_and_write_texture(
+                &self.device,
+                &self.queue,
+                "lumap beam",
+                (b.width, b.height),
+                wgpu::TextureFormat::R8Unorm,
+                1,
+                &b.data,
+            )
+        });
+        let view = texture
+            .as_ref()
+            .map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
+        let bind_group = self.post_bind_group(
+            &composite.uniforms,
+            &composite.view,
+            view.as_ref().unwrap_or(&self.clear_beam_view),
         );
+        if let Some(composite) = self.composites.get_mut(key) {
+            composite.bind_group = bind_group;
+            composite.beam = usable.cloned();
+        }
     }
 
     fn ensure_post_pipeline(&mut self, format: wgpu::TextureFormat) {

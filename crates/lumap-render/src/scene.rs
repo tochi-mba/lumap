@@ -118,6 +118,50 @@ pub struct SurfaceDraw {
     pub mask: Arc<MaskRaster>,
 }
 
+/// Where light is kept off people in the projector's beam ("eye-safe beam dimming"): one
+/// byte per pixel across the output, 0 lets the light through, 255 turns it off, and values
+/// between dim it in proportion (a feathered edge). Applied last, after the post pass.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BeamRaster {
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// `width * height` bytes, row by row.
+    pub data: Vec<u8>,
+}
+
+impl BeamRaster {
+    /// A raster `width` by `height` from its bytes, `None` when they do not fill it.
+    #[must_use]
+    pub fn new(width: u32, height: u32, data: Vec<u8>) -> Option<Self> {
+        (width > 0 && height > 0 && data.len() == width as usize * height as usize).then_some(
+            Self {
+                width,
+                height,
+                data,
+            },
+        )
+    }
+
+    /// How much light gets through at normalised `(x, y)`: 1 clear, 0 dimmed to black. The
+    /// nearest pixel, as the GPU loads it.
+    #[must_use]
+    pub fn pass(&self, x: f64, y: f64) -> f64 {
+        if self.width == 0 || self.height == 0 {
+            return 1.0;
+        }
+        let ix = ((x * f64::from(self.width)).floor() as i64).clamp(0, i64::from(self.width) - 1);
+        let iy = ((y * f64::from(self.height)).floor() as i64).clamp(0, i64::from(self.height) - 1);
+        let v = self
+            .data
+            .get(iy as usize * self.width as usize + ix as usize)
+            .copied()
+            .unwrap_or(0);
+        1.0 - f64::from(v) / 255.0
+    }
+}
+
 /// Post-processing applied to the composited output.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Post {
@@ -286,9 +330,26 @@ pub struct Scene {
     pub draws: Vec<SurfaceDraw>,
     /// Post-processing.
     pub post: Post,
+    /// Where a side camera sees somebody in the beam, dimmed after the post pass; `None`
+    /// dims nothing.
+    pub beam: Option<Arc<BeamRaster>>,
 }
 
 impl Scene {
+    /// The final colour at normalised `(x, y)` of a composited `rgb`: the post pass, then the
+    /// beam dimming. Both renderers implement exactly this.
+    #[must_use]
+    pub fn finish(&self, rgb: [f64; 3], x: f64, y: f64) -> [f64; 3] {
+        let c = self.post.apply(rgb, x, y);
+        match &self.beam {
+            Some(beam) => {
+                let k = beam.pass(x, y);
+                c.map(|v| (v * k).clamp(0.0, 1.0))
+            }
+            None => c,
+        }
+    }
+
     /// Builds the scene for `output_id`. Surfaces whose source has not produced a frame yet
     /// are skipped; invisible surfaces are skipped; a broken warp is an error.
     pub fn build(
@@ -397,6 +458,7 @@ impl Scene {
                 master: project.master,
                 blackout: project.blackout,
             },
+            beam: None,
         })
     }
 }

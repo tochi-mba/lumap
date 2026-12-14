@@ -273,6 +273,40 @@ fn lit_floor(lit: &[ShadowInput], size: (u32, u32)) -> Option<Gray> {
     floor
 }
 
+/// Eye-safe beam dimming for a projector from a side camera that scanned it (a `SecondView`,
+/// see `scan::multicam`): where the side camera's picture `observed` differs from what it
+/// should see of the room with the projector showing `projected` (luma in the side camera's
+/// pixels), somebody stands in the beam, and those projector pixels are turned off. The
+/// raster is `size` pixels across the projector's whole frame, ready for the renderer
+/// (`Scene::beam`). `None` when `observed` is not the side camera's size.
+#[must_use]
+pub fn beam_raster(
+    view: &crate::scan::multicam::AuxScanView,
+    observed: &Gray,
+    projected: &Gray,
+    size: (u32, u32),
+) -> Option<lumap_render::scene::BeamRaster> {
+    let (cw, ch) = (view.white.width, view.white.height);
+    if (observed.width, observed.height) != (cw, ch) || cw == 0 || ch == 0 {
+        return None;
+    }
+    let (w, h) = (size.0.max(1), size.1.max(1));
+    let expected = shadow::expected(&view.white, &view.black, projected);
+    let (sx, sy) = (
+        f64::from(view.map.proj_w) / f64::from(w),
+        f64::from(view.map.proj_h) / f64::from(h),
+    );
+    let mask = shadow::side_camera_beam_mask(
+        &expected,
+        observed,
+        &shadow::ShadowSettings::default(),
+        w,
+        h,
+        &|p: Vec2| view.map.sample(Vec2::new(p.x * sx, p.y * sy)),
+    );
+    lumap_render::scene::BeamRaster::new(mask.width, mask.height, mask.blocked)
+}
+
 /// The two files hand tracking reads from the models folder.
 const HAND_MODELS: [&str; 2] = [
     "palm_detection_mediapipe_2023feb.onnx",
@@ -578,6 +612,49 @@ mod tests {
         assert_eq!(found, 18);
         assert_eq!(strokes.strokes(), 1, "one stroke across the paint");
         drop(v);
+    }
+
+    #[test]
+    fn somebody_a_side_camera_sees_in_the_beam_is_kept_out_of_the_light() {
+        let scan = crate::scan::leaning_scan("wall");
+        let (cw, ch) = (scan.corr.cam_w, scan.corr.cam_h);
+        let side = crate::scan::multicam::AuxScanView {
+            camera_id: "side".into(),
+            camera_name: "Side".into(),
+            role: lumap_core::project::CameraRole::SecondView,
+            corr: scan.corr.clone(),
+            map: scan.map.clone(),
+            white: Gray::from_fn(cw, ch, |_, _| 200),
+            black: Gray::from_fn(cw, ch, |_, _| 20),
+            stats: scan.stats.clone(),
+            lag_ms: 0,
+        };
+        // The projector shows white; the side camera sees the room as it should, but for
+        // somebody standing in the middle of the beam.
+        let projected = Gray::from_fn(cw, ch, |_, _| 255);
+        let person = |x: u32, y: u32| (70..90).contains(&x) && (25..65).contains(&y);
+        let observed = Gray::from_fn(cw, ch, |x, y| if person(x, y) { 60 } else { 200 });
+        let beam = beam_raster(&side, &observed, &projected, (64, 36)).unwrap();
+        assert_eq!((beam.width, beam.height), (64, 36));
+        // Where the side camera sees the person, the projector's light is turned off...
+        let p = scan.corr.get(80, 45).unwrap();
+        let (bx, by) = (
+            p.x / f64::from(scan.corr.proj_w),
+            p.y / f64::from(scan.corr.proj_h),
+        );
+        assert!(beam.pass(bx, by) < 0.5, "{}", beam.pass(bx, by));
+        // ...and elsewhere it is not.
+        let q = scan.corr.get(30, 20).unwrap();
+        let (qx, qy) = (
+            q.x / f64::from(scan.corr.proj_w),
+            q.y / f64::from(scan.corr.proj_h),
+        );
+        assert!((beam.pass(qx, qy) - 1.0).abs() < 1e-12);
+        // An empty room dims nothing; a picture of another size says nothing.
+        let empty = Gray::from_fn(cw, ch, |_, _| 200);
+        let clear = beam_raster(&side, &empty, &projected, (64, 36)).unwrap();
+        assert!(clear.data.iter().all(|v| *v == 0));
+        assert!(beam_raster(&side, &Gray::new(4, 4), &projected, (64, 36)).is_none());
     }
 
     #[test]
