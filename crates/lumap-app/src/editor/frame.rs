@@ -70,6 +70,24 @@ impl LumapApp {
         if self.editor.pump_system_notices(&feed, clock) > 0 {
             ctx.request_repaint();
         }
+        self.answer_phone_assistant(live_ro);
+        self.part("the cues, the music and the ambient scene");
+        if self.editor.tick_show(clock) > 0 || self.editor.show_busy() {
+            let ms = if self.editor.power.cap_30fps && !self.editor.show_mode {
+                33
+            } else {
+                16
+            };
+            ctx.request_repaint_after(Duration::from_millis(ms));
+        }
+        self.part("writing live changes to the show's file");
+        self.editor.write_kept(clock);
+        clock
+    }
+
+    /// Does what the phone remote asked of the assistant: a question, an answer to something it
+    /// wants to do, stop and undo. `live_ro` is true while the wall may not be borrowed.
+    fn answer_phone_assistant(&mut self, live_ro: bool) {
         for cmd in std::mem::take(&mut self.editor.pending_phone_assistant) {
             match cmd {
                 lumap_control::web::RemoteCommand::AssistantAsk(prompt) => {
@@ -101,18 +119,6 @@ impl LumapApp {
                 _ => {}
             }
         }
-        self.part("the cues, the music and the ambient scene");
-        if self.editor.tick_show(clock) > 0 || self.editor.show_busy() {
-            let ms = if self.editor.power.cap_30fps && !self.editor.show_mode {
-                33
-            } else {
-                16
-            };
-            ctx.request_repaint_after(Duration::from_millis(ms));
-        }
-        self.part("writing live changes to the show's file");
-        self.editor.write_kept(clock);
-        clock
     }
 
     /// Says what the frame does from here on (for the freeze log), and logs the part this ends
