@@ -298,6 +298,8 @@ pub struct Editor {
     pub pulse: super::pulse::PulseFollower,
     /// Reads picked songs and listens to the music for a show, in the background.
     pub maker: super::showmaker::ShowMaker,
+    /// What it has finished that waits for a show to be over ([`Editor::new_show_note`]).
+    waiting: new_show::Waiting,
     /// When the ambient scene plays (the scene itself is in the project).
     pub ambient: lumap_core::ambient::Flow,
     /// Since when the ambient scene has been fully on and nobody has touched anything.
@@ -498,6 +500,7 @@ impl Editor {
             ambient_sound: super::ambient_sound::AmbientSound::default(),
             pulse: super::pulse::PulseFollower::default(),
             maker: super::showmaker::ShowMaker::default(),
+            waiting: new_show::Waiting::default(),
             ambient: lumap_core::ambient::Flow::new(),
             ambient_on_since: None,
             ambient_time: None,
@@ -598,6 +601,7 @@ pub mod lamps;
 mod live_checks;
 pub mod master_fade;
 mod music;
+mod new_show;
 pub mod notify;
 mod objects;
 pub mod pad_book;
@@ -641,6 +645,9 @@ mod music_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod music_transport_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod new_show_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod perform_tests;

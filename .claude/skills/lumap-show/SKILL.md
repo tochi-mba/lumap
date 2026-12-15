@@ -401,7 +401,8 @@ Two ways, and the brief decides:
   ```
 
   Both finish in the background: wait until `music.songs` lists the songs and `music.making` is
-  `null` in `GET /lab/state`. `"minutes": N` sets a length (it runs as long as the music, or ten
+  `null` in `GET /lab/state`. While a show is on, a new one waits for its end
+  (`music.ready_and_waiting` says until when): send `stop_show` first. `"minutes": N` sets a length (it runs as long as the music, or ten
   minutes without any). `clear_show` takes it out again; making it again replaces it and leaves
   your own surfaces, content and cues alone.
 - **A designed piece**: follow `references/content.md`: a film drawn in projector space with the

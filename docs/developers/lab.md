@@ -341,7 +341,8 @@ The music and the show maker are actions too. `{"do": "add_songs", "paths": [...
 files to the show's music and `{"do": "make_show"}` makes the show (`"minutes": 10` for a set
 length; as long as the music otherwise). Both do their slow part in the background: `music` in
 `/lab/state` lists the songs once they are read, and `music.making` says what the show maker is
-doing and is `null` when it is done. `{"do": "go"}` starts a made show and its music, `run` in
+doing and is `null` when it is done. Neither ever stops a show that is on: what is ready waits
+until it is over, and `music.ready_and_waiting` says so (`null` otherwise). `{"do": "go"}` starts a made show and its music, `run` in
 `/lab/state` says where it is (`elapsed`, `total`, `song`, `next_in`), `{"do": "stop_show"}` stops
 it, and `{"do": "clear_show"}` takes a made show out again.
 

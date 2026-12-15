@@ -35,6 +35,12 @@ hits too* lists them all. Folded or not, they run. The made layers and looks are
 the made cues, so Design's layers and library, the command palette and the phone remote's
 faders leave them out; tick *Show made show layers* above Design's layers to list them.
 
+Making a show never stops the one that is on. When the new show is ready while cues run, or while
+the editor is locked live, it waits, and so do songs you added: the card says "The new show is
+ready. It waits until you unlock and this show is over." It goes in by itself then, or when you
+press **Stop all**. **Rebuild cues on this track**, when you right-click a song, does not wait: the
+show plays on from the same moment.
+
 What lumap heard in each song is kept in the project, so making the show again (or after
 reopening the file) needs no listening. The **Beat & energy** card draws it along the music:
 one column a bar, as tall as the bar is loud; click or drag it to hear the music from there.

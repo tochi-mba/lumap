@@ -36,6 +36,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - Storing, deleting, moving, copying or retiming one cue of a show that runs itself leaves every other cue where it was in the music, and the status bar says so. *Store this look* put a cue that waited for GO in second place, so the show stopped there while the song played on; deleting or copying one moved all the cues after it off the beat. While the show plays or is paused the look is stored where the show is, on the bar.
 - Nothing is selected after *Make the show*, so a look is not stored into it by accident.
+- A show made, or songs read, while another show is on waits until that is over, and the Show maker card and the status bar say so. Rebuilding one song's cues lets a show that plays go on from the same moment.
 - The looks with a pulse in a made show (the disco floor, the edge chase, the radar) change on the song's own beats: after a GO, a scrub or a pause, and when the song is heard late. They ran at its tempo but beside its beat. *Keep the song's beat* in a look's settings (`/source/<id>/beats_per_cycle`) does the same for your own. The contour map, Bauhaus, screen and laser looks of a made show move with the music. Make the show again to have this in a show you have.
 - GO and **Back** move by part of the show: they pass over the hits of a made show, *Next* names the next part and when it comes, and Back goes to the start of the part first when it has run for more than two seconds. A song that plays is moved there without a gap; it used to be opened again at every GO.
 - There is a player seat for every controller, where there were four. Each player's light has the colour they have on the wall, and PlayStation controllers past the fourth keep their own light and rumble.
@@ -53,6 +54,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - The scrub to a place after a hit of light shows the look of that scene. It showed the scene the show came from, with the flash over it.
 - A hit of light no longer stops a look that is still fading in half way.
 - Deleting the last cue of a show that ends no longer makes it start over.
+- Going live while lumap still listens to the music no longer stops the show and its song in front of people when the listening is done, and songs that were still being read then are no longer lost while the status bar says they were added.
 - A player whose Xbox controller drops out keeps the seat, for 20 seconds or as long as a built-in game runs, where the next player took it at once. With seat 2 empty the next in line plays second, and a hit felt by Player 2 no longer cuts off a haptic clip.
 - A built-in game keeps hearing the controllers on every page, and nothing goes on being steered by a controller that nobody reads any more.
 - A controller that DS4Windows shows a second time as an Xbox one, or that is on a cable and on Bluetooth at once, is one controller in the list, and one standing in the room as a lamp never takes a player's seat.

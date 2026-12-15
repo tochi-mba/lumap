@@ -142,6 +142,7 @@ pub fn state(app: &mut LumapApp) -> Value {
         "crossfade": e.project.soundtrack.crossfade,
         "playing": e.jukebox.playing(),
         "making": e.maker.doing,
+        "ready_and_waiting": e.new_show_note(),
         "made": e.has_made_show(),
     });
     let step = app.panels.workspace;

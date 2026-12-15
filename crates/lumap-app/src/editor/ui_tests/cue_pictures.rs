@@ -59,4 +59,11 @@ fn pictures_of_working_on_a_show_that_runs_itself() {
     h.run_steps(3);
     card(&mut h, "My own look");
     save(&mut h, "03 the show and its song wait for GO");
+
+    // Made again while the first one is on.
+    h.state_mut().editor.make_show(90.0);
+    h.run_steps(3);
+    let note = h.state().editor.new_show_note().unwrap();
+    card(&mut h, &note);
+    save(&mut h, "04 a new show waits for the one that is on");
 }
