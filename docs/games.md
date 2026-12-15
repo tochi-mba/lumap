@@ -84,12 +84,16 @@ plays, and the music goes down for a moment when a round ends.
 ### Room Breaker
 
 Bricks on your walls, linked warp portals, and a door to unlock and break through. See
-[Controllers](controllers.md) for what each difficulty changes.
+[Controllers](controllers.md) for what each difficulty changes. After a room scan, two real corners
+clear of your surfaces are the portals when no surface has that role.
 
 ### Light Chase
 
 A light runs from surface to surface. Touch it with your ring to catch it, as often as you can.
 The controller buzzes harder the nearer you are. The others race you for it.
+
+After a room scan it also runs along real ledges and round your surfaces, and goes out behind the
+clutter the scan keeps dark. There it cannot be caught or felt. It comes out at the other side.
 
 ### Echo the Room
 

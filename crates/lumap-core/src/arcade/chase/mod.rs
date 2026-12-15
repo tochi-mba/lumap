@@ -1,17 +1,20 @@
 //! **Light Chase**: a light runs from one mapped surface to the next, resting on each for a
 //! moment, and the players chase it with a cursor each. Touch it and it is caught: a point, a
 //! thump in the hand, and it escapes to the surface farthest from whoever caught it. The pad
-//! buzzes harder the closer its cursor gets, so the light can be found by feel. Up to eight
+//! buzzes harder the closer its cursor gets, so the light can be found by feel. In a scanned
+//! room it also runs along the real edges and hides behind the clutter (see `hide`). Up to eight
 //! race for it, each with a pad; the round lasts a minute.
 //!
 //! Places are normalised stage coordinates and distances are in stage heights (see `geom`),
 //! as in Room Breaker. Everything that looks random comes from a seeded generator, so a game
 //! given the same steps plays the same way.
 
+mod hide;
 mod render;
 
 use super::geom;
 use super::players::{leader, seated, tally, MAX_PLAYERS};
+use super::room::{ledges, Dark};
 use super::table::{
     frame_of, home_of, point_in, pointer_speed, push_cursor, starts, steer_cursor, CURSOR_SPEED,
     MAX_STEP, OWN_PANELS,
@@ -107,6 +110,16 @@ pub struct LightChase {
     pub(super) target: [f32; 2],
     /// The surface it runs to or rests on.
     pub(super) zone: usize,
+    /// Where it goes after that, the last first.
+    way: Vec<hide::Stop>,
+    /// How long it rests when it gets to `target`.
+    rest: f32,
+    /// What it can hide behind.
+    dark: Dark,
+    /// The ledges it can run along.
+    ledges: Vec<[[f32; 2]; 2]>,
+    /// Whether the room was scanned.
+    scanned: bool,
     /// Seconds it still rests where it is.
     pub(super) dwell: f32,
     /// Seconds it still cannot be caught.
@@ -164,6 +177,11 @@ impl LightChase {
             light: [0.5, 0.5],
             target: [0.5, 0.5],
             zone: 0,
+            way: Vec::new(),
+            rest: 0.0,
+            dark: Dark::of(kit),
+            ledges: ledges(kit, picture_shape(kit)),
+            scanned: !kit.room_features.is_empty(),
             dwell: 0.0,
             escape: 0.0,
             trail: Vec::new(),
@@ -229,6 +247,7 @@ impl LightChase {
         self.pending_rumble = [None; MAX_PLAYERS];
         self.pending_sfx.clear();
         self.trail.clear();
+        self.way.clear();
         let starts = starts(self.home_x());
         for (cursor, at) in self.cursors.iter_mut().zip(starts) {
             cursor.at = at;
@@ -408,12 +427,16 @@ impl LightChase {
             self.dwell -= dt;
             if self.dwell <= 0.0 {
                 self.dwell = 0.0;
+                if self.next_stop() {
+                    return;
+                }
+                let from = self.zone;
                 self.zone = if self.zones.len() > 1 {
                     (self.zone + 1 + self.random_below(self.zones.len() - 1)) % self.zones.len()
                 } else {
                     0
                 };
-                self.target = self.spot_in(self.zone);
+                self.set_out(from);
             }
             return;
         }
@@ -421,7 +444,10 @@ impl LightChase {
         let reach = self.pace.light_speed * dt;
         if far <= reach {
             self.light = self.target;
-            self.dwell = self.pace.dwell;
+            self.dwell = self.rest;
+            if self.dwell <= 0.0 && !self.next_stop() {
+                self.dwell = self.pace.dwell;
+            }
         } else {
             let k = reach / far;
             self.light[0] += (self.target[0] - self.light[0]) * k;
@@ -434,7 +460,7 @@ impl LightChase {
     /// Gives the light to the nearest joined cursor within reach of it, if any: to both, when
     /// two are as near.
     fn try_catch(&mut self) {
-        if self.escape > 0.0 {
+        if self.escape > 0.0 || self.hidden() {
             return;
         }
         let far: Vec<(usize, f32)> = seated(self.here())
@@ -467,6 +493,7 @@ impl LightChase {
         self.light = self.spot_in(self.zone);
         self.target = self.light;
         self.dwell = self.pace.dwell;
+        self.way.clear();
         self.trail.clear();
         self.zones[self.zone].flash = 1.0;
     }
@@ -474,9 +501,14 @@ impl LightChase {
     /// Each joined pad buzzes when its cursor is near the light: harder and more often the
     /// nearer it is.
     fn buzz(&mut self, dt: f32) {
+        let hidden = self.hidden();
         for p in seated(self.here()) {
             let far = geom::apart(self.cursors[p].at, self.light, self.aspect);
-            let close = (1.0 - far / BUZZ_RANGE).clamp(0.0, 1.0);
+            let close = if hidden {
+                0.0
+            } else {
+                (1.0 - far / BUZZ_RANGE).clamp(0.0, 1.0)
+            };
             self.cursors[p].closeness = close;
             self.cursors[p].buzz_in -= dt;
             if close > 0.0 && self.cursors[p].buzz_in <= 0.0 {
@@ -500,8 +532,20 @@ impl LightChase {
         }
     }
 
-    /// A place well inside surface `zone`, picked by the generator.
+    /// A place well inside surface `zone`, picked by the generator, and not behind clutter when
+    /// a few tries find one.
     fn spot_in(&mut self, zone: usize) -> [f32; 2] {
+        let mut spot = self.any_spot_in(zone);
+        for _ in 0..8 {
+            if !self.dark.covers(spot) {
+                break;
+            }
+            spot = self.any_spot_in(zone);
+        }
+        spot
+    }
+
+    fn any_spot_in(&mut self, zone: usize) -> [f32; 2] {
         let u = 0.2 + 0.6 * self.random();
         let v = 0.2 + 0.6 * self.random();
         self.zones

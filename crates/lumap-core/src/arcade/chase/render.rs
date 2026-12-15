@@ -41,7 +41,7 @@ impl LightChase {
             if zone.flash > 0.0 {
                 canvas.quad(quad, 0.5, GOLD, 0.35 * zone.flash);
             }
-            if i == self.zone && self.phase != Phase::Over {
+            if i == self.zone && self.phase != Phase::Over && !self.hidden() {
                 canvas.quad(quad, 0.5, WHITE, 0.06);
             }
             canvas.outline(quad, (1.6 * unit).max(1.0), col, 0.8);
@@ -51,9 +51,15 @@ impl LightChase {
     fn draw_light(&self, canvas: &mut Canvas<'_>) {
         let r = self.round(canvas, LIGHT_RADIUS);
         for (i, &p) in self.trail.iter().enumerate().skip(1) {
+            if self.dark.covers(p) {
+                continue;
+            }
             let fade = 1.0 - i as f32 / (self.trail.len() as f32 + 1.0);
             let at = canvas.at(p);
             canvas.disc(at, [r[0] * fade, r[1] * fade], GOLD, 0.45 * fade);
+        }
+        if self.hidden() {
+            return;
         }
         let pulse = 0.5 + 0.5 * (self.clock * 6.0).sin();
         let at = canvas.at(self.light);

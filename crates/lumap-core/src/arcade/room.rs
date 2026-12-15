@@ -72,6 +72,64 @@ pub(super) fn same_board(a: &[[f32; 2]; 2], b: &[[f32; 2]; 2]) -> bool {
     overlap > 0.5 * shorter && (height(a) - height(b)).abs() < SAME_BOARD
 }
 
+/// How tall the portal opened at a scanned corner is, in stage heights.
+const DOORWAY: f32 = 0.16;
+/// Two corners nearer than this are no pair of portals, in stage heights.
+const FAR_APART: f32 = 0.5;
+
+/// A pair of upright panels on the two scanned corners farthest from each other, or none: each
+/// clear of the `taken` ones (`[x, y, w, h]`) and above `floor`.
+pub(super) fn corner_pair(
+    kit: &StageKit,
+    aspect: f32,
+    taken: &[[f32; 4]],
+    floor: f32,
+) -> Vec<[f32; 4]> {
+    let size = [(DOORWAY / aspect).min(0.4), DOORWAY];
+    let corners: Vec<[f32; 4]> = kit
+        .room_features
+        .iter()
+        .filter(|f| f.kind == "corner" && !f.keep_dark)
+        .filter_map(outline)
+        .map(|points| middle(&points))
+        .map(|m| {
+            [
+                (m[0] - size[0] * 0.5).clamp(0.02, 0.98 - size[0]),
+                (m[1] - size[1] * 0.5).clamp(0.08, floor - size[1]),
+                size[0],
+                size[1],
+            ]
+        })
+        .filter(|a| {
+            taken.iter().all(|b| {
+                a[0] + a[2] <= b[0]
+                    || b[0] + b[2] <= a[0]
+                    || a[1] + a[3] <= b[1]
+                    || b[1] + b[3] <= a[1]
+            })
+        })
+        .collect();
+    let far = |a: &[f32; 4], b: &[f32; 4]| ((a[0] - b[0]) * aspect).hypot(a[1] - b[1]);
+    let mut best = (FAR_APART, Vec::new());
+    for (i, a) in corners.iter().enumerate() {
+        for b in &corners[i + 1..] {
+            if far(a, b) > best.0 {
+                best = (far(a, b), vec![*a, *b]);
+            }
+        }
+    }
+    best.1
+}
+
+/// The middle of some points.
+fn middle(points: &[[f32; 2]]) -> [f32; 2] {
+    let n = points.len().max(1) as f32;
+    let sum = points
+        .iter()
+        .fold([0.0, 0.0], |s, p| [s[0] + p[0], s[1] + p[1]]);
+    [sum[0] / n, sum[1] / n]
+}
+
 /// Upright panels (`[x, y, w, h]`) on the clearest places of the wall, best first, none over
 /// another.
 pub(super) fn good_places(kit: &StageKit) -> Vec<[f32; 4]> {
@@ -122,6 +180,27 @@ impl Dark {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.shapes.is_empty()
+    }
+
+    /// Whether the stage point `at` is on the clutter.
+    #[must_use]
+    pub fn covers(&self, at: [f32; 2]) -> bool {
+        self.shapes.iter().any(|shape| {
+            let crossed = (0..shape.len()).filter(|&i| {
+                let (a, b) = (shape[i], shape[(i + 1) % shape.len()]);
+                (a[1] <= at[1]) != (b[1] <= at[1])
+                    && at[0] < a[0] + (at[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0])
+            });
+            crossed.count() % 2 == 1
+        })
+    }
+
+    /// The middle of each piece of clutter that is on the clutter itself and on the stage.
+    pub(super) fn middles(&self) -> Vec<[f32; 2]> {
+        let middles = self.shapes.iter().map(|s| middle(s));
+        middles
+            .filter(|&m| self.covers(m) && m.iter().all(|v| (0.02..=0.98).contains(v)))
+            .collect()
     }
 
     /// Puts out the light on the clutter in a picture of `width` by `height` RGBA pixels.

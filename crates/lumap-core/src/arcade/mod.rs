@@ -179,6 +179,14 @@ impl RoomBreaker {
             banks.push(SurfaceZone::upright(OWN_BANK));
         }
 
+        if portals.is_empty() {
+            // A scanned room has its own: two corners clear of the surfaces.
+            let taken: Vec<[f32; 4]> = banks.iter().chain(&doors).map(|z| z.bounds).collect();
+            let floor = PADDLE_Y - PADDLE_CLEARANCE;
+            let corners = room::corner_pair(kit, picture_shape(kit), &taken, floor);
+            portals.extend(corners.into_iter().map(SurfaceZone::upright));
+        }
+
         let mut game = Self {
             kit: kit.clone(),
             aspect: picture_shape(kit),
