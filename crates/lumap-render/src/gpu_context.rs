@@ -17,6 +17,22 @@ pub enum GpuError {
 /// Texture format of the composite buffer.
 pub const COMPOSITE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
+/// Texture format of a composite mixed in linear light: 8 bits are too few for dark light, and
+/// added layers go past white until the post pass.
+pub const LIGHT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+
+/// Whether `device` can draw, blend and filter [`LIGHT_FORMAT`].
+#[must_use]
+pub fn light_supported(device: &wgpu::Device) -> bool {
+    let can = LIGHT_FORMAT.guaranteed_format_features(device.features());
+    can.allowed_usages
+        .contains(wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING)
+        && can.flags.contains(
+            wgpu::TextureFormatFeatureFlags::BLENDABLE
+                | wgpu::TextureFormatFeatureFlags::FILTERABLE,
+        )
+}
+
 /// Instance, adapter, device and queue.
 pub struct GpuContext {
     /// wgpu instance; the app uses it to create window surfaces.

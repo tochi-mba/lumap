@@ -32,7 +32,9 @@ makes one per secondary display, placed and full size) or with *+ projector* in 
   selects, drag moves the placement. Point at a free display to see which projector a click
   puts there. Outputs that are not on a display yet wait in a dock along the bottom, which
   scrolls when there are many: drag one onto a display, or click it and then click the display.
-- **Colour**: brightness, contrast and gamma per output.
+- **Colour**: brightness, contrast and gamma per output, and *Mix in linear light*, which adds
+  layers up as light does (even crossfades, soft edges that keep their colour). It is off until
+  you switch it on, because see-through layers come out brighter.
 
 ## 2. Surfaces and warps
 
@@ -272,6 +274,7 @@ arguments means `true`.
 /surface/<id>/corner/<0-3>/x|y 0..1 (quads)
 /surface/<id>/crop/x|y|w|h 0..1 (the part of the source shown; kept inside it)
 /output/<id>/enabled bool     /output/<id>/brightness|contrast|gamma
+/output/<id>/linear_light bool (mix the layers in linear light)
 /output/<id>/blend/<left|right|top|bottom>/width 0..0.5    /output/<id>/blend/gamma
 /source/<id>/play bool        /source/<id>/loop bool    /source/<id>/speed    /source/<id>/restart
 /source/<id>/audio_reactive bool (generators: move with the music)

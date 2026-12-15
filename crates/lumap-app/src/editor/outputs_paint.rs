@@ -24,18 +24,16 @@ impl CallbackTrait for ScenePaint {
         _device: &wgpu::Device,
         _queue: &wgpu::Queue,
         _screen: &ScreenDescriptor,
-        encoder: &mut wgpu::CommandEncoder,
+        _encoder: &mut wgpu::CommandEncoder,
         resources: &mut CallbackResources,
     ) -> Vec<wgpu::CommandBuffer> {
         if let Some(renderer) = resources.get_mut::<GpuRenderer>() {
-            renderer.prepare(
-                &self.key,
-                &self.scene,
-                self.size[0],
-                self.size[1],
-                self.format,
-                encoder,
-            );
+            let [w, h] = self.size;
+            if self.key.starts_with("output:") {
+                renderer.prepare(&self.key, &self.scene, w, h, self.format);
+            } else {
+                renderer.prepare_preview(&self.key, &self.scene, w, h, self.format);
+            }
         }
         Vec::new()
     }

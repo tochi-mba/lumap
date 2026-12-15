@@ -40,13 +40,14 @@ impl CameraSetup {
             && self.map.mappings.is_empty()
     }
 
-    /// Resolves the active device/address for `role`, checking `views` before legacy fields.
+    /// The key the camera hub opens `role`'s camera by ([`CameraSlot::hub_key`]), checking
+    /// `views` before the older fields.
     #[must_use]
     pub fn camera_for(&self, role: CameraRole) -> Option<String> {
         if let Some(slot) = self.views.iter().find(|v| v.role == role) {
-            let name = slot.kind.device_name();
-            if !name.is_empty() {
-                return Some(name.to_string());
+            let key = slot.hub_key();
+            if !key.is_empty() {
+                return Some(key);
             }
         }
         match role {
@@ -743,7 +744,7 @@ mod tests {
         assert_eq!(multi.view_cameras().len(), 1);
         assert_eq!(
             multi.camera_for(CameraRole::AudienceView).as_deref(),
-            Some("192.168.100.1")
+            Some("actioncam://192.168.100.1:8080")
         );
         assert_eq!(
             multi.views[0].kind.stream_key(),

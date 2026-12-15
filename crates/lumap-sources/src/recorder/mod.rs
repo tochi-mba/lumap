@@ -422,7 +422,7 @@ impl Recorder {
             let thread = match writer::spawn(writer) {
                 Ok(thread) => Some(thread),
                 Err(e) => {
-                    log::warn!("cannot start the recorder's thread for {camera}: {e}");
+                    log::warn!("cannot start the recorder's thread for an extra camera: {e}");
                     lock(&shared.report).outcome = Some(Outcome {
                         problem: Some(format!("lumap could not start a thread for it ({e})")),
                         ..Outcome::default()

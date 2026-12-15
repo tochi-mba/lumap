@@ -192,8 +192,8 @@ impl Editor {
     }
 
     /// The cameras, when the show uses more than one: every camera that failed or froze is
-    /// named. `status` says what a camera device is doing. A camera nothing asks for is idle,
-    /// not broken.
+    /// named. `status` says what the camera the hub opens by a key is doing. A camera nothing
+    /// asks for is idle, not broken.
     pub fn preflight_cameras(&self, status: impl Fn(&str) -> CameraStatus) -> Option<Check> {
         let slots = self.project.camera.all_slots();
         if slots.len() < 2 {
@@ -201,7 +201,7 @@ impl Editor {
         }
         let bad: Vec<String> = slots
             .iter()
-            .filter_map(|slot| match status(slot.kind.device_name()) {
+            .filter_map(|slot| match status(&slot.hub_key()) {
                 CameraStatus::Failed(_) => Some(format!("{} (no picture)", slot.name)),
                 CameraStatus::Frozen { .. } => Some(format!("{} (frozen)", slot.name)),
                 _ => None,
@@ -508,6 +508,37 @@ mod tests {
             "Camera trouble: main (frozen) and side (no picture)"
         );
         assert_eq!(check.fix, Some(Fix::Setup));
+    }
+
+    #[test]
+    fn an_action_camera_is_checked_by_the_key_its_stream_runs_under() {
+        let mut e = editor();
+        let mut sofa = slot("sofa", CameraRole::SecondView);
+        sofa.kind = CameraKind::ActionCam {
+            address: "192.168.100.1".into(),
+            adapter: Some("192.168.100.2".into()),
+        };
+        let key = sofa.hub_key();
+        e.project.camera.views = vec![slot("main", CameraRole::Main), sofa];
+        let only = |status: CameraStatus| {
+            let key = key.clone();
+            move |asked: &str| {
+                if asked == key {
+                    status.clone()
+                } else {
+                    CameraStatus::Off
+                }
+            }
+        };
+        let on = CameraStatus::On {
+            name: key.clone(),
+            size: (640, 360),
+        };
+        assert!(e.preflight_cameras(only(on)).unwrap().ok);
+        let gone = e
+            .preflight_cameras(only(CameraStatus::Failed("gone".into())))
+            .unwrap();
+        assert_eq!(gone.text, "Camera trouble: sofa (no picture)");
     }
 
     #[test]

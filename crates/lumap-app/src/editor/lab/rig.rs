@@ -138,7 +138,8 @@ pub fn device(app: &mut LumapApp, named: &str) -> Result<String, String> {
     Ok(named.to_string())
 }
 
-/// Resolves a camera target (`id`, role slug, alias, or device name) and refuses when marked busy.
+/// The key the hub opens a camera target by (`id`, role slug, alias, or device name). Refused
+/// when the camera is marked busy.
 pub fn resolve_slot_device(app: &mut LumapApp, target: &str) -> Result<String, String> {
     if app.camera_is_busy(target) {
         return Err(crate::editor::live::BUSY.into());
@@ -146,6 +147,8 @@ pub fn resolve_slot_device(app: &mut LumapApp, target: &str) -> Result<String, S
     let slots = app.editor.project.camera.all_slots();
     if let Some(slot) = slots.iter().find(|s| {
         s.id == target
+            // Its bare address too: asked for by that, an action camera would be opened twice.
+            || (s.is_actioncam() && s.kind.device_name() == target)
             || match s.role {
                 lumap_core::project::CameraRole::Main => "main",
                 lumap_core::project::CameraRole::SecondView => "second_view",
@@ -154,11 +157,11 @@ pub fn resolve_slot_device(app: &mut LumapApp, target: &str) -> Result<String, S
                 lumap_core::project::CameraRole::FilmOnly => "film_only",
             } == target
     }) {
-        let dev = slot.kind.device_name().to_string();
-        if app.camera_is_busy(&slot.id) || app.camera_is_busy(&dev) {
+        let key = slot.hub_key();
+        if app.camera_is_busy(&slot.id) || app.camera_is_busy(&key) {
             return Err(crate::editor::live::BUSY.into());
         }
-        return Ok(dev);
+        return Ok(key);
     }
     let dev = device(app, target)?;
     if app.camera_is_busy(&dev) {
@@ -618,5 +621,46 @@ mod tests {
             resolve_slot_device(&mut app, "side").unwrap(),
             "Side device"
         );
+    }
+    #[test]
+    fn an_action_camera_is_asked_about_and_opened_by_its_one_key() {
+        use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
+        use lumap_sources::live_input::camera::{CameraInfo, FakeCamera};
+        let mut app = app();
+        let slot = CameraSlot {
+            id: "sofa".into(),
+            name: "Sofa".into(),
+            kind: CameraKind::ActionCam {
+                address: "127.0.0.1".into(),
+                adapter: Some("127.0.0.2".into()),
+            },
+            role: CameraRole::SecondView,
+            view: lumap_core::camview::CameraView::default(),
+        };
+        let key = slot.hub_key();
+        let fake = FakeCamera::new(
+            vec![CameraInfo::new(&key, &key)],
+            30,
+            std::sync::Arc::new(|n| lumap_sources::Frame::solid(16, 9, [90, 90, n as u8, 255])),
+        );
+        app.camera = crate::editor::camera::CameraHub::new(std::sync::Arc::new(fake));
+        app.editor.edit(|p| {
+            p.camera.device = "Test camera".into();
+            p.camera.views.push(slot);
+        });
+        // Its id, its role and its bare address all lead to the one stream.
+        for target in ["sofa", "second_view", "127.0.0.1"] {
+            assert_eq!(resolve_slot_device(&mut app, target).unwrap(), key);
+        }
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while app.camera.ensure(&key, Instant::now()).is_none() {
+            assert!(Instant::now() < deadline, "the camera never opened");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let list = super::super::images::cameras_json(&mut app);
+        let sofa = &list["cameras"][1];
+        assert_eq!(sofa["id"], "sofa");
+        assert_eq!(sofa["status"]["state"], "on");
+        assert_eq!(sofa["device"], "127.0.0.1");
     }
 }
