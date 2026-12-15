@@ -13,7 +13,7 @@ use lumap_sources::live_input::gamepad::{
     ControllerDevice, ControllerKey, GamepadSource, GamepadState,
 };
 
-fn fake_pad(slot: u8, mac: u8) -> ControllerDevice {
+pub(super) fn fake_pad(slot: u8, mac: u8) -> ControllerDevice {
     ControllerDevice {
         key: ControllerKey::Mac([mac, 0, 0, 0, 0, 1]),
         slot,

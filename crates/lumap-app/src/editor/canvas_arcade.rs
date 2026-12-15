@@ -5,6 +5,7 @@
 use super::handles::Mapping;
 use super::Editor;
 use eframe::egui::{self, Color32, Rect};
+use lumap_session::state::game_players::AwayPlayer;
 
 /// What the canvas says over a paused game.
 pub const PAUSED_NOTE: &str =
@@ -19,7 +20,8 @@ pub fn play(
     output_id: &str,
 ) {
     if editor.builtin_game_paused() {
-        paused_note(ui, rect);
+        let waits = editor.waiting_for_player().map(AwayPlayer::words);
+        paused_note(ui, rect, waits.as_deref().unwrap_or(PAUSED_NOTE));
         return;
     }
     let pressed = response.is_pointer_button_down_on() || response.dragged();
@@ -46,11 +48,11 @@ pub fn play(
     }
 }
 
-fn paused_note(ui: &egui::Ui, rect: Rect) {
+fn paused_note(ui: &egui::Ui, rect: Rect, words: &str) {
     let painter = ui.painter_at(rect);
     let font = egui::FontId::proportional(14.0);
     let galley = painter.layout(
-        PAUSED_NOTE.to_string(),
+        words.to_string(),
         font,
         crate::theme::TEXT,
         (rect.width() - 48.0).max(120.0),

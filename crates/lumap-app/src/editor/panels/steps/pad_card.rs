@@ -42,6 +42,15 @@ pub const LOW_BATTERY: &str = "Battery low: plug it in soon.";
 /// The same for a lamp.
 pub const LOW_LAMP: &str = "Battery low: plug it in soon. It keeps its place if it goes out.";
 
+/// Gives away the seat of a player who is not coming back.
+pub const GIVE_AWAY: &str = "Give its seat away";
+
+/// The name of the button that gives away the seat kept for `name`.
+#[must_use]
+pub fn give_away_label(name: &str) -> String {
+    format!("Give the seat of {name} away")
+}
+
 /// The Identify button's name for one pad.
 #[must_use]
 pub fn identify_label(name: &str) -> String {
@@ -105,10 +114,25 @@ fn role_pill(role: ControllerRole) -> (String, PillTone) {
 
 /// A small button that says `text` and goes by the name `label` for a screen reader: every
 /// card has the same words on its buttons, and each needs a name of its own.
-pub fn named_button(ui: &mut egui::Ui, enabled: bool, text: &str, label: &str) -> egui::Response {
-    let r = ui.add_enabled(enabled, egui::Button::new(text).small());
+///
+/// `blocked` greys it out and says why when the pointer rests on it.
+pub fn named_button(
+    ui: &mut egui::Ui,
+    blocked: Option<&str>,
+    text: &str,
+    label: &str,
+) -> egui::Response {
+    let enabled = blocked.is_none();
+    let r = ui
+        .add_enabled(enabled, egui::Button::new(text).small())
+        .on_disabled_hover_text(blocked.unwrap_or_default());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     r
+}
+
+/// Why a button that changes the project does nothing while a show runs.
+pub(super) fn show_runs(editor: &Editor) -> Option<&'static str> {
+    editor.show_mode.then_some(SHOW_RUNS)
 }
 
 fn more_key(id: &str) -> egui::Id {
@@ -244,9 +268,8 @@ fn warnings(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
 /// "Place it by hand": the next click on the wall picture is where it stands.
 pub(super) fn place_button(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
     let name = place_label(&pad.label);
-    if named_button(ui, !editor.show_mode, PLACE_BY_HAND, &name)
+    if named_button(ui, show_runs(editor), PLACE_BY_HAND, &name)
         .on_hover_text("Then click where it stands, on the picture of the wall")
-        .on_disabled_hover_text(SHOW_RUNS)
         .clicked()
     {
         editor.game.pads.placing = Some(pad.id.clone());
@@ -262,7 +285,7 @@ fn doubt(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
                 .small()
                 .color(WARNING),
         );
-        if named_button(ui, true, "Yes", &format!("Yes, this is {name}")).clicked() {
+        if named_button(ui, None, "Yes", &format!("Yes, this is {name}")).clicked() {
             editor.vouch_for_pad(&pad.id);
         }
         let others: Vec<(String, String)> = editor
@@ -276,11 +299,10 @@ fn doubt(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
         for (id, other) in others {
             let text = format!("No, it is {other}");
             let label = format!("Swap {name} with {other}");
-            if named_button(ui, !editor.show_mode, &text, &label)
+            if named_button(ui, show_runs(editor), &text, &label)
                 .on_hover_text(
                     "The two change places: their names, their parts and where they stand",
                 )
-                .on_disabled_hover_text(SHOW_RUNS)
                 .clicked()
             {
                 editor.swap_pads(&pad.id, &id);
@@ -304,12 +326,11 @@ fn buttons(
             locate_button(ui, editor, actions, pad);
         }
         if pad.role.player().is_none()
-            && named_button(ui, !editor.show_mode, PLAY_WITH_IT, &play_label(name))
+            && named_button(ui, show_runs(editor), PLAY_WITH_IT, &play_label(name))
                 .on_hover_text(
                     "It takes the next free player seat. A lamp's place is kept for when you \
                      put it back.",
                 )
-                .on_disabled_hover_text(SHOW_RUNS)
                 .clicked()
         {
             editor.play_with_pad(&pad.id);
@@ -319,19 +340,18 @@ fn buttons(
         }
         if named_button(
             ui,
-            !editor.project.blackout,
+            editor.project.blackout.then_some(IDENTIFY_BLACKOUT),
             "Identify",
             &identify_label(name),
         )
         .on_hover_text("It buzzes and its light blinks white while every other goes dark")
-        .on_disabled_hover_text(IDENTIFY_BLACKOUT)
         .clicked()
         {
             editor.identify_pad(&pad.id);
         }
         let open = is_open(ui.ctx(), &pad.id);
         let words = if open { "Less" } else { "More" };
-        if named_button(ui, true, words, &more_label(name, open)).clicked() {
+        if named_button(ui, None, words, &more_label(name, open)).clicked() {
             set_open(ui.ctx(), &pad.id, !open);
         }
     });
@@ -341,16 +361,15 @@ fn locate_button(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions, pad:
     let placed = editor.project.game.place_of(&pad.id).is_some();
     let busy = matches!(editor.game.beacon_view, Some(BeaconView::Running(_)));
     let words = if placed { "Locate again" } else { "Locate" };
-    let can = !editor.show_mode && !busy;
-    if named_button(ui, can, words, &locate_label(&pad.label))
+    let blocked = if busy {
+        Some("The camera is looking for a lamp now.")
+    } else {
+        show_runs(editor)
+    };
+    if named_button(ui, blocked, words, &locate_label(&pad.label))
         .on_hover_text(
             "Every other light goes dark for about a second while the camera looks for this one",
         )
-        .on_disabled_hover_text(if busy {
-            "The camera is looking for a lamp now."
-        } else {
-            SHOW_RUNS
-        })
         .clicked()
     {
         actions.locate_lamp = Some(pad.id.clone());
@@ -359,12 +378,11 @@ fn locate_button(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions, pad:
 
 pub(super) fn lamp_button(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
     let name = lamp_label(&pad.label);
-    if named_button(ui, !editor.show_mode, USE_AS_LAMP, &name)
+    if named_button(ui, show_runs(editor), USE_AS_LAMP, &name)
         .on_hover_text(
             "It stands in the room as a prop: it glows with the show and lights the wall round \
              it. It does nothing in a game until you press Play with it.",
         )
-        .on_disabled_hover_text(SHOW_RUNS)
         .clicked()
     {
         editor.bind_pad_role(&pad.id, ControllerRole::RoomLamp);
@@ -416,14 +434,23 @@ pub fn away(ui: &mut egui::Ui, editor: &mut Editor, id: &str, role: ControllerRo
                     .small()
                     .color(MUTED),
             );
+            if !editor.has_chosen_part(id) {
+                // Only a player's seat is kept for it: there is nothing to forget.
+                if named_button(ui, None, GIVE_AWAY, &give_away_label(&name))
+                    .on_hover_text("The others move up a seat, and a game that waits goes on")
+                    .clicked()
+                {
+                    editor.give_seat_away(id);
+                }
+                return;
+            }
             if named_button(
                 ui,
-                !editor.show_mode,
+                show_runs(editor),
                 "Forget it",
                 &format!("Forget {name}"),
             )
             .on_hover_text("The show has no part for it any more. Undo brings it back.")
-            .on_disabled_hover_text(SHOW_RUNS)
             .clicked()
             {
                 editor.forget_pad(id);

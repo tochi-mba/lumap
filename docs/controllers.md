@@ -79,13 +79,13 @@ Parts and places hold still while a show runs; they change again when it stops.
 | Role | What it does |
 | --- | --- |
 | Player 1 | Plays the built-in game; game rumble (`/game/rumble`) goes to it. |
-| Player 2, 3, ... | As many seats as there are controllers. |
+| Player 2, 3, ... | As many seats as there are controllers. Room Breaker is for one player, Light Chase for two. |
 | Room lamp | A light in the room with a place of its own: see above. Its triggers pulse the room effects. |
 | Show remote | Its buttons fire the controller rules (Automations). Several can be. |
 | Off | Ignored, and dark. |
 
-A controller with no role chosen takes the first free player seat and stays in it. A player who
-drops out for a moment finds the seat free when they come back. With no lamp chosen the room
+A controller with no role chosen takes the first free player seat and stays in it. With no lamp
+chosen the room
 follows Player 1, and with no Show remote the rules follow Player 1, so one controller on its own
 does everything. When every controller is something else, nobody plays with one: the keyboard
 still does (arrow keys and Space).
@@ -94,6 +94,28 @@ Roles are kept with the show (`[[game.controller_roles]]`), lamps' places and se
 them (`[[game.lamps]]`), and both undo like any edit. Choosing a seat another controller holds
 takes it from that one; any number can be lamps. A show made before there were several lamps
 opens with its one lamp where it stood.
+
+## Players and games
+
+Each player has a colour, the same on the wall and on the light of their controller: orange,
+blue, green, pink, and others after that. What a game shows on the light bar (a hit, a win)
+shows on Player 1's controller too, also while the room has lamps.
+
+A built-in game takes the controllers in the first seats. With more players than it has places
+for, a line over the cards says who plays; the others take over when a place is free.
+
+**When a player's controller goes away** (a flat battery, a controller carried out of reach) a
+built-in game holds still, and the wall and the bar over the canvas say who is missing:
+
+- Switch it on again. The game goes on three seconds later, with the player in their own seat.
+- Or play on: press *Play without Pad 2* in the bar, or hold Cross (A) for a second on another
+  player's controller. When it was Player 1 who left, Space plays on with the keyboard. The
+  others move up a seat.
+- While a show runs the game waits five seconds, then plays on by itself.
+
+Only somebody who has used their controller in the game is waited for. Nobody changes seats
+while a built-in game runs; without one, a seat is kept for 20 seconds, and the controller is
+listed under *Not here now* until then. *Give its seat away* ends that at once.
 
 ## Lamps over OSC and in the lab
 

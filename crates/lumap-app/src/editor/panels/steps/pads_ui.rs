@@ -10,6 +10,7 @@ use super::locate_ui::{self, Status};
 use super::pad_card;
 use crate::theme::{MUTED, SIGNAL, WARNING};
 use eframe::egui::{self, RichText};
+use lumap_core::arcade::{most_players, GameKind};
 use lumap_core::haptics::ControllerRole;
 use lumap_session::state::pads::PadView;
 
@@ -70,6 +71,35 @@ pub fn summary(pads: &[PadView]) -> String {
         format!("{} controllers", pads.len())
     };
     format!("{many}: {}", parts.join(", "))
+}
+
+/// Which controllers play when there are more players than the game takes: in the running game,
+/// or in any of the built-in ones.
+#[must_use]
+pub fn who_plays(editor: &Editor) -> Option<String> {
+    let roster = &editor.game.pads;
+    let there = roster.pads.iter().filter(|p| p.role.player().is_some());
+    let there = there.count();
+    let running = editor.builtin_game_kind();
+    let any = || GameKind::ALL.into_iter().map(most_players).max();
+    let most = running.map(most_players).or_else(any).unwrap_or(1);
+    let playing = roster.players(most);
+    if there <= playing.len() || playing.is_empty() {
+        return None;
+    }
+    let names: Vec<&str> = playing.iter().map(|p| p.label.as_str()).collect();
+    let names = names.join(" and ");
+    let verb = if playing.len() == 1 { "plays" } else { "play" };
+    Some(match running {
+        Some(kind) => format!(
+            "{names} {verb} {}. The others take over when a place is free.",
+            kind.title()
+        ),
+        None => format!(
+            "A built-in game takes up to {most}: {names} {verb}, and the others take over when \
+             a place is free."
+        ),
+    })
 }
 
 /// Whether the list is for several controllers: more than one here, a lamp chosen, or one the
@@ -154,6 +184,9 @@ fn now_and_next(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions, p
     }
     if !pads.is_empty() && pads.iter().all(|p| p.role.player().is_none()) {
         ui.label(RichText::new(NOBODY_PLAYS).small().color(MUTED));
+    }
+    if let Some(words) = who_plays(editor) {
+        ui.label(RichText::new(words).small().color(MUTED));
     }
 }
 

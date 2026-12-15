@@ -3,7 +3,7 @@
 
 use super::super::super::Editor;
 use super::super::draft_field;
-use super::pad_card::{lamp_button, named_button, place_button};
+use super::pad_card::{lamp_button, named_button, place_button, show_runs};
 use super::pads_ui::SHOW_RUNS;
 use crate::theme::{LINE, MUTED, SIGNAL};
 use eframe::egui::{self, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, Vec2};
@@ -131,6 +131,7 @@ fn role_row(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView, alone: bool) 
                     .response
             })
             .inner
+            .on_disabled_hover_text(SHOW_RUNS)
             .labelled_by(text.id);
         let name = role_label(&pad.label);
         let shown = pad.role.label();
@@ -140,7 +141,6 @@ fn role_row(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView, alone: bool) 
             info.current_text_value = Some(shown.clone());
             info
         });
-        r.on_disabled_hover_text(SHOW_RUNS);
         if role != pad.role {
             editor.bind_pad_role(&pad.id, role);
         }
@@ -242,9 +242,7 @@ fn lamp_settings(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
         place_button(ui, editor, pad);
         let forget = format!("Forget where {} stands", pad.label);
         if lamp.location.is_some()
-            && named_button(ui, !editor.show_mode, "Forget its place", &forget)
-                .on_disabled_hover_text(SHOW_RUNS)
-                .clicked()
+            && named_button(ui, show_runs(editor), "Forget its place", &forget).clicked()
         {
             editor.unplace_lamp(id);
             editor.status = format!("{} has no place now. Undo brings it back.", pad.label);
@@ -266,30 +264,29 @@ fn centre_row(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
     let centring = editor.centring_pad().map(str::to_owned);
     let rest = editor.stick_rest_of(&pad.id);
     ui.horizontal_wrapped(|ui| {
-        let busy = centring.is_some();
-        let label = if centring.as_deref() == Some(pad.id.as_str()) {
-            "Centring: hands off this controller."
-        } else {
-            "Centring another controller."
-        };
-        if named_button(ui, !busy, "Centre its sticks", &centre_label(&pad.label))
+        let busy = centring.as_deref().map(|id| {
+            if id == pad.id {
+                "Centring: hands off this controller."
+            } else {
+                "Centring another controller."
+            }
+        });
+        if named_button(ui, busy, "Centre its sticks", &centre_label(&pad.label))
             .on_hover_text(
                 "Let go of this controller: lumap reads where its sticks rest for a second and \
                  takes that off from now on, on this computer",
             )
-            .on_disabled_hover_text(label)
             .clicked()
         {
             editor.centre_pad(&pad.id);
         }
         if let Some(rest) = rest {
             ui.label(RichText::new(rest_line(rest)).small().color(MUTED));
-            if named_button(ui, !busy, "Forget centre", &forget_label(&pad.label))
+            if named_button(ui, busy, "Forget centre", &forget_label(&pad.label))
                 .on_hover_text(
                     "Reads this controller's sticks raw again: for a bad centre, or another \
                      controller that took over its slot",
                 )
-                .on_disabled_hover_text(label)
                 .clicked()
             {
                 editor.forget_stick_rest(&pad.id, &pad.label);

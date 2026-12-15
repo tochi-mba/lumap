@@ -232,6 +232,7 @@ fn controllers_json(e: &Editor) -> Value {
             "chosen": !p.auto,
             "source": p.state.source.label(),
             "battery": p.state.battery,
+            "colour": p.role.player().map(lumap_core::arcade::player_rgb),
             "pressed": live.is_some_and(|l| l.is_pressed(now)),
             "light": live.and_then(|l| l.light).map(|(rgb, _, _)| rgb),
             "has_light": e.light_link(&p.id).is_some(),
@@ -319,6 +320,7 @@ pub fn state(app: &LumapApp) -> Value {
         "sender": standing.sender,
         "spout_available": standing.spout_available,
         "builtin": standing.builtin_active,
+        "waiting_for": e.waiting_for_player().map(|away| away.name.clone()),
         "hud": hud,
         "last_export": standing.last_export.map(|p| p.display().to_string()),
         "controller": {

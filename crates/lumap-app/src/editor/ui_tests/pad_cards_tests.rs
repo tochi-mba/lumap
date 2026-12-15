@@ -3,16 +3,20 @@
 
 use super::*;
 use crate::editor::canvas::CanvasView;
+use crate::editor::panels::steps::arcade_banner::{
+    play_without_label, waiting_hint, waiting_pill, RESUME,
+};
 use crate::editor::panels::steps::locate_ui::{LOCATE_ALL, LOCATE_LAMP};
 use crate::editor::panels::steps::pad_card::{
-    away_words, identify_label, lamp_label, locate_label, more_label, place_label, play_label,
-    LOW_LAMP, MOVED, NOT_LOCATED, NO_LIGHT, PRESSED,
+    away_words, give_away_label, identify_label, lamp_label, locate_label, more_label, place_label,
+    play_label, LOW_LAMP, MOVED, NOT_LOCATED, NO_LIGHT, PRESSED,
 };
 use crate::editor::panels::steps::pad_more::{buzz_label, follow_label, name_label};
 use crate::editor::panels::steps::pads_ui::{
     AWAY, CAN_BE_LAMPS, NOBODY_PLAYS, SHOW_RUNS, STAND_THEM, STOP_PLACING, WHICH_IS_WHICH,
 };
 use egui_kittest::kittest::NodeT;
+use lumap_core::arcade::GameKind;
 use lumap_core::game::ControllerLocation;
 use lumap_core::haptics::ControllerRole;
 use lumap_sources::live_input::gamepad::{
@@ -405,4 +409,56 @@ fn a_name_and_a_lamps_own_settings_are_behind_more() {
     show(&mut h, &pads);
     assert!(h.query_by_label("Shelf").is_some());
     assert_eq!(h.state().settings.pads.given_name(&lamp), Some("Shelf"));
+}
+
+#[test]
+fn the_game_waits_for_a_player_whose_controller_went_away_and_says_what_to_do() {
+    let _settings = settings_guard();
+    let mut two = [sony(0), sony(1)];
+    let mut h = with(&two);
+    h.state_mut().editor.start_room_game(GameKind::LightChase);
+    settle(&mut h);
+    h.state_mut().editor.launch_builtin_game();
+    two[1].state.left_x = 0.9;
+    show(&mut h, &two);
+    show(&mut h, &two[..1]);
+    std::thread::sleep(std::time::Duration::from_millis(450));
+    settle(&mut h);
+    assert!(h.state().editor.builtin_game_paused());
+    assert!(says(&h, &waiting_pill("Pad 2")));
+    assert!(says(&h, &waiting_hint("Pad 2", 2)));
+    assert!(
+        h.query_by_label(RESUME).is_none(),
+        "one button says what it does"
+    );
+    // Its card waits with it.
+    assert!(says(&h, AWAY));
+    assert!(says(&h, &away_words(ControllerRole::Player2, false, false)));
+    click(&mut h, &play_without_label("Pad 2"));
+    assert!(!h.state().editor.builtin_game_paused());
+    show(&mut h, &two[..1]);
+    assert!(!says(&h, AWAY), "it is not waited for any more");
+}
+
+#[test]
+fn more_players_than_the_game_takes_are_told_who_plays() {
+    let _settings = settings_guard();
+    let three: Vec<_> = (0..3).map(sony).collect();
+    let mut h = with(&three[..2]);
+    let others = "the others take over when a place is free";
+    assert!(!says(&h, others), "two can play");
+    show(&mut h, &three);
+    assert!(says(
+        &h,
+        "A built-in game takes up to 2: Pad 1 and Pad 2 play"
+    ));
+    h.state_mut().editor.start_room_game(GameKind::RoomBreaker);
+    settle(&mut h);
+    assert!(says(&h, "Pad 1 plays Room Breaker. The others take over"));
+
+    // Pad 1's owner goes home: the seat is given away and the next one plays.
+    show(&mut h, &three[1..]);
+    click(&mut h, &give_away_label("Pad 1"));
+    show(&mut h, &three[1..]);
+    assert!(says(&h, "Pad 2 plays Room Breaker."));
 }

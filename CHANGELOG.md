@@ -16,6 +16,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - *Place it by hand*: a lamp with no light lumap can reach (an Xbox controller), or that the camera does not see, is put where you click on the wall picture.
 - A lamp that was carried off or tipped over says so and offers *Locate again*; one with a low battery says so before it goes out.
 - Xbox controllers that may have changed places are asked about on their cards (*Is this still Shelf?*), since Windows does not say which is which.
+- A built-in game waits for a player whose controller ran flat or went out of reach: it holds still, says who is missing on the wall, and goes on three seconds after they are back, or without them (*Play without Pad 2*, Cross held for a second on another controller, or after five seconds in a show).
 - `/game/lamp/<number>/rgb`, `/brightness`, `/rumble` and `/follow` set one lamp over OSC, `stage.json` lists every lamp, and `POST /lab/locate_controller` takes `{"pad": "<name>"}`.
 
 ### Changed
@@ -28,6 +29,11 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A player's controller glows in the colour they have on the wall; Player 1 and Player 2 had other colours in their hands than on the wall.
+- A player whose Xbox controller drops out keeps the seat for 20 seconds, and for as long as a built-in game runs; before, the next player took it at once.
+- Player 2's place in a built-in game goes to the next controller in line when seat 2 is empty; before, a third player played nothing.
+- A hit felt by Player 2 no longer cuts off a haptic clip that is playing.
+- A built-in game keeps hearing the controllers on every page, and nothing goes on being steered by a controller that nobody reads any more.
 - A controller that DS4Windows shows a second time as an Xbox one, or that is on a cable and on Bluetooth at once, is one controller in the list.
 - A controller standing in the room as a lamp never takes a player's seat, also with no player left.
 - The lights of every controller come back after locating is cancelled or fails, and when lumap closes meanwhile.

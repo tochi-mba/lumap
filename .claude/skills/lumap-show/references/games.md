@@ -125,6 +125,10 @@ non-blocking UDP OSC to `osc_host:osc_port`:
     controller in `[[game.controller_roles]]`, each lamp's place, colour, brightness and buzz in
     `[[game.lamps]]` (`lumap-core/src/game/lamps.rs`), what each light bar shows in
     `lumap-session/src/state/lamps.rs`. To choose a lamp press *Use as a lamp* on its card.
+  - **A player who drops out** (`lumap-session/src/state/game_players.rs`): a built-in game holds
+    still and `GET /lab/state` says who in `game.waiting_for`. How many a game takes is
+    `lumap_core::arcade::most_players`, the players' colours `arcade::player_rgb`: a new game
+    gives its number there and draws with those colours.
   - **Locating lamps (`crates/lumap-session/src/scan/beacon.rs`):** every light bar goes dark, one
     lamp at a time turns white, `lumap_vision::spots::locate_beacon` finds it, and it is put on
     the mapped surfaces and in `stage.json` (`lamps`; `controller_location` is the first).

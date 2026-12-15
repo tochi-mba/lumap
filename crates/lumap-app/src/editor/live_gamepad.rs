@@ -147,9 +147,11 @@ impl LumapApp {
             || self.live.beacon.is_some()
             || self.live.beacon_dark_hold
             || self.editor.reveal.is_some();
+        // A running game is played from any page, Design and Home too.
+        let playing = cfg.enabled || self.editor.builtin_game_active();
         let want = self.live.keep_awake
-            && (!self.panels.home || cfg.enabled || lamp_active || optical_or_reveal)
-            && (cfg.enabled
+            && (!self.panels.home || playing || lamp_active || optical_or_reveal)
+            && (playing
                 || matches!(
                     self.panels.workspace,
                     Workspace::Rig
@@ -216,6 +218,7 @@ impl LumapApp {
             since
         } else {
             hub.stop_rumble();
+            self.editor.let_go_of_pads();
             self.editor.game.pending_rumble = None;
             self.editor.game.pads.live.hush();
             self.editor.game.pads.clip = None;
