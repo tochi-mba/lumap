@@ -544,6 +544,9 @@ impl Recorder {
         if let Some(thread) = job.thread.take() {
             let _ = thread.join();
         }
+        // Read again now the writer is done: it may have said how it went between the first
+        // read and finding its thread ended.
+        let outcome = outcome.or_else(|| lock(&job.shared.report).outcome.clone());
         let mut outcome = outcome.unwrap_or_else(|| Outcome {
             problem: Some("the recorder stopped unexpectedly".into()),
             ..Outcome::default()
