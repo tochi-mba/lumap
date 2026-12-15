@@ -8,7 +8,7 @@
 //! three different things and never disagreed for longer than a moment. Two people's
 //! controllers disagree the first time either presses anything.
 
-use super::{GamepadButtons, GamepadState};
+use super::GamepadState;
 use std::time::{Duration, Instant};
 
 /// How many different things both must show at the same time to be the same controller.
@@ -118,6 +118,7 @@ impl Twins {
 
 #[cfg(test)]
 mod tests {
+    use super::super::GamepadButtons;
     use super::*;
 
     const MAC: [u8; 6] = [0xAA, 1, 2, 3, 4, 5];

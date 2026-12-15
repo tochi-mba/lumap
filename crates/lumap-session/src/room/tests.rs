@@ -541,7 +541,7 @@ fn the_runtime_names_the_shadow_watchers_and_hands_the_backlit_ones_a_backdrop()
 #[allow(clippy::float_cmp)]
 fn every_room_source_is_handed_the_room_s_live_signals() {
     let mut editor = show_with(&[("snow", RoomEffect::Snow)]);
-    editor.project.game.controller_location = Some(lumap_core::game::ControllerLocation {
+    editor.project.game.controller_location = Some(ControllerLocation {
         camera_pos: [0.5, 0.5],
         projector: Some("left".into()),
         projector_pos: Some([0.25, 0.75]),
