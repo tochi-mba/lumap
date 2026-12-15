@@ -7,10 +7,15 @@
 //! editor, a projector or a clock.
 //!
 //! The rules:
-//! - By itself it plays only while live, switched on, with something to show, no show running
+//! - By itself it plays only while live, switched on, with a piece to its name, no show running
 //!   and the room quiet for `after` seconds.
+//! - Between shows is black, never the last show. Once the wall is the scene's, having nothing to
+//!   draw at this hour takes light away ([`Look::light`]); it does not give the wall back. The
+//!   show is only seen while handing over from one or to one ([`Look::show`]).
 //! - A GO takes it away at once (over `fade_out`), and the wait starts again when the show ends.
-//! - Anything that needs the wall for itself (a scan, a test pattern) takes it away instantly.
+//! - A calibration overlay takes it away instantly.
+//! - A scan, a check or a test pattern only borrows the wall ([`Moment::borrowed`]): the scene
+//!   stands still behind it and is there again the moment the wall is given back.
 //! - It can be shown now ([`Flow::show`]), sent away ([`Flow::dismiss`], it comes back after
 //!   the wait) or held off until released ([`Flow::hold`]).
 
@@ -28,9 +33,17 @@ pub struct Moment {
     pub live: bool,
     /// A show is running by itself, music is playing, or a cue is still fading.
     pub running: bool,
-    /// The wall is needed for something else: a scan, a test pattern, a calibration overlay.
+    /// The wall is needed for something else that shows the show: a calibration overlay.
     pub busy: bool,
-    /// The scene has something it can draw.
+    /// Something covers the whole wall for a while and gives it back: a scan's stripes, a
+    /// position check's white and black, a test pattern. The scene waits behind it as it was, so
+    /// nothing else comes up in between and nobody is told that it went.
+    pub borrowed: bool,
+    /// The scene has a piece on a projector that is switched on, whatever its hours and even
+    /// hidden: without one it never takes the wall.
+    pub pieces: bool,
+    /// One of them is drawn at this hour. With none the wall goes dark; it does not go back to
+    /// the show.
     pub drawable: bool,
     /// Quiet seconds before it comes back.
     pub after: f64,
@@ -69,6 +82,75 @@ impl Phase {
     }
 }
 
+/// What is on the wall: the scene, the show, or neither.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Look {
+    /// How far the scene has come in, 0 to 1.
+    pub mix: f64,
+    /// How much of the show is still seen, 0 to 1. While one hands over to the other it is what
+    /// `mix` leaves; a room that has just gone live starts from black instead.
+    pub show: f64,
+    /// How bright the scene is drawn, 0 to 1. Less than 1 is darker, never more of the show.
+    pub light: f64,
+}
+
+impl Look {
+    /// The show alone.
+    pub const SHOW: Self = Self {
+        mix: 0.0,
+        show: 1.0,
+        light: 1.0,
+    };
+    /// The ambient scene alone, at full.
+    pub const SCENE: Self = Self {
+        mix: 1.0,
+        show: 0.0,
+        light: 1.0,
+    };
+
+    /// The scene crossed in over the show by `mix`; anything but a number is the show.
+    #[must_use]
+    pub fn crossed(mix: f64) -> Self {
+        let mix = unit(mix, 0.0);
+        Self {
+            mix,
+            show: 1.0 - mix,
+            light: 1.0,
+        }
+    }
+
+    /// Every part from 0 to 1.
+    #[must_use]
+    pub fn clamped(self) -> Self {
+        Self {
+            mix: unit(self.mix, 0.0),
+            show: unit(self.show, 1.0),
+            light: unit(self.light, 1.0),
+        }
+    }
+
+    /// True when the wall is not simply the show.
+    #[must_use]
+    pub fn changes_the_show(&self) -> bool {
+        self.mix > 0.0 || self.show < 1.0
+    }
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self::SHOW
+    }
+}
+
+/// `v` kept to 0 to 1, or `otherwise` when it is not a number.
+fn unit(v: f64, otherwise: f64) -> f64 {
+    if v.is_finite() {
+        v.clamp(0.0, 1.0)
+    } else {
+        otherwise
+    }
+}
+
 /// What somebody asked for, over the automatic behaviour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Asked {
@@ -84,8 +166,11 @@ enum Asked {
 /// The ambient scene's place between shows.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Flow {
-    /// How much of the scene is on the wall, 0 to 1.
-    mix: f64,
+    look: Look,
+    /// The room has only just gone live: if the scene comes now, it comes out of black.
+    arrived: bool,
+    /// A fade is under way.
+    moving: bool,
     /// Since when the room has been quiet; `None` while a show runs or before the first frame.
     quiet_since: Option<f64>,
     asked: Asked,
@@ -103,10 +188,23 @@ impl Flow {
         Self::default()
     }
 
-    /// How much of the ambient scene is on the wall, 0 to 1.
+    /// How far the wall has gone over to the ambient scene, 0 to 1. The wall is the scene's
+    /// even when it has nothing to draw: then it is dark.
     #[must_use]
     pub fn mix(&self) -> f64 {
-        self.mix
+        self.look.mix
+    }
+
+    /// What is on the wall, as of the last [`Flow::tick`].
+    #[must_use]
+    pub fn look(&self) -> Look {
+        self.look
+    }
+
+    /// True while something fades, so every frame is needed.
+    #[must_use]
+    pub fn moving(&self) -> bool {
+        self.moving
     }
 
     /// Where it stands, as of the last [`Flow::tick`].
@@ -145,16 +243,21 @@ impl Flow {
         self.presence_out
     }
 
+    /// The camera is busy with something else: presence holds still ([`crate::presence::PresenceFlow::pause`]).
+    pub fn pause_presence(&mut self, now: f64) {
+        self.presence.pause(now);
+    }
+
     /// Seconds until it starts to come back, while it is waiting.
     #[must_use]
     pub fn next_in(&self) -> Option<f64> {
         self.wait_left
     }
 
-    /// True while any of it is on the wall.
+    /// True while the wall is the scene's, all or in part.
     #[must_use]
     pub fn showing(&self) -> bool {
-        self.mix > 0.0
+        self.look.mix > 0.0
     }
 
     /// True while it is held off.
@@ -211,9 +314,11 @@ impl Flow {
         }
     }
 
-    /// Show mode was just entered: the room is quiet already, so the scene need not wait.
+    /// Show mode was just entered: the room is quiet already, so the scene need not wait, and it
+    /// comes up out of black, not out of a show nobody has started.
     pub fn arrive(&mut self, now: f64, after: f64) {
         self.quiet_since = Some(now - after.max(0.0));
+        self.arrived = true;
     }
 
     /// Moves to this frame and returns how much of the scene is on the wall.
@@ -223,6 +328,9 @@ impl Flow {
             .map_or(0.0, |last| (m.now - last).max(0.0))
             .min(1.0);
         self.last = Some(m.now);
+        if m.borrowed {
+            return self.look.mix;
+        }
         if m.running {
             self.quiet_since = None;
         } else if self.quiet_since.is_none() {
@@ -230,31 +338,66 @@ impl Flow {
         }
         let quiet_for = self.quiet_since.map_or(0.0, |since| m.now - since);
         let by_itself = m.enabled && m.live && !m.running;
-        let free = m.drawable && !m.busy;
+        let free = m.pieces && !m.busy;
         let wanted = free
             && match self.asked {
                 Asked::Show => true,
                 Asked::Hold => false,
                 Asked::Nothing => by_itself && quiet_for >= m.after,
             };
-        if !free {
-            // The wall is needed, or there is nothing to draw: gone at once, no fade.
-            self.mix = 0.0;
+        self.light(m, dt);
+        if m.busy {
+            // The overlay is drawn over the show: the scene is gone at once, no fade.
+            self.look.mix = 0.0;
+            self.look.show = 1.0;
         } else if wanted {
-            self.mix = step(self.mix, 1.0, dt, m.fade_in);
+            if self.arrived {
+                self.look.show = 0.0;
+            }
+            self.look.mix = step(self.look.mix, 1.0, dt, m.fade_in);
+            self.look.show = step(self.look.show, 0.0, dt, m.fade_in);
         } else {
-            self.mix = step(self.mix, 0.0, dt, m.fade_out);
+            self.look.mix = step(self.look.mix, 0.0, dt, m.fade_out);
+            self.look.show = step(self.look.show, 1.0, dt, m.fade_out);
         }
+        self.arrived = false;
+        let settled = if wanted {
+            self.look.mix >= 1.0 && self.look.show <= 0.0
+        } else {
+            self.look.mix <= 0.0 && self.look.show >= 1.0
+        };
+        self.moving = !settled || (self.look.mix > 0.0 && (self.look.light - lit(m)).abs() > 0.0);
         let waiting = free && self.asked == Asked::Nothing && by_itself && !wanted;
         self.wait_left = waiting.then(|| (m.after - quiet_for).max(0.0));
-        self.phase = Some(match (wanted, self.mix) {
+        self.phase = Some(match (wanted, self.look.mix) {
             (true, mix) if mix >= 1.0 => Phase::On,
             (true, _) => Phase::FadingIn,
             (false, mix) if mix > 0.0 => Phase::FadingOut,
             (false, _) if waiting => Phase::Waiting,
             (false, _) => Phase::Off,
         });
-        self.mix
+        self.look.mix
+    }
+
+    /// Fades the scene's light down when nothing of it is drawn at this hour, and up again when
+    /// something is. While none of it is on the wall there is nothing to fade.
+    fn light(&mut self, m: &Moment, dt: f64) {
+        self.look.light = if self.look.mix <= 0.0 {
+            lit(m)
+        } else if m.drawable {
+            step(self.look.light, 1.0, dt, m.fade_in)
+        } else {
+            step(self.look.light, 0.0, dt, m.fade_out)
+        };
+    }
+}
+
+/// The light the scene is heading for.
+fn lit(m: &Moment) -> f64 {
+    if m.drawable {
+        1.0
+    } else {
+        0.0
     }
 }
 
@@ -283,6 +426,8 @@ mod tests {
             live: true,
             running: false,
             busy: false,
+            borrowed: false,
+            pieces: true,
             drawable: true,
             after: 20.0,
             fade_in: 2.0,
@@ -388,14 +533,112 @@ mod tests {
                 (|m: &mut Moment| m.live = false) as fn(&mut Moment),
             ),
             ("switched off", |m| m.enabled = false),
-            ("nothing to draw", |m| m.drawable = false),
+            ("no pieces", |m| m.pieces = false),
             ("a show that never ends", |m| m.running = true),
         ] {
             let mut f = Flow::new();
             assert_eq!(run(&mut f, 0.0, 100.0, set), 0.0, "{name}");
             assert_eq!(f.phase(), Phase::Off, "{name}");
             assert_eq!(f.next_in(), None, "{name}");
+            assert_eq!(f.look(), Look::SHOW, "{name}: the show as it is");
+            assert!(!f.moving(), "{name}");
         }
+    }
+
+    #[test]
+    fn nothing_to_draw_at_this_hour_is_dark_and_never_the_show() {
+        // A scene made for Evening only: at 23:00 it ends.
+        let mut f = Flow::new();
+        run(&mut f, 0.0, 30.0, |_| {});
+        assert_eq!(f.look(), Look::SCENE);
+        let dark = |m: &mut Moment| m.drawable = false;
+        run(&mut f, 30.1, 30.5, dark);
+        let half = f.look();
+        assert!((half.light - 0.5).abs() < 1e-9, "it fades: {half:?}");
+        assert!(half.show == 0.0 && half.mix == 1.0 && f.moving());
+        for i in 0..100 {
+            run(&mut f, 30.6 + f64::from(i), 31.5 + f64::from(i), dark);
+            assert_eq!(f.look().show, 0.0, "the last show never comes back");
+        }
+        assert_eq!(f.look().light, 0.0);
+        assert!(f.showing() && f.phase() == Phase::On && !f.moving());
+        // In the evening it comes up out of the dark.
+        run(&mut f, 200.0, 200.5, |_| {});
+        assert!(f.look().light > 0.0 && f.look().light < 1.0 && f.moving());
+        run(&mut f, 200.6, 203.0, |_| {});
+        assert_eq!(f.look(), Look::SCENE);
+        // GO in the dark: the show comes up, and the scene's light does not flash.
+        run(&mut f, 210.0, 212.0, dark);
+        f.activity(212.0, true);
+        run(&mut f, 212.1, 214.0, |m| {
+            m.drawable = false;
+            m.running = true;
+        });
+        assert_eq!((f.look().mix, f.look().show), (0.0, 1.0));
+    }
+
+    #[test]
+    fn a_room_that_has_just_gone_live_comes_up_out_of_black() {
+        let mut f = Flow::new();
+        f.arrive(0.0, 20.0);
+        f.show();
+        let mut seen = Vec::new();
+        for i in 0..30 {
+            f.tick(&quiet(f64::from(i) / 10.0));
+            seen.push(f.look());
+        }
+        assert!(seen.iter().all(|l| l.show == 0.0), "no flash of the show");
+        assert!(seen[5].mix > 0.0 && seen[5].mix < 1.0, "it still fades in");
+        assert_eq!(f.look(), Look::SCENE);
+        // At night with nothing for this hour it stays dark from the first frame.
+        let mut f = Flow::new();
+        f.arrive(0.0, 20.0);
+        for i in 0..30 {
+            let mut m = quiet(f64::from(i) / 10.0);
+            m.drawable = false;
+            f.tick(&m);
+            assert_eq!((f.look().show, f.look().light), (0.0, 0.0));
+        }
+        // With no scene, or one held off, going live shows the show at once.
+        let mut f = Flow::new();
+        f.arrive(0.0, 20.0);
+        let mut m = quiet(0.0);
+        m.pieces = false;
+        f.tick(&m);
+        assert_eq!(f.look(), Look::SHOW);
+        // A show that has had the room hands it over: the two cross, as they always did.
+        let mut f = Flow::new();
+        run(&mut f, 0.0, 10.0, |m| m.running = true);
+        run(&mut f, 10.1, 31.1, |_| {});
+        let l = f.look();
+        assert!(l.mix > 0.0 && l.mix < 1.0);
+        assert!((l.mix + l.show - 1.0).abs() < 1e-9, "{l:?}");
+    }
+
+    #[test]
+    fn a_look_is_kept_to_what_can_be_drawn() {
+        assert_eq!(Look::crossed(0.0), Look::SHOW);
+        assert_eq!(Look::crossed(9.0), Look::SCENE);
+        assert_eq!(Look::crossed(f64::NAN), Look::SHOW);
+        let wild = Look {
+            mix: f64::NAN,
+            show: f64::INFINITY,
+            light: -2.0,
+        };
+        assert_eq!(
+            wild.clamped(),
+            Look {
+                light: 0.0,
+                ..Look::SHOW
+            }
+        );
+        assert!(!Look::default().changes_the_show());
+        let black = Look {
+            mix: 0.0,
+            show: 0.0,
+            light: 1.0,
+        };
+        assert!(black.changes_the_show(), "black is not the show");
     }
 
     #[test]
@@ -416,17 +659,47 @@ mod tests {
         run(&mut f, 0.0, 30.0, |_| {});
         let mut m = quiet(30.1);
         m.busy = true;
-        assert_eq!(f.tick(&m), 0.0, "no fade: a scan must not see it");
+        assert_eq!(f.tick(&m), 0.0, "no fade: the overlay is over the show");
         assert_eq!(f.phase(), Phase::Off);
         run(&mut f, 30.2, 40.0, |m| m.busy = true);
         // the room was quiet all along, so it fades straight back in
         assert!(run(&mut f, 40.1, 40.2, |_| {}) > 0.0);
         assert_eq!(f.phase(), Phase::FadingIn);
-        // the last piece is deleted while it is on: gone, not black "ambient"
-        let mut m = quiet(41.0);
-        m.drawable = false;
-        assert_eq!(f.tick(&m), 0.0);
+        assert!((f.look().mix + f.look().show - 1.0).abs() < 1e-9);
+        // The last piece is deleted while it is on: the room is the show's again, over the
+        // fade and not in one frame.
+        run(&mut f, 40.3, 45.0, |_| {});
+        let left = run(&mut f, 45.1, 45.5, |m| m.pieces = false);
+        assert!(left > 0.0 && left < 1.0, "{left}");
+        assert_eq!(f.phase(), Phase::FadingOut);
+        assert_eq!(run(&mut f, 45.6, 46.5, |m| m.pieces = false), 0.0);
         assert_eq!(f.phase(), Phase::Off);
+    }
+
+    #[test]
+    fn a_borrowed_wall_comes_back_as_it_was() {
+        let mut f = Flow::new();
+        run(&mut f, 0.0, 30.0, |_| {});
+        assert_eq!(f.phase(), Phase::On);
+        // A position check: white, then black, for a few seconds.
+        for i in 0..40 {
+            let mut m = quiet(30.1 + f64::from(i) / 10.0);
+            m.borrowed = true;
+            assert_eq!(f.tick(&m), 1.0, "nothing fades behind it");
+            assert!(
+                f.showing() && f.phase() == Phase::On,
+                "nobody is told it went"
+            );
+        }
+        assert_eq!(f.tick(&quiet(34.1)), 1.0, "and it is there at once");
+        // One that was still on its way in goes on from where it was.
+        let mut f = Flow::new();
+        run(&mut f, 0.0, 21.0, |_| {});
+        let part = f.mix();
+        assert!(part > 0.0 && part < 1.0);
+        assert_eq!(run(&mut f, 21.1, 40.0, |m| m.borrowed = true), part);
+        assert!(run(&mut f, 40.1, 40.2, |_| {}) > part);
+        assert_eq!(f.phase(), Phase::FadingIn);
     }
 
     #[test]
@@ -446,10 +719,10 @@ mod tests {
         f.activity(9.0, true);
         assert!(!f.asked_for());
         assert_eq!(run(&mut f, 9.1, 10.2, |m| m.running = true), 0.0);
-        // but never over a scan or with nothing to draw
+        // but never over a scan or without a piece
         f.show();
         assert_eq!(run(&mut f, 11.0, 12.0, |m| m.busy = true), 0.0);
-        assert_eq!(run(&mut f, 12.1, 13.0, |m| m.drawable = false), 0.0);
+        assert_eq!(run(&mut f, 12.1, 13.0, |m| m.pieces = false), 0.0);
         // a moved control is not a GO: it stays
         f.activity(13.0, false);
         assert!(f.asked_for());

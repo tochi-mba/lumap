@@ -1,7 +1,7 @@
 //! The preview canvas: the selected output rendered live, with zoom, pan, grid and handles.
 
 use super::handles::{self, HandleState, Mapping};
-use super::{scene_for, Editor, Selection};
+use super::{screen_scene_for, Editor, Selection};
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, Vec2 as EVec2};
 use std::sync::Arc;
 
@@ -405,7 +405,7 @@ pub fn show(
     let painter = ui.painter_at(avail);
     painter.rect_filled(rect, 0.0, Color32::BLACK);
     let scan = editor.scans.get(&output_id);
-    if let Some(scene) = scene_for(editor, &output_id) {
+    if let Some(scene) = screen_scene_for(editor, &output_id) {
         ui.set_clip_rect(avail);
         super::focus_view::paint_scene(
             ui,

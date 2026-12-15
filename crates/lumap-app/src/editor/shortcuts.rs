@@ -315,7 +315,8 @@ impl LumapApp {
             }
             return;
         }
-        if k.ambient && self.editor.current_ambient_drawable() {
+        // A dark scene still has the wall: the key sends it away too.
+        if k.ambient && (self.editor.current_ambient_drawable() || self.editor.ambient.showing()) {
             self.editor.ambient_toggle();
         }
         if k.mute {

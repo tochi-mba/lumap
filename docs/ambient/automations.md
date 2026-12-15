@@ -50,7 +50,7 @@ trace for *Try this rule now*, *Turn rule off* (or on), *Duplicate rule*, *Copy 
 | Controller button | A controller button press (not while a built-in game has the controller) |
 | Time of day | The clock entering a part of the day; with *Follow real sun* the parts follow today's sun |
 | Sun event | Sunrise or sunset: today's real ones with *Follow real sun*, else 07:00 and 18:00 |
-| Schedule | A weekday (or every day) at an hour and minute |
+| Schedule | A weekday (or every day) at an hour and minute: once, on the nights the clocks change too. Missed by up to ten minutes because the computer slept, it runs on waking; later than that it waits for its next time |
 | Battery low | The laptop's or the linked phone's battery crossing below a percentage, off the charger (Windows) |
 | Wi-Fi lost | This computer's Wi-Fi dropping (Windows) |
 | Room empty | Nobody moving for some minutes, while the camera watches (it needs a zone, or presence on) |

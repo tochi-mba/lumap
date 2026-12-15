@@ -15,7 +15,8 @@ section above the controllers.
 
 **One switch.** The top of the Ambient workspace has the room's one switch: *On Now* (on the
 wall now, until switched or a GO), *Auto Between Shows* (it comes by itself whenever the
-room is quiet while live) and *Off* (it stays away until asked for).
+room is quiet while live) and *Off* (it stays away until asked for, and the wall shows the
+show's picture).
 
 ## When it plays
 
@@ -23,8 +24,32 @@ With the switch on *Auto Between Shows* and lumap live, the scene fades in
 once the room has been quiet for *Comes back after* seconds (20 at first). GO takes it away
 within a second and the show plays; when the cue list has run out, or was stopped, the wait
 starts again. A list stepped by hand keeps the room until its last cue. Going live with
-the scene switched on brings it up at once. Blackout is black, always. A scan, a test
-pattern or a calibration overlay takes the wall at once and gives it back afterwards.
+the scene switched on brings it up at once. Blackout is black, always. A scan, a check or a
+test pattern borrows the wall and gives it back as it was: the scene is there again at once. A
+calibration overlay, which only shows while you edit, sends the scene away while it is up.
+
+### Black, not the last show
+
+While the room is the scene's, the show's last picture never comes back by itself. With no piece
+for this hour, every piece hidden or *Ambient brightness* at 0, the wall is dark, and the card
+says why. *Off* brings the show's picture back; to keep that picture as a background, add it to
+the scene with **Use what is on the wall**.
+
+## If the projector is knocked
+
+lumap never lights your room white by itself unless you ask for it. Tick *Check that the
+projector has not moved* under **Timing, style & daylight** (`/ambient/check_position`) and,
+about every ten minutes, it lights the whole wall white and then black for a few seconds while
+the camera looks whether the picture still lands where it was scanned.
+
+It waits while the wall is blacked out, while the room rests or is dark, between 23:00 and 5:00,
+and while the scene draws nothing. The line under the tick says why, and when the next check
+comes if the hour is what it waits for. A slide of up to 20 pixels is put right by itself; a bigger one
+asks you to **Re-fit**, **Redesign** or **Ignore**.
+
+Somebody sitting in the light, or a cat, moves nothing. When something is in the light three
+checks in a row, lumap asks: **Scan again** fits your pieces to the room as it is now, **It stays
+there** leaves them and stops the checks of that projector until its next scan.
 
 ## By hand, and while live
 

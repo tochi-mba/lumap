@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: ambient
 files: [crates/lumap-session/src/state/ambient.rs, crates/lumap-session/src/settings.rs, crates/lumap-session/src/startup_plan.rs, crates/lumap-app/src/editor/panels/steps/ambient_sections.rs]
-depends: [screens-cover-in-one-press, between-shows-is-black]
+depends: [screens-cover-in-one-press]
 added: 2026-12-15
 ---
 An idea, not asked for. Train times by the door, the family calendar, the recipe over the worktop: a

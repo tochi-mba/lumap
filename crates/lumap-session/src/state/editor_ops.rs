@@ -1,7 +1,6 @@
 //! Source lifecycle, OSC polling, live parameter/warp/crop/mask edits, and color-gain measurement.
 
 use super::{Editor, Geometry, GeometryKind, Selection, SetGeometry, SetSourceKind};
-use lumap_core::ambient::Phase;
 use lumap_core::mask::Mask;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{Crop, SourceKind};
@@ -67,7 +66,13 @@ impl Editor {
         if self.ambient.showing() {
             let pieces = self
                 .project
-                .ambient_pieces_at_with_sun(self.ambient_time, sun);
+                .ambient_pieces_at_with_sun(self.ambient_drawn_hour(), sun);
+            shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
+        }
+        if self.preview_hour.is_some() {
+            let pieces = self
+                .project
+                .ambient_pieces_at_with_sun(self.preview_hour, sun);
             shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
         }
         if self.project.companion.enabled {
@@ -175,7 +180,7 @@ impl Editor {
             || self.new_show_due()
             || companion_moving
             || self.builtin_game_active()
-            || matches!(self.ambient.phase(), Phase::FadingIn | Phase::FadingOut)
+            || self.ambient.moving()
     }
 
     /// Starts (or restarts) the OSC server on `port` (`127.0.0.1`); `0` disables.

@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-session/src/helpers.rs, crates/lumap-app/src/editor/outputs.rs, crates/lumap-app/src/editor/follow_run.rs, crates/lumap-session/src/state/rules.rs, crates/lumap-session/src/state/notify.rs, crates/lumap-session/src/state/ambient.rs]
-depends: [room-clock-never-stops]
+depends: []
 added: 2026-12-15
 ---
 What is wrong: **Flashes, toasts and notices ignore night and an empty room. Seen in code.**

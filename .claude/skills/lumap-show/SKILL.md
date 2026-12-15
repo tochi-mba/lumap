@@ -349,7 +349,11 @@ running (the ambient scene steps aside for them); during a show they refuse. Old
 refuse whenever live: `leave_live`, check, `go_live`, `{"do":"ambient","on":true}`. By day an
 older build's `moved: true` with a `size` far under 1 is false (pale surfaces barely brighten,
 so the footprint shrinks to the dark things: 0.34 on an unmoved projector here); newer builds
-say `moved: null`, "cannot tell in this light". Believe a photo of a fitted outline.
+say `moved: null`, "cannot tell in this light". Believe a photo of a fitted outline. Newest
+builds add `answer`: `in_the_way` means a person, a cat or a chair is in the light (ask them to
+step out and check again; nothing is wrong), and only `moved` is a projector that moved. The
+check refuses while the wall is blacked out. lumap starts it by itself only with
+`/ambient/check_position` on (off in every show until asked), never at night or in a resting room.
 
 ## 5. Find each object precisely
 
@@ -616,7 +620,7 @@ $LQ act '[{"do":"save"}]'
   ones as "In daylight" in section 4 says), put them all on the same surface with
   `"when":"dawn"` and so on (or `"from":6.5,"until":9`), and leave the clock without `when` so
   it shows all day. To look at one now: `{"do":"ambient","hour":23.5}`; `"hour":null` gives it
-  back to the clock. Check with `$LQ state ambient`: `hour` is the hour it is at, and exactly
+  back to the clock (it goes back by itself after ten minutes). Check with `$LQ state ambient`: `hour` is the hour it is at, and exactly
   one film's `drawn` must be true.
 - Sound: a piece carries one with `"sound":{"path":"birds.ogg","level":0.6,"depth":0.3}`
   on `ambient_put` (`depth` 0 is the near wall, 1 far down the hallway; `"at":[x,y]` in 0 to 1

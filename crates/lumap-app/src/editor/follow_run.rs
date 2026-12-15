@@ -1,20 +1,31 @@
-//! Projector Follow at run time: while the ambient scene is on the wall, a quiet position check
-//! of one scanned projector every [`follow::WATCH_EVERY`] (its white, then its black, the way
-//! `lab/placed.rs` checks a projector). A small slide moves the anchored surfaces back onto the
-//! room by themselves, with a toast; a big one, or a face that fell off the picture, stops the
-//! pieces it carried and raises the moved-projector alert with its Redesign wizard.
+//! Projector Follow at run time. For whoever switched it on, a position check of one scanned
+//! projector every [`follow::WATCH_EVERY`] while the ambient scene is on the wall (its white, then
+//! its black, the way `lab/placed.rs` checks a projector), unless the room is better left alone
+//! ([`crate::editor::Editor::check_waits`]).
+//!
+//! Only a projector that really moved moves anything: a small slide takes the anchored surfaces
+//! back onto the room, with a toast; a big one, or a face that fell off the picture, stops the
+//! pieces it carried and raises the moved-projector alert with its Redesign wizard. Somebody in
+//! the light leaves everything where it is; something that stays in it is asked about.
 
-use super::follow::{self, FollowOutcome};
+use super::follow::{self, FollowOutcome, LightNotice};
 use super::lab::placed;
 use super::panels::shell::Toast;
 use super::LumapApp;
 use lumap_core::words::count;
-use serde_json::Value;
+use lumap_vision::sides::Answer;
 use std::sync::Arc;
 use std::time::Instant;
 
 /// How many toasts are kept on screen at once.
 const TOASTS: usize = 3;
+/// Two checks of a projector that stands still may differ by this many camera pixels.
+const SAME_CAMERA_PX: f64 = 1.5;
+
+/// What lumap asks about once something has stayed in the light of `projector`.
+pub(crate) fn new_in_the_light(projector: &str) -> String {
+    format!("Something new stands in the light of the projector {projector}.")
+}
 
 impl LumapApp {
     /// The ambient scene is on the wall: the room idles in it, or it is previewed there.
@@ -39,13 +50,20 @@ impl LumapApp {
     /// Advances the quiet check under way, or starts the next one when it is due. Call it every
     /// frame.
     pub(crate) fn tick_follow(&mut self, now: Instant) {
+        let waits = self.editor.check_waits();
         if let Some(mut run) = self.live.follow_run.take() {
-            match run.tick(self, now) {
+            if let Some(why) = waits {
+                // Blacked out, switched off: the white goes at once.
+                self.editor.scan_pattern = None;
+                log::info!(
+                    "projector follow: stopped checking {}: {why}",
+                    run.projector()
+                );
+                return;
+            }
+            match run.tick_found(self, now) {
                 None => self.live.follow_run = Some(run),
-                Some(Ok(answer)) => {
-                    let projector = run.projector().to_string();
-                    self.take_follow_check(&projector, &answer, now);
-                }
+                Some(Ok(found)) => self.take_follow_check(&found, now),
                 Some(Err(why)) => {
                     log::info!("projector follow: cannot check {}: {why}", run.projector());
                 }
@@ -60,7 +78,8 @@ impl LumapApp {
                     .followed_now(&projector, scan_id, total);
             }
         }
-        let active = self.ambient_on_wall() && self.live.moved_alert.is_none();
+        let asked = self.live.moved_alert.is_some() || self.live.light_notice.is_some();
+        let active = waits.is_none() && self.ambient_on_wall() && !asked;
         if !self.live.follow_watch.due(active, now) {
             return;
         }
@@ -86,7 +105,12 @@ impl LumapApp {
             .outputs
             .iter()
             .filter(|o| self.editor.open_outputs.contains(&o.id))
-            .filter(|o| self.editor.scans.get(&o.id).is_some())
+            .filter(|o| {
+                self.editor.scans.get(&o.id).is_some_and(|scan| {
+                    let id = Arc::as_ptr(&scan) as usize;
+                    !self.live.follow_watch.is_left(&o.id, id)
+                })
+            })
             .filter(|o| {
                 p.ambient
                     .pieces
@@ -104,42 +128,90 @@ impl LumapApp {
         Some(pick)
     }
 
-    /// Takes in a finished check's answer (the lab's projector check JSON).
-    fn take_follow_check(&mut self, projector: &str, answer: &Value, now: Instant) {
-        // Too little of its light seen to tell (daylight), or none at all: nothing to follow.
-        if answer["moved"].as_bool().is_none() {
-            log::info!("projector follow: {}", answer["say"].as_str().unwrap_or(""));
-            return;
-        }
-        let (Some(dx), Some(dy)) = (answer["dx"].as_f64(), answer["dy"].as_f64()) else {
+    /// Takes in a finished check: moves the scene only when the projector moved.
+    fn take_follow_check(&mut self, found: &placed::Found, now: Instant) {
+        let projector = found.report.projector.as_str();
+        log::info!("projector follow: {}", found.report.say);
+        let (Some(p), Some(scan)) = (&found.placed, self.editor.scans.get(projector)) else {
             return;
         };
-        self.follow_slide(projector, dx, dy, now);
+        let scan_id = Arc::as_ptr(&scan) as usize;
+        let ask = |say: String| {
+            Some(LightNotice {
+                projector: projector.to_string(),
+                scan_id,
+                say,
+            })
+        };
+        let slide = match p.answer {
+            // Where it was at the scan: a slide followed earlier has been put back.
+            Answer::Still => (0.0, 0.0),
+            Answer::Moved { dx, dy } => (dx, dy),
+            Answer::InTheWay => {
+                // Somebody is there: nothing moves, and it is looked at again later.
+                if self.live.follow_watch.in_the_way(projector, scan_id) {
+                    self.live.light_notice = ask(new_in_the_light(projector));
+                }
+                return;
+            }
+            Answer::Reshaped => {
+                self.live.light_notice = ask(found.report.say.clone());
+                return;
+            }
+            Answer::CannotTell => return,
+        };
+        self.live.follow_watch.way_is_free(projector);
+        let Some(out) = self.editor.project.output(projector) else {
+            return;
+        };
+        let size = (out.width, out.height);
+        let corr = &scan.corr;
+        let total = follow::in_output_pixels(slide, (corr.proj_w, corr.proj_h), size);
+        let left = self.live.follow_watch.unfollowed(projector, scan_id, total);
+        let far = left.0.hypot(left.1);
+        if self.live.follow_watch.followed.contains_key(projector) {
+            let same = follow::in_output_pixels(
+                (p.grain * SAME_CAMERA_PX, 0.0),
+                (corr.proj_w, corr.proj_h),
+                size,
+            );
+            if far <= same.0 {
+                return;
+            }
+        }
+        if !found.camera_known && far >= lumap_vision::follow::IGNORE_PX {
+            // It may be the camera that was nudged: nothing moves on a guess.
+            self.live.light_notice = ask(found.report.say.clone());
+            return;
+        }
+        self.follow_slide(projector, total, now);
     }
 
-    /// Follows `projector`'s light having moved `(dx_cam, dy_cam)` camera pixels since its scan:
-    /// a small slide moves its anchored surfaces back with a toast, a big one (or a face off its
+    /// The light notice was answered: the projector's light stays as it is now (`stays`), or it
+    /// is scanned again.
+    pub(crate) fn answer_light_notice(&mut self, stays: bool) {
+        let Some(n) = self.live.light_notice.take() else {
+            return;
+        };
+        if stays {
+            self.live.follow_watch.leave_it(&n.projector, n.scan_id);
+            self.editor.status = format!(
+                "lumap leaves {} as it is until you scan again.",
+                n.projector
+            );
+        }
+    }
+
+    /// Follows `projector`'s picture having slid `total` of its own pixels since its scan: a
+    /// small slide moves its anchored surfaces back with a toast, a big one (or a face off its
     /// picture) raises the moved-projector alert.
     pub(crate) fn follow_slide(
         &mut self,
         projector: &str,
-        dx_cam: f64,
-        dy_cam: f64,
+        total: (f64, f64),
         now: Instant,
     ) -> FollowOutcome {
         let Some(scan) = self.editor.scans.get(projector) else {
-            return FollowOutcome::Unchanged;
-        };
-        let Some(out) = self.editor.project.output(projector) else {
-            return FollowOutcome::Unchanged;
-        };
-        let Some(total) = follow::projector_slide(
-            &scan.corr,
-            scan.lit,
-            dx_cam,
-            dy_cam,
-            (out.width, out.height),
-        ) else {
             return FollowOutcome::Unchanged;
         };
         let scan_id = Arc::as_ptr(&scan) as usize;
@@ -271,6 +343,7 @@ mod tests {
         });
         p.ambient.put(Piece::new("leaves", "wall-left", &src));
         p.ambient.fade_seconds = 1.0;
+        p.ambient.check_position = true;
 
         let (white, black) = (room_frame(Some(LIT)), room_frame(None));
         let scan = crate::editor::scan::ScanData::build(
@@ -293,6 +366,7 @@ mod tests {
             },
         );
         let mut e = Editor::new(p, None);
+        e.fixed_clock_secs = Some(14.0 * 3600.0);
         e.scans.put(scan);
         let mut app = crate::editor::ui_tests::app(e);
         app.editor.open_outputs = vec!["left".into()];
@@ -332,7 +406,26 @@ mod tests {
         /// Runs one quiet check, due now, with the projector's light landing on `lit` in the
         /// camera's picture while it shows white.
         fn check(&mut self, lit: [u32; 4]) {
-            let (white, black) = (room_frame(Some(lit)), room_frame(None));
+            self.check_seeing(&room_frame(Some(lit)));
+        }
+
+        /// Runs one quiet check with somebody sitting at the left of the projector's light.
+        fn check_past_somebody(&mut self) {
+            let (lit, dark) = (room_frame(Some(LIT)), room_frame(None));
+            self.check_seeing(&Frame::from_fn(W, H, |x, y| {
+                let from = if x < LIT[0] + 25 && y >= LIT[1] + 20 {
+                    &dark
+                } else {
+                    &lit
+                };
+                let i = ((y * W + x) * 4) as usize;
+                [from.rgba[i], from.rgba[i + 1], from.rgba[i + 2], 255]
+            }));
+        }
+
+        /// Runs one quiet check, due now, with the camera seeing `white` while it is up.
+        fn check_seeing(&mut self, white: &Frame) {
+            let black = room_frame(None);
             let t0 = Instant::now();
             self.app.live.follow_watch.next_check = Some(t0);
             let mut started = false;
@@ -398,6 +491,71 @@ mod tests {
         r.check([LIT[0] + 9, LIT[1], LIT[2] + 9, LIT[3]]);
         assert!((r.corners()[0].x - before[0].x).abs() < 0.015);
         assert!(r.app.live.moved_alert.is_none());
+    }
+
+    #[test]
+    fn somebody_in_the_light_moves_nothing_and_is_asked_about_the_third_time() {
+        let mut r = room("Camera watching somebody sit down");
+        let before = r.corners();
+        for _ in 0..2 {
+            r.check_past_somebody();
+            assert!(r.app.live.moved_alert.is_none() && r.app.live.light_notice.is_none());
+        }
+        assert!(r.app.panels.toasts.is_empty(), "nothing is said");
+        // They got up: what was counted is forgotten.
+        r.check(LIT);
+        for _ in 0..3 {
+            assert!(r.app.live.light_notice.is_none());
+            r.check_past_somebody();
+        }
+        assert_eq!(r.corners(), before, "no surface moved");
+        assert!(r.app.editor.project.ambient.pieces[0].visible);
+        let notice = r.app.live.light_notice.clone().unwrap();
+        assert!(notice.say.contains("Something new stands"), "{notice:?}");
+        // No further check while it is asked.
+        let later = Instant::now() + Duration::from_hours(1);
+        r.app.live.follow_watch.next_check = Some(Instant::now());
+        r.app.tick_follow(later);
+        assert!(r.app.live.follow_run.is_none());
+
+        // "It stays there": the projector is left alone until it is scanned again.
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::Vec2::new(1400.0, 900.0))
+            .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), r.app);
+        crate::theme::apply(&h.ctx);
+        h.run_steps(3);
+        assert!(h.query_by_label("Scan again").is_some());
+        h.get_by_label("It stays there").click();
+        h.run_steps(3);
+        assert!(h.state().live.light_notice.is_none());
+        assert_eq!(h.state_mut().next_follow_projector(), None);
+    }
+
+    #[test]
+    fn no_white_goes_up_unless_it_was_asked_for_nor_through_a_blackout() {
+        let mut r = room("Camera in a room nobody asked to check");
+        let due = |r: &mut Room| {
+            let now = Instant::now();
+            r.app.live.follow_watch.next_check = Some(now);
+            for step in 0..5 {
+                r.app.tick_follow(now + Duration::from_millis(step * 100));
+            }
+            r.app.live.follow_run.is_some() || r.app.editor.scan_pattern.is_some()
+        };
+        r.app.editor.project.ambient.check_position = false;
+        assert!(!due(&mut r), "switched off, as a new show has it");
+        r.app.editor.project.ambient.check_position = true;
+        r.app.editor.project.blackout = true;
+        assert!(!due(&mut r), "blacked out");
+        r.app.editor.project.blackout = false;
+        r.app.editor.fixed_clock_secs = Some(3.0 * 3600.0);
+        assert!(!due(&mut r), "three in the morning");
+        r.app.editor.fixed_clock_secs = Some(14.0 * 3600.0);
+        assert!(due(&mut r), "asked for, and a good moment");
+        // A blackout in the middle of it takes the white away at once.
+        r.app.editor.project.blackout = true;
+        r.app.tick_follow(Instant::now());
+        assert!(r.app.live.follow_run.is_none() && r.app.editor.scan_pattern.is_none());
     }
 
     #[test]

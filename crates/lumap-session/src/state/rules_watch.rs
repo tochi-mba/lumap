@@ -9,9 +9,8 @@
 use super::Editor;
 use lumap_core::cammap::{CamEvent, CamKey};
 use lumap_core::presence::PresenceState;
-use lumap_core::rules::watch::{
-    sun_up, BatteryWatch, ClockWatch, MusicWatch, RoomWatch, SunWatch, WifiWatch,
-};
+use lumap_core::room_clock::RoomClock;
+use lumap_core::rules::watch::{sun_up, BatteryWatch, MusicWatch, RoomWatch, SunWatch, WifiWatch};
 use lumap_core::rules::{RuleContext, RuleEvent, RuleTrigger};
 use lumap_sources::live_input::device_status::{Phone, Reading};
 
@@ -21,9 +20,9 @@ const CAMERA_QUIET: f64 = 10.0;
 /// The monitors' state between frames.
 #[derive(Debug, Default)]
 pub struct Watches {
-    sun: SunWatch,
-    clock: ClockWatch,
-    day_part: Option<&'static str>,
+    pub(super) sun: SunWatch,
+    pub(super) clock: RoomClock,
+    pub(super) day_part: Option<&'static str>,
     laptop: BatteryWatch,
     phone: BatteryWatch,
     wifi: WifiWatch,
@@ -67,29 +66,13 @@ impl Editor {
     /// flashes that have ended.
     pub fn tick_rule_watches(&mut self, now_s: f64) {
         self.rules.flashes.retain(|f| f.until > now_s);
-        let secs = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
-        let offset = lumap_sources::live_input::localtime::utc_offset();
-        let local_day = secs.saturating_add(i64::from(offset)).div_euclid(86_400);
-        self.tick_rule_time_at(local_day, self.local_hour(), now_s);
+        self.tick_rule_clock(now_s);
         self.tick_rule_room(now_s);
     }
 
-    /// The clock monitors at local day `local_day` (days since 1970-01-01) and local `hour`:
-    /// a new minute (`Schedule`), a new part of the day (`Time of day`, following the real
-    /// sun when the room does), and sunrise or sunset (`Sun event`).
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    pub fn tick_rule_time_at(&mut self, local_day: i64, hour: f64, now_s: f64) {
-        let hour = if hour.is_finite() {
-            hour.rem_euclid(24.0)
-        } else {
-            0.0
-        };
-        let minute = ((hour * 60.0).floor() as u32).min(1439);
-        if let Some(ev) = self.rules.watch.clock.tick(local_day, minute) {
-            self.dispatch_rule_event(ev, now_s);
-        }
+    /// What follows the hour of the day: a new part of it and the sun, compared with the last
+    /// time this was asked.
+    pub(super) fn tick_rule_day(&mut self, hour: f64, now_s: f64) {
         let parts = self.project.ambient.effective_day_parts(self.today_sun());
         let part = parts
             .iter()
@@ -122,6 +105,15 @@ impl Editor {
     /// in`). The room counts as watched while the camera reports and it has a way to see
     /// people (a zone, or presence detection on); a room nobody watches is never empty.
     fn tick_rule_room(&mut self, now_s: f64) {
+        if self.presence.paused {
+            // A camera that was reporting when it was taken away still counts as reporting.
+            let w = &mut self.rules.watch;
+            w.camera_at = w
+                .camera_at
+                .map(|t| if now_s - t < CAMERA_QUIET { now_s } else { t });
+            w.room.pause(now_s);
+            return;
+        }
         let presence_on = self.project.ambient.presence.enabled;
         let state = self.ambient.presence_output().state;
         if let Some(prev) = self.rules.watch.presence.replace(state) {

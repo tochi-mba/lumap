@@ -4,8 +4,9 @@ A plan, not a description of today's lumap. It was worked out on 2026-12-15 from
 script, not on a real wall. Each part is a task in `todo/`; this page holds what they share: the reasons, the sums and
 every situation that was thought of.
 
-Build order: `look-before-you-move-the-scene` first and alone. Then the half of `every-camera-earns-its-say` that needs no
-proof, `cameras-come-back-by-themselves`, `one-honest-camera-light`, `camera-proves-it-sees-the-wall`,
+Build order: `look-before-you-move-the-scene` first and alone (built on 2026-12-15, with its drawn rooms as tests in
+`crates/lumap-vision/src/sides_tests.rs`). Then the half of `every-camera-earns-its-say` that needs no proof,
+`cameras-come-back-by-themselves`, `one-honest-camera-light`, `camera-proves-it-sees-the-wall`,
 `aim-a-camera-by-the-wall`. Then `drawn-room-with-people`, `what-the-camera-should-see`, `one-clock-for-all-cameras`,
 `one-camera-desk`. Then `one-room-many-eyes` (one camera, then two, then its readers), `somebody-is-in-the-light`,
 `nobody-means-nobody`. The rest follows.

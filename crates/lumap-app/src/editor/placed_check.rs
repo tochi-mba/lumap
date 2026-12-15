@@ -1,5 +1,7 @@
-//! Automatic projector footprint check when a scanned show opens or goes live after restart,
-//! using the white-then-black camera comparison from `lab/placed.rs`.
+//! The projector position check of the go-live sheet and of *Check position*: the
+//! white-then-black camera comparison of `lab/placed.rs`, one projector after another. It lights
+//! the whole wall, so it starts only when somebody presses one of them: opening a show never
+//! does.
 
 use super::lab::placed;
 use super::state::PlacedReport;
@@ -10,16 +12,27 @@ impl LumapApp {
     /// Clears cached projector-position verdicts and cancels any pending automatic check
     /// (called when opening/creating a show or finishing a fresh scan).
     pub(crate) fn reset_placed_check(&mut self) {
-        self.live.auto_placed = None;
+        self.stop_placed_check();
+        if self.live.follow_run.take().is_some() {
+            self.editor.scan_pattern = None;
+        }
+        self.live.light_notice = None;
         self.live.auto_placed_queue.clear();
         self.live.placed_reports.clear();
         self.live.placed_checked_for_show = false;
     }
 
+    /// Drops the check under way and gives its projector back.
+    fn stop_placed_check(&mut self) {
+        if self.live.auto_placed.take().is_some() {
+            self.editor.scan_pattern = None;
+        }
+    }
+
     /// Queues a projector-position check across every scanned projector whose window is open.
     pub(crate) fn queue_placed_check(&mut self, force: bool) {
         if force {
-            self.live.auto_placed = None;
+            self.stop_placed_check();
             self.live.auto_placed_queue.clear();
             self.live.placed_reports.clear();
         }
@@ -34,19 +47,17 @@ impl LumapApp {
         }
     }
 
-    /// Triggers (once per scanned show) and advances the automatic projector footprint check.
+    /// Starts the check once per scanned show, when its go-live sheet is opened, and advances
+    /// the one under way.
     pub(crate) fn tick_placed_check(&mut self, now: Instant) {
-        // Trigger once after a scanned show loads when at least one scanned projector window
-        // is open or the go-live preflight sheet is opened, provided a camera is available.
-        let has_ready_scan = self
-            .editor
-            .project
-            .outputs
-            .iter()
-            .any(|o| o.scan.is_some() && self.editor.scans.get(&o.id).is_some());
+        let has_ready_scan = self.editor.project.outputs.iter().any(|o| {
+            o.scan.is_some()
+                && self.editor.scans.get(&o.id).is_some()
+                && self.editor.open_outputs.contains(&o.id)
+        });
         if !self.live.placed_checked_for_show
+            && self.panels.golive
             && has_ready_scan
-            && (!self.editor.open_outputs.is_empty() || self.panels.golive)
             && self.camera_device().is_some()
             && !self.editor.show_mode
             // Something else has the projector (Place by light's patches, a test pattern):
@@ -87,6 +98,8 @@ impl LumapApp {
             || self.lab.checking_the_wall()
             || self.live.align.busy()
             || self.live.beacon.is_some()
+            || self.live.follow_run.is_some()
+            || self.editor.scan_pattern.is_some()
         {
             return;
         }
@@ -145,7 +158,7 @@ mod tests {
     }
 
     #[test]
-    fn scanned_show_checks_projector_position_on_open_and_detects_move() {
+    fn going_live_checks_the_projectors_position_and_opening_a_show_does_not() {
         let dir = tempfile::tempdir().unwrap();
         let mut p = demo_project();
         p.outputs[0].scan = Some(dir.path().display().to_string());
@@ -214,6 +227,14 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
 
+        // The show is open with its projector's window up. Nothing flashes on the wall.
+        let opened = Instant::now();
+        for step in 0..10 {
+            app.tick_placed_check(opened + Duration::from_millis(step * 400));
+            assert!(app.live.auto_placed.is_none() && app.editor.scan_pattern.is_none());
+        }
+        // Somebody presses Go live: now is a good moment.
+        app.panels.golive = true;
         let t0 = Instant::now();
         for step in 0..80 {
             let now = t0 + Duration::from_millis(step * 400);

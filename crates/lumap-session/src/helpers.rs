@@ -38,6 +38,21 @@ pub fn scene_for(editor: &mut Editor, output: &str) -> Option<std::sync::Arc<lum
     Some(built)
 }
 
+/// The editor's own picture of `output`: the wall as it is or, while an hour is previewed
+/// (*Preview an hour*), the ambient scene as it is at that hour. The wall is always
+/// [`scene_for`].
+pub fn screen_scene_for(
+    editor: &mut Editor,
+    output: &str,
+) -> Option<std::sync::Arc<lumap_render::Scene>> {
+    match editor.preview_hour {
+        Some(hour) if editor.project.ambient_has_pieces() => {
+            scene_at(editor, output, true, Some(hour)).map(std::sync::Arc::new)
+        }
+        _ => scene_for(editor, output),
+    }
+}
+
 /// Builds a project scene for display or AI Companion inspection, optionally hiding the
 /// companion's own overlay surface (`include_self = false`) so an AI only inspects the room.
 pub fn scene_for_companion(
@@ -45,8 +60,18 @@ pub fn scene_for_companion(
     output: &str,
     include_self: bool,
 ) -> Option<lumap_render::Scene> {
+    scene_at(editor, output, include_self, None)
+}
+
+/// [`scene_for_companion`], or with `preview` the ambient scene alone as it is at that hour.
+fn scene_at(
+    editor: &mut Editor,
+    output: &str,
+    include_self: bool,
+    preview: Option<f64>,
+) -> Option<lumap_render::Scene> {
     let game = editor.game_standing();
-    if game.phase == super::state::game::GamePhase::Live {
+    if preview.is_none() && game.phase == super::state::game::GamePhase::Live {
         let game_proj = if game.builtin_active {
             editor
                 .project
@@ -66,17 +91,23 @@ pub fn scene_for_companion(
     }
     // The ambient scene is mixed in on a copy; the show itself is never changed by it. Room
     // presence dims its pieces (or keeps only the clocks) on that copy.
-    let mix = if game.phase == super::state::game::GamePhase::Fallback {
-        1.0
+    let fallback = game.phase == super::state::game::GamePhase::Fallback;
+    let look = if fallback || preview.is_some() {
+        lumap_core::ambient::Look::SCENE
     } else {
-        editor.ambient_wall_mix()
+        editor.ambient_look()
     };
     let sun = editor.today_sun();
-    let presence = editor.presence_look();
-    let mixed = (mix > 0.0).then(|| {
+    let hour = preview.or_else(|| editor.ambient_drawn_hour());
+    let presence = if preview.is_some() {
+        lumap_core::presence::PresenceOutput::default()
+    } else {
+        editor.presence_look()
+    };
+    let mixed = look.changes_the_show().then(|| {
         editor
             .project
-            .with_ambient_present(mix, editor.ambient_time, sun, &presence)
+            .with_ambient_look(&look, hour, sun, &presence)
     });
     let base: &Project = mixed.as_ref().unwrap_or(&editor.project);
     let with_comp = (include_self && editor.companion_active_on(output)).then(|| {

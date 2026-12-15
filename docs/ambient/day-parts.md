@@ -12,8 +12,22 @@ of the day: *Dawn* (5 to 7), *Morning* (7 to 10), *Midday* (10 to 13), *Afternoo
 A daylit room needs bolder, brighter pictures than the same room at dusk or after dark, so
 put one for each on a surface and the clock picks; the swap happens on the hour, at once. A
 part of the day with no piece of its own shows only the pieces marked *All day*, such as a
-clock. Any other hours can be written in the show file (`hours = { from = 6.5, until = 9.0 }`
+clock; with none of those either, the wall fades to black until the next part of the day that has
+one. Any other hours can be written in the show file (`hours = { from = 6.5, until = 9.0 }`
 on the piece; `until` may be past midnight).
+
+## Look at another hour
+
+*Preview an hour* under **Timing, style & daylight** draws the scene as it is at any hour in the
+picture on your screen. The wall, the automations and the room lamp keep the real time.
+
+## The room's clock
+
+The scene, the automations, the lamp and the sun read one clock, the computer's, and follow summer
+time the moment it changes. For a second or two after a start, while lumap asks the computer for
+its time zone, a scene with parts of the day stays dark rather than show the wrong ones. If the
+computer does not say, the card tells you that lumap does not know the local time, and it goes by
+the last offset it was told.
 
 ## Follow the real sun
 

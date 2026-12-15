@@ -189,6 +189,10 @@ fn picture(editor: &Editor) -> WallSays {
         ),
         WallOwner::SpoutGame => says(on("a game from another app"), "", WallTone::Fine),
         WallOwner::Ambient => {
+            // The scene has the wall and nothing to draw on it: the card's own words.
+            if let Some(dark) = editor.ambient_dark_because() {
+                return says(dark.into(), "", WallTone::Notice);
+            }
             let pieces = count(editor.current_ambient_pieces().len(), "piece");
             let why = if editor.presence.takeover.is_some() {
                 "Somebody chose it by hand, so the rules leave it alone."
@@ -429,6 +433,31 @@ mod tests {
         assert_eq!(
             wall_says(&e, &m).whole(),
             "The wall is black. No surface has anything to show."
+        );
+    }
+
+    #[test]
+    fn a_scene_with_nothing_to_show_is_a_dark_wall_in_the_cards_own_words() {
+        use lumap_core::project::{day_part, Piece};
+        let (mut e, m) = open();
+        let source = e.project.sources[0].id.clone();
+        let mut evening = Piece::new("evening", "wall-left", &source);
+        evening.hours = Some(day_part("evening").unwrap().hours);
+        e.project.ambient.pieces = vec![evening];
+        e.fixed_clock_secs = Some(21.0 * 3600.0);
+        e.ambient.show();
+        e.tick_ambient(0.0);
+        e.tick_ambient(20.0);
+        let line = wall_says(&e, &m).line;
+        assert_eq!(line, "On the wall: the ambient scene, 1 piece.");
+        e.fixed_clock_secs = Some(23.5 * 3600.0);
+        e.tick_ambient(21.0);
+        e.tick_ambient(40.0);
+        let dark = wall_says(&e, &m);
+        assert_eq!(Some(dark.line.as_str()), e.ambient_dark_because());
+        assert_eq!(
+            dark.whole(),
+            "The wall is dark: no piece is set for this hour."
         );
     }
 

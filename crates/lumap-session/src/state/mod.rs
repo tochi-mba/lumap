@@ -308,8 +308,14 @@ pub struct Editor {
     /// The hour of the day (0 to 24) the ambient scene is at: `None` while no piece has hours
     /// of its own.
     pub ambient_time: Option<f64>,
-    /// An hour held in place of the clock's ("show me the night scene"), until let go.
-    pub ambient_hour: Option<f64>,
+    /// The last hour that had a piece to draw: what fades to dark when its part of the day ends
+    /// ([`Editor::ambient_drawn_hour`]).
+    pub ambient_last_drawn: Option<f64>,
+    /// An hour being looked at (*Preview an hour*): the editor's own picture shows the ambient
+    /// scene as it is then. The wall, the automations and the lamp never read it.
+    pub preview_hour: Option<f64>,
+    /// An hour held on the wall for a photograph ([`Editor::hold_hour`]).
+    pub held_hour: Option<room_time::HeldHour>,
     /// The ambient piece picked in the Ambient workspace (its inspector shows it), by id.
     pub ambient_selected: Option<String>,
     /// Room presence from the camera, and the manual override.
@@ -357,7 +363,7 @@ pub struct Editor {
     /// What beam dimming does now, a line per projector, by camera slot.
     pub beam_notes: std::collections::HashMap<String, Vec<String>>,
     /// Fixed wall-clock seconds read once from `LUMAP_CLOCK_TIME`, avoiding per-frame env lookups.
-    pub(super) fixed_clock_secs: Option<f64>,
+    pub fixed_clock_secs: Option<f64>,
     /// Cache of last solar ephemeris lookup.
     pub(super) sun_cache:
         std::sync::Mutex<Option<(SunCacheKey, Option<lumap_core::sun::SunTimes>)>>,
@@ -438,10 +444,11 @@ pub enum AlignOp {
     MatchSourceAspect,
 }
 
-/// The time of day the clocks are held at, for pictures that come out the same every time.
-fn fixed_clock_secs() -> Option<f64> {
-    let text = std::env::var(lumap_sources::timepiece::FIXED_TIME_VAR).ok()?;
-    lumap_sources::timepiece::parse_time(&text)
+/// The folder the file at `path` is in, which its content is looked for in.
+fn folder_of(path: Option<&Path>) -> PathBuf {
+    path.and_then(Path::parent)
+        .unwrap_or(Path::new("."))
+        .to_path_buf()
 }
 
 impl Editor {
@@ -459,11 +466,7 @@ impl Editor {
         path: Option<PathBuf>,
         cameras: Arc<dyn CameraBackend>,
     ) -> Self {
-        let base = path
-            .as_deref()
-            .and_then(Path::parent)
-            .unwrap_or(Path::new("."))
-            .to_path_buf();
+        let base = folder_of(path.as_deref());
         // Where a controller lay when the show was saved says nothing of where it is now. One
         // that was made a lamp stands where it stood.
         project.game.controller_location = None;
@@ -520,7 +523,9 @@ impl Editor {
             ambient: lumap_core::ambient::Flow::new(),
             ambient_on_since: None,
             ambient_time: None,
-            ambient_hour: None,
+            ambient_last_drawn: None,
+            preview_hour: None,
+            held_hour: None,
             ambient_selected: None,
             presence: ambient_presence::PresenceRoom::default(),
             room_file: None,
@@ -542,7 +547,7 @@ impl Editor {
             beams: std::collections::HashMap::new(),
             beam_notes: std::collections::HashMap::new(),
             wall_advice: wall_check::WallAdvice::default(),
-            fixed_clock_secs: fixed_clock_secs(),
+            fixed_clock_secs: room_time::fixed_clock(),
             sun_cache: std::sync::Mutex::new(None),
             room_light: None,
             ambient_lint: std::collections::HashMap::new(),
@@ -650,6 +655,7 @@ mod readiness;
 mod rebuild_song;
 pub mod reconcile;
 pub mod room_games;
+mod room_time;
 pub mod rules;
 mod rules_watch;
 pub mod selection;

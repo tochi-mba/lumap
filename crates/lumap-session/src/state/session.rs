@@ -163,6 +163,7 @@ impl Editor {
             None
         };
         self.show_mode = true;
+        self.preview_hour = None;
         self.escape_armed = None;
         self.open_outputs = self
             .project

@@ -34,8 +34,9 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
             sound_level,
         } => {
             if let Some(hour) = hour {
-                // A held hour shows that part of the day now; `null` follows the clock again.
-                e.ambient_hour = hour.map(|h| h.rem_euclid(24.0));
+                // A held hour shows that part of the day on the wall for ten minutes; `null`
+                // follows the clock again. Rules and the lamp keep the real time.
+                e.hold_hour(*hour);
             }
             if let Some(enabled) = *enabled {
                 ask(e, Command::SetAmbientEnabled { enabled })?;
@@ -225,7 +226,7 @@ pub fn state(e: &Editor) -> Value {
         "fade": a.fade_seconds,
         "level": a.level,
         "hour": e.ambient_time,
-        "held_hour": e.ambient_hour,
+        "held_hour": e.held_hour.map(|h| h.hour),
         "state": s.phase.name(),
         "mix": s.mix,
         "next_in": s.next_in,

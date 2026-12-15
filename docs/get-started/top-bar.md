@@ -48,7 +48,8 @@ first surface* or *Add your media…* in Design, *Open Design* and so on once a 
 The *×* hides it; *Menu > Show coach bar* brings it back.
 
 Above the canvas, in every workspace, one line says **what is on the wall and why**: *On the wall:
-cue Opening, on 3 surfaces.*, *The wall is black. Blackout is on.*, *Nothing is on the wall. No
+cue Opening, on 3 surfaces.*, *The wall is black. Blackout is on.*,
+*The wall is dark: no piece is set for this hour.*, *Nothing is on the wall. No
 projector window is open.* Beside it are the buttons that change it: *Exit blackout*, *Turn up
 Master*, *Take the pattern off*, *Hide ambient*, *Stop game mode*, or *Push to wall* and *Resume
 live* while the wall is held. When several things are in the way it names the first and says how

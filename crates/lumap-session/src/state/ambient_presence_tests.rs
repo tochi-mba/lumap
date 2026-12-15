@@ -107,6 +107,45 @@ fn synthetic_motion_rests_to_the_clock_goes_dark_and_tells_the_rules_the_room_is
 }
 
 #[test]
+fn a_camera_busy_elsewhere_holds_presence_still_and_a_gone_one_starts_it_again() {
+    let mut e = room();
+    let mut rule = Rule::preset("nobody_home_blackout").unwrap();
+    rule.trigger = RuleTrigger::RoomEmpty { minutes: 2 };
+    let id = rule.id.clone();
+    e.project.rules.push(rule);
+    e.feed_presence(0.0, see(0.5));
+    // Every half minute a check has the camera for five seconds.
+    let mut t = 1.0;
+    while t < 100.0 {
+        if t % 30.0 < 5.0 {
+            e.pause_presence(t);
+        } else {
+            e.feed_presence(t, see(0.0));
+        }
+        t += 1.0;
+    }
+    assert_eq!(
+        e.presence_state(),
+        PresenceState::Resting,
+        "it rested meanwhile"
+    );
+    assert!(!e.rules.last_fired_ui.contains_key(&id));
+    // The checks only put it off: the room still goes dark, and the rule still hears it.
+    while t < 180.0 {
+        e.feed_presence(t, see(0.0));
+        t += 1.0;
+    }
+    assert_eq!(e.presence_state(), PresenceState::Dark);
+    assert!(e.rules.last_fired_ui.contains_key(&id));
+    // Dark stays dark while the camera is away for a moment; with no camera at all the room is
+    // lit, as it must be when nobody can be seen.
+    e.pause_presence(181.0);
+    assert_eq!(e.presence_state(), PresenceState::Dark);
+    e.feed_presence(182.0, None);
+    assert_ne!(e.presence_state(), PresenceState::Dark);
+}
+
+#[test]
 fn a_hand_on_the_brightness_pauses_presence_and_rules_until_resume_auto() {
     let mut e = room();
     e.feed_presence(0.0, see(0.5));

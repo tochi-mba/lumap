@@ -337,8 +337,9 @@ pub enum Action {
         /// Its own brightness, 0 to 1.
         #[serde(default)]
         level: Option<f64>,
-        /// Hold an hour of the day (0 to 24) in place of the clock's, to look at the pieces
-        /// of that part of the day now; `null` follows the clock again.
+        /// Hold an hour of the day (0 to 24) on the wall in place of the clock's, to look at
+        /// the pieces of that part of the day; `null` follows the clock again, as it does by
+        /// itself after ten minutes. Automations and the lamp keep the real time.
         #[serde(default, deserialize_with = "told")]
         hour: Option<Option<f64>>,
         /// Hear its pieces' sounds (true) or mute them (false).

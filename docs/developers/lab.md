@@ -104,8 +104,9 @@ action list.
   surface, and `/source/<id>/style` and the rest change it live.
   `{"do": "ambient", "enabled": true, "after": 20, "fade": 3, "level": 0.8, "on": true}`
   sets what is given: `on` shows it now or sends it away, `hold` keeps it off, `hour` holds an hour of the day
-  (0 to 24) in place of the clock's so the pieces of that part of the day can be looked at now
-  (`"hour": null` follows the clock again). `ambient` in
+  (0 to 24) on the wall in place of the clock's, so the pieces of that part of the day can be looked
+  at and photographed now (`"hour": null` follows the clock again, as it does by itself after ten
+  minutes; automations and the lamp keep the real time). `ambient` in
   `/lab/state` has the settings, `state` (`off`, `waiting`, `fading_in`, `on`, `fading_out`),
   `mix`, `next_in`, `hour` (the hour it is at; null while no piece has hours of its own), `held_hour` and every piece in full. Never rewrite the show file for content:
   `{"do": "add_source", "id": "film", "content": {"kind": "video", "path": "a.mp4"}}` and
@@ -205,7 +206,8 @@ action list.
   answers the same `closeups` record. Refused during a show.
 - `closeup`, `projector_check` and `outline_check` work while live as long as no show is
   running: a room that idles in its ambient scene is always live, and the scene steps aside for
-  the check's pictures and comes back afterwards. During a show they refuse.
+  the check's pictures and comes back afterwards. During a show they refuse, and
+  `projector_check` also refuses while the wall is blacked out.
 - `POST /lab/closeup` with `{"projector": "wall", "box": [x, y, w, h]}` (projector
   pixels) scans that box again close-up and reads it into the room scan: grey everywhere
   else so a phone's exposure holds still, stripes lit for what the object reads under that
@@ -216,13 +218,17 @@ action list.
   levels between a stripe and its inverse where the usual is 6. Several minutes for a box.
 - `POST /lab/projector_check` with `{"projector": "wall"}` puts the projector white, then
   black, and says whether its light still lands where its scan saw it land: `moved` (`null`
-  when the camera sees no light from it), `overlap` (how much of the two footprints agree, 0
-  to 1), `dx` and `dy` (how far the footprint's centre moved, camera pixels), `size` (now over
-  then), `camera` (the camera's own shift, found from the black photos and taken out),
-  `inside` (the share of the light seen now that lands inside the scan's footprint), `seen`
-  (the share of the scan's footprint seen lit now) and `say`. Moved means light landing
-  outside the scan's footprint, or, with the whole picture seen, under 85 % overlap, over
-  4 px, or over 10 % bigger or smaller: a knocked, re-zoomed or keystoned projector. By day
+  when that cannot be told), `answer`, `slide` (`dx` and `dy` in the projector's own pixels, when
+  it moved as a whole), `overlap` (how much of the two footprints agree, 0 to 1), `dx` and `dy`
+  (how far the footprint's centre moved, camera pixels; somebody in the light moves it too),
+  `size` (now over then), `camera` (the camera's own shift, found from the black photos or, in a
+  dark room, from the middle of the white ones, and taken out; `sure` is false when neither
+  showed it), `inside` (the share of the light seen now that lands inside the scan's footprint),
+  `seen` (the share of the scan's footprint seen lit now) and `say`. The `answer` asks the four
+  sides of the light, each on its own: `still`; `moved`, only when opposite sides say the same;
+  `reshaped` (zoomed or tilted); `in_the_way` when they disagree, which is what a person, a cat or
+  a new chair in the light does; `cannot_tell` when too little of the outline is in the picture, or
+  by day. Act only on `moved`. By day
   the camera sees the projector's light only on dark surfaces (pale paint brightens by a few
   levels), so `seen` falls: that is not a move. Where it can be seen its brightening is then
   matched with the scan's to find any shift, and when that cannot be told `moved` is `null`

@@ -35,6 +35,7 @@ fn it_survives_the_file() {
     p.ambient.level = 0.6;
     p.ambient.pieces[1].blend_mode = BlendMode::Add;
     p.ambient.pieces[1].opacity = 0.5;
+    p.ambient.check_position = true;
     let back = Project::from_toml(&p.to_toml().unwrap()).unwrap();
     assert_eq!(back.ambient, p.ambient);
 }
@@ -50,6 +51,8 @@ fn a_file_names_only_what_it_changes() {
     assert_eq!(p.ambient.after_seconds, 20.0);
     assert_eq!(p.ambient.fade_seconds, 3.0);
     assert_eq!(p.ambient.level, 1.0);
+    // A show from before the switch never lights the wall white by itself.
+    assert!(!p.ambient.check_position);
     assert_eq!(p.ambient.pieces[0], Piece::new("c", "s", "x"));
 }
 
@@ -219,6 +222,77 @@ fn the_mix_fades_the_show_out_and_the_pieces_in() {
     assert_eq!(half.surfaces[0].opacity, p.surfaces[0].opacity * 0.5);
     assert_eq!(half.surfaces[n].opacity, 0.3);
     assert!(half.cues.is_empty() && half.ambient.is_empty());
+}
+
+/// What of `p` puts light on the wall: the ids of the surfaces drawn at all.
+fn lit(p: &Project) -> Vec<&str> {
+    p.surfaces
+        .iter()
+        .filter(|s| s.visible && s.opacity * s.level * p.master > 0.0)
+        .map(|s| s.id.as_str())
+        .collect()
+}
+
+#[test]
+fn between_shows_is_black_and_never_the_last_show() {
+    use crate::ambient::Look;
+    let rest = crate::presence::PresenceOutput::default();
+    let mut p = with_pieces();
+    assert!(p.ambient_has_pieces());
+    let evening = day_part("evening").unwrap().hours;
+    for piece in &mut p.ambient.pieces {
+        piece.hours = Some(evening);
+    }
+    let at =
+        |p: &Project, look: &Look, hour: f64| p.with_ambient_look(look, Some(hour), None, &rest);
+    // An Evening only scene: lit in the evening, black at half past eleven.
+    assert_eq!(lit(&at(&p, &Look::SCENE, 21.0)).len(), 2);
+    assert!(lit(&at(&p, &Look::SCENE, 23.5)).is_empty(), "black");
+    // Ambient brightness pulled to nothing is black too, not the show.
+    p.ambient.level = 0.0;
+    assert!(lit(&at(&p, &Look::SCENE, 21.0)).is_empty(), "black");
+    // Saving energy at 60 % dims the scene and lets none of the show in.
+    p.ambient.level = 1.0;
+    let full = at(&p, &Look::SCENE, 21.0);
+    let saving = at(
+        &p,
+        &Look {
+            light: 0.6,
+            ..Look::SCENE
+        },
+        21.0,
+    );
+    assert_eq!(lit(&saving), lit(&full));
+    let n = p.surfaces.len();
+    for (dim, bright) in saving.surfaces[n..].iter().zip(&full.surfaces[n..]) {
+        assert!((dim.level - bright.level * 0.6).abs() < 1e-12);
+        assert_eq!(dim.opacity, bright.opacity);
+    }
+    assert!(saving.surfaces[..n].iter().all(|s| s.opacity == 0.0));
+    // Coming up out of black: the scene half in, the show not at all.
+    let rising = at(
+        &p,
+        &Look {
+            mix: 0.5,
+            show: 0.0,
+            light: 1.0,
+        },
+        21.0,
+    );
+    assert!(rising.surfaces[..n].iter().all(|s| s.opacity == 0.0));
+    assert!(!lit(&rising).is_empty());
+    // Hiding every piece leaves the scene its room; deleting them, or a projector that is off,
+    // gives it back.
+    for piece in &mut p.ambient.pieces {
+        piece.visible = false;
+    }
+    assert!(p.ambient_has_pieces() && !p.ambient_drawable());
+    for o in &mut p.outputs {
+        o.enabled = false;
+    }
+    assert!(!p.ambient_has_pieces(), "nothing to show it with");
+    p.ambient.pieces.clear();
+    assert!(!p.ambient_has_pieces());
 }
 
 #[test]
@@ -409,7 +483,7 @@ fn a_scene_holds_a_piece_for_each_part_of_the_day() {
     assert!(drawn.surface("ambient-piece-midday").is_none());
     assert!(drawn.surface("ambient-piece-clock").is_some());
     // Nothing for the morning: then only what is on all day shows, and with that gone
-    // too there is nothing to draw, so ambient is not shown black.
+    // too there is nothing to draw: the wall is dark until the afternoon.
     p.ambient.remove("morning");
     assert_eq!(ids(&p, Some(8.0)), ["clock"]);
     p.ambient.remove("clock");

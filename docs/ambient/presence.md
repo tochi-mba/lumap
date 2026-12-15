@@ -27,6 +27,10 @@ the whole picture, and the badge beside the switch says what it decided:
   open, or its pictures stopped coming for three seconds, as a phone webcam's do). Presence
   then decides nothing: the scene stays as bright as it is set and the room is run by hand.
 
+A scan or a position check needs the camera for itself. Presence then holds still: the quiet time
+goes on from where it was once the camera looks at the room again. Only a camera that is gone
+starts it from nothing.
+
 lumap waits a moment before it believes a change, so a flicker never wakes a dark room and someone
 sitting still is not dimmed on: waking needs motion over *Wake threshold* that lasts *Wake after
 motion for*; once awake, motion over the lower *Stay threshold* keeps the room awake.

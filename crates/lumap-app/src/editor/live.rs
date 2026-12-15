@@ -21,6 +21,12 @@ use std::time::{Duration, Instant};
 pub const BUSY: &str =
     "The camera is busy until it is released with {\"do\": \"camera\", \"busy\": false}.";
 
+/// How long after a scan or a check gave the wall back the camera's readings are the room's
+/// again; a camera that shows things late is given its lag on top.
+const LOOK_AGAIN: Duration = Duration::from_secs(3);
+/// How long the camera may take to send readings again after one before it counts as gone.
+const CAMERA_BACK: Duration = Duration::from_secs(20);
+
 /// How soon the second press on the window's X must follow the first to end a live show.
 pub const CLOSE_AGAIN: Duration = Duration::from_secs(3);
 
@@ -123,13 +129,13 @@ pub struct LiveState {
     pub(crate) beacon_dark_hold: bool,
     /// Defer post-scan reveal playback until the automatic controller beacon finishes.
     pub(crate) reveal_after_beacon: bool,
-    /// Running automatic projector white/black position check on open/go-live.
+    /// The position check under way for the go-live sheet or *Check position*.
     pub(crate) auto_placed: Option<super::lab::placed::Run>,
-    /// Scanned projector ids queued for the automatic position check.
+    /// Scanned projector ids queued for that check.
     pub(crate) auto_placed_queue: std::collections::VecDeque<String>,
     /// Cached projector position verdicts for the go-live preflight checklist.
     pub(crate) placed_reports: Vec<super::state::PlacedReport>,
-    /// True once the current scanned show has triggered its automatic open/go-live position check.
+    /// True once the current scanned show's go-live sheet has started its position check.
     pub(crate) placed_checked_for_show: bool,
     /// Multi-show playlist coordinator state.
     pub(crate) playlist: super::playlist::PlaylistState,
@@ -137,6 +143,10 @@ pub struct LiveState {
     pub(crate) glare_reports: HashMap<String, lumap_vision::glare::GlareReport>,
     /// Moved-projector alert and redesign proposals when an anchored piece fell off.
     pub(crate) moved_alert: Option<super::follow::MovedAlert>,
+    /// Something stays in a projector's light, or it was zoomed: scan again, or leave it?
+    pub(crate) light_notice: Option<super::follow::LightNotice>,
+    /// When a scan or a check last had the camera, until it looks at the room again.
+    pub(crate) camera_was_busy: Option<Instant>,
     /// When the next quiet Projector Follow check is due while the ambient scene is up, and
     /// what earlier checks already followed.
     pub(crate) follow_watch: super::follow::FollowWatch,
@@ -744,12 +754,39 @@ impl LumapApp {
     /// Runs the vision worker while something wants it and feeds its reports to Camera learn,
     /// gestures, paint clearing, the hand cursor and room presence. Presence reads the same
     /// worker on the hub's one camera stream; with no fresh picture it gets nothing and the
-    /// room is run by hand.
+    /// room is run by hand. A camera that only looks at something else for a while (a scan, a
+    /// position check) holds presence still instead.
     pub(crate) fn tick_vision(&mut self, now: Instant) {
         let presence = self.editor.presence_wants_camera();
         let reading = self.watch_vision(now, presence);
         let clock = self.editor.sources.time();
-        self.editor.feed_presence(clock, reading);
+        if self.camera_is_busy_elsewhere(reading.is_some(), now) {
+            self.editor.pause_presence(clock);
+        } else {
+            self.editor.feed_presence(clock, reading);
+        }
+    }
+
+    /// True while a scan or a check has the camera, and until it sees the room as it is again
+    /// (`fresh`: it sends readings): the check's white is not somebody moving.
+    fn camera_is_busy_elsewhere(&mut self, fresh: bool, now: Instant) -> bool {
+        if self.optical_scan_active() {
+            self.live.camera_was_busy = Some(now);
+            return true;
+        }
+        let Some(at) = self.live.camera_was_busy else {
+            return false;
+        };
+        let wait = if fresh {
+            super::lab::photo::settle_for(LOOK_AGAIN, self.live.camera_lag)
+        } else {
+            CAMERA_BACK
+        };
+        if now.saturating_duration_since(at) < wait {
+            return true;
+        }
+        self.live.camera_was_busy = None;
+        false
     }
 
     fn watch_vision(

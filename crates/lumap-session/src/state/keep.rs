@@ -170,8 +170,8 @@ impl Editor {
     /// it answers.
     pub fn start_up(&mut self) {
         self.enter_show_mode();
-        // Asked for whatever the scene holds: one with nothing to draw now stays off the wall
-        // by itself, and comes when the clock reaches a part of the day it has a piece for.
+        // Asked for whatever the scene holds: one with nothing to draw now keeps the wall dark,
+        // and lights it when the clock reaches a part of the day it has a piece for.
         self.ambient.show();
         self.status = "started with the computer: live".into();
         log::info!(

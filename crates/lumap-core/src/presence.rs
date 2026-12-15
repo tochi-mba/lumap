@@ -302,6 +302,19 @@ impl PresenceFlow {
         }
     }
 
+    /// The camera is busy with something else (a scan, a position check): the time until `now` is
+    /// not counted, neither as quiet nor as anybody being there, and everything stays as it was.
+    /// Only a camera that is gone starts the quiet spell again ([`Self::tick`] with it switched
+    /// off).
+    pub fn pause(&mut self, now: f64) {
+        let skipped = self.last_tick.map_or(0.0, |t| (now - t).max(0.0));
+        self.last_tick = Some(now);
+        for t in [&mut self.last_motion_at, &mut self.greet_until] {
+            *t = t.map(|t| t + skipped);
+        }
+        self.wake_since = None;
+    }
+
     /// Whether `motion` counts as somebody there: an awake room stays awake on the lower
     /// `stay_threshold`; a resting or dark one wakes only once `motion_threshold` has lasted
     /// `wake_secs`.
@@ -478,6 +491,42 @@ mod tests {
             flow.tick(38.0, 0.0, None, &cfg).state,
             PresenceState::Resting
         );
+    }
+
+    #[test]
+    fn a_busy_camera_pauses_the_quiet_spell_and_never_forgets_it() {
+        let cfg = quick();
+        let mut flow = PresenceFlow::default();
+        // Somebody leaves at 0 s. Every 4 s the camera is busy for 2 s.
+        let _ = flow.tick(0.0, 0.5, None, &cfg);
+        let mut now = 0.0;
+        let mut watched = 0.0;
+        let mut seen = Vec::new();
+        while watched < 22.0 {
+            for _ in 0..2 {
+                now += 1.0;
+                watched += 1.0;
+                seen.push((watched, flow.tick(now, 0.0, None, &cfg).state));
+            }
+            flow.pause(now + 1.0);
+            now += 2.0;
+            flow.pause(now);
+            assert!((flow.quiet_for(now) - watched).abs() < 1e-9, "{now}");
+        }
+        for (watched, state) in seen {
+            let due = if watched >= 20.0 {
+                PresenceState::Dark
+            } else if watched >= 10.0 {
+                PresenceState::Resting
+            } else {
+                PresenceState::Active
+            };
+            assert_eq!(state, due, "after {watched} s of looking");
+        }
+        // A pause before anything was seen is harmless.
+        let mut flow = PresenceFlow::default();
+        flow.pause(5.0);
+        assert_eq!(flow.quiet_for(6.0), 0.0);
     }
 
     #[test]

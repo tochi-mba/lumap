@@ -273,7 +273,7 @@ impl LumapApp {
             }
             PlaylistCommand::ReturnToAmbient => {
                 self.live.playlist.show_started = false;
-                if self.editor.current_ambient_drawable() {
+                if self.editor.project.ambient_has_pieces() {
                     self.editor.ambient_show(true);
                 }
                 self.editor.status = if missed.is_empty() {
