@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-sources/src/bands.rs, crates/lumap-session/src/room.rs, docs/design/creatures-and-illusions.md]
-depends: [ledges-that-lean]
+depends: []
 added: 2026-12-15
 ---
 Pitch: A row of round little birds sits on your real shelf, and there is never quite room for the

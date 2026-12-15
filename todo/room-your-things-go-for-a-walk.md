@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: library
 files: [crates/lumap-session/src/scan/data.rs, crates/lumap-vision/src/find/mod.rs, crates/lumap-session/src/room/solids.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
-depends: [ledges-that-lean]
+depends: []
 added: 2026-12-15
 ---
 Only a scan of your own room can do this, so it is the one to show people. Build first a thing

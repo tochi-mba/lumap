@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-sources/src/widget/weather.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
-depends: [ledges-that-lean, media-photos-on-a-line]
+depends: [media-photos-on-a-line]
 added: 2026-12-15
 ---
 Shares the rope that Photos on a line builds.

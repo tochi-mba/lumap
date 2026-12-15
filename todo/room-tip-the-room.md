@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-session/src/room/solids.rs, crates/lumap-sources/src/live_input/gamepad/mod.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
-depends: [ledges-that-lean]
+depends: []
 added: 2026-12-15
 ---
 Pitch: A few thousand grains of light lie on your shelves and door frames; tilt the controller and

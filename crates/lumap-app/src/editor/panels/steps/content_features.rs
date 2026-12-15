@@ -60,7 +60,14 @@ pub fn section(
         introduce(ui, editor, &rows, &projectors);
         all_at_once(ui, editor, &rows);
     }
-    notes(ui, editor, panels, !rows.is_empty(), actions);
+    // What is wrong with the edges shown comes before them, a projector without any after.
+    let (first, later): (Vec<EdgeNote>, Vec<EdgeNote>) =
+        all_notes(editor, panels, !rows.is_empty())
+            .into_iter()
+            .partition(|n| {
+                rows.is_empty() || n.projector.as_ref().is_none_or(|p| projectors.contains(p))
+            });
+    notes(ui, editor, &first, !rows.is_empty(), actions);
     for projector in &projectors {
         if projectors.len() > 1 {
             ui.add_space(4.0);
@@ -69,6 +76,7 @@ pub fn section(
         list.projector(ui, editor, projector);
     }
     let List { ask, pointed, .. } = list;
+    notes(ui, editor, &later, true, actions);
     if let Some(i) = pointed {
         let row = &rows[i];
         canvas.preview = Some(PressPreview {
@@ -193,14 +201,8 @@ fn all_at_once(ui: &mut egui::Ui, editor: &mut Editor, rows: &[EdgeRow]) {
     }
 }
 
-/// Why the list may be empty or wrong, each with the one thing that puts it right.
-fn notes(
-    ui: &mut egui::Ui,
-    editor: &Editor,
-    panels: &PanelState,
-    any: bool,
-    actions: &mut Actions,
-) {
+/// Why the list may be empty or wrong.
+fn all_notes(editor: &Editor, panels: &PanelState, any: bool) -> Vec<EdgeNote> {
     let mut notes = editor.room_edge_notes();
     if any && panels.moved_alert.is_some() {
         notes.push(EdgeNote {
@@ -210,7 +212,12 @@ fn notes(
             scan: true,
         });
     }
-    for note in &notes {
+    notes
+}
+
+/// Says `notes`, each with the one thing that puts it right.
+fn notes(ui: &mut egui::Ui, editor: &Editor, notes: &[EdgeNote], any: bool, actions: &mut Actions) {
+    for note in notes {
         ui.label(RichText::new(&note.said).weak().small());
         if !note.scan {
             continue;

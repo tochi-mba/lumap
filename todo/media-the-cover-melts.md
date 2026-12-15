@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-vision/src/room_fx/waterfall.rs, crates/lumap-sources/src/live_input/now_playing.rs, crates/lumap-sources/src/bands.rs, crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-core/src/project/source_def.rs]
-depends: [media-bring-it-to-life, ledges-that-lean]
+depends: [media-bring-it-to-life]
 added: 2026-12-15
 ---
 Pitch: The cover of the song that is playing melts off its frame, pours along the real shelf, and

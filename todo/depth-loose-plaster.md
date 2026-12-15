@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-sources/src/illusion.rs, crates/lumap-core/src/illusion.rs, crates/lumap-session/src/room.rs, docs/design/creatures-and-illusions.md]
-depends: [ledges-that-lean]
+depends: []
 added: 2026-12-15
 ---
 Pitch: A piece of your wall the size of a plate cracks, breaks off and falls, and behind it are

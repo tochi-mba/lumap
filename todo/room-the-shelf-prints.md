@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-app/src/editor/panels/steps/content_features.rs, crates/lumap-session/src/state/objects.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
-depends: [ledges-that-lean]
+depends: []
 added: 2026-12-15
 ---
 (Room features)

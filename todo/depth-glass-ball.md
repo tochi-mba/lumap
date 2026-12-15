@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-vision/src/physics/balls.rs, crates/lumap-session/src/room/solids.rs, crates/lumap-core/src/rules/shake.rs, crates/lumap-session/src/room.rs, docs/design/creatures-and-illusions.md]
-depends: [ledges-that-lean]
+depends: []
 added: 2026-12-15
 ---
 Pitch: A big glass ball rolls along your real shelf, and inside it is your own room, bent and

@@ -119,7 +119,23 @@ lab, the phone and the room effects. `ledges-that-lean` is done with it.
   door's frame) only the better one.
 - **Clutter** is where many short edges run every way. Short edges inside it are not listed.
 
-@@MEASURED@@
+**Measured** on three drawn rooms with real depth (`lumap-vision::testroom`: shelves and a cabinet, a
+doorway and a mantelpiece, a bare painted wall), with the projector turned 0, 4 and 12 degrees. The test
+`real_edges_are_found_with_both_ends_and_nothing_is_invented` keeps it so.
+
+| Of 18 edges worth lighting | Old finder | New, offered first | New, whole list |
+|---|---|---|---|
+| Found | 0 | 15 | 18 |
+| Invented, nine rooms together | 10 | 0 | 57, each marked as less sure |
+| Entries when turned 4 or 12 degrees | 0 | all of the above | all of the above |
+| End error, 1920 px picture | - | 3 to 19 px, one at 43 | 3 to 19 px, one at 43 |
+
+The three left out of the first list are the second side of a door's frame. The 43 px is the top of a
+doorpost that the frame's own shadow crosses.
+
+On 23 saved scans of real rooms the old finder listed 13 edges in all, in 6 scans, and none in the other
+17. The new one offers 6 in each and puts 10 more behind its button. Nobody has checked those against the
+rooms yet: that needs the rig.
 
 ## Three rules
 

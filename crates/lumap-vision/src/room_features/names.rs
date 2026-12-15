@@ -187,8 +187,20 @@ pub(super) fn give(mut found: Vec<Placed>) -> Vec<RoomFeature> {
             .iter_mut()
             .filter(|p| p.feature.name == name)
             .collect();
-        if group.len() > 1 {
-            tell_apart(&mut group);
+        if group.len() < 2 {
+            continue;
+        }
+        tell_apart(&mut group);
+        // One or two to be offered first are told from each other only, so a lone one keeps
+        // its short name beside the less sure ones.
+        let mut sure: Vec<&mut Placed> = group.into_iter().filter(|p| p.feature.sure).collect();
+        if sure.len() <= 2 {
+            for p in &mut sure {
+                p.feature.name.clone_from(&name);
+            }
+            if sure.len() == 2 {
+                tell_apart(&mut sure);
+            }
         }
     }
     let mut counts = std::collections::HashMap::new();
@@ -236,6 +248,31 @@ mod tests {
                 "Long ledge, across the middle",
                 "Corner, lower right",
                 "Clutter, lower right",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_sure_edge_keeps_its_short_name_beside_less_sure_ones() {
+        let at = |y: f64, sure: bool| {
+            let mut p = placed(FeatureKind::Ledge, (0.1, y), (0.4, y));
+            p.feature.sure = sure;
+            p
+        };
+        assert_eq!(
+            names(vec![at(0.1, false), at(0.2, true), at(0.3, false)]),
+            [
+                "Ledge, upper left",
+                "Ledge, upper left, the highest",
+                "Ledge, upper left, the lowest"
+            ]
+        );
+        assert_eq!(
+            names(vec![at(0.1, false), at(0.2, true), at(0.3, true)]),
+            [
+                "Ledge, upper left, the higher one",
+                "Ledge, upper left, the lower one",
+                "Ledge, upper left, the highest"
             ]
         );
     }

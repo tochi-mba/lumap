@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-vision/src/room_fields/anchors.rs, crates/lumap-vision/src/room_fx/nature.rs, crates/lumap-sources/src/widget/files.rs, crates/lumap-control/src/web/roles.rs, crates/lumap-control/assets/remote.html, crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-core/src/project/source_def.rs]
-depends: [media-bring-it-to-life, assistant-never-sees-private-pictures, ledges-that-lean]
+depends: [media-bring-it-to-life, assistant-never-sees-private-pictures]
 added: 2026-12-15
 ---
 Three ideas, one line, built in this order: your own photos on threads from a real shelf (and the
