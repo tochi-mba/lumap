@@ -28,3 +28,15 @@ looks, `--model` picks the model), then saves the show.
 *Design from prompt* picks looks from the words of the prompt (themes such as ocean, ember,
 winter, neon, night sky, romance and rain, any look named outright, or the look whose
 description fits best) and adds an *Intro*, *Peak* and *Calm* cue after the cues you have.
+
+## What it may cost and what it may do
+
+Under *Menu ▸ Settings…*, *Enable assistant* turns the Co-Pilot on or off, and *Assistant budget* is in
+dollars: a run stops as soon as it has spent more than that.
+
+*Show notes* in the drawer are what the Co-Pilot wrote down about this show, so it remembers them next
+time.
+
+Another program can change the show too, through the [lab](../developers/lab.md). *Pause Lab
+automation* in the command palette stops it from changing anything while you work, and *Resume Lab
+automation* lets it go on.

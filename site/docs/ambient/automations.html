@@ -191,7 +191,8 @@ the Room Lamp, and are saved in the show file.</p>
 hallway, a status panel, a mix <a class="term" data-term="cue" href="../perform/cues.html">cue</a>, a camera zone). When you add one, lumap points each of those
 at the closest thing your show has (a surface whose name holds &quot;hallway&quot;, the ambient piece
 showing your devices, the cue called &quot;Big Mix&quot;) and says in the status line what it moved, or
-what it could not find. <em>+ Blank rule</em> starts from nothing.</p>
+what it could not find. <em>+ Blank rule</em> starts from nothing, as a rule called
+<em>Custom rule</em>. When you have rules, the blueprints are folded under <em>Starter recipes</em>.</p>
 <h2 id="the-card">The card <a class="heading-link" href="#the-card" aria-label="Link to: The card"><span aria-hidden="true">#</span></a></h2>
 <p>Each rule is one card that reads as a sentence in three lanes:</p>
 <ul>
@@ -233,6 +234,11 @@ trace for <em>Try this rule now</em>, <em>Turn rule off</em> (or on), <em>Duplic
 same: a rule that is on and waits for a zone, a gesture or an empty room starts it and keeps it
 running. One visit fires a <em>Camera zone</em> rule once: somebody who comes in, stands still and walks
 out again is one visit, however long they stay (up to five minutes without moving).</p>
+<p>A trigger can be wide or narrow. Left empty, it means any: <em>Any camera zone</em>, <em>Any hand gesture</em>,
+<em>Presence changes</em>. On the card the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> reads <em>Ambient turns on</em> or <em>Ambient turns off</em>, and
+shaking a phone that is the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> reads <em>Controller shaken</em>.</p>
+<p>To see whether your rules answer, fill in <em>Test topic</em> and <em>Test message</em> and press <em>Send test
+notification</em>. It is a real notification: every rule that waits for it runs.</p>
 <h3 id="let-another-service-start-a-rule">Let another service start a rule <a class="heading-link" href="#let-another-service-start-a-rule" aria-label="Link to: Let another service start a rule"><span aria-hidden="true">#</span></a></h3>
 <p>Home Assistant, a phone shortcut or any other service can tell lumap that something happened, and a
 <em>Notification</em> rule answers it. It does that with a <strong>webhook</strong>: a web address the service calls when
@@ -245,7 +251,7 @@ sunset</em>).</p>
 <h2 id="actions">Actions <a class="heading-link" href="#actions" aria-label="Link to: Actions"><span aria-hidden="true">#</span></a></h2>
 <p><a class="term" data-term="rumble" href="../rig/sticks-and-rumble.html">Rumble</a>, flash the controller's LED, the <a class="term" data-term="room-lamp" href="room-lamp.html">Room Lamp</a>'s mode, a <em>Wall toast</em> (a short message that
 shows on the wall for a few seconds and goes), a cue <a class="term" data-term="go" href="../perform/cues.html">GO</a>, any
-parameter (a number, on or off, or text), the ambient scene on or off, blackout, show or hide a
+parameter (a number, on or off, or text), the ambient scene on or off (<em>Send ambient away</em>), blackout, show or hide a
 surface or an ambient piece (a surface's name also hides the pieces that take its place), a
 bright pulse over a mapped surface on the projector (<em>Flash surface</em>), an Atmosphere, a style
 pack, one ambient piece, and the room pet's pose.</p>

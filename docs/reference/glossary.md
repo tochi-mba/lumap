@@ -58,9 +58,9 @@ More about it: [The ambient scene](../ambient/room-switch.md).
 Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Looks](../design/looks.md), [Widgets](../design/widgets.md), [Device status and now playing](../design/status-and-now-playing.md), [Style packs](../design/style-packs.md).
 
 <details>
-<summary>and 13 more</summary>
+<summary>and 14 more</summary>
 
-[Atmospheres](../ambient/atmospheres.md), [Pieces and the room canvas](../ambient/pieces.md), [Parts of the day](../ambient/day-parts.md), [Ambient sound](../ambient/sound.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
+[Atmospheres](../ambient/atmospheres.md), [Pieces and the room canvas](../ambient/pieces.md), [Parts of the day](../ambient/day-parts.md), [Ambient sound](../ambient/sound.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -151,7 +151,14 @@ A search box for everything in lumap, opened with Ctrl+K. Type part of a name an
 
 More about it: [The top bar and the command palette](../get-started/top-bar.md#command-palette).
 
-Used on: [Align, lock and order](../design/align-lock-order.md), [The canvas](../design/canvas.md), [Atmospheres](../ambient/atmospheres.md), [The built-in room games](../interactive/room-games.md), [The show maker](../perform/show-maker.md), [Keyboard shortcuts](shortcuts.md).
+Used on: [Align, lock and order](../design/align-lock-order.md), [The canvas](../design/canvas.md), [Atmospheres](../ambient/atmospheres.md), [The built-in room games](../interactive/room-games.md), [Co-Pilot](../interactive/co-pilot.md), [The show maker](../perform/show-maker.md).
+
+<details>
+<summary>and 1 more</summary>
+
+[Keyboard shortcuts](shortcuts.md).
+
+</details>
 
 ### coach bar
 
@@ -430,12 +437,12 @@ Also: lightbar.
 
 More about it: [Controllers](../rig/controllers.md).
 
-Used on: [Controllers as lamps](../ambient/controller-lamps.md), [Power and battery](../ambient/power.md), [Players and their controllers](../interactive/players.md), [The built-in room games](../interactive/room-games.md), [OSC addresses](osc.md), [What's new in lumap 0.14](whats-new/0-14.md).
+Used on: [The room lamp](../ambient/room-lamp.md), [Controllers as lamps](../ambient/controller-lamps.md), [Power and battery](../ambient/power.md), [Players and their controllers](../interactive/players.md), [The built-in room games](../interactive/room-games.md), [OSC addresses](osc.md).
 
 <details>
-<summary>and 3 more</summary>
+<summary>and 4 more</summary>
 
-[The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
+[What's new in lumap 0.14](whats-new/0-14.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -545,12 +552,12 @@ A shape on a surface that hides part of it. Every mask is a cut-out or a window.
 
 More about it: [Masks and pins](../design/masks-and-pins.md).
 
-Used on: [The window](../get-started/window.md), [The Calibration Studio](../rig/calibration-studio.md), [Check the alignment](../rig/alignment.md), [Room spots](../rig/room-spots.md), [Design on the room](../design/design-on-the-room.md), [Keyboard shortcuts](shortcuts.md).
+Used on: [The window](../get-started/window.md), [The Calibration Studio](../rig/calibration-studio.md), [Check the alignment](../rig/alignment.md), [Room spots](../rig/room-spots.md), [Design on the room](../design/design-on-the-room.md), [AI Companion](../interactive/companion.md).
 
 <details>
-<summary>and 4 more</summary>
+<summary>and 5 more</summary>
 
-[Command line](cli.md), [What's new in lumap 0.12](whats-new/0-12.md), [The game kit](../developers/game-kit.md), [The lab](../developers/lab.md).
+[Keyboard shortcuts](shortcuts.md), [Command line](cli.md), [What's new in lumap 0.12](whats-new/0-12.md), [The game kit](../developers/game-kit.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -1792,11 +1799,15 @@ A look. A brick wall that breathes in waves. Line the courses up with real ones.
 
 More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
+Used on: [The show maker](../perform/show-maker.md).
+
 ### Night windows
 
 A look. Windows lighting up and going dark, like a building at night.
 
 More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
+
+Used on: [The show maker](../perform/show-maker.md).
 
 ### Tetris
 
@@ -1809,6 +1820,8 @@ More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 A look. A rotating wireframe cube. Best on a flat, square surface.
 
 More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
+
+Used on: [The show maker](../perform/show-maker.md).
 
 ### Topo contours
 
@@ -1854,6 +1867,8 @@ A look. Ripples spreading across the surface.
 
 More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
+Used on: [The show maker](../perform/show-maker.md).
+
 ### Campfire
 
 A look. Flames rising up a wall or a column.
@@ -1865,6 +1880,8 @@ More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 A look. Slow curtains of light. Calm, for a ceiling or a dome.
 
 More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
+
+Used on: [The show maker](../perform/show-maker.md).
 
 ### Starfield
 
@@ -1886,7 +1903,7 @@ A look. A swirling magenta-and-gold gas cloud round a bright star. For a ceiling
 
 More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
-Used on: [Atmospheres](../ambient/atmospheres.md).
+Used on: [Atmospheres](../ambient/atmospheres.md), [The show maker](../perform/show-maker.md).
 
 ### Ink flow
 
@@ -1901,6 +1918,8 @@ Used on: [Atmospheres](../ambient/atmospheres.md).
 A look. Tiles flashing on the beat, two per second.
 
 More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
+
+Used on: [The show maker](../perform/show-maker.md).
 
 ### Kaleido
 
@@ -1981,9 +2000,9 @@ More about it: [The ambient scene](../ambient/room-switch.md).
 Used on: [The window](../get-started/window.md), [When somebody stands in the beam](../rig/beam-dimming.md), [Check the alignment](../rig/alignment.md), [The content library](../design/library.md), [Looks](../design/looks.md), [Widgets](../design/widgets.md).
 
 <details>
-<summary>and 20 more</summary>
+<summary>and 21 more</summary>
 
-[Room and studio widgets](../design/room-widgets.md), [Clocks](../design/clocks.md), [Device status and now playing](../design/status-and-now-playing.md), [Atmospheres](../ambient/atmospheres.md), [Pieces and the room canvas](../ambient/pieces.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [Power and battery](../ambient/power.md), [Setlists](../perform/setlists.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.14](whats-new/0-14.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+[Room and studio widgets](../design/room-widgets.md), [Clocks](../design/clocks.md), [Device status and now playing](../design/status-and-now-playing.md), [Atmospheres](../ambient/atmospheres.md), [Pieces and the room canvas](../ambient/pieces.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [Power and battery](../ambient/power.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Setlists](../perform/setlists.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.14](whats-new/0-14.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2163,12 +2182,12 @@ Also: IFTTT.
 
 More about it: [Automations](../ambient/automations.md).
 
-Used on: [The window](../get-started/window.md), [Controllers](../rig/controllers.md), [Style packs](../design/style-packs.md), [Phone remote](../interactive/phone-remote.md), [Zones and gestures](../interactive/zones-and-gestures.md), [OSC addresses](osc.md).
+Used on: [The window](../get-started/window.md), [Controllers](../rig/controllers.md), [Style packs](../design/style-packs.md), [Phone remote](../interactive/phone-remote.md), [Co-Pilot](../interactive/co-pilot.md), [Zones and gestures](../interactive/zones-and-gestures.md).
 
 <details>
-<summary>and 2 more</summary>
+<summary>and 3 more</summary>
 
-[Command line](cli.md), [The lab](../developers/lab.md).
+[OSC addresses](osc.md), [Command line](cli.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2250,7 +2269,14 @@ Also: ambient sound.
 
 More about it: [Ambient sound](../ambient/sound.md).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [Images, video and other content](../design/media.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [Images, video and other content](../design/media.md), [Pieces and the room canvas](../ambient/pieces.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md).
+
+<details>
+<summary>and 1 more</summary>
+
+[The companion API](../developers/companion.md).
+
+</details>
 
 ### spatial sound
 
@@ -2259,6 +2285,8 @@ A sound that comes from one place on the wall: quieter and duller the farther th
 Also: Near to far.
 
 More about it: [Ambient sound](../ambient/sound.md).
+
+Used on: [Pieces and the room canvas](../ambient/pieces.md).
 
 ### drone
 
@@ -2279,9 +2307,9 @@ More about it: [The room lamp](../ambient/room-lamp.md).
 Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Controllers](../rig/controllers.md), [Room and studio widgets](../design/room-widgets.md), [Atmospheres](../ambient/atmospheres.md), [Pieces and the room canvas](../ambient/pieces.md).
 
 <details>
-<summary>and 7 more</summary>
+<summary>and 8 more</summary>
 
-[Ambient sound](../ambient/sound.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Phone remote](../interactive/phone-remote.md), [OSC addresses](osc.md), [The game kit](../developers/game-kit.md), [The lab](../developers/lab.md).
+[Ambient sound](../ambient/sound.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Phone remote](../interactive/phone-remote.md), [Cues and GO](../perform/cues.md), [OSC addresses](osc.md), [The game kit](../developers/game-kit.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2606,9 +2634,9 @@ More about it: [Cues and GO](../perform/cues.md).
 Used on: [The top bar and the command palette](../get-started/top-bar.md), [Images, video and other content](../design/media.md), [Clocks](../design/clocks.md), [The ambient scene](../ambient/room-switch.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md).
 
 <details>
-<summary>and 18 more</summary>
+<summary>and 19 more</summary>
 
-[Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Co-Pilot](../interactive/co-pilot.md), [The Perform console](../perform/console.md), [A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [The show maker](../perform/show-maker.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Setlists](../perform/setlists.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+[Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Co-Pilot](../interactive/co-pilot.md), [The Perform console](../perform/console.md), [A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [The show maker](../perform/show-maker.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Setlists](../perform/setlists.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2741,7 +2769,7 @@ How fast the music is, counted in beats per minute.
 
 More about it: [The show maker](../perform/show-maker.md).
 
-Used on: [The built-in room games](../interactive/room-games.md).
+Used on: [The built-in room games](../interactive/room-games.md), [Music](../perform/music.md).
 
 ### bar
 

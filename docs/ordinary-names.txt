@@ -1,4 +1,5 @@
 # says what it does where it stands: a button, a field, a heading, a short message
++ Current show
 A colour for each app
 A film from its start
 A film plays or is held
@@ -18,8 +19,10 @@ A surface shown or hidden
 Accent colour
 Across the room
 Action
+Active owner
 Active sender (leave empty)
 + Add
+Adaptive text size on soft walls
 Add (network) as a camera
 Add a projector
 Add a projector first
@@ -32,6 +35,7 @@ Add as separate surfaces
 + Add camera
 Add frame folder...
 Add keyframe
+Add layer
 Add media...
 Add point
 Add projector
@@ -60,6 +64,7 @@ Alignment grid on the canvas (G)
 All
 All day
 All Projectors (Main Camera)
+All surfaces (stage)
 Allow AI to access live camera
 Allow internet fetch (opt-in)
 Allow photos & approve
@@ -70,11 +75,13 @@ Also locate controller light
 Alt+[ / Alt+]
 Alt+click
 Always on Top (Detached)
+Amber shade
 Anchor X
 Anchor Y
 AND IF
 Animated face
 Animation speed
+Any camera zone
 Any change
 Any notification
 Any track
@@ -89,6 +96,7 @@ Apply to selected surfaces
 Apply to: All on P1
 Apply to: No projector yet
 Apply to: S1
+Approaching controller
 Approve
 Arrange
 Arrange the projectors across the displays (T)
@@ -101,9 +109,15 @@ Ask Claude
 Ask first
 Asset browser
 Assign target projector fullscreen to this display
+Assistant budget
 Assistant name
 Atelier
 Aurora
+Auto (from the picture)
+Auto projector
+Auto-avoid blurry zones
+Auto-avoid cluttered areas
+Auto-avoid shadows
 Automatic
 Autumn lanterns
 Avatar style
@@ -127,6 +141,7 @@ Before going live
 Before you go live
 Bend into a curve
 Bend the surface onto a curved object
+Best AI spot
 Between hours
 + Blank rule
 Blend
@@ -178,6 +193,7 @@ Camera picture with zones
 Camera trouble: ...
 Camera zone
 Camera: no picture
+Cameras are chosen before a recording starts
 Cancel
 Cancel camera
 Cancel countdown
@@ -215,6 +231,7 @@ Choose surface
 Circle / B
 Classic
 Clean projector
+Clear ambient
 Clear Camera binding
 Clear canvas selection
 Clear card
@@ -272,10 +289,13 @@ Controller connected
 Controller glow
 Controller heard
 Controller off
+Controller OK
+Controller shaken
 Controllers and roles
 Controllers may vibrate
 Convert to Quad
 Cool Daylight
+Cool mist
 Copied the rule's trace line
 Copy Claude Desktop set-up
 Copy Cursor set-up
@@ -287,6 +307,7 @@ Copy this take's path
 Copy trace line
 Corners
 Couldn't check
+Countdown (s)
 Cover the whole projector
 Create 1 projector
 Create without saving
@@ -303,8 +324,11 @@ Curve
 Curve grid
 Curve patches across
 Curve patches down
+Custom address
+Custom rule
 Customize
 Cut
+Cut (0 s)
 Cut it out of
 Cycle through stacked surfaces under the pointer
 Dark after quiet
@@ -333,6 +357,7 @@ Desk shelf
 Detach into native OS window
 Detect newly connected displays or projectors now
 Detect newly plugged-in or switched-on projectors now
+Developer plug-in (lumap.companion.v1)
 Device
 Devices and controller
 Devices bar
@@ -363,6 +388,7 @@ Draw at this computer
 Draw it over the layer above
 Draw it over the piece above it
 Draw it under the layer below
+Draw it under the piece below it
 Draw with
 Drawing
 Drawing webcam
@@ -388,8 +414,11 @@ Editorial
 Effect
 Empty = notification title/body
 Empty minutes
+Enable AI vision feed
+Enable assistant
 End hour
 Engine
+Entering controller
 Error
 Esc Esc
 Escape twice
@@ -410,6 +439,7 @@ Expanded automatically in Studio mode
 Export & Import
 Export Complete Game Kit...
 Export mapping...
+Expressive face
 Extinguish
 Eye-safe beam dimming with
 Eyes open layer
@@ -457,6 +487,7 @@ Flash its light
 Flash names
 Flash OFF
 Flash ON
+Flash on tile alerts
 Flash slow
 Flash steady
 + Flash surface
@@ -476,6 +507,8 @@ Focus blur
 Focus: projector pixels of blur
 Follow after
 Follow Canvas
+Follow time of day
+Follow user (camera)
 For game developers
 Forget
 Forget centre
@@ -496,13 +529,16 @@ G / S
 Game
 Game paused
 Game sound volume
+Game sounds
 Game surface
+Gap (s)
 Getting the camera ready
 Give its seat away
 Glow
 Glow brightness
 Glow colour
 Glow with the room's colour
+Glowing orb
 Go here next
 Go live anyway
 Go live now
@@ -517,12 +553,14 @@ Grey steps
 Grid
 Grid pulse
 Group selected surfaces
+Guess from timezone
 Hand tracking & desk paint
 Hands
 Hands cannot be followed here
 Hands clock
 Happy
 Head bob
+Head layer
 Heartbeat
 Hearts
 Heaviest sources
@@ -557,16 +595,19 @@ Hz
 + If ambient
 + If between hours
 + If show running
+Idle sleep (s)
 Ignore
 Illusion colour
 Import mapping...
 In a row
 In a stack
 In shadow / blocked
+In the beam
 In this show
 In use
 Include AI's own face/bubble
 Ink
+Inside controller
 Inspect settings...
 Install and restart
 Install without saving
@@ -607,6 +648,7 @@ Keyframe time
 L1 / LB
 Lab
 + Lamp mode
+Lamp glow
 Last photo
 Last picture
 Lat
@@ -614,6 +656,7 @@ Later
 Latest releases
 Launch
 Launch ball / fire
+Launching to room
 Lay over every scanned projector
 Lay over the room
 Layer order
@@ -640,6 +683,7 @@ Left / Right or A / D
 Left stick drifts (rests at +0.15)
 Less
 Let a paused show run on
+Let external AI override view filters
 Let it fill its whole surface again
 Let it go
 Let the wall go live again
@@ -651,6 +695,7 @@ Light (R)
 Light and dark
 Light speed
 Light stays off this object
+Light sweep
 Lighting the wall to find the projection
 Line colour
 Lissajous laser
@@ -673,6 +718,7 @@ Local (optional net)
 Local folder / file
 Locate
 Locate again
+Locate in beam
 Located
 Locating
 Locating controller
@@ -720,6 +766,7 @@ Master to 0% (black)
 Master to full
 Match source aspect
 Match the content's shape
+Max 100%
 Maximum blur threshold
 Measure from white photo
 Measured Scan Light
@@ -732,6 +779,7 @@ Midday
 Midnight (0%)
 Min
 Min light
+Minimal card
 Minute
 Minutes
 Mirror
@@ -798,6 +846,7 @@ Next: 3 · Finale
 Night garden
 No camera detected
 No controller detected
+No entrance
 No frames from the game yet
 No handles, no accidental drags (L)
 No matches
@@ -853,6 +902,7 @@ One projector demo
 One projector only
 One slider from relaxed to strict
 One undo step each
+Open this controller now
 Open...
 Open a show
 Open all placed windows
@@ -905,6 +955,7 @@ Patrol speed
 Pattern
 Patterns & Solids
 Pause
+Pause during running shows
 Pause game
 Pause show
 Pause the lab
@@ -927,6 +978,7 @@ Picture brightness
 Picture size
 Piece all day
 Piece blend
+Piece fills its surface
 Piece sound
 Piece style
 Piece visible
@@ -937,6 +989,7 @@ Place it by hand
 Place on free displays
 Placement
 Placement reminder (optional)
+Plain (one line)
 Plain white light
 Play
 Play clip
@@ -945,6 +998,7 @@ Play from start
 Play from this song
 Play music
 Play the reveal on the wall
+Play this piece's sound once
 Play with it
 Play without Pad 2
 Playful
@@ -960,6 +1014,7 @@ Power settings
 Power: battery low
 Precise
 Presence & Boundaries
+Presence changes
 Presence fade
 Presence state
 Presence: Active
@@ -974,6 +1029,7 @@ Preview
 Preview piece now
 Preview what your AI sees
 PREVIEW WINDOW
+Priority
 Privacy
 Private
 Private area
@@ -992,6 +1048,7 @@ Pushed changes to wall (fade)
 Put light here
 Put on a display
 Puts this camera's picture away
+Quick fade
 Quiet below
 Quit without saving
 R1 / RB
@@ -1005,6 +1062,7 @@ Raw Projector Output
 Re-align
 Re-aligning
 Re-aligning the scans to the camera...
+React to game events
 Read-only (show live)
 Reading this computer...
 README.md
@@ -1017,6 +1075,7 @@ Recent notifications
 Recent shows
 Reconnecting...
 Record another angle of the show
+Record it when it plays
 Record on and off (twice to stop)
 Record shows through the camera
 Record the show
@@ -1084,10 +1143,13 @@ Resume
 Resume game
 Resume show
 Resume the playlist starting from this show
+Retro terminal
 Retry camera
 Return home
+Return to ambient at the end
 Review them in Design
 REX TECHNOLOGIES
+Rich (chip, plate, entrance)
 Right bookshelf, aimed at hallway door
 Right-click on the canvas
 Role
@@ -1168,6 +1230,7 @@ Select a projector
 Select a surface
 Select a surface first
 Selected: Surface S1
+Send ambient away
 Send back
 Send behind all layers (Ctrl+Shift+[)
 Send behind every other surface
@@ -1223,6 +1286,7 @@ Show is running
 Show it on the wall
 Show length
 Show made show layers
+Show notes
 Show notification pictures
 Show on
 Show on wall
@@ -1256,6 +1320,7 @@ Signal
 Silent
 Simple
 Simple thresholds
+Simulate focus blur
 Simulate room washout
 Simulate shadows
 Simulated
@@ -1287,10 +1352,12 @@ Speed
 Spin speed
 Spin the view
 Split (Clean | Simulated)
+Split complementary
 Split Wipe Compare
 Spot
 Spot name
 Sprite sheet
+Sprite sheet image
 Square, with a checkerboard
 Stage Layout
 Stage/Wall
@@ -1306,6 +1373,7 @@ Start or stop recording
 Start remote
 Start timer
 Start with Windows
+Starter recipes
 Starting installer...
 Starting the camera...
 Starting the drawing webcam...
@@ -1315,6 +1383,7 @@ Status colour
 Status colour of its own
 Status layout
 Status style
+Stay beside user (camera)
 Stay on mapped surfaces
 Stay threshold
 Steady
@@ -1373,8 +1442,10 @@ Target date
 Target projector
 Tell it
 Test fire this zone
+Test message
 Test notification
 Test this spot
+Test topic
 Text
 Text colour
 That lamp glows with the room's colour
@@ -1409,6 +1480,7 @@ This system gives no readings yet
 THROUGH THE PROJECTOR
 Thunder
 Ticked in the playlist
+Tilt the controller to steer
 Time and sun
 Time of day
 Timing, style & daylight
@@ -1452,6 +1524,7 @@ Turn piece off
 Turn piece on
 Turn rule off
 Turn rule on
+Turn the controller on
 Turn the picture left
 Turn the picture right
 Turns the camera's picture a quarter
@@ -1476,6 +1549,7 @@ Unpin
 Unsaved changes
 Untitled show
 Up and down
+Update with the live look
 Updates
 Upload face image...
 + Urgent Alert
@@ -1578,10 +1652,13 @@ Charging
 Cinema
 Clear
 Complementary
+Contour map
+Controller (USB only)
 Custom
 Cyan
 Dark
 Dawn
+Deep water
 Default
 Disco
 DISCONNECTED
@@ -1589,6 +1666,8 @@ Dusk
 Dying
 Empty
 Evening
+Everything at once
+First light
 Friday
 Friday night
 GALLERY
@@ -1599,6 +1678,7 @@ HID
 HOME
 Idle
 Illusions
+Laser lines
 Light
 LISTEN
 Live
@@ -1611,6 +1691,7 @@ Neon
 Neon Cyan
 Never
 Night
+Night sky
 No sunrise today
 None
 Normal
@@ -1619,13 +1700,16 @@ Offline
 On
 Organic
 PAUSED
+Plasma storm
 Pulse
 REC
 Red
 Rest
 Resting
 Retro
+Room speakers
 Saturday
+Snowfall
 Solid
 Square / X
 Sunday
@@ -1650,85 +1734,10 @@ Wednesday
 Weekday
 White
 Wide
+Wildfire
 Yes
 
 # another product, or a word of everyday computing
 Assistant
 PlayStation controllers
 Xbox controllers
-
-# on no page yet: the to-dos docs-names-missing-from-the-docs-1 and -2 explain these
-Active owner
-Adaptive text size on soft walls
-Add layer
-All surfaces (stage)
-Amber shade
-Any camera zone
-Approaching controller
-Assistant budget
-Auto (from the picture)
-Auto projector
-Auto-avoid blurry zones
-Auto-avoid cluttered areas
-Auto-avoid shadows
-Best AI spot
-Cameras are chosen before a recording starts
-Clear ambient
-Controller OK
-Controller shaken
-Cool mist
-Countdown (s)
-+ Current show
-Custom address
-Custom rule
-Cut (0 s)
-Developer plug-in (lumap.companion.v1)
-Draw it under the piece below it
-Enable AI vision feed
-Enable assistant
-Entering controller
-Expressive face
-Flash on tile alerts
-Follow time of day
-Follow user (camera)
-Game sounds
-Gap (s)
-Glowing orb
-Guess from timezone
-Head layer
-Idle sleep (s)
-In the beam
-Inside controller
-Lamp glow
-Launching to room
-Let external AI override view filters
-Light sweep
-Locate in beam
-Max 100%
-Minimal card
-No entrance
-Open this controller now
-Pause during running shows
-Piece fills its surface
-Plain (one line)
-Play this piece's sound once
-Presence changes
-Priority
-Quick fade
-React to game events
-Record it when it plays
-Retro terminal
-Return to ambient at the end
-Rich (chip, plate, entrance)
-Send ambient away
-Show notes
-Simulate focus blur
-Split complementary
-Sprite sheet image
-Starter recipes
-Stay beside user (camera)
-Test message
-Test topic
-Tilt the controller to steer
-Turn the controller on
-Update with the live look

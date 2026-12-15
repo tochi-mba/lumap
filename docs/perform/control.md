@@ -56,7 +56,7 @@ value, so a TouchOSC or Lemur layout follows the app.
    by hand stays closed.
 2. Pick a **Learn target** (master, blackout, GO, stop, the music and ambient levels, every
    cue, every surface's opacity and every projector's brightness, each with its address), or
-   type any address in *Learn address* (*MIDI learn opacity* in a surface inspector fills it
+   type any address in *Learn address*, and the list then reads *Custom address* (*MIDI learn opacity* in a surface inspector fills it
    in). *Fader from* and *Fader to* are the values at the bottom and the top of the fader's
    travel: 0.2 to 0.8 keeps a level between those, and a *from* above the *to* turns the fader
    upside down. Then **Learn fader** (0-127 scaled over that range), **Learn button** (sends

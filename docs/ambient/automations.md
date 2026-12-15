@@ -17,7 +17,8 @@ The blueprint buttons are grouped by what starts them: *Time and sun*, *Room and
 hallway, a status panel, a mix cue, a camera zone). When you add one, lumap points each of those
 at the closest thing your show has (a surface whose name holds "hallway", the ambient piece
 showing your devices, the cue called "Big Mix") and says in the status line what it moved, or
-what it could not find. *+ Blank rule* starts from nothing.
+what it could not find. *+ Blank rule* starts from nothing, as a rule called
+*Custom rule*. When you have rules, the blueprints are folded under *Starter recipes*.
 
 ## The card
 
@@ -63,6 +64,13 @@ same: a rule that is on and waits for a zone, a gesture or an empty room starts 
 running. One visit fires a *Camera zone* rule once: somebody who comes in, stands still and walks
 out again is one visit, however long they stay (up to five minutes without moving).
 
+A trigger can be wide or narrow. Left empty, it means any: *Any camera zone*, *Any hand gesture*,
+*Presence changes*. On the card the ambient scene reads *Ambient turns on* or *Ambient turns off*, and
+shaking a phone that is the [phone remote](../interactive/phone-remote.md) reads *Controller shaken*.
+
+To see whether your rules answer, fill in *Test topic* and *Test message* and press *Send test
+notification*. It is a real notification: every rule that waits for it runs.
+
 ### Let another service start a rule
 
 Home Assistant, a phone shortcut or any other service can tell lumap that something happened, and a
@@ -80,7 +88,7 @@ sunset*).
 
 Rumble, flash the controller's LED, the Room Lamp's mode, a *Wall toast* (a short message that
 shows on the wall for a few seconds and goes), a cue GO, any
-parameter (a number, on or off, or text), the ambient scene on or off, blackout, show or hide a
+parameter (a number, on or off, or text), the ambient scene on or off (*Send ambient away*), blackout, show or hide a
 surface or an ambient piece (a surface's name also hides the pieces that take its place), a
 bright pulse over a mapped surface on the projector (*Flash surface*), an Atmosphere, a style
 pack, one ambient piece, and the room pet's pose.

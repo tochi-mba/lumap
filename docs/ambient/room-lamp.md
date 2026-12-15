@@ -23,12 +23,17 @@ Under **Controller Lamp** in the panel, choose one of four:
 | *Light Bridge* | Light travels between the wall and the controller. See [Light Bridge](#light-bridge). |
 | *Lamp Off* | It stays dark, except for a flash from a game or a notification. |
 
-Ambient Glow has two kinds. *Fixed shade* keeps one colour, which you choose beside it. *Solar Sun*
+Ambient Glow has two kinds. *Fixed shade* keeps one colour, which you choose beside it (*Amber shade*
+and *Cool mist* are ready-made). *Solar Sun*
 lets the colour walk through the day, from dawn to night, with today's real sunrise and sunset when
 the scene [follows the real sun](day-parts.md#follow-the-real-sun).
 
 Tick *Glow through shows* to keep the glow, or the Light Bridge, going while a show runs, instead of
 giving the light to the cues.
+
+*Lamp glow* sets how bright the light is, whatever gives it its colour. If you pick a shade while
+something else has the lamp, lumap switches to Follow Show and holds that shade, so you see it at
+once. The right-click menu of the choices calls that *Hold this shade (Follow Show, holding it)*.
 
 ## Light Bridge
 
@@ -47,14 +52,21 @@ PlayStation 4 have one), a [scan](../rig/scan.md) of the room, and an
 3. Press *Locate controller*. Its light turns white for about a second while the camera finds it.
 
 You should see the two steps in the panel read *Controller OK* and *In the beam*, and the first ball
-of light on the wall. Until lumap knows where the controller stands, the controller glows one steady
+of light on the wall. If the first step says *Turn the controller on*, lumap sees no controller. If
+the second says *Locate in beam*, it does not know yet where the controller stands.
+
+The panel names each part of the round as it happens: *Approaching controller*, *Entering
+controller*, *Inside controller* and *Launching to room*.
+ Until lumap knows where the controller stands, the controller glows one steady
 shade and nothing crosses the wall. If you move it, locate it again. With several controllers as
 lamps, all of them go in step.
 
 ## Who gets the light
 
 When several things want the light at once, the first of these wins: a blackout, a notification, a
-game, *Lamp Off*, a shade you hold by hand, the ambient scene, then the show's cue.
+game, *Lamp Off*, a shade you hold by hand, the ambient scene, then the show's cue. Point at
+*Priority* in the panel to read this order there. *Active owner* names the one that has the light
+now.
 
 ## Breathing and flashes
 
@@ -67,5 +79,14 @@ The lamp's *Paced breath* follows the *Breath pacer* on the wall when there is o
 ambient piece or on a surface): its rhythm (box, 4-7-8 or coherent) and its clock, so the
 petal, the lamp and the breath rumble turn together; with no pacer on the wall it keeps its
 own 5.5 s in and 5.5 s out. A *Status tiles* badge that turns to something that needs eyes
-(open, alert, leak, offline and the like) flashes the room lamp once, briefly, never during
+(open, alert, leak, offline and the like) flashes the room lamp once when *Flash on tile alerts* is ticked, briefly, never during
 a blackout and never over a notification already flashing.
+
+## Try the light and the motors by hand
+
+*Granular motor, speed & lightbar lab* is folded away at the end of the panel. It is for trying
+things out: how strong each of the controller's two motors shakes, how fast, for how long, and how
+the light flashes. The ready-made rumbles go up to *Max 100%*, both motors at full strength.
+
+*React to game events* lets what happens in a game colour the light. Untick it and a game leaves the
+light alone.

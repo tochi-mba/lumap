@@ -8,6 +8,14 @@ Show this computer's notifications on the wall, as words or as a glow.
 
 ## The banner
 
+| Setting | What you can choose |
+|---|---|
+| *Banner style* | *Rich (chip, plate, entrance)*: the app's name in a coloured outline, on a faint plate. *Plain (one line)*: just the words. |
+| *Banner entrance* | *Light sweep*: a bar of light leaves the words behind it. *Letters rise*: they come up one by one. *No entrance*: they are simply there. |
+| *Frame colour* | *Auto (from the picture)* picks for you. *Analogous* is a neighbour of the picture's colour, *Complementary* its opposite, *Split complementary* a colour beside the opposite. |
+
+The rest of this page says what each one does, and what it is called in the show file.
+
 **Notifications banner.** *Notifications banner* in a piece's content menu (or
 `"content": {"kind": "notifications"}`) shows the computer's own notifications as they
 arrive: each scrolls across its surface in large letters, twice, and the band goes clear
