@@ -1,9 +1,10 @@
 //! Crash-safe autosave.
 //!
 //! While a project is dirty the editor writes `<project>.autosave` on an interval, atomically.
-//! On the next open, an autosave newer than the project file is offered for recovery and
-//! deleted on a clean save.
+//! On the next open, an autosave that holds something else than the project file is offered for
+//! recovery. It is deleted on a clean save.
 
+use lumap_core::project::Project;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -20,20 +21,29 @@ pub fn autosave_path(project: &Path) -> PathBuf {
     project.with_file_name(name)
 }
 
-/// Returns the autosave path when one exists and is newer than the project file (or the
-/// project file does not exist at all).
+/// Returns the autosave path when one exists and holds another show than the project file does
+/// (or the project file cannot be read). Their contents are compared and not their times: a
+/// live show writes its projectors' settings into the project file by itself, which makes that
+/// file the newer one without the edits nobody saved. An autosave with nothing of its own is
+/// deleted, so nobody is asked about it.
 pub fn recoverable(project: &Path) -> Option<PathBuf> {
     let auto = autosave_path(project);
-    let auto_meta = std::fs::metadata(&auto).ok()?;
-    match std::fs::metadata(project) {
-        Ok(meta) => {
-            let (Ok(a), Ok(p)) = (auto_meta.modified(), meta.modified()) else {
-                return Some(auto);
-            };
-            (a > p).then_some(auto)
-        }
-        Err(_) => Some(auto),
+    if !auto.is_file() {
+        return None;
     }
+    let kept = match Project::load(&auto) {
+        Ok(kept) => kept,
+        Err(e) => {
+            // Nothing to bring back, so nothing to offer; the file stays, for a person to look at.
+            log::warn!("the autosave {} cannot be read: {e}", auto.display());
+            return None;
+        }
+    };
+    if Project::load(project).is_ok_and(|saved| saved == kept) {
+        remove(&auto);
+        return None;
+    }
+    Some(auto)
 }
 
 /// Removes the autosave after a clean save. Missing files are not an error.
@@ -146,7 +156,6 @@ mod tests {
 
     #[test]
     fn recovery_detection() {
-        use std::time::SystemTime;
         let dir = tempfile::tempdir().unwrap();
         let project = dir.path().join("show.lumap.toml");
         assert_eq!(recoverable(&project), None, "nothing to recover");
@@ -157,32 +166,25 @@ mod tests {
             Some(auto.clone()),
             "autosave without a project file"
         );
-        // Project saved after the autosave wins (deterministic mtimes via set_modified).
-        let t_old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
-        let t_mid = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_010);
-        let t_new = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_020);
+        // An autosave with nothing of its own goes without a question.
         demo_project().save(&project).unwrap();
-        std::fs::File::options()
-            .write(true)
-            .open(&auto)
-            .unwrap()
-            .set_modified(t_old)
-            .unwrap();
-        std::fs::File::options()
-            .write(true)
-            .open(&project)
-            .unwrap()
-            .set_modified(t_mid)
-            .unwrap();
         assert_eq!(recoverable(&project), None);
-        // Autosave written again after the project is offered.
+        assert!(!auto.exists());
+        // One with edits is offered, also when the project file was written after it.
+        let mut edited = demo_project();
+        edited.master = 0.3;
+        edited.save(&auto).unwrap();
         std::fs::File::options()
             .write(true)
             .open(&auto)
             .unwrap()
-            .set_modified(t_new)
+            .set_modified(std::time::SystemTime::UNIX_EPOCH)
             .unwrap();
         assert_eq!(recoverable(&project), Some(auto.clone()));
+        // One that cannot be read is not offered, and not deleted.
+        std::fs::write(&auto, "not a show").unwrap();
+        assert_eq!(recoverable(&project), None);
+        assert!(auto.exists());
         discard(&project);
         assert!(!auto.exists());
         discard(&project);

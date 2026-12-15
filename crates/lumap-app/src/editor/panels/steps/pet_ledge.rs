@@ -218,7 +218,10 @@ pub fn controls(
     }
     if roam {
         (cfg.path, cfg.gaps) = roam_path(&ledges);
-        editor.status = format!("Mote roams {} ledges", ledges.len());
+        editor.status = format!(
+            "Mote roams {}",
+            lumap_core::words::count(ledges.len(), "ledge")
+        );
         return (true, patrol);
     }
     if ledges.len() > 1 {

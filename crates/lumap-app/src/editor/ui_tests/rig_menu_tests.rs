@@ -85,9 +85,25 @@ fn a_projector_cards_menu_renames_it_puts_up_a_pattern_identifies_and_deletes_it
 /// Right-clicks the free margin in the top-left corner of the node called `label`, scrolled
 /// into view: off every control inside it.
 fn corner_menu(h: &mut Harness<'static, LumapApp>, label: &str, inset: egui::Vec2) {
-    h.get_by_label(label).scroll_to_me();
-    h.run_steps(6);
+    // Twice, as `click` does: a long panel may lay itself out again once it has scrolled.
+    for steps in [20, 6] {
+        h.get_by_label(label).scroll_to_me();
+        h.run_steps(steps);
+    }
     let at = h.get_by_label(label).rect().left_top() + inset;
+    right_click_at(h, at);
+}
+
+/// Right-clicks the Camera card, on the free space beside its Refresh button, which has a row
+/// to itself. The card is taller than its panel, so its own corner may be out of sight.
+fn camera_card_menu(h: &mut Harness<'static, LumapApp>) {
+    for steps in [20, 6] {
+        h.get_by_label("Refresh").scroll_to_me();
+        h.run_steps(steps);
+    }
+    let at = h.get_by_label("Refresh").rect().right_center() + egui::vec2(40.0, 0.0);
+    let card = h.get_by_label(CAMERA_CARD).rect();
+    assert!(card.contains(at), "{at:?} is off the card {card:?}");
     right_click_at(h, at);
 }
 
@@ -95,8 +111,7 @@ fn corner_menu(h: &mut Harness<'static, LumapApp>, label: &str, inset: egui::Vec
 fn the_camera_cards_menu_turns_the_picture_looks_through_it_and_opens_the_studio() {
     let _settings = settings_guard();
     let mut h = on_rig();
-    let card =
-        |h: &mut Harness<'static, LumapApp>| corner_menu(h, CAMERA_CARD, egui::vec2(2.0, 1.0));
+    let card = camera_card_menu;
 
     card(&mut h);
     item(&mut h, TURN_RIGHT);

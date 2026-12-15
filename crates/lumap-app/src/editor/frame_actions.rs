@@ -4,6 +4,7 @@ use super::apply_ffmpeg_path;
 use super::{panels, Editor, LumapApp, Pending};
 use eframe::egui;
 use lumap_core::project::Project;
+use lumap_core::words::count;
 use std::time::Instant;
 
 impl LumapApp {
@@ -209,6 +210,10 @@ impl LumapApp {
             self.settings.ui_mode = mode;
             self.settings.save();
         }
+        if let Some(size) = actions.set_text_size {
+            self.settings.text_size = size;
+            self.settings.save();
+        }
         if let Some(name) = actions.look {
             if let Some(look) = lumap_core::looks::find(&name) {
                 panels::looks::apply_look_everywhere(&mut self.editor, look);
@@ -240,11 +245,11 @@ impl LumapApp {
                         self.panels.error = None;
                         self.panels.refresh_mappings();
                         self.editor.status = format!(
-                            "Saved spot \"{}\" ({} projector(s), {} surface(s){}).",
+                            "Saved spot \"{}\" ({projectors}, {surfaces}{}).",
                             saved.name,
-                            saved.outputs,
-                            saved.surfaces,
-                            if saved.has_scan { " + scan" } else { "" }
+                            if saved.has_scan { " + scan" } else { "" },
+                            projectors = count(saved.outputs, "projector"),
+                            surfaces = count(saved.surfaces, "surface")
                         );
                     }
                     Err(e) => self.panels.error = Some(e),
@@ -300,33 +305,13 @@ impl LumapApp {
             }
         }
         if let Some(map_path) = actions.start_from_mapping {
-            let cameras = self.editor.cameras.clone();
-            let mut fresh = Editor::with_cameras(Project::default(), None, cameras);
-            fresh.adopt_services(&mut self.editor);
-            match fresh.apply_mapping_file(&map_path) {
-                Ok(_) => {
-                    self.record_ends_with_its_show();
-                    self.editor = fresh;
-                    self.canvas.reset_view();
-                    self.panels.home = false;
-                    self.panels.error = None;
-                    self.panels.workspace = panels::shell::Workspace::Design;
-                    self.panels.design_tab = panels::DesignTab::Library;
-                    open_placed_outputs(&mut self.editor, &self.monitors);
-                }
-                Err(e) => self.panels.error = Some(e),
-            }
+            self.request(Pending::StartFromSpot(map_path));
         }
         if let Some(slug) = actions.delete_mapping {
-            if let Some(dir) = crate::mappings::mappings_dir() {
-                if let Err(e) = crate::mappings::delete_in(&dir, &slug) {
-                    self.panels.error = Some(e);
-                } else {
-                    self.panels.refresh_mappings();
-                    self.editor.status = format!("Removed saved spot \"{slug}\".");
-                }
-            }
+            let rooms = &self.panels.saved_mappings;
+            self.panels.ask_delete_room = rooms.iter().find(|m| m.slug == slug).cloned();
         }
+        self.run_room_library_actions(actions.delete_room, actions.bring_back_room);
         if actions.rescan_displays {
             self.rescan_displays = true;
             self.editor.status = "Rescanning displays…".into();
@@ -511,7 +496,7 @@ impl LumapApp {
             }
         }
         if let Some(count) = actions.load_demo {
-            self.load_demo_show(count);
+            self.start_from_demo(count);
         }
         if actions.leave_home {
             self.panels.home = false;
@@ -549,16 +534,78 @@ impl LumapApp {
         }
     }
 
-    fn load_demo_show(&mut self, count: usize) {
+    /// Deletes a saved room once that was confirmed, or brings the one deleted last back.
+    fn run_room_library_actions(
+        &mut self,
+        delete: Option<crate::mappings::SavedMapping>,
+        bring_back: bool,
+    ) {
+        let Some(dir) = crate::mappings::mappings_dir() else {
+            return;
+        };
+        if let Some(room) = delete {
+            match crate::mappings::delete_in(&dir, &room.slug) {
+                Ok(()) => {
+                    self.editor.status = format!(
+                        "Deleted the room {}. Menu > Home can bring it back.",
+                        room.name
+                    );
+                    self.panels.deleted_room = Some(room);
+                }
+                Err(e) => self.panels.error = Some(e),
+            }
+            self.panels.refresh_mappings();
+        }
+        if bring_back {
+            if let Some(room) = self.panels.deleted_room.take() {
+                match crate::mappings::bring_back_in(&dir, &room.slug) {
+                    Ok(()) => self.editor.status = format!("The room {} is back.", room.name),
+                    Err(e) => self.panels.error = Some(e),
+                }
+            }
+            self.panels.refresh_mappings();
+        }
+    }
+
+    /// A new show on the projectors and surfaces of the saved room at `path`. The open show
+    /// stays, with its phone remote, OSC and MIDI, when the room cannot be read.
+    pub(crate) fn start_from_spot(&mut self, path: &std::path::Path) -> bool {
+        let cameras = self.editor.cameras.clone();
+        let mut fresh = Editor::with_cameras(Project::default(), None, cameras);
+        if let Err(e) = fresh.apply_mapping_file(path) {
+            self.panels.error = Some(e);
+            return false;
+        }
+        self.record_ends_with_its_show();
+        self.reset_placed_check();
+        fresh.adopt_services(&mut self.editor);
+        self.editor = fresh;
+        self.canvas.reset_view();
+        self.panels.home = false;
+        self.panels.error = None;
+        self.panels.workspace = panels::shell::Workspace::Design;
+        self.panels.design_tab = panels::DesignTab::Library;
+        open_placed_outputs(&mut self.editor, &self.monitors);
+        true
+    }
+
+    /// Starts from the demo, asking first about a show that is not saved. The demo that is
+    /// already open and untouched is only gone to.
+    fn start_from_demo(&mut self, count: usize) {
         let already_two_demo = count == 2
             && self.editor.path.is_none()
             && !self.editor.dirty
             && self.editor.project.name == "Two projector demo";
-        if already_two_demo || (self.editor.dirty && count == 2) {
+        if already_two_demo {
             self.panels.home = false;
             self.set_initial_workspace();
             return;
         }
+        self.request(Pending::Demo(count));
+    }
+
+    pub(crate) fn load_demo_show(&mut self, count: usize) {
+        self.record_ends_with_its_show();
         let mut proj = lumap_core::project::demo_project();
         if count == 1 {
             proj.name = "One projector demo".into();

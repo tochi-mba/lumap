@@ -15,6 +15,7 @@ use super::content::{apply_tile_to_surfaces, tile_kind, Tile};
 use eframe::egui::{self, RichText};
 use lumap_core::looks::LOOKS;
 use lumap_core::project::Source;
+use lumap_core::words::count;
 use std::path::PathBuf;
 
 /// Puts the tile on the selected surfaces.
@@ -160,7 +161,10 @@ impl LibraryMenu {
             ui,
             selected > 0,
             APPLY_SELECTED,
-            &format!("Put it on the {selected} selected surface(s)"),
+            &format!(
+                "Put it on the {surfaces}",
+                surfaces = count(selected, "selected surface")
+            ),
             NO_SELECTION,
         ) {
             pick = Some(Pick::Selected);
@@ -394,7 +398,10 @@ pub fn make_unique(editor: &mut Editor, id: &str) -> Option<String> {
     editor.status = if moved == 0 {
         format!("{fresh}: a copy of {id} with its own settings")
     } else {
-        format!("{fresh}: a copy of {id}, now on {moved} surface(s)")
+        format!(
+            "{fresh}: a copy of {id}, now on {surfaces}",
+            surfaces = count(moved, "surface")
+        )
     };
     Some(fresh)
 }

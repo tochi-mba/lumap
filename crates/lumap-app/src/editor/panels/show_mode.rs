@@ -23,6 +23,8 @@ pub struct LiveCtx<'a> {
     pub hub: &'a lumap_sources::camera_hub::CameraHub,
     /// The texture format the monitors paint in.
     pub format: wgpu::TextureFormat,
+    /// The displays that are plugged in.
+    pub monitors: &'a [super::super::MonitorInfo],
     /// The frame pace, for the status line.
     pub pace: &'a crate::editor::pace::Pace,
     /// The frame's time.
@@ -48,14 +50,15 @@ pub fn live_lock_screen(
         &BusCtx {
             hub: ctx.hub,
             format: ctx.format,
+            monitors: ctx.monitors,
         },
         actions,
         ctx.clock,
     );
-    status(ui, editor, state, ctx.pace);
+    status(ui, editor, state, ctx.monitors, ctx.pace);
     steps::show::cue_list(ui, editor, ctx.canvas, state, actions, ctx.clock);
     console(ui, editor, state, actions, ctx.clock);
-    stage(ui, editor, ctx.format);
+    stage(ui, editor, ctx.format, ctx.monitors);
 }
 
 /// The bar across the top of a live show: LIVE LOCK, the show's name, and on the right the
@@ -135,6 +138,7 @@ fn lock_bar(
                     super::camera_pill::pill_and_popover(ui, state, actions, true);
                 });
             });
+            ui.horizontal_wrapped(|ui| super::shell::wall_line(ui, editor));
             if let Some(rem) = escape_left {
                 let secs = rem.as_secs_f32().ceil().max(1.0);
                 ui.label(
@@ -270,13 +274,21 @@ fn status(
     ui: &mut egui::Ui,
     editor: &Editor,
     state: &PanelState,
+    monitors: &[super::super::MonitorInfo],
     pace: &crate::editor::pace::Pace,
 ) {
     egui::Panel::bottom("lumap-live-status").show(ui, |ui| {
         let fps = pace.fps();
+        // A window whose display is unplugged is not there.
+        let windows = editor
+            .open_outputs
+            .iter()
+            .filter_map(|id| editor.project.output(id))
+            .filter(|o| !super::super::outputs::waiting_for_monitor(o, monitors))
+            .count();
         let mut fps_line = format!(
-            "{} projector window(s) · {fps:.0} fps · {}",
-            editor.open_outputs.len(),
+            "{} · {fps:.0} fps · {}",
+            lumap_core::words::count(windows, "projector window"),
             match &editor.osc {
                 Some(s) => format!("OSC {}", s.local_addr()),
                 None => "OSC off".into(),
@@ -336,7 +348,12 @@ fn status(
 }
 
 /// The middle of a live show: every projector's picture, as large as fits.
-fn stage(ui: &mut egui::Ui, editor: &mut Editor, format: wgpu::TextureFormat) {
+fn stage(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    format: wgpu::TextureFormat,
+    displays: &[super::super::MonitorInfo],
+) {
     egui::CentralPanel::default()
         .frame(
             egui::Frame::NONE
@@ -364,7 +381,7 @@ fn stage(ui: &mut egui::Ui, editor: &mut Editor, format: wgpu::TextureFormat) {
                 .id_salt("lumap-live-stage-scroll")
                 .show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
-                        bus::monitors(ui, editor, format, height);
+                        bus::monitors(ui, editor, format, displays, height);
                     });
                 });
         });

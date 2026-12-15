@@ -3,8 +3,9 @@
 //! disk, sound that has no player, controllers that are not listening, a computer that is
 //! saving power, and cameras that send no picture.
 
-use super::readiness::{count, names};
+use super::readiness::names;
 use super::{Check, Editor, Fix};
+use lumap_core::words::count;
 use lumap_sources::camera_hub::{CameraStatus, Health, Reason};
 
 /// The MIDI line: a port that would not open, controls mapped with no port open, a controller
@@ -22,7 +23,7 @@ pub fn midi_check(
             Fix::Control,
         ));
     }
-    let controls = count(mapped, "control", "controls");
+    let controls = count(mapped, "control");
     match open {
         None if mapped == 0 => None,
         None => Some(Check::fix(
@@ -82,9 +83,10 @@ impl Editor {
             .map(|(id, path)| format!("{path} ({id})"))
             .collect();
         Some(if missing.is_empty() {
+            let are = if shown.len() == 1 { "is" } else { "are" };
             Check::ok(format!(
-                "{} on the disk",
-                count(shown.len(), "media file is", "media files are")
+                "{} {are} on the disk",
+                count(shown.len(), "media file")
             ))
         } else {
             Check::fix(
@@ -133,7 +135,7 @@ impl Editor {
         } else {
             Check::ok(format!(
                 "Ambient sound ready: {}",
-                count(sounds.len(), "sound", "sounds")
+                count(sounds.len(), "sound")
             ))
         })
     }
@@ -213,10 +215,7 @@ impl Editor {
             })
             .collect();
         Some(if bad.is_empty() {
-            Check::ok(format!(
-                "{} set up",
-                count(slots.len(), "camera", "cameras")
-            ))
+            Check::ok(format!("{} set up", count(slots.len(), "camera")))
         } else {
             Check::fix(format!("Camera trouble: {}", names(&bad)), Fix::Setup)
         })

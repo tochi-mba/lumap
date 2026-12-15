@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: app
 files: [crates/lumap-core/src/project/mod.rs, crates/lumap-core/src/project/migrate.rs, crates/lumap-session/src/scan/workers.rs, crates/lumap-session/src/scan/data.rs, crates/lumap-session/src/state/session.rs, crates/lumap-session/src/state/keep.rs]
-depends: [scan-moves-in-with-the-show]
+depends: []
 added: 2026-12-15
 ---
 What is wrong: **There is no yesterday.** `Project::save`
