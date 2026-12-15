@@ -8,6 +8,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A Wi-Fi action camera now shows its picture. lumap spoke a guessed protocol to it ("The camera did not start: lumap keeps trying", the log said `RTSP 404 Not Found`); it now speaks the one measured on the camera: streaming is asked for on the control channel first (with requests the camera understands, and the channel held open), the stream is `/?action=stream` with its video track at `/track0`, replies with a body are read whole, and the picture is read as it comes, bare RTP down the same connection, each picture a whole JPEG.
+- An action camera's stream is opened once and never closed, because the camera gives one each time it is switched on: closing the Rig panel, a camera restarted for sending black, or a scan ending no longer costs the picture. Once the stream has ended the card says to take the camera's battery out and put it back, and lumap leaves the camera alone until it has been away and come back.
+- A camera card under *Look through* says why its camera did not start (not on its Wi-Fi, held by another app, which step it refused), not only that it did not.
+- *Action camera Wi-Fi* no longer calls an adapter that is already on the camera's network "dedicated" and offers to join it again: it says it is joined, what is out of reach meanwhile, and offers the camera to add.
 - A recording whose disk stopped answering and was ended by force no longer reports "the recorder stopped unexpectedly" with no film when the writer finished at the same moment: its film is listed.
 
 ## [0.14.0] - 2026-12-14

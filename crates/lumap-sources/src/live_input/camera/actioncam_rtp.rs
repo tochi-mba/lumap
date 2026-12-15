@@ -1,4 +1,6 @@
-//! RFC 2435 RTP/JPEG reassembly and packetization for Generalplus/Sightline streams.
+//! RTP/JPEG for the action camera: cutting its bare RTP stream into packets, joining the
+//! packets into pictures (RFC 2435, and the camera's own whole-JFIF payloads), and packetizing
+//! for tests.
 
 use crate::Frame;
 
@@ -150,13 +152,28 @@ fn synthesize_jpeg_header(
     hdr
 }
 
-/// Reassembles RFC 2435 RTP/JPEG UDP packets into decoded RGBA [`Frame`]s.
+/// Reassembles RTP/JPEG packets into pictures.
+///
+/// Two kinds of sender are understood. A plain RFC 2435 sender strips the JPEG's tables from
+/// the wire, and they are rebuilt here. The action camera instead leaves a complete JFIF
+/// document in the payload (its first fragment starts with the JPEG start marker), so its
+/// fragments are simply joined: rebuilding a header in front of one would make a file no
+/// decoder opens.
 #[derive(Debug, Default)]
 pub struct RtpJpegReassembler {
+    /// A picture is being built.
+    building: bool,
+    /// The picture being built came with its own JFIF header.
+    whole_jfif: bool,
     active_timestamp: Option<u32>,
     expected_offset: usize,
     jpeg_buf: Vec<u8>,
 }
+
+/// The JPEG start-of-image marker.
+const SOI: [u8; 2] = [0xFF, 0xD8];
+/// The JPEG end-of-image marker.
+const EOI: [u8; 2] = [0xFF, 0xD9];
 
 impl RtpJpegReassembler {
     /// Creates an empty reassembler ready for the next RTP/JPEG frame.
@@ -164,10 +181,45 @@ impl RtpJpegReassembler {
         Self::default()
     }
 
-    /// Consumes one raw UDP RTP/JPEG packet. Returns `Ok(Some(Frame))` when the packet marks the
-    /// end of a complete frame and decodes cleanly.
-    #[allow(clippy::too_many_lines)]
+    /// Consumes one RTP/JPEG packet. Returns `Ok(Some(Frame))` when the packet completes a
+    /// picture that decodes cleanly.
     pub fn push_packet(&mut self, packet: &[u8]) -> Result<Option<Frame>, String> {
+        let Some(jpeg) = self.push_packet_jpeg(packet)? else {
+            return Ok(None);
+        };
+        let decoded = image::load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg)
+            .map_err(|e| format!("decode reassembled RTP/JPEG picture: {e}"))?
+            .to_rgba8();
+        let (w, h) = decoded.dimensions();
+        Ok(Some(Frame {
+            width: w,
+            height: h,
+            rgba: decoded.into_raw(),
+        }))
+    }
+
+    fn reset(&mut self) {
+        self.building = false;
+        self.whole_jfif = false;
+        self.active_timestamp = None;
+        self.expected_offset = 0;
+        self.jpeg_buf.clear();
+    }
+
+    /// The picture built so far, ended properly, leaving the reassembler empty.
+    fn finish(&mut self) -> Vec<u8> {
+        let mut jpeg = std::mem::take(&mut self.jpeg_buf);
+        if !jpeg.ends_with(&EOI) {
+            jpeg.extend_from_slice(&EOI);
+        }
+        self.reset();
+        jpeg
+    }
+
+    /// Consumes one RTP/JPEG packet. Returns the bytes of a whole JPEG when the packet
+    /// completes one: its marker bit ends its own picture, and a first fragment ends a picture
+    /// with its own JFIF header that never got a marker.
+    pub fn push_packet_jpeg(&mut self, packet: &[u8]) -> Result<Option<Vec<u8>>, String> {
         if packet.len() < 12 + 8 {
             return Err("RTP/JPEG packet shorter than minimum 20-byte header".into());
         }
@@ -191,16 +243,53 @@ impl RtpJpegReassembler {
         if packet.len() < pos + 8 {
             return Err("truncated RFC 2435 main JPEG header".into());
         }
-
-        // RFC 2435 8-byte JPEG main header.
         let frag_offset = ((u32::from(packet[pos + 1]) << 16)
             | (u32::from(packet[pos + 2]) << 8)
             | u32::from(packet[pos + 3])) as usize;
-        let jpeg_type = packet[pos + 4];
-        let q = packet[pos + 5];
-        let width = u16::from(packet[pos + 6]) * 8;
-        let height = u16::from(packet[pos + 7]) * 8;
-        pos += 8;
+        let body = &packet[pos + 8..];
+
+        // The action camera: a whole JFIF document in the payload, whatever the JPEG header in
+        // front of it claims about tables and restart markers. Looked for first, because read
+        // as RFC 2435 its opening bytes would be taken for a table 65,000 bytes long.
+        if frag_offset == 0 && body.starts_with(&SOI) {
+            // A picture still being built never got its marker: it is whole as it stands, which
+            // is how a camera that sets no marker bit still gives pictures.
+            let unmarked = (self.building && self.whole_jfif && !self.jpeg_buf.is_empty())
+                .then(|| self.finish());
+            self.reset();
+            self.building = true;
+            self.whole_jfif = true;
+            self.jpeg_buf.extend_from_slice(body);
+            return Ok(if marker {
+                Some(self.finish())
+            } else {
+                unmarked
+            });
+        }
+        if frag_offset != 0 && self.building && self.whole_jfif {
+            // Joined as they come: a picture with a hole in it fails to decode and is dropped
+            // there, and no offset is trusted to say where a fragment belongs.
+            self.jpeg_buf.extend_from_slice(body);
+            return Ok(marker.then(|| self.finish()));
+        }
+        self.push_rfc2435(packet, pos, frag_offset, marker, timestamp)
+    }
+
+    /// A packet from a plain RFC 2435 sender: the tables are not on the wire (or are sent once,
+    /// in the first fragment), and the JPEG header is rebuilt in front of the scan data.
+    fn push_rfc2435(
+        &mut self,
+        packet: &[u8],
+        header: usize,
+        frag_offset: usize,
+        marker: bool,
+        timestamp: u32,
+    ) -> Result<Option<Vec<u8>>, String> {
+        let jpeg_type = packet[header + 4];
+        let q = packet[header + 5];
+        let width = u16::from(packet[header + 6]) * 8;
+        let height = u16::from(packet[header + 7]) * 8;
+        let mut pos = header + 8;
 
         let mut restart_interval = None;
         if (jpeg_type & 0x40) != 0 {
@@ -240,17 +329,10 @@ impl RtpJpegReassembler {
 
         let scan_chunk = &packet[pos..];
 
-        if frag_offset == 0 || self.active_timestamp != Some(timestamp) {
-            if frag_offset != 0 {
-                // Missed packet 0 for this frame; drop until next frame start.
-                self.active_timestamp = None;
-                self.expected_offset = 0;
-                self.jpeg_buf.clear();
-                return Ok(None);
-            }
+        if frag_offset == 0 {
+            self.reset();
+            self.building = true;
             self.active_timestamp = Some(timestamp);
-            self.expected_offset = 0;
-            self.jpeg_buf.clear();
             let header = synthesize_jpeg_header(
                 jpeg_type,
                 q,
@@ -260,38 +342,136 @@ impl RtpJpegReassembler {
                 &quant_tables,
             );
             self.jpeg_buf.extend_from_slice(&header);
-        } else if frag_offset != self.expected_offset {
-            self.active_timestamp = None;
-            self.expected_offset = 0;
-            self.jpeg_buf.clear();
+        } else if !self.building
+            || self.active_timestamp != Some(timestamp)
+            || frag_offset != self.expected_offset
+        {
+            // Joined mid-picture, or a packet was lost: wait for the next picture.
+            self.reset();
             return Ok(None);
         }
 
         self.jpeg_buf.extend_from_slice(scan_chunk);
         self.expected_offset += scan_chunk.len();
-
-        if !marker {
-            return Ok(None);
-        }
-
-        if !self.jpeg_buf.ends_with(&[0xFF, 0xD9]) {
-            self.jpeg_buf.extend_from_slice(&[0xFF, 0xD9]);
-        }
-
-        let decoded = image::load_from_memory_with_format(&self.jpeg_buf, image::ImageFormat::Jpeg)
-            .map_err(|e| format!("decode reassembled RFC 2435 JPEG: {e}"))?
-            .to_rgba8();
-        let (w, h) = decoded.dimensions();
-        self.active_timestamp = None;
-        self.expected_offset = 0;
-        self.jpeg_buf.clear();
-
-        Ok(Some(Frame {
-            width: w,
-            height: h,
-            rgba: decoded.into_raw(),
-        }))
+        Ok(marker.then(|| self.finish()))
     }
+}
+
+/// Cuts the action camera's stream into RTP packets.
+///
+/// After `PLAY` the camera sends bare RTP down the RTSP connection, with none of the `$`,
+/// channel and length bytes RFC 2326 asks for, whatever transport it agreed to. So packets
+/// are split on the RTP header itself (version 2, the JPEG payload type), anchored to the
+/// stream's own source id, which the first packet fixes. A reader that looks for `$` framing
+/// finds `$` bytes at random inside the JPEG data and makes nonsense of it.
+#[derive(Debug, Default)]
+pub struct BareRtpSplitter {
+    stream: Vec<u8>,
+    source: Option<u32>,
+}
+
+/// The RTP payload type RFC 2435 gives JPEG.
+const JPEG_PAYLOAD_TYPE: u8 = 26;
+const RTP_HEADER: usize = 12;
+
+impl BareRtpSplitter {
+    fn starts_at(&self, offset: usize) -> bool {
+        let s = &self.stream;
+        if s[offset] != 0x80 || (s[offset + 1] & 0x7F) != JPEG_PAYLOAD_TYPE {
+            return false;
+        }
+        let source =
+            u32::from_be_bytes([s[offset + 8], s[offset + 9], s[offset + 10], s[offset + 11]]);
+        self.source.is_none_or(|own| own == source)
+    }
+
+    fn find_start(&self, from: usize) -> Option<usize> {
+        (from..(self.stream.len() + 1).saturating_sub(RTP_HEADER)).find(|&at| self.starts_at(at))
+    }
+
+    /// Adds bytes read from the connection (their boundaries do not matter) and returns the
+    /// packets they completed. With no length on the wire, a packet is known to be whole once
+    /// the next one has begun, or at once when it is the last of its picture.
+    pub fn push(&mut self, bytes: &[u8]) -> Vec<Vec<u8>> {
+        self.stream.extend_from_slice(bytes);
+        let mut packets = Vec::new();
+        loop {
+            let Some(start) = self.find_start(0) else {
+                // Nothing usable. Keep the tail, where a header may be split across two reads,
+                // and drop the rest so a stream that makes no sense cannot grow for ever.
+                if self.stream.len() > 1 << 20 {
+                    let keep = self.stream.len() - (RTP_HEADER - 1);
+                    self.stream.drain(..keep);
+                }
+                return packets;
+            };
+            // The first packet fixes the source before its end is looked for: otherwise twelve
+            // bytes of picture shaped like a header cut it short.
+            if self.source.is_none() {
+                let s = &self.stream[start + 8..start + 12];
+                self.source = Some(u32::from_be_bytes([s[0], s[1], s[2], s[3]]));
+            }
+            let Some(next) = self.find_start(start + RTP_HEADER) else {
+                self.stream.drain(..start);
+                // A picture's last packet says so (the marker bit) and ends with the JPEG's own
+                // end, which nothing inside the picture data can spell: it is whole now.
+                // Waiting for the next picture to begin would hold every picture back by one.
+                if self.stream.len() > RTP_HEADER + 8 + 1
+                    && (self.stream[1] & 0x80) != 0
+                    && self.stream.ends_with(&EOI)
+                {
+                    packets.push(std::mem::take(&mut self.stream));
+                }
+                return packets;
+            };
+            packets.push(self.stream[start..next].to_vec());
+            self.stream.drain(..next);
+        }
+    }
+}
+
+/// Splits a JPEG into RTP packets the way the action camera sends them: the whole JFIF
+/// document as the payload, its header included, cut into fragments (for tests and mock
+/// cameras). The last packet carries the marker bit.
+pub fn split_jfif_to_rtp_packets(
+    jpeg: &[u8],
+    ssrc: u32,
+    timestamp: u32,
+    start_seq: u16,
+    max_payload: usize,
+    size: (u32, u32),
+) -> Vec<Vec<u8>> {
+    let chunk = max_payload.max(64);
+    let mut packets = Vec::new();
+    let mut seq = start_seq;
+    let mut offset = 0usize;
+    while offset < jpeg.len() {
+        let take = chunk.min(jpeg.len() - offset);
+        let last = offset + take >= jpeg.len();
+        let mut pkt = Vec::with_capacity(RTP_HEADER + 8 + take);
+        pkt.push(0x80);
+        pkt.push(if last {
+            0x80 | JPEG_PAYLOAD_TYPE
+        } else {
+            JPEG_PAYLOAD_TYPE
+        });
+        pkt.extend_from_slice(&seq.to_be_bytes());
+        pkt.extend_from_slice(&timestamp.to_be_bytes());
+        pkt.extend_from_slice(&ssrc.to_be_bytes());
+        pkt.push(0);
+        pkt.push(((offset >> 16) & 0xFF) as u8);
+        pkt.push(((offset >> 8) & 0xFF) as u8);
+        pkt.push((offset & 0xFF) as u8);
+        pkt.push(1);
+        pkt.push(50);
+        pkt.push((size.0 / 8) as u8);
+        pkt.push((size.1 / 8) as u8);
+        pkt.extend_from_slice(&jpeg[offset..offset + take]);
+        packets.push(pkt);
+        offset += take;
+        seq = seq.wrapping_add(1);
+    }
+    packets
 }
 
 /// Splits a baseline JPEG byte slice into RFC 2435 RTP/JPEG packets (for testing & mock servers).

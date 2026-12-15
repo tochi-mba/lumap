@@ -230,18 +230,47 @@ pub struct JoinPlan {
     pub cuts_off: Option<String>,
     /// A second (USB) Wi-Fi adapter would let the action camera join without cutting anything.
     pub second_adapter: bool,
+    /// The action camera's network an adapter is on already, when one is: there is nothing to
+    /// join, and no join is offered.
+    pub joined: Option<String>,
 }
 
 /// Plans joining an action camera's network over `adapters` (those already given to another
 /// action camera in `claimed`). lumap cannot tell which network a phone webcam or the phone
 /// remote uses, so it takes the network the computer is on to carry them: with one adapter,
 /// joining would cut them off, and no join is offered; a second adapter on another network is
-/// offered with what it cuts off said first; a free adapter cuts off nothing.
+/// offered with what it cuts off said first; a free adapter cuts off nothing. An adapter that
+/// is on an action camera's network already (joined in Windows, or by lumap earlier) has
+/// nothing left to join, and the plan says so instead of offering to join it again.
 #[must_use]
 pub fn plan_join(adapters: &[WifiAdapter], claimed: &[String]) -> JoinPlan {
     let on_network = |a: &&WifiAdapter| {
         a.state.starts_with("connected") && a.ssid.as_deref().is_some_and(|s| !is_actioncam_ssid(s))
     };
+    let on_camera = adapters.iter().find_map(|a| {
+        let ssid = a.ssid.as_deref().filter(|s| is_actioncam_ssid(s))?;
+        a.state.starts_with("connected").then_some((a, ssid))
+    });
+    if let Some((adapter, ssid)) = on_camera {
+        let elsewhere = adapters.iter().any(|a| on_network(&a));
+        let cost = if elsewhere {
+            "Your other Wi-Fi adapter keeps the internet, the phone remote and a phone or Wi-Fi \
+             webcam."
+        } else {
+            "No adapter is on your own network meanwhile: the internet, the phone remote and a \
+             phone or Wi-Fi webcam are out of reach until this one goes back to it."
+        };
+        return JoinPlan {
+            adapter: None,
+            advice: format!(
+                "Adapter {:?} is on {ssid} already: there is nothing to join. {cost}",
+                adapter.name
+            ),
+            cuts_off: None,
+            second_adapter: !elsewhere,
+            joined: Some(ssid.to_string()),
+        };
+    }
     let main = adapters.iter().find(on_network);
     let internet = adapters
         .iter()
@@ -272,6 +301,7 @@ pub fn plan_join(adapters: &[WifiAdapter], claimed: &[String]) -> JoinPlan {
                 advice: advice.cost_warning,
                 cuts_off,
                 second_adapter: false,
+                joined: None,
             }
         }
         Err(why) => {
@@ -291,6 +321,7 @@ pub fn plan_join(adapters: &[WifiAdapter], claimed: &[String]) -> JoinPlan {
                 advice,
                 cuts_off: None,
                 second_adapter: true,
+                joined: None,
             }
         }
     }
@@ -488,7 +519,40 @@ SSID 3 : Sightline_02
         );
         for p in [plan_join(&one, &[]), plan_join(&busy, &[])] {
             assert!(p.advice.is_ascii());
+            assert_eq!(p.joined, None);
         }
+    }
+
+    #[test]
+    fn an_adapter_already_on_the_camera_s_network_is_not_offered_a_join() {
+        // The user's rig after joining the camera in Windows: its one adapter is on the
+        // camera, which lumap used to call "dedicated" and offer to join again.
+        let on_camera = parse_netsh_interfaces(
+            "    Name                   : WiFi\n    State                  : connected\n    SSID                   : ActionCam_f8160c220c72\n",
+        );
+        let plan = plan_join(&on_camera, &[]);
+        assert_eq!(plan.joined.as_deref(), Some("ActionCam_f8160c220c72"));
+        assert_eq!(plan.adapter, None, "nothing to join");
+        assert_eq!(plan.cuts_off, None);
+        assert!(plan.advice.contains("already"), "{}", plan.advice);
+        assert!(plan.advice.contains("out of reach"), "{}", plan.advice);
+        assert!(!plan.advice.contains("dedicated"), "{}", plan.advice);
+        assert!(plan.second_adapter);
+        assert!(plan.advice.is_ascii());
+
+        // With a second adapter on the room's own network nothing is out of reach.
+        let mut two = parse_netsh_interfaces(SAMPLE_INTERFACES);
+        two[1].state = "connected".into();
+        two[1].ssid = Some("Sightline_0A1B".into());
+        let plan = plan_join(&two, &[]);
+        assert_eq!(plan.joined.as_deref(), Some("Sightline_0A1B"));
+        assert_eq!(plan.adapter, None);
+        assert!(!plan.second_adapter);
+        assert!(
+            plan.advice.contains("keeps the internet"),
+            "{}",
+            plan.advice
+        );
     }
 
     #[test]

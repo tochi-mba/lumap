@@ -247,10 +247,22 @@ pub fn set_slot_view(editor: &mut Editor, slot: &CameraSlot, view: CameraView) {
     });
 }
 
-/// The camera's live picture, small.
+/// A camera's problem without the "cannot play video <its address>:" in front of it.
+pub fn plain_reason<'a>(why: &'a str, key: &str) -> &'a str {
+    why.split_once(&format!("{key}: "))
+        .map_or(why, |(_, reason)| reason)
+}
+
+/// The camera's live picture, small, and why there is none when there is none.
 fn tile(ui: &mut egui::Ui, hub: &mut CameraHub, slot: &CameraSlot) {
     let key = slot.hub_key();
-    let Some(stream) = hub.ensure(&key, Instant::now()) else {
+    let stream = hub.ensure(&key, Instant::now());
+    if let Some(why) = hub.problem(&key) {
+        // The reason itself, not only that there is one: an action camera's says what to do
+        // (join its Wi-Fi, or take its battery out and put it back).
+        ui.add(egui::Label::new(RichText::new(plain_reason(&why, &key)).small()).wrap());
+    }
+    let Some(stream) = stream else {
         let text = if hub.starting(&key) {
             "Starting the camera..."
         } else {

@@ -174,6 +174,29 @@ from its own palette (`frame`, `frame_harmony`; the words follow with `text_foll
 `images = false` on both banner and glow keeps pictures off. The glow times a default-sized
 frame, so change `picture_scale` or `frame` only where no glow keeps time with the banner. Test one without a phone: `{"do":"notice","title":"..","image":"<made-up picture path>"}`.
 
+### A Wi-Fi action camera (`ActionCam_*`)
+
+It is not a webcam, and treating it like one costs its picture (`docs/multi-camera.md`, "What
+this camera is like"; the measurements are Sightline's `docs/PROTOCOL.md` in `../sightline`).
+
+- It gives its live picture to ONE connection each time it is switched on. Never point
+  anything else at its stream to "check" it: no `ffplay`, `curl`, port scan or script of your
+  own against `192.168.100.1:8080`. Whoever plays first has the picture until the camera's
+  battery is taken out and put back, and lumap then gets none.
+- lumap opens the stream once and keeps it for as long as it runs. Closing lumap ends it:
+  after that the camera needs its battery out and in before it shows a picture again, and its
+  own buttons are stuck until then. So do not restart the editor to "fix" an action camera.
+- Its Wi-Fi sleeps within a minute of nobody using it, and Windows then goes back to the home
+  network. On a laptop with one Wi-Fi adapter the computer has no internet while it is on the
+  camera's network: this session cannot run there. Tell the user what to click, let them try,
+  and read `lq.py logs` afterwards: every step of the start is a line beginning
+  `action camera:` (control channel, DESCRIBE, SETUP, PLAY, first picture, or why not).
+- The card's own words say what is wrong: "not on the action camera's Wi-Fi" (join it; press
+  the camera's Wi-Fi button first), "another client has the action camera" (its phone app is
+  open somewhere), or "take its battery out, put it back".
+- 640x360 at about 12 pictures a second with the date burnt in: fine for a second view and a
+  recording, thin for a scan of small objects.
+
 ## 2. Save the show before scanning
 
 ```bash
