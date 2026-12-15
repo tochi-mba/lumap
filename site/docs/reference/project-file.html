@@ -169,8 +169,9 @@
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#reference">Reference</a></li><li aria-current="page">The project file</li></ol></nav>
 <h1 id="the-project-file">The project file</h1>
-<p>What is in a .lumap.toml file, and the smallest one that works.</p>
-<p>A show is one text file in TOML. You can read it, keep it under version control and write it with a
+<p>What is in a <a class="term" data-term="lumaptoml" href="../get-started/files.html#show-files">.lumap.toml</a> file, and the smallest one that works.</p>
+<p>A show is one text file in <strong>TOML</strong>, a plain way to write settings, one to a line, that a person can
+read. You can read it, keep it under version control and write it with a
 script. Media paths are stored relative to the file when possible, so a folder with the show and its
 media can be moved.</p>
 <p>The smallest useful show is one thing to see, one projector, and one surface that shows it:</p>
@@ -192,6 +193,8 @@ id = &quot;main_wall&quot;
 output = &quot;wall&quot;
 source = &quot;vault&quot;
 warp = { kind = &quot;quad&quot;, corners = [{ x = 0.08, y = 0.06 }, { x = 0.92, y = 0.08 }, { x = 0.90, y = 0.92 }, { x = 0.09, y = 0.94 }] }</code></pre></div>
+<p><code>schema_version</code> says which version of lumap's file format the file is in. An older file is brought
+up to date when lumap opens it.</p>
 <p>Corners go top left, top right, bottom right, bottom left, as parts of the projector's picture from
 0 to 1. <code>lumap validate show.lumap.toml</code> says what is wrong with a file, and <code>lumap new</code> writes a
 longer one to start from (<a href="cli.html">Command line</a>).</p>
@@ -221,5 +224,6 @@ longer one to start from (<a href="cli.html">Command line</a>).</p>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

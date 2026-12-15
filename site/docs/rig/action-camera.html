@@ -181,30 +181,27 @@
 <h2 id="action-cameras-over-wi-fi">Action cameras over Wi-Fi <a class="heading-link" href="#action-cameras-over-wi-fi" aria-label="Link to: Action cameras over Wi-Fi"><span aria-hidden="true">#</span></a></h2>
 <p>An action camera makes its own Wi-Fi network and answers at <code>192.168.100.1</code>. Joining it
 changes this computer's connection, so lumap never joins by itself. <em>Action camera Wi-Fi</em> (on
-the Camera card, and in the Calibration Studio) lists this computer's Wi-Fi adapters and the
+the Camera card, and in the <a class="term" data-term="calibration-studio" href="calibration-studio.html">Calibration Studio</a>) lists this computer's Wi-Fi adapters and the
 action cameras in range, and says which adapter to use:</p>
 <ul>
 <li>with a spare adapter, <em>Join (network)</em> joins on it straight away;</li>
 <li>when the only free adapter carries the internet, the first click says in plain words what
 joining cuts off, and nothing is joined until <em>Yes, join (network)</em>;</li>
-<li>with one adapter, which also carries the phone remote or a Wi-Fi webcam, no join is offered:
+<li>with one adapter, which also carries the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> or a Wi-Fi webcam, no join is offered:
 plug in a second (USB) Wi-Fi adapter, or join by hand.</li>
 </ul>
 <p>Joining is never offered while the show is live or a projector window is open. Once joined,
 <em>Add (network) as a camera</em> adds it as an extra camera. Two action cameras need two adapters,
-because both answer at the same address; lumap reaches each through the adapter it was on when
-it was added (<code>adapter</code> in the show file, the adapter's name or its address). If both cameras gave
-their adapters the same address, lumap says so instead of showing the wrong one: disconnect one
-adapter and connect it again, or give it an address of its own in Windows. An adapter that is on the camera's network already
+because both answer at the same address; lumap reaches each through the adapter whose address
+its camera was added with (<code>adapter</code> in the show file). An adapter that is on the camera's network already
 (joined in Windows, say) is shown as <em>joined</em>, with the same <em>Add (network) as a camera</em>, and
 what is out of reach meanwhile.</p>
 <h3 id="what-this-camera-is-like">What this camera is like <a class="heading-link" href="#what-this-camera-is-like" aria-label="Link to: What this camera is like"><span aria-hidden="true">#</span></a></h3>
 <p>lumap speaks to the camera as it was measured (<code>ActionCam_*</code>, firmware 20240708 V1.3), and
 three of its habits are worth knowing before a show depends on it:</p>
 <ul>
-<li><strong>One picture each time it is switched on.</strong> The camera's card says so, and the first
-<em>Look through it</em> asks <em>Use this camera's one picture now?</em> before anything is sent (<em>Use it
-now</em> or <em>Not now</em>). The camera gives its live picture to the first
+<li><strong>One picture each time it is switched on.</strong> The camera's card says so before the first
+<em>Look through (id)</em>, while you can still decide. The camera gives its live picture to the first
 connection that asks after it starts, and to no other. lumap opens it once, shares it between
 everything that watches (the card, a scan, a recording) and never closes it, not even when
 nothing watches. If the picture does end (the camera's Wi-Fi was left, lumap was closed, the
@@ -217,18 +214,21 @@ about a minute, and Windows goes back to your own. Press the camera's Wi-Fi butt
 again. While lumap shows its picture the network stays up.</li>
 <li><strong>640x360, about 12 pictures a second</strong>, with the date burnt into the corner.</li>
 </ul>
-<p>The camera sets its own exposure from the whole picture, so a bright projection in a dark room
-comes out burnt white. <em>Exposure</em> on its card asks it to film up to two stops darker or
+<p><strong>Exposure</strong> is how bright a camera takes its picture. This camera sets its own from the whole
+picture, so a bright projection in a dark room comes out burnt white. <em>Exposure of (id)</em> on its card asks it to film up to two stops darker or
 brighter; <em>As the camera has it</em> asks nothing. It is asked while its picture runs and the card
 then shows what the camera says it uses. This has not been tried on a real camera yet: look
 through it to see whether the live picture changes.</p>
+<p>Want the internet on this computer while you use the camera? Connect a phone with a cable and share
+its internet with the computer, which the phone calls <strong>USB tethering</strong>. The computer's own Wi-Fi is then
+free for the camera.</p>
 <p>Windows goes back to a network it joins automatically whenever it likes, which ends the picture:
 turn off <em>Connect automatically</em> for your own network while you use the camera.</p>
 <p><em>Pull 1080p SD card clip from (camera)</em>, on the <strong>Recording</strong> card in Perform, copies the newest clip off the
-camera's own card beside the last take and lines it up by the sync flash. Reading the card ends
+camera's own card beside the last take and lines it up by the <a class="term" data-term="sync-flash" href="../perform/recording.html">sync flash</a>. Reading the card ends
 the live picture, which then needs the battery out and in, so pull it when you are done filming.
 This has only been tested against a stand-in for the camera, not a real one.</p>
-<p>When the camera does not start, the card says why under <em>Look through it</em>: <em>out of reach</em>
+<p>When the camera does not start, the card says why under <em>Look through (id)</em>: <em>out of reach</em>
 when this computer is not on its Wi-Fi or the camera has switched that off, held by another app
 (it answers one at a time: close the camera's own phone app), or which step it refused.</p>
         <footer class="docs-foot">
@@ -257,5 +257,6 @@ when this computer is not on its Wi-Fi or the camera has switched that off, held
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

@@ -21,7 +21,8 @@ enforced by the installer or the code, or listed in the platform table (`docs/pl
 
 - A graphics card with a DirectX 12 driver on Windows (lumap uses DirectX 12 there unless
   the `WGPU_BACKEND` environment variable says otherwise). On macOS it uses Metal, on Linux
-  Vulkan.
+  Vulkan. These are the parts of each system through which programs use the graphics card; there is
+  nothing for you to install.
 - One projector is one window on one display. How many projectors a computer can drive is how
   many displays its graphics outputs can run at once: each projector needs a display output (or
   a splitter that the computer sees as separate displays).
@@ -88,4 +89,4 @@ From the platform table ([Platforms](platforms.md)), these are planned and not r
 - Linux: an installer, starting with the computer, the file association, the `lumap` command on
   the PATH, in-app updates, holding the displays on, device status, now playing and the
   notifications banner.
-- Spout is Windows only.
+- Spout is Windows only. **Syphon** is the same thing on a Mac; lumap does not have it yet.

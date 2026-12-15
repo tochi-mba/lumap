@@ -169,18 +169,21 @@
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">When something fails in a show</li></ol></nav>
 <h1 id="when-something-fails-in-a-show">When something fails in a show</h1>
-<p>What lumap does by itself when the graphics card, the computer or lumap stops.</p>
+<p>What lumap does by itself when the <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a>, the computer or lumap stops.</p>
 <p>If the graphics card stops answering (a driver that hangs, a display that reconnects), lumap
-starts itself again with the same show, its projector windows and show mode, and says so in
-the status line. Edits since the last save come back from the autosave, also in a show that was
-never saved: going live writes it first, and what is kept while live goes into it too. The cue that
+starts itself again with the same show, its projector windows and <a class="term" data-term="show-mode" href="go-live.html">show mode</a>, and says so in
+the status line. Edits since the last save come back from the <a class="term" data-term="autosave" href="../get-started/files.html">autosave</a>, also in a show that was
+never saved: going live writes it first, and what is kept while live goes into it too. The <a class="term" data-term="cue" href="cues.html">cue</a> that
 was on the wall runs again from its start; a song starts with its cue. A live show whose picture
 stands still because lumap is stuck (20 seconds in one part of a frame) comes back in the same way,
 at most once in ten minutes. The log names what it was stuck in. An editor with nothing to draw is
 never restarted.</p>
 <p>When a projector's cable comes out during a show, the health strip says <strong>Projector: unplugged</strong> in
 red, its picture on the console is dimmed and says so too, and the status line no longer counts its
-window. Plug it back in and the picture returns by itself. Errors show over the console until you
+window. Plug it back in and the picture returns by itself. The strip can also say <em>Projector: off</em> (no
+projector window is open), <em>Projector: not full screen</em> (the window does not fill its display) or
+<em>Projector: in a window</em> (it is not on a display of its own: choose one in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>). All is well when it
+says <em>Projector: on</em>. Errors show over the console until you
 press <strong>Dismiss</strong>. <kbd>Ctrl+S</kbd> in a live show that was never saved asks nothing: it saves under the
 show's own name beside the show you opened last, or in <code>lumap</code> among your documents.</p>
 <p><code>--restart-on-stall 5</code> makes that guard act after five seconds, and outside a live show too.
@@ -217,5 +220,6 @@ the screen and go-live check warn <code>&quot;The computer is busy: playing at N
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

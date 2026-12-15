@@ -181,29 +181,29 @@
 <h2 id="perform">Perform <a class="heading-link" href="#perform" aria-label="Link to: Perform"><span aria-hidden="true">#</span></a></h2>
 <p>Perform is the console. Its layout:</p>
 <ul>
-<li>Across the top, the <strong>safety bus</strong>: <strong>GO</strong> (<kbd>Space</kbd>, which only does GO in Perform or a live
-show), <strong>Back</strong>, <strong>Stop all</strong>, <em>Next: 3 · Finale</em> (what GO fades to), the running clock with
-pause and position when the list runs itself, <em>From the top</em>, and the fade bar. On the line
-under it: <strong>Panic blackout</strong> (<em>Lift blackout</em> while on), <strong>Master</strong>, <strong>Music level</strong>, the VU
-meter and the <strong>GO guard</strong>. Then a small monitor of every projector that is on, and health
+<li>Across the top, the <strong>safety bus</strong>: <strong><a class="term" data-term="go" href="cues.html">GO</a></strong> (<kbd>Space</kbd>, which only does GO in Perform or a live
+show), <strong>Back</strong>, <strong><a class="term" data-term="stop-all" href="cues.html">Stop all</a></strong>, <em>Next: 3 · Finale</em> (what GO fades to), the running clock with
+pause and position when the list runs itself, <em><a class="term" data-term="from-the-top" href="self-running-list.html">From the top</a></em>, and the fade bar. On the line
+under it: <strong>Panic blackout</strong> (<em>Lift blackout</em> while on), <strong>Master</strong>, <strong>Music level</strong>, the <a class="term" data-term="vu-meter" href="../design/room-widgets.html">VU
+meter</a> and the <strong>GO guard</strong>. Then a small monitor of every projector that is on, and health
 pills: <em>Camera</em> (when the show has one), <em>MIDI</em>, <em>OSC</em>, <em>Remote</em>, <em>Sound</em> (when the show has
 songs) and <em>Power</em> (when power saving is on). Click a pill to open the <em>Control</em> tab.</li>
-<li>The left rail: <strong>Cues</strong> and <strong>Layers</strong>. <em>Cues</em> holds <em>New cue</em> (<em>Cue name</em>, <em>Fade</em>, <em>Store this
+<li>The left rail: <strong><a class="term" data-term="cue" href="cues.html">Cues</a></strong> and <strong>Layers</strong>. <em>Cues</em> holds <em>New cue</em> (<em>Cue name</em>, <em>Fade</em>, <em>Store this
 look</em>), <em>Countdown</em>, the <strong>Recording</strong> card and the <em>Running order</em>: one card per cue, with its
 own <em>GO</em> and a <em>live</em> pill on the one that is live. Select a card to rename it, to set when it
 <em>Goes at</em> on a timeline, <em>Update cue</em> or <em>Delete cue</em>.</li>
-<li>The right rail: <em>Room ambient</em> (folded), then two tabs. <strong>Show</strong> has the <strong>Music</strong> card and the
+<li>The right rail: <em><a class="term" data-term="room-ambient" href="../ambient/room-switch.html">Room ambient</a></em> (folded), then two tabs. <strong>Show</strong> has the <strong>Music</strong> card and the
 <strong>Show playlist</strong> card. <strong>Control</strong> has <strong>Keyboard</strong>, <strong>Phone remote</strong>, <strong>Control from other
 apps (OSC)</strong>, <strong>Camera</strong> and <strong>MIDI</strong>.</li>
 </ul>
 <h2 id="greyed-out-buttons-and-the-countdown">Greyed-out buttons and the countdown <a class="heading-link" href="#greyed-out-buttons-and-the-countdown" aria-label="Link to: Greyed-out buttons and the countdown"><span aria-hidden="true">#</span></a></h2>
 <p><strong>What greys out and why.</strong> Hover a greyed-out button to see the reason:</p>
 <ul>
-<li><em>GO</em>: <em>No cue to fade to</em> (no cues, or the last cue is live: GO a cue's own <em>GO</em> to go back),
+<li><em><a class="term" data-term="go" href="cues.html">GO</a></em>: <em>No cue to fade to</em> (no <a class="term" data-term="cue" href="cues.html">cues</a>, or the last cue is live: GO a cue's own <em>GO</em> to go back),
 or <em>Held by the GO guard: a doubled press does not skip a cue</em>. The guard holds only the big GO
 and <kbd>Space</kbd>; a cue card's own <em>GO</em> and <em>Back</em> always work.</li>
 <li><em>Back</em>: <em>There is no cue before this one</em>.</li>
-<li><em>Stop all</em>: <em>Nothing is running</em>. It stops the fade, the cues following on, the countdown and
+<li><em><a class="term" data-term="stop-all" href="cues.html">Stop all</a></em>: <em>Nothing is running</em>. It stops the fade, the cues following on, the countdown and
 the music; the look stays, and GO carries on with the next cue.</li>
 </ul>
 <p><strong>The countdown.</strong> Tick <em>Countdown</em> on the Cues tab, set how long it is <em>lasting</em> and what it is
@@ -236,5 +236,6 @@ instead of fading: GO reads <em>GO NOW (8 s)</em>, a pill shows the message and 
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

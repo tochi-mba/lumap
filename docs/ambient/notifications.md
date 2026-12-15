@@ -8,6 +8,14 @@ Show this computer's notifications on the wall, as words or as a glow.
 
 ## The banner
 
+| Setting | What you can choose |
+|---|---|
+| *Banner style* | *Rich (chip, plate, entrance)*: the app's name in a coloured outline, on a faint plate. *Plain (one line)*: just the words. |
+| *Banner entrance* | *Light sweep*: a bar of light leaves the words behind it. *Letters rise*: they come up one by one. *No entrance*: they are simply there. |
+| *Frame colour* | *Auto (from the picture)* picks for you. *Analogous* is a neighbour of the picture's colour, *Complementary* its opposite, *Split complementary* a colour beside the opposite. |
+
+The rest of this page says what each one does, and what it is called in the show file.
+
 **Notifications banner.** *Notifications banner* in a piece's content menu (or
 `"content": {"kind": "notifications"}`) shows the computer's own notifications as they
 arrive: each scrolls across its surface in large letters, twice, and the band goes clear
@@ -21,8 +29,8 @@ it at the head of its words, whole and in its own shape, filling most of the ban
 a very wide picture is fitted, never cropped), travelling with them on every pass; a GIF plays
 as it goes. It is shown in its own colours, never tinted, held under *Picture brightness*
 (`image_peak`, 0.6 when not given, live as `/source/<id>/image_peak`) so a white photo cannot
-light the room: the cap scales the picture's OKLab colour evenly, so hues and saturation stay
-as they are, and a gentle contrast lift helps it read on a grey wall. It fades in and out with
+light the room: the cap dims the whole picture evenly, so its colours stay as they are, and a
+gentle contrast lift helps it read on a grey wall. It fades in and out with
 the words. A picture that is still arriving is waited for a few seconds, and the notification
 comes with it. Untick *Show notification pictures* (`images = false`, `/source/<id>/images`)
 to keep pictures off the wall and show the words alone.
@@ -48,9 +56,8 @@ becomes the banner's dot (a pause) or a hyphen (a range such as 10-12).
 *Frame notification pictures* (`frame`, on when not given, `/source/<id>/frame`) puts the
 picture in a dark mat and a thin frame with a soft glow that fades into the wall, the mat 8 %
 and the frame 4 % of the picture's short side, the mat's bottom a quarter heavier, as framers
-do. The frame's colour comes from the picture. lumap finds the picture's five main colours
-(k-means in OKLab, a perceptual colour space, vivid areas counting a little more) and takes
-its accent: the most colourful one that covers a fair share of it. *Frame colour*
+do. The frame's colour comes from the picture: lumap finds its five main colours and takes the most
+colourful one that covers a fair share of it. *Frame colour*
 (`frame_harmony`, `/source/<id>/frame_harmony`) turns that hue round the colour wheel:
 `complementary` (opposite), `analogous` (30 degrees along), `split` (150 degrees, beside the
 opposite), or `auto` (the default), which answers a grey or one-colour picture with its
@@ -67,7 +74,7 @@ read as one.
 ## The glow
 
 **Notifications glow.** *Notifications glow* (or `"content": {"kind": "notice_glow"}`) is
-the banner's companion for places too far or too soft for words, such as doors seen down a
+the banner's partner for places too far or too soft for words, such as doors seen down a
 hallway. At each notification the whole surface flashes twice, quickly and up to `peak`, 0.42 s
 apart (under three flashes a second), so it is noticed from across the room; then a warm swell
 blooms from the surface's centre and rings ripple out from it; the surface then breathes with a slow heartbeat for exactly as long as the

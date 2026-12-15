@@ -166,6 +166,14 @@
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#follow-the-real-sun">Follow the real sun</a></li>
+          <li class="level-2"><a href="#see-another-hour-now">See another hour now</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#ambient">Ambient</a></li><li aria-current="page">Parts of the day</li></ol></nav>
 <h1 id="parts-of-the-day">Parts of the day</h1>
@@ -179,9 +187,14 @@ part of the day with no piece of its own shows only the pieces marked <em>All da
 clock. Any other hours can be written in the show file (<code>hours = { from = 6.5, until = 9.0 }</code>
 on the piece; <code>until</code> may be past midnight).</p>
 <h2 id="follow-the-real-sun">Follow the real sun <a class="heading-link" href="#follow-the-real-sun" aria-label="Link to: Follow the real sun"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Solar day parts.</strong> Under <em>Ambient</em>, <em>Day parts</em> can stay on <em>Fixed hours</em> or switch to
+<p><strong>Solar day parts.</strong> Under <em><a class="term" data-term="ambient" href="room-switch.html">Ambient</a></em>, <em>Day parts</em> can stay on <em>Fixed hours</em> or switch to
 <em>Follow real sun</em> (NOAA calculation from latitude/longitude or a timezone guess) so Dawn,
 Golden hour, Dusk and Night move with today's real sunrise and sunset.</p>
+<p>lumap needs to know roughly where you are. <em>Guess from timezone</em> works it out from this computer's
+clock, which can be out by an hour. Type your own latitude and longitude for the right minute.</p>
+<h2 id="see-another-hour-now">See another hour now <a class="heading-link" href="#see-another-hour-now" aria-label="Link to: See another hour now"><span aria-hidden="true">#</span></a></h2>
+<p><em>Preview an hour</em> shows how the scene looks at another time of day, without waiting for it: tick it
+and drag <em>Hour</em> from 0 to 24. Untick it to go back to the real time.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -208,5 +221,6 @@ Golden hour, Dusk and Night move with today's real sunrise and sunset.</p>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

@@ -204,23 +204,23 @@
 <tr><td><code>--new-show</code></td><td>Start with a blank show (Start menu action)</td><td>-</td></tr>
 <tr><td><code>--open-show</code></td><td>Show the native Open dialog at launch</td><td>-</td></tr>
 <tr><td><code>--check-updates</code></td><td>Open updates and look for new releases at launch</td><td>-</td></tr>
-<tr><td><code>--osc-port &lt;OSC_PORT&gt;</code></td><td>UDP port for OSC control (0 disables; omit to use the saved setting, 9000 by default)</td><td>-</td></tr>
-<tr><td><code>--lab</code></td><td>Serve the lab: a local automation API for driving lumap from scripts (see docs/developers/lab.md)</td><td>-</td></tr>
+<tr><td><code>--osc-port &lt;OSC_PORT&gt;</code></td><td><a class="term" data-term="udp" href="../rig/controllers.html#where-controllers-come-from">UDP</a> port for OSC control (0 disables; omit to use the saved setting, 9000 by default)</td><td>-</td></tr>
+<tr><td><code>--lab</code></td><td>Serve the lab: a local automation <a class="term" data-term="api" href="../interactive/co-pilot.html">API</a> for driving lumap from scripts (see docs/developers/lab.md)</td><td>-</td></tr>
 <tr><td><code>--lab-port &lt;LAB_PORT&gt;</code></td><td>Port for the lab (with --lab)</td><td><code>7414</code></td></tr>
 </tbody></table></div>
 <p>Example: Open a show in the editor.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap show.lumap.toml">Copy</button><pre tabindex="0"><code class="language-text">lumap show.lumap.toml</code></pre></div>
 <h2 id="lumap-show">lumap show <a class="heading-link" href="#lumap-show" aria-label="Link to: lumap show"><span aria-hidden="true">#</span></a></h2>
-<p>Open a project straight into locked show mode with every output window up.</p>
+<p>Open a project straight into locked <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> with every output window up.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap show [OPTIONS] [PROJECT]">Copy</button><pre tabindex="0"><code class="language-text">lumap show [OPTIONS] [PROJECT]</code></pre></div>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap show"><table class="api-table">
 <thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
 <tbody>
 <tr><td><code>&lt;PROJECT&gt;</code></td><td>Project file; omit it for the show opened last</td><td>-</td></tr>
-<tr><td><code>--start-up</code></td><td>Started with the computer: the ambient scene goes up at once (see Settings, Start with Windows, which writes this command)</td><td>-</td></tr>
-<tr><td><code>--osc-port &lt;OSC_PORT&gt;</code></td><td>UDP port for OSC control (0 disables; omit to use the saved setting, 9000 by default)</td><td>-</td></tr>
+<tr><td><code>--start-up</code></td><td>Started with the computer: the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> goes up at once (see Settings, Start with Windows, which writes this command)</td><td>-</td></tr>
+<tr><td><code>--osc-port &lt;OSC_PORT&gt;</code></td><td><a class="term" data-term="udp" href="../rig/controllers.html#where-controllers-come-from">UDP</a> port for OSC control (0 disables; omit to use the saved setting, 9000 by default)</td><td>-</td></tr>
 <tr><td><code>--restart-on-stall &lt;RESTART_ON_STALL&gt;</code></td><td>Seconds a frame may be stuck before lumap starts again with the show as it was. A live show does that after 20 seconds without this</td><td>-</td></tr>
-<tr><td><code>--remote-port &lt;REMOTE_PORT&gt;</code></td><td>Serve the phone remote on this port (0 disables; omit to use the saved setting)</td><td>-</td></tr>
+<tr><td><code>--remote-port &lt;REMOTE_PORT&gt;</code></td><td>Serve the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> on this port (0 disables; omit to use the saved setting)</td><td>-</td></tr>
 </tbody></table></div>
 <p>Example: Start the show locked, with the phone remote on, and start again if the picture stops for 30 seconds.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap show show.lumap.toml --remote-port 8080 --restart-on-stall 30">Copy</button><pre tabindex="0"><code class="language-text">lumap show show.lumap.toml --remote-port 8080 --restart-on-stall 30</code></pre></div>
@@ -234,8 +234,8 @@
 <tr><td><code>-o, --output &lt;OUTPUTS&gt;</code></td><td>Output ids to render; defaults to every output</td><td>-</td></tr>
 <tr><td><code>--out &lt;OUT&gt;</code></td><td>Destination: a <code>.png</code> file for a single output, otherwise a directory that receives <code>&lt;output&gt;.png</code> per output. Defaults to the current directory</td><td>-</td></tr>
 <tr><td><code>--size &lt;SIZE&gt;</code></td><td>Render size as <code>WxH</code>; defaults to the output's own size</td><td>-</td></tr>
-<tr><td><code>--software</code></td><td>Use the CPU reference renderer instead of the GPU</td><td>-</td></tr>
-<tr><td><code>--ambient</code></td><td>Render the ambient scene (what the room shows between shows) instead of the show. Set <code>LUMAP_CLOCK_TIME=10:10:30</code> for a clock that does not move</td><td>-</td></tr>
+<tr><td><code>--software</code></td><td>Use the CPU reference renderer instead of the <a class="term" data-term="gpu" href="requirements.html#graphics">GPU</a></td><td>-</td></tr>
+<tr><td><code>--ambient</code></td><td>Render the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> (what the room shows between shows) instead of the show. Set <code>LUMAP_CLOCK_TIME=10:10:30</code> for a clock that does not move</td><td>-</td></tr>
 </tbody></table></div>
 <p>Example: Write one picture per projector into the folder frames.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap render show.lumap.toml --out frames">Copy</button><pre tabindex="0"><code class="language-text">lumap render show.lumap.toml --out frames</code></pre></div>
@@ -300,7 +300,7 @@
 <p>Example: Cut a recording of the wall down to where the projectors shine.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap crop-recording take.mp4 show.lumap.toml">Copy</button><pre tabindex="0"><code class="language-text">lumap crop-recording take.mp4 show.lumap.toml</code></pre></div>
 <h2 id="lumap-export-mapping">lumap export-mapping <a class="heading-link" href="#lumap-export-mapping" aria-label="Link to: lumap export-mapping"><span aria-hidden="true">#</span></a></h2>
-<p>Export a show's projector &amp; surface calibration (plus optional scans) as <code>.lumap-map.toml</code>.</p>
+<p>Export a show's projector &amp; surface <a class="term" data-term="calibration" href="../rig/calibration-studio.html">calibration</a> (plus optional scans) as <code>.lumap-map.toml</code>.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap export-mapping [OPTIONS] --out &lt;OUT&gt; &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap export-mapping [OPTIONS] --out &lt;OUT&gt; &lt;PROJECT&gt;</code></pre></div>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap export-mapping"><table class="api-table">
 <thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
@@ -331,32 +331,32 @@
 <p>Example: List the rooms you saved.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap mappings">Copy</button><pre tabindex="0"><code class="language-text">lumap mappings</code></pre></div>
 <h2 id="lumap-export-stage">lumap export-stage <a class="heading-link" href="#lumap-export-stage" aria-label="Link to: lumap export-stage"><span aria-hidden="true">#</span></a></h2>
-<p>Export a Game Mode Stage Kit (<code>stage.json</code> and <code>stage_template.png</code>) for Unity or other engines.</p>
+<p>Export a <a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> Stage Kit (<code>stage.json</code> and <code>stage_template.png</code>) for Unity or other engines.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap export-stage [OPTIONS] &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap export-stage [OPTIONS] &lt;PROJECT&gt;</code></pre></div>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap export-stage"><table class="api-table">
 <thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
 <tbody>
 <tr><td><code>&lt;PROJECT&gt;</code></td><td>Project file</td><td>you must give it</td></tr>
 <tr><td><code>--out &lt;OUT&gt;</code></td><td>Output directory for <code>stage.json</code> and <code>stage_template.png</code></td><td><code>stage-kit</code></td></tr>
-<tr><td><code>--baked-warp</code></td><td>Also export baked 16-bit UV warp maps, L8 edge-blend masks, and <code>LumapBakedWarp.shader</code></td><td>-</td></tr>
-<tr><td><code>--complete</code></td><td>Export the Complete Game Kit: the baked warps plus the Unity (Built-in, URP, HDRP) and Godot 4 starter packs</td><td>-</td></tr>
+<tr><td><code>--baked-warp</code></td><td>Also export baked 16-bit UV <a class="term" data-term="warp" href="../design/surfaces.html">warp</a> maps, L8 edge-blend masks, and <code>LumapBakedWarp.shader</code></td><td>-</td></tr>
+<tr><td><code>--complete</code></td><td>Export the Complete Game Kit: the baked warps plus the <a class="term" data-term="unity" href="../developers/unity.html">Unity</a> (Built-in, URP, HDRP) and Godot 4 starter packs</td><td>-</td></tr>
 </tbody></table></div>
 <p>Example: Write everything a Unity or Godot game needs to know about the room.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap export-stage show.lumap.toml --out stage-kit --complete">Copy</button><pre tabindex="0"><code class="language-text">lumap export-stage show.lumap.toml --out stage-kit --complete</code></pre></div>
 <h2 id="lumap-mcp-companion">lumap mcp-companion <a class="heading-link" href="#lumap-mcp-companion" aria-label="Link to: lumap mcp-companion"><span aria-hidden="true">#</span></a></h2>
-<p>Run a stdio MCP server forwarding Companion tool calls to a running lumap Remote server.</p>
+<p>Run a stdio <a class="term" data-term="mcp" href="../developers/mcp.html">MCP</a> server forwarding Companion tool calls to a running lumap Remote server.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap mcp-companion [OPTIONS]">Copy</button><pre tabindex="0"><code class="language-text">lumap mcp-companion [OPTIONS]</code></pre></div>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap mcp-companion"><table class="api-table">
 <thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
 <tbody>
-<tr><td><code>--remote &lt;REMOTE&gt;</code></td><td>Host:port (or http:// URL) of the running lumap Phone Remote server</td><td><code>127.0.0.1:8080</code></td></tr>
-<tr><td><code>--token &lt;TOKEN&gt;</code></td><td>Optional bearer token (defaults to <code>LUMAP_REMOTE_TOKEN</code> or <code>?token=</code> in URL)</td><td>-</td></tr>
-<tr><td><code>--profile &lt;PROFILE&gt;</code></td><td>Tools offered: <code>companion</code> (the companion only), <code>show</code> (plus live-safe commands and queries) or <code>studio</code> (every command the MCP client may run)</td><td><code>companion</code></td></tr>
+<tr><td><code>--remote &lt;REMOTE&gt;</code></td><td>Host:port (or http:// URL) of the running lumap <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">Phone Remote</a> server</td><td><code>127.0.0.1:8080</code></td></tr>
+<tr><td><code>--token &lt;TOKEN&gt;</code></td><td>Optional bearer <a class="term" data-term="token" href="../developers/lab.html">token</a> (defaults to <code>LUMAP_REMOTE_TOKEN</code> or <code>?token=</code> in URL)</td><td>-</td></tr>
+<tr><td><code>--profile &lt;PROFILE&gt;</code></td><td>Tools offered: <code>companion</code> (the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a> only), <code>show</code> (plus live-safe commands and queries) or <code>studio</code> (every command the MCP client may run)</td><td><code>companion</code></td></tr>
 </tbody></table></div>
 <p>Example: Let an AI app on this computer use lumap's tools, through a running phone remote.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap mcp-companion --remote 127.0.0.1:8080 --profile show">Copy</button><pre tabindex="0"><code class="language-text">lumap mcp-companion --remote 127.0.0.1:8080 --profile show</code></pre></div>
 <h2 id="lumap-assistant-fix-scan">lumap assistant fix-scan <a class="heading-link" href="#lumap-assistant-fix-scan" aria-label="Link to: lumap assistant fix-scan"><span aria-hidden="true">#</span></a></h2>
-<p>Diagnose and tighten a room scan using the Co-Pilot.</p>
+<p>Diagnose and tighten a room scan using the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a>.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap assistant fix-scan [OPTIONS]">Copy</button><pre tabindex="0"><code class="language-text">lumap assistant fix-scan [OPTIONS]</code></pre></div>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap assistant fix-scan"><table class="api-table">
 <thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
@@ -372,7 +372,7 @@
 <p>Example: Ask the Co-Pilot what is wrong with a scan, without letting it change anything.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap assistant fix-scan --project show.lumap.toml --read-only">Copy</button><pre tabindex="0"><code class="language-text">lumap assistant fix-scan --project show.lumap.toml --read-only</code></pre></div>
 <h2 id="lumap-assistant-chat">lumap assistant chat <a class="heading-link" href="#lumap-assistant-chat" aria-label="Link to: lumap assistant chat"><span aria-hidden="true">#</span></a></h2>
-<p>Ask the Co-Pilot something about, or to change, the show.</p>
+<p>Ask the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> something about, or to change, the show.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap assistant chat [OPTIONS] &lt;PROMPT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap assistant chat [OPTIONS] &lt;PROMPT&gt;</code></pre></div>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap assistant chat"><table class="api-table">
 <thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
@@ -391,7 +391,7 @@
 <h2 id="lumap-assistant-eval">lumap assistant eval <a class="heading-link" href="#lumap-assistant-eval" aria-label="Link to: lumap assistant eval"><span aria-hidden="true">#</span></a></h2>
 <p>Run deterministic offline fake-client assistant evaluations.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap assistant eval">Copy</button><pre tabindex="0"><code class="language-text">lumap assistant eval</code></pre></div>
-<p>Example: Run the Co-Pilot's built-in tests, without the internet (for people building lumap).</p>
+<p>Example: Run the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a>'s built-in tests, without the internet (for people building lumap).</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap assistant eval">Copy</button><pre tabindex="0"><code class="language-text">lumap assistant eval</code></pre></div>
 <h2 id="lumap-assistant-prompts">lumap assistant prompts <a class="heading-link" href="#lumap-assistant-prompts" aria-label="Link to: lumap assistant prompts"><span aria-hidden="true">#</span></a></h2>
 <p>Generate or verify the system prompt derived from <code>.claude/skills/lumap-show/SKILL.md</code>.</p>
@@ -402,7 +402,7 @@
 <tr><td><code>--check</code></td><td>Verify the generated prompt matches <code>SKILL.md</code> without drift (exit 1 on drift)</td><td>-</td></tr>
 <tr><td><code>--mode &lt;MODE&gt;</code></td><td>Prompt specialization (<code>fix-scan</code>, <code>chat</code>, or <code>eval</code>)</td><td><code>fix-scan</code></td></tr>
 </tbody></table></div>
-<p>Example: Check that the Co-Pilot's instructions are current (for people building lumap).</p>
+<p>Example: Check that the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a>'s instructions are current (for people building lumap).</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap assistant prompts --check">Copy</button><pre tabindex="0"><code class="language-text">lumap assistant prompts --check</code></pre></div>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
@@ -430,5 +430,6 @@
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

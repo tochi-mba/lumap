@@ -166,17 +166,63 @@
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#set-it-up">Set it up</a></li>
+          <li class="level-2"><a href="#keep-it-out-of-the-way">Keep it out of the way</a></li>
+          <li class="level-2"><a href="#what-your-ai-may-see">What your AI may see</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#interactive">Interactive</a></li><li aria-current="page">AI Companion</li></ol></nav>
 <h1 id="ai-companion">AI Companion</h1>
 <p>Put a talking character on the wall.</p>
+<p>Two words on the card: <strong>TTS</strong> is text to speech, the computer reading words out loud.
+<strong>Speech-to-text</strong> is the other way round, a program that writes down what you say.</p>
 <p><strong>AI Companion (<code>lumap.companion.v1</code>).</strong> The Interactive workspace's <em>AI Companion</em> card plugs any
-assistant (HTTP/OSC/Lab or Python/Node SDK) into mapped room surfaces with an uploaded face or
+assistant (<a class="term" data-term="http" href="../developers/lab.html">HTTP</a>/<a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>/Lab or Python/Node <a class="term" data-term="companion-sdk" href="../developers/companion-clients.html">SDK</a>) into mapped room surfaces with an uploaded face or
 expressive avatar, speech bubbles + TTS, camera user tracking, automatic blurry/shadowed/cluttered/user
 dead-zone avoidance, show-pause &amp; inactivity sleep options, adaptive bubble text scaling on soft
 walls, incremental event polling (<code>/api/companion/events</code>), granular simulated-wall vs. clean vs.
 masked AI vision feeds (<em>Leave out blurry/shadowed/unmapped zones</em>, per-surface allow/block
 policies, camera privacy guard, and live <em>Preview what your AI sees</em>) (see <a href="../developers/companion.html">the Companion guide</a>).</p>
+<h2 id="set-it-up">Set it up <a class="heading-link" href="#set-it-up" aria-label="Link to: Set it up"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>In the Interactive <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>, open <em>AI Companion</em> and tick <em>Enable AI Companion</em>.</li>
+<li><em>Target projector</em> is where it lives. <em>Auto projector</em> lets lumap choose.</li>
+<li>Pick an <em>Avatar style</em>: <em>Expressive face</em> (eyes and a mouth that show its mood), <em>Glowing orb</em>,
+<em>Minimal card</em> (a ring with a dot) or <em>Retro terminal</em>. Or press <em>Upload face image…</em> to use a
+picture of your own.</li>
+<li>Choose whether it follows you. <em>Stay beside user (camera)</em> keeps it on a clear place next to you,
+<em>Follow user (camera)</em> moves it towards you, and <em>Manual / AI only</em> leaves it where it is put.</li>
+</ol>
+<p>A picture of your own can blink and talk too. Give it one <em>Sprite sheet image</em>, with every face in
+rows and columns, or separate pictures: the <em>Head layer</em> and the eyes and mouth over it.</p>
+<h2 id="keep-it-out-of-the-way">Keep it out of the way <a class="heading-link" href="#keep-it-out-of-the-way" aria-label="Link to: Keep it out of the way"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Keep it out of the way"><table class="api-table">
+<thead><tr><th scope="col">Tick</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td><em>Auto-avoid blurry zones</em></td><td>Keeps off places where the projector is out of focus</td></tr>
+<tr><td><em>Auto-avoid shadows</em></td><td>Keeps off places the projector cannot reach</td></tr>
+<tr><td><em>Auto-avoid cluttered areas</em></td><td>Keeps off shelves, pictures and busy places the scan found</td></tr>
+<tr><td><em>Pause during running shows</em></td><td>Steps aside while a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> list runs</td></tr>
+<tr><td><em>Adaptive text size on soft walls</em></td><td>Makes the words bigger where the picture is soft</td></tr>
+</tbody></table></div>
+<p><em>Idle sleep (s)</em> is how many seconds without anything happening make it look sleepy; 0 turns that off.
+On the canvas, <em>Best AI spot</em> marks the place lumap would choose for it.</p>
+<h2 id="what-your-ai-may-see">What your AI may see <a class="heading-link" href="#what-your-ai-may-see" aria-label="Link to: What your AI may see"><span aria-hidden="true">#</span></a></h2>
+<p>Nothing reaches your assistant from the wall unless <em>Enable AI vision feed</em> is ticked. These shape
+the picture it gets:</p>
+<ul>
+<li><em>Simulate focus blur</em> shows it the wall as soft as people see it, not the sharp original.</li>
+<li><em>Mask user dead zones</em> leaves out the places you marked as off limits.</li>
+<li><em>Let external AI override view filters</em> lets the assistant ask for another view than the one you
+set here. Leave it off unless you trust the program.</li>
+</ul>
+<p><em>Developer plug-in (lumap.companion.v1)</em>, at the end of the card, saves the files a programmer needs
+to connect an assistant.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -203,5 +249,6 @@ policies, camera privacy guard, and live <em>Preview what your AI sees</em>) (se
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

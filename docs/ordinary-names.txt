@@ -1,0 +1,1754 @@
+# says what it does where it stands: a button, a field, a heading, a short message
++ Current show
+A colour for each app
+A film from its start
+A film plays or is held
+A film starts again at its end
+A line under the flower
+A line under the timer
+A look moves with the music
+A look over it
+A picture of its own
+A place
+A plain four-corner surface again
+A projector's brightness
+A quarter turn
+A second camera
+A short tap on both motors
+A surface shown or hidden
+Accent colour
+Across the room
+Action
+Active owner
+Active sender (leave empty)
++ Add
+Adaptive text size on soft walls
+Add (network) as a camera
+Add a projector
+Add a projector first
+Add a projector to use this display
+Add a show first
+Add a surface first
+Add a surface to this projector
+Add a zone
+Add as separate surfaces
++ Add camera
+Add frame folder...
+Add keyframe
+Add layer
+Add media...
+Add point
+Add projector
++ Add show...
+Add songs
+Add surface
++ Add surface here
+Add to ambient
+Add to canvas
+Add to group
+Add your first surface
+Add your media...
+Additional & role cameras
+Address
+Adds this recipe, fitted to this show
+Advanced
+After sunset
+Afternoon
+AI View Mode
+AI zones
+AIM THE CAMERA
+Alert
+Align
+Align all
+Alignment grid on the canvas (G)
+All
+All day
+All Projectors (Main Camera)
+All surfaces (stage)
+Allow AI to access live camera
+Allow internet fetch (opt-in)
+Allow photos & approve
+Allow sending room photos to Claude
+Already looking
+Also called
+Also locate controller light
+Alt+[ / Alt+]
+Alt+click
+Always on Top (Detached)
+Amber shade
+Anchor X
+Anchor Y
+AND IF
+Animated face
+Animation speed
+Any camera zone
+Any change
+Any notification
+Any track
+App update
+Appearance
+Apply and check until aligned
+Apply corrections
+Apply patches
+Apply redesign
+Apply to all on this projector
+Apply to selected surfaces
+Apply to: All on P1
+Apply to: No projector yet
+Apply to: S1
+Approaching controller
+Approve
+Arrange
+Arrange the projectors across the displays (T)
+Arrows / Tab
+As long as the music
+As the camera has it
+Ask
+Ask about this room, scan, or layout...
+Ask Claude
+Ask first
+Asset browser
+Assign target projector fullscreen to this display
+Assistant budget
+Assistant name
+Atelier
+Aurora
+Auto (from the picture)
+Auto projector
+Auto-avoid blurry zones
+Auto-avoid cluttered areas
+Auto-avoid shadows
+Automatic
+Autumn lanterns
+Avatar style
+Back
+Back to 1
+Back to four corners
+Back to the drawn face
+Backing plate behind the words
+Band aspect
+Banner entrance
+Banner style
+BARE WALL
++ Battery -> Status
+Battery flat
+Battery low
+Battery low -> Status panel
+Battery threshold
+Bauhaus
+Beat and energy
+Before going live
+Before you go live
+Bend into a curve
+Bend the surface onto a curved object
+Best AI spot
+Between hours
++ Blank rule
+Blend
+Blend check (white)
+Blends need two projectors that overlap
+Blink every (s)
+Block surface
+Blocks
+Blue gain
+Blur and shadows
+Blurred area (box shown)
+Both lamps located
+Bouncing light
+Break minutes
+Breathe in
+Breathe out
+Breathe with the light
+Brick
+Bricks
+Brightness
+Brightness of the whole show
+Bring forward
+Bring group to front
+Bring in front of all layers (Ctrl+Shift+])
+Bring in front of every other surface
+Bring it back
+Bring layer to front
+Bring piece forward
+Bring surface forward
+Bring surface to front
+Bring to front
+Browse...
+Browse recordings folder
+Brush
+Built-in game mode
+Buzz when an arc strikes it
+By hand
+By shape
+Calm
+Camera awareness
+Camera busy
+Camera delay
+Camera device
+Camera feed is frozen
+Camera is busy in another app
+Camera moved 8 px since the scan
+Camera name
+Camera picture
+Camera picture with zones
+Camera trouble: ...
+Camera zone
+Camera: no picture
+Cameras are chosen before a recording starts
+Cancel
+Cancel camera
+Cancel countdown
+Cancel learn
+Cancel locate
+Cancel placing
+Cancel the cut
+Candle
+CandleGlow
+Cannot tell
+Card
+Centre its sticks
+Changes
+Check & fine-tune
+Check again
+Check for updates
+Check in today
+Check its position
+Check the alignment
+Check where it lands
+Check with the camera
+Checker
+Checkerboard
+Checking...
+Checking alignment
+Checking close up
+Checking the new camera's view...
+Cherry blossom drift
+Choose a folder and export the kit
+Choose content
+Choose param
+Choose piece
+Choose pose
+Choose surface
+Circle / B
+Classic
+Clean projector
+Clear ambient
+Clear Camera binding
+Clear canvas selection
+Clear card
+Clear controller pin
+Clear every lamp's place
+Clear face
+Clear search
+Clear speech
+Clear the face
+Clear the paint
+Clear wall only
+Click any tile to apply
+Click to assign
+Click to open Perform Control settings
+Click to save now (Ctrl+S)
+Clip
+Clip duty
+Clip name
+Clip preset
+Clip pulse rate
+Clip waveform
+Clock
+Clock colour
+Clock glow
+Clock with digits
+Clock with hands
+Close
+Close every projector window
+Close its window
+Close Mini-Window
+Close output menu
+Close projectors
+Close settings
+Close the kit dialog
+Close window
+Closes this camera and opens it again
+Clutter
+Collapse recording details
+Colour
+Colour bars
+Colour cycle
+Combine all into one
+Combine into one surface
+Comes back after
+Comes on between shows by itself
+Complete Game Kit
+Connect
+Connect automatically
+Connect your own game
+Content library
+Control
+Control**, on the
+Controller button
+Controller connected
+Controller glow
+Controller heard
+Controller off
+Controller OK
+Controller shaken
+Controllers and roles
+Controllers may vibrate
+Convert to Quad
+Cool Daylight
+Cool mist
+Copied the rule's trace line
+Copy Claude Desktop set-up
+Copy Cursor set-up
+Copy plain link
+Copy recordings folder
+Copy remote URL
+Copy surface
+Copy this take's path
+Copy trace line
+Corners
+Couldn't check
+Countdown (s)
+Cover the whole projector
+Create 1 projector
+Create without saving
+Cross / A
+Crosshair
+Ctrl+[ / Ctrl+]
+Ctrl+K · Esc
+Ctrl+N / Ctrl+O
+Ctrl+S / Ctrl+Shift+S
+Ctrl+Y / Ctrl+Shift+Z
+Ctrl+Y or Ctrl+Shift+Z
+Curious
+Curve
+Curve grid
+Curve patches across
+Curve patches down
+Custom address
+Custom rule
+Customize
+Cut
+Cut (0 s)
+Cut it out of
+Cycle through stacked surfaces under the pointer
+Dark after quiet
+Daylight
+Daylight (80%)
+Default falling poem
+Delete / Backspace
+Delete camera zone
+Delete for good
+Delete keyframe
+Delete projector
+Delete selected
+Delete surface
+Delete the room
+Delete this projector
+Delete this rule
+Delete this shape
+Delete this surface
+Delete this take
+Delete this zone
+Delete zone
+Deny
+Depth
+Design from prompt
+Design guide
+Desk shelf
+Detach into native OS window
+Detect newly connected displays or projectors now
+Detect newly plugged-in or switched-on projectors now
+Developer plug-in (lumap.companion.v1)
+Device
+Devices and controller
+Devices bar
+Digits
+Digits clock
+Dim
+Dim Lamp (25%)
+Dimmed & hatched
+Discard
+Dismiss
+Displays (add a projector first)
+Dock
+Dock as floating editor PiP
+Done
+Done in the open show
+Done placing
++ Doorbell
+Door slam
+Doorbell -> Double Tap & Gold
+Doorbell / Double
+Download
+Download automatically
+Download update
+Downloading and verifying securely in the background...
+Drag handle / body
+Drag to reorder song
+Draw at this computer
+Draw it over the layer above
+Draw it over the piece above it
+Draw it under the layer below
+Draw it under the piece below it
+Draw with
+Drawing
+Drawing webcam
+Drop group to send to back
+Drop here to send to back
+Drop to add to the show
+Duplicate
+Duplicate  (Ctrl+D)
+Duplicate all
+Duplicate piece
+Duplicate rule
+Duplicate shape
+Duplicate the selected surfaces
+Duration
+Edges
+Edges from
+Edit
+Edit countdown
+Edit in Design
+Edit piece...
+Editor
+Editorial
+Effect
+Empty = notification title/body
+Empty minutes
+Enable AI vision feed
+Enable assistant
+End hour
+Engine
+Entering controller
+Error
+Esc Esc
+Escape twice
+Escape twice unlocks the editor
++ Evening Lamp
+Every day
+Every live show
+Every pet
+Every projector black
+Every projector black (B)
+Everything
+Everywhere
+Exit
+Exit to wall
+Expand
+Expand recording details
+Expanded automatically in Studio mode
+Export & Import
+Export Complete Game Kit...
+Export mapping...
+Expressive face
+Extinguish
+Eye-safe beam dimming with
+Eyes open layer
+Eyes shut layer
+Facade
+Face and mood
+Face animation
+Fade after (s, 0 keeps)
+Fade master back
+Fade master to black
+Fade out
+Fader from
+Fader to
+Fades in over
+Fallback
+Feed 1920x1080 at 60 fps
+Feedback host:port
+Feedback off
+Fill about this much
+Fill monitor ...
+Fill the projector again
+Film
+Films the wall through the camera (R)
+Find it with the camera
+Finding the projector's light
+Finished
+Finishes the video file (R)
+Finishing the recording
+Fire
+Fire custom
+Fire full-power 500ms dual-motor vibration test
+Fit
+Fit the projector
+Fit the view
+Fit view
+Fix it with Claude
+Fix the camera first
+Fix the scan with Claude
+Fixed hours
+Fixed on surface
+Flash
+Flash duration
++ Flash LED
+Flash its light
+Flash names
+Flash OFF
+Flash ON
+Flash on tile alerts
+Flash slow
+Flash steady
++ Flash surface
+Flat sharp bands for text
+Flatten the curve
+Flip
+Flip horizontal
+Flip vertical
+Flip wipe axis
+Flips the camera's picture left to right
+Flips this camera's picture left to right
+Floating
+Floating window
+Focus
+FOCUS 25:00
+Focus blur
+Focus: projector pixels of blur
+Follow after
+Follow Canvas
+Follow time of day
+Follow user (camera)
+For game developers
+Forget
+Forget centre
+Forget it
+Forget its place
+Forget this control
+Frame colour
+Frame notification pictures
+Frames per second
++ Fri 9pm -> Mix
+Friday 9 pm -> Start mix
+From the command line
+Front
+FULL WALL
+Fullscreen
+G / S
+Game
+Game paused
+Game sound volume
+Game sounds
+Game surface
+Gap (s)
+Getting the camera ready
+Give its seat away
+Glow
+Glow brightness
+Glow colour
+Glow with the room's colour
+Glowing orb
+Go here next
+Go live anyway
+Go live now
+Goes at
+Good spot - take the photo
+Green gain
+Greet
+Greeting
+Greeting pulse
+Grey ramp
+Grey steps
+Grid
+Grid pulse
+Group selected surfaces
+Guess from timezone
+Hand tracking & desk paint
+Hands
+Hands cannot be followed here
+Hands clock
+Happy
+Head bob
+Head layer
+Heartbeat
+Hearts
+Heaviest sources
+Heavy (L)
+Height
+Height of that part
+Hide
+Hide all
+Hide ambient
+Hide controller diagram
+Hide group
+Hold
+Hold / release projector wall snapshot
+Hold it off
+Hold it open
+Hold the ball and the paddle still
+Hold wall snapshot
+HOLDING WALL
+Hour
+How bright a surface is
+How bright the resting room is
+How loud its sounds are
+How loud the songs are
+How much blue it shows
+How much green it shows
+How much red it shows
+How solid a surface is
+How solid one piece is
+How strongly they vibrate
+Hz
++ If after sunset
++ If ambient
++ If between hours
++ If show running
+Idle sleep (s)
+Ignore
+Illusion colour
+Import mapping...
+In a row
+In a stack
+In shadow / blocked
+In the beam
+In this show
+In use
+Include AI's own face/bubble
+Ink
+Inside controller
+Inspect settings...
+Install and restart
+Install without saving
+Intensity
+Interactive mode
+Interactive room mascot with poses and moods
+Intro
+It was moved since it was located
+Its brightness
+Its contrast
+Its lamp
+Its neighbour, fading in
+Its own file
+Its role
+Its sharpening
+Its sounds heard
+Its window fills its display
+Join (network)
+Joining...
+Jump to pin
+Kaleidoscope
+Keep all ... separate
+Keep game window focused
+Keep it
+Keep my connection
+Keep my surface content
+Keep the camera open
+Keep the scene off
+Keep the song's beat
+Keep-out zone
+Keeping lumap current
+Keyboard
+Keyboard shortcuts
+Keyframe ease
+Keyframe heavy motor
+Keyframe light motor
+Keyframe time
+L1 / LB
+Lab
++ Lamp mode
+Lamp glow
+Last photo
+Last picture
+Lat
+Later
+Latest releases
+Launch
+Launch ball / fire
+Launching to room
+Lay over every scanned projector
+Lay over the room
+Layer order
+Layered parts
+Leap
+Learn
+Learn address
+Learn as button
+Learn as fader
+Learn as switch
+Learn button
+Learn fader
+Learn switch
+Learn target
+Leave out blurry zones
+Leave out blurry/shadowed/unmapped zones
+Leave out quiet bars
+Leave out shadowed zones
+Leave the Pick tool (Esc)
+Leave the Pin tool (Esc)
+Leaving
+LED Off
+Left / Right or A / D
+Left stick drifts (rests at +0.15)
+Less
+Let a paused show run on
+Let external AI override view filters
+Let it fill its whole surface again
+Let it go
+Let the wall go live again
+Letters rise
+Letters text
+Level
+LibraryState
+Light (R)
+Light and dark
+Light speed
+Light stays off this object
+Light sweep
+Lighting the wall to find the projection
+Line colour
+Lissajous laser
+List hits too
+Listen again
+Listen through the microphone
+Listen to the songs again
+Listen to this song again
+Listening
+Listening on port 9000: 3 messages received
+Live camera reaction
+Live camera video feed
+LIVE Fullscreen
+Live input
+LIVE, not full screen
+Living room
+Loading the scan...
+Local
+Local (optional net)
+Local folder / file
+Locate
+Locate again
+Locate in beam
+Located
+Locating
+Locating controller
+Lock
+Lock  (L)
+Lock all
+Lock Aspect Ratio
+Lock group
+Lock or unlock (L)
+Lock or unlock the selected surface
+Locked while the show is live
+Lon
+Look closer
+Look closer with the camera
+Look for cameras again
+Look for takes again
+Look through (id)
+Look through it
+Look through the camera
+Looking...
+Looking for cameras...
+Loop
+Loud Buzz (12 Hz)
+Low laptop battery threshold
+Made
+Main
+Main camera
+Make a show by itself
+Make a surface
+Make it curved
+Make one projector per display
+Make unique
+Manual
+Manual / AI only
+Manual 4-corner pin
+Manual lamp
+Map with the wall
+Mapped controls
+Mappings
+Marble run
+Mark it busy for another app
+Mark safe spots
+Master to 0%
+Master to 0% (black)
+Master to full
+Match source aspect
+Match the content's shape
+Max 100%
+Maximum blur threshold
+Measure from white photo
+Measured Scan Light
+Measuring frame timing...
+Menu
+Messages -> Flash hallway
++ Messages -> Hallway
+Microphone
+Midday
+Midnight (0%)
+Min
+Min light
+Minimal card
+Minute
+Minutes
+Mirror
+Mirror (id)
+Mirror left and right
+Mirror the picture
+Missing on the disk: ...
+Mood
+More
+More surface actions
+Mouth open layer
+Mouth shut layer
+Move down
+Move earlier
+MOVE EVERY DAY
+Move group backward
+Move group forward
+Move later
+Move layer down
+Move layer up
+Move one layer behind (Ctrl+[)
+Move one layer forward (Ctrl+])
+Move paddle / ship
+Move song down
+Move song up
+Move this show earlier
+Move this show later
+Move this song down
+Move this song up
+Move to clearest spot
+Move to group
+Move up
+Move with the music
+Moved since the scan: P1 (12 px)
+Movement or presence in a camera zone
+Music
+Music & Soundtrack
+Music changes
+Music glow
+Music level
+Music state
+Mute beam
+Mute every projector to black immediately (B)
+Mute microphone
+Mute SFX
+Muted
+MY DAY
+Name
+Nature
+Neutral
+New / open show
+New Empty Room
+New group from selection
+New group name
+New pin name
+New projector name
+New show
+New show, keep the projectors
+New Year's Eve show
+New zone name
+Next
+Next show
+Next: 3 · Finale
+Night garden
+No camera detected
+No controller detected
+No entrance
+No frames from the game yet
+No handles, no accidental drags (L)
+No matches
+No matching commands
+No message yet
+No pins yet
+No projector is on
+No projector yet
+No projectors yet
+No room game is running
+No room scan yet
+No show running
+No sound attached
+No surface to put pieces on
+No surfaces yet
+No, it is Pad 2
+Noise
+NOT FULL SCREEN
+Not great here - see below
+Not heard yet
+Not here now
+Not listening
+Not live: the picture is frozen
+Not located yet
+Not made yet
+Not now
+Not seen by the camera
+Not shown: the gauges read this computer
+Not used
+Not yet
+NOTE BOARD
+Nothing is running
+Nothing placed yet
+Nothing to do
+Nothing yet
+Notify only
+Nova
+Now
+Nowhere yet
+Nudge
+Number
+Off (full performance)
+Off (manual only)
+Off the displays (floating)
+On or off
+On P1, top first
+On the picture
+On the wall
+On the welcome screen
+One camera
+One piece shown or hidden
+One projector demo
+One projector only
+One slider from relaxed to strict
+One undo step each
+Open this controller now
+Open...
+Open a show
+Open all placed windows
+Open containing folder
+Open Control
+Open Design
+Open its window
+Open Lab activity popover
+Open recordings folder
+Open room
+Open Settings
+Open the cut's folder
+Open the music
+Open window
+Open without saving
+Options
+Options / Start
+Or drag across the camera picture
+Orb
+Orbit
+Out of date
+Outline
+Outline mapped surfaces
+Outline: the projector's light, all in view
+Output & Wall Routing
+Output: Off
+Outside mapped surfaces
+Overlap 384x1080 px
+Override ends after empty
+P1 has no display yet
+Pace
+Packs
+Pad
+Pad low
+Palette
+Panel
+PanelState
+Param kind
+Param on
+Param text
+Param value
+Part of the day
+Participating cameras
+Party
+Passes
+Paste surface here
+Path
+Path to folder or file
+Patrol speed
+Pattern
+Patterns & Solids
+Pause
+Pause during running shows
+Pause game
+Pause show
+Pause the lab
+Pause timer
+Peak
+Permission
+Pet
++ Pet acts
+Pet colour
+Pet pose
+Photo opacity
+Photo spot
+Photographed
+Pick a new face...
+Pick no piece
+Pick sound...
+Pick tool
+Pick track...
+Picture brightness
+Picture size
+Piece all day
+Piece blend
+Piece fills its surface
+Piece sound
+Piece style
+Piece visible
+Pin this corner
+Pin tool
+Pin virtual controller here
+Place it by hand
+Place on free displays
+Placement
+Placement reminder (optional)
+Plain (one line)
+Plain white light
+Play
+Play clip
+Play from here
+Play from start
+Play from this song
+Play music
+Play the reveal on the wall
+Play this piece's sound once
+Play with it
+Play without Pad 2
+Play without saving
+Playful
+Playlist
+Pop out
+Portal
+Pose
+Position
+Power
+Power & battery
+Power mode
+Power settings
+Power: battery low
+Precise
+Presence & Boundaries
+Presence changes
+Presence fade
+Presence state
+Presence: Active
+Presence: Dark
+Presence: Greeting
+Presence: Manual only
+Presence: Resting
+Preset or l,r,ms,hz (e.g. 1.0,1.0,900,12)
+Press it once
+Pressed
+Preview
+Preview piece now
+Preview what your AI sees
+PREVIEW WINDOW
+Priority
+Privacy
+Private
+Private area
+Project Media
+Projected
+Projector light
+Projector moved
+Projector position not checked since opening
+Projector unplugged
+Pull 1080p SD card clip from (camera)
+Pulse speed
+Pure black
+Purpose
+Push canvas edits to held wall
+Pushed changes to wall (fade)
+Put light here
+Put on a display
+Puts this camera's picture away
+Quick fade
+Quiet below
+Quit without saving
+R1 / RB
+Radius
+Rain on the window
+Rainbow
+Ramp
+Ramp up
+Raw
+Raw Projector Output
+Re-aligning
+Re-aligning the scans to the camera...
+React to game events
+Read-only (show live)
+Reading
+Reading this computer...
+README.md
+Reads the recording folders again
+Reads the scan's
+Ready to go live
+Rebuild show
+Recall a spot
+Recent notifications
+Recent shows
+Reconnecting...
+Record another angle of the show
+Record it when it plays
+Record on and off (twice to stop)
+Record shows through the camera
+Record the show
+Record the show through the camera
+Record this show
+Recordings folder
+Recover
+Red gain
+Redo
+Refresh
+Refresh the camera list
+Release
+Release it back to lumap
+Release notes
+Relink file...
+Remote
+Remote network
+Remote port
+Remote: off
+Remote: on
+Remove
+Remove entry from playlist
+Remove from ambient
+Remove from group
+Remove from show
+Remove from the show
+Remove made show
+Remove saved clip
+Remove song
+Remove this action
+Remove this camera
+Remove this condition
+Remove this pin
+Rename
+Rename group
+Rename it
+Rename pin
+Rename this camera
+Rename this surface
+Rename this zone
+Rendering preview...
+Rescan
+Rescan displays
+Rescan networks
+Rescanning displays...
+Reset colour
+Reset its range to 0 to 1
+Reset its sensitivity
+Reset path
+Reset shape
+Reset surface filters
+Reset the score and start again (R)
+Reset this corner
+Reset timer
+Reset to default
+Reset zone sensitivity
+Reset zoom
+Resolution
+Rest after quiet
+Restart
+Restart game
+Resting brightness
+Restore projector output (B)
+Resume
+Resume game
+Resume show
+Resume the playlist starting from this show
+Retro terminal
+Retry camera
+Return home
+Return to ambient at the end
+Review them in Design
+REX TECHNOLOGIES
+Rich (chip, plate, entrance)
+Right bookshelf, aimed at hallway door
+Right-click on the canvas
+Role
+Role for
+Romance
+Room
+Room and presence
+Room content
+Room empty
+Room empty 60 min
+Room light
+Room light level
+Room map: drag to turn it
+Rotate
+Rotate (id) left
+Rotate (id) right
+Rotate 90°
+Rotate left
+Rotate right
+Rotate to match the projector
+Rule name
+Run during show
+Running order
+Save
+Save / save as
+Save and create
+Save and install
+Save and open
+Save and play
+Save and quit
+Save and start
+Save as...
+Save camera
+Save clip with the show
+Save current spot...
+Save name
+Save room spot...
+Save show
+Save spot
+Save the show
+Saved spot
+Scale
+Scan a projector first
+Scan again
+Scan anyway
+Scan carefully (slower, for daylight)
+Scan dark
+Scan details
+Scan from this spot
+Scan it with the camera
+Scan my room
+Scan ready
+Scan reveal
+Scan the room (every projector)
+Scan this projector
+Scanned carefully for daylight
+Scanning
+Scanning the room
+Scene
+Scenes
+Schedule
+Screen size
+Scroll / Space+drag / middle-drag
+Scroll speed
+Search commands
+Search library
+Seasonal
+Seconds per photo
+Seconds without anybody before the room rests
+See the focus & room realism
+See the projector picture
+See the stage
+See the whole room
+See them in Design
+Seen
+Seen 3+ times
+Seen twice
+Select a projector
+Select a surface
+Select a surface first
+Selected: Surface S1
+Send ambient away
+Send back
+Send behind all layers (Ctrl+Shift+[)
+Send behind every other surface
+Send changes back
+Send group to back
+Send layer to back
+Send piece back
+Send speech bubble
+Send surface backward
+Send surface to back
+Send test notification
+Send to back
+Sensitivity
+Set a date as YYYY-MM-DD
+Set blend widths where placed projectors overlap
+Set blend widths wherever placed projectors overlap
++ Set param
+Set up my room
+Settings...
+Shade
+Shade everything standing off the main wall
+Shadow
+Shadow fill
+Shadow monsters
+Shadows
+Shape
+Share / Back
+Share the live camera
+Sharpen the unsure spots
+Sharpness
+Sheet columns
+Sheet rows
+Shift+click / Ctrl+click
+Shortcut: 0 (zero)
+Shortcuts
+Show
+Show / hide coach tips bar
+Show / hide projector preview windows
+Show 2 starts in 5 s
+Show album art
+Show all
+Show ambient
+Show and edit this projector's picture
+Show controller diagram
+Show every look
+Show fewer looks
+Show fewer recent shows
+Show fewer spots
+Show found surfaces
+Show grid
+Show group
+Show is running
+Show it on the wall
+Show length
+Show made show layers
+Show notes
+Show notification pictures
+Show on
+Show on wall
+Show or hide
++ Show piece
+Show position
+Show remote
+Show seconds
+Show shadows
+Show starting
+Show status labels
++ Show surface
+Show the file in the file manager
+Show the focus blur
+Show the laptop battery
+Show the network name
+Show the phone battery
+Show the start page when lumap opens
+Show the trouble spots
+Show the Wi-Fi
+Show this page when lumap opens
+Show this take in its folder
+Show track progress
+Show visualizer
+Show volume bar
+Show's camera (default)
+Shown whatever the hour
+Shows
+Side A
+Signal
+Silent
+Simple
+Simple thresholds
+Simulate focus blur
+Simulate room washout
+Simulate shadows
+Simulated
+Simulated Real Wall
+Simulated wall (blur + shadows)
+Sit
+Skip
+Skip controller
+Skip next
+Sleep
+Sleepy
+Slowly, for daylight
+Smooth
+Snap
+Snap corners
+Snap edges
+Snap to the room edge
+Snow on wall
++ Someone comes in
+Someone comes in -> Welcome
+Song
+Sound
+Sound: no player
+Sound: ready
+Sparkle
+Speaking
+Spec
+Speed
+Spin speed
+Spin the view
+Split (Clean | Simulated)
+Split complementary
+Split Wipe Compare
+Spot
+Spot name
+Sprite sheet
+Sprite sheet image
+Square, with a checkerboard
+Stage Layout
+Stage/Wall
+Standing by
+Stands outside every projector's light
+Stars
+Start
+Start from a saved spot
+Start from the demo
+Start hour
+Start listening
+Start or stop recording
+Start remote
+Start timer
+Start with Windows
+Start without saving
+Starter recipes
+Starting installer...
+Starting the camera...
+Starting the drawing webcam...
+Starts
+Status brightness
+Status colour
+Status colour of its own
+Status layout
+Status style
+Stay beside user (camera)
+Stay on mapped surfaces
+Stay threshold
+Steady
+Steer with the camera
+Step
+Steps
+Still face
+Still to do
+Stop
+Stop clip
+Stop fade
+Stop game
+Stop game mode
+Stop listening
+Stop looking
+Stop looking through it
+Stop music
+Stop placing
+Stop playlist
+Stop recording
+Stop remote
+Stop scanning
+Stop the playlist first
+Stop the room game
+Stops
+Store this look
+Strength
+Strictness
+String
+Studio thresholds
+Sun event
+Sun is up
+Sun is up (off: after sunset)
++ Sunset -> Evening
+Sunset -> Evening scene
+Surface to block
+Surfaces & layers
+Sweep left to right
+Switch camera
+Switch it on
+Switch Starter / Studio mode
+Switch to Projector view
+Sync with scene
+Take photo from here
+Take the pattern down
+Take this layer off
+Take this song off
+Talk frames/s
+Talk now
+Tap
+Tap again to unlock editor
+Tap once to keep the screen on
+Target
+Target date
+Target projector
+Tell it
+Test fire this zone
+Test message
+Test notification
+Test this spot
+Test topic
+Text
+Text colour
+Text size
+That lamp glows with the room's colour
+That lamp's brightness, of the room's
+The camera did not see
+The camera missed this side
+The camera moved since the scan
+The computer is busy
+The controller
+The copied surface, centred on this spot
+The music has lost a file: ...
+The phone game pad's launch button
+The phone game pad's restart button
+The phone game pad's stick
+The projector moved
+The room notices whether somebody is there
+The room through this extra camera
+The same corner, down the picture
+The scan could not finish
+The show will not be recorded: ...
+The show's name
+The songs' player is there
+The surface it should stand on
+THEN DO
+Then go on by itself
+Thinking
+This file is missing
+This list
+This piece's style, backdrop dimming and sound
+This projector, fading out
+This system gives no readings yet
+THROUGH THE PROJECTOR
+Thunder
+Ticked in the playlist
+Tilt the controller to steer
+Time and sun
+Time of day
+Timing, style & daylight
+Tint
+Title
+TO DO
+Toast duration
+Toggle ambient on wall
+Toggle corner snapping (S)
+Toggle focus blur map
+Toggle recording details
+Too blurry for text
+Too bright to read (box shown)
+Too-bright
+Tools
+Tools: Pick
+Tools: Pin
+Top edge of that part
+Topographic contours
+Torch or laser
+Town or city
+Trace the room
+Track
+Tracking
+Transform
+Transparent cutout (PNG alpha)
+Triangle / Y
+Troubles
+Try a look
+Try again
+Try again carefully (slower, for daylight)
+Try an effect on the wall
+Try bounce
+Try it
+Try it: send
+Try snow
+Try this rule now
+Try trace
+Turn into a window
+Turn piece off
+Turn piece on
+Turn rule off
+Turn rule on
+Turn the controller on
+Turn the picture left
+Turn the picture right
+Turns the camera's picture a quarter
+Turns the camera's picture a quarter anticlockwise
+Turns the camera's picture a quarter clockwise
+Turns this camera's picture a quarter anticlockwise
+Turns this camera's picture a quarter clockwise
+Twenty minutes of movement
+Two projector demo
+Unclear is never guessed
+Undo
+Undo brings it back
+Undo edit
+Undo today's check-in
+Ungroup
+Unlock
+Unlock  (L)
+Unlock all
+Unlock editor
+Unlock group
+Unpin
+Unsaved changes
+Untitled show
+Up and down
+Update with the live look
+Updates
+Upload face image...
++ Urgent Alert
+Urgent Alert -> Loud Buzz
+Use as a lamp
+Use current window position
+Use it as
+Use it for
+Use it now
+Use only this
+Use what is on the wall
+Use whole scanned wall
+Verify & refine
+Vibrate the player's controller
+Vibration
+Video
+View
+View from seat
+View: Auto
+Voice & Senses
+Voice and text
+VU: no meter
+Waiting for a control
+Waiting for the camera...
+Waiting: not triggered yet
+Wake after motion for
+Wake on camera motion
+Wake threshold
+Walk
+Walk around the room (one camera)
+Wall
+Wall checks
+Wall held
+Wall seen once
+Warm 2700K
+Watching
+Water
+Weather place
+Webcam hand (pinch to draw)
+Welcome to lumap
+What it avoids
+What the AI may do
+What the camera sees
+What the countdown is for
+What the habit is
+What the projector sees
+What your AI sees
+What's new
+What's new in this version
+When
+When turning on
+Where every projector sits on the displays
+Where it goes
+Where it should stand, across the wall
+Where it should stand, down the wall
+Whole picture
+WHOLE ROOM · drop to apply
+Whole surface
+Wi-Fi is down
+Wi-Fi lost
++ Wi-Fi lost -> Notice
+Wi-Fi lost -> Wall notice
+Wide digits
+Width
+Width (px)
+Width of that part
+WifiTools
+Wipe
+Wipe a wall people paint on
+Wireframe
+Words
+Words follow the frame colour
+Working out where every pixel lands...
+Yes, join (network)
+Your photo spots appear here
+Your room
+Your seat
+YYYY-MM-DD or YYYY-MM-DD HH:MM
+Zoom to this surface
+
+# a value: a choice in a list, a state, a number, a colour, a day
+Active
+Always on
+Analogous
+Auto (...)
+Away
+Black
+Blink
+Blurred
+Blurry
+Bottom
+Bottom left
+Bottom right
+Breathe
+Bright
+Busy
+Centre
+Charging
+Cinema
+Clear
+Complementary
+Contour map
+Controller (USB only)
+Custom
+Cyan
+Dark
+Dawn
+Deep water
+Default
+Disco
+DISCONNECTED
+Dusk
+Dying
+Empty
+Evening
+Everything at once
+First light
+Friday
+Friday night
+GALLERY
+Gold
+HELD
+Held off
+HID
+HOME
+Idle
+Illusions
+Large
+Larger
+Laser lines
+Light
+LISTEN
+Live
+Low
+LYRICS
+Minimal
+Monday
+Morning
+Neon
+Neon Cyan
+Never
+Night
+Night sky
+No sunrise today
+None
+Normal
+Off
+Offline
+On
+Organic
+PAUSED
+Plasma storm
+Projector: in a window
+Projector: not full screen
+Projector: off
+Projector: on
+Projector: unplugged
+Pulse
+REC
+Red
+Rest
+Resting
+Retro
+Room speakers
+Saturday
+Snowfall
+Solid
+Square / X
+Sunday
+Sunrise
+Sunset
+SYSTEM
+Thursday
+TODAY
+Top
+Top left
+Top right
+Tuesday
+Tuned
+Unplugged
+Violet
+Visible
+Waiting
+Warm
+Washed
+Washed-out
+WEATHER
+Wednesday
+Weekday
+White
+Wide
+Wildfire
+Yes
+
+# another product, or a word of everyday computing
+Assistant
+PlayStation controllers
+Xbox controllers

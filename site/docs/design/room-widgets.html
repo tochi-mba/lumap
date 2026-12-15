@@ -169,20 +169,21 @@
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Room and studio widgets</li></ol></nav>
 <h1 id="room-and-studio-widgets">Room and studio widgets</h1>
-<p>What the music, habit, agenda, computer, status, breathing and lyrics widgets show.</p>
+<p>What the music, habit, agenda, computer, status, breathing and lyrics <a class="term" data-term="widget" href="widgets.html">widgets</a> show.</p>
 <p>Room and studio widgets, all light on black with nothing drawn behind them and nothing fetched
-from the internet. Every widget has a <em>Widget brightness cap</em> (OSC <code>/source/&lt;id&gt;/peak</code>, 0.05 to</p>
+from the internet. Every widget has a <em>Widget brightness cap</em> (<a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> <code>/source/&lt;id&gt;/peak</code>, 0.05 to</p>
 <ol>
 <li>for a dark room, and the ones with several looks a <em>Widget mode</em> (<code>/source/&lt;id&gt;/mode</code>).</li>
 </ol>
 <ul>
 <li><strong>Audio scope</strong> moves with the music lumap hears (the beat bus): a <em>Vinyl platter</em> turning
 with the track's title on its label, a <em>Radial spectrum</em>, an <em>Oscilloscope ribbon</em> or a pair of
-<em>VU meters</em> with peak hold. It draws 24 times a second. While lumap's own player sounds,
+<em>VU meters</em>: two needles that jump with how loud the sound is, each with a dot that stays a
+moment at the loudest point. It draws 24 times a second. While lumap's own player sounds,
 the spectrum and the trace show sixteen frequency bands from 40 Hz to 12 kHz; music from
 other apps has only a level, and they follow its loudness instead.</li>
 <li><strong>Habit grid</strong> keeps twelve weeks of check-ins with the current and best streak. <em>Check in
-today</em> in the inspector, OSC <code>/source/&lt;id&gt;/checkin</code> (<code>YYYY-MM-DD</code>; a leading <code>-</code> takes a day
+today</em> in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>, OSC <code>/source/&lt;id&gt;/checkin</code> (<code>YYYY-MM-DD</code>; a leading <code>-</code> takes a day
 back), or <code>POST /api/widget/habit</code> with <code>{}</code> (today where the show is), <code>{&quot;date&quot;: ...}</code>,
 <code>{&quot;undo&quot;: true}</code> or <code>{&quot;source&quot;: id}</code>.</li>
 <li><strong>Day agenda</strong> shows today's events on a timeline with a glowing needle at now and <em>NEXT
@@ -190,27 +191,26 @@ UP</em>. Type <code>09:00-10:00 Title</code> lines, or choose a <code>.ics</code
 times in UTC or with a <code>TZID</code> are read, a named zone through the file's own <code>VTIMEZONE</code>
 block, winter or summer time as on that date; <code>EXDATE</code> removes a cancelled repeat).</li>
 <li><strong>System HUD</strong> shows this computer's CPU, memory, graphics (or the output's frame rate) and
-disk (or temperature) as four arcs with half a minute of history. On Windows it is read every
-two seconds through PowerShell and CIM (the temperature is the warmest ACPI thermal zone,
-which needs no administrator rights; some machines have none), on macOS from <code>top</code>,
-<code>vm_stat</code>, <code>sysctl</code>, <code>iostat</code> and <code>ioreg</code> (the disk is its throughput as a share of 500 MB/s,
-and there is no temperature), on Linux from <code>/proc</code> and <code>/sys</code>; the readings stay on the
-machine, and the reading stops 20 seconds after nothing shows the widget.</li>
+disk (or temperature) as four arcs with half a minute of history. lumap asks Windows, macOS or
+Linux for the numbers every two seconds. Some computers give no temperature, and macOS never does.
+The readings stay on the computer, and lumap stops asking 20 seconds after the widget was last
+shown.</li>
 <li><strong>Status tiles</strong> are six badges (<code>Label: Value</code>, 3 x 2 or 2 x 3); a value like <em>Open</em>,
 <em>Offline</em> or <em>Low</em> makes its badge's dot glow. Set one with OSC <code>/source/&lt;id&gt;/tile/&lt;0-5&gt;</code> or
 <code>POST /api/widget/tile</code> <code>{&quot;tile&quot;: 0, &quot;text&quot;: &quot;Door: Open&quot;}</code> (or <code>&quot;label&quot;</code> and <code>&quot;value&quot;</code>;
 <code>&quot;source&quot;</code> for a widget other than the first), from Home Assistant or a shortcut.</li>
-<li><strong>Breath pacer</strong> opens and closes a flower of light to <em>Box 4-4-4-4</em>, <em>4-7-8</em> or
+<li><strong><a class="term" data-term="breath-pacer" href="../ambient/room-lamp.html#breathing-and-flashes">Breath pacer</a></strong> opens and closes a flower of light to <em>Box 4-4-4-4</em>, <em>4-7-8</em> or
 <em>Coherent 5.5-5.5</em> (5.5 s in, 5.5 s out) breathing, naming each stage and its seconds. The room lamp's
 <em>Paced breath</em> and the breath rumble follow it.</li>
-<li><strong>Kinetic lyrics</strong> sings <code>[mm:ss.xx]</code> lines (typed, or a <code>.lrc</code> file, or a folder of them
-matched to the song by name) in time with the track the computer's media session is playing,
-or round by themselves when nothing plays. Untimed lines take four seconds each.</li>
+<li><strong>Kinetic lyrics</strong> shows the words of the song that plays, line by line. It takes them from an
+<strong>LRC</strong> file: a small text file with the words of a song and the time of each line
+(<code>[mm:ss.xx]</code>). Type the lines, or choose one <code>.lrc</code> file or a folder of them, matched to the song
+by name. They go in time with the song the computer is playing, or round by themselves when nothing plays. Untimed lines take four seconds each.</li>
 </ul>
 <h2 id="moon-and-sun-message-board-and-weather">Moon and sun, message board and weather <a class="heading-link" href="#moon-and-sun-message-board-and-weather" aria-label="Link to: Moon and sun, message board and weather"><span aria-hidden="true">#</span></a></h2>
-<p>Wall widgets: <em>Moon &amp; sun</em> works out sunrise and sunset for the Ambient scene's location (the
-time zone's guess only when none is set). A <em>Message board</em> can be rewritten from the phone
-remote's Show tab, OSC <code>/source/&lt;id&gt;/text</code> or <code>POST /api/widget/message</code> with <code>{&quot;text&quot;: ...}</code>
+<p>Wall <a class="term" data-term="widget" href="widgets.html">widgets</a>: <em>Moon &amp; sun</em> works out sunrise and sunset for the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">Ambient scene</a>'s location (the
+time zone's guess only when none is set). A <em>Message board</em> can be rewritten from the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone
+remote</a>'s Show tab, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> <code>/source/&lt;id&gt;/text</code> or <code>POST /api/widget/message</code> with <code>{&quot;text&quot;: ...}</code>
 (and <code>&quot;source&quot;: id</code> when there are several). The <em>Weather forecast</em> card shows what was typed until <em>Allow internet
 fetch (opt-in)</em> is on and a <em>Weather place</em> is typed: then it fetches the forecast for that place
 from the free Open-Meteo service every half hour, and says so plainly when it cannot. Two
@@ -243,5 +243,6 @@ go to <code>api.open-meteo.com</code> for the forecast. Nothing else is sent.</p
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

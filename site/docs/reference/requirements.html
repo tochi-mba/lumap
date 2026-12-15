@@ -198,7 +198,8 @@ for them yet, and some features are planned rather than ready (see
 <ul>
 <li>A graphics card with a DirectX 12 driver on Windows (lumap uses DirectX 12 there unless
 the <code>WGPU_BACKEND</code> environment variable says otherwise). On macOS it uses Metal, on Linux
-Vulkan.</li>
+Vulkan. These are the parts of each system through which programs use the graphics card; there is
+nothing for you to install.</li>
 <li>One projector is one window on one display. How many projectors a computer can drive is how
 many displays its graphics outputs can run at once: each projector needs a display output (or
 a splitter that the computer sees as separate displays).</li>
@@ -216,11 +217,11 @@ content;</li>
 <p>Close other heavy apps for a show, and plug a laptop in. See
 <a href="troubleshooting.html#the-show-stutters">The show stutters</a>.</p>
 <h2 id="camera-optional">Camera (optional) <a class="heading-link" href="#camera-optional" aria-label="Link to: Camera (optional)"><span aria-hidden="true">#</span></a></h2>
-<p>lumap maps by hand without a camera. A camera adds room scans, the drift check, recordings,
+<p>lumap maps by hand without a camera. A camera adds room scans, the <a class="term" data-term="projector-drift" href="../rig/calibration-studio.html">drift check</a>, recordings,
 presence and gestures.</p>
 <ul>
 <li>Any camera Windows lists as a camera works: a USB webcam, or a phone or action camera that
-shows up as a camera (through its own app or a virtual camera). lumap opens it through ffmpeg.</li>
+shows up as a camera (through its own app or a virtual camera). lumap opens it through <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a>.</li>
 <li>A phone as a camera must stay unlocked with its camera app open, plugged in and cool, and on
 the same network as the computer when it streams over Wi-Fi. See
 <a href="troubleshooting.html#a-phone-camera-stops-freezes-or-shows-black">A phone camera stops</a>.</li>
@@ -228,14 +229,14 @@ the same network as the computer when it streams over Wi-Fi. See
 </ul>
 <h2 id="network-optional">Network (optional) <a class="heading-link" href="#network-optional" aria-label="Link to: Network (optional)"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li>The phone remote needs the phone and the computer on the same network, and Windows Firewall
+<li>The <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> needs the phone and the computer on the same network, and Windows Firewall
 allowing lumap to accept connections. lumap serves it on port 8080 by default
 (<code>--remote-port</code>).</li>
-<li>OSC listens on port 9000 by default (<code>--osc-port</code>); messages from another computer need the
+<li><a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> listens on port 9000 by default (<code>--osc-port</code>); messages from another computer need the
 firewall to allow them.</li>
 <li>lumap needs no internet connection. It goes online only to check for updates (which can be
-turned off in <strong>Settings</strong>), and for a weather widget whose <em>Allow internet fetch (opt-in)</em> you
-ticked. See <a href="../ambient/room-switch.html">Ambient</a>.</li>
+turned off in <strong>Settings</strong>), and for a weather <a class="term" data-term="widget" href="../design/widgets.html">widget</a> whose <em>Allow internet fetch (opt-in)</em> you
+ticked. See <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a>.</li>
 </ul>
 <h2 id="disk">Disk <a class="heading-link" href="#disk" aria-label="Link to: Disk"><span aria-hidden="true">#</span></a></h2>
 <ul>
@@ -245,11 +246,11 @@ and stops itself before the disk is full. See <a href="../perform/recording.html
 </ul>
 <h2 id="what-the-installer-brings">What the installer brings <a class="heading-link" href="#what-the-installer-brings" aria-label="Link to: What the installer brings"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li>lumap itself, the user guides (<code>docs</code> folder) and the Unity and Godot game starter packs
+<li>lumap itself, the user guides (<code>docs</code> folder) and the <a class="term" data-term="unity" href="../developers/unity.html">Unity</a> and Godot game starter packs
 (<code>examples</code> folder).</li>
-<li><strong>ffmpeg</strong> (with ffprobe and ffplay) in an <code>ffmpeg</code> folder beside <code>lumap.exe</code>: video, songs,
+<li><strong><a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a></strong> (with ffprobe and ffplay) in an <code>ffmpeg</code> folder beside <code>lumap.exe</code>: video, songs,
 the camera and recording all need it. lumap finds it there by itself.</li>
-<li>Not included: projector drivers, a Spout sender (the game or app you show brings its own),
+<li>Not included: projector drivers, a <a class="term" data-term="spout" href="../design/media.html">Spout</a> sender (the game or app you show brings its own),
 DS4Windows for PlayStation controllers.</li>
 </ul>
 <h2 id="not-supported-yet">Not supported yet <a class="heading-link" href="#not-supported-yet" aria-label="Link to: Not supported yet"><span aria-hidden="true">#</span></a></h2>
@@ -261,7 +262,7 @@ banner.</li>
 <li>Linux: an installer, starting with the computer, the file association, the <code>lumap</code> command on
 the PATH, in-app updates, holding the displays on, device status, now playing and the
 notifications banner.</li>
-<li>Spout is Windows only.</li>
+<li><a class="term" data-term="spout" href="../design/media.html">Spout</a> is Windows only. <strong>Syphon</strong> is the same thing on a Mac; lumap does not have it yet.</li>
 </ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
@@ -289,5 +290,6 @@ notifications banner.</li>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

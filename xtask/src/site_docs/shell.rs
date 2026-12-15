@@ -373,6 +373,7 @@ fn document(path: &str, title: &str, description: &str, main: &str) -> String {
   <script type="module" src="{script}"></script>
   <script type="module" src="{docs_script}"></script>
   <script type="module" src="{search_script}"></script>
+  <script type="module" src="{terms_script}"></script>
 </body>
 </html>
 "##,
@@ -382,6 +383,7 @@ fn document(path: &str, title: &str, description: &str, main: &str) -> String {
         script = at("app.js"),
         docs_script = at("docs.js"),
         search_script = at("search.js"),
+        terms_script = at("terms.js"),
         home = at("index.html"),
         docs = at("docs.html"),
     )

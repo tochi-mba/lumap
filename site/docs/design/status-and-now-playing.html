@@ -194,17 +194,17 @@ the track's progress. Settings: <em>Now playing style</em> (<em>Atelier</em>, <e
 colour of its own</em> with <em>Now playing colour</em>, and <em>Now playing brightness</em>. Addresses:
 <code>/source/&lt;id&gt;/style</code>, <code>show_art</code>, <code>show_visualizer</code>, <code>show_volume</code>, <code>show_progress</code>, <code>color</code>,
 <code>peak</code>, <code>wide</code>. The track is read from Windows' media session; other systems have no reader yet.</li>
-<li><strong>Notifications banner</strong> and <strong>Notifications glow</strong> put the computer's notifications on the
+<li><strong><a class="term" data-term="notifications-banner" href="../ambient/notifications.html#the-banner">Notifications banner</a></strong> and <strong>Notifications glow</strong> put the computer's notifications on the
 wall (Windows). <em>Send test notification</em> in either inspector shows a sample. Every setting is
 described in <a href="../ambient/notifications.html">Notifications on the wall</a>.</li>
 </ul>
 <h2 id="more-on-now-playing">More on now playing <a class="heading-link" href="#more-on-now-playing" aria-label="Link to: More on now playing"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Now playing.</strong> The <em>Now playing</em> tile in Design's <strong>Library</strong> (<em>Widgets</em>), or <em>Now playing,
-atelier</em> (or <em>minimal</em>, <em>neon</em>, <em>retro</em>) in the <strong>Ambient content</strong> list of the Ambient
+<p><strong>Now playing.</strong> The <em>Now playing</em> tile in Design's <strong><a class="term" data-term="library" href="library.html">Library</a></strong> (<em><a class="term" data-term="widget" href="widgets.html">Widgets</a></em>), or <em>Now playing,
+atelier</em> (or <em>minimal</em>, <em>neon</em>, <em>retro</em>) in the <strong><a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">Ambient content</a></strong> list of the <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a>
 workspace (<code>&quot;content&quot;: {&quot;kind&quot;: &quot;now_playing&quot;, &quot;style&quot;: &quot;atelier&quot;}</code>),
 displays the active track playing on the computer (title, artist, app, album art thumbnail, and
-timeline progress via Windows Media Transport Controls), an animated harmonic spectrum
-visualizer, and the system master speaker volume and mute status (via CoreAudio) under a safe
+how far it is), as Windows reports them, with a spectrum that moves with the sound and the
+computer's speaker volume, under a safe
 <code>peak</code> brightness cap (0.75 by default). Every setting (<code>style</code>, <code>show_art</code>, <code>show_visualizer</code>,
 <code>show_volume</code>, <code>show_progress</code>, <code>color</code>, <code>peak</code>, <code>wide</code>) works live through <code>/source/&lt;id&gt;/*</code>
 or the <em>Settings</em> button on any ambient piece row.</p>
@@ -221,7 +221,7 @@ second without ever flashing the whole panel, a battery just taken off the charg
 <em>unplugged</em> for a few seconds, strong, fine and weak Wi-Fi light three, two or one ring (weak
 ones stutter), and offline Wi-Fi or a phone that is not linked is dim, crossed through and
 slowly fading in and out. Plugging in sends a spark up into the icon; every other change has
-a short ring of its own. In the inspector: <em>Status style</em>, <em>Status layout</em> (by the place's
+a short ring of its own. In the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>: <em>Status style</em>, <em>Status layout</em> (by the place's
 shape, in a row or in a stack), a tick for each item, <em>Show status labels</em>, <em>Show the network
 name</em> (off by default: the network's name stays off the wall), a colour of its own (amber and
 red stay for warnings) and <em>Status brightness</em> (<code>peak</code>, 0.75 when not given). Every one is a
@@ -229,7 +229,7 @@ live address: <code>/source/&lt;id&gt;/style</code> (<code>orb</code>, <code>min
 <code>show_laptop</code>, <code>show_wifi</code>, <code>show_phone</code>, <code>show_labels</code>, <code>show_ssid</code>, <code>color</code> (<code>#rrggbb</code>, or
 <code>auto</code> for the style's own), <code>peak</code>, <code>layout</code> (<code>auto</code>, <code>row</code>, <code>stack</code>) and <code>wide</code> (the
 place's width over its height, measured when the panel is put on a surface). On Windows the
-battery is read through WMI, the Wi-Fi through <code>netsh</code>, and the phone's battery from the card
+battery and the Wi-Fi are what Windows reports, and the phone's battery comes from the card
 Phone Link writes for the Start menu, of which only the battery line is ever read; nothing is
 logged. It is read every 20 seconds on a thread of its own while a panel is shown. Other
 systems show every item as unknown for now.</p>
@@ -259,5 +259,6 @@ systems show every item as unknown for now.</p>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

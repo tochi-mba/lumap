@@ -190,15 +190,15 @@
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#reference">Reference</a></li><li aria-current="page">OSC addresses</li></ol></nav>
 <h1 id="osc-addresses">OSC addresses</h1>
-<p>Every message lumap answers and sends. Switch OSC on in <strong>Perform &gt; Control</strong>, on the <strong>Control from other apps (OSC)</strong> card: choose a port (9000 at first) and press <strong>Start listening</strong>.</p>
-<p>Each message has one value, the first argument. <code>&lt;id&gt;</code> is the name of a surface, projector, cue or piece of content, as the app shows it. <code>&lt;number&gt;</code> is a lamp's, under <strong>More</strong> on its controller's card. A message without a value counts as 1. A number past its range is set to the nearest end. &quot;In cues&quot; says whether a cue stores the value, so GO can fade it.</p>
-<p>To copy the address of something on screen, right-click its slider and choose <strong>Copy OSC path</strong>. Widgets, clocks and pets have more addresses than this page lists; that menu shows them.</p>
+<p>Every message lumap answers and sends. Switch <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> on in <strong>Perform &gt; Control</strong>, on the <strong>Control from other apps (OSC)</strong> card: choose a port (9000 at first) and press <strong>Start listening</strong>.</p>
+<p>Each message has one value, the first argument. <code>&lt;id&gt;</code> is the name of a surface, projector, <a class="term" data-term="cue" href="../perform/cues.html">cue</a> or piece of content, as the app shows it. <code>&lt;number&gt;</code> is a lamp's, under <strong>More</strong> on its controller's card. A message without a value counts as 1. A number past its range is set to the nearest end. &quot;In cues&quot; says whether a cue stores the value, so <a class="term" data-term="go" href="../perform/cues.html">GO</a> can fade it.</p>
+<p>To copy the address of something on screen, right-click its slider and choose <strong>Copy OSC path</strong>. <a class="term" data-term="widget" href="../design/widgets.html">Widgets</a>, clocks and pets have more addresses than this page lists; that menu shows them.</p>
 <h2 id="cue">/cue <a class="heading-link" href="#cue" aria-label="Link to: /cue"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /cue"><table class="api-table">
 <thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
 <tbody>
-<tr><td><code>/cue/go</code></td><td>GO the next cue</td><td>nothing</td><td><code>/cue/go</code></td><td>no</td></tr>
-<tr><td><code>/cue/&lt;id&gt;/go</code></td><td>GO one cue</td><td>nothing</td><td><code>/cue/opening/go</code></td><td>no</td></tr>
+<tr><td><code>/cue/go</code></td><td><a class="term" data-term="go" href="../perform/cues.html">GO</a> the next cue</td><td>nothing</td><td><code>/cue/go</code></td><td>no</td></tr>
+<tr><td><code>/cue/&lt;id&gt;/go</code></td><td>GO one <a class="term" data-term="cue" href="../perform/cues.html">cue</a></td><td>nothing</td><td><code>/cue/opening/go</code></td><td>no</td></tr>
 <tr><td><code>/cue/back</code></td><td>Back to the cue before</td><td>nothing</td><td><code>/cue/back</code></td><td>no</td></tr>
 <tr><td><code>/cue/stop</code></td><td>Stop the fade, the list and the music</td><td>nothing</td><td><code>/cue/stop</code></td><td>no</td></tr>
 <tr><td><code>/cue/pause</code></td><td>Hold the show: fade, next cue, music</td><td>nothing, or 1; 0 is ignored</td><td><code>/cue/pause 1</code></td><td>no</td></tr>
@@ -211,7 +211,7 @@
 <tbody>
 <tr><td><code>/show/blackout</code></td><td>Every projector black</td><td>0 or 1</td><td><code>/show/blackout 1</code></td><td>no</td></tr>
 <tr><td><code>/show/master</code></td><td>Brightness of the whole show</td><td>0 to 1</td><td><code>/show/master 0.8</code></td><td>no</td></tr>
-<tr><td><code>/show/go_guard</code></td><td>Seconds a doubled GO is ignored</td><td>0 to 5</td><td><code>/show/go_guard 0.5</code></td><td>no</td></tr>
+<tr><td><code>/show/go_guard</code></td><td>Seconds a doubled <a class="term" data-term="go" href="../perform/cues.html">GO</a> is ignored</td><td>0 to 5</td><td><code>/show/go_guard 0.5</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="music">/music <a class="heading-link" href="#music" aria-label="Link to: /music"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /music"><table class="api-table">
@@ -232,7 +232,7 @@
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /ambient"><table class="api-table">
 <thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
 <tbody>
-<tr><td><code>/ambient/on</code></td><td>Show the ambient scene or send it away</td><td>0 or 1</td><td><code>/ambient/on 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/on</code></td><td>Show the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> or send it away</td><td>0 or 1</td><td><code>/ambient/on 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/toggle</code></td><td>Show it if it is away, send it away if it shows</td><td>nothing, or 1; 0 is ignored</td><td><code>/ambient/toggle 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/hold</code></td><td>Hold it off</td><td>0 or 1</td><td><code>/ambient/hold 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/override</code></td><td>Take the room over from its own rules, or hand it back</td><td>0 or 1</td><td><code>/ambient/override 1</code></td><td>no</td></tr>
@@ -272,14 +272,14 @@
 <tr><td><code>/output/&lt;id&gt;/enabled</code></td><td>A projector on or off in the show</td><td>0 or 1</td><td><code>/output/left/enabled 1</code></td><td>yes</td></tr>
 <tr><td><code>/output/&lt;id&gt;/brightness</code></td><td>A projector's brightness</td><td>0 to 4</td><td><code>/output/left/brightness 1.1</code></td><td>yes</td></tr>
 <tr><td><code>/output/&lt;id&gt;/contrast</code></td><td>Its contrast</td><td>0 to 4</td><td><code>/output/left/contrast 1</code></td><td>yes</td></tr>
-<tr><td><code>/output/&lt;id&gt;/gamma</code></td><td>Its gamma</td><td>0.2 to 5</td><td><code>/output/left/gamma 1</code></td><td>yes</td></tr>
+<tr><td><code>/output/&lt;id&gt;/gamma</code></td><td>Its <a class="term" data-term="gamma" href="../rig/colour.html">gamma</a></td><td>0.2 to 5</td><td><code>/output/left/gamma 1</code></td><td>yes</td></tr>
 <tr><td><code>/output/&lt;id&gt;/sharpen</code></td><td>Its sharpening</td><td>0 to 2</td><td><code>/output/left/sharpen 0.3</code></td><td>no</td></tr>
 <tr><td><code>/output/&lt;id&gt;/gain/r</code></td><td>How much red it shows</td><td>0 to 2</td><td><code>/output/left/gain/r 0.95</code></td><td>no</td></tr>
 <tr><td><code>/output/&lt;id&gt;/gain/g</code></td><td>How much green it shows</td><td>0 to 2</td><td><code>/output/left/gain/g 1</code></td><td>no</td></tr>
 <tr><td><code>/output/&lt;id&gt;/gain/b</code></td><td>How much blue it shows</td><td>0 to 2</td><td><code>/output/left/gain/b 1.05</code></td><td>no</td></tr>
 <tr><td><code>/output/&lt;id&gt;/linear_light</code></td><td>Layers add up the way light does, on or off</td><td>0 or 1</td><td><code>/output/left/linear_light 1</code></td><td>no</td></tr>
 <tr><td><code>/output/&lt;id&gt;/blend/&lt;edge&gt;/width</code></td><td>How much of the picture one edge fades over: left, right, top or bottom</td><td>0 to 1</td><td><code>/output/left/blend/right/width 0.2</code></td><td>no</td></tr>
-<tr><td><code>/output/&lt;id&gt;/blend/gamma</code></td><td>The blend gamma, to even out a seam</td><td>0.5 to 4</td><td><code>/output/left/blend/gamma 2.2</code></td><td>no</td></tr>
+<tr><td><code>/output/&lt;id&gt;/blend/gamma</code></td><td>The <a class="term" data-term="blend-gamma" href="../rig/edge-blending.html">blend gamma</a>, to even out a seam</td><td>0.5 to 4</td><td><code>/output/left/blend/gamma 2.2</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="source">/source <a class="heading-link" href="#source" aria-label="Link to: /source"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /source"><table class="api-table">
@@ -302,9 +302,9 @@
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /game"><table class="api-table">
 <thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
 <tbody>
-<tr><td><code>/game/enabled</code></td><td>Game Mode on</td><td>0 or 1</td><td><code>/game/enabled 1</code></td><td>no</td></tr>
-<tr><td><code>/game/difficulty</code></td><td>How hard Room Breaker is: chill, normal or arcade</td><td>text</td><td><code>/game/difficulty chill</code></td><td>no</td></tr>
-<tr><td><code>/game/deadzone</code></td><td>Stick deadzone, in percent</td><td>0 to 40</td><td><code>/game/deadzone 15</code></td><td>no</td></tr>
+<tr><td><code>/game/enabled</code></td><td><a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> on</td><td>0 or 1</td><td><code>/game/enabled 1</code></td><td>no</td></tr>
+<tr><td><code>/game/difficulty</code></td><td>How hard <a class="term" data-term="room-breaker" href="../interactive/room-games.html#room-breaker">Room Breaker</a> is: chill, normal or arcade</td><td>text</td><td><code>/game/difficulty chill</code></td><td>no</td></tr>
+<tr><td><code>/game/deadzone</code></td><td>Stick <a class="term" data-term="deadzone" href="../rig/sticks-and-rumble.html#the-deadzone">deadzone</a>, in percent</td><td>0 to 40</td><td><code>/game/deadzone 15</code></td><td>no</td></tr>
 <tr><td><code>/game/vibration</code></td><td>Controllers may vibrate</td><td>0 or 1</td><td><code>/game/vibration 1</code></td><td>no</td></tr>
 <tr><td><code>/game/vibration_percent</code></td><td>How strongly they vibrate</td><td>0 to 100</td><td><code>/game/vibration_percent 70</code></td><td>no</td></tr>
 <tr><td><code>/game/rumble</code></td><td>Vibrate the player's controller</td><td>0 to 1, a preset (tap, brick, portal, door, heavy, heartbeat, max, stop), clip:a clip's name, or left,right,ms,hz</td><td><code>/game/rumble heartbeat</code></td><td>no</td></tr>
@@ -318,7 +318,7 @@
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /lightbar"><table class="api-table">
 <thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
 <tbody>
-<tr><td><code>/lightbar/r</code></td><td>Room lamp red</td><td>0 to 1</td><td><code>/lightbar/r 1</code></td><td>yes</td></tr>
+<tr><td><code>/lightbar/r</code></td><td><a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">Room lamp</a> red</td><td>0 to 1</td><td><code>/lightbar/r 1</code></td><td>yes</td></tr>
 <tr><td><code>/lightbar/g</code></td><td>Room lamp green</td><td>0 to 1</td><td><code>/lightbar/g 0.5</code></td><td>yes</td></tr>
 <tr><td><code>/lightbar/b</code></td><td>Room lamp blue</td><td>0 to 1</td><td><code>/lightbar/b 0.2</code></td><td>yes</td></tr>
 <tr><td><code>/lightbar/rgb</code></td><td>Room lamp colour in one message: #RRGGBB, r,g,b or a name</td><td>text</td><td><code>/lightbar/rgb #FF8428</code></td><td>no</td></tr>
@@ -330,14 +330,14 @@
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /notify"><table class="api-table">
 <thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
 <tbody>
-<tr><td><code>/notify</code></td><td>Something happened: your automations and the notice banners hear it</td><td>the text of the notice</td><td><code>/notify &quot;Dinner is ready&quot;</code></td><td>no</td></tr>
+<tr><td><code>/notify</code></td><td>Something happened: your <a class="term" data-term="automation" href="../ambient/automations.html">automations</a> and the notice banners hear it</td><td>the text of the notice</td><td><code>/notify &quot;Dinner is ready&quot;</code></td><td>no</td></tr>
 <tr><td><code>/notify/&lt;topic&gt;</code></td><td>The same, with a topic a rule can look for</td><td>the text of the notice, or nothing</td><td><code>/notify/doorbell &quot;Front gate&quot;</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="companion">/companion <a class="heading-link" href="#companion" aria-label="Link to: /companion"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /companion"><table class="api-table">
 <thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
 <tbody>
-<tr><td><code>/companion/enabled</code></td><td>AI Companion on or off</td><td>0 or 1</td><td><code>/companion/enabled 1</code></td><td>no</td></tr>
+<tr><td><code>/companion/enabled</code></td><td><a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a> on or off</td><td>0 or 1</td><td><code>/companion/enabled 1</code></td><td>no</td></tr>
 <tr><td><code>/companion/x</code></td><td>Where it should stand, across the wall</td><td>0 to 1</td><td><code>/companion/x 0.6</code></td><td>no</td></tr>
 <tr><td><code>/companion/y</code></td><td>Where it should stand, down the wall</td><td>0 to 1</td><td><code>/companion/y 0.4</code></td><td>no</td></tr>
 <tr><td><code>/companion/surface</code></td><td>The surface it should stand on</td><td>a surface's id</td><td><code>/companion/surface wall</code></td><td>no</td></tr>
@@ -345,9 +345,9 @@
 <tr><td><code>/companion/mood</code></td><td>How it feels: happy, thinking, listening and more</td><td>a mood's name</td><td><code>/companion/mood happy</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="what-lumap-sends-back">What lumap sends back <a class="heading-link" href="#what-lumap-sends-back" aria-label="Link to: What lumap sends back"><span aria-hidden="true">#</span></a></h2>
-<p>Type <code>host:port</code> into <strong>Feedback host:port</strong> on the OSC card and press <strong>Send changes back</strong>. Every change, from the screen, a cue, MIDI or the phone remote, then goes out as the same address and value, so the faders on your controller follow the app.</p>
+<p>Type <code>host:port</code> into <strong>Feedback host:port</strong> on the <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> card and press <strong>Send changes back</strong>. Every change, from the screen, a cue, MIDI or the phone remote, then goes out as the same address and value, so the faders on your controller follow the app.</p>
 <h2 id="what-lumap-sends-to-a-game">What lumap sends to a game <a class="heading-link" href="#what-lumap-sends-to-a-game" aria-label="Link to: What lumap sends to a game"><span aria-hidden="true">#</span></a></h2>
-<p>While Game Mode is on, lumap sends what the camera and the phone game pad see to the game, on port 9001 unless Game Mode names another.</p>
+<p>While <a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> is on, lumap sends what the camera and the phone game pad see to the game, on port 9001 unless Game Mode names another.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: What lumap sends to a game"><table class="api-table">
 <thead><tr><th scope="col">Address</th><th scope="col">What it says</th><th scope="col">Values</th><th scope="col">Example</th></tr></thead>
 <tbody>
@@ -385,5 +385,6 @@
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

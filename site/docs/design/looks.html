@@ -172,43 +172,78 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#use-a-look">Use a look</a></li>
           <li class="level-2"><a href="#scenes-and-illusions">Scenes and illusions</a></li>
+          <li class="level-2"><a href="#edges-walls-nature-and-the-rest">Edges, walls, nature and the rest</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Looks</li></ol></nav>
 <h1 id="looks">Looks</h1>
 <p>Ready-made moving pictures you put on a surface with one click.</p>
-<p>57 looks: ready-made generators, each with a colour, speed and blend mode. They are grouped by
+<p>57 looks: ready-made <a class="term" data-term="generator" href="media.html">generators</a>, each with a colour, speed and blend mode. They are grouped by
 category, in this order: <em>Scenes</em> (21), <em>Illusions</em> (7 optical illusions that hold from anywhere
 in the room), <em>Edges</em> (3), <em>Facade</em> (9), <em>Nature</em> (7), <em>Party</em> (3), <em>Romance</em> (2), <em>Seasonal</em> (3)
 and <em>Classic</em> (2).</p>
 <ul>
-<li>In the <strong>Library</strong>, the <em>Looks</em> filter shows every category; the <em>All</em> view shows the first
+<li>In the <strong><a class="term" data-term="library" href="library.html">Library</a></strong>, the <em>Looks</em> filter shows every category; the <em>All</em> view shows the first
 and <em>Show every look</em> unfolds the rest. Each tile has a small moving preview; hover for where
 it works best. Search
 finds a look by name, description or category.</li>
 <li><strong>On the welcome screen</strong>, <em>Try a look</em> puts one on every surface.</li>
-<li><strong>In the Ambient workspace</strong>, <em>Ambient content</em> lists each as <em>Look: &lt;name&gt;</em>.</li>
+<li><strong>In the Ambient workspace</strong>, <em><a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">Ambient content</a></em> lists each as <em>Look: &lt;name&gt;</em>.</li>
 <li><strong>From the command line</strong>, <code>lumap looks</code> prints every look with its category and one line on
 where it works; <code>lumap new FILE --look NAME</code> writes the demo with that look on every surface.</li>
 </ul>
-<p>A look becomes a generator source in the show, so its tint and speed change in the inspector like
+<p>A look becomes a generator source in the show, so its tint and speed change in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> like
 any source. <em>+ Add</em> &gt; <em>Generator</em> adds a plain generator by category instead:
 61 patterns in 9 groups.</p>
 <h2 id="use-a-look">Use a look <a class="heading-link" href="#use-a-look" aria-label="Link to: Use a look"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Looks</strong> are ready-made generators with a colour, speed and blend mode: <em>Try a look</em> on the
-welcome screen puts one on every surface; a tile in Design's <em>Library</em> (filter <em>Looks</em>) puts one
+<p><strong>Looks</strong> are ready-made <a class="term" data-term="generator" href="media.html">generators</a> with a colour, speed and blend mode: <em>Try a look</em> on the
+welcome screen puts one on every surface; a tile in Design's <em><a class="term" data-term="library" href="library.html">Library</a></em> (filter <em>Looks</em>) puts one
 on the selected surfaces (one undo step either way); <code>lumap new FILE --look NAME</code> writes the demo with it;
 <code>lumap looks</code> lists them. Change the generator's tint or speed afterwards like any source.</p>
 <h2 id="scenes-and-illusions">Scenes and illusions <a class="heading-link" href="#scenes-and-illusions" aria-label="Link to: Scenes and illusions"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Built-in scenes and optical illusions.</strong> Design's <strong>Library</strong> includes <em>Scenes</em>
+<p><strong>Built-in scenes and optical illusions.</strong> Design's <strong><a class="term" data-term="library" href="library.html">Library</a></strong> includes <em>Scenes</em>
 (<em>Astrolabe vault</em>, <em>Kyoto rain window</em>, <em>Cathedral corridor</em>, <em>Kintsugi moon</em>, <em>Cove molding</em>,
 <em>Water caustics</em>, <em>Cartographer compass</em>, <em>Abyssal hallway</em>, <em>Orbital airlock</em>,
 <em>Escher stairwell</em>, <em>Bioluminescent jelly</em>, <em>Monolith rift</em>, <em>Floating Saturn</em>,
 <em>Nocturnal alley</em>, <em>Tesseract prism</em>, <em>Clockmaker workshop</em>, <em>Neon subway portal</em>,
 <em>Paper-cut forest</em>, <em>Ukiyo-e torii storm</em>, <em>Cathedral stained glass</em>, <em>Lantern attic village</em>) and <em>Illusions</em> (<em>Cafe wall</em>, <em>Barber pole</em>,
 <em>Infinite shaft</em>, <em>Spinning column</em>, <em>Stepping feet</em>, <em>Lilac chaser</em>, <em>Waterfall drift</em>),
-bringing fifty-seven ready-to-use looks out of the box alongside click-or-drag <em>Widgets</em>.</p>
+bringing fifty-seven ready-to-use looks out of the box alongside click-or-drag <em><a class="term" data-term="widget" href="widgets.html">Widgets</a></em>.</p>
+<h2 id="edges-walls-nature-and-the-rest">Edges, walls, nature and the rest <a class="heading-link" href="#edges-walls-nature-and-the-rest" aria-label="Link to: Edges, walls, nature and the rest"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Edges, walls, nature and the rest"><table class="api-table">
+<thead><tr><th scope="col">Look</th><th scope="col">What it shows</th><th scope="col">Good on</th></tr></thead>
+<tbody>
+<tr><td>Edge chase</td><td>A light that runs round the edge</td><td>A box, a door, a screen</td></tr>
+<tr><td>Neon outline</td><td>A neon border that breathes</td><td>One surface for each object</td></tr>
+<tr><td>Scanner</td><td>A bar of light that sweeps across, then down</td><td>The front of a building</td></tr>
+<tr><td>Breathing bricks</td><td>A brick wall that moves in waves</td><td>A brick wall, with the courses lined up</td></tr>
+<tr><td>Night windows</td><td>Windows that light up and go dark</td><td>A building at night</td></tr>
+<tr><td>Tetris</td><td>Blocks that fall and stack up</td><td>A wall</td></tr>
+<tr><td>Wire cube</td><td>A turning cube of lines</td><td>A flat, square surface</td></tr>
+<tr><td>Topo contours</td><td>The height lines of a map, slowly moving</td><td>A wall, a floor</td></tr>
+<tr><td>Bauhaus grid</td><td>Coloured circles and quarter discs that turn in a grid</td><td>Tiles, panels</td></tr>
+<tr><td>Sun shafts</td><td>Warm light from above with dust in it</td><td>A tall wall, a stairwell</td></tr>
+<tr><td>CRT phosphor</td><td>An old green screen with lines</td><td>A box, a frame</td></tr>
+<tr><td>Kinetic moire</td><td>Two sets of fine rings that slide past each other</td><td>A flat surface in sharp focus</td></tr>
+<tr><td>Rain on glass</td><td>Rings that spread where drops land</td><td>A window, a table</td></tr>
+<tr><td>Campfire</td><td>Flames that rise</td><td>A wall, a column</td></tr>
+<tr><td>Northern lights</td><td>Slow curtains of light</td><td>A ceiling, a dome</td></tr>
+<tr><td>Starfield</td><td>Stars that twinkle and drift</td><td>Any dark surface</td></tr>
+<tr><td>Hearth embers</td><td>Glowing coals and sparks</td><td>A fireplace, a low wall</td></tr>
+<tr><td>Solar nebula</td><td>A cloud of gas round a bright star</td><td>A ceiling, a round surface</td></tr>
+<tr><td>Ink flow</td><td>Glowing ink that sinks through black water</td><td>A wall</td></tr>
+<tr><td>Disco floor</td><td>Tiles that flash twice a second</td><td>A floor</td></tr>
+<tr><td>Kaleido</td><td>A turning kaleidoscope</td><td>A round surface, centred on it</td></tr>
+<tr><td>Laser lissajous</td><td>Laser ribbons over a fan of rays</td><td>A party wall, with the music</td></tr>
+<tr><td>Anniversary</td><td>Soft hearts that drift up</td><td>A first dance</td></tr>
+<tr><td>Candlelight</td><td>One candle flame in a soft glow</td><td>A dinner table, an alcove</td></tr>
+<tr><td>Cherry blossoms</td><td>Petals that fall</td><td>A garden party</td></tr>
+<tr><td>Sky lanterns</td><td>Lanterns that rise</td><td>An autumn evening</td></tr>
+<tr><td>Frost crystal</td><td>A crystal that grows and melts</td><td>A window, a round surface</td></tr>
+<tr><td>Plasma</td><td>Waves of colour that flow</td><td>Any surface</td></tr>
+<tr><td>Radar</td><td>A green sweep on black</td><td>A round surface</td></tr>
+</tbody></table></div>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -236,5 +271,6 @@ bringing fifty-seven ready-to-use looks out of the box alongside click-or-drag <
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

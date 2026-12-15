@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: app
 files: [crates/lumap-app/src/editor/panels/param_menu.rs, crates/lumap-app/src/editor/panels/steps/lamp_ui.rs, crates/lumap-app/src/editor/panels/widgets.rs, crates/lumap-core/src/haptics/choice.rs]
-depends: [docs-links-2-one-term-list, app-help-opens-docs]
+depends: [app-help-opens-docs]
 added: 2026-12-15
 ---
 The owner's wish (2026-12-15): as on Wikipedia, a reader who does not know a word, for example

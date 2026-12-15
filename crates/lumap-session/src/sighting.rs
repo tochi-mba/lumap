@@ -60,7 +60,7 @@ impl Sees {
             Self::Part => "Sees part of it",
             Self::No => "Does not see it",
             Self::Unsure => "Cannot tell",
-            Self::NotChecked => "Not checked",
+            Self::NotChecked => "Sees the wall: not checked",
         }
     }
 
@@ -314,8 +314,8 @@ impl Editor {
                 }
                 let pill = kept.sees().pill();
                 Some(match advice {
-                    Some(advice) => format!("{}: {pill}. {advice}", o.id),
-                    None => format!("{}: {pill}.", o.id),
+                    Some(advice) => format!("The projector \"{}\": {pill}. {advice}", o.id),
+                    None => format!("The projector \"{}\": {pill}.", o.id),
                 })
             })
             .collect()

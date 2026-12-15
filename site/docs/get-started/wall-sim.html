@@ -166,6 +166,15 @@
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#the-rooms-light">The room's light</a></li>
+          <li class="level-2"><a href="#options">Options</a></li>
+          <li class="level-2"><a href="#try-a-controller-without-one">Try a controller without one</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#quickstart">Get started</a></li><li aria-current="page">Wall Sim</li></ol></nav>
 <h1 id="wall-sim">Wall Sim</h1>
@@ -177,11 +186,37 @@ unplugged</em> bar above the canvas offers <em>Open Wall Sim</em> (or <em>Dismis
 <p>In the window: <em>Simulated</em> (the room photo with the projection on it), <em>Raw</em> (only what the
 projector sends, on black) and <em>Wipe</em> (bare wall on one side, projection on the other: drag to
 move the divider). <em>Dark</em> to <em>Light</em> sets the room light, <em>Scan</em> uses the light measured in the
-scan. The view picker follows the canvas, or shows <em>All Projectors (Main Camera)</em>, an audience
-seat or one projector. <em>Blur and shadows</em> and <em>Controller glow</em> switch those effects; <em>Options</em>
+scan. The view picker follows the canvas, or shows <em>All Projectors (Main Camera)</em>, an <a class="term" data-term="audience-seat" href="../rig/several-cameras.html#what-each-camera-is-for">audience
+seat</a> or one projector. <em>Blur and shadows</em> and <em>Controller glow</em> switch those effects; <em>Options</em>
 has the rest. <em>Pop out</em> makes it a window of its own, <em>Dock</em> puts it back, <em>Min</em> folds it,
 <em>Close</em> closes it. While the wall is held it says <em>HELD</em>.</p>
-<p>Wall Sim stays available in show mode, from the lock bar.</p>
+<p>Wall Sim stays available in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>, from the lock bar.</p>
+<h2 id="the-rooms-light">The room's light <a class="heading-link" href="#the-rooms-light" aria-label="Link to: The room's light"><span aria-hidden="true">#</span></a></h2>
+<p>How a picture looks depends on how dark the room is. Drag <em>Dark</em> to <em>Light</em> (<em>Room light level</em>), or
+right-click the picture for a ready-made one:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The room's light"><table class="api-table">
+<thead><tr><th scope="col">Choice</th><th scope="col">Use it for</th></tr></thead>
+<tbody>
+<tr><td><em>Midnight (0%)</em></td><td>A room with no light on</td></tr>
+<tr><td><em>Dim Lamp (25%)</em></td><td>One lamp in the corner</td></tr>
+<tr><td><em>Daylight (80%)</em></td><td>Curtains open. Most pictures wash out, which is worth knowing first.</td></tr>
+<tr><td><em>Measured Scan Light</em></td><td>The light your room had when you scanned it</td></tr>
+</tbody></table></div>
+<h2 id="options">Options <a class="heading-link" href="#options" aria-label="Link to: Options"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><em>Follow Canvas</em>, in the view picker, always shows what you are working on.</li>
+<li><em>Flip wipe axis</em> turns the divider of <em>Wipe</em> on its side.</li>
+<li><em>Respect Hold Wall</em> shows the held picture here too while the wall is held, and not your newest
+changes.</li>
+<li><em>Always on Top (Detached)</em> keeps the popped-out window above other windows.</li>
+<li><em>Lock Aspect Ratio</em> keeps the window the shape of the picture. Hold <kbd>Shift</kbd> while you resize to be
+free of it.</li>
+</ul>
+<h2 id="try-a-controller-without-one">Try a controller without one <a class="heading-link" href="#try-a-controller-without-one" aria-label="Link to: Try a controller without one"><span aria-hidden="true">#</span></a></h2>
+<p>Right-click a place in the picture and choose <em>Pin virtual controller here</em>. Effects that use a
+controller's place, such as the <a class="term" data-term="light-bridge" href="../ambient/room-lamp.html#light-bridge">Light Bridge</a>, then act as if
+one stood there. <em>Clear controller pin</em> takes it away; with several lamps it reads <em>Clear every lamp's
+place</em>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -208,5 +243,6 @@ has the rest. <em>Pop out</em> makes it a window of its own, <em>Dock</em> puts 
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

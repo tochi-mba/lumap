@@ -170,10 +170,9 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
-          <li class="level-2"><a href="#does-it-see-the-wall">Does it see the wall?</a></li>
+          <li class="level-2"><a href="#keep-it-open-or-lend-it">Keep it open, or lend it</a></li>
           <li class="level-2"><a href="#a-camera-on-its-side">A camera on its side</a></li>
           <li class="level-2"><a href="#more-cameras">More cameras</a></li>
-          <li class="level-2"><a href="#when-the-camera-is-on">When the camera is on</a></li>
           <li class="level-2"><a href="#where-the-pictures-go">Where the pictures go</a></li>
         </ul>
       </nav>
@@ -185,60 +184,60 @@
 A laptop's own camera sitting on the projector works; a USB webcam on a tripod sees more of the
 room's shape. On Windows, allow desktop apps to use the camera (Settings ▸ Privacy ▸ Camera).
 The camera only runs while something uses it: its picture where you can see it, a scan, room
-content, or a zone or gesture that drives something. It starts in the background, so a phone
+content, or a zone or <a class="term" data-term="gesture" href="../interactive/zones-and-gestures.html">gesture</a> that drives something. It starts in the background, so a phone
 that takes seconds to answer does not hold up the editor or the projectors; until its picture
 arrives the place for it says <em>Starting the camera</em>. The cameras are looked for in the
 background too: a camera card says <em>Looking for cameras</em> until the list arrives, and <em>Refresh</em>
 keeps the list it has until the new one is in. Pictures stay on the computer, except a photo
-you allow the Co-Pilot to send to Claude and, with <em>Allow AI to access live camera</em> on, the
-companion's view (see <a href="#where-the-pictures-go">Where the pictures go</a>).</p>
-<h2 id="does-it-see-the-wall">Does it see the wall? <a class="heading-link" href="#does-it-see-the-wall" aria-label="Link to: Does it see the wall?"><span aria-hidden="true">#</span></a></h2>
-<p>Each camera's card says what it sees: <em>Sees all of it</em>, <em>Sees part of it</em>, <em>Does not see it</em>,
-<em>Cannot tell</em> or <em>Not checked</em>. <strong>Check it</strong> finds out. Each projector in turn shows a patchwork
-of large grey squares that swap for 7 to 10 seconds, and lumap looks for exactly that rhythm and
-that arrangement in the camera's picture. A lamp, a television or light thrown back by the room
-does not pass for it. Where something is wrong, the card says the one thing to do: turn the
-camera left, move it back, close the curtains.</p>
-<p>A scan checks the camera by itself first, unless it saw all of it already and has not moved. If
-the camera sees nothing, the scan waits: <em>Check again</em> once the camera is turned, or <em>Scan
-anyway</em>. <em>Scan without the check</em> skips it once; <em>Check that the camera sees the wall before a
-scan</em> in Settings turns it off.</p>
-<p>An answer counts while the camera stands where it stood. Move it and the card says <em>Not checked</em>
-after two seconds; put it back and the answer returns. Answers are kept beside the show's scans.</p>
-<p><em>Looks at</em> says what a camera is for: <em>The wall</em>, <em>People in the room</em> or <em>A desk</em>. One that
-watches people is never told that it misses the wall, and lumap does not scan with it.</p>
+you allow the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> to send to Claude and, with <em>Allow AI to access live camera</em> on, the
+<a class="term" data-term="companion" href="../interactive/companion.html">companion</a>'s view (see <a href="#where-the-pictures-go">Where the pictures go</a>).</p>
+<h2 id="keep-it-open-or-lend-it">Keep it open, or lend it <a class="heading-link" href="#keep-it-open-or-lend-it" aria-label="Link to: Keep it open, or lend it"><span aria-hidden="true">#</span></a></h2>
+<p>A camera that closes between jobs can be slow to start again, above all a phone. Two boxes on the
+<strong>Camera</strong> card change that:</p>
+<ul>
+<li><em>Keep the camera open</em> holds it open between scans and photos, for up to 30 minutes. The card and
+a note in the corner say how long is left. <em>Let it go</em> ends it sooner.</li>
+<li><em>Camera busy</em> gives the camera to another app while the projectors carry on. Untick it, or press
+<em>Release</em> on the note in the corner, to take it back.</li>
+</ul>
+<p>Right-click the card for the same two, there called <em>Hold it open</em> and <em>Mark it busy for another
+app</em> (then <em>Release it back to lumap</em>). When no camera shows up at all, plug it in and press <em>Look for
+cameras again</em>.</p>
 <h2 id="a-camera-on-its-side">A camera on its side <a class="heading-link" href="#a-camera-on-its-side" aria-label="Link to: A camera on its side"><span aria-hidden="true">#</span></a></h2>
 <p>A phone mounted in portrait sends the room on its side, often
-between black bars. On the <strong>Camera</strong> card in Rig, <em>Rotate left</em> and <em>Rotate right</em> turn its picture
+between black bars. On the <strong>Camera</strong> card in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, <em>Rotate left</em> and <em>Rotate right</em> turn its picture
 a quarter at a time and <em>Mirror</em> flips it; each turn also finds the black bars and cuts them off
 (when the picture is too dark to tell, the bars stay as they were). The card says how the
 picture is set (<em>turned 90 degrees, black bars cut</em>). Once a projector is scanned, lumap knows
 which way its top is in the camera's picture: when that is not the picture's top, the card
 offers <em>Rotate to match the projector</em>. The turn is kept in the show (<code>[camera.view]</code>: <code>turn</code>,
 <code>mirror</code>, <code>crop</code>) and applied the moment camera pictures come into lumap, so the Camera step,
-the room view, scans, checks, lab photos and recordings all see the room upright. A scan is
+the <a class="term" data-term="room-view" href="../design/design-on-the-room.html">room view</a>, scans, checks, lab photos and recordings all see the room upright. A scan is
 made in the upright picture, so turning the camera puts the scans taken the other way out of
 use (the card says <em>scan again</em>); they stay on disk, and turning back brings them back.</p>
 <h2 id="more-cameras">More cameras <a class="heading-link" href="#more-cameras" aria-label="Link to: More cameras"><span aria-hidden="true">#</span></a></h2>
-<p><em>+ Add camera</em> adds a second camera (a system camera or a Wi-Fi action
-camera). Each extra camera has its own <em>Rotate</em>, <em>Mirror</em>, live picture and lag, joins every
+<p><em>+ Add camera</em> adds a second camera (a system camera or a Wi-Fi <a class="term" data-term="action-camera" href="action-camera.html">action
+camera</a>). Each extra camera has its own <em>Rotate</em>, <em>Mirror</em>, live picture and <a class="term" data-term="lag" href="several-cameras.html">lag</a>, joins every
 scan paced by its own lag, and is left out (with the reason said) if it fails, freezes or drops
 out; one camera works exactly as before. See <a href="several-cameras.html">Several cameras</a>.</p>
-<h2 id="when-the-camera-is-on">When the camera is on <a class="heading-link" href="#when-the-camera-is-on" aria-label="Link to: When the camera is on"><span aria-hidden="true">#</span></a></h2>
-<p>While lumap uses a camera the top bar says <em>Camera on</em> (or <em>2 cameras on</em>), in every workspace and
-over a live show. Click it for what the camera is used for now, whether a film is being made, and
-what may be sent on. <em>Turn the camera off</em> makes everything let go of every camera, also the ones
-shown as content on the wall, which goes black; a film under way ends. The cameras stay off until
-<em>Turn the camera on again</em>. <em>Show a small dot on the wall while it is on</em> puts a dot in the corner
-of every projector, for guests. An action camera keeps sending, because it would not start again,
-but nothing looks at its picture.</p>
+<p>Each camera has a purpose, and the app says in a few words what it is:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: More cameras"><table class="api-table">
+<thead><tr><th scope="col">Purpose</th><th scope="col">In the app's words</th></tr></thead>
+<tbody>
+<tr><td><em>Main</em></td><td><em>Main room view (canvas, map, checks)</em></td></tr>
+<tr><td><em><a class="term" data-term="second-view" href="several-cameras.html#what-each-camera-is-for">Second view</a></em></td><td><em>Fill blind spots &amp; glare during scans</em></td></tr>
+<tr><td><em><a class="term" data-term="audience-view" href="../interactive/audience-view.html">Audience view</a></em></td><td><em>Preview how the room looks from a seat</em></td></tr>
+<tr><td><em>Drawing</em></td><td><em>Hand tracking &amp; desk paint</em></td></tr>
+<tr><td><em><a class="term" data-term="film-only" href="several-cameras.html#what-each-camera-is-for">Film only</a></em></td><td><em>Record another angle of the show</em></td></tr>
+</tbody></table></div>
+<p><em>Drawing</em> and <em>Film only</em> are kept with the show but do nothing yet.</p>
 <h2 id="where-the-pictures-go">Where the pictures go <a class="heading-link" href="#where-the-pictures-go" aria-label="Link to: Where the pictures go"><span aria-hidden="true">#</span></a></h2>
 <p>Camera pictures, scans and recordings stay on this computer: scans in <code>&lt;show&gt;.scan/</code>, takes in
 <code>recordings</code> beside the show file. The camera only runs while something uses it. Three things can send a picture
 further, and each is off until you turn it on:</p>
 <ul>
 <li><strong>The Co-Pilot.</strong> It sends a room photo to Claude only with <em>Allow sending room photos to
-Claude</em> ticked (Settings, or the Co-Pilot panel, which says <em>Room photos are withheld until you
+Claude</em> ticked (Settings, or the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> panel, which says <em>Room photos are withheld until you
 grant consent below</em> while it is off). A step that needs a photo asks first, with <em>Allow photos
 &amp; approve</em>.</li>
 <li><strong>The AI Companion.</strong> It sees the simulated wall, not the camera, unless <em>Allow AI to access
@@ -274,5 +273,6 @@ live camera</em> is ticked (or the <em>Open room</em> privacy tier is chosen). S
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

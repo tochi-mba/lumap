@@ -9,6 +9,12 @@ Zoom, move around, and edit on the wall itself.
 **Canvas**: scroll to zoom, middle-drag or Ctrl-drag to pan, `0` fits. `G` toggles a grid in
 output space, `S` snapping to edges, centre and grid lines.
 
+The grid on the canvas is *Show grid* when you right-click (*Alignment grid on the canvas
+(G)*). With *Wall photo* on, *Photo opacity* says how strongly the photo of your wall shows. A small
+label in the corner names what is drawn over the picture. *AI zones* there are the places the [AI
+Companion](../interactive/companion.md) keeps out of; *Toggle AI dead zones overlay* in the command
+palette shows and hides them.
+
 **Edit on the wall**: while not in show mode, output windows draw the same handles as the
 canvas and accept the same drags and keys, so you can calibrate while looking at the
 surface. *Edit on the wall* in Design's toolbar turns it off. The cursor hides after two seconds

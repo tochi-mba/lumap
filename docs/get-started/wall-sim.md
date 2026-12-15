@@ -20,3 +20,32 @@ has the rest. *Pop out* makes it a window of its own, *Dock* puts it back, *Min*
 *Close* closes it. While the wall is held it says *HELD*.
 
 Wall Sim stays available in show mode, from the lock bar.
+
+## The room's light
+
+How a picture looks depends on how dark the room is. Drag *Dark* to *Light* (*Room light level*), or
+right-click the picture for a ready-made one:
+
+| Choice | Use it for |
+|---|---|
+| *Midnight (0%)* | A room with no light on |
+| *Dim Lamp (25%)* | One lamp in the corner |
+| *Daylight (80%)* | Curtains open. Most pictures wash out, which is worth knowing first. |
+| *Measured Scan Light* | The light your room had when you scanned it |
+
+## Options
+
+- *Follow Canvas*, in the view picker, always shows what you are working on.
+- *Flip wipe axis* turns the divider of *Wipe* on its side.
+- *Respect Hold Wall* shows the held picture here too while the wall is held, and not your newest
+  changes.
+- *Always on Top (Detached)* keeps the popped-out window above other windows.
+- *Lock Aspect Ratio* keeps the window the shape of the picture. Hold `Shift` while you resize to be
+  free of it.
+
+## Try a controller without one
+
+Right-click a place in the picture and choose *Pin virtual controller here*. Effects that use a
+controller's place, such as the [Light Bridge](../ambient/room-lamp.md#light-bridge), then act as if
+one stood there. *Clear controller pin* takes it away; with several lamps it reads *Clear every lamp's
+place*.

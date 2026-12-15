@@ -20,23 +20,22 @@ companion's view (see [Where the pictures go](#where-the-pictures-go)).
 
 ## Does it see the wall?
 
-Each camera's card says what it sees: *Sees all of it*, *Sees part of it*, *Does not see it*,
-*Cannot tell* or *Not checked*. **Check it** finds out. Each projector in turn shows a patchwork
-of large grey squares that swap for 7 to 10 seconds, and lumap looks for exactly that rhythm and
-that arrangement in the camera's picture. A lamp, a television or light thrown back by the room
-does not pass for it. Where something is wrong, the card says the one thing to do: turn the
-camera left, move it back, close the curtains.
+Each camera's card says whether it sees the projectors' light, and **Check now** finds out. A scan
+checks by itself first. See [Check that a camera sees the wall](camera-check.md).
 
-A scan checks the camera by itself first, unless it saw all of it already and has not moved. If
-the camera sees nothing, the scan waits: *Check again* once the camera is turned, or *Scan
-anyway*. *Scan without the check* skips it once; *Check that the camera sees the wall before a
-scan* in Settings turns it off.
+## Keep it open, or lend it
 
-An answer counts while the camera stands where it stood. Move it and the card says *Not checked*
-after two seconds; put it back and the answer returns. Answers are kept beside the show's scans.
+A camera that closes between jobs can be slow to start again, above all a phone. Two boxes on the
+**Camera** card change that:
 
-*Looks at* says what a camera is for: *The wall*, *People in the room* or *A desk*. One that
-watches people is never told that it misses the wall, and lumap does not scan with it.
+- *Keep the camera open* holds it open between scans and photos, for up to 30 minutes. The card and
+  a note in the corner say how long is left. *Let it go* ends it sooner.
+- *Camera busy* gives the camera to another app while the projectors carry on. Untick it, or press
+  *Release* on the note in the corner, to take it back.
+
+Right-click the card for the same two, there called *Hold it open* and *Mark it busy for another
+app* (then *Release it back to lumap*). When no camera shows up at all, plug it in and press *Look for
+cameras again*.
 
 ## A camera on its side
 
@@ -58,6 +57,18 @@ use (the card says *scan again*); they stay on disk, and turning back brings the
 camera). Each extra camera has its own *Rotate*, *Mirror*, live picture and lag, joins every
 scan paced by its own lag, and is left out (with the reason said) if it fails, freezes or drops
 out; one camera works exactly as before. See [Several cameras](several-cameras.md).
+
+Each camera has a purpose, and the app says in a few words what it is:
+
+| Purpose | In the app's words |
+|---|---|
+| *Main* | *Main room view (canvas, map, checks)* |
+| *Second view* | *Fill blind spots & glare during scans* |
+| *Audience view* | *Preview how the room looks from a seat* |
+| *Drawing* | *Hand tracking & desk paint* |
+| *Film only* | *Record another angle of the show* |
+
+[Which camera does what](several-cameras.md#which-camera-does-what) says which jobs each one gets.
 
 ## When the camera is on
 

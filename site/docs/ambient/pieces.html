@@ -172,6 +172,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#the-room-canvas">The room canvas</a></li>
           <li class="level-2"><a href="#the-piece-inspector">The piece inspector</a></li>
+          <li class="level-2"><a href="#easy-to-see-by-day-and-by-night">Easy to see, by day and by night</a></li>
           <li class="level-2"><a href="#time-and-deleted-things">Time and deleted things</a></li>
         </ul>
       </nav>
@@ -181,29 +182,43 @@
 <p>Put a clock, a look or a picture on one surface of the scene.</p>
 <p><strong>Pieces sit on mapped surfaces.</strong> <em>Add to ambient</em> puts one piece (a clock with hands or
 digits, a look, any content of the show) on a surface. The piece borrows that surface's
-shape, cut-outs and level, so re-mapping the surface moves its piece with it. Adding or
+shape, <a class="term" data-term="cut-out" href="../design/masks-and-pins.html">cut-outs</a> and level, so re-mapping the surface moves its piece with it. Adding or
 removing a piece never touches the others. <em>Use what is on the wall</em> makes a piece of
-every surface that is lit now.</p>
+every surface that is lit now. <em>Clear ambient</em> takes every piece out; undo brings them back.</p>
 <h2 id="the-room-canvas">The room canvas <a class="heading-link" href="#the-room-canvas" aria-label="Link to: The room canvas"><span aria-hidden="true">#</span></a></h2>
 <p>Under the switch is the room as one projector sees it, its surfaces
 outlined and the pieces on them. A click picks the piece under it, never the show's surface
-beneath (on the main canvas too, while the Ambient workspace is open). Drag a picked piece
+beneath (on the main canvas too, while the <a class="term" data-term="ambient" href="room-switch.html">Ambient</a> <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a> is open). Drag a picked piece
 that keeps to a part of its surface to move it. Drag a chip onto the room: a clock or a bar
 becomes a new piece in a free, sharp part of the surface it lands on; a look replaces what
 the piece there shows; a sound is given to the piece there. A click on a chip drops it in
 the middle of the picked piece's surface. Right-click a piece, on the canvas or on its card
 under <em>Pieces on your wall</em>, for <em>Preview piece now</em> (the scene on the wall, the piece
-picked), <em>Edit piece...</em> (it opens in the inspector), <em>Duplicate piece</em>, <em>Turn piece off</em> (or
-on) and <em>Remove from ambient</em>, one undo step each. Right-click a Controller Lamp tile of the
-Room Lamp for shade presets (<em>Warm 2700K</em>, <em>Cool Daylight</em>, <em>Neon Cyan</em>), <em>Sync with scene</em>
-(Follow Show again), <em>Test rumble + flash</em> and <em>Extinguish</em> (Lamp Off).</p>
+picked), <em>Edit piece...</em> (it opens in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>), <em>Duplicate piece</em>, <em>Turn piece off</em> (or
+on) and <em>Remove from ambient</em>, one undo step each. Right-click a <a class="term" data-term="controller-lamp" href="room-lamp.html#what-the-controller-light-does">Controller Lamp</a> tile of the
+<a class="term" data-term="room-lamp" href="room-lamp.html">Room Lamp</a> for shade presets (<em>Warm 2700K</em>, <em>Cool Daylight</em>, <em>Neon Cyan</em>), <em>Sync with scene</em>
+(<a class="term" data-term="follow-show" href="room-lamp.html#what-the-controller-light-does">Follow Show</a> again), <em>Test rumble + flash</em> and <em>Extinguish</em> (<a class="term" data-term="lamp-off" href="room-lamp.html#what-the-controller-light-does">Lamp Off</a>).</p>
 <h2 id="the-piece-inspector">The piece inspector <a class="heading-link" href="#the-piece-inspector" aria-label="Link to: The piece inspector"><span aria-hidden="true">#</span></a></h2>
 <p>The picked piece opens under the canvas: <em>Piece visible</em>, <em>Piece
 backdrop</em>, <em>Piece blend</em>, <em>Bring forward</em> and <em>Send back</em> (its place in the stack), <em>Whole
 surface</em> for a piece in a part of one, <em>Piece sound</em> (silent, a built-in sound, or its own
 file), a strip of the 24 hours where several parts of the day are picked at once (<em>All day</em>
 clears them), and its <em>Layers</em>: looks over it, each shown or hidden, with its own strength,
-blend and place.</p>
+blend and place. <em>Add layer</em> lays one more look over the piece.</p>
+<p>With the sound of a piece chosen, <em>Level</em> is how loud it is and <em><a class="term" data-term="spatial-sound" href="sound.html">Near to far</a></em> how far away it seems:
+bright and close at one end, quiet and muffled, as from down a hallway, at the other. <em>Preview</em> plays
+it once. <em>Hear the ambient sounds</em> (<kbd>M</kbd>) turns the sound of every piece on or off.</p>
+<h2 id="easy-to-see-by-day-and-by-night">Easy to see, by day and by night <a class="heading-link" href="#easy-to-see-by-day-and-by-night" aria-label="Link to: Easy to see, by day and by night"><span aria-hidden="true">#</span></a></h2>
+<p>Three things on the <a class="term" data-term="ambient" href="room-switch.html">Ambient</a> card:</p>
+<ul>
+<li><em>Adapt to room light</em> makes the pieces bolder in a bright room, and dimmer and warmer in a dark
+one. lumap knows how bright the room is from the camera, while the projectors are black, or from
+the light sensor of a phone on the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>. It is off until
+you tick it.</li>
+<li><em>Check legibility</em> looks for pieces that spill past their surface, words too small or too blurred
+to read, and light smeared over a <a class="term" data-term="ledge" href="../design/room-effects.html">ledge</a>.</li>
+<li><em>Hold it off</em> keeps the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> off the wall, even when the room is quiet.</li>
+</ul>
 <h2 id="time-and-deleted-things">Time and deleted things <a class="heading-link" href="#time-and-deleted-things" aria-label="Link to: Time and deleted things"><span aria-hidden="true">#</span></a></h2>
 <p>A clock shows the computer's local time and follows summer time. A piece whose surface or
 content was deleted goes with it, in the same undo step.</p>
@@ -234,5 +249,6 @@ content was deleted goes with it, in the same undo step.</p>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>
