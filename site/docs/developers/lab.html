@@ -485,7 +485,8 @@ check or <code>show_pattern</code> asked for meanwhile is refused until it is do
 files to the show's music and <code>{&quot;do&quot;: &quot;make_show&quot;}</code> makes the show (<code>&quot;minutes&quot;: 10</code> for a set
 length; as long as the music otherwise). Both do their slow part in the background: <code>music</code> in
 <code>/lab/state</code> lists the songs once they are read, and <code>music.making</code> says what the show maker is
-doing and is <code>null</code> when it is done. <code>{&quot;do&quot;: &quot;go&quot;}</code> starts a made show and its music, <code>run</code> in
+doing and is <code>null</code> when it is done. Neither ever stops a show that is on: what is ready waits
+until it is over, and <code>music.ready_and_waiting</code> says so (<code>null</code> otherwise). <code>{&quot;do&quot;: &quot;go&quot;}</code> starts a made show and its music, <code>run</code> in
 <code>/lab/state</code> says where it is (<code>elapsed</code>, <code>total</code>, <code>song</code>, <code>next_in</code>), <code>{&quot;do&quot;: &quot;stop_show&quot;}</code> stops
 it, and <code>{&quot;do&quot;: &quot;clear_show&quot;}</code> takes a made show out again.</p>
 <p><code>busy</code> in <code>/lab/state</code> becomes <code>true</code> if the show stays below 20 fps for several seconds while live, and <code>pace</code> says where the frames of the last two seconds went, in milliseconds a
