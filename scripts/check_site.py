@@ -199,11 +199,14 @@ def _check_page(site: Path, name: str, parsed: dict[str, PageParser], product: s
         problems.append(f"heading levels skip: {', '.join(skips)}.")
     problems.extend(f"the new-tab link to '{href}' lacks rel=\"noopener\"." for href in parser.unsafe_blank)
     problems.extend(f"inline event handler '{handler}' found; use app.js." for handler in parser.inline_handlers)
-    insecure = sorted(set(re.findall(r"http://[^\"'\s<>]+", html)))
+    # Code a page shows is not a link it makes, nor a draft: a guide names http://127.0.0.1 and a
+    # programme's own words.
+    prose = re.sub(r"<code\b.*?</code>|\bdata-copy=\"[^\"]*\"", "", html, flags=re.DOTALL)
+    insecure = sorted(set(re.findall(r"http://[^\"'\s<>]+", prose)))
     if insecure:
         problems.append(f"links that are not https: {insecure}.")
     for pattern in FORBIDDEN_PATTERNS:
-        match = re.search(pattern, html, re.IGNORECASE)
+        match = re.search(pattern, prose, re.IGNORECASE)
         if match:
             problems.append(f"draft text left in the page: '{match.group(0)}'.")
     owners = {owner for owner in re.findall(r"https://github\.com/([^/\"'\s#?]+)", html) if owner}

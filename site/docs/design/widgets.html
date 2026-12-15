@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Timers, a calendar, the weather and other live panels for the wall.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="Widgets - lumap docs - REX Technologies">
+  <meta property="og:description" content="Timers, a calendar, the weather and other live panels for the wall.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/design/widgets.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/design/widgets.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>Widgets - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs</label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Press / to search" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+          </ul></details>
+          <details open><summary>Design</summary><ul>
+            <li><a href="surfaces.html">Surfaces</a></li>
+            <li><a href="corner-pin.html">Corner pin</a></li>
+            <li><a href="bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="canvas.html">The canvas</a></li>
+            <li><a href="whole-room.html">The whole room</a></li>
+            <li><a href="picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="focus-map.html">Focus map and room realism</a></li>
+            <li><a href="library.html">The content library</a></li>
+            <li><a href="media.html">Images, video and other content</a></li>
+            <li><a href="looks.html">Looks</a></li>
+            <li><a href="widgets.html" aria-current="page">Widgets</a></li>
+            <li><a href="room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="clocks.html">Clocks</a></li>
+            <li><a href="status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="style-packs.html">Style packs</a></li>
+            <li><a href="creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="room-effects.html">Room effects</a></li>
+            <li><a href="design-on-the-room.html">Design on the room</a></li>
+            <li><a href="camera-as-content.html">The camera as content</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details><summary>Developers</summary><ul>
+            <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/companion.html">The companion API</a></li>
+            <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="../developers/mcp.html">MCP</a></li>
+            <li><a href="../developers/lab.html">The lab</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#where-to-add-them">Where to add them</a></li>
+          <li class="level-2"><a href="#live-widgets">Live widgets</a></li>
+          <li class="level-3"><a href="#when-a-widget-has-nothing-to-show">When a widget has nothing to show</a></li>
+          <li class="level-3"><a href="#what-leaves-the-computer">What leaves the computer</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Widgets</li></ol></nav>
+<h1 id="widgets">Widgets</h1>
+<p>Timers, a calendar, the weather and other live panels for the wall.</p>
+<h2 id="where-to-add-them">Where to add them <a class="heading-link" href="#where-to-add-them" aria-label="Link to: Where to add them"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>The Library</strong> (the <em>Library</em> tab of the Design workspace). The <em>Widgets</em> filter shows the <em>Live widgets</em> section: <em>Now
+playing</em>, <em>Device status</em>, <em>Pulse clock</em>, <em>Orbit clock</em>, <em>Clock with hands</em>, <em>Clock with
+digits</em>, <em>Notifications banner</em>, <em>Notifications glow</em>, then the wall widgets <em>Timer &amp;
+Pomodoro</em>, <em>Countdown</em>, <em>Moon &amp; sun</em>, <em>Photo frame</em>, <em>Quote of the day</em>, <em>To-do list</em>,
+<em>Message board</em> and <em>Weather forecast</em>. Click a tile to put it on the selected surfaces (or on
+every surface of the projector when none is selected), or drag it onto a surface. A widget
+placed on a surface more than twice as wide as tall starts with <em>Wide widget layout</em> on.
+Right-click a tile for <em>Apply to selected surfaces</em>, <em>Apply to all on this projector</em>, <em>Add to
+Ambient scene</em> and <em>Inspect settings...</em>. The <em>Creatures &amp; 3D</em> filter holds <em>Mote Pet</em> and the
+3D illusions; the <em>Looks</em> filter holds the looks.</li>
+<li><strong>+ Add</strong> at the top of the Library: <em>Clock</em> (a clock with hands), <em>Generator</em>, <em>Mote Pet</em> and
+<em>3D Illusion</em>.</li>
+<li><strong>The Ambient workspace.</strong> <em>Ambient surface</em>, <em>Ambient content</em> and <em>Add to ambient</em> put one
+piece on a surface. <em>Ambient content</em> lists every clock face by name (<em>Clock with hands</em>, <em>Clock
+with digits</em>, <em>Orbit clock</em>, <em>Pulse clock</em>, <em>Word clock</em>, <em>Split flap clock</em>, <em>Sun horizon
+clock</em>, <em>Bauhaus clock</em>), <em>Notifications banner</em>, <em>Notifications glow</em>, <em>Now playing, atelier</em>
+(and <em>minimal</em>, <em>neon</em>, <em>retro</em>), <em>Device status, orb</em> (and <em>minimal</em>, <em>neon</em>, <em>retro</em>), every
+look as <em>Look: &lt;name&gt;</em> and everything in the show as <em>Content: &lt;id&gt;</em>.</li>
+<li><strong>Widget gallery</strong> (a fold in the Ambient workspace) lists all 15 widget kinds with a preview
+and an <em>Add &lt;name&gt;</em> button for the surface picked in <em>Widget surface</em>. The seven room and
+studio widgets (<em>Audio scope</em>, <em>Habit grid</em>, <em>Day agenda</em>, <em>System HUD</em>, <em>Status tiles</em>,
+<em>Breath pacer</em>, <em>Kinetic lyrics</em>) are only here, or by changing <em>Widget kind</em> on a widget you
+already have.</li>
+</ul>
+<h2 id="live-widgets">Live widgets <a class="heading-link" href="#live-widgets" aria-label="Link to: Live widgets"><span aria-hidden="true">#</span></a></h2>
+<p>Every widget has <em>Widget kind</em>, <em>Widget style</em>, <em>Title</em>, <em>Text</em> (what the text holds depends on
+the kind; the box's hint says), <em>Wide widget layout</em> (about two and a half times as wide as tall,
+for a shelf), <em>Accent colour</em> and <em>Widget brightness cap</em> (0.05 to 1, for a dark room). Kinds
+with several looks add <em>Widget mode</em>. Live addresses for every widget: <code>/source/&lt;id&gt;/title</code>,
+<code>text</code>, <code>wide</code>, <code>color</code> (<code>#rrggbb</code>), <code>peak</code> and <code>mode</code> (a name or its place in the list from 0).</p>
+<p><em>Widget style</em> is <em>Minimal</em> (words and shapes only), <em>Card</em> (the default: thin corner brackets in
+the accent colour) or <em>Editorial</em> (a rule under the title with a heavier stroke at its left end).</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Live widgets"><table class="api-table">
+<thead><tr><th scope="col">Widget</th><th scope="col">What it shows</th><th scope="col">Its own settings and addresses</th></tr></thead>
+<tbody>
+<tr><td><em>Timer &amp; Pomodoro</em></td><td>A focus timer with a ring, then a break</td><td><em>Minutes</em> (1 to 90), <em>Break minutes</em> (0 makes a plain timer), <em>Start timer</em> / <em>Pause timer</em>, <em>Reset timer</em>; <code>minutes</code>, <code>break_minutes</code>, <code>paused</code>, <code>reset</code></td></tr>
+<tr><td><em>Countdown</em></td><td>Days and hours to a date, hours, minutes and seconds on the last day, then how long ago</td><td><em>Target date</em> (<code>YYYY-MM-DD</code> or <code>YYYY-MM-DD HH:MM</code>, local time); <code>target_date</code></td></tr>
+<tr><td><em>Moon &amp; sun</em></td><td>Tonight's moon phase and how much is lit, sunrise and sunset</td><td>None. Worked out on the computer for the show's place, or a guess from the time zone when none is set</td></tr>
+<tr><td><em>Photo frame</em></td><td>The PNG and JPEG photos of a folder, in name order, fading one into the next</td><td><em>Local folder / file</em> with <em>Browse...</em>, <em>Seconds per photo</em>; <code>path</code>, <code>photo_seconds</code></td></tr>
+<tr><td><em>Quote of the day</em></td><td>One line of <em>Text</em>, a new one at local midnight</td><td>One quote per line; a name after <code>--</code></td></tr>
+<tr><td><em>To-do list</em></td><td>Up to eight items, <code>[x]</code> ticked; <code>[ ]</code>, <code>-</code> or <code>*</code> open</td><td><em>Local folder / file</em> for a text file, else <em>Text</em></td></tr>
+<tr><td><em>Message board</em></td><td>One note in large letters</td><td><em>Text</em>; the phone remote shows the note and can send a new one</td></tr>
+<tr><td><em>Weather forecast</em></td><td>Temperature, sky and a bar per hour</td><td><em>Text</em> as typed (<code>14 C Clear sky</code>, hourly numbers on the next line); <em>Allow internet fetch (opt-in)</em> and <em>Weather place</em>; <code>place</code></td></tr>
+<tr><td><em>Audio scope</em></td><td>Moves with the music lumap hears</td><td><em>Widget mode</em>: <em>Vinyl platter</em>, <em>Radial spectrum</em>, <em>Oscilloscope ribbon</em>, <em>VU meters</em></td></tr>
+<tr><td><em>Habit grid</em></td><td>Twelve weeks of check-ins as dots, with the streak</td><td><em>Check in today</em> / <em>Undo today's check-in</em>; <code>checkin</code> (<code>YYYY-MM-DD</code>, a leading <code>-</code> takes a day back), <code>POST /api/widget/habit</code></td></tr>
+<tr><td><em>Day agenda</em></td><td>Today's events on a timeline and what is next</td><td><code>09:00-10:00 Title</code> lines, or an <code>.ics</code> file in <em>Local folder / file</em></td></tr>
+<tr><td><em>System HUD</em></td><td>Gauges for this computer's processor, memory, graphics and disk</td><td>None</td></tr>
+<tr><td><em>Status tiles</em></td><td>Up to six badges, <code>Label: Value</code>, one per line</td><td><em>Widget mode</em>: <em>3 x 2 tiles</em>, <em>2 x 3 tiles</em>; <code>tile/0</code> to <code>tile/5</code>, <code>POST /api/widget/tile</code></td></tr>
+<tr><td><em>Breath pacer</em></td><td>A petal of light opening and closing to a breathing rhythm</td><td><em>Widget mode</em>: <em>Box 4-4-4-4</em>, <em>4-7-8</em>, <em>Coherent 5.5-5.5</em></td></tr>
+<tr><td><em>Kinetic lyrics</em></td><td><code>[mm:ss.xx]</code> lines in time with the song playing</td><td>Typed lines, or an <code>.lrc</code> file, or a folder of <code>.lrc</code> files matched to the song's title</td></tr>
+</tbody></table></div>
+<p>More on the room and studio widgets (what each draws, how often) is in
+<a href="../ambient/room-switch.html">Ambient: between shows</a>.</p>
+<h3 id="when-a-widget-has-nothing-to-show">When a widget has nothing to show <a class="heading-link" href="#when-a-widget-has-nothing-to-show" aria-label="Link to: When a widget has nothing to show"><span aria-hidden="true">#</span></a></h3>
+<ul>
+<li><em>Photo frame</em> with no folder, a missing folder or no PNG/JPEG in it: an outline and its <em>Text</em>
+(<em>Choose a folder of photos in the inspector</em> at first). A photo that will not decode is
+skipped.</li>
+<li><em>To-do list</em>, <em>Day agenda</em>, <em>Kinetic lyrics</em>: a file that cannot be read falls back to the
+typed <em>Text</em>. A changed file is read again within about two seconds. An empty list says
+<em>Nothing to do</em>.</li>
+<li><em>Countdown</em> with a date it cannot read: <em>Set a date as YYYY-MM-DD</em>.</li>
+<li><em>Moon &amp; sun</em> on a day the sun does not rise or set there: <em>No sunrise today</em>.</li>
+<li><em>Message board</em> with no note: <em>Send a note from the phone remote</em>.</li>
+<li><em>System HUD</em>: <em>Reading this computer...</em> until the first reading; on a system it cannot read
+(anything but Windows and Linux today), <em>This system gives no readings yet</em>.</li>
+<li><em>Weather forecast</em> with <em>Allow internet fetch (opt-in)</em> on: <em>Type the place the weather is
+for</em> until a place is typed, <em>Fetching the weather for &lt;place&gt;...</em> while it waits, and <em>No
+weather: &lt;reason&gt;</em> when it fails (<em>curl is not installed</em>, <em>the weather service could not be
+reached</em>, <em>no place called &lt;place&gt;</em>). It tries again after five minutes.</li>
+</ul>
+<h3 id="what-leaves-the-computer">What leaves the computer <a class="heading-link" href="#what-leaves-the-computer" aria-label="Link to: What leaves the computer"><span aria-hidden="true">#</span></a></h3>
+<p>Only the <em>Weather forecast</em>, and only with <em>Allow internet fetch (opt-in)</em> ticked and a <em>Weather
+place</em> typed. Then, on a thread of its own, at most every half hour, lumap runs <code>curl</code> (HTTPS
+only, 15 s limit) for two requests to Open-Meteo, a free service with no account or key:
+<code>geocoding-api.open-meteo.com</code> with the place's name, then <code>api.open-meteo.com</code> with the
+latitude and longitude that came back (three decimals). Nothing else is sent; the answer becomes
+the widget's text. Every other widget reads only the clock, local files, the phone remote,
+the music lumap plays and the computer's own readings. The <em>Widget gallery</em> marks each widget
+<em>Local</em> or <em>Local (optional net)</em>.</p>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="room-widgets.html">Room and studio widgets</a><span>What the music, habit, agenda, computer, status, breathing and lyrics widgets show.</span></li>
+            <li><a href="clocks.html">Clocks</a><span>Eight clock faces, and which one reads best where.</span></li>
+            <li><a href="style-packs.html">Style packs</a><span>Change the colours of every clock and panel at once.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="looks.html"><span>Previous</span>Looks</a>
+            <a class="next" rel="next" href="room-widgets.html"><span>Next</span>Room and studio widgets</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/widgets.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Widgets&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fwidgets.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.14.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>MIT OR Apache-2.0</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+</body>
+</html>

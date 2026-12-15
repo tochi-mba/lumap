@@ -162,6 +162,10 @@ class CheckSiteTests(unittest.TestCase):
         (root / "_draft.html").write_text("<html></html>", encoding="utf-8")
         self.assertEqual([], check_site.check(root, "Thing"))
 
+    def test_code_a_page_shows_is_not_a_link_or_a_draft(self) -> None:
+        shown = '<pre><code>curl http://127.0.0.1:7414 # TODO</code></pre><button data-copy="http://127.0.0.1"></button>'
+        self.assertEqual([], self.index_problems(GOOD.replace("</h1>", "</h1>" + shown)))
+
     def test_remote_assets_and_empty_sources_are_not_checked_for_existence(self) -> None:
         html = GOOD.replace('<img src="mark.svg" alt="" width="1" height="1">', '<img src="" alt="" width="1" height="1"><img src="https://example.com/x.png" alt="" width="1" height="1">')
         self.assertEqual([], self.index_problems(html))

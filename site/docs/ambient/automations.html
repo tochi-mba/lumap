@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="When something happens, do something: rules for the room.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="Automations - lumap docs - REX Technologies">
+  <meta property="og:description" content="When something happens, do something: rules for the room.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/ambient/automations.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/ambient/automations.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>Automations - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs</label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Press / to search" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+          </ul></details>
+          <details open><summary>Ambient</summary><ul>
+            <li><a href="room-switch.html">The ambient scene</a></li>
+            <li><a href="atmospheres.html">Atmospheres</a></li>
+            <li><a href="pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="day-parts.html">Parts of the day</a></li>
+            <li><a href="sound.html">Ambient sound</a></li>
+            <li><a href="notifications.html">Notifications on the wall</a></li>
+            <li><a href="room-lamp.html">The room lamp</a></li>
+            <li><a href="automations.html" aria-current="page">Automations</a></li>
+            <li><a href="presence.html">Presence and the manual override</a></li>
+            <li><a href="after-a-restart.html">Keep the room running</a></li>
+            <li><a href="power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details><summary>Developers</summary><ul>
+            <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/companion.html">The companion API</a></li>
+            <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="../developers/mcp.html">MCP</a></li>
+            <li><a href="../developers/lab.html">The lab</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#starting-from-a-blueprint">Starting from a blueprint</a></li>
+          <li class="level-2"><a href="#the-card">The card</a></li>
+          <li class="level-2"><a href="#triggers">Triggers</a></li>
+          <li class="level-2"><a href="#conditions">Conditions</a></li>
+          <li class="level-2"><a href="#actions">Actions</a></li>
+          <li class="level-2"><a href="#where-to-find-them">Where to find them</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#ambient">Ambient</a></li><li aria-current="page">Automations</li></ol></nav>
+<h1 id="automations">Automations</h1>
+<p>When something happens, do something: rules for the room.</p>
+<p>Automations make the room react by itself: <strong>WHEN</strong> something happens, <strong>AND IF</strong> the room
+allows it, <strong>THEN DO</strong> something. They live at the top of the Ambient workspace's panel, above
+the Room Lamp, and are saved in the show file.</p>
+<h2 id="starting-from-a-blueprint">Starting from a blueprint <a class="heading-link" href="#starting-from-a-blueprint" aria-label="Link to: Starting from a blueprint"><span aria-hidden="true">#</span></a></h2>
+<p>The blueprint buttons are grouped by what starts them: <em>Time and sun</em>, <em>Room and presence</em>,
+<em>Notifications</em>, <em>Devices and controller</em>. A blueprint names things by what they are for (a
+hallway, a status panel, a mix cue, a camera zone). When you add one, lumap points each of those
+at the closest thing your show has (a surface whose name holds &quot;hallway&quot;, the ambient piece
+showing your devices, the cue called &quot;Big Mix&quot;) and says in the status line what it moved, or
+what it could not find. <em>+ Blank rule</em> starts from nothing.</p>
+<h2 id="the-card">The card <a class="heading-link" href="#the-card" aria-label="Link to: The card"><span aria-hidden="true">#</span></a></h2>
+<p>Each rule is one card that reads as a sentence in three lanes:</p>
+<ul>
+<li><strong>WHEN</strong>: the trigger.</li>
+<li><strong>AND IF</strong>: the show guard (<em>no show running</em>, unless <em>Run during show</em> is ticked) and any
+conditions, joined with &quot;and&quot;; &quot;always&quot; when there are none.</li>
+<li><strong>THEN DO</strong>: the actions, in order.</li>
+</ul>
+<p>Under it, the <strong>Live trace</strong> says what the rule did the last time its trigger came:
+<code>Fired 2m ago</code>, <code>Blocked: After sunset false (just now)</code>, <code>Blocked 5s ago: a show was running</code>,
+<code>Cooling down just now: 4s left</code>, or <code>Fired just now, but there is no surface called &quot;hallway&quot;</code>
+when an action could not do what it asked. <em>Waiting: not triggered yet</em> means the trigger has
+not come. The <strong>Cooldown</strong> chips set how often the rule may fire at most. <em>Try it</em> runs the
+actions now, skipping the cooldown. <em>Edit</em> opens the three lane editors; in <strong>AND IF</strong> each check
+shows <code>[ok]</code> or <code>[no]</code> for the room as it is right now. Right-click a rule's name or its live
+trace for <em>Try this rule now</em>, <em>Turn rule off</em> (or on), <em>Duplicate rule</em>, <em>Copy trace line</em> and
+<em>Delete this rule</em>; undo brings a deleted rule back.</p>
+<h2 id="triggers">Triggers <a class="heading-link" href="#triggers" aria-label="Link to: Triggers"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Triggers"><table class="api-table">
+<thead><tr><th scope="col">WHEN</th><th scope="col">Comes from</th></tr></thead>
+<tbody>
+<tr><td>Notification</td><td>The phone remote's <code>/api/notify</code>, OSC <code>/notify/&lt;topic&gt;</code>, the lab, or <em>Send test notification</em></td></tr>
+<tr><td>Cue GO</td><td>A cue starting</td></tr>
+<tr><td>Ambient changes</td><td>The ambient scene coming onto or leaving the wall</td></tr>
+<tr><td>Camera zone, Hand gesture</td><td>The camera's zones and hand tracking</td></tr>
+<tr><td>Controller button</td><td>A controller button press (not while a built-in game has the controller)</td></tr>
+<tr><td>Time of day</td><td>The clock entering a part of the day; with <em>Follow real sun</em> the parts follow today's sun</td></tr>
+<tr><td>Sun event</td><td>Sunrise or sunset: today's real ones with <em>Follow real sun</em>, else 07:00 and 18:00</td></tr>
+<tr><td>Schedule</td><td>A weekday (or every day) at an hour and minute</td></tr>
+<tr><td>Battery low</td><td>The laptop's or the linked phone's battery crossing below a percentage, off the charger (Windows)</td></tr>
+<tr><td>Wi-Fi lost</td><td>This computer's Wi-Fi dropping (Windows)</td></tr>
+<tr><td>Room empty</td><td>Nobody moving for some minutes, while the camera watches (it needs a zone, or presence on)</td></tr>
+<tr><td>Someone comes in</td><td>Movement again in a room that was empty a minute or more</td></tr>
+<tr><td>Presence</td><td>The room's presence state turning active, greeting, resting or dark</td></tr>
+<tr><td>Music changes</td><td>The show's soundtrack, else the computer's media session, starting, stopping or changing song</td></tr>
+<tr><td>Projector moved</td><td>The camera finding that the rig no longer fits its scan</td></tr>
+</tbody></table></div>
+<p>Battery, Wi-Fi and the media session are only read while a rule waits for them.</p>
+<h2 id="conditions">Conditions <a class="heading-link" href="#conditions" aria-label="Link to: Conditions"><span aria-hidden="true">#</span></a></h2>
+<p><em>Between hours</em>, <em>Ambient is on</em>, <em>Show is running</em>, and <em>Sun is up</em> (untick it for <em>After
+sunset</em>).</p>
+<h2 id="actions">Actions <a class="heading-link" href="#actions" aria-label="Link to: Actions"><span aria-hidden="true">#</span></a></h2>
+<p>Rumble, flash the controller's LED, the Room Lamp's mode, a wall notice, a cue GO, any
+parameter (a number, on or off, or text), the ambient scene on or off, blackout, show or hide a
+surface or an ambient piece (a surface's name also hides the pieces that take its place), a
+bright pulse over a mapped surface on the projector (<em>Flash surface</em>), an Atmosphere, a style
+pack, one ambient piece, and the room pet's pose.</p>
+<p>Everything a rule changes in the show goes through the same checks as a person: in show mode a
+rule cannot change what the live show refuses, flashes and notices stay dark during a blackout,
+and an Atmosphere is sent as the <code>apply_atmosphere</code> command, so it is refused while a show has
+the room (a show running by itself, music playing, a cue fading or a list part way through)
+exactly as the companion's changes to the ambient scene are, and refused too while the room is
+taken over by hand until <em>Resume Auto</em>. The refusal is in the rule's trace and the command
+log. A rule's Atmosphere never takes the room over itself, and a rule with an Atmosphere counts
+as automation, so a person's change by hand holds it off. OSC, MCP and the phone can send the
+same command (<code>{&quot;cmd&quot;: &quot;apply_atmosphere&quot;, &quot;preset&quot;: &quot;Calm night&quot;}</code>). A rule edited, added or switched while
+live is written to the show file a moment later, so the room keeps it after a restart.</p>
+<h2 id="where-to-find-them">Where to find them <a class="heading-link" href="#where-to-find-them" aria-label="Link to: Where to find them"><span aria-hidden="true">#</span></a></h2>
+<p><strong>Automations (<code>IFTTT</code>).</strong> The Ambient workspace's panel opens with <em>Automations</em>:
+<code>WHEN -&gt; AND IF -&gt; THEN DO</code> recipe cards triggered by notifications, cues, the sun, schedules,
+battery, Wi-Fi, the empty or returning room, presence, music, the rig moving, camera zones or
+controller buttons. Each card shows a one-line <em>Live trace</em> of what it did last and why, and
+blueprints are fitted to your show. See <a href="#automations">Automations</a>.</p>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="presence.html">Presence and the manual override</a><span>The room notices when somebody is there, and you can overrule it.</span></li>
+            <li><a href="notifications.html">Notifications on the wall</a><span>Show this computer's notifications on the wall, as words or as a glow.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="room-lamp.html"><span>Previous</span>The room lamp</a>
+            <a class="next" rel="next" href="presence.html"><span>Next</span>Presence and the manual override</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/automations.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Automations&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fautomations.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.14.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>MIT OR Apache-2.0</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+</body>
+</html>

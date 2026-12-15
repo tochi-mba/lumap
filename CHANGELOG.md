@@ -10,7 +10,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - Every user guide can be read on the website, with a list of all pages beside it: <https://tochi-mba.github.io/lumap/docs.html>. `cargo xtask docs` makes the pages from `docs/`.
 - The website's docs have a search on every page that opens the very heading, a list of what is on the page, a link for every heading, and pages to read next. They print on white and work with the keyboard alone.
-- A page for each release says what is new in plain words. Settings > Updates links to the one for your version, and every docs page has a link to say that something on it is wrong.
+- A page for each release says what is new in plain words. Settings links to the one for your version, and every docs page has a link to say that something on it is wrong.
 - Keyboard shortcuts, OSC addresses and the command line each have a page written from the code (`docs/reference/`), so they are always what the app does. `lumap <command> --help` ends with an example of every command.
 - The phone remote's QR code opens an `https` page, so *Hold to talk* and the light sensor can work on a phone. The phone warns once about the certificate lumap made itself; the plain link stands under the QR code for a phone that will not go past that, and is what the QR code shows when the secure address cannot open.
 - *Mix in linear light*, a switch in a projector's *Colour & white balance* (`/output/<id>/linear_light`): layers add up the way light does, so a crossfade does not dip and soft edges and added layers keep their colour. It is off until you switch it on, because see-through layers come out brighter. Not yet judged on a real wall.

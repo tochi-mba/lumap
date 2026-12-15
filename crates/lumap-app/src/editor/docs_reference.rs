@@ -54,22 +54,18 @@ fn cell(text: &str) -> String {
     text.replace('|', "\\|").replace('\n', " ")
 }
 
-/// A cheat-sheet key in backticks, each of several by itself: `G / S` is two keys.
+/// A cheat-sheet key in backticks, each of several by itself: `G / S` is two keys. What is read
+/// and not pressed as written (a click, a drag, "Right or A") stays plain, with its neighbours.
 fn keys(text: &str) -> String {
+    if text == "Escape twice" {
+        return "`Escape` twice".to_string();
+    }
+    let read = ["click", "drag", " or "];
+    if read.iter().any(|w| text.to_lowercase().contains(w)) {
+        return text.replace('\u{2013}', "-");
+    }
     text.split(" / ")
-        .map(|k| {
-            let k = k.replace('\u{2013}', "-");
-            if k == "Escape twice" {
-                return "`Escape` twice".to_string();
-            }
-            // "Left", "Right or A" and the mouse words are read, not pressed as written.
-            let pressed = !k.contains(' ') && !k.contains("click") && !k.contains("drag");
-            if pressed && k != "Scroll" {
-                format!("`{k}`")
-            } else {
-                k
-            }
-        })
+        .map(|k| format!("`{}`", k.replace('\u{2013}', "-")))
         .collect::<Vec<_>>()
         .join(" / ")
 }
@@ -170,6 +166,8 @@ fn takes(show: &Project, osc: &Osc) -> anyhow::Result<String> {
         Some(ParamValue::Text(_)) => "text".into(),
         Some(ParamValue::Number(_)) => {
             match (kept(show, &address, -1e9), kept(show, &address, 1e9)) {
+                // Both ends kept as sent: there is no limit to name.
+                (Some(low), Some(high)) if low <= -1e9 && high >= 1e9 => "any number".into(),
                 (Some(low), Some(high)) => format!("{} to {}", number(low), number(high)),
                 _ => "a number".into(),
             }

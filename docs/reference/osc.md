@@ -3,3 +3,173 @@ updated: 2026-12-15
 related: [../perform/control.md, cli.md]
 ---
 # OSC addresses
+
+Every message lumap answers and sends. Switch OSC on in **Perform > Control**, on the **Control from other apps (OSC)** card: choose a port (9000 at first) and press **Start listening**.
+
+Each message has one value, the first argument. `<id>` is the name of a surface, projector, cue or piece of content, as the app shows it. A message without a value counts as 1. A number past its range is set to the nearest end. "In cues" says whether a cue stores the value, so GO can fade it.
+
+To copy the address of something on screen, right-click its slider and choose **Copy OSC path**. Widgets, clocks and pets have more addresses than this page lists; that menu shows them.
+
+## /cue
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/cue/go` | GO the next cue | nothing | `/cue/go` | no |
+| `/cue/<id>/go` | GO one cue | nothing | `/cue/opening/go` | no |
+| `/cue/back` | Back to the cue before | nothing | `/cue/back` | no |
+| `/cue/stop` | Stop the fade, the list and the music | nothing | `/cue/stop` | no |
+| `/cue/pause` | Hold the show: fade, next cue, music | nothing, or 1; 0 is ignored | `/cue/pause 1` | no |
+| `/cue/resume` | Let a paused show run on | nothing, or 1; 0 is ignored | `/cue/resume 1` | no |
+| `/cue/seek` | Move the show and its music to this time | seconds | `/cue/seek 90` | no |
+
+## /show
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/show/blackout` | Every projector black | 0 or 1 | `/show/blackout 1` | no |
+| `/show/master` | Brightness of the whole show | 0 to 1 | `/show/master 0.8` | no |
+| `/show/go_guard` | Seconds a doubled GO is ignored | 0 to 5 | `/show/go_guard 0.5` | no |
+
+## /music
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/music/volume` | How loud the songs are | 0 to 1 | `/music/volume 0.7` | no |
+
+## /record
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/record/start` | Record the show through the camera | nothing, or 1; 0 is ignored | `/record/start 1` | no |
+| `/record/stop` | Stop recording | nothing, or 1; 0 is ignored | `/record/stop 1` | no |
+| `/record/toggle` | Start or stop recording | nothing, or 1; 0 is ignored | `/record/toggle 1` | no |
+| `/record/active` | Record or not; sent back when it changes | 0 or 1 | `/record/active 1` | no |
+
+## /ambient
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/ambient/on` | Show the ambient scene or send it away | 0 or 1 | `/ambient/on 1` | no |
+| `/ambient/toggle` | Show it if it is away, send it away if it shows | nothing, or 1; 0 is ignored | `/ambient/toggle 1` | no |
+| `/ambient/hold` | Hold it off | 0 or 1 | `/ambient/hold 1` | no |
+| `/ambient/override` | Take the room over from its own rules, or hand it back | 0 or 1 | `/ambient/override 1` | no |
+| `/ambient/resume` | Hand the room back to its own rules | nothing, or 1; 0 is ignored | `/ambient/resume 1` | no |
+| `/ambient/active` | Only sent back: 1 while the scene is on the wall | not answered | `/ambient/active 1` | no |
+| `/ambient/enabled` | Comes on between shows by itself | 0 or 1 | `/ambient/enabled 1` | no |
+| `/ambient/level` | Its brightness | 0 to 1 | `/ambient/level 0.6` | no |
+| `/ambient/sound` | Its sounds heard | 0 or 1 | `/ambient/sound 0` | no |
+| `/ambient/sound_level` | How loud its sounds are | 0 to 1 | `/ambient/sound_level 0.4` | no |
+| `/ambient/style_pack` | The style its pieces share, by name, or none | text | `/ambient/style_pack none` | no |
+| `/ambient/piece/<id>/opacity` | How solid one piece is | 0 to 1 | `/ambient/piece/moon/opacity 0.5` | no |
+| `/ambient/piece/<id>/visible` | One piece shown or hidden | 0 or 1 | `/ambient/piece/moon/visible 1` | no |
+| `/ambient/presence/enabled` | The room notices whether somebody is there | 0 or 1 | `/ambient/presence/enabled 1` | no |
+| `/ambient/presence/rest_after_secs` | Seconds without anybody before the room rests | 1 to 86400 | `/ambient/presence/rest_after_secs 300` | no |
+| `/ambient/presence/dark_after_secs` | Seconds without anybody before the room goes dark | 2 to 86400 | `/ambient/presence/dark_after_secs 1800` | no |
+| `/ambient/presence/rest_level` | How bright the resting room is | 0.05 to 0.9 | `/ambient/presence/rest_level 0.3` | no |
+
+## /surface
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/surface/<id>/opacity` | How solid a surface is | 0 to 1 | `/surface/wall/opacity 0.5` | yes |
+| `/surface/<id>/level` | How bright a surface is | 0 to 1 | `/surface/wall/level 0.8` | no |
+| `/surface/<id>/visible` | A surface shown or hidden | 0 or 1 | `/surface/wall/visible 0` | yes |
+| `/surface/<id>/z` | Its place in the stack; higher is in front | -100000 to 100000 | `/surface/wall/z 2` | no |
+| `/surface/<id>/corner/<n>/x` | A corner across the picture; corners are 0 to 3, clockwise from top left | any number | `/surface/wall/corner/0/x 0.1` | no |
+| `/surface/<id>/corner/<n>/y` | The same corner, down the picture | any number | `/surface/wall/corner/0/y 0.1` | no |
+| `/surface/<id>/crop/x` | Left edge of the part of the content shown | 0 to 0.99 | `/surface/wall/crop/x 0.25` | no |
+| `/surface/<id>/crop/y` | Top edge of that part | 0 to 0.99 | `/surface/wall/crop/y 0.25` | no |
+| `/surface/<id>/crop/w` | Width of that part | 0.01 to 1 | `/surface/wall/crop/w 0.5` | no |
+| `/surface/<id>/crop/h` | Height of that part | 0.01 to 1 | `/surface/wall/crop/h 0.5` | no |
+
+## /output
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/output/<id>/enabled` | A projector on or off in the show | 0 or 1 | `/output/left/enabled 1` | yes |
+| `/output/<id>/brightness` | A projector's brightness | 0 to 4 | `/output/left/brightness 1.1` | yes |
+| `/output/<id>/contrast` | Its contrast | 0 to 4 | `/output/left/contrast 1` | yes |
+| `/output/<id>/gamma` | Its gamma | 0.2 to 5 | `/output/left/gamma 1` | yes |
+| `/output/<id>/sharpen` | Its sharpening | 0 to 2 | `/output/left/sharpen 0.3` | no |
+| `/output/<id>/gain/r` | How much red it shows | 0 to 2 | `/output/left/gain/r 0.95` | no |
+| `/output/<id>/gain/g` | How much green it shows | 0 to 2 | `/output/left/gain/g 1` | no |
+| `/output/<id>/gain/b` | How much blue it shows | 0 to 2 | `/output/left/gain/b 1.05` | no |
+| `/output/<id>/linear_light` | Layers add up the way light does, on or off | 0 or 1 | `/output/left/linear_light 1` | no |
+| `/output/<id>/blend/<edge>/width` | How much of the picture one edge fades over: left, right, top or bottom | 0 to 1 | `/output/left/blend/right/width 0.2` | no |
+| `/output/<id>/blend/gamma` | The blend gamma, to even out a seam | 0.5 to 4 | `/output/left/blend/gamma 2.2` | no |
+
+## /source
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/source/<id>/play` | A film plays or is held | 0 or 1 | `/source/clip/play 1` | yes |
+| `/source/<id>/loop` | A film starts again at its end | 0 or 1 | `/source/clip/loop 1` | yes |
+| `/source/<id>/speed` | How fast it plays; 1 is as filmed | 0 to 16 | `/source/clip/speed 0.5` | yes |
+| `/source/<id>/restart` | A film from its start | nothing, or any value | `/source/clip/restart` | no |
+| `/source/<id>/audio_reactive` | A look moves with the music | 0 or 1 | `/source/look/audio_reactive 1` | no |
+
+## /paint
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/paint/<id>/clear` | Wipe a wall people paint on | nothing | `/paint/mural/clear` | no |
+
+## /game
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/game/enabled` | Game Mode on | 0 or 1 | `/game/enabled 1` | no |
+| `/game/difficulty` | How hard Room Breaker is: chill, normal or arcade | text | `/game/difficulty chill` | no |
+| `/game/deadzone` | Stick deadzone, in percent | 0 to 40 | `/game/deadzone 15` | no |
+| `/game/vibration` | Controllers may vibrate | 0 or 1 | `/game/vibration 1` | no |
+| `/game/vibration_percent` | How strongly they vibrate | 0 to 100 | `/game/vibration_percent 70` | no |
+| `/game/rumble` | Vibrate the player's controller | 0 to 1, a preset (tap, brick, portal, door, heavy, heartbeat, max, stop), clip:a clip's name, or left,right,ms,hz | `/game/rumble heartbeat` | no |
+| `/game/lightbar` | The controller's light while a game runs; release hands it back | a colour name, #RRGGBB, r,g,b, r,g,b,on,off, or release | `/game/lightbar #E86F2C` | no |
+
+## /lightbar
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/lightbar/r` | Room lamp red | 0 to 1 | `/lightbar/r 1` | yes |
+| `/lightbar/g` | Room lamp green | 0 to 1 | `/lightbar/g 0.5` | yes |
+| `/lightbar/b` | Room lamp blue | 0 to 1 | `/lightbar/b 0.2` | yes |
+| `/lightbar/rgb` | Room lamp colour in one message: #RRGGBB, r,g,b or a name | text | `/lightbar/rgb #FF8428` | no |
+| `/lightbar/brightness` | Room lamp brightness | 0 to 1 | `/lightbar/brightness 0.6` | yes |
+| `/lightbar/mode` | What drives it: show, ambient, manual or off | text | `/lightbar/mode ambient` | no |
+| `/lightbar/effect` | How it moves: solid, breathe, candle or pulse | text | `/lightbar/effect candle` | no |
+
+## /notify
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/notify` | Something happened: your automations and the notice banners hear it | the text of the notice | `/notify "Dinner is ready"` | no |
+| `/notify/<topic>` | The same, with a topic a rule can look for | the text of the notice, or nothing | `/notify/doorbell "Front gate"` | no |
+
+## /companion
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/companion/enabled` | AI Companion on or off | 0 or 1 | `/companion/enabled 1` | no |
+| `/companion/x` | Where it should stand, across the wall | 0 to 1 | `/companion/x 0.6` | no |
+| `/companion/y` | Where it should stand, down the wall | 0 to 1 | `/companion/y 0.4` | no |
+| `/companion/surface` | The surface it should stand on | a surface's id | `/companion/surface wall` | no |
+| `/companion/say` | Show a speech bubble, and say it when speech is on | text | `/companion/say "Hello"` | no |
+| `/companion/mood` | How it feels: happy, thinking, listening and more | a mood's name | `/companion/mood happy` | no |
+
+## What lumap sends back
+
+Type `host:port` into **Feedback host:port** on the OSC card and press **Send changes back**. Every change, from the screen, a cue, MIDI or the phone remote, then goes out as the same address and value, so the faders on your controller follow the app.
+
+## What lumap sends to a game
+
+While Game Mode is on, lumap sends what the camera and the phone game pad see to the game, on port 9001 unless Game Mode names another.
+
+| Address | What it says | Values | Example |
+|---|---|---|---|
+| `/lumap/zone/<id>` | Movement or presence in a camera zone | 0 to 1 | `/lumap/zone/door 0.8` |
+| `/lumap/point/0` | The brightest moving spot the camera sees, such as a torch | across and down the camera's picture, and strength, each 0 to 1 | `/lumap/point/0 0.42 0.61 0.9` |
+| `/lumap/hand/0` | The first hand the camera follows; the last number is 1 while it pinches | across and down the camera's picture, each 0 to 1, and 0 or 1 | `/lumap/hand/0 0.42 0.61 1` |
+| `/lumap/gamepad/steer` | The phone game pad's stick | -1 to 1 | `/lumap/gamepad/steer -0.4` |
+| `/lumap/gamepad/pointer` | Where a finger is across the phone game pad | 0 to 1 | `/lumap/gamepad/pointer 0.5` |
+| `/lumap/gamepad/launch` | The phone game pad's launch button | 1 | `/lumap/gamepad/launch 1` |
+| `/lumap/gamepad/restart` | The phone game pad's restart button | 1 | `/lumap/gamepad/restart 1` |

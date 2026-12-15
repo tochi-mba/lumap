@@ -228,7 +228,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ),
             (
                 "Ctrl+A",
-                "Select all visible unlocked surfaces on the output",
+                "Select all visible unlocked surfaces on the projector",
             ),
             ("L", "Lock or unlock the selected surface"),
             (
@@ -247,7 +247,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         &[
             ("Space", "GO: fade to the next cue"),
             ("F10", "Check the show and go live (again: go live)"),
-            ("Ctrl+Shift+M", "Toggle Simulated Wall Mini-Window"),
+            ("Ctrl+Shift+M", "Open or close Wall Sim, the simulated wall"),
             ("Escape twice", "Leave show mode"),
         ],
     ),
