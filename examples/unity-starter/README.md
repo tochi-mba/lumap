@@ -1,10 +1,10 @@
 # lumap Game Mode — Unity Starter
 
-Play games live across your calibrated projection-mapped surfaces on the same Windows PC — either with lumap's built-in **Room Breaker** game (**4 Show → Game Mode → Play Room Breaker**) or your own **Unity** project over Spout + OSC.
+Play games live across your calibrated projection-mapped surfaces on the same Windows PC — either with lumap's built-in **Room Breaker** game (**4 Interactive → Game Mode → Play Room Breaker**) or your own **Unity** project over Spout + OSC.
 
 ## 1. Export your room layout from lumap
 
-1. Calibrate your projectors and map your surfaces in **lumap** (`Setup` -> `Map`).
+1. Calibrate your projectors and map your surfaces in **lumap** (**1 Setup** and **2 Map**).
 2. Go to **Interactive** -> **Game Mode** -> **For game developers** and click **Export Complete Game Kit...**. Pick the packs (baked warps, Unity Built-in, URP, HDRP, Godot 4), give surfaces the roles your game wants, and choose a folder. Or from the CLI:
    ```sh
    lumap export-stage examples/atelier-room-game.lumap.toml --out Assets/StreamingAssets --complete
@@ -18,36 +18,42 @@ Play games live across your calibrated projection-mapped surfaces on the same Wi
 
 ## 2. Set up your Unity scene (includes playable `LumapRoomBreaker.cs`)
 
-1. Copy `LumapStage.cs`, `LumapVisionOsc.cs`, `LumapHaptics.cs`, `LumapBakedWarpBinder.cs`, and optionally `LumapRoomBreaker.cs` into `Assets/Scripts/Lumap/`.
+1. Copy every `.cs` file of the kit's `unity/` folder into `Assets/Scripts/Lumap/`.
 2. Copy `stage.json` into `Assets/StreamingAssets/stage.json`.
-3. Install **KlakSpout** (`jp.keijiro.klak.spout`) in Unity's Package Manager so Unity can share textures directly with lumap on the GPU.
-4. Create an empty GameObject named `LumapStage` and attach `LumapStage` (plus `LumapVisionOsc`, `LumapHaptics`, and `LumapRoomBreaker` for an instant playable breakout game with dual-motor controller vibration).
-5. On your main **Camera**, set Clear Flags to **Solid Color (`#000000` black)** and add a `SpoutSender` component:
-   - Set **Source Texture** to the `stageTexture` created by `LumapStage` (or assign a `RenderTexture` matching `canvas_width × canvas_height` in sRGB).
-   - Set **Spout Name** to `lumap-game` (matching **Spout sender** in lumap).
+3. Install **KlakSpout**, which shares the picture with lumap on the GPU. It is in its author's own registry, so add that first: **Edit → Project Settings → Package Manager**, a new scoped registry with
+   - Name: `Keijiro`
+   - URL: `https://registry.npmjs.com`
+   - Scope: `jp.keijiro`
+
+   Then **Window → Package Manager → My Registries → KlakSpout → Install**.
+4. Create an empty GameObject named `LumapStage` and attach `LumapStage` and `LumapSpout` (plus `LumapVisionOsc`, `LumapHaptics`, and `LumapRoomBreaker` for an instant playable breakout game with dual-motor controller vibration).
+5. On your main **Camera**, set Clear Flags to **Solid Color (`#000000` black)** and add a **Spout Sender** component. Leave its fields as they are: `LumapSpout` gives it the stage's picture and the name lumap looks for when you press Play, and again after the room changes.
    - Ensure Unity uses **Direct3D 11** (or KlakSpout-compatible graphics API) and **sRGB** color space.
 
 ## 3. Play on the projector (same PC)
 
-1. In lumap (**4 Show → Game Mode**), turn on **Game Mode**.
+1. In lumap (**4 Interactive → Game Mode → For game developers**), turn on **Show a game's picture on the walls (Spout)**.
    - Keep **Keep game window focused** checked so clicking projector windows never steals keyboard/gamepad focus.
    - Keep **Fallback to Ambient when game closes** checked so your room gently returns to Ambient Mode whenever you stop Unity Play Mode.
 2. Press **Play** in Unity (or launch your built `.exe`).
 3. lumap switches immediately from `Waiting` / `Fallback` to `Live` and maps your game across every calibrated surface.
 
+No picture? **Check my game**, in the same place in lumap, says which part is missing: the name, the picture, its size, whether the game hears lumap, and the controllers.
+
 ## 4. Optional: React to the room camera (OSC)
 
 With **Send what the camera sees to the game (OSC)** enabled in lumap (default port `9001`), `LumapVisionOsc` fires UnityEvents for:
 - `/lumap/zone/<id>` (`float` `0..1`): motion/presence inside a camera zone.
-- `/lumap/point/0` (`x, y, strength`): tracked flashlight or laser dot in normalized camera coordinates.
-- `/lumap/hand/0` (`x, y, pinching`): tracked hand pinch point when hand tracking is active.
+- `/lumap/stage/point/0` (`x, y, strength, seen`) and `/lumap/stage/hand/0` (`x, y, pinching, seen`): a flashlight or laser dot, and a hand, where they are **on the stage** (0..1 from the top left, as in `stage.json`). `seen` is 0 once when it is gone. Use these (`onStagePoint`, `onStageHand`).
+- `/lumap/point/0` and `/lumap/hand/0`: the same two in the camera's own picture, which is not the stage.
+- `/lumap/player/<seat>/here`, `colour`, `move` and `press`: every controller in a player's seat in lumap (`onPlayerHere`, `PlayerColours`, `onPlayerMove`, `onPlayerPress`). The seats, names and colours are lumap's.
 - `/lumap/gamepad/steer` (`-1..1`), `/lumap/gamepad/pointer` (`0..1`), `/lumap/gamepad/launch` and `/lumap/gamepad/restart`: the phone remote's gamepad (`onGamepadSteer`, `onGamepadPointer`, `onGamepadLaunch`, `onGamepadRestart`).
 
 lumap's Game Mode card has an **OSC monitor** listing what goes in and out, and it warns when the Vision OSC port is lumap's own listen port.
 
 ## Playing mapped without lumap (baked warp)
 
-- **Built-in pipeline:** `LumapStage` warps in `OnRenderImage` with `unity/builtin/LumapBakedWarp.shader` once `bakedWarpMaterial` is set; `LumapBakedWarpBinder` loads the maps.
+- **Built-in pipeline:** add a second camera that draws nothing (Culling Mask: Nothing) and put `LumapWarpOutput` on it. It shows the stage's picture with `unity/builtin/LumapBakedWarp.shader` once `bakedWarpMaterial` is set on `LumapStage`; `LumapBakedWarpBinder` loads the maps.
 - **URP (14+):** the game camera renders into `LumapStage.stageTexture`. Add a second, output camera that draws nothing (Culling Mask: Nothing), and on its renderer add URP's **Full Screen Pass Renderer Feature** with a material using `Lumap/BakedWarp URP` (`unity/urp/LumapBakedWarpURP.shader`). Put `LumapBakedWarpBinder` on any object with that material and the stage.
 - **HDRP (14+):** the same output camera, with a **Custom Pass Volume** (After Post Process) holding a **Fullscreen Custom Pass** whose material uses `Lumap/BakedWarp HDRP` (`unity/hdrp/LumapBakedWarpHDRP.shader`), bound by `LumapBakedWarpBinder`.
 
@@ -55,7 +61,7 @@ The binder reads the maps from StreamingAssets as linear, unfiltered textures: t
 
 ## 5. DS4Windows 3.9.9 Controller & Easy Vibration (`LumapHaptics.cs`)
 
-1. Connect your DualShock 4 via **DS4Windows** (default Xbox 360 profile works out of the box, showing live animated controls + battery inside **4 Show → Game Mode**).
+1. Connect your DualShock 4 via **DS4Windows** (default Xbox 360 profile works out of the box, showing live animated controls + battery inside **4 Interactive → Game Mode**).
 2. Optional for capacitive touchpad steering in Room Breaker: enable DS4Windows **Settings → UDP Server** (`127.0.0.1:26760`).
 3. Turn **OSC → Listen** on in lumap (default port `9000`) and attach `LumapHaptics` in Unity to trigger dual-motor rumble, pulse speed (Hz), and DualShock 4 lightbar RGB + blink timing in 1 line:
    ```csharp

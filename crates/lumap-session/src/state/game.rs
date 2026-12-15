@@ -242,6 +242,8 @@ pub struct GameRuntime {
     pub phone_restart: bool,
     /// Queued OSC `(address, floats)` messages from phone gamepad inputs.
     pub pending_game_osc: Vec<(String, Vec<f32>)>,
+    /// What a game in an engine was last told, and when it last answered.
+    pub osc_told: super::game_osc::GameOsc,
     /// Queued retro sound events emitted by the running game for [`super::super::game_sfx::GameSfxPlayer`].
     pub pending_sfx: Vec<GameSound>,
     /// Every connected controller, its role, and the rumble and clip queued for each.
@@ -317,6 +319,7 @@ impl Default for GameRuntime {
             phone_launch: false,
             phone_restart: false,
             pending_game_osc: Vec::new(),
+            osc_told: super::game_osc::GameOsc::default(),
             pending_sfx: Vec::new(),
             pads: super::pads::PadRoster::default(),
             sticks: super::stick_rest::StickCare::default(),

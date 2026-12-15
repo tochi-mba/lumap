@@ -57,6 +57,8 @@ impl Editor {
             ["ambient", verb @ ("on" | "toggle" | "hold" | "resume" | "override")] => {
                 self.ambient_control(verb, &patch.value, now)
             }
+            // A game's answer to lumap's hello: hearing it was all.
+            ["game", "hello"] => true,
             ["game", "rumble"] => self.game_rumble_control(&patch.value),
             ["game", "lightbar"] => self.game_lightbar_control(&patch.value),
             ["companion", rest @ ..] => self.companion_osc_control(rest, &patch.value),

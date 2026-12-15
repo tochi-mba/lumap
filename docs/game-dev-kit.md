@@ -20,7 +20,7 @@ The button opens a dialog:
 | `stage.json` | The room for a game, version 2 (below). |
 | `stage_template.png` | Every surface to scale, to line a scene up on. |
 | `baked_warp.json`, `warp_<projector>.png`, `blend_<projector>.png` | Each projector's warp (16-bit positions split over two bytes) and edge blend, to play mapped without lumap running. |
-| `unity/*.cs` | `LumapStage` (loads stage.json, sizes the RenderTexture, reloads on change), `LumapVisionOsc` (camera and phone gamepad over OSC), `LumapHaptics` (rumble and light bar), `LumapBakedWarpBinder` (feeds a warp material), `LumapRoomBreaker`. |
+| `unity/*.cs` | `LumapStage` (loads stage.json, sizes the RenderTexture, reloads on change), `LumapSpout` (gives the picture and its name to KlakSpout's sender), `LumapInput` (keys and buttons with either of Unity's input systems), `LumapWarpOutput` (the baked warp on a camera of its own), `LumapVisionOsc` (camera, players and phone gamepad over OSC), `LumapHaptics` (rumble and light bar), `LumapBakedWarpBinder` (feeds a warp material), `LumapRoomBreaker`. |
 | `unity/builtin`, `unity/urp`, `unity/hdrp` | The baked warp shader for each pipeline. |
 | `godot/` | `lumap_stage.gd`, `lumap_osc.gd` and `lumap_baked_warp.gdshader`. |
 | `README.md` | What is in the kit, for this room: canvas size, Spout name, ports, each surface's role. |
@@ -55,6 +55,27 @@ room changes (a surface moved, a mask drawn, a role chosen); lumap looks once a 
 writes only when something changed. `LumapStage` (Unity) and `LumapStage` (Godot) read it again
 within a second.
 
+## What the game hears
+
+lumap sends these to the Vision OSC port (9001 unless changed), each as numbers:
+
+| Address | Numbers | What it is |
+| --- | --- | --- |
+| `/lumap/stage/point/0` | `x, y, strength, seen` | A light the camera sees, where it is on the stage: 0 to 1 from the top left, as in `stage.json`. `seen` is 0 once when it is gone. |
+| `/lumap/stage/hand/0` | `x, y, pinching, seen` | A hand, the same way. |
+| `/lumap/player/<seat>/here` | `1` or `0` | A controller took that player's seat, or left it. |
+| `/lumap/player/<seat>/colour` | `r, g, b` | The player's colour in lumap, each 0 to 1. |
+| `/lumap/player/<seat>/move` | `x, y` | The left stick, -1 to 1, up is positive. Sent when it changes. |
+| `/lumap/player/<seat>/press` | `1` or `0` | Cross (A) went down or up. |
+| `/lumap/zone/<id>` | `0` to `1` | Movement in a camera zone. |
+| `/lumap/hello` | `1` | Once a second. Answer with `/game/hello` to lumap's own OSC port; the kit's scripts do. |
+| `/lumap/point/0`, `/lumap/hand/0` | `x, y, ...` | The light and the hand in the camera's own picture. That is not the stage. |
+
+Without a room scan, the place on the stage is only roughly right.
+
+*Check my game* says what of all this works, and what to do about what does not: the sender's name,
+the picture, its size, whether the game hears lumap (that needs *Start listening* pressed under *Control from other apps (OSC)*) and the controllers.
+
 ## Spout, the feed and OSC
 
 - *Found Spout senders* lists the senders on this PC (while Game Mode is on, on Windows);
@@ -79,4 +100,6 @@ Built and tested without the engines or a Spout sender here; check on the rig:
 
 - The URP and HDRP shaders compile and warp in Unity 2022.3 / Unity 6 (URP's Full Screen Pass
   Renderer Feature, HDRP's Fullscreen Custom Pass), and the Godot shader in Godot 4.
+- `LumapSpout`, `LumapInput`, `LumapWarpOutput` and the new messages in `LumapVisionOsc` and
+  `lumap_osc.gd`: written from the engines' and KlakSpout's documentation, not yet run.
 - *Found Spout senders* listing a running Unity or Godot sender on Windows.

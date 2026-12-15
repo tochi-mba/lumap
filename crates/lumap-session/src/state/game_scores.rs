@@ -29,6 +29,7 @@ pub struct BestScore {
 /// The built-in games' part of the computer's settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[allow(clippy::struct_excessive_bools)] // independent choices
 pub struct RoomGameSettings {
     /// The best scores, the highest of a game and difficulty first.
     pub best: Vec<BestScore>,

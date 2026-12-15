@@ -53,7 +53,19 @@ impl Default for KitPacks {
 }
 
 /// The Unity scripts every pipeline uses.
-const UNITY_SCRIPTS: [(&str, &str); 5] = [
+const UNITY_SCRIPTS: [(&str, &str); 8] = [
+    (
+        "unity/LumapSpout.cs",
+        include_str!("../../../../examples/unity-starter/LumapSpout.cs"),
+    ),
+    (
+        "unity/LumapInput.cs",
+        include_str!("../../../../examples/unity-starter/LumapInput.cs"),
+    ),
+    (
+        "unity/LumapWarpOutput.cs",
+        include_str!("../../../../examples/unity-starter/LumapWarpOutput.cs"),
+    ),
     (
         "unity/LumapStage.cs",
         include_str!("../../../../examples/unity-starter/LumapStage.cs"),
@@ -196,8 +208,9 @@ fn readme(packs: KitPacks, kit: &StageKit) -> String {
          {parts}\n\n\
          ## This room\n\n\
          Render the game at {w}x{h} and send it over Spout as `{sender}`. lumap sends what the \
-         camera sees and the phone gamepad to UDP port {port} (`/lumap/zone/*`, \
-         `/lumap/point/0`, `/lumap/hand/0`, `/lumap/gamepad/*`) and listens for `/game/rumble` \
+         camera sees, the players and the phone gamepad to UDP port {port} (`/lumap/zone/*`, \
+         `/lumap/stage/point/0`, `/lumap/stage/hand/0`, `/lumap/player/<seat>/*`, \
+         `/lumap/gamepad/*`) and listens for `/game/rumble` \
          and `/game/lightbar` on its own OSC port (9000 unless changed). A light bar colour from \
          the game lasts while it runs; `/game/lightbar release` gives the light back to the \
          Room Lamp.\n\n\

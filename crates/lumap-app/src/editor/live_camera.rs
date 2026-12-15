@@ -87,7 +87,8 @@ impl LumapApp {
         self.live.game_osc.is_some()
     }
 
-    /// Sends any queued Phone Remote Gamepad inputs over UDP OSC to an external game.
+    /// Sends what is queued for an external game over UDP OSC: the phone remote's gamepad, the
+    /// players and what the camera sees on the stage.
     pub(super) fn flush_phone_gamepad_osc(&mut self) {
         let pending = std::mem::take(&mut self.editor.game.pending_game_osc);
         if pending.is_empty() || !self.ensure_game_osc(false) {
@@ -123,6 +124,21 @@ impl LumapApp {
         if !self.ensure_game_osc(true) {
             return;
         }
+        let pinching = seen
+            .gestures
+            .iter()
+            .any(|g| g.gesture == Gesture::Pinch && g.value >= 0.5);
+        if w > 0.0 && h > 0.0 {
+            // Where they are on the stage, as the game's own picture has it.
+            let cam = self.vision.as_ref().map(|v| v.camera().to_string());
+            let on_stage = |at| self.editor.game_pointer_at(at, seen.size, cam.as_deref());
+            let light = seen.spot.map(|(at, s)| (on_stage(at), s as f32));
+            let hand = seen.hands.first();
+            let hand = hand.map(|h| (on_stage(lumap_vision::gestures::pinch_point(h)), pinching));
+            let news = self.editor.stage_osc(light, hand);
+            self.editor.game.pending_game_osc.extend(news);
+            self.flush_phone_gamepad_osc();
+        }
         let Some((_, _, sender)) = &self.live.game_osc else {
             return;
         };
@@ -142,10 +158,6 @@ impl LumapApp {
             }
             if let Some(hand) = seen.hands.first() {
                 let tip = lumap_vision::gestures::pinch_point(hand);
-                let pinching = seen
-                    .gestures
-                    .iter()
-                    .any(|g| g.gesture == Gesture::Pinch && g.value >= 0.5);
                 let args = [
                     (tip.x / w) as f32,
                     (tip.y / h) as f32,

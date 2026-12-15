@@ -272,6 +272,8 @@ visionOsc.onHandMoved.AddListener((pos, pinching) =&gt; {
               <thead><tr><th>OSC Address (UDP 9001)</th><th>Arguments</th><th>Game Behaviour</th></tr></thead>
               <tbody>
                 <tr><td><code>/lumap/zone/&lt;id&gt;</code></td><td><code>float</code> (<code>0.0..1.0</code>)</td><td>Motion or presence inside a calibrated camera zone.</td></tr>
+                <tr><td><code>/lumap/stage/point/0</code>, <code>/lumap/stage/hand/0</code></td><td><code>x, y, strength</code> or <code>pinching</code>, <code>seen</code></td><td>A light and a hand where they are on the stage, as in <code>stage.json</code>; <code>seen</code> is 0 once when gone.</td></tr>
+                <tr><td><code>/lumap/player/&lt;seat&gt;/*</code></td><td><code>here</code>, <code>colour</code>, <code>move</code>, <code>press</code></td><td>Every controller in a player's seat.</td></tr>
                 <tr><td><code>/lumap/point/0</code></td><td><code>x, y, strength</code></td><td>Brightest moving flashlight or laser spot in normalised camera coordinates.</td></tr>
                 <tr><td><code>/lumap/hand/0</code></td><td><code>x, y, pinching</code></td><td>Tracked hand index tip and pinch state (<code>1.0</code> while pinching).</td></tr>
               </tbody>
