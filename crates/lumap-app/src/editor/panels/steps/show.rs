@@ -28,7 +28,7 @@ pub(super) fn title(cue: &Cue) -> &str {
 /// True for a hit of a made show, and the fall after it: there is one on every loud bar, so the
 /// running order leaves them out unless asked.
 fn is_hit(cue: &Cue) -> bool {
-    lumap_core::autoshow::is_made(&cue.id) && matches!(cue.name.as_str(), "Hit" | "Fall")
+    cue.is_hit()
 }
 
 /// Where a running show is: `1:23 / 10:31`, or the time alone for a list that never ends.
@@ -634,6 +634,7 @@ mod tests {
 
     fn cue(id: &str, name: &str) -> Cue {
         Cue {
+            role: None,
             id: id.into(),
             name: name.into(),
             fade_seconds: 0.0,

@@ -79,7 +79,7 @@ impl Editor {
 
     /// GO the next cue (Space).
     pub fn cue_go_next(&mut self, now: f64) -> Option<usize> {
-        let index = self.cues.next_index(self.project.cues.len())?;
+        let index = self.cues.next_stop(&self.project.cues)?;
         self.cue_go(index, now).then_some(index)
     }
 
@@ -113,13 +113,14 @@ impl Editor {
         went
     }
 
-    /// Back: fades to the cue before the one that is live, with that cue's own fade. False at
-    /// the first cue and when no cue has gone.
+    /// Back: fades to the part of the show before the live one, or to the start of this one when
+    /// it has run for a while ([`lumap_core::cues::CueRunner::back_stop`]), with that cue's own
+    /// fade. False at the start of the first part and when no cue has gone.
     pub fn cue_back(&mut self, now: f64) -> bool {
         self.countdown = None;
-        match self.cues.current {
-            Some(current) if current > 0 => self.cue_go(current - 1, now),
-            _ => {
+        match self.cues.back_stop(&self.project.cues, now) {
+            Some(index) => self.cue_go(index, now),
+            None => {
                 self.status = "Back: already at the first cue".into();
                 false
             }
@@ -130,7 +131,7 @@ impl Editor {
         if let Some(cd) = self.countdown.take() {
             return self.cue_go(index.unwrap_or(cd.target_cue), now);
         }
-        let target = match index.or_else(|| self.cues.next_index(self.project.cues.len())) {
+        let target = match index.or_else(|| self.cues.next_stop(&self.project.cues)) {
             Some(i) if i < self.project.cues.len() => i,
             _ => return false,
         };
@@ -316,18 +317,21 @@ impl Editor {
     }
 
     /// Puts the music where cue `index` is on the show's timeline. The first cue always starts
-    /// it; a cue the list does not run itself up to leaves it playing as it is.
+    /// it; a cue the list does not run itself up to leaves it playing as it is. Music that
+    /// plays is moved there without a gap, not started again.
     fn start_music(&mut self, index: usize, now: f64) {
         if self.project.soundtrack.is_empty() {
             return;
         }
-        let at = match start_times(&self.project.cues).get(index) {
-            Some(at) => *at,
-            None if index == 0 => 0.0,
+        let (at, timed) = match start_times(&self.project.cues).get(index) {
+            Some(at) => (*at, true),
+            None if index == 0 => (0.0, false),
             None => return,
         };
         if at < self.project.soundtrack.seconds() {
-            self.jukebox.play(at, now);
+            if !(timed && self.jukebox.seek(at, now)) {
+                self.jukebox.play(at, now);
+            }
         } else {
             self.jukebox.stop();
         }

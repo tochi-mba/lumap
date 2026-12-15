@@ -330,6 +330,7 @@ fn validate_flags_non_finite_values() {
     p.master = f64::NAN;
     p.surfaces[0].opacity = f64::INFINITY;
     let mut cue = crate::cues::Cue {
+        role: None,
         id: "bad".into(),
         name: "Bad".into(),
         fade_seconds: 0.0,
@@ -367,6 +368,7 @@ fn a_generator_and_a_solid_colour_have_live_colour_parts() {
             speed: 1.0,
             color: [1.0, 0.5, 0.25, 1.0],
             audio_reactive: false,
+            beats_per_cycle: None,
         },
     });
     p.sources.push(Source {
@@ -433,6 +435,7 @@ fn source_transport_params() {
             speed: 1.0,
             color: [1.0; 4],
             audio_reactive: false,
+            beats_per_cycle: None,
         },
     });
     let set = |p: &mut Project, a: &str, v: ParamValue| {
@@ -502,6 +505,7 @@ fn source_transport_params() {
             speed: 1.0,
             color: [1.0; 4],
             audio_reactive: false,
+            beats_per_cycle: None,
         },
         SourceKind::Image { path: "i".into() },
         SourceKind::Spout {
@@ -533,6 +537,7 @@ fn source_transport_params() {
             speed: 1.0,
             color: [1.0; 4],
             audio_reactive: false,
+            beats_per_cycle: None,
         }
     );
     assert_eq!(GeneratorKind::ALL.len(), 61);
@@ -597,6 +602,7 @@ audio_reactive = true
             speed: 1.0,
             color: [1.0; 4],
             audio_reactive: true,
+            beats_per_cycle: None,
         }
     );
     let quiet: Source = toml::from_str(
@@ -616,10 +622,27 @@ pattern = \"crt_phosphor\"
     ));
     // Off is not written; on is.
     assert!(!toml::to_string(&quiet).unwrap().contains("audio_reactive"));
+    assert!(!toml::to_string(&quiet).unwrap().contains("beats_per_cycle"));
     assert!(toml::to_string(&g)
         .unwrap()
         .contains("audio_reactive = true"));
 
+    // The beats a look keeps are a number, 0 for none.
+    let mut beats = demo_project();
+    beats.sources.push(Source {
+        id: "floor".into(),
+        ..quiet.clone()
+    });
+    let address = ParamAddress::parse("/source/floor/beats_per_cycle").unwrap();
+    for (asked, kept) in [(4.0, 4.0), (900.0, 64.0), (-1.0, 0.0)] {
+        beats
+            .apply_patch(&ParamPatch {
+                address: address.clone(),
+                value: ParamValue::Number(asked),
+            })
+            .unwrap();
+        assert_eq!(beats.get_param(&address), Some(ParamValue::Number(kept)));
+    }
     // Live: OSC, MIDI and cues reach it as /source/<id>/audio_reactive, a bool or 0 and 1.
     let mut p = demo_project();
     p.sources.push(quiet);
@@ -686,6 +709,7 @@ fn the_strobe_is_safe_as_it_comes_and_warns_when_it_is_not() {
             speed,
             color: [1.0; 4],
             audio_reactive: false,
+            beats_per_cycle: None,
         },
     };
     p.sources.push(strobe_at(1.0));

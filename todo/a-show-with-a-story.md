@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: music
 files: [crates/lumap-core/src/autoshow/mod.rs, crates/lumap-core/src/autoshow/looks.rs, crates/lumap-core/src/cues.rs]
-depends: [looks-on-the-beat, the-parts-of-a-song, every-surface-knows-its-part]
+depends: [the-parts-of-a-song, every-surface-knows-its-part]
 added: 2026-12-15
 ---
 What is wrong: **Changes land late.** Seen. A scene's fade starts on the bar and ends after it

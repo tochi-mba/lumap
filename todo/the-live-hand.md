@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: music
 files: [crates/lumap-core/src/cues.rs, crates/lumap-session/src/state/music.rs, crates/lumap-sources/src/jukebox.rs, crates/lumap-app/src/editor/panels/steps/bus.rs, crates/lumap-app/src/editor/panels/show_mode.rs, crates/lumap-control/src/web/routes.rs, crates/lumap-control/assets/remote.js]
-depends: [go-and-back-move-by-part]
+depends: []
 added: 2026-12-15
 ---
 The plan: The live hand.

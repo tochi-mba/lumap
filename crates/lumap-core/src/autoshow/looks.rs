@@ -25,7 +25,8 @@ pub(super) struct Ink {
 }
 
 impl Ink {
-    /// The speed that makes the look keep time with a song.
+    /// The speed that makes the look keep time with a song while none is heard (the beats of
+    /// the one that is heard hold it then).
     pub(super) fn speed_at(&self, bpm: f64) -> f32 {
         match self.cycle {
             Some((seconds, beats)) if bpm.is_finite() && bpm > 0.0 => {
@@ -35,14 +36,23 @@ impl Ink {
         }
     }
 
-    /// The id of its content: one per tempo for a look with a pulse.
-    pub(super) fn source_id(&self, bpm: f64) -> String {
-        match self.cycle {
-            Some(_) if bpm.is_finite() && bpm > 0.0 => {
-                format!("{PREFIX}{}-{}", self.slug, bpm.round() as i64)
-            }
-            _ => format!("{PREFIX}{}", self.slug),
-        }
+    /// The id of its content: one per look, whatever the songs' tempos. A look with a pulse
+    /// takes its place from the song that is heard.
+    pub(super) fn source_id(&self) -> String {
+        format!("{PREFIX}{}", self.slug)
+    }
+
+    /// Answers the music in a way of its own (every other look only dims between beats).
+    fn dances(&self) -> bool {
+        matches!(
+            self.draw,
+            Draw::Pattern(
+                GeneratorKind::TopoContour
+                    | GeneratorKind::BauhausGrid
+                    | GeneratorKind::CrtPhosphor
+                    | GeneratorKind::LissajousLaser
+            )
+        )
     }
 
     /// Drawn with thin lines or small points that a soft (out of focus) surface blurs away.
@@ -71,12 +81,13 @@ impl Ink {
                 pattern,
                 speed: self.speed_at(bpm),
                 color: self.color,
-                audio_reactive: false,
+                audio_reactive: self.dances(),
+                beats_per_cycle: self.cycle.map(|(_, beats)| beats),
             },
             Draw::Flat => SourceKind::Solid { color: self.color },
         };
         Source {
-            id: self.source_id(bpm),
+            id: self.source_id(),
             kind,
         }
     }

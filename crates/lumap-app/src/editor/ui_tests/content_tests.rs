@@ -455,6 +455,7 @@ fn source_settings_show_the_file_name_keep_addresses_in_tooltips_and_open_settin
             speed: 1.0,
             color: [1.0; 4],
             audio_reactive: false,
+            beats_per_cycle: None,
         },
     });
     h.state_mut().editor.selection = Selection::Source("plasma".into());

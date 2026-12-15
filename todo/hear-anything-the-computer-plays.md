@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: music
 files: [crates/lumap-sources/src/live_input/now_playing.rs, crates/lumap-sources/src/now_playing/mod.rs, crates/lumap-session/src/room/signals.rs]
-depends: [looks-on-the-beat]
+depends: []
 added: 2026-12-15
 ---
 What is wrong: **Music from other apps is barely heard.** Seen. The computer's sound level is read
