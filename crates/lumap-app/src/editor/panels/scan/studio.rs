@@ -92,7 +92,7 @@ fn quick_scan_idle(
         {
             actions.scan = Some((Kind::Full, None));
         }
-        if editor.game.gamepad_state.connected {
+        if editor.lamps_to_look_for() {
             ui.checkbox(&mut state.locate_after_scan, "Also locate controller light");
         }
         if ui.button("Close").clicked() {

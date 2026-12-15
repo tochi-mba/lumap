@@ -6,10 +6,14 @@ use crate::editor::panels::steps::haptic_studio::{
     ADD_KEY, CLIP_NAME, DELETE_KEY, KEY_TIME, PLAY_CLIP, REMOVE_CLIP, SAVE_CLIP, STOP_CLIP, STUDIO,
     WAVEFORM,
 };
-use crate::editor::panels::steps::pads_ui::{rest_line, CONTROLLERS, NO_MOTION, TILT_STEERS};
+use crate::editor::panels::steps::pad_card::{MOVED, NOT_LOCATED, NO_LIGHT, PRESSED};
+use crate::editor::panels::steps::pad_more::{rest_line, NO_MOTION};
+use crate::editor::panels::steps::pads_ui::{
+    CAN_BE_LAMPS, CONTROLLERS, NOBODY_PLAYS, SHOW_RUNS, STOP_PLACING, TILT_STEERS,
+};
 use lumap_core::haptics::ControllerRole;
 use lumap_sources::live_input::gamepad::{
-    ControllerDevice, ControllerKey, GamepadSource, GamepadState,
+    ControllerDevice, ControllerKey, GamepadButtons, GamepadSource, GamepadState,
 };
 
 fn fake_pad(slot: u8, mac: u8) -> ControllerDevice {
@@ -17,6 +21,7 @@ fn fake_pad(slot: u8, mac: u8) -> ControllerDevice {
         key: ControllerKey::Mac([mac, 0, 0, 0, 0, 1]),
         slot,
         rumble_slot: Some(slot),
+        light: Some(slot),
         state: GamepadState {
             connected: true,
             source: GamepadSource::Ds4Udp,
@@ -35,13 +40,12 @@ fn two_pads_get_a_card_each_and_a_role_menu_that_sticks() {
         .set_pads(&[fake_pad(0, 0x10), fake_pad(1, 0x20)]);
     settle(&mut h);
     assert!(h.query_by_label(CONTROLLERS).is_some());
-    assert!(h.query_by_label("Pad 1 (DS4Windows UDP)").is_some());
-    assert!(h
-        .query_by_label("Pad 2 (DS4Windows UDP) battery High")
-        .is_some());
+    assert!(h.query_by_label("Pad 1").is_some());
+    assert!(h.query_by_label("Pad 2 battery High").is_some());
 
     // Pad 2 becomes the room lamp pad.
-    click(&mut h, "Role of Pad 2 (DS4Windows UDP)");
+    click(&mut h, "More about Pad 2");
+    click(&mut h, "Role of Pad 2");
     click(&mut h, "Room lamp");
     let roles = &h.state().editor.project.game.controller_roles;
     assert_eq!(roles.len(), 1);
@@ -58,7 +62,7 @@ fn two_pads_get_a_card_each_and_a_role_menu_that_sticks() {
     assert!(h.state().editor.game.pads.room_is_separate());
 
     // Identify queues a buzz for that pad alone.
-    click(&mut h, "Identify Pad 2 (DS4Windows UDP)");
+    click(&mut h, "Identify Pad 2");
     assert_eq!(
         h.state().editor.game.pads.pending_identify,
         Some(ControllerKey::Mac([0x20, 0, 0, 0, 0, 1]).id())
@@ -96,23 +100,21 @@ fn each_pad_centres_on_its_own_card_and_forget_drops_its_rest() {
     h.state_mut().editor.set_pads(&pads);
     settle(&mut h);
     assert!(h.state().settings.stick_rests.contains_key(&p2));
+    click(&mut h, "More about Pad 1");
+    click(&mut h, "More about Pad 2");
     assert!(h
         .query_by_label(&rest_line([0.0, 0.15, 0.0, 0.0]))
         .is_some());
-    assert!(h
-        .query_by_label("Forget centre of Pad 1 (DS4Windows UDP)")
-        .is_none());
+    assert!(h.query_by_label("Forget centre of Pad 1").is_none());
 
-    click(&mut h, "Forget centre of Pad 2 (DS4Windows UDP)");
+    click(&mut h, "Forget centre of Pad 2");
     assert!(!h.state().editor.game.sticks.rests.contains_key(&p2));
     // The settings file forgets it too.
     assert!(!h.state().settings.stick_rests.contains_key(&p2));
-    assert!(h
-        .query_by_label("Forget centre of Pad 2 (DS4Windows UDP)")
-        .is_none());
+    assert!(h.query_by_label("Forget centre of Pad 2").is_none());
 
     // Centre Pad 2 samples pad 2, not Player 1.
-    click(&mut h, "Centre Pad 2 (DS4Windows UDP)");
+    click(&mut h, "Centre Pad 2");
     assert_eq!(h.state().editor.centring_pad(), Some(p2.as_str()));
 }
 
@@ -162,9 +164,11 @@ fn an_xbox_pad_says_it_has_no_motion_and_tilt_steering_is_a_tick() {
     xbox.state.source = GamepadSource::XInput;
     h.state_mut().editor.set_pads(&[xbox]);
     settle(&mut h);
+    click(&mut h, "More about Pad 1");
     assert!(h.query_by_label(NO_MOTION).is_some());
     h.state_mut().editor.set_pads(&[fake_pad(0, 0x10)]);
     settle(&mut h);
+    click(&mut h, "More about Pad 1");
     assert!(
         h.query_by_label(NO_MOTION).is_none(),
         "a DS4Windows pad has motion"

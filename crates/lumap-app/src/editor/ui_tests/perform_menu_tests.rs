@@ -387,9 +387,9 @@ fn the_controller_cards_menu_sets_the_role_of_the_pad_it_was_opened_on() {
     settle(&mut h);
 
     // Opened on the second pad's card: its role, Player 2 (the free seat it took), is ticked.
-    menu_on(&mut h, "Identify Pad 2 (DS4Windows UDP)");
+    menu_on(&mut h, "Identify Pad 2");
     item(&mut h, controller_menu::ROLE);
-    assert!(h.query_by_label("For Pad 2 (DS4Windows UDP)").is_some());
+    assert!(h.query_by_label("For Pad 2").is_some());
     let ticked = |h: &Harness<'static, LumapApp>, role: ControllerRole| {
         h.get_all_by_label(&controller_menu::role_item(role))
             .last()
@@ -419,9 +419,9 @@ fn the_controller_cards_menu_sets_the_role_of_the_pad_it_was_opened_on() {
         h.state().editor.game.pads.pads[0].role,
         ControllerRole::Player1
     );
-    menu_on(&mut h, "Identify Pad 1 (DS4Windows UDP)");
+    menu_on(&mut h, "Identify Pad 1");
     item(&mut h, controller_menu::ROLE);
-    assert!(h.query_by_label("For Pad 1 (DS4Windows UDP)").is_some());
+    assert!(h.query_by_label("For Pad 1").is_some());
     assert_eq!(ticked(&h, ControllerRole::Player1), Some(Toggled::True));
 }
 

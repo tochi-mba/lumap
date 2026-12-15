@@ -295,7 +295,7 @@ fn controller_scan_controls(
         return;
     }
     ui.add_space(4.0);
-    if editor.game.gamepad_state.connected {
+    if editor.lamps_to_look_for() {
         ui.checkbox(&mut state.locate_after_scan, "Also locate controller light")
             .on_hover_text(
                 "Turns the controller lightbar off then white right after scanning to pin its \
