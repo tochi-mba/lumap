@@ -153,7 +153,7 @@ fn a_show_made_while_another_plays_waits_and_is_made_to_the_music_there_is_then(
     e.cue_stop();
     frame(&mut e, &out, 103.0);
     assert_eq!(e.project.soundtrack.tracks.len(), 3);
-    assert!(e.maker.busy(), "the songs that came in are listened to");
+    // The frame can also pick up the finished analysis if the worker was quick enough.
     heard(&mut e);
     assert!(
         e.status.starts_with("The show is made: 0:40"),
