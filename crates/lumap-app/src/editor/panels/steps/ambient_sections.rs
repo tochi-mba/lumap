@@ -140,15 +140,18 @@ pub(super) fn ambient_tuning_section(
             let t = editor.sources.time();
             editor.ambient.hold(held, t);
         }
-        let mut preview = editor.ambient_hour.is_some();
+        let mut preview = editor.preview_hour.is_some();
         if ui
             .checkbox(&mut preview, "Preview an hour")
-            .on_hover_text("Test how day-part ambient pieces switch at any hour of the day")
+            .on_hover_text(
+                "See the scene at another hour in the picture here. The wall, the automations and \
+                 the room lamp keep the real time.",
+            )
             .changed()
         {
-            editor.ambient_hour = if preview { Some(12.0) } else { None };
+            editor.preview_hour = preview.then_some(12.0);
         }
-        if let Some(mut hour) = editor.ambient_hour {
+        if let Some(mut hour) = editor.preview_hour {
             let lbl = ui.label("Hour");
             if ui
                 .add(
@@ -159,8 +162,9 @@ pub(super) fn ambient_tuning_section(
                 .labelled_by(lbl.id)
                 .changed()
             {
-                editor.ambient_hour = Some(hour);
+                editor.preview_hour = Some(hour);
             }
+            ui.weak("Only on this screen");
         }
         if !a.pieces.is_empty()
             && ui

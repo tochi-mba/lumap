@@ -626,13 +626,6 @@ impl Editor {
         std::mem::take(&mut self.game.pending_sfx)
     }
 
-    /// Current local clock hour (`0.0..24.0`), honouring test overrides (`ambient_hour`).
-    #[must_use]
-    pub fn local_hour(&self) -> f64 {
-        self.ambient_hour
-            .unwrap_or_else(|| lumap_sources::timepiece::wall_clock().seconds_of_day() / 3600.0)
-    }
-
     /// The hour the controller lamp's Solar Sun glow reads: the local hour, moved so the glow's
     /// sunrise and sunset fall on today's real ones when the ambient schedule follows the sun.
     #[must_use]

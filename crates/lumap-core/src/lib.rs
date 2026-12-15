@@ -17,6 +17,7 @@
 //! - [`midimap`]: MIDI messages mapped onto parameter addresses.
 //! - [`mapping`]: reusable projector placements, surface warps, masks and scans ("room spots").
 //! - [`project`]: the versioned, plain-text project file.
+//! - [`room_clock`]: what time it is in the room, and every minute that has passed, once.
 //! - [`undo`]: command history with drag coalescing.
 
 #![forbid(unsafe_code)]
@@ -51,6 +52,7 @@ pub mod pet;
 pub mod playlist;
 pub mod presence;
 pub mod project;
+pub mod room_clock;
 pub mod rules;
 pub mod soundtrack;
 pub mod style_pack;

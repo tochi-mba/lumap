@@ -95,8 +95,9 @@ action list.
   surface, and `/source/<id>/style` and the rest change it live.
   `{"do": "ambient", "enabled": true, "after": 20, "fade": 3, "level": 0.8, "on": true}`
   sets what is given: `on` shows it now or sends it away, `hold` keeps it off, `hour` holds an hour of the day
-  (0 to 24) in place of the clock's so the pieces of that part of the day can be looked at now
-  (`"hour": null` follows the clock again). `ambient` in
+  (0 to 24) on the wall in place of the clock's, so the pieces of that part of the day can be looked
+  at and photographed now (`"hour": null` follows the clock again, as it does by itself after ten
+  minutes; automations and the lamp keep the real time). `ambient` in
   `/lab/state` has the settings, `state` (`off`, `waiting`, `fading_in`, `on`, `fading_out`),
   `mix`, `next_in`, `hour` (the hour it is at; null while no piece has hours of its own), `held_hour` and every piece in full. Never rewrite the show file for content:
   `{"do": "add_source", "id": "film", "content": {"kind": "video", "path": "a.mp4"}}` and

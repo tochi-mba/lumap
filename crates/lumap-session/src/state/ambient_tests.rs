@@ -462,19 +462,25 @@ fn the_hour_swaps_one_part_of_the_day_for_the_next() {
             .map(|s| s.id.clone())
             .collect()
     };
-    e.ambient_hour = Some(12.0);
+    e.fixed_clock_secs = Some(12.0 * 3600.0);
     e.tick_ambient(0.0);
     assert_eq!(e.ambient_time, Some(12.0));
     assert_eq!(drawn(&e), ["ambient-piece-midday"]);
-    e.ambient_hour = Some(23.5);
+    e.fixed_clock_secs = Some(23.5 * 3600.0);
     e.tick_ambient(1.0);
     assert_eq!(drawn(&e), ["ambient-piece-night"]);
-    e.ambient_hour = Some(18.0);
+    e.fixed_clock_secs = Some(18.0 * 3600.0);
     e.tick_ambient(1.5);
     assert!(drawn(&e).is_empty(), "nothing has dusk for its hours");
-    // With no hour held the computer's clock is asked, and it is some hour of the day.
-    e.ambient_hour = None;
+    // With no clock held still the computer's is asked, and it is some hour of the day as soon
+    // as the system has said the time zone.
+    e.fixed_clock_secs = None;
     e.tick_ambient(1.6);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while e.ambient_time.is_none() && std::time::Instant::now() < until {
+        e.tick_ambient(1.6);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
     assert!(e.ambient_time.is_some_and(|h| (0.0..24.0).contains(&h)));
     // Replacing a piece without saying when keeps its hours; saying "all day" clears them;
     // with no timed piece the hour is not asked about at all.

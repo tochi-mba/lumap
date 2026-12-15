@@ -40,6 +40,7 @@ pub mod watchdog;
 pub use displays::MonitorInfo;
 pub use helpers::{
     apply_ffmpeg_path, monitor_at, physical_to_points, scene_for, scene_for_companion,
+    screen_scene_for,
 };
 pub use lumap_sources::{ambient_sound, game_sfx, jukebox, recorder as record, showmaker};
 pub use lumap_vision::walkaround;

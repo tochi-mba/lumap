@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-session/src/state/ambient_presence.rs, crates/lumap-session/src/state/ambient_atmosphere.rs, docs/presence.md, crates/lumap-session/src/state/ambient.rs, crates/lumap-app/src/editor/panels/steps/ambient/presence.rs]
-depends: [room-clock-never-stops]
+depends: []
 added: 2026-12-15
 ---
 What is wrong: **A touch of the brightness stops the day. Seen in code.**

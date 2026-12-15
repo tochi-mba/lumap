@@ -142,6 +142,14 @@ section above the controllers.
   clock; with none of those either, the wall fades to black until the next part of the day that
   has one. Any other hours can be written in the show file (`hours = { from = 6.5, until = 9.0 }`
   on the piece; `until` may be past midnight).
+- **Looking at another hour.** *Preview an hour* under **Timing, style & daylight** draws the
+  scene as it is at any hour in the picture on your screen. The wall, the automations and the room
+  lamp keep the real time.
+- **Its clock.** The scene, the automations, the lamp and the sun read one clock, the computer's,
+  and follow summer time the moment it changes. For a second or two after a start, while lumap asks
+  the computer for its time zone, a scene with parts of the day stays dark rather than show the
+  wrong ones. If the computer does not say, the card tells you that lumap does not know the local
+  time and it goes by the last offset it was told.
 - **Black, not the last show.** While the room is the scene's, the show's last picture never
   comes back by itself. With no piece for this hour, every piece hidden or *Ambient brightness* at
   0, the wall is dark, and the card says why. *Off* brings the show's picture back; to keep that

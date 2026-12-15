@@ -4,6 +4,7 @@
 //! first reading of each only sets where it starts, so nothing fires because the app opened.
 
 use super::RuleEvent;
+use crate::room_clock::Passed;
 
 /// Weekday names, Monday first, as `RuleTrigger::Schedule` spells them.
 pub const WEEKDAYS: [&str; 7] = [
@@ -55,23 +56,16 @@ impl SunWatch {
     }
 }
 
-/// Says each new minute of the local clock, with its weekday.
-#[derive(Debug, Clone, Default)]
-pub struct ClockWatch {
-    last: Option<(i64, u32)>,
-}
-
-impl ClockWatch {
-    /// Takes the local day number and the minute of that day (`0..1440`).
-    #[allow(clippy::cast_possible_truncation)]
-    pub fn tick(&mut self, local_day: i64, minute_of_day: u32) -> Option<RuleEvent> {
-        let now = (local_day, minute_of_day % 1440);
-        let before = self.last.replace(now)?;
-        (before != now).then(|| RuleEvent::ClockTick {
-            weekday: weekday_name(local_day).to_string(),
-            hour: (now.1 / 60) as u8,
-            minute: (now.1 % 60) as u8,
-        })
+/// The event of a local minute that has passed ([`crate::room_clock::RoomClock`] gives each one
+/// once), with its weekday.
+#[must_use]
+#[allow(clippy::cast_possible_truncation)]
+pub fn clock_tick(at: Passed) -> RuleEvent {
+    let minute = at.minute % 1440;
+    RuleEvent::ClockTick {
+        weekday: weekday_name(at.day).to_string(),
+        hour: (minute / 60) as u8,
+        minute: (minute % 60) as u8,
     }
 }
 
@@ -236,17 +230,18 @@ mod tests {
     }
 
     #[test]
-    fn the_clock_watch_says_each_new_minute() {
-        let mut w = ClockWatch::default();
-        assert_eq!(w.tick(20_805, 1259), None);
-        assert_eq!(w.tick(20_805, 1259), None);
+    fn a_minute_that_passed_is_said_with_its_weekday() {
         assert_eq!(
-            w.tick(20_805, 1260),
-            Some(RuleEvent::ClockTick {
+            clock_tick(Passed {
+                day: 20_805,
+                minute: 1260,
+                late: 0,
+            }),
+            RuleEvent::ClockTick {
                 weekday: "Friday".into(),
                 hour: 21,
                 minute: 0,
-            })
+            }
         );
     }
 

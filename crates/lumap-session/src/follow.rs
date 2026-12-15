@@ -158,7 +158,6 @@ impl Editor {
     #[must_use]
     pub fn check_waits(&self) -> Option<&'static str> {
         use lumap_core::presence::PresenceState;
-        use lumap_sources::timepiece::WallClock as _;
         if !self.project.ambient.check_position {
             return Some("it is switched off");
         }
@@ -172,10 +171,9 @@ impl Editor {
             return Some("the room rests");
         }
         // The clock on the wall, not an hour that is only being looked at.
-        let hour = self
-            .fixed_clock_secs
-            .unwrap_or_else(|| lumap_sources::timepiece::SystemClock.seconds_of_day())
-            / 3600.0;
+        let Some(hour) = self.known_hour() else {
+            return Some("the local time is not known yet");
+        };
         if lumap_core::project::day_part("night").is_some_and(|p| p.hours.holds(hour)) {
             return Some("it is night");
         }
@@ -539,9 +537,9 @@ mod tests {
             assert_eq!(e.check_waits().is_some(), night, "{hour}");
         }
         // Another hour being looked at is not the hour it is.
-        e.ambient_hour = Some(23.5);
+        e.preview_hour = Some(23.5);
         assert_eq!(e.check_waits(), None);
-        e.ambient_hour = None;
+        e.preview_hour = None;
         // Nobody has moved for a while: the room rests, then goes dark.
         e.project.ambient.presence.enabled = true;
         let still = |e: &mut Editor, t| e.feed_presence(t, Some(PresenceReading::default()));

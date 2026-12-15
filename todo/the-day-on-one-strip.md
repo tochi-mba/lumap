@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: ambient
 files: [crates/lumap-core/src/project/ambient_ops.rs, crates/lumap-app/src/editor/panels/steps/ambient_sections.rs]
-depends: [room-clock-never-stops]
+depends: []
 added: 2026-12-15
 ---
 The plan: The day on one strip.

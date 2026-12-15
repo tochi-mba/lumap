@@ -278,24 +278,23 @@ impl Editor {
     /// Moves the ambient scene to `now` and returns how much of it is on the wall.
     pub fn tick_ambient(&mut self, now: f64) -> f64 {
         let sun = self.today_sun();
+        let hour = self
+            .hour_held_at(now)
+            .or_else(|| self.presence.takeover.as_ref().and_then(|t| t.hour))
+            .or_else(|| self.scene_hour());
         let a = &self.project.ambient;
-        // The hour only matters to a scene whose pieces have hours; the swap is at once. A
-        // room taken over by hand stays at the hour it was taken over at.
-        let held = self.presence.takeover.as_ref().and_then(|t| t.hour);
-        self.ambient_time = a.follows_the_clock().then(|| {
-            use lumap_sources::timepiece::WallClock as _;
-            self.ambient_hour.or(held).unwrap_or_else(|| {
-                let secs = self
-                    .fixed_clock_secs
-                    .unwrap_or_else(|| lumap_sources::timepiece::SystemClock.seconds_of_day());
-                secs / 3600.0
-            })
-        });
+        // The hour only matters to a scene whose pieces have hours; the swap is at once. An hour
+        // held for a photograph comes first, and a room taken over by hand stays at the hour it
+        // was taken over at. Until the hour is known there is nothing to draw: the wall is dark.
+        let follows = a.follows_the_clock();
+        self.ambient_time = follows.then_some(hour).flatten();
+        let waiting = follows && hour.is_none();
         // Ambient brightness is not asked: at 0 the pieces are there, and dark.
-        let drawable = !self
-            .project
-            .ambient_pieces_at_with_sun(self.ambient_time, sun)
-            .is_empty();
+        let drawable = !waiting
+            && !self
+                .project
+                .ambient_pieces_at_with_sun(self.ambient_time, sun)
+                .is_empty();
         if drawable {
             self.ambient_last_drawn = self.ambient_time;
         }

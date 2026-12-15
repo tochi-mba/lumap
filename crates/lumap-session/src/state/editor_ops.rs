@@ -65,6 +65,12 @@ impl Editor {
                 .ambient_pieces_at_with_sun(self.ambient_drawn_hour(), sun);
             shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
         }
+        if self.preview_hour.is_some() {
+            let pieces = self
+                .project
+                .ambient_pieces_at_with_sun(self.preview_hour, sun);
+            shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
+        }
         if self.project.companion.enabled {
             shown.insert(lumap_core::companion::COMPANION_SOURCE_ID);
         }

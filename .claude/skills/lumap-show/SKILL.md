@@ -610,7 +610,7 @@ $LQ act '[{"do":"save"}]'
   ones as "In daylight" in section 4 says), put them all on the same surface with
   `"when":"dawn"` and so on (or `"from":6.5,"until":9`), and leave the clock without `when` so
   it shows all day. To look at one now: `{"do":"ambient","hour":23.5}`; `"hour":null` gives it
-  back to the clock. Check with `$LQ state ambient`: `hour` is the hour it is at, and exactly
+  back to the clock (it goes back by itself after ten minutes). Check with `$LQ state ambient`: `hour` is the hour it is at, and exactly
   one film's `drawn` must be true.
 - Sound: a piece carries one with `"sound":{"path":"birds.ogg","level":0.6,"depth":0.3}`
   on `ambient_put` (`depth` 0 is the near wall, 1 far down the hallway; `"at":[x,y]` in 0 to 1

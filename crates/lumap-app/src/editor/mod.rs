@@ -64,7 +64,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 pub use displays::MonitorInfo;
-pub use helpers::{apply_ffmpeg_path, monitor_at, physical_to_points, scene_for};
+pub use helpers::{apply_ffmpeg_path, monitor_at, physical_to_points, scene_for, screen_scene_for};
 pub use state::{AlignOp, Editor, Pending, Selection};
 
 use crate::settings::Settings;
@@ -290,6 +290,8 @@ pub struct LumapApp {
     /// Last `(sources_epoch, surfaces.len(), outputs.len(), open_outputs.len(), wall_sim_open)`
     /// used to prune GPU caches.
     last_prune_key: (u64, usize, usize, usize, bool),
+    /// The settings file has been read, so what this run learns may be written to it.
+    settings_applied: bool,
     /// Offline Simulated Wall Mini-Window runtime state.
     pub(crate) wall_sim: wall_sim::WallSimState,
 }
@@ -375,6 +377,7 @@ impl LumapApp {
             rule_feeds: rule_feeds::RuleFeeds::default(),
             last_resume: None,
             last_prune_key: (0, 0, 0, 0, false),
+            settings_applied: false,
             wall_sim: wall_sim::WallSimState::default(),
         }
         .on_initial_workspace()
@@ -443,6 +446,10 @@ impl LumapApp {
 
     /// Applies loaded preferences to the live state.
     pub fn apply_settings(&mut self, settings: Settings) {
+        self.settings_applied = true;
+        if let Some(offset) = settings.utc_offset {
+            lumap_sources::live_input::localtime::remember(offset);
+        }
         if !settings.ffmpeg_path.is_empty() {
             apply_ffmpeg_path(&settings.ffmpeg_path);
             self.refresh_ffmpeg();
@@ -506,6 +513,7 @@ impl LumapApp {
 
     /// Copies live toggles back into the preferences and saves them.
     fn persist_settings(&mut self) {
+        self.keep_time_zone();
         let changed = self.settings.show_grid != self.canvas.show_grid
             || self.settings.snap != self.canvas.handles.snap
             || self.settings.edit_on_wall != self.editor.edit_on_wall
@@ -519,6 +527,22 @@ impl LumapApp {
             self.settings.show_grid = self.canvas.show_grid;
             self.settings.snap = self.canvas.handles.snap;
             self.settings.edit_on_wall = self.editor.edit_on_wall;
+            self.settings.save();
+        }
+    }
+
+    /// Keeps the offset from UTC the system last said, to go by when it does not say it.
+    fn keep_time_zone(&mut self) {
+        use lumap_sources::live_input::localtime;
+        if !self.settings_applied || localtime::unknown() {
+            return;
+        }
+        if localtime::zone().is_none() {
+            return;
+        }
+        let offset = localtime::utc_offset();
+        if self.settings.utc_offset != Some(offset) {
+            self.settings.utc_offset = Some(offset);
             self.settings.save();
         }
     }

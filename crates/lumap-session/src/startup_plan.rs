@@ -87,7 +87,8 @@ mod tests {
         assert_eq!(editor.open_outputs, vec![loaded.outputs[0].id.clone()]);
         assert!(editor.show_mode);
         assert_eq!(
-            editor.ambient_hour, None,
+            (editor.preview_hour, editor.held_hour),
+            (None, None),
             "the room's clock must keep running"
         );
     }

@@ -84,6 +84,10 @@ pub struct Settings {
     /// The numbers and names of the controllers this computer has met.
     #[serde(default, skip_serializing_if = "PadBook::is_empty")]
     pub pads: PadBook,
+    /// Seconds local time was east of UTC when the system last said it: what the room goes by
+    /// when a start finds the system not saying.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub utc_offset: Option<i32>,
     /// The size the editor's window was last given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<WindowSize>,
@@ -565,6 +569,7 @@ impl Default for Settings {
             last_setlist: None,
             stick_rests: std::collections::BTreeMap::new(),
             pads: PadBook::default(),
+            utc_offset: None,
             window: None,
         }
     }

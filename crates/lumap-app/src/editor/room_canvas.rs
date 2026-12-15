@@ -10,7 +10,7 @@
 
 use super::canvas::{fit_rect, CanvasState};
 use super::scan::ScanData;
-use super::{scene_for, Editor, Selection};
+use super::{screen_scene_for, Editor, Selection};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke};
 use lumap_core::geom::Vec2;
 use lumap_core::warp::Warp;
@@ -335,7 +335,7 @@ pub fn show(
     {
         let mut jobs = Vec::new();
         for (id, scan) in &scans {
-            let Some(scene) = scene_for(editor, id) else {
+            let Some(scene) = screen_scene_for(editor, id) else {
                 continue;
             };
             let optics = realistic.then(|| state.focus.optics(scan));

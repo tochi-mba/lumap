@@ -308,8 +308,11 @@ pub struct Editor {
     /// The last hour that had a piece to draw: what fades to dark when its part of the day ends
     /// ([`Editor::ambient_drawn_hour`]).
     pub ambient_last_drawn: Option<f64>,
-    /// An hour held in place of the clock's ("show me the night scene"), until let go.
-    pub ambient_hour: Option<f64>,
+    /// An hour being looked at (*Preview an hour*): the editor's own picture shows the ambient
+    /// scene as it is then. The wall, the automations and the lamp never read it.
+    pub preview_hour: Option<f64>,
+    /// An hour held on the wall for a photograph ([`Editor::hold_hour`]).
+    pub held_hour: Option<room_time::HeldHour>,
     /// The ambient piece picked in the Ambient workspace (its inspector shows it), by id.
     pub ambient_selected: Option<String>,
     /// Room presence from the camera, and the manual override.
@@ -505,7 +508,8 @@ impl Editor {
             ambient_on_since: None,
             ambient_time: None,
             ambient_last_drawn: None,
-            ambient_hour: None,
+            preview_hour: None,
+            held_hour: None,
             ambient_selected: None,
             presence: ambient_presence::PresenceRoom::default(),
             room_file: None,
@@ -612,6 +616,7 @@ mod readiness;
 mod rebuild_song;
 pub mod reconcile;
 pub mod room_games;
+mod room_time;
 pub mod rules;
 mod rules_watch;
 pub mod selection;

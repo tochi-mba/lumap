@@ -30,6 +30,12 @@ fn doer(id: &str, actions: Vec<RuleAction>) -> Rule {
     }
 }
 
+/// The rules' clock at local day `day` (counted from 1970) and `hour`.
+fn tick_clock(e: &mut Editor, day: i64, hour: f64, now_s: f64) {
+    let utc = (day * 86_400) as f64 + hour * 3600.0;
+    e.tick_rule_clock_at(utc, Some(lumap_core::room_clock::Zone::fixed(0)), now_s);
+}
+
 fn fired(e: &Editor, id: &str) -> bool {
     e.rules.engine.last_fired(id).is_some()
 }
@@ -132,21 +138,21 @@ fn the_clock_fires_schedules_day_parts_and_the_sun() {
     ));
     // 2026-12-18 (a Friday) is local day 20_805.
     let friday = 20_805;
-    e.tick_rule_time_at(friday, 17.5, 1.0);
+    tick_clock(&mut e, friday, 17.5, 1.0);
     assert!(
         !fired(&e, "sunset"),
         "the first reading only sets where it starts"
     );
     // The fixed day parts put sunset at the start of dusk, 18:00.
-    e.tick_rule_time_at(friday, 18.0, 2.0);
+    tick_clock(&mut e, friday, 18.0, 2.0);
     assert!(fired(&e, "sunset"));
     assert!(!fired(&e, "evening"));
-    e.tick_rule_time_at(friday, 20.0, 3.0);
+    tick_clock(&mut e, friday, 20.0, 3.0);
     assert!(fired(&e, "evening"));
     assert!(!fired(&e, "fri9"));
-    e.tick_rule_time_at(friday, 21.0, 4.0);
+    tick_clock(&mut e, friday, 21.0, 4.0);
     assert!(fired(&e, "fri9"));
-    e.tick_rule_time_at(friday + 1, 7.0, 5.0);
+    tick_clock(&mut e, friday + 1, 7.0, 5.0);
     assert!(fired(&e, "sunrise"));
 }
 
@@ -168,8 +174,8 @@ fn day_parts_and_the_sun_follow_the_real_sun_when_the_room_does() {
             event: "sunset".into(),
         },
     ));
-    e.tick_rule_time_at(1, sun.sunset - 0.1, 1.0);
-    e.tick_rule_time_at(1, sun.sunset + 0.1, 2.0);
+    tick_clock(&mut e, 1, sun.sunset - 0.1, 1.0);
+    tick_clock(&mut e, 1, sun.sunset + 0.1, 2.0);
     assert!(fired(&e, "sunset"));
 }
 
@@ -572,7 +578,7 @@ fn a_rules_atmosphere_obeys_the_show_like_the_companions_changes() {
 #[test]
 fn the_trace_reports_a_blocked_condition() {
     let mut e = Editor::new(demo_project(), None);
-    e.ambient_hour = Some(12.0);
+    e.fixed_clock_secs = Some(12.0 * 3600.0);
     let mut r = listener("night", RuleTrigger::Notification { topic: "*".into() });
     r.conditions = vec![RuleCondition::SunIs { up: false }];
     e.add_rule(r);
@@ -580,7 +586,7 @@ fn the_trace_reports_a_blocked_condition() {
     assert!(!fired(&e, "night"));
     let line = lumap_core::rules::trace::line(e.rules.engine.trace("night"), 5.0);
     assert_eq!(line, "Blocked: After sunset false (just now)");
-    e.ambient_hour = Some(22.0);
+    e.fixed_clock_secs = Some(22.0 * 3600.0);
     assert!(!e.rule_context().sun_up);
     e.dispatch_notification(Notification::new("x", "y", ""), 6.0);
     assert!(fired(&e, "night"));

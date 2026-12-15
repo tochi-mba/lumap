@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-core/src/rules/presets.rs, crates/lumap-session/src/state/command_bus.rs, crates/lumap-session/src/state/stage.rs, crates/lumap-core/src/rules/mod.rs, crates/lumap-core/src/rules/watch.rs, crates/lumap-core/src/rules/trace.rs, crates/lumap-session/src/state/rules.rs, crates/lumap-session/src/state/rules_watch.rs, crates/lumap-app/src/editor/panels/steps/rules_lanes.rs]
-depends: [room-clock-never-stops]
+depends: []
 added: 2026-12-15
 ---
 First the small fix: the welcome recipe lifts a blackout that a rule set. Today lumap's own two
