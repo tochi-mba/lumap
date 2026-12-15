@@ -2,7 +2,7 @@
 //!
 //! A controller with no chosen role takes the first free player seat and then stays in it: a
 //! player whose controller drops out for a moment finds the others where they were, and gets
-//! their own seat back. When the first seat stays empty for [`KEPT`] everybody moves up, since
+//! their own seat back. When the first seat stays empty for 20 seconds everybody moves up, since
 //! a game with no Player 1 does not move; with nobody else playing, the next controller
 //! switched on sits in it at once. While a built-in game runs nobody moves at all: it waits
 //! for the one who is away ([`super::game_players`]).
