@@ -101,6 +101,11 @@ pub fn gp_refusal(reason: i16) -> String {
         -3 => "it gave up waiting".into(),
         -4 => "that cannot be done in the mode it is in".into(),
         -5 => "there is no memory card in it, or the card is empty".into(),
+        -6 => "it could not write to its card".into(),
+        -7 => "it could not read its card's list of files".into(),
+        -9 => "its card is full".into(),
+        -10 => "its battery is too low".into(),
+        -11 => "it ran out of memory".into(),
         other => format!("reason {other}"),
     }
 }
@@ -191,17 +196,46 @@ impl Control {
         }
     }
 
-    /// Sends `command` and waits for the camera's answer to it. An answer to some other
-    /// command is a leftover and is skipped.
+    /// Sends `command` and waits for the camera's answer to it.
     pub(super) fn ask(
         &mut self,
         command: u16,
         payload: &[u8],
         deadline: Instant,
     ) -> Result<Vec<u8>, AskError> {
+        self.send(command, payload)?;
+        self.answer(command, deadline)
+    }
+
+    /// Sends `command`, whose answer is a run of chunks ended by an empty one, and gives each to
+    /// `take` as it comes. The camera may say nothing for `patience` between two of them. An
+    /// error from `take` ends it there, with the camera still sending.
+    pub(super) fn ask_in_chunks(
+        &mut self,
+        command: u16,
+        payload: &[u8],
+        patience: Duration,
+        take: &mut dyn FnMut(&[u8]) -> Result<(), String>,
+    ) -> Result<(), AskError> {
+        self.send(command, payload)?;
+        loop {
+            let chunk = self.answer(command, Instant::now() + patience)?;
+            if chunk.is_empty() {
+                return Ok(());
+            }
+            take(&chunk).map_err(AskError::Silent)?;
+        }
+    }
+
+    fn send(&mut self, command: u16, payload: &[u8]) -> Result<(), AskError> {
         self.stream
             .write_all(&build_gpsocket_request(command, payload))
-            .map_err(|e| AskError::Silent(format!("sending to it: {e}")))?;
+            .map_err(|e| AskError::Silent(format!("sending to it: {e}")))
+    }
+
+    /// Waits for the next answer to `command`. An answer to some other command is a leftover
+    /// and is skipped.
+    fn answer(&mut self, command: u16, deadline: Instant) -> Result<Vec<u8>, AskError> {
         loop {
             while let Some((reply, used)) =
                 parse_gpsocket_reply(&self.pending).map_err(AskError::Silent)?
@@ -228,32 +262,45 @@ impl Control {
     /// From here on nothing waits on the control channel: [`Control::poke`] sends and
     /// [`Control::heard`] reads what has come, both at once.
     pub(super) fn stop_waiting(&mut self) {
-        self.pending.clear();
         let _ = self.stream.set_nonblocking(true);
+    }
+
+    /// The other way round: [`Control::ask`] waits for its answers again.
+    pub(super) fn wait_again(&mut self) {
+        let _ = self.stream.set_nonblocking(false);
     }
 
     /// Asks for the camera's status without waiting for it. False once the channel is gone.
     pub(super) fn poke(&mut self) -> bool {
+        self.tell(GP_GET_DEVICE_STATUS, &[])
+    }
+
+    /// Sends `command` without waiting for its answer, which [`Control::heard`] then has. False
+    /// once the channel is gone.
+    pub(super) fn tell(&mut self, command: u16, payload: &[u8]) -> bool {
         match self
             .stream
-            .write_all(&build_gpsocket_request(GP_GET_DEVICE_STATUS, &[]))
+            .write_all(&build_gpsocket_request(command, payload))
         {
             Ok(()) => true,
             Err(e) => e.kind() == ErrorKind::WouldBlock,
         }
     }
 
-    /// Throws away whatever the camera has answered. `Ok(true)` when something had come,
-    /// `Err` once the camera has closed the channel or it has failed.
-    pub(super) fn heard(&mut self) -> Result<bool, ()> {
+    /// What the camera has answered since this was last asked. `Err` once the camera has closed the channel or it has failed.
+    pub(super) fn heard(&mut self) -> Result<Vec<GpReply>, ()> {
         let mut chunk = [0u8; 1024];
-        let mut any = false;
+        let mut replies = Vec::new();
         loop {
+            while let Ok(Some((reply, used))) = parse_gpsocket_reply(&self.pending) {
+                self.pending.drain(..used);
+                replies.push(reply);
+            }
             match self.stream.read(&mut chunk) {
                 Ok(0) => return Err(()),
-                Ok(_) => any = true,
+                Ok(n) => self.pending.extend_from_slice(&chunk[..n]),
                 Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
-                    return Ok(any)
+                    return Ok(replies)
                 }
                 Err(e) if e.kind() == ErrorKind::Interrupted => {}
                 Err(_) => return Err(()),

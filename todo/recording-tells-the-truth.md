@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: record
 files: [crates/lumap-sources/src/recorder/writer.rs, crates/lumap-app/src/editor/record/app.rs, crates/lumap-session/src/state/readiness.rs, crates/lumap-sources/src/recorder/mod.rs]
-depends: [cameras-come-back-by-themselves, record-policy-one-setting]
+depends: [cameras-come-back-by-themselves, playlist-ticked-shows-back-to-back]
 added: 2026-12-15
 ---
 What is wrong: **A film of a frozen picture is reported as a good one.** Seen in the code.
@@ -31,8 +31,8 @@ tone. The result says "Good, except 40 s stuck at 12:04", with a mark at that pl
 missed. The crop uses only scans made by this camera.
 **Files:** `writer.rs:311-337`, `recorder/mod.rs`, `record/app.rs:27-59`, `290-313`,
 `readiness.rs`.
-**Needs:** `cameras-come-back-by-themselves`. `record-policy-one-setting` touches the same
-setting: do it first.
+**Needs:** `cameras-come-back-by-themselves`, and `playlist-ticked-shows-back-to-back`, which makes
+a start that cannot happen yet stay wanted: use the same rule here for a camera that is not there.
 **Risk and fallback:** none worth naming; it only adds words.
 **Done when:** a fake camera that freezes for 5 s gives a result that says so; a camera that
 appears 20 s into a show is filmed from then on.

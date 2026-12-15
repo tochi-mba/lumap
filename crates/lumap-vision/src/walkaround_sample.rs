@@ -33,7 +33,7 @@ impl Unplaced {
     pub const fn says(self) -> &'static str {
         match self {
             Self::NoPicture => {
-                "No camera picture yet: choose a camera in Setup and wait for its picture."
+                "No camera picture yet: choose a camera in Rig and wait for its picture."
             }
             Self::NoScan => {
                 "Saved the photo, but the room has no scan yet, so this spot has no map of the \

@@ -6,8 +6,9 @@ related: [stage-view.md, edge-blending.md, ../design/corner-pin.md]
 
 Tell lumap which projector is plugged into which display.
 
-An **output** is one projector. Create them from the welcome screen (*Create N projector(s)*
-makes one per secondary display, placed and full size) or with *+ projector* in Rig.
+An **output** is one projector. Create them from the welcome screen (*Create 1 projector*, or as
+many as there are displays besides the editor's, starts a new show with one on each, placed and
+full size) or with *+ projector* in Rig.
 
 - **Placement** ties an output to a monitor. *Fill monitor …* sets size and position from the
   OS; *Use current window position* takes the preview window where you dragged it. Placed

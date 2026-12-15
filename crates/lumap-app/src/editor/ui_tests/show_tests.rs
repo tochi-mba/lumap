@@ -525,7 +525,7 @@ fn welcome_screen_creates_outputs_and_remembers_recent() {
     h.state_mut().panels.home = true;
     settle(&mut h);
     assert!(h.query_by_label("Welcome to lumap").is_some());
-    click(&mut h, "Create 1 projector(s)");
+    click(&mut h, "Create 1 projector");
     assert_eq!(h.state().editor.project.outputs.len(), 1);
     assert_eq!(
         h.state().editor.project.outputs[0]

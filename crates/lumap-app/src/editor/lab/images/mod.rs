@@ -351,6 +351,9 @@ pub fn camera_info(app: &mut LumapApp) -> Value {
             json!({ "state": "frozen", "name": name, "same_frames": same_frames })
         }
         super::super::camera::CameraStatus::Failed(e) => json!({ "state": "failed", "error": e }),
+        super::super::camera::CameraStatus::NeedsRestart(e) => {
+            json!({ "state": "needs_restart", "error": e })
+        }
     };
     json!({
         "chosen": app.editor.project.camera.device,
@@ -378,6 +381,9 @@ pub fn cameras_json(app: &mut LumapApp) -> Value {
             }
             super::super::camera::CameraStatus::Failed(e) => {
                 json!({ "state": "failed", "error": e })
+            }
+            super::super::camera::CameraStatus::NeedsRestart(e) => {
+                json!({ "state": "needs_restart", "error": e })
             }
         };
         let busy = app.camera_is_busy(&slot.id) || app.camera_is_busy(&key);
@@ -446,6 +452,7 @@ pub fn rig_status(app: &mut LumapApp, now: Instant) -> Value {
         super::super::camera::CameraStatus::On { .. } => "on",
         super::super::camera::CameraStatus::Frozen { .. } => "frozen",
         super::super::camera::CameraStatus::Failed(_) => "failed",
+        super::super::camera::CameraStatus::NeedsRestart(_) => "needs_restart",
     };
 
     json!({

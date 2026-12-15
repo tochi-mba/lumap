@@ -18,10 +18,15 @@
 //! content source ([`open_source`]) is built on one.
 
 pub mod actioncam;
+mod actioncam_connect;
+mod actioncam_exposure;
+pub mod actioncam_fake;
 mod actioncam_rtp;
+mod actioncam_tally;
 mod actioncam_wire;
 mod fake;
 mod ffmpeg;
+mod jpeg_facts;
 mod names;
 mod parse;
 mod reopen;

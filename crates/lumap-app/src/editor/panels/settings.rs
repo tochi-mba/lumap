@@ -122,14 +122,7 @@ fn settings_body(
     });
 
     crate::theme::section_header(ui, "Recording");
-    let mut every = state.record.every_show;
-    if ui
-        .checkbox(&mut every, "Record every show through the camera")
-        .on_hover_text("Starts when the show goes live and stops when it ends")
-        .changed()
-    {
-        state.record_every = Some(every);
-    }
+    super::steps::record::policy(ui, state, "Record shows through the camera");
     ui.horizontal(|ui| {
         let label = ui.label("Recordings folder");
         let field_w = (ui.available_width() - 72.0).clamp(110.0, 220.0);

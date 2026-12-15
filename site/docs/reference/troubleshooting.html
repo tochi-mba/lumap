@@ -445,7 +445,9 @@ rewrites the file in the current format.</li>
 <h3 id="recover-after-a-crash">Recover after a crash <a class="heading-link" href="#recover-after-a-crash" aria-label="Link to: Recover after a crash"><span aria-hidden="true">#</span></a></h3>
 <p>When an autosave is newer than the show, lumap asks <em>Recover autosave?</em> with when it was saved.
 <strong>Recover</strong> opens it (save to keep it), <strong>Discard</strong> keeps the show as it was. Autosaves sit
-beside the show as <code>&lt;name&gt;.autosave</code>.</p>
+beside the show as <code>&lt;name&gt;.autosave</code>; a show that was never saved has its own in the settings
+folder. lumap only asks after it ended with edits nobody saved or gave up: <em>Quit without saving</em>
+deletes the autosave.</p>
 <h3 id="media-moved">Media moved <a class="heading-link" href="#media-moved" aria-label="Link to: Media moved"><span aria-hidden="true">#</span></a></h3>
 <p>The go-live check says <em>Missing on the disk: ...</em> with the path. Press <strong>Choose content</strong>, then
 <strong>Relink file…</strong> in the inspector.</p>
@@ -475,9 +477,9 @@ The lines are advice: <strong>Go live anyway</strong> is always there.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: The go-live check"><table class="api-table">
 <thead><tr><th scope="col">Line you may see</th><th scope="col">What to do</th></tr></thead>
 <tbody>
-<tr><td><em>No projectors yet</em> / <em>Every projector is off in show mode</em></td><td><strong>Open Setup</strong>: add a projector in Rig, or turn one on in show</td></tr>
+<tr><td><em>No projectors yet</em> / <em>Every projector is off in show mode</em></td><td><strong>Open Rig</strong>: add a projector in Rig, or turn one on in show</td></tr>
 <tr><td><em>P1 has no display yet</em></td><td><strong>Place on free displays</strong>, or pick a display in Rig</td></tr>
-<tr><td><em>No surfaces yet</em></td><td><strong>Open Map</strong>: add a surface in Design</td></tr>
+<tr><td><em>No surfaces yet</em></td><td><strong>Open Design</strong>: add a surface in Design</td></tr>
 <tr><td><em>1 surface still shows a test pattern</em></td><td><strong>Choose content</strong></td></tr>
 <tr><td><em>Video needs ffmpeg, and lumap cannot find it</em></td><td><strong>Open Settings</strong>, see <a href="#a-video-will-not-play">A video will not play</a></td></tr>
 <tr><td><em>Not saved yet: autosave needs a file</em> / <em>Unsaved changes</em></td><td><strong>Save the show</strong></td></tr>
@@ -488,7 +490,7 @@ The lines are advice: <strong>Go live anyway</strong> is always there.</p>
 <tr><td><em>Moved since the scan: P1 (12 px)</em></td><td><strong>Re-align</strong></td></tr>
 <tr><td><em>The camera moved since the scan</em></td><td><strong>Scan again</strong></td></tr>
 <tr><td><em>Projector position not checked since opening</em></td><td><strong>Check position</strong></td></tr>
-<tr><td><em>The show will not be recorded: ...</em></td><td><strong>Open Settings</strong> (ffmpeg) or <strong>Open Setup</strong> (camera)</td></tr>
+<tr><td><em>The show will not be recorded: ...</em></td><td><strong>Open Settings</strong> (ffmpeg) or <strong>Open Rig</strong> (camera)</td></tr>
 <tr><td><em>Blackout is on: the wall stays dark until it is lifted</em></td><td><strong>Lift the blackout</strong></td></tr>
 <tr><td><em>The master is at 0: nothing will be seen</em></td><td><strong>Master to full</strong></td></tr>
 <tr><td><em>Missing on the disk: ...</em></td><td><strong>Choose content</strong>, then relink</td></tr>
@@ -497,10 +499,9 @@ The lines are advice: <strong>Go live anyway</strong> is always there.</p>
 <tr><td><em>The MIDI port did not open: ...</em> / <em>The MIDI controller ... is no longer connected</em></td><td><strong>Open Control</strong></td></tr>
 <tr><td><em>The laptop is on battery: plug it in before the show</em></td><td>Plug it in</td></tr>
 <tr><td><em>Eco is on (...)</em></td><td><strong>Open Settings</strong></td></tr>
-<tr><td><em>Camera trouble: ...</em></td><td><strong>Open Setup</strong></td></tr>
+<tr><td><em>Camera trouble: ...</em></td><td><strong>Open Rig</strong></td></tr>
 <tr><td><em>The computer is busy (running at ... fps ...)</em></td><td>See <a href="#the-show-stutters">The show stutters</a></td></tr>
 </tbody></table></div>
-<p>Some buttons still use the old names: <strong>Open Setup</strong> opens Rig, <strong>Open Map</strong> opens Design.</p>
 <h2 id="get-help">Get help <a class="heading-link" href="#get-help" aria-label="Link to: Get help"><span aria-hidden="true">#</span></a></h2>
 <p>Ask on <a href="https://github.com/tochi-mba/lumap/issues">GitHub issues</a>. Attach:</p>
 <ul>

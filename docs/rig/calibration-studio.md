@@ -39,7 +39,7 @@ and changes nothing until you accept its result:
   reads *Glare check clean on* the projector, with its peak and stray light.
 - *Sharpen unsure spots*: the close-up pass over the places the scan read badly.
 
-Under the checklist, *See them in Map* goes to Design with the found surfaces, *Show it on the
+Under the checklist, *See them in Design* goes to Design with the found surfaces, *Show it on the
 wall* replays the reveal, and *Close* closes the window.
 
 **What can go wrong.** The checks use the projector windows and the camera: with the camera

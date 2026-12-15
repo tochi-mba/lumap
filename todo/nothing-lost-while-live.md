@@ -8,8 +8,8 @@ files: [crates/lumap-session/src/state/keep.rs, crates/lumap-session/src/autosav
 depends: []
 added: 2026-12-15
 ---
-Checked a second time in the code by the session that keeps this list. Finish
-todo/autosave-not-offered-after-clean-close.md with this, or before it.
+Checked a second time in the code by the session that keeps this list. That *Discard* and *Quit
+without saving* left the autosave behind is fixed (2026-12-15); what is below is not.
 
 What is wrong: **One live change makes lumap hide your unsaved edits.** Edit, do not save, go
 live, turn a brightness from the phone. Two seconds later `write_kept` (`state/keep.rs:97-150`)
@@ -19,11 +19,6 @@ before you leave show mode, the edits are on the disk and never offered. The gra
 the same test (`editor/mod.rs:112-121`) and then says the show is back. *Fix:* apply the same
 patches to the autosave straight after the show file, save the autosave on going live, and compare
 contents instead of clocks (this task).
-
-What is wrong: **Saying no to an untitled autosave does not delete it.** `discard_recovery`
-(`session.rs:214-220`) deletes only when the show has a name, so the question comes back at every
-start. This is a second cause for `todo/autosave-not-offered-after-clean-close`; add it there. A
-titled show's "Quit without saving" leaves its autosave too.
 
 What is wrong: **Smaller ones.**
 - A never-saved show does not come back after a graphics restart (`mod.rs:124-131`).

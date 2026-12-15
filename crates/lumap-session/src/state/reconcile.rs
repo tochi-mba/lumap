@@ -40,6 +40,7 @@ impl Editor {
         f(&mut after);
         // A surface or source that went takes its ambient pieces with it, in the same step.
         after.tidy_ambient();
+        crate::scan::beacon::forget_lost(&self.project, &mut after);
         if after == self.project {
             return true;
         }

@@ -38,14 +38,16 @@ pub fn dialogs(
                     .and_then(|mt| mt.elapsed().ok())
                     .map_or_else(String::new, |age| {
                         let s = age.as_secs();
-                        let when = if s < 60 {
-                            format!("{s}s ago")
-                        } else if s < 3600 {
-                            format!("{}m ago", s / 60)
-                        } else {
-                            format!("{}h ago", s / 3600)
+                        let count = |n: u64, unit: &str| {
+                            format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" })
                         };
-                        format!("Saved {when}\n")
+                        let when = match s {
+                            0..60 => "less than a minute ago".to_string(),
+                            60..3600 => count(s / 60, "minute"),
+                            3600..86_400 => count(s / 3600, "hour"),
+                            _ => count(s / 86_400, "day"),
+                        };
+                        format!("lumap kept a copy {when}.")
                     });
                 ctx.data_mut(|d| {
                     d.insert_temp(
@@ -67,10 +69,20 @@ pub fn dialogs(
                 ui.set_max_width(max_w);
                 ui.heading("Recover autosave?");
                 ui.add_space(4.0);
-                ui.label(format!(
-                    "An autosave newer than the project exists:\n{modified_note}{}",
-                    auto.display()
-                ));
+                ui.label(match editor.path.as_deref().and_then(|p| p.file_name()) {
+                    Some(name) => format!(
+                        "lumap closed before the last changes to {} were saved. {modified_note}",
+                        name.to_string_lossy()
+                    ),
+                    None => format!("lumap closed before a new show was saved. {modified_note}"),
+                });
+                ui.add_space(4.0);
+                ui.label(
+                    "Recover brings the unsaved work back, for you to save. Discard deletes it \
+                     for good.",
+                );
+                ui.add_space(4.0);
+                ui.label(RichText::new(auto.display().to_string()).weak().small());
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
                     if crate::theme::primary_button(ui, "Recover").clicked() {
@@ -94,7 +106,7 @@ pub fn dialogs(
                 "Save and install",
                 "Install without saving",
             ),
-            Pending::New | Pending::NewKeepOutputs => (
+            Pending::New | Pending::NewKeepOutputs | Pending::NewForDisplays => (
                 "Save your current show before starting a new one?",
                 "Save and create",
                 "Create without saving",

@@ -5,7 +5,9 @@ use crate::cammap::CamMap;
 use crate::geom::Vec2;
 use serde::{Deserialize, Serialize};
 
-pub use super::camera_slot::{CameraKind, CameraRole, CameraSlot, ACTIONCAM_ADDRESS};
+pub use super::camera_slot::{
+    CameraKind, CameraRole, CameraSlot, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
+};
 
 /// The camera a show uses and what it watches for.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -734,6 +736,7 @@ mod tests {
             kind: CameraKind::ActionCam {
                 address: "192.168.100.1".into(),
                 adapter: Some("Wi-Fi 2".into()),
+                exposure: None,
             },
             role: CameraRole::AudienceView,
             view: crate::camview::CameraView::default(),
@@ -750,6 +753,7 @@ mod tests {
         let bound = CameraKind::ActionCam {
             address: "192.168.100.1".into(),
             adapter: Some("192.168.100.20".into()),
+            exposure: None,
         };
         assert_eq!(
             bound.stream_key(),

@@ -28,5 +28,5 @@ and blends for every projector. In Rig a projector's card has the same menu plus
 field, *Test pattern on it*, the wall checks and *Delete this projector*; the Camera card's
 menu turns, mirrors, shows and holds the camera and opens the Calibration Studio; an extra
 camera's row sets what it is for, renames and removes it. A finished scan's picture and its
-found surfaces offer *Review them in Map*, the reveal, an effect, close-ups, Claude and the
+found surfaces offer *Review them in Design*, the reveal, an effect, close-ups, Claude and the
 picture's layers.

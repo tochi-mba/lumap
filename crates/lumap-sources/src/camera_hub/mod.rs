@@ -20,6 +20,7 @@
 //! opened afresh. So a stream that has sent nothing else for a while is stopped and started
 //! again, and until a picture comes the camera counts as failed, with the reason.
 
+use crate::live_input::camera::actioncam::needs_restart;
 use crate::live_input::camera::{self, CameraBackend, CameraInfo, CameraStream, Reopener, LOOK};
 use crate::Frame;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
@@ -55,6 +56,7 @@ impl Wanted {
 
     fn status(&self) -> CameraStatus {
         match (self.problem(), self.camera.stream()) {
+            (Some(why), _) if needs_restart(&why) => CameraStatus::NeedsRestart(why),
             (Some(why), _) => CameraStatus::Failed(why),
             (None, Some(_)) if self.frozen.is_frozen() => CameraStatus::Frozen {
                 name: self.camera.device().to_string(),
@@ -90,8 +92,11 @@ pub enum CameraStatus {
         /// Count of consecutive identical frames.
         same_frames: u32,
     },
-    /// It failed; the message says why.
+    /// It failed; the message says why. lumap keeps trying.
     Failed(String),
+    /// An action camera whose one live picture has ended: nothing brings it back until a person
+    /// takes the camera's battery out and puts it back (the message says so).
+    NeedsRestart(String),
 }
 
 /// The show's cameras.
@@ -403,7 +408,7 @@ impl CameraHub {
             .collect();
         // The sort keeps the order they were asked for among equals.
         all.sort_by_key(|(_, status)| match status {
-            CameraStatus::Failed(_) => 0,
+            CameraStatus::Failed(_) | CameraStatus::NeedsRestart(_) => 0,
             CameraStatus::Frozen { .. } => 1,
             CameraStatus::Starting => 2,
             CameraStatus::On { .. } | CameraStatus::Off => 3,

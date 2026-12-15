@@ -206,10 +206,13 @@ impl RtpJpegReassembler {
         self.jpeg_buf.clear();
     }
 
-    /// The picture built so far, ended properly, leaving the reassembler empty.
+    /// The picture built so far, leaving the reassembler empty. One whose header was made here
+    /// is given its end marker. One that came whole is left as it came: an end marker the camera
+    /// did not send would make a decoder fill the rows that are missing with a made-up pattern,
+    /// where without one they stay plain grey.
     fn finish(&mut self) -> Vec<u8> {
         let mut jpeg = std::mem::take(&mut self.jpeg_buf);
-        if !jpeg.ends_with(&EOI) {
+        if !self.whole_jfif && !jpeg.ends_with(&EOI) {
             jpeg.extend_from_slice(&EOI);
         }
         self.reset();
@@ -267,8 +270,8 @@ impl RtpJpegReassembler {
             });
         }
         if frag_offset != 0 && self.building && self.whole_jfif {
-            // Joined as they come: a picture with a hole in it fails to decode and is dropped
-            // there, and no offset is trusted to say where a fragment belongs.
+            // Joined as they come: no offset is trusted to say where a fragment belongs. A
+            // picture with a piece missing still decodes, wrong from there down.
             self.jpeg_buf.extend_from_slice(body);
             return Ok(marker.then(|| self.finish()));
         }

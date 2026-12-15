@@ -219,6 +219,25 @@ pub fn remap_location(
     (updated.projector.is_some() && updated != *loc).then_some(updated)
 }
 
+/// Forgets where the controller was found once `after`, an edit of `before`, has lost what that
+/// place is told by: its surface, its projector, or the scan the projector was found with.
+pub fn forget_lost(before: &Project, after: &mut Project) {
+    let Some(loc) = &after.game.controller_location else {
+        return;
+    };
+    let scanned = |p: &Project, id: &str| p.output(id).is_some_and(|o| o.scan.is_some());
+    let lost = loc
+        .surface_id
+        .as_deref()
+        .is_some_and(|id| after.surface(id).is_none())
+        || loc.projector.as_deref().is_some_and(|id| {
+            after.output(id).is_none() || (scanned(before, id) && !scanned(after, id))
+        });
+    if lost {
+        after.game.controller_location = None;
+    }
+}
+
 /// Human summary for toast / status bar.
 #[must_use]
 pub fn describe_location(loc: &ControllerLocation) -> String {
@@ -364,6 +383,45 @@ fn point_in_surface(surface: &Surface, pt: Vec2) -> bool {
 mod tests {
     use super::*;
     use lumap_core::project::demo_project;
+
+    /// The rule: where a controller was found belongs to the show and the scan it was found
+    /// in. It goes with its surface, its projector or its scan, and no other show has it.
+    #[test]
+    fn a_found_controller_is_forgotten_with_its_surface_its_scan_or_its_show() {
+        let located = || {
+            let mut e = Editor::new(demo_project(), None);
+            e.edit(|p| p.outputs[0].scan = Some("left.lumap-scan".into()));
+            let (projector, surface) = (e.project.outputs[0].id.clone(), "wall-left".to_string());
+            e.edit(|p| {
+                p.game.controller_location = Some(ControllerLocation {
+                    camera_pos: [0.4, 0.6],
+                    projector: Some(projector),
+                    projector_pos: Some([0.5, 0.5]),
+                    stage_pos: [0.25, 0.5],
+                    surface_id: Some(surface),
+                    confidence: 0.9,
+                });
+            });
+            e
+        };
+        let found = |e: &Editor| e.project.game.controller_location.is_some();
+
+        let mut e = located();
+        e.edit(|p| p.master = 0.5);
+        assert!(found(&e), "another edit leaves it");
+        e.edit(|p| p.surfaces.retain(|s| s.id != "wall-left"));
+        assert!(!found(&e), "its surface went");
+        e.undo();
+        assert!(found(&e), "and came back with it");
+        e.edit(|p| p.outputs[0].scan = None);
+        assert!(!found(&e), "its scan went");
+
+        // Saved with its show, and opened again or with another name: it says nothing.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("second.lumap.toml");
+        located().project.save(&path).unwrap();
+        assert!(!found(&Editor::open(&path).unwrap()));
+    }
 
     #[test]
     fn point_in_surface_and_describe_location_behave_cleanly() {

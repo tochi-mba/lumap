@@ -67,6 +67,9 @@ rfd = "0.16"
 dirs = "7.0"
 # Free disk space, for the recorder (std has no way to read it).
 fs4 = "0.13"
+# An action camera's connection bound to one network adapter (std cannot bind a TCP connection
+# before making it). Already in the tree through the windowing crates.
+rustix = { version = "1.1", default-features = false, features = ["std", "net", "event"] }
 
 # The website's docs, read by xtask only: Markdown to events, no HTML writer.
 pulldown-cmark = { version = "0.13", default-features = false }

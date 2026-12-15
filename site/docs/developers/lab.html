@@ -301,7 +301,9 @@ scanned projector, how far its framing is from the scan's photo of the room (<co
 captured after the request arrived and attach <code>X-Lumap-Captured-At</code> (Unix ms) and
 <code>X-Lumap-Frame</code> (stream frame counter). If the stream stalls or sends repeated byte-identical
 frames (<code>frozen</code>), <code>/lab/state</code> reports <code>camera.status.state: &quot;frozen&quot;</code> and <code>GET /lab/camera.png</code>
-refuses with <code>503</code> instead of returning a stale or frozen frame. <code>{&quot;do&quot;: &quot;camera&quot;, &quot;busy&quot;: true}</code> holds the camera off (the phone is taking a call): it closes, and every
+refuses with <code>503</code> instead of returning a stale or frozen frame. An action camera whose one
+live picture has ended reports <code>needs_restart</code>: only a person can bring it back (battery out
+and in), so waiting or asking again is no use. <code>{&quot;do&quot;: &quot;camera&quot;, &quot;busy&quot;: true}</code> holds the camera off (the phone is taking a call): it closes, and every
 photo, scan, check and recording answers 409 at once that it is busy, until <code>&quot;busy&quot;: false</code>; the state's <code>camera_busy</code> says so. The state's <code>camera_moved</code> is the camera's
 agreed shift since the scans with a plain <code>say</code>: content drawn through the scan is
 unaffected, anything kept in camera pixels from before is off by that much. <code>POST /lab/record</code> accepts <code>{&quot;seconds&quot;: 5}</code>, at most 120.</li>

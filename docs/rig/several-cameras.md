@@ -29,7 +29,7 @@ Every camera is equal to the main one:
 ## Scanning with several cameras
 
 Pre-Flight in the Calibration Studio opens every extra camera and shows a pill for each
-(*ready*, *waking*, *frozen*, *problem*), so a slow phone is awake before the stripes start.
+(*ready*, *waking*, *frozen*, *problem*, *needs restarting*), so a slow phone is awake before the stripes start.
 
 During the scan every camera photographs every pattern. Each camera is timed on the white
 picture at the start: lumap watches when its picture turns brighter, and that is its lag. Each
@@ -69,8 +69,8 @@ loads them when it opens again.
 
 **Where.** Rig, the *Camera* card, *+ Add camera*. Pick the *Device*, its *Purpose*, a *Camera
 name*, then *Save camera* (or *Cancel camera*). Extra cameras are listed under *Additional & role
-cameras*, each with its state (*on*, *starting*, *frozen*, *problem*, *idle*), a *Rename* button,
-a *Role for* menu and a *Remove* button (each followed by the camera's name or id). Right-click a row for *Use it for* (*Use it as* each role), *Rename this
+cameras*, each with its state (*on*, *starting*, *frozen*, *problem*, *out of reach*,
+*needs restarting*, *idle*), a *Rename* button, a *Role for* menu and a *Remove* button (each followed by the camera's name or id). Right-click a row for *Use it for* (*Use it as* each role), *Rename this
 camera* and *Remove this camera* (undo brings it back).
 
 What each role does today:

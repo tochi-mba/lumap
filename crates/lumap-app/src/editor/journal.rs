@@ -63,7 +63,9 @@ impl CameraLog {
                     {
                         (Info, format!("{slot}: no picture yet"))
                     }
-                    CameraStatus::Failed(why) => (Error, format!("{slot} failed: {why}")),
+                    CameraStatus::Failed(why) | CameraStatus::NeedsRestart(why) => {
+                        (Error, format!("{slot} failed: {why}"))
+                    }
                     CameraStatus::Frozen { .. } => (Info, format!("{slot}: frozen on one picture")),
                     CameraStatus::On { size: (w, h), .. } => (Info, format!("{slot}: on, {w}x{h}")),
                     CameraStatus::Starting | CameraStatus::Off => {
