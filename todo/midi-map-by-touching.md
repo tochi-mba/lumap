@@ -42,3 +42,5 @@ Size: large; (b), (c) and (d) alone are small. Value 4. Sure 4.
 Paths: `web/` is crates/lumap-control/src/web/, `assets/` is crates/lumap-control/assets/,
 `state/` is crates/lumap-session/src/state/, `lab/` is crates/lumap-app/src/editor/lab/. Read from
 the code on 2026-12-15, not run: line numbers may have moved.
+
+Note (2026-12-15, every-control): From the audit of every control: the two messages a person sees hold raw addresses, 'move a control to map it to /surface/logo/opacity' and 'forgot the control for /show/master' (state/control.rs:409,435), and while opacity waits for a fader there is no way out beside the button (surface_precise.rs:88). The function from address to words is in controls-hands-and-lamps; use it here too.
