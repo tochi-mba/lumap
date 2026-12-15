@@ -339,9 +339,8 @@ pub fn show(
                 continue;
             };
             let optics = realistic.then(|| state.focus.optics(scan));
-            let h = (u64::from(OUTPUT_W) * u64::from(scene.height)
-                / u64::from(scene.width.max(1)))
-            .max(1) as u32;
+            let h = (u64::from(OUTPUT_W) * u64::from(scene.height) / u64::from(scene.width.max(1)))
+                .max(1) as u32;
             let asked = editor.reader.ask(scene, OUTPUT_W, h);
             jobs.push((Arc::clone(scan), asked, optics));
         }

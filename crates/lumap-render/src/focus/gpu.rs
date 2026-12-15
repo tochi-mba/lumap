@@ -431,30 +431,14 @@ impl FocusBlur {
         let (fw, fh) = (optics.blur.width.max(1), optics.blur.height.max(1));
         let mut bytes = optics_bytes(optics);
         bytes.resize((fw * fh * 4) as usize, 0);
-        let radius = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("lumap focus optics"),
-            size: extent(fw, fh),
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        self.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &radius,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
+        let radius = GpuRenderer::create_and_write_texture(
+            &self.device,
+            &self.queue,
+            "lumap focus optics",
+            (fw, fh),
+            wgpu::TextureFormat::Rgba8Unorm,
+            4,
             &bytes,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(fw * 4),
-                rows_per_image: Some(fh),
-            },
-            extent(fw, fh),
         );
         let radius = radius.create_view(&wgpu::TextureViewDescriptor::default());
         let uniforms = self.device.create_buffer(&wgpu::BufferDescriptor {

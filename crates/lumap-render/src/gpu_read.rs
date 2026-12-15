@@ -359,7 +359,7 @@ mod tests {
         let asked = reader.ask(Arc::clone(&scene), 128, 72);
         let worker = std::thread::spawn(move || {
             let reading = asked.reply.as_ref().unwrap().recv().unwrap();
-            reading.finish(Duration::from_secs(60)).unwrap()
+            reading.finish(Duration::from_mins(1)).unwrap()
         });
         gpu.serve(&reader);
         assert!(!reader.is_waiting());

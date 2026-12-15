@@ -168,11 +168,11 @@ mod tests {
         let mut clock = UseClock::default();
         let start = Instant::now();
         assert!(!clock.tick(start));
-        assert!(!clock.tick(start + Duration::from_secs(3600)));
+        assert!(!clock.tick(start + Duration::from_hours(1)));
         assert!(clock.now() <= LONGEST_GAP, "an hour's rest is one gap");
         let due = (1..=20)
             .filter(|i| {
-                clock.tick(start + Duration::from_secs(3600) + Duration::from_millis(100 * i))
+                clock.tick(start + Duration::from_hours(1) + Duration::from_millis(100 * i))
             })
             .count();
         assert!((1..=2).contains(&due), "looked through {due} times in 2 s");

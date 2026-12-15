@@ -259,7 +259,9 @@ impl GpuRenderer {
             });
         let light = light_supported(&device);
         if !light {
-            log::warn!("this graphics card cannot mix in linear light: projectors set to it mix as usual");
+            log::warn!(
+                "this graphics card cannot mix in linear light: projectors set to it mix as usual"
+            );
         }
         let mut surface_pipelines = HashMap::new();
         let modes = [
