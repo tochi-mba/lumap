@@ -152,7 +152,7 @@ action list.
   A projector window that cannot be photographed (the editor is minimised, and then nothing
   paints) is drawn instead by the reference renderer, without the editor's handles or hand
   cursor. Keep the editor window up during a show: while it is minimised, eframe sleeps 10 ms
-  every frame and the projectors drop to about 45 frames a second.
+  every frame, so the projectors run a little slower.
   `GET /lab/ui/tree` returns accessible widgets; `POST /lab/ui` injects ONE event, a single
   object named by `kind` (not a list): `{"kind": "click", "label": "Scan the room"}` (with
   `"nth": 1` for the second of that label), `{"kind": "click_at", "x": 120, "y": 40}`,
