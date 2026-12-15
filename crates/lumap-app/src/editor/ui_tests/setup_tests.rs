@@ -113,6 +113,24 @@ fn a_pattern_with_no_window_offers_to_show_it_on_the_wall() {
 }
 
 #[test]
+fn a_projector_is_switched_to_mix_in_linear_light_and_back() {
+    let mut h = left_inspector();
+    settle(&mut h);
+    if h.query_by_label("Mix in linear light").is_none() {
+        click(&mut h, "Toggle Colour & white balance");
+    }
+    let on = |h: &Harness<'_, LumapApp>| {
+        let project = &h.state().editor.project;
+        project.output("left").unwrap().color.linear_light
+    };
+    assert!(!on(&h), "off until asked for");
+    click(&mut h, "Mix in linear light");
+    assert!(on(&h));
+    assert!(h.state_mut().editor.undo());
+    assert!(!on(&h));
+}
+
+#[test]
 fn reset_white_balance_resets_the_gains_and_nothing_else() {
     let mut h = left_inspector();
     h.state_mut().editor.edit(|p| {
