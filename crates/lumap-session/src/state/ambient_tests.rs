@@ -408,7 +408,7 @@ fn a_wall_borrowed_for_a_check_comes_back_as_it_was() {
     let (mut e, _) = evening_room(21.0);
     run(&mut e, 0.0, 3.0);
     assert_eq!(e.ambient.phase(), Phase::On);
-    let white = std::sync::Arc::new(lumap_sources::Frame::solid(4, 4, [255, 255, 255, 255]));
+    let white = Arc::new(lumap_sources::Frame::solid(4, 4, [255, 255, 255, 255]));
     e.scan_pattern = Some(("output".into(), white));
     run(&mut e, 3.1, 8.0);
     assert!(e.ambient.showing(), "nobody is told that it went");
@@ -476,8 +476,8 @@ fn the_hour_swaps_one_part_of_the_day_for_the_next() {
     // as the system has said the time zone.
     e.fixed_clock_secs = None;
     e.tick_ambient(1.6);
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    while e.ambient_time.is_none() && std::time::Instant::now() < until {
+    let until = Instant::now() + std::time::Duration::from_secs(30);
+    while e.ambient_time.is_none() && Instant::now() < until {
         e.tick_ambient(1.6);
         std::thread::sleep(std::time::Duration::from_millis(20));
     }

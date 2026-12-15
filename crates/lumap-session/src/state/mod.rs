@@ -527,10 +527,7 @@ impl Editor {
             remote_published_port: None,
             remote_dirty: true,
             remote_host: None,
-            fixed_clock_secs: std::env::var(lumap_sources::timepiece::FIXED_TIME_VAR)
-                .ok()
-                .as_deref()
-                .and_then(lumap_sources::timepiece::parse_time),
+            fixed_clock_secs: room_time::fixed_clock(),
             sun_cache: std::sync::Mutex::new(None),
             room_light: None,
             ambient_lint: std::collections::HashMap::new(),

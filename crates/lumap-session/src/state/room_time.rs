@@ -16,6 +16,12 @@ const STILL_RUNS: u32 = 10;
 /// How many seconds an hour held on the wall stays before the clock takes over again.
 const HOLD_SECS: f64 = 600.0;
 
+/// The time of day a clock held still reads (`LUMAP_CLOCK_TIME`), in seconds since midnight.
+pub(super) fn fixed_clock() -> Option<f64> {
+    use lumap_sources::timepiece::{parse_time, FIXED_TIME_VAR};
+    parse_time(&std::env::var(FIXED_TIME_VAR).ok()?)
+}
+
 /// An hour of the day held on the wall in place of the clock's.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HeldHour {
