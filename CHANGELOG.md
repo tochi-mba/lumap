@@ -45,6 +45,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- Uninstalling asks before it deletes your saved rooms. The question spoke of "settings and recent-file list" only, and a Yes also deleted the saved rooms and a show not saved yet.
 - A player whose Xbox controller drops out keeps the seat, for 20 seconds or as long as a built-in game runs, where the next player took it at once. With seat 2 empty the next in line plays second, and a hit felt by Player 2 no longer cuts off a haptic clip.
 - A built-in game keeps hearing the controllers on every page, and nothing goes on being steered by a controller that nobody reads any more.
 - A controller that DS4Windows shows a second time as an Xbox one, or that is on a cable and on Bluetooth at once, is one controller in the list, and one standing in the room as a lamp never takes a player's seat.
