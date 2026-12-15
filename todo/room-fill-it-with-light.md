@@ -4,7 +4,7 @@ title: New room effect: Fill it with light, hold a torch on something and colour
 status: open
 priority: 2
 area: library
-files: [crates/lumap-session/src/room.rs, crates/lumap-vision/src/room_fx/kintsugi.rs, crates/lumap-vision/src/wand.rs, crates/lumap-session/src/vision.rs, crates/lumap-core/src/project/camera.rs, docs/room-effects.md]
+files: [crates/lumap-session/src/room.rs, crates/lumap-vision/src/room_fx/kintsugi.rs, crates/lumap-vision/src/wand.rs, crates/lumap-session/src/vision.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
 depends: []
 added: 2026-12-15
 ---

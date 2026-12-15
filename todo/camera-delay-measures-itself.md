@@ -4,7 +4,7 @@ title: Every camera's delay is measured by itself, kept, and used for its own fi
 status: open
 priority: 2
 area: camera
-files: [crates/lumap-app/src/editor/record/app.rs, docs/recording.md, crates/lumap-sources/src/recorder/mod.rs, crates/lumap-sources/src/recorder/angles.rs, crates/lumap-session/src/scan/store.rs, crates/lumap-app/src/editor/panels/steps/camera_slots.rs]
+files: [crates/lumap-app/src/editor/record/app.rs, docs/perform/recording.md, crates/lumap-sources/src/recorder/mod.rs, crates/lumap-sources/src/recorder/angles.rs, crates/lumap-session/src/scan/store.rs, crates/lumap-app/src/editor/panels/steps/camera_slots.rs]
 depends: []
 added: 2026-12-15
 ---

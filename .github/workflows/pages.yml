@@ -1,4 +1,5 @@
-# The website is plain static HTML with no build step; this checks it and publishes it.
+# The website is plain static HTML with no build step (`cargo xtask docs` makes the docs pages
+# and they are committed); this checks it and publishes it.
 name: Pages
 
 on:
@@ -8,6 +9,7 @@ on:
       - "site/**"
       - ".github/workflows/pages.yml"
       - "scripts/check_site.py"
+      - "docs/**"
   workflow_dispatch:
 
 permissions:
@@ -23,12 +25,19 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.97.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: The docs pages are what docs/ makes
+        run: cargo run -p xtask -- check-site-docs
 
       - name: Check the site
         run: python3 scripts/check_site.py

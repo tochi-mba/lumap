@@ -4,7 +4,7 @@ title: After one scan the room appears already mapped, and one tap keeps it
 status: open
 priority: 1
 area: ui
-files: [crates/lumap-app/src/editor/panels/scan/done.rs, crates/lumap-app/src/editor/canvas_dock.rs, crates/lumap-app/src/editor/wall.rs, crates/lumap-app/src/editor/panels/steps/map.rs, crates/lumap-session/src/scan/reveal.rs, docs/manual.md]
+files: [crates/lumap-app/src/editor/panels/scan/done.rs, crates/lumap-app/src/editor/canvas_dock.rs, crates/lumap-app/src/editor/wall.rs, crates/lumap-app/src/editor/panels/steps/map.rs, crates/lumap-session/src/scan/reveal.rs, docs/rig/scan.md]
 depends: [ten-surfaces-worth-having, the-proof-pass]
 added: 2026-12-15
 ---

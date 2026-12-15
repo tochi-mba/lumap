@@ -90,7 +90,9 @@ pub fn pill_words(editor: &Editor) -> String {
     }
     let placed = editor.project.game.active_lamps();
     let placed = placed.filter(|(_, l)| l.location.is_some()).count();
-    if placed == lamps {
+    if placed == 2 && lamps == 2 {
+        "Both lamps located".into()
+    } else if placed == lamps {
         format!("All {lamps} lamps located")
     } else {
         format!("{placed} of {lamps} lamps located")

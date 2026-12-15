@@ -178,7 +178,12 @@ fn identify_buzzes_one_known_pad_and_blinks_its_own_light() {
     assert!(e.identify_pad(&id(0x30)));
     assert_eq!(e.game.pads.pending_identify, Some(id(0x30)));
     assert_eq!(e.game.pads.rumble_slot(&PadTarget::Id(id(0x30))), Some(2));
-    assert_eq!(e.status, "Pad 2 is buzzing and blinking now.");
+    // This one has no light that lumap can reach, so nothing is said of one.
+    assert_eq!(e.status, "Pad 2 is buzzing now.");
+    let now = Instant::now();
+    assert_eq!(e.identifying(&id(0x30), now).unwrap().0, "buzzing");
+    assert_eq!(e.identifying(&id(0x10), now), None);
+    assert_eq!(e.identifying(&id(0x30), now + Duration::from_secs(3)), None);
     e.project.blackout = true;
     assert!(!e.identify_pad(&id(0x10)));
 }

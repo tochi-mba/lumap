@@ -1,0 +1,67 @@
+---
+updated: 2026-12-15
+related: [../reference/osc.md, ../interactive/phone-remote.md]
+---
+# OSC and MIDI
+
+Run the show from a fader box or from another program.
+
+## OSC
+
+The *Control from other apps (OSC)* card in Perform, Control: set the port and *Start
+listening* (lumap remembers it, 9000 at first), *Stop listening* to close it. The card says
+how many messages have changed something, and *Copy /cue/go* copies an address to try. `--osc-port` overrides the remembered port for one run (`0` disables).
+OSC keeps running when you open or start another show. Values that are not finite numbers
+(NaN, infinity) are refused. The card's *OSC addresses* list
+every address. One message per parameter, the first argument is the value; a message with no
+arguments means `true`.
+
+The ones most shows use:
+
+```text
+/show/blackout 1
+/show/master 0.5
+/surface/wall-left/opacity 0.4
+/cue/go
+/cue/opening/go
+```
+
+Every address, with its range and an example, is in [OSC addresses](../reference/osc.md).
+
+**OSC feedback**: type `host:port` into *Feedback host:port* on the OSC card and *Send
+changes back*.
+Every change (from the UI, cues, MIDI or the remote) is sent back as the same address and
+value, so a TouchOSC or Lemur layout follows the app.
+
+## MIDI learn
+
+1. The MIDI card in Perform, *Control*. The ports list themselves every few seconds
+   (*Refresh MIDI ports* lists them at once): a controller that is plugged in gets a
+   **Connect** button of its own, or pick one and *Open MIDI port* (saved in settings). A port
+   that does not open, or a controller pulled out since, is said on the card, on the bar across
+   Perform and in the check before going live. Plugged in again, the controller is opened
+   again by itself (in a live show too) and the status line says so; one you disconnected
+   by hand stays closed.
+2. Pick a **Learn target** (master, blackout, GO, stop, the music and ambient levels, every
+   cue, every surface's opacity and every projector's brightness, each with its address), or
+   type any address in *Learn address* (*MIDI learn opacity* in a surface inspector fills it
+   in). *Fader from* and *Fader to* are the values at the bottom and the top of the fader's
+   travel: 0.2 to 0.8 keeps a level between those, and a *from* above the *to* turns the fader
+   upside down. Then **Learn fader** (0-127 scaled over that range), **Learn button** (sends
+   `true` on press, for GO and restart) or **Learn switch** (`true` on press, `false` on
+   release, for blackout and visibility).
+3. Move the control. The mapping is saved in the project. Each mapped control has a row: a
+   fader's range can be changed there, and *Forget* removes that one control and leaves any
+   other control on the same address alone.
+
+Quicker: right-click any parameter slider or switch (Master, Music level, a surface's
+Opacity, Level and Visible, a projector's colour and blend, a source's speed, a room effect's
+tuning, the ambient brightness and each piece's and layer's, and the sliders of a banner, a
+glow, a pet, an illusion, a widget and the status and now-playing panels) for **Reset to default** (one undo step), **MIDI Learn** (over the slider's own
+range), **Camera Learn (zone / gesture)**, *Clear MIDI binding* and *Clear Camera binding*
+when something is tied to it, and **Copy OSC path**. Master's menu also has *Master to 0%
+(black)*, and both it and the top bar's *Blackout* button (with *Toggle blackout*, *Hold
+wall snapshot* and *Master to 0%*) have *Fade master to black* and *Fade master back*: Master
+down over three seconds and back to where it was, live in show mode, stopped wherever it is by
+a hand on the fader. The output pill has *Open all placed windows*, *Identify all* and *Stage
+Layout*.

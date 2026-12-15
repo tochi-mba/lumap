@@ -4,7 +4,7 @@ title: New creature: The Lamplighter, one more lamp for every hour since sunset
 status: open
 priority: 3
 area: library
-files: [crates/lumap-core/src/sun.rs, crates/lumap-core/src/haptics/lamp.rs, crates/lumap-core/src/light_bridge.rs, crates/lumap-session/src/room.rs, docs/room-effects.md]
+files: [crates/lumap-core/src/sun.rs, crates/lumap-core/src/haptics/lamp.rs, crates/lumap-core/src/light_bridge.rs, crates/lumap-session/src/room.rs, docs/design/creatures-and-illusions.md]
 depends: [creatures-one-mind-roads-and-cover]
 added: 2026-12-15
 ---

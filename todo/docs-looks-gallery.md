@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: docs
 files: [crates/lumap-core/src/looks.rs, crates/lumap-sources/src/generator/looks.rs, README.md, site/index.html, site/docs.html]
-depends: [docs-refresh-look-previews, docs-site-generator]
+depends: [docs-refresh-look-previews]
 added: 2026-12-14
 ---
 From the docs review of 2026-12-14.

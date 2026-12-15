@@ -10,7 +10,7 @@ added: 2026-12-15
 ---
 What is wrong: **The camera as a player does not work.** Seen in code, in both trees:
 
-- **A hand never steers a game**, though `docs/games.md` (the table under "How they are played",
+- **A hand never steers a game**, though `docs/interactive/room-games.md` (the table under "How they are played",
   and Echo the Room) and the running game's own card (`arcade/words.rs:prompt`, Room Breaker and
   Echo) offer it. The hand finder is asked for only by hand painting, a mapped gesture, the hand
   map, learning, or the companion (G `lumap-app/src/editor/live.rs:689`, `:711`). A running game
@@ -49,7 +49,7 @@ marked spot on the wall and staying there for two seconds, so a lamp that never 
 join. Take the `stream_vision` test out of the built-in path. When `camera_lag` is above 400 ms,
 say at the choice: "Your camera is 1.4 s late. Good for Echo the Room and Mote Fetch."
 **Files:** `lumap-app/src/editor/{live,live_camera}.rs`, `state/game_input.rs`,
-`lumap-session/src/room.rs`, `panels/steps/game.rs`, `docs/games.md`. **Needs:** a scan for a true
+`lumap-session/src/room.rs`, `panels/steps/game.rs`, `docs/interactive/room-games.md`. **Needs:** a scan for a true
 place; without one it works roughly, and says so.
 **Risk and fallback:** hand finding costs processor time on the weak laptop: run it at 10 a second
 in a game, and fall back to the torch if it takes over 60 ms.

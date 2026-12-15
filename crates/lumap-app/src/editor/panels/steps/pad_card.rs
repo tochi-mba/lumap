@@ -13,7 +13,8 @@ use lumap_core::game::ControllerLocation;
 use lumap_core::haptics::ControllerRole;
 use lumap_session::state::pad_book::known_by_itself;
 use lumap_session::state::pads::PadView;
-use std::time::Instant;
+use lumap_sources::live_input::gamepad::GamepadState;
+use std::time::{Duration, Instant};
 
 /// Why Identify is greyed out.
 pub const IDENTIFY_BLACKOUT: &str = "Blackout is on: clear it to buzz a controller.";
@@ -38,9 +39,9 @@ pub const MOVED: &str = "It was moved since it was located: locate it again.";
 /// The same for a lamp with no light bar.
 pub const MOVED_DARK: &str = "It was moved since it was placed: place it again.";
 /// On the card of a controller whose battery is low.
-pub const LOW_BATTERY: &str = "Battery low: plug it in soon.";
+pub const LOW_BATTERY: &str = "Plug it in soon.";
 /// The same for a lamp.
-pub const LOW_LAMP: &str = "Battery low: plug it in soon. It keeps its place if it goes out.";
+pub const LOW_LAMP: &str = "Plug it in soon. It keeps its place if it goes out.";
 
 /// Gives away the seat of a player who is not coming back.
 pub const GIVE_AWAY: &str = "Give its seat away";
@@ -91,12 +92,19 @@ pub fn more_label(name: &str, open: bool) -> String {
     }
 }
 
-/// Where a lamp stands, in words.
+/// Where a lamp stands, in words: in which projector's light only where there are `several`.
 #[must_use]
-pub fn place_words(place: &ControllerLocation) -> String {
+pub fn place_words(place: &ControllerLocation, several: bool) -> String {
     match (&place.projector, &place.surface_id) {
-        (Some(projector), Some(surface)) => format!("Stands at {surface}, in {projector}'s light"),
-        (Some(projector), None) => format!("Stands in {projector}'s light"),
+        (Some(projector), surface) => {
+            let at = surface.as_ref().map(|s| format!(" at {s}"));
+            let light = several.then(|| format!(", in projector {projector}'s light"));
+            format!(
+                "Located{}{}",
+                at.unwrap_or_default(),
+                light.unwrap_or_default()
+            )
+        }
         (None, _) => "Stands outside every projector's light: it glows, and nothing is drawn \
                       round it"
             .into(),
@@ -172,9 +180,11 @@ pub fn card(
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             head(ui, pad, light, pressed);
+            shows_itself(ui, editor, &pad.id);
             if pad.role == ControllerRole::RoomLamp {
                 let place = editor.project.game.place_of(&pad.id);
-                let words = place.map_or_else(|| NOT_LOCATED.into(), place_words);
+                let several = editor.project.outputs.len() > 1;
+                let words = place.map_or_else(|| NOT_LOCATED.into(), |p| place_words(p, several));
                 ui.label(RichText::new(words).small().color(MUTED));
             }
             warnings(ui, editor, pad);
@@ -186,7 +196,34 @@ pub fn card(
     super::controller_menu::remember_pad_card(ui.ctx(), &pad.id, card.response.rect);
 }
 
-/// The light it shows, its name, what it does and its battery.
+/// While it buzzes and blinks to show which one it is, its card says so and for how long.
+fn shows_itself(ui: &mut egui::Ui, editor: &Editor, id: &str) {
+    if let Some((how, left)) = editor.identifying(id, Instant::now()) {
+        let words = identifying_words(how, left);
+        ui.label(RichText::new(words).small().color(SIGNAL));
+        ui.ctx().request_repaint_after(Duration::from_millis(100));
+    }
+}
+
+/// "It is buzzing and blinking for 2 more seconds".
+#[must_use]
+pub fn identifying_words(how: &str, left: Duration) -> String {
+    let seconds = left.as_millis().div_ceil(1000);
+    let s = if seconds == 1 { "" } else { "s" };
+    format!("It is {how} for {seconds} more second{s}")
+}
+
+/// What the pill says about a battery: only what is worth knowing while playing.
+#[must_use]
+pub fn battery_pill(state: &GamepadState) -> Option<(&'static str, PillTone)> {
+    if state.is_low_battery() {
+        Some(("Battery low", PillTone::Warning))
+    } else {
+        (state.battery == Some("Charging")).then_some(("Charging", PillTone::Neutral))
+    }
+}
+
+/// The light it shows, its name, what it does, and a battery that is low or charging.
 fn head(ui: &mut egui::Ui, pad: &PadView, light: [u8; 3], pressed: bool) {
     ui.horizontal_wrapped(|ui| {
         let (dot, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
@@ -207,14 +244,9 @@ fn head(ui: &mut egui::Ui, pad: &PadView, light: [u8; 3], pressed: bool) {
         }
         let (role, tone) = role_pill(pad.role);
         crate::theme::pill_tone(ui, &role, tone);
-        if let Some(battery) = pad.state.battery {
-            let tone = if pad.state.is_low_battery() {
-                PillTone::Warning
-            } else {
-                PillTone::Neutral
-            };
-            let r = crate::theme::pill_tone(ui, &format!("Battery {battery}"), tone);
-            let name = format!("{} battery {battery}", pad.label);
+        if let Some((words, tone)) = battery_pill(&pad.state) {
+            let r = crate::theme::pill_tone(ui, words, tone);
+            let name = format!("{}: {words}", pad.label);
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
         }
         if pressed {
@@ -486,10 +518,16 @@ mod tests {
             surface_id: Some("shelf".into()),
             confidence: 1.0,
         };
-        assert_eq!(place_words(&place), "Stands at shelf, in left's light");
+        let several = "Located at shelf, in projector left's light";
+        assert_eq!(place_words(&place, true), several);
+        assert_eq!(place_words(&place, false), "Located at shelf");
         place.surface_id = None;
-        assert_eq!(place_words(&place), "Stands in left's light");
+        assert_eq!(
+            place_words(&place, true),
+            "Located, in projector left's light"
+        );
+        assert_eq!(place_words(&place, false), "Located");
         place.projector = None;
-        assert!(place_words(&place).contains("outside every projector"));
+        assert!(place_words(&place, true).contains("outside every projector"));
     }
 }

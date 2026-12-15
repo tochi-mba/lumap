@@ -1,0 +1,39 @@
+---
+updated: 2026-12-15
+related: [room-games.md, game-mode.md, ../rig/controllers.md]
+---
+# Players and their controllers
+
+Who plays with which controller, and what happens when one goes away.
+
+## Seats and colours
+
+A controller takes the first free player seat by itself and stays in it. Choose another seat under
+*More* on its card. Each player has a colour, the same on the wall and on the light of their
+controller: orange, blue, green, pink, and others after that. What a game shows on the light bar (a
+hit, a win) shows on Player 1's controller too, also while the room has lamps.
+
+A built-in game takes the controllers in the first seats. With more players than it has places for,
+a line over the cards says who plays. The others take over when a place is free. Which games take
+two players: [the built-in room games](room-games.md).
+
+When every controller is a lamp or runs the show, nobody plays with one. The keyboard still does:
+the arrow keys and `Space`.
+
+## When a player's controller goes away
+
+A flat battery, or a controller carried out of reach: a built-in game holds still, and the wall and
+the bar over the canvas say who is missing.
+
+- Switch it on again. The game goes on three seconds later, with the player in their own seat.
+- Or play on: press *Play without Pad 2* in the bar, or hold Cross (A) for a second on another
+  player's controller. When it was Player 1 who left, `Space` plays on with the keyboard, or the next
+  player takes that seat. Everybody else keeps their seat, their colour and their score.
+- While a show runs the game waits five seconds, then plays on by itself.
+
+Several who go away together are waited for together, and the game goes on when the last of them is
+back. Only somebody who has played is waited for: a controller that is switched on and never touched
+is nobody's. One that is lost three times within a minute is not waited for again.
+
+Nobody else changes seats while a built-in game runs. Without one, a seat is kept for 20 seconds,
+and the controller is listed under *Not here now* until then. *Give its seat away* ends that at once.

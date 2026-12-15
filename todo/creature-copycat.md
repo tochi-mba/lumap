@@ -4,7 +4,7 @@ title: New creature: Copycat, it wears whatever part of your room it last sat on
 status: open
 priority: 2
 area: library
-files: [crates/lumap-session/src/vision.rs, crates/lumap-sources/src/pet.rs, crates/lumap-session/src/room.rs, docs/room-effects.md]
+files: [crates/lumap-session/src/vision.rs, crates/lumap-sources/src/pet.rs, crates/lumap-session/src/room.rs, docs/design/creatures-and-illusions.md]
 depends: [creatures-one-mind-roads-and-cover]
 added: 2026-12-15
 ---
