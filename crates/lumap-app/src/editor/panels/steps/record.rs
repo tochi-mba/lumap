@@ -86,26 +86,11 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     let mut details_open =
         view.active() || ui.data_mut(|d| d.get_temp::<bool>(key).unwrap_or(true));
     ui.horizontal(|ui| {
-        ui.label(
-            RichText::new("Recording")
-                .family(crate::theme::strong_family())
-                .color(crate::theme::TEXT),
-        );
+        if crate::theme::section_line(ui, "Recording", details_open).clicked() {
+            details_open = !details_open;
+            ui.data_mut(|d| d.insert_temp(key, details_open));
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let toggle = ui
-                .small_button(if details_open { "v" } else { ">" })
-                .on_hover_text(if details_open {
-                    "Collapse recording details"
-                } else {
-                    "Expand recording details"
-                });
-            toggle.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Button, true, "Toggle recording details")
-            });
-            if toggle.clicked() {
-                details_open = !details_open;
-                ui.data_mut(|d| d.insert_temp(key, details_open));
-            }
             if let Some(pill) = view.pill() {
                 crate::theme::pill(ui, &pill, true);
             }
@@ -114,7 +99,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     ui.horizontal_wrapped(|ui| match view.phase {
         Phase::Off => {
             let button = ui
-                .add_enabled(view.blocked.is_none(), egui::Button::new("Record the show"))
+                .add_enabled(view.blocked.is_none(), egui::Button::new("Record now"))
                 .on_hover_text("Films the wall through the camera (R)")
                 .on_disabled_hover_text(
                     view.blocked
@@ -152,7 +137,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
             ),
         );
     }
-    policy(ui, state, "Record shows");
+    policy(ui, state, "Record by itself");
     cameras(ui, editor, state, view);
     if view.active() {
         if view.phase == Phase::Waiting {
@@ -198,15 +183,16 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
         ui.label(RichText::new("The last take was deleted.").weak().small());
         return;
     }
-    let line = ui.add(
-        egui::Label::new(RichText::new(last.summary()).weak().small()).sense(egui::Sense::click()),
-    );
-    if let Some(file) = last.files.last() {
-        let show = super::super::super::record::files::clean_name(&editor.project.name);
-        line.context_menu(|ui| {
-            super::music_menus::take(ui, actions, file, &show, &mut state.cut.delete);
-        });
-    }
+    ui.horizontal_wrapped(|ui| {
+        let line = ui.add(
+            egui::Label::new(RichText::new(last.summary()).weak().small())
+                .sense(egui::Sense::click()),
+        );
+        if let Some(file) = last.files.last() {
+            let show = super::super::super::record::files::clean_name(&editor.project.name);
+            super::music_menus::take_menu(ui, &line, "the last take", actions, file, &show, state);
+        }
+    });
     if let Some(folder) = last.files.last().and_then(|f| f.parent()) {
         let folder = folder.display().to_string();
         ui.horizontal_wrapped(|ui| {

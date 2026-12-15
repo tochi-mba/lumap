@@ -461,7 +461,7 @@ fn osc_card(
         }
     }
     ui.horizontal_wrapped(|ui| {
-        let label = ui.label("Feedback host:port");
+        let label = ui.label("Send changes to (address:port)");
         let w = (ui.available_width() - 12.0).clamp(90.0, 150.0);
         ui.add(
             egui::TextEdit::singleline(&mut state.feedback_target)

@@ -202,22 +202,22 @@ fn the_lamps_menu_holds_a_preset_puts_it_out_and_hands_it_back() {
         LampChoice::from_config(&h.state().editor.project.game.lightbar)
     };
 
-    menu_on(&mut h, "Lamp Off");
+    menu_on(&mut h, "Lamp off");
     item(&mut h, PRESETS[2].0);
     assert_eq!(h.state().editor.project.game.lightbar.rgb, PRESETS[2].1);
     assert_eq!(choice(&h).tile, LampTile::FollowShow);
     assert!(choice(&h).hold_shade);
 
-    menu_on(&mut h, "Lamp Off");
+    menu_on(&mut h, "Lamp off");
     item(&mut h, EXTINGUISH);
     assert_eq!(choice(&h).tile, LampTile::Off);
 
-    menu_on(&mut h, "Lamp Off");
+    menu_on(&mut h, "Lamp off");
     item(&mut h, SYNC);
     assert_eq!(choice(&h).tile, LampTile::FollowShow);
     assert!(!choice(&h).hold_shade);
 
-    menu_on(&mut h, "Lamp Off");
+    menu_on(&mut h, "Lamp off");
     item(&mut h, TEST);
     assert!(h.state().editor.rules.notice_lightbar.is_some());
 }

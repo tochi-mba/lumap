@@ -28,7 +28,7 @@ The ones most shows use:
 
 Every address, with its range and an example, is in [OSC addresses](../reference/osc.md).
 
-**OSC feedback**: type `host:port` into *Feedback host:port* on the OSC card and *Send
+**OSC feedback**: type `host:port` into *Send changes to (address:port)* on the OSC card and *Send
 changes back*.
 Every change (from the UI, cues, MIDI or the remote) is sent back as the same address and
 value, so a TouchOSC or Lemur layout follows the app.
@@ -43,8 +43,8 @@ value, so a TouchOSC or Lemur layout follows the app.
    again by itself (in a live show too) and the status line says so; one you disconnected
    by hand stays closed.
 2. Pick a **Learn target** (master, blackout, GO, stop, the music and ambient levels, every
-   cue, every surface's opacity and every projector's brightness, each with its address), or
-   type any address in *Learn address* (*MIDI learn opacity* in a surface inspector fills it
+   cue, every surface's opacity and every projector's brightness), or
+   type any OSC address under *Details: any address* (*MIDI learn opacity* in a surface inspector fills it
    in). *Fader from* and *Fader to* are the values at the bottom and the top of the fader's
    travel: 0.2 to 0.8 keeps a level between those, and a *from* above the *to* turns the fader
    upside down. Then **Learn fader** (0-127 scaled over that range), **Learn button** (sends

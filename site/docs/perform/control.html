@@ -193,7 +193,7 @@ arguments means <code>true</code>.</p>
 /cue/go
 /cue/opening/go</code></pre></div>
 <p>Every address, with its range and an example, is in <a href="../reference/osc.html">OSC addresses</a>.</p>
-<p><strong>OSC feedback</strong>: type <code>host:port</code> into <em>Feedback host:port</em> on the OSC card and <em>Send
+<p><strong>OSC feedback</strong>: type <code>host:port</code> into <em>Send changes to (address:port)</em> on the OSC card and <em>Send
 changes back</em>.
 Every change (from the UI, cues, MIDI or the remote) is sent back as the same address and
 value, so a TouchOSC or Lemur layout follows the app.</p>
@@ -207,8 +207,8 @@ Perform and in the check before going live. Plugged in again, the controller is 
 again by itself (in a live show too) and the status line says so; one you disconnected
 by hand stays closed.</li>
 <li>Pick a <strong>Learn target</strong> (master, blackout, GO, stop, the music and ambient levels, every
-cue, every surface's opacity and every projector's brightness, each with its address), or
-type any address in <em>Learn address</em> (<em>MIDI learn opacity</em> in a surface inspector fills it
+cue, every surface's opacity and every projector's brightness), or
+type any OSC address under <em>Details: any address</em> (<em>MIDI learn opacity</em> in a surface inspector fills it
 in). <em>Fader from</em> and <em>Fader to</em> are the values at the bottom and the top of the fader's
 travel: 0.2 to 0.8 keeps a level between those, and a <em>from</em> above the <em>to</em> turns the fader
 upside down. Then <strong>Learn fader</strong> (0-127 scaled over that range), <strong>Learn button</strong> (sends

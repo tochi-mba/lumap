@@ -83,12 +83,25 @@ pub(super) fn precise(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface:
         }
         WarpKind::Bezier(b) => bezier_corners(ui, editor, id, b, w, h),
     }
-    if ui
-        .button("MIDI learn opacity")
-        .on_hover_text("Move a fader to map it to this surface's opacity")
-        .clicked()
-    {
-        editor.arm_midi_learn(&format!("/surface/{id}/opacity"), MidiMode::Fader);
+    let target = format!("/surface/{id}/opacity");
+    let waiting = editor.midi_learn.as_ref().is_some_and(|(a, _)| *a == target);
+    let (text, hint) = if waiting {
+        (
+            "Stop waiting for a control",
+            "lumap waits for a fader: move one, or stop",
+        )
+    } else {
+        (
+            "MIDI learn opacity",
+            "Move a fader to map it to this surface's opacity",
+        )
+    };
+    if ui.button(text).on_hover_text(hint).clicked() {
+        if waiting {
+            editor.cancel_midi_learn();
+        } else {
+            editor.arm_midi_learn(&target, MidiMode::Fader);
+        }
     }
 }
 

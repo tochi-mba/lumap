@@ -187,7 +187,7 @@ fn zero_shortcut_full_gui_journey() {
         h.state().panels.workspace,
         crate::editor::panels::shell::Workspace::Perform
     );
-    click(&mut h, "Store this look");
+    click(&mut h, "Keep this look as a new cue");
     assert_eq!(h.state().editor.project.cues.len(), 1);
     if h.query_by_label("GO").is_some() {
         click(&mut h, "GO");

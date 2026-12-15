@@ -473,10 +473,10 @@ client with <code>--help</code> for its commands.</p>
 <tr><td><code>scan_closer</code></td><td>a surface's &quot;Scan closer&quot;; the sheet's &quot;Skip the close-up checks&quot;</td></tr>
 <tr><td><code>balance_levels</code>, <code>across_room</code>, <code>share_picture</code>, <code>own_picture</code>, <code>follow_camera</code></td><td>Map's &quot;Tools&quot; ▸ &quot;Balance levels&quot;; the surface menu; the status bar's &quot;Re-align&quot;</td></tr>
 <tr><td><code>apply_look</code>, <code>seek</code>, <code>param</code></td><td>&quot;Apply look&quot;; the content's &quot;Position&quot;; any slider or toggle with an address</td></tr>
-<tr><td><code>store_cue</code>, <code>go</code>, <code>stop_show</code>, <code>add_songs</code>, <code>make_show</code>, <code>clear_show</code></td><td>Show: &quot;Store this look&quot;, &quot;GO&quot;, &quot;Stop all&quot;, &quot;Add songs&quot;, &quot;Make the show&quot;, &quot;Remove made show&quot;</td></tr>
+<tr><td><code>store_cue</code>, <code>go</code>, <code>stop_show</code>, <code>add_songs</code>, <code>make_show</code>, <code>clear_show</code></td><td>Show: &quot;Keep this look as a new cue&quot;, &quot;GO&quot;, &quot;Stop all&quot;, &quot;Add songs&quot;, &quot;Make the show&quot;, &quot;Remove made show&quot;</td></tr>
 <tr><td><code>identify</code>, <code>overlay</code>, <code>show_pattern</code>, <code>open_window</code>, <code>close_window</code></td><td>&quot;Identify&quot;; a projector's Calibration (&quot;Gamma match&quot;); its &quot;Test pattern&quot; picker; &quot;Open window&quot; / &quot;Close window&quot;</td></tr>
 <tr><td><code>go_live</code>, <code>leave_live</code>, <code>undo</code>, <code>redo</code>, <code>wait</code></td><td>&quot;Go live&quot;; Escape twice; Undo; Redo; (pacing only)</td></tr>
-<tr><td><code>camera</code>, <code>recording</code></td><td>Setup's &quot;Camera&quot;; &quot;Record the show&quot;</td></tr>
+<tr><td><code>camera</code>, <code>recording</code></td><td>Setup's &quot;Camera&quot;; &quot;Record now&quot;</td></tr>
 <tr><td><code>save_mapping</code>, <code>apply_mapping</code>, <code>export_mapping</code>, <code>import_mapping</code>, <code>delete_mapping</code></td><td>Map: &quot;Tools&quot; ▸ &quot;Mappings&quot; menu &amp; &quot;Room spots &amp; backups&quot; (save/export/import/delete projector spots)</td></tr>
 <tr><td><code>game</code>, <code>lamp</code></td><td>Show's Game Mode, Stage Kit export, rumble; Room Lamp &amp; Light Bridge</td></tr>
 <tr><td><code>rule</code>, <code>notify</code></td><td>Ambient's Automations (IFTTT) rules &amp; &quot;Send test notification&quot;</td></tr>
@@ -521,7 +521,7 @@ shows in both <code>/lab/state</code> (<code>content[].behind</code>) and the st
 </ul>
 <p><code>game</code> in <code>/lab/state</code> reports Game Mode (<code>enabled</code>, <code>phase</code>, <code>sender</code>, <code>builtin</code>, <code>name</code>, <code>hud</code>,
 <code>last_export</code>), connected controller status + <code>location</code>, beacon scan state, and Room Lamp /
-Ambient Light Bridge state (<code>lamp.mode</code>, <code>tile</code> (the editor's Controller Lamp tile: <code>Follow Show</code>, <code>Ambient Glow</code>, <code>Light Bridge</code> or <code>Lamp Off</code>), <code>effect</code>, <code>ambient</code>, <code>brightness</code>,
+Ambient Light Bridge state (<code>lamp.mode</code>, <code>tile</code> (the editor's Controller Lamp tile: <code>Follow Show</code>, <code>Ambient Glow</code>, <code>Light Bridge</code> or <code>Lamp off</code>), <code>effect</code>, <code>ambient</code>, <code>brightness</code>,
 <code>active_rgb</code>, <code>owner</code>, <code>bridge</code> with <code>ready</code> and its <code>readiness</code> banner: the bridge animates
 only once the controller is located inside a projector's light). <code>{&quot;do&quot;: &quot;game&quot;, &quot;builtin&quot;: &quot;Light Chase&quot;, &quot;rumble&quot;: &quot;portal&quot;, &quot;export&quot;: &quot;&lt;dir&gt;&quot;}</code> starts a room game by its name (<code>true</code> is Room Breaker, <code>false</code>
 stops whichever runs; <code>name</code> in the state says which that is), toggles Spout Game Mode (<code>enabled</code>), restarts (<code>restart</code>), exports Stage Kit,

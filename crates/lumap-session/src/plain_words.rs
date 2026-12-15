@@ -19,7 +19,15 @@ pub fn address(address: &str) -> String {
         ["show", "master"] => "Master".into(),
         ["show", "blackout"] => "Blackout".into(),
         ["show", rest @ ..] if !rest.is_empty() => plain(rest),
-        ["cue", "go"] => "GO".into(),
+        ["cue", "go"] => "GO the next cue".into(),
+        ["cue", "stop"] => "Stop the show".into(),
+        ["cue", id, "go"] => format!("GO cue {id}"),
+        ["music", "volume"] => "Music level".into(),
+        ["ambient", "level"] => "Ambient brightness".into(),
+        ["ambient", "sound_level"] => "Ambient sound level".into(),
+        ["ambient", "toggle"] => "Ambient on or away".into(),
+        ["ambient", "on"] => "Ambient".into(),
+        ["record", "toggle"] => "Record on or off".into(),
         ["lightbar", rest @ ..] => format!("lamp {}", colour(&plain(rest))),
         ["surface" | "output" | "source", id, rest @ ..] if !rest.is_empty() => {
             format!("{id} {}", plain(rest))
@@ -81,7 +89,15 @@ mod tests {
         assert_eq!(address("/surface/logo/opacity"), "logo opacity");
         assert_eq!(address("/show/master"), "Master");
         assert_eq!(address("/lightbar/g"), "lamp green");
-        assert_eq!(address("/cue/go"), "GO");
+        assert_eq!(address("/cue/go"), "GO the next cue");
+        // What the MIDI card offers by name is called the same here.
+        for preset in lumap_core::midimap::learn_presets(&demo_project()) {
+            let words = address(&preset.address);
+            assert!(!words.contains('/'), "{words}");
+            if preset.address.split('/').count() == 3 {
+                assert_eq!(words, preset.label);
+            }
+        }
         assert_eq!(address("/output/left/color_gain"), "left color gain");
         assert_eq!(value(&ParamValue::Number(0.8)), "80 %");
         assert_eq!(value(&ParamValue::Number(2.2)), "2.20");

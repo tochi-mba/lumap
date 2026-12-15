@@ -193,7 +193,7 @@ fn live_lock_keeps_the_cue_deck_the_countdown_and_the_monitors() {
     for label in console {
         assert!(h.query_by_label(label).is_some(), "{label} in Perform");
     }
-    assert!(h.query_by_label("Store this look").is_some());
+    assert!(h.query_by_label("Keep this look as a new cue").is_some());
     assert!(h.query_by_label("Countdown").is_some());
 
     // Live. The projector windows are separate OS windows in the app; the harness would
@@ -205,7 +205,7 @@ fn live_lock_keeps_the_cue_deck_the_countdown_and_the_monitors() {
         assert!(h.query_by_label(label).is_some(), "{label} while live");
     }
     // The list is locked: it sends cues, and stores, edits and reorders nothing.
-    for label in ["Store this look", "Countdown", "Update cue", "Layers"] {
+    for label in ["Keep this look as a new cue", "Countdown", "Save what is on now into this cue", "Layers"] {
         assert!(h.query_by_label(label).is_none(), "{label} is locked away");
     }
     assert!(h

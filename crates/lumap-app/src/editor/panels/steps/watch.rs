@@ -13,6 +13,7 @@ use lumap_core::cammap::CamKey;
 use lumap_core::geom::Vec2;
 use lumap_core::midimap::MidiMode;
 use lumap_core::project::Zone;
+use lumap_session::plain_words::address;
 
 /// The Camera card.
 #[allow(clippy::too_many_lines)]
@@ -109,11 +110,11 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
             }
         }
     }
-    crate::theme::section_header(ui, "Camera learn");
+    crate::theme::section_header(ui, "Do something when somebody moves here");
     ui.horizontal_wrapped(|ui| {
-        let tgt_lbl = ui.label("Target");
+        let tgt_lbl = ui.label("What it does");
         egui::ComboBox::from_id_salt("lumap-cam-learn-target")
-            .selected_text(state.cam_address.as_str())
+            .selected_text(address(&state.cam_address))
             .width(135.0)
             .show_ui(ui, |ui| {
                 for addr in [
@@ -124,15 +125,22 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                     "/record/toggle",
                     "/lightbar/brightness",
                 ] {
-                    ui.selectable_value(&mut state.cam_address, addr.to_string(), addr);
+                    ui.selectable_value(&mut state.cam_address, addr.to_string(), address(addr));
                 }
             })
             .response
             .labelled_by(tgt_lbl.id);
-        let addr_lbl = ui.label("Address");
-        ui.add(egui::TextEdit::singleline(&mut state.cam_address).desired_width(130.0))
-            .labelled_by(addr_lbl.id);
     });
+    egui::CollapsingHeader::new("Details: any camera address")
+        .id_salt("lumap-cam-learn-details")
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let addr_lbl = ui.label("Address");
+                ui.add(egui::TextEdit::singleline(&mut state.cam_address).desired_width(130.0))
+                    .labelled_by(addr_lbl.id)
+                    .on_hover_text("Any OSC address, such as /cue/go");
+            });
+        });
     ui.horizontal(|ui| {
         for (what, mode) in [
             ("Learn as fader", MidiMode::Fader),
@@ -141,17 +149,17 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
         ] {
             if ui
                 .button(what)
-                .on_hover_text("Drives the Camera learn target address above")
+                .on_hover_text("Then move in a zone, or make a gesture: from then on it does what is chosen above")
                 .clicked()
             {
                 editor.cam_learn = Some((state.cam_address.trim().to_string(), mode));
             }
         }
     });
-    if let Some((address, _)) = editor.cam_learn.clone() {
+    if let Some((target, _)) = editor.cam_learn.clone() {
         ui.horizontal(|ui| {
             crate::theme::pill(ui, "learning", true);
-            ui.label(format!("move in a zone or make a gesture for {address}"));
+            ui.label(format!("move in a zone or make a gesture for {}", address(&target)));
             if ui.button("Cancel camera learn").clicked() {
                 editor.cam_learn = None;
             }
@@ -160,7 +168,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     let mappings = editor.project.camera.map.mappings.clone();
     for m in mappings {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("{} → {}", m.key.label(), m.address)).small());
+            ui.label(RichText::new(format!("{} → {}", m.key.label(), address(&m.address))).small());
             let what = match &m.key {
                 CamKey::Zone { zone } => zone.clone(),
                 CamKey::Gesture { gesture } => gesture.label().to_string(),
@@ -168,19 +176,19 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
             ui.push_id(("cam-forget", &m.key, &m.address), |ui| {
                 let forget_btn = ui
                     .small_button("Forget")
-                    .on_hover_text(format!("Forget {what} {}", m.address));
-                let forget_label = format!("Forget {what} {}", m.address);
+                    .on_hover_text(format!("Forget {what}: {}", address(&m.address)));
+                let forget_label = format!("Forget {what}: {}", address(&m.address));
                 forget_btn.widget_info(move || {
                     egui::WidgetInfo::labeled(egui::Role::Button, true, forget_label.clone())
                 });
                 if forget_btn.clicked() {
                     let key = m.key.clone();
-                    let address = m.address.clone();
+                    let target = m.address.clone();
                     editor.edit(move |p| {
                         p.camera
                             .map
                             .mappings
-                            .retain(|x| !(x.key == key && x.address == address));
+                            .retain(|x| !(x.key == key && x.address == target));
                     });
                 }
             });

@@ -46,7 +46,7 @@ pub fn load_setlist(path: &Path) -> Result<Playlist, String> {
 /// The button that opens the setlist saved or opened last.
 pub const OPEN_LAST: &str = "Open last setlist";
 
-/// The setlist saved or opened last, as the Show playlist card and LIVE LOCK offer it. Whether
+/// The setlist saved or opened last, as the Setlist card and LIVE LOCK offer it. Whether
 /// its file is there is read when the path changes and again when it is opened, not every frame.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LastSetlist {

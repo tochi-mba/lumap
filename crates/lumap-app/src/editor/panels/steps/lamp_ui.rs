@@ -1,5 +1,5 @@
 //! Unified Room Lamp & Granular Controller Lab UI controls: one four-tile Controller Lamp
-//! selector (Follow Show, Ambient Glow, Light Bridge, Lamp Off) over the stored `LampMode` and
+//! selector (Follow Show, Ambient Glow, Light Bridge, Lamp off) over the stored `LampMode` and
 //! `AmbientLampMode`, brightness and effects, the shade chips, the Light Bridge's readiness, and
 //! the motor, pulse-rate and flash lab.
 
@@ -109,6 +109,20 @@ pub(super) fn choose(editor: &mut Editor, choice: LampChoice) {
     }
 }
 
+/// What pressing `tile` gives. "Lamp off" pressed again lights the lamp the way it was before.
+fn pressed(ui: &egui::Ui, now: LampChoice, tile: LampTile) -> LampChoice {
+    let key = egui::Id::unique("lumap-lamp-before-off");
+    if tile != LampTile::Off {
+        return now.with_tile(tile);
+    }
+    if now.tile == LampTile::Off {
+        let before = ui.data(|d| d.get_temp::<LampChoice>(key));
+        return before.unwrap_or_else(|| now.with_tile(LampTile::FollowShow));
+    }
+    ui.data_mut(|d| d.insert_temp(key, now));
+    now.with_tile(LampTile::Off)
+}
+
 /// The four Controller Lamp tiles and the priority badge.
 fn tiles(ui: &mut egui::Ui, editor: &mut Editor) {
     let now = LampChoice::from_config(&editor.project.game.lightbar);
@@ -119,17 +133,14 @@ fn tiles(ui: &mut egui::Ui, editor: &mut Editor) {
     });
     ui.horizontal_wrapped(|ui| {
         for tile in LampTile::ALL {
-            let txt = RichText::new(tile.label());
-            let btn = if now.tile == tile {
-                egui::Button::new(txt.color(crate::theme::INK)).fill(crate::theme::SIGNAL)
+            let r = crate::theme::choice(ui, now.tile == tile, tile.label());
+            let r = if now.tile == tile && tile == LampTile::Off {
+                r.on_hover_text("The lamp stays dark. Press again to light it as it was.")
             } else {
-                egui::Button::new(txt)
+                r.on_hover_text(tile.help())
             };
-            let r = ui
-                .add(btn.min_size(egui::vec2(96.0, 28.0)))
-                .on_hover_text(tile.help());
             if r.clicked() {
-                choose(editor, now.with_tile(tile));
+                choose(editor, pressed(ui, now, tile));
             }
             super::lamp_menu::attach(&r, editor);
         }
@@ -420,7 +431,6 @@ fn lightbar_row(ui: &mut egui::Ui, editor: &mut Editor) {
         ("Violet", [168, 85, 247]),
         ("Gold", [250, 204, 21]),
         ("Red", [239, 68, 68]),
-        ("LED Off", [0, 0, 0]),
     ];
     let mut rgb = editor.project.game.lightbar.rgb;
     #[allow(clippy::cast_possible_truncation)]
@@ -439,6 +449,7 @@ fn lightbar_row(ui: &mut egui::Ui, editor: &mut Editor) {
                 egui::Button::new(text)
             };
             let mut r = ui.add(btn);
+            crate::theme::says_on(&r, active);
             if hidden {
                 r = r.on_hover_text(CHIP_SWITCHES);
             }
@@ -463,7 +474,7 @@ fn format_flash_ticks(ticks: f64, _: std::ops::RangeInclusive<usize>) -> String 
 
 #[allow(clippy::too_many_lines)]
 fn granular_lab(ui: &mut egui::Ui, editor: &mut Editor) {
-    egui::CollapsingHeader::new("Granular motor, speed & lightbar lab")
+    egui::CollapsingHeader::new("Fine tuning")
         .default_open(false)
         .show(ui, |ui| {
             let mut left_pct = (editor.game.custom_left * 100.0).round() as u8;
@@ -524,7 +535,7 @@ fn granular_lab(ui: &mut egui::Ui, editor: &mut Editor) {
             ui.horizontal_wrapped(|ui| {
                 let vib = editor.project.game.vibration && !editor.project.blackout;
                 if ui
-                    .add_enabled(vib, egui::Button::new("Fire custom"))
+                    .add_enabled(vib, egui::Button::new("Feel it"))
                     .on_disabled_hover_text(VIBRATION_OFF)
                     .clicked()
                 {

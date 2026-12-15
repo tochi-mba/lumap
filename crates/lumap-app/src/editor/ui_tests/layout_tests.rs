@@ -459,7 +459,7 @@ fn canvas_selection_does_not_hijack_ambient_interactive_or_perform_right_rails()
     for (ws_label, expected_control) in [
         ("Ambient", "Room Lamp"),
         ("Interactive", "Enable AI Companion"),
-        ("Perform", "Store this look"),
+        ("Perform", "Keep this look as a new cue"),
     ] {
         workspace(&mut h, ws_label);
         assert!(

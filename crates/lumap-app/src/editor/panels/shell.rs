@@ -244,7 +244,15 @@ fn top_controls_items(
     actions: &mut Actions,
 ) {
     menu(ui, editor, state, settings, actions);
-    let go = crate::theme::primary_button(ui, "Go live").on_hover_text(
+    let next = super::steps::soundtrack::next_step(editor);
+    let go = if state.workspace == Workspace::Perform
+        && next != super::steps::soundtrack::NextStep::GoLive
+    {
+        ui.button("Go live")
+    } else {
+        crate::theme::primary_button(ui, "Go live")
+    };
+    let go = go.on_hover_text(
         "Check the show, then lock editing and open every projector. F10 opens the same check; F10 again goes live.",
     );
     hint_on_hover(

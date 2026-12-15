@@ -24,7 +24,7 @@ fn cue_cards_store_go_update_rename_reorder_and_delete() {
     field.focus();
     field.type_text("opening");
     settle(&mut h);
-    click(&mut h, "Store this look");
+    click(&mut h, "Keep this look as a new cue");
     assert_eq!(h.state().editor.project.cues.len(), 1);
     assert_eq!(h.state().editor.project.cues[0].name, "opening");
     assert_eq!(h.state().editor.project.cues[0].fade_seconds, 2.0);
@@ -38,7 +38,7 @@ fn cue_cards_store_go_update_rename_reorder_and_delete() {
         .editor
         .set_param("/show/blackout", ParamValue::Bool(true));
     h.state_mut().editor.commit();
-    click(&mut h, "Store this look");
+    click(&mut h, "Keep this look as a new cue");
     assert_eq!(h.state().editor.project.cues.len(), 2);
     let second = h.state().editor.project.cues[1].id.clone();
     assert_eq!(second, "cue");
@@ -80,9 +80,9 @@ fn cue_cards_store_go_update_rename_reorder_and_delete() {
         .editor
         .set_param("/surface/logo/opacity", ParamValue::Number(0.45));
     h.state_mut().editor.commit();
-    click(&mut h, "Update cue");
+    click(&mut h, "Save what is on now into this cue");
     assert!(
-        h.get_by_label("Update cue").accesskit_node().is_disabled(),
+        h.get_by_label("Save what is on now into this cue").accesskit_node().is_disabled(),
         "there is nothing more to save"
     );
     assert_eq!(
@@ -161,17 +161,18 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
         "phone, OSC, MIDI and the camera are off"
     );
     click(&mut h, "Refresh MIDI ports");
-    // Opening no port is fine; opening a nonexistent one reports an error.
-    click(&mut h, "Open MIDI port");
-    assert!(h.state().editor.midi.is_none());
-    assert!(h.state().panels.error.is_none());
+    // With no port chosen there is nothing to open; a nonexistent one reports an error.
+    assert!(h
+        .get_by_label("Open MIDI port")
+        .accesskit_node()
+        .is_disabled());
     h.state_mut().panels.midi_port = "no such midi port".into();
     click(&mut h, "Open MIDI port");
     assert!(h.state().panels.error.is_some());
     assert!(h.state().editor.midi.is_none());
     h.state_mut().panels.midi_port.clear();
-    click(&mut h, "Open MIDI port");
-    assert!(h.state().panels.error.is_none());
+    h.state_mut().panels.error = None;
+    settle(&mut h);
 
     // Learn the master fader from the typed address, then feed a CC message.
     click(&mut h, "Learn fader");
@@ -180,7 +181,7 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
         Some(("/show/master".to_string(), MidiMode::Fader))
     );
     assert!(h
-        .query_by_label("move a control for /show/master")
+        .query_by_label("move a control for Master")
         .is_some());
     click(&mut h, "Cancel learn");
     assert!(h.state().editor.midi_learn.is_none());
@@ -199,9 +200,9 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
         .query_by_label("Last message: CC 7 · channel 1 = 127")
         .is_some());
     assert!(h
-        .query_by_label("CC 7 · channel 1 → /show/master (button)")
+        .query_by_label("CC 7 · channel 1 → Master (button)")
         .is_some());
-    click(&mut h, "Forget /show/master");
+    click(&mut h, "Forget Master");
     assert!(h.state().editor.project.midi.mappings.is_empty());
 
     // Surface selection in Perform stays non-hijacking; Edit in Design opens Precise & MIDI learn.
@@ -387,7 +388,7 @@ fn midi_learn_finds_ports_takes_a_target_and_a_range_and_forgets_one_control() {
     h.get_by_role_and_label(Role::ComboBox, "Learn target")
         .click();
     settle(&mut h);
-    click(&mut h, "Ambient brightness · /ambient/level");
+    click(&mut h, "Ambient brightness");
     assert_eq!(h.state().panels.midi_address, "/ambient/level");
     h.state_mut().panels.midi_range = (0.2, 0.8);
     settle(&mut h);
@@ -422,16 +423,16 @@ fn midi_learn_finds_ports_takes_a_target_and_a_range_and_forgets_one_control() {
         .unwrap();
     assert!((level - 0.8).abs() < 1e-9, "{level}");
     assert!(h
-        .query_by_label("CC 7 · channel 1 → /ambient/level (fader)")
+        .query_by_label("CC 7 · channel 1 → Ambient brightness (fader)")
         .is_some());
-    assert!(h.query_by_label("Forget /ambient/level").is_some());
+    assert!(h.query_by_label("Forget Ambient brightness").is_some());
 
     // A second control on the same address: each row forgets its own.
     click(&mut h, "Learn fader");
     h.state_mut().editor.handle_midi_event(cc(8, 0), 0.0);
     settle(&mut h);
     assert_eq!(h.state().editor.project.midi.mappings.len(), 2);
-    assert!(h.query_by_label("Forget /ambient/level").is_none());
+    assert!(h.query_by_label("Forget Ambient brightness").is_none());
     // Its range is changed on its row: a drag is one change.
     h.get_by_role_and_label(Role::SpinButton, "Highest of CC 8 · channel 1")
         .scroll_to_me();
@@ -445,7 +446,7 @@ fn midi_learn_finds_ports_takes_a_target_and_a_range_and_forgets_one_control() {
         assert!(map[1].max > 0.8, "dragged up: {}", map[1].max);
         assert_eq!((map[0].min, map[0].max), (0.2, 0.8), "the other row stays");
     }
-    click(&mut h, "Forget /ambient/level (CC 7 · channel 1)");
+    click(&mut h, "Forget Ambient brightness (CC 7 · channel 1)");
     {
         let map = &h.state().editor.project.midi.mappings;
         assert_eq!(map.len(), 1, "one control went, the other stayed");
@@ -457,7 +458,7 @@ fn midi_learn_finds_ports_takes_a_target_and_a_range_and_forgets_one_control() {
             }
         );
     }
-    click(&mut h, "Forget /ambient/level");
+    click(&mut h, "Forget Ambient brightness");
     assert!(h.state().editor.project.midi.mappings.is_empty());
 }
 

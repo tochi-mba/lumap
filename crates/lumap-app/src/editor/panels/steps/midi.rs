@@ -9,6 +9,7 @@ use eframe::egui::{self, RichText};
 use lumap_core::midimap::{learn_presets, LearnPreset, MidiKey, MidiMapping, MidiMode};
 use std::sync::mpsc::{channel, TryRecvError};
 use std::time::{Duration, Instant};
+use lumap_session::plain_words::address;
 
 /// How often the list of MIDI ports is fetched again while something looks at it.
 const REFRESH: Duration = Duration::from_secs(3);
@@ -113,22 +114,26 @@ fn mode_label(mode: MidiMode) -> &'static str {
     }
 }
 
-/// A preset as the target list names it: what it is, and the address it drives.
+/// A preset as the target list names it: a cue by its title, the rest as everywhere else.
 fn preset_label(preset: &LearnPreset) -> String {
-    format!("{} · {}", preset.label, preset.address)
+    if preset.address.starts_with("/cue/") {
+        preset.label.clone()
+    } else {
+        address(&preset.address)
+    }
 }
 
-/// What one mapped control's Forget button is called: the address, and the control too when
-/// another control drives the same address.
+/// What one mapped control's Forget button is called: what it drives, and the control too
+/// when another control drives the same.
 fn forget_label(mappings: &[MidiMapping], index: usize) -> String {
     let Some(m) = mappings.get(index) else {
         return String::new();
     };
     let shared = mappings.iter().filter(|o| o.address == m.address).count() > 1;
     if shared {
-        format!("Forget {} ({})", m.address, key_label(m.key))
+        format!("Forget {} ({})", address(&m.address), key_label(m.key))
     } else {
-        format!("Forget {}", m.address)
+        format!("Forget {}", address(&m.address))
     }
 }
 
@@ -206,7 +211,14 @@ fn ports(
         {
             state.refresh_midi_ports(now);
         }
-        if ui.button("Open MIDI port").clicked() {
+        if ui
+            .add_enabled(
+                !state.midi_port.is_empty(),
+                egui::Button::new("Open MIDI port"),
+            )
+            .on_disabled_hover_text("Plug a controller in, then choose it in the list.")
+            .clicked()
+        {
             actions.midi_port = Some(state.midi_port.clone());
         }
     });
@@ -270,7 +282,7 @@ fn learn(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
         .iter()
         .find(|p| p.address == state.midi_address.trim());
     egui::ComboBox::from_label("Learn target")
-        .selected_text(chosen.map_or_else(|| "Custom address".to_string(), preset_label))
+        .selected_text(chosen.map_or_else(|| "Something else (its address is below)".to_string(), preset_label))
         .show_ui(ui, |ui| {
             for preset in &presets {
                 let on = chosen.is_some_and(|c| c.address == preset.address);
@@ -280,13 +292,17 @@ fn learn(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                 }
             }
         });
-    ui.horizontal_wrapped(|ui| {
-        let label = ui.label("Learn address");
-        let w = (ui.available_width() - 12.0).clamp(90.0, 170.0);
-        ui.add(egui::TextEdit::singleline(&mut state.midi_address).desired_width(w))
-            .labelled_by(label.id)
-            .on_hover_text("Any OSC address above, such as /show/master or /cue/go");
-    });
+    egui::CollapsingHeader::new("Details: any address")
+        .id_salt("lumap-midi-details")
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let label = ui.label("Learn address");
+                let w = (ui.available_width() - 12.0).clamp(90.0, 170.0);
+                ui.add(egui::TextEdit::singleline(&mut state.midi_address).desired_width(w))
+                    .labelled_by(label.id)
+                    .on_hover_text("Any OSC address, such as /show/master or /cue/go");
+            });
+        });
     ui.horizontal_wrapped(|ui| {
         let lowest = ui.label("Fader from");
         ui.add(
@@ -325,10 +341,10 @@ fn learn(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
             }
         }
     });
-    if let Some((address, _)) = editor.midi_learn.clone() {
+    if let Some((target, _)) = editor.midi_learn.clone() {
         ui.horizontal(|ui| {
             crate::theme::pill(ui, "learning", true);
-            ui.label(format!("move a control for {address}"));
+            ui.label(format!("move a control for {}", address(&target)));
             if ui.button("Cancel learn").clicked() {
                 editor.cancel_midi_learn();
             }
@@ -366,8 +382,12 @@ fn mapped(ui: &mut egui::Ui, editor: &mut Editor) {
         ui.horizontal_wrapped(|ui| {
             let line = ui.add(
                 egui::Label::new(
-                    RichText::new(format!("{key} → {} ({})", m.address, mode_label(m.mode)))
-                        .small(),
+                    RichText::new(format!(
+                        "{key} → {} ({})",
+                        address(&m.address),
+                        mode_label(m.mode)
+                    ))
+                    .small(),
                 )
                 .sense(egui::Sense::click()),
             );
@@ -383,7 +403,7 @@ fn mapped(ui: &mut egui::Ui, editor: &mut Editor) {
             ui.push_id(("lumap-midi-forget", index), |ui| {
                 let forget = ui
                     .small_button("Forget")
-                    .on_hover_text(format!("Remove this control from {}", m.address));
+                    .on_hover_text(format!("Remove this control from {}", address(&m.address)));
                 let name = forget_label(&mappings, index);
                 forget.widget_info(move || {
                     egui::WidgetInfo::labeled(egui::Role::Button, true, name.clone())
@@ -413,16 +433,16 @@ mod tests {
         let mut map = lumap_core::midimap::MidiMap::default();
         map.learn(cc(7), "/show/master", MidiMode::Fader);
         map.learn(cc(9), "/cue/go", MidiMode::Button);
-        assert_eq!(forget_label(&map.mappings, 0), "Forget /show/master");
+        assert_eq!(forget_label(&map.mappings, 0), "Forget Master");
         map.learn(cc(8), "/show/master", MidiMode::Fader);
         assert_eq!(
             forget_label(&map.mappings, 0),
-            "Forget /show/master (CC 7 · channel 1)"
+            "Forget Master (CC 7 · channel 1)"
         );
-        assert_eq!(forget_label(&map.mappings, 1), "Forget /cue/go");
+        assert_eq!(forget_label(&map.mappings, 1), "Forget GO the next cue");
         assert_eq!(
             forget_label(&map.mappings, 2),
-            "Forget /show/master (CC 8 · channel 1)"
+            "Forget Master (CC 8 · channel 1)"
         );
         assert_eq!(forget_label(&map.mappings, 9), "");
         assert_eq!(

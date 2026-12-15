@@ -245,7 +245,7 @@ The bar across the top of the screen in show mode, with the show's name, **Recor
 
 ### setlist
 
-A saved list of shows that play one after another, from the **Show playlist** card in
+A saved list of shows that play one after another, from the **Setlist** card in
 Perform. Saved as a `.lumap-setlist.toml` file.
 
 ## Between shows

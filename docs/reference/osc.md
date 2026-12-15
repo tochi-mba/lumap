@@ -163,7 +163,7 @@ To copy the address of something on screen, right-click its slider and choose **
 
 ## What lumap sends back
 
-Type `host:port` into **Feedback host:port** on the OSC card and press **Send changes back**. Every change, from the screen, a cue, MIDI or the phone remote, then goes out as the same address and value, so the faders on your controller follow the app.
+Type `host:port` into **Send changes to (address:port)** on the OSC card and press **Send changes back**. Every change, from the screen, a cue, MIDI or the phone remote, then goes out as the same address and value, so the faders on your controller follow the app.
 
 ## What lumap sends to a game
 

@@ -88,7 +88,7 @@ pub fn section(ui: &mut egui::Ui, state: &PanelState, actions: &mut Actions) {
             if ui
                 .add_enabled(!entries.is_empty(), egui::Button::new("Play setlist"))
                 .on_hover_text("Play the shows in order from the first")
-                .on_disabled_hover_text("Open a setlist, or add shows on the Show playlist card")
+                .on_disabled_hover_text("Open a setlist, or add shows on the Setlist card")
                 .clicked()
             {
                 actions.playlist = Some(PlaylistAction::PlayFrom(0));

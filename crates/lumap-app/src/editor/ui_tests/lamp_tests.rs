@@ -30,7 +30,12 @@ fn the_four_tiles_round_trip_through_the_stored_lamp_fields() {
 
     click(&mut h, "Light Bridge");
     assert_eq!(lamp(&h), (LampMode::Ambient, AmbientLampMode::LightBridge));
-    click(&mut h, "Lamp Off");
+    // Off, and the same press lights it the way it was.
+    click(&mut h, "Lamp off");
+    assert_eq!(lamp(&h).0, LampMode::Off);
+    click(&mut h, "Lamp off");
+    assert_eq!(lamp(&h), (LampMode::Ambient, AmbientLampMode::LightBridge));
+    click(&mut h, "Lamp off");
     assert_eq!(lamp(&h).0, LampMode::Off);
     click(&mut h, "Follow Show");
     assert_eq!(lamp(&h), (LampMode::FollowShow, AmbientLampMode::Off));

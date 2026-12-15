@@ -98,7 +98,7 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
         PlaylistPhase::Finished => "Done".into(),
     };
     let active = runner.phase.is_active();
-    card(ui, "Show playlist", &pill_text, active, |ui| {
+    card(ui, "Setlist", &pill_text, active, |ui| {
         ui.horizontal_wrapped(|ui| {
             if ui
                 .button("+ Current show")
@@ -116,7 +116,7 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
             }
             if !runner.playlist.entries.is_empty()
                 && !active
-                && crate::theme::primary_button(ui, "Play from start").clicked()
+                && ui.button("Play from start").clicked()
             {
                 actions.playlist = Some(PlaylistAction::PlayFrom(0));
             }
@@ -182,7 +182,7 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
             };
             ui.horizontal_wrapped(|ui| {
                 let mut gap = entry.gap_seconds;
-                let gap_lbl = ui.label(RichText::new("Gap (s)").weak().small());
+                let gap_lbl = ui.label(RichText::new("Pause between shows").weak().small());
                 if ui
                     .add(
                         egui::DragValue::new(&mut gap)
@@ -196,7 +196,7 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
                     entry.gap_seconds = gap;
                 }
                 let mut cd = entry.countdown_seconds;
-                let cd_lbl = ui.label(RichText::new("Countdown (s)").weak().small());
+                let cd_lbl = ui.label(RichText::new("Count down before each").weak().small());
                 if ui
                     .add(
                         egui::DragValue::new(&mut cd)

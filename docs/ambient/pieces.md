@@ -25,7 +25,7 @@ under *Pieces on your wall*, for *Preview piece now* (the scene on the wall, the
 picked), *Edit piece...* (it opens in the inspector), *Duplicate piece*, *Turn piece off* (or
 on) and *Remove from ambient*, one undo step each. Right-click a Controller Lamp tile of the
 Room Lamp for shade presets (*Warm 2700K*, *Cool Daylight*, *Neon Cyan*), *Sync with scene*
-(Follow Show again), *Test rumble + flash* and *Extinguish* (Lamp Off).
+(Follow Show again), *Test rumble + flash* and *Turn the lamp off*.
 
 ## The piece inspector
 

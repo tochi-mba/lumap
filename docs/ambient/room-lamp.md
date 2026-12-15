@@ -13,7 +13,7 @@ it stands, see [Controllers as lamps](controller-lamps.md). With no lamp chosen,
 controller is the lamp.
 
 When several things want the light at once, the first of these wins: a blackout, a notification, a
-game, *Lamp Off*, a shade you hold by hand, the ambient scene, then the show's cue.
+game, *Lamp off*, a shade you hold by hand, the ambient scene, then the show's cue.
 
 ## Breathing and flashes
 
