@@ -64,6 +64,10 @@ impl Config {
             | LabRequest::ProjectorCheck { .. }
             | LabRequest::OutlineCheck { .. }
             | LabRequest::Record { .. }
+            // A clip is up to 15 s of film after a camera that may take as long to wake, and
+            // looking for a lamp blinks it in front of every projector's scan.
+            | LabRequest::PreviewClip { .. }
+            | LabRequest::LocateController { .. }
             | LabRequest::Realign => self.long_reply,
             // The alignment check photographs every projector, maybe for several rounds.
             LabRequest::Act(actions)

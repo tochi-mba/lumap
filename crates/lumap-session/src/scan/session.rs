@@ -426,6 +426,21 @@ impl ScanSession {
         self.phase = Phase::Adjust(advice);
     }
 
+    /// Forces the scan into `Phase::Adjust` as it stands when the camera sees nothing of the
+    /// projector, for headless tests of who may answer it.
+    #[doc(hidden)]
+    pub fn set_blind_for_test(&mut self) {
+        let dark = Gray::new(8, 8);
+        let framing = lumap_vision::framing::check(&dark, &dark);
+        let advice = framing
+            .problems
+            .iter()
+            .map(lumap_vision::framing::Problem::advice)
+            .collect();
+        self.framing = Some(framing);
+        self.phase = Phase::Adjust(advice);
+    }
+
     /// Forces the scan into `Phase::Done` for headless UI tests of the results.
     #[doc(hidden)]
     pub fn set_done_for_test(&mut self) {

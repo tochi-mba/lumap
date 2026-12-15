@@ -481,6 +481,7 @@ pub fn design_from_prompt(editor: &mut Editor, prompt: &str) -> Result<DesignSum
             p.master = *master;
             p.cues.push(Cue {
                 role: None,
+                wait_for_go: false,
                 id: p.fresh_id(cname),
                 name: (*cname).into(),
                 fade_seconds: *fade_s,

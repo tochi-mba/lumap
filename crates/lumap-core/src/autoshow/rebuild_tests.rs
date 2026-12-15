@@ -45,6 +45,7 @@ fn made_show() -> Project {
     p.outputs[0].scan = Some("demo.scan/left".into());
     p.cues.push(Cue {
         role: None,
+        wait_for_go: false,
         id: "mine".into(),
         name: "Mine".into(),
         fade_seconds: 1.0,
@@ -173,6 +174,7 @@ fn your_own_cue_inside_the_song_stays_where_it_goes() {
         k,
         Cue {
             role: None,
+            wait_for_go: false,
             id: "mine-mid".into(),
             name: "Mine in the middle".into(),
             fade_seconds: 0.5,

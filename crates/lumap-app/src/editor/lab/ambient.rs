@@ -3,35 +3,19 @@
 
 use super::super::state::ambient::{Content, Put};
 use super::super::Editor;
+use super::act::ask;
 use lumap_control::lab::Action;
-use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+use lumap_core::command::Command;
+use lumap_core::params::ParamValue;
 use lumap_core::project::{day_part, Hours, Source};
 use serde_json::{json, Value};
 
 /// Sets a parameter. While editing it is an edit, with undo; while live it arrives as a
-/// controller's value would, because edits are locked then and a fader is not.
+/// controller's value would, because edits are locked then and a fader is not. An address that is
+/// a command (`/cue/go`, `/ambient/toggle`) does what it does for a controller.
 pub fn param(e: &mut Editor, address: &str, value: ParamValue) -> Result<(), String> {
-    if e.show_mode {
-        let address: ParamAddress = address
-            .parse()
-            .map_err(|_| format!("{address} is no address."))?;
-        let now = e.sources.time();
-        if !e.handle_control(
-            &ParamPatch {
-                address: address.clone(),
-                value,
-            },
-            now,
-        ) {
-            return Err(format!("{address} cannot be set."));
-        }
-        return Ok(());
-    }
-    if !e.set_param(address, value) {
-        return Err(format!("{address} cannot be set."));
-    }
-    e.commit();
-    Ok(())
+    let address = address.to_string();
+    ask(e, Command::SetParam { address, value }).map(|_| ())
 }
 
 /// Runs one of the ambient and content actions.
@@ -53,10 +37,12 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
                 // A held hour shows that part of the day now; `null` follows the clock again.
                 e.ambient_hour = hour.map(|h| h.rem_euclid(24.0));
             }
+            if let Some(enabled) = *enabled {
+                ask(e, Command::SetAmbientEnabled { enabled })?;
+            }
             let settings = [after, fade, level, sound_level];
-            if enabled.is_some() || sound.is_some() || settings.iter().any(|v| v.is_some()) {
+            if sound.is_some() || settings.iter().any(|v| v.is_some()) {
                 e.ambient_settings(|a| {
-                    a.enabled = enabled.unwrap_or(a.enabled);
                     a.after_seconds = after.unwrap_or(a.after_seconds);
                     a.fade_seconds = fade.unwrap_or(a.fade_seconds);
                     a.level = level.unwrap_or(a.level);
@@ -75,7 +61,7 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
                             .into(),
                     );
                 }
-                e.ambient_show(*on);
+                ask(e, Command::ShowAmbient { on: *on })?;
             }
             Ok(Some(state(e)))
         }

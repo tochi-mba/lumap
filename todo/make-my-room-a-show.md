@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: lab
 files: [crates/lumap-session/src/assistant_tools.rs, docs/developers/lab.md]
-depends: [lab-never-locks-itself-out, every-surface-knows-its-part]
+depends: [every-surface-knows-its-part]
 added: 2026-12-15
 ---
 The plan: One call: make this room a show.

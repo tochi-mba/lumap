@@ -37,6 +37,8 @@ pub struct LiveState {
     pub outcome: Option<Result<serde_json::Value, String>>,
     /// The lab started the scan that is running: nobody is at the screen to answer it.
     pub lab_scan: bool,
+    /// Since when a scan the lab started has waited for an answer (see `ADVICE_WAIT`).
+    pub advice_at: Option<Instant>,
     /// The next scan is careful (slower, for daylight) whatever the room; taken by it.
     pub careful: bool,
     /// Advice the running scan was given about the camera's aim and went on in spite of.
@@ -430,13 +432,28 @@ impl LumapApp {
                     "adjust": advice,
                     "bounds": session.framing().and_then(|f| f.bounds),
                     "coverage": session.framing().map(|f| f.coverage),
+                    "next": "Once the camera sees the wall: {\"do\": \"scan_control\", \"verb\": \
+                             \"retry\"}. To give the wall back now: \"cancel\". With no answer the \
+                             scan stops by itself in two minutes.",
                 })));
             }
             if self.live.lab_scan {
-                self.panels.scan_sheet = false;
+                // Its sheet stays up, so whoever is at the screen can answer it too, and takes
+                // the time they need.
+                let shared = self.lab.plugin_handle();
+                let person = shared.lock().ok().and_then(|s| s.person_at);
+                let since = *self.live.advice_at.get_or_insert(now);
+                let last = person.map_or(since, |at| at.max(since));
+                if now.saturating_duration_since(last) >= lumap_session::lab::guard::ADVICE_WAIT {
+                    log::info!("the lab's scan waited for an answer in vain: it stopped");
+                    session.cancel(&mut self.editor);
+                    self.editor.status =
+                        "The scan stopped: the camera does not see the projector's light.".into();
+                }
             }
             return;
         }
+        self.live.advice_at = None;
         if !session.finished() || self.live.settled {
             return;
         }
