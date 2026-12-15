@@ -408,6 +408,27 @@ fn pairing_with_a_token_gives_its_role_and_the_pin_gives_everything() {
 }
 
 #[test]
+fn a_guest_link_does_not_help_anyone_guess_the_pin() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = local(&server);
+    let guest = server.role_token(RemoteRole::Guest).to_string();
+    let wrong = if server.pin() == "000000" {
+        "000001"
+    } else {
+        "000000"
+    };
+    let pair = |body: serde_json::Value| http(addr, "POST", "/api/pair", "", &body.to_string()).0;
+    for _ in 0..5 {
+        // The right token beside a wrong PIN is a wrong PIN, and a pairing of the guest's own
+        // in between does not start the count again.
+        assert_eq!(pair(json!({ "pin": wrong, "token": guest })), 401);
+        assert_eq!(pair(json!({ "token": guest })), 200);
+    }
+    assert_eq!(pair(json!({ "pin": wrong, "token": guest })), 429);
+    assert_eq!(pair(json!({ "pin": server.pin() })), 429);
+}
+
+#[test]
 fn the_pages_files_are_served_to_anyone_and_always_checked_again() {
     let server = RemoteServer::bind(0).unwrap();
     let addr = local(&server);

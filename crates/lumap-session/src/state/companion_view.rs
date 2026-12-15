@@ -55,13 +55,7 @@ pub(super) fn speak_text_async(text: &str) {
     }
     let clean: String = text
         .chars()
-        .map(|c| {
-            if c.is_control() || matches!(c, '\'' | '"' | '`' | '$' | ';') {
-                ' '
-            } else {
-                c
-            }
-        })
+        .map(|c| if c.is_control() { ' ' } else { c })
         .take(240)
         .collect();
     if clean.trim().is_empty() {

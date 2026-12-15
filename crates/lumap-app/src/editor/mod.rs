@@ -311,8 +311,7 @@ impl LumapApp {
         }
         if launch.start_up {
             if let Some(p) = editor.path.clone() {
-                let hour = editor.local_hour();
-                let plan = startup::RestorePlan::from_saved(&p, &editor.project, hour);
+                let plan = startup::RestorePlan::from_saved(&p, &editor.project);
                 startup::apply_restore_plan(&mut editor, &plan);
             } else {
                 editor.start_up();
