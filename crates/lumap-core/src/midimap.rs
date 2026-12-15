@@ -525,6 +525,7 @@ mod tests {
         let mut project = project;
         let cue = |id: &str, name: &str| crate::cues::Cue {
             role: None,
+            wait_for_go: false,
             id: id.into(),
             name: name.into(),
             fade_seconds: 0.0,

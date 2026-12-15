@@ -29,6 +29,7 @@ fn cue(id: &str, fade: f64, follow: Option<f64>, logo: f64) -> Cue {
     );
     Cue {
         role: None,
+        wait_for_go: false,
         id: id.into(),
         name: id.into(),
         fade_seconds: fade,
@@ -333,7 +334,7 @@ fn making_a_show_listens_to_the_music_first_and_is_one_undo_step() {
         "{}",
         e.status
     );
-    assert_eq!(e.selected_cue, Some(0));
+    assert_eq!(e.selected_cue, None, "nothing is stored into second place");
     assert_eq!(e.project.soundtrack.length, Some(90.0));
     assert!((lumap_core::cues::run_seconds(&e.project.cues).unwrap() - 90.0).abs() < 1e-6);
     assert!(

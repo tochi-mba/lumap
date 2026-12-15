@@ -526,6 +526,8 @@ camera the one you chose. `GET /lab/projector/<id>.png` is the exact frame sent 
 Cues hold live parameters only (opacity, visibility, master, blackout, levels, playback). The
 pattern that works: `ready` (film paused, surfaces dark) → `roll` (play, `/source/<id>/restart`) →
 scenes → `dark`. Store them in the file or with `store_cue` after setting values with `param`.
+In a show that runs itself `store_cue` goes in at the playhead (or a bar after the selected cue,
+`{"do":"select","cue":"..."}`), and every other cue keeps its time: read `show.status` for where.
 
 A cue with `follow_seconds` sends the next one by itself that long after its own GO, so a run
 of them is a timeline, and the show's `[soundtrack]` plays along it from GO on the first cue

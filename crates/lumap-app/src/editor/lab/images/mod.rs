@@ -126,7 +126,7 @@ pub fn state(app: &mut LumapApp) -> Value {
         .cues
         .iter()
         .enumerate()
-        .map(|(i, c)| json!({ "id": c.id, "name": c.name, "fade": c.fade_seconds, "follow": c.follow_seconds, "running": e.cues.current == Some(i) }))
+        .map(|(i, c)| json!({ "id": c.id, "name": c.name, "fade": c.fade_seconds, "follow": c.follow_seconds, "waits_for_go": !e.cue_goes_on(i), "running": e.cues.current == Some(i) }))
         .collect();
     let run = e.transport(e.sources.time());
     let songs: Vec<Value> = e
