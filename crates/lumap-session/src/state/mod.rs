@@ -298,6 +298,8 @@ pub struct Editor {
     pub pulse: super::pulse::PulseFollower,
     /// Reads picked songs and listens to the music for a show, in the background.
     pub maker: super::showmaker::ShowMaker,
+    /// What it has finished that waits for a show to be over ([`Editor::new_show_note`]).
+    waiting: new_show::Waiting,
     /// When the ambient scene plays (the scene itself is in the project).
     pub ambient: lumap_core::ambient::Flow,
     /// Since when the ambient scene has been fully on and nobody has touched anything.
@@ -427,6 +429,12 @@ pub enum AlignOp {
     MatchSourceAspect,
 }
 
+/// The time of day the clocks are held at, for pictures that come out the same every time.
+fn fixed_clock_secs() -> Option<f64> {
+    let text = std::env::var(lumap_sources::timepiece::FIXED_TIME_VAR).ok()?;
+    lumap_sources::timepiece::parse_time(&text)
+}
+
 impl Editor {
     /// Creates an editor around a project.
     pub fn new(project: Project, path: Option<PathBuf>) -> Self {
@@ -499,6 +507,7 @@ impl Editor {
             ambient_sound: super::ambient_sound::AmbientSound::default(),
             pulse: super::pulse::PulseFollower::default(),
             maker: super::showmaker::ShowMaker::default(),
+            waiting: new_show::Waiting::default(),
             ambient: lumap_core::ambient::Flow::new(),
             ambient_on_since: None,
             ambient_time: None,
@@ -523,10 +532,7 @@ impl Editor {
             beams: std::collections::HashMap::new(),
             beam_notes: std::collections::HashMap::new(),
             wall_advice: readiness::WallAdvice::default(),
-            fixed_clock_secs: std::env::var(lumap_sources::timepiece::FIXED_TIME_VAR)
-                .ok()
-                .as_deref()
-                .and_then(lumap_sources::timepiece::parse_time),
+            fixed_clock_secs: fixed_clock_secs(),
             sun_cache: std::sync::Mutex::new(None),
             room_light: None,
             ambient_lint: std::collections::HashMap::new(),
@@ -606,6 +612,7 @@ pub mod companion_mic;
 pub mod companion_tell;
 pub mod companion_view;
 pub mod control;
+mod cue_edits;
 pub mod game;
 pub mod game_dev;
 mod game_input;
@@ -617,6 +624,7 @@ pub mod lamps;
 mod live_checks;
 pub mod master_fade;
 mod music;
+mod new_show;
 pub mod notify;
 mod objects;
 pub mod pad_book;
@@ -650,6 +658,9 @@ mod beat_tests;
 mod control_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod cue_edits_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod keep_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
@@ -657,6 +668,9 @@ mod music_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod music_transport_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod new_show_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod perform_tests;

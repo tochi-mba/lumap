@@ -693,6 +693,7 @@ fn cue_list(
             }
             cues.push(Cue {
                 role: Some(CueRole::Hit),
+                wait_for_go: false,
                 id: number(&cues, "hit"),
                 name: "Hit".into(),
                 fade_seconds: 0.0,
@@ -701,6 +702,7 @@ fn cue_list(
             });
             cues.push(Cue {
                 role: Some(CueRole::Hit),
+                wait_for_go: false,
                 id: number(&cues, "fall"),
                 name: "Fall".into(),
                 fade_seconds: m.fade.min(until_next.unwrap_or(m.fade)),
@@ -719,6 +721,7 @@ fn cue_list(
         }
         cues.push(Cue {
             role: None,
+            wait_for_go: false,
             id: number(&cues, name),
             name: name.clone(),
             fade_seconds: m.fade.min(until_next.unwrap_or(m.fade)).max(0.0),

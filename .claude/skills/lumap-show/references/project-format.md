@@ -189,7 +189,9 @@ fade_seconds = 4.0            # no follow_seconds: the show stops here
 
 Cues run in file order; `{"do":"go"}` runs the next, `{"do":"go","cue":"roll"}` a named one. A cue
 without `follow_seconds` waits for GO; on the last cue, `follow_seconds` loops the list back to the
-first. `{"do":"stop_show"}` (or `/cue/stop`) stops the follow-ons and the music.
+first. `wait_for_go = true` beside `follow_seconds` stops the show and its song at the end of that
+cue until GO, and the cues after it keep their times in the music (leaving `follow_seconds` out
+there would end the timeline). `{"do":"stop_show"}` (or `/cue/stop`) stops the follow-ons and the music.
 
 ## Music
 

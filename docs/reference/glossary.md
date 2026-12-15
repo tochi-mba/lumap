@@ -2414,7 +2414,7 @@ A built-in game: break the bricks on your walls with a ball, then get through th
 
 More about it: [The built-in room games](../interactive/room-games.md#room-breaker).
 
-Used on: [The window](../get-started/window.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [OSC addresses](osc.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md).
+Used on: [The window](../get-started/window.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [OSC addresses](osc.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
 
 ### Light Chase
 
@@ -2639,7 +2639,7 @@ The seconds after a GO during which another GO is ignored, so a doubled press do
 
 More about it: [Cues and GO](../perform/cues.md).
 
-Used on: [The Perform console](../perform/console.md), [Go live](../perform/go-live.md).
+Used on: [The Perform console](../perform/console.md), [Go live](../perform/go-live.md), [The lab](../developers/lab.md).
 
 ### countdown
 

@@ -96,26 +96,114 @@ impl CommandBus {
     }
 }
 
-/// Canonical Show Mode live policy table for Lab HTTP actions (`lumap --lab`).
-///
-/// Exhaustive over every `Action` variant with no catch-all so new actions must declare their
-/// Show Mode safety rules explicitly.
-#[must_use]
-pub fn refused_lab_action_live(action: &Action, wall_free: bool) -> Option<&'static str> {
+/// When something may be done while the show is live, and what to say when it may not. This is
+/// the one rule for every way in.
+#[derive(Debug, Clone, Copy)]
+struct LiveRule {
+    policy: LivePolicy,
+    refusal: Option<&'static str>,
+}
+
+impl LiveRule {
+    /// A person at the show-mode screen can do it too.
+    const ALLOWED: Self = Self {
+        policy: LivePolicy::Allowed,
+        refusal: None,
+    };
+    const SURFACES: Self = Self::refused("Leave show mode to change the surfaces.");
+    const MAPPING: Self = Self::refused("Leave show mode to change the room mapping.");
+    const ANOTHER: Self = Self::refused("Leave show mode to open or start another show.");
+    const MUSIC: Self = Self::refused("Leave show mode to change the music or the made show.");
+
+    const fn refused(why: &'static str) -> Self {
+        Self {
+            policy: LivePolicy::RefusedLive,
+            refusal: Some(why),
+        }
+    }
+
+    /// The rule of a command.
+    fn of(meta: &CommandMeta) -> Self {
+        Self {
+            policy: meta.live_policy,
+            refusal: meta.live_refusal,
+        }
+    }
+
+    /// Why it may not be done now, in show mode; `wall_free` is
+    /// [`Editor::wall_can_be_borrowed`].
+    fn refuses(self, wall_free: bool) -> Option<&'static str> {
+        match self.policy {
+            LivePolicy::Allowed => None,
+            LivePolicy::AllowedWhenWallFree if wall_free => None,
+            LivePolicy::AllowedWhenWallFree => Some(
+                self.refusal
+                    .unwrap_or("Show is running; wait for it to finish or leave show mode."),
+            ),
+            LivePolicy::RefusedLive => Some(
+                self.refusal
+                    .unwrap_or("Leave show mode to run this command."),
+            ),
+        }
+    }
+}
+
+/// The rule of each action (`lumap --lab`). Exhaustive over every `Action` variant with no
+/// catch-all, so a new action has to say which rule it keeps. One that a [`Command`] also does
+/// keeps that command's, and never has a rule of its own here.
+fn lab_rule(action: &Action) -> LiveRule {
+    let like = |command: Command| LiveRule::of(&command.meta());
     match action {
-        Action::Step { .. }
+        Action::Go { cue } => like(Command::GoCue { id: cue.clone() }),
+        Action::StopShow => like(Command::StopShow),
+        Action::StoreCue { name, fade } => like(Command::StoreCue {
+            name: name.clone(),
+            fade_seconds: *fade,
+        }),
+        Action::GoLive => like(Command::GoLive),
+        Action::LeaveLive => like(Command::LeaveLive),
+        Action::Identify => like(Command::Identify),
+        Action::Undo => like(Command::Undo),
+        Action::Redo => like(Command::Redo),
+        Action::Save { .. } => like(Command::Save),
+        Action::AddSurface { projector, .. } => like(Command::AddSurface {
+            output: projector.clone(),
+        }),
+        Action::RenameSurface { surface, name } => like(Command::RenameSurface {
+            old: surface.clone(),
+            new: name.clone(),
+        }),
+        Action::ApplyLook { look, surface } => like(Command::ApplyLook {
+            look: look.clone(),
+            surface: surface.clone(),
+        }),
+        // Which pattern makes no difference to when one may go up.
+        Action::Overlay { projector, .. } | Action::ShowPattern { projector, .. } => {
+            like(Command::SetOverlay {
+                output: projector.clone(),
+                overlay: None,
+            })
+        }
+        Action::OpenWindow { projector } => like(Command::OpenWindow {
+            output: projector.clone(),
+        }),
+        Action::CloseWindow { projector } => like(Command::CloseWindow {
+            output: projector.clone(),
+        }),
+        Action::AlignCheck { .. } => like(Command::AlignCheck),
+        Action::ScanCloser { .. } | Action::ScanControl { .. } => like(Command::ScanAll),
+        Action::Game {
+            builtin: Some(game),
+            ..
+        } => like(game.command()),
+        Action::Game { .. }
+        | Action::Step { .. }
         | Action::Select { .. }
         | Action::Wait { .. }
         | Action::Pace { .. }
-        | Action::Go { .. }
-        | Action::StopShow
         | Action::Param { .. }
         | Action::Seek { .. }
         | Action::Recording { .. }
-        | Action::Save { .. }
-        | Action::GoLive
-        | Action::LeaveLive
-        | Action::OpenWindow { .. }
         | Action::FollowCamera { .. }
         | Action::Ambient { .. }
         | Action::AmbientPut { .. }
@@ -128,22 +216,17 @@ pub fn refused_lab_action_live(action: &Action, wall_free: bool) -> Option<&'sta
         | Action::SaveMapping { .. }
         | Action::ExportMapping { .. }
         | Action::DeleteMapping { .. }
-        | Action::Game { .. }
         | Action::Lamp { .. }
         | Action::Notify { .. }
         | Action::Rule { .. }
-        | Action::Companion { .. } => None,
-        Action::CloseWindow { .. } => Some("A projector's window stays open during the show."),
-        Action::Camera { device, .. } => device
-            .is_some()
-            .then_some("Leave show mode to choose another camera."),
-        Action::CameraRotation { .. } => Some("Leave show mode to turn the camera's picture."),
-        Action::ApplyMapping { .. } | Action::ImportMapping { .. } => {
-            Some("Leave show mode to change the room mapping.")
+        | Action::Companion { .. }
+        | Action::Camera { device: None, .. } => LiveRule::ALLOWED,
+        Action::Camera { .. } => LiveRule::refused("Leave show mode to choose another camera."),
+        Action::CameraRotation { .. } => {
+            LiveRule::refused("Leave show mode to turn the camera's picture.")
         }
-        Action::Open { .. } | Action::Demo | Action::New { .. } => {
-            Some("Leave show mode to open or start another show.")
-        }
+        Action::ApplyMapping { .. } | Action::ImportMapping { .. } => LiveRule::MAPPING,
+        Action::Open { .. } | Action::Demo | Action::New { .. } => LiveRule::ANOTHER,
         Action::StraightScreen { .. }
         | Action::OutlineSurface { .. }
         | Action::BalanceLevels
@@ -156,40 +239,22 @@ pub fn refused_lab_action_live(action: &Action, wall_free: bool) -> Option<&'sta
         | Action::Pin { .. }
         | Action::Unpin { .. }
         | Action::SetCorners { .. }
-        | Action::ApplyLook { .. }
         | Action::Delete { .. }
         | Action::Duplicate { .. }
         | Action::Lock { .. }
         | Action::Align { .. }
         | Action::Curve { .. }
         | Action::Mask { .. }
-        | Action::IllusionViewpoint { .. } => Some("Leave show mode to change the surfaces."),
-        Action::AddSurface { .. }
-        | Action::RenameSurface { .. }
-        | Action::Identify
-        | Action::Overlay { .. }
-        | Action::ShowPattern { .. }
-            if wall_free =>
-        {
-            None
-        }
-        Action::AddSurface { .. } | Action::RenameSurface { .. } => Some(
-            "A show is running: wait for it to end, or leave show mode, to change the surfaces.",
-        ),
-        Action::AlignCheck { .. } => Some("Leave show mode to check the alignment."),
-        Action::ScanCloser { .. } | Action::ScanControl { .. } => Some("Leave show mode to scan."),
-        Action::StoreCue { .. } => Some("Leave show mode to store a cue."),
-        Action::AddSongs { .. } | Action::MakeShow { .. } | Action::ClearShow => {
-            Some("Leave show mode to change the music or the made show.")
-        }
-        Action::Identify => Some(
-            "A show is running: wait for it to end, or leave show mode, to identify the projectors.",
-        ),
-        Action::Overlay { .. } | Action::ShowPattern { .. } => Some(
-            "A show is running: wait for it to end, or leave show mode, to put up a pattern.",
-        ),
-        Action::Undo | Action::Redo => Some("Leave show mode to undo or redo."),
+        | Action::IllusionViewpoint { .. } => LiveRule::SURFACES,
+        Action::AddSongs { .. } | Action::MakeShow { .. } | Action::ClearShow => LiveRule::MUSIC,
     }
+}
+
+/// Why an action of the lab is refused while the show is live, or `None` when it may go on: the
+/// rule of the command that does the same, or its own when no command does.
+#[must_use]
+pub fn refused_lab_action_live(action: &Action, wall_free: bool) -> Option<&'static str> {
+    lab_rule(action).refuses(wall_free)
 }
 
 impl Editor {
@@ -208,17 +273,7 @@ impl Editor {
             return Err(msg);
         }
         if self.show_mode {
-            let refused = match meta.live_policy {
-                LivePolicy::Allowed => None,
-                LivePolicy::AllowedWhenWallFree => (!self.wall_can_be_borrowed()).then(|| {
-                    meta.live_refusal
-                        .unwrap_or("Show is running; wait for it to finish or leave show mode.")
-                }),
-                LivePolicy::RefusedLive => Some(
-                    meta.live_refusal
-                        .unwrap_or("Leave show mode to run this command."),
-                ),
-            };
+            let refused = LiveRule::of(&meta).refuses(self.wall_can_be_borrowed());
             if let Some(why) = refused {
                 let msg = why.to_string();
                 self.bus.record(&env, &meta, false, Some(msg.clone()));
@@ -281,7 +336,12 @@ impl Editor {
         match env.command.clone() {
             Command::SetParam { address, value } => {
                 let addr = ParamAddress::parse(&address).map_err(|e| e.to_string())?;
-                let live_bus = matches!(
+                // The lab edits the show as its other actions do, with an undo step: a value of
+                // the show is an edit while edits are allowed, whatever it belongs to.
+                let edits = env.actor == Actor::Lab
+                    && !self.show_mode
+                    && self.project.get_param(&addr).is_some();
+                let by_controller = matches!(
                     env.actor,
                     Actor::Osc
                         | Actor::Midi
@@ -298,7 +358,7 @@ impl Editor {
                     || address.starts_with("/notify")
                     || address.starts_with("/record/")
                     || address.starts_with("/paint/");
-                if live_bus {
+                if by_controller && !edits {
                     changed = self.handle_control(
                         &ParamPatch {
                             address: addr,
@@ -417,7 +477,7 @@ impl Editor {
                 message = Some(id);
             }
             Command::RenameSurface { old, new } => {
-                let renamed = self.rename_surface_live(&old, &new, false)?;
+                let renamed = self.rename_surface_live(&old, &new, true)?;
                 message = Some(renamed);
             }
             Command::SetSurfaceNicknames { surface, nicknames } => {
@@ -601,6 +661,54 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(e.selection, Selection::Surface { .. }));
+    }
+
+    #[test]
+    fn the_lab_edits_with_undo_and_keeps_every_commands_live_rule() {
+        let mut e = Editor::new(demo_project(), None);
+        let set = |address: &str, value: f64| Command::SetParam {
+            address: address.into(),
+            value: lumap_core::params::ParamValue::Number(value),
+        };
+        let ask = |e: &mut Editor, command: Command, now: f64| {
+            e.dispatch(CommandEnvelope::new(Actor::Lab, command), now)
+        };
+        // A value of the show is an edit, with undo, whatever part of the show it belongs to.
+        for address in ["/show/master", "/ambient/level"] {
+            let before = e.history.undo_len();
+            ask(&mut e, set(address, 0.25), 0.0).unwrap();
+            assert_eq!(e.history.undo_len(), before + 1, "{address}");
+        }
+        assert!(ask(&mut e, set("/no/such", 1.0), 0.0).is_err());
+
+        let action = |v: serde_json::Value| serde_json::from_value::<Action>(v).unwrap();
+        let store = action(serde_json::json!({"do": "store_cue", "name": "a", "fade": 1.0}));
+        let store_rule = Command::StoreCue {
+            name: "a".into(),
+            fade_seconds: 1.0,
+        };
+        assert_eq!(
+            refused_lab_action_live(&store, true),
+            store_rule.meta().live_refusal
+        );
+        let game = action(serde_json::json!({"do": "game", "builtin": true}));
+        assert_eq!(refused_lab_action_live(&game, true), None);
+        assert_eq!(
+            refused_lab_action_live(&game, false),
+            Command::PlayRoomBreaker.meta().live_refusal
+        );
+
+        // Live, with no show on the wall, a surface may be renamed: the command says so, and
+        // does it.
+        e.enter_show_mode();
+        let old = e.project.surfaces[0].id.clone();
+        let rename = Command::RenameSurface {
+            old,
+            new: "window".into(),
+        };
+        assert!(e.wall_can_be_borrowed());
+        ask(&mut e, rename, 1.0).unwrap();
+        assert!(e.project.surface("window").is_some());
     }
 
     #[test]

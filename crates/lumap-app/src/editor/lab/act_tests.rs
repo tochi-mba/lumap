@@ -414,6 +414,12 @@ fn live_a_pattern_borrows_the_wall_only_while_no_show_runs() {
         crate::editor::state::command_bus::refused_lab_action_live(&identify, false).unwrap(),
         "{reply}"
     );
+    // So does a game, whoever starts it and whichever it is.
+    let game = serde_json::from_value(json!({"do": "game", "builtin": "Light Chase"})).unwrap();
+    let reply = run(&mut app, &game);
+    assert_eq!(reply["ok"], false, "{reply}");
+    assert!(!app.editor.builtin_game_active());
+    assert_eq!(app.editor.cues.current, Some(0), "the show goes on");
 }
 
 #[test]

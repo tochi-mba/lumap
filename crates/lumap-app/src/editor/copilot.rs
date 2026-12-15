@@ -19,7 +19,7 @@ impl LumapApp {
         let busy = plugin
             .lock()
             .ok()
-            .and_then(|shared| guard::person_busy_reason(self, &shared));
+            .and_then(|shared| guard::person_busy_reason(self, &shared, now));
         let steps = self.live.assistant.service_tools(
             &mut self.editor,
             &self.settings.assistant,

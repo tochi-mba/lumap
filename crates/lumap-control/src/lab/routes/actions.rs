@@ -1,7 +1,8 @@
 //! Action parsing and validation for `POST /lab/act`.
 
 use super::{bad_json, Refusal};
-use crate::lab::{Action, DeadZoneInput, Pattern};
+use crate::lab::{Action, BuiltinGame, DeadZoneInput, Pattern};
+use lumap_core::arcade::GameKind;
 use lumap_core::params::ParamAddress;
 use lumap_core::project::is_valid_id;
 use serde::Deserialize;
@@ -65,9 +66,7 @@ fn check_add_surface(name: Option<&str>, corners: Option<[[f64; 2]; 4]>) -> Opti
 
 fn check_one(action: &Action) -> Option<String> {
     match action {
-        Action::AddSurface { name, corners, .. } => {
-            check_add_surface(name.as_deref(), *corners)
-        }
+        Action::AddSurface { name, corners, .. } => check_add_surface(name.as_deref(), *corners),
         Action::RenameSurface { name, .. } if !is_valid_id(name.trim()) => {
             Some("a surface name is letters, digits, - and _ only".into())
         }
@@ -111,12 +110,9 @@ fn check_one(action: &Action) -> Option<String> {
             *from,
             *until,
         ),
-        Action::Game { rumble, .. } => rumble
-            .as_deref()
-            .is_some_and(|s| lumap_core::haptics::RumblePulse::parse_spec(s).is_none())
-            .then(|| {
-                "rumble must be a preset (tap/brick/portal/door/heavy/heartbeat/max/stop) or l,r,ms[,hz]".into()
-            }),
+        Action::Game {
+            builtin, rumble, ..
+        } => check_game(builtin.as_ref(), rumble.as_deref()),
         Action::Lamp {
             mode,
             effect,
@@ -214,6 +210,20 @@ fn check_ambient_put(
     } else {
         None
     }
+}
+
+fn check_game(builtin: Option<&BuiltinGame>, rumble: Option<&str>) -> Option<String> {
+    if let Some(BuiltinGame::Named(game)) = builtin {
+        if GameKind::parse(game).is_none() {
+            let names: Vec<&str> = GameKind::ALL.into_iter().map(GameKind::title).collect();
+            return Some(format!("unknown game {game:?}: use {}", names.join(", ")));
+        }
+    }
+    rumble
+        .is_some_and(|s| lumap_core::haptics::RumblePulse::parse_spec(s).is_none())
+        .then(|| {
+            "rumble must be a preset (tap/brick/portal/door/heavy/heartbeat/max/stop) or l,r,ms[,hz]".into()
+        })
 }
 
 fn check_lamp(

@@ -6,6 +6,7 @@ use super::super::{LumapApp, Selection};
 use super::rig;
 use eframe::egui;
 use lumap_control::lab::{Action, Pattern};
+use lumap_core::command::{Actor, Command, CommandEnvelope, CommandOutcome};
 use lumap_core::geom::Vec2;
 use lumap_core::params::ParamValue;
 use lumap_core::project::Overlay;
@@ -31,6 +32,24 @@ pub fn run(app: &mut LumapApp, ctx: &egui::Context, action: &Action, now: Instan
             v
         }
         Err(e) => json!({ "do": name, "ok": false, "error": e }),
+    }
+}
+
+/// Has the command bus do `command` for the lab, as it does for a button, a key, the phone, OSC
+/// and MIDI: the same rules for who may, for show mode, for the GO guard and for the countdown.
+pub(super) fn ask(
+    e: &mut super::super::Editor,
+    command: Command,
+) -> Result<CommandOutcome, String> {
+    let now = e.sources.time();
+    e.dispatch(CommandEnvelope::new(Actor::Lab, command), now)
+}
+
+/// The projector called `id`, or that there is none.
+fn projector_of(e: &super::super::Editor, id: &str) -> Result<String, String> {
+    match e.project.output(id) {
+        Some(o) => Ok(o.id.clone()),
+        None => Err(format!("No projector {id}.")),
     }
 }
 
@@ -85,8 +104,9 @@ fn apply(
             return Ok(Some(json!({ "surface": id })));
         }
         Action::RenameSurface { surface, name } => {
-            let id = e.rename_surface_live(surface, name, true)?;
-            return Ok(Some(json!({ "surface": id })));
+            let (old, new) = (surface.clone(), name.clone());
+            let renamed = ask(e, Command::RenameSurface { old, new })?;
+            return Ok(Some(json!({ "surface": renamed.message })));
         }
         Action::StraightScreen { projector, clear } => {
             let id = crate::editor::wall::add_straight_screen(e, projector, *clear)?;
@@ -213,20 +233,20 @@ fn apply(
         }
         Action::ApplyLook { look, surface } => {
             let l = lumap_core::looks::find(look).ok_or_else(|| format!("No look {look}."))?;
-            if let Some(s) = surface
-                .as_deref()
-                .filter(|s| e.project.surface(s).is_none())
-            {
-                return Err(format!("No surface {s}."));
-            }
             match surface {
-                Some(s) => {
-                    let s = s.clone();
-                    e.edit(move |p| {
-                        l.apply(p, &s);
-                    });
-                    e.reload_sources();
+                Some(s) if e.project.surface(s).is_none() => {
+                    return Err(format!("No surface {s}."));
                 }
+                Some(s) => {
+                    ask(
+                        e,
+                        Command::ApplyLook {
+                            look: look.clone(),
+                            surface: Some(s.clone()),
+                        },
+                    )?;
+                }
+                // Makes a surface where a projector has none, which the command does not.
                 None => super::super::panels::looks::apply_look_everywhere(e, l),
             }
         }
@@ -257,20 +277,26 @@ fn apply(
             return Ok(done);
         }
         Action::StoreCue { name, fade } => {
-            let id = e.store_cue(name, *fade);
-            return Ok(Some(json!({ "cue": id })));
+            let stored = ask(
+                e,
+                Command::StoreCue {
+                    name: name.clone(),
+                    fade_seconds: *fade,
+                },
+            )?;
+            return Ok(Some(json!({ "cue": stored.message })));
         }
         Action::Go { cue } => {
-            let t = e.sources.time();
-            let ok = match cue {
-                Some(id) => e.cue_go_id(id, t),
-                None => e.cue_go_next(t).is_some(),
-            };
-            if !ok {
-                return Err("No cue to go to.".into());
+            ask(e, Command::GoCue { id: cue.clone() })?;
+            // The first GO of a show may start its countdown, as it does for a person.
+            let counting = e.countdown_remaining(e.sources.time());
+            if let Some((left, _, _)) = counting {
+                return Ok(Some(json!({ "counting_down": left })));
             }
         }
-        Action::StopShow => e.cue_stop(),
+        Action::StopShow => {
+            ask(e, Command::StopShow)?;
+        }
         Action::AddSongs { paths } => {
             let files: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
             if let Some(missing) = files.iter().find(|f| !f.is_file()) {
@@ -298,7 +324,9 @@ fn apply(
                 return Err("There is no made show to take out.".into());
             }
         }
-        Action::Identify => e.identify(now),
+        Action::Identify => {
+            ask(e, Command::Identify)?;
+        }
         Action::Overlay { projector, overlay } => {
             let o = match overlay.as_deref() {
                 None | Some("off" | "") => None,
@@ -312,9 +340,8 @@ fn apply(
                         .ok_or_else(|| format!("No overlay {name}."))?,
                 ),
             };
-            if !e.set_overlay(projector, o) {
-                return Err(format!("No projector {projector}."));
-            }
+            let output = projector_of(e, projector)?;
+            ask(e, Command::SetOverlay { output, overlay: o })?;
         }
         Action::ShowPattern { projector, pattern } => {
             let (w, h) = e
@@ -331,25 +358,24 @@ fn apply(
             };
         }
         Action::OpenWindow { projector } => {
-            if e.project.output(projector).is_none() {
-                return Err(format!("No projector {projector}."));
-            }
-            if !e.open_outputs.contains(projector) {
-                e.open_outputs.push(projector.clone());
-            }
+            let output = projector_of(e, projector)?;
+            ask(e, Command::OpenWindow { output })?;
         }
-        Action::CloseWindow { projector } => e.open_outputs.retain(|o| o != projector),
-        Action::GoLive => e.enter_show_mode(),
-        Action::LeaveLive => e.exit_show_mode(),
+        Action::CloseWindow { projector } => {
+            let output = projector_of(e, projector)?;
+            ask(e, Command::CloseWindow { output })?;
+        }
+        Action::GoLive => {
+            ask(e, Command::GoLive)?;
+        }
+        Action::LeaveLive => {
+            ask(e, Command::LeaveLive)?;
+        }
         Action::Undo => {
-            if !e.undo() {
-                return Err("There is nothing to undo.".into());
-            }
+            ask(e, Command::Undo)?;
         }
         Action::Redo => {
-            if !e.redo() {
-                return Err("There is nothing to redo.".into());
-            }
+            ask(e, Command::Redo)?;
         }
         Action::Wait { .. } => {}
         Action::Pace { pace } => {

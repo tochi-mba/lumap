@@ -339,9 +339,14 @@ that runs along such a step). Each surface in <code>/lab/state</code> also inclu
 projector's <code>scan</code> in the state lists <code>troubles</code>: areas of the camera's picture that were
 camera's picture that were <a class="term" data-term="clipped" href="../rig/scan-details.html#how-the-scan-checks-itself">clipped</a> white, whose fine stripes blurred, or that the room's
 light <a class="term" data-term="washed-out" href="../rig/scan-daylight.html">washed out</a> (<code>washed</code>: pale surfaces in daylight, which the projector brightens too
-little for stripes to read), with what to do. The state's <code>scan_running</code> says whether a scan is still going, and <code>scan_outcome</code> how it ended: <code>done</code>, <code>cancelled</code> or <code>failed: why</code>. A scan the lab starts closes the scan sheet automatically once it finishes (or pauses on an empty camera check) while preserving <code>scan_outcome</code> and <code>warnings</code> in state.
+little for stripes to read), with what to do. The state's <code>scan_running</code> says whether a scan is still going, and <code>scan_outcome</code> how it ended: <code>done</code>, <code>cancelled</code> or <code>failed: why</code>. A scan the lab starts closes the scan sheet automatically once it finishes while preserving <code>scan_outcome</code> and <code>warnings</code> in state.
 A scan the lab starts does not stop for advice about the camera's aim unless the camera
-sees nothing; the advice comes back as <code>warnings</code>.
+sees nothing; the advice comes back as <code>warnings</code>. When the camera sees nothing, the answer is
+<code>{&quot;ok&quot;: false, &quot;adjust&quot;: [...], &quot;next&quot;: &quot;...&quot;}</code> and the scan waits with the projector white:
+it looks again by itself once the light is in view, <code>{&quot;do&quot;: &quot;scan_control&quot;, &quot;verb&quot;: &quot;retry&quot;}</code>
+looks again now and <code>&quot;cancel&quot;</code> gives the wall back. With no answer it stops by itself after two
+minutes (a person at the editor, moving the mouse, keeps it waiting). The rest of the lab works
+meanwhile.
 A full scan then checks its unsure places close up (<a href="../rig/scan-details.html#how-the-scan-checks-itself">How the scan checks itself</a>); <code>{&quot;closeups&quot;: false}</code> leaves that out. The outcome's <code>closeups</code> gives <code>checked</code>,
 <code>planned</code>, <code>left_out</code>, <code>stopped</code> and <code>places[]</code>, each with its <code>projector</code>, <code>what</code>, <code>box</code>, <code>reason</code>, <code>surfaces</code>,
 settings (<code>level</code>, <code>low</code>, <code>surround</code>, <code>finest</code>, <code>frames</code>, <code>settle_ms</code>, <code>min_diff</code>) and what it
@@ -425,7 +430,8 @@ run once the local hour enters the dark-hour window.</li>
 <li>Editor-only surface &amp; scan actions let lab scripts act without raw clicks:
 <code>{&quot;do&quot;: &quot;delete&quot;}</code> (<code>surface</code>, <code>cue</code>, <code>source</code>, or selection), <code>{&quot;do&quot;: &quot;duplicate&quot;}</code> (<code>surface</code>
 or <code>cue</code>), <code>{&quot;do&quot;: &quot;lock&quot;, &quot;surface&quot;: &quot;...&quot;, &quot;locked&quot;: true}</code>, <code>{&quot;do&quot;: &quot;align&quot;, &quot;surface&quot;: &quot;...&quot;, &quot;op&quot;: &quot;flip_h&quot;}</code> (<code>flip_h</code>, <code>flip_v</code>, <code>rotate</code>, <code>fit</code>, <code>center</code>, <code>match_aspect</code>),
-<code>{&quot;do&quot;: &quot;curve&quot;, &quot;surface&quot;: &quot;...&quot;, &quot;curved&quot;: true}</code>, <code>{&quot;do&quot;: &quot;mask&quot;, &quot;surface&quot;: &quot;...&quot;, &quot;action&quot;: &quot;add&quot;}</code> (<code>add</code>, <code>clear</code>, <code>invert</code>, with optional <code>points</code>), <code>{&quot;do&quot;: &quot;scan_control&quot;, &quot;verb&quot;: &quot;close&quot;}</code> (<code>start</code>, <code>cancel</code>, <code>close</code>, <code>retry</code>, <code>accept</code>), and
+<code>{&quot;do&quot;: &quot;curve&quot;, &quot;surface&quot;: &quot;...&quot;, &quot;curved&quot;: true}</code>, <code>{&quot;do&quot;: &quot;mask&quot;, &quot;surface&quot;: &quot;...&quot;, &quot;action&quot;: &quot;add&quot;}</code> (<code>add</code>, <code>clear</code>, <code>invert</code>, with optional <code>points</code>), <code>{&quot;do&quot;: &quot;scan_control&quot;, &quot;verb&quot;: &quot;close&quot;}</code> (<code>start</code>, <code>cancel</code>, <code>close</code>, <code>retry</code>, <code>accept</code>; the last two answer a scan
+that waits, also one a person started, and the lab has it from there on), and
 <code>{&quot;do&quot;: &quot;illusion_viewpoint&quot;, &quot;id&quot;: &quot;sofa&quot;, &quot;pairs&quot;: [...]}</code> for 3D perspective <a class="term" data-term="viewpoint" href="../design/creatures-and-illusions.html#3d-illusions">viewpoints</a>.</li>
 <li><code>GET /lab/vision/&lt;name&gt;.png</code> returns available vision diagnostics such as edges, facets,
 shadow <a class="term" data-term="mask" href="../design/masks-and-pins.html">masks</a> and tracked spots.</li>
@@ -482,13 +488,23 @@ nothing to undo, or something the show cannot do now. While the show is live the
 what a person at the show-mode screen can (step, select, <code>go</code>, <code>stop_show</code>, <code>param</code> the way <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>
 sets it, <code>seek</code>, <code>recording</code>, <code>save</code>, <code>open_window</code>, <code>follow_camera</code>, keeping the camera open or
 holding it off) and is refused the rest with the reason, never answered <code>ok</code> for an edit it did
-not make. A close-up, projector check or outline check has the wall to itself: a scan, another
+not make. What a button, a key, the phone or OSC also does is the same command for the lab and
+keeps the same rules: <code>go</code> is held back by the <a class="term" data-term="go-guard" href="../perform/cues.html">GO guard</a> and starts the countdown before a show
+(the answer's <code>counting_down</code>, and the state's, are the seconds left), and an address that is a
+command (<code>/cue/stop</code>) works in <code>param</code> as it does over OSC. A close-up, projector check or outline check has the wall to itself: a scan, another
 check or <code>show_pattern</code> asked for meanwhile is refused until it is done.</p>
+<p>The person at the editor comes first. While they drag, type in a field, adjust a scan they
+started, or have Settings, the Go live check or a question open, a request that changes something
+waits up to 10 s and then answers <code>409</code> with what they are doing: ask again. Reads never wait.
+Only a person holds the lab up: the caret that the lab's own typing left, a dialog its click
+opened and its own scan do not. Typing counts for 10 s after the last key or move, and anything
+left open for 2 minutes.</p>
 <p>The music and the show maker are actions too. <code>{&quot;do&quot;: &quot;add_songs&quot;, &quot;paths&quot;: [...]}</code> adds audio
 files to the show's music and <code>{&quot;do&quot;: &quot;make_show&quot;}</code> makes the show (<code>&quot;minutes&quot;: 10</code> for a set
 length; as long as the music otherwise). Both do their slow part in the background: <code>music</code> in
 <code>/lab/state</code> lists the songs once they are read, and <code>music.making</code> says what the show maker is
-doing and is <code>null</code> when it is done. <code>{&quot;do&quot;: &quot;go&quot;}</code> starts a made show and its music, <code>run</code> in
+doing and is <code>null</code> when it is done. Neither ever stops a show that is on: what is ready waits
+until it is over, and <code>music.ready_and_waiting</code> says so (<code>null</code> otherwise). <code>{&quot;do&quot;: &quot;go&quot;}</code> starts a made show and its music, <code>run</code> in
 <code>/lab/state</code> says where it is (<code>elapsed</code>, <code>total</code>, <code>song</code>, <code>next_in</code>), <code>{&quot;do&quot;: &quot;stop_show&quot;}</code> stops
 it, and <code>{&quot;do&quot;: &quot;clear_show&quot;}</code> takes a made show out again.</p>
 <p><code>busy</code> in <code>/lab/state</code> becomes <code>true</code> if the show stays below 20 fps for several seconds while live, and <code>pace</code> says where the frames of the last two seconds went, in milliseconds a
@@ -504,12 +520,12 @@ un-feathered projector area (<code>clear_fraction</code>, pixel rect <code>clear
 does not keep up with the show's clock falls behind against the live cue clock, and anything over <code>0.5 s</code>
 shows in both <code>/lab/state</code> (<code>content[].behind</code>) and the status bar.</li>
 </ul>
-<p><code>game</code> in <code>/lab/state</code> reports Game Mode (<code>enabled</code>, <code>phase</code>, <code>sender</code>, <code>builtin</code>, <code>hud</code>,
+<p><code>game</code> in <code>/lab/state</code> reports Game Mode (<code>enabled</code>, <code>phase</code>, <code>sender</code>, <code>builtin</code>, <code>name</code>, <code>hud</code>,
 <code>last_export</code>), connected controller status + <code>location</code>, beacon scan state, and Room Lamp /
 Ambient <a class="term" data-term="light-bridge" href="../ambient/room-lamp.html#light-bridge">Light Bridge</a> state (<code>lamp.mode</code>, <code>tile</code> (the editor's <a class="term" data-term="controller-lamp" href="../ambient/room-lamp.html#what-the-controller-light-does">Controller Lamp</a> tile: <code>Follow Show</code>, <code>Ambient Glow</code>, <code>Light Bridge</code> or <code>Lamp Off</code>), <code>effect</code>, <code>ambient</code>, <code>brightness</code>,
 <code>active_rgb</code>, <code>owner</code>, <code>bridge</code> with <code>ready</code> and its <code>readiness</code> banner: the bridge animates
-only once the controller is located inside a projector's light). <code>{&quot;do&quot;: &quot;game&quot;, &quot;builtin&quot;: true, &quot;rumble&quot;: &quot;portal&quot;, &quot;export&quot;: &quot;&lt;dir&gt;&quot;}</code> starts or
-stops the running room game, toggles <a class="term" data-term="spout" href="../design/media.html">Spout</a> Game Mode (<code>enabled</code>), restarts (<code>restart</code>), exports Stage Kit,
+only once the controller is located inside a projector's light). <code>{&quot;do&quot;: &quot;game&quot;, &quot;builtin&quot;: &quot;Light Chase&quot;, &quot;rumble&quot;: &quot;portal&quot;, &quot;export&quot;: &quot;&lt;dir&gt;&quot;}</code> starts a room game by its name (<code>true</code> is <a class="term" data-term="room-breaker" href="../interactive/room-games.html#room-breaker">Room Breaker</a>, <code>false</code>
+stops whichever runs; <code>name</code> in the state says which that is), toggles <a class="term" data-term="spout" href="../design/media.html">Spout</a> Game Mode (<code>enabled</code>), restarts (<code>restart</code>), exports Stage Kit,
 or triggers haptic rumble (<code>rumble</code>); <code>{&quot;do&quot;: &quot;lamp&quot;, &quot;mode&quot;: &quot;ambient&quot;, &quot;ambient&quot;: &quot;light_bridge&quot;}</code> drives the Room Lamp and Ambient Light Bridge live.</p>
 <p><code>automations</code> in <code>/lab/state</code> lists active IFTTT <code>When -&gt; Then</code> rules (<code>rules</code>, <code>enabled_count</code>),
 recent notifications (<code>recent</code>), and starter <code>presets</code> (<code>sunset_evening</code>, <code>messages_hallway</code>,

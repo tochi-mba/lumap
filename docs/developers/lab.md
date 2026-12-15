@@ -186,9 +186,14 @@ action list.
   projector's `scan` in the state lists `troubles`: areas of the camera's picture that were
   camera's picture that were clipped white, whose fine stripes blurred, or that the room's
   light washed out (`washed`: pale surfaces in daylight, which the projector brightens too
-  little for stripes to read), with what to do. The state's `scan_running` says whether a scan is still going, and `scan_outcome` how it ended: `done`, `cancelled` or `failed: why`. A scan the lab starts closes the scan sheet automatically once it finishes (or pauses on an empty camera check) while preserving `scan_outcome` and `warnings` in state.
+  little for stripes to read), with what to do. The state's `scan_running` says whether a scan is still going, and `scan_outcome` how it ended: `done`, `cancelled` or `failed: why`. A scan the lab starts closes the scan sheet automatically once it finishes while preserving `scan_outcome` and `warnings` in state.
   A scan the lab starts does not stop for advice about the camera's aim unless the camera
-  sees nothing; the advice comes back as `warnings`.
+  sees nothing; the advice comes back as `warnings`. When the camera sees nothing, the answer is
+  `{"ok": false, "adjust": [...], "next": "..."}` and the scan waits with the projector white:
+  it looks again by itself once the light is in view, `{"do": "scan_control", "verb": "retry"}`
+  looks again now and `"cancel"` gives the wall back. With no answer it stops by itself after two
+  minutes (a person at the editor, moving the mouse, keeps it waiting). The rest of the lab works
+  meanwhile.
   A full scan then checks its unsure places close up ([How the scan checks itself](../rig/scan-details.md#how-the-scan-checks-itself)); `{"closeups": false}` leaves that out. The outcome's `closeups` gives `checked`,
   `planned`, `left_out`, `stopped` and `places[]`, each with its `projector`, `what`, `box`, `reason`, `surfaces`,
   settings (`level`, `low`, `surround`, `finest`, `frames`, `settle_ms`, `min_diff`) and what it
@@ -278,7 +283,8 @@ action list.
   "op": "flip_h"}` (`flip_h`, `flip_v`, `rotate`, `fit`, `center`, `match_aspect`),
   `{"do": "curve", "surface": "...", "curved": true}`, `{"do": "mask", "surface": "...",
   "action": "add"}` (`add`, `clear`, `invert`, with optional `points`), `{"do": "scan_control",
-  "verb": "close"}` (`start`, `cancel`, `close`, `retry`, `accept`), and
+  "verb": "close"}` (`start`, `cancel`, `close`, `retry`, `accept`; the last two answer a scan
+  that waits, also one a person started, and the lab has it from there on), and
   `{"do": "illusion_viewpoint", "id": "sofa", "pairs": [...]}` for 3D perspective viewpoints.
 - `GET /lab/vision/<name>.png` returns available vision diagnostics such as edges, facets,
   shadow masks and tracked spots.
@@ -337,14 +343,25 @@ nothing to undo, or something the show cannot do now. While the show is live the
 what a person at the show-mode screen can (step, select, `go`, `stop_show`, `param` the way OSC
 sets it, `seek`, `recording`, `save`, `open_window`, `follow_camera`, keeping the camera open or
 holding it off) and is refused the rest with the reason, never answered `ok` for an edit it did
-not make. A close-up, projector check or outline check has the wall to itself: a scan, another
+not make. What a button, a key, the phone or OSC also does is the same command for the lab and
+keeps the same rules: `go` is held back by the GO guard and starts the countdown before a show
+(the answer's `counting_down`, and the state's, are the seconds left), and an address that is a
+command (`/cue/stop`) works in `param` as it does over OSC. A close-up, projector check or outline check has the wall to itself: a scan, another
 check or `show_pattern` asked for meanwhile is refused until it is done.
+
+The person at the editor comes first. While they drag, type in a field, adjust a scan they
+started, or have Settings, the Go live check or a question open, a request that changes something
+waits up to 10 s and then answers `409` with what they are doing: ask again. Reads never wait.
+Only a person holds the lab up: the caret that the lab's own typing left, a dialog its click
+opened and its own scan do not. Typing counts for 10 s after the last key or move, and anything
+left open for 2 minutes.
 
 The music and the show maker are actions too. `{"do": "add_songs", "paths": [...]}` adds audio
 files to the show's music and `{"do": "make_show"}` makes the show (`"minutes": 10` for a set
 length; as long as the music otherwise). Both do their slow part in the background: `music` in
 `/lab/state` lists the songs once they are read, and `music.making` says what the show maker is
-doing and is `null` when it is done. `{"do": "go"}` starts a made show and its music, `run` in
+doing and is `null` when it is done. Neither ever stops a show that is on: what is ready waits
+until it is over, and `music.ready_and_waiting` says so (`null` otherwise). `{"do": "go"}` starts a made show and its music, `run` in
 `/lab/state` says where it is (`elapsed`, `total`, `song`, `next_in`), `{"do": "stop_show"}` stops
 it, and `{"do": "clear_show"}` takes a made show out again.
 
@@ -361,13 +378,13 @@ short of processor.
   does not keep up with the show's clock falls behind against the live cue clock, and anything over `0.5 s`
   shows in both `/lab/state` (`content[].behind`) and the status bar.
 
-`game` in `/lab/state` reports Game Mode (`enabled`, `phase`, `sender`, `builtin`, `hud`,
+`game` in `/lab/state` reports Game Mode (`enabled`, `phase`, `sender`, `builtin`, `name`, `hud`,
 `last_export`), connected controller status + `location`, beacon scan state, and Room Lamp /
 Ambient Light Bridge state (`lamp.mode`, `tile` (the editor's Controller Lamp tile: `Follow
 Show`, `Ambient Glow`, `Light Bridge` or `Lamp Off`), `effect`, `ambient`, `brightness`,
 `active_rgb`, `owner`, `bridge` with `ready` and its `readiness` banner: the bridge animates
-only once the controller is located inside a projector's light). `{"do": "game", "builtin": true, "rumble": "portal", "export": "<dir>"}` starts or
-stops the running room game, toggles Spout Game Mode (`enabled`), restarts (`restart`), exports Stage Kit,
+only once the controller is located inside a projector's light). `{"do": "game", "builtin": "Light Chase", "rumble": "portal", "export": "<dir>"}` starts a room game by its name (`true` is Room Breaker, `false`
+stops whichever runs; `name` in the state says which that is), toggles Spout Game Mode (`enabled`), restarts (`restart`), exports Stage Kit,
 or triggers haptic rumble (`rumble`); `{"do": "lamp", "mode": "ambient", "ambient":
 "light_bridge"}` drives the Room Lamp and Ambient Light Bridge live.
 
