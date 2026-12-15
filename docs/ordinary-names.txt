@@ -167,6 +167,7 @@ Bring forward
 Bring group to front
 Bring in front of all layers (Ctrl+Shift+])
 Bring in front of every other surface
+Bring it back
 Bring layer to front
 Bring piece forward
 Bring surface forward
@@ -342,6 +343,7 @@ Delete keyframe
 Delete projector
 Delete selected
 Delete surface
+Delete the room
 Delete this projector
 Delete this rule
 Delete this shape
@@ -401,7 +403,7 @@ Duplicate all
 Duplicate piece
 Duplicate rule
 Duplicate shape
-Duplicate the selected surface(s)
+Duplicate the selected surfaces
 Duration
 Edges
 Edges from
@@ -624,6 +626,7 @@ Its own file
 Its role
 Its sharpening
 Its sounds heard
+Its window fills its display
 Join (network)
 Joining...
 Jump to pin
@@ -1001,6 +1004,7 @@ Play the reveal on the wall
 Play this piece's sound once
 Play with it
 Play without Pad 2
+Play without saving
 Playful
 Playlist
 Pop out
@@ -1064,6 +1068,7 @@ Re-aligning
 Re-aligning the scans to the camera...
 React to game events
 Read-only (show live)
+Reading
 Reading this computer...
 README.md
 Reads the recording folders again
@@ -1179,7 +1184,9 @@ Save / save as
 Save and create
 Save and install
 Save and open
+Save and play
 Save and quit
+Save and start
 Save as...
 Save camera
 Save clip with the show
@@ -1373,6 +1380,7 @@ Start or stop recording
 Start remote
 Start timer
 Start with Windows
+Start without saving
 Starter recipes
 Starting installer...
 Starting the camera...
@@ -1448,6 +1456,7 @@ Test this spot
 Test topic
 Text
 Text colour
+Text size
 That lamp glows with the room's colour
 That lamp's brightness, of the room's
 The camera did not see
@@ -1678,6 +1687,8 @@ HID
 HOME
 Idle
 Illusions
+Large
+Larger
 Laser lines
 Light
 LISTEN
@@ -1701,6 +1712,11 @@ On
 Organic
 PAUSED
 Plasma storm
+Projector: in a window
+Projector: not full screen
+Projector: off
+Projector: on
+Projector: unplugged
 Pulse
 REC
 Red
@@ -1723,6 +1739,7 @@ Top left
 Top right
 Tuesday
 Tuned
+Unplugged
 Violet
 Visible
 Waiting

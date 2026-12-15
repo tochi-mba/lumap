@@ -179,7 +179,10 @@ at most once in ten minutes. The log names what it was stuck in. An editor with 
 never restarted.</p>
 <p>When a projector's cable comes out during a show, the health strip says <strong>Projector: unplugged</strong> in
 red, its picture on the console is dimmed and says so too, and the status line no longer counts its
-window. Plug it back in and the picture returns by itself. Errors show over the console until you
+window. Plug it back in and the picture returns by itself. The strip can also say <em>Projector: off</em> (no
+projector window is open), <em>Projector: not full screen</em> (the window does not fill its display) or
+<em>Projector: in a window</em> (it is not on a display of its own: choose one in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>). All is well when it
+says <em>Projector: on</em>. Errors show over the console until you
 press <strong>Dismiss</strong>. <kbd>Ctrl+S</kbd> in a live show that was never saved asks nothing: it saves under the
 show's own name beside the show you opened last, or in <code>lumap</code> among your documents.</p>
 <p><code>--restart-on-stall 5</code> makes that guard act after five seconds, and outside a live show too.
