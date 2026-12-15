@@ -46,6 +46,7 @@ pub fn wire_state(state: &RemoteState, role: RemoteRole) -> Value {
         "cues": cues,
         "current": if show { json!(state.current) } else { Value::Null },
         "recording": show && state.recording,
+        "wall": if show || room { state.wall.as_str() } else { "" },
         "transport": state
             .transport
             .filter(|_| show)
@@ -398,7 +399,8 @@ mod tests {
                 "role",
                 "secure_port",
                 "style_packs",
-                "transport"
+                "transport",
+                "wall"
             ],
             "no companion_zones, no companion_events"
         );

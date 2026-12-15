@@ -101,6 +101,17 @@ test('one event stream carries the state and its changes, and nothing is polled'
   assert.deepEqual(h.requests, [], 'not one request: everything came down the stream');
 });
 
+test('the page says what is on the wall, in the app\'s own words', async () => {
+  const page = load();
+  await page.push('state', showState({ wall: 'The wall is black. Blackout is on.' }));
+  assert.equal(page.$('wall-line').textContent, 'The wall is black. Blackout is on.');
+  assert.equal(page.$('wall-line').hidden, false);
+  await page.push('patch', { set: { wall: 'On the wall: cue Opening, on 3 surfaces.' } });
+  assert.equal(page.$('wall-line').textContent, 'On the wall: cue Opening, on 3 surfaces.');
+  await page.push('patch', { set: { wall: '' } });
+  assert.equal(page.$('wall-line').hidden, true);
+});
+
 test('a lost link shows a slim banner, waits longer each time, and comes back', async () => {
   const h = load();
   await h.push('state', showState());

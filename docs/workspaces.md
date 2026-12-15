@@ -44,10 +44,13 @@ do next and one button to do it (*Add projector* or *One projector per display* 
 first surface* or *Add your media…* in Design, *Open Design* and so on once a workspace is done).
 The *×* hides it; *Menu > Show coach bar* brings it back.
 
-Above the canvas a bar appears whenever something other than your show owns the wall: *Game Mode
-(Spout)* with *Stop game mode*, *Ambient on wall* with *Hide ambient*, *Wall held* with *Push to
-wall* and *Resume live*, or *BLACKOUT* with *Exit blackout*. If you are editing and the wall does
-not change, look here first.
+Above the canvas, in every workspace, one line says **what is on the wall and why**: *On the wall:
+cue Opening, on 3 surfaces.*, *The wall is black. Blackout is on.*, *Nothing is on the wall. No
+projector window is open.* Beside it are the buttons that change it: *Exit blackout*, *Turn up
+Master*, *Take the pattern off*, *Hide ambient*, *Stop game mode*, or *Push to wall* and *Resume live*
+while the wall is held. When several things are in the way it names the first and says how many more
+there are. A live show has the same line under **LIVE LOCK**, and the phone remote at the top of its
+page. If you are editing and the wall does not change, look here first.
 
 ## The workspaces
 

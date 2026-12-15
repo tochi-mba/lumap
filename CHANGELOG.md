@@ -73,6 +73,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Errors are seen during a live show; only the editor drew them.
 - `Ctrl+S` in a live show that was never saved saves it under its own name. It opened a file box, which held the wall still.
 - When its window is lost for good lumap ends with an error code, so whatever starts it again does. It ended as if somebody had closed it.
+- One line above the canvas says what is on the wall and why, in every workspace, on the live console and on the phone: *The wall is black. Master is at 0.* with **Turn up Master** beside it. The *Wall:* badge, which only wide windows had, is gone, and a built-in game is called by its own name.
 - *Controller located on ...* goes with the surface, the projector or the scan it was found by, and no show opens with it: a show could name a surface it never had.
 - Buttons and messages name the workspaces as they are called: *Open Rig*, *Open Design*, *See them in Design*, "Scan this projector in Rig first". Some still said Setup, Map or Step 4.
 - The start page reads plainly: the displays it found are named with their size and which one this screen is, the steps light up in order as they are done, and "1 projector" is no longer "1 projector(s)".

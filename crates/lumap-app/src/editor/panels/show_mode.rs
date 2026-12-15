@@ -137,6 +137,7 @@ fn lock_bar(
                     recorder(ui, editor, state);
                 });
             });
+            ui.horizontal_wrapped(|ui| super::shell::wall_line(ui, editor));
             if let Some(rem) = escape_left {
                 let secs = rem.as_secs_f32().ceil().max(1.0);
                 ui.label(

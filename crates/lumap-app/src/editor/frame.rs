@@ -614,6 +614,7 @@ impl LumapApp {
         }
         self.pace.done(pace::Part::Upkeep, Instant::now());
 
+        self.editor.stage.says = super::state::wall_says::wall_says(&self.editor, &self.monitors);
         self.part("the panels");
         self.editor.frame_scenes = Some(std::collections::HashMap::new());
         if self.editor.show_mode {

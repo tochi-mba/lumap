@@ -36,6 +36,7 @@ fn an_unplugged_projector_is_said_on_the_live_console_and_so_is_its_return() {
     settle(&mut h);
     assert!(h.query_by_label("Projector: unplugged").is_some());
     assert!(h.query_by_label("Monitor left: unplugged").is_some());
+    assert!(h.query_by_label("Projector left is unplugged.").is_some());
     assert!(h.query_by_label("Monitor right").is_some());
     assert!(h.query_by_label_contains("0 projector windows").is_some());
     assert!(h
@@ -50,6 +51,25 @@ fn an_unplugged_projector_is_said_on_the_live_console_and_so_is_its_return() {
     settle(&mut h);
     assert!(h.query_by_label("Projector: unplugged").is_none());
     assert!(h.query_by_label_contains("1 projector window ").is_some());
+}
+
+#[test]
+fn one_line_says_what_is_on_the_wall_in_every_workspace() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.project.blackout = true;
+    for ws in ["Rig", "Design", "Ambient", "Interactive", "Perform"] {
+        workspace(&mut h, ws);
+        assert!(
+            h.query_by_label("Nothing is on the wall.").is_some(),
+            "in {ws}"
+        );
+        assert!(h.query_by_label("No projector window is open.").is_some());
+    }
+    // The phone is told the same.
+    assert_eq!(
+        h.state().editor.stage.says.whole(),
+        "Nothing is on the wall. No projector window is open."
+    );
 }
 
 #[test]

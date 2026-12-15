@@ -27,7 +27,7 @@ const STREAMS = typeof EventSource === 'function';
 const state = {
   role: 'full', name: '', params: {}, cues: [], current: null, recording: false,
   transport: null, ambient: null, companion: null, game: null, assistant: null, style_packs: null,
-  secure_port: null,
+  secure_port: null, wall: '',
 };
 const sync = {
   es: null, online: false, locked: false, retry: 0, retryTimer: null, watchdog: null,
@@ -338,6 +338,7 @@ function applyState(s) {
   state.assistant = s.assistant || null;
   state.style_packs = s.style_packs || null;
   state.secure_port = s.secure_port || null;
+  state.wall = s.wall || '';
   applyRole(s.role);
   watchRoomLight();
   render();
@@ -512,6 +513,8 @@ function renderChrome() {
   rec.classList.toggle('live', state.recording);
   rec.textContent = state.recording ? 'REC - Stop' : 'Record';
   if (sync.online) setStatus(state.name || 'connected');
+  $('wall-line').hidden = !state.wall;
+  $('wall-line').textContent = state.wall;
   $('room-dot').hidden = !(state.ambient && state.ambient.showing);
   $('game-dot').hidden = !(state.game && state.game.active);
 }

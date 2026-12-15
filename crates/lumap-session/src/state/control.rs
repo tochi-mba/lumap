@@ -891,6 +891,7 @@ impl Editor {
                         .collect(),
                     current: self.cues.current,
                     recording: self.recording,
+                    wall: self.stage.says.whole(),
                     transport: self.remote_transport(now),
                     ambient: self.remote_ambient(),
                     companion,
