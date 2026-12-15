@@ -18,7 +18,8 @@ What to do: `cargo xtask check-site-docs` fails, with the name, the file and lin
 when:
 1. a term's page or heading does not exist (11 today: the new headings of docs-links-1);
 2. a term has no sentence (78 today);
-3. one spelling belongs to two terms, or differs from another only by capitals or a plural;
+3. one spelling belongs to two terms, or differs from another only by capitals or a plural
+   (allowed only for an N term beside an H term: PIN and pin);
 4. a term is used in a section and not linked although the rules of docs-links-3 say so (767 places
    today), or a writer's link with a term as its whole text goes to another page than the
    term's;

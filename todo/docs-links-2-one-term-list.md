@@ -68,7 +68,7 @@ The lamp and the room between shows
 - manual override = Manual override; Resume Auto | W | ambient/presence.md#the-manual-override
 - Auto Between Shows = On Now | N | ambient/room-switch.md#the-switch
 - between shows | H | ambient/room-switch.md
-- automation = automations; Automations; IFTTT | W | ambient/automations.md
+- automation = automations; Automations | W | ambient/automations.md
 - IFTTT | N | ambient/automations.md
 - blueprint = blueprints; Blueprints | W | ambient/automations.md#starting-from-a-blueprint
 - trigger = triggers | H | ambient/automations.md#triggers
@@ -313,7 +313,7 @@ Running the show
 - setlist = setlists; Show playlist | W | perform/setlists.md
 - Music tab = songs | H | perform/music.md
 - crossfade = Crossfade | W | perform/music.md | One thing fades out while the next fades in.
-- BPM = tempo; Tap BPM | N | perform/show-maker.md
+- BPM = tempo | N | perform/show-maker.md
 - bar = bars | H | perform/show-maker.md
 - show maker = Show maker; Make the show; made show | W | perform/show-maker.md
 - hits | H | perform/show-maker.md

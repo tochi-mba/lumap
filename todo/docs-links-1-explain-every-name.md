@@ -237,7 +237,7 @@ The sentences:
   under it.
 
 `docs/perform/show-maker.md`
-- **BPM** (also tempo, Tap BPM): Beats per minute: how fast the music is.
+- **BPM** (also tempo): Beats per minute: how fast the music is.
 - **bar** (also bars): A group of beats, four in most songs; the place where you would start
   counting one again. (Looks change on it.)
 
