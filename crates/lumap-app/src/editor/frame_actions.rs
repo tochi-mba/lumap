@@ -8,8 +8,6 @@ use lumap_core::words::count;
 use std::time::Instant;
 
 impl LumapApp {
-    /// Runs the actions the panels asked for (they cannot borrow the app themselves).
-    #[allow(clippy::too_many_lines)]
     /// Puts an effect on the wall to look at, or takes it off. It goes by itself with the scan
     /// sheet it was tried from, and when the next scan needs the wall.
     fn run_try_out(&mut self, effect: Option<lumap_core::project::RoomEffect>) {
@@ -34,6 +32,8 @@ impl LumapApp {
         }
     }
 
+    /// Runs the actions the panels asked for (they cannot borrow the app themselves).
+    #[allow(clippy::too_many_lines)]
     pub(super) fn run_actions(&mut self, actions: panels::Actions, ctx: &egui::Context) {
         let _ = ctx;
         self.run_preference_actions(&actions);

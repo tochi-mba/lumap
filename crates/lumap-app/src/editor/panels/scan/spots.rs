@@ -6,7 +6,7 @@
 use super::super::super::scan::ScanData;
 use super::inked;
 use crate::theme::{LIVE, SIGNAL, TEXT, WARNING};
-use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
+use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
 use lumap_vision::correspondence::Edge;
 
 /// What kind of trouble a spot is.

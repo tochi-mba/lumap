@@ -217,7 +217,7 @@ fn photo(ui: &mut egui::Ui, align: &mut Align) {
     if report.photos.len() > 1 {
         ui.horizontal_wrapped(|ui| {
             for (i, (id, _)) in report.photos.iter().enumerate() {
-                if crate::theme::choice(ui, align.shown == i, format!("Photo of {id}")).clicked() {
+                if theme::choice(ui, align.shown == i, format!("Photo of {id}")).clicked() {
                     align.shown = i;
                 }
             }

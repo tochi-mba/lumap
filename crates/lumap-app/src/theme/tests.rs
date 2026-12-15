@@ -3,7 +3,7 @@
 use super::icons::{icon_button, paint_icon, Icon};
 use super::primitives::{ListItem, PropertyContent};
 use super::*;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use egui_kittest::Harness;
 
 /// WCAG relative luminance of a colour, in sRGB.
