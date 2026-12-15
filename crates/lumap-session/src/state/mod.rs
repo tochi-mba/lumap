@@ -429,7 +429,7 @@ impl Editor {
     /// No camera is opened here, however slow: camera content starts its camera on a thread of
     /// its own and is black until the first picture arrives.
     pub fn with_cameras(
-        project: Project,
+        mut project: Project,
         path: Option<PathBuf>,
         cameras: Arc<dyn CameraBackend>,
     ) -> Self {
@@ -438,6 +438,8 @@ impl Editor {
             .and_then(Path::parent)
             .unwrap_or(Path::new("."))
             .to_path_buf();
+        // Where a controller lay when the show was saved says nothing of where it is now.
+        project.game.controller_location = None;
         let (mut sources, errors) = SourceSet::open_with(&project, &base, &cameras);
         sources.poll();
         let status = if errors.is_empty() {
