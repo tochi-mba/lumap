@@ -8,6 +8,7 @@
 use super::*;
 use crate::editor::camera::fakes::{eventually, listed};
 use crate::editor::camera::CameraHub;
+use crate::editor::panels::steps::camera_light::USE_ITS_PICTURE;
 use crate::editor::panels::steps::camera_wifi::{Found, WifiTools};
 use crate::editor::scan::times::How;
 use crate::editor::scan::{placement, ScanData};
@@ -332,7 +333,16 @@ fn an_action_camera_s_card_says_what_its_picture_costs_and_when_it_needs_restart
     // Before anybody looks: what looking costs, while it can still be decided.
     assert!(h.query_by_label(ACTIONCAM_COST).is_some());
 
+    // The press asks before it uses the picture, and takes no for an answer.
     click(&mut h, "Look through sofa");
+    h.run_steps(5);
+    assert!(h.query_by_label(USE_ITS_PICTURE).is_some());
+    click(&mut h, "Keep the picture of sofa camera");
+    h.run_steps(5);
+    assert!(h.query_by_label(USE_ITS_PICTURE).is_none());
+    assert_eq!(rig.opens(), 0, "nothing was asked of the camera");
+    click(&mut h, "Look through sofa");
+    click(&mut h, "Use the picture of sofa camera now");
     assert!(eventually(|| {
         h.run_steps(1);
         h.query_by_label("sofa camera picture").is_some()
@@ -340,6 +350,17 @@ fn an_action_camera_s_card_says_what_its_picture_costs_and_when_it_needs_restart
     h.run_steps(2);
     assert!(h.query_by_label(ACTIONCAM_KEEP).is_some());
     assert!(h.query_by_label(ACTIONCAM_COST).is_none());
+
+    // Put away and looked through again: it was asked once, and is not asked again.
+    click(&mut h, "Stop looking through sofa");
+    h.run_steps(2);
+    assert!(h.query_by_label("sofa camera picture").is_none());
+    click(&mut h, "Look through sofa");
+    assert!(h.query_by_label(USE_ITS_PICTURE).is_none());
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("sofa camera picture").is_some()
+    }));
 
     // It ends: the pill is its own, and nothing promises it will come back by itself.
     let told = format!("The camera ended its live picture. {ACTIONCAM_SPENT_ADVICE}");
@@ -350,6 +371,12 @@ fn an_action_camera_s_card_says_what_its_picture_costs_and_when_it_needs_restart
         matches!(&status, crate::editor::camera::CameraStatus::NeedsRestart(why) if *why == told),
         "{status:?}"
     );
+    // What is left on screen is not taken for the room as it is now.
+    h.run_steps(2);
+    assert!(h.query_by_label("sofa camera picture").is_none());
+    assert!(h
+        .query_by_label_contains("sofa camera picture, not live. Last picture")
+        .is_some());
 
     // A camera out of reach is said to be that.
     assert!(lumap_sources::live_input::camera::actioncam::out_of_reach(
@@ -387,6 +414,13 @@ fn an_action_camera_s_exposure_is_chosen_on_its_card_and_kept_in_the_show() {
     assert_eq!(exposure, Some(-4));
     // Nothing is claimed for a camera that has not been asked.
     assert!(h.query_by_label(said).is_some());
+
+    // Taken off the list, it says how to have it back, and that works.
+    click(&mut h, "Remove den");
+    assert!(h.state().editor.project.camera.views.is_empty());
+    assert!(h.state().editor.status.contains("Undo brings it back"));
+    assert!(h.state_mut().editor.undo());
+    assert_eq!(h.state().editor.project.camera.views.len(), 1);
     // It is an edit like any other.
     h.state_mut().editor.undo();
     settle(&mut h);
@@ -429,6 +463,8 @@ fn opening_the_checks_does_not_spend_an_action_camera_s_one_picture() {
     assert_eq!(rig.camera(1).opens(), 0);
 
     click(&mut h, "Start Den camera");
+    assert_eq!(rig.camera(1).opens(), 0, "it asks first");
+    click(&mut h, "Use the picture of Den camera now");
     assert!(eventually(|| {
         h.run_steps(1);
         h.query_by_label("Den camera: ready").is_some()

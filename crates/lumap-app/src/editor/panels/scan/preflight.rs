@@ -1,14 +1,14 @@
 //! Step 0 asynchronous camera pre-flight & plain-English camera error recovery for Room
 //! Calibration Studio and the Setup camera card.
 
-use super::super::super::camera::{CameraHub, CameraStatus};
+use super::super::super::camera::CameraHub;
 use super::super::super::Editor;
 use super::super::steps::{camera_light, turn};
 use super::super::Actions;
 use crate::theme::{LIVE, PANEL, RAISED, SIGNAL, WARNING};
 use eframe::egui::{self, RichText, Stroke};
 use lumap_sources::camera_hub::{Health, Reason};
-use lumap_sources::live_input::camera::actioncam::{self, Life, ACTIONCAM_COST};
+use lumap_sources::live_input::camera::actioncam::ACTIONCAM_COST;
 use std::time::Instant;
 
 /// What the recovery box says of a camera that needs somebody.
@@ -245,11 +245,12 @@ fn extra_cameras_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, no
             }
             // Opening an action camera uses up the one picture it gives each time it is
             // switched on, so that waits for a yes. Once asked it is kept open like the rest.
-            let unasked = slot.is_actioncam()
-                && hub.status_for(&key) == CameraStatus::Off
-                && actioncam::life(&key) == Life::NotAsked;
-            if unasked && !ask_for_picture(ui, &slot.name) {
-                continue;
+            if camera_light::unasked(hub, &key) {
+                let pressed = ask_for_picture(ui, &slot.name);
+                let ask = ("checks", key.as_str(), slot.name.as_str());
+                if !camera_light::may_start(ui, hub, ask, pressed) {
+                    continue;
+                }
             }
             let _ = hub.ensure(&key, now);
             let health = hub.health(&key);

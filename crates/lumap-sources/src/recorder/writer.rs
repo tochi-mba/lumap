@@ -73,7 +73,7 @@ pub struct Outcome {
     pub angles: Vec<super::angles::AngleFilm>,
     /// How far a camera ran behind the projectors, where the sync flash showed it: by the name
     /// its film carries, `None` for the show's own.
-    pub lags: Vec<(Option<String>, std::time::Duration)>,
+    pub lags: Vec<(Option<String>, Duration)>,
 }
 
 impl Outcome {

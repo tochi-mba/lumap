@@ -97,13 +97,15 @@ fn slot_row(
         ui.horizontal_wrapped(|ui| name_and_status(ui, editor, state, slot, &health));
         ui.horizontal_wrapped(|ui| {
             let mut role = slot.role;
-            egui::ComboBox::from_label(format!("Role for {}", slot.id))
+            let combo = egui::ComboBox::from_id_salt(("lumap-camera-role", &slot.id))
                 .selected_text(role.label())
                 .show_ui(ui, |ui| {
                     for r in CameraRole::ALL {
                         ui.selectable_value(&mut role, r, r.purpose());
                     }
                 });
+            name_combo(&combo.response, &format!("Role for {}", slot.id));
+            ui.label("Role");
             if role != slot.role {
                 let sid = slot.id.clone();
                 editor.edit(move |p| {
@@ -112,10 +114,6 @@ fn slot_row(
                     }
                 });
             }
-            if ui.small_button(format!("Remove {}", slot.id)).clicked() {
-                let sid = slot.id.clone();
-                editor.edit(move |p| p.camera.views.retain(|v| v.id != sid));
-            }
         });
         view_row(ui, editor, slot);
         ui.label(
@@ -123,18 +121,7 @@ fn slot_row(
                 .weak()
                 .small(),
         );
-        let mut look = state.cameras_ui.looking.contains(&slot.id);
-        if ui
-            .toggle_value(&mut look, format!("Look through {}", slot.id))
-            .on_hover_text("Shows this camera's picture here, to aim it")
-            .changed()
-        {
-            if look {
-                state.cameras_ui.looking.insert(slot.id.clone());
-            } else {
-                state.cameras_ui.looking.remove(&slot.id);
-            }
-        }
+        let look = look_row(ui, hub, state, slot);
         if slot.is_actioncam() {
             exposure_row(ui, editor, slot);
             actioncam_line(ui, slot, st);
@@ -144,7 +131,53 @@ fn slot_row(
         if look {
             tile(ui, hub, slot);
         }
+        ui.separator();
+        if camera_light::named_button(ui, "Remove", &format!("Remove {}", slot.id))
+            .on_hover_text("Takes this camera off the list. Undo brings it back")
+            .clicked()
+        {
+            remove(editor, slot);
+        }
     });
+}
+
+/// Takes `slot` off the show's cameras, and says how to have it back.
+pub fn remove(editor: &mut Editor, slot: &CameraSlot) {
+    let sid = slot.id.clone();
+    editor.edit(move |p| p.camera.views.retain(|v| v.id != sid));
+    editor.status = format!("{} is off the list. Undo brings it back.", slot.name);
+}
+
+/// The button that shows this camera's picture, with the question an action camera's first
+/// press asks. True while the picture is shown.
+fn look_row(ui: &mut egui::Ui, hub: &CameraHub, state: &mut PanelState, slot: &CameraSlot) -> bool {
+    let looking = &mut state.cameras_ui.looking;
+    let on = looking.contains(&slot.id);
+    let names = [
+        format!("Look through {}", slot.id),
+        format!("Stop looking through {}", slot.id),
+    ];
+    let pressed = camera_light::look_button(ui, on, [&names[0], &names[1]]).clicked();
+    if on {
+        if pressed {
+            looking.remove(&slot.id);
+        }
+        return !pressed;
+    }
+    let key = slot.hub_key();
+    let ask = ("card", key.as_str(), slot.name.as_str());
+    let start = ui
+        .horizontal_wrapped(|ui| camera_light::may_start(ui, hub, ask, pressed))
+        .inner;
+    if start {
+        looking.insert(slot.id.clone());
+    }
+    start
+}
+
+/// What a screen reader calls a menu whose card says whose it is.
+fn name_combo(response: &egui::Response, name: &str) {
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, name));
 }
 
 /// What an action camera's card says of its one picture: what it costs before it is asked for,
@@ -206,7 +239,7 @@ fn exposure_row(ui: &mut egui::Ui, editor: &mut Editor, slot: &CameraSlot) {
     };
     let mut next = exposure;
     ui.horizontal_wrapped(|ui| {
-        egui::ComboBox::from_label(format!("Exposure of {}", slot.id))
+        let combo = egui::ComboBox::from_id_salt(("lumap-camera-exposure", &slot.id))
             .selected_text(words(exposure))
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut next, None, words(None));
@@ -219,6 +252,8 @@ fn exposure_row(ui: &mut egui::Ui, editor: &mut Editor, slot: &CameraSlot) {
                 "Asks the camera to film darker or brighter than it chooses by itself. Go down \
                  when the projected picture is burnt out in its picture.",
             );
+        name_combo(&combo, &format!("Exposure of {}", slot.id));
+        ui.label("Exposure");
     });
     let said = match actioncam::exposure_state(&slot.hub_key()) {
         _ if exposure.is_none() => None,
@@ -296,8 +331,7 @@ fn name_and_status(
         ui.label(RichText::new("Wi-Fi action camera").weak().small());
     }
     camera_light::pill(ui, health);
-    if ui
-        .small_button(format!("Rename {}", slot.name))
+    if camera_light::named_button(ui, "Rename", &format!("Rename {}", slot.name))
         .on_hover_text("Rename this camera")
         .clicked()
     {
@@ -310,23 +344,25 @@ fn view_row(ui: &mut egui::Ui, editor: &mut Editor, slot: &CameraSlot) {
     let view = slot.view;
     let mut next = None;
     ui.horizontal_wrapped(|ui| {
-        if ui
-            .small_button(format!("Rotate {} left", slot.id))
+        if camera_light::named_button(ui, "Rotate left", &format!("Rotate {} left", slot.id))
             .on_hover_text("Turns this camera's picture a quarter anticlockwise")
             .clicked()
         {
             next = Some(view.turned(-90));
         }
-        if ui
-            .small_button(format!("Rotate {} right", slot.id))
+        if camera_light::named_button(ui, "Rotate right", &format!("Rotate {} right", slot.id))
             .on_hover_text("Turns this camera's picture a quarter clockwise")
             .clicked()
         {
             next = Some(view.turned(90));
         }
         let mut mirror = view.mirror;
-        if ui
-            .checkbox(&mut mirror, format!("Mirror {}", slot.id))
+        let tick = ui.checkbox(&mut mirror, "Mirror");
+        tick.widget_info(|| {
+            let name = format!("Mirror {}", slot.id);
+            egui::WidgetInfo::selected(egui::Role::CheckBox, true, mirror, name)
+        });
+        if tick
             .on_hover_text("Flips this camera's picture left to right")
             .changed()
         {
@@ -385,6 +421,7 @@ fn tile(ui: &mut egui::Ui, hub: &mut CameraHub, slot: &CameraSlot) {
     };
     let id = egui::Id::NULL.with(("lumap-camera-tile", &slot.id));
     let t = ui.input(|i| i.time);
+    let last = camera_light::not_live(ui, id, &*stream, hub.health(&key).reason, t);
     let cached = ui
         .ctx()
         .data(|d| d.get_temp::<(f64, egui::TextureHandle)>(id));
@@ -420,14 +457,8 @@ fn tile(ui: &mut egui::Ui, hub: &mut CameraHub, slot: &CameraSlot) {
     let w = ui.available_width().min(200.0);
     let h = w * size.y / size.x.max(1.0);
     let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
-    ui.painter().image(
-        tex.id(),
-        rect,
-        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-        egui::Color32::WHITE,
-    );
     let name = format!("{} picture", slot.name);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &name));
+    camera_light::paint(ui, (rect, &response), tex.id(), last.as_deref(), &name);
 }
 
 /// The `"+ Add camera"` button, or the inline sheet it opens.

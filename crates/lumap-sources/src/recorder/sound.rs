@@ -435,7 +435,7 @@ mod tests {
             ..take("one.mp4", 60, 20.0)
         };
         let work = plan(&[beside("Sofa"), beside("Loft")], &music, now);
-        let starts: Vec<u64> = work.iter().map(|w| told(&w.clips)[0].1).collect();
+        let starts: Vec<i64> = work.iter().map(|w| told(&w.clips)[0].1).collect();
         assert_eq!(starts, [15_100, 15_500]);
         // No music: no work.
         assert!(plan(&takes, &Music::default(), now).is_empty());

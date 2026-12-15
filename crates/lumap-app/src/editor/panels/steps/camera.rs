@@ -142,8 +142,9 @@ fn card_body(
     };
     let health = hub.health(&device);
     ui.horizontal_wrapped(|ui| {
-        ui.toggle_value(&mut state.camera_preview, "Look through it")
-            .on_hover_text("Shows the camera's picture here, to aim it at the wall");
+        if camera_light::look_button(ui, state.camera_preview, camera_light::LOOK).clicked() {
+            state.camera_preview = !state.camera_preview;
+        }
         if health.reason != Reason::Idle {
             camera_light::pill(ui, &health);
         }
@@ -341,6 +342,8 @@ fn preview(
         still_trying(ui);
     }
     let t = ui.input(|i| i.time);
+    let id = egui::Id::new(("lumap-camera-preview", device));
+    let last = camera_light::not_live(ui, id, &*stream, hub.health(device).reason, t);
     let stale = state
         .camera_tex
         .as_ref()
@@ -372,13 +375,18 @@ fn preview(
     if std::mem::take(&mut state.cameras_ui.bring_picture) {
         response.scroll_to_me(None);
     }
-    ui.painter().image(
-        tex.id(),
-        rect,
-        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-        egui::Color32::WHITE,
+    let name = "Camera picture";
+    camera_light::paint(ui, (rect, &response), tex.id(), last.as_deref(), name);
+    footprints(ui, editor, rect);
+    ui.label(
+        RichText::new("Aim it so every projector's picture is inside the frame.")
+            .weak()
+            .small(),
     );
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "Camera picture"));
+}
+
+/// Where the scans found each projector's picture, outlined over the camera's in `rect`.
+fn footprints(ui: &egui::Ui, editor: &Editor, rect: egui::Rect) {
     for (index, o) in editor.project.outputs.iter().enumerate() {
         let Some(scan) = editor.scans.get(&o.id) else {
             continue;
@@ -420,9 +428,4 @@ fn preview(
             ));
         }
     }
-    ui.label(
-        RichText::new("Aim it so every projector's picture is inside the frame.")
-            .weak()
-            .small(),
-    );
 }
