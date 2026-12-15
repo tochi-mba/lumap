@@ -6,6 +6,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-15
+
 ### Added
 
 - The lab's `game` action starts any built-in game by its name (`{"do": "game", "builtin": "Light Chase"}`), and the state says which one runs.
