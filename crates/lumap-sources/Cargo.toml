@@ -21,6 +21,7 @@ image.workspace = true
 ab_glyph = "0.2"
 serde_json.workspace = true
 fs4.workspace = true
+rustix.workspace = true
 thiserror.workspace = true
 log.workspace = true
 spout2-rs = { version = "0.1.1", default-features = false, features = ["dx"], optional = true }

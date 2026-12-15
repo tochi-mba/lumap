@@ -382,6 +382,9 @@ fn camera_health(editor: &Editor, hub: &CameraHub) -> Option<Health> {
             format!("{name} has sent {same_frames} identical frames in a row"),
         ),
         CameraStatus::Failed(why) => Health::new("Camera: no picture", PillTone::Danger, why),
+        CameraStatus::NeedsRestart(why) => {
+            Health::new("Camera: needs restarting", PillTone::Danger, why)
+        }
     })
 }
 

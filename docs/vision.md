@@ -116,8 +116,8 @@ gesture that is mapped keeps the camera running, in show mode too.
 
 **Where.** Rig, the *Camera* card, *+ Add camera*. Pick the *Device*, its *Purpose*, a *Camera
 name*, then *Save camera* (or *Cancel camera*). Extra cameras are listed under *Additional & role
-cameras*, each with its state (*on*, *starting*, *frozen*, *problem*, *idle*), a *Rename* button,
-a *Role for* menu and a *Remove* button (each followed by the camera's name or id). Right-click a row for *Use it for* (*Use it as* each role), *Rename this
+cameras*, each with its state (*on*, *starting*, *frozen*, *problem*, *out of reach*,
+*needs restarting*, *idle*), a *Rename* button, a *Role for* menu and a *Remove* button (each followed by the camera's name or id). Right-click a row for *Use it for* (*Use it as* each role), *Rename this
 camera* and *Remove this camera* (undo brings it back).
 
 What each role does today:

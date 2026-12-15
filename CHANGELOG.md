@@ -16,6 +16,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - *Steer with the camera*, a switch on the Game Mode card: a hand or a small bright light the camera sees plays the built-in games. Before, the camera opened for every game without asking, and a hand never steered one.
 - The camera's hand or light, the preview wall and the phone remote (*Up and down*, **Up**, **Down**) move a game's cursor up and down too, not only across. The phone shows each game's own name and score.
 - A game says when your room has too few surfaces for it (it splits the biggest) or more than it can use.
+- An action camera can be asked to film darker or brighter than it chooses (*Exposure of (id)* on its card, two stops either way), for a projected picture that comes out burnt white. The card shows what the camera says it uses. Not tried on a real camera yet.
+- An action camera's card says what its live picture costs before it is asked for (one picture each time the camera is switched on), that leaving its Wi-Fi ends it, when the camera cannot be reached, and when it *needs restarting* (its battery out and in). The go-live check and the lab tell that apart from a camera that is only late.
 - The phone remote's QR code opens an `https` page, so *Hold to talk* and the light sensor can work on a phone. The phone warns once about the certificate lumap made itself; the plain link stands under the QR code for a phone that will not go past that, and is what the QR code shows when the secure address cannot open.
 - *Mix in linear light*, a switch in a projector's *Colour & white balance* (`/output/<id>/linear_light`): layers add up the way light does, so a crossfade does not dip and soft edges and added layers keep their colour. It is off until you switch it on, because see-through layers come out brighter. Not yet judged on a real wall.
 
@@ -30,6 +32,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 ### Fixed
 
 - A second controller that is only switched on no longer joins a game: it plays from its first press. A light the camera saw once no longer steers a game for ever.
+- When an action camera's live picture ends, the log says how long it ran, what it carried, and whether the camera still answered.
+- An action camera's picture that arrives cut short is plain grey below the cut, not filled with a made-up checkered pattern, and the log says what the first picture is made of and whether its data covers the whole of it.
+- An action camera is reached through the Wi-Fi adapter its camera slot names, so two action cameras on two adapters are no longer taken for one.
+- *Pull 1080p SD card clip* speaks the action camera's own card protocol, down the connection its picture uses, and says beforehand that the live picture then ends until the camera's battery has been out. An AVI clip keeps its ending. Not tried on a real camera yet.
 - Words the companion speaks can no longer run as a command on the computer. They were pasted into a script in which curly quotes count as real ones, and a phone link, a program on the network or an AI's answer could send them; a sentence with a curly apostrophe also went unspoken. They are now handed over as data only.
 - A guest's link to the phone remote can no longer be used to guess the PIN of the full remote without limit.
 - With *Keep the room running (start with Windows)* the room's clock runs: the scenes, sunset and timed automations stayed at the hour the computer started.

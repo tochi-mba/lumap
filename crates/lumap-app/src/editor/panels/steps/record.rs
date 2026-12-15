@@ -273,7 +273,8 @@ fn cards(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, view: &View
                     egui::Button::new(format!("Pull 1080p SD card clip from {name}")),
                 )
                 .on_hover_text(
-                    "Copies the camera's own clip of the take off its card, beside the take",
+                    "Copies the newest clip on the camera's card, beside the last take. Ends the \
+                     camera's live picture.",
                 )
                 .on_disabled_hover_text("A clip is being pulled off a card; wait for it to end.")
                 .clicked()
@@ -284,7 +285,8 @@ fn cards(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, view: &View
     });
     ui.label(
         RichText::new(
-            "Pulling a clip off the card stops that camera's live picture until it is done.",
+            "Pulling a clip off the card ends that camera's live picture until its battery has \
+             been taken out and put back. Pull it when you are done filming.",
         )
         .color(crate::theme::LIVE)
         .small(),

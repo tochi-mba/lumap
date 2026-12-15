@@ -153,6 +153,10 @@ fn card_body(
                 crate::theme::pill_tone(ui, "problem", crate::theme::PillTone::Live)
                     .on_hover_text(e);
             }
+            CameraStatus::NeedsRestart(e) => {
+                crate::theme::pill_tone(ui, "needs restarting", crate::theme::PillTone::Live)
+                    .on_hover_text(e);
+            }
             CameraStatus::Frozen { same_frames, .. } => {
                 crate::theme::pill_tone(ui, "frozen", crate::theme::PillTone::Live).on_hover_text(
                     format!("Camera has sent {same_frames} identical frames in a row"),
@@ -163,7 +167,7 @@ fn card_body(
     });
     if matches!(
         status,
-        CameraStatus::Failed(_) | CameraStatus::Frozen { .. }
+        CameraStatus::Failed(_) | CameraStatus::NeedsRestart(_) | CameraStatus::Frozen { .. }
     ) {
         let problem = hub.problem(&device);
         if let Some(rec) = super::super::scan::preflight::classify_camera_problem(
