@@ -69,7 +69,7 @@ selected or exist).
   field, *Test pattern on it*, the wall checks and *Delete this projector*; the Camera card's
   menu turns, mirrors, shows and holds the camera and opens the Calibration Studio; an extra
   camera's row sets what it is for, renames and removes it. A finished scan's picture and its
-  found surfaces offer *Review them in Map*, the reveal, an effect, close-ups, Claude and the
+  found surfaces offer *Review them in Design*, the reveal, an effect, close-ups, Claude and the
   picture's layers.
 - **Masks** (the *Masks & Pins* tab): *+ cut-out* adds a feathered polygon. Switch it between
   *Cut-out* (hides what is inside) and *Window* (shows only what is inside), set *Feather* in
@@ -615,7 +615,7 @@ the room's edges glowing on it, the found surfaces drawing themselves in with th
 everything standing off the wall shaded by how far it stands off (point at it for the distance
 in projector pixels; *Relief* turns the shading off). Beside it: how
 much of the projector the camera saw, the surfaces found, how long the scan took. *See them in
-Map*, *Use measured blends* and *Close* are where they were.
+Design*, *Use measured blends* and *Close* are where they were.
 At the same moment the scanned projectors play it **on the real wall** for a few seconds: a
 line of light crosses the wall and leaves the room's edges glowing exactly on the real edges,
 then the found outlines draw on, and the show comes back. It is the proof that lumap knows the

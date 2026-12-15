@@ -109,7 +109,7 @@ impl Blocked {
     pub fn text(self) -> &'static str {
         match self {
             Self::Looking => "Still looking for cameras.",
-            Self::NoCamera => "There is no camera. Connect one and choose it in Setup.",
+            Self::NoCamera => "There is no camera. Connect one and choose it in Rig.",
             Self::NoFfmpeg => "lumap cannot find ffmpeg, which writes the video (Settings).",
         }
     }

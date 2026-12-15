@@ -321,9 +321,9 @@ The lines are advice: **Go live anyway** is always there.
 
 | Line you may see | What to do |
 |---|---|
-| *No projectors yet* / *Every projector is off in show mode* | **Open Setup**: add a projector in Rig, or turn one on in show |
+| *No projectors yet* / *Every projector is off in show mode* | **Open Rig**: add a projector in Rig, or turn one on in show |
 | *P1 has no display yet* | **Place on free displays**, or pick a display in Rig |
-| *No surfaces yet* | **Open Map**: add a surface in Design |
+| *No surfaces yet* | **Open Design**: add a surface in Design |
 | *1 surface still shows a test pattern* | **Choose content** |
 | *Video needs ffmpeg, and lumap cannot find it* | **Open Settings**, see [A video will not play](#a-video-will-not-play) |
 | *Not saved yet: autosave needs a file* / *Unsaved changes* | **Save the show** |
@@ -334,7 +334,7 @@ The lines are advice: **Go live anyway** is always there.
 | *Moved since the scan: P1 (12 px)* | **Re-align** |
 | *The camera moved since the scan* | **Scan again** |
 | *Projector position not checked since opening* | **Check position** |
-| *The show will not be recorded: ...* | **Open Settings** (ffmpeg) or **Open Setup** (camera) |
+| *The show will not be recorded: ...* | **Open Settings** (ffmpeg) or **Open Rig** (camera) |
 | *Blackout is on: the wall stays dark until it is lifted* | **Lift the blackout** |
 | *The master is at 0: nothing will be seen* | **Master to full** |
 | *Missing on the disk: ...* | **Choose content**, then relink |
@@ -343,10 +343,8 @@ The lines are advice: **Go live anyway** is always there.
 | *The MIDI port did not open: ...* / *The MIDI controller ... is no longer connected* | **Open Control** |
 | *The laptop is on battery: plug it in before the show* | Plug it in |
 | *Eco is on (...)* | **Open Settings** |
-| *Camera trouble: ...* | **Open Setup** |
+| *Camera trouble: ...* | **Open Rig** |
 | *The computer is busy (running at ... fps ...)* | See [The show stutters](#the-show-stutters) |
-
-Some buttons still use the old names: **Open Setup** opens Rig, **Open Map** opens Design.
 
 ## Get help
 

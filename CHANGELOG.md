@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- Buttons and messages name the workspaces as they are called: *Open Rig*, *Open Design*, *See them in Design*, "Scan this projector in Rig first". Some still said Setup, Map or Step 4.
 - The start page reads plainly: the displays it found are named with their size and which one this screen is, the steps light up in order as they are done, and "1 projector" is no longer "1 projector(s)".
 - *Create 1 projector* on the start page (and *Create 2 projectors*, and so on) makes a new show with exactly the projectors it found, each on its own display. It added them to the demo, which left two projectors on one display in a show called "Two projector demo".
 - *Recover autosave?* no longer comes back at every start. **Discard** did not delete the draft of a show that was never saved, and closing with *Quit without saving* left the autosave behind. Saving one show also no longer deletes the draft of another, and an autosave on offer is never written over.

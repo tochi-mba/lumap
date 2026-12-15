@@ -276,7 +276,7 @@ impl LumapApp {
             return Err(if self.live.camera_busy || self.camera.looking() {
                 self.no_camera()
             } else {
-                "There is no camera. Plug one in, or pick one in Setup.".into()
+                "There is no camera. Plug one in, or pick one in Rig.".into()
             });
         };
         // A projector that is not on a display shows its stripes in a window on this screen,

@@ -26,7 +26,7 @@ fn go_live_checks_the_show_and_fixes_what_it_can() {
     assert!(h
         .query_by_label("left and right have no display yet")
         .is_some());
-    click(&mut h, "Open Setup");
+    click(&mut h, "Open Rig");
     assert_eq!(h.state().panels.workspace, Workspace::Rig);
     assert!(!h.state().panels.golive);
 

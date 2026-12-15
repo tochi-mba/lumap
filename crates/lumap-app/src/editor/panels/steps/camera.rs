@@ -255,7 +255,7 @@ fn card_body(
     super::camera_slots::list_and_add_sheet(ui, editor, hub, state, actions, &names);
     if !state.scan_sheet {
         // The Calibration Studio shows the same section over this card: one on screen at a time.
-        super::camera_wifi::section(ui, editor, &mut state.cameras_ui, "Setup");
+        super::camera_wifi::section(ui, editor, &mut state.cameras_ui, "Rig");
     }
     super::super::scan::place_by_light::row(ui, editor, hub, state, actions);
     super::super::scan::walkaround_ui::section(ui, editor, hub, state, actions);
