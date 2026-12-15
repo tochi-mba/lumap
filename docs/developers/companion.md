@@ -40,9 +40,9 @@ Start the phone remote with *Start remote* on the **Phone remote** card (Perform
 
 | Method & Path | Payload | Purpose |
 |---|---|---|
-| `GET /api/companion` | — | Returns live `position`, `target`, `mood`, `placement`, `camera_person`, `surfaces`, `vision`, `surface_policy`, `permissions`, `dead_zones`, and `safe_spots`. |
-| `GET /api/companion/view.png` | — | Returns the rendered PNG frame of what lumap exposes to the AI (simulated wall, clean projector, split compare, or masked cutout). |
-| `GET /api/companion/zones` | — | Returns per-surface legibility stats (`SurfaceZoneStats`), blurry/shadow/clutter/unmapped rect clusters, scanned `room_features`, and active policies. |
+| `GET /api/companion` | - | Returns live `position`, `target`, `mood`, `placement`, `camera_person`, `surfaces`, `vision`, `surface_policy`, `permissions`, `dead_zones`, and `safe_spots`. |
+| `GET /api/companion/view.png` | - | Returns the rendered PNG frame of what lumap exposes to the AI (simulated wall, clean projector, split compare, or masked cutout). |
+| `GET /api/companion/zones` | - | Returns per-surface legibility stats (`SurfaceZoneStats`), blurry/shadow/clutter/unmapped rect clusters, scanned `room_features`, and active policies. |
 | `GET /api/companion/events` | `?since=<seq>` | Returns incremental room/companion events (`person_entered`, `person_left`, `placement_clamped`, `notification`, `speech_finished`, `vision_changed`, `ambient_changed`, `user_message`). |
 | `POST /api/companion/vision` | `{"mode"?: "simulated_wall", "mask_blurry_zones"?: true, "mask_fill"?: "transparent", ...}` | Updates granular vision simulation, zone masking, annotations, and resolution. |
 | `POST /api/companion/surfaces` | `{"allow"?: ["wall"], "block"?: ["lamp"], "clear"?: false}` | Sets allow/block surface policy for the AI companion. |
@@ -53,10 +53,10 @@ Start the phone remote with *Start remote* on the **Phone remote** card (Perform
 | `POST /api/companion/avatar` | `{"path": "C:/path/to/face.png"}` | Load a custom face portrait (empty restores procedural face). |
 | `POST /api/companion/avatar_rig` | `{"rig": {"kind": "sprite_sheet", "path": "...", "cols": 4, "rows": 7}}` or `{"clear": true}` | Animate the face with a sprite sheet or layered parts. |
 | `POST /api/companion/dead_zones` | `{"label": "Window", "rect": [0, 0, 0.25, 0.3], "reason": "window"}` | Add, `{"remove": "<id>"}`, or `{"clear": true}` user dead zones. A zone added here is a rectangle; one made by *Block surface* also carries the surface's `outline` (points round its edge inside `rect`), and only the outline is kept out, so the bare wall round a tilted or curved surface stays usable. |
-| `GET /api/companion/ambient` | — | The ambient scene in plain words: `pieces` (id, surface, `shows` such as `"clock"` or `"globe"`, zone, visible, `drawn_now`), the room's `surfaces` (id, name, `nicknames`, scanned `features`, `number`, `projector`, `center`, `size`, `area`, `across`), `can_put` (widgets, looks, 3D illusions, soundscapes), and `may_change` / `why_not`. |
+| `GET /api/companion/ambient` | - | The ambient scene in plain words: `pieces` (id, surface, `shows` such as `"clock"` or `"globe"`, zone, visible, `drawn_now`), the room's `surfaces` (id, name, `nicknames`, scanned `features`, `number`, `projector`, `center`, `size`, `area`, `across`), `can_put` (widgets, looks, 3D illusions, soundscapes), and `may_change` / `why_not`. |
 | `POST /api/companion/ambient` | `{"op": "remove", "shows": "the clock"}` | Change the ambient scene by name (see below). `200 {"ok": true, "will": "..."}`; `409 {"error", "candidates"}` when a place or piece is unclear; `403` while a show has the room or when the person has not allowed it; `503` while the companion is off. |
-| `GET /api/companion/events` (`ambient_changed`) | — | Each ambient change (or a refusal when it was applied) is told back as an `ambient_changed` event. |
-| `GET /api/companion/events` (`user_message`) | — | What the person typed in *Tell the companion* (see below): `data.text`, `data.answered_by`. |
+| `GET /api/companion/events` (`ambient_changed`) | - | Each ambient change (or a refusal when it was applied) is told back as an `ambient_changed` event. |
+| `GET /api/companion/events` (`user_message`) | - | What the person typed in *Tell the companion* (see below): `data.text`, `data.answered_by`. |
 
 ### Being told things from lumap (`user_message`)
 
@@ -78,7 +78,7 @@ The companion's AI can customise what the room shows between shows the way a per
 | `replace` | `piece` / `shows` / `place`, `what` | `{"op": "replace", "shows": "clock", "what": {"look": "Starfield"}}` |
 | `move` | `piece` / `shows` / `place`, `to`, `zone?` | `{"op": "move", "shows": "globe", "to": "the shelf"}` |
 | `set` | `piece` / `shows` / `place`, `visible?`, `day_parts?` | `{"op": "set", "shows": "globe", "day_parts": ["evening"]}` |
-| `show` / `hide` | — | `{"op": "hide"}` |
+| `show` / `hide` | - | `{"op": "hide"}` |
 
 - **`what`** is one of `{"widget": "clock"}` (also `hands clock`, `now playing`, `devices`, `timer pomodoro`, `countdown`, `moon sun`, `photo frame`, `quote of day`, `todo list`, `message board`, `weather local`), `{"look": "Candlelight"}`, `{"illusion": "globe"}` (also `box hole`, `sprite`), `{"soundscape": "rain"}` (given to the piece already on that place), or `{"name": "..."}` for any of them.
 - **A place** is a surface's id, its name in words (`wall-left` is "the left wall"), one of its **nicknames** (set in the surface inspector, or with the `set_surface_nicknames` command), `"surface N"` (the `number` the listing gives), a **scanned feature** on it (with a scan, the ledges, lips and corners it found, by name such as `ledge 2`; the listing gives each surface's `features`; a feature on more than one surface comes back with the candidates), or a position worked out from where the surfaces sit on the projectors: `left`, `right`, `top`, `bottom`, `middle`, `smallest`, and `in front` / `main` / `biggest` (the largest, most central). Words that are not positions narrow the choice ("the wall in front" looks among surfaces with "wall" in their name or nicknames). No camera or scan is needed: without a scan there are simply no features.

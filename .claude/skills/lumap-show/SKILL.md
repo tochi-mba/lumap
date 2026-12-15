@@ -124,7 +124,7 @@ profile takes half an hour). Then:
 - The projector needs an output whose `placement` is the projector's display (the user's rig:
   Display 2, 1920x1080, `[outputs.placement]` with `monitor = "\\\\.\\DISPLAY2"`, `x = 1920`,
   `y = 0`, `fullscreen = true`). Open its window with `{"do":"open_window","projector":"<id>"}`.
-  **Never send `open` and `open_window` in the same `act` batch from the Home screen** — send
+  **Never send `open` and `open_window` in the same `act` batch from the Home screen** - send
   `open`, wait ~1 s, then `open_window` (batching them panics `egui-0.37.0`).
 - On Windows, launching `lumap.exe` from a non-interactive/hidden background shell can spawn it
   with `MainWindowHandle = 0` (no visible editor or projector window on the user's desktop). If
