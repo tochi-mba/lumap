@@ -554,12 +554,14 @@ mod tests {
             }],
             ..Default::default()
         };
-        let _ = ctx.run_ui(input, |ui| {
+        let mut output = ctx.run_ui(input, |ui| {
             let keys = ui.ctx().input_mut(|i| read_keys(i, typing, false));
             if took.is_empty() {
                 took = format!("{keys:?}");
             }
         });
+        // Nothing is drawn here, and egui insists that its textures are not forgotten.
+        output.textures_delta.clear();
         took
     }
 

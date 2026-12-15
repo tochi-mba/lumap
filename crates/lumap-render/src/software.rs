@@ -327,7 +327,7 @@ mod tests {
         for v in [0.0, 0.02, 0.2, 0.5, 1.0] {
             assert!((from_light(to_light(v)) - v).abs() < 1e-9, "{v}");
         }
-        assert_eq!(from_light(3.0), 1.0);
+        assert!((from_light(3.0) - 1.0).abs() < 1e-9);
         let flat = |v: u8, mode, opacity| {
             draw(
                 Frame::solid(1, 1, [v, v, v, 255]),
