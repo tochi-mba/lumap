@@ -440,8 +440,10 @@ impl Editor {
             .and_then(Path::parent)
             .unwrap_or(Path::new("."))
             .to_path_buf();
-        // Where a controller lay when the show was saved says nothing of where it is now.
+        // Where a controller lay when the show was saved says nothing of where it is now. One
+        // that was made a lamp stands where it stood.
         project.game.controller_location = None;
+        crate::scan::beacon::forget_lost(None, &mut project);
         let (mut sources, errors) = SourceSet::open_with(&project, &base, &cameras);
         sources.poll();
         let status = if errors.is_empty() {
@@ -587,16 +589,21 @@ pub mod control;
 pub mod game;
 pub mod game_dev;
 mod game_input;
+pub mod game_players;
 pub mod game_scores;
 pub mod groups;
 pub mod keep;
 pub mod lamp_glow;
+pub mod lamps;
 mod live_checks;
 pub mod master_fade;
 mod music;
 pub mod notify;
 mod objects;
+pub mod pad_book;
+pub mod pad_live;
 pub mod pad_motion;
+pub mod pad_seats;
 pub mod pads;
 mod readiness;
 mod rebuild_song;

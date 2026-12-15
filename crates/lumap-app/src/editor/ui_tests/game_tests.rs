@@ -443,6 +443,7 @@ fn a_resting_stick_lights_nothing_after_centre_sticks() {
         key: ControllerKey::Slot(0),
         slot: 0,
         rumble_slot: Some(0),
+        light: None,
         state: GamepadState {
             connected: true,
             source: GamepadSource::XInput,

@@ -181,8 +181,6 @@ pub struct GameRuntime {
     pub night: lumap_core::arcade::NightMode,
     /// The best scores of this computer.
     pub scores: super::game_scores::GameScores,
-    /// Player 2's pad has been pressed since the game opened, so somebody plays with it.
-    pub player2_in: bool,
     /// Last timestamp manual input (keyboard, gamepad, or phone) controlled the paddle.
     pub last_manual_input: Option<Instant>,
     /// Timestamp of the last built-in game simulation step.
@@ -224,10 +222,6 @@ pub struct GameRuntime {
     pub lamp_owner: &'static str,
     /// Temporary reactive game-hit colour override `(rgb, expiry)` that yields when finished.
     pub game_reactive_rgb: Option<([u8; 3], Instant)>,
-    /// Last HID lightbar `(rgb, flash_on, flash_off)` pushed to the live gamepad hub.
-    pub last_sent_lightbar: Option<([u8; 3], u8, u8)>,
-    /// Timestamp of the last HID lightbar write (for 20 Hz Bluetooth rate limiting).
-    pub last_lightbar_sent_at: Option<Instant>,
     /// Live snapshot of a running/failed optical controller location scan.
     pub beacon_view: Option<crate::scan::beacon::BeaconView>,
     /// Phone remote touch gamepad steer (`-1.0..=1.0`).
@@ -252,6 +246,8 @@ pub struct GameRuntime {
     pub sticks: super::stick_rest::StickCare,
     /// The running built-in game is held still (switching to the map tools pauses it).
     pub paused: bool,
+    /// Who plays the running built-in game, and the one it waits for.
+    pub players: super::game_players::GamePlayers,
     /// The built-in game's sound effects are switched off (apart from the blackout's mute).
     pub sfx_muted: bool,
     /// The games have a quiet pulse of their own while no music plays.
@@ -287,7 +283,6 @@ impl Default for GameRuntime {
             only_surfaces: false,
             night: lumap_core::arcade::NightMode::Single,
             scores: super::game_scores::GameScores::default(),
-            player2_in: false,
             last_manual_input: None,
             last_tick: None,
             ticks: 0,
@@ -308,8 +303,6 @@ impl Default for GameRuntime {
             custom_hz: 0.0,
             lamp_owner: "Show Cue",
             game_reactive_rgb: None,
-            last_sent_lightbar: None,
-            last_lightbar_sent_at: None,
             beacon_view: None,
             phone_steer: 0.0,
             phone_pointer_x: None,
@@ -322,6 +315,7 @@ impl Default for GameRuntime {
             pads: super::pads::PadRoster::default(),
             sticks: super::stick_rest::StickCare::default(),
             paused: false,
+            players: super::game_players::GamePlayers::default(),
             sfx_muted: false,
             pulse: true,
             #[allow(clippy::cast_possible_truncation)]
@@ -390,6 +384,7 @@ impl Editor {
 
     pub(super) fn stop_builtin_game_runtime(&mut self) {
         self.game.arcade = None;
+        self.new_players();
         self.game.last_tick = None;
         self.game.queued_input = None;
         self.game.paused = false;
@@ -526,6 +521,7 @@ impl Editor {
         let Some(arcade) = self.game.arcade.clone() else {
             return;
         };
+        self.mind_the_players(now, input.launch || self.game.phone_launch);
         let dt = self
             .game
             .last_tick
@@ -557,7 +553,7 @@ impl Editor {
         self.camera_steers(now, &mut input);
         input.beat = input.beat.or_else(|| self.beat_for_game());
         input.quiet = !self.game.pulse || self.jukebox.playing();
-        let (pulse, second, hud, light, mut sfx) = {
+        let (pulse, second, hud, light, mut sfx, light2) = {
             let mut guard = arcade.lock().unwrap_or_else(PoisonError::into_inner);
             // A difficulty changed while it plays (the picker, OSC, undo) starts it again.
             guard.set_difficulty(self.project.game.difficulty);
@@ -568,8 +564,10 @@ impl Editor {
                 guard.hud(),
                 guard.light(0),
                 guard.take_sounds(),
+                guard.light(1),
             )
         };
+        self.game.players.second_light = light2;
         if let Some(pulse) = second {
             self.second_player_rumble(pulse);
         }
@@ -665,13 +663,22 @@ impl Editor {
         lumap_core::haptics::solar_lamp_hour(self.local_hour(), self.today_sun())
     }
 
-    /// How far the Light Bridge is from running: controller on, then located in a beam.
+    /// How far the Light Bridge is from running: a lamp on, then located in a beam. With
+    /// several lamps, the one that is furthest along counts.
     #[must_use]
     pub fn light_bridge_readiness(&self) -> lumap_core::game::BridgeReadiness {
-        lumap_core::game::BridgeReadiness::of(
-            self.room_pad().connected,
-            self.project.game.controller_location.as_ref(),
-        )
+        use lumap_core::game::BridgeReadiness;
+        let lamps = self.room_lamps();
+        let each = || {
+            lamps
+                .iter()
+                .map(|l| BridgeReadiness::of(l.here, l.place.as_ref()))
+        };
+        each()
+            .find(BridgeReadiness::is_ready)
+            .or_else(|| each().find(|r| *r == BridgeReadiness::OutsideBeam))
+            .or_else(|| each().find(|r| *r == BridgeReadiness::NotLocated))
+            .unwrap_or(BridgeReadiness::ControllerOff)
     }
 
     /// Resolves the live Room Lamp colour, blink state, and owner for this frame.
@@ -725,7 +732,7 @@ impl Editor {
             motion,
             &lamp,
         );
-        let eval = lumap_core::haptics::apply_power_dim(raw_eval, self.power.controller_dim);
+        let eval = lumap_core::haptics::apply_power_dim(raw_eval, self.room_dim());
         self.game.active_lightbar = eval.rgb;
         self.game.active_flash = (eval.flash_on, eval.flash_off);
         self.game.lamp_owner = eval.owner;

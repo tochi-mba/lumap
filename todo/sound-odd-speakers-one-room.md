@@ -1,6 +1,6 @@
 ---
 id: sound-odd-speakers-one-room
-title: "The TV, a Bluetooth speaker and the laptop together make surround"
+title: The TV, a Bluetooth speaker and the laptop together make surround
 status: open
 priority: 2
 area: ambient

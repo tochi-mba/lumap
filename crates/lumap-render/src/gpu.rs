@@ -7,7 +7,8 @@
 
 use crate::gpu_cache::UseClock;
 use crate::gpu_context::light_supported;
-use crate::scene::{BeamRaster, MaskRaster, Post, Scene};
+use crate::scene::{same_arc, BeamRaster, MaskRaster, Post, Scene};
+use crate::tile::FinishTile;
 use image::RgbaImage;
 use lumap_core::blend::BlendCurve;
 use lumap_core::project::BlendMode;
@@ -50,6 +51,8 @@ struct PostUniforms {
     params: [f32; 4],
     params2: [f32; 4],
     gain: [f32; 4],
+    tile: [f32; 4],
+    tile_by: [f32; 4],
 }
 
 impl PostUniforms {
@@ -99,7 +102,19 @@ impl PostUniforms {
                 chan(post.color.gain[2]),
                 1.0,
             ],
+            tile: [0.0; 4],
+            tile_by: [0.0; 4],
         }
+    }
+
+    /// The same with `scene`'s tile laid over it.
+    fn with_tile(mut self, scene: &Scene) -> Self {
+        if let Some(t) = &scene.tile {
+            let across = |size: u32| (f64::from(size) / t.pitch) as f32;
+            self.tile = [across(scene.width), across(scene.height), 0.0, 0.0];
+            self.tile_by = [t.strength as f32, t.swing as f32, t.step as f32, 0.0];
+        }
+        self
     }
 }
 
@@ -143,6 +158,8 @@ pub(super) struct Composite {
     linear: bool,
     /// The beam dimming bound to the post pass, `None` for the clear texture.
     pub(super) beam: Option<Arc<BeamRaster>>,
+    /// The finishing tile bound to the post pass, `None` for the clear texture.
+    tile: Option<Arc<FinishTile>>,
     /// The scene it holds, `None` until it is first drawn.
     pub(super) scene: Option<Scene>,
     /// A number never used before for each picture it has held, the post pass included.
@@ -167,7 +184,7 @@ pub struct GpuRenderer {
     pub(super) textures: HashMap<String, CachedTexture>,
     pub(super) masks: HashMap<String, CachedMask>,
     pub(super) white_mask_view: wgpu::TextureView,
-    /// A 1 by 1 beam texture that dims nothing.
+    /// A 1 by 1 black texture: a beam that dims nothing, and the tile of a scene without one.
     clear_beam_view: wgpu::TextureView,
     pub(super) next_gen: u64,
     /// Each draw's last mesh and its vertex and index buffers: a mesh that has not changed
@@ -318,6 +335,7 @@ impl GpuRenderer {
                 texture_entry(1),
                 sampler_entry(2),
                 texture_entry(3),
+                texture_entry(4),
             ],
         });
         let post_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -441,7 +459,7 @@ impl GpuRenderer {
         self.shared.remove(key);
         let linear = scene.post.color.linear_light && self.light;
         self.ensure_composite(key, width, height, linear);
-        self.ensure_beam(key, scene.beam.as_ref());
+        self.ensure_finish(key, scene.beam.as_ref(), scene.tile.as_ref());
         let redraw = self
             .composites
             .get(key)
@@ -456,7 +474,7 @@ impl GpuRenderer {
             self.queue.write_buffer(
                 &composite.uniforms,
                 0,
-                bytemuck::bytes_of(&PostUniforms::from_post(&scene.post, linear)),
+                bytemuck::bytes_of(&PostUniforms::from_post(&scene.post, linear).with_tile(scene)),
             );
             composite.scene = Some(scene.clone());
             composite.drawn = drawn;
@@ -681,7 +699,12 @@ impl GpuRenderer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let bind_group = self.post_bind_group(&uniforms, &view, &self.clear_beam_view);
+        let bind_group = self.post_bind_group(
+            &uniforms,
+            &view,
+            &self.clear_beam_view,
+            &self.clear_beam_view,
+        );
         self.composites.insert(
             key.to_string(),
             Composite {
@@ -692,6 +715,7 @@ impl GpuRenderer {
                 height,
                 linear,
                 beam: None,
+                tile: None,
                 scene: None,
                 drawn: 0,
                 used: self.clock.now(),
@@ -699,12 +723,14 @@ impl GpuRenderer {
         );
     }
 
-    /// The post pass's bind group over a composite's `uniforms` and `view` and a beam texture.
+    /// The post pass's bind group over a composite's `uniforms` and `view`, a beam texture and a
+    /// tile's.
     fn post_bind_group(
         &self,
         uniforms: &wgpu::Buffer,
         view: &wgpu::TextureView,
         beam: &wgpu::TextureView,
+        tile: &wgpu::TextureView,
     ) -> wgpu::BindGroup {
         self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("lumap post"),
@@ -726,54 +752,60 @@ impl GpuRenderer {
                     binding: 3,
                     resource: wgpu::BindingResource::TextureView(beam),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(tile),
+                },
             ],
         })
     }
 
-    /// Binds `beam` to the composite named `key` when it is not the one bound already: its
-    /// pixels uploaded as an `R8Unorm` texture, or the clear texture for `None`.
-    fn ensure_beam(&mut self, key: &str, beam: Option<&Arc<BeamRaster>>) {
+    /// Binds `beam` and `tile` to the composite named `key` when they are not the ones bound
+    /// already: their pixels uploaded as `R8Unorm` textures, or the clear texture for `None`.
+    fn ensure_finish(
+        &mut self,
+        key: &str,
+        beam: Option<&Arc<BeamRaster>>,
+        tile: Option<&Arc<FinishTile>>,
+    ) {
         let Some(composite) = self.composites.get(key) else {
             return;
         };
-        let same = match (&composite.beam, beam) {
-            (None, None) => true,
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-            _ => false,
-        };
-        if same {
+        if same_arc(composite.beam.as_ref(), beam) && same_arc(composite.tile.as_ref(), tile) {
             return;
         }
         let max_dim = self.device.limits().max_texture_dimension_2d.max(1);
-        let usable = beam.filter(|b| {
-            b.width > 0
-                && b.height > 0
-                && b.width <= max_dim
-                && b.height <= max_dim
-                && b.data.len() == b.width as usize * b.height as usize
-        });
-        let texture = usable.map(|b| {
+        let fits = |w: u32, h: u32, data: &[u8]| {
+            (1..=max_dim).contains(&w)
+                && (1..=max_dim).contains(&h)
+                && data.len() == w as usize * h as usize
+        };
+        let beam = beam.filter(|b| fits(b.width, b.height, &b.data));
+        let tile = tile.filter(|t| fits(t.cells, t.cells, &t.data));
+        let view = |label: &str, size: (u32, u32), data: &[u8]| {
             Self::create_and_write_texture(
                 &self.device,
                 &self.queue,
-                "lumap beam",
-                (b.width, b.height),
+                label,
+                size,
                 wgpu::TextureFormat::R8Unorm,
                 1,
-                &b.data,
+                data,
             )
-        });
-        let view = texture
-            .as_ref()
-            .map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
+            .create_view(&wgpu::TextureViewDescriptor::default())
+        };
+        let beam_view = beam.map(|b| view("lumap beam", (b.width, b.height), &b.data));
+        let tile_view = tile.map(|t| view("lumap tile", (t.cells, t.cells), &t.data));
         let bind_group = self.post_bind_group(
             &composite.uniforms,
             &composite.view,
-            view.as_ref().unwrap_or(&self.clear_beam_view),
+            beam_view.as_ref().unwrap_or(&self.clear_beam_view),
+            tile_view.as_ref().unwrap_or(&self.clear_beam_view),
         );
         if let Some(composite) = self.composites.get_mut(key) {
             composite.bind_group = bind_group;
-            composite.beam = usable.cloned();
+            composite.beam = beam.cloned();
+            composite.tile = tile.cloned();
         }
     }
 

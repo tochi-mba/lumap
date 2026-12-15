@@ -1,6 +1,6 @@
 ---
 id: sound-surround-set
-title: "Surround: a 5.1 or 7.1 set plays all round the room, films and songs included"
+title: Surround: a 5.1 or 7.1 set plays all round the room, films and songs included
 status: open
 priority: 2
 area: ambient

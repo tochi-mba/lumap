@@ -30,6 +30,9 @@ switched on is nobody. Everybody has a colour and a shape in the middle of their
 score is at the top in that colour. Against others every way of steering is as fast, and two who
 are as near both get the point.
 
+When a player's controller goes away in the middle of a round, the game waits for it: see
+[Players and games](controllers.md#players-and-games).
+
 Tick *Steer with the camera* on the Game Mode card to play with a hand or a small bright light the
 camera sees. The camera only opens for a game when this is ticked. It moves your cursor once nothing
 else has for four seconds, and stops a second after it loses sight of you.
@@ -99,7 +102,7 @@ and the top line says whose it is.
 Surge after surge, your surfaces heat up one after another, from amber to red. Be on one that
 stayed cool when the surge strikes: a hot surface, or the bare wall, costs a life. The surface
 you stand on always heats, so you have to move, and there is always time to reach a cool one.
-The controller throbs and its light bar turns red with the heat under you. With others,
+Each player's controller throbs and its light bar turns red with the heat under them. With others,
 the last one standing wins.
 
 ### Paint the Room

@@ -17,8 +17,9 @@ use super::protocol::{format_hid_command_to, HidLink};
 use super::{GamepadSource, GamepadState, MAX_RATE_HZ, MAX_RUMBLE_MS};
 use std::time::{Duration, Instant};
 
-/// The most Sony HID handles the helper holds at once.
-pub const MAX_SONY: usize = 4;
+/// The most Sony HID handles the helper holds at once: two threads each, so it is not without
+/// end. More pads than Bluetooth carries at once.
+pub const MAX_SONY: usize = 16;
 /// A Sony pad's rumble target is `SONY_RUMBLE_BASE + handle` in the hub's rumble slot numbers
 /// (`0..=3` are `XInput` slots), so [`super::GamepadHub::rumble_on`] reaches it with no new
 /// argument.
@@ -122,9 +123,40 @@ pub fn add_sony_pads(
             key: mac.map_or(ControllerKey::Hid(*idx), ControllerKey::Mac),
             slot,
             rumble_slot: Some(SONY_RUMBLE_BASE + idx),
+            light: Some(*idx),
             state: *state,
         });
     }
+}
+
+/// Finds each listed pad its own Sony handle, by MAC: that is its light bar, and its motors
+/// when it has no `XInput` slot. `handles` are the open handles and the MAC of each, if known.
+///
+/// A pad whose MAC nobody knows is given a handle only when there is no doubt: one pad, and
+/// a handle no other pad has. Lighting the wrong controller is worse than lighting none.
+pub fn claim_handles(devices: &mut [ControllerDevice], handles: &[(u8, Option<[u8; 6]>)]) {
+    for d in devices.iter_mut().filter(|d| d.light.is_none()) {
+        let ControllerKey::Mac(mac) = d.key else {
+            continue;
+        };
+        d.light = handles.iter().find(|(_, m)| *m == Some(mac)).map(|h| h.0);
+        if d.rumble_slot.is_none() {
+            d.rumble_slot = d.light.map(|i| SONY_RUMBLE_BASE + i);
+        }
+    }
+    if let [only] = devices {
+        if only.light.is_none() {
+            only.light = spare_handle(&[], handles);
+        }
+    }
+}
+
+/// The first open handle that is no listed pad's. With one lamp and one such handle, it is the
+/// lamp's as far as anybody can tell.
+#[must_use]
+pub fn spare_handle(devices: &[ControllerDevice], handles: &[(u8, Option<[u8; 6]>)]) -> Option<u8> {
+    let free = |i: u8| devices.iter().all(|d| d.light != Some(i));
+    handles.iter().map(|h| h.0).find(|i| free(*i))
 }
 
 /// The Sony handle a rumble slot number names, if it is one.
@@ -264,7 +296,8 @@ impl HidPads {
 
     /// The helper commands that bring every open handle up to date at `now`: one report for
     /// each whose motors or light bar changed since it was last sent. `motors` is false while
-    /// an `XInput` pad is live (`DS4Windows` drives the `DualShock` 4 motors then).
+    /// an `XInput` pad is live (`DS4Windows` drives the `DualShock` 4 motors then); a handle
+    /// asked to rumble itself drives its own, because only a pad with no `XInput` slot is.
     pub fn tick(&mut self, now: Instant, motors: bool) -> Vec<String> {
         let mut out = Vec::new();
         for (i, p) in self.pads.iter_mut().enumerate() {
@@ -272,6 +305,7 @@ impl HidPads {
                 continue;
             }
             let (heavy, light) = p.rumble.map_or((0, 0), |r| r.level(now));
+            let motors = motors || p.rumble.is_some();
             let (rgb, on, off) = p.light.unwrap_or((DEFAULT_RGB, 0, 0));
             let want = Want {
                 heavy,

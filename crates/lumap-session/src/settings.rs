@@ -3,6 +3,7 @@
 //! Stored as TOML under the platform config directory (`LUMAP_CONFIG_DIR` overrides it, which
 //! the tests use). Missing or unreadable settings fall back to defaults; saving is best effort.
 
+use crate::state::pad_book::PadBook;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -83,6 +84,9 @@ pub struct Settings {
     /// The built-in games' best scores, sound and rounds.
     #[serde(default)]
     pub games: crate::state::game_scores::RoomGameSettings,
+    /// The numbers and names of the controllers this computer has met.
+    #[serde(default, skip_serializing_if = "PadBook::is_empty")]
+    pub pads: PadBook,
     /// The size the editor's window was last given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<WindowSize>,
@@ -396,6 +400,12 @@ pub struct PowerStatus {
     pub controller_dim: Option<lumap_core::haptics::PowerDimConfig>,
     /// Rumble scale multiplier (`0.0..=1.0`).
     pub rumble_scale: f32,
+    /// The computer is saving power, so every controller's light bar is dimmed.
+    pub dims_all_pads: bool,
+    /// A controller whose own battery is low is dimmed.
+    pub dims_low_pads: bool,
+    /// How far a dimmed light bar is dimmed (`0.0..=1.0`).
+    pub dim_factor: f32,
     /// Ambient wall mix scale (`0.0..=1.0`).
     pub ambient_scale: f64,
     /// Throttle editor UI previews to ~30 FPS outside live Show Mode.
@@ -418,11 +428,43 @@ impl Default for PowerStatus {
             pad_critical: false,
             controller_dim: None,
             rumble_scale: 1.0,
+            dims_all_pads: false,
+            dims_low_pads: false,
+            dim_factor: 1.0,
             ambient_scale: 1.0,
             cap_30fps: false,
             pause_previews: false,
             reason: "Normal power",
         }
+    }
+}
+
+impl PowerStatus {
+    /// What saving power does to the controller reading `pad`: how its light bar is dimmed, and
+    /// the share its rumble is cut to. Its own battery counts, not another controller's.
+    #[must_use]
+    pub fn for_pad(
+        &self,
+        pad: &lumap_sources::live_input::gamepad::GamepadState,
+    ) -> (Option<lumap_core::haptics::PowerDimConfig>, f32) {
+        let low = self.dims_low_pads && pad.is_low_battery();
+        let critical = self.dims_low_pads && pad.is_critical_battery();
+        let dim = (self.dims_all_pads || low).then(|| lumap_core::haptics::PowerDimConfig {
+            factor: if critical {
+                self.dim_factor.min(0.15)
+            } else {
+                self.dim_factor
+            },
+            steady: true,
+        });
+        let rumble = if critical {
+            0.0
+        } else if dim.is_some() {
+            0.5
+        } else {
+            1.0
+        };
+        (dim, rumble)
     }
 }
 
@@ -452,22 +494,13 @@ pub fn evaluate_power(
     let pad_critical =
         pad.is_some_and(lumap_sources::live_input::gamepad::GamepadState::is_critical_battery);
 
-    let dim_for_laptop = eco_active && cfg.dim_controller_on_energy_saver;
-    let dim_for_pad = pad_low && cfg.dim_controller_on_pad_low_battery;
-    let controller_dim = (dim_for_laptop || dim_for_pad).then(|| {
-        let base = f32::from(cfg.controller_dim_percent.min(100)) / 100.0;
-        lumap_core::haptics::PowerDimConfig {
-            factor: if pad_critical { base.min(0.15) } else { base },
-            steady: true,
-        }
-    });
-    let rumble_scale = if pad_critical && cfg.dim_controller_on_pad_low_battery {
-        0.0
-    } else if dim_for_laptop || dim_for_pad {
-        0.5
-    } else {
-        1.0
+    let saving = PowerStatus {
+        dims_all_pads: eco_active && cfg.dim_controller_on_energy_saver,
+        dims_low_pads: cfg.dim_controller_on_pad_low_battery,
+        dim_factor: f32::from(cfg.controller_dim_percent.min(100)) / 100.0,
+        ..PowerStatus::default()
     };
+    let (controller_dim, rumble_scale) = saving.for_pad(&pad.copied().unwrap_or_default());
     let ambient_scale = if eco_active && cfg.dim_ambient_on_energy_saver {
         f64::from(cfg.ambient_dim_percent.clamp(10, 100)) / 100.0
     } else {
@@ -501,6 +534,7 @@ pub fn evaluate_power(
         cap_30fps: eco_active && cfg.cap_fps_in_energy_saver,
         pause_previews: eco_active && cfg.pause_heavy_previews,
         reason,
+        ..saving
     }
 }
 
@@ -534,6 +568,7 @@ impl Default for Settings {
             last_setlist: None,
             stick_rests: std::collections::BTreeMap::new(),
             games: crate::state::game_scores::RoomGameSettings::default(),
+            pads: PadBook::default(),
             window: None,
         }
     }
@@ -751,6 +786,7 @@ mod tests {
         assert_eq!(studio.ui_mode.label(), "Studio");
         assert_eq!(UiMode::Starter.label(), "Starter");
         assert!(s.stick_rests.is_empty(), "an old file has no stick rests");
+        assert!(s.pads.is_empty(), "nor any controller's name");
     }
 
     #[test]
@@ -758,6 +794,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.toml");
         let mut s = Settings::default();
+        s.pads.meet(&["mac:01".into()]);
+        assert!(s.pads.rename("mac:01", "Shelf").is_ok());
         s.stick_rests
             .insert("slot:0".into(), [0.0, 0.15, -0.02, 0.0]);
         s.stick_rests
@@ -765,6 +803,7 @@ mod tests {
         s.save_to(&path).unwrap();
         let back = Settings::load_from(&path).unwrap();
         assert_eq!(back.stick_rests, s.stick_rests);
+        assert_eq!(back.pads.name("mac:01").as_deref(), Some("Shelf"));
     }
 
     #[test]

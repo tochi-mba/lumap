@@ -1,6 +1,6 @@
 ---
 id: sound-things-leave-the-wall
-title: "Things walk off the wall and you hear them go round behind you"
+title: Things walk off the wall and you hear them go round behind you
 status: open
 priority: 3
 area: ambient

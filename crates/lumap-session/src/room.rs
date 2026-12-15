@@ -9,9 +9,11 @@
 
 use super::scan::ScanData;
 use super::vision::{PaintFloor, Shared as VisionShared, OFF_CANVAS};
+use lumap_core::game::ControllerLocation;
 use lumap_core::geom::Vec2;
 use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
 use lumap_sources::{Frame, FrameSource};
+use lumap_vision::room_fx::Lamp;
 use lumap_vision::{letters, paint, physics, shadow, shadowplay, trace, Gray, Rgba};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -20,6 +22,7 @@ use std::time::{Duration, Instant};
 
 pub mod fields;
 pub mod light_fx;
+mod listening;
 mod nature;
 mod shadows;
 pub mod signals;
@@ -643,17 +646,6 @@ fn backlit(effect: RoomEffect) -> bool {
     matches!(effect, RoomEffect::ShadowFill | RoomEffect::ShadowMonsters)
 }
 
-/// The beat of the song the jukebox is heard playing, at clock time `now` of the room's
-/// ear, when the show maker listened to it; `None` while no listened song is heard, so the
-/// ear guesses from the level. The jukebox says where a song is only once its sound has been
-/// heard and the cues put in step with it, so a song that starts late never beats early.
-fn song_beat(editor: &super::Editor, now: f64) -> Option<signals::KnownBeat> {
-    let (track, into) = editor.jukebox.heard_place()?;
-    let path = &editor.project.soundtrack.tracks.get(track)?.path;
-    let song = editor.project.beatmap.song(path)?;
-    signals::known_beat(song, into, now)
-}
-
 /// The live room and paint sources the app has attached, by source id.
 #[derive(Default)]
 pub struct Runtime {
@@ -666,8 +658,10 @@ pub struct Runtime {
     born: Option<Instant>,
     /// Follows the room's sound for the effects.
     ear: signals::Ear,
-    /// Follows the controller's triggers for the effects.
-    trigger: signals::Trigger,
+    /// Follows each lamp's triggers for the effects, by the controller's id.
+    triggers: HashMap<String, signals::Trigger>,
+    /// The lamps located when the room was last listened to, with where each stands.
+    lamps: Vec<(Lamp, ControllerLocation)>,
     /// Each paint source's newest frame, by source id, shared with the thread that draws it.
     paint_frames: HashMap<String, Arc<Mutex<Option<Arc<Frame>>>>>,
     /// Which canvas pixel each camera pixel sees, by projector: for the scan (by address) and
@@ -736,37 +730,6 @@ impl Runtime {
         out
     }
 
-    /// What is happening in the room at `now` for every room source, all but where the
-    /// controller sits on each one's projector and the Simulated Wall's pointer: the sound
-    /// (the louder of the songs and the ambient sound), the triggers and the light bar.
-    fn listen(&mut self, editor: &super::Editor, now: Instant) -> LiveSignals {
-        let secs = now
-            .saturating_duration_since(*self.born.get_or_insert(now))
-            .as_secs_f64();
-        let level = [editor.jukebox.levels(), editor.ambient_sound.levels()]
-            .into_iter()
-            .flatten()
-            .map(|[l, r]| l.max(r))
-            .fold(0.0, f32::max);
-        self.ear.hear(level, secs);
-        self.ear.know(song_beat(editor, secs));
-        // The room pad: the room-lamp controller, else Player 1 (see `state::pads`).
-        let pad = editor.room_pad();
-        let pressure = if pad.connected {
-            f32::from(pad.lt.max(pad.rt)) / 255.0
-        } else {
-            0.0
-        };
-        self.trigger.feel(pressure, secs);
-        let mut out = LiveSignals {
-            controller_rgb: editor.game.active_lightbar.map(|c| f32::from(c) / 255.0),
-            ..LiveSignals::default()
-        };
-        self.ear.fill(&mut out, secs);
-        self.trigger.fill(&mut out, secs);
-        out
-    }
-
     /// Sets an offline virtual shadow/light pointer from the Simulated Wall Mini-Window
     /// (`(projector_id, normalized_uv, is_light_spot)`).
     pub fn set_sim_pointer(&mut self, pointer: Option<(String, [f32; 2], bool)>) {
@@ -829,11 +792,8 @@ impl Runtime {
                 }
                 _ => None,
             };
-            let located = editor.project.game.controller_location.as_ref();
             let signals = LiveSignals {
-                controller_pos: located.and_then(|l| {
-                    signals::controller_on(l.projector.as_deref(), l.projector_pos, &projector)
-                }),
+                lamps: self.lamps_on(&projector),
                 sim_pointer,
                 ..heard
             };

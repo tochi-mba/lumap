@@ -1,6 +1,6 @@
 ---
 id: sound-knock-where-are-your-speakers
-title: "Where did that knock come from? Set up any speakers in a minute, by ear"
+title: Where did that knock come from? Set up any speakers in a minute, by ear
 status: open
 priority: 2
 area: ambient

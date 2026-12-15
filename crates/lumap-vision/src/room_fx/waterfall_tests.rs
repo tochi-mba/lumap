@@ -4,6 +4,7 @@ use super::*;
 use crate::image::Gray;
 use crate::room_features::FeatureKind;
 use crate::room_fx::nature::fixture::{clear_is_black, feature, fields, lit};
+use crate::room_fx::Lamp;
 
 const DT: f32 = 1.0 / 30.0;
 
@@ -81,8 +82,20 @@ fn the_fountain_runs_and_nothing_grows_once_it_is_running() {
         }
     });
     let drive = Drive {
-        controller: Some([90.0, 75.0]),
-        controller_rgb: [1.0, 0.0, 0.5],
+        lamps: [
+            Lamp {
+                pos: [90.0, 75.0],
+                rgb: [1.0, 0.0, 0.5],
+                trigger: 1.0,
+                ..Lamp::default()
+            },
+            Lamp {
+                pos: [20.0, 75.0],
+                ..Lamp::default()
+            },
+        ]
+        .into_iter()
+        .collect(),
         trigger: 1.0,
         audio: 1.0,
         beat: 1.0,

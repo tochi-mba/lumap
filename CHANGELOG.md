@@ -24,11 +24,17 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - An action camera's card says what its live picture costs before it is asked for (one picture each time the camera is switched on), that leaving its Wi-Fi ends it, when the camera cannot be reached, and when it *needs restarting* (its battery out and in). The go-live check and the lab tell that apart from a camera that is only late.
 - The phone remote's QR code opens an `https` page, so *Hold to talk* and the light sensor can work on a phone. The phone warns once about the certificate lumap made itself; the plain link stands under the QR code for a phone that will not go past that, and is what the QR code shows when the secure address cannot open.
 - *Mix in linear light*, a switch in a projector's *Colour & white balance* (`/output/<id>/linear_light`): layers add up the way light does, so a crossfade does not dip and soft edges and added layers keep their colour. It is off until you switch it on, because see-through layers come out brighter. Not yet judged on a real wall.
+- Any number of controllers can stand in the room as lamps while any number of others are played with. *Use as a lamp* on a controller's card makes it one, *Play with it* picks it up again, and *Locate all lamps* lights one at a time and finds each with the camera. Every lamp has its own place, colour, brightness and buzz, and the room effects, the arcs and the Simulated Wall follow them all. A show with one lamp opens with it where it stood.
+- A card for every controller: its light, its name, player or lamp, battery, and whether it is located. Press a button on one and its card lights up; click the name to give it one of its own ("Shelf"), which stays with the controller. One that is switched off is listed under *Not here now* with the part it comes back to.
+- A lamp whose light lumap cannot reach, or that the camera does not see, is placed with a click on the wall picture (*Place it by hand*). One that was moved says so and offers *Locate again*, one with a low battery says so before it goes out, and an Xbox controller that may have changed places is asked about (*Is this still Shelf?*).
+- A built-in game waits for a player whose controller ran flat or went out of reach: it holds still, says who is missing on the wall, and goes on three seconds after they are back, or without them (*Play without Pad 2*, Cross held for a second on another controller, or after five seconds in a show).
+- `/game/lamp/<number>/rgb`, `/brightness`, `/rumble` and `/follow` set one lamp over OSC, `stage.json` lists every lamp, and `POST /lab/locate_controller` takes `{"pad": "<name>"}`.
 
 ### Changed
 
 - The looks with a pulse in a made show (the disco floor, the edge chase, the radar) change on the song's own beats: after a GO, a scrub or a pause, and when the song is heard late. They ran at its tempo but beside its beat. *Keep the song's beat* in a look's settings (`/source/<id>/beats_per_cycle`) does the same for your own. The contour map, Bauhaus, screen and laser looks of a made show move with the music. Make the show again to have this in a show you have.
 - GO and **Back** move by part of the show: they pass over the hits of a made show, *Next* names the next part and when it comes, and Back goes to the start of the part first when it has run for more than two seconds. A song that plays is moved there without a gap; it used to be opened again at every GO.
+- There is a player seat for every controller, where there were four. Each player's light has the colour they have on the wall, and PlayStation controllers past the fourth keep their own light and rumble.
 - lumap is now free for personal and other non-commercial use, under the PolyForm Noncommercial License 1.0.0; making money with it needs a commercial licence from REX Technologies. Versions up to 0.14.0 were released under MIT OR Apache-2.0 and stay so. The installer shows the licence.
 - The command that stops a built-in game is called *Stop the room game*: it said *Stop Room Breaker* whichever game ran.
 - The whole-room view and the companion's view of the wall take the projectors' pictures from the graphics card instead of drawing them again on the processor.
@@ -38,6 +44,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A player whose Xbox controller drops out keeps the seat, for 20 seconds or as long as a built-in game runs, where the next player took it at once. With seat 2 empty the next in line plays second, and a hit felt by Player 2 no longer cuts off a haptic clip.
+- A built-in game keeps hearing the controllers on every page, and nothing goes on being steered by a controller that nobody reads any more.
+- A controller that DS4Windows shows a second time as an Xbox one, or that is on a cable and on Bluetooth at once, is one controller in the list, and one standing in the room as a lamp never takes a player's seat.
+- Opening another show no longer forgets where each controller's sticks rest, and sentences in the scan results no longer have a wide gap in the middle.
 - A second controller that is only switched on no longer joins a game: it plays from its first press. A light the camera saw once no longer steers a game for ever.
 - When an action camera's live picture ends, the log says how long it ran, what it carried, and whether the camera still answered.
 - An action camera's picture that arrives cut short is plain grey below the cut, not filled with a made-up checkered pattern, and the log says what the first picture is made of and whether its data covers the whole of it.
