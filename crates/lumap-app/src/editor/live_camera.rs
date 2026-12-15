@@ -169,10 +169,12 @@ impl LumapApp {
             let Some(eye) = scan.eye(&camera) else {
                 continue;
             };
+            // What one camera should see says nothing about another's picture.
+            let kept = format!("{projector}\n{camera}");
             let fresh = self
                 .live
                 .shadows
-                .get(&projector)
+                .get(&kept)
                 .is_some_and(|(t, _)| now.duration_since(*t) < SHADOW_EVERY);
             if !fresh {
                 // What the camera should see where nobody stands: the show behind the effects
@@ -197,9 +199,9 @@ impl LumapApp {
                     projected: Arc::new(in_camera(eye.corr, &steady)),
                     paint: Vec::new(),
                 };
-                self.live.shadows.insert(projector.clone(), (now, input));
+                self.live.shadows.insert(kept.clone(), (now, input));
             }
-            if let Some((_, input)) = self.live.shadows.get(&projector) {
+            if let Some((_, input)) = self.live.shadows.get(&kept) {
                 out.push(input.clone());
             }
         }
@@ -222,10 +224,12 @@ impl LumapApp {
             let Some(eye) = scan.eye(&camera) else {
                 continue;
             };
+            // What one camera should see says nothing about another's picture.
+            let kept = format!("{projector}\n{camera}");
             let fresh = self
                 .live
                 .lit
-                .get(&projector)
+                .get(&kept)
                 .is_some_and(|(t, _)| now.duration_since(*t) < SHADOW_EVERY);
             if !fresh {
                 let (painted, paint): (Vec<String>, Vec<vision::PaintFloor>) =
@@ -246,9 +250,9 @@ impl LumapApp {
                     // The paint is read through the map of the scan's own camera.
                     paint: if eye.main { paint } else { Vec::new() },
                 };
-                self.live.lit.insert(projector.clone(), (now, input));
+                self.live.lit.insert(kept.clone(), (now, input));
             }
-            if let Some((_, input)) = self.live.lit.get(&projector) {
+            if let Some((_, input)) = self.live.lit.get(&kept) {
                 out.push(input.clone());
             }
         }

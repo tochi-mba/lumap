@@ -123,8 +123,8 @@ fn slot_row(
         );
         let look = look_row(ui, hub, state, slot);
         if slot.is_actioncam() {
-            exposure_row(ui, editor, slot);
             actioncam_line(ui, slot, st);
+            exposure_row(ui, editor, slot);
         } else {
             camera_light::trouble(ui, hub, &slot.hub_key(), &slot.name);
         }

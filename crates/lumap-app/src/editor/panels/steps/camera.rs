@@ -342,7 +342,7 @@ fn preview(
         still_trying(ui);
     }
     let t = ui.input(|i| i.time);
-    let id = egui::Id::new(("lumap-camera-preview", device));
+    let id = egui::Id::NULL.with(("lumap-camera-preview", device));
     let last = camera_light::not_live(ui, id, &*stream, hub.health(device).reason, t);
     let stale = state
         .camera_tex

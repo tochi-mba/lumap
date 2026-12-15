@@ -364,8 +364,7 @@ fn an_action_camera_s_card_says_what_its_picture_costs_and_when_it_needs_restart
 
     // It ends: the pill is its own, and nothing promises it will come back by itself.
     let told = format!("The camera ended its live picture. {ACTIONCAM_SPENT_ADVICE}");
-    let hold = h.state().camera.stream(&key).unwrap();
-    hold.stop(&told);
+    rig.fail_for_good(&told);
     let status = h.state().camera.status_for(&key);
     assert!(
         matches!(&status, crate::editor::camera::CameraStatus::NeedsRestart(why) if *why == told),

@@ -104,8 +104,8 @@ pub fn may_start(
     (place, key, name): (&str, &str, &str),
     pressed: bool,
 ) -> bool {
-    let agreed = egui::Id::new(("lumap-one-picture-agreed", key));
-    let asking = egui::Id::new(("lumap-one-picture-asking", place, key));
+    let agreed = egui::Id::NULL.with(("lumap-one-picture-agreed", key));
+    let asking = egui::Id::NULL.with(("lumap-one-picture-asking", place, key));
     // One that has given its picture may have had its battery out since: lumap only learns
     // that by asking, so that press is asked about like the first.
     let ended = matches!(actioncam::life(key), Life::Ended(_));

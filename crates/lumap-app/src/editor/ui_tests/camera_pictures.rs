@@ -52,6 +52,7 @@ fn picture() -> Frame {
 /// Cameras that show [`picture`], or say `fails`.
 struct Rig {
     works: FakeCamera,
+    action: FakeCamera,
     fails: Option<String>,
 }
 
@@ -63,11 +64,15 @@ impl CameraBackend for Rig {
         if let Some(why) = self.fails.as_ref().filter(|_| d == AWAY) {
             return Err(SourceError::Video(d.into(), why.clone()));
         }
-        self.works.open(d, s)
+        if d == "Room webcam" {
+            self.works.open(d, s)
+        } else {
+            self.action.open(d, s)
+        }
     }
 }
 
-fn window(fails: Option<String>) -> Harness<'static, LumapApp> {
+fn window(fails: Option<String>) -> (Harness<'static, LumapApp>, Arc<Rig>) {
     let mut editor = Editor::new(demo_project(), None);
     editor.project.camera.device = "Room webcam".into();
     editor.project.camera.views.push(CameraSlot {
@@ -87,13 +92,11 @@ fn window(fails: Option<String>) -> Harness<'static, LumapApp> {
     });
     let rig = Arc::new(Rig {
         works: FakeCamera::new(
-            ["Room webcam", KEY]
-                .iter()
-                .map(|n| CameraInfo::new(n, n))
-                .collect(),
+            vec![CameraInfo::new("Room webcam", "Room webcam")],
             20,
             Arc::new(|_| picture()),
         ),
+        action: FakeCamera::new(vec![CameraInfo::new(KEY, KEY)], 20, Arc::new(|_| picture())),
         fails,
     });
     let mut h = Harness::builder()
@@ -103,10 +106,10 @@ fn window(fails: Option<String>) -> Harness<'static, LumapApp> {
         .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app(editor));
     crate::theme::apply(&h.ctx);
     h.state_mut().editor.cameras = Arc::clone(&rig) as Arc<_>;
-    h.state_mut().camera = listed(CameraHub::new(rig as Arc<_>));
+    h.state_mut().camera = listed(CameraHub::new(Arc::clone(&rig) as Arc<_>));
     workspace(&mut h, "Rig");
     h.run_steps(4);
-    h
+    (h, rig)
 }
 
 fn shot(h: &mut Harness<'static, LumapApp>, name: &str) {
@@ -130,7 +133,7 @@ fn look(h: &mut Harness<'static, LumapApp>) {
 #[test]
 fn camera_pictures() {
     let _settings = settings_guard();
-    let mut h = window(None);
+    let (mut h, rig) = window(None);
     h.get_by_label("Look through it").scroll_to_me();
     h.run_steps(26);
     shot(&mut h, "01 Rig camera row, label on one line.png");
@@ -153,14 +156,13 @@ fn camera_pictures() {
     click(&mut h, "-1 1/3 stops");
     h.run_steps(6);
     shot(&mut h, "06 exposure chosen.png");
-    let hold = h.state().camera.stream(KEY).unwrap();
-    hold.stop(&format!(
+    rig.action.fail_for_good(&format!(
         "The camera ended its live picture. {ACTIONCAM_SPENT_ADVICE}"
     ));
     h.run_steps(190);
     shot(&mut h, "07 error, the camera needs restarting.png");
 
-    let mut h = window(Some(format!(
+    let (mut h, rig) = window(Some(format!(
         "{ACTIONCAM_AWAY_MSG}. Nothing answered at 127.0.0.10:8081"
     )));
     h.get_by_label("Look through sofa").scroll_to_me();
@@ -180,8 +182,8 @@ fn camera_pictures() {
         h.run_steps(1);
         h.state().camera.stream("Room webcam").is_some()
     }));
-    let hold = h.state().camera.stream("Room webcam").unwrap();
-    hold.stop(lumap_sources::camera_hub::WENT_PAUSED);
+    rig.works
+        .fail_for_good(lumap_sources::camera_hub::WENT_PAUSED);
     h.run_steps(190);
     shot(&mut h, "09 error, the phone is locked.png");
     panic!("the pictures are in this run's files");

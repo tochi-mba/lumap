@@ -26,7 +26,7 @@ pub const BUSY: &str =
 pub struct LiveState {
     /// Last camera readings, for Camera learn edges.
     pub(super) previous: Vec<CamEvent>,
-    /// Shadow inputs per projector and when they were made.
+    /// Shadow inputs per projector and camera, and when they were made.
     pub(super) shadows: HashMap<String, (Instant, ShadowInput)>,
     /// What each projector somebody paints on with a light shows, and when that was worked out.
     pub(super) lit: HashMap<String, (Instant, ShadowInput)>,
@@ -767,9 +767,6 @@ impl LumapApp {
             .as_ref()
             .is_none_or(|v| v.camera() != device || !v.watches(&stream))
         {
-            // What another camera was expected to see says nothing about this one's picture.
-            self.live.shadows.clear();
-            self.live.lit.clear();
             self.vision = Some(Vision::start(&device, stream, vision::models_dir()));
         }
         let shadow_inputs = if shadows {
