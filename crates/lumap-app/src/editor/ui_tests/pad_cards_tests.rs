@@ -246,6 +246,7 @@ fn a_lamp_that_goes_is_missed_by_name_and_can_be_forgotten() {
     let lamp = sony(1).id();
     let mut h = with(&pads);
     h.state_mut().editor.rename_pad(&lamp, "Shelf");
+    settle(&mut h);
     click(&mut h, &lamp_label("Shelf"));
     h.state_mut().editor.place_lamp(&lamp, place(0.4));
     pads[1].state.battery = Some("Dying");
@@ -337,10 +338,15 @@ fn escape_stops_placing_and_moves_nothing() {
     let mut h = with(&pads);
     click(&mut h, &lamp_label("Pad 2"));
     show(&mut h, &pads);
+    // A game that runs is not what Escape ends first.
+    h.state_mut().editor.start_room_game(GameKind::RoomBreaker);
+    settle(&mut h);
     click(&mut h, &place_label("Pad 2"));
+    assert!(h.query_by_label(STOP_PLACING).is_some());
     h.key_press(Key::Escape);
     settle(&mut h);
     assert!(h.query_by_label(STOP_PLACING).is_none());
+    assert!(h.state().editor.builtin_game_active());
     assert!(h
         .state()
         .editor

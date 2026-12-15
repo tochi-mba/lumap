@@ -125,10 +125,6 @@ pub fn on_canvas(
     let Some((id, name)) = placing else {
         return false;
     };
-    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-        editor.game.pads.placing = None;
-        return true;
-    }
     if let Some(at) = response.hover_pos().filter(|p| map.rect.contains(*p)) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
         painter.circle_stroke(at, 9.0, Stroke::new(2.0, crate::theme::SIGNAL));
