@@ -48,3 +48,5 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [sim] a small simulation, [calc] worked out, [read] read in the paper, [docs] from the skill,
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
+
+Note (2026-12-15, every-control): From the audit of every control: today's banner (follow_wizard.rs:95-135) makes 'Redesign', the rarer answer, the bright button and 'Re-fit', the right one, small. Use one set of words for both: 'The projector was bumped. Put the picture back?' with 'Put it back' bright. See controls-scan-and-moved.
