@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-vision/src/trace.rs, crates/lumap-sources/src/soundscape.rs, crates/lumap-sources/src/audio/mixer.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
-depends: [ledges-that-lean]
+depends: []
 added: 2026-12-15
 ---
 Pitch: An upright bar of light crosses the wall like the comb of a music box and plays what it

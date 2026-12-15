@@ -68,6 +68,7 @@ pub fn wire_state(state: &RemoteState, role: RemoteRole) -> Value {
             .filter(|_| role == RemoteRole::Full)
             .map_or(Value::Null, wire_assistant),
         "style_packs": if room { style_packs() } else { Value::Null },
+        "room_edges": if room { json!(state.room_edges) } else { Value::Null },
         "secure_port": state.secure_port,
     })
 }
@@ -397,6 +398,7 @@ mod tests {
                 "params",
                 "recording",
                 "role",
+                "room_edges",
                 "secure_port",
                 "style_packs",
                 "transport",
@@ -453,7 +455,14 @@ mod tests {
         assert_eq!(show["recording"], true);
         assert!(show["params"].get("/ambient/level").is_none());
         assert!(show["params"].get("/show/master").is_some());
-        for key in ["ambient", "companion", "game", "assistant", "style_packs"] {
+        for key in [
+            "ambient",
+            "companion",
+            "game",
+            "assistant",
+            "style_packs",
+            "room_edges",
+        ] {
             assert_eq!(show[key], Value::Null, "show sees {key}");
         }
 
@@ -501,7 +510,7 @@ mod tests {
     #[test]
     fn an_empty_state_has_every_key() {
         let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
-        assert_eq!(wire.as_object().unwrap().len(), 14);
+        assert_eq!(wire.as_object().unwrap().len(), 15);
         assert_eq!(wire["secure_port"], Value::Null, "no secure door, no port");
         assert_eq!(wire["ambient"], Value::Null);
         assert_eq!(wire["assistant"], Value::Null);

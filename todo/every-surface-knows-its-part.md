@@ -4,7 +4,7 @@ title: Every surface knows its part: stage, star, chorus, line, spark, reading p
 status: open
 priority: 2
 area: scan
-files: [crates/lumap-vision/src/room_features.rs, crates/lumap-core/src/autoshow/mod.rs, crates/lumap-session/src/state/music.rs]
+files: [crates/lumap-vision/src/room_features/mod.rs, crates/lumap-core/src/autoshow/mod.rs, crates/lumap-session/src/state/music.rs]
 depends: []
 added: 2026-12-15
 ---

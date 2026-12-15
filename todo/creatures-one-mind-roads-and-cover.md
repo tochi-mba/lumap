@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-session/src/room.rs, crates/lumap-session/src/room/whole.rs, crates/lumap-vision/src/room_fields/anchors.rs, crates/lumap-vision/src/trace.rs, crates/lumap-core/src/pet.rs]
-depends: [ledges-that-lean]
+depends: []
 added: 2026-12-15
 ---
 Groundwork for every new creature. A room effect runs one thread per projector, and

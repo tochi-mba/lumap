@@ -558,6 +558,23 @@ fn room_light_sensor_endpoint_validates_and_parses() {
 }
 
 #[test]
+fn an_edge_of_the_room_is_switched_by_its_id() {
+    assert_eq!(
+        commands(
+            "POST",
+            "/api/room/edge",
+            r#"{"projector":"left","id":"ledge-1","on":true}"#
+        ),
+        vec![RemoteCommand::RoomEdge {
+            projector: "left".into(),
+            id: "ledge-1".into(),
+            on: true,
+        }]
+    );
+    assert!(commands("POST", "/api/room/edge", r#"{"id":"ledge-1"}"#).is_empty());
+}
+
+#[test]
 fn ambient_style_pack_endpoint_validates_and_parses() {
     use lumap_core::style_pack::StylePack;
     let state = RemoteState::default();

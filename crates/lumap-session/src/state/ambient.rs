@@ -192,7 +192,7 @@ impl Editor {
         !self.show_mode || !self.show_has_the_room()
     }
 
-    fn show_has_the_room(&self) -> bool {
+    pub(super) fn show_has_the_room(&self) -> bool {
         let part_way = self.cues.since.is_some()
             && self
                 .cues
@@ -202,13 +202,13 @@ impl Editor {
     }
 
     /// True while a calibration overlay is drawn over the show (it is not, live).
-    fn wall_is_needed(&self) -> bool {
+    pub(super) fn wall_is_needed(&self) -> bool {
         !self.show_mode && self.project.outputs.iter().any(|o| o.overlay.is_some())
     }
 
     /// True while something covers the wall and gives it back: a scan's stripes, a check's
     /// white, a pattern, the reveal after a scan.
-    fn wall_is_borrowed(&self) -> bool {
+    pub(super) fn wall_is_borrowed(&self) -> bool {
         self.scan_pattern.is_some() || self.reveal.is_some()
     }
 

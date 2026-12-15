@@ -42,11 +42,10 @@ in the way. *Unreached shadows* in Design's *Overlays* menu shows them after a s
 when you right-click the canvas). Keep words and
 faces off them, or light that place with a second projector.
 
-## Focus, optics and room features
+## Focus, optics and room edges
 
-*Focus map*, *Simulate room optics*, *Unreached shadows* and *Room features* are in Design's
+*Focus map*, *Simulate room optics*, *Unreached shadows* and *Room edges* are in Design's
 *Overlays* menu and are described above. The scan
 results sheet has the same layers as toggles (*Relief*, *Focus blur*, *Unreached shadows*,
-*Troubles*, *Room features*). Room features also have their own list in Design's **Library**,
-with *Put light here* to frame a ledge; see [Room effects](room-effects.md)
-for what the room effects do with them.
+*Troubles*, *Room edges*). Design's **Library** lists the edges too, with a switch that lights
+each one; see [Light on the room's edges](room-effects.md#light-on-the-rooms-edges).

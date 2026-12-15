@@ -219,30 +219,32 @@ mod tests {
         let mut scan = crate::scan::leaning_scan("left");
         scan.features = vec![
             RoomFeature {
-                id: "clutter-1".into(),
-                kind: FeatureKind::Clutter,
-                outline: vec![
-                    Vec2::new(0.75, 0.0),
-                    Vec2::new(1.0, 0.0),
-                    Vec2::new(1.0, 1.0),
-                    Vec2::new(0.75, 1.0),
-                ],
                 normal: [0.0, 0.0],
-                keep_dark: true,
                 score: 1.0,
+                ..RoomFeature::from_outline(
+                    "clutter-1",
+                    FeatureKind::Clutter,
+                    vec![
+                        Vec2::new(0.75, 0.0),
+                        Vec2::new(1.0, 0.0),
+                        Vec2::new(1.0, 1.0),
+                        Vec2::new(0.75, 1.0),
+                    ],
+                )
             },
             RoomFeature {
-                id: "ledge-1".into(),
-                kind: FeatureKind::Ledge,
-                outline: vec![
-                    Vec2::new(0.1, 0.5),
-                    Vec2::new(0.6, 0.5),
-                    Vec2::new(0.6, 0.52),
-                    Vec2::new(0.1, 0.52),
-                ],
                 normal: [0.0, -1.0],
-                keep_dark: false,
                 score: 1.0,
+                ..RoomFeature::from_outline(
+                    "ledge-1",
+                    FeatureKind::Ledge,
+                    vec![
+                        Vec2::new(0.1, 0.5),
+                        Vec2::new(0.6, 0.5),
+                        Vec2::new(0.6, 0.52),
+                        Vec2::new(0.1, 0.52),
+                    ],
+                )
             },
         ];
         let inputs = Inputs {

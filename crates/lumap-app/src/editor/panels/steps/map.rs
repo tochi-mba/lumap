@@ -380,7 +380,7 @@ fn overlays_menu(
             }
             ui.label(
                 RichText::new(
-                    "The other overlays (wall photo, focus map, shadows, room features, AI zones, \
+                    "The other overlays (wall photo, focus map, shadows, room edges, AI zones, \
                      grid) show in Projector view.",
                 )
                 .weak()
@@ -446,9 +446,9 @@ fn scan_overlays(
             .on_disabled_hover_text("Nothing blocks this projector's light in the scan.");
     });
     ui.add_enabled_ui(has_features, |ui| {
-        ui.checkbox(&mut canvas.show_features, "Room features")
-            .on_hover_text("Ledges, lips, corners and clutter found in the scan")
-            .on_disabled_hover_text("The scan found no ledges, corners or clutter here.");
+        ui.checkbox(&mut canvas.show_features, "Room edges")
+            .on_hover_text("Edges the scan found that look good lit, and clutter to leave dark")
+            .on_disabled_hover_text("The scan found no edges or clutter here.");
     });
     ui.checkbox(&mut canvas.show_found, "Found surfaces")
         .on_hover_text("Flat areas the scan found; click one on the canvas to use it");

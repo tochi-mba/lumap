@@ -19,6 +19,8 @@ fn the_wire_format_of_the_scan_actions() {
         {"do": "square_surface", "surface": "box"},
         {"do": "square_surface", "surface": "box", "checker": true},
         {"do": "follow_camera", "dx": 6.5, "dy": -3},
+        {"do": "room_edge", "edge": "Long ledge, upper left", "on": true, "look": "line"},
+        {"do": "room_edge", "on": false},
         {"do": "pin", "surface": "face", "name": "nose", "at": [0.4, 0.3]},
         {"do": "unpin", "surface": "face", "name": "nose"},
         {"do": "camera", "hold": true},
@@ -54,6 +56,18 @@ fn the_wire_format_of_the_scan_actions() {
             checker: true,
         },
         Action::FollowCamera { dx: 6.5, dy: -3.0 },
+        Action::RoomEdge {
+            edge: Some("Long ledge, upper left".into()),
+            projector: None,
+            on: true,
+            look: Some("line".into()),
+        },
+        Action::RoomEdge {
+            edge: None,
+            projector: None,
+            on: false,
+            look: None,
+        },
         Action::Pin {
             surface: "face".into(),
             name: "nose".into(),

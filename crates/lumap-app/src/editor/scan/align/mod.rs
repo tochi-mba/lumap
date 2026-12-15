@@ -371,7 +371,7 @@ impl LumapApp {
             self.editor.edit(move |p| {
                 for (id, warp, masks) in edits {
                     if let Some(s) = p.surfaces.iter_mut().find(|s| s.id == id) {
-                        s.warp = warp;
+                        s.follow(warp);
                         s.masks = masks;
                     }
                 }

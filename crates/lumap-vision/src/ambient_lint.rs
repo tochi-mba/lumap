@@ -179,7 +179,8 @@ pub fn check(input: &LintInput<'_>) -> Vec<LintFinding> {
     let surf_box = aabb_norm(&input.surface_quad);
     let sw = (surf_box[2] - surf_box[0]).max(1e-6);
     let sh = (surf_box[3] - surf_box[1]).max(1e-6);
-    for feat in input.features {
+    // An edge the scan is not sure of may be paint: light may lie across that.
+    for feat in input.features.iter().filter(|f| f.sure || f.keep_dark) {
         let f_box = aabb_norm(&feat.outline);
         let Some(ov) = intersect_norm(surf_box, f_box) else {
             continue;
@@ -194,15 +195,23 @@ pub fn check(input: &LintInput<'_>) -> Vec<LintFinding> {
         let py1 = ((v1 * f64::from(h)).ceil() as u32).clamp(py0 + 1, h);
 
         let mut region_peak = 0.0_f32;
+        let middle = feat.middle();
         let mut lit_above = false;
         let mut lit_below = false;
-        let mid_y = u32::midpoint(py0, py1);
         for y in py0..py1 {
             for x in px0..px1 {
+                // The box round an edge that leans holds much that is not the edge.
+                let at = Vec2::new(
+                    surf_box[0] + (f64::from(x) + 0.5) / f64::from(w) * sw,
+                    surf_box[1] + (f64::from(y) + 0.5) / f64::from(h) * sh,
+                );
+                if feat.kind.is_edge() && !feat.covers(at) {
+                    continue;
+                }
                 let l = px_luma(input.frame, x, y);
                 region_peak = region_peak.max(l);
                 if l > 0.20 {
-                    if y < mid_y {
+                    if (at - middle).dot(Vec2::new(feat.normal[0], feat.normal[1])) > 0.0 {
                         lit_above = true;
                     } else {
                         lit_below = true;
@@ -224,7 +233,7 @@ pub fn check(input: &LintInput<'_>) -> Vec<LintFinding> {
                     rect_norm: Some(rn),
                 });
             }
-            FeatureKind::Ledge | FeatureKind::Lip => {
+            FeatureKind::Ledge | FeatureKind::Lip | FeatureKind::Upright => {
                 if region_peak > 0.35 {
                     out.push(LintFinding {
                         code: "ledge_cap".into(),
@@ -320,30 +329,32 @@ mod tests {
             }
         }
         let ledge = RoomFeature {
-            id: "ledge-1".into(),
-            kind: FeatureKind::Ledge,
-            outline: vec![
-                Vec2::new(0.1, 0.45),
-                Vec2::new(0.9, 0.45),
-                Vec2::new(0.9, 0.55),
-                Vec2::new(0.1, 0.55),
-            ],
             normal: [0.0, -1.0],
-            keep_dark: false,
             score: 0.9,
+            ..RoomFeature::from_outline(
+                "ledge-1",
+                FeatureKind::Ledge,
+                vec![
+                    Vec2::new(0.1, 0.45),
+                    Vec2::new(0.9, 0.45),
+                    Vec2::new(0.9, 0.55),
+                    Vec2::new(0.1, 0.55),
+                ],
+            )
         };
         let clutter = RoomFeature {
-            id: "clutter-1".into(),
-            kind: FeatureKind::Clutter,
-            outline: vec![
-                Vec2::new(0.2, 0.7),
-                Vec2::new(0.5, 0.7),
-                Vec2::new(0.5, 0.9),
-                Vec2::new(0.2, 0.9),
-            ],
             normal: [0.0, 0.0],
-            keep_dark: true,
             score: 0.9,
+            ..RoomFeature::from_outline(
+                "clutter-1",
+                FeatureKind::Clutter,
+                vec![
+                    Vec2::new(0.2, 0.7),
+                    Vec2::new(0.5, 0.7),
+                    Vec2::new(0.5, 0.9),
+                    Vec2::new(0.2, 0.9),
+                ],
+            )
         };
         let findings = check(&LintInput {
             frame: &frame,

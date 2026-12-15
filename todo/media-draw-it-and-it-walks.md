@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: library
 files: [crates/lumap-core/src/pet.rs, crates/lumap-app/src/editor/panels/steps/pet_ledge.rs, crates/lumap-sources/src/pet.rs, crates/lumap-vision/src/paint/mod.rs, crates/lumap-session/src/room.rs, crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-core/src/project/source_def.rs]
-depends: [media-bring-it-to-life, ledges-that-lean, media-flick-it-at-the-wall]
+depends: [media-bring-it-to-life, media-flick-it-at-the-wall]
 added: 2026-12-15
 ---
 Build it from a photo of a drawing on paper. Drawing in the dark with a torch is a second way in

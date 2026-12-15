@@ -530,6 +530,35 @@ test('the lamp colour goes as one request', async () => {
   assert.equal(swatch.style.background, '#ffbc6e');
 });
 
+test('the Room tab lights the room\'s edges, and shows which are lit', async () => {
+  const h = load();
+  await h.push('state', showState());
+  assert.equal(h.$('edges-card').hidden, true, 'no scan, no card');
+  const edges = [
+    { projector: 'left', id: 'ledge-1', name: 'Long ledge, upper left', on: false, yours: false },
+    { projector: 'left', id: 'ledge-2', name: 'Ledge, lower right', on: true, yours: false },
+    { projector: 'left', id: 'upright-1', name: 'Upright edge, right', on: true, yours: true },
+  ];
+  await h.push('patch', { set: { room_edges: edges } });
+  assert.equal(h.$('edges-card').hidden, false);
+  assert.equal(h.$('edges-state').textContent, '2 lit');
+  const buttons = h.all('#edges button');
+  assert.deepEqual(buttons.map(b => b.textContent), [
+    'Long ledge, upper left: off', 'Ledge, lower right: on', 'Upright edge, right: on',
+  ]);
+  assert.deepEqual(buttons.map(b => b.disabled), [false, false, true]);
+  h.tap(buttons[0]);
+  h.tap(buttons[1]);
+  await settle();
+  assert.deepEqual(h.posts(), [
+    ['/api/room/edge', { projector: 'left', id: 'ledge-1', on: true }],
+    ['/api/room/edge', { projector: 'left', id: 'ledge-2', on: false }],
+  ]);
+  // The same list again leaves the buttons alone: one may be under a finger.
+  await h.push('patch', { set: { room_edges: edges } });
+  assert.equal(h.all('#edges button')[0], buttons[0]);
+});
+
 test('the hold button says what the next press does: held means kept off the wall', async () => {
   const h = load();
   const told = { ...showState(), ambient: { ...showState().ambient, held: false } };

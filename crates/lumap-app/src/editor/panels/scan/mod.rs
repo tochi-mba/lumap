@@ -52,7 +52,7 @@ pub struct ScanUi {
     done_unreached: bool,
     /// Hide trouble overlay boxes on the Scan Done preview.
     done_hide_troubles: bool,
-    /// Show detected room features on the Scan Done preview.
+    /// Show the room's edges on the Scan Done preview.
     done_features: bool,
     /// The found surface or trouble spot pointed at in the results, and a rename under way.
     spots: spots::Pointing,

@@ -213,6 +213,8 @@ fn lab_rule(action: &Action) -> LiveRule {
         | Action::AmbientKeepWall
         | Action::AddSource { .. }
         | Action::SetContent { .. }
+        // Refuses by itself, with the reason, while a show runs.
+        | Action::RoomEdge { .. }
         | Action::SaveMapping { .. }
         | Action::ExportMapping { .. }
         | Action::DeleteMapping { .. }

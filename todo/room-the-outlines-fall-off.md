@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-vision/src/trace.rs, crates/lumap-session/src/room/solids.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
-depends: [ledges-that-lean]
+depends: []
 added: 2026-12-15
 ---
 Pitch: The room is drawn in light along its real edges, then one end of a line comes loose,

@@ -562,26 +562,16 @@ pub fn companion_zones_json(editor: &Editor) -> Value {
                 Vec::new(),
             ),
         };
-    let room_features: Vec<Value> = out_id
-        .as_deref()
-        .and_then(|id| editor.scans.get(id))
-        .map(|scan| {
-            scan.features
-                .iter()
-                .map(|f| {
-                    let rect = super::companion::norm_outline_rect(&f.outline)
-                        .unwrap_or([0.0, 0.0, 0.0, 0.0]);
-                    json!({
-                        "id": f.id,
-                        "kind": f.kind.name(),
-                        "keep_dark": f.keep_dark,
-                        "score": f.score,
-                        "rect": rect,
-                    })
-                })
-                .collect()
+    let room_features: Vec<Value> = editor
+        .room_edges()
+        .iter()
+        .filter(|r| Some(&r.projector) == out_id.as_ref())
+        .map(|r| {
+            let mut v = r.json();
+            v["rect"] = json!(super::companion::norm_outline_rect(&r.quad));
+            v
         })
-        .unwrap_or_default();
+        .collect();
     json!({
         "protocol": PROTOCOL_VERSION,
         "projector": out_id,

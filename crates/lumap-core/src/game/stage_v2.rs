@@ -36,7 +36,7 @@ pub struct StageMask {
 pub struct StageFeature {
     /// The scan's id for it (`"ledge-2"`).
     pub id: String,
-    /// What it is (`"ledge"`, `"lip"`, `"corner"`, `"clutter"`).
+    /// What it is (`"ledge"`, `"lip"`, `"upright"`, `"corner"`, `"clutter"`).
     pub kind: String,
     /// The projector it was found under.
     pub output_id: String,

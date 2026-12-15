@@ -179,9 +179,12 @@ action list.
   `/lab/scan/<id>/photo.png`, `map.png`, `footprint.png`, `steps.png` (white where the room
   steps back, in the camera's view: the edges of things that stand in front of what is behind
   them), `unreached.png` (camera pixels inside the lit area that received no projector light,
-  with occluding edges highlighted), `/lab/scan/<id>/features.json` (detected ledges, lips,
-  corners and keep-dark clutter regions with `kind`, `outline`, `normal`, `keep_dark`,
-  `score`), and `/lab/found/<id>` (each surface's `depth_step` is the share of its outline
+  with occluding edges highlighted), `/lab/scan/<id>/features.json` (the edges worth
+  lighting and the clutter to keep dark, as the **Library** lists them: `id`, `name`, `kind`,
+  `outline`, `normal`, `sure`, `why`, `keep_dark`, `score`, and `light`: `off`, `on`,
+  `kept` or `covered`, with the `surface` that lights it;
+  `{"do": "room_edge", "edge": "Long ledge, upper left", "on": true, "look": "line"}` switches
+  one, and without `edge` all the sure ones), and `/lab/found/<id>` (each surface's `depth_step` is the share of its outline
   that runs along such a step). Each surface in `/lab/state` also includes `occlusion`
   (a plain note when an unreached shadow sits right beside one of its edges, or `null`). A
   projector's `scan` in the state lists `troubles`: areas of the camera's picture that were
@@ -331,6 +334,7 @@ Every action, by its `do`, with the control that does the same in the editor:
 | `step`, `select` | the step tabs; clicking a projector, surface, content or cue (`"what": "cue"` picks it in the cue list) |
 | `add_surface`, `rename_surface`, `straight_screen`, `outline_surface` | "+ surface" (accepts optional `"name"` and `"corners"`); Rename surface (both also work live when idle); Map's "+ Add" ▸ "Straight screen"; "Tools" ▸ "Pick Surface" |
 | `set_corners`, `square_surface`, `snap_edges`, `make_level`, `pin`, `unpin` | dragging corners; the surface inspector's "Fit to scan" ▸ "Square to the object", "Snap to edges", "Make level"; "Tools" ▸ "Pin a point" |
+| `room_edge` | the library's "Light on the room's edges": a row's switch and its look, "All on", "All off" |
 | `align_check` | "Check alignment of all surfaces"; a surface inspector's "Check alignment"; the sheet's "Apply corrections" |
 | `scan_closer` | a surface's "Scan closer"; the sheet's "Skip the close-up checks" |
 | `balance_levels`, `across_room`, `share_picture`, `own_picture`, `follow_camera` | Map's "Tools" ▸ "Balance levels"; the surface menu; the status bar's "Re-align" |

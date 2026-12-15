@@ -78,7 +78,7 @@ impl ScanSession {
                         data.stats.troubles = troubles.iter().map(Into::into).collect();
                         data.stats.careful = careful;
                         data.stats.merged = merged;
-                        data.sharp = scan.sharp;
+                        data.set_sharp(scan.sharp);
                         if let Some(mc) = multicam {
                             data.views = mc.finish();
                         }

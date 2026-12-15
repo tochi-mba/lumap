@@ -52,6 +52,7 @@ pub mod square;
 mod stereo_fit;
 pub mod stereo_pose;
 pub mod studio;
+pub mod testroom;
 pub mod touch;
 pub mod trace;
 pub mod trouble;

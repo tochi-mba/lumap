@@ -13,7 +13,7 @@ use lumap_vision::room_features::FeatureKind;
 /// A scanned ledge Mote can walk: what to call it, and its path in the pet's own picture.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LedgePath {
-    /// The ledge's kind and id, as the Content library names it.
+    /// The ledge's name, as the library lists it.
     pub label: String,
     /// Waypoints in the pet source's `[0, 1]^2`, left to right.
     pub path: Vec<[f64; 2]>,
@@ -112,7 +112,7 @@ pub fn ledge_paths(editor: &Editor, id: &str) -> Result<Vec<LedgePath>, &'static
     let mut found: Vec<(f64, LedgePath)> = scan
         .features
         .iter()
-        .filter(|f| matches!(f.kind, FeatureKind::Ledge | FeatureKind::Lip) && !f.keep_dark)
+        .filter(|f| f.sure && matches!(f.kind, FeatureKind::Ledge | FeatureKind::Lip))
         .filter_map(|f| {
             let outline: Vec<[f64; 2]> = f.outline.iter().map(|p| [p.x, p.y]).collect();
             let path = lumap_core::pet::path_along_ledge(&outline, |p| {
@@ -123,7 +123,7 @@ pub fn ledge_paths(editor: &Editor, id: &str) -> Result<Vec<LedgePath>, &'static
                 ..PetConfig::default()
             }
             .path_length();
-            let label = format!("{} {}", f.kind.label(), f.id);
+            let label = f.name.clone();
             Some((walk, LedgePath { label, path }))
         })
         .collect();

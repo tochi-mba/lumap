@@ -138,6 +138,52 @@ pub fn paint_scene(
     ));
 }
 
+/// How far past the light's place the glow fades out, as a share of the picture's height.
+const GLOW_FADE: f32 = 0.018;
+
+/// Makes `quad` (shares of the picture) glow at `level`, 0 to 1, fading out round it: where
+/// light would go on the edge of the room that is pointed at in the library.
+pub(super) fn paint_edge_glow(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    quad: &[lumap_core::geom::Vec2; 4],
+    level: f32,
+) {
+    painter.add(edge_glow_mesh(rect, quad, level));
+}
+
+fn edge_glow_mesh(rect: egui::Rect, quad: &[lumap_core::geom::Vec2; 4], level: f32) -> egui::Mesh {
+    let at = quad.map(|p| rect.min + egui::vec2(p.x as f32, p.y as f32) * rect.size());
+    let area: f32 = (0..4)
+        .map(|i| {
+            let (a, b) = (at[i], at[(i + 1) % 4]);
+            a.x * b.y - b.x * a.y
+        })
+        .sum();
+    let out = GLOW_FADE * rect.height() * area.signum();
+    // Away from the side that starts at each corner.
+    let away: [egui::Vec2; 4] = std::array::from_fn(|i| {
+        let along = (at[(i + 1) % 4] - at[i]).normalized();
+        egui::vec2(along.y, -along.x) * out
+    });
+    let mut mesh = egui::Mesh::default();
+    let colour = crate::theme::SIGNAL.gamma_multiply(0.75 * level);
+    for p in at {
+        mesh.colored_vertex(p, colour);
+    }
+    for (i, p) in at.into_iter().enumerate() {
+        mesh.colored_vertex(p + away[i] + away[(i + 3) % 4], egui::Color32::TRANSPARENT);
+    }
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        mesh.add_triangle(i, j, 4 + i);
+        mesh.add_triangle(j, 4 + j, 4 + i);
+    }
+    mesh
+}
+
 /// Draws a scan pattern pixel for pixel over the whole window.
 pub(super) fn paint_pattern(
     ui: &egui::Ui,
@@ -348,5 +394,41 @@ pub(super) fn draw_countdown(
             c.y + r + (rect.height() * 0.05).max(18.0),
         );
         painter.galley(top, galley, crate::theme::SIGNAL);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumap_core::geom::Vec2;
+
+    #[test]
+    fn the_glow_covers_the_edge_and_fades_out_all_round_it() {
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1000.0, 500.0));
+        let turned = |mut q: [Vec2; 4]| {
+            q.reverse();
+            q
+        };
+        let edge = [
+            Vec2::new(0.2, 0.5),
+            Vec2::new(0.8, 0.5),
+            Vec2::new(0.8, 0.52),
+            Vec2::new(0.2, 0.52),
+        ];
+        for quad in [edge, turned(edge)] {
+            let mesh = edge_glow_mesh(rect, &quad, 1.0);
+            let on = egui::Rect::from_min_max(egui::pos2(200.0, 250.0), egui::pos2(800.0, 260.0));
+            for (k, v) in mesh.vertices.iter().enumerate() {
+                if k < 4 {
+                    assert!(on.expand(0.01).contains(v.pos) && v.color.a() > 150);
+                } else {
+                    assert!(!on.contains(v.pos), "{:?}", v.pos);
+                    assert!(on.expand(9.1).contains(v.pos), "{:?}", v.pos);
+                    assert_eq!(v.color, egui::Color32::TRANSPARENT);
+                }
+            }
+            assert_eq!(mesh.indices.len(), 30);
+        }
+        assert_eq!(edge_glow_mesh(rect, &edge, 0.0).vertices[0].color.a(), 0);
     }
 }

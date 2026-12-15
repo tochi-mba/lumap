@@ -1,6 +1,7 @@
 //! What the lab reports: the show as JSON, PNGs of camera photos, scans and what the camera's
 //! vision sees, drawn so a person (or an AI looking at the picture) can judge them at a glance.
 
+use super::super::state::room_edges::EdgeRow;
 use super::super::LumapApp;
 use eframe::egui;
 use lumap_control::lab::{Reply, ScanImage};
@@ -531,25 +532,17 @@ pub fn scan_image(app: &LumapApp, projector: &str, which: ScanImage) -> Reply {
     }
 }
 
-/// Physical room features (ledges, lips, corners, clutter) extracted from a projector's scan.
+/// The room's edges a projector's scan found, with the light on each, as the library lists them.
 pub fn features(app: &LumapApp, projector: &str) -> Reply {
-    let Some(scan) = app.editor.scans.get(projector) else {
+    if app.editor.scans.get(projector).is_none() {
         return Reply::Error(404, format!("{projector} has no scan."));
-    };
-    let list: Vec<Value> = scan
-        .features
+    }
+    let list: Vec<Value> = app
+        .editor
+        .room_edges()
         .iter()
-        .map(|f| {
-            json!({
-                "id": f.id,
-                "kind": f.kind.name(),
-                "label": f.kind.label(),
-                "outline": f.outline.iter().map(|p| [p.x, p.y]).collect::<Vec<_>>(),
-                "normal": f.normal,
-                "keep_dark": f.keep_dark,
-                "score": f.score,
-            })
-        })
+        .filter(|r| r.projector == projector)
+        .map(EdgeRow::json)
         .collect();
     Reply::Json(json!({ "projector": projector, "features": list }))
 }

@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-vision/src/physics/balls.rs, crates/lumap-sources/src/timepiece/mod.rs, crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
-depends: [ledges-that-lean]
+depends: []
 added: 2026-12-15
 ---
 Pitch: Every minute a marble drops, rolls along the real edges of the room and lands on a shelf,

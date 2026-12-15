@@ -13,6 +13,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A word you may not know has a dotted line under it in the docs and leads to the place that explains it, the first time each part of a page uses it. Point at it, or move to it with the keyboard, and a box says what it means; on a phone a tap does. The page it leads to has a way back to the word.
 - The docs search gives the meaning of a word first, whatever you call it (PS5, beamer, soft edge), and the glossary says which pages use each word.
 - The user guides say what Light Bridge, Hold Wall, Test Card, Adapt to room light, the blend modes and about 200 more names are, in plain words, and the glossary has almost 400 entries instead of 61.
+- *Light on the room's edges* in Design's library: the shelves, frames and upright edges your room really has, outlined on its own photo. Point at one to see where the light would go, on the photo, on the canvas and as a soft glow on the wall. Click to light it, click again to turn it off, and pick how it looks. It takes the place of *Room features* and *Put light here*. The phone remote and the lab (`room_edge`) have the same switches.
 - The lab's `game` action starts any built-in game by its name (`{"do": "game", "builtin": "Light Chase"}`), and the state says which one runs.
 - A new room game, Echo the Room: three to six of your surfaces flash in a growing sequence, each with its own note and rumble, and you play it back. It runs from its own tile in the Game Mode card, from the command palette and by name (`echo_the_room`).
 - A new room game, Cool Wall (`cool_wall`): your surfaces heat up from amber to red, and you get to a cool one before the surge strikes. The light bar and the rumble tell how hot it is under you. With two controllers the last one standing wins.
@@ -45,6 +46,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- A scan finds the room's edges however the projector hangs, upright ones too, by whether the room really steps there: not paint, not shadows. Each is named by what it is and where ("Long ledge, upper left"). The unsure ones stand apart, each with the reason.
 - What the lab does goes by the rules of the buttons, the keys, the phone and OSC: its `go` keeps to the GO guard and starts the countdown before a show (the answer says how long), a game does not start over a running show, and a command's address such as `/cue/stop` works in `param`. `POST /lab/preview_clip` and `/lab/locate_controller` wait as long as a scan for their answer, where they gave up after 30 seconds while the wall went on.
 - Storing, deleting, moving, copying or retiming one cue of a show that runs itself leaves every other cue where it was in the music, and the status bar says so. *Store this look* put a cue that waited for GO in second place, so the show stopped there while the song played on; deleting or copying one moved all the cues after it off the beat. While the show plays or is paused the look is stored where the show is, on the bar.
 - Nothing is selected after *Make the show*, so a look is not stored into it by accident.

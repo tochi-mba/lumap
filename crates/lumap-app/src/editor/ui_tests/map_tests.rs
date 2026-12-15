@@ -333,24 +333,25 @@ fn canvas_views_are_mutually_exclusive_and_projector_tab_returns_to_projector() 
 }
 
 #[test]
-fn overlays_menu_toggles_unreached_shadows_and_room_features() {
+fn overlays_menu_toggles_unreached_shadows_and_room_edges() {
     let mut h = on_map();
     let left = h.state().editor.project.outputs[0].id.clone();
     let mut scan = crate::editor::wall::tests::leaning_scan(&left);
     scan.unreached.unreached_fraction = 0.2;
     scan.features
         .push(lumap_vision::room_features::RoomFeature {
-            id: "ledge-1".into(),
-            kind: lumap_vision::room_features::FeatureKind::Ledge,
-            outline: vec![
-                Vec2::new(0.1, 0.2),
-                Vec2::new(0.5, 0.2),
-                Vec2::new(0.5, 0.25),
-                Vec2::new(0.1, 0.25),
-            ],
             normal: [0.0, -1.0],
-            keep_dark: false,
             score: 0.9,
+            ..lumap_vision::room_features::RoomFeature::from_outline(
+                "ledge-1",
+                lumap_vision::room_features::FeatureKind::Ledge,
+                vec![
+                    Vec2::new(0.1, 0.2),
+                    Vec2::new(0.5, 0.2),
+                    Vec2::new(0.5, 0.25),
+                    Vec2::new(0.1, 0.25),
+                ],
+            )
         });
     h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
     h.state_mut().editor.scans.put(scan);
@@ -362,7 +363,7 @@ fn overlays_menu_toggles_unreached_shadows_and_room_features() {
     click(&mut h, "Unreached shadows");
     assert!(h.state().canvas.show_unreached);
     click(&mut h, "Overlays");
-    click(&mut h, "Room features");
+    click(&mut h, "Room edges");
     assert!(h.state().canvas.show_features);
 }
 

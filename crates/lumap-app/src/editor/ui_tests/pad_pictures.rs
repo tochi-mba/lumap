@@ -20,14 +20,14 @@ const NORMAL: [f32; 2] = [1400.0, 860.0];
 const NARROW: [f32; 2] = [900.0, 700.0];
 
 /// The folder pictures go to, made when it is missing.
-fn folder() -> Option<PathBuf> {
+pub(super) fn folder() -> Option<PathBuf> {
     let dir = PathBuf::from(std::env::var_os("LUMAP_PICTURES")?);
     std::fs::create_dir_all(&dir).unwrap();
     Some(dir)
 }
 
 /// What the window is drawn with, the projectors' pictures and the simulated wall included.
-fn with_the_shows_renderer() -> eframe::egui_wgpu::RenderState {
+pub(super) fn with_the_shows_renderer() -> eframe::egui_wgpu::RenderState {
     let gpu = create_render_state(
         default_wgpu_setup(),
         eframe::egui_wgpu::RendererOptions::PREDICTABLE,

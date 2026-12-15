@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-sources/src/widget/agenda.rs, crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
-depends: [room-effects-read-live-information, ledges-that-lean]
+depends: [room-effects-read-live-information]
 added: 2026-12-15
 ---
 Pitch: A small lit train runs along your real shelf and pulls into the platform at the far end

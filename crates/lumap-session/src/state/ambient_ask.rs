@@ -92,31 +92,24 @@ impl Editor {
         listing
     }
 
-    /// The named features the projectors' scans found ("ledge 2", "corner 1"), as places;
-    /// keep-dark clutter is no place to put anything. Empty with no scan.
+    /// The edges the projectors' scans found, as places, by the names the library shows
+    /// ("Long ledge, upper left"); keep-dark clutter is no place to put anything. Empty with
+    /// no scan.
     #[must_use]
     pub fn scanned_places(&self) -> Vec<ScannedPlace> {
-        self.scans
-            .ready()
-            .iter()
-            .flat_map(|scan| {
-                scan.features
+        self.room_edges()
+            .into_iter()
+            .filter(|r| !r.keep_dark && r.kind.is_some())
+            .map(|r| {
+                let sum = r
+                    .quad
                     .iter()
-                    .filter(|f| !f.keep_dark)
-                    .filter(|f| !f.outline.is_empty())
-                    .map(|f| {
-                        let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]);
-                        for p in &f.outline {
-                            lo = [lo[0].min(p.x), lo[1].min(p.y)];
-                            hi = [hi[0].max(p.x), hi[1].max(p.y)];
-                        }
-                        ScannedPlace {
-                            name: surface_name(&f.id),
-                            projector: scan.projector.clone(),
-                            center: [f64::midpoint(lo[0], hi[0]), f64::midpoint(lo[1], hi[1])],
-                        }
-                    })
-                    .collect::<Vec<_>>()
+                    .fold([0.0; 2], |a, p| [a[0] + p.x, a[1] + p.y]);
+                ScannedPlace {
+                    name: surface_name(&r.name),
+                    projector: r.projector,
+                    center: sum.map(|v| v / 4.0),
+                }
             })
             .collect()
     }

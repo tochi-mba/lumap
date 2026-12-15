@@ -328,7 +328,7 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             None,
         ),
         (
-            "Toggle room features overlay",
+            "Toggle room edges overlay",
             CommandOp::ToggleFeatures,
             None,
             None,

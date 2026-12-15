@@ -143,6 +143,7 @@ fn cover(p: &mut Project, projector: &str, kind: &SourceKind) -> String {
         locked: false,
         face_anchor: None,
         nicknames: Vec::new(),
+        room_edge: None,
     });
     id
 }

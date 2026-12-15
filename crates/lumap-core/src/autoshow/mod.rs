@@ -463,6 +463,7 @@ impl Stage<'_> {
             locked: true,
             face_anchor: None,
             nicknames: Vec::new(),
+            room_edge: None,
         };
         self.add_source(source);
         self.add_layer(surface)

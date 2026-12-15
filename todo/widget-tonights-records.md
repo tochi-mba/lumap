@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
-depends: [ledges-that-lean]
+depends: []
 added: 2026-12-15
 ---
 Pitch: Every song you play tonight ends up as a record on your real shelf, a coloured spine among

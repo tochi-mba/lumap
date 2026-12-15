@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: companion
 files: [crates/lumap-session/src/state/companion_runtime.rs, crates/lumap-session/src/state/ambient_presence.rs, crates/lumap-app/src/editor/live_camera.rs, crates/lumap-session/src/room.rs, crates/lumap-core/src/companion/places.rs, crates/lumap-core/src/companion/safe_map.rs, crates/lumap-session/src/state/ambient_ask.rs, crates/lumap-app/src/editor/live.rs, crates/lumap-session/src/assistant_bus.rs]
-depends: [ledges-that-lean]
+depends: []
 added: 2026-12-15
 ---
 Use the roads and hiding places of todo/creatures-one-mind-roads-and-cover.md: one answer to

@@ -89,6 +89,9 @@ pub struct RemoteState {
     /// [`lumap_core::companion::ambient::AmbientListing`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companion_ambient: Option<serde_json::Value>,
+    /// The room's edges the scans found and whether each is lit, as the library lists them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub room_edges: Vec<RemoteEdge>,
     /// Live Game Mode snapshot for the phone gamepad view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<RemoteGame>,
@@ -115,6 +118,21 @@ pub struct RemoteTransport {
     /// How long the show lasts, when it ends by itself (the bar's end).
     #[serde(default)]
     pub length: Option<f64>,
+}
+
+/// An edge of the room as the phone remote's Room tab shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteEdge {
+    /// The projector whose scan found it.
+    pub projector: String,
+    /// What to switch it by.
+    pub id: String,
+    /// What it is called in the library.
+    pub name: String,
+    /// Whether it is lit.
+    pub on: bool,
+    /// Lit by a surface a person made: not switched here.
+    pub yours: bool,
 }
 
 /// The ambient scene (what the room shows between shows) as the page sees it.
@@ -249,6 +267,15 @@ pub enum RemoteCommand {
     RoomLightLux(f32),
     /// Set or clear the ambient style pack from the phone remote.
     AmbientStylePack(Option<lumap_core::style_pack::StylePack>),
+    /// Light an edge of the room a scan found, or take its light off (`POST /api/room/edge`).
+    RoomEdge {
+        /// The projector whose scan found it.
+        projector: String,
+        /// Its id in the list ([`RemoteEdge::id`]).
+        id: String,
+        /// On or off.
+        on: bool,
+    },
     /// Ask the Claude room assistant from the Phone Remote (`POST /remote/ask`).
     AssistantAsk(String),
     /// Approve (`true`) or Skip/Deny (`false`) a pending assistant approval from the Phone Remote.
@@ -273,6 +300,14 @@ pub enum RemoteCommand {
 #[derive(Debug, Deserialize)]
 pub(super) struct LightBody {
     lux: f32,
+}
+
+/// The body of `POST /api/room/edge`.
+#[derive(Debug, Deserialize)]
+pub(super) struct RoomEdgeBody {
+    projector: String,
+    id: String,
+    on: bool,
 }
 
 #[derive(Debug, Deserialize)]

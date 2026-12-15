@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-sources/src/widget/weather.rs, crates/lumap-vision/src/room_fx/waterfall.rs, crates/lumap-vision/src/physics/snow.rs, crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
-depends: [room-effects-read-live-information, ledges-that-lean]
+depends: [room-effects-read-live-information]
 added: 2026-12-15
 ---
 Pitch: A real shelf becomes the next twelve hours, left end now and right end later, and where

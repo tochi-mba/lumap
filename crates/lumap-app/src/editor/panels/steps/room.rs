@@ -615,11 +615,10 @@ fn scan_note(
 pub const FULL_WALL: &str = "FULL WALL";
 
 /// Renders the `Room-aware effects` section (Snow, Trace, Shadow fill, Bouncing light, Paint,
-/// Camera, Design on the room, and Room features) inside the Content library.
+/// Camera and Design on the room) inside the Content library.
 pub fn library_section(
     ui: &mut egui::Ui,
     editor: &mut Editor,
-    canvas: &mut crate::editor::canvas::CanvasState,
     query: &str,
     menu: &mut super::library_menu::LibraryMenu,
 ) -> (bool, Option<super::content::Tile>) {
@@ -694,9 +693,6 @@ pub fn library_section(
         if query.is_empty() {
             super::roomview::library_section(ui, editor);
         }
-    }
-    if super::content_features::section(ui, editor, canvas, query) {
-        shown_any = true;
     }
     (shown_any, clicked)
 }
