@@ -182,3 +182,47 @@ turning it back says **Sees all of it**, with nobody touching the laptop.
 Read from the code on 2026-12-15, before the camera worker's changes were merged, and not run on
 the rig: line numbers may have moved. The sums for the patchwork come from a made-up model, not
 from real pictures.
+
+What a scan's first seconds need from the same proof, so that it is shown once and not twice:
+
+What the start of a scan needs from the camera's proof.
+
+The proof that a camera sees the projector is `camera-proves-it-sees-the-wall`: the "patchwork",
+large squares, half lit, that swap with their opposite in a slow rhythm for 6.4 s. It is not
+repeated here. The scan's start needs these answers from it, for each camera:
+
+| Needed | Used for |
+|---|---|
+| Which projector it saw | Scan that one, refuse the others with a reason |
+| How much of the projector's picture is in view, and which squares are outside it or blocked | Framing, before any stripe is shown |
+| A mask of the spots that did **not** swap | The anchor of `one-exposure-for-all-photos` |
+| Camera pixels per projector pixel, from the grid laid over the picture | The finest stripe worth showing (3), the size check (4) |
+| Delay: the usual value, the slowest, and the number of changes it rests on | How long the first patterns wait, before the scan has measured its own |
+| Exposure: did the anchor hold still over the last round, and can it be locked | Whether to wait before the first photo (2), the first gains (1) |
+| When it was proved, at what picture size, and whether the camera was opened again since | Opening a camera again can shift its view by up to 100 px (`fitting.md`), so an old proof must not be trusted |
+
+One thing to settle with that design: it finds a delay of up to 3.2 s. The saved logs hold one
+scan with a usual lag of 1.2 s whose slow photos came 3.4 s later still, and `fitting.md` notes
+over 4 s at one spot. For those the scan must go on measuring by itself.
+
+What the same seconds of light give the scan for free, if the run keeps **full-size colour
+frames** and not only its small averages:
+
+- **White and black at one exposure.** The brighter and the darker of each pixel's two states (see
+  2). Both are averages of many frames, and both are in colour, so the room-light photo comes with
+  them.
+- **What clips.** The share over 245 in the lit state decides whether the dim set (5) is needed.
+- **Focus.** How many camera pixels a square's edge takes to go from dark to light. Blur is then
+  found before the scan and not after it.
+- **The camera's curve, in part.** Only when both the gentle and the bright round are run: two
+  levels.
+- **The spread of the delay.** Eight changes a round, not one.
+
+If the proof is missing, old, or says "cannot tell", the scan starts as it does today: black
+lead-in, white, black, framing check.
+
+Stages 1 to 8, their order and who owns what are in docs/plans/one-scan.md. Marks: [code] read in
+the source, [real] or [scan] measured on saved scans of one room with one phone and one projector,
+[sim] a small simulation, [calc] worked out, [read] read in the paper, [docs] from the skill,
+[found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
+on it. Found on 2026-12-15.

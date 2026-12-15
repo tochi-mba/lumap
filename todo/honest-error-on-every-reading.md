@@ -1,0 +1,83 @@
+---
+id: honest-error-on-every-reading
+title: Every reading says how far off it may be
+status: open
+priority: 1
+area: scan
+files: [crates/lumap-vision/src/graycode.rs, crates/lumap-vision/src/correspondence.rs, crates/lumap-vision/src/depth.rs, crates/lumap-vision/src/merge.rs, crates/lumap-vision/src/doubt.rs, crates/lumap-session/src/scan/data.rs, crates/lumap-session/src/scan/store.rs, crates/lumap-session/src/camera.rs, crates/lumap-vision/src/image.rs, crates/lumap-session/src/scan/session_tick.rs]
+depends: [read-the-greys]
+added: 2026-12-15
+---
+The first version can ship alone and early. The second part (more distinct frames, kept finer than
+one level) comes with it, because both need the frames that the median throws away today.
+
+The plan: An honest error on every reading.
+
+What: Each reading gets two errors (across and down, in projector px) and a chance of being plain
+wrong. They replace `confidence` and `band` wherever something is weighed.
+Why: The faults listed at the end. Every later stage weighs readings, and today's numbers mislead
+both ways. Weights taken from `band`, as stages three, four and five plan, would throw away
+perfect edge readings. The user gets "unsure" marks that mean something.
+How:
+1. Noise per pixel and photo: from the spread of the 3 to 7 frames, which `camera.rs` `median` now
+   drops, with a floor of 0.5 levels (stage one's figure) and the rounding of 8 bits. Widened by
+   how far `P/g + Q/h` misses `white + black`.
+2. Error from the fit in `read-the-greys`: `sigma^2 = r^2 / (A^2 * sum(w m'^2))`, with weights
+   scaled to mean 1, `A` the pixel's swing, `m'` the slope of the expected value, `r` the larger
+   of the noise and the fit's remainder. Add the field's own error from `hold-the-picture-still`.
+3. Chance wrong: from how many times its noise each used bit stood clear of zero, combined over
+   the bits, plus the height of the second-best peak, plus "no neighbour within 3 px agrees".
+4. Check against the truth: on the bench, 68 % of readings must lie within one sigma and 95 %
+   within two. Scale once if not.
+5. Save as `cam2proj-error.png` (two 8-bit logarithmic sigmas, chance wrong, reason) beside
+   `cam2proj.png`. Old scans without it: today's `band`, as now.
+
+A first version can ship before 1: `on_edge` readings get 1 projector px, others `band / 3.5`, and
+**per axis** instead of the worse of both.
+Files: `graycode.rs`, `correspondence.rs` (`Correspondence` gains `sigma` and `doubt`),
+`camera.rs` (return the spread), `depth.rs`, `merge.rs`, `doubt.rs`, `scan/data.rs`, `store.rs`.
+Needs: `read-the-greys` for the full version. Gives weights to stages three, four and five, and
+the list of places to light again to `one-second-pass`.
+Risk and fallback: errors shared by a whole patch (slide, bounced light) do not show in one
+pixel's fit. Stage four's line rule is an independent test: if over 2 % of "good" readings miss
+their line by 3 sigma, double all sigmas and say so.
+Done when: the two coverage numbers hold within 5 points on 12 synthetic rooms, and readings
+called "under 1 % wrong" are wrong in under 1 %. On the wall: the "unsure" overlay lights up
+glossy and dark things, and not clean stripe edges.
+Size: medium. Value: 5. Sure: 4.
+
+The faults:
+
+- **Two confidence numbers, neither of which is one [code, real].** `confidence` is brightness.
+  And `band` overstates the error of every pixel that sits on a wide stripe's edge, where the
+  reading is in fact best. In `dragons`, next to fine readings:
+
+The plan: Photos finer than one level.
+
+What: Average distinct frames and keep fractions of a level, instead of an 8-bit median of any
+three.
+Why: Not for normal light, where noise is already under half a level. For daylight and dark
+things, where stripes are 3 to 8 levels deep and rounding to whole levels costs up to a sixth of
+the signal.
+How: A frame counts as new only if it differs from the last by more than a few pixels in a sparse
+sample: codecs repeat still frames, so three in a row may be one. Per pixel take the mean of the
+frames within 2 sigma of the median, stored in 16 bits (level times 64). Collect until the
+standard error of the anchor is under 0.15 levels, at least 3 and at most 15 frames. In daylight
+repeat pattern, inverse, pattern, inverse and average the differences, which cancels a slow drift
+of light. Skip the first frames after a change: the codec sharpens a still picture over the next
+few.
+Files: `crates/lumap-session/src/camera.rs` (`median` stays for other callers),
+`crates/lumap-vision/src/image.rs` (a 16-bit grey), `graycode.rs`, `session_tick.rs`.
+Needs: `one-exposure-for-all-photos` uses the same 16-bit values.
+Risk and fallback: a frame of the previous pattern in the set would poison a mean; the 2 sigma cut
+and `patterns-that-say-their-number` guard that. With fewer than 3 distinct frames in the time
+allowed, use today's median.
+Done when: studio stripes 4 levels deep with noise 2 decode at least 1.5 times the pixels they do
+today. On the wall: a daylight scan reads more than the careful scan before it.
+Size: small. Value: 2. Sure: 4.
+
+Stages 1 to 8, their order and who owns what are in docs/plans/one-scan.md. Marks: [code] read in
+the source, [real] or [scan] measured on saved scans of one room with one phone and one projector,
+[sim] a small simulation, [calc] worked out, [read] read in the paper, [docs] from the skill,
+[found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
+on it. Found on 2026-12-15.
