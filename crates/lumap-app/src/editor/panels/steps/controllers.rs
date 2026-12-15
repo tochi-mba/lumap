@@ -50,79 +50,6 @@ pub fn osc_status(port: Option<u16>, applied: usize) -> String {
     }
 }
 
-/// Every OSC address lumap answers, for the Addresses list.
-const OSC_ADDRESSES: &[(&str, &str)] = &[
-    ("/cue/go", "GO the next cue"),
-    ("/cue/<id>/go", "GO one cue"),
-    ("/cue/back", "Back to the cue before"),
-    ("/cue/stop", "Stop the fade, the list and the music"),
-    ("/cue/pause", "Hold the show: fade, next cue, music"),
-    ("/cue/resume", "Let a paused show run on"),
-    ("/cue/seek", "Move the show and its music to N s"),
-    ("/record/start", "Record the show through the camera"),
-    ("/record/stop", "Stop recording"),
-    ("/record/toggle", "Start or stop recording"),
-    ("/record/active", "0 or 1; sent back when it changes"),
-    ("/ambient/on", "Show the ambient scene, 0 or 1"),
-    ("/ambient/toggle", "Show it or send it away"),
-    ("/ambient/hold", "Hold it off, 0 or 1"),
-    ("/ambient/enabled", "Between shows by itself, 0 or 1"),
-    ("/ambient/level", "Its brightness, 0 to 1"),
-    ("/ambient/sound", "Its sounds heard, 0 mutes"),
-    ("/ambient/sound_level", "How loud its sounds are, 0 to 1"),
-    ("/ambient/piece/<id>/opacity", "Also visible"),
-    ("/ambient/active", "Sent back: 1 while it is on the wall"),
-    ("/show/blackout", "0 or 1"),
-    ("/show/master", "0 to 1"),
-    ("/show/go_guard", "Seconds a doubled GO is ignored"),
-    ("/music/volume", "How loud the songs are, 0 to 1"),
-    (
-        "/game/rumble",
-        "Vibrate controller: 0..1, preset, or l,r,ms,hz",
-    ),
-    (
-        "/game/lightbar",
-        "DS4 lightbar: preset, #RRGGBB, or r,g,b,on,off",
-    ),
-    (
-        "/lightbar/r",
-        "Room lamp red, 0 to 1 (also /g, /b, stored in cues)",
-    ),
-    ("/lightbar/rgb", "Room lamp colour in one message, #RRGGBB"),
-    ("/lightbar/brightness", "Room lamp brightness, 0 to 1"),
-    ("/lightbar/mode", "show, ambient, manual, or off"),
-    ("/lightbar/effect", "solid, breathe, candle, or pulse"),
-    (
-        "/game/lamp/<n>/rgb",
-        "One lamp's own colour, or room to follow it",
-    ),
-    ("/game/lamp/<n>/brightness", "One lamp, 0 to 1"),
-    (
-        "/game/lamp/<n>/rumble",
-        "Whether that lamp may buzz, 0 or 1",
-    ),
-    ("/notify", "Send notification to IFTTT rules"),
-    ("/notify/<topic>", "Topic notification (e.g. /notify/alert)"),
-    ("/companion/enabled", "Turn AI Companion on or off, 0 or 1"),
-    ("/companion/x", "AI Companion desired X (also /y, /surface)"),
-    ("/companion/say", "Show speech bubble (and TTS) from text"),
-    (
-        "/companion/mood",
-        "Set mood: happy, thinking, listening, ...",
-    ),
-    ("/surface/<id>/opacity", "0 to 1"),
-    ("/surface/<id>/visible", "0 or 1"),
-    ("/surface/<id>/z", "Order"),
-    (
-        "/surface/<id>/corner/<n>/x",
-        "Corner position, px (also /y)",
-    ),
-    ("/output/<id>/enabled", "On in show, 0 or 1"),
-    ("/output/<id>/brightness", "Also contrast, gamma"),
-    ("/output/<id>/blend/<edge>/width", "Edge blend, px"),
-    ("/source/<id>/play", "Also loop, speed, restart"),
-];
-
 /// The keys that work while the show runs.
 const KEYS: &[(&str, &str)] = &[
     ("Space", "GO the next cue"),
@@ -567,9 +494,9 @@ fn osc_card(
             .num_columns(2)
             .spacing(egui::vec2(10.0, 3.0))
             .show(ui, |ui| {
-                for (address, what) in OSC_ADDRESSES {
-                    ui.label(RichText::new(*address).monospace().small());
-                    ui.label(RichText::new(*what).weak().small());
+                for osc in super::osc_addresses::OSC_ADDRESSES {
+                    ui.label(RichText::new(osc.address).monospace().small());
+                    ui.label(RichText::new(osc.what).weak().small());
                     ui.end_row();
                 }
             });

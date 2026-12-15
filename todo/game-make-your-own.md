@@ -22,7 +22,7 @@ more `RoomGame` that reads those rules on the same `Table`. Six starting points:
 is lava, Treasure order, Relay, Keep away, On the beat. Saved with the show, it becomes a tile
 with the name you gave it. A rule that cannot be won is said at once ("No surface is ever safe").
 **Files:** `lumap-core/src/project/`, `arcade/own.rs`, `panels/steps/own_game.rs`,
-`docs/games.md`.
+`docs/interactive/room-games.md`.
 **Needs:** `game-everybody-in`, `game-night`.
 **Risk and fallback:** too many menus. Never more than one sentence of six gaps; everything else
 is a starting point.

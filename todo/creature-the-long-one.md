@@ -4,7 +4,7 @@ title: New creature: The Long One, its head comes out while its tail is still go
 status: open
 priority: 1
 area: library
-files: [crates/lumap-session/src/room.rs, crates/lumap-vision/src/room_fx/nature.rs, crates/lumap-vision/src/paint/light.rs, docs/room-effects.md]
+files: [crates/lumap-session/src/room.rs, crates/lumap-vision/src/room_fx/nature.rs, crates/lumap-vision/src/paint/light.rs, docs/design/creatures-and-illusions.md]
 depends: [creatures-one-mind-roads-and-cover]
 added: 2026-12-15
 ---

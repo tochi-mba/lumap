@@ -10,7 +10,7 @@
 //! recordings and re-aligns) and writes it back as JSON or PNG. `GET /lab/ping` is answered by
 //! the server itself, so it works while the app is busy or frozen.
 //!
-//! `docs/lab.md` documents every endpoint; `scripts/lab/lab.py` is the client.
+//! `docs/developers/lab.md` documents every endpoint; `scripts/lab/lab.py` is the client.
 //!
 //! ```no_run
 //! use lumap_control::lab::{session_dir, LabRequest, LabServer, Reply, DEFAULT_PORT};

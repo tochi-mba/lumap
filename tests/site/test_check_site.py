@@ -16,7 +16,7 @@ import check_site  # noqa: E402
 GOOD = """<!doctype html><html lang="en"><head><title>Thing - REX Technologies</title>
 <meta name="description" content="A thing."><link rel="stylesheet" href="styles.css">
 <link rel="canonical" href="https://tochi-mba.github.io/lumap/"></head>
-<body><a href="#top">top</a><main id="top"><h1>Thing</h1><img src="mark.svg" alt="">
+<body><a href="#top">top</a><main id="top"><h1>Thing</h1><img src="mark.svg" alt="" width="1" height="1">
 <a href="https://github.com/tochi-mba/lumap">source</a><a href="other.html#part">other</a>
 <a href="./">home</a></main><script src="app.js"></script></body></html>"""
 
@@ -28,6 +28,22 @@ NOT_FOUND = """<!doctype html><html lang="en"><head><base href="/lumap/"><title>
 
 SITEMAP = """<urlset><url><loc>https://tochi-mba.github.io/lumap/</loc></url>
 <url><loc>https://tochi-mba.github.io/lumap/other.html</loc></url></urlset>"""
+
+
+NESTED = """<!doctype html><html lang="en"><head><title>Thing scan</title>
+<meta name="description" content="Scan."><link rel="stylesheet" href="../../styles.css"></head>
+<body><h1 id="scan">Scan - REX Technologies</h1><a href="../../other.html#part">other</a>
+<a href="../../">home</a><a href="../design/looks.html#looks">looks</a></body></html>"""
+
+LOOKS = """<!doctype html><html lang="en"><head><title>Thing looks</title>
+<meta name="description" content="Looks."></head><body><h1 id="looks">REX Technologies</h1>
+<a href="../rig/scan.html#scan">scan</a></body></html>"""
+
+NESTED_SITEMAP = SITEMAP.replace(
+    "</urlset>",
+    "<url><loc>https://tochi-mba.github.io/lumap/docs/rig/scan.html</loc></url>"
+    "<url><loc>https://tochi-mba.github.io/lumap/docs/design/looks.html</loc></url></urlset>",
+)
 
 
 class CheckSiteTests(unittest.TestCase):
@@ -47,6 +63,33 @@ class CheckSiteTests(unittest.TestCase):
     def index_problems(self, html: str) -> list[str]:
         return [p for p in check_site.check(self.site(html), "Thing") if p.startswith("index.html")]
 
+    def nested_problems(self, html: str = NESTED, sitemap: str = NESTED_SITEMAP) -> list[str]:
+        root = self.site(sitemap=sitemap)
+        for name, text in (("docs/rig/scan.html", html), ("docs/design/looks.html", LOOKS)):
+            (root / name).parent.mkdir(parents=True)
+            (root / name).write_text(text, encoding="utf-8")
+        return check_site.check(root, "Thing")
+
+    def test_pages_in_folders_are_checked_from_where_they_are(self) -> None:
+        self.assertEqual([], self.nested_problems())
+        cases = {
+            "link '../design/gone.html' points at a page that does not exist.": NESTED.replace("looks.html#looks", "gone.html"),
+            "link '../design/looks.html#gone' points at an id that does not exist on docs/design/looks.html.": NESTED.replace("#looks", "#gone"),
+            "asset 'styles.css' is referenced but missing.": NESTED.replace("../../styles.css", "styles.css"),
+            "asset '../../../styles.css' is referenced but missing.": NESTED.replace("../../styles.css", "../../../styles.css"),
+            "link '../../../other.html' points at a page that does not exist.": NESTED.replace("../../other.html#part", "../../../other.html"),
+            "the title does not name Thing.": NESTED.replace("<title>Thing", "<title>Other"),
+        }
+        for message, html in cases.items():
+            with self.subTest(message=message):
+                self.assertEqual([f"docs/rig/scan.html: {message}"], self.nested_problems(html))
+
+    def test_a_nested_page_missing_from_the_sitemap_is_named(self) -> None:
+        self.assertEqual(
+            ["sitemap.xml does not list docs/design/looks.html.", "sitemap.xml does not list docs/rig/scan.html."],
+            self.nested_problems(sitemap=SITEMAP),
+        )
+
     def test_the_shipped_site_passes(self) -> None:
         self.assertEqual([], check_site.check())
 
@@ -64,6 +107,17 @@ class CheckSiteTests(unittest.TestCase):
             "asset 'missing.css' is referenced but missing.": GOOD.replace("styles.css", "missing.css"),
             "anchor '#nowhere' points at an id that does not exist.": GOOD.replace('href="#top"', 'href="#nowhere"'),
             "image 'mark.svg' has no alt text.": GOOD.replace(' alt=""', ""),
+            "image 'mark.svg' has no width and height, so the page jumps as it loads.": GOOD.replace(' height="1"', ""),
+            "1 table(s) not in a .table-wrap: on a phone the whole page would scroll sideways.": GOOD.replace(
+                "</h1>", '</h1><div class="table-wrap"><table><tr><td></table></div><div><table></table></div>'
+            ),
+            "a nav has no aria-label, so a screen reader cannot tell it from the others.": GOOD.replace(
+                "</h1>", '</h1><nav aria-label="Site"></nav><nav></nav>'
+            ),
+            "navs share a label: ['Site'].": GOOD.replace(
+                "</h1>", '</h1><nav aria-label="Site"></nav><div role="navigation" aria-label="Site"></div>'
+            ),
+            "heading levels skip: h1 to h3, h2 to h4.": GOOD.replace("</h1>", "</h1><h3>B</h3><h2>C</h2><h4>D</h4>"),
             "draft text left in the page: 'coming soon'.": GOOD.replace("Thing</h1>", "Thing coming soon</h1>"),
             "the html element has no lang attribute.": GOOD.replace(' lang="en"', ""),
             "the page has 2 h1 headings; it needs exactly one.": GOOD.replace("<h1>Thing</h1>", "<h1>Thing</h1><h1>Again</h1>"),
@@ -108,8 +162,12 @@ class CheckSiteTests(unittest.TestCase):
         (root / "_draft.html").write_text("<html></html>", encoding="utf-8")
         self.assertEqual([], check_site.check(root, "Thing"))
 
+    def test_code_a_page_shows_is_not_a_link_or_a_draft(self) -> None:
+        shown = '<pre><code>curl http://127.0.0.1:7414 # TODO</code></pre><button data-copy="http://127.0.0.1"></button>'
+        self.assertEqual([], self.index_problems(GOOD.replace("</h1>", "</h1>" + shown)))
+
     def test_remote_assets_and_empty_sources_are_not_checked_for_existence(self) -> None:
-        html = GOOD.replace('<img src="mark.svg" alt="">', '<img src="" alt=""><img src="https://example.com/x.png" alt="">')
+        html = GOOD.replace('<img src="mark.svg" alt="" width="1" height="1">', '<img src="" alt="" width="1" height="1"><img src="https://example.com/x.png" alt="" width="1" height="1">')
         self.assertEqual([], self.index_problems(html))
 
     def test_main_reports_and_exits_as_a_gate(self) -> None:

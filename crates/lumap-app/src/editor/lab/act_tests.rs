@@ -216,14 +216,17 @@ fn every_action_has_a_sample() {
 
 #[test]
 fn every_lab_action_is_documented() {
-    let docs = include_str!("../../../../../docs/lab.md");
+    let docs = include_str!("../../../../../docs/developers/lab.md");
     let missing: Vec<String> = every_name()
         .into_iter()
         .filter(|n| {
             !docs.contains(&format!("\"do\": \"{n}\"")) && !docs.contains(&format!("`{n}`"))
         })
         .collect();
-    assert!(missing.is_empty(), "docs/lab.md does not name: {missing:?}");
+    assert!(
+        missing.is_empty(),
+        "docs/developers/lab.md does not name: {missing:?}"
+    );
 }
 
 #[test]

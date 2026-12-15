@@ -4,7 +4,7 @@ title: New widget: Invisible chalk, a message from a phone is written by nobody
 status: open
 priority: 2
 area: library
-files: [crates/lumap-control/src/web/roles.rs, crates/lumap-vision/src/trace.rs, crates/lumap-vision/src/paint/mod.rs, crates/lumap-core/src/project/widget.rs, docs/widgets.md]
+files: [crates/lumap-control/src/web/roles.rs, crates/lumap-vision/src/trace.rs, crates/lumap-vision/src/paint/mod.rs, crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
 depends: []
 added: 2026-12-15
 ---

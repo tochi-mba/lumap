@@ -49,6 +49,7 @@ pub mod mask_pin_menu;
 pub mod midi;
 pub mod music_menus;
 pub mod now_playing;
+pub mod osc_addresses;
 pub mod outliner;
 pub mod pad_card;
 pub mod pad_more;

@@ -1,0 +1,44 @@
+---
+updated: 2026-12-15
+related: [room-switch.md, power.md]
+---
+# Keep the room running
+
+Have the room come back by itself when the computer restarts.
+
+## After a restart: keep the room running
+
+A room that is always on has to come back by itself when the computer restarts (an update, a
+power cut), with nobody at the keyboard. Open the show, save it, then tick **Settings ▸ Keep the room running ▸ Keep the room running (start with Windows)**. While active for the open show, the bottom status bar shows a subtle **Keeping room** pill. From then on, when you sign in to
+Windows, lumap runs
+
+    lumap show "D:\Rooms\lounge.lumap.toml" --start-up --restart-on-stall 30
+
+and the room comes back on its own:
+
+- **Live, with the ambient scene up.** Show mode at once and the ambient scene on the wall,
+  even if the room switch is *Off*, until the first GO. A show with no ambient scene goes
+  live as it is.
+- **Each projector on its display.** Every enabled output opens on the display it was placed
+  on. A projector often wakes after Windows has signed in: until its display is there the
+  window waits on the main screen, and lumap looks for the display every two seconds and moves
+  the window onto it, full screen, the moment it arrives. A display that Windows numbered
+  afresh (`DISPLAY3` where it was `DISPLAY2`) is found where it was on the desktop.
+- **The camera when it answers.** The show's own camera is used. A phone camera is often
+  locked or asleep for a while after a restart: nothing waits for it. Camera content is black
+  until its first picture and is tried again by itself; the ambient scene, the cues and the
+  controllers run meanwhile.
+- **A watchdog.** If the picture ever stops drawing for 30 seconds lumap starts itself again.
+
+Untick the box to stop it. Windows lists it in Task Manager ▸ Startup apps as *lumap*. The
+installer offers the same, *Start with Windows: go live with the show opened last*, which runs
+`lumap show --start-up` with no file: the show opened most recently. A show already chosen in
+Settings is kept when lumap is installed again or updated. Other systems are planned.
+
+**Changes made live are kept.** A projector's own settings changed while live (from the phone
+remote, OSC, MIDI or the lab), such as a soft edge's width
+(`/output/<id>/blend/<edge>/width`), the blend gamma, brightness, contrast or gamma, are written
+to the show file by themselves two seconds after the last change, when show mode is left, and
+when lumap closes, so a restart does not lose them. Only those values are written: an edit
+made before going live and not saved stays unsaved, and the master, blackout, surfaces and
+cues as they stand live are not saved.

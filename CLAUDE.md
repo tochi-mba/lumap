@@ -8,7 +8,7 @@ CI exercise it.
 Cargo root is the repository root. The workflows are `.github/workflows/ci.yml` (which also
 publishes `v<version>` from main when the version is new) and `release.yml` (pre-releases on demand), the Claude skills are `.claude/skills/lumap-render/` (rendering and goldens) and
 `.claude/skills/lumap-show/` (making a show on the real rig through `lumap --lab`), and the user
-guide is `docs/manual.md`.
+guide is the pages of `docs/nav.json` (`docs/get-started/` to `docs/developers/`).
 
 ## The to-do list
 
@@ -68,9 +68,14 @@ to what one change can finish: split a bigger one.
   space), `app.rs` (who may start and stop it, the close hold). A transport command like
   `/cue/go` (`/record/*`), not a project parameter. It takes the hub's one camera stream and
   never opens a second.
-- `site/`: the GitHub Pages site (static, no build step; REX ink/signal style shared with the
-  other REX products). `scripts/check_site.py` is its gate, tested by `tests/site/`; the page
-  script `site/app.js` is tested with `node --test`. `cargo xtask site` runs all three.
+- `site/`: the GitHub Pages site (static, no build step on Pages; REX ink/signal style shared
+  with the other REX products). `site/docs.html`, `site/docs/` and `site/sitemap.xml` are made
+  from `docs/**/*.md` and the tree in `docs/nav.json` by `cargo xtask docs`
+  (`xtask/src/site_docs/`): change the Markdown, never that HTML, and commit both.
+  `cargo xtask check-site-docs` (in `xtask ci`) fails on a stale page, a guide missing from the
+  manifest and a dead link; CONTRIBUTING.md, "The docs", is the contract for writers.
+  `scripts/check_site.py` is the site's gate, tested by `tests/site/`; the page script
+  `site/app.js` is tested with `node --test`. `cargo xtask site` runs all three.
   `.portfolio/project.json` describes lumap to the REX portfolio.
 - `crates/lumap-app/src/theme.rs`: the REX palette (`INK`, `PANEL`, `RAISED`, `LINE`, `TEXT`,
   `MUTED`, `SIGNAL`, `LIVE`), the embedded Inter fonts (`assets/fonts/`, OFL), the egui visuals,
@@ -123,7 +128,7 @@ to what one change can finish: split a bigger one.
   `lumap-control::platform` (Unix file-mode and HTTP socket helpers, and the listing of this machine's networks). No `cfg(windows)` / `cfg(target_os)` / `cfg(unix)`
   anywhere else in production code (enforced by `cargo xtask check-platforms-isolation`); a new platform concern gets a thin module there with a trait or an enum.
 - `docs/platforms.json` is the capability matrix; `cargo xtask platforms` renders
-  `docs/platforms.md` and `check-platforms` (in `xtask ci` and CI's lint job) fails when the
+  `docs/reference/platforms.md` and `check-platforms` (in `xtask ci` and CI's lint job) fails when the
   Markdown is stale or a `supported` cell names no existing test or file. Change the json, never
   the md.
 - CI tests on Linux, Windows and macOS and builds a universal, ad-hoc-signed macOS binary with

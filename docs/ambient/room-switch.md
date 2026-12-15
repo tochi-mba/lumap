@@ -1,0 +1,75 @@
+---
+updated: 2026-12-15
+related: [atmospheres.md, pieces.md, presence.md]
+---
+# The ambient scene
+
+Leave something good on the wall when no show runs, and say when it plays.
+
+A room that is always on needs something on the wall when no show runs. That is the ambient
+scene: a clock on the round lamp, a slow look on the doors. Its card, **Ambient scene**, is in
+the **Ambient** workspace's left rail (*Between shows*); Perform keeps a folded **Room ambient**
+section above the controllers.
+
+## The switch
+
+**One switch.** The top of the Ambient workspace has the room's one switch: *On Now* (on the
+wall now, until switched or a GO), *Auto Between Shows* (it comes by itself whenever the
+room is quiet while live) and *Off* (it stays away until asked for, and the wall shows the
+show's picture).
+
+## When it plays
+
+With the switch on *Auto Between Shows* and lumap live, the scene fades in
+once the room has been quiet for *Comes back after* seconds (20 at first). GO takes it away
+within a second and the show plays; when the cue list has run out, or was stopped, the wait
+starts again. A list stepped by hand keeps the room until its last cue. Going live with
+the scene switched on brings it up at once. Blackout is black, always. A scan, a check or a
+test pattern borrows the wall and gives it back as it was: the scene is there again at once. A
+calibration overlay, which only shows while you edit, sends the scene away while it is up.
+
+### Black, not the last show
+
+While the room is the scene's, the show's last picture never comes back by itself. With no piece
+for this hour, every piece hidden or *Ambient brightness* at 0, the wall is dark, and the card
+says why. *Off* brings the show's picture back; to keep that picture as a background, add it to
+the scene with **Use what is on the wall**.
+
+## If the projector is knocked
+
+lumap never lights your room white by itself unless you ask for it. Tick *Check that the
+projector has not moved* under **Timing, style & daylight** (`/ambient/check_position`) and,
+about every ten minutes, it lights the whole wall white and then black for a few seconds while
+the camera looks whether the picture still lands where it was scanned.
+
+It waits while the wall is blacked out, while the room rests or is dark, between 23:00 and 5:00,
+and while the scene draws nothing. A slide of up to 20 pixels is put right by itself; a bigger one
+asks you to **Re-fit**, **Redesign** or **Ignore**.
+
+Somebody sitting in the light, or a cat, moves nothing. When something is in the light three
+checks in a row, lumap asks: **Scan again** fits your pieces to the room as it is now, **It stays
+there** leaves them and stops the checks of that projector until its next scan.
+
+## By hand, and while live
+
+- **By hand.** *On Now* (the `A` key, the phone remote's Ambient button, `/ambient/on`)
+  shows it, while editing too, to see it on the wall; *Auto Between Shows* or *Off* sends it
+  away.
+  `/ambient/hold 1` keeps it off until `/ambient/hold 0`.
+- **Its own brightness.** *Ambient brightness* is the scene's level; the show's master and
+  the cues do not touch it, so a show that ends dark still hands over to a lit room.
+- **While live.** Everything on the card works in show mode, and is written into the show
+  file a couple of seconds after the last change: the room does not have to stop to get a
+  clock, and a restart brings the scene back as it was left.
+
+## Who is in the room
+
+*Presence* (*Wake on camera motion*) rests the scene to a dim clock,
+darkens an empty room and greets whoever walks in; a change by hand is a *Manual override*
+until *Resume Auto*. See [Presence and the manual override](presence.md).
+
+## Kept in the room
+
+The scene is the room's, not only the show's: it is kept beside the
+settings (`ambient-room.toml`) whenever it changes, and a new show, a show opened without a
+scene of its own and the next start of lumap all take it back, with the projector it is on.

@@ -4,8 +4,8 @@ title: Rewrite the Ambient and Interactive pages as tasks: the room between show
 status: open
 priority: 3
 area: docs
-files: [docs/ambient.md, docs/automations.md, docs/presence.md, docs/companion.md, docs/controllers.md, docs/game-dev-kit.md, docs/manual.md]
-depends: [docs-manual-split-by-workspace, docs-screenshots-five-workspaces]
+files: [docs/ambient/room-switch.md, docs/ambient/automations.md, docs/ambient/presence.md, docs/developers/companion.md, docs/rig/controllers.md, docs/developers/game-kit.md, docs/interactive/phone-remote.md]
+depends: [docs-screenshots-five-workspaces]
 added: 2026-12-14
 ---
 From the docs review of 2026-12-14. One of four rewrite tasks (Rig, Design, Ambient and

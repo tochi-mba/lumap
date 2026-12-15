@@ -4,7 +4,7 @@ title: New room effect: Keep your shadow, step away and it stays on the wall
 status: open
 priority: 1
 area: library
-files: [crates/lumap-vision/src/shadow.rs, crates/lumap-vision/src/shadowplay.rs, crates/lumap-session/src/scan/sync.rs, crates/lumap-session/src/room.rs, crates/lumap-core/src/project/camera.rs, docs/room-effects.md]
+files: [crates/lumap-vision/src/shadow.rs, crates/lumap-vision/src/shadowplay.rs, crates/lumap-session/src/scan/sync.rs, crates/lumap-session/src/room.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
 depends: [catch-a-still-shadow]
 added: 2026-12-15
 ---

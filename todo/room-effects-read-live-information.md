@@ -4,7 +4,7 @@ title: Room effects can read the weather, the calendar and the timer
 status: open
 priority: 2
 area: library
-files: [crates/lumap-session/src/room.rs, crates/lumap-vision/src/room_fields/mod.rs, docs/widgets.md]
+files: [crates/lumap-session/src/room.rs, crates/lumap-vision/src/room_fields/mod.rs, docs/design/widgets.md]
 depends: []
 added: 2026-12-15
 ---

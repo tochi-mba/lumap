@@ -4,7 +4,7 @@ title: One drawing of the room is kept with the scan, and every surface is cut f
 status: open
 priority: 1
 area: scan
-files: [crates/lumap-session/src/mappings.rs, crates/lumap-session/src/scan/data.rs, crates/lumap-session/src/scan/store.rs, docs/vision.md, crates/lumap-vision/src/facets/mod.rs]
+files: [crates/lumap-session/src/mappings.rs, crates/lumap-session/src/scan/data.rs, crates/lumap-session/src/scan/store.rs, docs/rig/scan.md, crates/lumap-vision/src/facets/mod.rs]
 depends: [scan-planes-fitted-properly]
 added: 2026-12-15
 ---

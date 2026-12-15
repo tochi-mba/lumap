@@ -4,7 +4,7 @@ title: New creature: Shove Up, round birds on a shelf with no room for the last 
 status: open
 priority: 2
 area: library
-files: [crates/lumap-sources/src/bands.rs, crates/lumap-session/src/room.rs, docs/room-effects.md]
+files: [crates/lumap-sources/src/bands.rs, crates/lumap-session/src/room.rs, docs/design/creatures-and-illusions.md]
 depends: [ledges-that-lean]
 added: 2026-12-15
 ---

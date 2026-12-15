@@ -4,7 +4,7 @@ title: New widget: The egg, it hatches on the date
 status: open
 priority: 3
 area: library
-files: [crates/lumap-core/src/project/widget.rs, docs/widgets.md]
+files: [crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
 depends: [looks-know-hour-beat-and-dial]
 added: 2026-12-15
 ---

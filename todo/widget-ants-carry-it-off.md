@@ -4,7 +4,7 @@ title: New widget: Ants carry it off, tick a to-do and ants take the words away
 status: open
 priority: 2
 area: library
-files: [crates/lumap-sources/src/widget/kinds.rs, crates/lumap-control/src/web/widget_routes.rs, crates/lumap-core/src/project/widget.rs, docs/widgets.md]
+files: [crates/lumap-sources/src/widget/kinds.rs, crates/lumap-control/src/web/widget_routes.rs, crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
 depends: [room-effects-read-live-information]
 added: 2026-12-15
 ---
