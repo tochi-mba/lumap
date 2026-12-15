@@ -11,6 +11,7 @@ pub mod beacon;
 pub mod data;
 pub mod detail;
 pub mod extra_cams;
+pub mod eyes;
 pub mod multicam;
 pub mod placement;
 pub mod preview;
@@ -22,6 +23,7 @@ mod store;
 pub mod surface;
 pub mod sync;
 pub mod text_bands;
+pub mod times;
 pub mod walkaround_store;
 pub use lumap_vision::walkaround;
 

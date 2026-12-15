@@ -11,6 +11,7 @@ pub mod beam_ui;
 pub mod beat_strip;
 pub mod bus;
 pub mod camera;
+pub mod camera_light;
 pub mod camera_slots;
 pub mod camera_wifi;
 mod companion_canvas;

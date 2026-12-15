@@ -98,6 +98,7 @@ const HANG_UP: Duration = Duration::from_secs(5);
 /// How long the picture's connection waits for bytes before the worker looks at the clock.
 const READ_WAIT: Duration = Duration::from_millis(250);
 
+pub(crate) use card::CARD_IN_USE;
 pub use card::{
     open_card, parse_file_page, Card, CardFile, GP_FILE_COUNT, GP_FILE_DATA, GP_FILE_LIST,
     GP_SET_MODE,
@@ -128,6 +129,9 @@ pub struct ActionCamConfig {
     /// the camera leaves from it, while this computer has that address; `None` lets the route
     /// to the camera's network pick the adapter.
     pub bind_addr: Option<Ipv4Addr>,
+    /// The name of that adapter. Its address can be another one each time it joins, so it is
+    /// looked up when the camera is opened.
+    pub adapter: Option<String>,
     /// User-facing camera name.
     pub name: String,
     /// RTSP stream path (`/?action=stream`).
@@ -147,6 +151,7 @@ impl Default for ActionCamConfig {
             rtsp_port: ACTIONCAM_RTSP_PORT,
             gpsocket_port: ACTIONCAM_GPSOCKET_PORT,
             bind_addr: None,
+            adapter: None,
             name: "Action camera".to_string(),
             stream_path: ACTIONCAM_STREAM_PATH.to_string(),
             start_timeout: START,
@@ -231,7 +236,11 @@ pub(super) fn camera_of(device: &str) -> Option<String> {
 /// What tells one camera from another in [`cameras`]. Two action cameras are both at the same
 /// address, each on its own adapter's network, so the adapter is part of it.
 fn camera_key(cfg: &ActionCamConfig, host: Ipv4Addr) -> String {
-    let adapter = cfg.bind_addr.map(|a| a.to_string()).unwrap_or_default();
+    let adapter = cfg
+        .adapter
+        .clone()
+        .or_else(|| cfg.bind_addr.map(|a| a.to_string()))
+        .unwrap_or_default();
     format!("{host}:{}:{}@{adapter}", cfg.rtsp_port, cfg.gpsocket_port)
 }
 
@@ -334,6 +343,9 @@ impl ActionCamBackend {
                                 cfg.bind_addr = Some(ip);
                             }
                         }
+                        "adapter" if !v.is_empty() => {
+                            cfg.adapter = Some(v.replace("%26", "&").replace("%25", "%"));
+                        }
                         "gpsocket" => {
                             if let Ok(p) = v.parse::<u16>() {
                                 cfg.gpsocket_port = p;
@@ -345,6 +357,17 @@ impl ActionCamBackend {
             }
         }
         cfg
+    }
+}
+
+impl ActionCamConfig {
+    /// Looks up the address of the adapter this names, for connections to leave from. An error
+    /// when that address would not say which camera is meant. For a thread.
+    fn find_adapter(&mut self) -> Result<(), String> {
+        if let Some(name) = &self.adapter {
+            self.bind_addr = crate::live_input::actioncam_wifi::address_of(name)?;
+        }
+        Ok(())
     }
 }
 
@@ -678,7 +701,7 @@ impl CameraBackend for ActionCamBackend {
         device: &str,
         _settings: &CaptureSettings,
     ) -> Result<Arc<dyn CameraStream>, SourceError> {
-        let cfg = self.resolve_target(device);
+        let mut cfg = self.resolve_target(device);
         let host: Ipv4Addr = cfg.host.parse().map_err(|_| {
             camera_error(device, format!("invalid action camera host {:?}", cfg.host))
         })?;
@@ -704,9 +727,11 @@ impl CameraBackend for ActionCamBackend {
             let why = known.spent.clone();
             return Err(camera_error(
                 device,
-                why.unwrap_or_else(|| card::CARD_IN_USE.into()),
+                why.unwrap_or_else(|| CARD_IN_USE.into()),
             ));
         }
+        cfg.find_adapter()
+            .map_err(|why| camera_error(device, why))?;
         if let Some(why) = known.spent.clone() {
             // Its one picture has ended. A camera in that state hangs on every further request
             // for it, so none is made until the camera has been away and come back, which is

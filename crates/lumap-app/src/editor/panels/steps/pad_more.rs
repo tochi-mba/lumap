@@ -75,6 +75,16 @@ pub fn rest_line(rest: [f32; 4]) -> String {
     )
 }
 
+/// How full a battery is, from what the controller calls it.
+#[must_use]
+pub fn battery_line(level: &str) -> String {
+    let words = match level {
+        "Dying" => "nearly flat".to_string(),
+        other => other.to_lowercase(),
+    };
+    format!("Battery: {words}")
+}
+
 /// Whose name field takes the keyboard next.
 fn focus_key() -> egui::Id {
     egui::Id::unique("lumap-pad-name-focus")
@@ -103,6 +113,10 @@ pub(super) fn show(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView, alone:
             .small()
             .color(MUTED),
     );
+    if let Some(battery) = pad.state.battery {
+        let words = battery_line(battery);
+        ui.label(RichText::new(words).small().color(MUTED));
+    }
     if pad.rumble_slot.is_none() {
         ui.label(RichText::new(NO_RUMBLE).small().color(MUTED));
     }

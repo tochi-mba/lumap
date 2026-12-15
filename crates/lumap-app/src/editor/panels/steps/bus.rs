@@ -6,11 +6,13 @@
 use super::super::super::outputs::paint_scene;
 use super::super::super::{scene_for, Editor};
 use super::super::{finish_drag, param_slider, Actions, PanelState};
+use super::camera_light;
 use crate::theme::PillTone;
 use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::cues::start_times;
 use lumap_core::params::ParamValue;
-use lumap_sources::camera_hub::{CameraHub, CameraStatus};
+use lumap_core::project::CameraRole;
+use lumap_sources::camera_hub::CameraHub;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -365,37 +367,33 @@ impl Health {
     }
 }
 
-/// The camera's pill. `None` when the show has no camera.
-fn camera_health(editor: &Editor, hub: &CameraHub) -> Option<Health> {
-    if editor.project.camera.all_slots().is_empty() {
-        return None;
+/// The cameras' pills: the main camera's own, then every other camera that is in trouble, by
+/// its name. None when the show has no camera.
+fn camera_health(editor: &Editor, hub: &CameraHub) -> Vec<Health> {
+    let slots = editor.project.camera.all_slots();
+    if slots.is_empty() {
+        return Vec::new();
     }
-    Some(match hub.status() {
-        CameraStatus::Off => Health::new(
-            "Camera: idle",
-            PillTone::Neutral,
-            "Nothing is using the camera now",
-        ),
-        CameraStatus::Starting => Health::new(
-            "Camera: starting",
-            PillTone::Warning,
-            "Waiting for a picture",
-        ),
-        CameraStatus::On { name, size } => Health::new(
-            "Camera: on",
-            PillTone::Signal,
-            format!("{name}, {} x {}", size.0, size.1),
-        ),
-        CameraStatus::Frozen { name, same_frames } => Health::new(
-            "Camera: frozen",
-            PillTone::Danger,
-            format!("{name} has sent {same_frames} identical frames in a row"),
-        ),
-        CameraStatus::Failed(why) => Health::new("Camera: no picture", PillTone::Danger, why),
-        CameraStatus::NeedsRestart(why) => {
-            Health::new("Camera: needs restarting", PillTone::Danger, why)
-        }
-    })
+    let main = slots
+        .iter()
+        .find(|s| s.role == CameraRole::Main)
+        .map(lumap_core::project::CameraSlot::hub_key)
+        .or_else(|| hub.usual());
+    let pill = |name: &str, health: &lumap_sources::camera_hub::Health| {
+        Health::new(
+            format!("{name}: {}", health.reason.pill()),
+            camera_light::tone(health.reason),
+            camera_light::more(health),
+        )
+    };
+    let first = main.iter().map(|key| pill("Camera", &hub.health(key)));
+    let others = slots
+        .iter()
+        .filter(|s| main.as_ref() != Some(&s.hub_key()))
+        .map(|s| (s, hub.health(&s.hub_key())))
+        .filter(|(_, health)| health.reason.is_trouble())
+        .map(|(s, health)| pill(&s.name, &health));
+    first.chain(others).collect()
 }
 
 /// The MIDI pill: the port that is open, and whether the controller is still there. `ports`
@@ -516,7 +514,7 @@ fn health(
     hub: &CameraHub,
     actions: &mut Actions,
 ) {
-    let mut all: Vec<Health> = camera_health(editor, hub).into_iter().collect();
+    let mut all = camera_health(editor, hub);
     all.push(midi_health(editor, state.known_midi_ports()));
     all.push(osc_health(editor));
     all.extend(other_health(editor));

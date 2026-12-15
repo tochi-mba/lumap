@@ -23,6 +23,12 @@ pub const WENT_DARK: &str = "the camera is sending no picture. If it is a phone,
                                     camera has paused: check it is unlocked, not too hot, and \
                                     that no other app took it";
 
+/// The same of a phone that shows a sign instead, a padlock mostly: what it waits for is known.
+pub const WENT_PAUSED: &str = "the camera is sending no picture, only a sign: the phone is \
+                                      locked or its camera has paused. Unlock it, and check \
+                                      that it is not too hot and that no other app took its \
+                                      camera";
+
 /// How long a stream has sent no picture, and how long that is borne.
 pub(super) struct Dark {
     /// The stream's frame count when its picture was last looked at.
@@ -33,6 +39,8 @@ pub(super) struct Dark {
     sign: bool,
     /// It has sent no picture for `FIRST` or longer.
     stuck: bool,
+    /// A sign has shown since the last real picture, over however many streams.
+    paused: bool,
 }
 
 impl Default for Dark {
@@ -43,6 +51,7 @@ impl Default for Dark {
             patience: FIRST,
             sign: false,
             stuck: false,
+            paused: false,
         }
     }
 }
@@ -64,11 +73,12 @@ impl Dark {
             {
                 (self.since, self.sign, self.stuck) = (None, false, false);
                 if seen > 0 {
-                    self.patience = FIRST;
+                    (self.patience, self.paused) = (FIRST, false);
                 }
                 return false;
             }
             self.sign |= picture.is_some_and(|f| is_sign(f.width, f.height, &f.rgba));
+            self.paused |= self.sign;
             self.since.get_or_insert(now);
         }
         let Some(since) = self.since else {
@@ -93,6 +103,20 @@ impl Dark {
     /// black is borne stays as it was until a stream shows the room.
     pub(super) fn forget(&mut self) {
         (self.seen, self.since, self.sign, self.stuck) = (u64::MAX, None, false, false);
+    }
+
+    /// What to say of a camera that sends no picture.
+    pub(super) const fn words(&self) -> &'static str {
+        if self.paused {
+            WENT_PAUSED
+        } else {
+            WENT_DARK
+        }
+    }
+
+    /// True while the last picture had nothing on it.
+    pub(super) fn blank(&self) -> bool {
+        self.since.is_some()
     }
 
     /// True while the camera sends no picture: its stream has shown nothing for a while, or

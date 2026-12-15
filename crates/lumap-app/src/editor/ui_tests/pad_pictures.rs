@@ -184,6 +184,9 @@ fn one_to_eight(eight: &[ControllerDevice]) {
     s.show_the_cards();
     s.pads(&held);
     s.save("06 a button pressed on the third of five");
+    s.editor().identify_pad(&held[1].id());
+    s.pads(&held);
+    s.save("16 Identify on the second of five");
     let mut s = Scene::new([NORMAL[0], 1100.0], four);
     s.lamps(four, &two_lamps);
     click(&mut s.h, &more_label("Pad 2", false));
