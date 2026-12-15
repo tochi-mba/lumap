@@ -1,0 +1,440 @@
+//! The reference pages `docs/reference/shortcuts.md`, `osc.md` and `cli.md`, written from the
+//! app's own tables, so they cannot say anything else. `cargo xtask reference` writes them (it
+//! runs the hidden `lumap reference docs/reference`), and a test fails when a committed page is
+//! not what the code makes.
+
+use super::panels::steps::osc_addresses::{Osc, OSC_ADDRESSES, VISION_OSC};
+use super::panels::{KEYS_WHILE_TYPING, SHORTCUTS};
+use crate::cli_help::{self, EXAMPLES};
+use anyhow::Context as _;
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+use lumap_core::project::Project;
+use std::fmt::Write as _;
+use std::path::Path;
+
+/// Every page: its file name and its text.
+fn pages() -> anyhow::Result<[(&'static str, String); 3]> {
+    Ok([
+        ("shortcuts.md", shortcuts_page()),
+        ("osc.md", osc_page()?),
+        ("cli.md", cli_page()?),
+    ])
+}
+
+/// Writes the pages into `dir`.
+///
+/// # Errors
+///
+/// When a table names something the app does not have, or a file cannot be written.
+pub fn write(dir: &Path) -> anyhow::Result<()> {
+    std::fs::create_dir_all(dir).with_context(|| format!("making {}", dir.display()))?;
+    for (name, text) in pages()? {
+        let path = dir.join(name);
+        std::fs::write(&path, with_front(&path, &text))
+            .with_context(|| format!("writing {}", path.display()))?;
+    }
+    Ok(())
+}
+
+/// The page with the front matter the committed one has: its date and related pages are a
+/// person's to set.
+fn with_front(path: &Path, text: &str) -> String {
+    let old = std::fs::read_to_string(path)
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
+    let front = old
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.find("\n---\n"))
+        .map_or("", |end| &old[..end + "---\n\n---\n".len()]);
+    format!("{front}{text}")
+}
+
+/// Text for a table cell.
+fn cell(text: &str) -> String {
+    text.replace('|', "\\|").replace('\n', " ")
+}
+
+/// A cheat-sheet key in backticks, each of several by itself: `G / S` is two keys.
+fn keys(text: &str) -> String {
+    text.split(" / ")
+        .map(|k| {
+            let k = k.replace('\u{2013}', "-");
+            if k == "Escape twice" {
+                return "`Escape` twice".to_string();
+            }
+            // "Left", "Right or A" and the mouse words are read, not pressed as written.
+            let pressed = !k.contains(' ') && !k.contains("click") && !k.contains("drag");
+            if pressed && k != "Scroll" {
+                format!("`{k}`")
+            } else {
+                k
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" / ")
+}
+
+fn shortcuts_page() -> String {
+    let mut out = String::from(
+        "# Keyboard shortcuts\n\nEvery key lumap knows, grouped by where it works. The same list is in the app: press `?` or `F1`.\n",
+    );
+    for (group, rows) in SHORTCUTS {
+        let _ = write!(out, "\n## {group}\n\n| Key | What it does |\n|---|---|\n");
+        for (key, what) in *rows {
+            let what = what.replace('\u{d7}', "x");
+            let _ = writeln!(out, "| {} | {} |", keys(key), cell(&what));
+        }
+    }
+    let typing: Vec<String> = KEYS_WHILE_TYPING.iter().map(|k| keys(k)).collect();
+    let _ = write!(
+        out,
+        "\n## While you type\n\nWhile a text field has the keyboard, keys go to the field: `Space`, `B`, `Delete`, the arrows and `Ctrl+Z` edit the text. These still act: {}. Click away from the field to use the others.\n",
+        typing.join(", ")
+    );
+    out
+}
+
+/// A show with one of everything an address can name.
+fn sample() -> anyhow::Result<Project> {
+    Project::from_toml(
+        r#"
+schema_version = 1
+name = "Sample"
+[[sources]]
+id = "clip"
+kind = "video"
+path = "clip.mp4"
+[[sources]]
+id = "look"
+kind = "generator"
+pattern = "plasma"
+[[outputs]]
+id = "left"
+width = 1920
+height = 1080
+[[surfaces]]
+id = "wall"
+output = "left"
+source = "clip"
+warp = { kind = "quad", corners = [{ x = 0.1, y = 0.1 }, { x = 0.9, y = 0.1 }, { x = 0.9, y = 0.9 }, { x = 0.1, y = 0.9 }] }
+[[ambient.pieces]]
+id = "moon"
+surface = "wall"
+source = "look"
+"#,
+    )
+    .context("the sample show")
+}
+
+/// The address of [`sample`] that `pattern` names.
+fn concrete(pattern: &str) -> anyhow::Result<ParamAddress> {
+    let source = if pattern.ends_with("audio_reactive") {
+        "look"
+    } else {
+        "clip"
+    };
+    let filled = pattern
+        .replace("/surface/<id>", "/surface/wall")
+        .replace("/output/<id>", "/output/left")
+        .replace("/piece/<id>", "/piece/moon")
+        .replace("/source/<id>", &format!("/source/{source}"))
+        .replace("<n>", "0")
+        .replace("<edge>", "right");
+    ParamAddress::parse(&filled).with_context(|| format!("the address {pattern}"))
+}
+
+/// What the project keeps after `value` is sent to `address`; `None` when it refuses it.
+fn kept(show: &Project, address: &ParamAddress, value: f64) -> Option<f64> {
+    let mut project = show.clone();
+    project
+        .apply_patch(&ParamPatch {
+            address: address.clone(),
+            value: ParamValue::Number(value),
+        })
+        .ok()?;
+    project.get_param(address)?.as_f64()
+}
+
+fn number(value: f64) -> String {
+    format!("{}", (value * 1000.0).round() / 1000.0)
+}
+
+/// The type and range of an address, found by asking the project.
+fn takes(show: &Project, osc: &Osc) -> anyhow::Result<String> {
+    if !osc.takes.is_empty() {
+        return Ok(osc.takes.to_string());
+    }
+    let address = concrete(osc.address)?;
+    Ok(match show.get_param(&address) {
+        Some(ParamValue::Bool(_)) => "0 or 1".into(),
+        Some(ParamValue::Text(_)) => "text".into(),
+        Some(ParamValue::Number(_)) => {
+            match (kept(show, &address, -1e9), kept(show, &address, 1e9)) {
+                (Some(low), Some(high)) => format!("{} to {}", number(low), number(high)),
+                _ => "a number".into(),
+            }
+        }
+        None => anyhow::bail!("{} is not a value of the project", osc.address),
+    })
+}
+
+/// Whether GO changes it: the addresses a cue stores, from the code that stores them.
+fn in_cues(osc: &Osc, live: &[String]) -> bool {
+    osc.takes.is_empty() && concrete(osc.address).is_ok_and(|a| live.contains(&a.to_string()))
+}
+
+fn osc_page() -> anyhow::Result<String> {
+    let show = sample()?;
+    let live = lumap_core::cues::live_addresses(&show);
+    let mut out = String::from(concat!(
+        "# OSC addresses\n\n",
+        "Every message lumap answers and sends. Switch OSC on in **Perform > Control**, on the ",
+        "**Control from other apps (OSC)** card: choose a port (9000 at first) and press ",
+        "**Start listening**.\n\n",
+        "Each message has one value, the first argument. `<id>` is the name of a surface, ",
+        "projector, cue or piece of content, as the app shows it. A message without a value ",
+        "counts as 1. A number past its range is set to the nearest end. \"In cues\" says whether ",
+        "a cue stores the value, so GO can fade it.\n\n",
+        "To copy the address of something on screen, right-click its slider and choose ",
+        "**Copy OSC path**. Widgets, clocks and pets have more addresses than this page lists; ",
+        "that menu shows them.\n",
+    ));
+    let mut group = "";
+    for osc in OSC_ADDRESSES {
+        let first = osc.address[1..].split('/').next().unwrap_or_default();
+        if first != group {
+            group = first;
+            let _ = write!(
+                out,
+                "\n## /{group}\n\n| Address | What it does | Value | Example | In cues |\n|---|---|---|---|---|\n"
+            );
+        }
+        let _ = writeln!(
+            out,
+            "| `{}` | {} | {} | `{}` | {} |",
+            osc.address,
+            cell(osc.what),
+            cell(&takes(&show, osc)?).replace("<name>", "a clip's name"),
+            osc.example,
+            if in_cues(osc, &live) { "yes" } else { "no" }
+        );
+    }
+    out.push_str(concat!(
+        "\n## What lumap sends back\n\n",
+        "Type `host:port` into **Feedback host:port** on the OSC card and press ",
+        "**Send changes back**. Every change, from the screen, a cue, MIDI or the phone remote, ",
+        "then goes out as the same address and value, so the faders on your controller follow ",
+        "the app.\n\n",
+        "## What lumap sends to a game\n\n",
+        "While Game Mode is on, lumap sends what the camera and the phone game pad see to the ",
+        "game, on port 9001 unless Game Mode names another.\n\n",
+        "| Address | What it says | Values | Example |\n|---|---|---|---|\n",
+    ));
+    for osc in VISION_OSC {
+        let _ = writeln!(
+            out,
+            "| `{}` | {} | {} | `{}` |",
+            osc.address,
+            cell(osc.what),
+            cell(osc.takes),
+            osc.example
+        );
+    }
+    Ok(out)
+}
+
+/// Help text as one line of Markdown.
+fn help(text: Option<&clap::builder::StyledStr>) -> String {
+    cell(&text.map(ToString::to_string).unwrap_or_default())
+}
+
+/// One command: what it is for, its usage, its options and its example.
+fn command_section(
+    out: &mut String,
+    command: &mut clap::Command,
+    path: &str,
+) -> anyhow::Result<()> {
+    let title = format!("lumap {path}").trim_end().to_string();
+    let about = help(command.get_long_about().or(command.get_about()));
+    let usage = command.render_usage().to_string();
+    let usage = usage.trim_start_matches("Usage: ").trim();
+    let _ = write!(out, "\n## {title}\n\n{}", about.trim_end_matches('.'));
+    let _ = write!(out, ".\n\n```text\n{usage}\n```\n");
+    let args: Vec<&clap::Arg> = command
+        .get_arguments()
+        .filter(|a| !a.is_hide_set() && !matches!(a.get_id().as_str(), "help" | "version"))
+        .collect();
+    if !args.is_empty() {
+        out.push_str("\n| Option | What it does | If you leave it out |\n|---|---|---|\n");
+    }
+    for arg in args {
+        let value = arg
+            .get_value_names()
+            .filter(|_| arg.get_action().takes_values())
+            .map(|n| format!("<{}>", n.join("> <")))
+            .unwrap_or_default();
+        let name = match (arg.get_short(), arg.get_long()) {
+            (Some(s), Some(l)) => format!("-{s}, --{l} {value}"),
+            (None, Some(l)) => format!("--{l} {value}"),
+            (Some(s), None) => format!("-{s} {value}"),
+            (None, None) => value,
+        };
+        let default = arg
+            .get_default_values()
+            .iter()
+            .map(|v| v.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let default = match (arg.is_required_set(), default.as_str()) {
+            (true, _) => "you must give it".to_string(),
+            (_, "" | "false") => "-".to_string(),
+            (_, d) => format!("`{d}`"),
+        };
+        let what = help(arg.get_long_help().or(arg.get_help()));
+        let _ = writeln!(out, "| `{}` | {what} | {default} |", name.trim());
+    }
+    let (_, example, what) = EXAMPLES
+        .iter()
+        .find(|(p, ..)| *p == path)
+        .with_context(|| format!("no example for `{title}` in cli_help.rs"))?;
+    let _ = write!(out, "\nExample: {what}\n\n```text\n{example}\n```\n");
+    Ok(())
+}
+
+/// Every command a person can type, with the path to it.
+fn commands(command: &clap::Command, path: &str, out: &mut Vec<(String, clap::Command)>) {
+    let below: Vec<&clap::Command> = command
+        .get_subcommands()
+        .filter(|c| c.get_name() != "help" && !c.is_hide_set())
+        .collect();
+    // `lumap assistant` by itself does nothing but list what is under it.
+    if path.is_empty() || below.is_empty() {
+        out.push((path.to_string(), command.clone()));
+    }
+    for sub in below {
+        let path = format!("{path} {}", sub.get_name()).trim().to_string();
+        commands(sub, &path, out);
+    }
+}
+
+fn all_commands() -> Vec<(String, clap::Command)> {
+    let mut root = cli_help::command::<crate::Args>();
+    root.build();
+    let mut out = Vec::new();
+    commands(&root, "", &mut out);
+    out
+}
+
+fn cli_page() -> anyhow::Result<String> {
+    let mut out = String::from(concat!(
+        "# Command line\n\n",
+        "Everything lumap does without its window, and the options for starting it. Type ",
+        "`lumap --help`, or `lumap <command> --help`, for the same text. On Windows, open a ",
+        "terminal in the folder lumap is installed in, or type the whole path to `lumap.exe`.\n",
+    ));
+    for (path, mut command) in all_commands() {
+        command_section(&mut out, &mut command, &path)?;
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_committed_pages_are_what_the_code_says() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/reference");
+        for (name, text) in pages().unwrap() {
+            let committed = std::fs::read_to_string(dir.join(name))
+                .unwrap_or_default()
+                .replace("\r\n", "\n");
+            assert!(
+                committed == with_front(&dir.join(name), &text),
+                "docs/reference/{name} is not what the code says: run `cargo xtask reference` \
+                 and commit what it writes"
+            );
+        }
+    }
+
+    #[test]
+    fn pages_are_ascii_and_read_their_ranges_from_the_project() {
+        for (name, text) in pages().unwrap() {
+            assert!(text.is_ascii(), "{name}: the docs are written in ASCII");
+        }
+        assert!(shortcuts_page().contains("| `1-5` / `Ctrl+1-5` |"));
+        let osc = osc_page().unwrap();
+        assert!(
+            osc.contains("| `/show/master` | Brightness of the whole show | 0 to 1 |"),
+            "{osc}"
+        );
+        assert!(osc.contains("| `/output/<id>/blend/gamma` |"), "{osc}");
+    }
+
+    #[test]
+    fn front_matter_survives_a_rewrite() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("osc.md");
+        std::fs::write(&path, "---\nupdated: 2026-12-15\n---\n# Old\n").unwrap();
+        write(dir.path()).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            text.starts_with("---\nupdated: 2026-12-15\n---\n# OSC addresses\n"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn every_address_a_cue_stores_is_listed() {
+        let listed: Vec<String> = OSC_ADDRESSES
+            .iter()
+            .filter(|o| o.takes.is_empty())
+            .map(|o| concrete(o.address).unwrap().to_string())
+            .collect();
+        for address in lumap_core::cues::live_addresses(&sample().unwrap()) {
+            assert!(listed.contains(&address), "{address} is not listed");
+        }
+    }
+
+    #[test]
+    fn every_example_message_is_for_its_own_address() {
+        for osc in OSC_ADDRESSES.iter().chain(VISION_OSC) {
+            let sent = osc.example.split(' ').next().unwrap();
+            ParamAddress::parse(sent).unwrap();
+            let (want, got): (Vec<&str>, Vec<&str>) =
+                (osc.address.split('/').collect(), sent.split('/').collect());
+            assert_eq!(want.len(), got.len(), "{}", osc.example);
+            for (w, g) in want.iter().zip(&got) {
+                assert!(w.starts_with('<') || w == g, "{}", osc.example);
+            }
+        }
+    }
+
+    #[test]
+    fn every_command_has_an_example_that_parses_and_shows_in_its_help() {
+        let all = all_commands();
+        assert_eq!(all.len(), EXAMPLES.len(), "one example per command");
+        for (path, mut command) in all {
+            let (_, example, _) = EXAMPLES.iter().find(|(p, ..)| *p == path).unwrap();
+            assert!(
+                command.render_help().to_string().contains(example),
+                "{path}"
+            );
+            let words = example
+                .split('"')
+                .enumerate()
+                .flat_map(|(i, part)| {
+                    if i % 2 == 1 {
+                        vec![part]
+                    } else {
+                        part.split_whitespace().collect()
+                    }
+                })
+                .collect::<Vec<_>>();
+            cli_help::command::<crate::Args>()
+                .try_get_matches_from(words)
+                .unwrap_or_else(|e| panic!("{example}: {e}"));
+        }
+    }
+}
