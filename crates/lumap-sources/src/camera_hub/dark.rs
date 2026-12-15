@@ -19,7 +19,7 @@ const SLOWEST: Duration = Duration::from_mins(1);
 /// owner, which nothing hurries.
 const SIGN: Duration = Duration::from_secs(30);
 /// What a stream stopped for sending no picture says of itself.
-pub(super) const WENT_DARK: &str = "the camera is sending no picture. If it is a phone, its \
+pub const WENT_DARK: &str = "the camera is sending no picture. If it is a phone, its \
                                     camera has paused: check it is unlocked, not too hot, and \
                                     that no other app took it";
 
