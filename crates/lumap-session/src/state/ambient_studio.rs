@@ -42,9 +42,13 @@ impl RoomMode {
         match self {
             Self::OnNow => "Show the ambient scene on the wall now (also the A key).",
             Self::Auto => {
-                "While live, the ambient scene comes by itself whenever the room is quiet."
+                "While live, the ambient scene comes by itself whenever the room is quiet. With \
+                 nothing to show at this hour the wall is dark."
             }
-            Self::Off => "The ambient scene stays away until it is asked for.",
+            Self::Off => {
+                "The ambient scene stays away until it is asked for, and the wall shows the show's \
+                 picture."
+            }
         }
     }
 }

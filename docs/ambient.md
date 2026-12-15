@@ -56,7 +56,8 @@ section above the controllers.
   wall or pale.
 - **One switch.** The top of the Ambient workspace has the room's one switch: *On Now* (on the
   wall now, until switched or a GO), *Auto Between Shows* (it comes by itself whenever the
-  room is quiet while live) and *Off* (it stays away until asked for).
+  room is quiet while live) and *Off* (it stays away until asked for, and the wall shows the
+  show's picture).
 - **Atmospheres.** *Warm room*, *Desk focus*, *Calm night* and *Rainy day* are whole scenes in
   one click: a look behind everything (a *Backdrop*, which clears behind clocks and panels),
   a few widgets (a clock, what is playing, the room's devices), a style pack, the room lamp
@@ -138,8 +139,13 @@ section above the controllers.
   A daylit room needs bolder, brighter pictures than the same room at dusk or after dark, so
   put one for each on a surface and the clock picks; the swap happens on the hour, at once. A
   part of the day with no piece of its own shows only the pieces marked *All day*, such as a
-  clock. Any other hours can be written in the show file (`hours = { from = 6.5, until = 9.0 }`
+  clock; with none of those either, the wall fades to black until the next part of the day that
+  has one. Any other hours can be written in the show file (`hours = { from = 6.5, until = 9.0 }`
   on the piece; `until` may be past midnight).
+- **Black, not the last show.** While the room is the scene's, the show's last picture never
+  comes back by itself. With no piece for this hour, every piece hidden or *Ambient brightness* at
+  0, the wall is dark, and the card says why. *Off* brings the show's picture back; to keep that
+  picture as a background, add it to the scene with **Use what is on the wall**.
 - **Who is in the room.** *Presence* (*Wake on camera motion*) rests the scene to a dim clock,
   darkens an empty room and greets whoever walks in; a change by hand is a *Manual override*
   until *Resume Auto*. See [Presence and the manual override](presence.md).

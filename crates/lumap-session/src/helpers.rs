@@ -66,17 +66,17 @@ pub fn scene_for_companion(
     }
     // The ambient scene is mixed in on a copy; the show itself is never changed by it. Room
     // presence dims its pieces (or keeps only the clocks) on that copy.
-    let mix = if game.phase == super::state::game::GamePhase::Fallback {
-        1.0
+    let look = if game.phase == super::state::game::GamePhase::Fallback {
+        lumap_core::ambient::Look::SCENE
     } else {
-        editor.ambient_wall_mix()
+        editor.ambient_look()
     };
     let sun = editor.today_sun();
     let presence = editor.presence_look();
-    let mixed = (mix > 0.0).then(|| {
+    let mixed = look.changes_the_show().then(|| {
         editor
             .project
-            .with_ambient_present(mix, editor.ambient_time, sun, &presence)
+            .with_ambient_look(&look, editor.ambient_drawn_hour(), sun, &presence)
     });
     let base: &Project = mixed.as_ref().unwrap_or(&editor.project);
     let with_comp = (include_self && editor.companion_active_on(output)).then(|| {

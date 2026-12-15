@@ -1,5 +1,6 @@
 use super::ambient::{Piece, OWN_SOURCE};
 use super::{is_valid_id, Crop, Issue, Mask, Project, Surface, Vec2, WarpKind};
+use crate::ambient::Look;
 use crate::warp::Quad;
 use std::collections::HashSet;
 
@@ -39,9 +40,23 @@ impl Project {
             .collect()
     }
 
+    /// True when the scene has a piece that some hour, or a press, can show: on a surface and
+    /// with a source that both exist, on an output that is switched on. Such a scene has the
+    /// room between shows, dark when it has nothing to draw just now; one without leaves the
+    /// show as it is.
+    #[must_use]
+    pub fn ambient_has_pieces(&self) -> bool {
+        self.ambient.pieces.iter().any(|p| {
+            self.source(&p.source).is_some()
+                && self
+                    .surface(&p.surface)
+                    .and_then(|s| self.output(&s.output))
+                    .is_some_and(|o| o.enabled)
+        })
+    }
+
     /// True when the ambient scene would put light on the wall: there is something to draw
-    /// and its level is above zero. An ambient scene that cannot is never shown, so the room
-    /// is not left black with "ambient" on.
+    /// and its level is above zero.
     pub fn ambient_drawable(&self) -> bool {
         self.ambient_drawable_at(None)
     }
@@ -130,17 +145,28 @@ impl Project {
         today: Option<crate::sun::SunTimes>,
         presence: &crate::presence::PresenceOutput,
     ) -> Self {
-        let scale = presence.shown_level();
-        let mix = if mix.is_finite() {
-            mix.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        self.with_ambient_look(&Look::crossed(mix), hour, today, presence)
+    }
+
+    /// The wall as `look` says: the show at `look.show`, the pieces drawn at `hour` faded in by
+    /// `look.mix` and dimmed by `look.light`. Where neither is drawn the wall is black, so a
+    /// scene with nothing for this hour, or at level 0, or saving energy is darker and never
+    /// brings the last show back.
+    #[must_use]
+    pub fn with_ambient_look(
+        &self,
+        look: &Look,
+        hour: Option<f64>,
+        today: Option<crate::sun::SunTimes>,
+        presence: &crate::presence::PresenceOutput,
+    ) -> Self {
+        let Look { mix, show, light } = look.clamped();
+        let scale = presence.shown_level() * light;
         let mut surfaces: Vec<Surface> = self
             .surfaces
             .iter()
             .map(|s| Surface {
-                opacity: s.opacity * (1.0 - mix),
+                opacity: s.opacity * show,
                 ..s.clone()
             })
             .collect();
@@ -200,7 +226,7 @@ impl Project {
             schema_version: self.schema_version,
             name: self.name.clone(),
             blackout: self.blackout,
-            master: self.master + (1.0 - self.master) * mix,
+            master: self.master + (1.0 - self.master) * (1.0 - show),
             sources: self.sources.clone(),
             outputs: self.outputs.clone(),
             surfaces,
@@ -364,9 +390,11 @@ impl Project {
             }
         }
         if a.enabled && !self.ambient_drawable() {
-            issues.push(Issue::warn(
-                "the ambient scene is switched on but has nothing it can show",
-            ));
+            issues.push(Issue::warn(if self.ambient_has_pieces() {
+                "the ambient scene is switched on but has nothing it can show: the wall is dark between shows"
+            } else {
+                "the ambient scene is switched on but has nothing it can show"
+            }));
         }
     }
 }

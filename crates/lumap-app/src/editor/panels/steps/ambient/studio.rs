@@ -41,6 +41,10 @@ pub(super) fn room_switch(ui: &mut egui::Ui, editor: &mut Editor) {
     if let Some(mode) = chosen {
         editor.set_room_mode(mode);
     }
+    if let Some(why) = editor.ambient_dark_because() {
+        ui.label(RichText::new(why).small().color(crate::theme::MUTED))
+            .on_hover_text("Off brings the show's picture back.");
+    }
     super::presence::override_line(ui, editor);
 }
 

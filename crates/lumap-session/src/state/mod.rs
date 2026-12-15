@@ -305,6 +305,9 @@ pub struct Editor {
     /// The hour of the day (0 to 24) the ambient scene is at: `None` while no piece has hours
     /// of its own.
     pub ambient_time: Option<f64>,
+    /// The last hour that had a piece to draw: what fades to dark when its part of the day ends
+    /// ([`Editor::ambient_drawn_hour`]).
+    pub ambient_last_drawn: Option<f64>,
     /// An hour held in place of the clock's ("show me the night scene"), until let go.
     pub ambient_hour: Option<f64>,
     /// The ambient piece picked in the Ambient workspace (its inspector shows it), by id.
@@ -501,6 +504,7 @@ impl Editor {
             ambient: lumap_core::ambient::Flow::new(),
             ambient_on_since: None,
             ambient_time: None,
+            ambient_last_drawn: None,
             ambient_hour: None,
             ambient_selected: None,
             presence: ambient_presence::PresenceRoom::default(),
