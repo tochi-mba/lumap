@@ -171,6 +171,10 @@ pub struct GameRuntime {
     pub pointer_y: Option<f32>,
     /// When the camera last saw what points there: an old place is forgotten.
     pub camera_pointed: Option<Instant>,
+    /// Whether the light the camera sees plays, or is only a lamp in the room.
+    pub(super) camera_lamp: super::game_input::SeenLight,
+    /// How late the camera's picture is, when that has been measured.
+    pub camera_lag: Option<Duration>,
     /// The player chose to steer with the camera: a hand or a light it sees points. Off until
     /// asked for, so a game never opens the camera by itself.
     pub camera_plays: bool,
@@ -279,6 +283,8 @@ impl Default for GameRuntime {
             pointer_x: None,
             pointer_y: None,
             camera_pointed: None,
+            camera_lamp: super::game_input::SeenLight::default(),
+            camera_lag: None,
             camera_plays: false,
             only_surfaces: false,
             night: lumap_core::arcade::NightMode::Single,
@@ -391,6 +397,7 @@ impl Editor {
         self.game.pointer_x = None;
         self.game.pointer_y = None;
         self.game.camera_pointed = None;
+        self.game.camera_lamp = super::game_input::SeenLight::default();
         self.game.last_manual_input = None;
         self.game.bound_sender = None;
         self.game.game_reactive_rgb = None;

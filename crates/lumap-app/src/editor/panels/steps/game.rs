@@ -97,6 +97,19 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
             "The camera opens while a built-in game runs, and a hand or a small bright light it \
              sees moves your cursor when nothing else has for four seconds",
         );
+    if editor.game.camera_plays {
+        if let Some(why) = super::room::hands_missing() {
+            ui.label(
+                RichText::new(format!(
+                    "A light can play, a hand cannot: hands cannot be followed here. {why}"
+                ))
+                .small(),
+            );
+        }
+        if let Some(late) = editor.camera_play_warning() {
+            ui.label(RichText::new(late).small());
+        }
+    }
     ui.checkbox(&mut editor.game.only_surfaces, ONLY_SURFACES)
         .on_hover_text(
             "Leaves out what the room scan found: the real ledges a ball lands on and the \

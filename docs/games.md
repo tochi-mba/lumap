@@ -35,7 +35,9 @@ When a player's controller goes away in the middle of a round, the game waits fo
 
 Tick *Steer with the camera* on the Game Mode card to play with a hand or a small bright light the
 camera sees. The camera only opens for a game when this is ticked. It moves your cursor once nothing
-else has for four seconds, and stops a second after it loses sight of you.
+else has for four seconds, and stops a second after it loses sight of you. A light plays from when it
+first moves, so a lamp in the room plays nothing. The card says so when hands cannot be followed on
+this computer, or when the camera's picture is too late for the quick games.
 
 *Game difficulty* (Chill, Normal, Arcade) sets how fast every game is and how forgiving; changing it
 starts the game again.

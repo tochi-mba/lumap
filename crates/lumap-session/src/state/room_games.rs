@@ -52,6 +52,7 @@ impl Editor {
         self.game.pointer_y = None;
         self.game.phone_height = super::game_input::PhoneHeight::default();
         self.game.camera_pointed = None;
+        self.game.camera_lamp = super::game_input::SeenLight::default();
         self.game.last_manual_input = None;
         self.game.bound_sender = None;
         self.game.prev_south_p2 = false;

@@ -15,6 +15,18 @@ use std::time::{Duration, Instant};
 use lumap_session::state::game_dev::OscDir;
 
 const SHADOW_EVERY: Duration = Duration::from_millis(150);
+/// A picture of what a game lit that is older than this says nothing about now.
+const LIT_FADES: Duration = Duration::from_secs(2);
+
+/// Keeps in `now` what was lit in `before`, a little darker: light the camera may still see.
+fn afterglow(now: &mut Gray, before: &Gray) {
+    if now.data.len() != before.data.len() {
+        return;
+    }
+    for (n, b) in now.data.iter_mut().zip(&before.data) {
+        *n = (*n).max((f32::from(*b) * 0.9) as u8);
+    }
+}
 const GRAB: f64 = 0.04;
 
 /// OSC float arguments as the monitor shows them.
@@ -98,14 +110,14 @@ impl LumapApp {
             // Where the hand or the light is along the stage, through the scan: the camera
             // seldom looks square at the wall, and its picture is not the stage.
             let cam = self.vision.as_ref().map(|v| v.camera().to_string());
-            let hand = seen.hands.first();
-            let at = hand
-                .map(lumap_vision::gestures::pinch_point)
-                .or(seen.spot.map(|(pos, _)| pos));
-            if let Some(at) = at {
-                let at = self.editor.game_pointer_at(at, seen.size, cam.as_deref());
-                let when = seen.at.unwrap_or_else(Instant::now);
+            let when = seen.at.unwrap_or_else(Instant::now);
+            if let Some(hand) = seen.hands.first() {
+                let tip = lumap_vision::gestures::pinch_point(hand);
+                let at = self.editor.game_pointer_at(tip, seen.size, cam.as_deref());
                 self.editor.camera_points(at, when);
+            } else if let Some((pos, _)) = seen.spot {
+                let at = self.editor.game_pointer_at(pos, seen.size, cam.as_deref());
+                self.editor.camera_sees_light(at, when);
             }
         }
         if !self.ensure_game_osc(true) {
@@ -198,9 +210,21 @@ impl LumapApp {
     /// the paint is never followed as if it were the pen that drew it. The paint itself is
     /// read from its own canvas at every camera frame (see `vision::PaintFloor`), sharp and
     /// current; the rest of the picture is drawn small every [`SHADOW_EVERY`].
+    ///
+    /// While the camera plays a built-in game it is told so for every scanned projector: the
+    /// game's white cursor and its flashes are small and bright, as a torch is. They move, and
+    /// the camera sees them late, so what was lit a moment ago fades from this picture slowly.
     pub(super) fn spot_inputs(&mut self, now: Instant) -> Vec<ShadowInput> {
         let mut out = Vec::new();
-        for projector in self.room.spot_projectors() {
+        let painters = self.room.spot_projectors();
+        let mut projectors = painters.clone();
+        if self.editor.camera_plays_game() {
+            let scans = self.editor.scans.ready();
+            projectors.extend(scans.iter().map(|s| s.projector.clone()));
+            projectors.sort();
+            projectors.dedup();
+        }
+        for projector in projectors {
             let Some(scan) = self.editor.scans.get(&projector) else {
                 continue;
             };
@@ -220,11 +244,19 @@ impl LumapApp {
                         super::room::brightest(&rest, (160, 90))
                     },
                 );
+                let mut projected = in_camera(&scan.corr, &shown);
+                if !painters.contains(&projector) {
+                    if let Some((at, before)) = self.live.lit.get(&projector) {
+                        if now.duration_since(*at) < LIT_FADES {
+                            afterglow(&mut projected, &before.projected);
+                        }
+                    }
+                }
                 let input = ShadowInput {
                     projector: projector.clone(),
                     white: Arc::new(scan.white.clone()),
                     black: Arc::new(scan.black.clone()),
-                    projected: Arc::new(in_camera(&scan.corr, &shown)),
+                    projected: Arc::new(projected),
                     paint,
                 };
                 self.live.lit.insert(projector.clone(), (now, input));
@@ -766,13 +798,37 @@ mod tests {
         let by_hand = app.editor.game.pointer_x.unwrap();
         assert!((by_hand - 0.48).abs() < 0.02, "{by_hand}");
 
-        // A light is placed the same way.
+        // A light is placed the same way, once it has moved.
         seen.hands.clear();
+        seen.spot = Some((Vec2::new(80.0, 40.0), 1.0));
+        app.stream_game_vision(&seen);
         seen.spot = Some((Vec2::new(30.0, 40.0), 1.0));
         app.stream_game_vision(&seen);
         let by_light = app.editor.game.pointer_x.unwrap();
         assert!((by_light - 0.065).abs() < 0.02, "{by_light}");
         assert!(app.editor.game.camera_pointed.is_some());
+    }
+
+    #[test]
+    fn the_light_finder_is_told_what_a_game_played_by_camera_lights() {
+        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+        app.editor
+            .scans
+            .put(crate::editor::wall::tests::leaning_scan("left"));
+        let t0 = Instant::now();
+        app.editor.start_builtin_game();
+        assert!(app.spot_inputs(t0).is_empty(), "nobody plays by camera");
+        app.editor.game.camera_plays = true;
+        let told = app.spot_inputs(t0);
+        assert_eq!(told.len(), 1);
+        assert_eq!(told[0].projector, "left");
+
+        // What was lit a moment ago is still known, a little darker.
+        let mut now = Gray::from_fn(2, 1, |x, _| if x == 0 { 10 } else { 250 });
+        afterglow(&mut now, &Gray::from_fn(2, 1, |_, _| 200));
+        assert_eq!(now.data, [180, 250]);
+        afterglow(&mut now, &Gray::new(5, 5));
+        assert_eq!(now.data, [180, 250]);
     }
 
     #[test]
