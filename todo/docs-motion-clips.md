@@ -4,7 +4,7 @@ title: Short silent clips for the site and docs: looks, a GO crossfade, dragging
 status: open
 priority: 3
 area: docs
-files: [site/index.html, site/styles.css, scripts/check_site.py, tests/site/test_check_site.py, docs/recording.md, crates/lumap-app/src/cli.rs, crates/lumap-app/src/editor/ui_tests/mod.rs]
+files: [site/index.html, site/styles.css, scripts/check_site.py, tests/site/test_check_site.py, docs/perform/recording.md, crates/lumap-app/src/cli.rs, crates/lumap-app/src/editor/ui_tests/mod.rs]
 depends: []
 added: 2026-12-14
 ---

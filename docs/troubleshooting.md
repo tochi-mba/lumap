@@ -1,363 +1,143 @@
 # Troubleshooting
 
-Find what you see, then follow the fix. Each entry gives the message lumap shows, when there is
-one, the likely causes (most likely first) and the steps. If nothing here helps, see
-[Get help](#get-help) at the end.
-
-Before a show, the quickest check is **Go live** (`F10`): it lists what the show still needs, and
-most lines have a button that fixes them. Its lines are explained in
-[The go-live check](#the-go-live-check) below.
+This page moved to [Troubleshooting](reference/troubleshooting.md).
 
 ## Projectors
 
+Now in [Troubleshooting](reference/troubleshooting.md#projectors).
+
 ### Nothing on the wall
 
-Likely causes: the projector window is not open, the projector is on another display, blackout
-is on, or the master is at 0.
-
-1. Look at the output pill on the right of the top bar. `Output: Off` means no projector window
-   is open: click it and choose **Show on wall**.
-2. If the bar above the canvas says *BLACKOUT*, press `B` (or **Exit blackout**).
-3. Press `F10`. If it says *Blackout is on: the wall stays dark until it is lifted* or *The
-   master is at 0: nothing will be seen*, press **Lift the blackout** or **Master to full**.
-4. Press `I` (**Identify**): each projector flashes its name on its wall. A name on the wrong
-   wall means the projector is on the wrong display (next entry).
-
-See [Workspaces: the top bar](workspaces.md#the-top-bar).
+Now in [Troubleshooting](reference/troubleshooting.md#nothing-on-the-wall).
 
 ### The window opened on the wrong display, or the pill says DISCONNECTED
 
-*DISCONNECTED* means the display the projector was placed on is not connected (*Assigned
-projector display is unplugged. Reconnect or pick another monitor.*). The go-live check says
-*P1 has no display yet*.
-
-1. Check the cable and that the projector is on, then click the output pill and **Rescan
-   displays**.
-2. In Rig, select the projector and pick its display under **Display**. A display that is not
-   plugged in shows as *(not connected)*.
-3. With several projectors, **One projector per display** in Rig puts one on each display.
-
-If the projector is missing on show day, **Open Wall Sim** in the *Projector unplugged* bar
-lets you rehearse on the photo of the scanned room. See [Wall Sim](workspaces.md#wall-sim).
+Now in [Troubleshooting](reference/troubleshooting.md#the-window-opened-on-the-wrong-display-or-the-pill-says-disconnected).
 
 ### The wall shows the Windows desktop
 
-The projector window is not open, or Windows put its desktop on the projector.
-
-1. Click the output pill and **Show on wall**.
-2. In Windows' display settings, set the projector to "Extend these displays", not "Duplicate".
+Now in [Troubleshooting](reference/troubleshooting.md#the-wall-shows-the-windows-desktop).
 
 ### The picture is mirrored or upside down
 
-lumap has no setting that flips a projector's picture. Projectors mounted on the ceiling or
-behind a screen have their own setting for it (often called "Ceiling", "Rear" or "Projection
-mode") in the projector's menu: use that. (A camera mounted on its side is a different thing:
-see [The camera's picture is on its side](#the-cameras-picture-is-on-its-side).)
+Now in [Troubleshooting](reference/troubleshooting.md#the-picture-is-mirrored-or-upside-down).
 
 ### A seam shows where two projectors overlap
 
-1. In Rig, with no projector selected, press **Suggest blends** (from where the projectors are
-   placed; it is greyed out until two projectors are placed) or, once two projectors are scanned, **Use measured blends** (from where their light
-   really overlaps).
-2. Put the **Blend check (white)** test pattern on both projectors: the overlap should be as
-   bright as the rest.
-3. If it is brighter or darker, put **Grey steps** on and change the blend gamma of the shown
-   projector with `Alt+[` and `Alt+]` until the steps match across the seam.
-
-See [Blending](manual.md#4-blending-and-calibration-overlays).
+Now in [Troubleshooting](reference/troubleshooting.md#a-seam-shows-where-two-projectors-overlap).
 
 ### The displays went to sleep or the computer locked
 
-While a projector window is open, lumap asks Windows to keep the displays on. If it cannot,
-it writes in the log: *cannot hold the displays on here: turn off screen blanking and the lock
-screen for the length of the show*.
-
-1. In Windows' power settings, set the screen and sleep to "Never" for the show.
-2. Turn off the lock screen and the screen saver for the show.
+Now in [Troubleshooting](reference/troubleshooting.md#the-displays-went-to-sleep-or-the-computer-locked).
 
 ### A projector was bumped
 
-When a scanned show opens, or when you press `F10`, lumap checks through the camera that every
-projector is where it was scanned. A moved one is reported, for example *P1 has moved since its
-scan: its light lands 12 px across and 3 px down from where it did ... Put it back or scan
-again.*
-
-1. Press **Re-align** in the go-live check (or **Check with the camera** first if it says *Not
-   checked with the camera since the scan*). lumap flashes white and black and moves the scan to
-   where the projector is now.
-2. If it says *The camera moved since the scan*, the camera moved, not the projector: press
-   **Scan again**, or **Re-align** in the status bar (*Camera moved 8 px since the scan*), which
-   moves the scans to where the camera stands now without projecting anything.
-3. *Cannot tell whether P1 has moved in this light* means daylight hides the picture: close the
-   curtains or check after dark.
-
-See [The camera](manual.md#8-the-camera).
+Now in [Troubleshooting](reference/troubleshooting.md#a-projector-was-bumped).
 
 ## Content
 
+Now in [Troubleshooting](reference/troubleshooting.md#content).
+
 ### A surface is magenta and black
 
-That is lumap's sign for content that failed to open: a file that moved, a video with no
-ffmpeg, a camera that is not there. The status bar says *2 piece(s) of content failed to open*.
-
-1. Select the surface and look at its content in the inspector.
-2. If the file moved, press **Relink file…** and pick it again (in the Library, right-click the
-   tile for **Relink file...**).
-3. If it is a video, see the next entry.
+Now in [Troubleshooting](reference/troubleshooting.md#a-surface-is-magenta-and-black).
 
 ### A video will not play
 
-The inspector says *ffmpeg was not found, so this video cannot play.*, and the go-live check
-says *Video needs ffmpeg, and lumap cannot find it*.
-
-lumap looks for ffmpeg in this order: the **ffmpeg path** in **Settings > Video** (or the
-`LUMAP_FFMPEG` environment variable), an `ffmpeg` folder beside `lumap.exe` (the installer puts
-it there), and then the `PATH`.
-
-1. Press **Open Settings** in the inspector.
-2. If it says *ffmpeg not found: video cannot play.*, press **Browse…** and pick `ffmpeg.exe`,
-   or reinstall lumap, which brings its own.
-3. When it says *ffmpeg found (...): video plays.*, the video plays.
-
-See [Where ffmpeg comes from](manual.md#where-ffmpeg-comes-from).
+Now in [Troubleshooting](reference/troubleshooting.md#a-video-will-not-play).
 
 ### No sound
 
-Songs and ambient sounds need `ffplay`, which comes with ffmpeg. The go-live check says *The
-music needs ffplay beside ffmpeg, and lumap cannot find it*; the health pill says *Sound: no
-player*.
-
-1. Put `ffplay.exe` in the same folder as the ffmpeg lumap uses (the installer's ffmpeg folder
-   has it).
-2. If the music level only changes from the next song (*from the next song* beside **Music
-   level**), lumap's own mixer could not open a sound output. Check that Windows has a sound
-   output and that no other app holds it alone, then reopen the show.
-3. A song row with *This file is missing* lost its file: add the song again.
+Now in [Troubleshooting](reference/troubleshooting.md#no-sound).
 
 ### The show stutters
 
-The status bar says *The computer is busy: playing at 14 fps*, and the go-live check says *The
-computer is busy (running at 14 fps ... — close heavy apps before going live)*, naming the
-heaviest content.
-
-1. Close other heavy apps (browsers with video, games, screen recorders).
-2. Hover the frame-rate readout in the status bar: *Heaviest sources* names what costs the most.
-   Use a lighter look there, or a smaller video.
-3. Plug a laptop in: on battery, Windows slows the graphics card.
+Now in [Troubleshooting](reference/troubleshooting.md#the-show-stutters).
 
 ### A Spout sender is not found
 
-The Game Mode card says *Waiting for Spout sender "lumap-game"…*.
-
-1. Start the game or app first, and check its Spout sender name matches (leave the name blank
-   to take the active sender).
-2. If it says *Waiting for "lumap-game": Ambient Mode is covering the wall.*, hide the ambient
-   scene (`A`).
-
-See [The Complete Game Kit](game-dev-kit.md).
+Now in [Troubleshooting](reference/troubleshooting.md#a-spout-sender-is-not-found).
 
 ## Camera and scan
 
+Now in [Troubleshooting](reference/troubleshooting.md#camera-and-scan).
+
 ### "Starting the camera" never ends
 
-The camera card says *Starting the camera…* and then *The camera did not start.*, or the scan
-stops with *The camera did not start (...). If it is a phone, check it is unlocked and still
-linked to this computer, then scan again.*
-
-1. Check that no other app has the camera (Zoom, Teams, OBS, the Windows Camera app). The scan's
-   pre-flight card says *Camera is busy in another app* when it can tell.
-2. In Windows, open Settings, then "Privacy & security", then "Camera", and check that camera access is
-   on and desktop apps may use it.
-3. Unplug the camera and plug it in again, then press **Retry camera**.
-4. With no camera at all (*No camera detected*), you can still map by hand: **Manual 4-corner
-   pin**.
+Now in [Troubleshooting](reference/troubleshooting.md#starting-the-camera-never-ends).
 
 ### A phone camera stops, freezes or shows black
 
-A phone used as a camera stops sending pictures when it locks, sleeps or gets hot. lumap says
-*Waiting for the camera — wake the phone and open its camera app*, or *the camera is sending
-no picture. If it is a phone, its camera has paused: check it is unlocked, not too hot, and that
-no other app took it*. The health pill says *Camera: frozen* or *Camera: no picture*.
-
-1. Unlock the phone and keep its camera app open on screen.
-2. Keep it plugged in and out of the sun.
-3. Check the phone and the computer are on the same Wi-Fi (*Phone or Wi-Fi camera looks
-   offline*).
-
-lumap waits for the picture by itself: a scan or a recording carries on as soon as it arrives.
+Now in [Troubleshooting](reference/troubleshooting.md#a-phone-camera-stops-freezes-or-shows-black).
 
 ### The scan stops at "Fix the camera first"
 
-The first photos showed a view that would spoil the scan. The sheet says why, for example *The
-projection runs off the left of the camera's view* or *The projection fills only 12% of the
-camera's view*.
-
-1. Move or turn the camera until the outline sits well inside the picture.
-2. Hold still: the scan checks again by itself, or press **Check again**.
-3. **Scan anyway** scans with the view as it is; parts the camera cannot see are missing.
+Now in [Troubleshooting](reference/troubleshooting.md#the-scan-stops-at-fix-the-camera-first).
 
 ### The scan fails in daylight
 
-*Daylight washes out about 40% of what the projector lights* or *Daylight washed out the pale
-surfaces: close the curtains or scan after dark.*
-
-1. Close the curtains, or scan after dark.
-2. Or tick **Scan carefully (slower, for daylight)** on Rig's **Camera** card, or press **Try
-   again carefully (slower, for daylight)**. It takes two or three times as long.
+Now in [Troubleshooting](reference/troubleshooting.md#the-scan-fails-in-daylight).
 
 ### Outlines land beside the real edges
 
-1. Check the camera did not move since the scan (the status bar offers **Re-align**).
-2. Drag the corners onto the real edges by hand: a scan places the projector, your corners
-   place the surface.
-3. Scan again with the camera nearer, so the projection fills most of its picture.
+Now in [Troubleshooting](reference/troubleshooting.md#outlines-land-beside-the-real-edges).
 
 ### The camera's picture is on its side
 
-A phone in portrait sends the room on its side. On Rig's **Camera** card, press **Rotate left**
-or **Rotate right** (and **Mirror** if needed). See [The camera](manual.md#8-the-camera).
+Now in [Troubleshooting](reference/troubleshooting.md#the-cameras-picture-is-on-its-side).
 
 ## Control
 
+Now in [Troubleshooting](reference/troubleshooting.md#control).
+
 ### A MIDI controller is not listed or stops answering
 
-The MIDI card says *No MIDI controller found. Plug one in: it shows here by itself.* or *X is no
-longer connected. Plug it in again: lumap connects it by itself.*
-
-1. Plug it in (directly, not through a hub if you can) and wait a few seconds, or press
-   **Refresh MIDI ports**.
-2. Close other apps that may hold it (a DAW, the maker's editor).
-3. If it says *The MIDI port did not open*, choose it again under **MIDI port** and press
-   **Open MIDI port**.
-
-See [MIDI learn](manual.md#midi-learn).
+Now in [Troubleshooting](reference/troubleshooting.md#a-midi-controller-is-not-listed-or-stops-answering).
 
 ### OSC messages do not arrive
 
-1. In Perform, **Control** tab, open **Control from other apps (OSC)**. *Not listening* means
-   press **Start listening**.
-2. *OSC port 9000 is already in use by another app* means another program took the port.
-   DS4Windows' own OSC server often uses 9000 or 9001: turn it off, or give lumap another port
-   (`lumap show --osc-port 9100`).
-3. Messages from another computer need **Accept messages from other devices on this network**
-   ticked, and Windows Firewall must let lumap receive on that port.
-4. The card counts what arrives (*Listening on port 9000: 3 messages received*). If the count
-   does not move, the messages are not reaching lumap.
-
-See [OSC](manual.md#osc).
+Now in [Troubleshooting](reference/troubleshooting.md#osc-messages-do-not-arrive).
 
 ### The phone remote's page will not open
 
-1. The phone must be on the same network as the computer. Turn off a VPN on either.
-2. Under **Remote network**, pick the network the phone is on (or **Rescan networks** after
-   joining another Wi-Fi). *Automatic* may pick a virtual network on a machine with WSL,
-   Hyper-V or Docker.
-3. Windows Firewall must let lumap accept connections (allow it when Windows asks, on private
-   networks).
-4. The page says *lumap cannot be reached* when the computer stopped answering; it reconnects
-   by itself.
+Now in [Troubleshooting](reference/troubleshooting.md#the-phone-remotes-page-will-not-open).
 
 ### The phone remote asks for a PIN
 
-Type the six digits shown as *Pairing PIN* under **Phone remote** in lumap, or scan the QR code
-again. After several wrong PINs it says *too many pairing attempts; wait 30 seconds*.
+Now in [Troubleshooting](reference/troubleshooting.md#the-phone-remote-asks-for-a-pin).
 
 ### The phone's screen goes to sleep
 
-Tap the page once (*Tap once to keep the screen on*); it then says *Screen stays on*.
+Now in [Troubleshooting](reference/troubleshooting.md#the-phones-screen-goes-to-sleep).
 
 ## Files and updates
 
+Now in [Troubleshooting](reference/troubleshooting.md#files-and-updates).
+
 ### A show will not open
 
-The editor shows the file's name and the reason. *project schema 5 is newer than this build
-supports* means the show was saved by a newer lumap: update lumap.
-
-1. Run `lumap validate show.lumap.toml` in a terminal: it lists what is wrong, with the line.
-2. A show saved by an older lumap is upgraded when it opens; `lumap migrate show.lumap.toml`
-   rewrites the file in the current format.
+Now in [Troubleshooting](reference/troubleshooting.md#a-show-will-not-open).
 
 ### Recover after a crash
 
-When an autosave is newer than the show, lumap asks *Recover autosave?* with when it was saved.
-**Recover** opens it (save to keep it), **Discard** keeps the show as it was. Autosaves sit
-beside the show as `<name>.autosave`; a show that was never saved has its own in the settings
-folder. lumap only asks after it ended with edits nobody saved or gave up: *Quit without saving*
-deletes the autosave.
+Now in [Troubleshooting](reference/troubleshooting.md#recover-after-a-crash).
 
 ### Media moved
 
-The go-live check says *Missing on the disk: ...* with the path. Press **Choose content**, then
-**Relink file…** in the inspector.
+Now in [Troubleshooting](reference/troubleshooting.md#media-moved).
 
 ### An update will not install
 
-Updates never install during a show or with a projector window open (*Close projector windows
-and leave show mode to check for updates.*). If a download fails it is offered again
-(*Download of lumap 0.14.0 failed (...); try again from the status bar.*). Otherwise download
-the installer from the [releases page](https://github.com/tochi-mba/lumap/releases/latest) and
-run it.
+Now in [Troubleshooting](reference/troubleshooting.md#an-update-will-not-install).
 
 ## After a restart the room did not come back
 
-lumap starts with Windows only when the open show has **Settings > Keep the room running > Keep
-the room running (start with Windows)** ticked, and the show is saved. The status bar then shows
-*Keeping room*.
-
-1. Open the show, save it, tick the setting.
-2. If it says *Windows starts lumap with another show (or the last one opened)*, tick it again
-   for this show.
-3. A red line under it (*the start-up list could not be changed: ...*) means Windows refused:
-   see the log.
-4. Windows must sign in by itself after a power cut for lumap to start: set the computer to sign
-   in automatically, or sign in.
-
-See [After a restart: keep the room running](manual.md#after-a-restart-keep-the-room-running).
+Now in [Troubleshooting](reference/troubleshooting.md#after-a-restart-the-room-did-not-come-back).
 
 ## The go-live check
 
-**Go live** (`F10`) opens *Before you go live* (*Ready to go live* when every line is ticked).
-The lines are advice: **Go live anyway** is always there.
-
-| Line you may see | What to do |
-|---|---|
-| *No projectors yet* / *Every projector is off in show mode* | **Open Rig**: add a projector in Rig, or turn one on in show |
-| *P1 has no display yet* | **Place on free displays**, or pick a display in Rig |
-| *No surfaces yet* | **Open Design**: add a surface in Design |
-| *1 surface still shows a test pattern* | **Choose content** |
-| *Video needs ffmpeg, and lumap cannot find it* | **Open Settings**, see [A video will not play](#a-video-will-not-play) |
-| *Not saved yet: autosave needs a file* / *Unsaved changes* | **Save the show** |
-| *No cues: GO has nothing to fade to* | **Store the first cue** |
-| *The music has lost a file: ...* | **Open the music** |
-| *The music needs ffplay beside ffmpeg, and lumap cannot find it* | See [No sound](#no-sound) |
-| *Not checked with the camera since the scan* | **Check with the camera** |
-| *Moved since the scan: P1 (12 px)* | **Re-align** |
-| *The camera moved since the scan* | **Scan again** |
-| *Projector position not checked since opening* | **Check position** |
-| *The show will not be recorded: ...* | **Open Settings** (ffmpeg) or **Open Rig** (camera) |
-| *Blackout is on: the wall stays dark until it is lifted* | **Lift the blackout** |
-| *The master is at 0: nothing will be seen* | **Master to full** |
-| *Missing on the disk: ...* | **Choose content**, then relink |
-| *An ambient sound has lost its file: ...* | **Open Ambient** |
-| *OSC is not listening: ...* | **Open Control**, see [OSC messages do not arrive](#osc-messages-do-not-arrive) |
-| *The MIDI port did not open: ...* / *The MIDI controller ... is no longer connected* | **Open Control** |
-| *The laptop is on battery: plug it in before the show* | Plug it in |
-| *Eco is on (...)* | **Open Settings** |
-| *Camera trouble: ...* | **Open Rig** |
-| *The computer is busy (running at ... fps ...)* | See [The show stutters](#the-show-stutters) |
+Now in [Troubleshooting](reference/troubleshooting.md#the-go-live-check).
 
 ## Get help
 
-Ask on [GitHub issues](https://github.com/tochi-mba/lumap/issues). Attach:
-
-- the show file (`.lumap.toml`), and say which lumap version you run (the welcome screen and
-  **Menu > Check for updates** show it);
-- the output of `lumap validate show.lumap.toml`;
-- a frame from `lumap render show.lumap.toml --out frames/`, if the problem is what the wall
-  shows;
-- the log of the run that went wrong. lumap writes one file per run to
-  `%LOCALAPPDATA%\lumap\logs` (paste that into the Explorer address bar), named
-  `lumap-<date>-<time>-<number>.log`; the newest 20 are kept.
-
-**Warning:** before you share a show file, take out the camera's device name: the `device = "..."`
-line under `[camera]` (and any under `[[camera.views]]`) can name your camera or phone.
+Now in [Troubleshooting](reference/troubleshooting.md#get-help).

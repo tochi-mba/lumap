@@ -463,7 +463,7 @@ const WALL_CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
 type WallCheck = (std::time::Instant, Vec<String>, Option<Check>);
 static WALL_CHECK: std::sync::Mutex<Option<WallCheck>> = std::sync::Mutex::new(None);
 
-/// What the Map inspector says of the wall (see [`Editor::wall_advice`]).
+/// What the Map inspector says of the wall (see [`Editor::wall_advice()`]).
 #[derive(Debug, Default)]
 pub struct WallAdvice {
     /// The projector it is of.

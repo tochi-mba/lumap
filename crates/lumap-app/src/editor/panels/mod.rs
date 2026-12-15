@@ -708,7 +708,7 @@ pub use status_bar::{status_bar, StatusBarCtx};
 
 mod widgets;
 pub(in crate::editor::panels) use widgets::{describe, draft_area, draft_field, rename_box};
-pub use widgets::{drop_overlay, SHORTCUTS};
+pub use widgets::{drop_overlay, KEYS_WHILE_TYPING, SHORTCUTS};
 
 /// Render a collapsible Studio-only tuning section (`Starter` hides or collapses low-frequency controls,
 /// `Studio` opens it inline by default). Users can still toggle the section manually in either mode.

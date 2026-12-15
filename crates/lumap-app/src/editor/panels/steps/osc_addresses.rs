@@ -1,0 +1,509 @@
+//! Every OSC address lumap answers or sends: the app's own list (Perform, Control, *OSC
+//! addresses*) and `docs/reference/osc.md`, which a test writes from this table.
+//!
+//! A value the project holds says nothing about its range here: the page asks the project what
+//! it keeps of a very large and a very small number, so the page cannot disagree with the code.
+
+/// One address.
+#[derive(Debug, Clone, Copy)]
+pub struct Osc {
+    /// The address; `<id>` and the like stand for a name.
+    pub address: &'static str,
+    /// What it does.
+    pub what: &'static str,
+    /// What to send, for a command. Empty for a value of the project, whose type and range are
+    /// read from the project itself.
+    pub takes: &'static str,
+    /// One whole message, as `address value`.
+    pub example: &'static str,
+}
+
+/// A value of the project.
+const fn value(address: &'static str, what: &'static str, example: &'static str) -> Osc {
+    Osc {
+        address,
+        what,
+        takes: "",
+        example,
+    }
+}
+
+/// A command: something that happens, not a value that is kept.
+const fn command(
+    address: &'static str,
+    what: &'static str,
+    takes: &'static str,
+    example: &'static str,
+) -> Osc {
+    Osc {
+        address,
+        what,
+        takes,
+        example,
+    }
+}
+
+/// What a button sends.
+const PRESS: &str = "nothing, or 1; 0 is ignored";
+
+/// What lumap answers on its OSC port, grouped by the first part of the address.
+pub const OSC_ADDRESSES: &[Osc] = &[
+    command("/cue/go", "GO the next cue", "nothing", "/cue/go"),
+    command("/cue/<id>/go", "GO one cue", "nothing", "/cue/opening/go"),
+    command(
+        "/cue/back",
+        "Back to the cue before",
+        "nothing",
+        "/cue/back",
+    ),
+    command(
+        "/cue/stop",
+        "Stop the fade, the list and the music",
+        "nothing",
+        "/cue/stop",
+    ),
+    command(
+        "/cue/pause",
+        "Hold the show: fade, next cue, music",
+        PRESS,
+        "/cue/pause 1",
+    ),
+    command(
+        "/cue/resume",
+        "Let a paused show run on",
+        PRESS,
+        "/cue/resume 1",
+    ),
+    command(
+        "/cue/seek",
+        "Move the show and its music to this time",
+        "seconds",
+        "/cue/seek 90",
+    ),
+    value(
+        "/show/blackout",
+        "Every projector black",
+        "/show/blackout 1",
+    ),
+    value(
+        "/show/master",
+        "Brightness of the whole show",
+        "/show/master 0.8",
+    ),
+    value(
+        "/show/go_guard",
+        "Seconds a doubled GO is ignored",
+        "/show/go_guard 0.5",
+    ),
+    value("/music/volume", "How loud the songs are", "/music/volume 0.7"),
+    command(
+        "/record/start",
+        "Record the show through the camera",
+        PRESS,
+        "/record/start 1",
+    ),
+    command("/record/stop", "Stop recording", PRESS, "/record/stop 1"),
+    command(
+        "/record/toggle",
+        "Start or stop recording",
+        PRESS,
+        "/record/toggle 1",
+    ),
+    command(
+        "/record/active",
+        "Record or not; sent back when it changes",
+        "0 or 1",
+        "/record/active 1",
+    ),
+    command(
+        "/ambient/on",
+        "Show the ambient scene or send it away",
+        "0 or 1",
+        "/ambient/on 1",
+    ),
+    command(
+        "/ambient/toggle",
+        "Show it if it is away, send it away if it shows",
+        PRESS,
+        "/ambient/toggle 1",
+    ),
+    command(
+        "/ambient/hold",
+        "Hold it off",
+        "0 or 1",
+        "/ambient/hold 1",
+    ),
+    command(
+        "/ambient/override",
+        "Take the room over from its own rules, or hand it back",
+        "0 or 1",
+        "/ambient/override 1",
+    ),
+    command(
+        "/ambient/resume",
+        "Hand the room back to its own rules",
+        PRESS,
+        "/ambient/resume 1",
+    ),
+    command(
+        "/ambient/active",
+        "Only sent back: 1 while the scene is on the wall",
+        "not answered",
+        "/ambient/active 1",
+    ),
+    value(
+        "/ambient/enabled",
+        "Comes on between shows by itself",
+        "/ambient/enabled 1",
+    ),
+    value("/ambient/level", "Its brightness", "/ambient/level 0.6"),
+    value("/ambient/sound", "Its sounds heard", "/ambient/sound 0"),
+    value(
+        "/ambient/sound_level",
+        "How loud its sounds are",
+        "/ambient/sound_level 0.4",
+    ),
+    value(
+        "/ambient/style_pack",
+        "The style its pieces share, by name, or none",
+        "/ambient/style_pack none",
+    ),
+    value(
+        "/ambient/piece/<id>/opacity",
+        "How solid one piece is",
+        "/ambient/piece/moon/opacity 0.5",
+    ),
+    value(
+        "/ambient/piece/<id>/visible",
+        "One piece shown or hidden",
+        "/ambient/piece/moon/visible 1",
+    ),
+    value(
+        "/ambient/presence/enabled",
+        "The room notices whether somebody is there",
+        "/ambient/presence/enabled 1",
+    ),
+    value(
+        "/ambient/presence/rest_after_secs",
+        "Seconds without anybody before the room rests",
+        "/ambient/presence/rest_after_secs 300",
+    ),
+    value(
+        "/ambient/presence/dark_after_secs",
+        "Seconds without anybody before the room goes dark",
+        "/ambient/presence/dark_after_secs 1800",
+    ),
+    value(
+        "/ambient/presence/rest_level",
+        "How bright the resting room is",
+        "/ambient/presence/rest_level 0.3",
+    ),
+    value(
+        "/surface/<id>/opacity",
+        "How solid a surface is",
+        "/surface/wall/opacity 0.5",
+    ),
+    value(
+        "/surface/<id>/level",
+        "How bright a surface is",
+        "/surface/wall/level 0.8",
+    ),
+    value(
+        "/surface/<id>/visible",
+        "A surface shown or hidden",
+        "/surface/wall/visible 0",
+    ),
+    value(
+        "/surface/<id>/z",
+        "Its place in the stack; higher is in front",
+        "/surface/wall/z 2",
+    ),
+    value(
+        "/surface/<id>/corner/<n>/x",
+        "A corner across the picture; corners are 0 to 3, clockwise from top left",
+        "/surface/wall/corner/0/x 0.1",
+    ),
+    value(
+        "/surface/<id>/corner/<n>/y",
+        "The same corner, down the picture",
+        "/surface/wall/corner/0/y 0.1",
+    ),
+    value(
+        "/surface/<id>/crop/x",
+        "Left edge of the part of the content shown",
+        "/surface/wall/crop/x 0.25",
+    ),
+    value(
+        "/surface/<id>/crop/y",
+        "Top edge of that part",
+        "/surface/wall/crop/y 0.25",
+    ),
+    value(
+        "/surface/<id>/crop/w",
+        "Width of that part",
+        "/surface/wall/crop/w 0.5",
+    ),
+    value(
+        "/surface/<id>/crop/h",
+        "Height of that part",
+        "/surface/wall/crop/h 0.5",
+    ),
+    value(
+        "/output/<id>/enabled",
+        "A projector on or off in the show",
+        "/output/left/enabled 1",
+    ),
+    value(
+        "/output/<id>/brightness",
+        "A projector's brightness",
+        "/output/left/brightness 1.1",
+    ),
+    value(
+        "/output/<id>/contrast",
+        "Its contrast",
+        "/output/left/contrast 1",
+    ),
+    value("/output/<id>/gamma", "Its gamma", "/output/left/gamma 1"),
+    value(
+        "/output/<id>/sharpen",
+        "Its sharpening",
+        "/output/left/sharpen 0.3",
+    ),
+    value(
+        "/output/<id>/gain/r",
+        "How much red it shows",
+        "/output/left/gain/r 0.95",
+    ),
+    value(
+        "/output/<id>/gain/g",
+        "How much green it shows",
+        "/output/left/gain/g 1",
+    ),
+    value(
+        "/output/<id>/gain/b",
+        "How much blue it shows",
+        "/output/left/gain/b 1.05",
+    ),
+    value(
+        "/output/<id>/linear_light",
+        "Layers add up the way light does, on or off",
+        "/output/left/linear_light 1",
+    ),
+    value(
+        "/output/<id>/blend/<edge>/width",
+        "How much of the picture one edge fades over: left, right, top or bottom",
+        "/output/left/blend/right/width 0.2",
+    ),
+    value(
+        "/output/<id>/blend/gamma",
+        "The blend gamma, to even out a seam",
+        "/output/left/blend/gamma 2.2",
+    ),
+    value(
+        "/source/<id>/play",
+        "A film plays or is held",
+        "/source/clip/play 1",
+    ),
+    value(
+        "/source/<id>/loop",
+        "A film starts again at its end",
+        "/source/clip/loop 1",
+    ),
+    value(
+        "/source/<id>/speed",
+        "How fast it plays; 1 is as filmed",
+        "/source/clip/speed 0.5",
+    ),
+    command(
+        "/source/<id>/restart",
+        "A film from its start",
+        "nothing, or any value",
+        "/source/clip/restart",
+    ),
+    value(
+        "/source/<id>/audio_reactive",
+        "A look moves with the music",
+        "/source/look/audio_reactive 1",
+    ),
+    value(
+        "/source/<id>/beats_per_cycle",
+        "A look with a pulse keeps the song's beat: beats to a round; 0 runs at its own speed",
+        "/source/look/beats_per_cycle 4",
+    ),
+    command(
+        "/paint/<id>/clear",
+        "Wipe a wall people paint on",
+        "nothing",
+        "/paint/mural/clear",
+    ),
+    value("/game/enabled", "Game Mode on", "/game/enabled 1"),
+    value(
+        "/game/difficulty",
+        "How hard Room Breaker is: chill, normal or arcade",
+        "/game/difficulty chill",
+    ),
+    value(
+        "/game/deadzone",
+        "Stick deadzone, in percent",
+        "/game/deadzone 15",
+    ),
+    value(
+        "/game/vibration",
+        "Controllers may vibrate",
+        "/game/vibration 1",
+    ),
+    value(
+        "/game/vibration_percent",
+        "How strongly they vibrate",
+        "/game/vibration_percent 70",
+    ),
+    command(
+        "/game/rumble",
+        "Vibrate the player's controller",
+        "0 to 1, a preset (tap, brick, portal, door, heavy, heartbeat, max, stop), clip:<name>, or left,right,ms,hz",
+        "/game/rumble heartbeat",
+    ),
+    command(
+        "/game/lightbar",
+        "The controller's light while a game runs; release hands it back",
+        "a colour name, #RRGGBB, r,g,b, r,g,b,on,off, or release",
+        "/game/lightbar #E86F2C",
+    ),
+    value(
+        "/game/lamp/<number>/rgb",
+        "One lamp's own colour: #RRGGBB, r,g,b or a name; room follows the room again",
+        "/game/lamp/2/rgb #FF8428",
+    ),
+    value(
+        "/game/lamp/<number>/follow",
+        "That lamp glows with the room's colour",
+        "/game/lamp/2/follow 1",
+    ),
+    value(
+        "/game/lamp/<number>/brightness",
+        "That lamp's brightness, of the room's",
+        "/game/lamp/2/brightness 0.5",
+    ),
+    value(
+        "/game/lamp/<number>/rumble",
+        "That lamp may buzz when an arc strikes it",
+        "/game/lamp/2/rumble 0",
+    ),
+    value("/lightbar/r", "Room lamp red", "/lightbar/r 1"),
+    value("/lightbar/g", "Room lamp green", "/lightbar/g 0.5"),
+    value("/lightbar/b", "Room lamp blue", "/lightbar/b 0.2"),
+    value(
+        "/lightbar/rgb",
+        "Room lamp colour in one message: #RRGGBB, r,g,b or a name",
+        "/lightbar/rgb #FF8428",
+    ),
+    value(
+        "/lightbar/brightness",
+        "Room lamp brightness",
+        "/lightbar/brightness 0.6",
+    ),
+    value(
+        "/lightbar/mode",
+        "What drives it: show, ambient, manual or off",
+        "/lightbar/mode ambient",
+    ),
+    value(
+        "/lightbar/effect",
+        "How it moves: solid, breathe, candle or pulse",
+        "/lightbar/effect candle",
+    ),
+    command(
+        "/notify",
+        "Something happened: your automations and the notice banners hear it",
+        "the text of the notice",
+        "/notify \"Dinner is ready\"",
+    ),
+    command(
+        "/notify/<topic>",
+        "The same, with a topic a rule can look for",
+        "the text of the notice, or nothing",
+        "/notify/doorbell \"Front gate\"",
+    ),
+    command(
+        "/companion/enabled",
+        "AI Companion on or off",
+        "0 or 1",
+        "/companion/enabled 1",
+    ),
+    command(
+        "/companion/x",
+        "Where it should stand, across the wall",
+        "0 to 1",
+        "/companion/x 0.6",
+    ),
+    command(
+        "/companion/y",
+        "Where it should stand, down the wall",
+        "0 to 1",
+        "/companion/y 0.4",
+    ),
+    command(
+        "/companion/surface",
+        "The surface it should stand on",
+        "a surface's id",
+        "/companion/surface wall",
+    ),
+    command(
+        "/companion/say",
+        "Show a speech bubble, and say it when speech is on",
+        "text",
+        "/companion/say \"Hello\"",
+    ),
+    command(
+        "/companion/mood",
+        "How it feels: happy, thinking, listening and more",
+        "a mood's name",
+        "/companion/mood happy",
+    ),
+];
+
+/// What lumap sends to a game (Vision OSC), on the port Game Mode names, 9001 at first.
+pub const VISION_OSC: &[Osc] = &[
+    command(
+        "/lumap/zone/<id>",
+        "Movement or presence in a camera zone",
+        "0 to 1",
+        "/lumap/zone/door 0.8",
+    ),
+    command(
+        "/lumap/point/0",
+        "The brightest moving spot the camera sees, such as a torch",
+        "across and down the camera's picture, and strength, each 0 to 1",
+        "/lumap/point/0 0.42 0.61 0.9",
+    ),
+    command(
+        "/lumap/hand/0",
+        "The first hand the camera follows; the last number is 1 while it pinches",
+        "across and down the camera's picture, each 0 to 1, and 0 or 1",
+        "/lumap/hand/0 0.42 0.61 1",
+    ),
+    command(
+        "/lumap/gamepad/steer",
+        "The phone game pad's stick",
+        "-1 to 1",
+        "/lumap/gamepad/steer -0.4",
+    ),
+    command(
+        "/lumap/gamepad/pointer",
+        "Where a finger is across the phone game pad",
+        "0 to 1",
+        "/lumap/gamepad/pointer 0.5",
+    ),
+    command(
+        "/lumap/gamepad/launch",
+        "The phone game pad's launch button",
+        "1",
+        "/lumap/gamepad/launch 1",
+    ),
+    command(
+        "/lumap/gamepad/restart",
+        "The phone game pad's restart button",
+        "1",
+        "/lumap/gamepad/restart 1",
+    ),
+];

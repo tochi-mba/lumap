@@ -512,8 +512,9 @@ fn colour_and_white_balance_section(
             );
             ui.label(
                 RichText::new(
-                    "Layers add up as light does: even crossfades and soft edges. \
-                     See-through layers come out brighter, so look at the wall after switching it.",
+                    "Layers add up as light does: crossfades do not dip and colours stay clean. \
+                     See-through layers come out brighter and soft edges on black a little \
+                     harder, so look at the wall after switching it.",
                 )
                 .weak()
                 .small(),

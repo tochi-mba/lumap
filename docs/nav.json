@@ -1,0 +1,565 @@
+{
+  "about": "The tree of the website's docs. `cargo xtask docs` makes site/docs.html, site/docs/ and site/sitemap.xml from this file and the Markdown it names. See CONTRIBUTING.md, \"The docs\".",
+  "sections": [
+    {
+      "title": "Get started",
+      "description": "What lumap is, how to get it, and what is where on the screen.",
+      "anchor": "quickstart",
+      "pages": [
+        {
+          "file": "get-started/window.md",
+          "title": "The window",
+          "description": "The welcome screen, the five workspaces, and what each side of the window is for."
+        },
+        {
+          "file": "get-started/top-bar.md",
+          "title": "The top bar and the command palette",
+          "description": "What every button along the top does, and how to jump to anything by typing its name."
+        },
+        {
+          "file": "get-started/wall-sim.md",
+          "title": "Wall Sim",
+          "description": "See the show on a picture of your room, with no projector plugged in."
+        },
+        {
+          "file": "get-started/files.md",
+          "title": "Files, settings and updates",
+          "description": "Where lumap keeps your shows and your settings, and how it keeps itself current."
+        }
+      ]
+    },
+    {
+      "title": "Rig",
+      "description": "Set up the projectors, the camera and the controllers.",
+      "anchor": "scanning",
+      "pages": [
+        {
+          "file": "rig/projectors.md",
+          "title": "Projectors and displays",
+          "description": "Tell lumap which projector is plugged into which display."
+        },
+        {
+          "file": "rig/stage-view.md",
+          "title": "Stage view",
+          "description": "See every projector to scale, and drag each one onto its display."
+        },
+        {
+          "file": "rig/colour.md",
+          "title": "Projector colour",
+          "description": "Match the colour and the light of your projectors."
+        },
+        {
+          "file": "rig/edge-blending.md",
+          "title": "Edge blending",
+          "description": "Hide the seam where two projectors overlap."
+        },
+        {
+          "file": "rig/test-patterns.md",
+          "title": "Test patterns",
+          "description": "Put a grid, colour bars or plain white on a projector while you set it up."
+        },
+        {
+          "file": "rig/camera.md",
+          "title": "The camera",
+          "description": "Choose a camera, turn its picture the right way up, and know where its pictures go."
+        },
+        {
+          "file": "rig/phone-camera.md",
+          "title": "A phone as the camera",
+          "description": "Use your phone as the camera, and what to do when it runs late, stops or locks."
+        },
+        {
+          "file": "rig/several-cameras.md",
+          "title": "Several cameras",
+          "description": "Add a second camera that sees what the first one cannot."
+        },
+        {
+          "file": "rig/beam-dimming.md",
+          "title": "When somebody stands in the beam",
+          "description": "Let a second camera turn the projector's light off where a person stands in it."
+        },
+        {
+          "file": "rig/action-camera.md",
+          "title": "An action camera over Wi-Fi",
+          "description": "Use an action camera that makes its own Wi-Fi network."
+        },
+        {
+          "file": "rig/scan.md",
+          "title": "Scan the room",
+          "description": "Let the camera find the wall, the doors and the boxes your projectors light."
+        },
+        {
+          "file": "rig/scan-daylight.md",
+          "title": "Scan in daylight",
+          "description": "Scan a bright room with the slower, careful scan."
+        },
+        {
+          "file": "rig/scan-details.md",
+          "title": "How a scan works",
+          "description": "What the scan sheet shows while it runs, and how the scan checks its own result."
+        },
+        {
+          "file": "rig/calibration-studio.md",
+          "title": "The Calibration Studio",
+          "description": "One window for scanning and for the checks you run after a scan."
+        },
+        {
+          "file": "rig/alignment.md",
+          "title": "Check the alignment",
+          "description": "Measure how well the picture sits on the real edges, and put it right."
+        },
+        {
+          "file": "rig/room-spots.md",
+          "title": "Room spots",
+          "description": "Save how the projectors fit a room, and bring it back later or on another computer."
+        },
+        {
+          "file": "rig/controllers.md",
+          "title": "Controllers",
+          "description": "Connect game controllers, give each one a job, and find them in the room.",
+          "anchor": "controllers"
+        },
+        {
+          "file": "rig/sticks-and-rumble.md",
+          "title": "Sticks and rumble",
+          "description": "Stop a worn stick from drifting, set how far a stick must move, and make rumble clips."
+        }
+      ]
+    },
+    {
+      "title": "Design",
+      "description": "Shape the picture to the wall and choose what it shows.",
+      "anchor": "design",
+      "pages": [
+        {
+          "file": "design/surfaces.md",
+          "title": "Surfaces",
+          "description": "Add a surface and set how strong, how bright and how much of its content shows."
+        },
+        {
+          "file": "design/corner-pin.md",
+          "title": "Corner pin",
+          "description": "Drag four corners until the picture fits the wall."
+        },
+        {
+          "file": "design/bezier-mesh.md",
+          "title": "Curved surfaces",
+          "description": "Bend a surface round a pillar or a curved wall."
+        },
+        {
+          "file": "design/masks-and-pins.md",
+          "title": "Masks and pins",
+          "description": "Keep light off a part of a surface, and mark real spots by name."
+        },
+        {
+          "file": "design/align-lock-order.md",
+          "title": "Align, lock and order",
+          "description": "Line surfaces up, lock the finished ones and choose which is on top."
+        },
+        {
+          "file": "design/canvas.md",
+          "title": "The canvas",
+          "description": "Zoom, move around, and edit on the wall itself."
+        },
+        {
+          "file": "design/whole-room.md",
+          "title": "The whole room",
+          "description": "Work on the picture of your real room after a scan."
+        },
+        {
+          "file": "design/picking-surfaces.md",
+          "title": "Pick surfaces from the scan",
+          "description": "Make a surface by clicking a real thing in the photo of the room."
+        },
+        {
+          "file": "design/focus-map.md",
+          "title": "Focus map and room realism",
+          "description": "See where the picture is sharp enough for text before you put any there."
+        },
+        {
+          "file": "design/library.md",
+          "title": "The content library",
+          "description": "Find something to show and put it on a surface."
+        },
+        {
+          "file": "design/media.md",
+          "title": "Images, video and other content",
+          "description": "Add your own files, and know every kind of content lumap has."
+        },
+        {
+          "file": "design/looks.md",
+          "title": "Looks",
+          "description": "Ready-made moving pictures you put on a surface with one click."
+        },
+        {
+          "file": "design/widgets.md",
+          "title": "Widgets",
+          "description": "Timers, a calendar, the weather and other live panels for the wall."
+        },
+        {
+          "file": "design/room-widgets.md",
+          "title": "Room and studio widgets",
+          "description": "What the music, habit, agenda, computer, status, breathing and lyrics widgets show."
+        },
+        {
+          "file": "design/clocks.md",
+          "title": "Clocks",
+          "description": "Eight clock faces, and which one reads best where."
+        },
+        {
+          "file": "design/status-and-now-playing.md",
+          "title": "Device status and now playing",
+          "description": "Show batteries, the Wi-Fi and the song that is playing."
+        },
+        {
+          "file": "design/style-packs.md",
+          "title": "Style packs",
+          "description": "Change the colours of every clock and panel at once."
+        },
+        {
+          "file": "design/creatures-and-illusions.md",
+          "title": "Mote and 3D illusions",
+          "description": "A small creature that walks the wall, and objects that look solid."
+        },
+        {
+          "file": "design/room-effects.md",
+          "title": "Room effects",
+          "description": "Light, snow, water and shadows that follow the real shape of the room."
+        },
+        {
+          "file": "design/design-on-the-room.md",
+          "title": "Design on the room",
+          "description": "Lay one picture over the whole room, across every projector."
+        },
+        {
+          "file": "design/camera-as-content.md",
+          "title": "The camera as content",
+          "description": "Put the live camera picture on a surface."
+        }
+      ]
+    },
+    {
+      "title": "Ambient",
+      "description": "What the room shows when no show is running.",
+      "anchor": "ambient",
+      "pages": [
+        {
+          "file": "ambient/room-switch.md",
+          "title": "The ambient scene",
+          "description": "Leave something good on the wall when no show runs, and say when it plays."
+        },
+        {
+          "file": "ambient/atmospheres.md",
+          "title": "Atmospheres",
+          "description": "Whole scenes in one click: a look, a clock, a lamp and a sound."
+        },
+        {
+          "file": "ambient/pieces.md",
+          "title": "Pieces and the room canvas",
+          "description": "Put a clock, a look or a picture on one surface of the scene."
+        },
+        {
+          "file": "ambient/day-parts.md",
+          "title": "Parts of the day",
+          "description": "Show one thing in the morning and another at night."
+        },
+        {
+          "file": "ambient/sound.md",
+          "title": "Ambient sound",
+          "description": "Give a piece a sound that comes from where it is on the wall."
+        },
+        {
+          "file": "ambient/notifications.md",
+          "title": "Notifications on the wall",
+          "description": "Show this computer's notifications on the wall, as words or as a glow."
+        },
+        {
+          "file": "ambient/room-lamp.md",
+          "title": "The room lamp",
+          "description": "Let a controller's light bar glow with the room."
+        },
+        {
+          "file": "ambient/controller-lamps.md",
+          "title": "Controllers as lamps",
+          "description": "Stand any number of controllers in the room as lamps and let the camera find them."
+        },
+        {
+          "file": "ambient/automations.md",
+          "title": "Automations",
+          "description": "When something happens, do something: rules for the room.",
+          "anchor": "automations"
+        },
+        {
+          "file": "ambient/presence.md",
+          "title": "Presence and the manual override",
+          "description": "The room notices when somebody is there, and you can overrule it."
+        },
+        {
+          "file": "ambient/after-a-restart.md",
+          "title": "Keep the room running",
+          "description": "Have the room come back by itself when the computer restarts."
+        },
+        {
+          "file": "ambient/power.md",
+          "title": "Power and battery",
+          "description": "Save power on a laptop without dimming the projectors."
+        }
+      ]
+    },
+    {
+      "title": "Interactive",
+      "description": "Games, characters and things that answer people.",
+      "anchor": "interactive",
+      "pages": [
+        {
+          "file": "interactive/phone-remote.md",
+          "title": "Phone remote",
+          "description": "Run the show from a phone: scan a code, and choose what that phone may do."
+        },
+        {
+          "file": "interactive/game-mode.md",
+          "title": "Game Mode and Room Breaker",
+          "description": "Start a built-in game on your wall, pause it, and set how hard it is."
+        },
+        {
+          "file": "interactive/players.md",
+          "title": "Players and their controllers",
+          "description": "Who plays with which controller, and what happens when one goes away."
+        },
+        {
+          "file": "interactive/room-games.md",
+          "title": "The built-in room games",
+          "description": "What each game is, and how to move and press in it."
+        },
+        {
+          "file": "interactive/companion.md",
+          "title": "AI Companion",
+          "description": "Put a talking character on the wall.",
+          "anchor": "companion"
+        },
+        {
+          "file": "interactive/co-pilot.md",
+          "title": "Co-Pilot",
+          "description": "Ask Claude to change the show, and approve each change."
+        },
+        {
+          "file": "interactive/zones-and-gestures.md",
+          "title": "Zones and gestures",
+          "description": "Start something when a person moves or makes a sign with a hand."
+        },
+        {
+          "file": "interactive/hands.md",
+          "title": "Paint and grab with your hand",
+          "description": "Draw on the wall with a pinch, and drag corners from where you stand."
+        },
+        {
+          "file": "interactive/audience-view.md",
+          "title": "Looks right from the audience's seat",
+          "description": "Make a picture line up from where people sit."
+        }
+      ]
+    },
+    {
+      "title": "Perform",
+      "description": "Build the show, run it and record it.",
+      "anchor": "perform",
+      "pages": [
+        {
+          "file": "perform/console.md",
+          "title": "The Perform console",
+          "description": "Every button you run the show with, and why one is greyed out."
+        },
+        {
+          "file": "perform/cues.md",
+          "title": "Cues and GO",
+          "description": "Keep a look as a cue, and fade from one to the next."
+        },
+        {
+          "file": "perform/self-running-list.md",
+          "title": "A list that runs itself",
+          "description": "Let the cues follow one another with nobody at the keyboard."
+        },
+        {
+          "file": "perform/music.md",
+          "title": "Music",
+          "description": "Add songs, and let the cues keep time with them."
+        },
+        {
+          "file": "perform/show-maker.md",
+          "title": "The show maker",
+          "description": "Let lumap build a whole show from your surfaces and your songs."
+        },
+        {
+          "file": "perform/control.md",
+          "title": "OSC and MIDI",
+          "description": "Run the show from a fader box or from another program."
+        },
+        {
+          "file": "perform/go-live.md",
+          "title": "Go live",
+          "description": "Check the show, lock the editor and open the projectors."
+        },
+        {
+          "file": "perform/setlists.md",
+          "title": "Setlists",
+          "description": "Play several saved shows in a row."
+        },
+        {
+          "file": "perform/recording.md",
+          "title": "Record the show",
+          "description": "Film the wall through the camera, with the music, and cut the film to the beat."
+        },
+        {
+          "file": "perform/beat-cut.md",
+          "title": "Takes and beat cut",
+          "description": "Cut a recording on the bars of the music, and delete the takes you do not want."
+        },
+        {
+          "file": "perform/when-something-fails.md",
+          "title": "When something fails in a show",
+          "description": "What lumap does by itself when the graphics card, the computer or lumap stops."
+        }
+      ]
+    },
+    {
+      "title": "Reference",
+      "description": "Lists to look things up in, and fixes by what you see.",
+      "anchor": "reference",
+      "pages": [
+        {
+          "file": "reference/shortcuts.md",
+          "title": "Keyboard shortcuts",
+          "description": "Every key lumap knows, grouped by where it works.",
+          "made_from": "crates/lumap-app/src/editor/panels/widgets.rs"
+        },
+        {
+          "file": "reference/osc.md",
+          "title": "OSC addresses",
+          "description": "Every message lumap answers and sends, with its range and an example.",
+          "made_from": "crates/lumap-app/src/editor/panels/steps/osc_addresses.rs"
+        },
+        {
+          "file": "reference/cli.md",
+          "title": "Command line",
+          "description": "Everything lumap does without its window, and the options for starting it.",
+          "made_from": "crates/lumap-app/src/main.rs"
+        },
+        {
+          "file": "reference/project-file.md",
+          "title": "The project file",
+          "description": "What is in a .lumap.toml file, and the smallest one that works."
+        },
+        {
+          "file": "reference/platforms.md",
+          "title": "Platforms",
+          "description": "What lumap does on Windows, macOS and Linux.",
+          "made_from": "docs/platforms.json"
+        },
+        {
+          "file": "reference/glossary.md",
+          "title": "Glossary",
+          "description": "What each word in the app and in these docs means."
+        },
+        {
+          "file": "reference/requirements.md",
+          "title": "System requirements",
+          "description": "The computer, graphics, camera and network lumap needs."
+        },
+        {
+          "file": "reference/troubleshooting.md",
+          "title": "Troubleshooting",
+          "description": "Find the fix by what you see on the wall or on the screen.",
+          "anchor": "troubleshooting"
+        },
+        {
+          "file": "reference/whats-new/0-14.md",
+          "title": "What's new in lumap 0.14",
+          "description": "Sony controllers by themselves, an ambient scene that stays on its shapes, and music from any app."
+        },
+        {
+          "file": "reference/whats-new/0-13.md",
+          "title": "What's new in lumap 0.13",
+          "description": "The Calibration Studio, Wall Sim, atmospheres, and a phone link for each person."
+        },
+        {
+          "file": "reference/whats-new/0-12.md",
+          "title": "What's new in lumap 0.12",
+          "description": "Click a thing to make a surface, one library for all content, and the room from each camera."
+        }
+      ]
+    },
+    {
+      "title": "Developers",
+      "description": "Make a game, a character or a script that works with lumap.",
+      "anchor": "developers",
+      "pages": [
+        {
+          "file": "developers/game-kit.md",
+          "title": "The game kit",
+          "description": "Make a game in Unity, Godot or another engine that plays on the room.",
+          "anchor": "games"
+        },
+        {
+          "file": "developers/unity.md",
+          "title": "Unity, step by step",
+          "description": "Send your Unity game to lumap and draw on the real walls."
+        },
+        {
+          "file": "developers/companion.md",
+          "title": "The companion API",
+          "description": "Put your own AI character on the wall over HTTP, OSC or MCP."
+        },
+        {
+          "file": "developers/companion-clients.md",
+          "title": "Companion clients for Python and Node",
+          "description": "Move a character on the wall and make it speak, from a few lines of script."
+        },
+        {
+          "file": "developers/mcp.md",
+          "title": "MCP",
+          "description": "Let an AI app use lumap's tools."
+        },
+        {
+          "file": "developers/lab.md",
+          "title": "The lab",
+          "description": "Drive the whole editor from a script on the same computer."
+        }
+      ]
+    }
+  ],
+  "left_out": [
+    {
+      "file": "STYLE.md",
+      "why": "For people writing these pages, not for people using lumap."
+    },
+    {
+      "file": "changelog-archive.md",
+      "why": "Old release notes, kept as history beside CHANGELOG.md."
+    },
+    {
+      "file": "plans/",
+      "why": "Plans for building lumap. They say what was intended, not what it does."
+    }
+  ],
+  "moved": [
+    "ambient.md",
+    "audience-view.md",
+    "automations.md",
+    "companion.md",
+    "controllers.md",
+    "game-dev-kit.md",
+    "glossary.md",
+    "lab.md",
+    "manual.md",
+    "multi-camera.md",
+    "platforms.md",
+    "presence.md",
+    "recording.md",
+    "requirements.md",
+    "room-effects.md",
+    "troubleshooting.md",
+    "vision.md",
+    "widgets.md",
+    "workspaces.md"
+  ]
+}

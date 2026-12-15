@@ -65,4 +65,6 @@ Done looks like:
 - `cargo xtask site` fails when a site image differs from its `docs/images` twin or a named
   image is missing.
 
+Note (2026-12-15, docs-site): The What's new pages (docs/reference/whats-new/*.md) were written without pictures: each change should get one when the named shots exist. A picture in a page goes in as plain Markdown and cargo xtask docs copies it to site/images.
+
 Note (2026-12-15, app-ui): From app-ui, 2026-12-15: the start page, the recovery dialog, the Recording card (a Record shows choice instead of a tick) and the scan results (See them in Design) look different now, and scrolling panels are up to 10 px narrower since their scroll bars take room of their own (theme::scroll_style); floating-scroll-bars-eat-clicks was closed leaving its picture rerun to this task.

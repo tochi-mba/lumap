@@ -4,7 +4,7 @@ title: New widget: The next train, it reaches the platform when your appointment
 status: open
 priority: 3
 area: library
-files: [crates/lumap-sources/src/widget/agenda.rs, crates/lumap-core/src/project/widget.rs, docs/widgets.md]
+files: [crates/lumap-sources/src/widget/agenda.rs, crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
 depends: [room-effects-read-live-information, ledges-that-lean]
 added: 2026-12-15
 ---

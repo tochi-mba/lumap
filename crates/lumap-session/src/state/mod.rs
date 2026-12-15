@@ -347,7 +347,7 @@ pub struct Editor {
     /// Where each projector's light is off now, by projector: somebody stands in its beam, or
     /// nobody can say (see [`crate::beam`]). The app works it out each frame.
     pub beams: std::collections::HashMap<String, Arc<lumap_render::scene::BeamRaster>>,
-    /// What the Map inspector says of the wall ([`Editor::wall_advice`]).
+    /// What the Map inspector says of the wall ([`Editor::wall_advice()`]).
     pub wall_advice: readiness::WallAdvice,
     /// What beam dimming does now, a line per projector, by camera slot.
     pub beam_notes: std::collections::HashMap<String, Vec<String>>,

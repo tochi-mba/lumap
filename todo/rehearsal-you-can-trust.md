@@ -4,7 +4,7 @@ title: Go live rehearses the heaviest moment first, and ticks only what it has s
 status: open
 priority: 2
 area: ui
-files: [crates/lumap-session/src/state/readiness.rs, crates/lumap-app/src/editor/panels/golive.rs, crates/lumap-app/src/editor/displays.rs, crates/lumap-session/src/state/live_checks.rs, crates/lumap-session/src/state/objects_layout.rs, docs/manual.md]
+files: [crates/lumap-session/src/state/readiness.rs, crates/lumap-app/src/editor/panels/golive.rs, crates/lumap-app/src/editor/displays.rs, crates/lumap-session/src/state/live_checks.rs, crates/lumap-session/src/state/objects_layout.rs, docs/perform/go-live.md]
 depends: [missed-pictures-counted]
 added: 2026-12-15
 ---
@@ -50,7 +50,7 @@ camera: "Not checked: no camera". Give `Check` a `state: Seen | Assumed | Failed
 the editor's real display in `free_displays` and `place_on_free_displays`.
 
 **Files.** `crates/lumap-session/src/state/{readiness,live_checks,objects_layout}.rs`,
-`crates/lumap-app/src/editor/panels/golive.rs`, new `editor/rehearse.rs`, `docs/manual.md`.
+`crates/lumap-app/src/editor/panels/golive.rs`, new `editor/rehearse.rs`, `docs/perform/go-live.md`.
 
 **Needs.** `missed-pictures-counted`. The camera part needs a scan.
 

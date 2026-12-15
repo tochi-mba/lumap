@@ -1,82 +1,23 @@
 # Automations
 
-Automations make the room react by itself: **WHEN** something happens, **AND IF** the room
-allows it, **THEN DO** something. They live at the top of the Ambient workspace's panel, above
-the Room Lamp, and are saved in the show file.
+This page moved to [Automations](ambient/automations.md).
 
 ## Starting from a blueprint
 
-The blueprint buttons are grouped by what starts them: *Time and sun*, *Room and presence*,
-*Notifications*, *Devices and controller*. A blueprint names things by what they are for (a
-hallway, a status panel, a mix cue, a camera zone). When you add one, lumap points each of those
-at the closest thing your show has (a surface whose name holds "hallway", the ambient piece
-showing your devices, the cue called "Big Mix") and says in the status line what it moved, or
-what it could not find. *+ Blank rule* starts from nothing.
+Now in [Automations](ambient/automations.md#starting-from-a-blueprint).
 
 ## The card
 
-Each rule is one card that reads as a sentence in three lanes:
-
-- **WHEN**: the trigger.
-- **AND IF**: the show guard (*no show running*, unless *Run during show* is ticked) and any
-  conditions, joined with "and"; "always" when there are none.
-- **THEN DO**: the actions, in order.
-
-Under it, the **Live trace** says what the rule did the last time its trigger came:
-`Fired 2m ago`, `Blocked: After sunset false (just now)`, `Blocked 5s ago: a show was running`,
-`Cooling down just now: 4s left`, or `Fired just now, but there is no surface called "hallway"`
-when an action could not do what it asked. *Waiting: not triggered yet* means the trigger has
-not come. The **Cooldown** chips set how often the rule may fire at most. *Try it* runs the
-actions now, skipping the cooldown. *Edit* opens the three lane editors; in **AND IF** each check
-shows `[ok]` or `[no]` for the room as it is right now. Right-click a rule's name or its live
-trace for *Try this rule now*, *Turn rule off* (or on), *Duplicate rule*, *Copy trace line* and
-*Delete this rule*; undo brings a deleted rule back.
+Now in [Automations](ambient/automations.md#the-card).
 
 ## Triggers
 
-| WHEN | Comes from |
-| --- | --- |
-| Notification | The phone remote's `/api/notify`, OSC `/notify/<topic>`, the lab, or *Send test notification* |
-| Cue GO | A cue starting |
-| Ambient changes | The ambient scene coming onto or leaving the wall |
-| Camera zone, Hand gesture | Somebody coming into one of the camera's zones, or a hand gesture; nothing needs to be tied to it with Camera learn |
-| Controller button | A controller button press (not while a built-in game has the controller) |
-| Time of day | The clock entering a part of the day; with *Follow real sun* the parts follow today's sun |
-| Sun event | Sunrise or sunset: today's real ones with *Follow real sun*, else 07:00 and 18:00 |
-| Schedule | A weekday (or every day) at an hour and minute |
-| Battery low | The laptop's or the linked phone's battery crossing below a percentage, off the charger (Windows) |
-| Wi-Fi lost | This computer's Wi-Fi dropping (Windows) |
-| Room empty | Nobody moving for some minutes, while the camera watches (it needs a zone, or presence on) |
-| Someone comes in | Movement again in a room that was empty a minute or more |
-| Presence | The room's presence state turning active, greeting, resting or dark |
-| Music changes | The show's soundtrack, else the computer's media session, starting, stopping or changing song |
-| Projector moved | The camera finding that the rig no longer fits its scan |
-
-Battery, Wi-Fi and the media session are only read while a rule waits for them. The camera is the
-same: a rule that is on and waits for a zone, a gesture or an empty room starts it and keeps it
-running. One visit fires a *Camera zone* rule once: somebody who comes in, stands still and walks
-out again is one visit, however long they stay (up to five minutes without moving).
+Now in [Automations](ambient/automations.md#triggers).
 
 ## Conditions
 
-*Between hours*, *Ambient is on*, *Show is running*, and *Sun is up* (untick it for *After
-sunset*).
+Now in [Automations](ambient/automations.md#conditions).
 
 ## Actions
 
-Rumble, flash the controller's LED, the Room Lamp's mode, a wall notice, a cue GO, any
-parameter (a number, on or off, or text), the ambient scene on or off, blackout, show or hide a
-surface or an ambient piece (a surface's name also hides the pieces that take its place), a
-bright pulse over a mapped surface on the projector (*Flash surface*), an Atmosphere, a style
-pack, one ambient piece, and the room pet's pose.
-
-Everything a rule changes in the show goes through the same checks as a person: in show mode a
-rule cannot change what the live show refuses, flashes and notices stay dark during a blackout,
-and an Atmosphere is sent as the `apply_atmosphere` command, so it is refused while a show has
-the room (a show running by itself, music playing, a cue fading or a list part way through)
-exactly as the companion's changes to the ambient scene are, and refused too while the room is
-taken over by hand until *Resume Auto*. The refusal is in the rule's trace and the command
-log. A rule's Atmosphere never takes the room over itself, and a rule with an Atmosphere counts
-as automation, so a person's change by hand holds it off. OSC, MCP and the phone can send the
-same command (`{"cmd": "apply_atmosphere", "preset": "Calm night"}`). A rule edited, added or switched while
-live is written to the show file a moment later, so the room keeps it after a restart.
+Now in [Automations](ambient/automations.md#actions).

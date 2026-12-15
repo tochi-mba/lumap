@@ -3,7 +3,7 @@
 //! Both scans say which camera pixel sees a projector pixel, so each projector pixel is a pair
 //! of matched points. The two cameras are solved first, by themselves: their turn, the direction
 //! between them, their focal lengths and the bend of each lens (an eight-point fit with outliers
-//! left out, then a robust refinement: [`crate::stereo_fit`]). The projector follows from where
+//! left out, then a robust refinement: `stereo_fit`). The projector follows from where
 //! they see its pixels in the room, as a third eye about which nothing is assumed: keystone and
 //! "screen fit" squash its picture and make it lean, and a fit that takes it for a plain lens
 //! agrees with such scans and is wrong. Then all three are refined together.

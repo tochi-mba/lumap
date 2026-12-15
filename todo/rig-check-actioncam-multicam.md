@@ -4,7 +4,7 @@ title: Try action cameras and several cameras on the real rig
 status: open
 priority: 3
 area: camera
-files: [docs/multi-camera.md, crates/lumap-session/src/scan/extra_cams.rs, crates/lumap-app/src/editor/panels/steps/camera_wifi.rs, crates/lumap-app/src/editor/panels/scan/place_by_light.rs, crates/lumap-app/src/editor/panels/scan/walkaround_ui.rs]
+files: [docs/rig/several-cameras.md, crates/lumap-session/src/scan/extra_cams.rs, crates/lumap-app/src/editor/panels/steps/camera_wifi.rs, crates/lumap-app/src/editor/panels/scan/place_by_light.rs, crates/lumap-app/src/editor/panels/scan/walkaround_ui.rs]
 depends: []
 added: 2026-12-14
 ---
