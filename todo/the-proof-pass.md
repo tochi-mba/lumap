@@ -1,0 +1,57 @@
+---
+id: the-proof-pass
+title: The scan checks its own work on the wall, and undoes what did not help
+status: open
+priority: 1
+area: scan
+files: [crates/lumap-vision/src/align/surface.rs, crates/lumap-app/src/editor/scan/align/mod.rs, crates/lumap-app/src/editor/scan/align/run.rs, crates/lumap-session/src/scan/session_tick.rs]
+depends: [proof-light-with-a-code, one-line-for-each-side]
+added: 2026-12-15
+---
+Surfaces that share a line are solved and kept or undone together, as rows in
+one-solve-for-the-whole-room; a surface alone keeps its own small solve. The line and the object's
+edge are compared within one photo pair, because the picture slides between pairs.
+
+The plan: The proof pass: one solve, keep or undo, inside the scan.
+
+What: After surfaces are fitted, the scan itself measures all sides, solves for all corners
+together, applies the result, checks, keeps what got better and undoes what did not.
+Why: Today a person must ask for the check, each side is corrected alone, and a bad reading is
+applied for good. The user notices that the first reveal is already on the edges.
+How:
+1. Unknowns: the corners of each surface (projector px; curve points for masks and meshes).
+2. For sample `i`, a share `t` along side `k`: `r = n . (light - edge)` in camera px. Its slope on
+   the side's two corners is `(1 - t) * n'M` and `t * n'M`, with `M` the 2x2 camera px per
+   projector px from the two insets or the scan.
+3. Weight each by `1/(light error^2 + edge error^2)` with a Huber limit at 1.5 errors. Hold every
+   corner to its scanned place with a soft prior, as loose as the fit stage says. A side nobody
+   measured then stays where the scan put it and is not dragged by its neighbour.
+4. **A moving camera.** Register each pair's A + B to the clean photo by ECC and remove that move
+   before solving. It must come from the room, not from the sides: a camera shift and all surfaces
+   being off alike look the same. Take pairs in the order A B, B A, so slow drift cancels.
+5. Solve by Gauss-Newton with damping. Each surface is its own 8x8 system: microseconds. Its
+   inverse gives the **error of every corner**.
+6. Apply, measure again, and compare for each surface the gain with the gain predicted. Over a
+   quarter: keep. Less: put it back, halve the step. Twice: leave it and mark it.
+7. Stop when every side is within its goal or within twice its own error, or the predicted gain is
+   under 0.2 camera px, or after three rounds.
+8. Shape rules from the fit stage (square, parallel, level) enter as extra soft rows; if they
+   fight the readings by more than 3 errors, the rule goes and the side is named. Budget: 8 photos
+   a round, normally two rounds, plus 4 for `rim-light`: about 20 photos, 45 to 90 s.
+Files: new `crates/lumap-vision/src/align/solve.rs`; `align/surface.rs` (`apply` from corners);
+`crates/lumap-app/src/editor/scan/align/{mod,run}.rs`; the end of the scan in
+`crates/lumap-session/src/scan/session_tick.rs`, beside the close-ups.
+Needs: `proof-light-with-a-code` and `one-line-for-each-side`, and surfaces with an error for each
+side. Gives `rim-light` and `proven-score` final corners.
+Risk and fallback: if the proof makes the total worse, the scan's own surfaces stay. Stops at once
+for a show. One undo step.
+Done when: bench rooms with corners up to 8 projector px off end with 95 % of readable sides
+within 1 camera px; no surface ends worse than it began by over 0.2 px. On the wall: scan, touch
+nothing, and outlines sit on the edges.
+Size: medium. Value: 5. Sure: 4.
+
+Stages 1 to 8, their order and who owns what are in docs/plans/one-scan.md. Marks: [code] read in
+the source, [real] or [scan] measured on saved scans of one room with one phone and one projector,
+[sim] a small simulation, [calc] worked out, [read] read in the paper, [docs] from the skill,
+[found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
+on it. Found on 2026-12-15.

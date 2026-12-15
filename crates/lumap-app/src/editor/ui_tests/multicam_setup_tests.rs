@@ -231,8 +231,8 @@ fn look(h: &mut Harness<'static, LumapApp>, find: fn() -> Found) {
         find,
         join: fake_join,
     };
-    click(h, "Action camera Wi-Fi (Setup)");
-    click(h, "Look for action cameras (Setup)");
+    click(h, "Action camera Wi-Fi (Rig)");
+    click(h, "Look for action cameras (Rig)");
     assert!(eventually(|| {
         h.run_steps(1);
         h.state().panels.cameras_ui.wifi.found.is_some()
@@ -301,4 +301,88 @@ fn with_one_wifi_adapter_no_join_is_offered_and_a_second_adapter_is_recommended(
     assert!(h
         .query_by_label("Recommended: a second (USB) Wi-Fi adapter for the action camera.")
         .is_some());
+}
+
+#[test]
+fn an_action_camera_s_card_says_what_its_picture_costs_and_when_it_needs_restarting() {
+    use lumap_sources::live_input::camera::actioncam::{
+        ACTIONCAM_AWAY_MSG, ACTIONCAM_COST, ACTIONCAM_KEEP, ACTIONCAM_SPENT_ADVICE,
+    };
+    let _settings = settings_guard();
+    let kind = CameraKind::ActionCam {
+        // An address of this machine nothing answers at: the camera is a fake.
+        address: "127.0.0.9".into(),
+        adapter: None,
+        exposure: None,
+    };
+    let key = kind.stream_key();
+    let mut h = with_extra("sofa", &key, [40, 40, 40, 255]);
+    let rig = Arc::new(FakeCamera::solid(&key, 64, 36, [40, 40, 40, 255]));
+    h.state_mut().camera = listed(CameraHub::new(Arc::clone(&rig) as Arc<_>));
+    h.state_mut()
+        .editor
+        .edit(move |p| p.camera.views[0].kind = kind);
+    settle(&mut h);
+    // Before anybody looks: what looking costs, while it can still be decided.
+    assert!(h.query_by_label(ACTIONCAM_COST).is_some());
+
+    click(&mut h, "Look through sofa");
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("sofa camera picture").is_some()
+    }));
+    h.run_steps(2);
+    assert!(h.query_by_label(ACTIONCAM_KEEP).is_some());
+    assert!(h.query_by_label(ACTIONCAM_COST).is_none());
+
+    // It ends: the pill is its own, and nothing promises it will come back by itself.
+    let told = format!("The camera ended its live picture. {ACTIONCAM_SPENT_ADVICE}");
+    let hold = h.state().camera.stream(&key).unwrap();
+    hold.stop(&told);
+    let status = h.state().camera.status_for(&key);
+    assert!(
+        matches!(&status, crate::editor::camera::CameraStatus::NeedsRestart(why) if *why == told),
+        "{status:?}"
+    );
+
+    // A camera out of reach is said to be that.
+    assert!(lumap_sources::live_input::camera::actioncam::out_of_reach(
+        &format!("cannot play video {key}: {ACTIONCAM_AWAY_MSG}. Nothing answered")
+    ));
+}
+
+#[test]
+fn an_action_camera_s_exposure_is_chosen_on_its_card_and_kept_in_the_show() {
+    use crate::editor::panels::steps::camera_slots::exposure_words;
+    let words: Vec<String> = [6, 4, 1, 0, -2, -3, -5].map(exposure_words).to_vec();
+    assert_eq!(words, ["+2", "+1 1/3", "+1/3", "0", "-2/3", "-1", "-1 2/3"]);
+
+    let _settings = settings_guard();
+    let kind = CameraKind::ActionCam {
+        address: "127.0.0.8".into(),
+        adapter: None,
+        exposure: None,
+    };
+    let key = kind.stream_key();
+    let mut h = with_extra("den", &key, [40, 40, 40, 255]);
+    h.state_mut()
+        .editor
+        .edit(move |p| p.camera.views[0].kind = kind);
+    settle(&mut h);
+    let said = "Asked of the camera when its picture starts.";
+    assert!(h.query_by_label(said).is_none());
+    click(&mut h, "Exposure of den");
+    click(&mut h, "-1 1/3 stops");
+    settle(&mut h);
+    let CameraKind::ActionCam { exposure, .. } = h.state().editor.project.camera.views[0].kind
+    else {
+        panic!("still an action camera")
+    };
+    assert_eq!(exposure, Some(-4));
+    // Nothing is claimed for a camera that has not been asked.
+    assert!(h.query_by_label(said).is_some());
+    // It is an edit like any other.
+    h.state_mut().editor.undo();
+    settle(&mut h);
+    assert!(h.query_by_label(said).is_none());
 }

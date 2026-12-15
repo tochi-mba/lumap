@@ -47,8 +47,10 @@ pub struct Settings {
     pub osc_feedback: String,
     /// How newer releases are treated, and the one lumap knows about.
     pub update: crate::update::flow::UpdateSettings,
-    /// Record every show through the camera: from going live until the show ends.
-    pub record_shows: bool,
+    /// Which shows are recorded through the camera without being asked to. Files from before
+    /// 2026-12-15 have `record_shows = true` (every live show) or `false`.
+    #[serde(alias = "record_shows", deserialize_with = "record_policy")]
+    pub record_policy: RecordPolicy,
     /// The other cameras that film each take beside the show's camera, by camera slot id
     /// (empty: the show's camera only).
     #[serde(default)]
@@ -78,6 +80,80 @@ pub struct Settings {
     /// (`mac:...` or `slot:N`), measured by "Centre sticks" and taken off before the deadzone.
     #[serde(default)]
     pub stick_rests: std::collections::BTreeMap<String, [f32; 4]>,
+    /// The size the editor's window was last given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<WindowSize>,
+}
+
+/// Which shows are recorded without anyone pressing *Record the show*.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecordPolicy {
+    /// None.
+    Off,
+    /// Every show, from going live until it ends; a whole playlist is one film.
+    EveryLiveShow,
+    /// Those ticked in the playlist.
+    #[default]
+    PlaylistOptIn,
+}
+
+impl RecordPolicy {
+    /// All of them, in the order they are offered.
+    pub const ALL: [Self; 3] = [Self::Off, Self::PlaylistOptIn, Self::EveryLiveShow];
+
+    /// The choice, in a few words.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Never",
+            Self::EveryLiveShow => "Every live show",
+            Self::PlaylistOptIn => "Ticked in the playlist",
+        }
+    }
+
+    /// What it does, in a sentence.
+    #[must_use]
+    pub const fn says(self) -> &'static str {
+        match self {
+            Self::Off => "lumap records only when you press Record the show.",
+            Self::EveryLiveShow => {
+                "Recording starts when a show goes live and stops when it ends. A playlist is one \
+                 film."
+            }
+            Self::PlaylistOptIn => {
+                "Only shows with Record this show ticked in the Show playlist are recorded."
+            }
+        }
+    }
+}
+
+/// Reads a [`RecordPolicy`], or the yes or no it was before.
+fn record_policy<'de, D: serde::Deserializer<'de>>(from: D) -> Result<RecordPolicy, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Either {
+        EveryShow(bool),
+        Policy(RecordPolicy),
+    }
+    Ok(match Either::deserialize(from)? {
+        Either::EveryShow(true) => RecordPolicy::EveryLiveShow,
+        // What "no" meant: a show ticked in the playlist was recorded all the same.
+        Either::EveryShow(false) => RecordPolicy::PlaylistOptIn,
+        Either::Policy(policy) => policy,
+    })
+}
+
+/// The size the editor's window was last given, in points of the display it was on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowSize {
+    /// Width of its inside.
+    pub width: u32,
+    /// Height of its inside.
+    pub height: u32,
+    /// It filled its display; the size is the one it goes back to.
+    #[serde(default)]
+    pub maximised: bool,
 }
 
 /// Host mode for the Offline Simulated Wall Mini-Window.
@@ -443,7 +519,7 @@ impl Default for Settings {
             midi_port: String::new(),
             osc_feedback: String::new(),
             update: crate::update::flow::UpdateSettings::default(),
-            record_shows: false,
+            record_policy: RecordPolicy::default(),
             record_cameras: Vec::new(),
             record_flash: false,
             record_folder: String::new(),
@@ -454,6 +530,7 @@ impl Default for Settings {
             wall_sim: WallSimSettings::default(),
             last_setlist: None,
             stick_rests: std::collections::BTreeMap::new(),
+            window: None,
         }
     }
 }
@@ -614,6 +691,47 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(!text.contains("last_setlist"), "{text}");
         assert_eq!(Settings::load_from(&path).unwrap().last_setlist, None);
+    }
+
+    #[test]
+    fn the_windows_size_is_kept_and_an_old_file_has_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        let size = WindowSize {
+            width: 1400,
+            height: 700,
+            maximised: true,
+        };
+        let s = Settings {
+            window: Some(size),
+            ..Settings::default()
+        };
+        s.save_to(&path).unwrap();
+        assert_eq!(Settings::load_from(&path).unwrap().window, Some(size));
+        std::fs::write(&path, "osc_port = 9001\n").unwrap();
+        assert_eq!(Settings::load_from(&path).unwrap().window, None);
+    }
+
+    #[test]
+    fn the_recording_policy_is_kept_and_an_old_files_yes_or_no_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        for policy in RecordPolicy::ALL {
+            let s = Settings {
+                record_policy: policy,
+                ..Settings::default()
+            };
+            s.save_to(&path).unwrap();
+            assert_eq!(Settings::load_from(&path).unwrap().record_policy, policy);
+        }
+        for (old, policy) in [
+            ("record_shows = true\n", RecordPolicy::EveryLiveShow),
+            ("record_shows = false\n", RecordPolicy::PlaylistOptIn),
+            ("osc_port = 9001\n", RecordPolicy::PlaylistOptIn),
+        ] {
+            std::fs::write(&path, old).unwrap();
+            assert_eq!(Settings::load_from(&path).unwrap().record_policy, policy);
+        }
     }
 
     #[test]

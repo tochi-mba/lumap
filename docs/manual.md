@@ -4,7 +4,7 @@ This is the user guide. The README has the two-minute start; this page covers ev
 else, in the order a show comes together. Where things are on screen: [Workspaces and
 Perform](workspaces.md). Pages of their own: [Camera vision](vision.md), [Widgets, clocks and
 looks](widgets.md), [Ambient](ambient.md), [Automations](automations.md),
-[Companion](companion.md), [Controllers](controllers.md), [Room effects](room-effects.md),
+[Companion](companion.md), [Controllers](controllers.md), [Built-in games](games.md), [Room effects](room-effects.md),
 [Recording](recording.md), [Presence](presence.md), [Game kit](game-dev-kit.md), [Lab](lab.md).
 
 ## 1. Outputs and projectors
@@ -15,8 +15,9 @@ only*; with no projector plugged in it plays in the Wall Sim preview), **Set up 
 each action needs beside it) and **Open a show**. It lists the displays it found once, with
 one *Rescan displays*.
 
-An **output** is one projector. Create them from the welcome screen (*Create N projector(s)*
-makes one per secondary display, placed and full size) or with *+ projector* in Rig.
+An **output** is one projector. Create them from the welcome screen (*Create 1 projector*, or as
+many as there are displays besides the editor's, starts a new show with one on each, placed and
+full size) or with *+ projector* in Rig.
 
 - **Placement** ties an output to a monitor. *Fill monitor …* sets size and position from the
   OS; *Use current window position* takes the preview window where you dragged it. Placed
@@ -70,7 +71,7 @@ selected or exist).
   field, *Test pattern on it*, the wall checks and *Delete this projector*; the Camera card's
   menu turns, mirrors, shows and holds the camera and opens the Calibration Studio; an extra
   camera's row sets what it is for, renames and removes it. A finished scan's picture and its
-  found surfaces offer *Review them in Map*, the reveal, an effect, close-ups, Claude and the
+  found surfaces offer *Review them in Design*, the reveal, an effect, close-ups, Claude and the
   picture's layers.
 - **Masks** (the *Masks & Pins* tab): *+ cut-out* adds a feathered polygon. Switch it between
   *Cut-out* (hides what is inside) and *Window* (shows only what is inside), set *Feather* in
@@ -345,7 +346,7 @@ Layout*.
 - **Show** (thumb bar: **GO**, **Stop fade**): master level, while a show runs **Pause show** / **Resume show** and a position bar to scrub it (`/cue/pause`, `/cue/resume`, `/cue/seek`), cue list with per-cue **GO**, plus enable toggles and level sliders for every projector output and mapped surface.
 - **Room** (thumb bar: ambient on or off, lamp on or off): **Hold on wall**, **Auto between shows**, what presence sees (Active, Greeting, Resting, Dark), the manual override's line with **Resume Auto** (`/ambient/resume`), ambient level, sound volume and style pack, **Room lamp** mode, effect, level and colour (the colour is sent as one value, `/lightbar/rgb`), and a quick **Automations** notice (`POST /api/notify`).
 - **Companion** (thumb bar: Companion on or off, *Clear card*): moods, quick speech (`Say`), cards, the wall pad to move it (dead zones shown), and a live view of what it sees.
-- **Game** (thumb bar: **Left**, **Launch**, **Right**): Room Breaker score, lives and wave, the difficulty (**Chill**, **Normal**, **Arcade**; `/game/difficulty`, the same on every phone), a paddle slider and *Restart game* (`POST /api/game/input`, forwarded over OSC for external games).
+- **Game** (thumb bar: **Left**, **Launch**, **Right**): the running game's score, the difficulty (**Chill**, **Normal**, **Arcade**; `/game/difficulty`, the same on every phone), a slider across, for games whose cursor goes anywhere also *Up and down*, **Up** and **Down**, and *Restart game* (`POST /api/game/input`, forwarded over OSC for external games).
 - **Ask** (thumb bar: **Stop**, **Undo**): the Claude room assistant. Type and press Enter, or tap a ready-made question. A spinner shows while it works, a bar shows the session's cost against its budget, and a notice says when the show is live and Claude can only look. A step that needs your approval says what it is and warns when it would send a camera photo; with photos turned off in lumap it can only be skipped. **Stop** ends the run, **Undo** takes back everything the last run changed (never during a show).
 
 **Hold to Blackout** sits at the right of the thumb bar on every tab but Game: hold it for a little over half a second to black out, and again to release. A brush does nothing, so the show cannot be blacked out from a pocket.
@@ -364,7 +365,8 @@ API requests use JSON (`GET /api/state`, `POST /api/param {address, value}`, `PO
 
 The **Show playlist** card (Perform, *Show* tab) plays several saved shows in a row: each one opens, runs
 from its first cue, rests for its gap and hands over to the next, and the room returns to the
-ambient scene at the end. Nothing is recorded unless a show's *Record this show* is ticked. A
+ambient scene at the end. *Record this show* films one while it plays, unless
+*Record shows* on the Recording card is *Never*. A
 show with a *Countdown* counts down on the projectors before it opens ("Next: finale").
 Name the list and **Save setlist** to keep it as a `name.lumap-setlist.toml` file (shows in its
 folder are written relative to it, so the folder can move to the show computer); **Open
@@ -634,7 +636,7 @@ the room's edges glowing on it, the found surfaces drawing themselves in with th
 everything standing off the wall shaded by how far it stands off (point at it for the distance
 in projector pixels; *Relief* turns the shading off). Beside it: how
 much of the projector the camera saw, the surfaces found, how long the scan took. *See them in
-Map*, *Use measured blends* and *Close* are where they were.
+Design*, *Use measured blends* and *Close* are where they were.
 At the same moment the scanned projectors play it **on the real wall** for a few seconds: a
 line of light crosses the wall and leaves the room's edges glowing exactly on the real edges,
 then the found outlines draw on, and the show comes back. It is the proof that lumap knows the

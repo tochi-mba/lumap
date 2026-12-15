@@ -1,0 +1,119 @@
+# One scan, finished surfaces: how it should work
+
+A plan, not a description of today's lumap. The goal: press Scan once, touch nothing, and every door, panel, box face,
+shelf front, frame and lamp is there as a surface. Sides sit on the real edges, corners where edges meet, flat things are
+flat, round things round, sizes are in centimetres, and what lumap is not sure of is marked.
+
+It was worked out on 2026-12-15 by eight studies, one for each stage, from the code and from saved scans of **one room, one
+phone and one projector**. Nobody measured that room with a tape. Every number below needs a second room before a limit is
+built on it. Each part is a task in `todo/`; this page holds what they share.
+
+## The order inside one scan
+
+```
+1 Photos       one exposure, the patterns that help, spoiled pairs taken again
+2 Stripes      direct light -> rough bits -> greys -> slide taken out -> an error on every reading
+3 Depth, size  one rule and one lens bend -> planes -> where infinity is -> focal length -> centimetres
+4 Planes       relief for every reading -> faces that count themselves -> creases and steps -> one solve
+5 Edges        one clean photo in true light -> one line for each side -> corners from crossings -> kind of edge
+6 Objects      faces that belong together -> small parts -> names -> what light does there
+7 Surfaces     one drawing of the room -> the ten worth having -> four corners plus a cut-out
+8 Proof        eight photos of coded light -> keep or undo -> spill -> "96 % proven"
+```
+
+Stages three and four lean on each other: planes first, depth second. The second pass (`one-second-pass`) comes after
+stage two: it is the only place where extra photos are taken.
+
+## Who owns what
+
+Several studies found the same thing from different sides. Each is built once:
+
+| Thing | Built in | Used by |
+| --- | --- | --- |
+| Exposure of each photo | `one-exposure-for-all-photos` | everything |
+| Where the middle of a pixel is | `scan-planes-fitted-properly` | everything |
+| Direct and bounced light | `direct-light-decides` | `light-layers`, `outline-from-the-shadow` |
+| Error of a reading | `honest-error-on-every-reading` | planes, edges, sizes, proof |
+| The room's two-view rule and the lens bend | `depth-for-every-reading` | stages three to eight |
+| Camera and projector in 3D | `depth-from-one-scan`; from two scans `stereo_pose.rs` | planes, sizes, touch |
+| Flat against curved | `flat-or-curved-the-readings-decide` | planes, proof |
+| The line of a side, its error and its rivals | `one-line-for-each-side` | corners, solve, proof |
+| Edge between two faces | `creases-and-steps-meet-exactly` | solve, objects |
+| The solver | `one-solve-for-the-whole-room` | surfaces, proof, corrections by hand |
+| What belongs to what | `object-tree` | names, cut-outs, choice of surfaces |
+| What is kept on disk | `one-model-of-the-room` (`room.toml`) | every screen, every rescan |
+| Extra photos | `one-second-pass` | clipped, coarse, glowing and undecided places |
+| Is it right on the wall? | `the-proof-pass` | score, spill, margins |
+| A test room with known answers | `scan-bench`, the same room as `drawn-room-with-people` | every task here |
+
+## Build order
+
+1. **Repairs that need no new method:** `scan-planes-fitted-properly`, `scan-finder-first-aid`, `scan-check-first-aid`,
+   `cut-outs-sharp-as-the-projector`, `walkaround-stops-the-harm`.
+2. **Yardsticks:** `scan-tape`, the first third of `scan-bench`.
+3. **Better readings:** `one-exposure-for-all-photos`, `direct-light-decides`, `read-the-greys`, `hold-the-picture-still`,
+   `honest-error-on-every-reading`, `check-each-pair-and-shoot-again`, `scan-shot-list`.
+4. **Faces:** `depth-for-every-reading`, `planes-that-count-themselves`, `planes-with-three-numbers`,
+   `creases-and-steps-meet-exactly`, `straight-on-by-the-rooms-own-edges`, `surfaces-in-true-perspective`.
+5. **Sides:** `one-clean-photo-in-true-light`, `one-line-for-each-side`, `sides-carried-by-their-owner`,
+   `corners-from-crossings`.
+6. **The room:** `one-model-of-the-room` (its form first, with step 4), `one-solve-for-the-whole-room`, `object-tree`,
+   `a-wall-minus-what-hangs-on-it`, `ten-surfaces-worth-having`, `the-room-appears-already-mapped`,
+   `scan-again-and-keep-everything`.
+7. **Proof:** `proof-light-with-a-code`, `the-proof-pass`, `proven-score`, `bumped-put-it-back`, `rim-light`,
+   `margins-that-know-why`.
+8. **True depth and size:** `know-what-kind-of-room-it-is`, `depth-from-one-scan`, `the-phones-focal-length`,
+   `lenses-remembered`, `sizes-in-centimetres`, `one-more-look-only-when-it-helps`, `a-second-full-look`.
+9. **The rest**, in any order.
+
+`the-room-appears-already-mapped` can start on today's finder right after step 1. Each later step then only makes the same
+screen better, and the person never waits for the whole plan.
+
+## Facts every stage should know
+
+- **The projector reshapes its picture here.** It is squashed to about 0.90 and leans by 2.4 to 3 degrees, worked out in
+  three ways that agree. Any formula with a throw ratio or a plain projector lens fits well and is wrong by 17 to 25
+  degrees. A good fit proves nothing by itself: compare with the photo's own level and upright edges.
+- **The phone stands close to the projector**, 1/17 to 1/26 of the wall's distance. Depth from one scan is then 3 to 5 times
+  weaker than in most sums (which take a fifth). The same closeness makes a depth error move the light less.
+- **The lens bends by k1 = 0.026 to 0.035**, 25 to 30 camera px in the corner of the picture. Today's flat-wall fit says
+  there is no bend.
+- **The camera's picture slides** by about half a camera pixel from pair to pair, differently in different parts. Seen in
+  both scans whose stripe photos were kept, and not in every scan. One shift for the whole picture does not repair it.
+- **The exposure changes by up to a factor of two** inside one scan. White minus black in *saved* scans is wrong by as much:
+  do not tune limits on old `white.png` and `black.png`.
+- **Noise is not the limit.** It is under half a level. More frames bring little.
+- **1 camera pixel is about 3 projector pixels.** Constants in camera pixels must grow with the picture's width.
+- **2 px stripes are invisible** to a 720p camera. 4 px stripes placed a third of the readings in one scan and almost none
+  in two others: try them, then decide.
+- **No brightness curve helped.** A 2.2 curve made the sum rule worse in both scans.
+
+## Three rules
+
+1. *Evidence beats neatness.* A wall is made square, two panels equal, a side straight, only if that moves the light by
+   less than the readings can tell. An open door stays open.
+2. *Planes first, depth second.* Splitting, fitting and creases never need the focal length. Centimetres do.
+3. *Say what is not known.* No size without a known scale, no "aligned" for a side nobody saw, and always the reason.
+
+## Dropped, and why
+
+- **Edge, wireframe, plane and depth networks** as the measure: they guess where the scan can measure, and most may not be
+  used in a product (research-only weights, AGPL code). A network may vote on what belongs together and what it is called.
+- **Sine waves, colour-coded stripes, one-shot dots, single moving lines:** each needs steadier light, finer colour or more
+  photos than a phone gives.
+- **Making the camera and projector calibrate themselves from the light alone:** several answers fit equally well, and the
+  textbook one was confidently wrong.
+- **A 3D point cloud first, planes after:** one raw reading is good to about 5 cm in depth at this spacing.
+- **A mesh for every surface:** it copies noise into flat walls and cannot share an edge exactly.
+- **Snapping everything within 25 degrees to square:** it closes open doors.
+- **One set of vanishing points for the whole room:** 1 to 2 degrees wrong on the rig.
+- **Super-resolution and learned sharpening:** they invent the very edges that are being measured.
+- **A phone's own depth sensor:** one maker's phones, and a second visit.
+- **Any online service:** it would send pictures of somebody's home away.
+
+## Read first
+
+Patents that come near: merging pairs of regions by the smallest plane error (US9412040), unmixing video frames that show
+two patterns (US11425358), correcting a projector from the show's own picture (US9659371, US12244977). The tasks name where
+each matters. Hold patterns instead of mixing them, grow planes from seeds, and have the last two read by somebody who can
+judge them before `projector-moved-seen-without-white` goes beyond a note on the screen.

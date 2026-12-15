@@ -219,6 +219,10 @@ impl LumapApp {
             return;
         }
         self.wall_sim.sync_from_settings(&self.settings.wall_sim);
+        // Let go of after the projector windows (see `texture_hold`).
+        if self.settings.wall_sim.host == WallSimHost::DetachedViewport {
+            self.textures.hold(ctx);
+        }
         let settings_changed = match self.settings.wall_sim.host {
             WallSimHost::EmbeddedPip => show_embedded_pip(
                 ctx,
@@ -603,12 +607,12 @@ fn render_and_interact(
         let v = ((pos.y - view_rect.min.y) / view_rect.height().max(1.0)).clamp(0.0, 1.0);
 
         if editor.builtin_game_active() {
-            editor.game.pointer_x = Some(u);
             editor.game.last_manual_input = Some(now);
             // For the frame's one step of the game, not a second step of its own.
             editor.queue_game_input(lumap_core::arcade::ArcadeInput {
                 launch: resp.clicked(),
                 pointer_x: Some(u),
+                pointer_y: Some(v),
                 ..Default::default()
             });
         } else if cfg.mode == WallSimModeSetting::SplitWipeCompare && resp.dragged() {

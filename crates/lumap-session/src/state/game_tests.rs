@@ -261,7 +261,7 @@ fn camera_glare_does_not_hijack_paddle_after_manual_steering() {
     let mut e = Editor::new(demo_project(), None);
     e.start_builtin_game();
     let t0 = Instant::now();
-    e.game.pointer_x = Some(0.05);
+    e.camera_points([0.05, 0.5], t0);
     for i in 0..15 {
         e.tick_builtin_game(
             t0 + Duration::from_millis(i * 16),

@@ -9,6 +9,7 @@ use super::*;
 use crate::editor::camera::fakes::listed;
 use crate::editor::camera::CameraHub;
 use crate::editor::record::{Phase, Recorder};
+use crate::settings::RecordPolicy;
 use egui_kittest::kittest::NodeT;
 use lumap_sources::live_input::camera::FakeCamera;
 use lumap_sources::record::FakeEncoders;
@@ -25,7 +26,7 @@ fn show_step(camera: &str) -> (Harness<'static, LumapApp>, FakeEncoders, tempfil
     let cameras = Arc::new(FakeCamera::solid(camera, 64, 36, [90, 90, 90, 255]));
     app.camera = listed(CameraHub::new(cameras as Arc<_>));
     app.record = Recorder::new(Arc::new(fake.clone()));
-    app.settings.record_shows = false;
+    app.settings.record_policy = RecordPolicy::PlaylistOptIn;
     app.settings.record_folder = dir.path().display().to_string();
     app.panels.ffmpeg_ok = true;
     // A camera nobody measured gets two and a half seconds of film after the stop; this one
@@ -145,10 +146,14 @@ fn record_every_show_starts_with_the_show_ends_with_it_and_is_in_the_check() {
     click(&mut h, "Go live");
     assert!(h.query_by_label_contains("record the show").is_none());
     click(&mut h, "Not yet");
-    click(&mut h, "Record every show");
-    assert!(h.state().settings.record_shows);
+    click(&mut h, "Record shows");
+    click(&mut h, "Every live show");
+    assert_eq!(
+        h.state().settings.record_policy,
+        RecordPolicy::EveryLiveShow
+    );
     let saved = crate::settings::Settings::load_from(&config_dir().join("settings.toml")).unwrap();
-    assert!(saved.record_shows);
+    assert_eq!(saved.record_policy, RecordPolicy::EveryLiveShow);
 
     // The check holds the camera open and says when it is ready.
     click(&mut h, "Go live");
@@ -186,11 +191,64 @@ fn record_every_show_starts_with_the_show_ends_with_it_and_is_in_the_check() {
     // Switched off again in Settings, with the folder the recordings go to.
     h.state_mut().panels.settings_open = true;
     settle(&mut h);
-    click(&mut h, "Record every show through the camera");
-    assert!(!h.state().settings.record_shows);
+    click(&mut h, "Record shows through the camera");
+    click(&mut h, "Never");
+    assert_eq!(h.state().settings.record_policy, RecordPolicy::Off);
+    // Nothing is recorded on its own now, and the go-live check does not speak of it.
+    h.state_mut().panels.settings_open = false;
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    assert_eq!(h.state().panels.record.phase, Phase::Off);
+    h.state_mut().editor.exit_show_mode();
+    h.state_mut().panels.settings_open = true;
+    settle(&mut h);
     assert!(h.query_by_label("Recordings folder").is_some());
-    h.state_mut().settings.record_shows = false;
+    h.state_mut().settings.record_policy = RecordPolicy::default();
     h.state().settings.save();
+}
+
+#[test]
+fn a_playlist_follows_the_recording_policy() {
+    use crate::editor::playlist::PlaylistAction;
+    let _settings = settings_guard();
+    let (mut h, fake, dir) = show_step("camera for a playlist (ui test)");
+    let path = dir.path().join("ticked.lumap.toml");
+    demo_project().save(&path).unwrap();
+    let mut entry = lumap_core::playlist::PlaylistEntry::new(path.display().to_string());
+    entry.record = true;
+    h.state_mut().panels.playlist.playlist.add_entry(entry);
+    let play = |h: &mut Harness<'static, LumapApp>, action| {
+        h.state_mut().run_playlist_action(action, Instant::now());
+    };
+
+    // Never: the tick is not followed.
+    h.state_mut().settings.record_policy = RecordPolicy::Off;
+    play(&mut h, PlaylistAction::PlayFrom(0));
+    assert!(!h.state().record.active());
+    play(&mut h, PlaylistAction::Stop);
+
+    // Ticked in the playlist: the film begins and ends with the ticked show.
+    h.state_mut().settings.record_policy = RecordPolicy::PlaylistOptIn;
+    play(&mut h, PlaylistAction::PlayFrom(0));
+    assert!(h.state().record.active());
+    play(&mut h, PlaylistAction::Stop);
+    settle(&mut h);
+    assert_eq!(h.state().panels.record.phase, Phase::Finishing);
+    until(&mut h, Phase::Off);
+    let before = fake.starts().len();
+
+    // Every live show: one film from going live until the show is left, whatever is ticked.
+    h.state_mut().settings.record_policy = RecordPolicy::EveryLiveShow;
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    until(&mut h, Phase::Recording);
+    play(&mut h, PlaylistAction::PlayFrom(0));
+    play(&mut h, PlaylistAction::Stop);
+    assert_eq!(h.state().record.phase(), Phase::Recording, "it goes on");
+    h.state_mut().editor.exit_show_mode();
+    settle(&mut h);
+    until(&mut h, Phase::Off);
+    assert_eq!(fake.starts().len(), before + 1);
 }
 
 #[test]
@@ -383,7 +441,7 @@ fn two_cameras(
     app.editor.cameras = Arc::clone(&rig) as Arc<_>;
     app.camera = listed(CameraHub::new(rig as Arc<_>));
     app.record = Recorder::new(Arc::new(fake.clone()));
-    app.settings.record_shows = false;
+    app.settings.record_policy = RecordPolicy::PlaylistOptIn;
     app.settings.record_cameras = Vec::new();
     app.settings.record_flash = false;
     app.settings.record_folder = dir.path().display().to_string();
@@ -473,53 +531,25 @@ fn another_camera_chosen_on_the_card_films_the_take_beside_the_show_s_camera() {
     h.state().settings.save();
 }
 
-/// An action camera's card on a socket of the test's own: answers the list of clips, then
-/// the newest clip. Returns its port and the clip it asked for.
-fn action_card(clip: &'static [u8]) -> (u16, std::thread::JoinHandle<Vec<u8>>) {
-    use lumap_sources::live_input::camera::actioncam::{
-        build_gpsocket_frame, parse_gpsocket_frame,
-    };
-    use lumap_sources::recorder::card_film::{
-        CARD_CMD_LIST, CARD_MODE_PLAYBACK, CARD_MSG_RESPONSE,
-    };
-    use std::io::{Read, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let server = std::thread::spawn(move || {
-        let mut fetched = Vec::new();
-        for _ in 0..2 {
-            let (mut conn, _) = listener.accept().unwrap();
-            let mut buf = [0u8; 256];
-            let n = conn.read(&mut buf).unwrap();
-            let (_, _, cmd, payload) = parse_gpsocket_frame(&buf[..n]).unwrap();
-            let body: &[u8] = if cmd == CARD_CMD_LIST {
-                b"MOVI0001.MOV:5\nMOVI0002.MOV:9\n"
-            } else {
-                fetched = payload.to_vec();
-                clip
-            };
-            for chunk in [body, &[][..]] {
-                let frame = build_gpsocket_frame(CARD_MSG_RESPONSE, CARD_MODE_PLAYBACK, cmd, chunk);
-                conn.write_all(&frame).unwrap();
-            }
-        }
-        fetched
-    });
-    (port, server)
-}
-
 #[test]
 fn an_action_camera_s_own_clip_is_pulled_off_its_card_beside_the_last_take() {
     use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
+    use lumap_sources::live_input::camera::actioncam::GP_FILE_DATA;
+    use lumap_sources::live_input::camera::actioncam_fake::{FakeControl, FakeFile};
     let (mut h, fake, dir) = show_step("camera beside an action camera (ui test)");
-    let (port, card) = action_card(b"1080p clip");
-    h.state_mut().record = Recorder::new(Arc::new(fake.clone())).with_card_port(port);
+    let camera = FakeControl::start(vec![
+        FakeFile::film(1, b"older"),
+        FakeFile::film(2, b"1080p clip"),
+    ])
+    .unwrap();
+    h.state_mut().record = Recorder::new(Arc::new(fake.clone())).with_card_port(camera.port);
     h.state_mut().editor.project.camera.views.push(CameraSlot {
         id: "action".into(),
         name: "Action".into(),
         kind: CameraKind::ActionCam {
             address: "127.0.0.1".into(),
             adapter: None,
+            exposure: None,
         },
         role: CameraRole::FilmOnly,
         view: lumap_core::camview::CameraView::default(),
@@ -537,7 +567,8 @@ fn an_action_camera_s_own_clip_is_pulled_off_its_card_beside_the_last_take() {
     settle(&mut h);
     assert!(h
         .query_by_label(
-            "Pulling a clip off the card stops that camera's live picture until it is done."
+            "Pulling a clip off the card ends that camera's live picture until its battery has \
+             been taken out and put back. Pull it when you are done filming."
         )
         .is_some());
     click(&mut h, "Pull 1080p SD card clip from Action");
@@ -565,7 +596,8 @@ fn an_action_camera_s_own_clip_is_pulled_off_its_card_beside_the_last_take() {
         h.run_steps(1);
     }
     settle(&mut h);
-    assert_eq!(card.join().unwrap(), b"MOVI0002.MOV");
+    // The newest film, by its number on the card.
+    assert!(camera.asked().contains(&(GP_FILE_DATA, vec![2, 0])));
     let (camera, stage) = h.state().panels.record.card.clone().unwrap();
     assert_eq!(camera, "Action");
     let crate::editor::record::PullStage::Done(file, sync) = &stage else {

@@ -292,9 +292,7 @@ pub fn lay_over_room(editor: &mut Editor, content: &str) -> Result<String, Strin
         .map(|o| o.id.clone())
         .collect();
     if scanned.is_empty() {
-        return Err(
-            "Scan the room in step 1, Setup, first: a room view draws through the scans.".into(),
-        );
+        return Err("Scan the room in Rig first: a room view draws through the scans.".into());
     }
     let existing = editor
         .project

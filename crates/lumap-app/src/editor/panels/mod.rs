@@ -62,6 +62,8 @@ pub struct Actions {
     pub add_songs: bool,
     /// Create outputs for the detected monitors.
     pub create_outputs: bool,
+    /// Start a new show with one projector on each display besides the editor's.
+    pub new_for_displays: bool,
     /// The unsaved-changes prompt response.
     pub resolve_pending: Option<PendingChoice>,
     /// Show (true) or skip (false) the start page when lumap opens.
@@ -410,8 +412,10 @@ pub struct PanelState {
     pub cue_scrolled: Option<usize>,
     /// The recorder, as the panels show it.
     pub record: crate::editor::record::View,
-    /// "Record every show" was just switched on or off.
-    pub record_every: Option<bool>,
+    /// Which shows are recorded without being asked to.
+    pub record_policy: crate::settings::RecordPolicy,
+    /// Another policy was just chosen.
+    pub record_policy_set: Option<crate::settings::RecordPolicy>,
     /// The recording card's other cameras, sync flash and card pulls.
     pub record_card: steps::record::Card,
     /// The takes browser and the beat cut.
@@ -550,7 +554,8 @@ impl Default for PanelState {
             show_made: false,
             cue_scrolled: None,
             record: crate::editor::record::View::default(),
-            record_every: None,
+            record_policy: crate::settings::RecordPolicy::default(),
+            record_policy_set: None,
             record_card: steps::record::Card::default(),
             cut: steps::record_cut::CutPanel::default(),
             record_folder: String::new(),
@@ -777,7 +782,7 @@ mod settings;
 pub mod shell;
 mod shell_chrome;
 mod source_settings;
-mod start;
+pub(crate) mod start;
 pub mod steps;
 
 pub use dialogs::dialogs;

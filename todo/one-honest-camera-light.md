@@ -31,7 +31,7 @@ What is wrong: **Go-live checks cameras only when there are two or more.** Seen 
 
 Only suspected:
 - The projection's own moving light counts as people moving (already
-  `presence-ignores-its-own-light`). That task does not mention a *frozen* camera,
+  `what-the-camera-should-see`). That task does not mention a *frozen* camera,
   `cameras-come-back-by-themselves` above: it should be done with it.
 - A still, dark room on a compressed phone stream could be called frozen: 30 equal pictures are 1
   s.
@@ -50,8 +50,8 @@ reason into words and a button. The letter-searching in `preflight.rs:71-112` go
 health first, then `camera-proves-it-sees-the-wall`'s answer.
 **Files:** `camera_hub/mod.rs`, `dark.rs`, `frozen.rs`, `camera/parse.rs`, `ffmpeg.rs`,
 `preflight.rs`, `camera.rs`, `camera_slots.rs`, `bus.rs`, `live_checks.rs`.
-**Needs:** nothing. The action camera's "take the battery out" is in
-`actioncam-says-what-a-picture-costs`: give it a reason here.
+**Needs:** nothing. The action camera's "take the battery out" is
+there already (`CameraStatus::NeedsRestart`, `needs_restart`, `out_of_reach`): give each a reason here.
 **Risk and fallback:** an unknown error keeps its own words under "The camera would not start".
 **Done when:** a test takes every message lumap really makes and checks the reason; locking the
 phone says so; go-live lists the one camera too.

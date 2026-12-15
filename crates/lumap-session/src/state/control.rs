@@ -506,7 +506,7 @@ impl Editor {
                 );
                 let msg = if in_use {
                     format!(
-                        "OSC port {port} is already in use by another app. Change it in Step 4 → Control."
+                        "OSC port {port} is already in use by another app. Change it in Perform > Control."
                     )
                 } else {
                     e.to_string()
@@ -754,13 +754,13 @@ impl Editor {
                     pointer_x,
                     launch,
                     restart,
-                } => self.apply_phone_gamepad(
-                    steer,
-                    pointer_x,
-                    launch,
-                    restart,
-                    std::time::Instant::now(),
-                ),
+                    steer_y,
+                    pointer_y,
+                } => {
+                    let now = std::time::Instant::now();
+                    let high = self.apply_phone_height(steer_y, pointer_y, now);
+                    self.apply_phone_gamepad(steer, pointer_x, launch, restart, now) || high
+                }
                 RemoteCommand::RoomLightLux(lux) => {
                     self.room_light =
                         Some(lumap_sources::room_light::RoomLightReading::from_lux(lux));
@@ -819,6 +819,9 @@ impl Editor {
                             waiting_launch: hud.waiting_launch,
                             game_over: hud.game_over,
                             difficulty: self.project.game.difficulty,
+                            title: hud.game.title().into(),
+                            line: hud.line(),
+                            up_and_down: hud.game.goes_up_and_down(),
                         }
                     } else {
                         RemoteGame {

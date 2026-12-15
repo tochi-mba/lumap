@@ -39,7 +39,7 @@ and changes nothing until you accept its result:
   reads *Glare check clean on* the projector, with its peak and stray light.
 - *Sharpen unsure spots*: the close-up pass over the places the scan read badly.
 
-Under the checklist, *See them in Map* goes to Map with the found surfaces, *Show it on the
+Under the checklist, *See them in Design* goes to Design with the found surfaces, *Show it on the
 wall* replays the reveal, and *Close* closes the window.
 
 **What can go wrong.** The checks use the projector windows and the camera: with the camera
@@ -119,8 +119,8 @@ low end, a brush lifts and a grabbed corner is dropped.
 
 **Where.** Rig, the *Camera* card, *+ Add camera*. Pick the *Device*, its *Purpose*, a *Camera
 name*, then *Save camera* (or *Cancel camera*). Extra cameras are listed under *Additional & role
-cameras*, each with its state (*on*, *starting*, *frozen*, *problem*, *idle*), a *Rename* button,
-a *Role for* menu and a *Remove* button (each followed by the camera's name or id). Right-click a row for *Use it for* (*Use it as* each role), *Rename this
+cameras*, each with its state (*on*, *starting*, *frozen*, *problem*, *out of reach*,
+*needs restarting*, *idle*), a *Rename* button, a *Role for* menu and a *Remove* button (each followed by the camera's name or id). Right-click a row for *Use it for* (*Use it as* each role), *Rename this
 camera* and *Remove this camera* (undo brings it back).
 
 What each role does today:

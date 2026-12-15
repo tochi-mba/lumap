@@ -216,6 +216,8 @@ fn parse_routes(
                     pointer_x: g.pointer_x.map(|p| p.clamp(0.0, 1.0)),
                     launch: g.launch,
                     restart: g.restart,
+                    steer_y: g.steer_y.map(|s| s.clamp(-1.0, 1.0)),
+                    pointer_y: g.pointer_y.map(|p| p.clamp(0.0, 1.0)),
                 }]),
                 Err(e) => reply(400, "application/json", format!("{{\"error\":{e:?}}}")),
             },

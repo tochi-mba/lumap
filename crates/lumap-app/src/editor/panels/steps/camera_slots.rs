@@ -8,7 +8,10 @@ use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
 use lumap_core::camview::CameraView;
-use lumap_core::project::{CameraKind, CameraRole, CameraSlot, ACTIONCAM_ADDRESS};
+use lumap_core::project::{CameraKind, CameraRole, CameraSlot, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT};
+use lumap_sources::live_input::camera::actioncam::{
+    self, ExposureState, Life, ACTIONCAM_AWAY_MSG, ACTIONCAM_COST, ACTIONCAM_KEEP,
+};
 use std::time::Instant;
 
 /// The "+ Add camera" sheet's choice of a Wi-Fi action camera instead of a system camera.
@@ -128,10 +131,122 @@ fn slot_row(
                 state.cameras_ui.looking.remove(&slot.id);
             }
         }
+        if slot.is_actioncam() {
+            exposure_row(ui, editor, slot);
+            actioncam_line(ui, slot, st);
+        }
         if look {
             tile(ui, hub, slot);
         }
     });
+}
+
+/// What an action camera's card says of its one picture: what it costs before it is asked for,
+/// what would end it while it runs, and what to do once it has ended or cannot be had.
+fn actioncam_line(ui: &mut egui::Ui, slot: &CameraSlot, st: &CameraStatus) {
+    let key = slot.hub_key();
+    let (text, colour) = match (st, actioncam::life(&key)) {
+        (CameraStatus::NeedsRestart(why), _) => {
+            (plain_reason(why, &key).to_string(), crate::theme::LIVE)
+        }
+        (_, Life::Ended(why)) => (why, crate::theme::LIVE),
+        (CameraStatus::Failed(why), _) if actioncam::out_of_reach(why) => (
+            format!("{ACTIONCAM_AWAY_MSG}. lumap keeps trying."),
+            crate::theme::WARNING,
+        ),
+        (CameraStatus::Failed(why), _) => (
+            format!("{} lumap keeps trying.", sentence(plain_reason(why, &key))),
+            crate::theme::LIVE,
+        ),
+        (CameraStatus::On { .. } | CameraStatus::Frozen { .. }, _) | (_, Life::Running) => {
+            (ACTIONCAM_KEEP.to_string(), crate::theme::MUTED)
+        }
+        (CameraStatus::Off | CameraStatus::Starting, Life::NotAsked) => {
+            (ACTIONCAM_COST.to_string(), crate::theme::WARNING)
+        }
+    };
+    ui.add(egui::Label::new(RichText::new(text).color(colour).small()).wrap());
+}
+
+/// An exposure in stops, as the camera's own menu writes it: `+1 1/3`, `0`, `-2`.
+pub fn exposure_words(thirds: i8) -> String {
+    let sign = match thirds {
+        1.. => "+",
+        0 => "",
+        _ => "-",
+    };
+    let whole = thirds.unsigned_abs() / 3;
+    match (whole, thirds.unsigned_abs() % 3) {
+        (whole, 0) => format!("{sign}{whole}"),
+        (0, part) => format!("{sign}{part}/3"),
+        (whole, part) => format!("{sign}{whole} {part}/3"),
+    }
+}
+
+/// How an action camera is asked to expose, and what it says it uses: a projector's light on a
+/// dark wall is easily too much for a camera that decides by the whole picture.
+fn exposure_row(ui: &mut egui::Ui, editor: &mut Editor, slot: &CameraSlot) {
+    let CameraKind::ActionCam { exposure, .. } = slot.kind else {
+        return;
+    };
+    let words = |exposure: Option<i8>| {
+        exposure.map_or_else(
+            || "As the camera has it".to_string(),
+            |thirds| format!("{} stops", exposure_words(thirds)),
+        )
+    };
+    let mut next = exposure;
+    ui.horizontal_wrapped(|ui| {
+        egui::ComboBox::from_label(format!("Exposure of {}", slot.id))
+            .selected_text(words(exposure))
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut next, None, words(None));
+                for thirds in (-EXPOSURE_LIMIT..=EXPOSURE_LIMIT).rev() {
+                    ui.selectable_value(&mut next, Some(thirds), words(Some(thirds)));
+                }
+            })
+            .response
+            .on_hover_text(
+                "Asks the camera to film darker or brighter than it chooses by itself. Go down \
+                 when the projected picture is burnt out in its picture.",
+            );
+    });
+    let said = match actioncam::exposure_state(&slot.hub_key()) {
+        _ if exposure.is_none() => None,
+        ExposureState::Idle => Some("Asked of the camera when its picture starts.".to_string()),
+        ExposureState::Asking => Some("Asking the camera.".to_string()),
+        ExposureState::Reads(thirds) if Some(thirds) == exposure => Some(format!(
+            "The camera says it uses {} stops. Look through it to see what that changes.",
+            exposure_words(thirds)
+        )),
+        ExposureState::Reads(thirds) => Some(format!(
+            "The camera did not take it: it still uses {} stops.",
+            exposure_words(thirds)
+        )),
+        ExposureState::Refused(why) => Some(format!("The camera would not: {why}.")),
+    };
+    if let Some(said) = said {
+        ui.add(egui::Label::new(RichText::new(said).weak().small()).wrap());
+    }
+    if next != exposure {
+        let sid = slot.id.clone();
+        editor.edit(move |p| {
+            let slot = p.camera.views.iter_mut().find(|v| v.id == sid);
+            if let Some(CameraKind::ActionCam { exposure, .. }) = slot.map(|v| &mut v.kind) {
+                *exposure = next;
+            }
+        });
+    }
+}
+
+/// `why` ended with a full stop.
+fn sentence(why: &str) -> String {
+    let why = why.trim_end();
+    if why.ends_with('.') {
+        why.to_string()
+    } else {
+        format!("{why}.")
+    }
 }
 
 /// The camera's name and how it is, or the rename field.
@@ -180,6 +295,14 @@ fn name_and_status(
         }
         CameraStatus::Frozen { .. } => {
             crate::theme::pill_tone(ui, "frozen", crate::theme::PillTone::Live);
+        }
+        CameraStatus::NeedsRestart(why) => {
+            crate::theme::pill_tone(ui, "needs restarting", crate::theme::PillTone::Live)
+                .on_hover_text(why);
+        }
+        CameraStatus::Failed(why) if actioncam::out_of_reach(why) => {
+            crate::theme::pill_tone(ui, "out of reach", crate::theme::PillTone::Warning)
+                .on_hover_text(why);
         }
         CameraStatus::Failed(why) => {
             crate::theme::pill_tone(ui, "problem", crate::theme::PillTone::Live).on_hover_text(why);
@@ -258,18 +381,21 @@ pub fn plain_reason<'a>(why: &'a str, key: &str) -> &'a str {
 fn tile(ui: &mut egui::Ui, hub: &mut CameraHub, slot: &CameraSlot) {
     let key = slot.hub_key();
     let stream = hub.ensure(&key, Instant::now());
-    if let Some(why) = hub.problem(&key) {
-        // The reason itself, not only that there is one: an action camera's says what to do
-        // (join its Wi-Fi, or take its battery out and put it back).
-        ui.add(egui::Label::new(RichText::new(plain_reason(&why, &key)).small()).wrap());
+    // The reason itself, not only that there is one. An action camera's line above says it.
+    let problem = hub.problem(&key);
+    if let Some(why) = problem.as_ref().filter(|_| !slot.is_actioncam()) {
+        ui.add(egui::Label::new(RichText::new(plain_reason(why, &key)).small()).wrap());
     }
     let Some(stream) = stream else {
-        let text = if hub.starting(&key) {
-            "Starting the camera..."
-        } else {
-            "The camera did not start: lumap keeps trying."
-        };
-        ui.label(RichText::new(text).weak().small());
+        if hub.starting(&key) {
+            ui.label(RichText::new("Starting the camera...").weak().small());
+        } else if !slot.is_actioncam() {
+            ui.label(
+                RichText::new("The camera did not start: lumap keeps trying.")
+                    .weak()
+                    .small(),
+            );
+        }
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(250));
         return;
@@ -390,6 +516,7 @@ fn add_camera(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, na
                     CameraKind::ActionCam {
                         address: ACTIONCAM_ADDRESS.into(),
                         adapter: None,
+                        exposure: None,
                     }
                 } else {
                     CameraKind::Device {

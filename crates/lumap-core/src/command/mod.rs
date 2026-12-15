@@ -146,7 +146,7 @@ pub struct CommandMeta {
     pub shortcut: Option<&'static str>,
     /// Plain-English description of this invocation.
     pub says: String,
-    /// Default workspace hint (`"Setup"`, `"Map"`, `"Content"`, `"Show"`, or global).
+    /// Default workspace hint (`"Rig"`, `"Design"`, `"Ambient"`, `"Interactive"`, `"Perform"`, or global).
     pub place: Option<&'static str>,
     /// Behavior under live Show Mode lock.
     pub live_policy: LivePolicy,
@@ -223,7 +223,7 @@ pub enum Command {
     },
     /// Launch the built-in Room Breaker arcade session.
     PlayRoomBreaker,
-    /// Exit the built-in Room Breaker session.
+    /// Stop whichever built-in room game is running.
     StopRoomBreaker,
     /// Play one of the built-in room games on the mapped surfaces (`room_breaker`,
     /// `light_chase`), replacing any built-in game already running.

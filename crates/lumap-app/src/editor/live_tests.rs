@@ -41,6 +41,7 @@ fn a_main_action_camera_is_opened_with_the_adapter_it_binds_to() {
     let slot = main_slot(CameraKind::ActionCam {
         address: ACTIONCAM_ADDRESS.into(),
         adapter: Some("192.168.100.30".into()),
+        exposure: None,
     });
     let key = slot.kind.stream_key();
     assert_eq!(key, "actioncam://192.168.100.1:8080?bind=192.168.100.30");
@@ -63,6 +64,7 @@ fn a_main_action_camera_is_opened_with_the_adapter_it_binds_to() {
         p.camera.views[0].kind = CameraKind::ActionCam {
             address: ACTIONCAM_ADDRESS.into(),
             adapter: Some("Wi-Fi 2".into()),
+            exposure: None,
         };
     });
     let named = app.editor.project.camera.views[0].kind.stream_key();

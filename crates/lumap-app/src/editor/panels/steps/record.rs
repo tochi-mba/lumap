@@ -5,6 +5,7 @@
 use super::super::super::record::{Ask, Blocked, Phase, View};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
+use crate::settings::RecordPolicy;
 use eframe::egui::{self, RichText};
 use lumap_core::project::{CameraRole, CameraSlot};
 
@@ -57,6 +58,24 @@ pub fn megabytes(bytes: u64) -> String {
 /// What the card says under its button while nothing is recording and nothing has been.
 const WHAT: &str = "Films the wall through the camera into a video file beside the show. \
                     The show's music is added when it stops.";
+
+/// Which shows are recorded without being asked to: the one choice, here and in Settings (where
+/// it has a `name` of its own), and in words what it does.
+pub fn policy(ui: &mut egui::Ui, state: &mut PanelState, name: &str) {
+    let mut chosen = state.record_policy;
+    egui::ComboBox::from_label(name)
+        .selected_text(chosen.label())
+        .show_ui(ui, |ui| {
+            for p in RecordPolicy::ALL {
+                ui.selectable_value(&mut chosen, p, p.label());
+            }
+        });
+    if chosen != state.record_policy {
+        state.record_policy = chosen;
+        state.record_policy_set = Some(chosen);
+    }
+    ui.label(RichText::new(chosen.says()).weak().small());
+}
 
 /// The card, in the Show step's left panel.
 #[allow(clippy::too_many_lines)]
@@ -133,14 +152,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
             ),
         );
     }
-    let mut every = view.every_show;
-    if ui
-        .checkbox(&mut every, "Record every show")
-        .on_hover_text("Starts when the show goes live and stops when it ends")
-        .changed()
-    {
-        state.record_every = Some(every);
-    }
+    policy(ui, state, "Record shows");
     cameras(ui, editor, state, view);
     if view.active() {
         if view.phase == Phase::Waiting {
@@ -273,7 +285,8 @@ fn cards(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, view: &View
                     egui::Button::new(format!("Pull 1080p SD card clip from {name}")),
                 )
                 .on_hover_text(
-                    "Copies the camera's own clip of the take off its card, beside the take",
+                    "Copies the newest clip on the camera's card, beside the last take. Ends the \
+                     camera's live picture.",
                 )
                 .on_disabled_hover_text("A clip is being pulled off a card; wait for it to end.")
                 .clicked()
@@ -284,7 +297,8 @@ fn cards(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, view: &View
     });
     ui.label(
         RichText::new(
-            "Pulling a clip off the card stops that camera's live picture until it is done.",
+            "Pulling a clip off the card ends that camera's live picture until its battery has \
+             been taken out and put back. Pull it when you are done filming.",
         )
         .color(crate::theme::LIVE)
         .small(),

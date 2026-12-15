@@ -142,7 +142,9 @@ action list.
   captured after the request arrived and attach `X-Lumap-Captured-At` (Unix ms) and
   `X-Lumap-Frame` (stream frame counter). If the stream stalls or sends repeated byte-identical
   frames (`frozen`), `/lab/state` reports `camera.status.state: "frozen"` and `GET /lab/camera.png`
-  refuses with `503` instead of returning a stale or frozen frame. `{"do": "camera",
+  refuses with `503` instead of returning a stale or frozen frame. An action camera whose one
+  live picture has ended reports `needs_restart`: only a person can bring it back (battery out
+  and in), so waiting or asking again is no use. `{"do": "camera",
   "busy": true}` holds the camera off (the phone is taking a call): it closes, and every
   photo, scan, check and recording answers 409 at once that it is busy, until `"busy":
   false`; the state's `camera_busy` says so. The state's `camera_moved` is the camera's
@@ -351,7 +353,7 @@ Ambient Light Bridge state (`lamp.mode`, `tile` (the editor's Controller Lamp ti
 Show`, `Ambient Glow`, `Light Bridge` or `Lamp Off`), `effect`, `ambient`, `brightness`,
 `active_rgb`, `owner`, `bridge` with `ready` and its `readiness` banner: the bridge animates
 only once the controller is located inside a projector's light). `{"do": "game", "builtin": true, "rumble": "portal", "export": "<dir>"}` starts or
-stops Room Breaker, toggles Spout Game Mode (`enabled`), restarts (`restart`), exports Stage Kit,
+stops the running room game, toggles Spout Game Mode (`enabled`), restarts (`restart`), exports Stage Kit,
 or triggers haptic rumble (`rumble`); `{"do": "lamp", "mode": "ambient", "ambient":
 "light_bridge"}` drives the Room Lamp and Ambient Light Bridge live.
 

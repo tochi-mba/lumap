@@ -23,7 +23,7 @@ Every camera is equal to the main one:
 ## Scanning with several cameras
 
 Pre-Flight in the Calibration Studio opens every extra camera and shows a pill for each
-(*ready*, *waking*, *frozen*, *problem*), so a slow phone is awake before the stripes start.
+(*ready*, *waking*, *frozen*, *problem*, *needs restarting*), so a slow phone is awake before the stripes start.
 
 During the scan every camera photographs every pattern. Each camera is timed on the white
 picture at the start: lumap watches when its picture turns brighter, and that is its lag. Each
@@ -81,7 +81,8 @@ action cameras in range, and says which adapter to use:
 
 Joining is never offered while the show is live or a projector window is open. Once joined,
 *Add (network) as a camera* adds it as an extra camera. Two action cameras need two adapters,
-because both answer at the same address. An adapter that is on the camera's network already
+because both answer at the same address; lumap reaches each through the adapter whose address
+its camera was added with (`adapter` in the show file). An adapter that is on the camera's network already
 (joined in Windows, say) is shown as *joined*, with the same *Add (network) as a camera*, and
 what is out of reach meanwhile.
 
@@ -90,11 +91,12 @@ what is out of reach meanwhile.
 lumap speaks to the camera as it was measured (`ActionCam_*`, firmware 20240708 V1.3), and
 three of its habits are worth knowing before a show depends on it:
 
-- **One picture each time it is switched on.** The camera gives its live picture to the first
+- **One picture each time it is switched on.** The camera's card says so before the first
+  *Look through (id)*, while you can still decide. The camera gives its live picture to the first
   connection that asks after it starts, and to no other. lumap opens it once, shares it between
   everything that watches (the card, a scan, a recording) and never closes it, not even when
   nothing watches. If the picture does end (the camera's Wi-Fi was left, lumap was closed, the
-  camera hung up), the card says so: take the camera's battery out, put it back, switch it on
+  camera hung up), the card shows *needs restarting* and says what to do: take the camera's battery out, put it back, switch it on
   and join its Wi-Fi again. Until then its own buttons stay stuck too. lumap does not keep
   asking a camera in that state; it asks again by itself once the camera has been away and
   come back.
@@ -103,6 +105,20 @@ three of its habits are worth knowing before a show depends on it:
   again. While lumap shows its picture the network stays up.
 - **640x360, about 12 pictures a second**, with the date burnt into the corner.
 
-When the camera does not start, the card says why under *Look through (camera)*: not on its
-Wi-Fi, held by another app (it answers one at a time: close the camera's own phone app), or
-which step it refused.
+The camera sets its own exposure from the whole picture, so a bright projection in a dark room
+comes out burnt white. *Exposure of (id)* on its card asks it to film up to two stops darker or
+brighter; *As the camera has it* asks nothing. It is asked while its picture runs and the card
+then shows what the camera says it uses. This has not been tried on a real camera yet: look
+through it to see whether the live picture changes.
+
+Windows goes back to a network it joins automatically whenever it likes, which ends the picture:
+turn off *Connect automatically* for your own network while you use the camera.
+
+*Pull 1080p SD card clip from (camera)*, on the **Recording** card in Perform, copies the newest clip off the
+camera's own card beside the last take and lines it up by the sync flash. Reading the card ends
+the live picture, which then needs the battery out and in, so pull it when you are done filming.
+This has only been tested against a stand-in for the camera, not a real one.
+
+When the camera does not start, the card says why under *Look through (id)*: *out of reach*
+when this computer is not on its Wi-Fi or the camera has switched that off, held by another app
+(it answers one at a time: close the camera's own phone app), or which step it refused.

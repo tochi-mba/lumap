@@ -12,6 +12,8 @@ use eframe::egui::{self, RichText};
 pub struct StartPageCtx<'a> {
     /// Detected connected monitors / projectors.
     pub monitors: &'a [MonitorInfo],
+    /// The display this window is on, when known.
+    pub editor_monitor: Option<&'a str>,
     /// Persisted application settings (recent shows, etc.).
     pub settings: &'a Settings,
     /// Path or label of the currently open show, if any.
@@ -36,6 +38,51 @@ pub const PATHS: [&str; 3] = ["Try it", "Set up my room", "Open a show"];
 /// The steps of setting up a room, as the progress row names them.
 pub const STEPS: [&str; 3] = ["1. Projector", "2. Scan", "3. Effect"];
 
+/// The button that starts an empty show.
+pub const EMPTY_ROOM: &str = "New Empty Room";
+
+/// How wide the buttons of setting up a room are, so they stand in one column.
+const BUTTON_WIDTH: f32 = 168.0;
+
+/// "1 projector", "2 projectors".
+pub fn projectors(n: usize) -> String {
+    format!("{n} projector{}", if n == 1 { "" } else { "s" })
+}
+
+/// The displays in plain words, and which of them this window is on.
+fn displays_found(monitors: &[MonitorInfo], editor_monitor: Option<&str>) -> String {
+    if monitors.is_empty() {
+        return "No displays found yet.".into();
+    }
+    let here = editor_monitor
+        .and_then(|name| monitors.iter().position(|m| m.name == name))
+        .unwrap_or(0);
+    let list: Vec<String> = monitors
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
+            format!(
+                "{} ({}x{}{})",
+                super::steps::setup::display_name(m),
+                m.width,
+                m.height,
+                if i == here { ", this screen" } else { "" }
+            )
+        })
+        .collect();
+    format!("Displays found: {}", list.join(", "))
+}
+
+/// What a step of setting up a room says: one is done only when every step before it is, so
+/// they always fill in from the left.
+fn step_label(i: usize, progress: [bool; 3]) -> (String, bool) {
+    let done = progress[..=i].iter().all(|d| *d);
+    (
+        format!("{}{}", STEPS[i], if done { " (done)" } else { "" }),
+        done,
+    )
+}
+
 /// Draws the start page over the whole window.
 pub fn start_page(
     ui: &mut egui::Ui,
@@ -45,6 +92,7 @@ pub fn start_page(
 ) {
     let StartPageCtx {
         monitors,
+        editor_monitor,
         settings,
         current_show,
         check,
@@ -67,7 +115,8 @@ pub fn start_page(
                     ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                         header(ui);
                         ui.add_space(20.0);
-                        start_card(ui, monitors, current_show, progress, actions);
+                        let displays = displays_found(monitors, editor_monitor);
+                        start_card(ui, monitors, &displays, current_show, progress, actions);
                         if !saved_mappings.is_empty() {
                             ui.add_space(16.0);
                             spots_card(ui, &saved_mappings, actions);
@@ -138,6 +187,7 @@ fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 fn start_card(
     ui: &mut egui::Ui,
     monitors: &[MonitorInfo],
+    displays: &str,
     current_show: Option<&str>,
     progress: [bool; 3],
     actions: &mut Actions,
@@ -151,7 +201,14 @@ fn start_card(
         }
         try_it(ui, monitors, actions);
         ui.add_space(12.0);
-        set_up_my_room(ui, monitors, current_show.is_none(), progress, actions);
+        set_up_my_room(
+            ui,
+            monitors.len().saturating_sub(1),
+            displays,
+            current_show.is_none(),
+            progress,
+            actions,
+        );
         ui.add_space(12.0);
         crate::theme::section_header(ui, PATHS[2]);
         ui.label(
@@ -214,34 +271,47 @@ fn try_it(ui: &mut egui::Ui, monitors: &[MonitorInfo], actions: &mut Actions) {
     });
 }
 
-/// Path 2: projector, scan, effect, with where the open show is on that road.
+/// Path 2: projector, scan, effect, with where the open show is on that road. `extra` is how
+/// many displays there are besides this one.
 fn set_up_my_room(
     ui: &mut egui::Ui,
-    monitors: &[MonitorInfo],
+    extra: usize,
+    displays: &str,
     highlight_create: bool,
     progress: [bool; 3],
     actions: &mut Actions,
 ) {
     crate::theme::section_header(ui, PATHS[1]);
-    progress_and_displays(ui, monitors, progress, actions);
-    let extra = monitors.len().saturating_sub(1);
+    progress_and_displays(ui, displays, progress, actions);
+    let wide = |text: &str| egui::Button::new(text).min_size(egui::vec2(BUTTON_WIDTH, 0.0));
     egui::Grid::new("lumap-welcome-setup")
         .num_columns(2)
         .spacing([10.0, 6.0])
         .show(ui, |ui| {
             if extra > 0 {
-                let text = format!("Create {extra} projector(s)");
+                let text = format!("Create {}", projectors(extra));
                 let btn = if highlight_create {
-                    crate::theme::primary_button(ui, &text)
+                    crate::theme::primary_button_wide(ui, &text, BUTTON_WIDTH)
                 } else {
-                    ui.button(text)
+                    ui.add(wide(&text))
                 };
                 if btn.clicked() {
-                    actions.create_outputs = true;
+                    actions.new_for_displays = true;
                 }
-                needs(ui, "1. One projector for each display besides this one.");
+                needs(
+                    ui,
+                    "1. A new show with one projector for each display besides this one.",
+                );
+                ui.end_row();
+                if ui.add(wide(EMPTY_ROOM)).clicked() {
+                    actions.new_blank = true;
+                }
+                needs(
+                    ui,
+                    "1. Or a new show with nothing in it: add the projectors yourself.",
+                );
             } else {
-                if ui.button("New Empty Room").clicked() {
+                if ui.add(wide(EMPTY_ROOM)).clicked() {
                     actions.new_blank = true;
                 }
                 needs(
@@ -251,7 +321,7 @@ fn set_up_my_room(
                 );
             }
             ui.end_row();
-            if ui.button("Scan my room").clicked() {
+            if ui.add(wide("Scan my room")).clicked() {
                 actions.quick_scan_room = true;
             }
             needs(
@@ -260,7 +330,7 @@ fn set_up_my_room(
                  seconds while the camera learns the room.",
             );
             ui.end_row();
-            if ui.button("Snow on wall").clicked() {
+            if ui.add(wide("Snow on wall")).clicked() {
                 actions.quick_room_effect = Some(lumap_core::project::RoomEffect::Snow);
             }
             needs(
@@ -269,7 +339,7 @@ fn set_up_my_room(
                  ledges and objects once the room is scanned.",
             );
             ui.end_row();
-            if ui.button("Set up Ambient room").clicked() {
+            if ui.add(wide("Set up Ambient room")).clicked() {
                 actions.quick_open_ambient = true;
             }
             needs(
@@ -277,7 +347,7 @@ fn set_up_my_room(
                 "3. Needs nothing to start: calm looks, clocks and widgets for when no show runs.",
             );
             ui.end_row();
-            if ui.button("Play Room Breaker").clicked() {
+            if ui.add(wide("Play Room Breaker")).clicked() {
                 actions.quick_play_game = true;
             }
             needs(
@@ -287,26 +357,24 @@ fn set_up_my_room(
             );
             ui.end_row();
         });
-    if extra > 0 && ui.small_button("New Empty Room").clicked() {
-        actions.new_blank = true;
-    }
 }
 
 /// Where the open show is on the road to a room, and the displays, said once with one Rescan.
 fn progress_and_displays(
     ui: &mut egui::Ui,
-    monitors: &[MonitorInfo],
+    displays: &str,
     progress: [bool; 3],
     actions: &mut Actions,
 ) {
     ui.horizontal_wrapped(|ui| {
-        for (step, done) in STEPS.iter().zip(progress) {
+        for i in 0..STEPS.len() {
+            let (step, done) = step_label(i, progress);
             let tone = if done {
                 crate::theme::PillTone::Signal
             } else {
                 crate::theme::PillTone::Neutral
             };
-            crate::theme::pill_tone(ui, step, tone).on_hover_text(if done {
+            crate::theme::pill_tone(ui, &step, tone).on_hover_text(if done {
                 "Done in the open show"
             } else {
                 "Still to do"
@@ -316,16 +384,7 @@ fn progress_and_displays(
     ui.add_space(4.0);
     // The displays, said once, with the one Rescan.
     ui.horizontal_wrapped(|ui| {
-        let list = monitors
-            .iter()
-            .map(|m| format!("{} ({} x {})", m.name, m.width, m.height))
-            .collect::<Vec<_>>()
-            .join(", ");
-        ui.label(
-            RichText::new(format!("Displays found: {}. {list}", monitors.len()))
-                .weak()
-                .small(),
-        );
+        ui.label(RichText::new(displays).weak().small());
         if ui
             .small_button(RESCAN)
             .on_hover_text("Look again for projectors and screens you just plugged in")

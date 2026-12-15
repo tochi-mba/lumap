@@ -633,6 +633,7 @@ mod tests {
             kind: CameraKind::ActionCam {
                 address: "127.0.0.1".into(),
                 adapter: Some("127.0.0.2".into()),
+                exposure: None,
             },
             role: CameraRole::SecondView,
             view: lumap_core::camview::CameraView::default(),

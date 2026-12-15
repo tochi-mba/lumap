@@ -42,7 +42,7 @@ pub fn act(app: &mut LumapApp, action: &Action) -> Result<Option<Value>, String>
             }
             if *restart == Some(true) {
                 if !e.builtin_game_active() {
-                    return Err("Start the built-in Room Breaker game before restarting it.".into());
+                    return Err("Start a built-in game before restarting it.".into());
                 }
                 e.restart_builtin_game();
             }
@@ -233,6 +233,12 @@ pub fn state(app: &LumapApp) -> Value {
     };
     let hud = e.builtin_game_hud().map(|h| {
         json!({
+            "game": h.game.name(),
+            "line": h.line(),
+            "notice": e.builtin_game_notice(),
+            "seconds_left": h.seconds_left,
+            "rival_score": h.rival_score,
+            "against_computer": h.against_computer,
             "score": h.score,
             "high_score": h.high_score,
             "wave": h.wave,

@@ -7,6 +7,9 @@ use super::super::steps::turn;
 use super::super::Actions;
 use crate::theme::{LIVE, PANEL, RAISED, SIGNAL, WARNING};
 use eframe::egui::{self, RichText, Stroke};
+use lumap_sources::live_input::camera::actioncam::{
+    needs_restart, out_of_reach, ACTIONCAM_AWAY_MSG, ACTIONCAM_SPENT_ADVICE,
+};
 use std::time::Instant;
 
 /// Categorized camera failure mode for plain-English recovery guidance.
@@ -22,6 +25,10 @@ pub enum CameraRecoveryKind {
     Starting,
     /// No camera device is currently detected.
     NoCamera,
+    /// An action camera that has given its one live picture.
+    NeedsRestart,
+    /// An action camera this computer cannot reach.
+    OutOfReach,
     /// Other device failure.
     Generic,
 }
@@ -54,9 +61,24 @@ pub fn classify_camera_problem(
         });
     }
     let msg = match status {
-        CameraStatus::Failed(e) => Some(e.as_str()),
+        CameraStatus::Failed(e) | CameraStatus::NeedsRestart(e) => Some(e.as_str()),
         _ => problem,
     };
+    // An action camera's own two, before its words are taken for a phone's.
+    if msg.is_some_and(needs_restart) {
+        return Some(CameraRecovery {
+            kind: CameraRecoveryKind::NeedsRestart,
+            headline: "The action camera needs restarting".into(),
+            detail: ACTIONCAM_SPENT_ADVICE.into(),
+        });
+    }
+    if msg.is_some_and(out_of_reach) {
+        return Some(CameraRecovery {
+            kind: CameraRecoveryKind::OutOfReach,
+            headline: "The action camera cannot be reached".into(),
+            detail: format!("{ACTIONCAM_AWAY_MSG}."),
+        });
+    }
     if matches!(status, CameraStatus::Frozen { .. })
         || msg.is_some_and(|m| contains_any(m, &["frozen", "identical frames"]))
     {
@@ -327,6 +349,7 @@ fn extra_cameras_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, no
                 }
                 CameraStatus::Frozen { .. } => ("frozen", crate::theme::PillTone::Live),
                 CameraStatus::Failed(_) => ("problem", crate::theme::PillTone::Live),
+                CameraStatus::NeedsRestart(_) => ("needs restarting", crate::theme::PillTone::Live),
             };
             let pill = crate::theme::pill_tone(ui, &format!("{}: {word}", slot.name), tone);
             if let Some(why) = hub.problem(&key) {
@@ -397,6 +420,23 @@ mod tests {
         )
         .unwrap();
         assert_eq!(wifi.kind, CameraRecoveryKind::WifiOffline);
+
+        // An action camera's words are its own, not a phone's.
+        let spent = classify_camera_problem(
+            &CameraStatus::NeedsRestart(format!("It ended. {ACTIONCAM_SPENT_ADVICE}")),
+            None,
+            true,
+        )
+        .unwrap();
+        assert_eq!(spent.kind, CameraRecoveryKind::NeedsRestart);
+        assert!(spent.detail.contains("battery"));
+        let away = classify_camera_problem(
+            &CameraStatus::Failed(format!("{ACTIONCAM_AWAY_MSG}. Nothing answered")),
+            None,
+            true,
+        )
+        .unwrap();
+        assert_eq!(away.kind, CameraRecoveryKind::OutOfReach);
         assert!(wifi.detail.contains("Wi-Fi"));
 
         assert!(classify_camera_problem(

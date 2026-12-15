@@ -8,8 +8,10 @@ use super::{panels, Editor, LumapApp};
 use eframe::egui;
 use lumap_core::cammap::{CamEvent, CamKey, Presses};
 use lumap_core::geom::Vec2;
+use lumap_core::project::CameraKind;
 use lumap_core::style_pack::{PackStyle, RoomColour};
 use lumap_sources::live_input::awake::Awake;
+use lumap_sources::live_input::camera::actioncam;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -52,7 +54,7 @@ pub struct LiveState {
     awake: Option<Awake>,
     /// Holding them was tried for the windows now open, and this system has no way to.
     cannot_hold: bool,
-    /// The show was live last frame: "record every show" starts and stops on the change.
+    /// The show was live last frame: recording every live show starts and stops on the change.
     pub was_live: bool,
     /// When the recording key was last pressed in show mode (it stops on the second press).
     pub record_armed: Option<Instant>,
@@ -280,7 +282,7 @@ impl LumapApp {
             return Err(if self.live.camera_busy || self.camera.looking() {
                 self.no_camera()
             } else {
-                "There is no camera. Plug one in, or pick one in Setup.".into()
+                "There is no camera. Plug one in, or pick one in Rig.".into()
             });
         };
         // A projector that is not on a display shows its stripes in a window on this screen,
@@ -563,6 +565,11 @@ impl LumapApp {
         // Before anything looks through the camera: its pictures come out upright.
         let setup = &self.editor.project.camera;
         self.camera.show_view(&setup.device, setup.view);
+        for slot in &setup.views {
+            if let CameraKind::ActionCam { exposure, .. } = slot.kind {
+                actioncam::want_exposure(&slot.hub_key(), exposure);
+            }
+        }
         self.tick_lab(ctx, now);
         self.tick_scan(now);
         self.tick_closer(now);
@@ -691,16 +698,18 @@ impl LumapApp {
             .iter()
             .any(|m| matches!(m.key, CamKey::Gesture { .. }));
         let learning = self.editor.cam_learn.is_some();
+        let game_camera = self.editor.camera_plays_game();
         let hands = hand_paint
             || gesture_mapped
             || self.canvas.hands_map
             || learning
+            || game_camera
             || self.editor.rules_need_hands();
         // Zones are watched while they drive something, or while their meters are on screen.
         let meters = std::mem::take(&mut self.panels.camera_meters);
         let game_vision = (self.editor.project.game.enabled
             && self.editor.project.game.stream_vision)
-            || self.editor.builtin_game_active();
+            || game_camera;
         let companion_vision = self.editor.project.companion.enabled
             && self.editor.project.companion.follow_camera
                 != lumap_core::companion::FollowCameraMode::Off;
