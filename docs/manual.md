@@ -714,7 +714,7 @@ the object* (a rectangle on the object as the camera sees it). The inspector war
 unreached shadow sits right beside one of the surface's edges
 (`/lab/scan/<id>/unreached.png`).
 
-**What does not fit the wall.** Above those buttons a surface's inspector lists, in the warning
+**What does not fit the wall.** Under *Verify & refine* a surface's inspector lists, in the warning
 colour, what its projector shows that does not fit the scanned wall: light across a step or into
 a blend's soft edge, glare on pale paint, hard edges that miss the room's, lines too thin for the
 focus. It is advice, and the same the Go live check gives.

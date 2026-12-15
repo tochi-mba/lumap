@@ -636,6 +636,7 @@ mod tests {
             },
             role: CameraRole::SecondView,
             view: lumap_core::camview::CameraView::default(),
+            beam_dimming: false,
         };
         let key = slot.hub_key();
         let fake = FakeCamera::new(

@@ -117,7 +117,8 @@ fn room(person: &Arc<AtomicBool>) -> (Harness<'static, LumapApp>, Arc<FakeCamera
 
 /// The dimming the projector's window is drawn with now.
 fn beam(h: &mut Harness<'static, LumapApp>, projector: &str) -> Option<Arc<BeamRaster>> {
-    h.state_mut().editor.output_scene(projector).unwrap().beam
+    let scene = h.state_mut().editor.output_scene(projector).unwrap();
+    scene.beam.clone()
 }
 
 /// Draws frames until the projector's dimming is as `want` says.

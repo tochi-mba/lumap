@@ -159,6 +159,8 @@ impl CameraSlot {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used)]
+
     use super::*;
 
     fn slot(kind: CameraKind, role: CameraRole) -> CameraSlot {
