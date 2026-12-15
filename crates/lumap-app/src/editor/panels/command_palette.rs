@@ -443,18 +443,10 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         ),
         ("Play Room Breaker", CommandOp::PlayRoomBreaker, None, None),
         (
-            "Play Light Chase",
-            CommandOp::Bus(lumap_core::command::Command::PlayRoomGame {
-                game: lumap_core::arcade::GameKind::LightChase.name().into(),
-            }),
-            None,
-            None,
-        ),
-        (
-            "Stop Room Breaker",
+            "Stop the room game",
             CommandOp::Bus(lumap_core::command::Command::StopRoomBreaker),
             None,
-            (!editor.builtin_game_active()).then(|| "Room Breaker is not running".into()),
+            (!editor.builtin_game_active()).then(|| "No room game is running".into()),
         ),
         (
             "Toggle ambient on wall",
@@ -470,6 +462,17 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             item = item.with_shortcut(key);
         }
         items.push(item);
+    }
+    // Every other built-in game, by its name and what it is.
+    for game in lumap_core::arcade::GameKind::ALL.into_iter().skip(1) {
+        items.push(CommandItem::new(
+            "Action",
+            game.play_label(),
+            format!("{} {}", game.play_label(), game.blurb()),
+            CommandOp::Bus(lumap_core::command::Command::PlayRoomGame {
+                game: game.name().into(),
+            }),
+        ));
     }
     // Every atmosphere, by its name and what it brings, so "breath" or "vinyl" finds it.
     for preset in crate::editor::state::ambient::AmbientPreset::ALL {

@@ -3,7 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
-use super::render::{P1, P2};
+use super::super::table::{EDGE, P1, P2, POINTER_SPEED};
 use super::*;
 use crate::arcade::{PadAim, RoomGame};
 use crate::game::{build_stage_kit, ControllerLocation, StageSurface};

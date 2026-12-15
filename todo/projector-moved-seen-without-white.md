@@ -35,3 +35,37 @@ half, 3 for the silent one (needs the rig).
 Paths: `core`, `session`, `app`, `sources`, `vision` stand for crates/lumap-core/src and so on;
 `state/` is crates/lumap-session/src/state/. Read from the code on 2026-12-15, not run: line
 numbers may have moved.
+
+A second study wrote the same watch from the scan's side; take its evidence rule (add up over 30
+to 60 seconds, 99 % twice running) and its limits. A found move is repaired by bumped-put-it-back,
+never on this evidence alone.
+
+The plan: Quiet watch during a show.
+
+What: While a show plays, compare what the camera sees with what it should see, and repair only in
+a dark moment.
+Why: Today only the camera's sideways shift is watched. A projector that sags is not noticed until
+someone looks.
+How: lumap knows the picture on the wall (`room::expectation` draws it at 160x90) and how the wall
+shows it (white and black photos, scan map). Expected photo = black + (white - black) x content.
+For each watched frame, matched at the measured lag, leave out moving people by a robust weight,
+fit brightness, then find the small projector shift, turn and zoom that best explain what is left.
+Add up this evidence over 30 to 60 s. Frames with no edges in them say nothing and are skipped. At
+1 camera px with 99 % certainty twice running: a quiet note, and a guard check at the next
+blackout or pause if allowed. Never a visible pattern during a show, never a correction on this
+evidence alone.
+Files: new `crates/lumap-vision/src/watch.rs`; `crates/lumap-session/src/room/shadows.rs`;
+`crates/lumap-app/src/editor/moved.rs`.
+Needs: `bumped-put-it-back`; the open task `camera-expectation-off-frame-loop`.
+Risk and fallback: dark or soft content: "cannot tell". Phone lag changes: use slow or still
+content only. Read the patents named above first.
+Done when: on the bench with moving content, 0.3 to 3 s lag and a person-sized blob crossing, a 2
+px slide is reported within 2 minutes in 90 % of rooms, with no false alarm in 100 simulated
+hours. On the wall: lean on the projector during an ambient scene; a note appears.
+Size: large. Value: 3. Sure: 2.
+
+Stages 1 to 8, their order and who owns what are in docs/plans/one-scan.md. Marks: [code] read in
+the source, [real] or [scan] measured on saved scans of one room with one phone and one projector,
+[sim] a small simulation, [calc] worked out, [read] read in the paper, [docs] from the skill,
+[found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
+on it. Found on 2026-12-15.
