@@ -137,7 +137,7 @@ fn a_room_source_renders_without_a_scan_and_stops_on_drop() {
 
 #[test]
 fn a_drawing_camera_s_picture_is_mirrored_onto_the_wall() {
-    let mut seen = crate::vision::Seen {
+    let mut seen = Seen {
         size: (200, 100),
         ..Default::default()
     };
