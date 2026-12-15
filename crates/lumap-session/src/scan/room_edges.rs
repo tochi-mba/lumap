@@ -52,7 +52,12 @@ impl ScanData {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
+    use lumap_core::geom::Vec2;
+    use lumap_vision::testroom::DrawnRoom;
+    use lumap_vision::Rgba;
+
     #[test]
     fn the_photo_is_cut_to_what_the_projector_lights() {
         let mut scan = crate::scan::leaning_scan("left");
@@ -63,5 +68,55 @@ mod tests {
         assert!((t - (20.0 - 3.2) / 90.0).abs() < 1e-9 && (b - 73.2 / 90.0).abs() < 1e-9);
         scan.lit = None;
         assert!(scan.lit_frame().iter().eq([0.0, 0.0, 1.0, 1.0].iter()));
+    }
+
+    fn line(img: &mut Rgba, a: Vec2, b: Vec2, colour: [u8; 4]) {
+        let n = a.distance(b).ceil().max(1.0) as u32;
+        for k in 0..=n {
+            let p = a.lerp(b, f64::from(k) / f64::from(n));
+            if p.x >= 0.0 && p.y >= 0.0 && p.x < f64::from(img.width) && p.y < f64::from(img.height)
+            {
+                img.set(p.x as u32, p.y as u32, colour);
+            }
+        }
+    }
+
+    /// For people to look at after a change to the detector: each drawn room with what a scan
+    /// of it finds, the sure edges green, the others yellow, what is better left dark red.
+    /// Drawn only when `LUMAP_PICTURES` names a folder.
+    #[test]
+    fn pictures_of_what_a_scan_finds_in_the_drawn_rooms() {
+        let Some(out) = std::env::var_os("LUMAP_PICTURES").map(std::path::PathBuf::from) else {
+            return;
+        };
+        std::fs::create_dir_all(&out).unwrap();
+        type Make = fn(f64) -> DrawnRoom;
+        let rooms: [(&str, Make); 3] = [
+            ("shelves", DrawnRoom::shelves),
+            ("doorway", DrawnRoom::doorway),
+            ("bare", DrawnRoom::bare),
+        ];
+        for (name, make) in rooms {
+            for turned in [0.0, 4.0, 12.0] {
+                let drawn = make(turned).scan();
+                let mut img = drawn.color.clone();
+                let scan = crate::scan::drawn_scan("left", drawn);
+                let size = Vec2::new(f64::from(img.width), f64::from(img.height));
+                for f in &scan.features {
+                    let colour = match (f.keep_dark, f.sure) {
+                        (true, _) => [255, 80, 80, 255],
+                        (_, true) => [90, 255, 120, 255],
+                        _ => [255, 220, 60, 255],
+                    };
+                    let at = |p: &Vec2| Vec2::new(p.x * size.x, p.y * size.y);
+                    for (a, b) in f.seen.iter().zip(f.seen.iter().cycle().skip(1)) {
+                        line(&mut img, at(a), at(b), colour);
+                    }
+                }
+                let picture = image::RgbaImage::from_raw(img.width, img.height, img.data).unwrap();
+                let file = format!("found in {name}, projector turned {turned}.png");
+                picture.save(out.join(file)).unwrap();
+            }
+        }
     }
 }
