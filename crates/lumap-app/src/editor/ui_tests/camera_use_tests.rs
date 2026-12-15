@@ -97,7 +97,16 @@ fn every_feature_that_uses_the_camera_is_named_by_the_mark() {
         );
         h.run_steps(1);
         click(&mut h, "Camera on");
-        assert!(h.query_by_label(user.words()).is_some(), "{user:?}");
+        if h.query_by_label(user.words()).is_none() {
+            // The top bar was still making room for the feature, and the click went past it.
+            click(&mut h, "Camera on");
+        }
+        assert!(
+            h.query_by_label(user.words()).is_some(),
+            "{user:?}: {:?}; {}",
+            uses(&h),
+            whereabouts(&h, &["Camera on", NOT_RECORDED])
+        );
         assert!(h.query_by_label(NOT_RECORDED).is_some(), "{user:?}");
         // A game is sent where hands are; nothing else here sends anything on.
         assert_eq!(h.query_by_label(STAYS).is_none(), user == User::Game);
