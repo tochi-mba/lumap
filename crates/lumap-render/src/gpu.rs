@@ -549,118 +549,60 @@ impl GpuRenderer {
         height: u32,
     ) {
         let key = format!("view:{}", scene.output_id);
-        self.prepare(&key, scene, width, height, format);
+        let encoder = self.post_to(&key, scene, target, format, (width, height), false);
+        self.queue.submit(Some(encoder.finish()));
+    }
+
+    /// Prepares `scene` as `key` and records its post pass into `target`, for the caller to
+    /// submit.
+    pub(super) fn post_to(
+        &mut self,
+        key: &str,
+        scene: &Scene,
+        target: &wgpu::TextureView,
+        format: wgpu::TextureFormat,
+        size: (u32, u32),
+        shrink: bool,
+    ) -> wgpu::CommandEncoder {
+        self.prepare_at(key, scene, size, format, shrink);
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("lumap frame"),
             });
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("lumap post"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: target,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            self.paint(&key, format, &mut pass);
-        }
-        self.queue.submit(Some(encoder.finish()));
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("lumap post"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        self.paint(key, format, &mut pass);
+        drop(pass);
+        encoder
     }
 
-    /// Renders `scene` at `width × height` and reads the pixels back.
+    /// Renders `scene` at `width × height` and reads the pixels back, waiting for them: for
+    /// the command line and the tests. The editor asks a
+    /// [`SceneReader`](crate::gpu_read::SceneReader).
     pub fn render_to_image(
         &mut self,
         scene: &Scene,
         width: u32,
         height: u32,
     ) -> Result<RgbaImage, GpuError> {
-        let max_dim = self.device.limits().max_texture_dimension_2d.max(1);
-        let (width, height) = (width.clamp(1, max_dim), height.clamp(1, max_dim));
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("lumap readback target"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: COMPOSITE_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        self.render_to_view(scene, &view, COMPOSITE_FORMAT, width, height);
-
-        let bytes_per_row = (width * 4).div_ceil(256) * 256;
-        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("lumap readback"),
-            size: u64::from(bytes_per_row) * u64::from(height),
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("lumap readback"),
-            });
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(bytes_per_row),
-                    rows_per_image: Some(height),
-                },
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
-        self.queue.submit(Some(encoder.finish()));
-
-        let slice = buffer.slice(..);
-        let (tx, rx) = std::sync::mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |r| {
-            let _ = tx.send(r);
-        });
-        self.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|e| GpuError::Readback(e.to_string()))?;
-        rx.recv()
-            .map_err(|e| GpuError::Readback(e.to_string()))?
-            .map_err(|e| GpuError::Readback(e.to_string()))?;
-        let data = slice
-            .get_mapped_range()
-            .map_err(|e| GpuError::Readback(e.to_string()))?;
-        let mut pixels = Vec::with_capacity((width * height * 4) as usize);
-        for row in 0..height {
-            let start = (row * bytes_per_row) as usize;
-            pixels.extend_from_slice(&data[start..start + (width * 4) as usize]);
-        }
-        drop(data);
-        buffer.unmap();
-        RgbaImage::from_raw(width, height, pixels)
-            .ok_or_else(|| GpuError::Readback("size mismatch".into()))
+        let key = format!("view:{}", scene.output_id);
+        self.start_read(&key, scene, width, height, false)
+            .finish_alone()
     }
 
     /// Drops cached textures for sources no longer in use.

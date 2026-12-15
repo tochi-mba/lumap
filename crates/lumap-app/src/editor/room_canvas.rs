@@ -1,7 +1,8 @@
 //! The canvas's whole-room view: the room as the camera sees it, lit by every scanned
 //! projector, with each surface outlined where the camera sees it.
 //!
-//! Each scanned projector's output is rendered small by the software renderer and carried
+//! Each scanned projector's output is rendered small on the graphics card, read back by a
+//! worker ([`lumap_render::gpu_read`]) and carried
 //! into the camera's picture through its scan (camera pixel to projector pixel), over the
 //! scan's photo of the room. Surfaces are outlined by their warp's edge, carried the other
 //! way (projector pixel to camera pixel). A click selects the surface under it. The picture is
@@ -338,7 +339,11 @@ pub fn show(
                 continue;
             };
             let optics = realistic.then(|| state.focus.optics(scan));
-            jobs.push((Arc::clone(scan), Arc::new(scene), optics));
+            let h = (u64::from(OUTPUT_W) * u64::from(scene.height)
+                / u64::from(scene.width.max(1)))
+            .max(1) as u32;
+            let asked = editor.reader.ask(scene, OUTPUT_W, h);
+            jobs.push((Arc::clone(scan), asked, optics));
         }
         let first_scan = Arc::clone(&first);
         let thread_view = active_view.clone();
@@ -349,11 +354,8 @@ pub fn show(
             .name("lumap-room-canvas".into())
             .spawn(move || {
                 let mut rendered = Vec::with_capacity(jobs.len());
-                for (scan, scene, optics) in jobs {
-                    let h = (u64::from(OUTPUT_W) * u64::from(scene.height)
-                        / u64::from(scene.width.max(1)))
-                    .max(1) as u32;
-                    let mut img = lumap_render::software::render_at(&scene, OUTPUT_W, h);
+                for (scan, asked, optics) in jobs {
+                    let mut img = asked.wait();
                     if let Some(opt) = optics {
                         if opt.blur.any() {
                             let scale = OUTPUT_W as f32 / scan.map.proj_w.max(1) as f32;

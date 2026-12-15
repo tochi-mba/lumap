@@ -14,6 +14,7 @@
 use super::{levels, optics_bytes, MAX_RADIUS};
 use crate::gpu::{GpuError, GpuRenderer, COMPOSITE_FORMAT};
 use crate::gpu_cache::{UseClock, KEEP};
+use crate::gpu_read::Reading;
 use crate::Scene;
 use image::RgbaImage;
 use lumap_core::optics::{BlurField, RoomOptics};
@@ -393,32 +394,7 @@ impl FocusBlur {
             });
             self.paint(key, FORMAT, &mut pass);
         }
-        let row = (width * 4).div_ceil(256) * 256;
-        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("lumap focus readback"),
-            size: u64::from(row) * u64::from(height),
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: &out,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(row),
-                    rows_per_image: Some(height),
-                },
-            },
-            extent(width, height),
-        );
-        self.queue.submit(Some(encoder.finish()));
-        read(&self.device, &buffer, width, height, row)
+        Reading::start(&self.device, &self.queue, encoder, &out).finish_alone()
     }
 
     fn target(
@@ -531,39 +507,6 @@ impl FocusBlur {
             used: self.clock.now(),
         }
     }
-}
-
-/// The rows of a mapped readback `buffer`, `row` bytes apart, as an image.
-fn read(
-    device: &wgpu::Device,
-    buffer: &wgpu::Buffer,
-    width: u32,
-    height: u32,
-    row: u32,
-) -> Result<RgbaImage, GpuError> {
-    let slice = buffer.slice(..);
-    let (tx, rx) = std::sync::mpsc::channel();
-    slice.map_async(wgpu::MapMode::Read, move |r| {
-        let _ = tx.send(r);
-    });
-    device
-        .poll(wgpu::PollType::wait_indefinitely())
-        .map_err(|e| GpuError::Readback(e.to_string()))?;
-    rx.recv()
-        .map_err(|e| GpuError::Readback(e.to_string()))?
-        .map_err(|e| GpuError::Readback(e.to_string()))?;
-    let data = slice
-        .get_mapped_range()
-        .map_err(|e| GpuError::Readback(e.to_string()))?;
-    let mut pixels = Vec::with_capacity((width * height * 4) as usize);
-    for y in 0..height {
-        let start = (y * row) as usize;
-        pixels.extend_from_slice(&data[start..start + (width * 4) as usize]);
-    }
-    drop(data);
-    buffer.unmap();
-    RgbaImage::from_raw(width, height, pixels)
-        .ok_or_else(|| GpuError::Readback("size mismatch".into()))
 }
 
 fn extent(width: u32, height: u32) -> wgpu::Extent3d {

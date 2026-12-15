@@ -16,6 +16,7 @@ pub mod gpu;
 mod gpu_cache;
 mod gpu_context;
 mod gpu_draw;
+pub mod gpu_read;
 pub mod room;
 pub mod scene;
 pub mod software;

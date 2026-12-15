@@ -329,6 +329,8 @@ pub struct Editor {
     pub power: crate::settings::PowerStatus,
     /// Per-frame rendered scene cache keyed by output id (active during UI render pass only).
     pub frame_scenes: Option<std::collections::HashMap<String, Arc<lumap_render::Scene>>>,
+    /// Where workers ask the app's renderer for a scene as pixels.
+    pub reader: lumap_render::gpu_read::SceneReader,
     /// Show time (`sources.time()`) of the last HTTP remote snapshot publish.
     remote_published_at: Option<f64>,
     /// Bound port of the `RemoteServer` on the last publish (resets throttle if replaced).
@@ -502,6 +504,7 @@ impl Editor {
             companion: companion::CompanionRuntime::default(),
             power: crate::settings::PowerStatus::default(),
             frame_scenes: None,
+            reader: lumap_render::gpu_read::SceneReader::default(),
             remote_published_at: None,
             remote_published_port: None,
             remote_dirty: true,
