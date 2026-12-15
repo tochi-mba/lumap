@@ -130,7 +130,7 @@ fn device_card(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView, dz: f32) {
                     .add_enabled(!blackout, egui::Button::new(identify_label(pad)))
                     .on_hover_text(
                         "Buzzes this controller so you can tell it apart; the light bar \
-                         flashes on the controller holding the light link.",
+                         of the controller that lights the room flashes.",
                     )
                     .on_disabled_hover_text(IDENTIFY_BLACKOUT)
                     .clicked()
