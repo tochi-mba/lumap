@@ -165,7 +165,8 @@ impl HandTracker {
             let mut sizes = Vec::with_capacity(count);
             for i in 0..count {
                 let fact = model.output_fact(i).map_err(|e| e.to_string())?;
-                sizes.push(fact.shape.volume().to_usize().unwrap_or(0));
+                let size = fact.shape.volume().as_i64();
+                sizes.push(size.and_then(|n| usize::try_from(n).ok()).unwrap_or(0));
             }
             if sizes != answers {
                 return Err(format!(
