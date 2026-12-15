@@ -358,8 +358,7 @@ pub fn camera_slot(
             .on_hover_text("Take this camera off the list (undo brings it back)")
             .clicked()
         {
-            let sid = slot.id.clone();
-            editor.edit(move |p| p.camera.views.retain(|v| v.id != sid));
+            super::camera_slots::remove(editor, slot);
             ui.close();
         }
         ui.separator();

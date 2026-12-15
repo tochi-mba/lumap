@@ -504,6 +504,7 @@ fn two_cameras(
         },
         role: CameraRole::FilmOnly,
         view: lumap_core::camview::CameraView::default(),
+        beam_dimming: false,
     });
     let mut app = app(editor);
     let rig = Arc::new(FakeRig::new(vec![
@@ -625,6 +626,7 @@ fn an_action_camera_s_own_clip_is_pulled_off_its_card_beside_the_last_take() {
         },
         role: CameraRole::FilmOnly,
         view: lumap_core::camview::CameraView::default(),
+        beam_dimming: false,
     });
     settle(&mut h);
     // Nothing to pull beside until there is a take.

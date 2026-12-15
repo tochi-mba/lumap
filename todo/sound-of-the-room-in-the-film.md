@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: record
 files: [crates/lumap-sources/src/recorder/sound.rs, crates/lumap-app/src/editor/panels/steps/record.rs]
-depends: [hear-anything-the-computer-plays, camera-delay-measures-itself]
+depends: [hear-anything-the-computer-plays]
 added: 2026-12-15
 ---
 The plan: The sound of the room.

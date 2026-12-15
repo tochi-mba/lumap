@@ -246,9 +246,9 @@ impl PadRoster {
 }
 
 /// How long a pad's Identify buzz lasts.
-pub const IDENTIFY_MS: u32 = 400;
-/// How long a pad asked to identify itself shows it on its light bar.
-const IDENTIFY_LIGHT: Duration = Duration::from_millis(1800);
+pub const IDENTIFY_MS: u32 = 1800;
+/// How long its light bar blinks: as long as it buzzes.
+const IDENTIFY_LIGHT: Duration = Duration::from_millis(IDENTIFY_MS as u64);
 
 impl Editor {
     /// Takes the hub's controllers for this frame: gives each its role, makes Player 1 the
@@ -462,6 +462,10 @@ impl Editor {
             (ControllerRole::RoomLamp, _) if self.project.game.place_of(id).is_some() => {
                 format!("{name} is a lamp now, where it stood before.")
             }
+            (ControllerRole::RoomLamp, _) if self.light_link(id).is_none() => {
+                // No light a camera could look for.
+                format!("{name} is a lamp now. Stand it in the room, then place it by hand.")
+            }
             (ControllerRole::RoomLamp, _) => {
                 format!("{name} is a lamp now. Stand it in the room, then press Locate.")
             }
@@ -636,11 +640,37 @@ impl Editor {
         if self.project.blackout || self.game.pads.find(id).is_none() {
             return false;
         }
+        let name = self.pad_name(id);
+        let Some(how) = self.shows_itself_by(id) else {
+            self.status = format!(
+                "{name} can neither buzz nor blink. Press a button on it: its card lights up."
+            );
+            return false;
+        };
         self.game.pads.pending_identify = Some(id.to_string());
         self.game.pads.identifying = Some((id.to_string(), Instant::now() + IDENTIFY_LIGHT));
-        let name = self.pad_name(id);
-        self.status = format!("{name} is buzzing and blinking now.");
+        self.status = format!("{name} is {how} now.");
         true
+    }
+
+    /// What the controller `id` can do to show which one it is: buzz, blink or both.
+    fn shows_itself_by(&self, id: &str) -> Option<&'static str> {
+        let buzzes = self.game.pads.find(id)?.rumble_slot.is_some();
+        match (buzzes, self.light_link(id).is_some()) {
+            (true, true) => Some("buzzing and blinking"),
+            (true, false) => Some("buzzing"),
+            (false, true) => Some("blinking"),
+            (false, false) => None,
+        }
+    }
+
+    /// While the controller `id` shows which one it is: what it does, and for how much longer.
+    #[must_use]
+    pub fn identifying(&self, id: &str, now: Instant) -> Option<(&'static str, Duration)> {
+        let (asked, until) = self.game.pads.identifying.as_ref()?;
+        let left = until.checked_duration_since(now)?;
+        let how = self.shows_itself_by(id).filter(|_| asked == id)?;
+        (!left.is_zero()).then_some((how, left))
     }
 }
 

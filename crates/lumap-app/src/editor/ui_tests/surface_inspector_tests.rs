@@ -436,3 +436,81 @@ fn the_action_bar_has_five_buttons_and_the_rest_are_under_more() {
     menu(&mut h, MORE_MENU, "Front");
     assert_eq!(order(&h), ["wall-right", "logo"]);
 }
+
+/// What does not fit the scanned wall is said in the inspector of a surface on that projector,
+/// worked out on a thread while the interface goes on drawing.
+#[test]
+fn the_inspector_says_what_does_not_fit_the_wall() {
+    const SPILL: &str = "light spills into a blend's soft edge";
+    let mut h = on_transform();
+    assert!(h.query_by_label_contains(SPILL).is_none(), "no scan");
+    let left = h.state().editor.project.outputs[0].id.clone();
+    h.state_mut().editor.edit(|p| {
+        p.outputs[0].blend.left.width = 0.2;
+        p.sources.push(lumap_core::project::Source {
+            id: "white".into(),
+            kind: lumap_core::project::SourceKind::Solid { color: [1.0; 4] },
+        });
+        let s = p.surfaces.iter_mut().find(|s| s.id == "wall-left").unwrap();
+        s.source = "white".into();
+        s.warp = WarpKind::Quad(Quad::full_frame());
+        s.crop = Crop::default();
+        s.masks.clear();
+    });
+    h.state_mut().editor.reload_sources();
+    scan_left(&mut h);
+    let line = format!("On {left}, {SPILL}.");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while h.query_by_label(&line).is_none() {
+        assert!(std::time::Instant::now() < until, "never said");
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.get_by_label(&line).scroll_to_me();
+    h.run_steps(20);
+    picture_tests::picture(&mut h, "map inspector what does not fit the wall", &[]);
+}
+
+/// A wall widget placed by hand has words to read too: its settings offer the crisp bands a
+/// clock's do, and one click puts its surface there.
+#[test]
+fn a_widgets_settings_offer_crisp_bands_of_wall() {
+    use lumap_core::project::{Source, SourceKind, WidgetConfig, WidgetKind};
+    let mut h = on_transform();
+    let left = h.state().editor.project.outputs[0].id.clone();
+    h.state_mut().editor.edit(|p| {
+        p.sources.push(Source {
+            id: "quote".into(),
+            kind: SourceKind::Widget(WidgetConfig::preset(WidgetKind::QuoteOfDay)),
+        });
+        let s = p.surfaces.iter_mut().find(|s| s.id == "wall-left").unwrap();
+        s.source = "quote".into();
+    });
+    h.state_mut().editor.reload_sources();
+    scan_left(&mut h);
+    h.state_mut().editor.selection = Selection::Source("quote".into());
+    settle(&mut h);
+    let band = format!("Use {left} ");
+    let before = h
+        .state()
+        .editor
+        .project
+        .surface("wall-left")
+        .cloned()
+        .unwrap();
+    let button = h.query_all_by_label_contains(&band).next().unwrap();
+    button.scroll_to_me();
+    h.run_steps(20);
+    picture_tests::picture(&mut h, "widget settings crisp bands of wall", &[]);
+    h.query_all_by_label_contains(&band).next().unwrap().click();
+    settle(&mut h);
+    let after = h
+        .state()
+        .editor
+        .project
+        .surface("wall-left")
+        .cloned()
+        .unwrap();
+    assert_eq!(after.output, left);
+    assert_ne!(after.warp, before.warp, "it moved to the band");
+}

@@ -42,3 +42,5 @@ Done looks like:
   a preview has no look.
 - Adding a look to `LOOKS` without refreshing the page fails the docs check.
 - No hand-typed look count is left in `site/` or `README.md`.
+
+Note (2026-12-15, doc-links): 2026-12-15: ten looks are named on no docs page: Neon outline, Scanner, Breathing bricks, Night windows, Tetris, Wire cube, Rain on glass, Northern lights, Laser lissajous, Anniversary. The gallery gives each look a heading, and the looks' entries in docs/terms.json (docs-links-2-one-term-list) then go to that heading instead of design/looks.md.

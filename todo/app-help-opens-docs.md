@@ -61,3 +61,5 @@ Done looks like:
 - The topic table test fails on a dead page or anchor.
 - The installer carries the docs and the smoke test finds them.
 - The manual's page about the window says where Help is.
+
+Note (2026-12-15, doc-links): 2026-12-15, keyword audit: the topic table of point 2 is goes_to in docs/terms.json (docs-links-2-one-term-list), so do not write a second one: the help topics name a term there. docs-links-7-the-app-uses-the-same-list puts the term's sentence on the app's own labels and waits for this task. About 68 of the 156 terms on the app's screens have no tooltip or note where they stand; the Light Bridge page is ambient/room-lamp.md#light-bridge once docs-links-1-explain-every-name is done.

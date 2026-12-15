@@ -74,3 +74,5 @@ Done looks like:
 - None of the listed words appears above the developer band.
 - `cargo xtask site` passes; screenshots at 1366 px and 375 px in the PR; the page is not
   heavier than today apart from the clip, which respects `prefers-reduced-motion`.
+
+Note (2026-12-15, doc-links): 2026-12-15, landing page read in full: it names Light Bridge twice without saying what it is (link it to docs/ambient/room-lamp.html#light-bridge once docs-links-1-explain-every-name is done), says 'Booth Deck' and 'DayCycle', which the app does not have (it says Solar Sun), and 'DS4Windows & Room Lamp' although 0.14 needs no DS4Windows. The landing page should use term links too: docs-links-3 writes only under site/docs, so link by hand here.

@@ -170,7 +170,7 @@ fn looking_through_a_camera_that_is_slow_to_open_keeps_the_editor_drawing() {
     assert!(h.query_by_label("on").is_some(), "the card's pill");
 
     // Closing the preview turns the camera off.
-    click(&mut h, "Look through it");
+    click(&mut h, "Stop looking");
     assert_eq!(h.state().camera.status(), CameraStatus::Off);
     assert_eq!(slow.inner.advance(), 0, "the camera was left running");
 }
@@ -646,7 +646,7 @@ fn the_camera_card_has_one_way_into_the_checks_and_one_locate_row() {
     settle(&mut h);
     assert!(h.query_by_label(Status::Located.label()).is_some());
     assert!(h
-        .query_by_label("Controller located in left (25%, 50%)")
+        .query_by_label("Controller located in projector left's light (25%, 50%)")
         .is_some());
     assert!(h.get_by_label(LOCATE).accesskit_node().is_disabled());
     assert!(h.query_by_label(CONTROLLER_OFF).is_none());
@@ -786,7 +786,7 @@ fn look_through_it_shows_the_picture_under_its_button_and_on_screen() {
     }));
     // The panel scrolls to it.
     h.run_steps(30);
-    let button = h.get_by_label("Look through it").rect();
+    let button = h.get_by_label("Stop looking").rect();
     let picture = h.get_by_label("Camera picture").rect();
     assert!(picture.top() >= button.bottom(), "{button:?} {picture:?}");
     assert!(

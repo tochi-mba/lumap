@@ -42,6 +42,8 @@ pub use actioncam::{
 pub use fake::{FakeCamera, FakeRig, FrameFn};
 pub use ffmpeg::FfmpegCamera;
 pub use names::without_names;
+#[cfg(test)]
+pub(crate) use parse::explain;
 pub use parse::{parse_avfoundation, parse_dshow, parse_v4l2};
 pub use reopen::{Reopener, FIRST_RETRY, LOOK, SLOWEST_RETRY};
 pub use view::{apply as apply_view, bars, set_view, view_of, Bars};
@@ -279,7 +281,7 @@ pub fn shared(
             .list()
             .into_iter()
             .next()
-            .ok_or_else(|| camera_error(device, "no camera is connected"))?;
+            .ok_or_else(|| camera_error(device, crate::camera_hub::health::NONE_AT_ALL))?;
         first.name.as_str()
     } else {
         device

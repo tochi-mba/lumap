@@ -154,6 +154,7 @@ fn an_extra_cameras_menu_changes_what_it_is_for_renames_and_removes_it() {
             },
             role: CameraRole::SecondView,
             view: lumap_core::camview::CameraView::default(),
+            beam_dimming: false,
         });
     });
     settle(&mut h);

@@ -27,3 +27,5 @@ ms. Size: medium. Value 4. Sure 4.
 Paths: `web/` is crates/lumap-control/src/web/, `assets/` is crates/lumap-control/assets/,
 `state/` is crates/lumap-session/src/state/, `lab/` is crates/lumap-app/src/editor/lab/. Read from
 the code on 2026-12-15, not run: line numbers may have moved.
+
+Note (2026-12-15, screens): A surface that shows a window of the computer (screens-cover-in-one-press) must be a dark card with its name in this picture, never its pixels.

@@ -40,7 +40,7 @@ const ENTRY: usize = 13;
 /// Why a live picture ended when a card was read.
 pub(super) const CARD_ENDED_IT: &str = "Reading the camera's card ended its live picture.";
 /// Said to whoever asks for the picture while the card is read.
-pub(super) const CARD_IN_USE: &str = "lumap is copying a film off this camera's card: it gives \
+pub(crate) const CARD_IN_USE: &str = "lumap is copying a film off this camera's card: it gives \
     no picture meanwhile";
 
 /// One file on the card.
@@ -148,6 +148,7 @@ pub fn open_card(device: &str, control_port: u16, patience: Duration) -> Result<
         // Nothing runs, or what ran had lost its channel: this is then the only client.
         Some(Err(RecvTimeoutError::Disconnected)) | None => {
             let addr = SocketAddr::V4(SocketAddrV4::new(host, control_port));
+            cfg.find_adapter()?;
             Control::new(
                 connect(addr, cfg.bind_addr)
                     .map_err(|e| format!("{ACTIONCAM_AWAY_MSG}. Nothing answered: {e}"))?,

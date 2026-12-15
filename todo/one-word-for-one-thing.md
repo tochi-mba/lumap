@@ -31,3 +31,5 @@ the check passes and the manual uses the same list. Size: medium. Value 3. Sure 
 Paths are under crates/ unless they start with docs/ or todo/; `state/` is
 crates/lumap-session/src/state/, `panels/` is crates/lumap-app/src/editor/panels/. Read from the
 code on 2026-12-15, not run: line numbers may have moved.
+
+Note (2026-12-15, doc-links): 2026-12-15, keyword audit: the list of words is docs/terms.json (docs-links-2-one-term-list), which makes the glossary and the app's tooltips; a word renamed here is renamed there, and the old one goes into 'also' so the search and Ctrl+K still find it. Words with two meanings found while reading: stage (Stage view, a game's stage), bar (music, a strip on the screen), window (a mask, a projector window, the app), Arcade (a difficulty, the old launcher), deadzone (a stick) and dead zone (the companion), Companion (the AI Companion, Bitfocus Companion). Same thing, several words: room spot, mapping and Room mappings; wall notice and Wall toast; output and projector; gamma match and blend gamma. The glossary is docs/reference/glossary.md now, not docs/glossary.md.

@@ -1,13 +1,15 @@
 //! The camera in Setup: pick it, look through it to aim it, and start a scan of the room (the
 //! scan itself plays in the scan sheet, `panels::scan`).
 
-use super::super::super::camera::{CameraHub, CameraStatus};
+use super::super::super::camera::CameraHub;
 use super::super::super::scan::Kind;
 use super::super::super::Editor;
 use super::super::scan::CAREFULLY;
 use super::super::{Actions, PanelState};
+use super::camera_light;
 use eframe::egui::{self, RichText, Stroke};
 use lumap_core::words::count;
+use lumap_sources::camera_hub::Reason;
 use std::time::Instant;
 
 /// The camera card's one way into the Calibration Studio's checks, beside "Scan the room".
@@ -139,43 +141,17 @@ fn card_body(
     } else {
         chosen
     };
-    let status = hub.status();
+    let health = hub.health(&device);
     ui.horizontal_wrapped(|ui| {
-        ui.toggle_value(&mut state.camera_preview, "Look through it")
-            .on_hover_text("Shows the camera's picture here, to aim it at the wall");
-        match &status {
-            CameraStatus::On { .. } => {
-                crate::theme::pill_tone(ui, "on", crate::theme::PillTone::Signal);
-            }
-            CameraStatus::Starting => {
-                crate::theme::pill_tone(ui, "starting", crate::theme::PillTone::Warning);
-            }
-            CameraStatus::Failed(e) => {
-                crate::theme::pill_tone(ui, "problem", crate::theme::PillTone::Live)
-                    .on_hover_text(e);
-            }
-            CameraStatus::NeedsRestart(e) => {
-                crate::theme::pill_tone(ui, "needs restarting", crate::theme::PillTone::Live)
-                    .on_hover_text(e);
-            }
-            CameraStatus::Frozen { same_frames, .. } => {
-                crate::theme::pill_tone(ui, "frozen", crate::theme::PillTone::Live).on_hover_text(
-                    format!("Camera has sent {same_frames} identical frames in a row"),
-                );
-            }
-            CameraStatus::Off => {}
+        if camera_light::look_button(ui, state.camera_preview, camera_light::LOOK).clicked() {
+            state.camera_preview = !state.camera_preview;
+        }
+        if health.reason != Reason::Idle {
+            camera_light::pill(ui, &health);
         }
     });
-    if matches!(
-        status,
-        CameraStatus::Failed(_) | CameraStatus::NeedsRestart(_) | CameraStatus::Frozen { .. }
-    ) {
-        let problem = hub.problem(&device);
-        if let Some(rec) = super::super::scan::preflight::classify_camera_problem(
-            &status,
-            problem.as_deref(),
-            !names.is_empty(),
-        ) {
+    if health.reason.is_trouble() {
+        if let Some(rec) = super::super::scan::preflight::recovery(&health, !names.is_empty()) {
             super::super::scan::preflight::recovery_card(
                 ui, &rec, &names, &device, editor, hub, actions,
             );
@@ -326,12 +302,10 @@ pub fn looking(ui: &mut egui::Ui) {
         .request_repaint_after(std::time::Duration::from_millis(50));
 }
 
-/// Under a camera that is not running: why, and that it comes back without being asked. The
-/// hub only tries again when a frame asks it to, so this keeps frames coming.
-fn still_trying(ui: &mut egui::Ui, hub: &CameraHub, device: &str) {
-    if let Some(why) = hub.problem(device) {
-        ui.label(RichText::new(why).weak().small());
-    }
+/// Under a camera that is not running: that it comes back without being asked. Why it is away
+/// stands in the box above. The hub only tries again when a frame asks it to, so this keeps
+/// frames coming.
+fn still_trying(ui: &mut egui::Ui) {
     ui.label(
         RichText::new("lumap keeps trying: the picture comes back by itself when the camera does.")
             .weak()
@@ -339,6 +313,19 @@ fn still_trying(ui: &mut egui::Ui, hub: &CameraHub, device: &str) {
     );
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_secs(1));
+}
+
+/// In place of the picture of a camera that has none to show.
+fn no_picture(ui: &mut egui::Ui, hub: &CameraHub, device: &str) {
+    if hub.is_lent(device) {
+        ui.label(RichText::new(super::camera_slots::LENT).weak());
+    } else if hub.starting(device) {
+        // The camera opens on a thread of its own: the picture is a few frames away.
+        ui.label(RichText::new("Starting the camera…").weak());
+    } else {
+        ui.label(RichText::new("The camera did not start.").color(crate::theme::LIVE));
+        still_trying(ui);
+    }
 }
 
 /// The camera's picture, with each scanned projector's footprint outlined in its colour.
@@ -351,20 +338,16 @@ fn preview(
 ) {
     let now = Instant::now();
     let Some(stream) = hub.ensure(device, now) else {
-        // The camera opens on a thread of its own: the picture is a few frames away.
-        if hub.starting(device) {
-            ui.label(RichText::new("Starting the camera…").weak());
-            return;
-        }
-        ui.label(RichText::new("The camera did not start.").color(crate::theme::LIVE));
-        still_trying(ui, hub, device);
+        no_picture(ui, hub, device);
         return;
     };
     if hub.problem(device).is_some() {
         ui.label(RichText::new("The camera stopped.").color(crate::theme::LIVE));
-        still_trying(ui, hub, device);
+        still_trying(ui);
     }
     let t = ui.input(|i| i.time);
+    let id = egui::Id::NULL.with(("lumap-camera-preview", device));
+    let last = camera_light::not_live(ui, id, &*stream, hub.health(device).reason, t);
     let stale = state
         .camera_tex
         .as_ref()
@@ -396,13 +379,18 @@ fn preview(
     if std::mem::take(&mut state.cameras_ui.bring_picture) {
         response.scroll_to_me(None);
     }
-    ui.painter().image(
-        tex.id(),
-        rect,
-        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-        egui::Color32::WHITE,
+    let name = "Camera picture";
+    camera_light::paint(ui, (rect, &response), tex.id(), last.as_deref(), name);
+    footprints(ui, editor, rect);
+    ui.label(
+        RichText::new("Aim it so every projector's picture is inside the frame.")
+            .weak()
+            .small(),
     );
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "Camera picture"));
+}
+
+/// Where the scans found each projector's picture, outlined over the camera's in `rect`.
+fn footprints(ui: &egui::Ui, editor: &Editor, rect: egui::Rect) {
     for (index, o) in editor.project.outputs.iter().enumerate() {
         let Some(scan) = editor.scans.get(&o.id) else {
             continue;
@@ -444,9 +432,4 @@ fn preview(
             ));
         }
     }
-    ui.label(
-        RichText::new("Aim it so every projector's picture is inside the frame.")
-            .weak()
-            .small(),
-    );
 }

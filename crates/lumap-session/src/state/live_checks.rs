@@ -6,7 +6,7 @@
 use super::readiness::names;
 use super::{Check, Editor, Fix};
 use lumap_core::words::count;
-use lumap_sources::camera_hub::CameraStatus;
+use lumap_sources::camera_hub::{CameraStatus, Health, Reason};
 
 /// The MIDI line: a port that would not open, controls mapped with no port open, a controller
 /// that has been unplugged since, or ready. `None` when MIDI is not used at all. `ports` are
@@ -193,24 +193,25 @@ impl Editor {
         })
     }
 
-    /// The cameras, when the show uses more than one: every camera that failed or froze is
-    /// named. `status` says what the camera the hub opens by a key is doing. A camera nothing
-    /// asks for is idle, not broken.
+    /// The cameras of the show: every one that is in trouble is named, with what is wrong.
+    /// `status` says what the camera the hub opens by a key is doing. A camera nothing asks for
+    /// is idle, not broken.
     pub fn preflight_cameras(&self, status: impl Fn(&str) -> CameraStatus) -> Option<Check> {
         let slots = self.project.camera.all_slots();
-        if slots.len() < 2 {
+        if slots.is_empty() {
             return None;
         }
         let bad: Vec<String> = slots
             .iter()
-            .filter_map(|slot| match status(&slot.hub_key()) {
-                CameraStatus::Failed(_) => Some(format!("{} (no picture)", slot.name)),
-                CameraStatus::NeedsRestart(_) => Some(format!(
-                    "{} (take its battery out and put it back)",
-                    slot.name
-                )),
-                CameraStatus::Frozen { .. } => Some(format!("{} (frozen)", slot.name)),
-                _ => None,
+            .filter_map(|slot| {
+                let reason = Health::of(&status(&slot.hub_key())).reason;
+                let what = match reason {
+                    Reason::NeedsRestart => "take its battery out and put it back",
+                    _ => reason.pill(),
+                };
+                reason
+                    .is_trouble()
+                    .then(|| format!("{} ({what})", slot.name))
             })
             .collect();
         Some(if bad.is_empty() {
@@ -246,6 +247,8 @@ mod tests {
     use lumap_core::project::{
         demo_project, CameraKind, CameraRole, CameraSlot, Piece, Source, SourceKind,
     };
+    use lumap_sources::camera_hub::{WENT_PAUSED, WENT_QUIET};
+    use lumap_sources::live_input::camera::actioncam::ACTIONCAM_SPENT_ADVICE;
 
     fn editor() -> Editor {
         Editor::new(demo_project(), None)
@@ -474,6 +477,7 @@ mod tests {
             },
             role,
             view: lumap_core::camview::CameraView::default(),
+            beam_dimming: false,
         }
     }
 
@@ -483,11 +487,13 @@ mod tests {
         let off = |_: &str| CameraStatus::Off;
         assert_eq!(e.preflight_cameras(off), None, "no camera");
         e.project.camera.views = vec![slot("main", CameraRole::Main)];
-        assert_eq!(
-            e.preflight_cameras(off),
-            None,
-            "one camera has its own checks"
-        );
+        let one = e.preflight_cameras(off).unwrap();
+        assert!(one.ok);
+        assert_eq!(one.text, "1 camera set up");
+        let locked = |_: &str| CameraStatus::Failed(WENT_PAUSED.into());
+        let one = e.preflight_cameras(locked).unwrap();
+        assert!(!one.ok);
+        assert_eq!(one.text, "Camera trouble: main (paused)");
         e.project
             .camera
             .views
@@ -497,7 +503,7 @@ mod tests {
         assert_eq!(check.text, "2 cameras set up");
         let check = e
             .preflight_cameras(|device| match device {
-                "side device" => CameraStatus::Failed("gone".into()),
+                "side device" => CameraStatus::Failed(WENT_QUIET.into()),
                 _ => CameraStatus::Frozen {
                     name: device.into(),
                     same_frames: 40,
@@ -507,7 +513,7 @@ mod tests {
         assert!(!check.ok);
         assert_eq!(
             check.text,
-            "Camera trouble: main (frozen) and side (no picture)"
+            "Camera trouble: main (frozen) and side (no new pictures)"
         );
         assert_eq!(check.fix, Some(Fix::Setup));
     }
@@ -539,11 +545,13 @@ mod tests {
         };
         assert!(e.preflight_cameras(only(on)).unwrap().ok);
         let gone = e
-            .preflight_cameras(only(CameraStatus::Failed("gone".into())))
+            .preflight_cameras(only(CameraStatus::Failed("no such mode".into())))
             .unwrap();
-        assert_eq!(gone.text, "Camera trouble: sofa (no picture)");
+        assert_eq!(gone.text, "Camera trouble: sofa (problem)");
         let ended = e
-            .preflight_cameras(only(CameraStatus::NeedsRestart("ended".into())))
+            .preflight_cameras(only(CameraStatus::NeedsRestart(
+                ACTIONCAM_SPENT_ADVICE.into(),
+            )))
             .unwrap();
         assert!(!ended.ok);
         assert_eq!(

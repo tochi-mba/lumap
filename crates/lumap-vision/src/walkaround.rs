@@ -15,6 +15,11 @@ use std::collections::HashMap;
 /// scanning a spot (prevents 8-minute daylight bed scans that only decode a few hundred pixels).
 pub const MIN_SPOT_LIFT_LEVELS: f64 = 3.0;
 
+/// The wall's cells the room map draws, across and down.
+const CELLS: (u32, u32) = (24, 16);
+/// How wide the projector's picture is drawn in the room map.
+const PICTURE_WIDTH: f32 = 2.2;
+
 /// Detected relationship between two consecutive camera spots.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SpotChange {
@@ -105,6 +110,10 @@ pub struct Room3dPreview {
     pub active_seat: Option<String>,
     /// Reconstructed 3D points `[x, y, z]` with per-point view coverage count (`0..=3+`).
     pub points_3d: Vec<([f32; 3], u8)>,
+    /// How far each of the wall's cells stands off it, as a share of the picture's width
+    /// (see [`crate::stereo_pose::StereoRoom::relief`]). Empty while that is not known: the
+    /// wall is drawn flat then.
+    pub depth: Vec<f32>,
     /// Captured spot frustums `(label, [x, y, z], azimuth_deg, is_seat)`.
     pub frustums: Vec<(String, [f32; 3], f32, bool)>,
     /// Suggested next-spot ghost camera position `[x, y, z]`.
@@ -121,6 +130,7 @@ impl Default for Room3dPreview {
             zoom: 1.0,
             active_seat: None,
             points_3d: Vec::new(),
+            depth: Vec::new(),
             frustums: Vec::new(),
             ghost_next: Some([1.2, 0.2, 1.8]),
             turntable_angle_deg: 0.0,
@@ -131,8 +141,8 @@ impl Default for Room3dPreview {
 impl Room3dPreview {
     /// Rebuilds the room map from `spots`: each spot where it stood, and the wall's cells in
     /// projector space, each counted by how many spots really saw it (a spot without a map of
-    /// the wall adds none). The wall is drawn flat: lumap knows where each spot saw the wall in
-    /// projector pixels, not how far away it stood, so it makes no depth up.
+    /// the wall adds none). The wall is drawn flat until [`Self::set_depth`] says how far its
+    /// cells stand off it: one spot's map does not, and no depth is made up.
     pub fn rebuild_from_spots(&mut self, spots: &[WalkaroundSpot], next: &NextPoseSuggestion) {
         self.points_3d.clear();
         self.frustums.clear();
@@ -143,15 +153,48 @@ impl Room3dPreview {
             self.frustums
                 .push((spot.label.clone(), pos, spot.azimuth_deg, spot.is_seat));
         }
-        let mut cells: Vec<((u32, u32), u8)> = spot_views(spots, 24, 16).into_iter().collect();
+        let (cols, rows) = CELLS;
+        let mut cells: Vec<((u32, u32), u8)> = spot_views(spots, cols, rows).into_iter().collect();
         cells.sort_unstable();
         for ((gx, gy), views) in cells {
-            let nx = (gx as f32 / 23.0 - 0.5) * 2.2;
-            let ny = (0.5 - gy as f32 / 15.0) * 1.4;
-            self.points_3d.push(([nx, ny, 0.0], views));
+            let nx = (gx as f32 / (cols - 1) as f32 - 0.5) * PICTURE_WIDTH;
+            let ny = (0.5 - gy as f32 / (rows - 1) as f32) * 1.4;
+            let off = self.depth.get((gy * cols + gx) as usize);
+            let nz = off.map_or(0.0, |d| d * PICTURE_WIDTH);
+            self.points_3d.push(([nx, ny, nz], views));
         }
         let nrad = next.azimuth_deg.to_radians();
         self.ghost_next = Some([nrad.sin() * 2.1, 0.15, nrad.cos() * 2.1]);
+    }
+
+    /// Takes how far the room stands off the wall, on a grid `across` wide over the projector's
+    /// picture (`None`: not known), for the next [`Self::rebuild_from_spots`]. True when that
+    /// changes the picture.
+    pub fn set_depth(&mut self, relief: Option<&[Option<f32>]>, across: usize) -> bool {
+        let (cols, rows) = (CELLS.0 as usize, CELLS.1 as usize);
+        let depth = match relief {
+            Some(r) if across > 0 && r.len() >= across => {
+                let down = r.len() / across;
+                let cell = |gx: usize, gy: usize| {
+                    let (x0, x1) = (gx * across / cols, (gx + 1) * across / cols);
+                    let (y0, y1) = (gy * down / rows, (gy + 1) * down / rows);
+                    let mut seen: Vec<f32> = (y0..y1.max(y0 + 1))
+                        .flat_map(|y| (x0..x1.max(x0 + 1)).map(move |x| y * across + x))
+                        .filter_map(|i| r.get(i).copied().flatten())
+                        .collect();
+                    seen.sort_by(f32::total_cmp);
+                    seen.get(seen.len() / 2).copied().unwrap_or(0.0)
+                };
+                (0..rows)
+                    .flat_map(|gy| (0..cols).map(move |gx| (gx, gy)))
+                    .map(|(gx, gy)| cell(gx, gy))
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
+        let changed = depth != self.depth;
+        self.depth = depth;
+        changed
     }
 
     /// Rotates the orbit view from pointer drag deltas.
@@ -268,6 +311,28 @@ impl WalkaroundState {
             .map(|m| m.summary_lines())
             .unwrap_or_default();
         suggestion
+    }
+
+    /// The two spots with a map of the wall that stand furthest apart: what depth is worked
+    /// out from.
+    #[must_use]
+    pub fn widest_pair(&self) -> Option<(&WalkaroundSpot, &WalkaroundSpot)> {
+        let mapped: Vec<&WalkaroundSpot> = self.spots.iter().filter(|s| s.coverage > 0.0).collect();
+        let by_side =
+            |a: &&&WalkaroundSpot, b: &&&WalkaroundSpot| a.azimuth_deg.total_cmp(&b.azimuth_deg);
+        let (first, last) = (
+            mapped.iter().min_by(by_side)?,
+            mapped.iter().max_by(by_side)?,
+        );
+        (first.id != last.id).then_some((first, last))
+    }
+
+    /// Takes how far the room stands off the wall (see [`Room3dPreview::set_depth`]) and draws
+    /// the room map again when that changed it.
+    pub fn set_depth(&mut self, relief: Option<&[Option<f32>]>, across: usize) {
+        if self.preview.set_depth(relief, across) {
+            self.refresh();
+        }
     }
 
     /// Gives spot `id` the map of the wall a scan from where it stands made.
@@ -682,6 +747,66 @@ mod tests {
         let good = check_spot_before_scan(&night_white, &night_black, &[980, 1000, 1020]);
         assert!(good.good_spot, "warnings: {:?}", good.warnings);
         assert_eq!(good.measured_lag_ms, 1000);
+    }
+
+    #[test]
+    fn the_room_map_stands_off_the_wall_by_the_depth_it_is_given() {
+        let mut p = Room3dPreview::default();
+        // The right half stands off by a tenth of the picture's width.
+        let relief: Vec<Option<f32>> = (0..160 * 90)
+            .map(|i| (i % 7 != 0).then_some(if i % 160 < 80 { 0.0 } else { 0.1 }))
+            .collect();
+        assert!(p.set_depth(Some(&relief), 160));
+        assert!(!p.set_depth(Some(&relief), 160), "the same again");
+        assert_eq!(p.depth.len(), 24 * 16);
+        assert_eq!((p.depth[0], p.depth[23]), (0.0, 0.1));
+        let spot = WalkaroundSpot {
+            id: "spot-1".into(),
+            label: "spot-1".into(),
+            azimuth_deg: -30.0,
+            is_seat: false,
+            lag_ms: 0,
+            lift_levels: 40.0,
+            corr: Correspondence {
+                cam_w: 48,
+                cam_h: 32,
+                proj_w: 48,
+                proj_h: 32,
+                proj: (0..32u32)
+                    .flat_map(|y| (0..48u32).map(move |x| [x as f32, y as f32]))
+                    .collect(),
+                confidence: vec![200; 48 * 32],
+                band: Vec::new(),
+            },
+            white: Gray::from_fn(48, 32, |_, _| 220),
+            black: Gray::from_fn(48, 32, |_, _| 20),
+            coverage: 0.9,
+        };
+        let mut wk = WalkaroundState {
+            preview: p,
+            ..WalkaroundState::default()
+        };
+        wk.record_spot(spot.clone());
+        assert!(wk.widest_pair().is_none(), "one spot is no pair");
+        let depths: Vec<f32> = wk.preview.points_3d.iter().map(|(p, _)| p[2]).collect();
+        assert!(depths.contains(&0.0));
+        assert!(depths.iter().any(|z| (z - 0.22).abs() < 1e-6));
+        for (id, azimuth_deg, coverage) in [
+            ("spot-2", 10.0, 0.9),
+            ("spot-3", 40.0, 0.9),
+            ("spot-4", 80.0, 0.0),
+        ] {
+            wk.record_spot(WalkaroundSpot {
+                id: id.into(),
+                azimuth_deg,
+                coverage,
+                ..spot.clone()
+            });
+        }
+        let (a, b) = wk.widest_pair().unwrap();
+        assert_eq!((a.id.as_str(), b.id.as_str()), ("spot-1", "spot-3"));
+        wk.set_depth(None, 0);
+        assert!(wk.preview.points_3d.iter().all(|(p, _)| p[2] == 0.0));
     }
 
     #[test]

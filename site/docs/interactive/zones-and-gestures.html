@@ -70,6 +70,7 @@
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
             <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
@@ -195,7 +196,11 @@ make a gesture. <em>Cancel camera learn</em> stops waiting. Any parameter's righ
 Learn (zone / gesture)</em> for the same thing. Each mapping is listed with <em>Forget</em>.</p>
 <p><strong>What can go wrong.</strong> Zones need only the camera; gestures need the hand models above. A zone
 that fires too easily wants a lower <em>Sensitivity</em>, one that never fires a higher one. A zone or
-gesture that is mapped keeps the camera running, in show mode too.</p>
+gesture that is mapped, or that an <a href="../ambient/automations.html">automation</a> waits for, keeps the
+camera running, in show mode too.</p>
+<p><strong>When the camera stops.</strong> When it stops, freezes or falls silent for about a second and a half more
+than its usual delay, whatever a hand or a zone held is let go: a held blackout ends, a fader goes to
+its low end, a brush lifts and a grabbed corner is dropped.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
