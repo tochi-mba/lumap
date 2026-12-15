@@ -220,22 +220,27 @@ fn set_tile_aside() {
     }
 }
 
-fn main() -> ExitCode {
-    let log_file = logging::init();
-    set_tile_aside();
-    let args = Args::from_arg_matches(&cli_help::command::<Args>().get_matches())
-        .unwrap_or_else(|e| e.exit());
+/// The log's first lines: which lumap this is, where it runs and how it was started.
+fn log_start(log_file: Option<&std::path::Path>) {
     log::info!(
         "lumap {} on {} {}, log file {}",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
         std::env::consts::ARCH,
-        log_file
-            .as_deref()
-            .map_or_else(|| "none".into(), |p| p.display().to_string())
+        log_file.map_or_else(|| "none".into(), |p| p.display().to_string())
     );
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    log::debug!("arguments: {arguments:?}");
+    log::debug!(
+        "arguments: {:?}",
+        std::env::args().skip(1).collect::<Vec<_>>()
+    );
+}
+
+fn main() -> ExitCode {
+    let log_file = logging::init();
+    set_tile_aside();
+    let args = Args::from_arg_matches(&cli_help::command::<Args>().get_matches())
+        .unwrap_or_else(|e| e.exit());
+    log_start(log_file.as_deref());
     let resumed = args.resumed_at.map(|_| editor::Resumed {
         windows: args.resume_window.clone(),
         show: args.resume_show,

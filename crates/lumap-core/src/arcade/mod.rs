@@ -40,7 +40,7 @@ pub use echo::EchoTheRoom;
 pub use games::{GameKind, RoomGame};
 pub use mote::MoteFetch;
 pub use paint::PaintTheRoom;
-pub use players::{most_players, player_rgb, PLAYER_COLOURS};
+pub use players::{most_players, player_rgb, MAX_PLAYERS, PLAYER_COLOURS};
 pub use tuning::Difficulty;
 use tuning::Tuning;
 pub use types::{ArcadeHud, ArcadeInput, ArcadeSfx, HeardBeat, PadAim};

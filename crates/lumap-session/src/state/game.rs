@@ -184,8 +184,6 @@ pub struct GameRuntime {
     pub prev_south: bool,
     /// Previous frame's Options (Start) state for rising-edge Restart detection.
     pub prev_start: bool,
-    /// Previous frame's South (Cross / A) state of the Player 2 pad, for its rising edge.
-    pub prev_south_p2: bool,
     /// Queued controller rumble pulse waiting to be flushed to the live gamepad hub.
     pub pending_rumble: Option<RumblePulse>,
     /// UI indicator expiry while controller rumble motors are active.
@@ -273,7 +271,6 @@ impl Default for GameRuntime {
             gamepad_state: GamepadState::default(),
             prev_south: false,
             prev_start: false,
-            prev_south_p2: false,
             pending_rumble: None,
             rumble_flash_until: None,
             active_rumble_motors: (0.0, 0.0),
@@ -529,12 +526,11 @@ impl Editor {
         if std::mem::take(&mut self.game.phone_restart) {
             input.restart = true;
         }
-        if input.player2.is_none() {
-            input.player2 = self.player2_aim();
-        }
+        let aims = self.player_aims();
+        input.player2 = input.player2.or(aims[0]);
         self.camera_steers(now, &mut input);
         input.beat = input.beat.or_else(|| self.beat_for_game());
-        let (pulse, second, hud, light, mut sfx, light2) = {
+        let (pulse, second, hud, light, mut sfx, lights) = {
             let mut guard = arcade.lock().unwrap_or_else(PoisonError::into_inner);
             // A difficulty changed while it plays (the picker, OSC, undo) starts it again.
             guard.set_difficulty(self.project.game.difficulty);
@@ -545,12 +541,12 @@ impl Editor {
                 guard.hud(),
                 guard.light(0),
                 guard.take_sfx(),
-                guard.light(1),
+                std::array::from_fn(|p| guard.light(p + 1)),
             )
         };
-        self.game.players.second_light = light2;
+        self.game.players.lights = lights;
         if let Some(pulse) = second {
-            self.second_player_rumble(pulse);
+            self.player_rumble(1, pulse);
         }
         if !sfx.is_empty() {
             let space = 32usize.saturating_sub(self.game.pending_sfx.len());

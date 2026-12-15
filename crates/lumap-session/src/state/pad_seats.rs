@@ -4,8 +4,9 @@
 //! player whose controller drops out for a moment finds the others where they were, and gets
 //! their own seat back. When the first seat stays empty for 20 seconds everybody moves up, since
 //! a game with no Player 1 does not move; with nobody else playing, the next controller
-//! switched on sits in it at once. While a built-in game runs nobody moves at all: it waits
-//! for the one who is away ([`super::game_players`]).
+//! switched on sits in it at once. While a built-in game runs nobody moves: it waits for
+//! whoever is away ([`super::game_players`]), and only a Player 1 it goes on without is
+//! replaced, by the next one.
 //!
 //! An Xbox controller is known only by the place Windows gave it. Its seat is kept like any
 //! other, and whoever is in that place next has it.
@@ -97,7 +98,7 @@ impl SeatKeeper {
             let somebody_waits = self.held.iter().any(|h| ids.contains(&h.id.as_str()));
             if !returning || !somebody_waits {
                 let before = self.held.clone();
-                self.move_up(ids, bindings);
+                self.move_up(ids, bindings, playing);
                 roles = self.roles(ids, bindings);
                 // One that is here and does something else now made room by choice.
                 let gone = (self.first.as_ref()).is_none_or(|(id, _)| !ids.contains(&id.as_str()));
@@ -133,8 +134,17 @@ impl SeatKeeper {
         assign_roles_held(ids, bindings, &held)
     }
 
-    /// Closes the gaps, everybody keeping their order.
-    fn move_up(&mut self, ids: &[&str], bindings: &[RoleBinding]) {
+    /// Closes the gaps, everybody keeping their order. In the middle of a game (`playing`) only
+    /// the next one moves, to be Player 1: the others keep their colour and their score.
+    fn move_up(&mut self, ids: &[&str], bindings: &[RoleBinding], playing: bool) {
+        if playing {
+            let here = self.held.iter_mut();
+            let here = here.filter(|h| ids.contains(&h.id.as_str()));
+            if let Some(next) = here.min_by_key(|h| h.seat) {
+                next.seat = 1;
+            }
+            return;
+        }
         self.held.retain(|h| ids.contains(&h.id.as_str()));
         self.held.sort_by_key(|h| h.seat);
         let mut taken: Vec<u8> = bindings
@@ -245,6 +255,18 @@ mod tests {
         assert_eq!(seats.assign(&["slot:1"], &[], true, long), [Player(1)]);
         assert_eq!(seats.take_moved(), [("slot:1".to_string(), 1)]);
         assert!(seats.take_moved().is_empty());
+
+        // Of several only the next one moves: the others keep their colour and their score.
+        let mut seats = SeatKeeper::default();
+        let ids = ["slot:0", "slot:1", "slot:2", "slot:3"];
+        seats.assign(&ids, &[], true, t);
+        seats.assign(&ids[1..], &[], true, t);
+        seats.release("slot:0");
+        assert_eq!(
+            seats.assign(&ids[1..], &[], true, long),
+            [Player(1), Player(3), Player(4)]
+        );
+        assert_eq!(seats.take_moved(), [("slot:1".to_string(), 1)]);
     }
 
     #[test]
