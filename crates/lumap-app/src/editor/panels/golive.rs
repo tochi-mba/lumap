@@ -15,6 +15,7 @@ pub fn sheet(
     editor: &mut Editor,
     state: &mut PanelState,
     monitors: &[MonitorInfo],
+    editor_monitor: Option<&str>,
     drift: Option<&[super::super::scan::DriftReport]>,
     placed: &[PlacedReport],
     placed_checking: bool,
@@ -25,7 +26,7 @@ pub fn sheet(
     if !state.golive {
         return;
     }
-    let mut checks = editor.preflight(monitors, state.ffmpeg_ok);
+    let mut checks = editor.preflight_beside(monitors, editor_monitor, state.ffmpeg_ok);
     checks.extend(editor.preflight_camera(drift));
     checks.extend(editor.preflight_placed(placed, placed_checking));
     checks.extend(editor.preflight_wall());
@@ -103,7 +104,9 @@ pub fn sheet(
                     .show(ui, |ui| {
                         for check in &checks {
                             mark(ui, check.ok);
-                            ui.allocate_ui(egui::vec2(text_w, 0.0), |ui| {
+                            // As tall as one line from the start, so it lines up with its mark.
+                            let line_h = ui.text_style_height(&egui::TextStyle::Body);
+                            ui.allocate_ui(egui::vec2(text_w, line_h), |ui| {
                                 ui.set_width(text_w);
                                 ui.add(
                                     egui::Label::new(
@@ -149,7 +152,7 @@ pub fn sheet(
             });
         });
     if let Some(f) = fix {
-        apply(f, editor, state, monitors, actions);
+        apply(f, editor, state, (monitors, editor_monitor), actions);
     }
     if go {
         state.golive = false;
@@ -183,7 +186,7 @@ fn apply(
     fix: Fix,
     editor: &mut Editor,
     state: &mut PanelState,
-    monitors: &[MonitorInfo],
+    (monitors, editor_monitor): (&[MonitorInfo], Option<&str>),
     actions: &mut Actions,
 ) {
     let go_to = |ws: Workspace, design_tab: Option<DesignTab>, state: &mut PanelState| {
@@ -195,7 +198,7 @@ fn apply(
     };
     match fix {
         Fix::Place => {
-            editor.place_on_free_displays(monitors);
+            editor.place_on_free_displays_excluding(monitors, editor_monitor);
         }
         Fix::Setup => go_to(Workspace::Rig, None, state),
         Fix::Map => go_to(Workspace::Design, Some(DesignTab::Surfaces), state),

@@ -51,7 +51,11 @@ pub fn state(app: &mut LumapApp) -> Value {
     let e = &app.editor;
     let r = e.readiness();
     let checks: Vec<Value> = e
-        .preflight(&app.monitors, app.panels.ffmpeg_ok)
+        .preflight_beside(
+            &app.monitors,
+            app.editor_monitor.as_deref(),
+            app.panels.ffmpeg_ok,
+        )
         .into_iter()
         .map(|c| json!({ "ok": c.ok, "text": c.text, "fix": c.fix.map(lumap_session::state::Fix::label) }))
         .collect();

@@ -7,6 +7,7 @@
 use anyhow::Context;
 use clap::Args;
 use lumap_core::project::{demo_project, Project};
+use lumap_core::words::count;
 use lumap_session::assistant::AssistantEvent;
 use lumap_session::assistant_anthropic::{AnthropicClient, CurlTransport, DEFAULT_MODEL};
 use lumap_session::assistant_bus::{AssistantEdit, BusTools};
@@ -262,8 +263,7 @@ fn finish(
     outcome: &LoopOutcome,
 ) -> anyhow::Result<ExitCode> {
     println!(
-        "\n\n{} turn(s), {} in / {} out tokens, about ${:.2}{}",
-        outcome.turns,
+        "\n\n{turns}, {} in / {} out tokens, about ${:.2}{}",
         outcome.total_input_tokens,
         outcome.total_output_tokens,
         outcome.total_cost_usd,
@@ -271,17 +271,18 @@ fn finish(
             " (budget reached)"
         } else {
             ""
-        }
+        },
+        turns = count(outcome.turns, "turn")
     );
     if ledger.is_empty() {
         println!("No changes made.");
     } else if has_path {
         editor.save().map_err(anyhow::Error::msg)?;
-        println!("Saved {} Co-Pilot change(s).", ledger.len());
+        println!("Saved {}.", count(ledger.len(), "Co-Pilot change"));
     } else {
         println!(
-            "{} change(s) made to the demo show; pass --project to keep them.",
-            ledger.len()
+            "{changes} made to the demo show; pass --project to keep them.",
+            changes = count(ledger.len(), "change")
         );
     }
     let failed = outcome

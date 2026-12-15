@@ -46,6 +46,7 @@ pub fn wire_state(state: &RemoteState, role: RemoteRole) -> Value {
         "cues": cues,
         "current": if show { json!(state.current) } else { Value::Null },
         "recording": show && state.recording,
+        "wall": if show || room { state.wall.as_str() } else { "" },
         "transport": state
             .transport
             .filter(|_| show)
@@ -398,7 +399,8 @@ mod tests {
                 "role",
                 "secure_port",
                 "style_packs",
-                "transport"
+                "transport",
+                "wall"
             ],
             "no companion_zones, no companion_events"
         );
@@ -499,7 +501,7 @@ mod tests {
     #[test]
     fn an_empty_state_has_every_key() {
         let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
-        assert_eq!(wire.as_object().unwrap().len(), 13);
+        assert_eq!(wire.as_object().unwrap().len(), 14);
         assert_eq!(wire["secure_port"], Value::Null, "no secure door, no port");
         assert_eq!(wire["ambient"], Value::Null);
         assert_eq!(wire["assistant"], Value::Null);

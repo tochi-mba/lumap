@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-app/src/editor/panels/scan/studio.rs, crates/lumap-session/src/state/readiness.rs]
-depends: [wall-says-what-and-why]
+depends: []
 added: 2026-12-15
 ---
 The plan: "It looks wrong".

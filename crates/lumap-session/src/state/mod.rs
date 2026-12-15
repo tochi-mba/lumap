@@ -7,6 +7,7 @@ use lumap_control::web::RemoteServer;
 use lumap_control::OscServer;
 use lumap_core::project::{Crop, Playback, Project, SourceKind};
 use lumap_core::undo::{Command, History};
+use lumap_core::words::count;
 use lumap_core::{
     cues::CueRunner,
     mask::Mask,
@@ -322,6 +323,8 @@ pub struct Editor {
     /// Where the room's ambient scene is kept between shows and restarts (`ambient-room.toml`);
     /// `None` keeps it nowhere (tests, the CLI).
     pub room_file: Option<PathBuf>,
+    /// Where the show lived before it was where it is now.
+    homes: super::scan::home::Homes,
     /// Projector settings changed while live, on their way to the show file.
     pub kept: keep::Kept,
     /// Game Mode runtime state.
@@ -356,7 +359,7 @@ pub struct Editor {
     /// nobody can say (see [`crate::beam`]). The app works it out each frame.
     pub beams: std::collections::HashMap<String, Arc<lumap_render::scene::BeamRaster>>,
     /// What the Map inspector says of the wall ([`Editor::wall_advice()`]).
-    pub wall_advice: readiness::WallAdvice,
+    pub wall_advice: wall_check::WallAdvice,
     /// What beam dimming does now, a line per projector, by camera slot.
     pub beam_notes: std::collections::HashMap<String, Vec<String>>,
     /// Fixed wall-clock seconds read once from `LUMAP_CLOCK_TIME`, avoiding per-frame env lookups.
@@ -416,6 +419,12 @@ pub enum Pending {
     NewForDisplays,
     /// Open this project.
     Open(PathBuf),
+    /// Start a new show from this saved room.
+    StartFromSpot(PathBuf),
+    /// Start from the demo with this many projectors.
+    Demo(usize),
+    /// Play the playlist from this entry.
+    Playlist(usize),
 }
 
 /// Geometry operations offered by the Align menu.
@@ -520,6 +529,7 @@ impl Editor {
             ambient_selected: None,
             presence: ambient_presence::PresenceRoom::default(),
             room_file: None,
+            homes: super::scan::home::Homes::default(),
             kept: keep::Kept::default(),
             game: game::GameRuntime::default(),
             stage: stage::StageArbiter::default(),
@@ -536,7 +546,7 @@ impl Editor {
             remote_host: None,
             beams: std::collections::HashMap::new(),
             beam_notes: std::collections::HashMap::new(),
-            wall_advice: readiness::WallAdvice::default(),
+            wall_advice: wall_check::WallAdvice::default(),
             fixed_clock_secs: room_time::fixed_clock(),
             sun_cache: std::sync::Mutex::new(None),
             room_light: None,
@@ -565,7 +575,10 @@ impl Editor {
         let status = if errors.is_empty() {
             String::from("ready")
         } else {
-            format!("{} piece(s) of content failed to open", errors.len())
+            format!(
+                "{pieces} of content failed to open",
+                pieces = count(errors.len(), "piece")
+            )
         };
         (sources, status)
     }
@@ -588,11 +601,12 @@ impl Editor {
         cameras: Arc<dyn CameraBackend>,
     ) -> Result<Self, lumap_core::project::ProjectError> {
         let project = Project::load(path)?;
-        Ok(Self::with_cameras(
-            project,
-            Some(path.to_path_buf()),
-            cameras,
-        ))
+        let mut editor = Self::with_cameras(project, Some(path.to_path_buf()), cameras);
+        // Opening a show never changes its file: the next save brings the scan along.
+        if super::scan::home::waits(&editor.project) {
+            editor.status = super::scan::home::WAITS.into();
+        }
+        Ok(editor)
     }
 }
 
@@ -649,6 +663,8 @@ mod session;
 mod source_group;
 pub mod stage;
 pub mod stick_rest;
+mod wall_check;
+pub mod wall_says;
 pub mod widget_publish;
 pub use music::{Transport, CROSSFADE};
 pub use readiness::{Check, Fix, PlacedReport, Readiness};

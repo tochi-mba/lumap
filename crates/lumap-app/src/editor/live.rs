@@ -11,6 +11,7 @@ use lumap_core::cammap::{CamEvent, CamKey, Presses};
 use lumap_core::geom::Vec2;
 use lumap_core::project::CameraKind;
 use lumap_core::style_pack::{PackStyle, RoomColour};
+use lumap_core::words::count;
 use lumap_sources::live_input::awake::Awake;
 use lumap_sources::live_input::camera::actioncam;
 use std::collections::HashMap;
@@ -25,6 +26,21 @@ pub const BUSY: &str =
 const LOOK_AGAIN: Duration = Duration::from_secs(3);
 /// How long the camera may take to send readings again after one before it counts as gone.
 const CAMERA_BACK: Duration = Duration::from_secs(20);
+
+/// How soon the second press on the window's X must follow the first to end a live show.
+pub const CLOSE_AGAIN: Duration = Duration::from_secs(3);
+
+/// Closing lumap while a show is live.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CloseOfShow {
+    /// Nobody asked.
+    #[default]
+    Running,
+    /// Pressed once, at this time.
+    Asked(Instant),
+    /// Pressed twice: the show may end (a recording may still hold the close a while).
+    Agreed,
+}
 
 /// Camera state the app keeps between frames.
 #[derive(Default)]
@@ -67,8 +83,12 @@ pub struct LiveState {
     pub was_live: bool,
     /// When the recording key was last pressed in show mode (it stops on the second press).
     pub record_armed: Option<Instant>,
+    /// The show whose recording waits for the one before it to be finished, and who asked.
+    pub record_next: Option<(String, super::record::By)>,
     /// Since when closing lumap has waited for a recording's file.
     pub closing: Option<Instant>,
+    /// How far closing lumap during a live show has got.
+    pub close_of_show: CloseOfShow,
     /// Side cameras dimming projectors where somebody stands in the beam.
     pub(super) beams: super::beams::Beams,
     /// How far behind the wall the camera's picture ran in the last scan.
@@ -307,7 +327,7 @@ impl LumapApp {
         if let Some(why) = self.pace.slow_for_scan(&self.editor.sources) {
             log::warn!("starting scan while editor is slow (pausing live previews): {why}");
             self.editor.status =
-                "lumap was busy drawing your looks, so it paused them for the scan. They come                  back when it ends."
+                "lumap was busy drawing your looks, so it paused them for the scan. They come back when it ends."
                     .into();
         }
         if let Some(s) = &mut self.scan {
@@ -360,7 +380,7 @@ impl LumapApp {
         if ids.is_empty() {
             return Err(match kind {
                 Kind::Full if !unplaced.is_empty() => {
-                    "No projector is on a display yet. In Setup, pick each projector's Display, \
+                    "No projector is on a display yet. In Rig, pick each projector's Display, \
                      then scan."
                         .into()
                 }
@@ -381,7 +401,7 @@ impl LumapApp {
         self.editor.game.beacon_view = None;
         self.live.reveal_after_beacon = false;
         self.extinguish_controller_lightbar();
-        let root = scan::scan_root(self.editor.path.as_deref());
+        let root = self.editor.scan_root();
         self.panels.scan_ui = panels::scan::ScanUi::default();
         self.scan = Some(
             ScanSession::start(kind, &self.editor, &ids, &device, root, now).carefully(careful),
@@ -484,8 +504,14 @@ impl LumapApp {
                     })
                     .collect();
                 self.editor.status = match kind {
-                    Kind::Full => format!("Scanned {adopted} projector(s)."),
-                    Kind::Realign => format!("Re-aligned {adopted} projector(s)."),
+                    Kind::Full => format!(
+                        "Scanned {projectors}.",
+                        projectors = count(adopted, "projector")
+                    ),
+                    Kind::Realign => format!(
+                        "Re-aligned {projectors}.",
+                        projectors = count(adopted, "projector")
+                    ),
                     Kind::Drift => "Checked the projectors with the camera.".into(),
                 };
                 Ok(serde_json::json!({

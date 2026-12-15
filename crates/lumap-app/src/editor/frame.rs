@@ -2,6 +2,7 @@
 
 use super::{canvas, outputs, pace, panels, stage, LumapApp, Pending};
 use eframe::egui;
+use lumap_core::words::count;
 use std::time::{Duration, Instant};
 
 /// A part of one frame that takes this long is written to the log once it is over.
@@ -160,6 +161,7 @@ impl LumapApp {
             crate::theme::apply(ctx);
             self.themed = true;
         }
+        self.size_the_text(ctx);
     }
 
     /// The start page, with the windows it can open.
@@ -305,6 +307,7 @@ impl LumapApp {
             &mut self.editor,
             &mut self.panels,
             &self.monitors,
+            self.editor_monitor.as_deref(),
             self.live.drift.as_deref(),
             &self.live.placed_reports,
             self.live.auto_placed.is_some(),
@@ -352,6 +355,7 @@ impl LumapApp {
                 &panels::steps::bus::BusCtx {
                     hub: &self.camera,
                     format: self.surface_format,
+                    monitors: &self.monitors,
                 },
                 actions,
                 clock,
@@ -547,6 +551,7 @@ impl LumapApp {
                 canvas: &self.canvas,
                 hub: &self.camera,
                 format: self.surface_format,
+                monitors: &self.monitors,
                 pace: &self.pace,
                 now,
                 clock,
@@ -558,6 +563,7 @@ impl LumapApp {
             panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
         }
         self.show_wall_sim(ctx, now, &mut actions);
+        panels::shell::live_error(ctx, &mut self.panels);
         self.run_actions(actions, ctx);
     }
 
@@ -598,8 +604,13 @@ impl LumapApp {
         self.keep_awake();
         self.journal_changes();
         self.editor.maybe_autosave(now);
-        self.hold_close_for_recording(&ctx, now);
-        self.handle_close_request(&ctx);
+        // Asked to close: so it is, unless one of these says to wait.
+        self.closing
+            .set(ctx.input(|i| i.viewport().close_requested()));
+        if !self.hold_close_of_a_live_show(&ctx, now) {
+            self.hold_close_for_recording(&ctx, now);
+            self.handle_close_request(&ctx);
+        }
         self.remember_window_size(&ctx, Instant::now(), false);
         self.handle_dropped_files(&ctx);
         self.handle_shortcuts(&ctx);
@@ -610,6 +621,7 @@ impl LumapApp {
         }
         self.pace.done(pace::Part::Upkeep, Instant::now());
 
+        self.editor.stage.says = super::state::wall_says::wall_says(&self.editor, &self.monitors);
         self.part("the panels");
         self.editor.frame_scenes = Some(std::collections::HashMap::new());
         if self.editor.show_mode {
@@ -649,7 +661,8 @@ impl LumapApp {
         }
 
         self.ask_for_the_next_frame(&ctx, now);
-        self.part("");
+        // The event loop ends this one, once the picture has been shown.
+        self.part("showing the picture");
     }
 
     /// Asks for the frame after the one that began at `started`. `full_rate` ignores the 30 a
@@ -757,7 +770,7 @@ impl LumapApp {
         }
         if actions.measured_blends {
             let n = self.use_measured_blends();
-            self.editor.status = format!("Measured blends on {n} edge(s).");
+            self.editor.status = format!("Measured blends on {edges}.", edges = count(n, "edge"));
         }
         if actions.review_found {
             self.review_found();

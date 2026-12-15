@@ -1,11 +1,10 @@
-//! Top-bar Output Status Pill, Wall Owner badge, and rich Monitor Picker popover.
+//! Top-bar Output Status Pill and rich Monitor Picker popover.
 //!
 //! Surfaces unambiguous preview-vs-live state (`Output: Off`, `LIVE: Disp 2`, `PREVIEW WINDOW`,
 //! `DISCONNECTED`, `HOLDING WALL`, `BLACKOUT`) plus 1-click wall controls (`Identify (1, 2, 3)`,
 //! `Test Card`, `Hold Wall`, `Push to Wall (Fade)`) and monitor click-to-assign.
 
 use super::super::outputs::waiting_for_monitor;
-use super::super::state::stage::WallOwner;
 use super::super::{displays, Editor, MonitorInfo, Selection};
 use super::{hint_on_hover, steps::setup, Actions, PanelState};
 use crate::theme::{interactive_pill, pill_tone, PillTone};
@@ -177,7 +176,7 @@ pub fn target_output_for_assignment(editor: &Editor, monitors: &[MonitorInfo]) -
         .map(|o| o.id.clone())
 }
 
-/// Renders the top-bar Output Status Pill, optional Wall Owner badge, and Monitor Picker popover.
+/// Renders the top-bar Output Status Pill and the Monitor Picker popover.
 pub fn pill_and_popover(
     ui: &mut egui::Ui,
     vp_w: f32,
@@ -187,7 +186,6 @@ pub fn pill_and_popover(
     editor_monitor: Option<&str>,
     actions: &mut Actions,
 ) {
-    let stage = editor.stage_state();
     let status = classify(editor, monitors);
     let label = status.label();
     let pill_r = interactive_pill(ui, &label, status.tone()).on_hover_text(status.hint());
@@ -196,14 +194,6 @@ pub fn pill_and_popover(
         state.output_popover_open = !state.output_popover_open;
     }
     super::param_menu::output_pill_menu(&pill_r, editor, actions);
-
-    if vp_w >= 1180.0 && stage.owner != WallOwner::Show {
-        pill_tone(
-            ui,
-            &format!("Wall: {}", stage.owner.label()),
-            PillTone::Neutral,
-        );
-    }
 
     if !state.output_popover_open {
         return;

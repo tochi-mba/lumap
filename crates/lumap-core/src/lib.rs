@@ -61,6 +61,7 @@ pub mod sun;
 pub mod timeline;
 pub mod undo;
 pub mod warp;
+pub mod words;
 
 pub use geom::{Homography, Mat3, Vec2};
 pub use mapping::Mapping;

@@ -13,6 +13,7 @@ use super::Editor;
 use lumap_core::geom::Vec2;
 use lumap_core::project::FaceAnchor;
 use lumap_core::warp::WarpKind;
+use lumap_core::words::count;
 use lumap_vision::follow::{
     apply_refit_shift, classify_slide, propose_redesign, CandidateFace, RedesignProposal,
     SlideVerdict,
@@ -489,7 +490,10 @@ pub fn apply_redesign(editor: &mut Editor, alert: &MovedAlert) {
             }
         }
     });
-    editor.status = format!("Redesigned {} ambient placement(s)", proposals.len());
+    editor.status = format!(
+        "Redesigned {placements}",
+        placements = count(proposals.len(), "ambient placement")
+    );
 }
 
 #[cfg(test)]

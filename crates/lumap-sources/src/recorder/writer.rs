@@ -14,6 +14,7 @@ use super::sound::{Sound, Take};
 use crate::live_input::camera::CameraStream;
 use crate::record::{fit, plain, Encoders, Killer, Sink, FPS};
 use crate::Frame;
+use lumap_core::words::count;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -91,7 +92,11 @@ impl Outcome {
         );
         let mut line = format!("Recorded {} to {name}", clock(self.seconds));
         if self.files.len() > 1 {
-            let _ = write!(line, " and {} more file(s)", self.files.len() - 1);
+            let _ = write!(
+                line,
+                " and {files}",
+                files = count(self.files.len() - 1, "more file")
+            );
         }
         line.push('.');
         match self.angles.len() {

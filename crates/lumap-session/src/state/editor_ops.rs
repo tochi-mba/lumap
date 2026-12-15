@@ -6,6 +6,7 @@ use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{Crop, SourceKind};
 use lumap_core::undo::SetValue;
 use lumap_core::warp::WarpKind;
+use lumap_core::words::count;
 use std::path::{Path, PathBuf};
 
 impl Editor {
@@ -39,7 +40,10 @@ impl Editor {
         self.sync_game_source();
         self.jukebox.forget();
         if !errors.is_empty() {
-            self.status = format!("{} piece(s) of content failed to open", errors.len());
+            self.status = format!(
+                "{pieces} of content failed to open",
+                pieces = count(errors.len(), "piece")
+            );
         }
     }
 

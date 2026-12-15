@@ -11,7 +11,7 @@ What every button along the top does, and how to jump to anything by typing its 
 The bar across the top always has the workspace tabs on the left: **Rig**, **Design**,
 **Ambient**, **Interactive** and **Perform**. Press `1` to `5` (or `Ctrl+1` to `Ctrl+5`) to
 open one. A tab you are not on gets a small tick when its
-groundwork is done: Rig when the show has a projector, Design when it has a surface and every
+groundwork is done: Rig when a projector is on a display, scanned or open, Design when it has a surface and every
 surface shows content, Perform when a cue is stored. Ambient and Interactive never tick. Hover a
 tab and the status bar at the bottom says what it is for.
 
@@ -47,10 +47,14 @@ do next and one button to do it (*Add projector* or *One projector per display* 
 first surface* or *Add your media…* in Design, *Open Design* and so on once a workspace is done).
 The *×* hides it; *Menu > Show coach bar* brings it back.
 
-Above the canvas a bar appears whenever something other than your show owns the wall: *Game Mode
-(Spout)* with *Stop game mode*, *Ambient on wall* (or why the wall is dark) with *Hide ambient*, *Wall held* with *Push to
-wall* and *Resume live*, or *BLACKOUT* with *Exit blackout*. If you are editing and the wall does
-not change, look here first.
+Above the canvas, in every workspace, one line says **what is on the wall and why**: *On the wall:
+cue Opening, on 3 surfaces.*, *The wall is black. Blackout is on.*,
+*The wall is dark: no piece is set for this hour.*, *Nothing is on the wall. No
+projector window is open.* Beside it are the buttons that change it: *Exit blackout*, *Turn up
+Master*, *Take the pattern off*, *Hide ambient*, *Stop game mode*, or *Push to wall* and *Resume
+live* while the wall is held. When several things are in the way it names the first and says how
+many more there are. A live show has the same line under **LIVE LOCK**, and the phone remote at the
+top of its page. If you are editing and the wall does not change, look here first.
 
 ## Command palette
 

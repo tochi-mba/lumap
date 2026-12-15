@@ -12,6 +12,7 @@ use super::follow::{self, FollowOutcome, LightNotice};
 use super::lab::placed;
 use super::panels::shell::Toast;
 use super::LumapApp;
+use lumap_core::words::count;
 use lumap_vision::sides::Answer;
 use std::sync::Arc;
 use std::time::Instant;
@@ -226,8 +227,9 @@ impl LumapApp {
                     .follow_watch
                     .followed_now(projector, scan_id, total);
                 let text = format!(
-                    "{projector} slid {px:.0} px: lumap moved {surfaces} surface(s) back onto \
-                     the room."
+                    "{projector} slid {px:.0} px: lumap moved {surfaces} back onto \
+                     the room.",
+                    surfaces = count(*surfaces, "surface")
                 );
                 log::info!("{text}");
                 self.editor.status.clone_from(&text);

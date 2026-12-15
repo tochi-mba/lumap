@@ -62,10 +62,12 @@ fn the_card_says_why_the_wall_is_dark_and_a_previewed_hour_stays_on_the_screen()
     assert!(h.query_by_label(DARK).is_none(), "the wall is the show's");
     h.state_mut().editor.ambient.show();
     until_on(&mut h);
+    h.state_mut().editor.open_outputs.push("left".into());
     settle(&mut h);
     let said = h.query_all_by_label(DARK).count();
     assert_eq!(said, 2, "the card and the bar over the canvas say the same");
-    assert!(h.query_by_label("Ambient on wall").is_none());
+    h.state_mut().editor.open_outputs.clear();
+    settle(&mut h);
 
     h.get_by_label("Preview an hour").scroll_to_me();
     h.run_steps(20);
@@ -184,7 +186,9 @@ fn pictures_of_the_room_between_shows() {
     workspace(&mut h, "Ambient");
     h.state_mut().editor.ambient.show();
     until_on(&mut h);
+    h.state_mut().editor.open_outputs.push("left".into());
     save(&mut h, &out, "room 04 the card says why the wall is dark");
+    h.state_mut().editor.open_outputs.clear();
     h.state_mut().editor.preview_hour = Some(21.0);
     settle(&mut h);
     h.get_by_label("Only on this screen").scroll_to_me();
