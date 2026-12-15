@@ -2,9 +2,10 @@
 //! the transport that keeps a self-running cue list and its music together.
 
 use super::super::showmaker::{Picked, Report};
+use super::new_show::NewShow;
 use super::Editor;
 use lumap_core::autoshow::{self, Score};
-use lumap_core::cues::{run_seconds, start_times, CueRunner};
+use lumap_core::cues::{part_of, run_seconds, start_times, CueRunner};
 use lumap_core::params::{ParamAddress, ParamPatch};
 use lumap_core::soundtrack::clock;
 use std::path::PathBuf;
@@ -40,7 +41,7 @@ pub struct Transport {
     pub total: Option<f64>,
     /// The song sounding.
     pub song: Option<String>,
-    /// Seconds until the next cue goes by itself.
+    /// Seconds until the next cue goes by itself; `None` while the show waits for GO.
     pub next_in: Option<f64>,
 }
 
@@ -192,10 +193,11 @@ impl Editor {
         self.invalidate_frame_scenes();
     }
 
-    /// True while the show is paused: its cues, its fade and its music stand still.
+    /// True while the show is paused, or waits for GO at the end of a part that asks for it: its
+    /// cues and its music stand still.
     #[must_use]
     pub fn show_paused(&self) -> bool {
-        self.cues.paused.is_some() || self.jukebox.paused()
+        self.cues.paused.is_some() || self.cues.waiting.is_some() || self.jukebox.paused()
     }
 
     /// Pauses the running show where it is: the fade stands still, nothing follows on and the
@@ -213,8 +215,12 @@ impl Editor {
         true
     }
 
-    /// Lets a paused show run on from where it was paused. False when it is not paused.
+    /// Lets a paused show run on from where it was paused, and sends a show that waits for GO
+    /// on to its next cue. False when it is not paused.
     pub fn resume_show(&mut self, now: f64) -> bool {
+        if self.cues.waiting.is_some() {
+            return self.cue_go_next(now).is_some();
+        }
         let cues = self.cues.resume(now);
         let music = self.jukebox.resume(now);
         if cues || music {
@@ -236,7 +242,7 @@ impl Editor {
 
     /// Moves the running show to `at` seconds on its timeline, playing or paused: the scrub.
     /// The cue that is live at that time goes as if it had gone when it was due (from the look
-    /// of the cue before it, so the picture is the one of that moment), and the music moves to
+    /// the cues before it left, so the picture is the one of that moment), and the music moves to
     /// the same place. Music that plays without the cues is moved alone. False when nothing
     /// runs.
     pub fn seek_show(&mut self, at: f64, now: f64) -> bool {
@@ -246,37 +252,18 @@ impl Editor {
         let paused = self.show_paused();
         let total = self.transport(now).and_then(|t| t.total);
         let at = at.clamp(0.0, total.unwrap_or(f64::MAX));
-        let times = start_times(&self.project.cues);
         // The cues move with the scrub when they are on the show's timeline and, if music
         // plays, at the same place as it: music played by itself to hear it is moved alone.
-        let clock = self.cues.paused.unwrap_or(now);
-        let list_at = self
-            .cues
-            .current
-            .and_then(|i| times.get(i))
-            .zip(self.cues.since)
-            .map(|(start, since)| start + (clock - since).max(0.0));
+        let list_at = self.cues.place(&self.project.cues, now);
         let together = match (list_at, self.jukebox.position(now)) {
             (Some(list), Some(music)) => (list - music).abs() <= TOGETHER,
             (Some(_), None) => true,
             (None, _) => false,
         };
         if together {
-            let index = times.iter().rposition(|start| *start <= at).unwrap_or(0);
-            if let Some(before) = index.checked_sub(1).and_then(|i| self.project.cues.get(i)) {
-                for (address, value) in before.values.clone() {
-                    if let Ok(address) = ParamAddress::parse(&address) {
-                        let _ = self.project.apply_patch(&ParamPatch { address, value });
-                    }
-                }
-            }
-            if let Some(cue) = self.project.cues.get(index).cloned() {
-                let went = now - (at - times[index]);
-                self.cues.go(&self.project, &cue, index, went);
-                self.selected_cue = Some(index);
-                if paused {
-                    self.cues.pause(now);
-                }
+            self.put_cues_at(at, now);
+            if paused {
+                self.cues.pause(now);
             }
         }
         if at >= self.project.soundtrack.seconds() {
@@ -292,6 +279,33 @@ impl Editor {
         self.remote_dirty = true;
         self.invalidate_frame_scenes();
         true
+    }
+
+    /// Puts the cues `at` seconds into the show's timeline at clock time `now`: the one that is
+    /// live then goes as if it had gone when it was due, from the look the cues before it left.
+    pub(super) fn put_cues_at(&mut self, at: f64, now: f64) {
+        let times = start_times(&self.project.cues);
+        let index = times.iter().rposition(|start| *start <= at).unwrap_or(0);
+        // A hit only lights its flash: the look under it is its part's.
+        let before = index.checked_sub(1);
+        let part = before.and_then(|i| part_of(&self.project.cues, i));
+        let look: Vec<_> = self.project.cues[part.or(before).unwrap_or(index)..index]
+            .iter()
+            .flat_map(|cue| cue.values.clone())
+            .collect();
+        for (address, value) in look {
+            if let Ok(address) = ParamAddress::parse(&address) {
+                let _ = self.project.apply_patch(&ParamPatch { address, value });
+            }
+        }
+        let Some(cue) = self.project.cues.get(index).cloned() else {
+            return;
+        };
+        let went = now - (at - times.get(index).copied().unwrap_or(at));
+        // The fade of where the show was is over.
+        self.cues.stop();
+        self.cues.go(&self.project, &cue, index, went);
+        self.selected_cue = Some(index);
     }
 
     /// Takes the music down for a blackout and brings it back after it: over a short ramp when
@@ -373,8 +387,18 @@ impl Editor {
             self.status = why;
         }
         let mut moved = 0;
+        // The cue it waits after no longer asks for it.
+        if self.cues.waiting.is_some() && !self.cues.waits_next(&self.project.cues) {
+            self.cues.run_on(now);
+            self.jukebox.resume(now);
+        }
         for _ in 0..MOST_FOLLOWS {
             let Some(index) = self.cues.follow_due(&self.project.cues, now) else {
+                if self.cues.wait_if_due(&self.project.cues, now) {
+                    self.jukebox.pause(now);
+                    self.status = "The show waits here for GO.".into();
+                    self.remote_dirty = true;
+                }
                 break;
             };
             let at = self.cues.follow_at(&self.project.cues).unwrap_or(now);
@@ -403,13 +427,7 @@ impl Editor {
         if !self.cues.is_running(cues) && music.is_none() {
             return None;
         }
-        let clock = self.cues.paused.unwrap_or(now);
-        let on_list = self
-            .cues
-            .current
-            .and_then(|i| start_times(cues).get(i).copied())
-            .zip(self.cues.since)
-            .map(|(at, since)| at + (clock - since).max(0.0));
+        let on_list = self.cues.place(cues, now);
         let soundtrack = &self.project.soundtrack;
         let total = match (run_seconds(cues), soundtrack.is_empty()) {
             (Some(list), false) => Some(list.max(soundtrack.seconds())),
@@ -424,7 +442,10 @@ impl Editor {
                 .and_then(|t| soundtrack.track_at(t))
                 .and_then(|i| soundtrack.tracks.get(i))
                 .map(lumap_core::soundtrack::Track::label),
-            next_in: self.cues.follow_in(cues, now),
+            next_in: self
+                .cues
+                .follow_in(cues, now)
+                .filter(|_| self.cues.waiting.is_none()),
         })
     }
 
@@ -467,7 +488,10 @@ impl Editor {
 
     /// Changes the soundtrack as one undo step. The music stops (its plan changed) and a cut
     /// made for an earlier show no longer applies.
-    fn edit_soundtrack(&mut self, f: impl FnOnce(&mut lumap_core::soundtrack::Soundtrack)) -> bool {
+    pub(super) fn edit_soundtrack(
+        &mut self,
+        f: impl FnOnce(&mut lumap_core::soundtrack::Soundtrack),
+    ) -> bool {
         if self.show_mode {
             return false;
         }
@@ -521,16 +545,19 @@ impl Editor {
 
     /// Makes the show: `seconds` long, to the soundtrack when there is one. With music the
     /// songs are listened to first, in the background, and the show appears when that is done.
+    /// A show that is on is never stopped for it: the new one waits until that is over
+    /// ([`Editor::new_show_note`]).
     pub fn make_show(&mut self, seconds: f64) {
         if self.show_mode {
+            self.status = "The show is locked live: unlock it to make a new one.".into();
             return;
         }
         if self.project.soundtrack.is_empty() {
-            self.finish_show(seconds, None);
+            self.put_in_show(NewShow::new(seconds, None));
         } else if self.project.beatmap.covers(&self.project.soundtrack) {
             // Every song was heard before: what was kept is the score, at once.
             let score = self.project.beatmap.score(&self.project.soundtrack);
-            self.finish_show(seconds, Some(&score));
+            self.put_in_show(NewShow::new(seconds, Some(score)));
         } else {
             self.listen_and_make(seconds);
         }
@@ -564,8 +591,9 @@ impl Editor {
         true
     }
 
-    /// Builds the show into the project as one undo step.
-    fn finish_show(&mut self, seconds: f64, score: Option<&Score>) -> bool {
+    /// Builds the show into the project as one undo step. The caller has seen to it that none is
+    /// on ([`Editor::put_in_show`]); music that plays by itself stops.
+    pub(super) fn finish_show(&mut self, seconds: f64, score: Option<&Score>) -> bool {
         let mut draft = self.project.clone();
         draft.soundtrack.length = None;
         // Thin looks blur away on a surface out of the projector's focus.
@@ -596,13 +624,14 @@ impl Editor {
         // What it was made from, so the editor can tell when the music has changed since.
         draft.beatmap.made_from =
             (!draft.soundtrack.is_empty()).then(|| draft.beatmap.fingerprint(&draft.soundtrack));
-        self.cue_stop();
         if !self.edit(move |p| *p = draft) {
             return false;
         }
+        self.cue_stop();
         self.reload_sources();
         self.cues = CueRunner::default();
-        self.selected_cue = Some(0);
+        // Nobody stores into second place by accident: a cue is picked first.
+        self.selected_cue = None;
         self.status = format!(
             "The show is made: {} long, {} scenes, {} cues. Press GO.",
             clock(made.seconds),
@@ -613,46 +642,24 @@ impl Editor {
     }
 
     /// Picks up what the show maker has finished: songs that were read join the soundtrack,
-    /// and music that was listened to becomes the show.
+    /// and music that was listened to becomes the show. While a show is on, or the editor is
+    /// locked live, both wait.
     pub fn poll_maker(&mut self) {
+        self.put_in_waiting();
         for report in self.maker.poll() {
             match report {
-                Report::Songs { tracks, failed } => {
-                    let count = tracks.len();
-                    if count > 0 {
-                        self.edit_soundtrack(move |s| {
-                            if s.tracks.is_empty() && s.crossfade == 0.0 {
-                                s.crossfade = CROSSFADE;
-                            }
-                            s.tracks.extend(tracks);
-                        });
-                    }
-                    self.status = match (failed.first(), count) {
-                        (Some(why), _) => why.clone(),
-                        (None, 1) => "Added 1 song to the music.".into(),
-                        (None, n) => format!("Added {n} songs to the music."),
-                    };
-                }
+                Report::Songs { tracks, failed } => self.put_in_songs(tracks, &failed),
                 Report::Score {
                     score,
                     seconds,
                     failed,
                     beats,
-                } => {
-                    // Kept with the project whether or not the show can be made: the next
-                    // make needs no listening.
-                    if !beats.is_empty() {
-                        for beat in beats {
-                            self.project.beatmap.set(beat);
-                        }
-                        self.dirty = true;
-                    }
-                    if self.finish_show(seconds, Some(&score)) {
-                        if let Some(why) = failed.first() {
-                            self.status = format!("{} But {why}", self.status);
-                        }
-                    }
-                }
+                } => self.put_in_show(NewShow {
+                    seconds,
+                    score: Some(score),
+                    failed,
+                    beats,
+                }),
             }
         }
     }

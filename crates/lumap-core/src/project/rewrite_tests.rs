@@ -100,6 +100,7 @@ fn rich_cross_referenced_project() -> Project {
     values.insert("/output/right/brightness".into(), ParamValue::Number(0.9));
     p.cues.push(Cue {
         role: None,
+        wait_for_go: false,
         id: "intro".into(),
         name: "Intro".into(),
         fade_seconds: 1.5,

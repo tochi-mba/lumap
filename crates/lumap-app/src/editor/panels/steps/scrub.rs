@@ -7,9 +7,13 @@ use eframe::egui::{self, RichText};
 
 /// The accessible name of the scrub bar.
 pub const SCRUB_LABEL: &str = "Show position";
+/// What the bus says at the end of a part that waits for GO.
+pub const WAITS_LABEL: &str = "WAITS FOR GO";
 
 /// The Pause (or Resume) button and the scrub bar for the running show `running`.
 pub fn pause_and_scrub(ui: &mut egui::Ui, editor: &mut Editor, running: &Transport, now: f64) {
+    // At the end of a part that waits for it, GO is the button to press.
+    let waits = editor.cues.waiting.is_some();
     let paused = editor.show_paused();
     let (text, hover) = if paused {
         (
@@ -22,11 +26,15 @@ pub fn pause_and_scrub(ui: &mut egui::Ui, editor: &mut Editor, running: &Transpo
             "Hold the show where it is: the fade, the next cue and the music (/cue/pause)",
         )
     };
-    if ui.button(text).on_hover_text(hover).clicked() {
-        editor.toggle_pause(now);
-    }
-    if paused {
-        crate::theme::pill_tone(ui, "PAUSED", crate::theme::PillTone::Live);
+    if waits {
+        crate::theme::pill_tone(ui, WAITS_LABEL, crate::theme::PillTone::Signal);
+    } else {
+        if ui.button(text).on_hover_text(hover).clicked() {
+            editor.toggle_pause(now);
+        }
+        if paused {
+            crate::theme::pill_tone(ui, "PAUSED", crate::theme::PillTone::Live);
+        }
     }
     let Some(total) = running.total.filter(|t| t.is_finite() && *t > 0.0) else {
         return;

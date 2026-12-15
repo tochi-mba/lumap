@@ -12,10 +12,10 @@ Use this instead of `lab.py get /lab/state`, `/lab/camera.json` and `/lab/logs`.
   python lq.py act '<json list>'        POST /lab/act (also: act @file.json)
   python lq.py get /lab/...  [out]      any GET; a picture needs `out`
   python lq.py snap out.png [settle_ms] [frames]   a camera photo, with its mean brightness
-  python lq.py click "Label"            click a button of the editor (dialogs, "Scan anyway")
+  python lq.py click "Label"            click a button of the editor, or of a dialog
   python lq.py camera N                 choose camera N (as `cam` numbers them)
-  python lq.py scan [projector]         scan and wait; clicks "Scan anyway" once if the framing
-                                        check objects, and makes lab-runs/SCANNING meanwhile
+  python lq.py scan [projector]         scan and wait, with lab-runs/SCANNING there meanwhile;
+                                        stops when the camera does not see the projector
   python lq.py wait-made                wait for add_songs / make_show to finish
 """
 import json, os, sys, time, pathlib, threading
@@ -147,21 +147,15 @@ def main(a):
 
             t = threading.Thread(target=post, daemon=True)
             t.start()
-            clicked = False
             while t.is_alive():
                 time.sleep(5)
                 s = get_json("/lab/state")
-                story = safe(json.dumps(s.get("scan")))[:160]
-                print("scan:", story, flush=True)
-                if "Adjust" in story and not clicked:
-                    # The framing check objects (often a dark doorway inside the picture).
-                    time.sleep(20)
-                    if "Adjust" in json.dumps(get_json("/lab/state").get("scan")):
-                        show(json.loads(raw("/lab/ui", {"kind": "click", "label": "Scan anyway"})[0]))
-                        clicked = True
+                print("scan:", safe(json.dumps(s.get("scan")))[:160], flush=True)
             answer = result.get("answer", {})
             if answer.get("ok") is False and answer.get("adjust"):
-                print("framing check:", safe(json.dumps(answer["adjust"])))
+                # The camera sees nothing of the projector: nothing to scan until it does.
+                show(act([{"do": "scan_control", "verb": "cancel"}]))
+                sys.exit("the camera is not aimed: " + safe(json.dumps(answer["adjust"])))
             # The scan is over when the state has a scan for the projector and no scan runs.
             for _ in range(240):
                 s = get_json("/lab/state")
