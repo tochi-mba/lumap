@@ -40,6 +40,10 @@ places as soon as they are switched on, in any order. Every room effect that lig
 round the controller does it for every lamp, and an arc in the Tesla coil buzzes only the lamp
 it struck. The Light Bridge lights all lamps in step.
 
+Deleting a surface leaves a lamp where it stands. Deleting its projector, or the scan it was
+located with, forgets the place. A controller that was located and never made a lamp is one you
+hold: its place is forgotten when the show is opened again. Make it a lamp to keep it.
+
 | What you see | What it means | What to do |
 | --- | --- | --- |
 | *Not located yet* | Nothing on the wall knows where it stands. | *Locate* on its card, or *Locate all lamps*. |
