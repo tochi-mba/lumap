@@ -398,6 +398,11 @@ fn pictures_of_the_rooms_edges() {
     let row = first(&p.h);
     let at = p.h.get_by_label(&switch(&row)).rect().center();
     p.h.hover_at(at);
+    // The glow comes over a third of a second.
+    for _ in 0..40 {
+        p.h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(16));
+    }
     p.save("edges 6 the wall while pointing");
 }
 
