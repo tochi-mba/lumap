@@ -146,6 +146,31 @@ fn drawn(editor: Editor) -> Harness<'static, LumapApp> {
     h
 }
 
+/// Projector windows get a screen of their own, as on a real computer, so that they are not
+/// drawn over the app in a picture of it.
+fn projector_windows_apart(ctx: &egui::Context) {
+    ctx.set_embed_viewports(false);
+    egui::Context::set_immediate_viewport_renderer(|ctx, mut viewport| {
+        let id = viewport.ids.this;
+        let mut raw = egui::RawInput {
+            viewport_id: id,
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280.0, 720.0),
+            )),
+            ..egui::RawInput::default()
+        };
+        let info = egui::ViewportInfo {
+            parent: Some(viewport.ids.parent),
+            native_pixels_per_point: Some(1.5),
+            ..egui::ViewportInfo::default()
+        };
+        raw.viewports.insert(id, info);
+        // What it shows is in the other pictures.
+        drop(ctx.run_ui(raw, |ui| (viewport.viewport_ui_cb)(ui)));
+    });
+}
+
 fn save(h: &mut Harness<'static, LumapApp>, out: &std::path::Path, name: &str) {
     h.run_steps(3);
     let picture = h.render().unwrap();
@@ -186,6 +211,7 @@ fn pictures_of_the_room_between_shows() {
     workspace(&mut h, "Ambient");
     h.state_mut().editor.ambient.show();
     until_on(&mut h);
+    projector_windows_apart(&h.ctx);
     h.state_mut().editor.open_outputs.push("left".into());
     save(&mut h, &out, "room 04 the card says why the wall is dark");
     h.state_mut().editor.open_outputs.clear();
