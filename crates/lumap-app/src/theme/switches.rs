@@ -227,7 +227,8 @@ mod tests {
                                 seen.picked = i;
                             }
                         }
-                        ui.add_enabled(false, Switch::toggle(true, "Hands"));
+                        ui.add_enabled(false, Switch::toggle(true, "Hands"))
+                            .on_disabled_hover_text("This test switch is fixed on");
                         for thing in ["door", "shelf"] {
                             let name = format!("Remove {thing}");
                             if named(ui.small_button("Remove"), &name).clicked() {

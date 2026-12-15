@@ -143,7 +143,10 @@ fn midi_learn_and_translation() {
     let mut e = editor();
     assert_eq!(e.poll_midi(0.0), 0, "no port");
     e.arm_midi_learn("/show/master", MidiMode::Fader);
-    assert!(e.status.contains("/show/master"));
+    assert_eq!(
+        e.status,
+        "Move a slider or press a button on your controller: it will do Master."
+    );
     let ev = MidiEvent {
         key: MidiKey::Cc {
             channel: 0,

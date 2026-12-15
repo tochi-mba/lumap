@@ -116,9 +116,9 @@ fn tiles_and_rows_have_a_menu_without_a_right_click() {
     // A tile of the library: while it is on, and for who comes by with the keyboard.
     design_library(&mut h);
     assert!(h.query_by_label("More for Campfire").is_none());
-    press(&mut h, "Campfire");
+    click(&mut h, "Campfire");
     assert!(h.state().editor.project.source("look-campfire").is_some());
-    press(&mut h, "More for Campfire");
+    click(&mut h, "More for Campfire");
     assert!(h
         .query_by_label(crate::editor::panels::steps::library_menu::INSPECT)
         .is_some());

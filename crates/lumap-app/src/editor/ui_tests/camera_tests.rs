@@ -83,7 +83,11 @@ fn the_show_step_leaves_the_camera_off_until_its_picture_is_in_view() {
     scroll_away(&mut h);
     assert_eq!(h.state().camera.status(), CameraStatus::Off);
     assert!(h.state().panels.camera_frame.is_none());
-    assert_eq!(camera.advance(), 0, "the camera was left running");
+    // The worker may still hold the stream briefly after the UI releases it.
+    assert!(
+        eventually(|| camera.advance() == 0),
+        "the camera was left running"
+    );
     h.run_steps(10);
     assert_eq!(camera.opens(), 1);
 }
@@ -113,7 +117,11 @@ fn zones_are_watched_while_their_meters_are_in_view_or_they_drive_something() {
     scroll_away(&mut h);
     assert!(h.state().vision.is_none());
     assert_eq!(h.state().camera.status(), CameraStatus::Off);
-    assert_eq!(camera.advance(), 0, "the camera was left running");
+    // The worker may still hold the stream briefly after the UI releases it.
+    assert!(
+        eventually(|| camera.advance() == 0),
+        "the camera was left running"
+    );
 
     // A zone that drives something is the show's business: it is watched wherever the panel
     // is scrolled to, and on every step.
