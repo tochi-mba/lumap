@@ -1,0 +1,46 @@
+# For one run only: draws the app's screens before and after, for people to look at.
+name: App pictures
+on:
+  push:
+    branches: ["todos/app-ui"]
+permissions:
+  contents: read
+jobs:
+  pictures:
+    name: Pictures (${{ matrix.when }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { when: before, ref: b97fbcd }
+          - { when: after, ref: "" }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.97.0
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libegl1 libasound2-dev ffmpeg
+      - name: The code as it was, with the same test
+        if: matrix.ref != ''
+        run: |
+          cp crates/lumap-app/src/editor/ui_tests/owner_shots.rs "$RUNNER_TEMP/"
+          git checkout ${{ matrix.ref }}
+          cp "$RUNNER_TEMP/owner_shots.rs" crates/lumap-app/src/editor/ui_tests/
+      - run: |
+          sed -i 's/^mod a11y_tests;/mod a11y_tests;\nmod owner_shots;/' crates/lumap-app/src/editor/ui_tests/mod.rs
+          grep -n "mod owner_shots" crates/lumap-app/src/editor/ui_tests/mod.rs
+          mkdir -p "$RUNNER_TEMP/pictures"
+          LUMAP_SHOTS="$RUNNER_TEMP/pictures" cargo test -p lumap-app --bin lumap -- --ignored --exact editor::ui_tests::owner_shots::owner_shots
+        env:
+          WGPU_BACKEND: vulkan
+          LUMAP_WHEN: ${{ matrix.when }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: app-ui-pictures-${{ matrix.when }}
+          retention-days: 3
+          path: ${{ runner.temp }}/pictures/*.png
