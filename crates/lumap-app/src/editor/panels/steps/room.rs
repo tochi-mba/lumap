@@ -686,14 +686,14 @@ pub fn library_section(
                 if r.clicked() {
                     clicked = Some(Tile::Room(e));
                 }
-                menu.attach(&r, editor, &Tile::Room(e));
+                menu.attach(ui, &r, editor, &Tile::Room(e), e.label());
             }
             for (input, name) in paint_fx {
                 let (r, _) = tile_response(ui, &Tile::Paint(input), name, input.label(), |_| None);
                 if r.clicked() {
                     clicked = Some(Tile::Paint(input));
                 }
-                menu.attach(&r, editor, &Tile::Paint(input));
+                menu.attach(ui, &r, editor, &Tile::Paint(input), name);
             }
         });
         if query.is_empty() {

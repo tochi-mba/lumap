@@ -147,8 +147,16 @@ impl LibraryMenu {
         }
     }
 
-    /// Gives tile `r` its right-click menu.
-    pub fn attach(&mut self, r: &egui::Response, editor: &Editor, tile: &Tile) {
+    /// Gives tile `r`, called `name`, its menu: by a right-click, and from a "..." on the tile
+    /// while the pointer or the keyboard is on it, or while the tile is on.
+    pub fn attach(
+        &mut self,
+        ui: &egui::Ui,
+        r: &egui::Response,
+        editor: &Editor,
+        tile: &Tile,
+        name: &str,
+    ) {
         let on = self.on.as_ref() == Some(tile);
         crate::theme::says_on(r, on);
         if on {
@@ -167,6 +175,52 @@ impl LibraryMenu {
                 ui.close();
             }
         });
+        let id = r.id.with("more");
+        let near = on
+            || ui.rect_contains_pointer(r.rect)
+            || r.has_focus()
+            || ui.memory(|m| m.has_focus(id))
+            || egui::Popup::is_id_open(ui.ctx(), id.with("popup"));
+        if !near {
+            return;
+        }
+        let at = egui::Rect::from_min_size(
+            r.rect.right_top() + egui::vec2(-27.0, 3.0),
+            egui::Vec2::splat(crate::theme::TARGET),
+        );
+        let dots = ui.interact(at, id, egui::Sense::click());
+        dots.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Button, true, format!("More for {name}"))
+        });
+        let line = if dots.hovered() || dots.has_focus() {
+            crate::theme::SIGNAL
+        } else {
+            crate::theme::LINE
+        };
+        ui.painter().rect(
+            at,
+            4.0,
+            crate::theme::RAISED,
+            egui::Stroke::new(1.0, line),
+            egui::StrokeKind::Inside,
+        );
+        ui.painter().text(
+            at.center(),
+            egui::Align2::CENTER_CENTER,
+            "...",
+            egui::FontId::proportional(13.0),
+            crate::theme::TEXT,
+        );
+        let picked = egui::Popup::menu(&dots).show(|ui| {
+            let pick = self.items(ui, editor, tile);
+            if pick.is_some() {
+                ui.close();
+            }
+            pick
+        });
+        if let Some(pick) = picked.and_then(|p| p.inner) {
+            self.picked = Some((tile.clone(), pick));
+        }
     }
 
     fn items(&self, ui: &mut egui::Ui, editor: &Editor, tile: &Tile) -> Option<Pick> {

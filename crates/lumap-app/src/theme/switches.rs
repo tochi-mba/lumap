@@ -151,10 +151,9 @@ pub fn named(response: Response, full_name: &str) -> Response {
 
 /// A "..." that opens a menu: the way to it for who does not right-click, or uses the keyboard.
 /// Heard as "More for `what`".
-pub fn more<R>(ui: &mut Ui, what: &str, menu: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+pub fn more(ui: &mut Ui, what: &str, menu: impl FnOnce(&mut Ui)) -> Response {
     let opened = ui.menu_button("...", menu);
-    named(opened.response, &format!("More for {what}"));
-    opened.inner
+    named(opened.response, &format!("More for {what}"))
 }
 
 /// Tells a screen reader whether what this control switches is on: for an icon that shows it.

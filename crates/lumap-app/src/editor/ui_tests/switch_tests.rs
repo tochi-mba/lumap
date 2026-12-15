@@ -98,6 +98,32 @@ fn what_could_not_be_done_stays_until_it_is_closed() {
     );
 }
 
+/// What only a right-click did before has a "..." that Tab reaches.
+#[test]
+fn tiles_and_rows_have_a_menu_without_a_right_click() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Design");
+    // A row of the surface tree: the "..." is on the one that is in hand.
+    h.state_mut().editor.select_surface("logo", false);
+    settle(&mut h);
+    assert!(h.query_by_label("More for wall-left").is_none());
+    press(&mut h, "More for logo");
+    press(&mut h, "Send to back");
+    let order = h.state().editor.project.surfaces_for_output("right");
+    assert_eq!(order[0].id, "logo");
+
+    // A tile of the library: while it is on, and for who comes by with the keyboard.
+    design_library(&mut h);
+    assert!(h.query_by_label("More for Campfire").is_none());
+    press(&mut h, "Campfire");
+    assert!(h.state().editor.project.source("look-campfire").is_some());
+    press(&mut h, "More for Campfire");
+    assert!(h
+        .query_by_label(crate::editor::panels::steps::library_menu::INSPECT)
+        .is_some());
+}
+
 #[test]
 fn pictures_of_the_switches() {
     let Some(dir) = std::env::var_os("LUMAP_PICTURES").map(PathBuf::from) else {

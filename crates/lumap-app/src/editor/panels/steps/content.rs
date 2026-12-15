@@ -566,7 +566,7 @@ pub fn library_contents(
                                     if r.clicked() {
                                         clicked = Some(Tile::Look(i));
                                     }
-                                    menu.attach(&r, editor, &Tile::Look(i));
+                                    menu.attach(ui, &r, editor, &Tile::Look(i), LOOKS[i].name);
                                 }
                             });
                         });
@@ -605,7 +605,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Widget(preset));
                             }
-                            menu.attach(&r, editor, &Tile::Widget(preset));
+                            menu.attach(ui, &r, editor, &Tile::Widget(preset), preset.label());
                         }
                     });
                 }
@@ -634,7 +634,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Pet);
                             }
-                            menu.attach(&r, editor, &Tile::Pet);
+                            menu.attach(ui, &r, editor, &Tile::Pet, "Mote Pet");
                         }
                         for shape in shapes {
                             let (r, _) = tile_response(
@@ -647,7 +647,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Illusion(shape));
                             }
-                            menu.attach(&r, editor, &Tile::Illusion(shape));
+                            menu.attach(ui, &r, editor, &Tile::Illusion(shape), shape.label());
                         }
                     });
                 }
@@ -710,7 +710,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Source(id.clone()));
                             }
-                            menu.attach(&r, editor, &Tile::Source(id.clone()));
+                            menu.attach(ui, &r, editor, &Tile::Source(id.clone()), id);
                         }
                     });
                 }
@@ -736,7 +736,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Camera);
                             }
-                            menu.attach(&r, editor, &Tile::Camera);
+                            menu.attach(ui, &r, editor, &Tile::Camera, "Camera");
                         });
                     }
                     content_drop::spout_fold(ui, editor, &mut state.spout_sender);
@@ -770,7 +770,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Pattern(p));
                             }
-                            menu.attach(&r, editor, &Tile::Pattern(p));
+                            menu.attach(ui, &r, editor, &Tile::Pattern(p), name);
                         }
                         if show_white {
                             let (r, _) = tile_response(
@@ -783,7 +783,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::White);
                             }
-                            menu.attach(&r, editor, &Tile::White);
+                            menu.attach(ui, &r, editor, &Tile::White, "White");
                         }
                     });
                 }
