@@ -76,6 +76,7 @@ fn two_camera_scan(main: &str, side: &str, freeze_at: Option<usize>) -> (ScanSes
         },
         role: CameraRole::SecondView,
         view: lumap_core::camview::CameraView::default(),
+        beam_dimming: false,
     });
     let dir = tempfile::tempdir().unwrap();
     let start = Instant::now();

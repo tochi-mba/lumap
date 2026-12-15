@@ -70,6 +70,7 @@
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
             <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
@@ -258,8 +259,9 @@ phone's battery); <code>style</code> is <code>orb</code>, <code>minimal</code>, 
 surface, and <code>/source/&lt;id&gt;/style</code> and the rest change it live.
 <code>{&quot;do&quot;: &quot;ambient&quot;, &quot;enabled&quot;: true, &quot;after&quot;: 20, &quot;fade&quot;: 3, &quot;level&quot;: 0.8, &quot;on&quot;: true}</code>
 sets what is given: <code>on</code> shows it now or sends it away, <code>hold</code> keeps it off, <code>hour</code> holds an hour of the day
-(0 to 24) in place of the clock's so the pieces of that part of the day can be looked at now
-(<code>&quot;hour&quot;: null</code> follows the clock again). <code>ambient</code> in
+(0 to 24) on the wall in place of the clock's, so the pieces of that part of the day can be looked
+at and photographed now (<code>&quot;hour&quot;: null</code> follows the clock again, as it does by itself after ten
+minutes; automations and the lamp keep the real time). <code>ambient</code> in
 <code>/lab/state</code> has the settings, <code>state</code> (<code>off</code>, <code>waiting</code>, <code>fading_in</code>, <code>on</code>, <code>fading_out</code>),
 <code>mix</code>, <code>next_in</code>, <code>hour</code> (the hour it is at; null while no piece has hours of its own), <code>held_hour</code> and every piece in full. Never rewrite the show file for content:
 <code>{&quot;do&quot;: &quot;add_source&quot;, &quot;id&quot;: &quot;film&quot;, &quot;content&quot;: {&quot;kind&quot;: &quot;video&quot;, &quot;path&quot;: &quot;a.mp4&quot;}}</code> and
@@ -349,7 +351,8 @@ changed (<code>read</code>, <code>improved</code>, <code>filled</code>, <code>fl
 answers the same <code>closeups</code> record. Refused during a show.</li>
 <li><code>closeup</code>, <code>projector_check</code> and <code>outline_check</code> work while live as long as no show is
 running: a room that idles in its ambient scene is always live, and the scene steps aside for
-the check's pictures and comes back afterwards. During a show they refuse.</li>
+the check's pictures and comes back afterwards. During a show they refuse, and
+<code>projector_check</code> also refuses while the wall is blacked out.</li>
 <li><code>POST /lab/closeup</code> with <code>{&quot;projector&quot;: &quot;wall&quot;, &quot;box&quot;: [x, y, w, h]}</code> (projector
 pixels) scans that box again close-up and reads it into the room scan: grey everywhere
 else so a phone's exposure holds still, stripes lit for what the object reads under that
@@ -360,13 +363,17 @@ stripes, each photo the median of 7 frames taken 1.8 s after it goes up, and a f
 levels between a stripe and its inverse where the usual is 6. Several minutes for a box.</li>
 <li><code>POST /lab/projector_check</code> with <code>{&quot;projector&quot;: &quot;wall&quot;}</code> puts the projector white, then
 black, and says whether its light still lands where its scan saw it land: <code>moved</code> (<code>null</code>
-when the camera sees no light from it), <code>overlap</code> (how much of the two footprints agree, 0
-to 1), <code>dx</code> and <code>dy</code> (how far the footprint's centre moved, camera pixels), <code>size</code> (now over
-then), <code>camera</code> (the camera's own shift, found from the black photos and taken out),
-<code>inside</code> (the share of the light seen now that lands inside the scan's footprint), <code>seen</code>
-(the share of the scan's footprint seen lit now) and <code>say</code>. Moved means light landing
-outside the scan's footprint, or, with the whole picture seen, under 85 % overlap, over
-4 px, or over 10 % bigger or smaller: a knocked, re-zoomed or keystoned projector. By day
+when that cannot be told), <code>answer</code>, <code>slide</code> (<code>dx</code> and <code>dy</code> in the projector's own pixels, when
+it moved as a whole), <code>overlap</code> (how much of the two footprints agree, 0 to 1), <code>dx</code> and <code>dy</code>
+(how far the footprint's centre moved, camera pixels; somebody in the light moves it too),
+<code>size</code> (now over then), <code>camera</code> (the camera's own shift, found from the black photos or, in a
+dark room, from the middle of the white ones, and taken out; <code>sure</code> is false when neither
+showed it), <code>inside</code> (the share of the light seen now that lands inside the scan's footprint),
+<code>seen</code> (the share of the scan's footprint seen lit now) and <code>say</code>. The <code>answer</code> asks the four
+sides of the light, each on its own: <code>still</code>; <code>moved</code>, only when opposite sides say the same;
+<code>reshaped</code> (zoomed or tilted); <code>in_the_way</code> when they disagree, which is what a person, a cat or
+a new chair in the light does; <code>cannot_tell</code> when too little of the outline is in the picture, or
+by day. Act only on <code>moved</code>. By day
 the camera sees the projector's light only on dark surfaces (pale paint brightens by a few
 levels), so <code>seen</code> falls: that is not a move. Where it can be seen its brightening is then
 matched with the scan's to find any shift, and when that cannot be told <code>moved</code> is <code>null</code>

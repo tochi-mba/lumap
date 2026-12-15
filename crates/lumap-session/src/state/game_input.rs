@@ -179,7 +179,7 @@ impl Editor {
     /// The camera rarely looks square at the wall, and with two projectors it sees both, so
     /// how far across its picture a hand is says little about how far across the stage it is.
     /// A scan knows which projector pixel each camera pixel sees: the point is taken through
-    /// every ready scan made with this camera (`vision_cam`, when known) that sees it, each
+    /// every ready scan that holds a map of this camera's (`vision_cam`, when known) that sees it, each
     /// projector's place on the stage gives an answer, and where projectors overlap the
     /// answers are averaged. With no scan seeing the point, its share of the camera's picture
     /// is the best there is; a point that is no point at all is the middle.
@@ -196,18 +196,10 @@ impl Editor {
         let (wide, tall) = (f64::from(cam_size.0), f64::from(cam_size.1));
         let mut on_stage = Vec::new();
         for scan in self.scans.ready() {
-            // A scan made through another camera says nothing about what this one sees.
-            let own = vision_cam
-                .is_none_or(|cam| scan.stats.camera.is_empty() || cam == scan.stats.camera);
-            let corr = &scan.corr;
-            let in_scan = Vec2::new(
-                at.x * f64::from(corr.cam_w) / wide,
-                at.y * f64::from(corr.cam_h) / tall,
-            );
-            if let Some(lit) = corr.sample(in_scan).filter(|_| own) {
-                let across = lit.x / f64::from(corr.proj_w.max(1));
-                let down = lit.y / f64::from(corr.proj_h.max(1));
-                let place = stage_point_for_output(&self.project, &scan.projector, [across, down]);
+            // A scan that holds no map of this camera's says nothing about what it sees.
+            let eye = scan.eye(vision_cam.unwrap_or_default());
+            if let Some(lit) = eye.and_then(|e| e.see(at, cam_size)) {
+                let place = stage_point_for_output(&self.project, &scan.projector, [lit.x, lit.y]);
                 on_stage.push(place);
             }
         }

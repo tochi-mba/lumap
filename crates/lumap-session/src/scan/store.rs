@@ -1,6 +1,7 @@
 //! Scan persistence (`scan.toml` + PNG maps) and background `ScanStore` loader.
 
 use super::data::ScanData;
+use super::times::{CameraTimes, How, Timing};
 use lumap_core::camview::CameraView;
 use lumap_vision::correspondence::{Correspondence, ProjectorMap};
 use lumap_vision::{find, screen, Gray, Rgba};
@@ -112,8 +113,8 @@ pub struct ScanStore {
     view: CameraView,
     /// Names the user gave found surfaces this session, by projector and place in its list.
     names: HashMap<(String, usize), String>,
-    /// Each camera's lag behind the projectors as the last scan measured it, by camera.
-    lags: HashMap<String, std::time::Duration>,
+    /// How far each camera runs behind the projectors.
+    times: CameraTimes,
     /// What the extra cameras read of each projector in the last quick (coarse) check, by
     /// projector, with when it landed: Place by light judges a camera's new spot from it.
     coarse: HashMap<String, Coarse>,
@@ -223,14 +224,25 @@ impl ScanStore {
             .map(String::as_str)
     }
 
-    /// Remembers `camera`'s lag behind the projectors as a scan measured it.
-    pub fn note_lag(&mut self, camera: &str, lag: std::time::Duration) {
-        self.lags.insert(camera.to_string(), lag);
+    /// Keeps the cameras' delays in `file` from now on, and takes up what it holds.
+    pub fn keep_times(&mut self, file: &Path) {
+        self.times = CameraTimes::open(file);
     }
 
-    /// `camera`'s lag behind the projectors as the last scan measured it.
+    /// Remembers `camera`'s lag behind the projectors, and what measured it.
+    pub fn note_lag(&mut self, camera: &str, lag: std::time::Duration, how: How) {
+        let now = std::time::SystemTime::now();
+        self.times.note(camera, Timing::new(lag, how, now));
+    }
+
+    /// `camera`'s lag behind the projectors as it was last measured.
     pub fn lag(&self, camera: &str) -> Option<std::time::Duration> {
-        self.lags.get(camera).copied()
+        self.timing(camera).map(Timing::lag)
+    }
+
+    /// The same with when and how it was measured.
+    pub fn timing(&self, camera: &str) -> Option<&Timing> {
+        self.times.get(camera)
     }
 
     /// Keeps what the extra cameras read of `projector` in a quick check.

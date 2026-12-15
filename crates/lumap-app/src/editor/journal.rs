@@ -1,6 +1,6 @@
 //! Operational state written once when it changes, so every run leaves a useful history.
 
-use super::camera::{CameraStatus, WENT_DARK};
+use super::camera::{CameraStatus, WENT_DARK, WENT_PAUSED};
 use super::{panels, LumapApp};
 use lumap_core::project::CameraSetup;
 use std::time::{Duration, Instant};
@@ -59,7 +59,8 @@ impl CameraLog {
                 let asked = *self.asked.get_or_insert(now);
                 match status {
                     CameraStatus::Failed(why)
-                        if why == WENT_DARK && now.duration_since(asked) < SETTLING =>
+                        if (why == WENT_DARK || why == WENT_PAUSED)
+                            && now.duration_since(asked) < SETTLING =>
                     {
                         (Info, format!("{slot}: no picture yet"))
                     }

@@ -70,6 +70,7 @@
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
             <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
@@ -170,6 +171,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#presence">Presence</a></li>
           <li class="level-3"><a href="#empty-room-rules">Empty-room rules</a></li>
+          <li class="level-3"><a href="#when-somebody-stands-in-front-of-the-projector">When somebody stands in front of the projector</a></li>
           <li class="level-2"><a href="#the-manual-override">The manual override</a></li>
           <li class="level-2"><a href="#addresses">Addresses</a></li>
         </ul>
@@ -197,6 +199,9 @@ stays away) to save the lamp, and the room lamp follows.</li>
 open, or its pictures stopped coming for three seconds, as a phone webcam's do). Presence
 then decides nothing: the scene stays as bright as it is set and the room is run by hand.</li>
 </ul>
+<p>A scan or a position check needs the camera for itself. Presence then holds still: the quiet time
+goes on from where it was once the camera looks at the room again. Only a camera that is gone
+starts it from nothing.</p>
 <p>It is debounced and has hysteresis, so a flicker never wakes a dark room and someone sitting
 still is not dimmed on: waking needs motion over <em>Wake threshold</em> that lasts <em>Wake after
 motion for</em>; once awake, motion over the lower <em>Stay threshold</em> keeps the room awake.
@@ -207,6 +212,9 @@ choices by hand (below), and a running show always has the wall.</p>
 <p>While presence sees the room, every whole minute nobody is seen sends <em>Room empty</em> to the
 rules, so a rule <em>Room empty 60 min</em> fires once per empty spell, an hour after the last
 person left (and again only after someone has come and gone).</p>
+<h3 id="when-somebody-stands-in-front-of-the-projector">When somebody stands in front of the projector <a class="heading-link" href="#when-somebody-stands-in-front-of-the-projector" aria-label="Link to: When somebody stands in front of the projector"><span aria-hidden="true">#</span></a></h3>
+<p>Presence never turns the projector's light off a person. A second camera can: see <a href="../rig/beam-dimming.html">When somebody
+stands in the beam</a>.</p>
 <h2 id="the-manual-override">The manual override <a class="heading-link" href="#the-manual-override" aria-label="Link to: The manual override"><span aria-hidden="true">#</span></a></h2>
 <p>These are the room changed by hand: <em>On Now</em> or <em>Off</em> on the room switch, <em>Ambient
 brightness</em>, an Atmosphere, a piece's opacity or visibility from a controller, and the

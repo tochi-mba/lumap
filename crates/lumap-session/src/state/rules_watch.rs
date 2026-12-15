@@ -175,6 +175,26 @@ impl Editor {
         self.rules_listen_for(|t| matches!(t, RuleTrigger::MusicChanged { .. }))
     }
 
+    /// True when a rule waits for somebody in a camera zone, or for the room to empty or fill,
+    /// which the zones tell too (so the camera runs).
+    #[must_use]
+    pub fn rules_need_zones(&self) -> bool {
+        self.rules_listen_for(|t| {
+            matches!(
+                t,
+                RuleTrigger::CameraZone { .. }
+                    | RuleTrigger::RoomEmpty { .. }
+                    | RuleTrigger::RoomActive
+            )
+        })
+    }
+
+    /// True when a rule waits for a hand gesture (so the camera runs and looks for hands).
+    #[must_use]
+    pub fn rules_need_hands(&self) -> bool {
+        self.rules_listen_for(|t| matches!(t, RuleTrigger::HandGesture { .. }))
+    }
+
     /// Takes a device status reading: the laptop's and the phone's battery (`Battery low`)
     /// and the Wi-Fi (`Wi-Fi lost`).
     pub fn tick_rule_device(&mut self, reading: &Reading, now_s: f64) {

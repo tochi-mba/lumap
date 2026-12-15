@@ -15,6 +15,7 @@ mod spots;
 mod stage;
 pub mod studio;
 pub mod walkaround_ui;
+pub use walkaround_ui::WalkDepth;
 
 pub use studio::StudioTab;
 
@@ -182,11 +183,8 @@ fn sheet_body(
             let in_use = hub
                 .resolve_kept(&editor.project.camera.device)
                 .unwrap_or_default();
-            let status = hub.status();
-            let problem = Some(why.as_str());
-            if let Some(rec) =
-                preflight::classify_camera_problem(&status, problem, !names.is_empty())
-            {
+            let health = hub.health(&in_use);
+            if let Some(rec) = preflight::after_scan(&health, why, !names.is_empty()) {
                 preflight::recovery_card(ui, &rec, &names, &in_use, editor, hub, actions);
             } else {
                 ui.label(RichText::new(why).color(crate::theme::LIVE));

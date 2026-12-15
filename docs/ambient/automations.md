@@ -45,7 +45,7 @@ trace for *Try this rule now*, *Turn rule off* (or on), *Duplicate rule*, *Copy 
 | Notification | The phone remote's `/api/notify`, OSC `/notify/<topic>`, the lab, or *Send test notification* |
 | Cue GO | A cue starting |
 | Ambient changes | The ambient scene coming onto or leaving the wall |
-| Camera zone, Hand gesture | The camera's zones and hand tracking |
+| Camera zone, Hand gesture | Somebody coming into one of the camera's zones, or a hand gesture; nothing needs to be tied to it with Camera learn |
 | Controller button | A controller button press (not while a built-in game has the controller) |
 | Time of day | The clock entering a part of the day; with *Follow real sun* the parts follow today's sun |
 | Sun event | Sunrise or sunset: today's real ones with *Follow real sun*, else 07:00 and 18:00 |
@@ -58,7 +58,10 @@ trace for *Try this rule now*, *Turn rule off* (or on), *Duplicate rule*, *Copy 
 | Music changes | The show's soundtrack, else the computer's media session, starting, stopping or changing song |
 | Projector moved | The camera finding that the rig no longer fits its scan |
 
-Battery, Wi-Fi and the media session are only read while a rule waits for them.
+Battery, Wi-Fi and the media session are only read while a rule waits for them. The camera is the
+same: a rule that is on and waits for a zone, a gesture or an empty room starts it and keeps it
+running. One visit fires a *Camera zone* rule once: somebody who comes in, stands still and walks
+out again is one visit, however long they stay (up to five minutes without moving).
 
 ## Conditions
 

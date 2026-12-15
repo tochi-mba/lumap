@@ -70,6 +70,7 @@
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
             <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
@@ -164,6 +165,15 @@
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#look-at-another-hour">Look at another hour</a></li>
+          <li class="level-2"><a href="#the-rooms-clock">The room's clock</a></li>
+          <li class="level-2"><a href="#follow-the-real-sun">Follow the real sun</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#ambient">Ambient</a></li><li aria-current="page">Parts of the day</li></ol></nav>
 <h1 id="parts-of-the-day">Parts of the day</h1>
@@ -174,8 +184,18 @@ of the day: <em>Dawn</em> (5 to 7), <em>Morning</em> (7 to 10), <em>Midday</em> 
 A daylit room needs bolder, brighter pictures than the same room at dusk or after dark, so
 put one for each on a surface and the clock picks; the swap happens on the hour, at once. A
 part of the day with no piece of its own shows only the pieces marked <em>All day</em>, such as a
-clock. Any other hours can be written in the show file (<code>hours = { from = 6.5, until = 9.0 }</code>
+clock; with none of those either, the wall fades to black until the next part of the day that has
+one. Any other hours can be written in the show file (<code>hours = { from = 6.5, until = 9.0 }</code>
 on the piece; <code>until</code> may be past midnight).</p>
+<h2 id="look-at-another-hour">Look at another hour <a class="heading-link" href="#look-at-another-hour" aria-label="Link to: Look at another hour"><span aria-hidden="true">#</span></a></h2>
+<p><em>Preview an hour</em> under <strong>Timing, style &amp; daylight</strong> draws the scene as it is at any hour in the
+picture on your screen. The wall, the automations and the room lamp keep the real time.</p>
+<h2 id="the-rooms-clock">The room's clock <a class="heading-link" href="#the-rooms-clock" aria-label="Link to: The room's clock"><span aria-hidden="true">#</span></a></h2>
+<p>The scene, the automations, the lamp and the sun read one clock, the computer's, and follow summer
+time the moment it changes. For a second or two after a start, while lumap asks the computer for
+its time zone, a scene with parts of the day stays dark rather than show the wrong ones. If the
+computer does not say, the card tells you that lumap does not know the local time, and it goes by
+the last offset it was told.</p>
 <h2 id="follow-the-real-sun">Follow the real sun <a class="heading-link" href="#follow-the-real-sun" aria-label="Link to: Follow the real sun"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Solar day parts.</strong> Under <em>Ambient</em>, <em>Day parts</em> can stay on <em>Fixed hours</em> or switch to
 <em>Follow real sun</em> (NOAA calculation from latitude/longitude or a timezone guess) so Dawn,

@@ -36,6 +36,8 @@ impl LumapApp {
             && !self.live.align.busy()
             && self.live.beacon.is_none()
             && self.editor.scan_pattern.is_none()
+            // Its full white would light whoever the dimming keeps out of the light.
+            && self.editor.beams.is_empty()
             && self.camera_device().is_some()
     }
 

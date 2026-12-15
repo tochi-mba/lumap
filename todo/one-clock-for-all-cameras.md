@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: vision
 files: [crates/lumap-session/src/vision.rs]
-depends: [cameras-come-back-by-themselves]
+depends: []
 added: 2026-12-15
 ---
 What is wrong: **A stuck picture is believed for ever.** Found by the other two auditors as well

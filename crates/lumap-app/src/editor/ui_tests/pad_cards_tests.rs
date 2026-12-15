@@ -182,6 +182,20 @@ fn eight_controllers_fit_a_narrow_panel_each_with_names_of_its_own() {
             let title = h.get_by_label(&name).rect();
             assert!(title.height() < 30.0, "{name} is wrapped: {title:?}");
         }
+        let line = |label: &str| h.get_by_label(label).rect().center().y;
+        let (first, last) = (lamp_label("Pad 1"), more_label("Pad 1", false));
+        let apart = (line(&first) - line(&last)).abs();
+        assert!(apart < 2.0, "a player's buttons share a line at {wide}");
+        // Nothing sticks out of the panel: the numbers beside the sliders end before the canvas.
+        let canvas = h.get_all_by_label("Stage view").next().unwrap();
+        let edge = canvas.rect().min.x;
+        for number in h.get_all_by_role(Role::SpinButton) {
+            let r = number.rect();
+            assert!(
+                r.min.x >= edge || r.max.x <= edge,
+                "{r:?} at {wide}: {edge}"
+            );
+        }
     }
 }
 
@@ -226,7 +240,7 @@ fn a_lamp_is_picked_up_to_play_with_and_put_back_where_it_was() {
     click(&mut h, &lamp_label("Pad 2"));
     h.state_mut().editor.place_lamp(&lamp, place(0.4));
     show(&mut h, &pads);
-    assert!(says(&h, "Stands in left's light"));
+    assert!(says(&h, "Located, in projector left's light"));
     assert!(!says(&h, NOT_LOCATED));
 
     click(&mut h, &play_label("Pad 2"));
@@ -235,7 +249,10 @@ fn a_lamp_is_picked_up_to_play_with_and_put_back_where_it_was() {
     click(&mut h, &lamp_label("Pad 2"));
     show(&mut h, &pads);
     assert_eq!(role(&h, 1), ControllerRole::RoomLamp);
-    assert!(says(&h, "Stands in left's light"), "its place was kept");
+    assert!(
+        says(&h, "Located, in projector left's light"),
+        "its place was kept"
+    );
     assert!(h.state().editor.status.contains("where it stood before"));
 }
 
@@ -252,6 +269,13 @@ fn a_lamp_that_goes_is_missed_by_name_and_can_be_forgotten() {
     pads[1].state.battery = Some("Dying");
     show(&mut h, &pads);
     assert!(says(&h, LOW_LAMP), "warned about before it dies");
+    assert!(h.query_by_label("Shelf: Battery low").is_some());
+    click(&mut h, &more_label("Shelf", false));
+    assert!(says(&h, "Battery: nearly flat"));
+    assert!(
+        !says(&h, "Battery: high"),
+        "only on the card that was opened"
+    );
 
     show(&mut h, &pads[..1]);
     assert!(says(&h, AWAY));

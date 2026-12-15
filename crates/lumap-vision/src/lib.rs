@@ -49,6 +49,8 @@ pub mod sides;
 pub mod snap;
 pub mod spots;
 pub mod square;
+mod stereo_fit;
+pub mod stereo_pose;
 pub mod studio;
 pub mod touch;
 pub mod trace;
