@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A haptic clip saved with the show plays by name from a game or OSC (`/game/rumble clip:<name>`); before, only the presets did.
 - A projector window fills its display again. It was never sent full screen (since 2026-12-12), so on a laptop scaled to 125 % it sat a fifth too low, with the desktop showing above it and the taskbar over it. A window that does not take full screen is now asked again. While one still falls short, the status pill and the stage view say it is not full screen instead of calling it live full screen.
 - A show or ambient room with a room widget in it (moon and sun, breath pacer, timer, any of them) can be opened again. lumap wrote the widget's source with two `kind` keys, which no reader accepts, so the saved show and its autosave were refused. Files already written that way open too.
 - A controller that goes away can no longer freeze lumap. Rumble and light bar commands went to the controller helper from the frame loop, which waited for ever once the helper stopped reading; they now go through a thread of their own.
