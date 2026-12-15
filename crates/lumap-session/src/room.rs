@@ -8,7 +8,7 @@
 //! render loop only ever picks up the newest frame.
 
 use super::scan::ScanData;
-use super::vision::{PaintFloor, Shared as VisionShared, OFF_CANVAS};
+use super::vision::{PaintFloor, Seen, Shared as VisionShared, OFF_CANVAS};
 use lumap_core::game::ControllerLocation;
 use lumap_core::geom::Vec2;
 use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
@@ -476,13 +476,11 @@ fn room_solids<'a>(state: &'a mut State, scan: Option<&ScanData>) -> Option<&'a 
     state.solids.as_ref()
 }
 
-/// Camera pixel → source pixel, through the scan.
-fn to_source(scan: &ScanData, cam: Vec2, size: (u32, u32)) -> Option<Vec2> {
-    let p = scan.corr.sample(cam)?;
-    Some(Vec2::new(
-        p.x * f64::from(size.0) / f64::from(scan.corr.proj_w),
-        p.y * f64::from(size.1) / f64::from(scan.corr.proj_h),
-    ))
+/// Where `at` in the picture `seen` was read from is on the source, through the map the scan
+/// holds for that camera. `None` for a camera the scan does not know.
+fn to_source(scan: &ScanData, seen: &Seen, at: Vec2, size: (u32, u32)) -> Option<Vec2> {
+    let n = scan.eye(&seen.camera)?.see(at, seen.size)?;
+    Some(Vec2::new(n.x * f64::from(size.0), n.y * f64::from(size.1)))
 }
 
 /// Where a fingertip a drawing camera sees is, across and down a `0..=1` square. A drawing
@@ -512,7 +510,7 @@ fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<
     match input {
         PaintInput::Light => {
             let scan = inputs.scan.as_ref()?;
-            seen.spot.and_then(|(p, _)| to_source(scan, p, size))
+            seen.spot.and_then(|(p, _)| to_source(scan, &seen, p, size))
         }
         PaintInput::Hand => {
             let pinching = seen
@@ -532,35 +530,22 @@ fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<
                 ));
             }
             let scan = inputs.scan.as_ref()?;
-            to_source(scan, tip, size)
+            to_source(scan, &seen, tip, size)
         }
     }
 }
 
-/// Maps a pinching fingertip `tip` in `vision_cam` coordinates (`cam_size`) onto normalised
-/// projector coordinates (`[0..1]^2`) for `scan`, avoiding cross-camera `scan.corr` warping when
-/// `vision_cam` is a dedicated drawing camera different from `scan.stats.camera`. A drawing
-/// camera's picture is mirrored, as it is for paint.
+/// Where a fingertip `tip` in the picture `seen` was read from is on the projector of `scan`,
+/// across and down from 0 to 1: through the map the scan holds for that camera. A camera it
+/// does not know places nothing on the wall, unless the show says it `draws`: that one's
+/// picture is the whole wall, mirrored, as it is for paint.
 #[must_use]
-pub fn map_hand_to_projector(
-    scan: &ScanData,
-    tip: Vec2,
-    cam_size: (u32, u32),
-    vision_cam: Option<&str>,
-) -> Option<Vec2> {
-    let separate_draw_cam =
-        vision_cam.is_some_and(|c| !scan.stats.camera.is_empty() && c != scan.stats.camera);
-    if separate_draw_cam {
-        if let Some(n) = mirrored(tip, cam_size) {
-            return Some(n);
-        }
+pub fn map_hand_to_projector(scan: &ScanData, seen: &Seen, tip: Vec2, draws: bool) -> Option<Vec2> {
+    match scan.eye(&seen.camera) {
+        Some(eye) => eye.see(tip, seen.size),
+        None if draws => mirrored(tip, seen.size),
+        None => None,
     }
-    scan.corr.sample(tip).map(|p| {
-        Vec2::new(
-            p.x / f64::from(scan.corr.proj_w),
-            p.y / f64::from(scan.corr.proj_h),
-        )
-    })
 }
 
 /// Whether a source watches the camera for people's shadows: a room effect that needs them,
@@ -595,14 +580,12 @@ fn shadow_mask(inputs: &Inputs, kind: &SourceKind, size: (u32, u32)) -> Gray {
     let (Some(scan), Some(vision)) = (&inputs.scan, &inputs.vision) else {
         return Gray::new(w, h);
     };
-    let mask = vision
-        .seen
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .shadows
-        .get(&scan.projector)
-        .cloned();
-    let Some(mask) = mask else {
+    let (mask, eye) = {
+        let seen = vision.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        let mask = seen.shadows.get(&scan.projector).cloned();
+        (mask, scan.eye(&seen.camera))
+    };
+    let (Some(mask), Some(eye)) = (mask, eye) else {
         return Gray::new(w, h);
     };
     let (sx, sy) = (
@@ -610,7 +593,7 @@ fn shadow_mask(inputs: &Inputs, kind: &SourceKind, size: (u32, u32)) -> Gray {
         f64::from(scan.corr.proj_h) / f64::from(h),
     );
     shadow::to_projector(&mask, w, h, &|p: Vec2| {
-        scan.map.sample(Vec2::new(p.x * sx, p.y * sy))
+        eye.map.sample(Vec2::new(p.x * sx, p.y * sy))
     })
 }
 

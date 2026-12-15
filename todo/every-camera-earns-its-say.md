@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: camera
 files: [crates/lumap-session/src/scan/reorient.rs, crates/lumap-app/src/editor/panels/steps/camera_slots.rs, crates/lumap-app/src/editor/moved.rs, crates/lumap-session/src/room.rs, crates/lumap-app/src/editor/live_camera.rs]
-depends: []
+depends: [camera-proves-it-sees-the-wall]
 added: 2026-12-15
 ---
 The half that needs no proof (a camera with its own map from this scan counts, no other does)
@@ -110,3 +110,5 @@ Paths: `app/`, `session/`, `vision/`, `core/`, `sources/` stand for crates/lumap
 on. Read from the code on 2026-12-15. The numbers come from a drawn room in a script (a flat wall,
 a projector 3 m away, people made of ellipsoids), not from the rig. The table of every situation
 and the sums behind this are in docs/plans/people-and-cameras.md.
+
+Note (2026-12-15, todos/camera): Built: the half without proof. ScanData::eye (crates/lumap-session/src/scan/eyes.rs) says whether a scan holds a camera's own map, at the turn it has now; pen, hand dot, shadows, torch, game pointer and companion all go through it, and a turned second camera says so on its card. Left: the trust table itself (needs the proof by light), the twice-a-second look whether a camera was moved in a live show (moved.rs), and turning a second camera's map with its picture.

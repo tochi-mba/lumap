@@ -376,9 +376,25 @@ fn view_row(ui: &mut egui::Ui, editor: &mut Editor, slot: &CameraSlot) {
             );
         }
     });
+    if turned_since_scan(editor, slot) {
+        ui.label(RichText::new(TURNED_SINCE_SCAN).color(crate::theme::WARNING));
+    }
     if let Some(v) = next {
         set_slot_view(editor, slot, v);
     }
+}
+
+/// What a camera's card says when its picture was turned or mirrored after the scan.
+pub const TURNED_SINCE_SCAN: &str =
+    "Turned since the scan. Scan again before it can follow anything on the wall.";
+
+/// Whether a scan holds a map of `slot`'s picture as it was before it was turned.
+fn turned_since_scan(editor: &Editor, slot: &CameraSlot) -> bool {
+    editor.scans.ready().iter().any(|scan| {
+        scan.views
+            .get(&slot.id)
+            .is_some_and(|v| v.stats.view != slot.view)
+    })
 }
 
 /// Sets `slot`'s turn and mirror, and its live picture with it.

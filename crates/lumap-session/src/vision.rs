@@ -144,6 +144,9 @@ fn raise_to_paint(floor: &mut Gray, white: &Gray, black: &Gray, paint: &PaintFlo
 /// The worker's latest report.
 #[derive(Debug, Clone, Default)]
 pub struct Seen {
+    /// The camera it was seen by, as the hub opens it: which of a scan's maps the places below
+    /// go through. Empty when it is not known.
+    pub camera: String,
     /// The spot, in camera pixels, and how strong it is.
     pub spot: Option<(Vec2, f64)>,
     /// Each zone's motion or presence, `0..=1`.
@@ -191,10 +194,11 @@ impl Vision {
     ) -> Self {
         let shared = Arc::new(Shared::default());
         let worker = Arc::clone(&shared);
+        let by = camera.to_string();
         let watched = Arc::clone(&stream);
         let thread = std::thread::Builder::new()
             .name("lumap-vision".into())
-            .spawn(move || run(&worker, &watched, models))
+            .spawn(move || run(&worker, &by, &watched, models))
             .ok();
         Self {
             shared,
@@ -338,7 +342,12 @@ pub fn hands_missing(models: Option<&std::path::Path>) -> Option<String> {
         })
 }
 
-fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, models: Option<std::path::PathBuf>) {
+fn run(
+    shared: &Shared,
+    camera: &str,
+    stream: &Arc<dyn CameraStream>,
+    models: Option<std::path::PathBuf>,
+) {
     let mut handless = hands_missing(models.as_deref());
     let mut last = 0u64;
     let mut spots = SpotTracker::new(SpotSettings::default());
@@ -370,6 +379,7 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, models: Option<std::path
         rgba.data.extend_from_slice(&frame.rgba);
         grey.fill_from_rgba_slice(frame.width, frame.height, &frame.rgba);
         let mut report = Seen {
+            camera: camera.to_string(),
             size: (frame.width, frame.height),
             ..Seen::default()
         };

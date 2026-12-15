@@ -767,6 +767,9 @@ impl LumapApp {
             .as_ref()
             .is_none_or(|v| v.camera() != device || !v.watches(&stream))
         {
+            // What another camera was expected to see says nothing about this one's picture.
+            self.live.shadows.clear();
+            self.live.lit.clear();
             self.vision = Some(Vision::start(&device, stream, vision::models_dir()));
         }
         let shadow_inputs = if shadows {
