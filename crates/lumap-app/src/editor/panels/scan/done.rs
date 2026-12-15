@@ -22,8 +22,6 @@ const APART: f32 = 0.3;
 const DRAWING: f32 = 0.7;
 /// The most found surfaces drawn and listed.
 const MOST: usize = 12;
-/// Puts the effect that is being tried in the show.
-pub const KEEP: &str = "Keep it in my show";
 
 /// The pictures of one projector's results, as textures.
 pub(super) struct Results {
@@ -137,7 +135,7 @@ fn try_on_wall(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("On your wall now, not in your show.").small());
             if ui
-                .button(KEEP)
+                .button(super::done_menu::KEEP)
                 .on_hover_text("Adds it to your show and opens it in Design. Undo takes it out.")
                 .clicked()
             {

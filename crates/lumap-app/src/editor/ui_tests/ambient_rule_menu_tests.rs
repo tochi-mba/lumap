@@ -123,6 +123,33 @@ fn a_pieces_menu_opens_duplicates_switches_previews_and_removes_it() {
 }
 
 #[test]
+fn a_rule_is_tried_and_put_back_from_the_same_place_and_not_in_a_show() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let id = h.state_mut().editor.add_rule(lumap_core::rules::Rule {
+        id: "dark".into(),
+        name: "Dark".into(),
+        enabled: true,
+        trigger: lumap_core::rules::RuleTrigger::Notification { topic: "*".into() },
+        conditions: Vec::new(),
+        run_during_show: false,
+        actions: vec![lumap_core::rules::RuleAction::Blackout { on: true }],
+        cooldown_seconds: 0.0,
+    });
+    workspace(&mut h, "Ambient");
+    for _ in 0..2 {
+        click(&mut h, "Try it: Dark");
+        assert!(h.state().editor.project.blackout);
+        click(&mut h, "Put it back: Dark");
+        assert!(!h.state().editor.project.blackout);
+    }
+    h.state_mut().editor.enter_show_mode();
+    rule_menu::apply(&mut h.state_mut().editor, &id, rule_menu::Pick::Try);
+    assert!(!h.state().editor.project.blackout);
+    assert!(h.state().editor.problem.is_some(), "it says why not");
+}
+
+#[test]
 fn a_rules_menu_duplicates_switches_tries_and_deletes_it() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
