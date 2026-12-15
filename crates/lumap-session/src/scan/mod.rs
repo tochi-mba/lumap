@@ -17,6 +17,7 @@ pub mod placement;
 pub mod preview;
 pub mod reorient;
 pub mod reveal;
+pub mod room3d;
 pub mod session;
 mod store;
 pub mod surface;

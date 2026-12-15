@@ -147,7 +147,7 @@ impl LumapApp {
 
     /// How far `camera` runs behind the projectors: as it was last measured, kept from one day
     /// to the next, else what the last scan here found.
-    fn lag_of(&self, camera: Option<&str>) -> Option<Duration> {
+    pub(in crate::editor) fn lag_of(&self, camera: Option<&str>) -> Option<Duration> {
         camera
             .and_then(|key| self.editor.scans.lag(key))
             .or(self.live.camera_lag)

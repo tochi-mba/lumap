@@ -263,7 +263,7 @@ fn point_in_surface_and_describe_location_behave_cleanly() {
     };
     assert_eq!(
         describe_location(&loc),
-        "Controller located on wall-left (left: 25%, 50%)"
+        "Controller located on wall-left (projector left: 25%, 50%)"
     );
     assert!(describe_place("Shelf", &loc).starts_with("Shelf located on wall-left"));
 }

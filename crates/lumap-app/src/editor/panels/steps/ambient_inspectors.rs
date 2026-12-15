@@ -406,7 +406,9 @@ fn notice_timing_controls(
     (sp_r, col_r, ps_r, wd_r)
 }
 
-fn suggested_text_bands_ui(
+/// Bands of wall flat and sharp enough to read text on, each a button that puts the surface
+/// showing source `source_id` there: of an ambient piece, or one placed by hand.
+pub(super) fn suggested_text_bands_ui(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     source_id: &str,

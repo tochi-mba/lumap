@@ -7,6 +7,7 @@ mod ambient_sections;
 pub mod ambient_widget_inspector;
 pub mod ambient_widgets;
 pub mod arcade_banner;
+pub mod beam_ui;
 pub mod beat_strip;
 pub mod bus;
 pub mod camera;

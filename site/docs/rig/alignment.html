@@ -70,6 +70,7 @@
             <li><a href="camera.html">The camera</a></li>
             <li><a href="phone-camera.html">A phone as the camera</a></li>
             <li><a href="several-cameras.html">Several cameras</a></li>
+            <li><a href="beam-dimming.html">When somebody stands in the beam</a></li>
             <li><a href="action-camera.html">An action camera over Wi-Fi</a></li>
             <li><a href="scan.html">Scan the room</a></li>
             <li><a href="scan-daylight.html">Scan in daylight</a></li>
@@ -164,6 +165,14 @@
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#what-does-not-fit-the-wall">What does not fit the wall</a></li>
+          <li class="level-2"><a href="#before-going-live">Before going live</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">Check the alignment</li></ol></nav>
 <h1 id="check-the-alignment">Check the alignment</h1>
@@ -184,8 +193,14 @@ sides are never counted as aligned. <em>Apply corrections</em> moves the corners
 or the mesh's edge) by what was measured, carried into projector pixels by the scan, as one
 undo step; <em>Check again</em> measures afresh; <em>Apply and check until aligned</em> repeats both until
 every side is within the tolerance, three rounds at most. Outlines that share an edge are
-photographed separately. It needs the projectors' windows open, a room scan and the camera, and
+photographed separately. A wide lens bends straight edges in the picture: lumap takes the bend
+the room scan measured out of it first. It needs the projectors' windows open, a room scan and the camera, and
 waits while a show is running.</p>
+<h2 id="what-does-not-fit-the-wall">What does not fit the wall <a class="heading-link" href="#what-does-not-fit-the-wall" aria-label="Link to: What does not fit the wall"><span aria-hidden="true">#</span></a></h2>
+<p>Under <em>Verify &amp; refine</em> a surface's inspector lists, in the warning colour, what its projector shows
+that does not fit the scanned wall: light across a step or into a blend's soft edge, glare on pale
+paint, hard edges that miss the room's, lines too thin for the focus. It is advice, and the same the
+Go live check gives.</p>
 <h2 id="before-going-live">Before going live <a class="heading-link" href="#before-going-live" aria-label="Link to: Before going live"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Before going live</strong> the check adds a camera line: <em>Check with the camera</em> tests that each
 projector is still where it was scanned; <em>Re-align</em> moves every surface of a bumped projector to

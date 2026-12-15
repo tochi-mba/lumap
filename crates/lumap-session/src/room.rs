@@ -24,7 +24,7 @@ pub mod fields;
 pub mod light_fx;
 mod listening;
 mod nature;
-mod shadows;
+pub(crate) mod shadows;
 pub mod signals;
 mod solids;
 #[cfg(test)]
@@ -507,6 +507,10 @@ fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<
     }
     let vision = inputs.vision.as_ref()?;
     let seen = vision.seen.lock().unwrap_or_else(PoisonError::into_inner);
+    if seen.stale(Instant::now(), vision.delay()) {
+        // The camera stopped: the pen is lifted, wherever it was last seen.
+        return None;
+    }
     match input {
         PaintInput::Light => {
             let scan = inputs.scan.as_ref()?;

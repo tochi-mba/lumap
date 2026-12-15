@@ -16,37 +16,116 @@ pub fn placing_hint(name: &str) -> String {
     format!("Click where {name} stands. Esc to stop.")
 }
 
-/// One lamp's mark at `at`: filled in its light's colour while it is here, hollow while it is
-/// away.
-pub fn mark(painter: &egui::Painter, at: Pos2, lamp: &RoomLamp) {
-    let [r, g, b] = lamp.rgb;
-    let ring = if lamp.here {
-        crate::theme::INFO
-    } else {
-        crate::theme::MUTED
-    };
-    if lamp.here && lamp.rgb != [0, 0, 0] {
-        let light = Color32::from_rgb(r, g, b);
-        painter.circle_filled(at, 12.0, light.gamma_multiply(0.25));
-        painter.circle_filled(at, 4.0, light);
+/// Half the width of a lamp's ring.
+const RING: f32 = 8.0;
+
+/// The marks of the lamps of one picture, each where it stands: a ring filled in its light's
+/// colour while it is here, hollow while it is away, with its name beside it. A name keeps
+/// clear of the other lamps: it goes to whichever side is free, shortened when none is. The
+/// pointer or the keyboard on a ring shows the whole name.
+pub fn marks(ui: &egui::Ui, painter: &egui::Painter, lamps: &[(Pos2, &RoomLamp)]) {
+    let rings = lamps.iter().map(|(at, _)| ring_rect(*at));
+    let mut busy: Vec<Rect> = rings.collect();
+    for (at, lamp) in lamps {
+        let colour = ring_colour(lamp);
+        // On a dark tag, so it reads on any picture.
+        let written =
+            |text: String| painter.layout_no_wrap(text, egui::FontId::proportional(11.0), colour);
+        let clip = painter.clip_rect();
+        let whole = written(name_of(lamp));
+        let place = free_spot(*at, whole.size(), clip, &busy);
+        let (tag, galley) = if let Some(tag) = place {
+            (tag, whole)
+        } else {
+            let short = written(shortened(&name_of(lamp)));
+            let place = free_spot(*at, short.size(), clip, &busy);
+            let tag = place.unwrap_or_else(|| spots(*at, short.size(), clip)[0]);
+            (tag, short)
+        };
+        busy.push(tag);
+        painter.rect_filled(tag, 3.0, crate::theme::INK.gamma_multiply(0.78));
+        painter.galley(tag.min + TAG_EDGE, galley, colour);
     }
-    painter.circle_stroke(at, 8.0, Stroke::new(1.8, ring));
-    let text = if lamp.here {
+    // Over every name: where a lamp stands shows even in a crowd.
+    for (at, lamp) in lamps {
+        let [r, g, b] = lamp.rgb;
+        if lamp.here && lamp.rgb != [0, 0, 0] {
+            let light = Color32::from_rgb(r, g, b);
+            painter.circle_filled(*at, 12.0, light.gamma_multiply(0.25));
+            painter.circle_filled(*at, 4.0, light);
+        }
+        let id = ui.scope_id().with(("lamp-mark", &lamp.id, lamp.number));
+        // It takes no click: those are for what lies under it.
+        let r = ui.interact(ring_rect(*at), id, egui::Sense::focusable_noninteractive());
+        let name = name_of(lamp);
+        let label = format!("Lamp on the wall: {name}");
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &label));
+        let ring = if r.has_focus() {
+            r.show_tooltip_text(&name);
+            crate::theme::SIGNAL
+        } else {
+            ring_colour(lamp)
+        };
+        painter.circle_stroke(*at, RING, Stroke::new(1.8, ring));
+        r.on_hover_text(name);
+    }
+}
+
+/// What the lamp is called on the wall.
+fn name_of(lamp: &RoomLamp) -> String {
+    if lamp.here {
         lamp.name.clone()
     } else {
         format!("{} (away)", lamp.name)
-    };
-    // On a dark tag, so it reads on any picture.
-    let font = egui::FontId::proportional(11.0);
-    let galley = painter.layout_no_wrap(text, font, ring);
-    let clip = painter.clip_rect();
-    let mut corner = at + egui::vec2(12.0, -galley.size().y * 0.5);
-    if corner.x + galley.size().x + 4.0 > clip.right() {
-        corner.x = at.x - 12.0 - galley.size().x;
     }
-    let tag = Rect::from_min_size(corner, galley.size()).expand2(egui::vec2(3.0, 1.0));
-    painter.rect_filled(tag, 3.0, crate::theme::INK.gamma_multiply(0.78));
-    painter.galley(corner, galley, ring);
+}
+
+/// `name` cut to what fits in a crowd.
+fn shortened(name: &str) -> String {
+    const KEPT: usize = 8;
+    if name.chars().count() <= KEPT + 3 {
+        return name.to_string();
+    }
+    let start: String = name.chars().take(KEPT).collect();
+    format!("{}...", start.trim_end())
+}
+
+fn ring_colour(lamp: &RoomLamp) -> Color32 {
+    if lamp.here {
+        crate::theme::INFO
+    } else {
+        crate::theme::MUTED
+    }
+}
+
+fn ring_rect(at: Pos2) -> Rect {
+    Rect::from_center_size(at, egui::Vec2::splat(2.0 * RING))
+}
+
+/// From a name to the edge of its tag.
+const TAG_EDGE: egui::Vec2 = egui::vec2(3.0, 1.0);
+
+/// Where the tag of a name of `size` can go for the lamp at `at`, best first: right of it,
+/// left, below and above, moved along to stay inside `clip`.
+fn spots(at: Pos2, size: egui::Vec2, clip: Rect) -> [Rect; 4] {
+    let size = size + 2.0 * TAG_EDGE;
+    let gap = RING + 1.0;
+    let middle = at.y - size.y * 0.5;
+    let half = at.x - size.x * 0.5;
+    let half = half.min(clip.right() - size.x).max(clip.left());
+    [
+        Pos2::new(at.x + gap, middle),
+        Pos2::new(at.x - gap - size.x, middle),
+        Pos2::new(half, at.y + gap),
+        Pos2::new(half, at.y - gap - size.y),
+    ]
+    .map(|corner| Rect::from_min_size(corner, size))
+}
+
+/// The first of the [`spots`] that is inside `clip` and off everything in `busy`.
+fn free_spot(at: Pos2, size: egui::Vec2, clip: Rect, busy: &[Rect]) -> Option<Rect> {
+    let free = |r: &Rect| clip.contains_rect(*r) && !busy.iter().any(|b| b.intersects(*r));
+    spots(at, size, clip).into_iter().find(free)
 }
 
 /// A soft glow of `rgb` over `radius` round `at`, added to what is there as light is.
@@ -112,15 +191,14 @@ pub fn on_canvas(
     let placing = placing(editor);
     let painter = ui.painter_at(response.rect);
     if !editor.builtin_game_active() || placing.is_some() {
-        for lamp in editor.room_lamps() {
-            let Some(place) = &lamp.place else { continue };
-            if place.projector.as_deref() != Some(output) {
-                continue;
-            }
-            if let Some([x, y]) = place.projector_pos {
-                mark(&painter, map.to_screen(Vec2::new(x, y)), &lamp);
-            }
-        }
+        let lamps = editor.room_lamps();
+        let here = lamps.iter().filter_map(|lamp| {
+            let place = lamp.place.as_ref()?;
+            let [x, y] = place.projector_pos?;
+            (place.projector.as_deref() == Some(output))
+                .then(|| (map.to_screen(Vec2::new(x, y)), lamp))
+        });
+        marks(ui, &painter, &here.collect::<Vec<_>>());
     }
     let Some((id, name)) = placing else {
         return false;
@@ -163,4 +241,29 @@ pub fn banner(painter: &egui::Painter, area: Rect, words: &str) {
     let tag = Rect::from_min_size(at, galley.size()).expand2(egui::vec2(10.0, 5.0));
     painter.rect_filled(tag, 6.0, crate::theme::SIGNAL);
     painter.galley(at, galley, crate::theme::INK);
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_name_keeps_off_the_lamps_beside_it() {
+        let clip = Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 200.0));
+        let (short, long) = (egui::vec2(30.0, 14.0), egui::vec2(160.0, 14.0));
+        let (a, b) = (Pos2::new(200.0, 100.0), Pos2::new(330.0, 100.0));
+        let rings = [ring_rect(a), ring_rect(b)];
+        let spot = free_spot(a, short, clip, &rings).unwrap();
+        assert!(spot.left() > a.x, "right of it when there is room");
+        // At the right edge, with a lamp on the left: below.
+        let spot = free_spot(b, long, clip, &rings).unwrap();
+        assert!(!spot.intersects(rings[0]) && !spot.intersects(rings[1]));
+        assert!(spot.top() > b.y, "{spot:?}");
+        // With no room on any side the name is cut.
+        assert_eq!(free_spot(a, long, clip, &[clip]), None);
+        assert_eq!(shortened("The one on the top shelf"), "The one...");
+        assert_eq!(shortened("Pad 7 (away)"), "Pad 7 (a...");
+        assert_eq!(shortened("Top shelf"), "Top shelf");
+    }
 }

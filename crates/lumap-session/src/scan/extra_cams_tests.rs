@@ -15,6 +15,7 @@ fn slot(id: &str, device: &str) -> CameraSlot {
         },
         role: CameraRole::SecondView,
         view: lumap_core::camview::CameraView::default(),
+        beam_dimming: false,
     }
 }
 

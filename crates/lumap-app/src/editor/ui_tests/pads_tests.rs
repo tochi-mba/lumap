@@ -39,7 +39,7 @@ fn two_pads_get_a_card_each_and_a_role_menu_that_sticks() {
     settle(&mut h);
     assert!(h.query_by_label(CONTROLLERS).is_some());
     assert!(h.query_by_label("Pad 1").is_some());
-    assert!(h.query_by_label("Pad 2 battery High").is_some());
+    assert!(h.query_by_label("Pad 2: Battery low").is_none());
 
     // Pad 2 becomes the room lamp pad.
     click(&mut h, "More about Pad 2");
@@ -65,6 +65,9 @@ fn two_pads_get_a_card_each_and_a_role_menu_that_sticks() {
         h.state().editor.game.pads.pending_identify,
         Some(ControllerKey::Mac([0x20, 0, 0, 0, 0, 1]).id())
     );
+    // And its card says so for as long as it lasts.
+    let mut said = h.query_all_by_label_contains("It is buzzing");
+    assert!(said.next().is_some() && said.next().is_none());
 }
 
 #[test]

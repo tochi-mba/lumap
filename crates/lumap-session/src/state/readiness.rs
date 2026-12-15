@@ -4,6 +4,7 @@
 use super::super::MonitorInfo;
 use super::Editor;
 use lumap_core::project::SourceKind;
+use std::sync::Arc;
 
 /// What a show has, counted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -462,6 +463,16 @@ const WALL_CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
 type WallCheck = (std::time::Instant, Vec<String>, Option<Check>);
 static WALL_CHECK: std::sync::Mutex<Option<WallCheck>> = std::sync::Mutex::new(None);
 
+/// What the Map inspector says of the wall (see [`Editor::wall_advice()`]).
+#[derive(Debug, Default)]
+pub struct WallAdvice {
+    /// The projector it is of.
+    of: String,
+    asked: Option<std::time::Instant>,
+    /// The last answer; a thread working on the next holds it too.
+    said: Arc<std::sync::Mutex<Vec<&'static str>>>,
+}
+
 /// What a wall-lint finding means, in words for the person at the screen.
 fn wall_words(code: &str) -> &'static str {
     match code {
@@ -510,6 +521,89 @@ impl Editor {
         check
     }
 
+    /// What `id` shows now, ready to be checked against its scan: the work itself, for whoever
+    /// calls it here or on a thread. `None` without a scan or a picture.
+    fn wall_look(
+        &mut self,
+        id: &str,
+    ) -> Option<impl FnOnce() -> Vec<&'static str> + Send + 'static> {
+        let scan = self.scans.get(id)?;
+        let blend = self.project.output(id)?.blend;
+        let scene = crate::helpers::scene_for(self, id)?;
+        Some(move || {
+            let (w, h) = WALL_CHECK_SIZE;
+            let image = lumap_render::software::render_at(&scene, w, h);
+            let frame = lumap_vision::Rgba {
+                width: image.width(),
+                height: image.height(),
+                data: image.into_raw(),
+            };
+            let input = lumap_vision::wall_lint::WallLintInput {
+                frame: &frame,
+                blend,
+                map: Some(&scan.map),
+                steps: Some(&scan.steps),
+                edges: Some(&scan.edges),
+                white: Some(&scan.white),
+                sharp: (scan.sharp.width > 0).then_some(&scan.sharp),
+            };
+            let mut said: Vec<&'static str> = Vec::new();
+            for f in lumap_vision::wall_lint::check_wall_frame(&input) {
+                let words = wall_words(&f.code);
+                if !said.contains(&words) {
+                    said.push(words);
+                }
+            }
+            said
+        })
+    }
+
+    /// What does not fit the scanned wall in what projector `id` shows, in words, for the Map
+    /// inspector: the last answer, worked out again on a thread every couple of seconds while
+    /// it is asked for. Empty until the first one, and without a scan.
+    pub fn wall_advice(&mut self, id: &str) -> Vec<&'static str> {
+        if self.wall_advice.of != id {
+            self.wall_advice = WallAdvice {
+                of: id.to_string(),
+                ..WallAdvice::default()
+            };
+        }
+        let now = std::time::Instant::now();
+        let due = self
+            .wall_advice
+            .asked
+            .is_none_or(|at| now.saturating_duration_since(at) >= WALL_CHECK_EVERY);
+        let kept = Arc::clone(&self.wall_advice.said);
+        // Two are only held when a thread still works on the last one.
+        if due && Arc::strong_count(&kept) == 2 {
+            self.wall_advice.asked = Some(now);
+            match self.wall_look(id) {
+                Some(look) => {
+                    let theirs = Arc::clone(&kept);
+                    let started = std::thread::Builder::new()
+                        .name("lumap-wall-advice".into())
+                        .spawn(move || {
+                            let said = look();
+                            *theirs
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner) = said;
+                        });
+                    if let Err(e) = started {
+                        log::warn!("the wall cannot be checked: {e}");
+                    }
+                }
+                None => kept
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .clear(),
+            }
+        }
+        let said = kept
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        said.clone()
+    }
+
     /// [`Editor::preflight_wall`], worked out now.
     pub fn preflight_wall_now(&mut self) -> Option<Check> {
         let ids = self.wall_checked();
@@ -518,34 +612,8 @@ impl Editor {
         }
         let mut said: Vec<String> = Vec::new();
         for id in &ids {
-            let (Some(scan), Some(blend)) =
-                (self.scans.get(id), self.project.output(id).map(|o| o.blend))
-            else {
-                continue;
-            };
-            let Some(scene) = crate::helpers::scene_for(self, id) else {
-                continue;
-            };
-            let (w, h) = WALL_CHECK_SIZE;
-            let image = lumap_render::software::render_at(&scene, w, h);
-            let frame = lumap_vision::Rgba {
-                width: image.width(),
-                height: image.height(),
-                data: image.into_raw(),
-            };
-            let findings = lumap_vision::wall_lint::check_wall_frame(
-                &lumap_vision::wall_lint::WallLintInput {
-                    frame: &frame,
-                    blend,
-                    map: Some(&scan.map),
-                    steps: Some(&scan.steps),
-                    edges: Some(&scan.edges),
-                    white: Some(&scan.white),
-                    sharp: (scan.sharp.width > 0).then_some(&scan.sharp),
-                },
-            );
-            for f in findings {
-                said.push(format!("{id}: {}", wall_words(&f.code)));
+            if let Some(look) = self.wall_look(id) {
+                said.extend(look().into_iter().map(|words| format!("{id}: {words}")));
             }
         }
         Some(match said.as_slice() {
@@ -877,6 +945,16 @@ mod tests {
         // The sheet's copy says the same, and keeps it while nothing changes.
         assert_eq!(e.preflight_wall(), Some(check.clone()));
         assert_eq!(e.preflight_wall(), Some(check));
+        // The inspector's lines say it too, from a thread, for that projector only.
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while e.wall_advice("left").is_empty() {
+            assert!(std::time::Instant::now() < until, "never said");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(e
+            .wall_advice("left")
+            .contains(&"light spills into a blend's soft edge"));
+        assert!(e.wall_advice("right").is_empty(), "it has no scan");
         for code in [
             "occlusion_gap",
             "bright_cap",

@@ -146,6 +146,10 @@ pub struct CameraSlot {
     /// Rotation, mirror, and crop applied to this slot's frames.
     #[serde(default, skip_serializing_if = "crate::camview::CameraView::is_plain")]
     pub view: crate::camview::CameraView,
+    /// Eye-safe beam dimming: a `SecondView` camera turns a projector's light off where it sees
+    /// somebody in the beam, and all of it when it cannot see.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub beam_dimming: bool,
 }
 
 impl CameraSlot {
@@ -177,6 +181,7 @@ mod tests {
             kind,
             role,
             view: crate::camview::CameraView::default(),
+            beam_dimming: false,
         }
     }
 
@@ -233,6 +238,17 @@ mod tests {
             CameraRole::Main,
         );
         assert_eq!(webcam.hub_key(), "USB Cam");
+    }
+
+    #[test]
+    fn a_show_saved_before_beam_dimming_opens_with_it_off_and_it_is_kept_when_on() {
+        let old = "id = \"side\"\nname = \"Side\"\nkind = \"device\"\ndevice = \"Cam\"\nrole = \"second_view\"\n";
+        let mut slot: CameraSlot = toml::from_str(old).unwrap();
+        assert!(!slot.beam_dimming);
+        assert!(!toml::to_string(&slot).unwrap().contains("beam_dimming"));
+        slot.beam_dimming = true;
+        let back: CameraSlot = toml::from_str(&toml::to_string(&slot).unwrap()).unwrap();
+        assert!(back.beam_dimming);
     }
 
     #[test]

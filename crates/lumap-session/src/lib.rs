@@ -12,6 +12,7 @@ pub mod assistant_native;
 pub mod assistant_tools;
 pub mod assistant_undo;
 pub mod autosave;
+pub mod beam;
 pub mod camera;
 pub mod displays;
 pub mod follow;

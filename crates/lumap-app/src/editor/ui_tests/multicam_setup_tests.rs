@@ -39,6 +39,7 @@ fn with_extra(id: &str, device: &str, colour: [u8; 4]) -> Harness<'static, Lumap
         },
         role: CameraRole::SecondView,
         view: CameraView::default(),
+        beam_dimming: false,
     });
     let mut h = harness(editor);
     h.state_mut().editor.cameras = Arc::clone(&rig) as Arc<_>;
@@ -450,6 +451,7 @@ fn opening_the_checks_does_not_spend_an_action_camera_s_one_picture() {
             kind,
             role: CameraRole::SecondView,
             view: CameraView::default(),
+            beam_dimming: false,
         });
     });
     click(&mut h, CHECK_AND_FINE_TUNE);

@@ -646,7 +646,7 @@ fn the_camera_card_has_one_way_into_the_checks_and_one_locate_row() {
     settle(&mut h);
     assert!(h.query_by_label(Status::Located.label()).is_some());
     assert!(h
-        .query_by_label("Controller located in left (25%, 50%)")
+        .query_by_label("Controller located in projector left's light (25%, 50%)")
         .is_some());
     assert!(h.get_by_label(LOCATE).accesskit_node().is_disabled());
     assert!(h.query_by_label(CONTROLLER_OFF).is_none());

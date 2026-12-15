@@ -70,6 +70,7 @@
             <li><a href="camera.html">The camera</a></li>
             <li><a href="phone-camera.html">A phone as the camera</a></li>
             <li><a href="several-cameras.html">Several cameras</a></li>
+            <li><a href="beam-dimming.html">When somebody stands in the beam</a></li>
             <li><a href="action-camera.html" aria-current="page">An action camera over Wi-Fi</a></li>
             <li><a href="scan.html">Scan the room</a></li>
             <li><a href="scan-daylight.html">Scan in daylight</a></li>
@@ -190,16 +191,19 @@ plug in a second (USB) Wi-Fi adapter, or join by hand.</li>
 </ul>
 <p>Joining is never offered while the show is live or a projector window is open. Once joined,
 <em>Add (network) as a camera</em> adds it as an extra camera. Two action cameras need two adapters,
-because both answer at the same address; lumap reaches each through the adapter whose address
-its camera was added with (<code>adapter</code> in the show file). An adapter that is on the camera's network already
+because both answer at the same address; lumap reaches each through the adapter it was on when
+it was added (<code>adapter</code> in the show file, the adapter's name or its address). If both cameras gave
+their adapters the same address, lumap says so instead of showing the wrong one: disconnect one
+adapter and connect it again, or give it an address of its own in Windows. An adapter that is on the camera's network already
 (joined in Windows, say) is shown as <em>joined</em>, with the same <em>Add (network) as a camera</em>, and
 what is out of reach meanwhile.</p>
 <h3 id="what-this-camera-is-like">What this camera is like <a class="heading-link" href="#what-this-camera-is-like" aria-label="Link to: What this camera is like"><span aria-hidden="true">#</span></a></h3>
 <p>lumap speaks to the camera as it was measured (<code>ActionCam_*</code>, firmware 20240708 V1.3), and
 three of its habits are worth knowing before a show depends on it:</p>
 <ul>
-<li><strong>One picture each time it is switched on.</strong> The camera's card says so before the first
-<em>Look through (id)</em>, while you can still decide. The camera gives its live picture to the first
+<li><strong>One picture each time it is switched on.</strong> The camera's card says so, and the first
+<em>Look through it</em> asks <em>Use this camera's one picture now?</em> before anything is sent (<em>Use it
+now</em> or <em>Not now</em>). The camera gives its live picture to the first
 connection that asks after it starts, and to no other. lumap opens it once, shares it between
 everything that watches (the card, a scan, a recording) and never closes it, not even when
 nothing watches. If the picture does end (the camera's Wi-Fi was left, lumap was closed, the
@@ -213,7 +217,7 @@ again. While lumap shows its picture the network stays up.</li>
 <li><strong>640x360, about 12 pictures a second</strong>, with the date burnt into the corner.</li>
 </ul>
 <p>The camera sets its own exposure from the whole picture, so a bright projection in a dark room
-comes out burnt white. <em>Exposure of (id)</em> on its card asks it to film up to two stops darker or
+comes out burnt white. <em>Exposure</em> on its card asks it to film up to two stops darker or
 brighter; <em>As the camera has it</em> asks nothing. It is asked while its picture runs and the card
 then shows what the camera says it uses. This has not been tried on a real camera yet: look
 through it to see whether the live picture changes.</p>
@@ -223,7 +227,7 @@ turn off <em>Connect automatically</em> for your own network while you use the c
 camera's own card beside the last take and lines it up by the sync flash. Reading the card ends
 the live picture, which then needs the battery out and in, so pull it when you are done filming.
 This has only been tested against a stand-in for the camera, not a real one.</p>
-<p>When the camera does not start, the card says why under <em>Look through (id)</em>: <em>out of reach</em>
+<p>When the camera does not start, the card says why under <em>Look through it</em>: <em>out of reach</em>
 when this computer is not on its Wi-Fi or the camera has switched that off, held by another app
 (it answers one at a time: close the camera's own phone app), or which step it refused.</p>
         <footer class="docs-foot">
@@ -233,7 +237,7 @@ when this computer is not on its Wi-Fi or the camera has switched that off, held
             <li><a href="camera.html">The camera</a><span>Choose a camera, turn its picture the right way up, and know where its pictures go.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="prev" rel="prev" href="several-cameras.html"><span>Previous</span>Several cameras</a>
+            <a class="prev" rel="prev" href="beam-dimming.html"><span>Previous</span>When somebody stands in the beam</a>
             <a class="next" rel="next" href="scan.html"><span>Next</span>Scan the room</a>
           </nav>
           <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/action-camera.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20An%20action%20camera%20over%20Wi-Fi&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Faction-camera.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.14.0</span></p>
