@@ -70,6 +70,8 @@ pub enum Pick {
 pub struct LibraryMenu {
     projector: Option<String>,
     picked: Option<(Tile, Pick)>,
+    /// The tile whose next press takes it off again.
+    on: Option<Tile>,
 }
 
 /// The surfaces of `projector`, in project order.
@@ -134,17 +136,31 @@ fn entry(ui: &mut egui::Ui, on: bool, text: &str, hint: &str, why: &str) -> bool
 }
 
 impl LibraryMenu {
-    /// The menus for this frame, pointed at the projector the library's clicks go to.
+    /// The menus for this frame, pointed at the projector the library's clicks go to. `on` is
+    /// the tile whose next press takes it off again.
     #[must_use]
-    pub fn new(projector: Option<String>) -> Self {
+    pub fn new(projector: Option<String>, on: Option<Tile>) -> Self {
         Self {
             projector,
             picked: None,
+            on,
         }
     }
 
     /// Gives tile `r` its right-click menu.
     pub fn attach(&mut self, r: &egui::Response, editor: &Editor, tile: &Tile) {
+        let on = self.on.as_ref() == Some(tile);
+        crate::theme::says_on(r, on);
+        if on {
+            r.ctx.layer_painter(r.layer_id).rect_stroke(
+                r.rect,
+                8.0,
+                egui::Stroke::new(2.0, crate::theme::SIGNAL),
+                egui::StrokeKind::Inside,
+            );
+            r.clone()
+                .on_hover_text("On now. Press again for what was there before.");
+        }
         r.context_menu(|ui| {
             if let Some(pick) = self.items(ui, editor, tile) {
                 self.picked = Some((tile.clone(), pick));
