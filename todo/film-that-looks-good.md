@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: record
 files: [docs/perform/recording.md, crates/lumap-sources/src/live_input/camera/reopen.rs, crates/lumap-sources/src/live_input/camera/ffmpeg.rs, crates/lumap-sources/src/live_input/camera/mod.rs, crates/lumap-app/src/editor/panels/steps/record.rs]
-depends: [camera-proves-it-sees-the-wall]
+depends: []
 added: 2026-12-15
 ---
 What is wrong: **The picture is always asked for at 1280x720**, though `docs/recording.md` speaks

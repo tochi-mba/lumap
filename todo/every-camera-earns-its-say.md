@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: camera
 files: [crates/lumap-session/src/scan/reorient.rs, crates/lumap-app/src/editor/panels/steps/camera_slots.rs, crates/lumap-app/src/editor/moved.rs, crates/lumap-session/src/room.rs, crates/lumap-app/src/editor/live_camera.rs]
-depends: [camera-proves-it-sees-the-wall]
+depends: []
 added: 2026-12-15
 ---
 The half that needs no proof (a camera with its own map from this scan counts, no other does)

@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: camera
 files: [crates/lumap-session/src/scan/story.rs, crates/lumap-app/src/editor/panels/scan/adjust.rs, crates/lumap-app/src/editor/panels/scan/place_by_light.rs, crates/lumap-app/src/editor/panels/steps/camera.rs]
-depends: [camera-proves-it-sees-the-wall]
+depends: []
 added: 2026-12-15
 ---
 Second part of the owner's request. The check tells what the camera sees; this shows it on the

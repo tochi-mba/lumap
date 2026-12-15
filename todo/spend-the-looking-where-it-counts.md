@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: vision
 files: [crates/lumap-vision/src/hands.rs, crates/lumap-session/src/vision.rs]
-depends: [one-camera-desk]
+depends: []
 added: 2026-12-15
 ---
 The plan: Spend the looking where it counts.
