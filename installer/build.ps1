@@ -57,9 +57,12 @@ foreach ($section in (Get-ChildItem -Directory (Join-Path $root "docs") | Where-
 Get-ChildItem (Join-Path $root "docs\*.md") |
     Where-Object { $_.Name -notin @("changelog-archive.md", "STYLE.md") } |
     Copy-Item -Destination (Join-Path $payload "docs")
-foreach ($file in @("README.md", "CHANGELOG.md", "LICENSE-MIT", "LICENSE-APACHE")) {
+foreach ($file in @("README.md", "CHANGELOG.md", "LICENSE.md", "NOTICE.md")) {
     Copy-Item (Join-Path $root $file) $payload
 }
+# The embedded typeface's licence, at the place NOTICE.md links to.
+New-Item -ItemType Directory -Path (Join-Path $payload "assets\fonts") | Out-Null
+Copy-Item (Join-Path $root "assets\fonts\LICENSE-Inter.txt") (Join-Path $payload "assets\fonts")
 
 # The app finds the bundled ffmpeg beside itself; prove it before packaging.
 $env:LUMAP_FFMPEG = $null

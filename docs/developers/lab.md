@@ -356,7 +356,7 @@ Ambient Light Bridge state (`lamp.mode`, `tile` (the editor's Controller Lamp ti
 Show`, `Ambient Glow`, `Light Bridge` or `Lamp Off`), `effect`, `ambient`, `brightness`,
 `active_rgb`, `owner`, `bridge` with `ready` and its `readiness` banner: the bridge animates
 only once the controller is located inside a projector's light). `{"do": "game", "builtin": true, "rumble": "portal", "export": "<dir>"}` starts or
-stops Room Breaker, toggles Spout Game Mode (`enabled`), restarts (`restart`), exports Stage Kit,
+stops the running room game, toggles Spout Game Mode (`enabled`), restarts (`restart`), exports Stage Kit,
 or triggers haptic rumble (`rumble`); `{"do": "lamp", "mode": "ambient", "ambient":
 "light_bridge"}` drives the Room Lamp and Ambient Light Bridge live.
 

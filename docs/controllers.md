@@ -27,7 +27,7 @@ Now in [Controllers](rig/controllers.md#centre-sticks-a-worn-stick-that-never-co
 
 ## Playing the built-in game from the editor
 
-Now in [Game Mode and Room Breaker](interactive/game-mode.md#playing-the-built-in-game-from-the-editor).
+Now in [Game Mode and Room Breaker](interactive/game-mode.md#playing-the-built-in-games-from-the-editor).
 
 ## What only a real controller shows
 

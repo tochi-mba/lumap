@@ -26,7 +26,7 @@ No question, no undo. The same x one card lower, on Recent shows, only tidies th
 
 What is wrong: **The window's X ends a saved show on the spot.** Leaving show mode takes Escape
 twice. The X or Alt+F4 takes one press: `handle_close_request` (`editor/mod.rs:586-597`) looks at
-unsaved changes, never at `show_mode`; otherwise only a recording holds it. *Fix:* this task.
+unsaved changes, never at `show_mode`; otherwise only a recording holds it.
 
 What is wrong: **A saved spot that fails to load switches off the phone remote, OSC and MIDI.**
 `frame_actions.rs:301-303` moves the services into the new show before it knows the spot loads;

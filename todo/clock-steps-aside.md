@@ -1,0 +1,36 @@
+---
+id: clock-steps-aside
+title: A clock that somebody stands in front of shows itself beside them, then goes home
+status: open
+priority: 2
+area: ambient
+files: [crates/lumap-session/src/state/companion_runtime.rs]
+depends: [shadow-body-or-only-dark]
+added: 2026-12-15
+---
+The plan: The clock steps aside.
+
+**What:** A clock, timer or message that somebody blocks fades and shows on the nearest free
+place, then comes back.
+**Why the user would notice:** You can read the time with a friend standing in front of it.
+**How:** every piece says how it feels about people: *keep it readable* (clock, timer, message,
+now playing), *stay* (a look on a door, anything mapped to a thing), *shadows welcome*. For
+readable ones take the share of its pixels in shadow or behind a body, averaged over 2 s. Over 25
+% for 2 s: fade out, find the best free spot with the companion's own map
+(`companion.safe_map.resolve`), show it there, smaller if need be. Back when its home was free for
+10 s. At most one move in 20 s. A message being read is never moved twice. No free place: stay, at
+full light.
+**Files:** new `session/state/step_aside.rs`; `state/companion_runtime.rs` (share the map);
+`core/project` (the choice, default by kind); the piece's inspector.
+**Needs:** a scan and `shadow-body-or-only-dark`. Works with the slow phone, because people stand
+for minutes.
+**Risk and fallback:** Restless wall: the limits above, a switch *Steps aside*, and nothing moves
+in a running show unless the cue says so.
+**Done when:** a test covers 30 % of a clock for 3 s: one move, one return; a passer-by causes
+none.
+**Size:** medium. **Value** 4. **Sure** 4.
+
+Paths: `app/`, `session/`, `vision/`, `core/`, `sources/` stand for crates/lumap-app/src/ and so
+on. Read from the code on 2026-12-15. The numbers come from a drawn room in a script (a flat wall,
+a projector 3 m away, people made of ellipsoids), not from the rig. The table of every situation
+and the sums behind this are in docs/plans/people-and-cameras.md.

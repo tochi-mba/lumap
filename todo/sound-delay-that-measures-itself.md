@@ -14,7 +14,7 @@ measured. `sink.rs` trusts the time ffplay reports, and ffplay cannot know what 
 Measured Bluetooth delays range from about 30 to about 250 thousandths of a second
 ([SoundStage](https://www.soundstagesolo.com/index.php/features/185-latency-a-new-concern-for-audiophiles)).
 Songs also cannot be sent to a chosen output: `MixedAudioOut` (`mixer.rs:594`) does not implement
-`output_devices` or `on_device`, though `player.rs:168` does. *Fix:* this task.
+`output_devices` or `on_device`, though `player.rs:168` does.
 
 The plan: Sound delay that measures itself.
 

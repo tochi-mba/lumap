@@ -1,0 +1,52 @@
+---
+id: first-outline-by-ring
+title: A rough region becomes a clean outline in one piece
+status: open
+priority: 2
+area: scan
+files: [.claude/skills/lumap-show/references/fitting.md, crates/lumap-vision/src/features/polygon.rs, crates/lumap-vision/src/outline.rs, crates/lumap-session/src/scan/surface/mod.rs]
+depends: [object-tree]
+added: 2026-12-15
+---
+It hands its sample points to one-line-for-each-side and never a finished outline.
+
+The plan: Ring solver: from a rough region to the exact outline in one piece.
+
+What: Move a region's whole outline onto the measured edges at once by finding the single cheapest
+closed line in a narrow ring round it.
+Why: Today `snap_outline` takes the strongest edge at each point on its own, so neighbours jump
+between two mouldings (the rig's most common fault in `fitting.md`). This is also what makes a
+soft network mask exact. Gain: from 5 to 10 camera px to within about 1 px before the side fit,
+where an edge exists **[guess]**; the side fit of stage five does the last part.
+How:
+1. Unroll a ring of `R` pixels each side of the outline (`R` = 10, or twice a mask cell) into a
+   strip: columns every 2 px along, rows every 0.5 px across. Corners of the region get extra
+   columns.
+2. Cost of a cell: `-ln p(edge)` from stage five's strength in noise units; plus a penalty when
+   the two sides' planes are the ones the region should *not* separate; minus a bonus on a depth
+   step or an attached shadow; minus a small bonus where the network's mask says 50 %.
+3. Cost of moving between columns: `a * |d_row|`, limited to 2 rows. Solve exactly by dynamic
+   programming, twice round, so it closes. 800 columns by 40 rows is milliseconds.
+4. Also solve with the best path blocked. If the second path costs nearly as much, there are two
+   candidate edges: keep both, mark those columns "two edges here" and let stage eight's light
+   decide.
+5. Cut into straight runs and arcs (`features/polygon.rs`, ellipse fit) and hand over runs with
+   their sample points, per-run certainty, and "no edge here" gaps. A gap is bridged by the
+   plane's own outline or the parallel side, never by an invented edge.
+Files: new `crates/lumap-vision/src/objects/ring.rs`; `outline.rs` (`snap_outline` can use it);
+`crates/lumap-session/src/scan/surface/mod.rs` (`snap_surface_to_edges`).
+Needs: `object-tree` or `segmenter-as-a-vote` for the rough region; stage five's edge strength.
+Gives stage five and the assembly stage ordered sides.
+Risk and fallback: the ring does not contain the true edge: the cheapest path then hugs the border
+of the ring; detect that (over 20 % of columns in the outer two rows), double `R` once, else keep
+the region's own line marked unsure.
+Done when: a synthetic double moulding with lines 6 px apart never mixes the two on one side; a
+region disturbed by 8 px comes back within 1 px on 95 % of columns that have an edge. On the wall:
+the Pick Surface outline of a white box on a white wall follows the box.
+Size: medium. Value: 5. Sure: 4.
+
+Stages 1 to 8, their order and who owns what are in docs/plans/one-scan.md. Marks: [code] read in
+the source, [real] or [scan] measured on saved scans of one room with one phone and one projector,
+[sim] a small simulation, [calc] worked out, [read] read in the paper, [docs] from the skill,
+[found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
+on it. Found on 2026-12-15.

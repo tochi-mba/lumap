@@ -8,8 +8,10 @@ files: []
 depends: []
 added: 2026-12-15
 ---
-Waits for the owner: pay for Open-Meteo, ask MET Norway, or leave the weather out of a product
-that is sold. Nothing here is legal advice.
+Waits for the owner. Since 2026-12-15 lumap is free for non-commercial use only, which fits the free
+service much better. Left to settle: whoever buys a commercial licence needs a weather source that
+allows it (their own Open-Meteo key, or MET Norway), and Open-Meteo may still count a company's free
+program as commercial: one question to them settles it. Nothing here is legal advice.
 
 What is wrong: **The free weather service is not for commercial products. Terms read, not a legal
 opinion.**

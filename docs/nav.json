@@ -304,7 +304,12 @@
         {
           "file": "interactive/game-mode.md",
           "title": "Game Mode and Room Breaker",
-          "description": "Play the built-in game on your wall."
+          "description": "Start a built-in game on your wall, pause it, and set how hard it is."
+        },
+        {
+          "file": "interactive/room-games.md",
+          "title": "The built-in room games",
+          "description": "What each game is, and how to move and press in it."
         },
         {
           "file": "interactive/companion.md",

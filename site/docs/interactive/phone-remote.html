@@ -118,6 +118,7 @@
           <details open><summary>Interactive</summary><ul>
             <li><a href="phone-remote.html" aria-current="page">Phone remote</a></li>
             <li><a href="game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="room-games.html">The built-in room games</a></li>
             <li><a href="companion.html">AI Companion</a></li>
             <li><a href="co-pilot.html">Co-Pilot</a></li>
             <li><a href="zones-and-gestures.html">Zones and gestures</a></li>
@@ -182,7 +183,7 @@
 <li><strong>Show</strong> (thumb bar: <strong>GO</strong>, <strong>Stop fade</strong>): master level, while a show runs <strong>Pause show</strong> / <strong>Resume show</strong> and a position bar to scrub it (<code>/cue/pause</code>, <code>/cue/resume</code>, <code>/cue/seek</code>), cue list with per-cue <strong>GO</strong>, plus enable toggles and level sliders for every projector output and mapped surface.</li>
 <li><strong>Room</strong> (thumb bar: ambient on or off, lamp on or off): <strong>Hold on wall</strong>, <strong>Auto between shows</strong>, what presence sees (Active, Greeting, Resting, Dark), the manual override's line with <strong>Resume Auto</strong> (<code>/ambient/resume</code>), ambient level, sound volume and style pack, <strong>Room lamp</strong> mode, effect, level and colour (the colour is sent as one value, <code>/lightbar/rgb</code>), and a quick <strong>Automations</strong> notice (<code>POST /api/notify</code>).</li>
 <li><strong>Companion</strong> (thumb bar: Companion on or off, <em>Clear card</em>): moods, quick speech (<code>Say</code>), cards, the wall pad to move it (dead zones shown), and a live view of what it sees.</li>
-<li><strong>Game</strong> (thumb bar: <strong>Left</strong>, <strong>Launch</strong>, <strong>Right</strong>): Room Breaker score, lives and wave, the difficulty (<strong>Chill</strong>, <strong>Normal</strong>, <strong>Arcade</strong>; <code>/game/difficulty</code>, the same on every phone), a paddle slider and <em>Restart game</em> (<code>POST /api/game/input</code>, forwarded over OSC for external games).</li>
+<li><strong>Game</strong> (thumb bar: <strong>Left</strong>, <strong>Launch</strong>, <strong>Right</strong>): the running game's score, the difficulty (<strong>Chill</strong>, <strong>Normal</strong>, <strong>Arcade</strong>; <code>/game/difficulty</code>, the same on every phone), a slider across, for games whose cursor goes anywhere also <em>Up and down</em>, <strong>Up</strong> and <strong>Down</strong>, and <em>Restart game</em> (<code>POST /api/game/input</code>, forwarded over OSC for external games).</li>
 <li><strong>Ask</strong> (thumb bar: <strong>Stop</strong>, <strong>Undo</strong>): the Claude room assistant. Type and press Enter, or tap a ready-made question. A spinner shows while it works, a bar shows the session's cost against its budget, and a notice says when the show is live and Claude can only look. A step that needs your approval says what it is and warns when it would send a camera photo; with photos turned off in lumap it can only be skipped. <strong>Stop</strong> ends the run, <strong>Undo</strong> takes back everything the last run changed (never during a show).</li>
 </ul>
 <p><strong>Hold to Blackout</strong> sits at the right of the thumb bar on every tab but Game: hold it for a little over half a second to black out, and again to release. A brush does nothing, so the show cannot be blacked out from a pocket.</p>
@@ -209,7 +210,7 @@
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>MIT OR Apache-2.0</span>
+      <span>Free for non-commercial use</span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

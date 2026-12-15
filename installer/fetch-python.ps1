@@ -52,7 +52,7 @@ if ($pth) {
     "Downloaded from $Url",
     "SHA-256 of the archive: $Sha256",
     "Licensed under the Python Software Foundation License Version 2 (PSF-2.0): https://docs.python.org/3/license.html",
-    "Bundled to run lumap-assistant (MIT OR Apache-2.0) without requiring a system Python installation."
+    "Bundled to run lumap-assistant (PolyForm-Noncommercial-1.0.0) without requiring a system Python installation."
 ) | Set-Content -Path (Join-Path $Destination "LICENSE.txt") -Encoding ascii
 
 @(

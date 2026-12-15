@@ -42,8 +42,8 @@ surfaces through one or many projectors. It is a native Rust application (`egui`
   mode (double-Escape to leave), autosave with crash recovery, atomic `.lumap.toml` saves, a render watchdog, IFTTT
   *When -> Then* automations, *Power & Energy Saver* controller dimming, and a 5-tab Phone Remote with links per role.
 - **Scriptable, testable, free.** `lumap render`, `export-stage`, `export-mapping`,
-  `crop-recording`, `validate`, `migrate`, `assistant`, `mcp-companion` and `/lab` HTTP automation cover headless workflows. MIT OR Apache-2.0, one
-  executable, no watermark, no subscription.
+  `crop-recording`, `validate`, `migrate`, `assistant`, `mcp-companion` and `/lab` HTTP automation cover headless workflows. Free for non-commercial use, one
+  executable, no subscription.
 
 | Left output of the demo, blended right edge | Right output: overlap, screen-mode logo, feathered mask | Bezier mesh on a curve |
 |---|---|---|
@@ -214,7 +214,7 @@ See `examples/two-projector-demo.lumap.toml` and `examples/atelier-room-game.lum
 ## Documentation
 
 - [Documentation Hub (Web)](https://tochi-mba.github.io/lumap/docs.html): every guide, in order
-- [The window](https://tochi-mba.github.io/lumap/docs/get-started/window.html), [Scan the room](https://tochi-mba.github.io/lumap/docs/rig/scan.html), [The content library](https://tochi-mba.github.io/lumap/docs/design/library.html), [The ambient scene](https://tochi-mba.github.io/lumap/docs/ambient/room-switch.html), [Go live](https://tochi-mba.github.io/lumap/docs/perform/go-live.html)
+- [The window](https://tochi-mba.github.io/lumap/docs/get-started/window.html), [Scan the room](https://tochi-mba.github.io/lumap/docs/rig/scan.html), [The content library](https://tochi-mba.github.io/lumap/docs/design/library.html), [The ambient scene](https://tochi-mba.github.io/lumap/docs/ambient/room-switch.html), [The built-in room games](https://tochi-mba.github.io/lumap/docs/interactive/room-games.html), [Go live](https://tochi-mba.github.io/lumap/docs/perform/go-live.html)
 - [Keyboard shortcuts](https://tochi-mba.github.io/lumap/docs/reference/shortcuts.html), [OSC addresses](https://tochi-mba.github.io/lumap/docs/reference/osc.html) and [Command line](https://tochi-mba.github.io/lumap/docs/reference/cli.html), written from the code
 - [Troubleshooting](https://tochi-mba.github.io/lumap/docs/reference/troubleshooting.html), [System requirements](https://tochi-mba.github.io/lumap/docs/reference/requirements.html) and [Glossary](https://tochi-mba.github.io/lumap/docs/reference/glossary.html)
 - For developers: [The game kit](https://tochi-mba.github.io/lumap/docs/developers/game-kit.html), [Unity, step by step](https://tochi-mba.github.io/lumap/docs/developers/unity.html), [The companion API](https://tochi-mba.github.io/lumap/docs/developers/companion.html), [MCP](https://tochi-mba.github.io/lumap/docs/developers/mcp.html), [The lab](https://tochi-mba.github.io/lumap/docs/developers/lab.html), and the [Unity](examples/unity-starter/README.md) and [Godot](examples/godot-starter/README.md) starters
@@ -248,4 +248,7 @@ macOS / Linux output windows with per-monitor DPI.
 
 ## Licence
 
-Copyright REX Technologies. MIT OR Apache-2.0, at your option. Spout2 (vendored by `spout2-rs`) is BSD-2-Clause.
+Copyright REX Technologies. lumap is free for personal and other non-commercial use under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md). Making money with it needs a commercial licence:
+ask in an [issue](https://github.com/tochi-mba/lumap/issues). Versions up to 0.14.0 were released
+under MIT OR Apache-2.0. [NOTICE.md](NOTICE.md) lists the parts that are other people's work.

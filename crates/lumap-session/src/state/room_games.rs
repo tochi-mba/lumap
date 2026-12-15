@@ -36,7 +36,10 @@ impl Editor {
         self.game.paused = false;
         self.game.release_focus = true;
         self.game.pointer_x = None;
-        self.game.last_camera_pointer_x = None;
+        self.game.pointer_y = None;
+        self.game.phone_height = super::game_input::PhoneHeight::default();
+        self.game.camera_pointed = None;
+        self.game.player2_in = false;
         self.game.last_manual_input = None;
         self.game.bound_sender = None;
         self.game.prev_south_p2 = false;
@@ -47,6 +50,17 @@ impl Editor {
         self.poll_game_source();
         self.invalidate_frame_scenes();
         self.status = format!("{} live on stage: {}", kind.title(), kind.how_to_play());
+        if let Some(notice) = self.builtin_game_notice() {
+            self.status = format!("{} ({notice})", self.status);
+        }
+    }
+
+    /// What the running game says about the surfaces it is played on: too few of them, or more
+    /// than it can use. `None` when they are simply the room's.
+    #[must_use]
+    pub fn builtin_game_notice(&self) -> Option<String> {
+        let game = self.game.arcade.as_ref()?;
+        game.lock().unwrap_or_else(PoisonError::into_inner).notice()
     }
 
     /// Starts the built-in game named `name` (`room_breaker`, `Light Chase`, ...). Returns
@@ -76,8 +90,10 @@ impl Editor {
         self.builtin_game_kind().unwrap_or_default().title()
     }
 
-    /// Player 2's controller for this step, when a pad sits in that seat: its stick (with the
-    /// show's deadzone; the D-pad pushes it all the way) and a fresh press of Cross / A.
+    /// Player 2's controller for this step, when a pad sits in that seat and somebody plays
+    /// with it: its stick (with the show's deadzone; the D-pad pushes it all the way) and a
+    /// fresh press of Cross / A. A pad that is only switched on is nobody: it plays from its
+    /// first press after the game opened until it is gone.
     pub(super) fn player2_aim(&mut self) -> Option<PadAim> {
         let roster = &self.game.pads;
         let pad = roster.lookup.players[1]
@@ -86,8 +102,13 @@ impl Editor {
             .filter(|state| state.connected);
         let Some(pad) = pad else {
             self.game.prev_south_p2 = false;
+            self.game.player2_in = false;
             return None;
         };
+        self.game.player2_in |= pad.buttons.0 != 0;
+        if !self.game.player2_in {
+            return None;
+        }
         let dz = f32::from(self.project.game.stick_deadzone) / 100.0;
         let south = pad.buttons.has(GamepadButtons::SOUTH);
         let launch = south && !self.game.prev_south_p2;
@@ -215,6 +236,8 @@ mod tests {
         assert!(!e.second_player_rumble(RumblePulse::TAP));
 
         assert!(e.bind_pad_role(&id(0x20), ControllerRole::Player2));
+        e.set_pads(&[device(0, 0x10, 0.0, 0), device(1, 0x20, 0.9, 0)]);
+        assert_eq!(e.player2_aim(), None, "switched on is not playing");
         let south = GamepadButtons::SOUTH;
         e.set_pads(&[device(0, 0x10, 0.0, 0), device(1, 0x20, 0.9, south)]);
         let aim = e.player2_aim().unwrap();
@@ -250,5 +273,99 @@ mod tests {
         e.set_pads(&[device(0, 0x10, 0.0, 0)]);
         assert_eq!(e.player2_aim(), None);
         assert!(!e.game.prev_south_p2);
+    }
+
+    #[test]
+    fn cool_wall_shows_the_heat_under_player_one_on_the_light_bar() {
+        let mut e = Editor::new(demo_project(), None);
+        e.project.game.lightbar.reactive = true;
+        e.start_room_game(GameKind::CoolWall);
+        let t0 = Instant::now();
+        let press = ArcadeInput {
+            launch: true,
+            ..ArcadeInput::default()
+        };
+        e.tick_builtin_game(t0, press);
+        // Over the demo's smallest surface, wherever it is: it heats under the player.
+        let kit = build_stage_kit(&e.project);
+        let size = |b: [f32; 4]| b[2] * b[3];
+        let [x, y, w, h] = kit
+            .surfaces
+            .iter()
+            .map(|s| s.bounds)
+            .min_by(|a, b| size(*a).total_cmp(&size(*b)))
+            .unwrap();
+        let mut seen = Vec::new();
+        for k in 1..400 {
+            let there = ArcadeInput {
+                pointer_x: Some(x + w * 0.5),
+                pointer_y: Some(y + h * 0.5),
+                ..ArcadeInput::default()
+            };
+            e.tick_builtin_game(t0 + Duration::from_millis(k * 40), there);
+            if let Some((rgb, _)) = e.game.game_reactive_rgb {
+                seen.push(rgb);
+            }
+        }
+        assert_eq!(e.game.lamp_owner, "Game");
+        assert!(
+            seen.iter().any(|c| c[0] == 255 && c[1] < 80 && c[2] < 40),
+            "red under the player: {seen:?}"
+        );
+    }
+
+    #[test]
+    fn a_spare_pad_that_is_only_on_takes_no_turns() {
+        let mut e = Editor::new(demo_project(), None);
+        assert!(e.bind_pad_role(&id(0x20), ControllerRole::Player2));
+        let spare = |buttons| [device(0, 0x10, 0.0, 0), device(1, 0x20, 0.0, buttons)];
+        // Pressed in an earlier game: the next one asks again.
+        e.set_pads(&spare(GamepadButtons::SOUTH));
+        assert!(e.player2_aim().is_some());
+        e.set_pads(&spare(0));
+        e.start_room_game(GameKind::MoteFetch);
+        let press = ArcadeInput {
+            launch: true,
+            ..ArcadeInput::default()
+        };
+        let t0 = Instant::now();
+        let mut thrown = 0;
+        for k in 1..1200 {
+            let waiting = e.builtin_game_hud().unwrap().waiting_launch;
+            let input = if waiting {
+                press
+            } else {
+                ArcadeInput::default()
+            };
+            e.tick_builtin_game(t0 + Duration::from_millis(k * 40), input);
+            thrown = e.builtin_game_hud().unwrap().wave;
+        }
+        assert!(thrown > 1, "Player 1 throws every time: {thrown}");
+        assert!(!e.game.player2_in);
+    }
+
+    #[test]
+    fn every_game_starts_by_name_and_says_when_the_room_is_small() {
+        let mut e = Editor::new(demo_project(), None);
+        e.project.surfaces.truncate(1);
+        for kind in GameKind::ALL {
+            assert!(e.start_room_game_named(kind.title()), "{kind:?}");
+            assert_eq!(e.builtin_game_kind(), Some(kind));
+            assert!(e.builtin_game_hud().unwrap().waiting_launch);
+            let t0 = Instant::now();
+            let press = ArcadeInput {
+                launch: true,
+                ..ArcadeInput::default()
+            };
+            e.tick_builtin_game(t0 + Duration::from_millis(16), press);
+            assert!(e.status.contains(kind.how_to_play()), "{}", e.status);
+            if let Some(notice) = e.builtin_game_notice() {
+                assert!(e.status.contains(&notice), "{}", e.status);
+            }
+        }
+        e.start_room_game(GameKind::EchoTheRoom);
+        assert!(e.status.contains("split into 3 places"), "{}", e.status);
+        e.stop_builtin_game();
+        assert_eq!(e.builtin_game_notice(), None);
     }
 }

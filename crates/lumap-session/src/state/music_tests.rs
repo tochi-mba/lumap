@@ -612,3 +612,31 @@ fn time_a_real_show() {
         );
     }
 }
+
+#[test]
+fn a_room_game_is_told_the_beat_of_a_listened_song_where_it_is_heard() {
+    let (mut e, out) = editor(0.25);
+    e.project.soundtrack = Soundtrack {
+        crossfade: 2.0,
+        length: None,
+        tracks: vec![track("a.flac", 60.0)],
+    };
+    assert_eq!(e.beat_for_game(), None, "nothing plays");
+    e.project.cues = vec![cue("open", 1.0, None, 0.0)];
+    e.cue_go_next(100.0);
+    tick(&mut e, &out, 100.0);
+    tick(&mut e, &out, 100.5);
+    tick(&mut e, &out, 103.0);
+    assert_eq!(e.beat_for_game(), None, "no beat is known for it");
+    // A bar every two seconds: 2.75 s in is a quarter second past the second bar's second beat.
+    e.project.beatmap.set(lumap_core::beatmap::SongBeat {
+        path: "a.flac".into(),
+        bpm: 120.0,
+        bars: (0..30_u8).map(|i| f64::from(i) * 2.0).collect(),
+        energy: Vec::new(),
+    });
+    let beat = e.beat_for_game().unwrap();
+    assert!((beat.since - 0.25).abs() < 1e-4, "{beat:?}");
+    assert!((beat.bpm - 120.0).abs() < 1e-3);
+    assert_eq!(beat.in_bar, 1);
+}

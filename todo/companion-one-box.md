@@ -15,7 +15,7 @@ What is wrong: **The two boxes look the same, and the phone has only the wrong o
 code. *Companion message / Send speech bubble* makes it say your words. *Tell the companion* asks
 it to do something. On the phone's Companion tab there is only *Say*
 (`remote-companion.js:123-128`), so "put a clock by the door" typed there is read aloud to the
-room. *Fix:* this task.
+room.
 
 What is wrong: **Spoken words never reach the helper that answers.** Seen in code. With a helper
 connected, `poll_companion_mic` only adds `user_speech` (:220-228). Only `tell_companion` queues

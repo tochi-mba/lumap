@@ -1,0 +1,70 @@
+---
+id: hold-the-picture-still
+title: The camera's sliding picture is measured and taken out
+status: open
+priority: 1
+area: scan
+files: [crates/lumap-vision/src/shift.rs, crates/lumap-vision/src/graycode.rs, crates/lumap-session/src/scan/workers.rs, crates/lumap-session/src/scan/data.rs]
+depends: [read-the-greys, scan-tape]
+added: 2026-12-15
+---
+Rests on two saved scans: try it on two new tapes before building on the numbers.
+
+The plan: Hold the picture still.
+
+What: Measure how the camera's picture slid in each pair, as a slowly changing field over the
+picture, and undo it before reading.
+Why: The faults listed at the end, the first limit in both scans whose photos were kept. Taking
+out the slide that neighbouring rows show brought the error of one stripe edge (68 % of them) from
+0.54 to 0.29 and 0.45 to 0.26 camera px in `room.scan`, and from 0.71 to 0.18 and 0.42 to 0.19 in
+`dream.scan` [real]. With some ten edges to a reading I expect 0.1 camera px, 0.3 projector px
+[guess].
+How:
+1. Unknown: for pair `k` a smooth field `d_k(x, y)` on nodes 64 camera px apart, two numbers a
+   node, bilinear between.
+2. Evidence A, stripe edges. Where `o_k = 0`, the projector place is known exactly. The map from
+   *all other* pairs says where that point should be. The gap gives `d_k` along the direction in
+   which the projector coordinate grows, and that is the only direction that matters for that
+   pair.
+3. Evidence B, the room. `P_k/g + Q_k/h` shows no stripes and must look like `white + black`. A
+   least-squares shift on the gradient (as in `shift.rs`, but per node) gives both directions
+   where there is texture.
+4. Solve all nodes of a pair together: robust weights (Tukey), a price on bending between nodes,
+   zero where nothing is known. Then read again (`read-the-greys`) and repeat; two rounds should
+   do [guess].
+5. Tie everything to the frame of the **white photo**, because outlines are traced there.
+6. Split a pair into two fields (pattern and inverse) only if B shows over 0.2 px between them.
+
+Files: new `crates/lumap-vision/src/steady.rs`; `shift.rs` (the finer step); `graycode.rs`;
+`scan/workers.rs`; the size of each field in `scan.toml` (`data.rs`).
+Needs: `read-the-greys` in a loop, stage one's gains. Gives stages five and eight aligned sums for
+their clean photo: **one shift for the whole picture is not enough** (it did not lower the error).
+Risk and fallback: a real fold or step taken for a slide: use only points at least 8 camera px
+from a jump, and judge by pairs left out of the fit. If the left-out error does not fall by 10 %,
+use no field and say so. Steady cameras should get a field near zero.
+Done when: on the bench, with a smooth random slide of 0.45 camera px a pair, under 0.15 remains,
+and a scan with no slide changes by under 0.02. On the saved photos: edges of the same pair no
+longer err together (correlation under 0.2, today +0.5 to +0.8). On the wall: scanning the same
+still room twice puts a side in the same place within 1 projector px.
+Size: medium. Value: 5. Sure: 4.
+
+The faults:
+
+- **The picture slides between photos [real].** In `room.scan` and `dream.scan` I placed the
+  points where a stripe photo equals its inverse. Those points do not depend on the camera's
+  brightness curve. Each was off by 0.50 to 0.64 camera px (rms) from the smooth surface, **at
+  every stripe width**, so it is not blur or noise. Neighbouring rows err together (correlation
+  0.72 to 0.94 over 5 rows, 0.61 over 24). Two edges of the *same* pair err together (+0.51 to
+  +0.79); edges of *different* pairs do not (-0.26 to -0.29). Neighbouring rising and falling
+  edges move the same way, so it is not exposure. Parts of the room the projector hardly reaches
+  moved too, by up to half a camera px, though that check is noisy: it agrees for the 8 and 16 px
+  pairs and not for the 32 px one. One shift for the whole picture did not help; a local one did.
+  Stabilisation or video compression would look like this. Which one it is I cannot tell. **It is
+  not in every scan**: the scatter of 0.1 camera px in the `xmas` map leaves little room for it
+  there.
+
+Stages 1 to 8, their order and who owns what are in docs/plans/one-scan.md. Marks: [code] read in
+the source, [real] or [scan] measured on saved scans of one room with one phone and one projector,
+[sim] a small simulation, [calc] worked out, [read] read in the paper, [docs] from the skill,
+[found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
+on it. Found on 2026-12-15.

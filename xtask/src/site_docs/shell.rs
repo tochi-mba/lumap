@@ -366,7 +366,7 @@ fn document(path: &str, title: &str, description: &str, main: &str) -> String {
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>MIT OR Apache-2.0</span>
+      <span>Free for non-commercial use</span>
       <span class="footer-links"><a href="{home}">Product home</a><a href="{docs}">All docs</a><a href="{REPOSITORY}/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

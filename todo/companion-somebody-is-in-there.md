@@ -10,7 +10,7 @@ added: 2026-12-15
 ---
 What is wrong: **It falls asleep for good, and moods stick.** Seen in code. Idle sleep sets Sleepy
 (:158-168); a person coming in or a typed message only resets the clock; only a *Say* wakes it. A
-*Say* with any mood but Speaking leaves that mood for ever. *Fix:* this task.
+*Say* with any mood but Speaking leaves that mood for ever.
 
 The plan: Someone is in there.
 

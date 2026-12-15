@@ -80,6 +80,12 @@ related: [scan.md, ../design/surfaces.md]
 HTML in the Markdown is refused, except `<details>`, `<summary>`, `<br>`, `<sub>`, `<sup>` and
 comments. [docs/STYLE.md](docs/STYLE.md) says how to write a page.
 
+## Licence of contributions
+
+lumap is free for non-commercial use ([LICENSE.md](LICENSE.md)), and REX Technologies also licenses
+it commercially. By sending a change you agree that REX Technologies may use and license it under
+both, and that it is yours to give.
+
 ## Releasing
 
 1. Move *Unreleased* in `CHANGELOG.md` to a version heading and bump `version` in

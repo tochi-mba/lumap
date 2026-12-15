@@ -6,6 +6,7 @@
 let showCompanionView = false;
 let viewTimer = null;
 let steerTimer = null;
+let steerAxis = 'steer';
 
 // ---- drawing --------------------------------------------------------------------------
 
@@ -69,12 +70,15 @@ function renderGame() {
   let hud = 'Start Game Mode in lumap to steer from your phone.';
   if (g && g.active) {
     const stage = g.game_over ? ' - Game over' : g.waiting_launch ? ' - Ready to launch' : '';
+    // lumap says each game's own score in a line; the numbers are for an older lumap.
     hud = g.builtin
-      ? `Score ${g.score} - Lives ${g.lives} - Wave ${g.wave}${stage}`
+      ? g.line || `Score ${g.score} - Lives ${g.lives} - Wave ${g.wave}${stage}`
       : 'External game (OSC gamepad active)';
   }
   $('game-hud').textContent = hud;
-  // Room Breaker's difficulty, the same on every phone; Chill unless the show chose.
+  $('game-title').textContent = (g && g.title) || 'Game pad';
+  $('game-height').hidden = !(g && g.up_and_down);
+  // The games' difficulty, the same on every phone; Chill unless the show chose.
   $('game-difficulty-row').hidden = !g;
   const level = (g && g.difficulty) || 'chill';
   document.querySelectorAll('#game-difficulty button').forEach(btn => {
@@ -90,17 +94,19 @@ function stopSteer() {
   if (steerTimer === null) return;
   clearInterval(steerTimer);
   steerTimer = null;
-  post('/api/game/input', { steer: 0 }, true);
+  post('/api/game/input', { [steerAxis]: 0 }, true);
 }
 
-function bindSteer(id, dir) {
+// `axis` is what the button pushes: 'steer' across, 'steer_y' up and down.
+function bindSteer(id, dir, axis) {
   const el = $(id);
   el.addEventListener('pointerdown', event => {
     event.preventDefault();
     stopSteer();
+    steerAxis = axis;
     buzz(8);
-    post('/api/game/input', { steer: dir });
-    steerTimer = setInterval(() => post('/api/game/input', { steer: dir }, true), 70);
+    post('/api/game/input', { [axis]: dir });
+    steerTimer = setInterval(() => post('/api/game/input', { [axis]: dir }, true), 70);
   });
   ['pointerup', 'pointercancel', 'pointerleave', 'blur'].forEach(name => {
     el.addEventListener(name, stopSteer);
@@ -149,8 +155,12 @@ function bindCompanion() {
 
 function bindGame() {
   bindRange($('game-pad'), 'game-pad', null, x => post('/api/game/input', { pointer_x: x }, true));
-  bindSteer('game-left', -1);
-  bindSteer('game-right', 1);
+  // The slider's right end is the top of the wall; lumap counts down from it.
+  bindRange($('game-pad-y'), 'game-pad-y', null, y => post('/api/game/input', { pointer_y: 1 - y }, true));
+  bindSteer('game-left', -1, 'steer');
+  bindSteer('game-right', 1, 'steer');
+  bindSteer('game-up', 1, 'steer_y');
+  bindSteer('game-down', -1, 'steer_y');
   onTap($('game-launch'), () => post('/api/game/input', { launch: true }), 20);
   onTap($('game-restart'), () => post('/api/game/input', { restart: true }));
   document.querySelectorAll('#game-difficulty button').forEach(btn => {

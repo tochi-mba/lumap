@@ -4,12 +4,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Play the built-in game on your wall.">
+  <meta name="description" content="Start a built-in game on your wall, pause it, and set how hard it is.">
   <meta name="robots" content="index,follow">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080A09">
   <meta property="og:title" content="Game Mode and Room Breaker - lumap docs - REX Technologies">
-  <meta property="og:description" content="Play the built-in game on your wall.">
+  <meta property="og:description" content="Start a built-in game on your wall, pause it, and set how hard it is.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/interactive/game-mode.html">
   <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
@@ -118,6 +118,7 @@
           <details open><summary>Interactive</summary><ul>
             <li><a href="phone-remote.html">Phone remote</a></li>
             <li><a href="game-mode.html" aria-current="page">Game Mode and Room Breaker</a></li>
+            <li><a href="room-games.html">The built-in room games</a></li>
             <li><a href="companion.html">AI Companion</a></li>
             <li><a href="co-pilot.html">Co-Pilot</a></li>
             <li><a href="zones-and-gestures.html">Zones and gestures</a></li>
@@ -163,25 +164,27 @@
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#interactive">Interactive</a></li><li aria-current="page">Game Mode and Room Breaker</li></ol></nav>
 <h1 id="game-mode-and-room-breaker">Game Mode and Room Breaker</h1>
-<p>Play the built-in game on your wall.</p>
-<h2 id="playing-the-built-in-game-from-the-editor">Playing the built-in game from the editor <a class="heading-link" href="#playing-the-built-in-game-from-the-editor" aria-label="Link to: Playing the built-in game from the editor"><span aria-hidden="true">#</span></a></h2>
+<p>Play a built-in game on your wall.</p>
+<h2 id="playing-the-built-in-games-from-the-editor">Playing the built-in games from the editor <a class="heading-link" href="#playing-the-built-in-games-from-the-editor" aria-label="Link to: Playing the built-in games from the editor"><span aria-hidden="true">#</span></a></h2>
+<p>What each game is and how to move and press in it: <a href="room-games.html">the built-in room games</a>.</p>
 <p><strong>Interactive -&gt; Game Mode</strong> opens with the Arcade launcher: a tile for each game (<em>Play Room
-Breaker</em>, and <em>Connect your own game</em> for a Unity or other engine over Spout), and <em>Game sound
-volume</em> for the game's sound effects. While Room Breaker has the wall a banner sits over the
-canvas: score, wave and lives, <em>Launch</em>, <em>Pause game</em> / <em>Resume game</em>, <em>Restart</em>, <em>Mute SFX</em>
+Breaker</em>, <em>Play Light Chase</em> and so on, and <em>Connect your own game</em> for a Unity or other engine
+over Spout), and <em>Game sound volume</em> for the game's sound effects. While a game has the wall a
+banner sits over the canvas: its score and what else it counts, <em>Launch</em>, <em>Pause game</em> / <em>Resume game</em>, <em>Restart</em>, <em>Mute SFX</em>
 (its own mute, apart from the show's sound; a blackout mutes it too) and <em>Exit to wall</em>, which
 ends the game and gives the wall back to your surfaces through the stage's one owner.</p>
 <ul>
-<li><em>Room Breaker difficulty</em> (<code>/game/difficulty</code>, kept with the show): <strong>Chill</strong> (the default,
+<li><em>Game difficulty</em> (<code>/game/difficulty</code>, kept with the show), in Room Breaker: <strong>Chill</strong> (the default,
 for anyone) starts the ball slow (0.38 of the wall's height a second, never past 0.7), speeds
 it up only per wave, gives the wide paddle and five lives, draws a faint line where the ball
 will land, and eases the paddle along from the stick (a light push is fine control).
 <strong>Normal</strong> plays as Room Breaker always did; <strong>Arcade</strong> is faster with a narrower paddle.
-Changing it while the game plays starts it again at wave 1.</li>
+The other games are slower and more forgiving in Chill and faster in Arcade. Changing it while
+a game plays starts it again.</li>
 <li>Starting, restarting or resuming the game lets go of the editor's keyboard focus, whichever
 button, menu or palette entry did it, so Space and the arrows reach the game.</li>
-<li>Pressing or dragging on the canvas steers the paddle to the pointer; a click launches a
-waiting ball. With the game on one surface, the pointer is placed through that surface's
+<li>Pressing or dragging on the canvas steers the paddle or the cursor to the pointer; a click
+launches a waiting ball, starts a round, or presses where the game has something to press. With the game on one surface, the pointer is placed through that surface's
 perspective, and the other projector steers nothing.</li>
 <li>Going to the <strong>Design</strong> workspace pauses the game, and the canvas says so instead of
 quietly taking your clicks; <em>Resume game</em> plays on there.</li>
@@ -193,12 +196,13 @@ the game across the whole stage instead of on nothing.</li>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
+            <li><a href="room-games.html">The built-in room games</a><span>What each game is, and how to move and press in it.</span></li>
             <li><a href="../rig/controllers.html">Controllers</a><span>Connect game controllers, give each one a job, and find them in the room.</span></li>
             <li><a href="../developers/game-kit.html">The game kit</a><span>Make a game in Unity, Godot or another engine that plays on the room.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="phone-remote.html"><span>Previous</span>Phone remote</a>
-            <a class="next" rel="next" href="companion.html"><span>Next</span>AI Companion</a>
+            <a class="next" rel="next" href="room-games.html"><span>Next</span>The built-in room games</a>
           </nav>
           <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/game-mode.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Game%20Mode%20and%20Room%20Breaker&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fgame-mode.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.14.0</span></p>
         </footer>
@@ -209,7 +213,7 @@ the game across the whole stage instead of on nothing.</li>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>MIT OR Apache-2.0</span>
+      <span>Free for non-commercial use</span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

@@ -12,7 +12,7 @@ What is wrong: **There is no yesterday.** `Project::save`
 (`lumap-core/src/project/mod.rs:400-422`) renames over the only copy. `save_as` deletes the
 autosave. Undo lives in memory and is cleared by Recover (`session.rs:199`). A show in an older
 format is rewritten in the new one on the first save, with no copy kept, and an older lumap then
-refuses it (`project/migrate.rs`, `TooNew`). *Fix:* this task.
+refuses it (`project/migrate.rs`, `TooNew`).
 
 What is wrong: **A new scan writes over the old one, and undo does not bring it back.** The folder
 is always `<show>.scan/<projector>` (`scan/workers.rs:27`, `scan/data.rs:626-650`). After a

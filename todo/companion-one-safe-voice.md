@@ -18,7 +18,7 @@ running. Two sayings play at once. The mouth and `speech_finished` follow a coun
 (`companion.rs:500`), not the voice, so a short bubble can be gone before the voice starts.
 `os.rs:23` also skips the project's own `background` helper, which exists because a console child
 "would otherwise pop up its own black terminal, possibly over a projector"
-(`live_input/mod.rs:23-26`). *Fix:* this task.
+(`live_input/mod.rs:23-26`).
 
 The plan: One safe voice.
 

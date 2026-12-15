@@ -1,0 +1,36 @@
+---
+id: film-it-with-the-phone
+title: Film the show with the phone's own camera; lumap lines it up and lays the clean music under it
+status: open
+priority: 2
+area: record
+files: [crates/lumap-sources/src/recorder/angles.rs, crates/lumap-sources/src/recorder/takes.rs, crates/lumap-app/src/editor/panels/steps/record.rs]
+depends: [long-films]
+added: 2026-12-15
+---
+The plan: Film it with the phone's own camera.
+
+**What:** film the show in the phone's normal camera app, then give lumap the film. lumap lines it
+up and puts the clean music under it.
+**Why you would notice:** this is the film worth sharing: full quality, locked exposure, no Wi-Fi
+in the way. It works on every phone, with no app and no certificate.
+**How:** **Add a film from a phone** on the Recording card shows a code. The page has one file
+button. The upload goes to disk in pieces on its own listener. Lining up: take the phone's sound,
+match its loudness changes with the songs lumap played (heard times are known), then refine on the
+waves; refuse an unclear match and ask for it by hand. With no music, match the brightness of the
+film to the show's. It then joins the takes as another camera, so the beat cut can use it. Before
+the show the card shows the recipe: "Hold your finger on the bright wall until it says AE/AF Lock,
+then slide the brightness down a little."
+**Files:** new `lumap-sources/src/recorder/phone_film.rs`, `lumap-control/src/web/film_in.rs`;
+`angles.rs`, `sound.rs`, `takes.rs`, `record.rs`.
+**Needs:** the journal from `long-films`, so a film can be added the next day.
+**Risk and fallback:** an iPhone may shrink a film picked from Photos; say "pick it from Files for
+full quality" if it arrives smaller than 1080p (developers' reports differ by version). Copying by
+cable or sharing to the laptop also works: **Choose a file**.
+**Done when:** a test lines up a noisy, shifted copy of a song to within 40 ms and refuses a
+different song; a 4 GB upload does not stop the remote.
+**Size:** medium to large. **Value** 5. **Sure** 4.
+
+Read from the code on 2026-12-15, before the camera worker's changes were merged, and not run on
+the rig: line numbers may have moved. The sums for the patchwork come from a made-up model, not
+from real pictures.

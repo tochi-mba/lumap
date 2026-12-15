@@ -180,6 +180,15 @@ pub struct RemoteGame {
     /// How hard Room Breaker plays (`/game/difficulty`), so every phone shows the same choice.
     #[serde(default)]
     pub difficulty: lumap_core::arcade::Difficulty,
+    /// The built-in game's name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    /// Its score, clock or lives and where it is, in one line.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub line: String,
+    /// Its cursor goes up and down as well as across.
+    #[serde(default)]
+    pub up_and_down: bool,
 }
 
 /// A cue as the page sees it.
@@ -228,6 +237,10 @@ pub enum RemoteCommand {
         launch: bool,
         /// Restart wave / game button press.
         restart: bool,
+        /// Vertical steer (`-1.0..=1.0`, positive up), for a cursor that goes anywhere.
+        steer_y: Option<f32>,
+        /// Normalised vertical touch position (`0.0..=1.0`, down the stage).
+        pointer_y: Option<f32>,
     },
     /// Ambient room illuminance reading from the phone remote light sensor (lux).
     RoomLightLux(f32),
@@ -282,6 +295,8 @@ struct GameInputBody {
     pointer_x: Option<f32>,
     launch: bool,
     restart: bool,
+    steer_y: Option<f32>,
+    pointer_y: Option<f32>,
 }
 
 impl GameInputBody {
@@ -291,6 +306,12 @@ impl GameInputBody {
         }
         if self.pointer_x.is_some_and(|p| !p.is_finite()) {
             return Err("pointer_x must be a finite number".into());
+        }
+        if self.steer_y.is_some_and(|s| !s.is_finite()) {
+            return Err("steer_y must be a finite number".into());
+        }
+        if self.pointer_y.is_some_and(|p| !p.is_finite()) {
+            return Err("pointer_y must be a finite number".into());
         }
         Ok(())
     }
@@ -366,14 +387,6 @@ fn handle_pair(
         return (403, "text/plain", "forbidden".into(), None);
     }
     let now = Instant::now();
-    if auth.is_rate_limited(now) {
-        return (
-            429,
-            "application/json",
-            "{\"error\":\"too many pairing attempts; wait 30 seconds\"}".into(),
-            None,
-        );
-    }
     let Ok(parsed) = serde_json::from_str::<PairBody>(body) else {
         return (
             400,
@@ -382,6 +395,16 @@ fn handle_pair(
             None,
         );
     };
+    // Only a PIN is short enough to guess. A phone that holds a link is not kept out because
+    // somebody else is trying PINs.
+    if parsed.pin.is_some() && auth.is_rate_limited(now) {
+        return (
+            429,
+            "application/json",
+            "{\"error\":\"too many pairing attempts; wait 30 seconds\"}".into(),
+            None,
+        );
+    }
     // The PIN is read off the desktop, so it gives everything; a token gives its own role. A PIN
     // is judged alone: a guest's token beside a wrong one must not make the try a success, or
     // whoever holds a guest link could guess for as long as they like.
@@ -401,7 +424,9 @@ fn handle_pair(
             Some(auth.session_cookie_for(role)),
         )
     } else {
-        auth.record_failure(now);
+        if parsed.pin.is_some() {
+            auth.record_failure(now);
+        }
         (
             401,
             "application/json",

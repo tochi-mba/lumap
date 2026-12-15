@@ -6,6 +6,27 @@ use super::Editor;
 use lumap_core::arcade::ArcadeInput;
 use lumap_core::game::stage_point_for_output;
 use lumap_core::geom::Vec2;
+use std::time::{Duration, Instant};
+
+/// How long the phone's last word holds: it repeats it while a button is held.
+const PHONE_HOLDS: Duration = Duration::from_millis(600);
+/// How long a place the camera saw a hand or a light at holds.
+const SEEN_HOLDS: Duration = Duration::from_secs(1);
+/// A hand or a light that moves less than this much of the stage is still.
+const CAMERA_STILL: f32 = 0.015;
+/// How long after a key, a stick or the phone a camera's pointer is left out.
+const CAMERA_WAITS: Duration = Duration::from_secs(4);
+
+/// How the phone steers up and down.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PhoneHeight {
+    /// Its stick, `-1.0..=1.0`, positive up.
+    pub steer: f32,
+    /// Its pointer, 0 to 1 down the stage.
+    pub pointer: Option<f32>,
+    /// When it stops counting.
+    pub until: Option<Instant>,
+}
 
 /// `first` and `second` as one frame's input: a key held in either is held, the stick pushed
 /// further wins (on each axis), and the pointer and Player 2's pad are the second's when it has
@@ -31,6 +52,7 @@ pub(super) fn merged(first: ArcadeInput, second: ArcadeInput) -> ArcadeInput {
         },
         pointer_y: second.pointer_y.or(first.pointer_y),
         player2: second.player2.or(first.player2),
+        beat: second.beat.or(first.beat),
     }
 }
 
@@ -46,20 +68,130 @@ impl Editor {
         }
     }
 
-    /// Where along the stage, 0 to 1, a point `at` in the camera's picture (`cam_size` pixels)
-    /// is: what a hand or a light spot steers the paddle to.
+    /// Up and down from the phone, for a game whose cursor goes anywhere on the wall.
+    /// Returns whether a built-in game took it.
+    pub fn apply_phone_height(
+        &mut self,
+        steer_y: Option<f32>,
+        pointer_y: Option<f32>,
+        now: Instant,
+    ) -> bool {
+        if !self.builtin_game_active() || (steer_y.is_none() && pointer_y.is_none()) {
+            return false;
+        }
+        let so_far = self.game.phone_height;
+        self.game.phone_height = PhoneHeight {
+            steer: steer_y.map_or(so_far.steer, |s| s.clamp(-1.0, 1.0)),
+            pointer: pointer_y.map(|p| p.clamp(0.0, 1.0)).or(so_far.pointer),
+            until: Some(now + PHONE_HOLDS),
+        };
+        true
+    }
+
+    /// Adds what the phone steers to `input`, where nothing nearer does.
+    pub(super) fn phone_steers(&mut self, now: Instant, input: &mut ArcadeInput) {
+        if self.game.phone_input_until.is_none_or(|until| now > until) {
+            self.game.phone_steer = 0.0;
+            self.game.phone_pointer_x = None;
+            self.game.phone_input_until = None;
+        } else {
+            if input.axis_x.abs() < f32::EPSILON {
+                input.axis_x = self.game.phone_steer;
+            }
+            if input.pointer_x.is_none() {
+                input.pointer_x = self.game.phone_pointer_x;
+            }
+        }
+        let height = self.game.phone_height;
+        if height.until.is_none_or(|until| now > until) {
+            self.game.phone_height = PhoneHeight::default();
+            return;
+        }
+        if input.axis_y.abs() < f32::EPSILON {
+            input.axis_y = height.steer;
+        }
+        if input.pointer_y.is_none() {
+            input.pointer_y = height.pointer;
+        }
+    }
+
+    /// Whether the camera steers the game that runs: the player chose it, and a built-in game
+    /// is on.
+    #[must_use]
+    pub fn camera_plays_game(&self) -> bool {
+        self.game.camera_plays && self.builtin_game_active()
+    }
+
+    /// The camera saw a hand or a light at `at` on the stage (across and down, 0 to 1) at
+    /// `when`: the running game's pointer until it is a second old.
+    pub fn camera_points(&mut self, at: [f32; 2], when: Instant) {
+        let game = &mut self.game;
+        let near =
+            |old: Option<f32>, new: f32| old.is_some_and(|o| (o - new).abs() <= CAMERA_STILL);
+        if !(near(game.pointer_x, at[0]) && near(game.pointer_y, at[1])) {
+            (game.pointer_x, game.pointer_y) = (Some(at[0]), Some(at[1]));
+        }
+        game.camera_pointed = Some(when);
+    }
+
+    /// Lets the hand or the light the camera follows point, once nobody has touched a key, a
+    /// stick, the canvas or the phone for a while. One it no longer sees points nowhere.
+    pub(super) fn camera_steers(&mut self, now: Instant, input: &mut ArcadeInput) {
+        let pointed = input.pointer_x.is_some() || input.pointer_y.is_some();
+        if input.left
+            || input.right
+            || input.up
+            || input.down
+            || input.axis_x.abs() > 0.05
+            || input.axis_y.abs() > 0.05
+            || input.launch
+            || input.restart
+            || pointed
+        {
+            self.game.last_manual_input = Some(now);
+        }
+        if self
+            .game
+            .camera_pointed
+            .is_none_or(|at| now.saturating_duration_since(at) > SEEN_HOLDS)
+        {
+            (self.game.pointer_x, self.game.pointer_y) = (None, None);
+        }
+        let quiet = self
+            .game
+            .last_manual_input
+            .is_none_or(|t| now.saturating_duration_since(t) >= CAMERA_WAITS);
+        if !pointed && quiet {
+            input.pointer_x = self.game.pointer_x;
+            input.pointer_y = self.game.pointer_y;
+        }
+    }
+
+    /// [`Self::game_pointer_at`], across only.
+    #[must_use]
+    pub fn game_pointer_x(&self, at: Vec2, cam_size: (u32, u32), vision_cam: Option<&str>) -> f32 {
+        self.game_pointer_at(at, cam_size, vision_cam)[0]
+    }
+
+    /// Where on the stage, across and down from 0 to 1, a point `at` in the camera's picture (`cam_size` pixels)
+    /// is: what a hand or a light spot steers the paddle or the cursor to.
     ///
     /// The camera rarely looks square at the wall, and with two projectors it sees both, so
     /// how far across its picture a hand is says little about how far across the stage it is.
     /// A scan knows which projector pixel each camera pixel sees: the point is taken through
     /// every ready scan made with this camera (`vision_cam`, when known) that sees it, each
     /// projector's place on the stage gives an answer, and where projectors overlap the
-    /// answers are averaged. With no scan seeing the point, its share of the camera's width is
-    /// the best there is; a point that is no point at all is the middle.
+    /// answers are averaged. With no scan seeing the point, its share of the camera's picture
+    /// is the best there is; a point that is no point at all is the middle.
     #[must_use]
-    pub fn game_pointer_x(&self, at: Vec2, cam_size: (u32, u32), vision_cam: Option<&str>) -> f32 {
+    pub fn game_pointer_at(
+        &self,
+        at: Vec2,
+        cam_size: (u32, u32),
+        vision_cam: Option<&str>,
+    ) -> [f32; 2] {
         if cam_size.0 == 0 || cam_size.1 == 0 || !at.is_finite() {
-            return 0.5;
+            return [0.5, 0.5];
         }
         let (wide, tall) = (f64::from(cam_size.0), f64::from(cam_size.1));
         let mut on_stage = Vec::new();
@@ -74,14 +206,17 @@ impl Editor {
             );
             if let Some(lit) = corr.sample(in_scan).filter(|_| own) {
                 let across = lit.x / f64::from(corr.proj_w.max(1));
-                let place = stage_point_for_output(&self.project, &scan.projector, [across, 0.5]);
-                on_stage.push(place[0]);
+                let down = lit.y / f64::from(corr.proj_h.max(1));
+                let place = stage_point_for_output(&self.project, &scan.projector, [across, down]);
+                on_stage.push(place);
             }
         }
         if on_stage.is_empty() {
-            return (at.x / wide).clamp(0.0, 1.0) as f32;
+            return [at.x / wide, at.y / tall].map(|v| v.clamp(0.0, 1.0) as f32);
         }
-        (on_stage.iter().sum::<f64>() / on_stage.len() as f64) as f32
+        let mean =
+            |i: usize| (on_stage.iter().map(|p| p[i]).sum::<f64>() / on_stage.len() as f64) as f32;
+        [mean(0), mean(1)]
     }
 }
 
@@ -91,7 +226,6 @@ mod tests {
     use super::*;
     use crate::scan::leaning_scan;
     use lumap_core::project::demo_project;
-    use std::time::{Duration, Instant};
 
     #[test]
     fn inputs_of_one_frame_are_played_together() {
@@ -228,5 +362,62 @@ mod tests {
         e.scans.put(leaning_scan("right"));
         let both = e.game_pointer_x(hand, (160, 90), Some("cam"));
         assert!((both - (x + 0.25)).abs() < 1e-4, "{both}");
+    }
+
+    #[test]
+    fn the_phone_and_the_camera_point_up_and_down_too() {
+        let mut e = Editor::new(demo_project(), None);
+        let t0 = Instant::now();
+        assert!(!e.apply_phone_height(Some(1.0), None, t0), "no game runs");
+        e.start_room_game(lumap_core::arcade::GameKind::EchoTheRoom);
+        assert!(!e.apply_phone_height(None, None, t0));
+        assert!(e.apply_phone_height(Some(4.0), Some(-1.0), t0));
+        let mut input = ArcadeInput::default();
+        e.phone_steers(t0, &mut input);
+        assert_eq!((input.axis_y, input.pointer_y), (1.0, Some(0.0)));
+        // A key in hand wins, and the phone's word ends by itself.
+        let mut held = ArcadeInput {
+            axis_y: -0.5,
+            pointer_y: Some(0.4),
+            ..ArcadeInput::default()
+        };
+        e.phone_steers(t0, &mut held);
+        assert_eq!((held.axis_y, held.pointer_y), (-0.5, Some(0.4)));
+        let mut later = ArcadeInput::default();
+        e.phone_steers(t0 + Duration::from_secs(1), &mut later);
+        assert_eq!((later.axis_y, later.pointer_y), (0.0, None));
+
+        // The camera points only once the hands have been still for a while.
+        e.camera_points([0.2, 0.7], t0 + Duration::from_millis(4500));
+        let mut up = ArcadeInput {
+            up: true,
+            ..ArcadeInput::default()
+        };
+        e.camera_steers(t0, &mut up);
+        assert_eq!(up.pointer_y, None);
+        let mut soon = ArcadeInput::default();
+        e.camera_steers(t0 + Duration::from_secs(1), &mut soon);
+        assert_eq!(soon.pointer_y, None);
+        let mut seen = ArcadeInput::default();
+        e.camera_steers(t0 + Duration::from_secs(5), &mut seen);
+        assert_eq!((seen.pointer_x, seen.pointer_y), (Some(0.2), Some(0.7)));
+        // A light that trembles is still; one seen more than a second ago is forgotten.
+        e.camera_points([0.21, 0.7], t0 + Duration::from_secs(5));
+        assert_eq!(e.game.pointer_x, Some(0.2));
+        let mut gone = ArcadeInput::default();
+        e.camera_steers(t0 + Duration::from_millis(6100), &mut gone);
+        assert_eq!((gone.pointer_x, gone.pointer_y), (None, None));
+        assert_eq!(e.game.pointer_x, None);
+    }
+
+    #[test]
+    fn a_camera_point_is_placed_down_the_stage_as_well() {
+        let e = Editor::new(demo_project(), None);
+        let at = e.game_pointer_at(Vec2::new(40.0, 67.5), (160, 90), None);
+        assert!((at[0] - 0.25).abs() < 1e-6 && (at[1] - 0.75).abs() < 1e-6);
+        assert_eq!(
+            e.game_pointer_at(Vec2::new(1.0, 1.0), (0, 0), None),
+            [0.5, 0.5]
+        );
     }
 }
