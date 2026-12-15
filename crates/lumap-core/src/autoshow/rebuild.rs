@@ -18,7 +18,7 @@ const EPS: f64 = 1e-6;
 
 /// True for a made cue that sets a whole scene (not a hit of light or its fall).
 fn is_scene(cue: &Cue) -> bool {
-    is_made(&cue.id) && !matches!(cue.name.as_str(), "Hit" | "Fall")
+    is_made(&cue.id) && !cue.is_hit()
 }
 
 /// Makes the cues inside song `song` of `score` again (its stretch from its start to its end on

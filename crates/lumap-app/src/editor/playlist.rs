@@ -265,6 +265,7 @@ mod tests {
                 .put(lumap_core::project::Piece::new("bg", &surf, &src));
         }
         p.cues.push(Cue {
+            role: None,
             id: "c1".into(),
             name: "First".into(),
             fade_seconds: 0.0,

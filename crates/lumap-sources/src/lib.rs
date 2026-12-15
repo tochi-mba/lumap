@@ -31,6 +31,7 @@ pub mod phase;
 mod pool;
 mod pulse;
 pub use pulse::AudioPulse;
+pub use song_lock::SongPlace;
 pub mod record;
 pub mod recorder;
 pub mod room_edges;
@@ -38,6 +39,7 @@ pub mod room_light;
 pub mod sequence;
 pub mod showcase;
 pub mod showmaker;
+mod song_lock;
 pub mod soundscape;
 #[cfg(feature = "spout")]
 pub use live_input::spout;
@@ -274,6 +276,10 @@ pub trait FrameSource: Send {
     /// generator whose `audio_reactive` switch is on moves with it; every other source ignores
     /// it.
     fn set_audio_pulse(&mut self, _pulse: AudioPulse) {}
+    /// Told where the song that is heard is, in beats (`None` while none with known beats is).
+    /// A generator with `beats_per_cycle` takes its place from it; every other source ignores
+    /// it.
+    fn set_song_place(&mut self, _place: Option<SongPlace>) {}
     /// How loud the computer's own sound output is (`0..=1`) as the operating system meters
     /// it, for a source that already reads that meter (the Now Playing widget) while it is
     /// being drawn; `None` for every other source and while it rests. It lets music played
@@ -426,9 +432,11 @@ pub fn open_source_with(
             speed,
             color,
             audio_reactive,
+            beats_per_cycle,
         } => Ok(Box::new(
             generator::GeneratorSource::new(*pattern, *speed, *color)
-                .with_audio_reactive(*audio_reactive),
+                .with_audio_reactive(*audio_reactive)
+                .with_beats_per_cycle(*beats_per_cycle),
         )),
         SourceKind::Clock {
             face,

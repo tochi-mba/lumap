@@ -109,6 +109,7 @@ impl Editor {
         let known = self.heard_song_beat(secs);
         let pulse = self.pulse.follow(levels, outside, known, now);
         self.sources.set_audio_pulse(pulse);
+        self.sources.set_song_place(self.song_place());
         let bands = [self.jukebox.bands(), self.ambient_sound.bands()];
         self.sources
             .set_audio_bands(crate::pulse::bands_heard(levels, bands));
@@ -129,6 +130,19 @@ impl Editor {
         let path = &self.project.soundtrack.tracks.get(track)?.path;
         let song = self.project.beatmap.song(path)?;
         crate::room::signals::known_beat(song, into, now)
+    }
+
+    /// Where the song is in beats, playing, held or muted, when the show maker listened to it:
+    /// what the looks that keep the beat are drawn for.
+    fn song_place(&self) -> Option<lumap_sources::SongPlace> {
+        let (track, into) = self.jukebox.song_place()?;
+        let path = &self.project.soundtrack.tracks.get(track)?.path;
+        let song = self.project.beatmap.song(path)?;
+        let known = crate::room::signals::known_beat(song, into, 0.0)?;
+        Some(lumap_sources::SongPlace {
+            beats: known.beats,
+            bpm: song.bpm,
+        })
     }
 
     /// The same beat for the built-in game, counted from this moment.

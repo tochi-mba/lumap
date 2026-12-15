@@ -300,9 +300,16 @@ impl Jukebox {
         if self.paused.is_some() || self.muted {
             return None;
         }
-        let origin = self.origin?;
+        self.song_place()
+    }
+
+    /// As [`Jukebox::heard_place`], and also while the music is held or muted: where the song
+    /// is, for a picture that stands still or runs on with it.
+    pub fn song_place(&self) -> Option<(usize, f64)> {
+        let at = self.last - self.origin?;
+        let at = self.paused.unwrap_or(at);
         let song = self.sounding.iter().rev().find(|s| s.checked)?;
-        let into = self.last - origin - song.segment.start;
+        let into = at - song.segment.start;
         (0.0..song.segment.end)
             .contains(&into)
             .then_some((song.segment.track, into))

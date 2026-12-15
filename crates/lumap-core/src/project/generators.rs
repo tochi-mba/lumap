@@ -64,6 +64,21 @@ impl GeneratorCategory {
 }
 
 impl GeneratorKind {
+    /// For a look with a pulse: how many seconds one cycle lasts at speed 1, and how many beats
+    /// of a song one cycle suits. `None` for a look that does not repeat in time.
+    #[must_use]
+    pub fn cycle(self) -> Option<(f64, f64)> {
+        const BREATH: f64 = std::f64::consts::TAU / 1.5;
+        match self {
+            Self::EdgeChase => Some((4.0 / 1.2, 4.0)),
+            Self::Outline => Some((BREATH, 4.0)),
+            Self::Radar => Some((BREATH, 8.0)),
+            Self::Scan => Some((4.0, 8.0)),
+            Self::Blocks | Self::Disco => Some((0.5, 1.0)),
+            _ => None,
+        }
+    }
+
     /// Every kind, for menus.
     pub const ALL: [Self; 61] = [
         Self::AstrolabeVault,
