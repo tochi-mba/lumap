@@ -3,6 +3,9 @@
 
 use super::GameKind;
 
+/// The most who can play one game.
+pub const MAX_PLAYERS: usize = 8;
+
 /// The colours of the first four players: orange, blue, green and pink.
 pub const PLAYER_COLOURS: [[u8; 3]; 4] = [
     [232, 111, 44],
