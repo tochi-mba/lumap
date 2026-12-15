@@ -167,7 +167,8 @@ fn projector_windows_apart(ctx: &egui::Context) {
         };
         raw.viewports.insert(id, info);
         // What it shows is in the other pictures.
-        drop(ctx.run_ui(raw, |ui| (viewport.viewport_ui_cb)(ui)));
+        let mut drawn = ctx.run_ui(raw, |ui| (viewport.viewport_ui_cb)(ui));
+        drawn.textures_delta.clear();
     });
 }
 
