@@ -169,11 +169,16 @@ fn camera_pictures() {
     }));
     h.run_steps(20);
     shot(&mut h, "08 error, the camera is out of reach.png");
-    workspace(&mut h, "Perform");
-    h.run_steps(6);
-    h.get_by_label("Pull 1080p SD card clip from Sofa camera")
-        .scroll_to_me();
+    h.get_by_label("Look through it").scroll_to_me();
     h.run_steps(26);
-    shot(&mut h, "09 recording card, what pulling a clip ends.png");
+    click(&mut h, "Look through it");
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.state().camera.stream("Room webcam").is_some()
+    }));
+    let hold = h.state().camera.stream("Room webcam").unwrap();
+    hold.stop(lumap_sources::camera_hub::WENT_PAUSED);
+    h.run_steps(3);
+    shot(&mut h, "09 error, the phone is locked.png");
     panic!("the pictures are in this run's files");
 }

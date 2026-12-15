@@ -310,6 +310,19 @@ fn still_trying(ui: &mut egui::Ui) {
         .request_repaint_after(std::time::Duration::from_secs(1));
 }
 
+/// In place of the picture of a camera that has none to show.
+fn no_picture(ui: &mut egui::Ui, hub: &CameraHub, device: &str) {
+    if hub.is_lent(device) {
+        ui.label(RichText::new(super::camera_slots::LENT).weak());
+    } else if hub.starting(device) {
+        // The camera opens on a thread of its own: the picture is a few frames away.
+        ui.label(RichText::new("Starting the camera…").weak());
+    } else {
+        ui.label(RichText::new("The camera did not start.").color(crate::theme::LIVE));
+        still_trying(ui);
+    }
+}
+
 /// The camera's picture, with each scanned projector's footprint outlined in its colour.
 fn preview(
     ui: &mut egui::Ui,
@@ -320,17 +333,7 @@ fn preview(
 ) {
     let now = Instant::now();
     let Some(stream) = hub.ensure(device, now) else {
-        if hub.is_lent(device) {
-            ui.label(RichText::new(super::camera_slots::LENT).weak());
-            return;
-        }
-        // The camera opens on a thread of its own: the picture is a few frames away.
-        if hub.starting(device) {
-            ui.label(RichText::new("Starting the camera…").weak());
-            return;
-        }
-        ui.label(RichText::new("The camera did not start.").color(crate::theme::LIVE));
-        still_trying(ui);
+        no_picture(ui, hub, device);
         return;
     };
     if hub.problem(device).is_some() {

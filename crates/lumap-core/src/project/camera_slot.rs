@@ -195,7 +195,7 @@ mod tests {
             adapter: adapter.map(str::to_string),
             exposure: None,
         };
-        // No address is the camera's own; a port given is kept; a name is no bind address.
+        // No address is the camera's own; a port given is kept; an adapter keeps its name.
         assert_eq!(cam("", None).stream_key(), "actioncam://192.168.100.1:8080");
         assert_eq!(
             cam("actioncam://10.0.0.5:554", None).stream_key(),
@@ -203,7 +203,7 @@ mod tests {
         );
         assert_eq!(
             cam(" 192.168.100.1 ", Some("Wi-Fi 2")).stream_key(),
-            "actioncam://192.168.100.1:8080"
+            "actioncam://192.168.100.1:8080?adapter=Wi-Fi 2"
         );
         let side = slot(
             cam(ACTIONCAM_ADDRESS, Some("192.168.100.30")),
