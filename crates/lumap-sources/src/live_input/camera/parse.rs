@@ -3,6 +3,7 @@
 //! parser is tested on every platform against recorded output.
 
 use super::CameraInfo;
+use crate::camera_hub::health::{DENIED, GONE, HELD, WILL_NOT_START};
 
 /// Drops ffmpeg's log context (`[dshow @ 0000020a4a3b0f00] `, `[in#0 @ 0x...] `,
 /// `[AVFoundation indev @ 0x7f...] `) from the start of a line.
@@ -22,32 +23,25 @@ fn strip_context(line: &str) -> &str {
 /// in brackets for the log. A camera that is listed but will not open is the commonest case: a
 /// phone used as a webcam that locked or lost its link, or a camera another program holds.
 /// Anything not recognised is passed on as it came.
-pub(super) fn explain(reason: &str) -> String {
-    const WILL_NOT_START: [&str; 4] = [
-        "i/o error",
-        "could not run graph",
-        "device or resource busy",
-        "access is denied",
-    ];
-    const GONE: [&str; 3] = [
-        "could not find video device",
-        "no such file or directory",
-        "no such device",
+pub(crate) fn explain(reason: &str) -> String {
+    // The plainest first: a camera another program holds ends in an i/o error as well.
+    const SIGNS: [(&str, &str); 7] = [
+        ("could not run graph", HELD),
+        ("device or resource busy", HELD),
+        ("access is denied", DENIED),
+        ("could not find video device", GONE),
+        ("no such file or directory", GONE),
+        ("no such device", GONE),
+        ("i/o error", WILL_NOT_START),
     ];
     let lower = reason.to_lowercase();
-    let found = |words: &[&'static str]| words.iter().copied().find(|w| lower.contains(w));
-    if let Some(words) = found(&WILL_NOT_START) {
-        [
-            "it is connected but will not start. If it is a phone, unlock it and check it is",
-            "still linked to this computer; if another program is using the camera, close that",
-            &format!("program. ({words})"),
-        ]
-        .join(" ")
-    } else if let Some(words) = found(&GONE) {
-        format!("it is no longer connected. Plug it in or link it again. ({words})")
-    } else {
-        reason.to_string()
-    }
+    SIGNS
+        .into_iter()
+        .find(|(sign, _)| lower.contains(sign))
+        .map_or_else(
+            || reason.to_string(),
+            |(sign, said)| format!("{said}. ({sign})"),
+        )
 }
 
 /// Adds a camera unless one with the same id is already listed.

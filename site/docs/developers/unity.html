@@ -70,6 +70,7 @@
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
             <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
@@ -122,6 +123,9 @@
             <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
             <li><a href="../interactive/players.html">Players and their controllers</a></li>
             <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../interactive/game-night.html">A game night</a></li>
+            <li><a href="../interactive/own-game.html">Make your own game</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -211,14 +215,16 @@ surface in <code>stage.json</code> looks like this (<a href="game-kit.html#stage
 </tbody></table></div>
 <h2 id="set-up-unity">Set up Unity <a class="heading-link" href="#set-up-unity" aria-label="Link to: Set up Unity"><span aria-hidden="true">#</span></a></h2>
 <ol>
-<li>Copy <code>LumapStage.cs</code>, <code>LumapVisionOsc.cs</code>, <code>LumapHaptics.cs</code> and the sample
-<code>LumapRoomBreaker.cs</code> from
-<a href="https://github.com/tochi-mba/lumap/tree/main/examples/unity-starter">examples/unity-starter</a> into <code>Assets/Scripts/Lumap/</code>.</li>
-<li>Install <code>jp.keijiro.klak.spout</code> in Unity's Package Manager.</li>
+<li>Copy every <code>.cs</code> file from <a href="https://github.com/tochi-mba/lumap/tree/main/examples/unity-starter">examples/unity-starter</a> into
+<code>Assets/Scripts/Lumap/</code>.</li>
+<li>Install <code>jp.keijiro.klak.spout</code> in Unity's Package Manager. It is in its author's own registry:
+add the URL <code>https://registry.npmjs.com</code> with the scope <code>jp.keijiro</code> under Project Settings,
+Package Manager, first.</li>
 <li>Set the main camera's Clear Flags to Solid Color, <code>#000000</code>. Where the picture is black the
 projector sends no light. A dark grey sky would light the whole wall.</li>
-<li><code>LumapStage</code> makes an sRGB <code>RenderTexture</code> of <code>canvas_width</code> x <code>canvas_height</code>. Point KlakSpout's
-<code>SpoutSender</code> at it, with the sender name <code>lumap-game</code>.</li>
+<li>Add KlakSpout's Spout Sender component to the camera. <code>LumapStage</code> makes a <code>RenderTexture</code> of
+<code>canvas_width</code> x <code>canvas_height</code>, and <code>LumapSpout</code> gives it to the sender with the name lumap looks
+for.</li>
 <li><code>LumapStage</code> also sets <code>Application.runInBackground</code> and 60 frames a second. Leave both as they
 are.</li>
 <li>In lumap, leave <strong>Keep game window focused</strong> ticked, so a click on a projector does not take the

@@ -12,11 +12,11 @@ Any number of controllers can be on at once, and each does what you choose for i
 Interactive workspace, and wherever the Game card shows) lists them under **Controllers and
 roles**, one small card each.
 
-A card shows the light the controller shows, its name, whether it is a player or a *Lamp*, and
-its battery. Under that are the things people do with it: *Use as a lamp* or *Play with it*,
+A card shows the light the controller shows, its name, whether it is a player or a *Lamp*, and its
+battery when it is low or charging. Under that are the things people do with it: *Use as a lamp* or *Play with it*,
 *Identify*, and for a lamp *Locate*. Everything else is behind *More*: its name, its role in
-full, a lamp's own colour, brightness and buzz, how it is connected, *Centre its sticks*, and
-its sticks and triggers as they move. One controller by itself gets one plain card and does
+full, a lamp's own colour, brightness and buzz, how it is connected, how full its battery is,
+*Centre its sticks*, and its sticks and triggers as they move. One controller by itself gets one plain card and does
 everything.
 
 Sticks that drift, the deadzone and rumble clips: [Sticks and rumble](sticks-and-rumble.md).
@@ -27,7 +27,7 @@ A game of your own sets the light bar and rumble over OSC; see
 
 - **Press any button on it.** Its card lights up and says *Pressed*.
 - *Identify* buzzes that controller (even with Vibration off, never in a blackout) and blinks
-  its light white while every other light goes dark.
+  its light white while every other light goes dark. Its card says so for the two seconds it lasts.
 - Click the name on a card to give the controller a name of its own ("Shelf"). The name stays
   with the controller on this computer, whatever show is open, and the wall, the simulator, the
   scan results and the lab use it too. One with no name is *Pad* and a number, and keeps that
@@ -83,19 +83,21 @@ opens with its one lamp where it stood.
 
 ## Locate controller
 
-**What it is.** lumap finds a DualShock controller in the room by its light: the lightbar goes
-dark, then white, for about a second while the camera watches. Games and the Light Bridge use
-where it sits.
+**What it is.** lumap finds a PlayStation controller in the room by its light: every controller's
+light goes dark, then this one's turns white for about a second while the camera watches. Games,
+the room effects and the Light Bridge use where it stands.
 
-**Where.** On the card of each lamp and in the camera card, the scan results and the Light Bridge:
-*Locate controller* with one, *Locate all lamps* with more, and *Cancel locate* while it runs.
-*Also locate controller light* on the camera card and in *Quick Scan* does it right after a scan.
-With several lamps, see [Controllers as lamps](../ambient/controller-lamps.md).
+**Where.** *Locate* on the card of each lamp finds that one. One button for all of them is over the
+cards, on the camera card, in the scan results and on the Light Bridge: *Locate controller* with no
+lamp chosen, *Locate the lamp* with one, *Locate all lamps* with more, and *Cancel locate* while it
+runs. *Also locate controller light* on the camera card and in *Quick Scan* does it right after a
+scan. With several lamps, see [Controllers as lamps](../ambient/controller-lamps.md).
 
-**What can go wrong.** The button is greyed out until the controller is on. *Could not spot
-controller lightbar* means the camera did not see the light: turn the lightbar toward the camera,
-and if DS4Windows keeps it locked blue, set its Lightbar Mode to Passthru. It also stops when no
-camera is set up or the camera gives no picture.
+**What can go wrong.** The button is greyed out until the controller is on, and while a show runs.
+When the camera did not see its light, the card says so: turn the light bar toward the camera and
+locate it again, or use *Place it by hand*. If the light stays blue, set DS4Windows' Lightbar Mode
+to Passthru. An Xbox controller has no light to look for and is always placed by hand. Locating also
+stops when no camera is set up or the camera gives no picture.
 
 ## What only a real controller shows
 

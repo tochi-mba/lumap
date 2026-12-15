@@ -70,6 +70,8 @@ pub struct ScanData {
     /// Every camera's view merged in projector pixels, made when first asked for, with the
     /// views it was made from (see [`ScanData::merged`]).
     merged_cache: std::sync::Mutex<Option<MergedFrom>>,
+    /// The room in three dimensions, worked out when first asked for (see `scan::room3d`).
+    pub(super) room3d_job: super::room3d::RoomJob,
 }
 
 /// A merged map with the camera views it was made from.
@@ -350,6 +352,7 @@ impl ScanData {
             camera_preview,
             optics_cache: std::sync::OnceLock::new(),
             merged_cache: std::sync::Mutex::new(None),
+            room3d_job: super::room3d::RoomJob::default(),
         }
     }
 

@@ -29,6 +29,8 @@ pub struct FakeCamera {
     fps: Option<u32>,
     streams: Mutex<Vec<Weak<FakeStream>>>,
     opens: AtomicUsize,
+    /// What opening says while it refuses to.
+    refusal: Mutex<Option<String>>,
 }
 
 impl FakeCamera {
@@ -60,6 +62,7 @@ impl FakeCamera {
             fps,
             streams: Mutex::new(Vec::new()),
             opens: AtomicUsize::new(0),
+            refusal: Mutex::new(None),
         }
     }
 
@@ -83,6 +86,13 @@ impl FakeCamera {
         for s in self.live_streams() {
             s.slot.fail(reason.to_string());
         }
+    }
+
+    /// Stops every open stream with `reason`, and opening one again fails with it too: a phone
+    /// that stays locked, or an action camera that has given its one picture.
+    pub fn fail_for_good(&self, reason: &str) {
+        *lock(&self.refusal) = Some(reason.to_string());
+        self.fail(reason);
     }
 
     /// How many streams `open` has started, so tests can check a camera is shared.
@@ -109,7 +119,10 @@ impl CameraBackend for FakeCamera {
             .cameras
             .iter()
             .find(|c| device.is_empty() || c.name == device || c.id == device)
-            .ok_or_else(|| camera_error(device, "no such camera is connected"))?;
+            .ok_or_else(|| camera_error(device, crate::camera_hub::health::NO_SUCH))?;
+        if let Some(why) = &*lock(&self.refusal) {
+            return Err(camera_error(device, why));
+        }
         let first = (self.frames)(0);
         let stream = Arc::new(FakeStream {
             name: camera.name.clone(),
@@ -172,7 +185,7 @@ impl CameraBackend for FakeRig {
                     .iter()
                     .any(|info| device.is_empty() || info.name == device || info.id == device)
             })
-            .ok_or_else(|| camera_error(device, "no such camera is connected"))?
+            .ok_or_else(|| camera_error(device, crate::camera_hub::health::NO_SUCH))?
             .open(device, settings)
     }
 }

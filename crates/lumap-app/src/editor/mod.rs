@@ -1,5 +1,6 @@
 //! The egui editor and show player.
 
+mod beams;
 mod canvas;
 mod canvas_arcade;
 mod canvas_dock;
@@ -190,6 +191,10 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             );
             app.editor_monitor = editor_monitor;
             app.apply_settings(Settings::load());
+            if let Some(settings) = crate::settings::settings_path() {
+                let times = settings.with_file_name(scan::times::FILE);
+                app.editor.scans.keep_times(&times);
+            }
             window_size::fit(cc, app.settings.window);
             app.live.keep_awake = true;
             app.panels.home = !launch_for_app.new_show
@@ -523,7 +528,7 @@ impl LumapApp {
             self.settings.edit_on_wall = self.editor.edit_on_wall;
             self.settings.save();
         }
-        let now = std::time::Instant::now();
+        let now = Instant::now();
         if let Some(games) = self.editor.game_settings_to_keep(&self.settings.games, now) {
             self.settings.games = games;
             self.settings.save();

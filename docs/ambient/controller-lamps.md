@@ -15,8 +15,9 @@ controllers, and go on playing with the others.
    the Interactive workspace, under **Controllers and roles**. A lamp never becomes a player,
    whatever leans on its buttons, until you press *Play with it*.
 2. Stand the lamps where the camera sees their lights.
-3. Press *Locate all lamps*. Every light goes dark, then each lamp is lit white by itself for about
-   a second while the camera finds it. Two lamps close together are told apart this way.
+3. Press *Locate all lamps* (*Locate the lamp* with one). Every light goes dark, then each lamp is
+   lit white by itself for about a second while the camera finds it. Two lamps close together are
+   told apart this way.
 
 Your colours come back afterwards, also when you cancel, when one is not found, when one is
 unplugged half way and when lumap closes.
@@ -24,7 +25,8 @@ unplugged half way and when lumap closes.
 ## What each lamp keeps
 
 Each lamp has a place of its own, kept with the show. The next day they are lamps in their places as
-soon as they are switched on, in any order. Every room effect that lights the wall round the
+soon as they are switched on, in any order; the card of an Xbox controller asks first whether it is
+still the same one. Every room effect that lights the wall round the
 controller does it for every lamp, and an arc in the Tesla coil buzzes only the lamp it struck. The
 Light Bridge lights all lamps in step.
 
@@ -42,7 +44,9 @@ Lamps and their places hold still while a show runs. You can change them again w
 | What you see | What it means | What to do |
 | --- | --- | --- |
 | *Not located yet* | Nothing on the wall knows where it stands. | *Locate* on its card, or *Locate all lamps*. |
-| *It was moved since it was located* | It was carried off or tipped over. | *Locate again*. |
+| *It was moved since it was located* | It was carried off or tipped over. | *Locate again*, or *Place it by hand* for one without a light. |
+| *The camera did not see* its light | It points away from the camera, or something is in front of it. | Turn its light bar toward the camera and press *Locate*, or *Place it by hand*. |
+| *Is this still Shelf?* | Windows does not say which Xbox controller is which. | *Yes*, or *No, it is Pad 2*, which swaps the two. |
 | *lumap cannot reach a light on it* | An Xbox controller has no light, and another app may be holding a PlayStation one. | *Place it by hand*, then click where it stands on the picture of the wall (`Escape` stops). |
 | *Stands outside every projector's light* | The camera saw it where no projector reaches. | Nothing, or move it: it glows, and nothing is drawn round it. |
 | *Battery low* | It may go out soon. | Plug it in. It keeps its place if it goes out. |

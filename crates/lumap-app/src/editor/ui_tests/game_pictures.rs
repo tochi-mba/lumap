@@ -303,15 +303,13 @@ fn film(number: u32, title: &str, mut game: Night, kind: GameKind, players: usiz
     for step in 0..2400u32 {
         let t = step as f32 * DT;
         game.render_rgba(SMALL.0, SMALL.1, &mut buf);
-        let mut input = if step < 20 {
-            ArcadeInput::default()
-        } else if step == 20 {
-            ArcadeInput {
+        let mut input = match step {
+            0..20 => ArcadeInput::default(),
+            20 => ArcadeInput {
                 launch: true,
                 ..ArcadeInput::default()
-            }
-        } else {
-            bot.think(kind, &game, &buf, t)
+            },
+            _ => bot.think(kind, &game, &buf, t),
         };
         crowd(&mut input, players, t);
         if step < 20 {

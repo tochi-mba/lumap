@@ -215,9 +215,10 @@ begin
   if UninstallSilent then
     exit;
 
-  if MsgBox('Also delete your lumap settings and recent-file list?' + #13#10 + #13#10 +
-      SettingsDirectory + #13#10 + #13#10 +
-      'Keep them if you plan to install {#AppName} again. Projects are never touched.',
+  if MsgBox('Also delete your saved rooms, your unsaved show and your settings?' + #13#10 + #13#10 +
+      'This cannot be undone. A deleted room has to be scanned again.' + #13#10 + #13#10 +
+      'Choose No to keep them for the next time you install {#AppName}. Shows you saved yourself stay where they are.' + #13#10 + #13#10 +
+      SettingsDirectory,
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     DelTree(SettingsDirectory, True, True, True);
 end;

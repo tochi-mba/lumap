@@ -70,6 +70,7 @@
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
             <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
@@ -122,6 +123,9 @@
             <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
             <li><a href="../interactive/players.html">Players and their controllers</a></li>
             <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../interactive/game-night.html">A game night</a></li>
+            <li><a href="../interactive/own-game.html">Make your own game</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -214,7 +218,7 @@ trace for <em>Try this rule now</em>, <em>Turn rule off</em> (or on), <em>Duplic
 <tr><td>Notification</td><td>The phone remote's <code>/api/notify</code>, OSC <code>/notify/&lt;topic&gt;</code>, the lab, or <em>Send test notification</em></td></tr>
 <tr><td>Cue GO</td><td>A cue starting</td></tr>
 <tr><td>Ambient changes</td><td>The ambient scene coming onto or leaving the wall</td></tr>
-<tr><td>Camera zone, Hand gesture</td><td>The camera's zones and hand tracking</td></tr>
+<tr><td>Camera zone, Hand gesture</td><td>Somebody coming into one of the camera's zones, or a hand gesture; nothing needs to be tied to it with Camera learn</td></tr>
 <tr><td>Controller button</td><td>A controller button press (not while a built-in game has the controller)</td></tr>
 <tr><td>Time of day</td><td>The clock entering a part of the day; with <em>Follow real sun</em> the parts follow today's sun</td></tr>
 <tr><td>Sun event</td><td>Sunrise or sunset: today's real ones with <em>Follow real sun</em>, else 07:00 and 18:00</td></tr>
@@ -227,7 +231,10 @@ trace for <em>Try this rule now</em>, <em>Turn rule off</em> (or on), <em>Duplic
 <tr><td>Music changes</td><td>The show's soundtrack, else the computer's media session, starting, stopping or changing song</td></tr>
 <tr><td>Projector moved</td><td>The camera finding that the rig no longer fits its scan</td></tr>
 </tbody></table></div>
-<p>Battery, Wi-Fi and the media session are only read while a rule waits for them.</p>
+<p>Battery, Wi-Fi and the media session are only read while a rule waits for them. The camera is the
+same: a rule that is on and waits for a zone, a gesture or an empty room starts it and keeps it
+running. One visit fires a <em>Camera zone</em> rule once: somebody who comes in, stands still and walks
+out again is one visit, however long they stay (up to five minutes without moving).</p>
 <h2 id="conditions">Conditions <a class="heading-link" href="#conditions" aria-label="Link to: Conditions"><span aria-hidden="true">#</span></a></h2>
 <p><em>Between hours</em>, <em>Ambient is on</em>, <em>Show is running</em>, and <em>Sun is up</em> (untick it for <em>After
 sunset</em>).</p>

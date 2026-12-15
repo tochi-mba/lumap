@@ -107,3 +107,5 @@ appears once: the thing to press.
 Paths: `core`, `session`, `app`, `sources`, `control`, `vision` stand for crates/lumap-core/src
 and so on; `mod.rs` alone is crates/lumap-core/src/companion/mod.rs. Read from the code on
 2026-12-15, not run: line numbers may have moved.
+
+Note (2026-12-15, every-control): From the audit of every control: the phone's 'Say' empties the box before lumap has answered (remote-companion.js:134), so a lost message loses the words; remote-ask.js:142 does it right. The one box must do as remote-ask does. On the computer 'Talk now' (companion_studio.rs:164) is drawn without a frame while off and looks like a caption: see controls-shared-pieces.

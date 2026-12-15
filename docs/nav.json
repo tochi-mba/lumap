@@ -74,6 +74,11 @@
           "description": "Add a second camera that sees what the first one cannot."
         },
         {
+          "file": "rig/beam-dimming.md",
+          "title": "When somebody stands in the beam",
+          "description": "Let a second camera turn the projector's light off where a person stands in it."
+        },
+        {
           "file": "rig/action-camera.md",
           "title": "An action camera over Wi-Fi",
           "description": "Use an action camera that makes its own Wi-Fi network."

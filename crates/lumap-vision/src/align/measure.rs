@@ -4,6 +4,7 @@ use super::{median, Side};
 use crate::features::prepared::Prepared;
 use crate::features::shapes::{edge_offset_step, Step};
 use crate::image::{Gray, Rgba};
+use crate::lens::LensDistortion;
 use crate::outline::BLOWN;
 use lumap_core::geom::Vec2;
 
@@ -186,6 +187,9 @@ pub struct Photos<'a> {
     pub plain: &'a Rgba,
     /// The lines alone.
     pub line: &'a Gray,
+    /// How the camera's lens bends both, when the room scan measured it: a straight edge is
+    /// straight only once that is taken out.
+    pub lens: Option<LensDistortion>,
 }
 
 /// Measures every side of one outline. `frame` is the projector's size in pixels; `to_cam`
@@ -201,6 +205,7 @@ pub fn measure(
         prep: Prepared::grey(photos.plain),
         plain: Gray::from_rgba(photos.plain),
         line: photos.line,
+        lens: photos.lens,
         settings,
         outward: winding(sides, to_cam),
         to_cam,
@@ -270,6 +275,7 @@ struct Look<'a> {
     prep: Prepared,
     plain: Gray,
     line: &'a Gray,
+    lens: Option<LensDistortion>,
     settings: &'a Settings,
     outward: f64,
     to_cam: &'a dyn Fn(Vec2) -> Option<Vec2>,
@@ -365,17 +371,28 @@ impl Look<'_> {
         if (found.len() as f64) < EDGE_SHARE * probes.len() as f64 {
             return Check::not(vec![ca, cb], Why::NoEdge);
         }
+        // The edge is straight on the object and bent in the picture: the line is fitted with
+        // the lens's bend taken out, and bent again to say where in the picture it is.
+        let flat = |p: Vec2| self.lens.map_or(p, |l| l.undistort(p));
+        let bent = |p: Vec2| self.lens.map_or(p, |l| l.distort(p));
+        let found: Vec<Vec2> = found.into_iter().map(flat).collect();
         let Some((centre, dir)) = fit_trimmed(&found) else {
             return Check::not(vec![ca, cb], Why::NoEdge);
         };
-        // The edge's normal, and how far along `n` from a point the edge line is.
+        let Some(across) = self.normal(flat(cb) - flat(ca)) else {
+            return Check::not(vec![ca, cb], Why::TooShort);
+        };
+        // The edge's normal, and how far along the side's from a point the edge line is.
         let en = Vec2::new(-dir.y, dir.x);
-        let facing = n.dot(en);
+        let facing = across.dot(en);
         // An edge more than 30 degrees off the side is another edge.
         if facing.abs() < 0.87 {
             return Check::not(vec![ca, cb], Why::NoEdge);
         }
-        let onto = |p: Vec2| p + n * ((centre - p).dot(en) / facing);
+        let onto = |p: Vec2| {
+            let p = flat(p);
+            bent(p + across * ((centre - p).dot(en) / facing))
+        };
         let mut samples = Vec::new();
         let mut blown = 0;
         for (s, c) in &probes {

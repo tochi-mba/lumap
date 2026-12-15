@@ -41,6 +41,11 @@ While presence sees the room, every whole minute nobody is seen sends *Room empt
 rules, so a rule *Room empty 60 min* fires once per empty spell, an hour after the last
 person left (and again only after someone has come and gone).
 
+### When somebody stands in front of the projector
+
+Presence never turns the projector's light off a person. A second camera can: see [When somebody
+stands in the beam](../rig/beam-dimming.md).
+
 ## The manual override
 
 These are the room changed by hand: *On Now* or *Off* on the room switch, *Ambient

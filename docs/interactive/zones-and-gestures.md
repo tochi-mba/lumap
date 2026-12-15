@@ -30,4 +30,9 @@ Learn (zone / gesture)* for the same thing. Each mapping is listed with *Forget*
 
 **What can go wrong.** Zones need only the camera; gestures need the hand models above. A zone
 that fires too easily wants a lower *Sensitivity*, one that never fires a higher one. A zone or
-gesture that is mapped keeps the camera running, in show mode too.
+gesture that is mapped, or that an [automation](../ambient/automations.md) waits for, keeps the
+camera running, in show mode too.
+
+**When the camera stops.** When it stops, freezes or falls silent for about a second and a half more
+than its usual delay, whatever a hand or a zone held is let go: a held blackout ends, a fader goes to
+its low end, a brush lifts and a grabbed corner is dropped.

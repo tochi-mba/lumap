@@ -286,7 +286,10 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
     assert!(h.query_by_label("Controller connected").is_some());
     assert!(h.query_by_label("DS4Windows UDP").is_some());
     assert!(h.query_by_label("HID").is_some());
-    assert!(h.query_by_label("Bat High").is_some());
+    assert!(
+        h.query_by_label("Battery low").is_none() && h.query_by_label("Charging").is_none(),
+        "a full battery is no news"
+    );
     // The controller card shows the same locate row as every other card.
     assert!(h.query_by_label(LOCATE).is_some());
     assert!(h.query_by_label(Status::NotLocated.label()).is_some());

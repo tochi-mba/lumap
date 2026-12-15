@@ -259,7 +259,7 @@ fn launcher(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                     Some(kind) => {
                         let players = Some(for_whom(kind, held));
                         tile(ui, width, players, kind.blurb(), |ui| {
-                            play_button(ui, editor, actions, kind, first == Some(kind))
+                            play_button(ui, editor, actions, kind, first == Some(kind));
                         });
                     }
                     None => tile(

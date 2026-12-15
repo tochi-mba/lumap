@@ -782,6 +782,9 @@ fn two_cameras_at_one_address_are_told_apart_by_their_adapters() {
     // The other adapter's camera has not been asked for its picture.
     assert_eq!(life(&key("&bind=127.0.0.2")), Life::NotAsked);
     assert_eq!(life(&key("")), Life::NotAsked);
+    assert_eq!(life(&key("&adapter=Wi-Fi 2")), Life::NotAsked);
+    let named = ActionCamBackend::default().resolve_target(&key("&adapter=Attic %26 50%25"));
+    assert_eq!(named.adapter.as_deref(), Some("Attic & 50%"));
     drop(stream);
     cam.switch_off();
 }

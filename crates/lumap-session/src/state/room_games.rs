@@ -370,7 +370,7 @@ mod tests {
         }
         e.set_pads(&six);
         for step in 1..4 {
-            let now = t0 + std::time::Duration::from_millis(20 * step);
+            let now = t0 + Duration::from_millis(20 * step);
             e.tick_builtin_game(now, ArcadeInput::default());
         }
         let hud = e.builtin_game_hud().unwrap();
