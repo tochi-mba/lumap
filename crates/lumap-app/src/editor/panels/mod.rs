@@ -464,6 +464,8 @@ pub struct PanelState {
     pub camera_hold: Option<Instant>,
     /// Mirror of `live.camera_busy` for floating pill / camera card.
     pub camera_busy: bool,
+    /// Which cameras are on and what for: what the mark "Camera on" says.
+    pub camera_use: crate::editor::camera_use::CameraUse,
     /// Daylight slow close-up checkbox toggle next to `"Look closer"`.
     pub closeup_slow: bool,
     /// Mirror of `editor.room_light` for Ambient room-light status display.
@@ -579,6 +581,7 @@ impl Default for PanelState {
             last_setlist: crate::editor::setlist::LastSetlist::default(),
             camera_hold: None,
             camera_busy: false,
+            camera_use: crate::editor::camera_use::CameraUse::default(),
             closeup_slow: false,
             room_light: None,
             glare_reports: std::collections::HashMap::new(),
@@ -767,6 +770,7 @@ pub(in crate::editor::panels) fn midi_learn_button(
 }
 
 pub mod assistant;
+pub mod camera_pill;
 pub mod command_palette;
 pub mod follow_wizard;
 pub mod golive;

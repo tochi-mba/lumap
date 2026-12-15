@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: camera
 files: [crates/lumap-app/src/editor/live_camera.rs, crates/lumap-app/src/editor/live_gamepad.rs, crates/lumap-app/src/editor/panels/scan/preflight.rs, crates/lumap-app/src/editor/panels/steps/rig_menus.rs, crates/lumap-sources/src/camera_hub/mod.rs, crates/lumap-session/src/vision.rs, crates/lumap-sources/src/live_input/camera/source.rs, crates/lumap-vision/src/hands.rs, crates/lumap-vision/src/motion.rs, crates/lumap-app/src/editor/live.rs]
-depends: [guests-see-when-the-camera-is-on]
+depends: []
 added: 2026-12-15
 ---
 Two audits asked for the same thing: one worker for each camera in use, each job sent to the right

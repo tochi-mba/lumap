@@ -241,6 +241,8 @@ pub struct Editor {
     pub window_positions: std::collections::HashMap<String, (f32, f32)>,
     /// Open projector windows that should fill their display and say they do not.
     pub windows_not_fullscreen: std::collections::HashSet<String>,
+    /// Every projector shows a small dot: a camera is on, and the dot is asked for.
+    pub camera_dot: bool,
     /// Outputs flash their id and colour until this instant.
     pub identify_until: Option<Instant>,
     /// Additional surfaces selected with Shift-click (the primary is in `selection`).
@@ -471,6 +473,7 @@ impl Editor {
             autosaved: None,
             window_positions: std::collections::HashMap::new(),
             windows_not_fullscreen: std::collections::HashSet::new(),
+            camera_dot: false,
             identify_until: None,
             extra_selected: Vec::new(),
             pending: None,

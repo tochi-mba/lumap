@@ -155,7 +155,7 @@ impl LumapApp {
 
     /// The other cameras chosen to film each take, by the name their films carry and the name
     /// the camera hub opens them by: never the show's own camera (`main`).
-    fn record_angles(&self, main: Option<&str>) -> Vec<(String, String)> {
+    pub(in crate::editor) fn record_angles(&self, main: Option<&str>) -> Vec<(String, String)> {
         let chosen = &self.settings.record_cameras;
         crate::editor::panels::steps::record::others(&self.editor.project.camera.views)
             .into_iter()

@@ -1,5 +1,6 @@
 //! The egui editor and show player.
 
+mod camera_use;
 mod canvas;
 mod canvas_arcade;
 mod canvas_dock;

@@ -35,11 +35,13 @@ use std::time::{Duration, Instant};
 mod dark;
 pub mod frozen;
 pub mod health;
+mod users;
 use dark::Dark;
 pub use dark::{WENT_DARK, WENT_PAUSED};
 use frozen::{Stuck, Trouble};
 pub use frozen::{WENT_QUIET, WENT_STILL};
 pub use health::{Health, Reason};
+pub use users::User;
 
 /// A camera something asked for.
 struct Wanted {
@@ -154,6 +156,8 @@ pub struct CameraHub {
     viewed: Option<String>,
     /// The cameras lent to another app: nothing here opens them.
     lent: Lent,
+    /// Who uses which camera now, by the key it is opened by.
+    users: Vec<(String, User)>,
 }
 
 /// Which cameras are lent to another app (a phone taking a call, a webcam in a video meeting).
@@ -196,6 +200,7 @@ impl CameraHub {
             kept: None,
             viewed: None,
             lent: Lent::default(),
+            users: Vec::new(),
         }
     }
 
@@ -319,8 +324,11 @@ impl CameraHub {
     }
 
     /// Lends cameras to another app: those in `lent` are closed now, and nothing opens one,
-    /// whoever asks, until it is called again without it.
+    /// whoever asks, until it is called again without it. With every camera lent, content that
+    /// shows one goes black too. Call it every frame.
     pub fn lend(&mut self, lent: Lent) {
+        // The cameras shown as content are not the hub's: they are stopped where they are opened.
+        camera::turn_off(self.backend.scope(), lent.all);
         if self.lent != lent {
             self.wanted.retain(|w| !lent.has(w.camera.device()));
             self.lent = lent;

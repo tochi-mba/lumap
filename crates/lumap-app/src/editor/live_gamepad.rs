@@ -322,6 +322,10 @@ impl LumapApp {
             if self.live.camera_busy {
                 self.live.camera_hold = None;
                 self.live.camera_warm_until = None;
+                if self.record.wants_camera() {
+                    // A film of a camera that is off would only go on with its last picture.
+                    self.editor.record_ask = Some(super::record::Ask::Stop);
+                }
             }
             self.lend_cameras();
         }

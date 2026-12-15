@@ -260,6 +260,7 @@ fn top_controls_items(
         editor_monitor,
         actions,
     );
+    super::camera_pill::pill_and_popover(ui, state, actions, false);
 
     let sim_btn = ui
         .add(

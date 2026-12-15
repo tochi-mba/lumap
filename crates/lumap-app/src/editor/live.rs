@@ -678,6 +678,7 @@ impl LumapApp {
         self.tick_record(now);
         self.tick_cut();
         self.keep_camera_held(now);
+        self.name_camera_users(now);
         self.camera.tick();
     }
 

@@ -220,6 +220,7 @@ mod batch5_tests;
 mod beat_cut_tests;
 mod bus_tests;
 mod camera_tests;
+mod camera_use_tests;
 mod canvas_tests;
 mod companion_studio_tests;
 mod companion_tests;

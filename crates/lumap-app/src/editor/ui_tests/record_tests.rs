@@ -70,6 +70,16 @@ fn the_show_step_records_through_the_camera_and_says_how_it_went() {
     assert!(pill.starts_with("REC 0:0"), "{pill}");
     // The pill is in the top bar and on the card.
     assert_eq!(h.query_all_by_label_contains("REC 0:0").count(), 2);
+    // The mark that says the camera is on does not say that nothing is recorded.
+    click(&mut h, "Camera on");
+    assert!(h.query_by_label("Filming the show.").is_some());
+    assert!(h
+        .query_by_label("The film is kept on this computer.")
+        .is_some());
+    assert!(h
+        .query_by_label(crate::editor::panels::camera_pill::NOT_RECORDED)
+        .is_none());
+    click(&mut h, "Camera on");
     assert_eq!(fake.starts().len(), 1);
     assert!(fake.starts()[0].starts_with(dir.path()));
 
