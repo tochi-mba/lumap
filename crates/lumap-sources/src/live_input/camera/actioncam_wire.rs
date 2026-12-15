@@ -281,19 +281,20 @@ impl Control {
         }
     }
 
-    /// Throws away whatever the camera has answered, a whole answer at a time, so the channel
-    /// can be asked again later. `Err` once the camera has closed the channel or it has failed.
-    pub(super) fn heard(&mut self) -> Result<(), ()> {
+    /// What the camera has answered since this was last asked. `Err` once the camera has closed the channel or it has failed.
+    pub(super) fn heard(&mut self) -> Result<Vec<GpReply>, ()> {
         let mut chunk = [0u8; 1024];
+        let mut replies = Vec::new();
         loop {
-            while let Ok(Some((_, used))) = parse_gpsocket_reply(&self.pending) {
+            while let Ok(Some((reply, used))) = parse_gpsocket_reply(&self.pending) {
                 self.pending.drain(..used);
+                replies.push(reply);
             }
             match self.stream.read(&mut chunk) {
                 Ok(0) => return Err(()),
                 Ok(n) => self.pending.extend_from_slice(&chunk[..n]),
                 Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
-                    return Ok(())
+                    return Ok(replies)
                 }
                 Err(e) if e.kind() == ErrorKind::Interrupted => {}
                 Err(_) => return Err(()),

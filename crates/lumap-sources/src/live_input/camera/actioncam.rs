@@ -23,6 +23,7 @@
 mod card;
 
 use super::actioncam_rtp::BareRtpSplitter;
+use super::actioncam_tally::Tally;
 use super::actioncam_wire::{AskError, Control, RtspConn};
 use super::jpeg_facts;
 use super::{camera_error, lock, CameraBackend, CameraInfo, CameraStream, CaptureSettings, Slot};
@@ -86,8 +87,8 @@ const CONTROL: Duration = Duration::from_secs(4);
 const CONNECT: Duration = Duration::from_secs(3);
 /// How long the picture may go quiet ([`ActionCamConfig::stall_timeout`]).
 const STALL: Duration = Duration::from_secs(8);
-/// How often the camera is asked for its status. Nothing reads the answer: the asking keeps
-/// the control channel, and with it the camera's access point, in use.
+/// How often the camera is asked for its status. The asking keeps the control channel, and with
+/// it the camera's access point, in use; the answers are only kept for the log ([`Tally`]).
 const STATUS_EVERY: Duration = Duration::from_secs(3);
 /// How long a picture that the card ended is still read, for the camera to hang it up itself.
 const HANG_UP: Duration = Duration::from_secs(5);
@@ -523,11 +524,19 @@ fn start(cfg: &ActionCamConfig, host: Ipv4Addr) -> Result<Started, Failed> {
 impl Session {
     /// Takes bytes of the stream: cuts them into packets, joins the packets into pictures and
     /// shows each whole one, while anybody watches.
-    fn take(&self, splitter: &mut BareRtpSplitter, joiner: &mut RtpJpegReassembler, bytes: &[u8]) {
+    fn take(
+        &self,
+        splitter: &mut BareRtpSplitter,
+        joiner: &mut RtpJpegReassembler,
+        tally: &mut Tally,
+        bytes: &[u8],
+    ) {
+        tally.read(bytes.len());
         for packet in splitter.push(bytes) {
             let Ok(Some(jpeg)) = joiner.push_packet_jpeg(&packet) else {
                 continue;
             };
+            tally.picture();
             if self.watchers.load(Ordering::Acquire) == 0 {
                 continue;
             }
@@ -559,6 +568,14 @@ impl Session {
     /// drains, and asks for the camera's status now and then so its control channel stays in
     /// use.
     fn run(&self, started: Started) -> Ended {
+        let mut tally = Tally::new(Instant::now());
+        let ended = self.read(started, &mut tally);
+        // The next time a camera ends its picture by itself, this is all there is to go by.
+        log::info!("action camera: {}", tally.line(Instant::now()));
+        ended
+    }
+
+    fn read(&self, started: Started, tally: &mut Tally) -> Ended {
         let Started {
             mut control,
             mut picture,
@@ -573,7 +590,7 @@ impl Session {
         let mut control_up = true;
         let mut asked = Instant::now();
         let mut heard = Instant::now();
-        self.take(&mut splitter, &mut joiner, &carried);
+        self.take(&mut splitter, &mut joiner, tally, &carried);
         loop {
             if let Some(give) = lock(&self.hand_over).take() {
                 // A channel that is gone is not handed over: dropping `give` says so.
@@ -587,8 +604,15 @@ impl Session {
             }
             if control_up && asked.elapsed() >= STATUS_EVERY {
                 asked = Instant::now();
-                control_up = control.heard().is_ok() && control.poke();
+                control_up = match control.heard() {
+                    Ok(replies) => {
+                        tally.heard(&replies, Instant::now());
+                        control.poke()
+                    }
+                    Err(()) => false,
+                };
                 if !control_up {
+                    tally.control_closed(Instant::now());
                     log::warn!("action camera: its control channel closed; the picture may follow");
                 }
             }
@@ -596,7 +620,7 @@ impl Session {
                 Ok(0) => return "The camera ended its live picture.".to_string().into(),
                 Ok(n) => {
                     heard = Instant::now();
-                    self.take(&mut splitter, &mut joiner, &chunk[..n]);
+                    self.take(&mut splitter, &mut joiner, tally, &chunk[..n]);
                 }
                 Err(e)
                     if matches!(

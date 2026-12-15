@@ -21,6 +21,7 @@ pub mod actioncam;
 mod actioncam_connect;
 pub mod actioncam_fake;
 mod actioncam_rtp;
+mod actioncam_tally;
 mod actioncam_wire;
 mod fake;
 mod ffmpeg;
