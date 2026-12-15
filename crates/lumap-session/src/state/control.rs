@@ -6,6 +6,7 @@ use lumap_control::midi::MidiListener;
 use lumap_control::web::{
     RemoteAmbient, RemoteCommand, RemoteCue, RemoteGame, RemoteServer, RemoteState, RemoteTransport,
 };
+use lumap_core::cues::capture;
 use lumap_core::midimap::{MidiEvent, MidiMode};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 
