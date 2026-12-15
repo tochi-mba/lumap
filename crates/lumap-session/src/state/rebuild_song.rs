@@ -26,8 +26,8 @@ impl Editor {
 
     /// Makes the made cues inside song `track`'s stretch of the timeline again, to what was
     /// heard in it now (a tempo put right, a song heard afresh), as one undo step. The cues of
-    /// the other songs and every cue of your own stay as they are. False, with the reason in
-    /// the status line, when it cannot be done.
+    /// the other songs and every cue of your own stay as they are, and a show that is on plays
+    /// on. False, with the reason in the status line, when it cannot be done.
     pub fn rebuild_song_cues(&mut self, track: usize, seconds: f64) -> bool {
         if let Some(why) = self.rebuild_song_blocked(track) {
             self.status = why.into();
@@ -61,12 +61,26 @@ impl Editor {
                 return false;
             }
         };
-        self.cue_stop();
+        // A show that is on plays on from the same moment, in the new scene when that is in
+        // this song.
+        let now = self.sources.time();
+        let on = self.show_is_on();
+        let place = self.cues.place(&self.project.cues, now).filter(|_| on);
         if !self.edit_named("Rebuild one song's cues", move |p| *p = draft) {
             return false;
         }
+        if !on {
+            self.cue_stop();
+            self.cues = CueRunner::default();
+        }
         self.reload_sources();
-        self.cues = CueRunner::default();
+        if let (Some(at), None) = (place, self.cues.waiting) {
+            let paused = self.cues.paused.is_some();
+            self.put_cues_at(at, now);
+            if paused {
+                self.cues.pause(now);
+            }
+        }
         self.status = format!(
             "Song {} has new cues: {} scenes, {} cues. The other songs' cues are as they were.",
             track + 1,

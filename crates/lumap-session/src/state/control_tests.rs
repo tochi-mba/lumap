@@ -84,19 +84,24 @@ fn a_cue_is_duplicated_after_itself_and_its_fade_and_follow_change_in_one_step_e
     assert!(!e.set_cue_fade(9, 1.0));
     assert!((e.project.cues[0].fade_seconds - 2.0).abs() < 1e-9);
 
-    // Follow-on: on waits as long as the fade (a second at least), and off again.
-    assert!(e.toggle_cue_follow(0));
+    // Follow-on: on waits as long as the fade (a second at least). Off, the list waits there
+    // for GO and the cue keeps its time, so on again is as it was.
+    assert!(e.toggle_cue_follow(0) && e.cue_goes_on(0));
     assert!((e.project.cues[0].follow_seconds.unwrap() - 2.0).abs() < 1e-9);
-    assert!(e.toggle_cue_follow(0));
-    assert_eq!(e.project.cues[0].follow_seconds, None);
-    assert!(e.set_cue_fade(0, 0.0));
-    assert!(e.toggle_cue_follow(0));
-    assert!((e.project.cues[0].follow_seconds.unwrap() - 1.0).abs() < 1e-9);
+    assert!(e.toggle_cue_follow(0) && !e.cue_goes_on(0));
+    assert!(e.project.cues[0].wait_for_go);
+    assert!((e.project.cues[0].follow_seconds.unwrap() - 2.0).abs() < 1e-9);
+    assert!(e.toggle_cue_follow(0) && e.cue_goes_on(0));
+    assert!(!e.project.cues[0].wait_for_go);
+    assert!(e.toggle_cue_follow(3), "a cut, off the timeline");
+    assert!((e.project.cues[3].follow_seconds.unwrap() - 1.0).abs() < 1e-9);
     assert!(!e.toggle_cue_follow(9));
 
     // Each was one undo step.
     assert!(e.undo());
-    assert_eq!(e.project.cues[0].follow_seconds, None);
+    assert_eq!(e.project.cues[3].follow_seconds, None);
+    assert!(e.undo());
+    assert!(e.project.cues[0].wait_for_go);
 }
 
 #[test]

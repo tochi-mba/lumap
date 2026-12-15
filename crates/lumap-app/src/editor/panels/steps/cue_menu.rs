@@ -1,7 +1,7 @@
-//! Right-click menus on Perform's cue list: a cue card (GO it, a quick fade, its follow-on,
-//! duplicate, update, move, delete) and the empty list (store the live look, or make a show).
-//! Their items are named apart from the buttons on the selected card, which can be on screen
-//! with them.
+//! Right-click menus on Perform's cue list: a cue card (GO it, a quick fade, whether the show
+//! waits after it, duplicate, update, move, delete) and the empty list (store the live look, or
+//! make a show). Their items are named apart from the buttons on the selected card, which can be
+//! on screen with them.
 
 use super::super::super::Editor;
 use super::super::PanelState;
@@ -11,8 +11,8 @@ use eframe::egui::{self, RichText};
 pub const GO: &str = "GO this cue";
 /// The submenu of quick fades.
 pub const QUICK_FADE: &str = "Quick fade";
-/// Turns the cue's follow-on on or off, as "Then go on by itself" does.
-pub const FOLLOW: &str = "Run on to the next cue";
+/// Makes the show wait for GO after the cue or not, as "Then go on by itself" does unticked.
+pub const WAIT: &str = "Wait here for GO";
 /// Copies the cue to just after it.
 pub const DUPLICATE: &str = "Duplicate this cue";
 /// Overwrites the cue with the live look, as "Update cue" does.
@@ -43,12 +43,7 @@ pub fn fade_item(seconds: f64) -> String {
 
 /// Right-click on a cue card's title.
 pub fn cue(ui: &mut egui::Ui, editor: &mut Editor, i: usize, now: f64) {
-    let Some((fade, follows)) = editor
-        .project
-        .cues
-        .get(i)
-        .map(|c| (c.fade_seconds, c.follow_seconds.is_some()))
-    else {
+    let Some(fade) = editor.project.cues.get(i).map(|c| c.fade_seconds) else {
         ui.label("This cue is gone.");
         return;
     };
@@ -69,10 +64,13 @@ pub fn cue(ui: &mut egui::Ui, editor: &mut Editor, i: usize, now: f64) {
             }
         }
     });
-    let mut on = follows;
+    let mut waits = !editor.cue_goes_on(i);
     if ui
-        .checkbox(&mut on, FOLLOW)
-        .on_hover_text("The next cue goes without GO, after this one's fade (a second at least)")
+        .checkbox(&mut waits, WAIT)
+        .on_hover_text(
+            "The show stops after this cue until you press GO, and its music with it. Every cue \
+             after it keeps its place in the music",
+        )
         .clicked()
     {
         editor.toggle_cue_follow(i);
@@ -81,7 +79,7 @@ pub fn cue(ui: &mut egui::Ui, editor: &mut Editor, i: usize, now: f64) {
     ui.separator();
     if ui
         .button(DUPLICATE)
-        .on_hover_text("A copy of this cue, just after it")
+        .on_hover_text("A copy of this cue, just after it. The rest stays in time")
         .clicked()
     {
         editor.duplicate_cue(i);
@@ -181,7 +179,7 @@ mod tests {
         assert_eq!(fade_item(1.0), "Fade over 1 s");
         assert_eq!(fade_item(5.0), "Fade over 5 s");
         for (mine, theirs) in [
-            (FOLLOW, "Then go on by itself"),
+            (WAIT, "Then go on by itself"),
             (UPDATE, "Update cue"),
             (DELETE, "Delete cue"),
             (CAPTURE, "Store this look"),

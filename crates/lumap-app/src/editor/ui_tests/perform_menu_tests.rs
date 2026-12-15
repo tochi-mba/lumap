@@ -54,8 +54,9 @@ fn a_cue_cards_menu_sets_a_quick_fade_follows_on_duplicates_and_deletes() {
     assert!(h.state().editor.project.cues[0].fade_seconds.abs() < 1e-9);
 
     menu_on(&mut h, "opening");
-    item(&mut h, cue_menu::FOLLOW);
+    item(&mut h, cue_menu::WAIT);
     assert!(h.state().editor.project.cues[0].follow_seconds.is_some());
+    assert!(h.state().editor.cue_goes_on(0), "it waited, and no longer");
 
     menu_on(&mut h, "opening");
     item(&mut h, cue_menu::DUPLICATE);

@@ -13,6 +13,10 @@ impl ScanSession {
         match self.phase {
             Phase::Showing => self.show(editor, hub, now),
             Phase::Decoding => self.collect_workers(editor),
+            // It lights the wall to aim the camera by: never over a show.
+            Phase::Adjust(_) if editor.show_mode => {
+                self.fail(editor, "Show mode started, so the scan stopped.");
+            }
             // Keep the camera running so the sheet can show what it sees while aiming.
             Phase::Adjust(_) => self.aim(hub, now),
             Phase::Done | Phase::Failed(_) | Phase::Cancelled => {}

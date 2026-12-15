@@ -168,6 +168,7 @@ impl Editor {
             || self.countdown.is_some()
             || self.master_fading()
             || self.maker.busy()
+            || self.new_show_due()
             || companion_moving
             || self.builtin_game_active()
             || matches!(self.ambient.phase(), Phase::FadingIn | Phase::FadingOut)

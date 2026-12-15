@@ -171,6 +171,7 @@ pub fn simulate(project: &Project, cmd: &Command) -> Option<Project> {
             let values = lumap_core::cues::capture(&p);
             p.cues.push(lumap_core::cues::Cue {
                 role: None,
+                wait_for_go: false,
                 id,
                 name: name.clone(),
                 fade_seconds: *fade_seconds,
@@ -413,7 +414,7 @@ pub fn answer_query(editor: &Editor, query: &Query) -> Value {
                 .collect(),
         ),
         Query::Cues => json!({
-            "cues": p.cues.iter().map(|c| json!({"id": c.id, "name": c.name, "fade_seconds": c.fade_seconds, "follow_seconds": c.follow_seconds})).collect::<Vec<_>>(),
+            "cues": p.cues.iter().map(|c| json!({"id": c.id, "name": c.name, "fade_seconds": c.fade_seconds, "follow_seconds": c.follow_seconds, "waits_for_go": c.wait_for_go || c.follow_seconds.is_none()})).collect::<Vec<_>>(),
         }),
         Query::CompanionZones | Query::CompanionEvents { .. } => json!({
             "companion": serde_json::to_value(&p.companion).unwrap_or(Value::Null),
