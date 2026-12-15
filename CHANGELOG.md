@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- *Recover autosave?* no longer comes back at every start. **Discard** did not delete the draft of a show that was never saved, and closing with *Quit without saving* left the autosave behind. Saving one show also no longer deletes the draft of another, and an autosave on offer is never written over.
 - The colour picker keeps its gradients while projector windows or the detached simulator are open. They came out blank, with a `Missing texture` warning in the log for each, every frame.
 - A click is no longer lost when the pointer comes back to the very spot it left. Windows tells lumap nothing of such a return, so a second click on one button (*Open window*, then *Close window* in the same place) did nothing until the pointer moved by a pixel.
 - A projector window fills its display again. It was never sent full screen (since 2026-12-12), so on a laptop scaled to 125 % it sat a fifth too low, with the desktop showing above it and the taskbar over it. A window that does not take full screen is now asked again. While one still falls short, the status pill and the stage view say it is not full screen instead of calling it live full screen.

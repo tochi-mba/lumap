@@ -268,7 +268,8 @@ fn save_load_autosave_round_trip() {
     untitled.dirty = true;
     let saved_draft = untitled.maybe_autosave(now + Duration::from_mins(10));
     assert_eq!(saved_draft, autosave::draft_autosave_path().is_some());
-    autosave::discard_draft();
+    untitled.drop_autosave();
+    assert!(untitled.autosaved.is_none());
     let mut bad = editor();
     bad.path = Some(dir.path().join("missing-dir").join("x").join("y.toml"));
     std::fs::write(dir.path().join("missing-dir"), b"file").unwrap();
@@ -327,6 +328,39 @@ fn rosc_packet(addr: &str, v: f32) -> Vec<u8> {
 }
 
 #[test]
+fn an_autosave_goes_only_when_its_own_edits_are_safe() {
+    let dir = tempfile::tempdir().unwrap();
+    let later = Instant::now() + Duration::from_mins(10);
+    let draft = dir.path().join("draft.lumap.toml.autosave");
+    let mut changed = demo_project();
+    changed.master = 0.1;
+    changed.save(&draft).unwrap();
+
+    // Saving another show leaves the draft of one that was never saved.
+    let path = dir.path().join("other.lumap.toml");
+    let mut other = editor();
+    other.save_as(&path).unwrap();
+    assert!(draft.exists());
+
+    // Recovered and then saved under a name, the draft has done its work.
+    let mut back = editor();
+    back.recovery = Some(draft.clone());
+    assert!(back.recover());
+    assert!(draft.exists(), "the only copy until it is saved");
+    back.save_as(&dir.path().join("back.lumap.toml")).unwrap();
+    assert!(!draft.exists());
+
+    // One still on offer is neither written over nor deleted by a save.
+    let auto = autosave::autosave_path(&path);
+    changed.save(&auto).unwrap();
+    other.recovery = Some(auto.clone());
+    other.set_param("/show/master", ParamValue::Number(0.9));
+    assert!(!other.maybe_autosave(later));
+    other.save().unwrap();
+    assert_eq!(Project::load(&auto).unwrap().master, 0.1);
+}
+
+#[test]
 fn recovery_flow() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("s.lumap.toml");
@@ -344,6 +378,14 @@ fn recovery_flow() {
     e.recovery = Some(auto.clone());
     e.discard_recovery();
     assert!(!auto.exists());
+    // A show that was never saved has its draft elsewhere: Discard deletes that file too, or it
+    // would be offered at every start.
+    let draft = dir.path().join("draft.lumap.toml.autosave");
+    changed.save(&draft).unwrap();
+    let mut untitled = editor();
+    untitled.recovery = Some(draft.clone());
+    untitled.discard_recovery();
+    assert!(!draft.exists());
     e.recovery = Some(dir.path().join("missing.autosave"));
     assert!(!e.recover());
     assert!(e.status.contains("cannot recover"));

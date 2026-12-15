@@ -103,6 +103,17 @@ fn with_room_file(mut editor: Editor) -> Editor {
     editor
 }
 
+/// What lumap starts with when no show is named: the demo, and the draft of a show that was
+/// never saved, on offer, when the last run ended with one.
+fn untitled_show() -> Editor {
+    let mut editor = Editor::new(demo_project(), None);
+    if let Some(draft) = crate::autosave::recoverable_draft() {
+        editor.status = format!("autosave found: {}", draft.display());
+        editor.recovery = Some(draft);
+    }
+    editor
+}
+
 /// Runs the editor until the window closes.
 pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     let settings = Settings::load();
@@ -123,14 +134,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             editor
         }
         None if launch.new_show => Editor::new(Project::default(), None),
-        None => {
-            let mut editor = Editor::new(demo_project(), None);
-            if let Some(draft) = crate::autosave::recoverable_draft() {
-                editor.status = format!("autosave found: {}", draft.display());
-                editor.recovery = Some(draft);
-            }
-            editor
-        }
+        None => untitled_show(),
     });
     let mut launch_for_app = launch.clone();
     // With no show to go live with, the editor opens instead of the demo going live.
@@ -584,6 +588,19 @@ impl LumapApp {
         }
     }
 
+    /// [`Self::perform`] for a person who chose not to save: once the show has gone, so does
+    /// its autosave, or the next start would offer what they just gave up. If it has not gone
+    /// after all (the other show would not open), the autosave stays with it.
+    pub fn perform_without_saving(&mut self, action: Pending) {
+        let given_up = self.editor.autosaved.take();
+        self.perform(action);
+        if self.editor.dirty && !self.close_confirmed {
+            self.editor.autosaved = given_up;
+        } else if let Some(auto) = given_up.filter(|a| self.editor.recovery.as_ref() != Some(a)) {
+            crate::autosave::remove(&auto);
+        }
+    }
+
     /// Handles the window's close button: with unsaved changes the close is cancelled and
     /// the prompt opens instead.
     fn handle_close_request(&mut self, ctx: &egui::Context) {
@@ -596,6 +613,9 @@ impl LumapApp {
             self.editor.pending = Some(Pending::Close);
         } else if self.editor.dirty {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        } else {
+            // All of it is in the show's own file: nothing is left to recover.
+            self.editor.drop_autosave();
         }
     }
 

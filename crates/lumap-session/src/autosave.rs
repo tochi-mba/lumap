@@ -38,7 +38,18 @@ pub fn recoverable(project: &Path) -> Option<PathBuf> {
 
 /// Removes the autosave after a clean save. Missing files are not an error.
 pub fn discard(project: &Path) {
-    let _ = std::fs::remove_file(autosave_path(project));
+    remove(&autosave_path(project));
+}
+
+/// Removes an autosave file. One that is missing is not an error; one that will not go is said
+/// in the log, as it will be offered again.
+pub fn remove(autosave: &Path) {
+    match std::fs::remove_file(autosave) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            log::warn!("the autosave could not be deleted: {e}");
+        }
+        _ => {}
+    }
 }
 
 /// Pure helper computing the draft autosave path next to `settings`.
@@ -61,13 +72,6 @@ pub fn recoverable_draft_at(path: &Path) -> Option<PathBuf> {
 pub fn recoverable_draft() -> Option<PathBuf> {
     let path = draft_autosave_path()?;
     path.is_file().then_some(path)
-}
-
-/// Removes the untitled draft autosave file, if present.
-pub fn discard_draft() {
-    if let Some(path) = draft_autosave_path() {
-        let _ = std::fs::remove_file(path);
-    }
 }
 
 /// Timer that says when the next autosave is due.

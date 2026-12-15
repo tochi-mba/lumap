@@ -281,7 +281,9 @@ supports* means the show was saved by a newer lumap: update lumap.
 
 When an autosave is newer than the show, lumap asks *Recover autosave?* with when it was saved.
 **Recover** opens it (save to keep it), **Discard** keeps the show as it was. Autosaves sit
-beside the show as `<name>.autosave`.
+beside the show as `<name>.autosave`; a show that was never saved has its own in the settings
+folder. lumap only asks after it ended with edits nobody saved or gave up: *Quit without saving*
+deletes the autosave.
 
 ### Media moved
 

@@ -234,6 +234,9 @@ pub struct Editor {
     pub last_patch: Option<String>,
     /// An autosave newer than the project, offered for recovery.
     pub recovery: Option<PathBuf>,
+    /// The autosave file that holds this editor's unsaved edits: the one it wrote, or was
+    /// recovered from. Only this one may be deleted when the edits are saved or given up.
+    pub autosaved: Option<PathBuf>,
     /// Last known outer position (points) of each open output window.
     pub window_positions: std::collections::HashMap<String, (f32, f32)>,
     /// Open projector windows that should fill their display and say they do not.
@@ -457,6 +460,7 @@ impl Editor {
             escape_armed: None,
             last_patch: None,
             recovery: None,
+            autosaved: None,
             window_positions: std::collections::HashMap::new(),
             windows_not_fullscreen: std::collections::HashSet::new(),
             identify_until: None,
