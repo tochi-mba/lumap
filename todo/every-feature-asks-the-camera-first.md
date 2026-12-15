@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: camera
 files: [crates/lumap-app/src/editor/live_camera.rs, crates/lumap-app/src/editor/record/app.rs, crates/lumap-session/src/scan/extra_cams.rs, crates/lumap-session/src/scan/placement.rs]
-depends: [camera-proves-it-sees-the-wall]
+depends: []
 added: 2026-12-15
 ---
 Third part of the owner's request: one question for everybody, `Editor::sees_wall(key)`, and one

@@ -31,7 +31,11 @@ pub fn scene_for(editor: &mut Editor, output: &str) -> Option<std::sync::Arc<lum
     if let Some(cached) = editor.frame_scenes.as_ref().and_then(|m| m.get(output)) {
         return Some(std::sync::Arc::clone(cached));
     }
-    let built = scene_for_companion(editor, output, true).map(std::sync::Arc::new)?;
+    let mut scene = scene_for_companion(editor, output, true)?;
+    if editor.camera_dot {
+        scene.add_dot(&mut editor.mask_cache);
+    }
+    let built = std::sync::Arc::new(scene);
     if let Some(cache) = &mut editor.frame_scenes {
         cache.insert(output.to_string(), std::sync::Arc::clone(&built));
     }
@@ -187,6 +191,12 @@ mod tests {
         let mut e = Editor::new(demo_project(), None);
         assert!(scene_for(&mut e, "left").is_some());
         assert!(scene_for(&mut e, "ghost").is_none());
+        let plain = scene_for(&mut e, "left").unwrap().draws.len();
+        e.camera_dot = true;
+        let scene = scene_for(&mut e, "left").unwrap();
+        assert_eq!(scene.draws.len(), plain + 1);
+        assert_eq!(scene.draws[plain].id, "camera-dot");
+        e.camera_dot = false;
         e.set_overlay("left", Some(lumap_core::project::Overlay::Grid));
         let n = scene_for(&mut e, "left").unwrap().draws.len();
         e.enter_show_mode();

@@ -150,6 +150,9 @@ pub struct CameraSlot {
     /// somebody in the beam, and all of it when it cannot see.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub beam_dimming: bool,
+    /// What it looks at, when that is not what its role says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looks_at: Option<super::LooksAt>,
 }
 
 impl CameraSlot {
@@ -182,6 +185,7 @@ mod tests {
             role,
             view: crate::camview::CameraView::default(),
             beam_dimming: false,
+            looks_at: None,
         }
     }
 

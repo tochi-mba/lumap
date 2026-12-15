@@ -181,7 +181,7 @@ fn sheet_body(
         Phase::Failed(why) => {
             let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
             let in_use = hub
-                .resolve_kept(&editor.project.camera.device)
+                .resolve_kept(&editor.project.camera.main_camera())
                 .unwrap_or_default();
             let health = hub.health(&in_use);
             if let Some(rec) = preflight::after_scan(&health, why, !names.is_empty()) {

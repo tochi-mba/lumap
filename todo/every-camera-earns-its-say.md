@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: camera
 files: [crates/lumap-session/src/scan/reorient.rs, crates/lumap-app/src/editor/panels/steps/camera_slots.rs, crates/lumap-app/src/editor/moved.rs, crates/lumap-session/src/room.rs, crates/lumap-app/src/editor/live_camera.rs]
-depends: [camera-proves-it-sees-the-wall]
+depends: []
 added: 2026-12-15
 ---
 The half that needs no proof (a camera with its own map from this scan counts, no other does)
@@ -112,3 +112,5 @@ a projector 3 m away, people made of ellipsoids), not from the rig. The table of
 and the sums behind this are in docs/plans/people-and-cameras.md.
 
 Note (2026-12-15, todos/camera): Built: the half without proof. ScanData::eye (crates/lumap-session/src/scan/eyes.rs) says whether a scan holds a camera's own map, at the turn it has now; pen, hand dot, shadows, torch, game pointer and companion all go through it, and a turned second camera says so on its card. Left: the trust table itself (needs the proof by light), the twice-a-second look whether a camera was moved in a live show (moved.rs), and turning a second camera's map with its picture.
+
+Note (2026-12-15, todos/camera): The proof by light is built: Editor::sees(camera, projector) and sees_wall (crates/lumap-session/src/sighting.rs), what a camera looks at (crates/lumap-core/src/project/camera_looks.rs), and Sightings::compare, which looks twice a second, also in a show, whether the still part of the picture is the same and stops believing a camera that was turned or carried off after 2 s. It works on a 32 by 18 picture, so a nudge of a few pixels passes it by: the patches from the scan photo are still wanted for that. Left besides: the trust table that puts sees, ScanData::eye, looks_at and the hub's health together, and turning a second camera's map with its picture.

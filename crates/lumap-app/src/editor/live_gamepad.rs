@@ -24,6 +24,7 @@ impl LumapApp {
     pub(crate) fn optical_scan_active(&self) -> bool {
         self.scan_running()
             || self.live.align.busy()
+            || self.live.sight.busy()
             || self.live.beacon.is_some()
             || self.live.auto_placed.is_some()
             || self.live.follow_run.is_some()
@@ -323,6 +324,10 @@ impl LumapApp {
             if self.live.camera_busy {
                 self.live.camera_hold = None;
                 self.live.camera_warm_until = None;
+                if self.record.wants_camera() {
+                    // A film of a camera that is off would only go on with its last picture.
+                    self.editor.record_ask = Some(super::record::Ask::Stop);
+                }
             }
             self.lend_cameras();
         }

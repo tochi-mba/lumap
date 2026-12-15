@@ -135,6 +135,7 @@ fn lock_bar(
                         actions.toggle_wall_sim = true;
                     }
                     recorder(ui, editor, state);
+                    super::camera_pill::pill_and_popover(ui, state, actions, true);
                 });
             });
             ui.horizontal_wrapped(|ui| super::shell::wall_line(ui, editor));

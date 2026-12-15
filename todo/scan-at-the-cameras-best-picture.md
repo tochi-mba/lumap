@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-sources/src/live_input/camera/mod.rs, crates/lumap-sources/src/live_input/camera/ffmpeg.rs, crates/lumap-sources/src/live_input/camera/parse.rs, crates/lumap-session/src/camera.rs, .claude/skills/lumap-show/references/fitting.md]
-depends: [one-camera-desk]
+depends: []
 added: 2026-12-15
 ---
 The plan: The camera's best picture.

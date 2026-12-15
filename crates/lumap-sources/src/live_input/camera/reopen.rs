@@ -119,6 +119,12 @@ impl Reopener {
         self.stream.is_none() && self.error.is_none()
     }
 
+    /// True while a camera that ran and stopped is being started again, until that has failed
+    /// once.
+    pub fn restarting(&self) -> bool {
+        self.stream.is_some() && self.error.is_none() && !self.running()
+    }
+
     /// Why the camera is not running: the last attempt to open it failed, or it stopped.
     pub fn problem(&self) -> Option<String> {
         self.error

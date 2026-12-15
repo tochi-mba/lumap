@@ -89,6 +89,7 @@ fn room(person: &Arc<AtomicBool>) -> (Harness<'static, LumapApp>, Arc<FakeCamera
         role: CameraRole::SecondView,
         view: CameraView::default(),
         beam_dimming: false,
+        looks_at: None,
     });
     let there = Arc::clone(person);
     let fake = Arc::new(FakeCamera::new(

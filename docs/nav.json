@@ -64,6 +64,11 @@
           "description": "Choose a camera, turn its picture the right way up, and know where its pictures go."
         },
         {
+          "file": "rig/camera-check.md",
+          "title": "Check that a camera sees the wall",
+          "description": "Let lumap prove that a camera sees the projectors' light before it scans."
+        },
+        {
           "file": "rig/phone-camera.md",
           "title": "A phone as the camera",
           "description": "Use your phone as the camera, and what to do when it runs late, stops or locks."

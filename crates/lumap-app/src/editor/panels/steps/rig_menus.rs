@@ -195,11 +195,11 @@ fn rename_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, id
 
 /// The camera the card shows: the one chosen, else the first listed.
 fn main_device(editor: &Editor, hub: &mut CameraHub) -> Option<String> {
-    let chosen = &editor.project.camera.device;
+    let chosen = editor.project.camera.main_camera();
     if chosen.is_empty() {
         hub.devices().first().map(|d| d.name.clone())
     } else {
-        Some(chosen.clone())
+        Some(chosen)
     }
 }
 

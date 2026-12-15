@@ -75,6 +75,7 @@ mod rules_lanes;
 mod rules_pickers;
 pub mod rules_ui;
 pub mod scrub;
+pub mod sees;
 pub mod setup;
 mod setup_checks;
 pub mod show;

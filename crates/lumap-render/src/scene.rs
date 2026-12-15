@@ -518,6 +518,47 @@ impl Scene {
 }
 
 impl Scene {
+    /// Puts a small dot in the bottom right corner, over everything else: the mark on the wall
+    /// that a camera is on.
+    pub fn add_dot(&mut self, cache: &mut MaskCache) {
+        static DOT: OnceLock<Arc<Frame>> = OnceLock::new();
+        let dot = DOT.get_or_init(|| {
+            Arc::new(Frame::from_fn(32, 32, |x, y| {
+                let off = (f64::from(x) - 15.5).hypot(f64::from(y) - 15.5);
+                let alpha = ((15.5 - off).clamp(0.0, 1.0) * 255.0) as u8;
+                [215, 255, 63, alpha]
+            }))
+        });
+        // As round on any shape of picture: a fiftieth of its height, twice that from the edge.
+        let tall = 0.02;
+        let wide = tall * f64::from(self.height) / f64::from(self.width);
+        let (right, bottom) = (1.0 - 2.0 * wide, 1.0 - 2.0 * tall);
+        let quad = Quad {
+            corners: [
+                Vec2::new(right - wide, bottom - tall),
+                Vec2::new(right, bottom - tall),
+                Vec2::new(right, bottom),
+                Vec2::new(right - wide, bottom),
+            ],
+        };
+        let id = format!("camera-dot:{}x{}", self.width, self.height);
+        let Ok(mesh) = cache.warp(&id, &WarpKind::Quad(quad), 1) else {
+            return;
+        };
+        self.draws.push(SurfaceDraw {
+            id: "camera-dot".into(),
+            mesh,
+            frame: Arc::clone(dot),
+            source_id: "camera-dot".into(),
+            opacity: 1.0,
+            level: 1.0,
+            blend_mode: BlendMode::Normal,
+            crop: Crop::default(),
+            source_map: None,
+            mask: MaskRaster::shared_unit_full(),
+        });
+    }
+
     /// Lays a timed glow over surface `surface_id` (a rule's flash): `rgb` added over what the
     /// surface shows at `strength` (`0..=1`), inside the surface's own warp and masks, below
     /// any calibration overlay. It needs nothing from the surface's source, so a surface whose

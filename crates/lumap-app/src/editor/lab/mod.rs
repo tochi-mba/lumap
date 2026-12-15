@@ -271,7 +271,7 @@ impl LabCore {
             .iter()
             .map(|d| (d.name.clone(), d.id.clone()))
             .collect();
-        let chosen = app.editor.project.camera.device.clone();
+        let chosen = app.editor.project.camera.main_camera();
         if !chosen.is_empty() && !cameras.iter().any(|(name, _)| *name == chosen) {
             cameras.push((chosen.clone(), chosen));
         }

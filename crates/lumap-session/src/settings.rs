@@ -60,10 +60,15 @@ pub struct Settings {
     /// running), so the cameras' films can be lined up by it.
     #[serde(default)]
     pub record_flash: bool,
+    /// A small dot on every projector while lumap uses a camera.
+    #[serde(default)]
+    pub camera_dot: bool,
     /// Folder for recordings; empty means `recordings` beside the show.
     pub record_folder: String,
     /// After a scan, read the places it is unsure of again close up.
     pub scan_closeups: bool,
+    /// Before a scan, check that the camera sees the projectors' light.
+    pub prove_camera: bool,
     /// Power, battery, and OS Energy Saver efficiency preferences.
     pub power: PowerSettings,
     /// AI Assistant panel, budget, model, and photo-sending consent preferences.
@@ -604,8 +609,10 @@ impl Default for Settings {
             record_policy: RecordPolicy::default(),
             record_cameras: Vec::new(),
             record_flash: false,
+            camera_dot: false,
             record_folder: String::new(),
             scan_closeups: false,
+            prove_camera: true,
             power: PowerSettings::default(),
             assistant: AssistantSettings::default(),
             ui_mode: UiMode::Starter,

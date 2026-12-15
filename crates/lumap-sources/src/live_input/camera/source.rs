@@ -41,6 +41,13 @@ impl CameraSource {
             self.shown = frame;
         }
         let problem = self.camera.problem();
+        if problem
+            .as_ref()
+            .is_some_and(|p| p.contains(super::TURNED_OFF))
+        {
+            // Turned off for the people in the room: no picture of them stays up.
+            self.shown = Arc::new(Frame::solid(16, 16, [0, 0, 0, 255]));
+        }
         if problem != self.logged {
             // Without its name, which on a phone is often its owner's.
             match &problem {

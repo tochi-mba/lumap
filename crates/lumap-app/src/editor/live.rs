@@ -4,11 +4,10 @@
 
 use super::camera::Lent;
 use super::scan::{self, Kind, Phase, ScanSession};
-use super::vision::{self, ShadowInput, Vision, Wants};
+use super::vision::{ShadowInput, Vision};
 use super::{panels, Editor, LumapApp};
 use eframe::egui;
-use lumap_core::cammap::{CamEvent, CamKey, Presses};
-use lumap_core::geom::Vec2;
+use lumap_core::cammap::{CamEvent, Presses};
 use lumap_core::project::CameraKind;
 use lumap_core::style_pack::{PackStyle, RoomColour};
 use lumap_core::words::count;
@@ -91,6 +90,12 @@ pub struct LiveState {
     pub close_of_show: CloseOfShow,
     /// Side cameras dimming projectors where somebody stands in the beam.
     pub(super) beams: super::beams::Beams,
+    /// The check of what the cameras see.
+    pub(super) sight: super::sees::Sight,
+    /// Watches the hands at a desk that has a camera of its own.
+    pub(super) desk: Option<Vision>,
+    /// Watches the room through a camera that is there for the people in it.
+    pub(super) people: Option<Vision>,
     /// How far behind the wall the camera's picture ran in the last scan.
     pub camera_lag: Option<Duration>,
     /// Whether the camera has moved since the scans.
@@ -278,7 +283,7 @@ impl LumapApp {
             }
             return self.camera.resolve_kept(&key);
         }
-        let chosen = self.editor.project.camera.device.clone();
+        let chosen = self.editor.project.camera.main_camera();
         if !chosen.is_empty() && self.camera_is_busy(&chosen) {
             return None;
         }
@@ -315,6 +320,7 @@ impl LumapApp {
         now: Instant,
     ) -> Result<(), String> {
         let careful = std::mem::take(&mut self.live.careful);
+        self.stop_sight();
         if self.editor.show_mode {
             return Err("Leave show mode to scan.".into());
         }
@@ -404,7 +410,9 @@ impl LumapApp {
         let root = self.editor.scan_root();
         self.panels.scan_ui = panels::scan::ScanUi::default();
         self.scan = Some(
-            ScanSession::start(kind, &self.editor, &ids, &device, root, now).carefully(careful),
+            ScanSession::start(kind, &self.editor, &ids, &device, root, now)
+                .carefully(careful)
+                .behind(self.editor.seen_delay(&device)),
         );
         self.live.outcome = None;
         self.live.settled = false;
@@ -643,6 +651,7 @@ impl LumapApp {
             scan::closer::sheet::window(ctx, &p, &self.editor.scans, actions);
         }
         scan::align::sheet::sheet(ctx, &mut self.live.align, actions);
+        panels::steps::sees::window(ctx, &self.panels, actions);
     }
 
     /// The camera features' part of a frame: the lab, scans, the vision worker, live room
@@ -660,6 +669,7 @@ impl LumapApp {
         }
         self.tick_lab(ctx, now);
         self.tick_scan(now);
+        self.tick_sight(now);
         self.tick_closer(now);
         self.tick_align(now);
         self.tick_placed_check(now);
@@ -686,12 +696,15 @@ impl LumapApp {
         self.tick_beams(now);
         self.room.set_sim_pointer(self.wall_sim.sim_pointer.clone());
         let shared = self.vision.as_ref().map(Vision::shared);
+        self.room
+            .set_desk(self.live.desk.as_ref().map(Vision::shared));
         self.room.sync(&mut self.editor, shared.as_ref());
         // A Tesla arc that struck a lamp taps that one.
         let strikes = lumap_session::room::light_fx::take_strikes();
         self.editor
             .feel_strikes(strikes, lumap_session::room::light_fx::ARC_TAP);
         self.panels.seen = self.vision.as_ref().map(Vision::seen);
+        self.panels.desk_seen = self.live.desk.as_ref().map(Vision::seen);
         let now_secs = self.editor.sources.time();
         self.editor
             .tick_companion(now, now_secs, self.panels.seen.as_ref());
@@ -736,6 +749,7 @@ impl LumapApp {
         self.tick_record(now);
         self.tick_cut();
         self.keep_camera_held(now);
+        self.name_camera_users(now);
         self.camera.tick();
     }
 
@@ -751,25 +765,9 @@ impl LumapApp {
         }
     }
 
-    /// Runs the vision worker while something wants it and feeds its reports to Camera learn,
-    /// gestures, paint clearing, the hand cursor and room presence. Presence reads the same
-    /// worker on the hub's one camera stream; with no fresh picture it gets nothing and the
-    /// room is run by hand. A camera that only looks at something else for a while (a scan, a
-    /// position check) holds presence still instead.
-    pub(crate) fn tick_vision(&mut self, now: Instant) {
-        let presence = self.editor.presence_wants_camera();
-        let reading = self.watch_vision(now, presence);
-        let clock = self.editor.sources.time();
-        if self.camera_is_busy_elsewhere(reading.is_some(), now) {
-            self.editor.pause_presence(clock);
-        } else {
-            self.editor.feed_presence(clock, reading);
-        }
-    }
-
     /// True while a scan or a check has the camera, and until it sees the room as it is again
     /// (`fresh`: it sends readings): the check's white is not somebody moving.
-    fn camera_is_busy_elsewhere(&mut self, fresh: bool, now: Instant) -> bool {
+    pub(super) fn camera_is_busy_elsewhere(&mut self, fresh: bool, now: Instant) -> bool {
         if self.optical_scan_active() {
             self.live.camera_was_busy = Some(now);
             return true;
@@ -787,110 +785,6 @@ impl LumapApp {
         }
         self.live.camera_was_busy = None;
         false
-    }
-
-    fn watch_vision(
-        &mut self,
-        now: Instant,
-        presence: bool,
-    ) -> Option<crate::editor::state::ambient_presence::PresenceReading> {
-        self.flush_phone_gamepad_osc();
-        let (spot, hand_paint, shadows) = self.room.needs_camera();
-        let setup = &self.editor.project.camera;
-        let vision_device = if hand_paint && !setup.draw_device.is_empty() {
-            setup.draw_device.clone()
-        } else {
-            setup.device.clone()
-        };
-        let zones: Vec<(String, Vec<Vec2>, f64)> = setup
-            .zones
-            .iter()
-            .filter(|z| z.is_valid())
-            .map(|z| (z.id.clone(), z.points.clone(), z.sensitivity))
-            .collect();
-        let gesture_mapped = setup
-            .map
-            .mappings
-            .iter()
-            .any(|m| matches!(m.key, CamKey::Gesture { .. }));
-        let learning = self.editor.cam_learn.is_some();
-        let game_camera = self.editor.camera_plays_game();
-        self.editor.game.camera_lag = self.live.camera_lag;
-        let hands = hand_paint
-            || gesture_mapped
-            || self.canvas.hands_map
-            || learning
-            || game_camera
-            || self.editor.rules_need_hands();
-        // Zones are watched while they drive something, or while their meters are on screen.
-        let meters = std::mem::take(&mut self.panels.camera_meters);
-        let game_vision = (self.editor.project.game.enabled
-            && self.editor.project.game.stream_vision)
-            || game_camera;
-        let companion_vision = self.editor.project.companion.enabled
-            && self.editor.project.companion.follow_camera
-                != lumap_core::companion::FollowCameraMode::Off;
-        let spot = spot || game_vision || companion_vision;
-        let wanted = spot
-            || hands
-            || shadows
-            || game_vision
-            || companion_vision
-            || presence
-            || (!zones.is_empty()
-                && (!setup.map.mappings.is_empty()
-                    || learning
-                    || meters
-                    || self.editor.rules_need_zones()));
-        if !wanted || self.optical_scan_active() {
-            self.stop_watching();
-            return None;
-        }
-        let hands = hands || companion_vision;
-        let Some(device) = self.camera.resolve(&vision_device) else {
-            self.stop_watching();
-            return None;
-        };
-        let Some(stream) = self.camera.ensure(&device, now) else {
-            self.stop_watching();
-            return None;
-        };
-        if self
-            .vision
-            .as_ref()
-            .is_none_or(|v| v.camera() != device || !v.watches(&stream))
-        {
-            self.stop_watching();
-            self.vision = Some(Vision::start(&device, stream, vision::models_dir()));
-        }
-        let shadow_inputs = if shadows {
-            self.shadow_inputs(now)
-        } else {
-            Vec::new()
-        };
-        let lit = self.spot_inputs(now);
-        let delay = self.lag_of(Some(&device)).unwrap_or_default();
-        let v = self.vision.as_ref()?;
-        v.set_delay(delay);
-        v.want(Wants {
-            spot,
-            zones,
-            shadows: shadow_inputs,
-            hands,
-            lit,
-            presence,
-        });
-        let mut seen = v.seen();
-        // A camera that repeats one picture shows no motion, which is not an empty room.
-        let presence = presence && self.camera.seeing(&device);
-        if seen.stale(now, delay) {
-            self.let_go(&mut seen);
-        } else if seen.at.is_some() {
-            self.camera_events(&seen);
-        }
-        self.hand_cursor(&seen);
-        self.stream_game_vision(&seen);
-        super::live_camera::presence_reading(&seen, presence, now)
     }
 
     /// Updates `editor.room_light` from dark camera photos or scan black frames and syncs

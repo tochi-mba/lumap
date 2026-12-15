@@ -734,6 +734,7 @@ mod ambient;
 mod ambient_ops;
 pub mod ambient_sound;
 mod camera;
+mod camera_looks;
 mod camera_slot;
 mod clockface;
 mod colour_params;
@@ -759,6 +760,7 @@ pub use camera::{
     Brush, CameraKind, CameraRole, CameraSetup, CameraSlot, PaintInput, RoomEffect, ScanLayer,
     Zone, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
 };
+pub use camera_looks::LooksAt;
 pub use clockface::ClockFace;
 pub use colour_params::{colour_paths, SourceColour, COLOUR_PARTS};
 pub use demo::demo_project;

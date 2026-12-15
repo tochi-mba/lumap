@@ -46,6 +46,7 @@ pub mod shadow;
 pub mod shadowplay;
 pub mod shift;
 pub mod sides;
+pub mod sighting;
 pub mod snap;
 pub mod spots;
 pub mod square;

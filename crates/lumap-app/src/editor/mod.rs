@@ -1,6 +1,7 @@
 //! The egui editor and show player.
 
 mod beams;
+mod camera_use;
 mod canvas;
 mod canvas_arcade;
 mod canvas_dock;
@@ -40,6 +41,7 @@ mod record;
 pub(crate) mod room_canvas;
 mod rule_feeds;
 pub(crate) mod scan;
+mod sees;
 mod setlist;
 mod shortcuts;
 mod stage;
@@ -51,6 +53,7 @@ mod ui_tests;
 mod wall;
 mod wall_sim;
 mod wall_sim_paint;
+mod watching;
 mod window_size;
 
 pub use lumap_session::resume::{resume, Resumed};

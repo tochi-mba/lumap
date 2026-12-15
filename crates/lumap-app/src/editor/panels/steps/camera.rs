@@ -89,11 +89,11 @@ fn card_body(
         }
         return;
     }
-    let chosen = editor.project.camera.device.clone();
+    let chosen = editor.project.camera.main_camera();
     let shown = if chosen.is_empty() {
         format!("{} (first camera)", names[0])
     } else {
-        chosen.clone()
+        editor.project.camera.main_camera_name()
     };
     ui.horizontal_wrapped(|ui| {
         // The box gets what the label leaves: a long camera name would otherwise take the whole
@@ -116,7 +116,7 @@ fn card_body(
                         for n in &names {
                             if ui.selectable_label(*n == chosen, n).clicked() {
                                 let n = n.clone();
-                                editor.edit(move |p| p.camera.device = n);
+                                editor.edit(move |p| p.camera.choose_main_camera(n));
                             }
                         }
                     })
@@ -189,6 +189,7 @@ fn card_body(
             actions.camera_busy_toggle = true;
         }
     });
+    super::sees::row(ui, editor, actions, (&device, "the camera"));
     super::turn::row(ui, editor, hub, &device);
     super::camera_slots::lag_readout(ui, editor, &device);
     let scanned = editor

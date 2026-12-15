@@ -51,6 +51,13 @@ impl ScanSession {
         self
     }
 
+    /// Starts out knowing how far behind the camera is, where a check has measured it.
+    #[must_use]
+    pub fn behind(mut self, delay: Option<Duration>) -> Self {
+        self.lag = delay;
+        self
+    }
+
     /// Whether the scan was asked to be careful.
     pub fn care(&self) -> Care {
         self.care

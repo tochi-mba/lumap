@@ -18,6 +18,11 @@ keeps the list it has until the new one is in. Pictures stay on the computer, ex
 you allow the Co-Pilot to send to Claude and, with *Allow AI to access live camera* on, the
 companion's view (see [Where the pictures go](#where-the-pictures-go)).
 
+## Does it see the wall?
+
+Each camera's card says whether it sees the projectors' light, and **Check now** finds out. A scan
+checks by itself first. See [Check that a camera sees the wall](camera-check.md).
+
 ## Keep it open, or lend it
 
 A camera that closes between jobs can be slow to start again, above all a phone. Two boxes on the
@@ -63,7 +68,17 @@ Each camera has a purpose, and the app says in a few words what it is:
 | *Drawing* | *Hand tracking & desk paint* |
 | *Film only* | *Record another angle of the show* |
 
-*Drawing* and *Film only* are kept with the show but do nothing yet.
+[Which camera does what](several-cameras.md#which-camera-does-what) says which jobs each one gets.
+
+## When the camera is on
+
+While lumap uses a camera the top bar says *Camera on* (or *2 cameras on*), in every workspace and
+over a live show. Click it for what the camera is used for now, whether a film is being made, and
+what may be sent on. *Turn the camera off* makes everything let go of every camera, also the ones
+shown as content on the wall, which goes black; a film under way ends. The cameras stay off until
+*Turn the camera on again*. *Show a small dot on the wall while it is on* puts a dot in the corner
+of every projector, for guests. An action camera keeps sending, because it would not start again,
+but nothing looks at its picture.
 
 ## Where the pictures go
 

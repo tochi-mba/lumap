@@ -31,6 +31,7 @@ pub mod room_scan;
 pub mod room_view;
 pub mod scan;
 pub mod settings;
+pub mod sighting;
 pub mod square;
 pub mod stage_kit;
 pub mod startup_plan;
