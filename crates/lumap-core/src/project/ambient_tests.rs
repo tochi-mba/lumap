@@ -35,6 +35,7 @@ fn it_survives_the_file() {
     p.ambient.level = 0.6;
     p.ambient.pieces[1].blend_mode = BlendMode::Add;
     p.ambient.pieces[1].opacity = 0.5;
+    p.ambient.check_position = true;
     let back = Project::from_toml(&p.to_toml().unwrap()).unwrap();
     assert_eq!(back.ambient, p.ambient);
 }
@@ -50,6 +51,8 @@ fn a_file_names_only_what_it_changes() {
     assert_eq!(p.ambient.after_seconds, 20.0);
     assert_eq!(p.ambient.fade_seconds, 3.0);
     assert_eq!(p.ambient.level, 1.0);
+    // A show from before the switch never lights the wall white by itself.
+    assert!(!p.ambient.check_position);
     assert_eq!(p.ambient.pieces[0], Piece::new("c", "s", "x"));
 }
 
