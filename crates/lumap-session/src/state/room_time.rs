@@ -103,7 +103,8 @@ impl Editor {
         self.tick_rule_clock_at(utc, zone, now_s);
     }
 
-    /// [`Self::tick_rule_clock`] at `utc` seconds since 1970 in `zone`.
+    /// The clock monitors at `utc` seconds since 1970 in `zone`: what the app runs every frame
+    /// with the time the computer says.
     pub fn tick_rule_clock_at(&mut self, utc: f64, zone: Option<Zone>, now_s: f64) {
         let Some(reading) = self.rules.watch.clock.tick(utc, zone) else {
             return;
