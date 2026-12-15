@@ -138,6 +138,16 @@ impl Default for StudioClip {
     }
 }
 
+/// What several controllers are called in one go: `A, B and C`.
+#[must_use]
+pub fn listed(names: &[&str]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => (*one).to_string(),
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+    }
+}
+
 impl PadRoster {
     /// The pad in a part, by index.
     fn pad(&self, index: Option<usize>) -> Option<&PadView> {

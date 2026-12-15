@@ -322,6 +322,8 @@ fn buttons(
     let name = pad.label.as_str();
     let lamp = pad.role == ControllerRole::RoomLamp;
     ui.horizontal_wrapped(|ui| {
+        // Close together, so the four of a lamp stay on one line in a panel of the usual width.
+        ui.spacing_mut().item_spacing.x = 4.0;
         if lamp && editor.light_link(&pad.id).is_some() {
             locate_button(ui, editor, actions, pad);
         }
