@@ -169,6 +169,8 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
+          <li class="level-2"><a href="#paint-on-the-wall">Paint on the wall</a></li>
+          <li class="level-2"><a href="#what-an-effect-reads-from-the-scan">What an effect reads from the scan</a></li>
           <li class="level-2"><a href="#light-and-relief">Light and relief</a></li>
           <li class="level-2"><a href="#settings-and-the-physics-effects">Settings and the physics effects</a></li>
         </ul>
@@ -199,6 +201,17 @@ The panel's <em>Show on</em> list puts a room or paint source on one projector o
 (every scanned projector, edited as one). Shadow fill and Shadow monsters lay a soft
 backlight where the wall is dark, so a shadow has light to stand in. Paint with your hand
 needs the hand tracking models (a <code>models</code> folder beside lumap, or <code>LUMAP_MODELS</code>).</p>
+<p><em>Letters</em> lets words fall and settle on the ledges. Type your own in <em>Letters text</em>; left empty, it
+uses the one it comes with (<em>Default falling poem</em>).</p>
+<h2 id="paint-on-the-wall">Paint on the wall <a class="heading-link" href="#paint-on-the-wall" aria-label="Link to: Paint on the wall"><span aria-hidden="true">#</span></a></h2>
+<p><em>Draw with</em> chooses the brush in your hand: <em>Torch or laser</em> (a point of light the camera follows) or
+<em>Webcam hand (pinch to draw)</em>. <em>Width (px)</em> is how thick the line is. <em>Fade after (s, 0 keeps)</em> is how
+many seconds a line stays; 0 keeps it until you clear it.</p>
+<h2 id="what-an-effect-reads-from-the-scan">What an effect reads from the scan <a class="heading-link" href="#what-an-effect-reads-from-the-scan" aria-label="Link to: What an effect reads from the scan"><span aria-hidden="true">#</span></a></h2>
+<p>The badges over an effect's settings say which parts of the scan it uses, so you know what a better
+scan would improve. <em>Ledges and corners</em> are the tops and corners that stand out, <em>Depth</em> and <em>Depth
+steps</em> how far things stand off the wall, <em><a class="term" data-term="blind-spot" href="../rig/several-cameras.html">Blind spots</a></em> what the projector cannot reach, <em>Light and
+dark</em> how pale the wall is, and <em>Focus</em> where the picture is sharp.</p>
 <h2 id="light-and-relief">Light and relief <a class="heading-link" href="#light-and-relief" aria-label="Link to: Light and relief"><span aria-hidden="true">#</span></a></h2>
 <p>Four more draw light on the room's shape from the scan alone,
 no camera needed: <em>Relief contours</em> (contour lines over whatever stands off the wall, lit by a

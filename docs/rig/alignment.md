@@ -42,8 +42,8 @@ with these choices:
 
 - *Re-fit* shifts your surfaces by as much as the projector moved.
 - *Redesign* offers a new place for each piece that no longer lands on its own face of the wall. You
-  see the proposals first; *Apply redesign* takes them, *Hand to lab* copies a note about the move
-  for a script.
+  see the proposals first, on a sheet called *Redesign ambient layout*; *Apply redesign* takes them,
+  *Hand to lab* copies a note about the move for a script.
 - *Ignore* leaves everything as it is.
 
 ## Before going live

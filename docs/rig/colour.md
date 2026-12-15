@@ -14,7 +14,8 @@ blue.
 - **Gamma** is how fast the picture goes from dark to bright in between. Change it until the middle
   greys match the projector beside it. 1 leaves the picture as it is.
 - **Gain** is how strong one colour of light is. Turning red, green or blue up or down until white
-  looks the same on every projector is called **white balance**.
+  looks the same on every projector is called **white balance**. The sliders are *Red gain*, *Green
+  gain* and *Blue gain*. Too blue? Turn *Blue gain* down a little.
 
 Also on that card:
 

@@ -32,6 +32,8 @@ A game of your own sets the light bar and rumble over OSC; see
   with the controller on this computer, whatever show is open, and the wall, the simulator, the
   scan results and the lab use it too. One with no name is *Pad* and a number, and keeps that
   number when it is switched off and on.
+- Right-click a card for *Find it with the camera*, *Rumble it once* (a short buzz, to feel that it
+  answers) and *Flash its light* (a short white flash).
 
 ## Where controllers come from
 
@@ -99,6 +101,10 @@ When the camera did not see its light, the card says so: turn the light bar towa
 locate it again, or use *Place it by hand*. If the light stays blue, set DS4Windows' Lightbar Mode
 to Passthru. An Xbox controller has no light to look for and is always placed by hand. Locating also
 stops when no camera is set up or the camera gives no picture.
+
+**By hand.** Press *Place it by hand* and click the canvas where the controller stands, or *Stop
+placing* to leave it. When a lamp is taken away for good, *Forget its place* under *More* makes lumap
+forget where it stood; undo brings it back.
 
 ## What only a real controller shows
 

@@ -190,6 +190,8 @@ Windows; <code>LUMAP_CONFIG_DIR</code> overrides): recent files, <a class="term"
 target, remote port, grid, snap, edit-on-wall, autosave interval, ffmpeg path and whether to
 skip the welcome screen. <em>Start with Windows</em> is not kept there but in Windows' own list of
 start-up apps (see <a class="term" data-term="keep-the-room-running" href="../ambient/after-a-restart.html">Keep the room running</a>).</p>
+<p><em>Show the start page when lumap opens</em> decides whether you see the welcome screen first or go straight
+to the editor.</p>
 <h2 id="where-ffmpeg-comes-from">Where ffmpeg comes from <a class="heading-link" href="#where-ffmpeg-comes-from" aria-label="Link to: Where ffmpeg comes from"><span aria-hidden="true">#</span></a></h2>
 <p>Video needs <code>ffmpeg</code> and <code>ffprobe</code>. lumap looks, in order, at the ffmpeg path in the settings
 (the <code>LUMAP_FFMPEG</code> environment variable; <code>LUMAP_FFPROBE</code> names ffprobe separately), then at
@@ -197,6 +199,8 @@ start-up apps (see <a class="term" data-term="keep-the-room-running" href="../am
 ships), then at the PATH. The show <a class="term" data-term="inspector" href="window.html#design">inspector</a> says which one is in use. The bundled copy is an
 LGPL build; its licence and origin are in <code>ffmpeg\LICENSE.txt</code> and <code>ffmpeg\VERSION.txt</code> next
 to it.</p>
+<p>To use a copy of your own, open <em>Menu ▸ Settings…</em> and type its place in <em>ffmpeg path</em>, or press <em>Browse…</em>
+beside it (a screen reader says <em>Browse ffmpeg path</em>).</p>
 <h2 id="updates">Updates <a class="heading-link" href="#updates" aria-label="Link to: Updates"><span aria-hidden="true">#</span></a></h2>
 <p>Once a day, and never while <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> is on or an output window is open, lumap asks GitHub
 whether a newer release exists. <em>Updates</em> under <em>Menu ▸ Settings… ▸ Keeping lumap current</em>

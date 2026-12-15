@@ -115,6 +115,8 @@ Freezes what the projectors show while you change things on the canvas, so nobod
 
 More about it: [The top bar and the command palette](../get-started/top-bar.md#hold-wall).
 
+Used on: [Wall Sim](../get-started/wall-sim.md).
+
 ### Push to Wall
 
 Puts the changes you made while the wall was held onto the projectors. The wall stays held for the next change.
@@ -149,7 +151,7 @@ A search box for everything in lumap, opened with Ctrl+K. Type part of a name an
 
 More about it: [The top bar and the command palette](../get-started/top-bar.md#command-palette).
 
-Used on: [Atmospheres](../ambient/atmospheres.md), [The built-in room games](../interactive/room-games.md), [The show maker](../perform/show-maker.md), [Keyboard shortcuts](shortcuts.md).
+Used on: [Align, lock and order](../design/align-lock-order.md), [The canvas](../design/canvas.md), [Atmospheres](../ambient/atmospheres.md), [The built-in room games](../interactive/room-games.md), [The show maker](../perform/show-maker.md), [Keyboard shortcuts](shortcuts.md).
 
 ### coach bar
 
@@ -646,7 +648,7 @@ Draws the photo of your wall, as the projector sees it, over the canvas, so you 
 
 More about it: [The whole room](../design/whole-room.md#map-with-the-wall).
 
-Used on: [Platforms](platforms.md).
+Used on: [The canvas](../design/canvas.md), [Platforms](platforms.md).
 
 ### Edit on the wall
 
@@ -1184,7 +1186,7 @@ How bright a camera takes its picture. Lower it when the lit wall comes out as p
 
 More about it: [An action camera over Wi-Fi](../rig/action-camera.md).
 
-Used on: [A phone as the camera](../rig/phone-camera.md), [The lab](../developers/lab.md).
+Used on: [A phone as the camera](../rig/phone-camera.md), [Scan the room](../rig/scan.md), [The lab](../developers/lab.md).
 
 ### clipped
 
@@ -1208,7 +1210,7 @@ A shiny patch that throws the projector's light straight back, so it dazzles and
 
 More about it: [The Calibration Studio](../rig/calibration-studio.md).
 
-Used on: [Several cameras](../rig/several-cameras.md), [How a scan works](../rig/scan-details.md), [Check the alignment](../rig/alignment.md), [Pick surfaces from the scan](../design/picking-surfaces.md), [Style packs](../design/style-packs.md).
+Used on: [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [How a scan works](../rig/scan-details.md), [Check the alignment](../rig/alignment.md), [Pick surfaces from the scan](../design/picking-surfaces.md), [Style packs](../design/style-packs.md).
 
 ### lag
 
@@ -1224,7 +1226,7 @@ Another camera that joins every scan, for the parts of the wall the main camera 
 
 More about it: [Several cameras](../rig/several-cameras.md#what-each-camera-is-for).
 
-Used on: [When somebody stands in the beam](../rig/beam-dimming.md).
+Used on: [The camera](../rig/camera.md), [When somebody stands in the beam](../rig/beam-dimming.md).
 
 ### Film only
 
@@ -1232,13 +1234,15 @@ A job for an extra camera that is kept with the show. Nothing uses it yet.
 
 More about it: [Several cameras](../rig/several-cameras.md#what-each-camera-is-for).
 
+Used on: [The camera](../rig/camera.md).
+
 ### Audience view
 
 A camera put where the audience sits, so that a picture across the whole room lines up from there.
 
 More about it: [Looks right from the audience's seat](../interactive/audience-view.md).
 
-Used on: [Several cameras](../rig/several-cameras.md).
+Used on: [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md).
 
 ### audience seat
 
@@ -1268,7 +1272,7 @@ A part of the wall the camera cannot see, because something stands in front of i
 
 More about it: [Several cameras](../rig/several-cameras.md).
 
-Used on: [Room effects](../design/room-effects.md).
+Used on: [The camera](../rig/camera.md), [Room effects](../design/room-effects.md).
 
 ### scan
 
@@ -2315,7 +2319,7 @@ Light leaves your wall, slides into your game controller, and comes back out ont
 
 More about it: [The room lamp](../ambient/room-lamp.md#light-bridge).
 
-Used on: [Scan the room](../rig/scan.md), [Controllers](../rig/controllers.md), [Controllers as lamps](../ambient/controller-lamps.md), [The lab](../developers/lab.md).
+Used on: [Wall Sim](../get-started/wall-sim.md), [Scan the room](../rig/scan.md), [Controllers](../rig/controllers.md), [Controllers as lamps](../ambient/controller-lamps.md), [The lab](../developers/lab.md).
 
 ### Lamp Off
 
@@ -2480,12 +2484,12 @@ Also: AI Companion.
 
 More about it: [AI Companion](../interactive/companion.md).
 
-Used on: [The window](../get-started/window.md), [The camera](../rig/camera.md), [Room spots](../rig/room-spots.md), [Automations](../ambient/automations.md), [Phone remote](../interactive/phone-remote.md), [OSC and MIDI](../perform/control.md).
+Used on: [The window](../get-started/window.md), [The camera](../rig/camera.md), [Room spots](../rig/room-spots.md), [Surfaces](../design/surfaces.md), [The canvas](../design/canvas.md), [Automations](../ambient/automations.md).
 
 <details>
-<summary>and 7 more</summary>
+<summary>and 9 more</summary>
 
-[OSC addresses](osc.md), [Command line](cli.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [MCP](../developers/mcp.md), [The lab](../developers/lab.md).
+[Phone remote](../interactive/phone-remote.md), [OSC and MIDI](../perform/control.md), [OSC addresses](osc.md), [Command line](cli.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [MCP](../developers/mcp.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2495,7 +2499,7 @@ A place you tell the AI Companion to stay out of. (How far a stick must move is 
 
 More about it: [AI Companion](../interactive/companion.md).
 
-Used on: [Phone remote](../interactive/phone-remote.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [The lab](../developers/lab.md).
+Used on: [The canvas](../design/canvas.md), [Phone remote](../interactive/phone-remote.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [The lab](../developers/lab.md).
 
 ### SafeMap
 
@@ -2531,7 +2535,7 @@ A helper inside lumap: ask for a change in your own words, see it first, then ap
 
 More about it: [Co-Pilot](../interactive/co-pilot.md).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [The camera](../rig/camera.md), [Command line](cli.md), [The companion API](../developers/companion.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [The camera](../rig/camera.md), [Scan the room](../rig/scan.md), [Surfaces](../design/surfaces.md), [Command line](cli.md), [The companion API](../developers/companion.md).
 
 ### Claude
 
@@ -2544,6 +2548,8 @@ More about it: [Co-Pilot](../interactive/co-pilot.md).
 The password with which lumap may ask an AI company's service something. What is used under it is charged to the account it belongs to.
 
 More about it: [Co-Pilot](../interactive/co-pilot.md).
+
+Used on: [Scan the room](../rig/scan.md).
 
 ### API
 

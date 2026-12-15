@@ -29,6 +29,22 @@ The panel's *Show on* list puts a room or paint source on one projector or the *
 backlight where the wall is dark, so a shadow has light to stand in. Paint with your hand
 needs the hand tracking models (a `models` folder beside lumap, or `LUMAP_MODELS`).
 
+*Letters* lets words fall and settle on the ledges. Type your own in *Letters text*; left empty, it
+uses the one it comes with (*Default falling poem*).
+
+## Paint on the wall
+
+*Draw with* chooses the brush in your hand: *Torch or laser* (a point of light the camera follows) or
+*Webcam hand (pinch to draw)*. *Width (px)* is how thick the line is. *Fade after (s, 0 keeps)* is how
+many seconds a line stays; 0 keeps it until you clear it.
+
+## What an effect reads from the scan
+
+The badges over an effect's settings say which parts of the scan it uses, so you know what a better
+scan would improve. *Ledges and corners* are the tops and corners that stand out, *Depth* and *Depth
+steps* how far things stand off the wall, *Blind spots* what the projector cannot reach, *Light and
+dark* how pale the wall is, and *Focus* where the picture is sharp.
+
 ## Light and relief
 
 Four more draw light on the room's shape from the scan alone,

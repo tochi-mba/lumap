@@ -68,6 +68,11 @@ wall only, stood in nearly the same spot, or share too little of the picture. De
 with the picture's width and never in metres: a small room seen from close and a large one from
 far look the same to a scan.
 
+*Test this spot* says before you take the photo whether it is worth it: *Good spot - take the photo*,
+or *Not great here - see below* with the reason. The room map uses colours: the wall seen from one
+spot (*Wall seen once*), from two (*Seen twice*) and from more (*Seen 3+ times*). *Your seat* marks
+where you watch from. The more of the wall is seen twice, the better lumap knows its depth.
+
 A saved show keeps its spots with its scans, in
 `<show>.scan/walkaround/<spot>/` (`white.png`, `black.png`, `cam2proj.png`, `spot.toml`), and
 loads them when it opens again.

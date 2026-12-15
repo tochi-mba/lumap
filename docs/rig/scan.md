@@ -49,3 +49,24 @@ then the found outlines draw on, and the show comes back. It is the proof that l
 room, and an honest check: outlines that sit beside the real edges mean the camera or the
 projector moved, so scan again. *Show it on the wall* plays it again. It never plays in show
 mode.
+
+## Put the scan right
+
+The result says where it could not read the wall, as numbered spots. Point at one to see what to do.
+
+| Spot | What happened | What helps |
+|---|---|---|
+| *Too-bright* | The camera saw pure white. | Less camera exposure or projector brightness, then scan again. |
+| *Washed-out* | The room's light was stronger than the projector. | Close the curtains or dim the lights, then scan again. |
+| *Blurry* | The finest stripes were too soft to read. | Focus the projector or the camera, or press *Sharpen unsure spots*. |
+
+*Fix it with Claude* asks the [Co-Pilot](../interactive/co-pilot.md) to look at the scan, say what
+went wrong and propose changes. It needs an API key, and nothing changes before you say yes.
+
+Right-click the picture for the rest:
+
+- *Play the reveal on the wall* shows the found edges on the real wall again.
+- *Try an effect on the wall* starts snow, a light that traces the room, or a bouncing light.
+- *Fix the scan with Claude* is the same as the button.
+- *Shade the relief* and *Show the trouble spots* switch the shading and the numbered spots on the
+  picture.

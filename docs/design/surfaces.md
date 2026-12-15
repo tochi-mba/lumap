@@ -15,6 +15,16 @@ dimmed, the crop reads in percent, and *Reset crop* goes back to the whole pictu
 *Precise* has each corner by name (*Top left*, *Top right*, ...) with its X and Y in
 projector pixels.
 
+*Crop preview* is that picture with the rectangle on it. Under *Arrange* are the buttons that line a
+surface up, turn it and move it in front or behind.
+
+**Also called** takes the names people use for a surface, with commas between them, such as "the
+shelf, the big wall". The [AI Companion](../interactive/companion.md) and the Co-Pilot then know which
+one you mean.
+
+Surfaces can share one picture, so that it runs across all of them. *A picture of its own* takes a
+surface out again: it then shows the whole picture by itself.
+
 ## Blend modes
 
 The **blend mode** says how a surface mixes with what lies under it:

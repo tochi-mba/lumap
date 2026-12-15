@@ -21,6 +21,9 @@ target, remote port, grid, snap, edit-on-wall, autosave interval, ffmpeg path an
 skip the welcome screen. *Start with Windows* is not kept there but in Windows' own list of
 start-up apps (see [Keep the room running](../ambient/after-a-restart.md)).
 
+*Show the start page when lumap opens* decides whether you see the welcome screen first or go straight
+to the editor.
+
 ## Where ffmpeg comes from
 
 Video needs `ffmpeg` and `ffprobe`. lumap looks, in order, at the ffmpeg path in the settings
@@ -29,6 +32,9 @@ Video needs `ffmpeg` and `ffprobe`. lumap looks, in order, at the ffmpeg path in
 ships), then at the PATH. The show inspector says which one is in use. The bundled copy is an
 LGPL build; its licence and origin are in `ffmpeg\LICENSE.txt` and `ffmpeg\VERSION.txt` next
 to it.
+
+To use a copy of your own, open *Menu ▸ Settings…* and type its place in *ffmpeg path*, or press *Browse…*
+beside it (a screen reader says *Browse ffmpeg path*).
 
 ## Updates
 

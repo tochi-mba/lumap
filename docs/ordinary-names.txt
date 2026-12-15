@@ -7,6 +7,7 @@ A line under the flower
 A line under the timer
 A look moves with the music
 A look over it
+A picture of its own
 A place
 A plain four-corner surface again
 A projector's brightness
@@ -50,9 +51,12 @@ Advanced
 After sunset
 Afternoon
 AI View Mode
+AI zones
 AIM THE CAMERA
 Alert
 Align
+Align all
+Alignment grid on the canvas (G)
 All
 All day
 All Projectors (Main Camera)
@@ -61,9 +65,11 @@ Allow internet fetch (opt-in)
 Allow photos & approve
 Allow sending room photos to Claude
 Already looking
+Also called
 Also locate controller light
 Alt+[ / Alt+]
 Alt+click
+Always on Top (Detached)
 Anchor X
 Anchor Y
 AND IF
@@ -77,12 +83,14 @@ Appearance
 Apply and check until aligned
 Apply corrections
 Apply patches
+Apply redesign
 Apply to all on this projector
 Apply to selected surfaces
 Apply to: All on P1
 Apply to: No projector yet
 Apply to: S1
 Approve
+Arrange
 Arrange the projectors across the displays (T)
 Arrows / Tab
 As long as the music
@@ -127,6 +135,7 @@ Blends need two projectors that overlap
 Blink every (s)
 Block surface
 Blocks
+Blue gain
 Blur and shadows
 Blurred area (box shown)
 Both lamps located
@@ -209,6 +218,8 @@ Clean projector
 Clear Camera binding
 Clear canvas selection
 Clear card
+Clear controller pin
+Clear every lamp's place
 Clear face
 Clear search
 Clear speech
@@ -220,8 +231,11 @@ Click to assign
 Click to open Perform Control settings
 Click to save now (Ctrl+S)
 Clip
+Clip duty
 Clip name
 Clip preset
+Clip pulse rate
+Clip waveform
 Clock
 Clock colour
 Clock glow
@@ -273,6 +287,7 @@ Copy this take's path
 Copy trace line
 Corners
 Couldn't check
+Cover the whole projector
 Create 1 projector
 Create without saving
 Cross / A
@@ -294,6 +309,8 @@ Cut it out of
 Cycle through stacked surfaces under the pointer
 Dark after quiet
 Daylight
+Daylight (80%)
+Default falling poem
 Delete / Backspace
 Delete camera zone
 Delete for good
@@ -322,6 +339,7 @@ Devices bar
 Digits
 Digits clock
 Dim
+Dim Lamp (25%)
 Dimmed & hatched
 Discard
 Dismiss
@@ -332,6 +350,7 @@ Done
 Done in the open show
 Done placing
 + Doorbell
+Door slam
 Doorbell -> Double Tap & Gold
 Doorbell / Double
 Download
@@ -344,6 +363,7 @@ Draw at this computer
 Draw it over the layer above
 Draw it over the piece above it
 Draw it under the layer below
+Draw with
 Drawing
 Drawing webcam
 Drop group to send to back
@@ -397,6 +417,7 @@ Eyes shut layer
 Facade
 Face and mood
 Face animation
+Fade after (s, 0 keeps)
 Fade master back
 Fade master to black
 Fade out
@@ -412,6 +433,7 @@ Fill monitor ...
 Fill the projector again
 Film
 Films the wall through the camera (R)
+Find it with the camera
 Finding the projector's light
 Finished
 Finishes the video file (R)
@@ -423,12 +445,15 @@ Fit
 Fit the projector
 Fit the view
 Fit view
+Fix it with Claude
 Fix the camera first
+Fix the scan with Claude
 Fixed hours
 Fixed on surface
 Flash
 Flash duration
 + Flash LED
+Flash its light
 Flash names
 Flash OFF
 Flash ON
@@ -440,6 +465,7 @@ Flatten the curve
 Flip
 Flip horizontal
 Flip vertical
+Flip wipe axis
 Flips the camera's picture left to right
 Flips this camera's picture left to right
 Floating
@@ -449,10 +475,12 @@ FOCUS 25:00
 Focus blur
 Focus: projector pixels of blur
 Follow after
+Follow Canvas
 For game developers
 Forget
 Forget centre
 Forget it
+Forget its place
 Forget this control
 Frame colour
 Frame notification pictures
@@ -479,6 +507,8 @@ Go here next
 Go live anyway
 Go live now
 Goes at
+Good spot - take the photo
+Green gain
 Greet
 Greeting
 Greeting pulse
@@ -486,6 +516,8 @@ Grey ramp
 Grey steps
 Grid
 Grid pulse
+Group selected surfaces
+Hand tracking & desk paint
 Hands
 Hands cannot be followed here
 Hands clock
@@ -505,6 +537,7 @@ Hide group
 Hold
 Hold / release projector wall snapshot
 Hold it off
+Hold it open
 Hold the ball and the paddle still
 Hold wall snapshot
 HOLDING WALL
@@ -524,6 +557,7 @@ Hz
 + If ambient
 + If between hours
 + If show running
+Ignore
 Illusion colour
 Import mapping...
 In a row
@@ -544,6 +578,7 @@ It was moved since it was located
 Its brightness
 Its contrast
 Its lamp
+Its neighbour, fading in
 Its own file
 Its role
 Its sharpening
@@ -557,6 +592,7 @@ Keep game window focused
 Keep it
 Keep my connection
 Keep my surface content
+Keep the camera open
 Keep the scene off
 Keep the song's beat
 Keep-out zone
@@ -564,6 +600,7 @@ Keeping lumap current
 Keeping room
 Keyboard
 Keyboard shortcuts
+Keyframe ease
 Keyframe heavy motor
 Keyframe light motor
 Keyframe time
@@ -604,11 +641,14 @@ Left stick drifts (rests at +0.15)
 Less
 Let a paused show run on
 Let it fill its whole surface again
+Let it go
+Let the wall go live again
 Letters rise
 Letters text
 Level
 LibraryState
 Light (R)
+Light and dark
 Light speed
 Light stays off this object
 Lighting the wall to find the projection
@@ -639,6 +679,7 @@ Locating controller
 Lock
 Lock  (L)
 Lock all
+Lock Aspect Ratio
 Lock group
 Lock or unlock (L)
 Lock or unlock the selected surface
@@ -646,6 +687,7 @@ Locked while the show is live
 Lon
 Look closer
 Look closer with the camera
+Look for cameras again
 Look for takes again
 Look through (id)
 Look through it
@@ -671,6 +713,7 @@ Map with the wall
 Mapped controls
 Mappings
 Marble run
+Mark it busy for another app
 Mark safe spots
 Master to 0%
 Master to 0% (black)
@@ -679,18 +722,21 @@ Match source aspect
 Match the content's shape
 Maximum blur threshold
 Measure from white photo
+Measured Scan Light
 Measuring frame timing...
 Menu
 Messages -> Flash hallway
 + Messages -> Hallway
 Microphone
 Midday
+Midnight (0%)
 Min
 Min light
 Minute
 Minutes
 Mirror
 Mirror (id)
+Mirror left and right
 Mirror the picture
 Missing on the disk: ...
 Mood
@@ -716,6 +762,7 @@ Move this show later
 Move this song down
 Move this song up
 Move to clearest spot
+Move to group
 Move up
 Move with the music
 Moved since the scan: P1 (12 px)
@@ -737,6 +784,7 @@ Nature
 Neutral
 New / open show
 New Empty Room
+New group from selection
 New group name
 New pin name
 New projector name
@@ -768,6 +816,7 @@ No surfaces yet
 No, it is Pad 2
 Noise
 NOT FULL SCREEN
+Not great here - see below
 Not heard yet
 Not here now
 Not listening
@@ -866,6 +915,7 @@ Pet
 + Pet acts
 Pet colour
 Pet pose
+Photo opacity
 Photo spot
 Photographed
 Pick a new face...
@@ -882,6 +932,7 @@ Piece style
 Piece visible
 Pin this corner
 Pin tool
+Pin virtual controller here
 Place it by hand
 Place on free displays
 Placement
@@ -893,6 +944,7 @@ Play from here
 Play from start
 Play from this song
 Play music
+Play the reveal on the wall
 Play with it
 Play without Pad 2
 Playful
@@ -936,6 +988,7 @@ Pulse speed
 Pure black
 Purpose
 Push canvas edits to held wall
+Pushed changes to wall (fade)
 Put light here
 Put on a display
 Puts this camera's picture away
@@ -963,6 +1016,7 @@ Recall a spot
 Recent notifications
 Recent shows
 Reconnecting...
+Record another angle of the show
 Record on and off (twice to stop)
 Record shows through the camera
 Record the show
@@ -970,10 +1024,12 @@ Record the show through the camera
 Record this show
 Recordings folder
 Recover
+Red gain
 Redo
 Refresh
 Refresh the camera list
 Release
+Release it back to lumap
 Release notes
 Relink file...
 Remote
@@ -1044,6 +1100,7 @@ Room content
 Room empty
 Room empty 60 min
 Room light
+Room light level
 Room map: drag to turn it
 Rotate
 Rotate (id) left
@@ -1063,6 +1120,7 @@ Save and open
 Save and quit
 Save as...
 Save camera
+Save clip with the show
 Save current spot...
 Save name
 Save room spot...
@@ -1104,6 +1162,8 @@ See the stage
 See the whole room
 See them in Design
 Seen
+Seen 3+ times
+Seen twice
 Select a projector
 Select a surface
 Select a surface first
@@ -1151,6 +1211,7 @@ Show album art
 Show all
 Show ambient
 Show and edit this projector's picture
+Show controller diagram
 Show every look
 Show fewer looks
 Show fewer recent shows
@@ -1179,6 +1240,8 @@ Show the focus blur
 Show the laptop battery
 Show the network name
 Show the phone battery
+Show the start page when lumap opens
+Show the trouble spots
 Show the Wi-Fi
 Show this page when lumap opens
 Show this take in its folder
@@ -1228,6 +1291,7 @@ Split Wipe Compare
 Spot
 Spot name
 Sprite sheet
+Square, with a checkerboard
 Stage Layout
 Stage/Wall
 Standing by
@@ -1269,6 +1333,7 @@ Stop listening
 Stop looking
 Stop looking through it
 Stop music
+Stop placing
 Stop playlist
 Stop recording
 Stop remote
@@ -1339,6 +1404,7 @@ Thinking
 This file is missing
 This list
 This piece's style, backdrop dimming and sound
+This projector, fading out
 This system gives no readings yet
 THROUGH THE PROJECTOR
 Thunder
@@ -1356,11 +1422,13 @@ Toggle focus blur map
 Toggle recording details
 Too blurry for text
 Too bright to read (box shown)
+Too-bright
 Tools
 Tools: Pick
 Tools: Pin
 Top edge of that part
 Topographic contours
+Torch or laser
 Town or city
 Trace the room
 Track
@@ -1372,12 +1440,14 @@ Troubles
 Try a look
 Try again
 Try again carefully (slower, for daylight)
+Try an effect on the wall
 Try bounce
 Try it
 Try it: send
 Try snow
 Try this rule now
 Try trace
+Turn into a window
 Turn piece off
 Turn piece on
 Turn rule off
@@ -1396,6 +1466,7 @@ Undo
 Undo brings it back
 Undo edit
 Undo today's check-in
+Ungroup
 Unlock
 Unlock  (L)
 Unlock all
@@ -1439,10 +1510,12 @@ Walk around the room (one camera)
 Wall
 Wall checks
 Wall held
+Wall seen once
 Warm 2700K
 Watching
 Water
 Weather place
+Webcam hand (pinch to draw)
 Welcome to lumap
 What it avoids
 What the AI may do
@@ -1468,6 +1541,7 @@ Wi-Fi lost
 Wi-Fi lost -> Wall notice
 Wide digits
 Width
+Width (px)
 Width of that part
 WifiTools
 Wipe
@@ -1479,6 +1553,7 @@ Working out where every pixel lands...
 Yes, join (network)
 Your photo spots appear here
 Your room
+Your seat
 YYYY-MM-DD or YYYY-MM-DD HH:MM
 Zoom to this surface
 
@@ -1583,21 +1658,13 @@ PlayStation controllers
 Xbox controllers
 
 # on no page yet: the to-dos docs-names-missing-from-the-docs-1 and -2 explain these
-A picture of its own
 Active owner
 Adaptive text size on soft walls
 Add layer
-AI zones
-Align all
-Alignment grid on the canvas (G)
 All surfaces (stage)
-Also called
-Always on Top (Detached)
 Amber shade
 Any camera zone
-Apply redesign
 Approaching controller
-Arrange
 Assistant budget
 Auto (from the picture)
 Auto projector
@@ -1605,129 +1672,63 @@ Auto-avoid blurry zones
 Auto-avoid cluttered areas
 Auto-avoid shadows
 Best AI spot
-Blue gain
 Cameras are chosen before a recording starts
 Clear ambient
-Clear controller pin
-Clear every lamp's place
-Clip duty
-Clip pulse rate
-Clip waveform
 Controller OK
 Controller shaken
 Cool mist
 Countdown (s)
-Cover the whole projector
 + Current show
 Custom address
 Custom rule
 Cut (0 s)
-Daylight (80%)
-Default falling poem
 Developer plug-in (lumap.companion.v1)
-Dim Lamp (25%)
-Door slam
 Draw it under the piece below it
-Draw with
 Enable AI vision feed
 Enable assistant
 Entering controller
 Expressive face
-Fade after (s, 0 keeps)
-Find it with the camera
-Fix it with Claude
-Fix the scan with Claude
-Flash its light
 Flash on tile alerts
-Flip wipe axis
-Follow Canvas
 Follow time of day
 Follow user (camera)
-Forget its place
 Game sounds
 Gap (s)
 Glowing orb
-Good spot - take the photo
-Green gain
-Group selected surfaces
 Guess from timezone
-Hand tracking & desk paint
 Head layer
-Hold it open
 Idle sleep (s)
-Ignore
 In the beam
 Inside controller
-Its neighbour, fading in
-Keep the camera open
-Keyframe ease
 Lamp glow
 Launching to room
 Let external AI override view filters
-Let it go
-Let the wall go live again
-Light and dark
 Light sweep
 Locate in beam
-Lock Aspect Ratio
-Look for cameras again
-Mark it busy for another app
 Max 100%
-Measured Scan Light
-Midnight (0%)
 Minimal card
-Mirror left and right
-Move to group
-New group from selection
 No entrance
-Not great here - see below
 Open this controller now
 Pause during running shows
-Photo opacity
 Piece fills its surface
-Pin virtual controller here
 Plain (one line)
-Play the reveal on the wall
 Play this piece's sound once
 Presence changes
 Priority
 Quick fade
 React to game events
-Record another angle of the show
 Record it when it plays
-Red gain
-Release it back to lumap
 Retro terminal
 Return to ambient at the end
 Rich (chip, plate, entrance)
-Room light level
-Save clip with the show
-Seen 3+ times
-Seen twice
 Send ambient away
-Show controller diagram
 Show notes
-Show the start page when lumap opens
-Show the trouble spots
 Simulate focus blur
 Split complementary
 Sprite sheet image
-Square, with a checkerboard
 Starter recipes
 Stay beside user (camera)
-Stop placing
 Test message
 Test topic
-This projector, fading out
 Tilt the controller to steer
-Too-bright
-Torch or laser
-Try an effect on the wall
-Turn into a window
 Turn the controller on
-Ungroup
 Update with the live look
-Wall seen once
-Webcam hand (pinch to draw)
-Width (px)
-Your seat
