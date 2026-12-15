@@ -71,6 +71,8 @@ pub struct LiveState {
     pub was_live: bool,
     /// When the recording key was last pressed in show mode (it stops on the second press).
     pub record_armed: Option<Instant>,
+    /// The show whose recording waits for the one before it to be finished, and who asked.
+    pub record_next: Option<(String, super::record::By)>,
     /// Since when closing lumap has waited for a recording's file.
     pub closing: Option<Instant>,
     /// How far closing lumap during a live show has got.

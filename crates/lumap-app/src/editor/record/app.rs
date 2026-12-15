@@ -14,6 +14,9 @@ const CLOSE_WAIT: Duration = Duration::from_secs(15);
 const CLOSE_WAIT_SOUND: Duration = Duration::from_mins(2);
 /// In show mode the recording stops on the second press of its key within this long.
 const TWICE: Duration = Duration::from_secs(2);
+/// What is said when a recording is asked for while the one before it is being finished.
+pub(crate) const RECORD_NEXT: &str =
+    "The last recording is still being finished. This one starts right after it.";
 
 impl LumapApp {
     /// The recorder's part of a frame: what controllers and buttons asked for, recording
@@ -33,6 +36,10 @@ impl LumapApp {
                 self.record_ask(Ask::Start, By::Show, now);
             } else if !live && self.record.by() == Some(By::Show) {
                 self.record_ask(Ask::Stop, By::Show, now);
+            } else if !live && matches!(self.live.record_next, Some((_, By::Show))) {
+                if let Some(missed) = self.forget_next_recording() {
+                    self.editor.status = missed;
+                }
             }
         }
         // While the go-live check is up with every live show recorded, the camera is already
@@ -81,6 +88,7 @@ impl LumapApp {
             self.editor.status = outcome.summary();
             self.record_feedback(false);
         }
+        self.start_next_recording(now);
         self.editor.jukebox.note(self.record.wants_camera());
         self.record_preferences();
         let mut view = self.record.view();
@@ -210,8 +218,43 @@ impl LumapApp {
         self.editor.show_mode || self.record.active()
     }
 
-    /// Starts or stops the recording, as asked.
+    /// Starts the recording that waited for the one before it, once that one is finished.
+    fn start_next_recording(&mut self, now: Instant) {
+        if self.record.active() || self.live.closing.is_some() {
+            return;
+        }
+        if let Some((_, by)) = self.live.record_next.take() {
+            self.record_ask(Ask::Start, by, now);
+            if !self.record.active() {
+                // Nothing of the playlist's to stop when its show ends.
+                self.live.playlist.active_recording = false;
+            }
+        }
+    }
+
+    /// Lets go of a recording that still waits for the one before it. Returns what to tell the
+    /// user: that show is not recorded.
+    pub(crate) fn forget_next_recording(&mut self) -> Option<String> {
+        let (show, _) = self.live.record_next.take()?;
+        Some(format!(
+            "{show} was not recorded: the recording before it was still being finished."
+        ))
+    }
+
+    /// Starts or stops the recording, as asked. One asked for while the last is being finished
+    /// starts when that is done.
     pub(crate) fn record_ask(&mut self, ask: Ask, by: By, now: Instant) {
+        if self.record.phase() == Phase::Finishing {
+            if ask == Ask::Start {
+                self.live.record_next = Some((self.editor.project.name.clone(), by));
+                self.editor.status = RECORD_NEXT.into();
+                return;
+            }
+            if let Some(missed) = self.forget_next_recording() {
+                self.editor.status = missed;
+                return;
+            }
+        }
         let active = self.record.active();
         let start = matches!(ask, Ask::Start | Ask::Toggle) && !active;
         let stop = matches!(ask, Ask::Stop | Ask::Toggle) && active;
@@ -348,6 +391,7 @@ impl LumapApp {
             None if asked && self.record.active() => {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.record.stop(Duration::ZERO, now);
+                self.live.record_next = None;
                 self.live.closing = Some(now);
                 self.editor.status = "Finishing the recording, then closing.".into();
             }

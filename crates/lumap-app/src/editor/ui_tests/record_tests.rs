@@ -252,6 +252,79 @@ fn a_playlist_follows_the_recording_policy() {
 }
 
 #[test]
+fn two_ticked_shows_with_no_gap_get_a_film_each() {
+    use crate::editor::playlist::PlaylistAction;
+    let _settings = settings_guard();
+    let (mut h, fake, dir) = show_step("camera for back to back shows (ui test)");
+    for name in ["First", "Second", "Third"] {
+        let mut show = demo_project();
+        show.name = name.into();
+        let path = dir.path().join(format!("{name}.lumap.toml"));
+        show.save(&path).unwrap();
+        let mut entry = lumap_core::playlist::PlaylistEntry::new(path.display().to_string());
+        entry.record = true;
+        h.state_mut().panels.playlist.playlist.add_entry(entry);
+    }
+    let play = |h: &mut Harness<'static, LumapApp>, action| {
+        h.state_mut().run_playlist_action(action, Instant::now());
+    };
+    play(&mut h, PlaylistAction::PlayFrom(0));
+    until(&mut h, Phase::Recording);
+    // The second follows at once, while the first one's film is still being finished.
+    play(&mut h, PlaylistAction::PlayFrom(1));
+    h.run_steps(1);
+    assert_eq!(h.state().panels.record.phase, Phase::Finishing);
+    until(&mut h, Phase::Recording);
+    let starts = fake.starts();
+    assert_eq!(starts.len(), 2);
+    let file = |i: usize| {
+        starts[i]
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    };
+    assert!(file(0).starts_with("First"), "{}", file(0));
+    assert!(file(1).starts_with("Second"), "{}", file(1));
+
+    // One that is over before its turn came is not recorded, and that is said.
+    play(&mut h, PlaylistAction::PlayFrom(2));
+    assert_eq!(h.state().record.phase(), Phase::Finishing);
+    play(&mut h, PlaylistAction::PlayFrom(0));
+    let said = h.state().editor.status.clone();
+    assert!(said.contains("Third was not recorded"), "{said}");
+    play(&mut h, PlaylistAction::Stop);
+    until(&mut h, Phase::Off);
+    h.run_steps(3);
+    assert_eq!(h.state().record.phase(), Phase::Off);
+    assert_eq!(fake.starts().len(), 2);
+}
+
+#[test]
+fn a_show_that_goes_live_while_the_last_film_is_finished_is_recorded_after_it() {
+    let _settings = settings_guard();
+    let (mut h, fake, _dir) = show_step("camera for a show after a show (ui test)");
+    h.state_mut().settings.record_policy = RecordPolicy::EveryLiveShow;
+    h.state_mut().editor.enter_show_mode();
+    h.run_steps(1);
+    until(&mut h, Phase::Recording);
+    h.state_mut().editor.exit_show_mode();
+    h.run_steps(1);
+    assert_eq!(h.state().panels.record.phase, Phase::Finishing);
+    h.state_mut().editor.enter_show_mode();
+    h.run_steps(1);
+    assert_eq!(
+        h.state().editor.status,
+        "The last recording is still being finished. This one starts right after it."
+    );
+    until(&mut h, Phase::Recording);
+    assert_eq!(fake.starts().len(), 2);
+    h.state_mut().editor.exit_show_mode();
+    h.run_steps(1);
+    until(&mut h, Phase::Off);
+}
+
+#[test]
 fn closing_lumap_waits_for_the_recording_to_be_finished() {
     let (mut h, fake, _dir) = show_step("camera for a close (ui test)");
     click(&mut h, "Record the show");

@@ -3,7 +3,7 @@
 //! the entries that opted in (`entry.record`) unless the recording policy is off, and returns
 //! to Ambient at the end.
 
-use super::record::Ask;
+use super::record::{Ask, Phase};
 use super::{Editor, LumapApp, Pending};
 use crate::settings::RecordPolicy;
 use lumap_core::playlist::{PlaylistCommand, PlaylistEntry};
@@ -92,13 +92,18 @@ impl LumapApp {
                 }
             }
             PlaylistAction::Stop => {
+                let playing = self.live.playlist.active_recording;
+                let missed = playing.then(|| self.forget_next_recording()).flatten();
                 if self.live.playlist.active_recording && self.record.active() {
                     self.record_ask(Ask::Stop, super::record::By::Hand, now);
                 }
                 self.live.playlist.active_recording = false;
                 self.live.playlist.show_started = false;
                 self.panels.playlist.stop();
-                self.editor.status = "Playlist stopped.".into();
+                self.editor.status = missed.map_or_else(
+                    || "Playlist stopped.".into(),
+                    |missed| format!("Playlist stopped. {missed}"),
+                );
             }
             PlaylistAction::SaveSetlist => self.save_setlist(),
             PlaylistAction::OpenSetlist => self.open_setlist(),
@@ -216,8 +221,18 @@ impl LumapApp {
 
     /// Carries out what the playlist asks for. False when a show could not be opened.
     fn apply_playlist_command(&mut self, cmd: PlaylistCommand, now: Instant) -> bool {
+        // A show over before its recording could begin: said beside what comes next.
+        let missed = self
+            .live
+            .playlist
+            .active_recording
+            .then(|| self.forget_next_recording())
+            .flatten()
+            .map_or_else(String::new, |missed| format!(". {missed}"));
         if self.live.playlist.active_recording && self.record.active() {
-            self.record_ask(Ask::Stop, super::record::By::Hand, now);
+            if self.record.phase() != Phase::Finishing {
+                self.record_ask(Ask::Stop, super::record::By::Hand, now);
+            }
             self.live.playlist.active_recording = false;
         }
         match cmd {
@@ -239,11 +254,14 @@ impl LumapApp {
                         self.editor.tick_show(clock);
                         // A film of the whole evening goes on: it is not this show's to stop.
                         let off = self.settings.record_policy == RecordPolicy::Off;
-                        if record && !off && !self.record.active() {
+                        // One that is being finished is followed by this show's own.
+                        let free = !self.record.active() || self.record.phase() == Phase::Finishing;
+                        if record && !off && free {
                             self.record_ask(Ask::Start, super::record::By::Hand, now);
                             self.live.playlist.active_recording = self.record.active();
                         }
-                        self.editor.status = format!("Playlist: playing {}", self.editor.title());
+                        self.editor.status =
+                            format!("Playlist: playing {}{missed}", self.editor.project.name);
                         true
                     }
                     Err(e) => {
@@ -258,7 +276,11 @@ impl LumapApp {
                 if self.editor.current_ambient_drawable() {
                     self.editor.ambient_show(true);
                 }
-                self.editor.status = "Playlist finished — returned to ambient.".into();
+                self.editor.status = if missed.is_empty() {
+                    "Playlist finished — returned to ambient.".into()
+                } else {
+                    format!("Playlist finished{missed}")
+                };
                 true
             }
         }
