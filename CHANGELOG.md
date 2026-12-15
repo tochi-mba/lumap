@@ -6,6 +6,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+### Fixed
+
+- A recording whose disk stopped answering and was ended by force no longer reports "the recorder stopped unexpectedly" with no film when the writer finished at the same moment: its film is listed.
+
 ## [0.14.0] - 2026-12-14
 
 ### Added
