@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: vision
 files: [crates/lumap-vision/src/framing.rs, crates/lumap-session/src/scan/story.rs, crates/lumap-app/src/editor/panels/scan/preflight.rs, crates/lumap-session/src/scan/session_tick.rs, crates/lumap-app/src/editor/panels/scan/adjust.rs, crates/lumap-app/src/editor/panels/scan/place_by_light.rs, crates/lumap-app/src/editor/lab/placed.rs, crates/lumap-app/src/editor/placed_check.rs, crates/lumap-session/src/scan/extra_cams.rs, crates/lumap-app/src/editor/record/app.rs]
-depends: [one-honest-camera-light]
+depends: []
 added: 2026-12-15
 ---
 The owner asked for this in so many words: never assume that a camera faces the projection; show

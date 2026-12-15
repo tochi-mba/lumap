@@ -37,8 +37,22 @@ pub struct Music {
     pub heard: Vec<Heard>,
     /// The cue clock's time now: `heard` is told in it.
     pub clock: f64,
-    /// How far the camera's pictures run behind the wall.
+    /// How far the show's camera's pictures run behind the wall.
     pub lag: Duration,
+    /// The same of the other cameras whose delay is known, by the name their films carry.
+    pub lags: Vec<(String, Duration)>,
+}
+
+impl Music {
+    /// How far the pictures of `take`'s camera run behind the wall, in seconds. A camera nobody
+    /// measured is taken to run like the show's own.
+    fn lag_of(&self, take: &Take) -> f64 {
+        let own = take.camera.as_ref().and_then(|camera| {
+            let mut known = self.lags.iter();
+            known.find(|(name, _)| name == camera).map(|(_, lag)| *lag)
+        });
+        own.unwrap_or(self.lag).as_secs_f64()
+    }
 }
 
 /// One finished file of a recording, as its writer left it.
@@ -46,6 +60,8 @@ pub struct Music {
 pub struct Take {
     /// The file.
     pub file: PathBuf,
+    /// The camera that filmed it, by the name its film carries; `None` is the show's own.
+    pub camera: Option<String>,
     /// When its first picture was due: the film's time zero.
     pub t0: Instant,
     /// How long the film is, in seconds.
@@ -146,7 +162,7 @@ pub fn beat_maps(
             let spans = super::beats::spans(
                 &music.heard,
                 zero(take, music, now),
-                music.lag.as_secs_f64(),
+                music.lag_of(take),
                 take.seconds,
                 &take.gaps,
             );
@@ -178,7 +194,7 @@ pub fn plan(takes: &[Take], music: &Music, now: Instant) -> Vec<Work> {
             let clips = clips(
                 &music.heard,
                 zero(take, music, now),
-                music.lag.as_secs_f64(),
+                music.lag_of(take),
                 take.seconds,
                 &take.gaps,
             );
@@ -381,6 +397,7 @@ mod tests {
         let now = Instant::now() + Duration::from_secs(100);
         let take = |file: &str, ago: u64, seconds| Take {
             file: file.into(),
+            camera: None,
             t0: now.checked_sub(Duration::from_secs(ago)).unwrap(),
             seconds,
             gaps: Vec::new(),
@@ -396,6 +413,7 @@ mod tests {
             heard: vec![heard(455.0, 0.0, 500.0)],
             clock: 500.0,
             lag: Duration::from_millis(500),
+            lags: vec![("Sofa".into(), Duration::from_millis(100))],
         };
         let work = plan(&takes, &music, now);
         assert_eq!(work.len(), 2);
@@ -410,6 +428,15 @@ mod tests {
         // The second film began 15 s into the music: the end of the second song is in it.
         assert_eq!(work[1].file, Path::new("two.mp4"));
         assert_eq!(told(&work[1].clips), vec![("b.flac".into(), 0, 6500, 8000)]);
+        // Another camera's film of the same take gets its own delay; one nobody measured runs
+        // like the show's.
+        let beside = |camera: &str| Take {
+            camera: Some(camera.into()),
+            ..take("one.mp4", 60, 20.0)
+        };
+        let work = plan(&[beside("Sofa"), beside("Loft")], &music, now);
+        let starts: Vec<i64> = work.iter().map(|w| told(&w.clips)[0].1).collect();
+        assert_eq!(starts, [15_100, 15_500]);
         // No music: no work.
         assert!(plan(&takes, &Music::default(), now).is_empty());
         // A film whose first picture is still to come (its clock started after a slow start).
@@ -420,7 +447,7 @@ mod tests {
         let music = Music {
             heard: vec![heard(500.0, 0.0, 600.0)],
             clock: 500.0,
-            lag: Duration::ZERO,
+            ..Music::default()
         };
         assert_eq!(
             told(&plan(&ahead, &music, now)[0].clips)[0],

@@ -116,13 +116,27 @@ pub fn modal_frame() -> egui::Frame {
 
 /// A small status chip styled by [`PillTone`].
 pub fn pill_tone(ui: &mut Ui, text: &str, tone: PillTone) -> Response {
+    const SIDE: i8 = 8;
     let (fg, bg, line) = pill_colors(tone);
+    let font = egui::TextStyle::Small.resolve(ui.style());
+    let words = ui.painter().layout_no_wrap(text.to_string(), font, fg);
+    let width = words.size().x + 2.0 * (f32::from(SIDE) + 1.0);
+    // Broken inside a word a pill reads as rubbish: at the end of a row it moves to the next.
+    if ui.layout().main_wrap && width > ui.available_size_before_wrap().x {
+        ui.end_row();
+    }
+    let label = egui::Label::new(RichText::new(text).small().color(fg));
+    let label = if width <= ui.available_size_before_wrap().x {
+        label.extend()
+    } else {
+        label
+    };
     egui::Frame::new()
         .fill(bg)
         .stroke(Stroke::new(1.0, line))
         .corner_radius(CornerRadius::same(TOKENS.radius_pill))
-        .inner_margin(egui::Margin::symmetric(8, 2))
-        .show(ui, |ui| ui.label(RichText::new(text).small().color(fg)))
+        .inner_margin(egui::Margin::symmetric(SIDE, 2))
+        .show(ui, |ui| ui.add(label))
         .inner
 }
 

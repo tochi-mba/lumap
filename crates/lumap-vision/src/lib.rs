@@ -48,6 +48,8 @@ pub mod shift;
 pub mod snap;
 pub mod spots;
 pub mod square;
+mod stereo_fit;
+pub mod stereo_pose;
 pub mod studio;
 pub mod testroom;
 pub mod touch;

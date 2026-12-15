@@ -61,3 +61,5 @@ picture. On the rig: an hour live with the editor busy, under 10 missed.
 
 Read from the code on 2026-12-15, not run on the rig: line numbers may have moved. 'Tried' means
 ffmpeg and ffprobe were run on small made-up films.
+
+Note (2026-12-15, screens): The new window must keep what screens-card-for-several and screens-behind-the-picture need: clicks fall through it, it is left out of screen captures, and it stays on top.

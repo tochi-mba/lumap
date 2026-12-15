@@ -471,6 +471,11 @@ pub fn show_output_windows(
                 ui.painter().rect_filled(rect, 0.0, colour);
                 ui.ctx().request_repaint();
             }
+            // Over everything the window draws on top of the scene (a reveal, a countdown, a
+            // notice, a flash): none of it may light somebody in the beam either.
+            if let Some(beam) = editor.beams.get(&id).filter(|_| scan.is_none()) {
+                super::outputs_paint::paint_beam(ui.painter(), rect, beam);
+            }
             let pos = ui.input(|i| i.pointer.hover_pos());
             if cursor_idle(state, pos, now) || editor.show_mode {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::None);

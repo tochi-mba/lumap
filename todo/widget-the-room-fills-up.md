@@ -46,3 +46,5 @@ Done when: At half time the line is at half height to within 2 % in the render; 
 never crosses a ledge in a test; the boat's number reads from 4 m.
 
 Size: medium. Wow: 5
+
+Note (2026-12-15, angry-hermann): The waterline over real depth exists: water_level_mask in crates/lumap-vision/src/depth.rs, tested and not used, reading ScanData::room3d(). The first camera's up is not the room's: take the floor plane, or let the person level it once. Test that water covers the low parts first, and that an unknown depth falls back to the level line.

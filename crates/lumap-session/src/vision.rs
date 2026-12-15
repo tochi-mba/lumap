@@ -5,15 +5,16 @@
 //! The worker only runs while something wants it (a paint or room source, a zone or gesture
 //! mapping, the lab), so an ordinary show pays nothing for the camera.
 
+use lumap_core::cammap::{PRESS_AT, RELEASE_AT};
 use lumap_core::geom::Vec2;
 use lumap_sources::live_input::camera::CameraStream;
 use lumap_sources::Frame;
 use lumap_vision::gestures::{GestureClassifier, GestureReading, HandPose};
-use lumap_vision::motion::MotionDetector;
+use lumap_vision::motion::{MotionDetector, Stay};
 use lumap_vision::spots::{SpotSettings, SpotTracker};
 use lumap_vision::{shadow, Gray, Rgba};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -144,10 +145,15 @@ fn raise_to_paint(floor: &mut Gray, white: &Gray, black: &Gray, paint: &PaintFlo
 /// The worker's latest report.
 #[derive(Debug, Clone, Default)]
 pub struct Seen {
+    /// The camera it was seen by, as the hub opens it: which of a scan's maps the places below
+    /// go through. Empty when it is not known.
+    pub camera: String,
     /// The spot, in camera pixels, and how strong it is.
     pub spot: Option<(Vec2, f64)>,
     /// Each zone's motion or presence, `0..=1`.
     pub zones: Vec<(String, f64)>,
+    /// Zones somebody came into and stands still in: they read as quiet, and are not empty.
+    pub staying: Vec<String>,
     /// Motion over the whole picture, while room presence wants it.
     pub presence: Option<RoomMotion>,
     /// People's shadows in camera space (255 = shadow), per projector.
@@ -162,6 +168,35 @@ pub struct Seen {
     pub fps: f32,
     /// When the report was made.
     pub at: Option<Instant>,
+    /// When the camera last sent a picture unlike the one before. A frozen phone sends its
+    /// last one again and again.
+    pub changed: Option<Instant>,
+}
+
+/// How long the camera may say nothing new before what it held is let go, beside the delay it
+/// always has.
+pub const QUIET: Duration = Duration::from_millis(1500);
+
+impl Seen {
+    /// True when the camera, `delay` behind as it always is, has sent nothing new for too long
+    /// for a hand or a zone to go on holding anything.
+    #[must_use]
+    pub fn stale(&self, now: Instant, delay: Duration) -> bool {
+        self.changed
+            .is_some_and(|at| now.saturating_duration_since(at) > QUIET + delay)
+    }
+
+    /// Nobody in any zone, no hand, no gesture and no light: what a camera that stopped says.
+    pub fn let_go(&mut self) {
+        for (_, value) in &mut self.zones {
+            *value = 0.0;
+        }
+        for g in &mut self.gestures {
+            g.value = 0.0;
+        }
+        self.hands.clear();
+        self.spot = None;
+    }
 }
 
 /// Shared between the editor (writes wants, reads reports) and the worker.
@@ -172,6 +207,15 @@ pub struct Shared {
     /// The last report.
     pub seen: Mutex<Seen>,
     stop: AtomicBool,
+    /// How far behind the camera's picture always is, milliseconds.
+    delay_ms: AtomicU64,
+}
+
+impl Shared {
+    /// How far behind the camera's picture always is.
+    pub fn delay(&self) -> Duration {
+        Duration::from_millis(self.delay_ms.load(Ordering::Relaxed))
+    }
 }
 
 /// The running worker.
@@ -191,10 +235,11 @@ impl Vision {
     ) -> Self {
         let shared = Arc::new(Shared::default());
         let worker = Arc::clone(&shared);
+        let by = camera.to_string();
         let watched = Arc::clone(&stream);
         let thread = std::thread::Builder::new()
             .name("lumap-vision".into())
-            .spawn(move || run(&worker, &watched, models))
+            .spawn(move || run(&worker, &by, &watched, models))
             .ok();
         Self {
             shared,
@@ -231,6 +276,12 @@ impl Vision {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// Sets how far behind the camera's picture always is (see [`Seen::stale`]).
+    pub fn set_delay(&self, delay: Duration) {
+        let ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
+        self.shared.delay_ms.store(ms, Ordering::Relaxed);
     }
 
     /// The shared state, for sources that read reports from their own threads.
@@ -273,40 +324,6 @@ fn lit_floor(lit: &[ShadowInput], size: (u32, u32)) -> Option<Gray> {
     floor
 }
 
-/// Eye-safe beam dimming for a projector from a side camera that scanned it (a `SecondView`,
-/// see `scan::multicam`): where the side camera's picture `observed` differs from what it
-/// should see of the room with the projector showing `projected` (luma in the side camera's
-/// pixels), somebody stands in the beam, and those projector pixels are turned off. The
-/// raster is `size` pixels across the projector's whole frame, ready for the renderer
-/// (`Scene::beam`). `None` when `observed` is not the side camera's size.
-#[must_use]
-pub fn beam_raster(
-    view: &crate::scan::multicam::AuxScanView,
-    observed: &Gray,
-    projected: &Gray,
-    size: (u32, u32),
-) -> Option<lumap_render::scene::BeamRaster> {
-    let (cw, ch) = (view.white.width, view.white.height);
-    if (observed.width, observed.height) != (cw, ch) || cw == 0 || ch == 0 {
-        return None;
-    }
-    let (w, h) = (size.0.max(1), size.1.max(1));
-    let expected = shadow::expected(&view.white, &view.black, projected);
-    let (sx, sy) = (
-        f64::from(view.map.proj_w) / f64::from(w),
-        f64::from(view.map.proj_h) / f64::from(h),
-    );
-    let mask = shadow::side_camera_beam_mask(
-        &expected,
-        observed,
-        &shadow::ShadowSettings::default(),
-        w,
-        h,
-        &|p: Vec2| view.map.sample(Vec2::new(p.x * sx, p.y * sy)),
-    );
-    lumap_render::scene::BeamRaster::new(mask.width, mask.height, mask.blocked)
-}
-
 /// The two files hand tracking reads from the models folder.
 const HAND_MODELS: [&str; 2] = [
     "palm_detection_mediapipe_2023feb.onnx",
@@ -338,11 +355,18 @@ pub fn hands_missing(models: Option<&std::path::Path>) -> Option<String> {
         })
 }
 
-fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, models: Option<std::path::PathBuf>) {
+fn run(
+    shared: &Shared,
+    camera: &str,
+    stream: &Arc<dyn CameraStream>,
+    models: Option<std::path::PathBuf>,
+) {
     let mut handless = hands_missing(models.as_deref());
     let mut last = 0u64;
     let mut spots = SpotTracker::new(SpotSettings::default());
     let mut motion: Option<MotionDetector> = None;
+    let mut stays: HashMap<String, Stay> = HashMap::new();
+    let mut changed = Instant::now();
     let mut classifier = GestureClassifier::new();
     let mut hands = HandRunner::new(models);
     let started = Instant::now();
@@ -364,13 +388,18 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, models: Option<std::path
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
         let t = started.elapsed().as_secs_f64();
+        if rgba.data != frame.rgba {
+            changed = Instant::now();
+        }
         rgba.width = frame.width;
         rgba.height = frame.height;
         rgba.data.clear();
         rgba.data.extend_from_slice(&frame.rgba);
         grey.fill_from_rgba_slice(frame.width, frame.height, &frame.rgba);
         let mut report = Seen {
+            camera: camera.to_string(),
             size: (frame.width, frame.height),
+            changed: Some(changed),
             ..Seen::default()
         };
         if wants.spot {
@@ -388,6 +417,13 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, models: Option<std::path
                 .iter()
                 .map(|(id, poly, sens)| (id.clone(), m.zone(poly, *sens)))
                 .collect();
+            stays.retain(|id, _| wants.zones.iter().any(|z| z.0 == *id));
+            for ((id, poly, sens), (_, value)) in wants.zones.iter().zip(&report.zones) {
+                let stay = stays.entry(id.clone()).or_default();
+                if stay.update(m, (poly, *sens), *value, (PRESS_AT, RELEASE_AT), t) {
+                    report.staying.push(id.clone());
+                }
+            }
             if wants.presence {
                 let (energy, centre) = m.presence();
                 report.presence = Some(RoomMotion { energy, centre });
@@ -612,49 +648,6 @@ mod tests {
         assert_eq!(found, 18);
         assert_eq!(strokes.strokes(), 1, "one stroke across the paint");
         drop(v);
-    }
-
-    #[test]
-    fn somebody_a_side_camera_sees_in_the_beam_is_kept_out_of_the_light() {
-        let scan = crate::scan::leaning_scan("wall");
-        let (cw, ch) = (scan.corr.cam_w, scan.corr.cam_h);
-        let side = crate::scan::multicam::AuxScanView {
-            camera_id: "side".into(),
-            camera_name: "Side".into(),
-            role: lumap_core::project::CameraRole::SecondView,
-            corr: scan.corr.clone(),
-            map: scan.map.clone(),
-            white: Gray::from_fn(cw, ch, |_, _| 200),
-            black: Gray::from_fn(cw, ch, |_, _| 20),
-            stats: scan.stats.clone(),
-            lag_ms: 0,
-        };
-        // The projector shows white; the side camera sees the room as it should, but for
-        // somebody standing in the middle of the beam.
-        let projected = Gray::from_fn(cw, ch, |_, _| 255);
-        let person = |x: u32, y: u32| (70..90).contains(&x) && (25..65).contains(&y);
-        let observed = Gray::from_fn(cw, ch, |x, y| if person(x, y) { 60 } else { 200 });
-        let beam = beam_raster(&side, &observed, &projected, (64, 36)).unwrap();
-        assert_eq!((beam.width, beam.height), (64, 36));
-        // Where the side camera sees the person, the projector's light is turned off...
-        let p = scan.corr.get(80, 45).unwrap();
-        let (bx, by) = (
-            p.x / f64::from(scan.corr.proj_w),
-            p.y / f64::from(scan.corr.proj_h),
-        );
-        assert!(beam.pass(bx, by) < 0.5, "{}", beam.pass(bx, by));
-        // ...and elsewhere it is not.
-        let q = scan.corr.get(30, 20).unwrap();
-        let (qx, qy) = (
-            q.x / f64::from(scan.corr.proj_w),
-            q.y / f64::from(scan.corr.proj_h),
-        );
-        assert!((beam.pass(qx, qy) - 1.0).abs() < 1e-12);
-        // An empty room dims nothing; a picture of another size says nothing.
-        let empty = Gray::from_fn(cw, ch, |_, _| 200);
-        let clear = beam_raster(&side, &empty, &projected, (64, 36)).unwrap();
-        assert!(clear.data.iter().all(|v| *v == 0));
-        assert!(beam_raster(&side, &Gray::new(4, 4), &projected, (64, 36)).is_none());
     }
 
     #[test]

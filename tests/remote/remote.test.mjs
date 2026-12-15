@@ -548,6 +548,16 @@ test('the Room tab lights the room\'s edges, and shows which are lit', async () 
   assert.equal(h.all('#edges button')[0], buttons[0]);
 });
 
+test('the hold button says what the next press does: held means kept off the wall', async () => {
+  const h = load();
+  const told = { ...showState(), ambient: { ...showState().ambient, held: false } };
+  await h.push('state', told);
+  h.tap(h.tab('room'));
+  assert.equal(h.$('ambient-hold').textContent, 'Keep the scene off');
+  await h.push('state', { ...told, ambient: { ...told.ambient, held: true } });
+  assert.equal(h.$('ambient-hold').textContent, 'Let the scene come back');
+});
+
 test('the Room tab: ambient, the style pack, the lamp and a notice', async () => {
   const h = load();
   await h.push('state', showState());

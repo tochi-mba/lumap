@@ -67,3 +67,5 @@ Done looks like:
   the PR).
 - The snippet check runs in `cargo xtask ci` and fails on a snippet that does not parse or
   validate; the example on the old page is fixed or gone.
+
+Note (2026-12-15, doc-links): 2026-12-15, pages read in full: reference/platforms.md is a developers' page in the users' reference (a Proof column of test names); developers/lab.md still says Setup's, 'Map:' and Show's for the workspaces; 'Vision OSC' is a name on the game pages while reference/osc.md explains the same messages under 'What lumap sends to a game'; companion.md lists routes with no word on what they are for. Developers' words that no page explains (JSON, HTTP, SDK, URP, HDRP, webhook, token) have their sentences in docs-links-1-explain-every-name.

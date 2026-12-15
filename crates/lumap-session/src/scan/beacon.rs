@@ -257,6 +257,7 @@ impl BeaconScan {
         editor.game.beacon_view = None;
         match self.missed.as_slice() {
             [] if self.total == 1 => editor.status.clone_from(&self.last_found),
+            [] if self.total == 2 => editor.status = "Both lamps are located.".into(),
             [] => editor.status = format!("All {} lamps are located.", self.total),
             [(_, why)] if self.total == 1 => {
                 editor.game.beacon_view = Some(BeaconView::Failed(why.clone()));
@@ -438,12 +439,12 @@ pub fn describe_location(loc: &ControllerLocation) -> String {
 pub fn describe_place(name: &str, loc: &ControllerLocation) -> String {
     match (&loc.projector, &loc.surface_id) {
         (Some(proj), Some(surf)) => format!(
-            "{name} located on {surf} ({proj}: {:.0}%, {:.0}%)",
+            "{name} located on {surf} (projector {proj}: {:.0}%, {:.0}%)",
             loc.stage_pos[0] * 100.0,
             loc.stage_pos[1] * 100.0
         ),
         (Some(proj), None) => format!(
-            "{name} located in {proj} ({:.0}%, {:.0}%)",
+            "{name} located in projector {proj}'s light ({:.0}%, {:.0}%)",
             loc.stage_pos[0] * 100.0,
             loc.stage_pos[1] * 100.0
         ),

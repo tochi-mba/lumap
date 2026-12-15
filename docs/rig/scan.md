@@ -17,8 +17,8 @@ Beside *Scan the room*, *Check & fine-tune...* opens the Calibration Studio on i
 alignment of all surfaces*, *Check position*, *Check glare* and *Sharpen unsure spots*, each with a line on
 when to use it. A connected controller gets one row wherever it is shown (this card, the scan
 results, the controller card, the Light Bridge): *Located*, *Not located yet* or *Controller
-off*, and one *Locate controller* button. With several controllers, the one to locate is the
-room lamp pad: see [Controllers](controllers.md). Making your
+off*, and one *Locate controller* button. With lamps in the room the row is about all of them, and
+the button looks for one after another: see [Controllers](controllers.md#locate-controller). Making your
 own Unity or Godot game for the room: see [The game kit](../developers/game-kit.md).
 *Check alignment* runs a two-second check per projector. A scan started before the camera is
 ready waits for it and says why if the camera never starts: twenty seconds for a camera that
