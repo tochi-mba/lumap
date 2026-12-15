@@ -8,8 +8,8 @@ files: [crates/lumap-sources/src/live_input/startup.rs, crates/lumap-app/src/edi
 depends: []
 added: 2026-12-15
 ---
-Checked a second time in the code by the session that keeps this list. The first fix is one line:
-apply_restore_plan must not set ambient_hour. Ship that at once, then the rest.
+Checked a second time in the code by the session that keeps this list. The first part, a
+start with Windows that held the hour for good, is fixed; the rest is open.
 
 What is wrong: **"Keep the room running" stops the room's clock for good. Seen in code.**
 - What the user meets: they tick *Keep the room running (start with Windows)*. From then on the

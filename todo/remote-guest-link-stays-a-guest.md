@@ -8,7 +8,9 @@ files: [crates/lumap-control/src/web/mod.rs, crates/lumap-control/src/web/auth.r
 depends: []
 added: 2026-12-15
 ---
-Checked a second time in the code by the session that keeps this list.
+Checked a second time in the code by the session that keeps this list. Half done: a guest's token
+no longer excuses a wrong PIN. Still open: counting tries for each phone, a longer wait and a new
+PIN after many, and the codes on screen that hand out the full remote.
 
 What is wrong: **A guest's link can be turned into the full remote.** Seen in code.
 `web/mod.rs:handle_pair` (360-408) takes a PIN and a token in one request. A right token makes the
