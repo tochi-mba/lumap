@@ -366,14 +366,6 @@ fn handle_pair(
         return (403, "text/plain", "forbidden".into(), None);
     }
     let now = Instant::now();
-    if auth.is_rate_limited(now) {
-        return (
-            429,
-            "application/json",
-            "{\"error\":\"too many pairing attempts; wait 30 seconds\"}".into(),
-            None,
-        );
-    }
     let Ok(parsed) = serde_json::from_str::<PairBody>(body) else {
         return (
             400,
@@ -382,6 +374,16 @@ fn handle_pair(
             None,
         );
     };
+    // Only a PIN is short enough to guess. A phone that holds a link is not kept out because
+    // somebody else is trying PINs.
+    if parsed.pin.is_some() && auth.is_rate_limited(now) {
+        return (
+            429,
+            "application/json",
+            "{\"error\":\"too many pairing attempts; wait 30 seconds\"}".into(),
+            None,
+        );
+    }
     // The PIN is read off the desktop, so it gives everything; a token gives its own role. A PIN
     // is judged alone: a guest's token beside a wrong one must not make the try a success, or
     // whoever holds a guest link could guess for as long as they like.
@@ -401,7 +403,9 @@ fn handle_pair(
             Some(auth.session_cookie_for(role)),
         )
     } else {
-        auth.record_failure(now);
+        if parsed.pin.is_some() {
+            auth.record_failure(now);
+        }
         (
             401,
             "application/json",

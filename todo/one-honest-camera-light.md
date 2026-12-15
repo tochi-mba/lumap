@@ -31,7 +31,7 @@ What is wrong: **Go-live checks cameras only when there are two or more.** Seen 
 
 Only suspected:
 - The projection's own moving light counts as people moving (already
-  `presence-ignores-its-own-light`). That task does not mention a *frozen* camera,
+  `what-the-camera-should-see`). That task does not mention a *frozen* camera,
   `cameras-come-back-by-themselves` above: it should be done with it.
 - A still, dark room on a compressed phone stream could be called frozen: 30 equal pictures are 1
   s.

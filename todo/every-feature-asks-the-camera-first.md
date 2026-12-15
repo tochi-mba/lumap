@@ -23,7 +23,7 @@ What each feature does when the check has failed.
 | Shadows, light painting, touch on the wall | Yes, and the scan must be this camera's | The effect rests as if nobody were there. One line on its card: "Paused: the camera does not see the wall". Never a wall full of false shadows. |
 | Finding a controller | Only to say *where on the wall* | Still finds it in the camera's picture, says "seen by the camera, not on the wall", and waits by the measured delay. |
 | Game pointer by hand or light | Better with it | Uses the share of the camera's width, as today with no scan. |
-| Presence | No | Works on. Where the camera does see the wall, the answer tells `presence-ignores-its-own-light` which part of the picture is projected, also without a scan. |
+| Presence | No | Works on. Where the camera does see the wall, the answer tells `what-the-camera-should-see` which part of the picture is projected, also without a scan. |
 | Zones | No | Work on. A zone drawn on the projection shows "Not checked". |
 | Hand drawing at a desk | No | Never mentioned. |
 | Recording | No | Never blocked. Before: "This camera does not see the projection: the film will show the room" with **Aim it** and **Film anyway**. The crop to the projection is left off. |
