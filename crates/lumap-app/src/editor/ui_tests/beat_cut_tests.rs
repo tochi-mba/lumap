@@ -249,9 +249,6 @@ fn the_wide_camera_of_a_two_camera_take_is_chosen_and_each_camera_is_cut_at_its_
     assert!(h
         .query_by_label_contains("6 bars (3 quiet), 5 pieces, 4 cuts: the cut runs 0:12.")
         .is_some());
-    // The pointer rests where the tick was: what it says there must not lie over the button.
-    h.event(egui::Event::PointerGone);
-    settle(&mut h);
     click(&mut h, MAKE);
     let made = format!("{}; {}", whereabouts(&h, &[MAKE]), h.state().editor.status);
     until_made(&mut h);
