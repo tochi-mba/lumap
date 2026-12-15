@@ -111,6 +111,7 @@ pub fn widget_controls(
     }
     finish_drag(editor, &col_r);
     colour_menu(&col_r, editor, id);
+    super::ambient_inspectors::suggested_text_bands_ui(ui, editor, id, 36);
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -714,6 +714,11 @@ the object* (a rectangle on the object as the camera sees it). The inspector war
 unreached shadow sits right beside one of the surface's edges
 (`/lab/scan/<id>/unreached.png`).
 
+**What does not fit the wall.** Above those buttons a surface's inspector lists, in the warning
+colour, what its projector shows that does not fit the scanned wall: light across a step or into
+a blend's soft edge, glare on pale paint, hard edges that miss the room's, lines too thin for the
+focus. It is advice, and the same the Go live check gives.
+
 **Check the alignment** (Rig and Design: *Check alignment of all surfaces* with nothing
 selected, or *Check alignment* in a surface's inspector). Each surface's outline
 goes up on its projector as a thin line over plain grey, and the camera photographs the wall
@@ -730,7 +735,8 @@ sides are never counted as aligned. *Apply corrections* moves the corners (or th
 or the mesh's edge) by what was measured, carried into projector pixels by the scan, as one
 undo step; *Check again* measures afresh; *Apply and check until aligned* repeats both until
 every side is within the tolerance, three rounds at most. Outlines that share an edge are
-photographed separately. It needs the projectors' windows open, a room scan and the camera, and
+photographed separately. A wide lens bends straight edges in the picture: lumap takes the bend
+the room scan measured out of it first. It needs the projectors' windows open, a room scan and the camera, and
 waits while a show is running.
 
 **See the focus & room realism** (the canvas toolbar). A projector is sharp at one distance:

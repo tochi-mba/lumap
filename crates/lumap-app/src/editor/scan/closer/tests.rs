@@ -415,3 +415,52 @@ fn quick_scan_defaults_scan_closeups_false_and_allows_manual_sharpen() {
     app.sharpen_unsure_spots(now).unwrap();
     assert!(app.live.closer.busy());
 }
+
+#[test]
+fn a_place_two_cameras_disagree_about_is_read_again_closer() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app(dir.path());
+    let planned = |app: &LumapApp| app.plan_closeups(&["left".to_string()]).0;
+    let before = planned(&app);
+    // A patch of plain wall the wall camera read well.
+    let patch = |x: u32, y: u32| (36..46).contains(&x) && (4..12).contains(&y);
+    let corner = [36 * 4, 4 * 4];
+    let inside = |j: &Planned| {
+        let [x, y, w, h] = j.job.area;
+        (x..x + w).contains(&(corner[0] + 12)) && (y..y + h).contains(&(corner[1] + 12))
+    };
+    assert!(!before.iter().any(inside), "{before:?}");
+
+    // The second camera stands beside the first, and light bounced off something reaches it
+    // there: it sees other projector pixels in the patch.
+    let mut scan = scan(dir.path());
+    let mut corr = scan.corr.clone();
+    for y in 0..CH {
+        for x in 0..CW {
+            if patch(x, y) {
+                corr.proj[(y * CW + x) as usize][0] += 24.0;
+            }
+        }
+    }
+    scan.views.insert(
+        "side".into(),
+        crate::editor::scan::multicam::AuxScanView {
+            camera_id: "side".into(),
+            camera_name: "Side".into(),
+            role: lumap_core::project::CameraRole::SecondView,
+            map: corr.invert(),
+            corr,
+            white: scan.white.clone(),
+            black: scan.black.clone(),
+            stats: scan.stats.clone(),
+            lag_ms: 0,
+        },
+    );
+    assert!(!scan.unsure_areas().is_empty());
+    app.editor.scans.put(scan);
+    let after = planned(&app);
+    let place = after.iter().find(|j| inside(j)).unwrap();
+    assert_eq!(place.job.reason, doubt::Reason::Uneven);
+    assert!(place.label().contains("readings disagree"));
+    assert!(place.job.area[2] < PW / 2, "a place, not the picture");
+}

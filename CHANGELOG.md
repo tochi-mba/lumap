@@ -12,6 +12,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - *Eye-safe beam dimming*: a second camera turns a projector's light off where it sees somebody in the beam, and all of it when the camera stops, freezes or was turned since its scan. It is as late as the camera is and is not a safety device.
 - *Mix in linear light*, a switch in a projector's *Colour & white balance* (`/output/<id>/linear_light`): layers add up the way light does, so a crossfade does not dip and soft edges and added layers keep their colour. It is off until you switch it on, because see-through layers come out brighter. Not yet judged on a real wall.
 - The walkaround's room map shows depth: from two scans made from different places lumap works out where the cameras stood, their focal lengths and lens bend, and how far each part of the room stands off the wall. A flat wall, two scans from one spot or too little in common are said to be not known, with the reason, and no depth is made up. There is no scale in metres, because a scan cannot measure one.
+- A surface's inspector says under *Verify & refine* what its projector shows that does not fit the scanned wall (light across a step or into a blend's edge, glare on pale paint, lines too thin for the focus), as the Go live check does.
+- After a scan with two cameras, a place they disagree about is read again close up with the other unsure places.
+- A wall widget's settings suggest flat, sharp bands of wall for its words, as a clock's and a notification's do.
 
 ### Changed
 
@@ -21,6 +24,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- *Check alignment* no longer calls a straight edge off because a wide camera lens bends it: it straightens the picture with the lens the room scan measured.
 - *Look through it* shows the picture right under its button and scrolls to it, where it used to open further down, out of sight.
 - The *Camera* row in the Rig panel keeps its label on one line beside a camera with a long name.
 - The log no longer repeats a frozen camera on every frame, never holds a camera's name (on a phone, often a person's), and does not call a phone that is still connecting an error.

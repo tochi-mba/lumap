@@ -344,6 +344,8 @@ pub struct Editor {
     /// Where each projector's light is off now, by projector: somebody stands in its beam, or
     /// nobody can say (see [`crate::beam`]). The app works it out each frame.
     pub beams: std::collections::HashMap<String, Arc<lumap_render::scene::BeamRaster>>,
+    /// What the Map inspector says of the wall ([`Editor::wall_advice`]).
+    pub wall_advice: readiness::WallAdvice,
     /// What beam dimming does now, a line per projector, by camera slot.
     pub beam_notes: std::collections::HashMap<String, Vec<String>>,
     /// Fixed wall-clock seconds read once from `LUMAP_CLOCK_TIME`, avoiding per-frame env lookups.
@@ -516,6 +518,7 @@ impl Editor {
             remote_host: None,
             beams: std::collections::HashMap::new(),
             beam_notes: std::collections::HashMap::new(),
+            wall_advice: readiness::WallAdvice::default(),
             fixed_clock_secs: std::env::var(lumap_sources::timepiece::FIXED_TIME_VAR)
                 .ok()
                 .as_deref()
