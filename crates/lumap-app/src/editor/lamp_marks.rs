@@ -54,7 +54,7 @@ pub fn marks(ui: &egui::Ui, painter: &egui::Painter, lamps: &[(Pos2, &RoomLamp)]
             painter.circle_filled(*at, 12.0, light.gamma_multiply(0.25));
             painter.circle_filled(*at, 4.0, light);
         }
-        let id = ui.id().with(("lamp-mark", &lamp.id, lamp.number));
+        let id = ui.scope_id().with(("lamp-mark", &lamp.id, lamp.number));
         // It takes no click: those are for what lies under it.
         let r = ui.interact(ring_rect(*at), id, egui::Sense::focusable_noninteractive());
         let name = name_of(lamp);
