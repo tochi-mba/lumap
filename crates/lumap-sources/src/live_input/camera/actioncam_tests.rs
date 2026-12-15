@@ -74,7 +74,8 @@ fn a_control_request_carries_no_length_and_its_answers_are_told_apart() {
     assert_eq!(reply.command, 0x0302);
     assert_eq!(reply.answer, GpAnswer::Nak(-1));
     assert!(gp_refusal(-1).contains("busy"));
-    assert!(gp_refusal(-9).contains("-9"));
+    assert!(gp_refusal(-9).contains("full"));
+    assert!(gp_refusal(-42).contains("-42"));
 
     assert!(parse_gpsocket_reply(b"HTTP/1.1 200 OK\r\n").is_err());
 }
