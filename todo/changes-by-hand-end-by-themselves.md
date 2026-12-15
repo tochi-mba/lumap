@@ -4,7 +4,7 @@ title: A change by hand lasts until the next part of the day and never stops the
 status: open
 priority: 2
 area: ambient
-files: [crates/lumap-session/src/state/ambient_presence.rs, crates/lumap-session/src/state/ambient_atmosphere.rs, docs/presence.md, crates/lumap-session/src/state/ambient.rs, crates/lumap-app/src/editor/panels/steps/ambient/presence.rs]
+files: [crates/lumap-session/src/state/ambient_presence.rs, crates/lumap-session/src/state/ambient_atmosphere.rs, docs/ambient/presence.md, crates/lumap-session/src/state/ambient.rs, crates/lumap-app/src/editor/panels/steps/ambient/presence.rs]
 depends: [room-clock-never-stops]
 added: 2026-12-15
 ---

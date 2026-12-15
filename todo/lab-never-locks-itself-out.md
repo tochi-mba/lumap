@@ -4,7 +4,7 @@ title: The lab never locks itself out, and obeys the same rules as every other w
 status: open
 priority: 1
 area: lab
-files: [crates/lumap-app/src/editor/lab/plugin.rs, crates/lumap-app/src/editor/lab/act.rs, crates/lumap-session/src/state/music.rs, crates/lumap-session/src/state/command_bus.rs, crates/lumap-app/src/editor/lab/game.rs, crates/lumap-control/src/lab/server.rs, crates/lumap-control/src/lab/alias.rs, docs/lab.md]
+files: [crates/lumap-app/src/editor/lab/plugin.rs, crates/lumap-app/src/editor/lab/act.rs, crates/lumap-session/src/state/music.rs, crates/lumap-session/src/state/command_bus.rs, crates/lumap-app/src/editor/lab/game.rs, crates/lumap-control/src/lab/server.rs, crates/lumap-control/src/lab/alias.rs, docs/developers/lab.md]
 depends: []
 added: 2026-12-15
 ---
@@ -38,7 +38,7 @@ What is wrong: **Two long lab calls may time out while the wall carries on.** Su
 both the long one.
 
 What is wrong: **Stale instructions for agents.** Seen. The skill says the state and camera lists
-print the camera's name raw (`SKILL.md:81-82`); `lab/alias.rs` and `docs/lab.md` say the names
+print the camera's name raw (`SKILL.md:81-82`); `lab/alias.rs` and `docs/developers/lab.md` say the names
 never leave. Trust the code, fix the skill.
 
 Paths: `web/` is crates/lumap-control/src/web/, `assets/` is crates/lumap-control/assets/,

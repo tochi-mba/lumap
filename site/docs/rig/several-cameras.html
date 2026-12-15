@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Add a second camera that sees what the first one cannot.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="Several cameras - lumap docs - REX Technologies">
+  <meta property="og:description" content="Add a second camera that sees what the first one cannot.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/rig/several-cameras.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/rig/several-cameras.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>Several cameras - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details open><summary>Rig</summary><ul>
+            <li><a href="projectors.html">Projectors and displays</a></li>
+            <li><a href="stage-view.html">Stage view</a></li>
+            <li><a href="colour.html">Projector colour</a></li>
+            <li><a href="edge-blending.html">Edge blending</a></li>
+            <li><a href="test-patterns.html">Test patterns</a></li>
+            <li><a href="camera.html">The camera</a></li>
+            <li><a href="phone-camera.html">A phone as the camera</a></li>
+            <li><a href="several-cameras.html" aria-current="page">Several cameras</a></li>
+            <li><a href="action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="scan.html">Scan the room</a></li>
+            <li><a href="scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="scan-details.html">How a scan works</a></li>
+            <li><a href="calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="alignment.html">Check the alignment</a></li>
+            <li><a href="room-spots.html">Room spots</a></li>
+            <li><a href="controllers.html">Controllers</a></li>
+            <li><a href="sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details><summary>Developers</summary><ul>
+            <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/companion.html">The companion API</a></li>
+            <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="../developers/mcp.html">MCP</a></li>
+            <li><a href="../developers/lab.html">The lab</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#adding-a-camera">Adding a camera</a></li>
+          <li class="level-2"><a href="#scanning-with-several-cameras">Scanning with several cameras</a></li>
+          <li class="level-2"><a href="#place-by-light">Place by light</a></li>
+          <li class="level-2"><a href="#walkaround">Walkaround</a></li>
+          <li class="level-2"><a href="#what-each-camera-is-for">What each camera is for</a></li>
+          <li class="level-3"><a href="#several-cameras-1">Several cameras</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">Several cameras</li></ol></nav>
+<h1 id="several-cameras">Several cameras</h1>
+<p>Add a second camera that sees what the first one cannot.</p>
+<p>One camera is all lumap needs, and with one camera nothing on this page changes anything.
+A second camera somewhere else sees what the first cannot (the side of a box, under a shelf,
+through glare on a glossy door). The reasoning behind the design is in
+<a href="https://github.com/tochi-mba/lumap/blob/main/docs/plans/multi-camera.md">plans/multi-camera.md</a>.</p>
+<h2 id="adding-a-camera">Adding a camera <a class="heading-link" href="#adding-a-camera" aria-label="Link to: Adding a camera"><span aria-hidden="true">#</span></a></h2>
+<p>Rig's Camera card lists the main camera at the top and every extra camera under it.
+<em>+ Add camera</em> opens a short sheet: the device (any system camera, or <em>Action camera (Wi-Fi)</em>),
+its purpose (<em>Second view</em>, <em>Audience view</em>, <em>Drawing</em>, <em>Film only</em>) and a name.</p>
+<p>Every camera is equal to the main one:</p>
+<ul>
+<li><em>Rotate (id) left</em>, <em>Rotate (id) right</em> and <em>Mirror (id)</em> turn and flip its own picture, kept
+in the show with the camera (<code>[[camera.views]]</code> <code>view</code>), so a phone on its side is upright in
+scans, checks and the room view;</li>
+<li><em>Look through (id)</em> shows its live picture, to aim it;</li>
+<li>under it, its lag behind the projectors as the last scan measured it (<em>Runs 640 ms behind
+the projectors</em>). The main camera shows its lag the same way.</li>
+</ul>
+<h2 id="scanning-with-several-cameras">Scanning with several cameras <a class="heading-link" href="#scanning-with-several-cameras" aria-label="Link to: Scanning with several cameras"><span aria-hidden="true">#</span></a></h2>
+<p>Pre-Flight in the Calibration Studio opens every extra camera and shows a pill for each
+(<em>ready</em>, <em>waking</em>, <em>frozen</em>, <em>problem</em>, <em>needs restarting</em>), so a slow phone is awake before the stripes start.</p>
+<p>During the scan every camera photographs every pattern. Each camera is timed on the white
+picture at the start: lumap watches when its picture turns brighter, and that is its lag. Each
+pattern is then photographed by each camera only once its own lag (plus a short settle) has
+passed, from the median of several fresh frames (seven in a careful scan, three otherwise), and
+the projector moves on to the next pattern only when every camera has it. A careful scan, asked
+for or turned on by the room's light, is careful for every camera.</p>
+<p>An extra camera never fails the scan. If it has not started when the stripes begin, never shows
+the projector's light, falls behind, freezes or stops, the scan carries on with the cameras
+that work and says which one it left out and why (the sheet's <em>Participating cameras</em> pills, and
+a line on the result).</p>
+<h2 id="place-by-light">Place by light <a class="heading-link" href="#place-by-light" aria-label="Link to: Place by light"><span aria-hidden="true">#</span></a></h2>
+<p>With a <em>Second view</em> or <em>Audience view</em> camera and a scanned projector, <em>Place by light</em> lights
+every projector pixel the main camera could not see in the signal colour. Carry the new camera
+until its live picture shows the lit patches (the card says how much of its picture they fill),
+then press <em>Done placing</em>: the patches go off and a quick check runs with every camera. Its real
+result says what the new camera adds (<em>Sees 18% the wall camera cannot; agrees within 1.2 px</em>).</p>
+<h2 id="walkaround">Walkaround <a class="heading-link" href="#walkaround" aria-label="Link to: Walkaround"><span aria-hidden="true">#</span></a></h2>
+<p><em>Use walkaround</em> (Rig's Camera card) builds a view of the room from one camera carried to
+several spots. <em>Take photo from here</em> keeps what the camera sees; a photo from where the last
+one was taken is refused (<em>carry it to the next spot first</em>). A spot that matches the room's
+scan takes its map of the wall; a spot somewhere new offers <em>Scan from this spot</em>, which scans
+from there and gives the spot its own map. The spots with a map are fused into one view (lines
+under the card say what each spot adds), and the room map shows the wall flat, each part
+counted by how many spots saw it. A saved show keeps its spots with its scans, in
+<code>&lt;show&gt;.scan/walkaround/&lt;spot&gt;/</code> (<code>white.png</code>, <code>black.png</code>, <code>cam2proj.png</code>, <code>spot.toml</code>), and
+loads them when it opens again.</p>
+<h2 id="what-each-camera-is-for">What each camera is for <a class="heading-link" href="#what-each-camera-is-for" aria-label="Link to: What each camera is for"><span aria-hidden="true">#</span></a></h2>
+<h3 id="several-cameras-1">Several cameras <a class="heading-link" href="#several-cameras-1" aria-label="Link to: Several cameras"><span aria-hidden="true">#</span></a></h3>
+<p><strong>Where.</strong> Rig, the <em>Camera</em> card, <em>+ Add camera</em>. Pick the <em>Device</em>, its <em>Purpose</em>, a <em>Camera
+name</em>, then <em>Save camera</em> (or <em>Cancel camera</em>). Extra cameras are listed under <em>Additional &amp; role
+cameras</em>, each with its state (<em>on</em>, <em>starting</em>, <em>frozen</em>, <em>problem</em>, <em>out of reach</em>,
+<em>needs restarting</em>, <em>idle</em>), a <em>Rename</em> button, a <em>Role for</em> menu and a <em>Remove</em> button (each followed by the camera's name or id). Right-click a row for <em>Use it for</em> (<em>Use it as</em> each role), <em>Rename this
+camera</em> and <em>Remove this camera</em> (undo brings it back).</p>
+<p>What each role does today:</p>
+<ul>
+<li><em>Main</em>: becomes the show's camera in place of the one chosen at the top of the card.</li>
+<li><em>Second view</em> and <em>Audience view</em>: join every scan. The projector shows its patterns once and
+every such camera is photographed with the main one; the scan sheet lists them under
+<em>Participating cameras:</em>. Each one's scan is kept in <code>&lt;show&gt;.scan/&lt;projector&gt;/views/&lt;camera&gt;/</code>.</li>
+<li><em>Audience view</em> also changes room views: a projector whose scan includes an Audience view camera
+draws room views through that camera's picture, so content laid over the room looks straight
+from where that camera stands. Lay the content out in that camera's picture, not the main
+one's.</li>
+<li><em>Drawing</em> and <em>Film only</em> are kept with the show, but nothing uses them yet: hand paint uses the
+<em>Drawing webcam</em> in its own panel, and recording films through the main camera.</li>
+</ul>
+<p><strong>Looking through them.</strong> In Design, the toolbar's <em>View</em> switcher lists, once a scan exists,
+<em>Whole room</em>, then <em>Camera:</em> and each extra camera, then <em>Audience:</em> and each audience seat.
+Corners of unlocked surfaces can be dragged in any of these views; lumap carries the move back to
+the projector. In <em>Whole room</em>, places that only an extra camera sees are hatched.</p>
+<p><strong>Audience seats.</strong> Under the card, <em>Walk around the room (one camera)</em> with <em>Use walkaround</em>
+lets one camera photograph the wall from several places (<em>Test this spot</em>, <em>Take photo from
+here</em>). Tick <em>I watch from here</em> to keep the last photo's spot as a seat; <em>View from seat</em> and <em>Spin the
+view</em> turn the little room map. Seats are what the <em>Audience:</em> entries are.</p>
+<p><strong>What can go wrong.</strong> Each extra camera is photographed at the moment the main camera is, with
+no wait of its own: a camera that runs well behind the main one (a phone over Wi-Fi) reads
+poorly. Give extra cameras a cable, or keep the slowest camera as Main. An extra camera added
+after a scan has no scan until you scan again. With more than one camera, the check before going
+live names any camera that has no picture or is frozen (<em>Camera trouble:</em>). The walkaround photos are kept only while lumap
+is open.</p>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="action-camera.html">An action camera over Wi-Fi</a><span>Use an action camera that makes its own Wi-Fi network.</span></li>
+            <li><a href="scan.html">Scan the room</a><span>Let the camera find the wall, the doors and the boxes your projectors light.</span></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a><span>Make a picture line up from where people sit.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="phone-camera.html"><span>Previous</span>A phone as the camera</a>
+            <a class="next" rel="next" href="action-camera.html"><span>Next</span>An action camera over Wi-Fi</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/several-cameras.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Several%20cameras&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fseveral-cameras.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.14.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+</body>
+</html>

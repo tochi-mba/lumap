@@ -4,7 +4,7 @@ title: New room effect: Unwrap the room, paper tears along real edges to show yo
 status: open
 priority: 3
 area: library
-files: [crates/lumap-session/src/room_view.rs, crates/lumap-vision/src/room_view.rs, crates/lumap-core/src/project/camera.rs, docs/room-effects.md]
+files: [crates/lumap-session/src/room_view.rs, crates/lumap-vision/src/room_view.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
 depends: []
 added: 2026-12-15
 ---

@@ -4,7 +4,7 @@ title: Shadow fill and Shadow monsters draw round, beside and after the shadow, 
 status: open
 priority: 2
 area: vision
-files: [crates/lumap-vision/src/shadowplay.rs, crates/lumap-session/src/room.rs, docs/room-effects.md]
+files: [crates/lumap-vision/src/shadowplay.rs, crates/lumap-session/src/room.rs, docs/design/room-effects.md]
 depends: [catch-a-still-shadow]
 added: 2026-12-15
 ---

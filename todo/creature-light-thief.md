@@ -4,7 +4,7 @@ title: New creature: Light Thief, it steals the 4 out of the clock on your wall
 status: open
 priority: 3
 area: library
-files: [crates/lumap-sources/src/ambient_post.rs, crates/lumap-sources/src/source_set.rs, crates/lumap-sources/src/timepiece/mod.rs, crates/lumap-session/src/room.rs, docs/room-effects.md]
+files: [crates/lumap-sources/src/ambient_post.rs, crates/lumap-sources/src/source_set.rs, crates/lumap-sources/src/timepiece/mod.rs, crates/lumap-session/src/room.rs, docs/design/creatures-and-illusions.md]
 depends: [creatures-one-mind-roads-and-cover]
 added: 2026-12-15
 ---

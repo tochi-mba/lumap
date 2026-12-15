@@ -4,7 +4,7 @@ title: New widget: Post under the door, a notification arrives as feet and an en
 status: open
 priority: 2
 area: library
-files: [crates/lumap-sources/src/live_input/notices.rs, crates/lumap-sources/src/banner/accent.rs, crates/lumap-core/src/rules/mod.rs, crates/lumap-core/src/project/widget.rs, docs/widgets.md]
+files: [crates/lumap-sources/src/live_input/notices.rs, crates/lumap-sources/src/banner/accent.rs, crates/lumap-core/src/rules/mod.rs, crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
 depends: [room-effects-read-live-information]
 added: 2026-12-15
 ---

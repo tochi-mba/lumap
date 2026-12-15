@@ -4,7 +4,7 @@ title: New widget: Behind this wall, the stars and planets that are really there
 status: open
 priority: 3
 area: library
-files: [crates/lumap-vision/src/paint/light.rs, crates/lumap-core/src/project/widget.rs, docs/widgets.md]
+files: [crates/lumap-vision/src/paint/light.rs, crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
 depends: [looks-know-hour-beat-and-dial]
 added: 2026-12-15
 ---

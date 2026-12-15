@@ -113,73 +113,15 @@ fn a_renamed_button_is_reported_with_file_and_line() {
 }
 
 #[test]
-fn shortcut_keys_are_read_from_the_cheat_sheet() {
-    let src = r#"pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
-    (
-        "Everywhere",
-        &[
-            ("Ctrl+K", "Command palette"),
-            (
-                "1–5 / Ctrl+1–5",
-                "Workspaces",
-            ),
-        ],
-    ),
-    (
-        "Design",
-        &[("Arrows / Tab", "Nudge (Shift ×10)")],
-    ),
-];
-"#;
-    assert_eq!(
-        shortcut_keys(src),
-        ["Ctrl+K", "1-5 / Ctrl+1-5", "Arrows / Tab"]
-    );
-    assert!(shortcut_keys("nothing").is_empty());
-}
-
-#[test]
-fn keyboard_tables_are_compared_both_ways() {
-    let md = "# M\n## 10. Keyboard\n\n| Key | Action |\n|---|---|\n| `Ctrl+K` | Palette |\n| `1-5` / `Ctrl+1-5` | Workspaces |\n| `Q` | Gone |\n\n## 11. Next\n| `Z` | not read |\n";
-    let cells = key_cells(md, "## 10. Keyboard", false);
-    assert_eq!(
-        cells,
-        [
-            (6, "Ctrl+K".to_string()),
-            (7, "1-5 / Ctrl+1-5".to_string()),
-            (8, "Q".to_string()),
-        ]
-    );
-    let keys = vec![
-        "Ctrl+K".to_string(),
-        "1-5 / Ctrl+1-5".to_string(),
-        "Arrows / Tab".to_string(),
-    ];
-    assert_eq!(
-        shortcut_drift("docs/manual.md", &cells, &keys),
-        [
-            "docs/manual.md: the keyboard table leaves out `Arrows / Tab` (SHORTCUTS in panels/widgets.rs)",
-            "docs/manual.md:8: the keyboard table lists `Q`, which the app's SHORTCUTS do not have",
-        ]
-    );
-    let html = "<h3>Keyboard Shortcuts</h3>\n<table>\n<tr><th colspan=\"2\">Rig</th></tr>\n<tr><td><kbd>Ctrl+K</kbd></td><td>x</td></tr>\n</table>\n<tr><td>after</td></tr>";
-    assert_eq!(
-        key_cells(html, "<h3>Keyboard Shortcuts</h3>", true),
-        [(4, "Ctrl+K".to_string())]
-    );
-    assert!(key_cells("no heading", "## 10. Keyboard", false).is_empty());
-}
-
-#[test]
 fn run_in_headings_row_headings_placeholders_and_code_are_not_labels() {
     let strings = Strings::new([
         r#""Remote network" format!("Fetching the weather for {}...", p) "AI Companion""#,
     ]);
-    let text = "**Which network.** *Remote network* picks it.\n- **A watchdog.** restarts it.\n*Fetching the weather for <place>...*\n- **AI Companion (`v1`).** plugs in\nOpen **Interactive -> Remote network**\n";
+    let text = "**Which network.** *Remote network* picks it.\n- **A watchdog.** restarts it.\n*Fetching the weather for <place>...*\n*Fetching the weather for \\<place>...*\n- **AI Companion (`v1`).** plugs in\nOpen **Interactive -> Remote network**\n";
     let found = missing_labels("docs/manual.md", text, &strings);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(
-        found[0].starts_with("docs/manual.md:5: names \"Interactive\""),
+        found[0].starts_with("docs/manual.md:6: names \"Interactive\""),
         "{found:?}"
     );
     let html = "<tr><td><strong>OSC (UDP 9000)</strong></td><td><em>Remote network</em></td></tr>";

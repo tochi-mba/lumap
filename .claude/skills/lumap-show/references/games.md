@@ -69,7 +69,7 @@ non-blocking UDP OSC to `osc_host:osc_port`:
   shared mode while **4 Show** or Game Mode is open. Headless tests skip spawning the child helper
   whenever `live.keep_awake == false`.
 - **Several controllers and roles** (`gamepad/devices.rs`, `lumap-core::haptics::roles`,
-  `lumap-session::state::pads`, user page `docs/controllers.md`): every XInput slot and every
+  `lumap-session::state::pads`, user page `docs/rig/controllers.md`): every XInput slot and every
   DSU slot (told apart by slot `pkt[20]` and MAC `pkt[24..30]`) is one card with a role (Player
   1..4, Room lamp, Show remote, Off), kept by id in `[[game.controller_roles]]`. Room effects,
   the light bar, locating and Tesla-arc rumble follow the room pad (room lamp, else Player 1);
@@ -117,7 +117,7 @@ non-blocking UDP OSC to `osc_host:osc_port`:
   - **`/lab` rig automation:** `GET /lab/state` exposes `game.*` (Game Mode, HUD, controller
     status + location, lamp, Light Bridge phase) and `automations.*`, `POST /lab/locate_controller`
     runs the dark->white optical beacon scan, and `POST /lab/act` accepts `{"do": "game", ...}`,
-    `{"do": "lamp", ...}`, `{"do": "rule", ...}`, and `{"do": "notify", ...}` (see `docs/lab.md`).
+    `{"do": "lamp", ...}`, `{"do": "rule", ...}`, and `{"do": "notify", ...}` (see `docs/developers/lab.md`).
   - **Automations (`When -> Then` IFTTT & notifications, on the Ambient workspace):**
     `crates/lumap-core/src/rules/` + `crates/lumap-session/src/state/rules.rs` (and
     `rules_watch.rs`, which turns the clock, sun, battery, Wi-Fi, room, music and rig into

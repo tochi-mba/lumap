@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Find the fix by what you see on the wall or on the screen.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="Troubleshooting - lumap docs - REX Technologies">
+  <meta property="og:description" content="Find the fix by what you see on the wall or on the screen.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/reference/troubleshooting.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/reference/troubleshooting.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>Troubleshooting - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="glossary.html">glossary</a>, or see <a href="troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details open><summary>Reference</summary><ul>
+            <li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="osc.html">OSC addresses</a></li>
+            <li><a href="cli.html">Command line</a></li>
+            <li><a href="project-file.html">The project file</a></li>
+            <li><a href="platforms.html">Platforms</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+            <li><a href="requirements.html">System requirements</a></li>
+            <li><a href="troubleshooting.html" aria-current="page">Troubleshooting</a></li>
+            <li><a href="whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details><summary>Developers</summary><ul>
+            <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/companion.html">The companion API</a></li>
+            <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="../developers/mcp.html">MCP</a></li>
+            <li><a href="../developers/lab.html">The lab</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#projectors">Projectors</a></li>
+          <li class="level-3"><a href="#nothing-on-the-wall">Nothing on the wall</a></li>
+          <li class="level-3"><a href="#the-window-opened-on-the-wrong-display-or-the-pill-says-disconnected">The window opened on the wrong display, or the pill says DISCONNECTED</a></li>
+          <li class="level-3"><a href="#the-wall-shows-the-windows-desktop">The wall shows the Windows desktop</a></li>
+          <li class="level-3"><a href="#the-picture-is-mirrored-or-upside-down">The picture is mirrored or upside down</a></li>
+          <li class="level-3"><a href="#a-seam-shows-where-two-projectors-overlap">A seam shows where two projectors overlap</a></li>
+          <li class="level-3"><a href="#the-displays-went-to-sleep-or-the-computer-locked">The displays went to sleep or the computer locked</a></li>
+          <li class="level-3"><a href="#a-projector-was-bumped">A projector was bumped</a></li>
+          <li class="level-2"><a href="#content">Content</a></li>
+          <li class="level-3"><a href="#a-surface-is-magenta-and-black">A surface is magenta and black</a></li>
+          <li class="level-3"><a href="#a-video-will-not-play">A video will not play</a></li>
+          <li class="level-3"><a href="#no-sound">No sound</a></li>
+          <li class="level-3"><a href="#the-show-stutters">The show stutters</a></li>
+          <li class="level-3"><a href="#a-spout-sender-is-not-found">A Spout sender is not found</a></li>
+          <li class="level-2"><a href="#camera-and-scan">Camera and scan</a></li>
+          <li class="level-3"><a href="#starting-the-camera-never-ends">&quot;Starting the camera&quot; never ends</a></li>
+          <li class="level-3"><a href="#a-phone-camera-stops-freezes-or-shows-black">A phone camera stops, freezes or shows black</a></li>
+          <li class="level-3"><a href="#the-scan-stops-at-fix-the-camera-first">The scan stops at &quot;Fix the camera first&quot;</a></li>
+          <li class="level-3"><a href="#the-scan-fails-in-daylight">The scan fails in daylight</a></li>
+          <li class="level-3"><a href="#outlines-land-beside-the-real-edges">Outlines land beside the real edges</a></li>
+          <li class="level-3"><a href="#the-cameras-picture-is-on-its-side">The camera's picture is on its side</a></li>
+          <li class="level-2"><a href="#control">Control</a></li>
+          <li class="level-3"><a href="#a-midi-controller-is-not-listed-or-stops-answering">A MIDI controller is not listed or stops answering</a></li>
+          <li class="level-3"><a href="#osc-messages-do-not-arrive">OSC messages do not arrive</a></li>
+          <li class="level-3"><a href="#the-phone-remotes-page-will-not-open">The phone remote's page will not open</a></li>
+          <li class="level-3"><a href="#the-phone-remote-asks-for-a-pin">The phone remote asks for a PIN</a></li>
+          <li class="level-3"><a href="#the-phones-screen-goes-to-sleep">The phone's screen goes to sleep</a></li>
+          <li class="level-2"><a href="#files-and-updates">Files and updates</a></li>
+          <li class="level-3"><a href="#a-show-will-not-open">A show will not open</a></li>
+          <li class="level-3"><a href="#recover-after-a-crash">Recover after a crash</a></li>
+          <li class="level-3"><a href="#media-moved">Media moved</a></li>
+          <li class="level-3"><a href="#an-update-will-not-install">An update will not install</a></li>
+          <li class="level-2"><a href="#after-a-restart-the-room-did-not-come-back">After a restart the room did not come back</a></li>
+          <li class="level-2"><a href="#the-go-live-check">The go-live check</a></li>
+          <li class="level-2"><a href="#get-help">Get help</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#reference">Reference</a></li><li aria-current="page">Troubleshooting</li></ol></nav>
+<h1 id="troubleshooting">Troubleshooting</h1>
+<p>Find the fix by what you see on the wall or on the screen.</p>
+<p>Find what you see, then follow the fix. Each entry gives the message lumap shows, when there is
+one, the likely causes (most likely first) and the steps. If nothing here helps, see
+<a href="#get-help">Get help</a> at the end.</p>
+<p>Before a show, the quickest check is <strong>Go live</strong> (<kbd>F10</kbd>): it lists what the show still needs, and
+most lines have a button that fixes them. Its lines are explained in
+<a href="#the-go-live-check">The go-live check</a> below.</p>
+<h2 id="projectors">Projectors <a class="heading-link" href="#projectors" aria-label="Link to: Projectors"><span aria-hidden="true">#</span></a></h2>
+<h3 id="nothing-on-the-wall">Nothing on the wall <a class="heading-link" href="#nothing-on-the-wall" aria-label="Link to: Nothing on the wall"><span aria-hidden="true">#</span></a></h3>
+<p>Likely causes: the projector window is not open, the projector is on another display, blackout
+is on, or the master is at 0.</p>
+<ol>
+<li>Look at the output pill on the right of the top bar. <code>Output: Off</code> means no projector window
+is open: click it and choose <strong>Show on wall</strong>.</li>
+<li>If the bar above the canvas says <em>BLACKOUT</em>, press <kbd>B</kbd> (or <strong>Exit blackout</strong>).</li>
+<li>Press <kbd>F10</kbd>. If it says <em>Blackout is on: the wall stays dark until it is lifted</em> or <em>The
+master is at 0: nothing will be seen</em>, press <strong>Lift the blackout</strong> or <strong>Master to full</strong>.</li>
+<li>Press <kbd>I</kbd> (<strong>Identify</strong>): each projector flashes its name on its wall. A name on the wrong
+wall means the projector is on the wrong display (next entry).</li>
+</ol>
+<p>See <a href="../get-started/top-bar.html#the-top-bar">Workspaces: the top bar</a>.</p>
+<h3 id="the-window-opened-on-the-wrong-display-or-the-pill-says-disconnected">The window opened on the wrong display, or the pill says DISCONNECTED <a class="heading-link" href="#the-window-opened-on-the-wrong-display-or-the-pill-says-disconnected" aria-label="Link to: The window opened on the wrong display, or the pill says DISCONNECTED"><span aria-hidden="true">#</span></a></h3>
+<p><em>DISCONNECTED</em> means the display the projector was placed on is not connected (<em>Assigned
+projector display is unplugged. Reconnect or pick another monitor.</em>). The go-live check says
+<em>P1 has no display yet</em>.</p>
+<ol>
+<li>Check the cable and that the projector is on, then click the output pill and <strong>Rescan
+displays</strong>.</li>
+<li>In Rig, select the projector and pick its display under <strong>Display</strong>. A display that is not
+plugged in shows as <em>(not connected)</em>.</li>
+<li>With several projectors, <strong>One projector per display</strong> in Rig puts one on each display.</li>
+</ol>
+<p>If the projector is missing on show day, <strong>Open Wall Sim</strong> in the <em>Projector unplugged</em> bar
+lets you rehearse on the photo of the scanned room. See <a href="../get-started/wall-sim.html">Wall Sim</a>.</p>
+<h3 id="the-wall-shows-the-windows-desktop">The wall shows the Windows desktop <a class="heading-link" href="#the-wall-shows-the-windows-desktop" aria-label="Link to: The wall shows the Windows desktop"><span aria-hidden="true">#</span></a></h3>
+<p>The projector window is not open, or Windows put its desktop on the projector.</p>
+<ol>
+<li>Click the output pill and <strong>Show on wall</strong>.</li>
+<li>In Windows' display settings, set the projector to &quot;Extend these displays&quot;, not &quot;Duplicate&quot;.</li>
+</ol>
+<h3 id="the-picture-is-mirrored-or-upside-down">The picture is mirrored or upside down <a class="heading-link" href="#the-picture-is-mirrored-or-upside-down" aria-label="Link to: The picture is mirrored or upside down"><span aria-hidden="true">#</span></a></h3>
+<p>lumap has no setting that flips a projector's picture. Projectors mounted on the ceiling or
+behind a screen have their own setting for it (often called &quot;Ceiling&quot;, &quot;Rear&quot; or &quot;Projection
+mode&quot;) in the projector's menu: use that. (A camera mounted on its side is a different thing:
+see <a href="#the-cameras-picture-is-on-its-side">The camera's picture is on its side</a>.)</p>
+<h3 id="a-seam-shows-where-two-projectors-overlap">A seam shows where two projectors overlap <a class="heading-link" href="#a-seam-shows-where-two-projectors-overlap" aria-label="Link to: A seam shows where two projectors overlap"><span aria-hidden="true">#</span></a></h3>
+<ol>
+<li>In Rig, with no projector selected, press <strong>Suggest blends</strong> (from where the projectors are
+placed; it is greyed out until two projectors are placed) or, once two projectors are scanned, <strong>Use measured blends</strong> (from where their light
+really overlaps).</li>
+<li>Put the <strong>Blend check (white)</strong> test pattern on both projectors: the overlap should be as
+bright as the rest.</li>
+<li>If it is brighter or darker, put <strong>Grey steps</strong> on and change the blend gamma of the shown
+projector with <kbd>Alt+[</kbd> and <kbd>Alt+]</kbd> until the steps match across the seam.</li>
+</ol>
+<p>See <a href="../rig/edge-blending.html">Blending</a>.</p>
+<h3 id="the-displays-went-to-sleep-or-the-computer-locked">The displays went to sleep or the computer locked <a class="heading-link" href="#the-displays-went-to-sleep-or-the-computer-locked" aria-label="Link to: The displays went to sleep or the computer locked"><span aria-hidden="true">#</span></a></h3>
+<p>While a projector window is open, lumap asks Windows to keep the displays on. If it cannot,
+it writes in the log: <em>cannot hold the displays on here: turn off screen blanking and the lock
+screen for the length of the show</em>.</p>
+<ol>
+<li>In Windows' power settings, set the screen and sleep to &quot;Never&quot; for the show.</li>
+<li>Turn off the lock screen and the screen saver for the show.</li>
+</ol>
+<h3 id="a-projector-was-bumped">A projector was bumped <a class="heading-link" href="#a-projector-was-bumped" aria-label="Link to: A projector was bumped"><span aria-hidden="true">#</span></a></h3>
+<p>When a scanned show opens, or when you press <kbd>F10</kbd>, lumap checks through the camera that every
+projector is where it was scanned. A moved one is reported, for example <em>P1 has moved since its
+scan: its light lands 12 px across and 3 px down from where it did ... Put it back or scan
+again.</em></p>
+<ol>
+<li>Press <strong>Re-align</strong> in the go-live check (or <strong>Check with the camera</strong> first if it says <em>Not
+checked with the camera since the scan</em>). lumap flashes white and black and moves the scan to
+where the projector is now.</li>
+<li>If it says <em>The camera moved since the scan</em>, the camera moved, not the projector: press
+<strong>Scan again</strong>, or <strong>Re-align</strong> in the status bar (<em>Camera moved 8 px since the scan</em>), which
+moves the scans to where the camera stands now without projecting anything.</li>
+<li><em>Cannot tell whether P1 has moved in this light</em> means daylight hides the picture: close the
+curtains or check after dark.</li>
+</ol>
+<p>See <a href="../rig/camera.html">The camera</a>.</p>
+<h2 id="content">Content <a class="heading-link" href="#content" aria-label="Link to: Content"><span aria-hidden="true">#</span></a></h2>
+<h3 id="a-surface-is-magenta-and-black">A surface is magenta and black <a class="heading-link" href="#a-surface-is-magenta-and-black" aria-label="Link to: A surface is magenta and black"><span aria-hidden="true">#</span></a></h3>
+<p>That is lumap's sign for content that failed to open: a file that moved, a video with no
+ffmpeg, a camera that is not there. The status bar says <em>2 piece(s) of content failed to open</em>.</p>
+<ol>
+<li>Select the surface and look at its content in the inspector.</li>
+<li>If the file moved, press <strong>Relink file…</strong> and pick it again (in the Library, right-click the
+tile for <strong>Relink file...</strong>).</li>
+<li>If it is a video, see the next entry.</li>
+</ol>
+<h3 id="a-video-will-not-play">A video will not play <a class="heading-link" href="#a-video-will-not-play" aria-label="Link to: A video will not play"><span aria-hidden="true">#</span></a></h3>
+<p>The inspector says <em>ffmpeg was not found, so this video cannot play.</em>, and the go-live check
+says <em>Video needs ffmpeg, and lumap cannot find it</em>.</p>
+<p>lumap looks for ffmpeg in this order: the <strong>ffmpeg path</strong> in <strong>Settings &gt; Video</strong> (or the
+<code>LUMAP_FFMPEG</code> environment variable), an <code>ffmpeg</code> folder beside <code>lumap.exe</code> (the installer puts
+it there), and then the <code>PATH</code>.</p>
+<ol>
+<li>Press <strong>Open Settings</strong> in the inspector.</li>
+<li>If it says <em>ffmpeg not found: video cannot play.</em>, press <strong>Browse…</strong> and pick <code>ffmpeg.exe</code>,
+or reinstall lumap, which brings its own.</li>
+<li>When it says <em>ffmpeg found (...): video plays.</em>, the video plays.</li>
+</ol>
+<p>See <a href="../get-started/files.html#where-ffmpeg-comes-from">Where ffmpeg comes from</a>.</p>
+<h3 id="no-sound">No sound <a class="heading-link" href="#no-sound" aria-label="Link to: No sound"><span aria-hidden="true">#</span></a></h3>
+<p>Songs and ambient sounds need <code>ffplay</code>, which comes with ffmpeg. The go-live check says <em>The
+music needs ffplay beside ffmpeg, and lumap cannot find it</em>; the health pill says <em>Sound: no
+player</em>.</p>
+<ol>
+<li>Put <code>ffplay.exe</code> in the same folder as the ffmpeg lumap uses (the installer's ffmpeg folder
+has it).</li>
+<li>If the music level only changes from the next song (<em>from the next song</em> beside <strong>Music
+level</strong>), lumap's own mixer could not open a sound output. Check that Windows has a sound
+output and that no other app holds it alone, then reopen the show.</li>
+<li>A song row with <em>This file is missing</em> lost its file: add the song again.</li>
+</ol>
+<h3 id="the-show-stutters">The show stutters <a class="heading-link" href="#the-show-stutters" aria-label="Link to: The show stutters"><span aria-hidden="true">#</span></a></h3>
+<p>The status bar says <em>The computer is busy: playing at 14 fps</em>, and the go-live check says <em>The
+computer is busy (running at 14 fps ... — close heavy apps before going live)</em>, naming the
+heaviest content.</p>
+<ol>
+<li>Close other heavy apps (browsers with video, games, screen recorders).</li>
+<li>Hover the frame-rate readout in the status bar: <em>Heaviest sources</em> names what costs the most.
+Use a lighter look there, or a smaller video.</li>
+<li>Plug a laptop in: on battery, Windows slows the graphics card.</li>
+</ol>
+<h3 id="a-spout-sender-is-not-found">A Spout sender is not found <a class="heading-link" href="#a-spout-sender-is-not-found" aria-label="Link to: A Spout sender is not found"><span aria-hidden="true">#</span></a></h3>
+<p>The Game Mode card says <em>Waiting for Spout sender &quot;lumap-game&quot;…</em>.</p>
+<ol>
+<li>Start the game or app first, and check its Spout sender name matches (leave the name blank
+to take the active sender).</li>
+<li>If it says <em>Waiting for &quot;lumap-game&quot;: Ambient Mode is covering the wall.</em>, hide the ambient
+scene (<kbd>A</kbd>).</li>
+</ol>
+<p>See <a href="../developers/game-kit.html">The game kit</a>.</p>
+<h2 id="camera-and-scan">Camera and scan <a class="heading-link" href="#camera-and-scan" aria-label="Link to: Camera and scan"><span aria-hidden="true">#</span></a></h2>
+<h3 id="starting-the-camera-never-ends">&quot;Starting the camera&quot; never ends <a class="heading-link" href="#starting-the-camera-never-ends" aria-label="Link to: &quot;Starting the camera&quot; never ends"><span aria-hidden="true">#</span></a></h3>
+<p>The camera card says <em>Starting the camera…</em> and then <em>The camera did not start.</em>, or the scan
+stops with <em>The camera did not start (...). If it is a phone, check it is unlocked and still
+linked to this computer, then scan again.</em></p>
+<ol>
+<li>Check that no other app has the camera (Zoom, Teams, OBS, the Windows Camera app). The scan's
+pre-flight card says <em>Camera is busy in another app</em> when it can tell.</li>
+<li>In Windows, open Settings, then &quot;Privacy &amp; security&quot;, then &quot;Camera&quot;, and check that camera access is
+on and desktop apps may use it.</li>
+<li>Unplug the camera and plug it in again, then press <strong>Retry camera</strong>.</li>
+<li>With no camera at all (<em>No camera detected</em>), you can still map by hand: <strong>Manual 4-corner
+pin</strong>.</li>
+</ol>
+<h3 id="a-phone-camera-stops-freezes-or-shows-black">A phone camera stops, freezes or shows black <a class="heading-link" href="#a-phone-camera-stops-freezes-or-shows-black" aria-label="Link to: A phone camera stops, freezes or shows black"><span aria-hidden="true">#</span></a></h3>
+<p>A phone used as a camera stops sending pictures when it locks, sleeps or gets hot. lumap says
+<em>Waiting for the camera — wake the phone and open its camera app</em>, or <em>the camera is sending
+no picture. If it is a phone, its camera has paused: check it is unlocked, not too hot, and that
+no other app took it</em>. The health pill says <em>Camera: frozen</em> or <em>Camera: no picture</em>.</p>
+<ol>
+<li>Unlock the phone and keep its camera app open on screen.</li>
+<li>Keep it plugged in and out of the sun.</li>
+<li>Check the phone and the computer are on the same Wi-Fi (<em>Phone or Wi-Fi camera looks
+offline</em>).</li>
+</ol>
+<p>lumap waits for the picture by itself: a scan or a recording carries on as soon as it arrives.</p>
+<h3 id="the-scan-stops-at-fix-the-camera-first">The scan stops at &quot;Fix the camera first&quot; <a class="heading-link" href="#the-scan-stops-at-fix-the-camera-first" aria-label="Link to: The scan stops at &quot;Fix the camera first&quot;"><span aria-hidden="true">#</span></a></h3>
+<p>The first photos showed a view that would spoil the scan. The sheet says why, for example <em>The
+projection runs off the left of the camera's view</em> or <em>The projection fills only 12% of the
+camera's view</em>.</p>
+<ol>
+<li>Move or turn the camera until the outline sits well inside the picture.</li>
+<li>Hold still: the scan checks again by itself, or press <strong>Check again</strong>.</li>
+<li><strong>Scan anyway</strong> scans with the view as it is; parts the camera cannot see are missing.</li>
+</ol>
+<h3 id="the-scan-fails-in-daylight">The scan fails in daylight <a class="heading-link" href="#the-scan-fails-in-daylight" aria-label="Link to: The scan fails in daylight"><span aria-hidden="true">#</span></a></h3>
+<p><em>Daylight washes out about 40% of what the projector lights</em> or <em>Daylight washed out the pale
+surfaces: close the curtains or scan after dark.</em></p>
+<ol>
+<li>Close the curtains, or scan after dark.</li>
+<li>Or tick <strong>Scan carefully (slower, for daylight)</strong> on Rig's <strong>Camera</strong> card, or press <strong>Try
+again carefully (slower, for daylight)</strong>. It takes two or three times as long.</li>
+</ol>
+<h3 id="outlines-land-beside-the-real-edges">Outlines land beside the real edges <a class="heading-link" href="#outlines-land-beside-the-real-edges" aria-label="Link to: Outlines land beside the real edges"><span aria-hidden="true">#</span></a></h3>
+<ol>
+<li>Check the camera did not move since the scan (the status bar offers <strong>Re-align</strong>).</li>
+<li>Drag the corners onto the real edges by hand: a scan places the projector, your corners
+place the surface.</li>
+<li>Scan again with the camera nearer, so the projection fills most of its picture.</li>
+</ol>
+<h3 id="the-cameras-picture-is-on-its-side">The camera's picture is on its side <a class="heading-link" href="#the-cameras-picture-is-on-its-side" aria-label="Link to: The camera's picture is on its side"><span aria-hidden="true">#</span></a></h3>
+<p>A phone in portrait sends the room on its side. On Rig's <strong>Camera</strong> card, press <strong>Rotate left</strong>
+or <strong>Rotate right</strong> (and <strong>Mirror</strong> if needed). See <a href="../rig/camera.html">The camera</a>.</p>
+<h2 id="control">Control <a class="heading-link" href="#control" aria-label="Link to: Control"><span aria-hidden="true">#</span></a></h2>
+<h3 id="a-midi-controller-is-not-listed-or-stops-answering">A MIDI controller is not listed or stops answering <a class="heading-link" href="#a-midi-controller-is-not-listed-or-stops-answering" aria-label="Link to: A MIDI controller is not listed or stops answering"><span aria-hidden="true">#</span></a></h3>
+<p>The MIDI card says <em>No MIDI controller found. Plug one in: it shows here by itself.</em> or <em>X is no
+longer connected. Plug it in again: lumap connects it by itself.</em></p>
+<ol>
+<li>Plug it in (directly, not through a hub if you can) and wait a few seconds, or press
+<strong>Refresh MIDI ports</strong>.</li>
+<li>Close other apps that may hold it (a DAW, the maker's editor).</li>
+<li>If it says <em>The MIDI port did not open</em>, choose it again under <strong>MIDI port</strong> and press
+<strong>Open MIDI port</strong>.</li>
+</ol>
+<p>See <a href="../perform/control.html#midi-learn">MIDI learn</a>.</p>
+<h3 id="osc-messages-do-not-arrive">OSC messages do not arrive <a class="heading-link" href="#osc-messages-do-not-arrive" aria-label="Link to: OSC messages do not arrive"><span aria-hidden="true">#</span></a></h3>
+<ol>
+<li>In Perform, <strong>Control</strong> tab, open <strong>Control from other apps (OSC)</strong>. <em>Not listening</em> means
+press <strong>Start listening</strong>.</li>
+<li><em>OSC port 9000 is already in use by another app</em> means another program took the port.
+DS4Windows' own OSC server often uses 9000 or 9001: turn it off, or give lumap another port
+(<code>lumap show --osc-port 9100</code>).</li>
+<li>Messages from another computer need <strong>Accept messages from other devices on this network</strong>
+ticked, and Windows Firewall must let lumap receive on that port.</li>
+<li>The card counts what arrives (<em>Listening on port 9000: 3 messages received</em>). If the count
+does not move, the messages are not reaching lumap.</li>
+</ol>
+<p>See <a href="../perform/control.html#osc">OSC</a>.</p>
+<h3 id="the-phone-remotes-page-will-not-open">The phone remote's page will not open <a class="heading-link" href="#the-phone-remotes-page-will-not-open" aria-label="Link to: The phone remote's page will not open"><span aria-hidden="true">#</span></a></h3>
+<ol>
+<li>The phone must be on the same network as the computer. Turn off a VPN on either.</li>
+<li>Under <strong>Remote network</strong>, pick the network the phone is on (or <strong>Rescan networks</strong> after
+joining another Wi-Fi). <em>Automatic</em> may pick a virtual network on a machine with WSL,
+Hyper-V or Docker.</li>
+<li>Windows Firewall must let lumap accept connections (allow it when Windows asks, on private
+networks).</li>
+<li>The page says <em>lumap cannot be reached</em> when the computer stopped answering; it reconnects
+by itself.</li>
+</ol>
+<h3 id="the-phone-remote-asks-for-a-pin">The phone remote asks for a PIN <a class="heading-link" href="#the-phone-remote-asks-for-a-pin" aria-label="Link to: The phone remote asks for a PIN"><span aria-hidden="true">#</span></a></h3>
+<p>Type the six digits shown as <em>Pairing PIN</em> under <strong>Phone remote</strong> in lumap, or scan the QR code
+again. After several wrong PINs it says <em>too many pairing attempts; wait 30 seconds</em>.</p>
+<h3 id="the-phones-screen-goes-to-sleep">The phone's screen goes to sleep <a class="heading-link" href="#the-phones-screen-goes-to-sleep" aria-label="Link to: The phone's screen goes to sleep"><span aria-hidden="true">#</span></a></h3>
+<p>Tap the page once (<em>Tap once to keep the screen on</em>); it then says <em>Screen stays on</em>.</p>
+<h2 id="files-and-updates">Files and updates <a class="heading-link" href="#files-and-updates" aria-label="Link to: Files and updates"><span aria-hidden="true">#</span></a></h2>
+<h3 id="a-show-will-not-open">A show will not open <a class="heading-link" href="#a-show-will-not-open" aria-label="Link to: A show will not open"><span aria-hidden="true">#</span></a></h3>
+<p>The editor shows the file's name and the reason. <em>project schema 5 is newer than this build
+supports</em> means the show was saved by a newer lumap: update lumap.</p>
+<ol>
+<li>Run <code>lumap validate show.lumap.toml</code> in a terminal: it lists what is wrong, with the line.</li>
+<li>A show saved by an older lumap is upgraded when it opens; <code>lumap migrate show.lumap.toml</code>
+rewrites the file in the current format.</li>
+</ol>
+<h3 id="recover-after-a-crash">Recover after a crash <a class="heading-link" href="#recover-after-a-crash" aria-label="Link to: Recover after a crash"><span aria-hidden="true">#</span></a></h3>
+<p>When an autosave is newer than the show, lumap asks <em>Recover autosave?</em> with when it was saved.
+<strong>Recover</strong> opens it (save to keep it), <strong>Discard</strong> keeps the show as it was. Autosaves sit
+beside the show as <code>&lt;name&gt;.autosave</code>; a show that was never saved has its own in the settings
+folder. lumap only asks after it ended with edits nobody saved or gave up: <em>Quit without saving</em>
+deletes the autosave.</p>
+<h3 id="media-moved">Media moved <a class="heading-link" href="#media-moved" aria-label="Link to: Media moved"><span aria-hidden="true">#</span></a></h3>
+<p>The go-live check says <em>Missing on the disk: ...</em> with the path. Press <strong>Choose content</strong>, then
+<strong>Relink file…</strong> in the inspector.</p>
+<h3 id="an-update-will-not-install">An update will not install <a class="heading-link" href="#an-update-will-not-install" aria-label="Link to: An update will not install"><span aria-hidden="true">#</span></a></h3>
+<p>Updates never install during a show or with a projector window open (<em>Close projector windows
+and leave show mode to check for updates.</em>). If a download fails it is offered again
+(<em>Download of lumap 0.14.0 failed (...); try again from the status bar.</em>). Otherwise download
+the installer from the <a href="https://github.com/tochi-mba/lumap/releases/latest">releases page</a> and
+run it.</p>
+<h2 id="after-a-restart-the-room-did-not-come-back">After a restart the room did not come back <a class="heading-link" href="#after-a-restart-the-room-did-not-come-back" aria-label="Link to: After a restart the room did not come back"><span aria-hidden="true">#</span></a></h2>
+<p>lumap starts with Windows only when the open show has <strong>Settings &gt; Keep the room running &gt; Keep
+the room running (start with Windows)</strong> ticked, and the show is saved. The status bar then shows
+<em>Keeping room</em>.</p>
+<ol>
+<li>Open the show, save it, tick the setting.</li>
+<li>If it says <em>Windows starts lumap with another show (or the last one opened)</em>, tick it again
+for this show.</li>
+<li>A red line under it (<em>the start-up list could not be changed: ...</em>) means Windows refused:
+see the log.</li>
+<li>Windows must sign in by itself after a power cut for lumap to start: set the computer to sign
+in automatically, or sign in.</li>
+</ol>
+<p>See <a href="../ambient/after-a-restart.html#after-a-restart-keep-the-room-running">After a restart: keep the room running</a>.</p>
+<h2 id="the-go-live-check">The go-live check <a class="heading-link" href="#the-go-live-check" aria-label="Link to: The go-live check"><span aria-hidden="true">#</span></a></h2>
+<p><strong>Go live</strong> (<kbd>F10</kbd>) opens <em>Before you go live</em> (<em>Ready to go live</em> when every line is ticked).
+The lines are advice: <strong>Go live anyway</strong> is always there.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The go-live check"><table class="api-table">
+<thead><tr><th scope="col">Line you may see</th><th scope="col">What to do</th></tr></thead>
+<tbody>
+<tr><td><em>No projectors yet</em> / <em>Every projector is off in show mode</em></td><td><strong>Open Rig</strong>: add a projector in Rig, or turn one on in show</td></tr>
+<tr><td><em>P1 has no display yet</em></td><td><strong>Place on free displays</strong>, or pick a display in Rig</td></tr>
+<tr><td><em>No surfaces yet</em></td><td><strong>Open Design</strong>: add a surface in Design</td></tr>
+<tr><td><em>1 surface still shows a test pattern</em></td><td><strong>Choose content</strong></td></tr>
+<tr><td><em>Video needs ffmpeg, and lumap cannot find it</em></td><td><strong>Open Settings</strong>, see <a href="#a-video-will-not-play">A video will not play</a></td></tr>
+<tr><td><em>Not saved yet: autosave needs a file</em> / <em>Unsaved changes</em></td><td><strong>Save the show</strong></td></tr>
+<tr><td><em>No cues: GO has nothing to fade to</em></td><td><strong>Store the first cue</strong></td></tr>
+<tr><td><em>The music has lost a file: ...</em></td><td><strong>Open the music</strong></td></tr>
+<tr><td><em>The music needs ffplay beside ffmpeg, and lumap cannot find it</em></td><td>See <a href="#no-sound">No sound</a></td></tr>
+<tr><td><em>Not checked with the camera since the scan</em></td><td><strong>Check with the camera</strong></td></tr>
+<tr><td><em>Moved since the scan: P1 (12 px)</em></td><td><strong>Re-align</strong></td></tr>
+<tr><td><em>The camera moved since the scan</em></td><td><strong>Scan again</strong></td></tr>
+<tr><td><em>Projector position not checked since opening</em></td><td><strong>Check position</strong></td></tr>
+<tr><td><em>The show will not be recorded: ...</em></td><td><strong>Open Settings</strong> (ffmpeg) or <strong>Open Rig</strong> (camera)</td></tr>
+<tr><td><em>Blackout is on: the wall stays dark until it is lifted</em></td><td><strong>Lift the blackout</strong></td></tr>
+<tr><td><em>The master is at 0: nothing will be seen</em></td><td><strong>Master to full</strong></td></tr>
+<tr><td><em>Missing on the disk: ...</em></td><td><strong>Choose content</strong>, then relink</td></tr>
+<tr><td><em>An ambient sound has lost its file: ...</em></td><td><strong>Open Ambient</strong></td></tr>
+<tr><td><em>OSC is not listening: ...</em></td><td><strong>Open Control</strong>, see <a href="#osc-messages-do-not-arrive">OSC messages do not arrive</a></td></tr>
+<tr><td><em>The MIDI port did not open: ...</em> / <em>The MIDI controller ... is no longer connected</em></td><td><strong>Open Control</strong></td></tr>
+<tr><td><em>The laptop is on battery: plug it in before the show</em></td><td>Plug it in</td></tr>
+<tr><td><em>Eco is on (...)</em></td><td><strong>Open Settings</strong></td></tr>
+<tr><td><em>Camera trouble: ...</em></td><td><strong>Open Rig</strong></td></tr>
+<tr><td><em>The computer is busy (running at ... fps ...)</em></td><td>See <a href="#the-show-stutters">The show stutters</a></td></tr>
+</tbody></table></div>
+<h2 id="get-help">Get help <a class="heading-link" href="#get-help" aria-label="Link to: Get help"><span aria-hidden="true">#</span></a></h2>
+<p>Ask on <a href="https://github.com/tochi-mba/lumap/issues">GitHub issues</a>. Attach:</p>
+<ul>
+<li>the show file (<code>.lumap.toml</code>), and say which lumap version you run (the welcome screen and
+<strong>Menu &gt; Check for updates</strong> show it);</li>
+<li>the output of <code>lumap validate show.lumap.toml</code>;</li>
+<li>a frame from <code>lumap render show.lumap.toml --out frames/</code>, if the problem is what the wall
+shows;</li>
+<li>the log of the run that went wrong. lumap writes one file per run to
+<code>%LOCALAPPDATA%\lumap\logs</code> (paste that into the Explorer address bar), named
+<code>lumap-&lt;date&gt;-&lt;time&gt;-&lt;number&gt;.log</code>; the newest 20 are kept.</li>
+</ul>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> before you share a show file, take out the camera's device name: the <code>device = &quot;...&quot;</code>
+line under <code>[camera]</code> (and any under <code>[[camera.views]]</code>) can name your camera or phone.</p>
+</div>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a><span>What lumap does by itself when the graphics card, the computer or lumap stops.</span></li>
+            <li><a href="requirements.html">System requirements</a><span>The computer, graphics, camera and network lumap needs.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="requirements.html"><span>Previous</span>System requirements</a>
+            <a class="next" rel="next" href="whats-new/0-14.html"><span>Next</span>What's new in lumap 0.14</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/troubleshooting.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Troubleshooting&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Ftroubleshooting.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.14.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+</body>
+</html>

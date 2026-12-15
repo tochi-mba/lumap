@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Drive the whole editor from a script on the same computer.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="The lab - lumap docs - REX Technologies">
+  <meta property="og:description" content="Drive the whole editor from a script on the same computer.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/developers/lab.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/developers/lab.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>The lab - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details open><summary>Developers</summary><ul>
+            <li><a href="game-kit.html">The game kit</a></li>
+            <li><a href="unity.html">Unity, step by step</a></li>
+            <li><a href="companion.html">The companion API</a></li>
+            <li><a href="companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="mcp.html">MCP</a></li>
+            <li><a href="lab.html" aria-current="page">The lab</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#endpoints">Endpoints</a></li>
+          <li class="level-3"><a href="#post-labpreview_clip-motion-preview">POST /lab/preview_clip (motion-preview)</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#developers">Developers</a></li><li aria-current="page">The lab</li></ol></nav>
+<h1 id="the-lab">The lab</h1>
+<p>Drive the whole editor from a script on the same computer.</p>
+<p>Start <code>lumap --lab</code> to open the normal editor with a local automation service. It listens only
+on <code>127.0.0.1</code>, rejects browser-originated requests, and requires the random token written to
+the platform data folder under <code>lumap/lab/session.json</code>. The token and camera images stay on the
+machine.</p>
+<p>The standard-library client reads that session automatically:</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="python scripts/lab/lab.py snap camera.png --frames 5&#10;python scripts/lab/lab.py act '[{&quot;do&quot;:&quot;step&quot;,&quot;step&quot;:2}]'&#10;python scripts/lab/lab.py get /lab/state&#10;python scripts/lab/lab.py experiment scan-quality&#10;python scripts/lab/lab.py post /lab/act '[{&quot;do&quot;:&quot;identify&quot;}]'">Copy</button><pre tabindex="0"><code class="language-text">python scripts/lab/lab.py snap camera.png --frames 5
+python scripts/lab/lab.py act '[{&quot;do&quot;:&quot;step&quot;,&quot;step&quot;:2}]'
+python scripts/lab/lab.py get /lab/state
+python scripts/lab/lab.py experiment scan-quality
+python scripts/lab/lab.py post /lab/act '[{&quot;do&quot;:&quot;identify&quot;}]'</code></pre></div>
+<p><code>post PATH JSON</code> sends any JSON body (or <code>@file.json</code>) to any endpoint. The client names itself
+on the Lab pill with <code>X-Lumap-Lab-Client</code> (<code>--client Claude</code>, or <code>LUMAP_LAB_CLIENT</code>; <code>lab.py</code>
+by default), and says plainly when no lab is listening instead of printing a traceback.</p>
+<p>To have Claude Code make a whole show through the lab, use the <code>lumap-show</code> skill
+(<code>.claude/skills/lumap-show/SKILL.md</code>): it covers the camera check, scanning, fitting surfaces to
+real objects, content, music, cues and going live.</p>
+<p>An experiment creates <code>lab-runs/&lt;time&gt;-&lt;name&gt;/</code> with the camera, editor, state, metrics and a
+report ready for observations. This folder is ignored by Git. Use <code>act @actions.json</code> for a long
+action list.</p>
+<h2 id="endpoints">Endpoints <a class="heading-link" href="#endpoints" aria-label="Link to: Endpoints"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><code>GET /lab/ping</code> reports whether the server and editor are responsive.</li>
+<li><code>GET /lab/state</code> returns the editor, show, outputs, selections, readiness, scan and frame-rate
+state. A projector's <code>scan</code> is <code>{&quot;loading&quot;: true}</code> while the scan its show names is being
+read and <code>{&quot;error&quot;: &quot;...&quot;}</code> when it could not be. Each surface's <code>seen</code> is what its
+projector's scan says about it (<code>null</code> without a scan): <code>sharpest_px</code>, the finest stripe
+width (4, 8, 16 or 32 projector pixels; 64 for softer) that keeps half the contrast of the
+coarse stripes there, <code>sharp</code> (8 px or finer: text and thin lines read), <code>kept</code> (that share
+for each width), <code>black</code> (its typical brightness with the projector black, 0 to 255),
+<code>lift</code> (how much the projector's white brightens it), <code>dark</code> (<code>black</code> 40 or under: a
+picture keeps its contrast there by day) and <code>say</code>, plain words for a soft surface (&quot;box is
+out of the projector's focus: nothing thinner than about 32 px will read on it&quot;). A box near
+the projector is out of its depth of field. Scans made before this was kept (no
+<code>sharp.png</code> in the scan's folder) give <code>sharpest_px: null</code>. <code>{&quot;do&quot;: &quot;outline_surface&quot;, &quot;projector&quot;: &quot;wall&quot;, &quot;points&quot;: [[x, y], ...]}</code> adds a surface for an outline of any shape (normalised
+output coordinates): a quad over its bounding box that shows only inside the outline.
+When the projector has a scan, the sides that run along a step back in the room (the front
+edge of something standing before what is behind it) are pulled in by <code>guard</code> projector
+pixels (default 4, 0 for none) so light meant for the object does not spill past it; the
+result's <code>guarded</code> lists those sides (side i runs from point i to point i + 1).
+<code>{&quot;do&quot;: &quot;balance_levels&quot;}</code> sets each surface's level (<code>/surface/&lt;id&gt;/level</code>, 0 to 1, a
+scale on its colour) from the scan: what it sent back under white less black, median over
+its area; surfaces brighter than the darker third on their projector come down towards
+them, never below 0.25, and unseen ones go back to full. The result lists each surface's
+<code>brightness</code> and <code>level</code>. <code>{&quot;do&quot;: &quot;across_room&quot;, &quot;source&quot;: &quot;film&quot;}</code> lays one picture over the
+camera's whole view: every surface on a scanned projector (or those named in <code>surfaces</code>)
+shows the part of it where it stands, read through its face's plane (<code>source_quad</code>), so the
+picture runs on from one surface to the next and nothing is drawn in the gaps.
+<code>{&quot;do&quot;: &quot;share_picture&quot;, &quot;surfaces&quot;: [&quot;a&quot;, &quot;b&quot;]}</code> does the same for a group, the smallest
+box round them being the whole picture; <code>own_picture</code> undoes either. The result names the
+surfaces laid and those <code>skipped</code> (no scan, or not seen). <code>{&quot;do&quot;: &quot;pin&quot;, &quot;surface&quot;: &quot;face&quot;, &quot;name&quot;: &quot;nose&quot;, &quot;at&quot;: [x, y]}</code> puts a named pin on a four-corner surface (output 0..1; the
+same name moves it), <code>unpin</code> takes it off, and <code>GET /lab/surface/&lt;id&gt;/pins</code> lists them in
+the surface's own space (<code>at</code>), the output's, the projector's pixels and the camera's. <code>{&quot;do&quot;: &quot;seek&quot;, &quot;source&quot;: &quot;film&quot;, &quot;seconds&quot;: 69.2}</code> puts that
+moment of a film on the wall (answering <code>at</code>, where it went, and the film's <code>length</code>);
+pause the film first with <code>{&quot;do&quot;: &quot;param&quot;, &quot;address&quot;: &quot;/source/film/play&quot;, &quot;value&quot;: false}</code> to hold the frame while it is photographed. The ambient scene (what the room shows
+between shows) is changed one piece at a time, live or not:
+<code>{&quot;do&quot;: &quot;ambient_put&quot;, &quot;surface&quot;: &quot;lamp&quot;, &quot;content&quot;: {&quot;kind&quot;: &quot;clock&quot;, &quot;face&quot;: &quot;analog&quot;}}</code>
+puts a piece on a surface (give exactly one of <code>content</code>, <code>look</code> and <code>source</code>; <code>id</code> names it
+or replaces the piece of that id; <code>opacity</code>, <code>blend</code> and the part of the
+day are optional: <code>when</code> names it (<code>always</code>, <code>dawn</code>, <code>morning</code>, <code>midday</code>, <code>afternoon</code>,
+<code>golden</code>, <code>dusk</code>, <code>evening</code>, <code>night</code>), or <code>from</code> and <code>until</code> give its own hours, 0 to 24,
+past midnight when <code>until</code> is the smaller) and answers
+<code>piece</code>; every other piece stays as it is. <code>ambient_remove</code> (<code>id</code>), <code>ambient_clear</code> and
+<code>ambient_keep_wall</code> (one piece for every lit surface) are the rest.
+<code>{&quot;do&quot;: &quot;notice&quot;, &quot;app&quot;: &quot;Mail&quot;, &quot;title&quot;: &quot;Dinner at 8&quot;, &quot;body&quot;: &quot;see you there&quot;}</code> shows a
+notification on every notifications banner (<code>&quot;content&quot;: {&quot;kind&quot;: &quot;notifications&quot;}</code>), as if
+the computer had just had one: how a banner is checked on the wall. It takes the same road
+as the computer's own (it reaches the wall on the next frame and fires any notification rule
+whose topic matches the app). <code>&quot;image&quot;: &quot;&lt;path&gt;&quot;</code>
+gives it a picture (PNG, JPEG or GIF) as a message's photo would have: the file is read in
+the background and the notice comes once it has been (<code>{&quot;image&quot;: &quot;reading&quot;}</code>; no such file
+is an error).
+<code>{&quot;do&quot;: &quot;ambient_put&quot;, &quot;surface&quot;: &quot;door&quot;, &quot;content&quot;: {&quot;kind&quot;: &quot;now_playing&quot;, &quot;style&quot;: &quot;atelier&quot;}}</code> puts a live Now Playing + spectrum visualizer + master speaker volume panel there;
+<code>style</code> is <code>atelier</code>, <code>minimal</code>, <code>neon</code> or <code>retro</code>, and <code>show_art</code>, <code>show_visualizer</code>,
+<code>show_volume</code>, <code>show_progress</code>, <code>color</code>, <code>peak</code> and <code>wide</code> are optional and live-editable at
+<code>/source/&lt;id&gt;/*</code>.
+<code>{&quot;do&quot;: &quot;ambient_put&quot;, &quot;surface&quot;: &quot;panel&quot;, &quot;content&quot;: {&quot;kind&quot;: &quot;device_status&quot;, &quot;style&quot;: &quot;neon&quot;}}</code> puts a live device status panel there (the laptop's battery, its Wi-Fi and the
+phone's battery); <code>style</code> is <code>orb</code>, <code>minimal</code>, <code>neon</code> or <code>retro</code>, and <code>show_laptop</code>,
+<code>show_wifi</code>, <code>show_phone</code>, <code>show_labels</code>, <code>show_ssid</code>, <code>color</code> (<code>[r, g, b, a]</code>), <code>peak</code>,
+<code>layout</code> (<code>auto</code>, <code>row</code>, <code>stack</code>) and <code>wide</code> are optional. Its shape is measured from the
+surface, and <code>/source/&lt;id&gt;/style</code> and the rest change it live.
+<code>{&quot;do&quot;: &quot;ambient&quot;, &quot;enabled&quot;: true, &quot;after&quot;: 20, &quot;fade&quot;: 3, &quot;level&quot;: 0.8, &quot;on&quot;: true}</code>
+sets what is given: <code>on</code> shows it now or sends it away, <code>hold</code> keeps it off, <code>hour</code> holds an hour of the day
+(0 to 24) in place of the clock's so the pieces of that part of the day can be looked at now
+(<code>&quot;hour&quot;: null</code> follows the clock again). <code>ambient</code> in
+<code>/lab/state</code> has the settings, <code>state</code> (<code>off</code>, <code>waiting</code>, <code>fading_in</code>, <code>on</code>, <code>fading_out</code>),
+<code>mix</code>, <code>next_in</code>, <code>hour</code> (the hour it is at; null while no piece has hours of its own), <code>held_hour</code> and every piece in full. Never rewrite the show file for content:
+<code>{&quot;do&quot;: &quot;add_source&quot;, &quot;id&quot;: &quot;film&quot;, &quot;content&quot;: {&quot;kind&quot;: &quot;video&quot;, &quot;path&quot;: &quot;a.mp4&quot;}}</code> and
+<code>{&quot;do&quot;: &quot;set_content&quot;, &quot;surface&quot;: &quot;box&quot;, &quot;source&quot;: &quot;film&quot;}</code> add it without closing a window,
+and <code>param</code> works while live (it arrives as a controller's value would). <code>{&quot;do&quot;: &quot;square_surface&quot;, &quot;surface&quot;: &quot;box&quot;, &quot;checker&quot;: true}</code>
+moves a four-corner surface's corners so its picture is a rectangle on the face it lies on,
+as the camera sees it (the face's plane is fitted from the scan; <code>flat</code> says how much of the
+surface lies on it, <code>moved</code> how far the farthest corner went); <code>checker</code> puts a
+checkerboard on it in the same undo step. While a scan runs, <code>scan_story</code> says how it is going: what it is doing with the pattern
+that is up (<code>stage</code>), how exactly pixels are placed so far (<code>precision</code>, in projector pixels
+across and down), and how clearly each stripe pair read (<code>pairs</code>). <code>POST /lab/act</code> runs one or
+more editor actions.</li>
+<li><code>GET /lab/camera/drift</code> compares a fresh camera picture with each scan's photo of the room
+and answers, per projector, how far the camera has moved since that scan (<code>dx</code>, <code>dy</code>,
+<code>moved</code> in camera pixels; <code>score</code> and <code>sure</code> say how well the pictures matched). The light
+may differ: the pictures are matched by their edges. <code>{&quot;do&quot;: &quot;follow_camera&quot;, &quot;dx&quot;: ..., &quot;dy&quot;: ...}</code> shifts every scan by that move so it fits the camera where it stands now; the
+scans reload for a few seconds. The editor checks on its own every 15 s while the camera
+is on (never during a show or scan) and shows &quot;Camera moved N px since the scan&quot; with
+Re-align and Rescan when two checks in a row agree on 2 px or more.</li>
+<li><code>GET /lab/cameras.json</code> lists every configured camera slot (<code>id</code>, <code>name</code>, <code>role</code>, <code>device</code>,
+<code>busy</code>, <code>status</code>) along with <code>available</code> devices; <code>GET /lab/camera.png?camera=&lt;id&gt;</code>
+photographs a chosen camera slot or role (<code>main</code>, <code>second_view</code>, <code>audience_view</code>, <code>drawing</code>,
+<code>film_only</code>), and <code>{&quot;do&quot;: &quot;camera&quot;, &quot;camera&quot;: &quot;&lt;id&gt;&quot;, ...}</code> configures or holds a specific
+camera busy. <code>GET /lab/camera.json</code> returns camera details (<code>looking</code> is true while the cameras are still
+being listed, when an empty <code>devices</code> means &quot;not known yet&quot;, and <code>lag_ms</code> reports the last
+measured scan lag in milliseconds). <code>GET /lab/camera.png</code> (or <code>?settle_ms=300&amp;frames=3</code>)
+defaults its settle wait and median frame count from <code>camera_lag</code> when query parameters are
+omitted, and returns a settled per-pixel median. A camera that had to be started for the photo is waited
+for (up to 15 s): the settle time counts from its first picture of the room, and a camera
+that sends only black or a sign (a phone's loading spinner) is answered with 503 and why,
+never with a black photo (a camera that sends none for 15 s is started afresh once before
+that answer). A photo also leaves out frames that are a sign and frames taken
+while the camera's exposure is still moving (it waits up to 3 s for two frames in a row that
+agree), so one photo can be trusted without retaking it. During a show a photo is a still of
+the moment: one frame, taken as it comes. The camera stays open for a minute after each
+photo, and <code>{&quot;do&quot;: &quot;camera&quot;, &quot;hold&quot;: true}</code> keeps it open for 30 minutes (a number holds it
+that many seconds, <code>false</code> lets it go): a phone's camera opened afresh can frame the room up
+to a hundred pixels differently, which a scan does not survive. Design keeps the camera
+open too, once a projector has a scan. Each photo's <code>X-Lumap-Framing</code> header says, per
+scanned projector, how far its framing is from the scan's photo of the room (<code>dx</code>, <code>dy</code>,
+<code>moved</code> in camera pixels, <code>score</code>, <code>sure</code>); <code>lab.py snap</code> prints it. Photos only accept frames
+captured after the request arrived and attach <code>X-Lumap-Captured-At</code> (Unix ms) and
+<code>X-Lumap-Frame</code> (stream frame counter). If the stream stalls or sends repeated byte-identical
+frames (<code>frozen</code>), <code>/lab/state</code> reports <code>camera.status.state: &quot;frozen&quot;</code> and <code>GET /lab/camera.png</code>
+refuses with <code>503</code> instead of returning a stale or frozen frame. An action camera whose one
+live picture has ended reports <code>needs_restart</code>: only a person can bring it back (battery out
+and in), so waiting or asking again is no use. <code>{&quot;do&quot;: &quot;camera&quot;, &quot;busy&quot;: true}</code> holds the camera off (the phone is taking a call): it closes, and every
+photo, scan, check and recording answers 409 at once that it is busy, until <code>&quot;busy&quot;: false</code>; the state's <code>camera_busy</code> says so. The state's <code>camera_moved</code> is the camera's
+agreed shift since the scans with a plain <code>say</code>: content drawn through the scan is
+unaffected, anything kept in camera pixels from before is off by that much. <code>POST /lab/record</code> accepts <code>{&quot;seconds&quot;: 5}</code>, at most 120.</li>
+<li><code>GET /lab/projector/&lt;id&gt;.png</code> and <code>GET /lab/ui.png</code> capture the exact output and editor.
+A projector window that cannot be photographed (the editor is minimised, and then nothing
+paints) is drawn instead by the reference renderer, without the editor's handles or hand
+cursor. Keep the editor window up during a show: while it is minimised, eframe sleeps 10 ms
+every frame, so the projectors run a little slower.
+<code>GET /lab/ui/tree</code> returns accessible widgets; <code>POST /lab/ui</code> injects ONE event, a single
+object named by <code>kind</code> (not a list): <code>{&quot;kind&quot;: &quot;click&quot;, &quot;label&quot;: &quot;Scan the room&quot;}</code> (with
+<code>&quot;nth&quot;: 1</code> for the second of that label), <code>{&quot;kind&quot;: &quot;click_at&quot;, &quot;x&quot;: 120, &quot;y&quot;: 40}</code>,
+<code>{&quot;kind&quot;: &quot;type&quot;, &quot;label&quot;: &quot;Name&quot;, &quot;text&quot;: &quot;Dream&quot;}</code> (no <code>label</code>: the focused field),
+<code>{&quot;kind&quot;: &quot;key&quot;, &quot;key&quot;: &quot;Enter&quot;, &quot;modifiers&quot;: [&quot;ctrl&quot;]}</code>, <code>{&quot;kind&quot;: &quot;drag&quot;, &quot;from&quot;: [x, y], &quot;to&quot;: [x, y]}</code> or <code>{&quot;kind&quot;: &quot;scroll&quot;, &quot;x&quot;: 600, &quot;y&quot;: 400, &quot;dy&quot;: -120}</code>, in editor points
+from the window's top-left.</li>
+<li><code>POST /lab/scan</code> scans every output; <code>{&quot;projector&quot;:&quot;left&quot;}</code> scans one; <code>{&quot;careful&quot;: true}</code>
+scans carefully whatever the room (slower, for daylight: each stripe photographed slowly as
+the median of seven frames, fainter stripes read; a bright room gets it by itself). The
+answer's <code>careful</code> lists the projectors scanned carefully. Read results from
+<code>/lab/scan/&lt;id&gt;/photo.png</code>, <code>map.png</code>, <code>footprint.png</code>, <code>steps.png</code> (white where the room
+steps back, in the camera's view: the edges of things that stand in front of what is behind
+them), <code>unreached.png</code> (camera pixels inside the lit area that received no projector light,
+with occluding edges highlighted), <code>/lab/scan/&lt;id&gt;/features.json</code> (detected ledges, lips,
+corners and keep-dark clutter regions with <code>kind</code>, <code>outline</code>, <code>normal</code>, <code>keep_dark</code>,
+<code>score</code>), and <code>/lab/found/&lt;id&gt;</code> (each surface's <code>depth_step</code> is the share of its outline
+that runs along such a step). Each surface in <code>/lab/state</code> also includes <code>occlusion</code>
+(a plain note when an unreached shadow sits right beside one of its edges, or <code>null</code>). A
+projector's <code>scan</code> in the state lists <code>troubles</code>: areas of the camera's picture that were
+camera's picture that were clipped white, whose fine stripes blurred, or that the room's
+light washed out (<code>washed</code>: pale surfaces in daylight, which the projector brightens too
+little for stripes to read), with what to do. The state's <code>scan_running</code> says whether a scan is still going, and <code>scan_outcome</code> how it ended: <code>done</code>, <code>cancelled</code> or <code>failed: why</code>. A scan the lab starts closes the scan sheet automatically once it finishes (or pauses on an empty camera check) while preserving <code>scan_outcome</code> and <code>warnings</code> in state.
+A scan the lab starts does not stop for advice about the camera's aim unless the camera
+sees nothing; the advice comes back as <code>warnings</code>.
+A full scan then checks its unsure places close up (<a href="../rig/scan-details.html#how-the-scan-checks-itself">How the scan checks itself</a>); <code>{&quot;closeups&quot;: false}</code> leaves that out. The outcome's <code>closeups</code> gives <code>checked</code>,
+<code>planned</code>, <code>left_out</code>, <code>stopped</code> and <code>places[]</code>, each with its <code>projector</code>, <code>what</code>, <code>box</code>, <code>reason</code>, <code>surfaces</code>,
+settings (<code>level</code>, <code>low</code>, <code>surround</code>, <code>finest</code>, <code>frames</code>, <code>settle_ms</code>, <code>min_diff</code>) and what it
+changed (<code>read</code>, <code>improved</code>, <code>filled</code>, <code>flagged</code>, <code>moved</code>), or its <code>error</code> (<code>too bright here to read</code> where the projector brightens the box by under 3 grey levels).</li>
+<li><code>{&quot;do&quot;: &quot;scan_closer&quot;, &quot;surface&quot;: &quot;box&quot;}</code> checks one surface close up, as its inspector's
+<em>Scan closer</em> does; <code>{&quot;do&quot;: &quot;scan_closer&quot;, &quot;box&quot;: [x0, y0, x1, y1]}</code> (projector pixels, with
+<code>&quot;projector&quot;</code>, else the first scanned one) checks a box. The action list waits for it and
+answers the same <code>closeups</code> record. Refused during a show.</li>
+<li><code>closeup</code>, <code>projector_check</code> and <code>outline_check</code> work while live as long as no show is
+running: a room that idles in its ambient scene is always live, and the scene steps aside for
+the check's pictures and comes back afterwards. During a show they refuse.</li>
+<li><code>POST /lab/closeup</code> with <code>{&quot;projector&quot;: &quot;wall&quot;, &quot;box&quot;: [x, y, w, h]}</code> (projector
+pixels) scans that box again close-up and reads it into the room scan: grey everywhere
+else so a phone's exposure holds still, stripes lit for what the object reads under that
+grey (or <code>&quot;level&quot;</code> and <code>&quot;low&quot;</code>), 4 pixel stripes at the finest (<code>&quot;finest&quot;: 2</code>). The
+answer says how many camera pixels read and to what band width. About a minute.
+<code>&quot;slow&quot;: true</code> reads an area daylight washes out (a <code>washed</code> trouble): full-brightness
+stripes, each photo the median of 7 frames taken 1.8 s after it goes up, and a floor of 3
+levels between a stripe and its inverse where the usual is 6. Several minutes for a box.</li>
+<li><code>POST /lab/projector_check</code> with <code>{&quot;projector&quot;: &quot;wall&quot;}</code> puts the projector white, then
+black, and says whether its light still lands where its scan saw it land: <code>moved</code> (<code>null</code>
+when the camera sees no light from it), <code>overlap</code> (how much of the two footprints agree, 0
+to 1), <code>dx</code> and <code>dy</code> (how far the footprint's centre moved, camera pixels), <code>size</code> (now over
+then), <code>camera</code> (the camera's own shift, found from the black photos and taken out),
+<code>inside</code> (the share of the light seen now that lands inside the scan's footprint), <code>seen</code>
+(the share of the scan's footprint seen lit now) and <code>say</code>. Moved means light landing
+outside the scan's footprint, or, with the whole picture seen, under 85 % overlap, over
+4 px, or over 10 % bigger or smaller: a knocked, re-zoomed or keystoned projector. By day
+the camera sees the projector's light only on dark surfaces (pale paint brightens by a few
+levels), so <code>seen</code> falls: that is not a move. Where it can be seen its brightening is then
+matched with the scan's to find any shift, and when that cannot be told <code>moved</code> is <code>null</code>
+and <code>say</code> asks for the curtains closed or after dark. Two photos, a few seconds.</li>
+<li><code>{&quot;do&quot;: &quot;align_check&quot;, &quot;surfaces&quot;: [&quot;box&quot;], &quot;apply&quot;: false}</code> is the editor's alignment
+check (every visible surface when <code>surfaces</code> is empty or left out): each surface's outline
+is projected as thin lines on grey and photographed with and without, and every side
+measured against the object's edge. The action list waits for it (a few seconds a
+projector). <code>result.surfaces[].sides[]</code> gives each side's <code>name</code>, <code>offset</code> (median, camera
+pixels, + = the line landed outside the object), <code>ends</code> (a straight side's offsets at its
+two ends), <code>worst</code>, <code>samples</code>, <code>within</code> (the <code>tolerance</code>, 1 camera pixel unless given) and
+<code>move_px</code> (the correction, projector pixels), or <code>measured: false</code> with <code>why</code> (<code>on_frame</code>,
+<code>not_in_camera</code>, <code>too_short</code>, <code>no_edge</code>, <code>no_line</code>, <code>over_exposed</code>) and <code>reason</code>. A surface
+that could not be checked at all has <code>checked: false</code> and <code>why</code>. <code>&quot;apply&quot;: true</code> moves the
+surfaces by the corrections as one undo step after the check (<code>applied</code>); <code>&quot;auto&quot;: true</code>
+applies and checks again until <code>aligned</code>, three rounds at most (<code>worst_by_round</code>). Refused
+while live.</li>
+<li><code>POST /lab/outline_check</code> with <code>{&quot;projector&quot;: &quot;wall&quot;, &quot;points&quot;: [[x, y], ...]}</code>
+(projector pixels) draws the outline on the wall as a thin line on grey, photographs it
+with and without, finds the object's real edge in the photo (<code>&quot;step&quot;</code>: <code>darker</code> when the
+object is brighter than what is behind it, <code>brighter</code>, or <code>either</code>) and measures the line
+against it all the way round. The answer has <code>median</code> and <code>worst</code> in camera pixels, how
+much of the line was <code>seen</code>, and <code>corrected</code>: the outline put right, in projector pixels.
+The edge is found in the grey photo taken for the check, not in the scan's, so a camera
+that has moved since the scan does not show up as a miss. <code>over_exposed</code> is the share of
+the outline where the object reads white (a line blooms there and no number is given;
+dim the room's light on it or the grey), and <code>on_frame</code> the share that is the edge of
+the projector's own picture, not of the object. Several outlines go as <code>&quot;outlines&quot;: [[[x, y], ...], ...]</code> (up to 64): two lines side by side read as one, so outlines that share an
+edge or run within 16 projector pixels of each other are photographed in different <code>sets</code>
+after one shared grey photo, and the answer's <code>outlines</code> has one answer per outline (an
+outline the camera does not see answers <code>ok: false</code> with its <code>error</code>).</li>
+<li><code>GET /lab/found/&lt;projector&gt;</code> lists the surfaces the scan found, each with <code>depth_step</code> (how
+much of its outline runs along a step back in the room), <code>stretch</code> (how much more the
+projector's pixels spread on it than on the main wall) and <code>shallow</code> (over 2.5: the light
+grazes it and nothing drawn there reads).</li>
+<li><code>POST /lab/realign</code> performs the drift check and re-alignment.</li>
+<li><code>POST /lab/locate_controller</code> finds the lamps in the room one after another: every light bar
+goes dark, one is lit white, the camera finds it, and its place is put on any scanned
+projector and surface. With no body it is every lamp that is switched on (with no lamp chosen,
+the one controller); <code>{&quot;pad&quot;: &quot;Shelf&quot;}</code> is one, by its name, its id or its number as a lamp. It
+returns <code>{&quot;ok&quot;: true, &quot;location&quot;: ..., &quot;lamps&quot;: [...]}</code>: <code>location</code> is the place of the first
+lamp that has one, and <code>lamps</code> has every lamp with its <code>number</code>, <code>id</code>, <code>name</code>, <code>here</code> and
+<code>location</code>. Places are kept in the show (<code>[[game.lamps]]</code>, or <code>[game].controller_location</code>
+with no lamp chosen) and in <code>stage.json</code>. <code>GET /lab/state</code> has <code>game.controllers</code> (every
+controller with its name, role and battery) and <code>game.lamps</code>.</li>
+<li><code>POST /lab/preview</code> takes <code>{&quot;projector&quot;: &quot;&lt;id&gt;&quot;, &quot;png&quot;: &quot;&lt;base64 PNG&gt;&quot;, &quot;seconds&quot;: 1.2}</code>,
+displays the image on <code>projector</code>, waits <code>seconds</code> (scaled up for measured camera lag when
+needed) until exposure settles, photographs it through the camera, clears the projector back to
+normal, and returns the camera PNG. Concurrent requests are queued one at a time so multiple
+clients never collide on the wall.</li>
+<li><code>POST /lab/preview/schedule</code> queues a dark-hour preview (<code>{&quot;projector&quot;: &quot;&lt;id&gt;&quot;, &quot;hour&quot;: 21, &quot;lock_exposure&quot;: true, &quot;seconds&quot;: 1.2}</code>) shown in <code>/lab/state.scheduled_previews</code> and ready to
+run once the local hour enters the dark-hour window.</li>
+<li>Editor-only surface &amp; scan actions let lab scripts act without raw clicks:
+<code>{&quot;do&quot;: &quot;delete&quot;}</code> (<code>surface</code>, <code>cue</code>, <code>source</code>, or selection), <code>{&quot;do&quot;: &quot;duplicate&quot;}</code> (<code>surface</code>
+or <code>cue</code>), <code>{&quot;do&quot;: &quot;lock&quot;, &quot;surface&quot;: &quot;...&quot;, &quot;locked&quot;: true}</code>, <code>{&quot;do&quot;: &quot;align&quot;, &quot;surface&quot;: &quot;...&quot;, &quot;op&quot;: &quot;flip_h&quot;}</code> (<code>flip_h</code>, <code>flip_v</code>, <code>rotate</code>, <code>fit</code>, <code>center</code>, <code>match_aspect</code>),
+<code>{&quot;do&quot;: &quot;curve&quot;, &quot;surface&quot;: &quot;...&quot;, &quot;curved&quot;: true}</code>, <code>{&quot;do&quot;: &quot;mask&quot;, &quot;surface&quot;: &quot;...&quot;, &quot;action&quot;: &quot;add&quot;}</code> (<code>add</code>, <code>clear</code>, <code>invert</code>, with optional <code>points</code>), <code>{&quot;do&quot;: &quot;scan_control&quot;, &quot;verb&quot;: &quot;close&quot;}</code> (<code>start</code>, <code>cancel</code>, <code>close</code>, <code>retry</code>, <code>accept</code>), and
+<code>{&quot;do&quot;: &quot;illusion_viewpoint&quot;, &quot;id&quot;: &quot;sofa&quot;, &quot;pairs&quot;: [...]}</code> for 3D perspective viewpoints.</li>
+<li><code>GET /lab/vision/&lt;name&gt;.png</code> returns available vision diagnostics such as edges, facets,
+shadow masks and tracked spots.</li>
+<li><code>GET /lab/logs?lines=300&amp;level=debug&amp;grep=text</code> returns the app's most recent log lines
+(1 to 5000, at <code>error</code>, <code>warn</code>, <code>info</code>, <code>debug</code> or <code>trace</code> and up, only those containing
+<code>grep</code>) and the path of this run's log file.</li>
+<li><code>GET /lab/activity?since=N</code> returns the last 50 recorded automation actions, the active
+<code>X-Lumap-Lab-Client</code> label (<code>&quot;Claude&quot;</code>, or <code>&quot;Lab&quot;</code> by default), and whether the operator has
+clicked <strong>Pause the lab</strong> in the top-bar Lab pill (while paused, mutating calls answer HTTP
+<code>423</code> while read endpoints keep working).</li>
+<li><code>GET /lab/rig</code>: reports current rig ownership (<code>busy</code>, <code>holder</code>: <code>idle</code>, <code>lab</code>, <code>operator</code>, or <code>manual</code>, detailed <code>holds</code> flags, <code>hold_remaining_secs</code>) and camera readiness (<code>configured</code>, <code>frames_seen</code>, <code>fresh</code>, <code>last_frame_age_ms</code>) so callers can inspect or wait cleanly without guessing.</li>
+<li><code>POST /lab/lint</code> (<code>?projector=&lt;id&gt;</code> + raw PNG body, or <code>{&quot;projector&quot;, &quot;png_base64&quot;}</code>): inspects a candidate projector PNG frame against edge blends, scanned depth steps/unseen gaps, pale overdrive caps, scanned room edges, and focus sharpness without modifying the show.</li>
+</ul>
+<p>Every raw request needs <code>X-Lumap-Lab: &lt;token&gt;</code> and a localhost <code>Host</code> header (when HTTP <code>401</code> is returned after a lab restart, re-read the lab session file on disk for the new token). Camera names
+never leave the lab: every answer calls each camera by its alias, <code>camera 1</code>, <code>camera 2</code> (in
+the order <code>GET /lab/camera.json</code> lists them), and <code>{&quot;do&quot;: &quot;camera&quot;, &quot;device&quot;: &quot;camera 2&quot;}</code>
+chooses one by it. <code>open</code> keeps the camera and the open projector windows the lab chose, and
+<code>{&quot;do&quot;: &quot;new&quot;, &quot;keep&quot;: &quot;outputs&quot;}</code> starts a new show with this one's projectors, their scans,
+their open windows and the camera (the result lists the projectors kept). Actions mirror the
+editor: open/demo/new/save, step/select, add a surface, set corners, apply a look, set a parameter,
+store or GO a cue, identify, overlay or show a pattern, open/close outputs, go live/leave, undo,
+redo, wait, choose a camera, set the camera's picture upright (<code>{&quot;do&quot;: &quot;camera_rotation&quot;, &quot;degrees&quot;: 90}</code> turns it a quarter clockwise from the picture as the camera sends it, finds and
+cuts off the black bars a phone on its side sends, and takes <code>&quot;mirror&quot;: true</code> to flip it; the
+answer says the turn, the flip and the crop; refused live, and scans taken another way are not
+used until the projectors are scanned again) and start or stop a recording (<code>{&quot;do&quot;:&quot;recording&quot;,&quot;on&quot;:true}</code>, with <code>&quot;name&quot;: &quot;take one&quot;</code> for its
+file's name in place of the show's; the
+state's <code>recording</code> block says how it stands and how the last one ended: <code>adding_sound</code> while
+the show's music is laid under the film, and in <code>last</code>, <code>sound</code> (true when the saved video has
+the music) and <code>sound_problem</code> (why not, when music played but could not be added)). Run the
+client with <code>--help</code> for its commands.</p>
+<p>Every action, by its <code>do</code>, with the control that does the same in the editor:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Endpoints"><table class="api-table">
+<thead><tr><th scope="col"><code>do</code></th><th scope="col">In the editor</th></tr></thead>
+<tbody>
+<tr><td><code>open</code>, <code>demo</code>, <code>new</code>, <code>save</code></td><td>Menu: Open, the start page's demo, New show, Save</td></tr>
+<tr><td><code>step</code>, <code>select</code></td><td>the step tabs; clicking a projector, surface, content or cue (<code>&quot;what&quot;: &quot;cue&quot;</code> picks it in the cue list)</td></tr>
+<tr><td><code>add_surface</code>, <code>rename_surface</code>, <code>straight_screen</code>, <code>outline_surface</code></td><td>&quot;+ surface&quot; (accepts optional <code>&quot;name&quot;</code> and <code>&quot;corners&quot;</code>); Rename surface (both also work live when idle); Map's &quot;+ Add&quot; ▸ &quot;Straight screen&quot;; &quot;Tools&quot; ▸ &quot;Pick Surface&quot;</td></tr>
+<tr><td><code>set_corners</code>, <code>square_surface</code>, <code>snap_edges</code>, <code>make_level</code>, <code>pin</code>, <code>unpin</code></td><td>dragging corners; the surface inspector's &quot;Fit to scan&quot; ▸ &quot;Square to the object&quot;, &quot;Snap to edges&quot;, &quot;Make level&quot;; &quot;Tools&quot; ▸ &quot;Pin a point&quot;</td></tr>
+<tr><td><code>align_check</code></td><td>&quot;Check alignment of all surfaces&quot;; a surface inspector's &quot;Check alignment&quot;; the sheet's &quot;Apply corrections&quot;</td></tr>
+<tr><td><code>scan_closer</code></td><td>a surface's &quot;Scan closer&quot;; the sheet's &quot;Skip the close-up checks&quot;</td></tr>
+<tr><td><code>balance_levels</code>, <code>across_room</code>, <code>share_picture</code>, <code>own_picture</code>, <code>follow_camera</code></td><td>Map's &quot;Tools&quot; ▸ &quot;Balance levels&quot;; the surface menu; the status bar's &quot;Re-align&quot;</td></tr>
+<tr><td><code>apply_look</code>, <code>seek</code>, <code>param</code></td><td>&quot;Apply look&quot;; the content's &quot;Position&quot;; any slider or toggle with an address</td></tr>
+<tr><td><code>store_cue</code>, <code>go</code>, <code>stop_show</code>, <code>add_songs</code>, <code>make_show</code>, <code>clear_show</code></td><td>Show: &quot;Store this look&quot;, &quot;GO&quot;, &quot;Stop all&quot;, &quot;Add songs&quot;, &quot;Make the show&quot;, &quot;Remove made show&quot;</td></tr>
+<tr><td><code>identify</code>, <code>overlay</code>, <code>show_pattern</code>, <code>open_window</code>, <code>close_window</code></td><td>&quot;Identify&quot;; a projector's Calibration (&quot;Gamma match&quot;); its &quot;Test pattern&quot; picker; &quot;Open window&quot; / &quot;Close window&quot;</td></tr>
+<tr><td><code>go_live</code>, <code>leave_live</code>, <code>undo</code>, <code>redo</code>, <code>wait</code></td><td>&quot;Go live&quot;; Escape twice; Undo; Redo; (pacing only)</td></tr>
+<tr><td><code>camera</code>, <code>recording</code></td><td>Setup's &quot;Camera&quot;; &quot;Record the show&quot;</td></tr>
+<tr><td><code>save_mapping</code>, <code>apply_mapping</code>, <code>export_mapping</code>, <code>import_mapping</code>, <code>delete_mapping</code></td><td>Map: &quot;Tools&quot; ▸ &quot;Mappings&quot; menu &amp; &quot;Room spots &amp; backups&quot; (save/export/import/delete projector spots)</td></tr>
+<tr><td><code>game</code>, <code>lamp</code></td><td>Show's Game Mode, Stage Kit export, rumble; Room Lamp &amp; Light Bridge</td></tr>
+<tr><td><code>rule</code>, <code>notify</code></td><td>Ambient's Automations (IFTTT) rules &amp; &quot;Send test notification&quot;</td></tr>
+<tr><td><code>companion</code></td><td>Show's AI Companion (<code>lumap.companion.v1</code>): face, speech bubble/TTS, safe move, dead zones, show pause, idle sleep, clutter avoidance, adaptive text scaling, simulated view (<code>GET /lab/companion/view.png</code>, <code>zones.json</code>, <code>events.json</code>), SDK</td></tr>
+</tbody></table></div>
+<p>Every action answers <code>ok</code>, or <code>ok: false</code> with an <code>error</code> saying why: a name that is not there,
+nothing to undo, or something the show cannot do now. While the show is live the lab may do
+what a person at the show-mode screen can (step, select, <code>go</code>, <code>stop_show</code>, <code>param</code> the way OSC
+sets it, <code>seek</code>, <code>recording</code>, <code>save</code>, <code>open_window</code>, <code>follow_camera</code>, keeping the camera open or
+holding it off) and is refused the rest with the reason, never answered <code>ok</code> for an edit it did
+not make. A close-up, projector check or outline check has the wall to itself: a scan, another
+check or <code>show_pattern</code> asked for meanwhile is refused until it is done.</p>
+<p>The music and the show maker are actions too. <code>{&quot;do&quot;: &quot;add_songs&quot;, &quot;paths&quot;: [...]}</code> adds audio
+files to the show's music and <code>{&quot;do&quot;: &quot;make_show&quot;}</code> makes the show (<code>&quot;minutes&quot;: 10</code> for a set
+length; as long as the music otherwise). Both do their slow part in the background: <code>music</code> in
+<code>/lab/state</code> lists the songs once they are read, and <code>music.making</code> says what the show maker is
+doing and is <code>null</code> when it is done. <code>{&quot;do&quot;: &quot;go&quot;}</code> starts a made show and its music, <code>run</code> in
+<code>/lab/state</code> says where it is (<code>elapsed</code>, <code>total</code>, <code>song</code>, <code>next_in</code>), <code>{&quot;do&quot;: &quot;stop_show&quot;}</code> stops
+it, and <code>{&quot;do&quot;: &quot;clear_show&quot;}</code> takes a made show out again.</p>
+<p><code>busy</code> in <code>/lab/state</code> becomes <code>true</code> if the show stays below 20 fps for several seconds while live, and <code>pace</code> says where the frames of the last two seconds went, in milliseconds a
+frame: <code>frame_ms</code> from one frame to the next, lumap's own work by part (<code>show_ms</code>, <code>camera_ms</code>,
+<code>upkeep_ms</code>, <code>panels_ms</code>, <code>windows_ms</code>), <code>waiting_ms</code> for the rest (the graphics card showing
+the frame, a display's refresh), <code>worst_ms</code>, <code>slowest_part</code> (<code>slowest_ms</code>), and
+<code>heaviest_sources</code> (<code>[{id, ms}]</code>). A show that runs slow with little work and much waiting is not
+short of processor.</p>
+<ul>
+<li><code>GET /lab/state</code> also gives each mapped surface a <code>usable_area</code> object reporting the clear,
+un-feathered projector area (<code>clear_fraction</code>, pixel rect <code>clear_px</code>), scan focus
+(<code>sharpest_px</code>, <code>sharp</code>), and ambient brightness (<code>black</code>, <code>lift</code>, <code>dark</code>). Each entry of <code>content</code> says how late its picture is (<code>behind</code>, in seconds): a film whose decoder
+does not keep up with the show's clock falls behind against the live cue clock, and anything over <code>0.5 s</code>
+shows in both <code>/lab/state</code> (<code>content[].behind</code>) and the status bar.</li>
+</ul>
+<p><code>game</code> in <code>/lab/state</code> reports Game Mode (<code>enabled</code>, <code>phase</code>, <code>sender</code>, <code>builtin</code>, <code>hud</code>,
+<code>last_export</code>), connected controller status + <code>location</code>, beacon scan state, and Room Lamp /
+Ambient Light Bridge state (<code>lamp.mode</code>, <code>tile</code> (the editor's Controller Lamp tile: <code>Follow Show</code>, <code>Ambient Glow</code>, <code>Light Bridge</code> or <code>Lamp Off</code>), <code>effect</code>, <code>ambient</code>, <code>brightness</code>,
+<code>active_rgb</code>, <code>owner</code>, <code>bridge</code> with <code>ready</code> and its <code>readiness</code> banner: the bridge animates
+only once the controller is located inside a projector's light). <code>{&quot;do&quot;: &quot;game&quot;, &quot;builtin&quot;: true, &quot;rumble&quot;: &quot;portal&quot;, &quot;export&quot;: &quot;&lt;dir&gt;&quot;}</code> starts or
+stops the running room game, toggles Spout Game Mode (<code>enabled</code>), restarts (<code>restart</code>), exports Stage Kit,
+or triggers haptic rumble (<code>rumble</code>); <code>{&quot;do&quot;: &quot;lamp&quot;, &quot;mode&quot;: &quot;ambient&quot;, &quot;ambient&quot;: &quot;light_bridge&quot;}</code> drives the Room Lamp and Ambient Light Bridge live.</p>
+<p><code>automations</code> in <code>/lab/state</code> lists active IFTTT <code>When -&gt; Then</code> rules (<code>rules</code>, <code>enabled_count</code>),
+recent notifications (<code>recent</code>), and starter <code>presets</code> (<code>sunset_evening</code>, <code>messages_hallway</code>,
+<code>battery_low_status</code>, <code>nobody_home_blackout</code>, <code>friday_night_mix</code>, and more). Rules support
+triggers (notifications, cues, ambient changes, sun events, weekday/time schedules, battery
+low, Wi-Fi lost, room empty, someone comes in, presence, music changes, projector moved,
+camera/controller inputs), optional <code>IF</code> conditions (including <code>sun_is</code>), <code>run_during_show</code> (off
+by default during a running show), <code>Blackout</code> / <code>ShowSurface</code> / <code>FlashSurface</code> /
+<code>AmbientPreset</code> / <code>StylePack</code> / <code>AmbientPieceVisible</code> / <code>CreatureAct</code> actions, and each rule's
+Live Trace line (<code>trace</code>: <code>&quot;Fired 2m ago&quot;</code>, <code>&quot;Blocked: After sunset false (just now)&quot;</code>). A
+<code>preset</code> is fitted to the show (its surface, cue and zone names) the way the card's blueprint
+buttons fit it. Use <code>{&quot;do&quot;: &quot;rule&quot;, &quot;preset&quot;: &quot;sunset_evening&quot;}</code> (or <code>rule</code>, <code>enable</code>, <code>disable</code>, <code>remove</code>, <code>test</code>) and
+<code>{&quot;do&quot;: &quot;notify&quot;, &quot;topic&quot;: &quot;alert&quot;, &quot;title&quot;: &quot;...&quot;}</code> to trigger notification haptics, lightbar
+flashes, and projector wall toasts cleanly while live.</p>
+<h3 id="post-labpreview_clip-motion-preview"><code>POST /lab/preview_clip</code> (<code>motion-preview</code>) <a class="heading-link" href="#post-labpreview_clip-motion-preview" aria-label="Link to: POST /lab/preview_clip (motion-preview)"><span aria-hidden="true">#</span></a></h3>
+<p>Shows a live source (<code>source</code>) on <code>projector</code> over <code>seconds</code> (<code>0.5..=15.0</code>) and captures <code>frames</code> (<code>3..=5</code>, default <code>4</code>) fresh camera photos spread across that motion window, returning JSON:
+<code>{&quot;projector&quot;, &quot;source&quot;, &quot;seconds&quot;, &quot;frames&quot;: [{&quot;index&quot;, &quot;at_seconds&quot;, &quot;width&quot;, &quot;height&quot;, &quot;png_base64&quot;}, ...]}</code>.</p>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="mcp.html">MCP</a><span>Let an AI app use lumap's tools.</span></li>
+            <li><a href="../reference/cli.html">Command line</a><span>Everything lumap does without its window, and the options for starting it.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="mcp.html"><span>Previous</span>MCP</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/lab.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20lab&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Flab.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.14.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+</body>
+</html>

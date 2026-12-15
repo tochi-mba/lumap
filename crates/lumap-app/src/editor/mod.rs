@@ -6,6 +6,7 @@ mod canvas_dock;
 mod canvas_menu;
 mod copilot;
 mod displays;
+pub mod docs_reference;
 #[cfg(test)]
 mod e2e_tests;
 mod event_loop;
