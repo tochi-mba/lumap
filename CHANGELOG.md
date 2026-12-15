@@ -15,6 +15,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- lumap is now free for personal and other non-commercial use, under the PolyForm Noncommercial License 1.0.0; making money with it needs a commercial licence from REX Technologies. Versions up to 0.14.0 were released under MIT OR Apache-2.0 and stay so. The installer shows the licence.
 - The whole-room view and the companion's view of the wall take the projectors' pictures from the graphics card instead of drawing them again on the processor.
 - A projector's picture is drawn once however many places show it: the canvas, the stage and the monitors use what its window already drew, and a still scene is not drawn or blurred again at all.
 - Pictures, masks and effects nothing shows any more leave the graphics card after about twenty seconds, so a long session no longer fills its memory.

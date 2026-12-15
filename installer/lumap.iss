@@ -33,6 +33,7 @@ VersionInfoCompany=REX Technologies
 ; A second installer would fight the first over the same files.
 SetupMutex=LumapSetup
 DefaultDirName={localappdata}\Programs\{#AppName}
+LicenseFile=..\LICENSE.md
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DefaultGroupName={#AppName}
@@ -79,8 +80,9 @@ Source: "{#Source}\lumap\examples\*"; DestDir: "{app}\examples"; Flags: ignoreve
 Source: "{#Source}\lumap\docs\*"; DestDir: "{app}\docs"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Source}\lumap\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\lumap\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Source}\lumap\LICENSE-MIT"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Source}\lumap\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\assets\fonts\LICENSE-Inter.txt"; DestDir: "{app}\assets\fonts"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\{#AppExe}"

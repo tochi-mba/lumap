@@ -28,7 +28,7 @@ and 304, `beatmap.rs:18` and `room/signals.rs:139` all fix four. A waltz gets it
 wrong place all night. One tempo between 60 and 180 with a pull towards 108 (`listen.rs:16`) will
 halve fast drum music and lose a song that changes speed. The beats themselves are found
 (`listen.rs:324`) and then thrown away: `showmaker.rs` keeps only tempo, bars and loudness, and
-`known_beat` makes four even beats out of each bar. *Fix:* this task.
+`known_beat` makes four even beats out of each bar.
 
 The plan: Better ears for files.
 

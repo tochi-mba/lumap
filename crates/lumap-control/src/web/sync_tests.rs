@@ -417,7 +417,7 @@ fn a_guest_link_does_not_help_anyone_guess_the_pin() {
     } else {
         "000000"
     };
-    let pair = |body: serde_json::Value| http(addr, "POST", "/api/pair", "", &body.to_string()).0;
+    let pair = |body: Value| http(addr, "POST", "/api/pair", "", &body.to_string()).0;
     for _ in 0..5 {
         // The right token beside a wrong PIN is a wrong PIN, and a pairing of the guest's own
         // in between does not start the count again.
