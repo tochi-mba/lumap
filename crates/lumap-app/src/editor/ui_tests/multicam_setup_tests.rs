@@ -286,7 +286,12 @@ fn an_action_camera_is_joined_only_on_a_click_after_saying_what_it_cuts_off() {
         .unwrap()
         .clone();
     assert_eq!(added.name, "ActionCam_7B12");
-    assert!(added.is_actioncam());
+    // Under the adapter it was joined on, which is all that tells two of them apart.
+    let used = match &added.kind {
+        CameraKind::ActionCam { adapter, .. } => adapter.clone(),
+        CameraKind::Device { .. } => None,
+    };
+    assert_eq!(used.as_deref(), Some("Wi-Fi 2"));
 }
 
 #[test]

@@ -104,7 +104,7 @@ fn window(fails: Option<String>) -> Harness<'static, LumapApp> {
 }
 
 fn shot(h: &mut Harness<'static, LumapApp>, name: &str) {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden");
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden");
     let name = name.replace(".png", ".actual.png").replace(',', "");
     h.render().unwrap().save(dir.join(name)).unwrap();
 }

@@ -35,7 +35,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A second controller that is only switched on no longer joins a game: it plays from its first press. A light the camera saw once no longer steers a game for ever.
 - When an action camera's live picture ends, the log says how long it ran, what it carried, and whether the camera still answered.
 - An action camera's picture that arrives cut short is plain grey below the cut, not filled with a made-up checkered pattern, and the log says what the first picture is made of and whether its data covers the whole of it.
-- An action camera is reached through the Wi-Fi adapter its camera slot names, so two action cameras on two adapters are no longer taken for one.
+- An action camera is reached through the Wi-Fi adapter its camera slot names, so two action cameras on two adapters are no longer taken for one. *Add (network) as a camera* keeps the adapter, so that no longer needs the show file edited, and two adapters that were given the same address are said to be just that.
 - *Pull 1080p SD card clip* speaks the action camera's own card protocol, down the connection its picture uses, and says beforehand that the live picture then ends until the camera's battery has been out. An AVI clip keeps its ending. Not tried on a real camera yet.
 - Words the companion speaks can no longer run as a command on the computer. They were pasted into a script in which curly quotes count as real ones, and a phone link, a program on the network or an AI's answer could send them; a sentence with a curly apostrophe also went unspoken. They are now handed over as data only.
 - A guest's link to the phone remote can no longer be used to guess the PIN of the full remote without limit.

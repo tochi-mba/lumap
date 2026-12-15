@@ -744,11 +744,11 @@ mod tests {
         assert_eq!(multi.view_cameras().len(), 1);
         assert_eq!(
             multi.camera_for(CameraRole::AudienceView).as_deref(),
-            Some("actioncam://192.168.100.1:8080")
+            Some("actioncam://192.168.100.1:8080?adapter=Wi-Fi 2")
         );
         assert_eq!(
             multi.views[0].kind.stream_key(),
-            "actioncam://192.168.100.1:8080"
+            "actioncam://192.168.100.1:8080?adapter=Wi-Fi 2"
         );
         let bound = CameraKind::ActionCam {
             address: "192.168.100.1".into(),

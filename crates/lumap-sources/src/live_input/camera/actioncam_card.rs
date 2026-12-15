@@ -148,6 +148,7 @@ pub fn open_card(device: &str, control_port: u16, patience: Duration) -> Result<
         // Nothing runs, or what ran had lost its channel: this is then the only client.
         Some(Err(RecvTimeoutError::Disconnected)) | None => {
             let addr = SocketAddr::V4(SocketAddrV4::new(host, control_port));
+            cfg.find_adapter()?;
             Control::new(
                 connect(addr, cfg.bind_addr)
                     .map_err(|e| format!("{ACTIONCAM_AWAY_MSG}. Nothing answered: {e}"))?,
