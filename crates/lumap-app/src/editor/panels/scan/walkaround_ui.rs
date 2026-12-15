@@ -5,7 +5,7 @@ use super::super::super::scan::room3d::{self, Room3d, RoomJob};
 use super::super::super::scan::walkaround::{
     check_spot_before_scan, detect_spot_change, SpotChange, WalkaroundSpot, WalkaroundState,
 };
-use super::super::super::scan::{self, walkaround_store, Kind, ScanData};
+use super::super::super::scan::{walkaround_store, Kind, ScanData};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, Color32, RichText, Stroke};
