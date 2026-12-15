@@ -682,15 +682,25 @@ fn crossing(input: &Input<'_>, tiles: &Tiles, area: [u32; 4]) -> (Vec<String>, u
 }
 
 /// The job for one box (projector pixels: left, top, width, height), its settings chosen for
-/// what the scan read there: a close-up asked for by hand. `None` when the camera saw too
-/// little of it.
+/// what the scan read there: a close-up asked for by hand. A place with nothing wrong is read
+/// as one only coarsely read: finer, and lit for it. `None` when the camera saw too little of it.
 pub fn job_for(input: &Input<'_>, area: [u32; 4]) -> Option<Job> {
+    job_or(input, area, Reason::Coarse)
+}
+
+/// The job for a box where two cameras disagree about what they see. The wall camera alone may
+/// find nothing wrong there: it is read again as a place whose readings disagree then.
+pub fn job_disagreeing(input: &Input<'_>, area: [u32; 4]) -> Option<Job> {
+    job_or(input, area, Reason::Uneven)
+}
+
+/// The job for one box, `otherwise` its reason when the scan shows nothing wrong there.
+fn job_or(input: &Input<'_>, area: [u32; 4], otherwise: Reason) -> Option<Job> {
     let size = (input.map.proj_w, input.map.proj_h);
     let scan = Closeup::new(size, area)?;
     let [x, y, w, h] = scan.area;
     let stats = input.judge(x, y, x + w, y + h)?;
-    // A place with nothing wrong is read as a place only coarsely read: finer, and lit for it.
-    let reason = stats.shares.main().unwrap_or(Reason::Coarse);
+    let reason = stats.shares.main().unwrap_or(otherwise);
     let settings = choose(reason, &stats);
     let tiles = input.tiles();
     let (surfaces, _) = crossing(input, &tiles, scan.area);

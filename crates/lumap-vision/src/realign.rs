@@ -16,9 +16,15 @@ pub struct Drift {
 }
 /// Maps an old projector point through the fixed camera reference into the new scan.
 pub fn realign_point(old: &ProjectorMap, new: &Correspondence, p: Vec2) -> Option<Vec2> {
-    old.sample(p).and_then(|c| new.sample(c))
+    // The map gives the middle of a camera pixel, half a pixel in; `sample` takes its number.
+    old.sample(p)
+        .and_then(|c| new.sample(Vec2::new(c.x - 0.5, c.y - 0.5)))
 }
 /// Measures displacement between old and new scans.
+///
+/// The camera's lens does not come into it: both scans are read at the same camera pixel, so
+/// whatever bend it has is in both and cancels out. Straightening the pixels first would change
+/// nothing.
 pub fn drift(old: &ProjectorMap, new: &Correspondence) -> Drift {
     let mut n = 0;
     let (mut sum, mut max) = (0.0f64, 0.0f64);
@@ -58,5 +64,55 @@ pub fn camera_moved(a: &Gray, b: &Gray) -> f64 {
         0.0
     } else {
         (1.0 - dot / (aa * bb).sqrt()).clamp(0.0, 1.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A wide lens bends both scans the same way, so a moved projector is measured right.
+    #[test]
+    fn a_bent_lens_does_not_change_the_drift() {
+        let (w, h) = (320u32, 180u32);
+        let lens = crate::lens::LensDistortion {
+            k1: -0.25,
+            k2: 0.05,
+            ..crate::lens::LensDistortion::identity(w, h)
+        };
+        // The projector's picture fills the camera's, two projector pixels to a camera pixel.
+        let scan = |shift: f64| {
+            let proj: Vec<[f32; 2]> = (0..h)
+                .flat_map(|y| (0..w).map(move |x| Vec2::new(f64::from(x), f64::from(y))))
+                .map(|c| {
+                    let p = lens.undistort(c) * 2.0;
+                    let q = Vec2::new(p.x + shift, p.y);
+                    let inside = q.x >= 0.0
+                        && q.y >= 0.0
+                        && q.x < f64::from(2 * w)
+                        && q.y < f64::from(2 * h);
+                    if inside {
+                        [q.x as f32, q.y as f32]
+                    } else {
+                        [f32::NAN; 2]
+                    }
+                })
+                .collect();
+            Correspondence {
+                cam_w: w,
+                cam_h: h,
+                proj_w: 2 * w,
+                proj_h: 2 * h,
+                confidence: vec![200; proj.len()],
+                proj,
+                band: Vec::new(),
+            }
+        };
+        let old = scan(0.0).invert();
+        let still = drift(&old, &scan(0.0));
+        // Under what the Go live check calls moved, and about one camera pixel.
+        assert!(still.mean < 1.8, "{still:?}");
+        let moved = drift(&old, &scan(6.0));
+        assert!((moved.mean - 6.0).abs() < 1.5, "{moved:?}");
     }
 }

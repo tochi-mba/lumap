@@ -225,8 +225,12 @@ impl Run {
             return Ok(None);
         };
         let line = outline::line_alone(&photo, plain);
-        let photos = Photos { plain, line: &line };
         let scan = Arc::clone(&wall.scan);
+        let photos = Photos {
+            plain,
+            line: &line,
+            lens: scan.lens(),
+        };
         let to_cam = |p: Vec2| scan.map.sample(p);
         let slope = |c: Vec2| outline::local_map(&scan.corr, c, SLOPE_RADIUS).map(|(_, j)| j);
         for t in self.walls[self.at].sets[self.set].clone() {

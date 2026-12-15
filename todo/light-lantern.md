@@ -41,3 +41,5 @@ Done when: with one box in the relief, the shadow is on the far side from the la
 places in a test, longer when the lamp is lower; a frame takes under 8 ms on the laptop.
 
 Size: medium. Wow: 5.
+
+Note (2026-12-15, angry-hermann): The shading exists: virtual_light_shade in crates/lumap-vision/src/depth.rs, tested and not used, and ScanData::room3d() gives the room in three dimensions from two cameras' scans, without a scale. So the lamp's place is a share of the picture's width, not metres, and where the depth is not known the tile says why (Room3d::says). Test that the lit side of a box follows the lamp.
