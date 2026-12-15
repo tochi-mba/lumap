@@ -1,5 +1,9 @@
 /* lumap - REX Technologies. The ink/signal palette shared across REX products; dark by design. */
 
+/* Inter, from this site (assets/fonts, OFL); the text shows in a system font until it is here. */
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url("fonts/Inter-Regular.ttf") format("truetype")}
+@font-face{font-family:Inter;font-weight:500 900;font-display:swap;src:url("fonts/Inter-SemiBold.ttf") format("truetype")}
+
 :root{
   --ink:#080A09;
   --panel:#111512;

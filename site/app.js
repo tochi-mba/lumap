@@ -134,7 +134,8 @@ export function start(doc = globalThis.document, win = globalThis) {
   if (year) year.textContent = String(new Date().getFullYear());
   const platform = detectPlatform(win.navigator);
   applyPlatform(doc, platform);
-  if (typeof win.fetch === 'function') decorateDownload(doc, win.fetch.bind(win), platform);
+  // Only a page with a download button asks GitHub anything: the docs ask nobody.
+  if (typeof win.fetch === 'function' && doc.querySelector('[data-latest-installer]')) decorateDownload(doc, win.fetch.bind(win), platform);
 }
 
 start();

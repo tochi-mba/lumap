@@ -7,7 +7,8 @@ the Pages workflow runs it on every push, and so does `cargo xtask ci`.
 
 It is the REX family checker (title, company name, assets, anchors, alt text, draft words, GitHub
 owner) with the stricter rules other REX sites added: a language, one h1, a description, https
-only, unique ids, safe new-tab links, no inline handlers, a 404 page that works below the site
+only, unique ids, safe new-tab links, no inline handlers, pictures with a size, tables that scroll in
+their own box, named navigations, heading levels that do not skip, a 404 page that works below the site
 root, links between pages that resolve, and a sitemap that lists every page. Pages in folders
 (`site/docs/`, made by `cargo xtask docs`) are held to the same rules as those at the top.
 
@@ -43,6 +44,9 @@ FORBIDDEN_PATTERNS = (
 )
 """Text that means a draft escaped."""
 
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+"""Elements with no end tag."""
+
 REMOTE = ("http://", "https://", "data:", "//", "mailto:")
 
 
@@ -62,6 +66,11 @@ class PageParser(HTMLParser):
         self.images_without_alt: list[str] = []
         self.unsafe_blank: list[str] = []
         self.inline_handlers: list[str] = []
+        self.images_without_size: list[str] = []
+        self.loose_tables = 0
+        self.navs: list[str] = []
+        self.headings: list[int] = []
+        self._open: list[tuple[str, list[str]]] = []
         self._in_title = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -83,7 +92,17 @@ class PageParser(HTMLParser):
             self.hrefs.append(values["href"])
             if values.get("target") == "_blank" and "noopener" not in values.get("rel", ""):
                 self.unsafe_blank.append(values["href"])
+        if tag == "table" and not (self._open and "table-wrap" in self._open[-1][1]):
+            self.loose_tables += 1
+        if tag == "nav" or values.get("role") == "navigation":
+            self.navs.append(values.get("aria-label", ""))
+        if re.fullmatch("h[1-6]", tag):
+            self.headings.append(int(tag[1]))
+        if tag not in VOID:
+            self._open.append((tag, values.get("class", "").split()))
         if tag == "img":
+            if not (values.get("width") and values.get("height")):
+                self.images_without_size.append(values.get("src") or "(no src)")
             self.assets.append(values.get("src", ""))
             # An explicitly empty alt marks an image decorative; a missing one does not.
             if "alt" not in values:
@@ -96,6 +115,10 @@ class PageParser(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         if tag == "title":
             self._in_title = False
+        for depth in range(len(self._open) - 1, -1, -1):
+            if self._open[depth][0] == tag:
+                del self._open[depth:]
+                break
 
     def handle_data(self, data: str) -> None:
         if self._in_title:
@@ -161,6 +184,19 @@ def _check_page(site: Path, name: str, parsed: dict[str, PageParser], product: s
     for href in parser.hrefs:
         problems.extend(_check_link(site, name, parsed, href))
     problems.extend(f"image '{image}' has no alt text." for image in parser.images_without_alt)
+    problems.extend(
+        f"image '{image}' has no width and height, so the page jumps as it loads." for image in parser.images_without_size
+    )
+    if parser.loose_tables:
+        problems.append(f"{parser.loose_tables} table(s) not in a .table-wrap: on a phone the whole page would scroll sideways.")
+    if "" in parser.navs:
+        problems.append("a nav has no aria-label, so a screen reader cannot tell it from the others.")
+    shared = sorted({label for label in parser.navs if label and parser.navs.count(label) > 1})
+    if shared:
+        problems.append(f"navs share a label: {shared}.")
+    skips = [f"h{a} to h{b}" for a, b in zip(parser.headings, parser.headings[1:]) if b > a + 1]
+    if skips:
+        problems.append(f"heading levels skip: {', '.join(skips)}.")
     problems.extend(f"the new-tab link to '{href}' lacks rel=\"noopener\"." for href in parser.unsafe_blank)
     problems.extend(f"inline event handler '{handler}' found; use app.js." for handler in parser.inline_handlers)
     insecure = sorted(set(re.findall(r"http://[^\"'\s<>]+", html)))

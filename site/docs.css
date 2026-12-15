@@ -143,3 +143,23 @@ html{scroll-padding-top:88px}
   .docs-next{flex-direction:column}
   .docs-next .next{margin-left:0}
 }
+
+/* On paper: the text in black on white, with the addresses of links, and nothing to press. */
+@media print{
+  html,body.docs{background:#fff;color:#000;font-size:11pt}
+  .site-header,.site-footer,.docs-sidebar,.page-toc,.docs-foot,.docs-find,.heading-link,.copy-button,.skip-link{display:none!important}
+  .docs .container{width:auto;margin:0}
+  .docs-layout,.docs-cards{display:block;padding:0}
+  .docs-page{max-width:none;font-size:11pt;line-height:1.5}
+  .docs-page :is(h1,h2,h3,h4,p,li,td,th,strong,summary,time),.docs-card *{color:#000}
+  .docs-page :is(h2,h3,h4){break-after:avoid;border-color:#999}
+  .docs-page a{color:#000}
+  .docs-page p a[href]:not([href^="#"])::after,.docs-page li a[href]:not([href^="#"])::after{content:" (" attr(href) ")";font-size:.85em;overflow-wrap:anywhere}
+  .breadcrumbs a[href]::after{content:none!important}
+  .docs-page code,.docs-page kbd,.code-block pre{background:#fff;color:#000;border-color:#999}
+  .code-block,.callout,.table-wrap,.studio-tag,.docs-card,.api-table :is(th,td){background:#fff!important;color:#000;border-color:#999}
+  .callout-warning > p:first-child > strong:first-child{color:#000}
+  .code-block pre{padding:10px;white-space:pre-wrap}
+  .table-wrap{overflow:visible}
+  .docs-page :is(tr,img,.callout,.code-block){break-inside:avoid}
+}
