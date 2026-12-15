@@ -411,7 +411,7 @@ impl Editor {
             Selection::None => {}
             Selection::Source(id) => {
                 if self.project.source_in_use(&id) {
-                    self.status = format!("{id} is still used by a surface or a room view");
+                    self.problem(format!("{id} is still used by a surface or a room view"));
                     return;
                 }
                 self.edit_named(format!("Delete source {id}"), |p| {

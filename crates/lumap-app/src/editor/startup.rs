@@ -146,7 +146,8 @@ impl LumapApp {
             let command = match (&self.editor.path, on) {
                 (Some(show), true) => Some(show_command(&program(), show)),
                 (None, true) => {
-                    self.editor.status = "Save the show first: it starts from its file.".into();
+                    self.editor
+                        .problem("Save the show first: it starts from its file.");
                     None
                 }
                 (_, false) => None,

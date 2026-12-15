@@ -548,7 +548,7 @@ fn output_pill_reports_honest_states_and_popover_controls() {
 }
 
 #[test]
-fn hold_wall_freezes_output_scene_until_push_to_wall_fade() {
+fn hold_wall_freezes_output_scene_until_the_push() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     click(&mut h, "Output: Off");
@@ -581,11 +581,14 @@ fn hold_wall_freezes_output_scene_until_push_to_wall_fade() {
         "output_scene must remain frozen while Hold Wall is active"
     );
 
-    // Push to Wall (Fade) publishes the pending edit and stamps last_push_fade_at.
-    click(&mut h, "Push to Wall (Fade)");
-    assert!(h.state().editor.stage.last_push_fade_at.is_some());
+    // The push publishes the pending edit, and the wall is still held.
+    click(&mut h, "Push changes to wall");
+    assert!(h.state().editor.stage.wall_held);
     let pushed_now = h.state_mut().editor.output_scene("left").unwrap();
     assert_eq!(pushed_now.draws.len(), live_now.draws.len());
+    // The press that held the wall lets it go.
+    click(&mut h, "Hold Wall");
+    assert!(!h.state().editor.stage.wall_held);
 }
 
 #[test]

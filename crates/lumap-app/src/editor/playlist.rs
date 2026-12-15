@@ -144,7 +144,8 @@ impl LumapApp {
     /// Opens a setlist file in place of the playlist. Not while the playlist runs.
     fn open_setlist(&mut self) {
         if self.panels.playlist.phase.is_active() {
-            self.editor.status = "Stop the playlist before opening another setlist.".into();
+            self.editor
+                .problem("Stop the playlist before opening another setlist.");
             return;
         }
         let Some(path) = self.panels.dialogs.pick_setlist() else {
@@ -156,16 +157,19 @@ impl LumapApp {
     /// Opens the setlist saved or opened last. Not while the playlist runs.
     fn open_last_setlist(&mut self) {
         if self.panels.playlist.phase.is_active() {
-            self.editor.status = "Stop the playlist before opening another setlist.".into();
+            self.editor
+                .problem("Stop the playlist before opening another setlist.");
             return;
         }
         let Some(path) = self.settings.last_setlist.clone() else {
-            self.editor.status = "No setlist has been saved or opened yet.".into();
+            self.editor
+                .problem("No setlist has been saved or opened yet.");
             return;
         };
         self.panels.last_setlist = super::setlist::LastSetlist::of(Some(&path));
         if !self.panels.last_setlist.there {
-            self.editor.status = format!("The last setlist is gone: {}", path.display());
+            self.editor
+                .problem(format!("The last setlist is gone: {}", path.display()));
             return;
         }
         self.open_setlist_at(&path);

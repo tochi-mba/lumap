@@ -53,6 +53,33 @@ fn a_tab_says_that_it_is_the_open_one() {
 }
 
 #[test]
+fn blackout_is_put_on_and_ended_from_one_place_at_every_window_size() {
+    use crate::editor::panels::shell::END_BLACKOUT;
+    for width in [1000.0, 1280.0, 1536.0] {
+        let mut h = Harness::builder()
+            .with_size(egui::Vec2::new(width, 800.0))
+            .build_ui_state(
+                |ui, app: &mut LumapApp| app.frame(ui),
+                app(Editor::new(demo_project(), None)),
+            );
+        crate::theme::apply(&h.ctx);
+        h.run_steps(3);
+        let place = h.get_by_label("Blackout").rect();
+        press(&mut h, "Blackout");
+        assert!(h.state().editor.project.blackout, "{width}");
+        assert!(h.get_by_label(END_BLACKOUT).rect().intersects(place));
+        press(&mut h, END_BLACKOUT);
+        assert!(!h.state().editor.project.blackout, "{width}");
+        // Put on from somewhere else, the button knows.
+        h.state_mut().editor.project.blackout = true;
+        settle(&mut h);
+        assert!(h.query_by_label("Blackout").is_none());
+        press(&mut h, crate::editor::panels::shell::LIGHT_AGAIN);
+        assert!(!h.state().editor.project.blackout, "{width}");
+    }
+}
+
+#[test]
 fn what_could_not_be_done_stays_until_it_is_closed() {
     const WHY: &str = "A made-up reason: open a projector first.";
     let mut h = harness(Editor::new(demo_project(), None));

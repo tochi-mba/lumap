@@ -23,7 +23,7 @@ is on, or the master is at 0.
 
 1. Look at the output pill on the right of the top bar. `Output: Off` means no projector window
    is open: click it and choose **Show on wall**.
-2. If the line above the canvas says *The wall is black. Blackout is on.*, press `B` (or **Exit blackout**).
+2. If the line above the canvas says *The wall is black. Blackout is on.*, press `B` (or **End blackout**).
 3. Press `F10`. If it says *Blackout is on: the wall stays dark until it is lifted* or *The
    master is at 0: nothing will be seen*, press **Lift the blackout** or **Master to full**.
 4. Press `I` (**Identify**): each projector flashes its name on its wall. A name on the wrong

@@ -400,7 +400,7 @@ impl Editor {
     pub fn swap_pads(&mut self, a: &str, b: &str) -> bool {
         if !self.game_settings(|g| g.swap_pads(a, b)) {
             if self.show_mode {
-                self.status = "Controllers keep their parts while the show runs.".into();
+                self.problem("Controllers keep their parts while the show runs.");
             }
             return false;
         }

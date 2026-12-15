@@ -117,7 +117,7 @@ impl Editor {
         match self.write_autosave(now) {
             Ok(wrote) => wrote,
             Err(e) => {
-                self.status = format!("autosave failed: {e}");
+                self.problem(format!("autosave failed: {e}"));
                 false
             }
         }
@@ -293,7 +293,7 @@ impl Editor {
                 true
             }
             Err(e) => {
-                self.status = format!("cannot recover: {e}");
+                self.problem(format!("cannot recover: {e}"));
                 false
             }
         }

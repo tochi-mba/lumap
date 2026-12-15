@@ -663,7 +663,9 @@ fn the_camera_card_has_one_way_into_the_checks_and_one_locate_row() {
 #[test]
 fn a_zones_menu_test_fires_it_and_renames_it_with_its_ties() {
     use super::context_menu_tests::{item, right_click_at};
-    use crate::editor::panels::steps::control_menus::{NEW_ZONE_NAME, RENAME_ZONE, TEST_FIRE};
+    use crate::editor::panels::steps::control_menus::{
+        NEW_ZONE_NAME, PUT_BACK, RENAME_ZONE, TEST_FIRE,
+    };
     let _settings = settings_guard();
     let camera = camera("Camera for the zone menu (ui test)");
     let mut h = show_step(&camera);
@@ -706,7 +708,9 @@ fn a_zones_menu_test_fires_it_and_renames_it_with_its_ties() {
         h.state().editor.project.blackout,
         "what is learned for the zone fired"
     );
-    h.state_mut().editor.project.blackout = false;
+    open(&mut h, "door");
+    item(&mut h, PUT_BACK);
+    assert!(!h.state().editor.project.blackout);
 
     open(&mut h, "door");
     let field = h.get_by_role_and_label(Role::TextInput, NEW_ZONE_NAME);

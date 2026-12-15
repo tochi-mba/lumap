@@ -13,7 +13,12 @@ pub const NOT_IN_A_SHOW: &str =
 /// How long the way back is offered, as the length of most flashes and fades.
 pub const PUT_BACK_FOR: Duration = Duration::from_secs(10);
 
-/// What a tried rule found, to put back.
+/// What [`Editor::can_put_back`] and [`Editor::put_back_rule`] call camera zone `zone`.
+pub fn zone_key(zone: &str) -> String {
+    format!("zone {zone}")
+}
+
+/// What a tried rule or zone found, to put back.
 #[derive(Debug)]
 pub struct RuleTry {
     rule: String,
@@ -30,6 +35,31 @@ impl Editor {
     /// # Errors
     /// While the show runs, and when there is no such rule.
     pub fn try_rule(&mut self, id: &str, now_s: f64, now: Instant) -> Result<(), String> {
+        if !self.project.rules.iter().any(|r| r.id == id) {
+            return Err("That automation is not in the show any more.".into());
+        }
+        self.try_for_real(id, now, |e| {
+            e.test_rule(id, now_s);
+        })
+    }
+
+    /// Fires camera zone `zone` now as if somebody walked through it, and keeps what was there
+    /// before under [`zone_key`].
+    ///
+    /// # Errors
+    /// While the show runs.
+    pub fn try_zone(&mut self, zone: &str, now_s: f64, now: Instant) -> Result<(), String> {
+        self.try_for_real(&zone_key(zone), now, |e| {
+            e.test_fire_zone(zone, now_s);
+        })
+    }
+
+    fn try_for_real(
+        &mut self,
+        key: &str,
+        now: Instant,
+        run: impl FnOnce(&mut Self),
+    ) -> Result<(), String> {
         if self.show_mode {
             return Err(NOT_IN_A_SHOW.into());
         }
@@ -37,12 +67,11 @@ impl Editor {
         let project = Box::new(self.project.clone());
         let cues = self.cues.clone();
         let ambient = self.ambient.asked_for();
-        if !self.test_rule(id, now_s) {
-            return Err("That automation is not in the show any more.".into());
-        }
+        self.history.commit();
+        run(self);
         self.history.commit();
         self.rules.tried = Some(RuleTry {
-            rule: id.to_string(),
+            rule: key.to_string(),
             project,
             cues,
             ambient,
@@ -147,6 +176,21 @@ mod tests {
         assert!(e.put_back_rule("r", now));
         assert!(!e.ambient.asked_for());
         assert!(e.cues.since.is_none(), "no cue is left running");
+    }
+
+    #[test]
+    fn what_a_zone_did_is_put_back() {
+        let mut e = with_rule(Vec::new());
+        let map = &mut e.project.camera.map;
+        let key = lumap_core::cammap::CamKey::Zone {
+            zone: "door".into(),
+        };
+        map.learn(key, "/show/blackout", lumap_core::midimap::MidiMode::Switch);
+        let now = Instant::now();
+        e.try_zone("door", 1.0, now).unwrap();
+        assert!(e.project.blackout);
+        assert!(e.put_back_rule(&zone_key("door"), now));
+        assert!(!e.project.blackout);
     }
 
     #[test]

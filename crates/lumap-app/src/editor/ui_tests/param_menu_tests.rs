@@ -211,7 +211,7 @@ fn the_top_bars_blackout_and_output_pill_have_menus() {
     item(&mut h, TOGGLE_BLACKOUT);
     assert!(h.state().editor.project.blackout);
 
-    menu_on(&mut h, Role::Button, "Blackout");
+    menu_on(&mut h, Role::Button, "End blackout");
     item(&mut h, hold_label(false));
     assert!(h.state().editor.stage.wall_held);
 

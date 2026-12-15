@@ -400,7 +400,7 @@ impl Editor {
                 true
             }
             Err(why) => {
-                self.status = why;
+                self.problem(why);
                 false
             }
         }
@@ -453,7 +453,7 @@ impl Editor {
         let name = self.pad_name(id);
         if !self.game_settings(|g| g.set_pad_role(id, role, room.as_deref())) {
             if self.show_mode {
-                self.status = format!("{name} keeps its part while the show runs.");
+                self.problem(format!("{name} keeps its part while the show runs."));
             }
             return false;
         }
@@ -488,7 +488,7 @@ impl Editor {
         let was_lamp = game.is_lamp(id) && game.place_of(id).is_some();
         if !self.game_settings(|g| g.controller_roles.retain(|b| b.id != id)) {
             if self.show_mode {
-                self.status = format!("{name} keeps its part while the show runs.");
+                self.problem(format!("{name} keeps its part while the show runs."));
             }
             return false;
         }

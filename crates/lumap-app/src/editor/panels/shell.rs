@@ -227,6 +227,11 @@ fn slider_fits(ui: &egui::Ui, label: &str) -> bool {
     ui.available_width() >= need
 }
 
+/// What the Blackout button says while the wall is black.
+pub const END_BLACKOUT: &str = "End blackout";
+/// What the line above the canvas calls its End blackout, beside the one in the top bar.
+pub const LIGHT_AGAIN: &str = "End blackout and light the wall";
+
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn top_controls_items(
     ui: &mut egui::Ui,
@@ -318,23 +323,23 @@ fn top_controls_items(
 
     let push_to_wall = !editor.open_outputs.is_empty() && editor.stage.wall_held;
     let safety: &[&str] = if push_to_wall {
-        &["Push to wall", "Blackout"]
+        &["Push to wall", END_BLACKOUT]
     } else {
-        &["Blackout"]
+        &[END_BLACKOUT]
     };
-    if vp_w >= 1120.0 && fits(ui, safety) {
+    if fits(ui, safety) {
         if push_to_wall
             && crate::theme::primary_button(ui, "Push to wall")
                 .on_hover_text("Publish live canvas edits onto held projector outputs")
                 .clicked()
         {
-            editor.push_to_wall_fade();
+            editor.push_to_wall();
         }
         let blackout = editor.project.blackout;
         let bo_r = ui
             .add(
                 egui::Button::new(if blackout {
-                    RichText::new("Blackout")
+                    RichText::new(END_BLACKOUT)
                         .strong()
                         .color(crate::theme::DANGER_FG)
                 } else {
@@ -346,7 +351,11 @@ fn top_controls_items(
                     Color32::TRANSPARENT
                 }),
             )
-            .on_hover_text("Every projector black (B)");
+            .on_hover_text(if blackout {
+                "The picture comes back on every projector (B)"
+            } else {
+                "Every projector black (B)"
+            });
         hint_on_hover(
             &mut state.info_hint,
             &bo_r,

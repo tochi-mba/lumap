@@ -2,7 +2,7 @@
 
 use super::super::canvas::CanvasState;
 use super::super::Editor;
-use super::shell::Workspace;
+use super::shell::{Workspace, END_BLACKOUT, LIGHT_AGAIN};
 use super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
 use std::time::{Duration, Instant};
@@ -185,10 +185,12 @@ fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
                     }
                 }
                 if stage.blackout
-                    && ui
-                        .small_button("Exit blackout")
-                        .on_hover_text("Restore projector output (B)")
-                        .clicked()
+                    && crate::theme::named(
+                        ui.small_button(END_BLACKOUT)
+                            .on_hover_text("The picture comes back on every projector (B)"),
+                        LIGHT_AGAIN,
+                    )
+                    .clicked()
                 {
                     let now = editor.sources.time();
                     editor.toggle_blackout(now);

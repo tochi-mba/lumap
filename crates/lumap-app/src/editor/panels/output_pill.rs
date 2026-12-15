@@ -2,17 +2,19 @@
 //!
 //! Surfaces unambiguous preview-vs-live state (`Output: Off`, `LIVE: Disp 2`, `PREVIEW WINDOW`,
 //! `DISCONNECTED`, `HOLDING WALL`, `BLACKOUT`) plus 1-click wall controls (`Identify (1, 2, 3)`,
-//! `Test Card`, `Hold Wall`, `Push to Wall (Fade)`) and monitor click-to-assign.
+//! `Test Card`, `Hold Wall`, `Push changes to wall`) and monitor click-to-assign.
 
 use super::super::outputs::waiting_for_monitor;
 use super::super::{displays, Editor, MonitorInfo, Selection};
 use super::{hint_on_hover, steps::setup, Actions, PanelState};
-use crate::theme::{interactive_pill, pill_tone, PillTone};
+use crate::theme::{interactive_pill, pill_tone, PillTone, Switch};
 use eframe::egui::{self, RichText, Stroke};
 use lumap_core::project::Overlay;
 use std::time::Instant;
 
-/// Why "Push to Wall (Fade)" is greyed out.
+/// Puts the changes made in private on the held wall.
+pub const PUSH: &str = "Push changes to wall";
+/// Why [`PUSH`] is greyed out.
 pub const NOTHING_HELD: &str =
     "Nothing is held. Press Hold Wall first, edit in private, then push the changes here.";
 
@@ -314,8 +316,8 @@ fn popover_wall_actions(
             editor.identify(Instant::now());
         }
         if ui
-            .selectable_label(test_card_on, "Test Card")
-            .on_hover_text("Toggle alignment grid test card across all outputs")
+            .add(Switch::toggle(test_card_on, "Test Card"))
+            .on_hover_text("A grid on every projector, to line them up")
             .clicked()
         {
             let next = (!test_card_on).then_some(Overlay::Grid);
@@ -330,45 +332,31 @@ fn popover_wall_actions(
             }
         }
         if ui
-            .selectable_label(held, if held { "Resume Live" } else { "Hold Wall" })
-            .on_hover_text("Freeze projector outputs while editing privately on canvas")
+            .add(Switch::toggle(held, "Hold Wall"))
+            .on_hover_text("Guests keep seeing this picture while you change things. Press again to let the wall follow you")
             .clicked()
         {
             editor.set_wall_held(!held);
         }
         if ui
-            .add_enabled(held, egui::Button::new("Push to Wall (Fade)").small())
-            .on_hover_text("Crossfade private canvas changes onto held projector outputs")
+            .add_enabled(held, egui::Button::new(PUSH).small())
+            .on_hover_text("Puts your changes on the wall at once, and holds it there again")
             .on_disabled_hover_text(NOTHING_HELD)
             .clicked()
         {
-            editor.push_to_wall_fade();
+            editor.push_to_wall();
         }
         if ui
-            .selectable_label(
-                blackout,
-                if blackout {
-                    "Clear Blackout"
-                } else {
-                    "Blackout wall"
-                },
-            )
-            .on_hover_text("Mute every projector to black immediately (B)")
+            .add(Switch::toggle(blackout, "Blackout wall"))
+            .on_hover_text("Every projector black at once (B). Press again for the picture")
             .clicked()
         {
             let now = editor.sources.time();
             editor.toggle_blackout(now);
         }
         if ui
-            .selectable_label(
-                state.wall_sim_open,
-                if state.wall_sim_open {
-                    "Close Wall Sim"
-                } else {
-                    "Open Wall Sim"
-                },
-            )
-            .on_hover_text("Toggle Offline Simulated Wall Mini-Window (Ctrl+Shift+M)")
+            .add(Switch::toggle(state.wall_sim_open, "Simulated wall"))
+            .on_hover_text("A small window that shows your wall without a projector (Ctrl+Shift+M)")
             .clicked()
         {
             actions.toggle_wall_sim = true;
