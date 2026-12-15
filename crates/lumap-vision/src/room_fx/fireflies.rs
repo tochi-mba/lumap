@@ -2,13 +2,14 @@
 //! ledges and lips and in its corners (the darker the wall, the more they like it), and
 //! flashes: each firefly's flashing clock pulls toward its neighbours' (Kuramoto coupling), so
 //! a swarm that starts flashing at random comes to flash together, tighter on the beat. A
-//! located game controller is a lantern half of them circle; a hand or a shadow among them
+//! located lamp is a lantern, and half of them circle the lanterns; a hand or a shadow among them
 //! scatters them.
 //!
 //! [`FLIES`] boids, their neighbours found through a spatial hash rebuilt every step with a
 //! counting sort into fixed buffers: nothing is allocated once it runs.
 
 use super::nature::{share, wrap_angle, Drive};
+use super::Lamp;
 use crate::image::Rgba;
 use crate::paint::light;
 use crate::physics::rng::Rng;
@@ -350,8 +351,7 @@ impl Fireflies {
     /// neighbours, along with them, toward darker wall and away from clutter.
     fn steer(&mut self, i: usize, f: &mut Fly, drive: &Drive<'_>) -> [f32; 2] {
         let mut acc = [0.0f32; 2];
-        let lantern = drive.controller.filter(|_| i.is_multiple_of(2));
-        if let Some(c) = lantern {
+        if let Some(Lamp { pos: c, .. }) = lantern_of(i, drive) {
             if f.slot != NONE {
                 self.land_off(i);
                 f.slot = NONE;
@@ -432,11 +432,7 @@ impl Fireflies {
         for (i, f) in self.flies[..self.active].iter().enumerate() {
             let flash = f.phase.cos().max(0.0).powi(6);
             let glow = alpha * (0.08 + 0.92 * flash) * (0.8 + 0.2 * beat);
-            let tone = if drive.controller.is_some() && i.is_multiple_of(2) {
-                drive.controller_rgb.map(|c| c.max(0.2))
-            } else {
-                rgb
-            };
+            let tone = lantern_of(i, drive).map_or(rgb, |l| l.rgb.map(|c| c.max(0.2)));
             let r = 1.2 + 2.0 * f64::from(flash);
             let at = Vec2::new(f64::from(f.p[0]), f64::from(f.p[1]));
             light::radial(out, at, r + 2.0, |d, _| {
@@ -504,6 +500,14 @@ impl Fireflies {
             self.turn.capacity(),
         ]
     }
+}
+
+/// The lantern firefly `i` circles: every second one has one, and they share the lamps out.
+fn lantern_of<'a>(i: usize, drive: &'a Drive<'_>) -> Option<&'a Lamp> {
+    if !i.is_multiple_of(2) || drive.lamps.is_empty() {
+        return None;
+    }
+    drive.lamps.get((i / 2) % drive.lamps.len())
 }
 
 #[cfg(test)]

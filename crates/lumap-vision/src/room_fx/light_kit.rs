@@ -6,6 +6,7 @@
 //! [`Drive`] each frame, keeps every buffer it needs from one frame to the next, and draws
 //! light on true black: a pixel it does not light is transparent black.
 
+use super::Lamps;
 use crate::image::Gray;
 use crate::room_fields::RoomFields;
 
@@ -22,11 +23,9 @@ pub struct Drive<'a> {
     pub audio: f32,
     /// Keep the light off the clutter the scan marked to keep dark.
     pub respect_clutter: bool,
-    /// Where the game controller sits, in the frame's pixels.
-    pub controller: Option<[f32; 2]>,
-    /// The colour of the controller's light bar, 0 to 1.
-    pub controller_rgb: [f32; 3],
-    /// A trigger was pulled: 1 the moment it is, dying away after.
+    /// The lamps standing in the picture.
+    pub lamps: Lamps,
+    /// A trigger was pulled on any of them: 1 the moment it is, dying away after.
     pub trigger: f32,
     /// People's shadows from the live camera, at the frame's size, while the show lets the
     /// camera add to the effect; `None` otherwise.
@@ -44,8 +43,7 @@ impl Default for Drive<'_> {
             intensity: 0.75,
             audio: 0.0,
             respect_clutter: true,
-            controller: None,
-            controller_rgb: [0.0; 3],
+            lamps: Lamps::default(),
             trigger: 0.0,
             people: None,
             t: 0.0,
@@ -92,18 +90,6 @@ impl Drive<'_> {
     pub(crate) fn people_at(&self, w: u32, h: u32) -> Option<&Gray> {
         self.people
             .filter(|p| p.width == w && p.height == h && p.is_consistent())
-    }
-
-    /// Where the controller is, when it is somewhere in a frame of `w` by `h`.
-    pub(crate) fn controller_in(&self, w: u32, h: u32) -> Option<[f32; 2]> {
-        self.controller.filter(|[x, y]| {
-            x.is_finite()
-                && y.is_finite()
-                && *x >= 0.0
-                && *y >= 0.0
-                && *x < w as f32
-                && *y < h as f32
-        })
     }
 }
 
@@ -241,18 +227,10 @@ mod tests {
         let odd = Drive {
             dt: f64::NAN,
             t: f64::INFINITY,
-            controller: Some([f32::NAN, 1.0]),
             ..Drive::default()
         };
         assert_eq!(odd.step(), 0.0);
         assert_eq!(odd.clock(), 0.0);
-        assert!(odd.controller_in(10, 10).is_none());
-        let at = Drive {
-            controller: Some([3.0, 4.0]),
-            ..Drive::default()
-        };
-        assert_eq!(at.controller_in(10, 10), Some([3.0, 4.0]));
-        assert!(at.controller_in(3, 3).is_none());
         assert_eq!(unit(f32::NAN), 0.0);
         assert_eq!(unit(4.0), 1.0);
         let (mut a, mut b) = (Rng::new(7), Rng::new(7));

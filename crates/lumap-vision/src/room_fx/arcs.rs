@@ -1,6 +1,6 @@
 //! Tesla arcs ("Tesla architecture"): forked-looking lightning that jumps between the room's
 //! corners, the ends of its ledges and lips, and the peaks of what stands off the wall, with
-//! the controller as a beacon the bolts reach for and, while the camera watches, the highest
+//! every lamp as a beacon the bolts reach for and, while the camera watches, the highest
 //! point of anyone standing in the light (a raised hand). Each bolt is a midpoint-displaced
 //! fractal five levels deep, burnt into a phosphor buffer that fades over a fifth of a second,
 //! so the arcs flicker and leave an afterglow.
@@ -11,6 +11,7 @@
 //! nothing in falls back on points along its edges, and a room without edges on a ring.
 
 use super::light_kit::{allowed, fits, tinted, unit, Drive, Rng};
+use super::Lamps;
 use crate::image::Rgba;
 use crate::paint::light;
 use crate::room_fields::RoomFields;
@@ -45,8 +46,10 @@ pub struct RoomArcs {
     rng: Rng,
     /// Seconds until the next bolt.
     wait: f32,
-    /// Bolts that struck the controller since they were last taken.
-    beacon_hits: u32,
+    /// The lamps struck since they were last taken, a bit each.
+    strikes: u32,
+    /// Whose turn it is to be struck.
+    turn: usize,
 }
 
 impl RoomArcs {
@@ -65,7 +68,8 @@ impl RoomArcs {
             bolt: [[0.0; 2]; POINTS],
             rng: Rng::new(seed),
             wait: 0.0,
-            beacon_hits: 0,
+            strikes: 0,
+            turn: 0,
         }
     }
 
@@ -87,10 +91,10 @@ impl RoomArcs {
         self.phosphor.iter().copied().fold(0.0, f32::max)
     }
 
-    /// How many bolts struck the controller since this was last asked, cleared by asking:
-    /// what a controller's rumble answers to.
-    pub fn take_beacon_hits(&mut self) -> u32 {
-        std::mem::take(&mut self.beacon_hits)
+    /// Which lamps bolts struck since this was last asked, cleared by asking: bit `n` is the
+    /// lamp numbered `n`. What each lamp's rumble answers to.
+    pub fn take_strikes(&mut self) -> u32 {
+        std::mem::take(&mut self.strikes)
     }
 
     /// The highest point of anyone standing in the light: the first marked pixel from the top.
@@ -107,17 +111,19 @@ impl RoomArcs {
             .min_by(|a, b| dist(self.nodes[*a], p).total_cmp(&dist(self.nodes[*b], p)))
     }
 
-    /// Strikes one bolt: along a link of the web, or from the controller or a raised hand to
-    /// the node nearest it.
-    fn strike(&mut self, beacon: Option<[f32; 2]>, hand: Option<[f32; 2]>) {
+    /// Strikes one bolt: along a link of the web, or from a lamp or a raised hand to the node
+    /// nearest it. With any lamp in the picture, near half the bolts go to one: the lamps take
+    /// turns, and one whose trigger was just pulled goes first ([`Lamps::whose_turn`]).
+    fn strike(&mut self, lamps: &Lamps, hand: Option<[f32; 2]>) {
         let pick = self.rng.unit();
-        let (a, b, on_beacon) = match (beacon, hand) {
-            (Some(c), _) if pick < 0.45 => match self.nearest(c) {
-                Some(n) => (c, self.nodes[n], true),
+        let lamp = lamps.whose_turn(self.turn).filter(|_| pick < 0.45);
+        let (a, b, struck) = match (lamp, hand) {
+            (Some(l), _) => match self.nearest(l.pos) {
+                Some(n) => (l.pos, self.nodes[n], Some(l.number)),
                 None => return,
             },
             (_, Some(p)) if pick > 0.6 => match self.nearest(p) {
-                Some(n) => (p, self.nodes[n], false),
+                Some(n) => (p, self.nodes[n], None),
                 None => return,
             },
             _ => {
@@ -126,17 +132,18 @@ impl RoomArcs {
                 }
                 let (i, j) = self.links[self.rng.below(self.links.len())];
                 if self.rng.unit() < 0.5 {
-                    (self.nodes[i], self.nodes[j], false)
+                    (self.nodes[i], self.nodes[j], None)
                 } else {
-                    (self.nodes[j], self.nodes[i], false)
+                    (self.nodes[j], self.nodes[i], None)
                 }
             }
         };
         let energy = 0.65 + 0.35 * self.rng.unit();
         self.displace(a, b);
         self.burn(energy);
-        if on_beacon {
-            self.beacon_hits = self.beacon_hits.saturating_add(1);
+        if let Some(number) = struck {
+            self.strikes |= 1u32.checked_shl(u32::from(number)).unwrap_or(0);
+            self.turn = self.turn.wrapping_add(1);
         }
     }
 
@@ -217,12 +224,12 @@ impl RoomArcs {
         let audio = unit(drive.audio);
         let rate = 7.0 * unit(drive.intensity) * (1.0 + 2.0 * audio) + 10.0 * unit(drive.trigger);
         if rate > 0.0 && dt > 0.0 {
-            let beacon = drive.controller_in(w, h);
+            let lamps = drive.lamps.within(w, h);
             let hand = Self::hand(drive, w, h);
             self.wait -= dt;
             let mut struck = 0;
             while self.wait <= 0.0 && struck < MOST_PER_FRAME {
-                self.strike(beacon, hand);
+                self.strike(&lamps, hand);
                 struck += 1;
                 // Waits between bolts are random, as lightning's are: a mean of 1 / rate.
                 let u = self.rng.unit().max(1e-3);
@@ -350,6 +357,7 @@ fn web(nodes: &[[f32; 2]]) -> Vec<(usize, usize)> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
+    use super::super::Lamp;
     use super::*;
     use crate::image::Gray;
     use crate::room_fields::{Anchor, Field, Peak, RoomAnchors, VecField};
@@ -513,6 +521,42 @@ mod tests {
     }
 
     #[test]
+    fn every_lamp_is_struck_in_its_turn() {
+        let fields = room();
+        let mut arcs = RoomArcs::new(&fields, 5);
+        let mut out = Rgba::default();
+        let at = |number: u8, x: f32| Lamp {
+            number,
+            pos: [x, 45.0],
+            ..Lamp::default()
+        };
+        let mut drive = Drive {
+            intensity: 1.0,
+            dt: 1.0 / 30.0,
+            // Lamp 2 stands on another wall: out of this picture, never struck.
+            lamps: [at(0, 20.0), at(2, 900.0), at(5, 140.0)]
+                .into_iter()
+                .collect(),
+            ..Drive::default()
+        };
+        for _ in 0..240 {
+            arcs.render(&mut out, &fields, &drive);
+        }
+        assert_eq!(arcs.take_strikes(), 0b10_0001);
+        assert_eq!(arcs.take_strikes(), 0, "taken");
+        // While one's trigger is pulled, the bolts go to it.
+        let pulled = Lamp {
+            trigger: 1.0,
+            ..at(5, 140.0)
+        };
+        drive.lamps = [at(0, 20.0), pulled].into_iter().collect();
+        for _ in 0..240 {
+            arcs.render(&mut out, &fields, &drive);
+        }
+        assert_eq!(arcs.take_strikes(), 0b10_0000);
+    }
+
+    #[test]
     fn the_controller_draws_bolts_and_a_hand_joins_in() {
         let fields = room();
         let mut arcs = RoomArcs::new(&fields, 5);
@@ -520,17 +564,14 @@ mod tests {
         let drive = Drive {
             intensity: 1.0,
             dt: 1.0 / 30.0,
-            controller: Some([80.0, 45.0]),
+            lamps: Lamps::one([80.0, 45.0], [0.0; 3]),
             ..Drive::default()
         };
         for _ in 0..90 {
             arcs.render(&mut out, &fields, &drive);
         }
-        assert!(
-            arcs.take_beacon_hits() > 0,
-            "bolts reached for the controller"
-        );
-        assert_eq!(arcs.take_beacon_hits(), 0, "taken");
+        assert!(arcs.take_strikes() == 1, "bolts reached for the controller");
+        assert_eq!(arcs.take_strikes(), 0, "taken");
         // A raised hand at the top of a shadow in the middle of the frame.
         let mut people = Gray::new(160, 90);
         for y in 40..90 {
@@ -540,7 +581,7 @@ mod tests {
         }
         let hand = Drive {
             people: Some(&people),
-            controller: None,
+            lamps: Lamps::default(),
             ..drive
         };
         assert_eq!(RoomArcs::hand(&hand, 160, 90), Some([70.5, 40.5]));
