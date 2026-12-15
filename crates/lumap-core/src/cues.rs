@@ -42,6 +42,19 @@ impl ShowCountdown {
     }
 }
 
+/// What a cue is in the show, for GO and Back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CueRole {
+    /// A part of the show: GO and Back stop at it.
+    Part,
+    /// A flash of light inside a part, or its fall: it goes by itself, never by GO or Back.
+    Hit,
+}
+
+/// How far into a part, in seconds, Back still goes to the part before instead of to its start.
+pub const BACK_TO_START: f64 = 2.0;
+
 /// A stored look.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Cue {
@@ -57,9 +70,27 @@ pub struct Cue {
     /// first, so the list loops). `None` waits for GO.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow_seconds: Option<f64>,
+    /// What it is in the show. `None`: a part, unless it is one of the hits a show made before
+    /// cues had roles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<CueRole>,
     /// Parameter values, keyed by address.
     #[serde(default)]
     pub values: BTreeMap<String, ParamValue>,
+}
+
+impl Cue {
+    /// True for a hit of a made show and the fall after it: GO and Back pass it by, and the
+    /// running order folds it away. Shows made before cues had roles name theirs.
+    #[must_use]
+    pub fn is_hit(&self) -> bool {
+        match self.role {
+            Some(role) => role == CueRole::Hit,
+            None => {
+                crate::autoshow::is_made(&self.id) && matches!(self.name.as_str(), "Hit" | "Fall")
+            }
+        }
+    }
 }
 
 /// Addresses a cue captures, for one project.
@@ -364,6 +395,33 @@ impl CueRunner {
         (index < count).then_some(index)
     }
 
+    /// The cue GO fades to: the next part of the show, past the hits inside this one. `None`
+    /// after the last part.
+    #[must_use]
+    pub fn next_stop(&self, cues: &[Cue]) -> Option<usize> {
+        (self.next_index(cues.len())?..cues.len()).find(|i| !cues[*i].is_hit())
+    }
+
+    /// The cue Back fades to. As in a music player: more than [`BACK_TO_START`] seconds into a
+    /// part of a list that runs itself it is the start of that part, else the part before.
+    /// `None` when there is none.
+    #[must_use]
+    pub fn back_stop(&self, cues: &[Cue], now: f64) -> Option<usize> {
+        let current = self.current.filter(|i| *i < cues.len())?;
+        let before = |end: usize| (0..end).rev().find(|i| !cues[*i].is_hit());
+        let part = before(current + 1)?;
+        if self.is_running(cues) {
+            let times = start_times(cues);
+            let gone = self.paused.unwrap_or(now) - self.since.unwrap_or(now);
+            if let (Some(start), Some(here)) = (times.get(part), times.get(current)) {
+                if here - start + gone > BACK_TO_START {
+                    return Some(part);
+                }
+            }
+        }
+        before(part)
+    }
+
     /// GO to the cue after the current one, if any. Returns its index.
     pub fn go_next(&mut self, project: &Project, now: f64) -> Option<usize> {
         let index = self.next_index(project.cues.len())?;
@@ -450,6 +508,7 @@ mod tests {
         bright.insert("/surface/logo/opacity".into(), ParamValue::Number(1.0));
         p.cues = vec![
             Cue {
+                role: None,
                 id: "dark".into(),
                 name: "Dark".into(),
                 fade_seconds: 2.0,
@@ -457,6 +516,7 @@ mod tests {
                 values: dark,
             },
             Cue {
+                role: None,
                 id: "bright".into(),
                 name: "Bright".into(),
                 fade_seconds: 0.0,
@@ -550,6 +610,7 @@ mod tests {
 
     fn timed(id: &str, fade: f64, follow: Option<f64>) -> Cue {
         Cue {
+            role: None,
             id: id.into(),
             name: String::new(),
             fade_seconds: fade,
@@ -592,6 +653,64 @@ mod tests {
         assert_eq!(r.follow_due(&p.cues, 500.0), None);
         assert_eq!(r.run_left(&p.cues, 500.0), None);
         assert!(!r.is_running(&p.cues));
+    }
+
+    #[test]
+    fn go_and_back_stop_at_parts_and_pass_the_hits() {
+        let hit = |id: &str, follow| Cue {
+            role: Some(CueRole::Hit),
+            ..timed(id, 0.0, Some(follow))
+        };
+        let mut cues = vec![
+            timed("dawn", 1.0, Some(10.0)),
+            timed("drop", 1.0, Some(2.0)),
+            hit("flash", 0.0),
+            hit("dim", 2.0),
+            hit("flash-2", 0.0),
+            hit("dim-2", 2.0),
+            timed("end", 1.0, None),
+        ];
+        let mut r = CueRunner::default();
+        assert_eq!(
+            (r.next_stop(&cues), r.back_stop(&cues, 0.0)),
+            (Some(0), None)
+        );
+        // In the fall of the second hit, four and a half seconds into its part.
+        (r.current, r.since) = (Some(5), Some(100.0));
+        assert_eq!(r.next_stop(&cues), Some(6));
+        assert_eq!(r.back_stop(&cues, 100.5), Some(1), "the part's own start");
+        // Just into the part: the one before, whether a hit has gone yet or not.
+        (r.current, r.since) = (Some(1), Some(100.0));
+        assert_eq!(r.back_stop(&cues, 101.5), Some(0));
+        assert_eq!(r.back_stop(&cues, 102.5), Some(1));
+        r.paused = Some(101.0);
+        assert_eq!(r.back_stop(&cues, 900.0), Some(0), "a pause takes no time");
+        r.paused = None;
+        // A part that waits for GO never goes back to itself, nor does a list that is held.
+        (r.current, r.since) = (Some(6), Some(100.0));
+        assert_eq!(r.back_stop(&cues, 500.0), Some(1));
+        assert_eq!(r.next_stop(&cues), None);
+        (r.current, r.since) = (Some(5), None);
+        assert_eq!(r.back_stop(&cues, 500.0), Some(0));
+        // A show made before cues had roles names its hits; your own cue of that name stays.
+        for (id, made) in [("show-003-hit", true), ("hit", false)] {
+            let old = Cue {
+                id: id.into(),
+                name: "Hit".into(),
+                ..timed("x", 0.0, None)
+            };
+            assert_eq!(old.is_hit(), made, "{id}");
+        }
+        cues.truncate(3);
+        assert_eq!(
+            r.back_stop(&cues, 0.0),
+            None,
+            "a cue that is no longer there"
+        );
+        let text = toml::to_string(&cues[2]).unwrap();
+        assert!(text.contains("role = \"hit\""), "{text}");
+        assert_eq!(toml::from_str::<Cue>(&text).unwrap(), cues[2]);
+        assert!(!toml::to_string(&cues[0]).unwrap().contains("role"));
     }
 
     #[test]
@@ -747,6 +866,7 @@ mod tests {
         values.insert("not an address".into(), ParamValue::Number(0.5));
         values.insert("/show/master".into(), ParamValue::Number(0.25));
         let cue = Cue {
+            role: None,
             id: "c".into(),
             name: String::new(),
             fade_seconds: 1.0,
@@ -785,6 +905,7 @@ mod tests {
 
         p.cues = vec![
             Cue {
+                role: None,
                 id: "blue".into(),
                 name: "Blue".into(),
                 fade_seconds: 0.0,
@@ -792,6 +913,7 @@ mod tests {
                 values: a_vals,
             },
             Cue {
+                role: None,
                 id: "amber".into(),
                 name: "Amber".into(),
                 fade_seconds: 2.0,
