@@ -68,6 +68,7 @@
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
             <li><a href="../rig/test-patterns.html">Test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
@@ -267,7 +268,7 @@ surface, and <code>/source/&lt;id&gt;/style</code> and the rest change it live.
 sets what is given: <code>on</code> shows it now or sends it away, <code>hold</code> keeps it off, <code>hour</code> holds an hour of the day
 (0 to 24) on the wall in place of the clock's, so the pieces of that part of the day can be looked
 at and photographed now (<code>&quot;hour&quot;: null</code> follows the clock again, as it does by itself after ten
-minutes; automations and the lamp keep the real time). <code>ambient</code> in
+minutes; <a class="term" data-term="automation" href="../ambient/automations.html">automations</a> and the lamp keep the real time). <code>ambient</code> in
 <code>/lab/state</code> has the settings, <code>state</code> (<code>off</code>, <code>waiting</code>, <code>fading_in</code>, <code>on</code>, <code>fading_out</code>),
 <code>mix</code>, <code>next_in</code>, <code>hour</code> (the hour it is at; null while no piece has hours of its own), <code>held_hour</code> and every piece in full. Never rewrite the show file for content:
 <code>{&quot;do&quot;: &quot;add_source&quot;, &quot;id&quot;: &quot;film&quot;, &quot;content&quot;: {&quot;kind&quot;: &quot;video&quot;, &quot;path&quot;: &quot;a.mp4&quot;}}</code> and
@@ -336,9 +337,12 @@ answer's <code>careful</code> lists the projectors scanned carefully. Read resul
 <code>/lab/scan/&lt;id&gt;/photo.png</code>, <code>map.png</code>, <code>footprint.png</code>, <code>steps.png</code> (white where the room
 steps back, in the camera's view: the edges of things that stand in front of what is behind
 them), <code>unreached.png</code> (camera pixels inside the lit area that received no projector light,
-with occluding edges highlighted), <code>/lab/scan/&lt;id&gt;/features.json</code> (detected <a class="term" data-term="ledge" href="../design/room-effects.html">ledges</a>, lips,
-corners and <a class="term" data-term="keep-dark-clutter" href="../design/room-effects.html">keep-dark clutter</a> regions with <code>kind</code>, <code>outline</code>, <code>normal</code>, <code>keep_dark</code>,
-<code>score</code>), and <code>/lab/found/&lt;id&gt;</code> (each surface's <code>depth_step</code> is the share of its outline
+with occluding edges highlighted), <code>/lab/scan/&lt;id&gt;/features.json</code> (the edges worth
+lighting and the clutter to keep dark, as the <strong><a class="term" data-term="library" href="../design/library.html">Library</a></strong> lists them: <code>id</code>, <code>name</code>, <code>kind</code>,
+<code>outline</code>, <code>normal</code>, <code>sure</code>, <code>why</code>, <code>keep_dark</code>, <code>score</code>, and <code>light</code>: <code>off</code>, <code>on</code>,
+<code>kept</code> or <code>covered</code>, with the <code>surface</code> that lights it;
+<code>{&quot;do&quot;: &quot;room_edge&quot;, &quot;edge&quot;: &quot;Long ledge, upper left&quot;, &quot;on&quot;: true, &quot;look&quot;: &quot;line&quot;}</code> switches
+one, and without <code>edge</code> all the sure ones), and <code>/lab/found/&lt;id&gt;</code> (each surface's <code>depth_step</code> is the share of its outline
 that runs along such a step). Each surface in <code>/lab/state</code> also includes <code>occlusion</code>
 (a plain note when an <a class="term" data-term="unreached-shadow" href="../design/focus-map.html#where-the-light-cannot-reach">unreached shadow</a> sits right beside one of its edges, or <code>null</code>). A
 projector's <code>scan</code> in the state lists <code>troubles</code>: areas of the camera's picture that were
@@ -448,7 +452,7 @@ shadow <a class="term" data-term="mask" href="../design/masks-and-pins.html">mas
 <li><code>GET /lab/logs?lines=300&amp;level=debug&amp;grep=text</code> returns the app's most recent log lines
 (1 to 5000, at <code>error</code>, <code>warn</code>, <code>info</code>, <code>debug</code> or <code>trace</code> and up, only those containing
 <code>grep</code>) and the path of this run's log file.</li>
-<li><code>GET /lab/activity?since=N</code> returns the last 50 recorded <a class="term" data-term="automation" href="../ambient/automations.html">automation</a> actions, the active
+<li><code>GET /lab/activity?since=N</code> returns the last 50 recorded automation actions, the active
 <code>X-Lumap-Lab-Client</code> label (<code>&quot;Claude&quot;</code>, or <code>&quot;Lab&quot;</code> by default), and whether the operator has
 clicked <strong>Pause the lab</strong> in the top-bar Lab pill (while paused, mutating calls answer HTTP
 <code>423</code> while read endpoints keep working).</li>
@@ -480,14 +484,15 @@ client with <code>--help</code> for its commands.</p>
 <tr><td><code>step</code>, <code>select</code></td><td>the step tabs; clicking a projector, surface, content or cue (<code>&quot;what&quot;: &quot;cue&quot;</code> picks it in the cue list)</td></tr>
 <tr><td><code>add_surface</code>, <code>rename_surface</code>, <code>straight_screen</code>, <code>outline_surface</code></td><td>&quot;+ surface&quot; (accepts optional <code>&quot;name&quot;</code> and <code>&quot;corners&quot;</code>); Rename surface (both also work live when idle); Map's &quot;+ Add&quot; ▸ &quot;<a class="term" data-term="straight-screen" href="../design/whole-room.html#map-with-the-wall">Straight screen</a>&quot;; &quot;Tools&quot; ▸ &quot;Pick Surface&quot;</td></tr>
 <tr><td><code>set_corners</code>, <code>square_surface</code>, <code>snap_edges</code>, <code>make_level</code>, <code>pin</code>, <code>unpin</code></td><td>dragging corners; the surface inspector's &quot;<a class="term" data-term="fit-to-scan" href="../design/whole-room.html#map-with-the-wall">Fit to scan</a>&quot; ▸ &quot;Square to the object&quot;, &quot;Snap to edges&quot;, &quot;Make level&quot;; &quot;Tools&quot; ▸ &quot;Pin a point&quot;</td></tr>
+<tr><td><code>room_edge</code></td><td>the library's &quot;Light on the room's edges&quot;: a row's switch and its look, &quot;All on&quot;, &quot;All off&quot;</td></tr>
 <tr><td><code>align_check</code></td><td>&quot;Check alignment of all surfaces&quot;; a surface inspector's &quot;Check alignment&quot;; the sheet's &quot;Apply corrections&quot;</td></tr>
 <tr><td><code>scan_closer</code></td><td>a surface's &quot;Scan closer&quot;; the sheet's &quot;Skip the close-up checks&quot;</td></tr>
-<tr><td><code>balance_levels</code>, <code>across_room</code>, <code>share_picture</code>, <code>own_picture</code>, <code>follow_camera</code></td><td>Map's &quot;Tools&quot; ▸ &quot;<a class="term" data-term="balance-levels" href="../design/picking-surfaces.html">Balance levels</a>&quot;; the surface menu; the status bar's &quot;Re-align&quot;</td></tr>
+<tr><td><code>balance_levels</code>, <code>across_room</code>, <code>share_picture</code>, <code>own_picture</code>, <code>follow_camera</code></td><td>Map's &quot;Tools&quot; ▸ &quot;Even out bright and pale&quot;; the surface menu; the status bar's &quot;Re-align&quot;</td></tr>
 <tr><td><code>apply_look</code>, <code>seek</code>, <code>param</code></td><td>&quot;Apply look&quot;; the content's &quot;Position&quot;; any slider or toggle with an address</td></tr>
-<tr><td><code>store_cue</code>, <code>go</code>, <code>stop_show</code>, <code>add_songs</code>, <code>make_show</code>, <code>clear_show</code></td><td>Show: &quot;Store this look&quot;, &quot;GO&quot;, &quot;<a class="term" data-term="stop-all" href="../perform/cues.html">Stop all</a>&quot;, &quot;Add songs&quot;, &quot;Make the show&quot;, &quot;Remove made show&quot;</td></tr>
-<tr><td><code>identify</code>, <code>overlay</code>, <code>show_pattern</code>, <code>open_window</code>, <code>close_window</code></td><td>&quot;<a class="term" data-term="identify" href="../rig/projectors.html">Identify</a>&quot;; a projector's Calibration (&quot;Gamma match&quot;); its &quot;Test pattern&quot; picker; &quot;Open window&quot; / &quot;Close window&quot;</td></tr>
+<tr><td><code>store_cue</code>, <code>go</code>, <code>stop_show</code>, <code>add_songs</code>, <code>make_show</code>, <code>clear_show</code></td><td>Show: &quot;Keep this look as a new cue&quot;, &quot;GO&quot;, &quot;<a class="term" data-term="stop-all" href="../perform/cues.html">Stop all</a>&quot;, &quot;Add songs&quot;, &quot;Make the show&quot;, &quot;Remove made show&quot;</td></tr>
+<tr><td><code>identify</code>, <code>overlay</code>, <code>show_pattern</code>, <code>open_window</code>, <code>close_window</code></td><td>&quot;<a class="term" data-term="identify" href="../rig/projectors.html">Identify</a>&quot;; a projector's Calibration (&quot;Match the greys&quot;); its &quot;Test pattern&quot; picker; &quot;Open window&quot; / &quot;Close window&quot;</td></tr>
 <tr><td><code>go_live</code>, <code>leave_live</code>, <code>undo</code>, <code>redo</code>, <code>wait</code></td><td>&quot;Go live&quot;; Escape twice; Undo; Redo; (pacing only)</td></tr>
-<tr><td><code>camera</code>, <code>recording</code></td><td>Setup's &quot;Camera&quot;; &quot;Record the show&quot;</td></tr>
+<tr><td><code>camera</code>, <code>recording</code></td><td>Setup's &quot;Camera&quot;; &quot;Record now&quot;</td></tr>
 <tr><td><code>save_mapping</code>, <code>apply_mapping</code>, <code>export_mapping</code>, <code>import_mapping</code>, <code>delete_mapping</code></td><td>Map: &quot;Tools&quot; ▸ &quot;Mappings&quot; menu &amp; &quot;Room spots &amp; backups&quot; (save/export/import/delete projector spots)</td></tr>
 <tr><td><code>game</code>, <code>lamp</code></td><td>Show's <a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a>, Stage Kit export, rumble; Room Lamp &amp; Light Bridge</td></tr>
 <tr><td><code>rule</code>, <code>notify</code></td><td><a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a>'s Automations (IFTTT) rules &amp; &quot;Send test notification&quot;</td></tr>
@@ -532,7 +537,7 @@ shows in both <code>/lab/state</code> (<code>content[].behind</code>) and the st
 </ul>
 <p><code>game</code> in <code>/lab/state</code> reports Game Mode (<code>enabled</code>, <code>phase</code>, <code>sender</code>, <code>builtin</code>, <code>name</code>, <code>hud</code>,
 <code>last_export</code>), connected controller status + <code>location</code>, beacon scan state, and Room Lamp /
-Ambient <a class="term" data-term="light-bridge" href="../ambient/room-lamp.html#light-bridge">Light Bridge</a> state (<code>lamp.mode</code>, <code>tile</code> (the editor's <a class="term" data-term="controller-lamp" href="../ambient/room-lamp.html#what-the-controller-light-does">Controller Lamp</a> tile: <code>Follow Show</code>, <code>Ambient Glow</code>, <code>Light Bridge</code> or <code>Lamp Off</code>), <code>effect</code>, <code>ambient</code>, <code>brightness</code>,
+Ambient <a class="term" data-term="light-bridge" href="../ambient/room-lamp.html#light-bridge">Light Bridge</a> state (<code>lamp.mode</code>, <code>tile</code> (the editor's <a class="term" data-term="controller-lamp" href="../ambient/room-lamp.html#what-the-controller-light-does">Controller Lamp</a> tile: <code>Follow Show</code>, <code>Ambient Glow</code>, <code>Light Bridge</code> or <code>Lamp off</code>), <code>effect</code>, <code>ambient</code>, <code>brightness</code>,
 <code>active_rgb</code>, <code>owner</code>, <code>bridge</code> with <code>ready</code> and its <code>readiness</code> banner: the bridge animates
 only once the controller is located inside a projector's light). <code>{&quot;do&quot;: &quot;game&quot;, &quot;builtin&quot;: &quot;Light Chase&quot;, &quot;rumble&quot;: &quot;portal&quot;, &quot;export&quot;: &quot;&lt;dir&gt;&quot;}</code> starts a room game by its name (<code>true</code> is <a class="term" data-term="room-breaker" href="../interactive/each-game.html#room-breaker">Room Breaker</a>, <code>false</code>
 stops whichever runs; <code>name</code> in the state says which that is), toggles <a class="term" data-term="spout" href="../design/media.html">Spout</a> Game Mode (<code>enabled</code>), restarts (<code>restart</code>), exports Stage Kit,

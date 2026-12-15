@@ -1,3 +1,7 @@
+---
+updated: 2026-12-15
+related: [camera.md, scan.md, several-cameras.md]
+---
 # Check that a camera sees the wall
 
 A scan is only as good as what its camera sees. lumap can prove that a camera sees the projectors'

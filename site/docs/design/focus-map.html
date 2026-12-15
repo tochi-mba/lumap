@@ -68,6 +68,7 @@
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
             <li><a href="../rig/test-patterns.html">Test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
@@ -175,7 +176,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#put-text-where-it-can-be-read">Put text where it can be read</a></li>
           <li class="level-2"><a href="#where-the-light-cannot-reach">Where the light cannot reach</a></li>
-          <li class="level-2"><a href="#focus-optics-and-room-features">Focus, optics and room features</a></li>
+          <li class="level-2"><a href="#focus-optics-and-room-edges">Focus, optics and room edges</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -189,7 +190,7 @@ picture is sharp, tinted in signal where it is soft (no fine text or thin lines)
 colour where it is blurred (broad looks only: colour, light, big shapes), and grey where the
 scan read nothing (unknown, not sharp). A key in the corner gives the bands in projector
 pixels of blur (sharp under about 5 px, soft to about 24, blurred beyond), and the pointer
-reads the blur under it (&quot;12 px blur: soft: no fine text&quot;). <em><a class="term" data-term="simulate-room-optics" href="#focus-optics-and-room-features">Simulate room optics</a></em> (in
+reads the blur under it (&quot;12 px blur: soft: no fine text&quot;). <em><a class="term" data-term="simulate-room-optics" href="#focus-optics-and-room-edges">Simulate room optics</a></em> (in
 <em><a class="term" data-term="overlay" href="canvas.html">Overlays</a></em>, off until you turn it on) draws the canvas, stage view, and <em><a class="term" data-term="whole-room" href="whole-room.html">Whole room</a></em> view the
 way the room really shows them: blurred by the scan's focus, dimmed where objects cast shadows
 or block the beam, and lifted slightly by room light washout so you see shadows and readability
@@ -214,13 +215,12 @@ dark.</li>
 in the way. <em>Unreached shadows</em> in Design's <em><a class="term" data-term="overlay" href="canvas.html">Overlays</a></em> menu shows them after a scan (<em>Show unreached shadows</em>
 when you right-click the canvas). Keep words and
 faces off them, or light that place with a second projector.</p>
-<h2 id="focus-optics-and-room-features">Focus, optics and room features <a class="heading-link" href="#focus-optics-and-room-features" aria-label="Link to: Focus, optics and room features"><span aria-hidden="true">#</span></a></h2>
-<p><em>Focus map</em>, <em>Simulate room optics</em>, <em><a class="term" data-term="unreached-shadow" href="#where-the-light-cannot-reach">Unreached shadows</a></em> and <em>Room features</em> are in Design's
+<h2 id="focus-optics-and-room-edges">Focus, optics and room edges <a class="heading-link" href="#focus-optics-and-room-edges" aria-label="Link to: Focus, optics and room edges"><span aria-hidden="true">#</span></a></h2>
+<p><em>Focus map</em>, <em>Simulate room optics</em>, <em><a class="term" data-term="unreached-shadow" href="#where-the-light-cannot-reach">Unreached shadows</a></em> and <em>Room edges</em> are in Design's
 <em>Overlays</em> menu and are described above. The scan
 results sheet has the same layers as toggles (<em>Relief</em>, <em>Focus blur</em>, <em>Unreached shadows</em>,
-<em>Troubles</em>, <em>Room features</em>). Room features also have their own list in Design's <strong><a class="term" data-term="library" href="library.html">Library</a></strong>,
-with <em>Put light here</em> to frame a ledge; see <a class="term" data-term="room-effect" href="room-effects.html">Room effects</a>
-for what the room effects do with them.</p>
+<em>Troubles</em>, <em>Room edges</em>). Design's <strong><a class="term" data-term="library" href="library.html">Library</a></strong> lists the edges too, with a switch that lights
+each one; see <a href="room-effects.html#light-on-the-rooms-edges">Light on the room's edges</a>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

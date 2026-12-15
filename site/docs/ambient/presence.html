@@ -68,6 +68,7 @@
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
             <li><a href="../rig/test-patterns.html">Test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
@@ -203,6 +204,9 @@ stays away) to save the lamp, and the <a class="term" data-term="room-lamp" href
 open, or its pictures stopped coming for three seconds, as a phone webcam's do). Presence
 then decides nothing: the scene stays as bright as it is set and the room is run by hand.</li>
 </ul>
+<p>A scan or a position check needs the camera for itself. Presence then holds still: the quiet time
+goes on from where it was once the camera looks at the room again. Only a camera that is gone
+starts it from nothing.</p>
 <p>lumap waits a moment before it believes a change, so a flicker never wakes a dark room and someone
 sitting still is not dimmed on: waking needs motion over <em>Wake threshold</em> that lasts <em>Wake after
 motion for</em>; once awake, motion over the lower <em>Stay threshold</em> keeps the room awake.

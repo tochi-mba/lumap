@@ -68,6 +68,7 @@
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
             <li><a href="../rig/test-patterns.html">Test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
@@ -175,6 +176,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#paint-on-the-wall">Paint on the wall</a></li>
           <li class="level-2"><a href="#what-an-effect-reads-from-the-scan">What an effect reads from the scan</a></li>
+          <li class="level-2"><a href="#light-on-the-rooms-edges">Light on the room's edges</a></li>
           <li class="level-2"><a href="#light-and-relief">Light and relief</a></li>
           <li class="level-2"><a href="#settings-and-the-physics-effects">Settings and the physics effects</a></li>
         </ul>
@@ -197,9 +199,7 @@ monsters, Snow that settles, Bouncing light, Marble run, <a class="term" data-te
 overgrowth</a>, <a class="term" data-term="room-wave-tank" href="#settings-and-the-physics-effects">Room wave tank</a>, <a class="term" data-term="perching-fireflies" href="#settings-and-the-physics-effects">Perching fireflies</a>; Paint with light (a phone torch, laser
 or glow stick), <a class="term" data-term="paint-with-your-hand" href="../interactive/hands.html">Paint with your hand</a> (pinch to draw, open hand to stop, fist to
 clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
-width and fade; <em>Clear the paint</em> (or <code>/paint/&lt;id&gt;/clear</code>). Below <em><a class="term" data-term="room-view" href="design-on-the-room.html">Design on the room</a></em>,
-<em>Room features</em> lists detected ledges, lips, corners and keep-dark clutter areas from ready
-scans (<code>/lab/scan/&lt;id&gt;/features.json</code>) with <em>Put light here</em> to frame a ledge right away.
+width and fade; <em>Clear the paint</em> (or <code>/paint/&lt;id&gt;/clear</code>).
 A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described below.
 The panel's <em>Show on</em> list puts a room or paint source on one projector or the <em><a class="term" data-term="whole-room" href="whole-room.html">Whole room</a></em>
 (every scanned projector, edited as one). Shadow fill and Shadow monsters lay a soft
@@ -216,6 +216,30 @@ many seconds a line stays; 0 keeps it until you clear it.</p>
 scan would improve. <em>Ledges and corners</em> are the tops and corners that stand out, <em>Depth</em> and <em>Depth
 steps</em> how far things stand off the wall, <em><a class="term" data-term="blind-spot" href="../rig/several-cameras.html">Blind spots</a></em> what the projector cannot reach, <em>Light and
 dark</em> how pale the wall is, and <em>Focus</em> where the picture is sharp.</p>
+<h2 id="light-on-the-rooms-edges">Light on the room's edges <a class="heading-link" href="#light-on-the-rooms-edges" aria-label="Link to: Light on the room's edges"><span aria-hidden="true">#</span></a></h2>
+<p>After a scan, the <strong><a class="term" data-term="library" href="library.html">Library</a></strong> lists the shelves, frames and upright edges that look good lit,
+under <strong>Light on the room's edges</strong>. Each is named by what it is and where it is: &quot;Long ledge,
+upper left&quot;.</p>
+<ol>
+<li>Point at a row, or move to it with <kbd>Tab</kbd>. Its outline lights up on the photo of your room and
+on the canvas. With the projector window open, the same place glows softly on the wall. The
+glow goes when you point elsewhere.</li>
+<li>Click the row, or its outline on the photo, to light the edge. Click again to turn it off.
+Each click is one undo step.</li>
+<li>Choose how a lit edge looks in its second line: <strong>Soft warm light</strong>,
+<strong>Soft white light</strong>, <strong>Bright white line</strong> or <strong>Drifting colours</strong>.</li>
+</ol>
+<p><strong>All on</strong> and <strong>All off</strong> switch the whole list. The glow never shows while a show runs, a game
+plays or a scan is going. While the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> is on the wall, it waits for
+<strong>Show on the wall</strong>.</p>
+<ul>
+<li><strong>Edges lumap is less sure of</strong> stand behind their own button: paint, a shadow, or a place that
+is out of focus. Each says why.</li>
+<li><strong>Places better left dark</strong> are cables and clutter. You can light them anyway.</li>
+<li><strong>Yours</strong> on a row means a surface you made already lights that edge. A click selects it.</li>
+<li><strong>A light you changed</strong> is hidden in <strong>Layers</strong> when you turn it off, not deleted.</li>
+<li><strong>After a new scan</strong> a lit edge stays lit and keeps its row, also when the new scan misses it.</li>
+</ul>
 <h2 id="light-and-relief">Light and relief <a class="heading-link" href="#light-and-relief" aria-label="Link to: Light and relief"><span aria-hidden="true">#</span></a></h2>
 <p>Four more draw light on the room's shape from the scan alone,
 no camera needed: <em>Relief contours</em> (contour lines over whatever stands off the wall, lit by a

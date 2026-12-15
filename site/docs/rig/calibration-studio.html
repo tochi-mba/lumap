@@ -68,6 +68,7 @@
             <li><a href="edge-blending.html">Edge blending</a></li>
             <li><a href="test-patterns.html">Test patterns</a></li>
             <li><a href="camera.html">The camera</a></li>
+            <li><a href="camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="phone-camera.html">A phone as the camera</a></li>
             <li><a href="several-cameras.html">Several cameras</a></li>
             <li><a href="beam-dimming.html">When somebody stands in the beam</a></li>
@@ -186,14 +187,14 @@ busy in another app</em>, <em>Phone or Wi-Fi camera looks offline</em>, <em>Came
 <em>Retry camera</em>, a camera switch, and <em>Manual 4-corner pin</em> to skip the camera and drag corners by
 hand. <em>Start Quick Scan</em> runs the same scan as <em>Scan the room</em>.</p>
 <p><em>Check &amp; fine-tune</em> needs a scan (without one it says <em>No room scan yet</em> and offers <em>Go to Quick
-Scan</em>). With several scanned projectors, pick one under <em>Projector:</em>. Each check takes seconds
-and changes nothing until you accept its result:</p>
+Scan</em>). With several scanned projectors, pick one under <em>Projector:</em>. The first four take
+seconds and change nothing; <em><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Sharpen unsure spots</a></em> takes minutes and makes the scan finer:</p>
 <ul>
 <li><em>Check projector drift</em>: a two-second check that each projector is still where it was
 scanned. Use it when the picture slid off its surfaces.</li>
 <li><em>Check alignment of all surfaces</em>: projects every outline and measures each side against the
 real edge. The sheet is described in <a href="alignment.html">Check the alignment</a>.</li>
-<li><em>Check position</em>: shows white and black on the chosen projector to confirm it is where the
+<li><em>Did it move?</em>: shows white and black on the chosen projector to confirm it is where the
 scan says. Step out of the light first: it asks all four sides of the picture, and says so when
 something stands in it. It does not run while the wall is blacked out.</li>
 <li><em>Check glare</em>: photographs the wall dark and with the show, and lists bright spots and light
@@ -201,7 +202,7 @@ landing outside your surfaces, each with the surface it is on. <em>Dim</em> lowe
 level by a quarter (never below 10 %); <em><a class="term" data-term="mask" href="../design/masks-and-pins.html">Mask</a></em> cuts the spot out of the surface (or of every
 surface on that projector when the spot is on none). Both are one undo step. A clean result
 reads <em>Glare check clean on</em> the projector, with its peak and stray light.</li>
-<li><em><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Sharpen unsure spots</a></em>: the close-up pass over the places the scan read badly.</li>
+<li><em>Sharpen unsure spots</em>: the close-up pass over the places the scan read badly.</li>
 </ul>
 <p>Under the checklist, <em>See them in Design</em> goes to Design with the found surfaces, <em>Show it on the
 wall</em> replays the reveal, and <em>Close</em> closes the window.</p>

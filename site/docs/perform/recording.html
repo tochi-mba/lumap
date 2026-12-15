@@ -68,6 +68,7 @@
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
             <li><a href="../rig/test-patterns.html">Test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
@@ -173,12 +174,12 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">Record the show</li></ol></nav>
 <h1 id="record-the-show">Record the show</h1>
 <p>Film the wall through the camera, with the music, and cut the film to the beat.</p>
-<p><em>Record the show</em> on the <strong>Recording</strong> card in Perform (or <kbd>R</kbd>, <code>/record/start</code>, the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>'s button) films
+<p><em>Record now</em> on the <strong>Recording</strong> card in Perform (or <kbd>R</kbd>, <code>/record/start</code>, the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>'s button) films
 the wall through the show's camera into a video file that every phone and computer plays: 30
 pictures a second, the camera's own size up to 1920x1080, <strong>with the show's music</strong> when music
-played. <em>Record shows</em>, there and in Settings, chooses
-which shows are recorded without being asked: <em>Never</em>, <em>Ticked in the playlist</em> (the shows
-with <em>Record this show</em> ticked in the <strong><a class="term" data-term="setlist" href="setlists.html">Show playlist</a></strong>) or <em>Every live show</em> (from going live
+played. <em>Record by itself</em>, there and in Settings, chooses
+which shows are recorded without being asked: <em>Never</em>, <em>Ticked in the setlist</em> (the shows
+with <em>Record this show</em> ticked in the <strong><a class="term" data-term="setlist" href="setlists.html">Setlist</a></strong>) or <em>Every live show</em> (from going live
 until the show ends, a whole playlist as one film; the check before going live then holds the
 camera open and says whether it is ready). While it records, a <strong>REC</strong> pill with
 the running time is in the top bar and on the show-mode screen.</p>
@@ -202,7 +203,7 @@ If the camera drops out or a phone locks itself, the film runs on with the last 
 the phone's own sign) until the camera is back, and the result says for how long there was no
 picture.</li>
 <li><strong>A camera that runs behind.</strong> What a phone shows is what the wall showed a moment ago, so
-after you stop, the recording goes on for the <a class="term" data-term="lag" href="../rig/several-cameras.html">lag</a> the last scan measured and a second more
+after you stop, the recording goes on for that camera's delay and a second more
 (two and a half seconds when it was never measured, ten at most). The end of the show is in
 the film.</li>
 <li><strong>The music is added when the recording stops.</strong> The camera films without sound. While it
@@ -210,7 +211,8 @@ records, lumap notes when the show's music starts, stops and moves, and when the
 written it lays the same songs under the pictures from their own files, in the order and
 with the <a class="term" data-term="crossfade" href="music.html">crossfades</a> the show played, silent where nothing played. The pictures are not
 encoded again. Sound and picture agree: the music sits as late in the film as the camera's
-pictures are (the lag the last scan measured). The pill says <em>adding the music</em> meanwhile;
+pictures are. Each camera's delay is kept on this computer, from its last scan or the last sync
+flash it filmed, and each camera's film uses its own. The pill says <em>adding the music</em> meanwhile;
 for a long show that takes some seconds. The file gets its sound under the same name only
 once the new file is complete. If the music cannot be added (a song file that has gone, a
 full disk), the silent video is kept and the result says why. A recording made while no

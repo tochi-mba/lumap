@@ -68,6 +68,7 @@
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
             <li><a href="../rig/test-patterns.html">Test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
@@ -201,14 +202,14 @@ same.</li>
 <li>The <strong>output pill</strong>: <code>Output: Off</code>, <code>PREVIEW WINDOW</code> (projector windows open but not
 full screen on a display), <code>LIVE: Disp 2</code>, <code>HOLDING WALL</code>, <code>DISCONNECTED</code> (a projector's display
 is unplugged) or <code>BLACKOUT</code>. Click it for <em>Output &amp; Wall Routing</em>: <em>Show on wall</em> / <em>Close
-projectors</em>, <em>Rescan displays</em>, <em>Identify (1, 2, 3)</em>, <em><a class="term" data-term="test-card" href="#test-card">Test Card</a></em>, <em><a class="term" data-term="hold-wall" href="#hold-wall">Hold Wall</a></em> / <em><a class="term" data-term="resume-live" href="#hold-wall">Resume Live</a></em>,
-<em>Push to Wall (Fade)</em> (greyed out until you hold the wall), <em>Blackout wall</em>, <em>Open Wall Sim</em>,
+projectors</em>, <em>Rescan displays</em>, <em>Flash the names</em>, <em>Test picture</em>, <em><a class="term" data-term="hold-wall" href="#hold-wall">Hold Wall</a></em> (press it
+again to let the wall follow you), <em>Push changes to wall</em> (greyed out until you hold the wall), <em>Blackout wall</em>, <em>Simulated wall</em>,
 the list of displays to put a projector on, and <em>Open Stage view</em>.</li>
 <li><strong>Wall Sim</strong>: the simulated wall (<kbd>Ctrl+Shift+M</kbd>), see <a class="term" data-term="wall-sim" href="wall-sim.html">Wall Sim</a>.</li>
 <li><strong>Studio</strong> and <strong>Starter</strong>: how much of each panel opens by itself, see
 <a href="window.html#starter-and-studio">Starter and Studio</a>.</li>
-<li>Then, only when the window is wide enough: <strong><a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a></strong>, <strong>Blackout</strong> (<kbd>B</kbd>), <strong><a class="term" data-term="push-to-wall" href="#hold-wall">Push to wall</a></strong>
-(while the wall is held), <strong>Identify</strong> (<kbd>I</kbd>), <strong>Undo</strong> and <strong>Redo</strong>, <strong>Ctrl+K</strong>, and the
+<li>Then, only when the window is wide enough: <strong><a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a></strong>, <strong>Blackout</strong> (<em>End blackout</em> while the wall is black, <kbd>B</kbd>), <strong><a class="term" data-term="push-to-wall" href="#hold-wall">Push to wall</a></strong>
+(while the wall is held), <strong><a class="term" data-term="identify" href="../rig/projectors.html">Identify</a></strong> (<kbd>I</kbd>), <strong>Undo</strong> and <strong>Redo</strong>, <strong>Ctrl+K</strong>, and the
 <strong>Master</strong> fader and <strong>Ambient sound</strong> switch (when an ambient piece has a sound). Perform has
 no Master here: it is on the console under the bar. <em>Undo</em> says <em>Nothing to undo yet.</em> on
 hover when it is greyed out.</li>
@@ -217,15 +218,15 @@ hover when it is greyed out.</li>
 and the Co-Pilot stay in <strong>Menu</strong>; Undo (<kbd>Ctrl+Z</kbd>), Redo (<kbd>Ctrl+Y</kbd>) and Blackout (<kbd>B</kbd>) keep
 their keys.</p>
 <p>Under the bar is the <strong>coach bar</strong>: <em>Rig guide</em>, <em>Design guide</em> and so on, one sentence on what to
-do next and one button to do it (<em>Add projector</em> or <em><a class="term" data-term="one-projector-per-display" href="../rig/projectors.html">One projector per display</a></em> in Rig, <em>Add your
+do next and one button to do it (<em>Add projector</em> or <em>Use every display</em> in Rig, <em>Add your
 first surface</em> or <em>Add your media…</em> in Design, <em>Open Design</em> and so on once a workspace is done).
 The <em>×</em> hides it; <em>Menu &gt; Show coach bar</em> brings it back.</p>
 <p>Above the canvas, in every workspace, one line says <strong>what is on the wall and why</strong>: <em>On the wall:
 cue Opening, on 3 surfaces.</em>, <em>The wall is black. Blackout is on.</em>,
 <em>The wall is dark: no piece is set for this hour.</em>, <em>Nothing is on the wall. No
-projector window is open.</em> Beside it are the buttons that change it: <em>Exit blackout</em>, <em>Turn up
-Master</em>, <em>Take the pattern off</em>, <em>Hide ambient</em>, <em>Stop game mode</em>, or <em>Push to wall</em> and <em>Resume
-live</em> while the wall is held. When several things are in the way it names the first and says how
+projector window is open.</em> Beside it are the buttons that change it: <em>End blackout</em>, <em>Turn up
+Master</em>, <em>Take the pattern off</em>, <em>Hide ambient</em>, <em>Stop game mode</em>, or <em>Push to wall</em> and <em><a class="term" data-term="resume-live" href="#hold-wall">Resume
+live</a></em> while the wall is held. When several things are in the way it names the first and says how
 many more there are. A live show has the same line under <strong><a class="term" data-term="live-lock" href="../perform/go-live.html">LIVE LOCK</a></strong>, and the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> at the
 top of its page. If you are editing and the wall does not change, look here first.</p>
 <h2 id="hold-wall">Hold Wall <a class="heading-link" href="#hold-wall" aria-label="Link to: Hold Wall"><span aria-hidden="true">#</span></a></h2>
@@ -244,7 +245,7 @@ show.</p>
 <p><kbd>Ctrl+K</kbd>, the <em>Ctrl+K</em> button, or <em>Menu &gt; Command palette…</em> opens it. Type part of a name: it finds
 <a class="term" data-term="workspace" href="window.html#the-workspaces">workspaces</a>, the Design tabs (<em>Surfaces &amp; layers</em>, <em>Content library</em>), panels (<em>Music &amp;
 Soundtrack</em>, <em><a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">Room Lamp</a></em>, <em>Keyboard &amp; Phone Remote &amp; OSC &amp; MIDI &amp; Camera</em>, <em>Switch Starter /
-Studio mode</em> ...), canvas <a class="term" data-term="overlay" href="../design/canvas.html">overlays</a>, actions (<em>Go live (Show Mode)</em>, <em>Toggle Blackout</em>, <em>Save
+Studio mode</em> ...), canvas <a class="term" data-term="overlay" href="../design/canvas.html">overlays</a>, actions (<em>Go live (Show Mode)</em>, <em>Blackout</em>, <em>Save
 show</em>, the <a class="term" data-term="wall-sim" href="wall-sim.html">Wall Sim</a> views, ambient presets, room effects), every surface (<em>Select surface S1</em>),
 every cue (<em>GO cue ...</em>) and every saved room spot. Arrow keys move, <kbd>Enter</kbd> runs, <kbd>Esc</kbd> closes.</p>
 <p>A greyed-out line says why on the right: <em>Add a projector first</em>, <em>Add a surface first</em>, <em>Select a

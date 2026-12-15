@@ -68,6 +68,7 @@
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
             <li><a href="../rig/test-patterns.html">Test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
@@ -206,7 +207,7 @@ arguments means <code>true</code>.</p>
 <p>Some values are words, and a colour can be a <strong>hex colour</strong>: six letters and numbers for red, green
 and blue, such as <code>#F5A524</code> for amber.</p>
 <p>Every address, with its range and an example, is in <a href="../reference/osc.html">OSC addresses</a>.</p>
-<p><strong>OSC feedback</strong>: type <code>host:port</code> into <em>Feedback host:port</em> on the OSC card and <em>Send
+<p><strong>OSC feedback</strong>: type <code>host:port</code> into <em>Send changes to (address:port)</em> on the OSC card and <em>Send
 changes back</em>.
 Every change (from the UI, cues, <a class="term" data-term="midi" href="#midi-learn">MIDI</a> or the remote) is sent back as the same address and
 value, so a TouchOSC or Lemur layout follows the app.</p>
@@ -220,8 +221,8 @@ Perform and in the check before going live. Plugged in again, the controller is 
 again by itself (in a live show too) and the status line says so; one you disconnected
 by hand stays closed.</li>
 <li>Pick a <strong>Learn target</strong> (master, <a class="term" data-term="blackout" href="cues.html">blackout</a>, <a class="term" data-term="go" href="cues.html">GO</a>, stop, the music and ambient levels, every
-<a class="term" data-term="cue" href="cues.html">cue</a>, every surface's opacity and every projector's brightness, each with its address), or
-type any address in <em>Learn address</em>, and the list then reads <em>Custom address</em> (<em>MIDI learn opacity</em> in a surface <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> fills it
+<a class="term" data-term="cue" href="cues.html">cue</a>, every surface's opacity and every projector's brightness), or
+type any <a class="term" data-term="osc-address" href="../reference/osc.html">OSC address</a> in <em>Learn address</em> under <em>Details: any address</em> (<em>MIDI learn opacity</em> in a surface inspector fills it
 in). <em>Fader from</em> and <em>Fader to</em> are the values at the bottom and the top of the fader's
 travel: 0.2 to 0.8 keeps a level between those, and a <em>from</em> above the <em>to</em> turns the fader
 upside down. Then <strong>Learn fader</strong> (0-127 scaled over that range), <strong>Learn button</strong> (sends

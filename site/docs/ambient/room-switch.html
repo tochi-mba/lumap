@@ -68,6 +68,7 @@
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
             <li><a href="../rig/test-patterns.html">Test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
@@ -175,6 +176,8 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#the-switch">The switch</a></li>
           <li class="level-2"><a href="#when-it-plays">When it plays</a></li>
+          <li class="level-3"><a href="#black-not-the-last-show">Black, not the last show</a></li>
+          <li class="level-2"><a href="#if-the-projector-is-knocked">If the projector is knocked</a></li>
           <li class="level-2"><a href="#by-hand-and-while-live">By hand, and while live</a></li>
           <li class="level-2"><a href="#who-is-in-the-room">Who is in the room</a></li>
           <li class="level-2"><a href="#kept-in-the-room">Kept in the room</a></li>
@@ -189,16 +192,35 @@ scene: a clock on the round lamp, a slow look on the doors. Its card, <strong>Am
 the <strong>Ambient</strong> <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>'s left rail (<em>Between shows</em>); Perform keeps a folded <strong>Room ambient</strong>
 section above the controllers.</p>
 <h2 id="the-switch">The switch <a class="heading-link" href="#the-switch" aria-label="Link to: The switch"><span aria-hidden="true">#</span></a></h2>
-<p><strong>One switch.</strong> The top of the Ambient workspace has the room's one switch: <em>On Now</em> (on the
+<p><strong>One switch.</strong> The top of the Ambient <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a> has the room's one switch: <em>On Now</em> (on the
 wall now, until switched or a <a class="term" data-term="go" href="../perform/cues.html">GO</a>), <em>Auto Between Shows</em> (it comes by itself whenever the
-room is quiet while live) and <em>Off</em> (it stays away until asked for).</p>
+room is quiet while live) and <em>Off</em> (it stays away until asked for, and the wall shows the
+show's picture).</p>
 <h2 id="when-it-plays">When it plays <a class="heading-link" href="#when-it-plays" aria-label="Link to: When it plays"><span aria-hidden="true">#</span></a></h2>
 <p>With the switch on <em><a class="term" data-term="auto-between-shows" href="#the-switch">Auto Between Shows</a></em> and lumap live, the scene fades in
 once the room has been quiet for <em>Comes back after</em> seconds (20 at first). <a class="term" data-term="go" href="../perform/cues.html">GO</a> takes it away
 within a second and the show plays; when the <a class="term" data-term="cue" href="../perform/cues.html">cue</a> list has run out, or was stopped, the wait
 starts again. A list stepped by hand keeps the room until its last cue. Going live with
-the scene switched on brings it up at once. <a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a> is black, always. A scan, a test
-pattern or a calibration overlay takes the wall at once and gives it back afterwards.</p>
+the scene switched on brings it up at once. <a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a> is black, always. A scan, a check or a
+test pattern borrows the wall and gives it back as it was: the scene is there again at once. A
+calibration overlay, which only shows while you edit, sends the scene away while it is up.</p>
+<h3 id="black-not-the-last-show">Black, not the last show <a class="heading-link" href="#black-not-the-last-show" aria-label="Link to: Black, not the last show"><span aria-hidden="true">#</span></a></h3>
+<p>While the room is the scene's, the show's last picture never comes back by itself. With no piece
+for this hour, every piece hidden or <em>Ambient brightness</em> at 0, the wall is dark, and the card
+says why. <em>Off</em> brings the show's picture back; to keep that picture as a background, add it to
+the scene with <strong>Use what is on the wall</strong>.</p>
+<h2 id="if-the-projector-is-knocked">If the projector is knocked <a class="heading-link" href="#if-the-projector-is-knocked" aria-label="Link to: If the projector is knocked"><span aria-hidden="true">#</span></a></h2>
+<p>lumap never lights your room white by itself unless you ask for it. Tick <em>Check that the
+projector has not moved</em> under <strong>Timing, style &amp; daylight</strong> (<code>/ambient/check_position</code>) and,
+about every ten minutes, it lights the whole wall white and then black for a few seconds while
+the camera looks whether the picture still lands where it was scanned.</p>
+<p>It waits while the wall is blacked out, while the room rests or is dark, between 23:00 and 5:00,
+and while the scene draws nothing. The line under the tick says why, and when the next check
+comes if the hour is what it waits for. A slide of up to 20 pixels is put right by itself; a bigger one
+asks you to <strong><a class="term" data-term="re-fit" href="../rig/alignment.html#when-the-projector-moves-later">Re-fit</a></strong>, <strong><a class="term" data-term="redesign" href="../rig/alignment.html#when-the-projector-moves-later">Redesign</a></strong> or <strong>Ignore</strong>.</p>
+<p>Somebody sitting in the light, or a cat, moves nothing. When something is in the light three
+checks in a row, lumap asks: <strong>Scan again</strong> fits your pieces to the room as it is now, <strong>It stays
+there</strong> leaves them and stops the checks of that projector until its next scan.</p>
 <h2 id="by-hand-and-while-live">By hand, and while live <a class="heading-link" href="#by-hand-and-while-live" aria-label="Link to: By hand, and while live"><span aria-hidden="true">#</span></a></h2>
 <ul>
 <li><strong>By hand.</strong> <em><a class="term" data-term="on-now" href="#the-switch">On Now</a></em> (the <kbd>A</kbd> key, the phone remote's Ambient button, <code>/ambient/on</code>)
