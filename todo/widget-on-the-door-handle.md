@@ -4,7 +4,7 @@ title: New widget: On the door handle, what to take today hangs from the real ha
 status: open
 priority: 3
 area: library
-files: [crates/lumap-core/src/project/widget.rs, docs/widgets.md]
+files: [crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
 depends: [room-effects-read-live-information]
 added: 2026-12-15
 ---

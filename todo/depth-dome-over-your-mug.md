@@ -4,7 +4,7 @@ title: New 3D piece: Dome over Your Mug, shake the controller and it snows insid
 status: open
 priority: 2
 area: library
-files: [crates/lumap-vision/src/physics/snow.rs, crates/lumap-core/src/rules/shake.rs, crates/lumap-session/src/state/pad_motion.rs, crates/lumap-session/src/room.rs, docs/room-effects.md]
+files: [crates/lumap-vision/src/physics/snow.rs, crates/lumap-core/src/rules/shake.rs, crates/lumap-session/src/state/pad_motion.rs, crates/lumap-session/src/room.rs, docs/design/creatures-and-illusions.md]
 depends: []
 added: 2026-12-15
 ---

@@ -450,15 +450,16 @@ fn the_game_waits_for_a_player_whose_controller_went_away_and_says_what_to_do() 
 #[test]
 fn more_players_than_the_game_takes_are_told_who_plays() {
     let _settings = settings_guard();
-    let three: Vec<_> = (0..3).map(sony).collect();
-    let mut h = with(&three[..2]);
+    let nine: Vec<_> = (0..9).map(sony).collect();
+    let three = &nine[..3];
+    let mut h = with(three);
     let others = "the others take over when a place is free";
-    assert!(!says(&h, others), "two can play");
-    show(&mut h, &three);
-    assert!(says(
-        &h,
-        "A built-in game takes up to 2: Pad 1 and Pad 2 play"
-    ));
+    assert!(!says(&h, others), "three can play");
+    show(&mut h, &nine);
+    assert!(says(&h, "A built-in game takes up to 8: Pad 1, Pad 2,"));
+    assert!(says(&h, "Pad 7 and Pad 8 play"));
+
+    let mut h = with(three);
     h.state_mut().editor.start_room_game(GameKind::RoomBreaker);
     settle(&mut h);
     assert!(says(&h, "Pad 1 plays Room Breaker. The others take over"));

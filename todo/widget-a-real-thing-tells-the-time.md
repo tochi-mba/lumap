@@ -4,7 +4,7 @@ title: New widget: A real thing tells the time, its long shadow is the hour hand
 status: open
 priority: 2
 area: library
-files: [crates/lumap-sources/src/room_light.rs, crates/lumap-vision/src/room_fields/anchors.rs, crates/lumap-core/src/project/mod.rs, crates/lumap-core/src/project/widget.rs, docs/widgets.md]
+files: [crates/lumap-sources/src/room_light.rs, crates/lumap-vision/src/room_fields/anchors.rs, crates/lumap-core/src/project/mod.rs, crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
 depends: [looks-know-hour-beat-and-dial]
 added: 2026-12-15
 ---

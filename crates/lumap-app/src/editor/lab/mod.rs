@@ -1,5 +1,5 @@
 //! The lab, app side: `lumap --lab` serves a local automation API (see `lumap_control::lab` and
-//! docs/lab.md) and this module answers it. Each frame it takes the requests that arrived and
+//! docs/developers/lab.md) and this module answers it. Each frame it takes the requests that arrived and
 //! either answers at once (state, actions, scan images) or keeps them waiting for something to
 //! happen: a settled camera photo, a screenshot, a fresh widget tree, input to finish, a scan.
 

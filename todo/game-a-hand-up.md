@@ -31,3 +31,5 @@ Paths: `arcade/` is crates/lumap-core/src/arcade/, `state/` is crates/lumap-sess
 `panels/` is crates/lumap-app/src/editor/panels/. Read from the code on 2026-12-15 before the
 games and the controllers work was merged, not run: line numbers may have moved, so look for the
 function's name.
+
+Note (2026-12-15, games): Tried in a small model of Light Chase (three panels, the second player at half the first one's speed, 500 rounds each): a longer reach alone has to be very long. With reach times 1 + 3 x help the slower one wins 24 in 100 at Chill, 17 at Normal and 7 at Arcade, with 2 x help 9, 7 and 2. So help the one behind in a second way as well (their catch holds the light a moment, or counts double). Moving help up 0.1 after a lost round and down 0.2 after a won one settles near one win in three when the help is strong enough.

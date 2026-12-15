@@ -6,7 +6,7 @@ that a first-timer can run in two minutes.
 [Website](https://tochi-mba.github.io/lumap/) ·
 [Docs Hub](https://tochi-mba.github.io/lumap/docs.html) ·
 [Game Dev Guide](https://tochi-mba.github.io/lumap/docs.html#games) ·
-[AI Companion SDK](docs/companion.md) ·
+[AI Companion SDK](https://tochi-mba.github.io/lumap/docs/developers/companion.html) ·
 [Latest Release](https://github.com/tochi-mba/lumap/releases/latest)
 
 lumap maps video, images, loops, shaders, games, and room-aware AI companions onto physical
@@ -75,9 +75,9 @@ surfaces through one or many projectors. It is a native Rust application (`egui`
    creatures and the AI Companion. **Perform** stores cues (*Store this look*), plays the music,
    and holds the *Control* cards (keyboard, phone remote, OSC, camera, MIDI). **GO** is
    `Space`; **Go live** (`F10`) locks the show. `Ctrl+S` saves everything to one plain-text
-   `.lumap.toml`. The workspaces are described in [docs/workspaces.md](docs/workspaces.md).
+   `.lumap.toml`. The workspaces are described in [The window](https://tochi-mba.github.io/lumap/docs/get-started/window.html).
 
-Read the full [Web Documentation Hub](https://tochi-mba.github.io/lumap/docs.html) or [docs/manual.md](docs/manual.md).
+Read the full [documentation](https://tochi-mba.github.io/lumap/docs.html). New here? Start with [The window](https://tochi-mba.github.io/lumap/docs/get-started/window.html).
 
 ## Looks
 
@@ -92,7 +92,7 @@ view-independent optical illusions (*Cafe wall*, *Barber pole*, *Infinite shaft*
 nebula*, *Ink flow*), *Laser lissajous* for a dance floor, seasonal looks (*Cherry blossoms*, *Sky
 lanterns*, *Frost crystal*), and ambient generators. Every generator can move with the music
 that plays (`/source/<id>/audio_reactive`). Live widgets and clock faces are separate content:
-see [docs/widgets.md](docs/widgets.md).
+see [Widgets](https://tochi-mba.github.io/lumap/docs/design/widgets.html) and [Clocks](https://tochi-mba.github.io/lumap/docs/design/clocks.html).
 
 | Look | What it does | Preview |
 |---|---|---|
@@ -118,7 +118,7 @@ see [docs/widgets.md](docs/widgets.md).
   `stage_template.png`, each projector's baked warp, and Unity Built-in / URP / HDRP and Godot 4
   starter packs via **Interactive → Game Mode → For game developers → Export Complete Game
   Kit...** (or `lumap export-stage show.lumap.toml --out Assets/StreamingAssets --complete`;
-  see [docs/game-dev-kit.md](docs/game-dev-kit.md)). Render your game to a flat
+  see [The game kit](https://tochi-mba.github.io/lumap/docs/developers/game-kit.html)). Render your game to a flat
   sRGB Spout texture over pure `#000000` black — lumap handles all projector `source_quad` warps,
   focus protection (`keep_game_focus`), Ambient fallback, camera Vision OSC events
   (`/lumap/zone/<id>`, `/lumap/point/0`, `/lumap/hand/0` on port `9001`), and DS4Windows/Sony
@@ -131,31 +131,20 @@ see [docs/widgets.md](docs/widgets.md).
   Boss Vault Door with keyboard, DualShock/XInput, or camera pointer control.
 - **AI Companion (`lumap.companion.v1`):** Plug Python, Node, or local LLMs into
   `GET/POST /api/companion/*`, `OSC /companion/*`, or `/lab/companion/*` with automatic focus
-  and shadow avoidance (`SafeMap`). See [docs/companion.md](docs/companion.md) and
+  and shadow avoidance (`SafeMap`). See [the companion page](https://tochi-mba.github.io/lumap/docs/interactive/companion.html) and
   [docs.html#companion](https://tochi-mba.github.io/lumap/docs.html#companion).
 
 ## Use
 
 ```text
-lumap                                    open the editor (welcome screen, or the demo)
-lumap show.lumap.toml                    open a project
-lumap show [show.lumap.toml]             locked show mode with outputs open (--start-up for boot)
-lumap show show.lumap.toml --remote-port 8080 --osc-port 9000 --restart-on-stall 5
-lumap render show.lumap.toml --out frames/ [--ambient]
-lumap export-stage show.lumap.toml --out dir/
-lumap crop-recording video.mp4 show.lumap.toml
-lumap validate show.lumap.toml           check references and geometry (exit 1 on errors)
-lumap migrate old.lumap.toml             rewrite in the current schema
-lumap new my-show.lumap.toml [--look "Campfire"]
-lumap looks                              list all 57 built-in looks
-lumap export-mapping show.lumap.toml -o room.lumap-map.toml
-lumap import-mapping show.lumap.toml room.lumap-map.toml
-lumap mappings                           list saved room spots
-lumap assistant chat "dim the logo" --project show.lumap.toml
-lumap mcp-companion --remote 127.0.0.1:8080 --profile show
-lumap icon assets/lumap.ico              write the app icon (developers)
-lumap --lab                              serve the local automation API (docs/lab.md)
+lumap                             open the editor (the welcome screen)
+lumap show.lumap.toml             open a show
+lumap show show.lumap.toml        start the show locked, with its projectors open
+lumap validate show.lumap.toml    say what is wrong with a show
 ```
+
+Every command, with its options and an example, is in
+[Command line](docs/reference/cli.md).
 
 ### Objects
 
@@ -183,7 +172,7 @@ lumap --lab                              serve the local automation API (docs/la
 | Phone Remote (`--remote-port 8080`) | Scan the QR code for 5-tab mobile control, synced live: *Show*, *Room* (Ambient, Room Lamp, notices), *Companion*, *Game* touchpad and *Ask*; separate links for a show operator, the room, a guest or a game pad |
 | Gamepad & Room Lamp | DS4Windows XInput + direct Sony DualShock 4 HID lightbar LEDs, 0–30 Hz modulated motors, Optical Beacon scan, and Light Bridge |
 | Automations | *When -> Then* rules linking HTTP/OSC notifications, cues, Ambient transitions, camera zones/gestures, time of day, and controller buttons |
-| Local Lab HTTP (`--lab`) | Scriptable rig API (`docs/lab.md`): screenshots, scans, camera frames, companion vision, and `POST /lab/act` |
+| Local Lab HTTP (`--lab`) | Scriptable rig API (`docs/developers/lab.md`): screenshots, scans, camera frames, companion vision, and `POST /lab/act` |
 
 ### Project file
 
@@ -224,16 +213,12 @@ See `examples/two-projector-demo.lumap.toml` and `examples/atelier-room-game.lum
 
 ## Documentation
 
-- [Documentation Hub (Web)](https://tochi-mba.github.io/lumap/docs.html) — Quickstart, Scanning, Ambient, Game Dev Guide, Controllers & Haptics, AI Companion SDK, Automations, CLI & TOML reference
-- [Full Editor Manual](docs/manual.md)
-- [Troubleshooting](docs/troubleshooting.md), [System requirements](docs/requirements.md) and how to get help
-- [Glossary](docs/glossary.md) and [How to write a docs page](docs/STYLE.md)
-- [Workspaces and Perform](docs/workspaces.md), [Camera vision](docs/vision.md), [Widgets, clocks and looks](docs/widgets.md)
-- [Ambient](docs/ambient.md), [Automations](docs/automations.md), [Controllers](docs/controllers.md), [Built-in games](docs/games.md), [Recording and the beat cut](docs/recording.md)
-- [The Complete Game Kit](docs/game-dev-kit.md) and the [Godot starter](examples/godot-starter/README.md)
-- [Unity & External Game Mode Starter](examples/unity-starter/README.md)
-- [AI Companion Protocol (`lumap.companion.v1`)](docs/companion.md)
-- [Lab Automation API](docs/lab.md)
+- [Documentation Hub (Web)](https://tochi-mba.github.io/lumap/docs.html): every guide, in order
+- [The window](https://tochi-mba.github.io/lumap/docs/get-started/window.html), [Scan the room](https://tochi-mba.github.io/lumap/docs/rig/scan.html), [The content library](https://tochi-mba.github.io/lumap/docs/design/library.html), [The ambient scene](https://tochi-mba.github.io/lumap/docs/ambient/room-switch.html), [The built-in room games](https://tochi-mba.github.io/lumap/docs/interactive/room-games.html), [Go live](https://tochi-mba.github.io/lumap/docs/perform/go-live.html)
+- [Keyboard shortcuts](https://tochi-mba.github.io/lumap/docs/reference/shortcuts.html), [OSC addresses](https://tochi-mba.github.io/lumap/docs/reference/osc.html) and [Command line](https://tochi-mba.github.io/lumap/docs/reference/cli.html), written from the code
+- [Troubleshooting](https://tochi-mba.github.io/lumap/docs/reference/troubleshooting.html), [System requirements](https://tochi-mba.github.io/lumap/docs/reference/requirements.html) and [Glossary](https://tochi-mba.github.io/lumap/docs/reference/glossary.html)
+- For developers: [The game kit](https://tochi-mba.github.io/lumap/docs/developers/game-kit.html), [Unity, step by step](https://tochi-mba.github.io/lumap/docs/developers/unity.html), [The companion API](https://tochi-mba.github.io/lumap/docs/developers/companion.html), [MCP](https://tochi-mba.github.io/lumap/docs/developers/mcp.html), [The lab](https://tochi-mba.github.io/lumap/docs/developers/lab.html), and the [Unity](examples/unity-starter/README.md) and [Godot](examples/godot-starter/README.md) starters
+- [How to write a docs page](docs/STYLE.md)
 - [Changelog](CHANGELOG.md)
 
 ## Development

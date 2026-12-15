@@ -4,7 +4,7 @@ title: New room effect: Wings for whoever stands here
 status: open
 priority: 2
 area: library
-files: [crates/lumap-vision/src/shadowplay.rs, crates/lumap-core/src/project/camera.rs, docs/room-effects.md]
+files: [crates/lumap-vision/src/shadowplay.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
 depends: []
 added: 2026-12-15
 ---

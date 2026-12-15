@@ -4,7 +4,7 @@ title: A game from Unity or Godot on your own wall in ten minutes, with the guid
 status: open
 priority: 2
 area: game
-files: [crates/lumap-app/src/editor/live_camera.rs, crates/lumap-session/src/state/game_input.rs, crates/lumap-session/src/stage_kit/packs.rs, crates/lumap-session/src/state/game_dev.rs, docs/game-dev-kit.md]
+files: [crates/lumap-app/src/editor/live_camera.rs, crates/lumap-session/src/state/game_input.rs, crates/lumap-session/src/stage_kit/packs.rs, crates/lumap-session/src/state/game_dev.rs, docs/developers/game-kit.md]
 depends: []
 added: 2026-12-15
 ---

@@ -4,7 +4,7 @@ title: New widget: Marble clock, the marbles on the shelves are the time
 status: open
 priority: 3
 area: library
-files: [crates/lumap-vision/src/physics/balls.rs, crates/lumap-sources/src/timepiece/mod.rs, crates/lumap-core/src/project/widget.rs, docs/widgets.md]
+files: [crates/lumap-vision/src/physics/balls.rs, crates/lumap-sources/src/timepiece/mod.rs, crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
 depends: [ledges-that-lean]
 added: 2026-12-15
 ---

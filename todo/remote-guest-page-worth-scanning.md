@@ -4,7 +4,7 @@ title: A guest page worth scanning: see the wall and leave a light on it
 status: open
 priority: 2
 area: remote
-files: [crates/lumap-control/assets/remote.html, crates/lumap-control/src/web/wire.rs, crates/lumap-control/src/web/routes.rs, crates/lumap-control/src/web/roles.rs, docs/manual.md]
+files: [crates/lumap-control/assets/remote.html, crates/lumap-control/src/web/wire.rs, crates/lumap-control/src/web/routes.rs, crates/lumap-control/src/web/roles.rs, docs/interactive/phone-remote.md]
 depends: [remote-guest-link-stays-a-guest, remote-wall-in-your-hand]
 added: 2026-12-15
 ---
@@ -22,7 +22,7 @@ may send lights*. Empty cards (no lamp, no game) are not shown. Later, behind th
 vote for the next look from three pictures; write a name on the message board after the owner
 allows it. Files: `assets/remote.html`, a new `assets/remote-guest.js`,
 `web/{wire,routes,roles}.rs`, `state/`, the room effects in `crates/lumap-sources`,
-`docs/manual.md`. Needs: `remote-wall-in-your-hand` for the picture; without it the plain shapes
+`docs/interactive/phone-remote.md`. Needs: `remote-wall-in-your-hand` for the picture; without it the plain shapes
 of the surfaces. Risk and fallback: rude or too many: no free text from guests by default; a limit
 per phone; the owner's one switch. Done when: a page test shows no card without a thing behind it;
 a test sends seven sparks and six are drawn; on the wall a tap shows within half a second. Size:

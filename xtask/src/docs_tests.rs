@@ -138,27 +138,6 @@ fn enum_variants_and_defaults_are_read_from_source() {
     );
     assert_eq!(default_variant(src, "Mode").as_deref(), Some("Download"));
     assert!(enum_variants(src, "Missing").is_empty());
-    assert_eq!(kebab("CropRecording"), "crop-recording");
-    assert_eq!(kebab("Looks"), "looks");
-}
-
-#[test]
-fn command_lists_are_compared_both_ways() {
-    let commands = vec![
-        "show".to_string(),
-        "looks".to_string(),
-        "mcp-companion".to_string(),
-    ];
-    let block = "lumap                     open\nlumap show.lumap.toml     open a project\nlumap show [x]\nlumap looks\nlumap gone --x\nlumap --lab\n";
-    assert_eq!(commands_in(block), ["show", "looks", "gone"]);
-    let drift = command_drift("README.md", block, &commands);
-    assert_eq!(
-        drift,
-        [
-            "README.md: the command list leaves out `lumap mcp-companion`",
-            "README.md: the command list shows `lumap gone`, which the CLI does not have",
-        ]
-    );
 }
 
 #[test]

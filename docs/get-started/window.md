@@ -1,0 +1,79 @@
+---
+updated: 2026-12-15
+related: [top-bar.md, ../rig/projectors.md, ../design/surfaces.md, ../perform/console.md]
+---
+# The window
+
+The welcome screen, the five workspaces, and what each side of the window is for.
+
+## The welcome screen
+
+The welcome screen offers three paths: **Try it** (*Start from the demo*, or tick *One projector
+only*; with no projector plugged in it plays in the Wall Sim preview), **Set up my room**
+(projector, scan, effect, with a row that shows which steps the open show has done, and what
+each action needs beside it) and **Open a show**. It lists the displays it found once, with
+one *Rescan displays*.
+
+## The workspaces
+
+Every workspace has a left rail, the canvas in the middle and a right rail. Both rails can be
+dragged wider.
+
+### Rig
+
+Projectors and the camera. The left rail lists **Projectors** (*+ projector*, one card per
+projector, *One projector per display* when more than one display is plugged in) and the
+**Camera** card. A projector card says *window open* while its window is open and *off in show*
+when it will not light up in show mode. Click a card to set the projector up in the right rail;
+with none selected the right rail offers *Add projector*, *Suggest blends* and, once two
+projectors are scanned, *Use measured blends*. More: [Projectors and displays](../rig/projectors.md),
+[Edge blending](../rig/edge-blending.md) and [Scan the room](../rig/scan.md).
+
+### Design
+
+Surfaces and what they show. The left rail has two tabs:
+
+- **Surfaces**: the **Layers** list (also Perform's *Layers* tab). It shows only the projector
+  on the canvas (*On P1, top first*): switch the canvas to see another projector's surfaces. It
+  has *+ surface* and *+ group*; each row has an eye (*Show or hide*) and a lock (*Lock or unlock
+  (L)*), and dragging rows changes the drawing order. A scanned projector with no surfaces offers
+  *Use whole scanned wall*. Under it, *Saved room spots* folds open to save, export and import a
+  mapping.
+- **Library**: the asset browser. The line at the top says where a click goes (*Apply to: S1*,
+  or *Apply to: All on P1* with no surface selected). Search it, or filter by *All*, *Looks*,
+  *Widgets*, *Room FX*, *Creatures & 3D*, *Project Media* and *Patterns & Solids*. *+ Add* makes
+  new content; *Add media…* and *Add frame folder…* are under *In this show*. Right-click a tile
+  for more ([The content library](../design/library.md)).
+
+The right rail is the inspector. Select a surface and it shows three tabs: **Content**,
+**Transform** and **Masks & Pins**. Select a projector and it shows that projector. With nothing
+selected it says *Select a surface* and offers *Add surface* (or, on the Library tab, *Click any
+tile to apply*).
+
+### Ambient
+
+What the room shows between shows. The left rail (*Between shows*) holds the **Ambient scene**
+card; the right rail (*Automations & Room Lamp*) holds **Automations** and **Room Lamp**. See
+[Ambient](../ambient/room-switch.md) and [Automations](../ambient/automations.md).
+
+### Interactive
+
+Games and things that answer people. The left rail (*Interactive mode*) holds the **Game Mode**
+card (Room Breaker, and *For game developers* for Spout games); the right rail (*Wall Residents*)
+holds **Creatures** and **AI Companion** ([the Companion guide](../developers/companion.md)).
+
+### Ambient, Interactive and Perform keep their right rail
+
+In these three workspaces a click on the canvas does not swap the right rail for an inspector. A
+line appears above it instead, *Selected: Surface S1*, with *Edit in Design* and *Clear*. To
+change a surface's corners or content, go to Design. One exception: an ambient piece's settings
+button in Ambient shows that piece's settings, with *Back to Ambient* to return.
+
+## Starter and Studio
+
+**Starter** (the default) and **Studio** are remembered between runs. Neither hides a workspace
+or a card. Studio opens a few sections that Starter leaves folded: *OSC addresses* in Perform's
+*Control* tab, a projector's *Precise* and *Colour & white balance*, and Game Mode's *For game
+developers*. You can still open any of them by hand in Starter. Studio also shows the MIDI learn
+chip and the raw OSC addresses beside a video's or generator's speed; in Starter the address is in
+the slider's tooltip. In a narrow window the two buttons become one that switches between them.

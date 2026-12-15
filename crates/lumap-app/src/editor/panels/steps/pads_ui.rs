@@ -88,7 +88,10 @@ pub fn who_plays(editor: &Editor) -> Option<String> {
         return None;
     }
     let names: Vec<&str> = playing.iter().map(|p| p.label.as_str()).collect();
-    let names = names.join(" and ");
+    let names = match &names[..] {
+        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+        _ => names.concat(),
+    };
     let verb = if playing.len() == 1 { "plays" } else { "play" };
     Some(match running {
         Some(kind) => format!(

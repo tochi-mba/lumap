@@ -4,7 +4,7 @@ title: New widget: The neighbour, who fetches a broom when it is too loud too la
 status: open
 priority: 2
 area: library
-files: [crates/lumap-sources/src/live_input/now_playing.rs, crates/lumap-sources/src/pulse.rs, crates/lumap-sources/src/status/canvas.rs, crates/lumap-core/src/project/widget.rs, docs/widgets.md]
+files: [crates/lumap-sources/src/live_input/now_playing.rs, crates/lumap-sources/src/pulse.rs, crates/lumap-sources/src/status/canvas.rs, crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
 depends: []
 added: 2026-12-15
 ---

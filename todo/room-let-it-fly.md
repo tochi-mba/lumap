@@ -4,7 +4,7 @@ title: New room effect: Let it fly, a hand shadow comes off the wall as a bird
 status: open
 priority: 2
 area: library
-files: [crates/lumap-vision/src/shadow.rs, crates/lumap-vision/src/shadowplay.rs, crates/lumap-vision/src/room_fx/fireflies.rs, crates/lumap-session/src/room/shadows.rs, crates/lumap-core/src/project/camera.rs, docs/room-effects.md]
+files: [crates/lumap-vision/src/shadow.rs, crates/lumap-vision/src/shadowplay.rs, crates/lumap-vision/src/room_fx/fireflies.rs, crates/lumap-session/src/room/shadows.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
 depends: [catch-a-still-shadow, ledges-that-lean]
 added: 2026-12-15
 ---
