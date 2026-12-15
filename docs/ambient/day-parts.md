@@ -20,3 +20,11 @@ on the piece; `until` may be past midnight).
 **Solar day parts.** Under *Ambient*, *Day parts* can stay on *Fixed hours* or switch to
 *Follow real sun* (NOAA calculation from latitude/longitude or a timezone guess) so Dawn,
 Golden hour, Dusk and Night move with today's real sunrise and sunset.
+
+lumap needs to know roughly where you are. *Guess from timezone* works it out from this computer's
+clock, which can be out by an hour. Type your own latitude and longitude for the right minute.
+
+## See another hour now
+
+*Preview an hour* shows how the scene looks at another time of day, without waiting for it: tick it
+and drag *Hour* from 0 to 24. Untick it to go back to the real time.

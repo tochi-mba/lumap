@@ -179,11 +179,11 @@ output levels, blend widths, transport) plus a fade time.</p>
 <li><strong>Store this look</strong> (Perform, <em>Cues</em>) keeps the live look as a new cue after the selected
 one, with the name and fade typed above it (in <a href="self-running-list.html">a list that runs itself</a>,
 where the show is). Cues are cards: click one to select it, then
-rename it (its id, used by OSC, stays), change its fade, <strong>Update cue</strong> with the live look,
+rename it (its id, used by <a class="term" data-term="osc" href="control.html#osc">OSC</a>, stays), change its fade, <strong>Update cue</strong> with the live look,
 or delete it. Drag a card by its six dots to reorder; right-click for GO, update, move and
 delete.</li>
 <li><strong>GO</strong> (<kbd>Space</kbd>, the big GO on the bar across the top of Perform, a cue's own GO button,
-<code>/cue/go</code>, <code>/cue/&lt;id&gt;/go</code>, a MIDI button, the phone) fades to the next cue: numbers
+<code>/cue/go</code>, <code>/cue/&lt;id&gt;/go</code>, a <a class="term" data-term="midi" href="control.html#midi-learn">MIDI</a> button, the phone) fades to the next cue: numbers
 interpolate, booleans switch half way. Beside GO, <em>Next</em> names the cue it will fade to; the
 running cue carries a <em>live</em> pill. GO stops at the last cue rather than starting the list
 again: GO a cue by name to go back. <strong>Back</strong> (<code>/cue/back</code>) fades to the cue before the live
@@ -196,6 +196,12 @@ second GO of the next cue that comes that soon after one, wherever it comes from
 press does not skip a cue. A cue's own GO and Back are never held.</li>
 <li><strong>Blackout</strong> (<kbd>B</kbd>) and <strong>master</strong> are always live and are captured by cues too.</li>
 </ul>
+<h2 id="change-a-cue-quickly">Change a cue quickly <a class="heading-link" href="#change-a-cue-quickly" aria-label="Link to: Change a cue quickly"><span aria-hidden="true">#</span></a></h2>
+<p>Right-click a cue for <em>Quick fade</em>: <em>Cut (0 s)</em> changes at once, the others take 1, 2 or 5 seconds.
+<em>Update with the live look</em> does the same as <strong>Update cue</strong>: it overwrites the cue with what is on the
+wall now. Undo brings the old one back.</p>
+<p>When a controller is the <a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">room lamp</a>, a cue that has its light in it shows a small colour beside its
+name. Click that to change the colour of the light in this cue.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -222,5 +228,6 @@ press does not skip a cue. A cue's own GO and Back are never held.</li>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

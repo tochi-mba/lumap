@@ -186,29 +186,29 @@
 <h1 id="several-cameras">Several cameras</h1>
 <p>Add a second camera that sees what the first one cannot.</p>
 <p>One camera is all lumap needs, and with one camera nothing on this page changes anything.
-A second camera somewhere else sees what the first cannot (the side of a box, under a shelf,
-through glare on a glossy door). The reasoning behind the design is in
+A second camera somewhere else sees what the first cannot: its <strong>blind spots</strong>, where something stands
+in front of the wall (the side of a box, under a shelf) or a glossy door <a class="term" data-term="glare" href="calibration-studio.html">glares</a>. The reasoning behind the design is in
 <a href="https://github.com/tochi-mba/lumap/blob/main/docs/plans/multi-camera.md">plans/multi-camera.md</a>.</p>
 <h2 id="adding-a-camera">Adding a camera <a class="heading-link" href="#adding-a-camera" aria-label="Link to: Adding a camera"><span aria-hidden="true">#</span></a></h2>
-<p>Rig's Camera card lists the main camera at the top and every extra camera under it.
+<p><a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>'s Camera card lists the main camera at the top and every extra camera under it.
 <em>+ Add camera</em> opens a short sheet: the device (any system camera, or <em>Action camera (Wi-Fi)</em>),
-its purpose (<em>Second view</em>, <em>Audience view</em>, <em>Drawing</em>, <em>Film only</em>) and a name.</p>
+its purpose (<em>Second view</em>, <em><a class="term" data-term="audience-view" href="../interactive/audience-view.html">Audience view</a></em>, <em>Drawing</em>, <em>Film only</em>) and a name.</p>
 <p>Every camera is equal to the main one:</p>
 <ul>
 <li><em>Rotate (id) left</em>, <em>Rotate (id) right</em> and <em>Mirror (id)</em> turn and flip its own picture, kept
 in the show with the camera (<code>[[camera.views]]</code> <code>view</code>), so a phone on its side is upright in
-scans, checks and the room view;</li>
+scans, checks and the <a class="term" data-term="room-view" href="../design/design-on-the-room.html">room view</a>;</li>
 <li><em>Look through (id)</em> shows its live picture, to aim it;</li>
 <li>under it, its lag behind the projectors as the last scan measured it (<em>Runs 640 ms behind
 the projectors</em>). The main camera shows its lag the same way.</li>
 </ul>
 <h2 id="scanning-with-several-cameras">Scanning with several cameras <a class="heading-link" href="#scanning-with-several-cameras" aria-label="Link to: Scanning with several cameras"><span aria-hidden="true">#</span></a></h2>
-<p>Pre-Flight in the Calibration Studio opens every extra camera and shows a pill for each
+<p><a class="term" data-term="pre-flight-check" href="calibration-studio.html">Pre-Flight</a> in the Calibration Studio opens every extra camera and shows a pill for each
 (<em>ready</em>, <em>waking</em>, <em>frozen</em>, <em>problem</em>, <em>needs restarting</em>), so a slow phone is awake before the stripes start.</p>
 <p>During the scan every camera photographs every pattern. Each camera is timed on the white
 picture at the start: lumap watches when its picture turns brighter, and that is its lag. Each
 pattern is then photographed by each camera only once its own lag (plus a short settle) has
-passed, from the median of several fresh frames (seven in a careful scan, three otherwise), and
+passed, from the median of several fresh frames (seven in a <a class="term" data-term="careful-scan" href="scan-daylight.html">careful scan</a>, three otherwise), and
 the projector moves on to the next pattern only when every camera has it. A careful scan, asked
 for or turned on by the room's light, is careful for every camera.</p>
 <p>An extra camera never fails the scan. If it has not started when the stripes begin, never shows
@@ -216,13 +216,13 @@ the projector's light, falls behind, freezes or stops, the scan carries on with 
 that work and says which one it left out and why (the sheet's <em>Participating cameras</em> pills, and
 a line on the result).</p>
 <h2 id="place-by-light">Place by light <a class="heading-link" href="#place-by-light" aria-label="Link to: Place by light"><span aria-hidden="true">#</span></a></h2>
-<p>With a <em>Second view</em> or <em>Audience view</em> camera and a scanned projector, <em>Place by light</em> lights
+<p>With a <em><a class="term" data-term="second-view" href="#what-each-camera-is-for">Second view</a></em> or <em><a class="term" data-term="audience-view" href="../interactive/audience-view.html">Audience view</a></em> camera and a scanned projector, <em>Place by light</em> lights
 every projector pixel the main camera could not see in the signal colour. Carry the new camera
 until its live picture shows the lit patches (the card says how much of its picture they fill),
 then press <em>Done placing</em>: the patches go off and a quick check runs with every camera. Its real
 result says what the new camera adds (<em>Sees 18% the wall camera cannot; agrees within 1.2 px</em>).</p>
 <h2 id="walkaround">Walkaround <a class="heading-link" href="#walkaround" aria-label="Link to: Walkaround"><span aria-hidden="true">#</span></a></h2>
-<p><em>Use walkaround</em> (Rig's Camera card) builds a view of the room from one camera carried to
+<p><em>Use walkaround</em> (<a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>'s Camera card) builds a view of the room from one camera carried to
 several spots. <em>Take photo from here</em> keeps what the camera sees; a photo from where the last
 one was taken is refused (<em>carry it to the next spot first</em>). A spot that matches the room's
 scan takes its map of the wall; a spot somewhere new offers <em>Scan from this spot</em>, which scans
@@ -235,12 +235,16 @@ line under the map says what is known. It stays flat, with the reason, when both
 wall only, stood in nearly the same spot, or share too little of the picture. Depth is to scale
 with the picture's width and never in metres: a small room seen from close and a large one from
 far look the same to a scan.</p>
+<p><em>Test this spot</em> says before you take the photo whether it is worth it: <em>Good spot - take the photo</em>,
+or <em>Not great here - see below</em> with the reason. The room map uses colours: the wall seen from one
+spot (<em>Wall seen once</em>), from two (<em>Seen twice</em>) and from more (<em>Seen 3+ times</em>). <em>Your seat</em> marks
+where you watch from. The more of the wall is seen twice, the better lumap knows its depth.</p>
 <p>A saved show keeps its spots with its scans, in
 <code>&lt;show&gt;.scan/walkaround/&lt;spot&gt;/</code> (<code>white.png</code>, <code>black.png</code>, <code>cam2proj.png</code>, <code>spot.toml</code>), and
 loads them when it opens again.</p>
 <h2 id="what-each-camera-is-for">What each camera is for <a class="heading-link" href="#what-each-camera-is-for" aria-label="Link to: What each camera is for"><span aria-hidden="true">#</span></a></h2>
 <h3 id="several-cameras-1">Several cameras <a class="heading-link" href="#several-cameras-1" aria-label="Link to: Several cameras"><span aria-hidden="true">#</span></a></h3>
-<p><strong>Where.</strong> Rig, the <em>Camera</em> card, <em>+ Add camera</em>. Pick the <em>Device</em>, its <em>Purpose</em>, a <em>Camera
+<p><strong>Where.</strong> <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, the <em>Camera</em> card, <em>+ Add camera</em>. Pick the <em>Device</em>, its <em>Purpose</em>, a <em>Camera
 name</em>, then <em>Save camera</em> (or <em>Cancel camera</em>). Extra cameras are listed under <em>Additional &amp; role
 cameras</em>, each with its state (<em>on</em>, <em>starting</em>, <em>frozen</em>, <em>problem</em>, <em>out of reach</em>,
 <em>needs restarting</em>, <em>idle</em>), a <em>Rename</em> button, a <em>Role for</em> menu and a <em>Remove</em> button (each followed by the camera's name or id). Right-click a row for <em>Use it for</em> (<em>Use it as</em> each role), <em>Rename this
@@ -248,10 +252,10 @@ camera</em> and <em>Remove this camera</em> (undo brings it back).</p>
 <p>What each role does today:</p>
 <ul>
 <li><em>Main</em>: becomes the show's camera in place of the one chosen at the top of the card.</li>
-<li><em>Second view</em> and <em>Audience view</em>: join every scan. The projector shows its patterns once and
+<li><em>Second view</em> and <em><a class="term" data-term="audience-view" href="../interactive/audience-view.html">Audience view</a></em>: join every scan. The projector shows its patterns once and
 every such camera is photographed with the main one; the scan sheet lists them under
 <em>Participating cameras:</em>. Each one's scan is kept in <code>&lt;show&gt;.scan/&lt;projector&gt;/views/&lt;camera&gt;/</code>.</li>
-<li><em>Audience view</em> also changes room views: a projector whose scan includes an Audience view camera
+<li><em>Audience view</em> also changes <a class="term" data-term="room-view" href="../design/design-on-the-room.html">room views</a>: a projector whose scan includes an Audience view camera
 draws room views through that camera's picture, so content laid over the room looks straight
 from where that camera stands. Lay the content out in that camera's picture, not the main
 one's.</li>
@@ -259,7 +263,7 @@ one's.</li>
 <em>Drawing webcam</em> in its own panel, and recording films through the main camera.</li>
 </ul>
 <p><strong>Looking through them.</strong> In Design, the toolbar's <em>View</em> switcher lists, once a scan exists,
-<em>Whole room</em>, then <em>Camera:</em> and each extra camera, then <em>Audience:</em> and each audience seat.
+<em><a class="term" data-term="whole-room" href="../design/whole-room.html">Whole room</a></em>, then <em>Camera:</em> and each extra camera, then <em>Audience:</em> and each audience seat.
 Corners of unlocked surfaces can be dragged in any of these views; lumap carries the move back to
 the projector. In <em>Whole room</em>, places that only an extra camera sees are hatched.</p>
 <p><strong>Audience seats.</strong> Under the card, <em>Walk around the room (one camera)</em> with <em>Use walkaround</em>
@@ -299,5 +303,6 @@ live names any camera that has no picture or is frozen (<em>Camera trouble:</em>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

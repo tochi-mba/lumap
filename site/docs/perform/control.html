@@ -182,8 +182,16 @@
 <h1 id="osc-and-midi">OSC and MIDI</h1>
 <p>Run the show from a fader box or from another program.</p>
 <h2 id="osc">OSC <a class="heading-link" href="#osc" aria-label="Link to: OSC"><span aria-hidden="true">#</span></a></h2>
+<p><a class="term" data-term="osc" href="../reference/glossary.html#osc">OSC</a> is how other programs send lumap small messages such as &quot;master
+to half&quot;. Show programs use it (<strong>QLab</strong> on a Mac, which runs sound, light and film from one list),
+so do apps with buttons and faders you lay out yourself on a tablet or phone (<strong>TouchOSC</strong>,
+<strong>Lemur</strong>), and so does <strong>Bitfocus Companion</strong>, the program for boxes of little buttons like the
+Stream Deck. (It has nothing to do with lumap's own <a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a>.)</p>
 <p>The <em>Control from other apps (OSC)</em> card in Perform, Control: set the port and <em>Start
-listening</em> (lumap remembers it, 9000 at first), <em>Stop listening</em> to close it. The card says
+listening</em> (lumap remembers it, 9000 at first), <em>Stop listening</em> to close it. A <strong>port</strong> is a numbered
+door of the computer: the other program must send to the number lumap listens on. It also asks for
+this computer's <strong>IP address</strong>, the number by which it is found on your network. On the same computer
+that is always <code>127.0.0.1</code>. The card says
 how many messages have changed something, and <em>Copy /cue/go</em> copies an address to try. <code>--osc-port</code> overrides the remembered port for one run (<code>0</code> disables).
 OSC keeps running when you open or start another show. Values that are not finite numbers
 (NaN, infinity) are refused. The card's <em>OSC addresses</em> list
@@ -195,10 +203,12 @@ arguments means <code>true</code>.</p>
 /surface/wall-left/opacity 0.4
 /cue/go
 /cue/opening/go</code></pre></div>
+<p>Some values are words, and a colour can be a <strong>hex colour</strong>: six letters and numbers for red, green
+and blue, such as <code>#F5A524</code> for amber.</p>
 <p>Every address, with its range and an example, is in <a href="../reference/osc.html">OSC addresses</a>.</p>
 <p><strong>OSC feedback</strong>: type <code>host:port</code> into <em>Feedback host:port</em> on the OSC card and <em>Send
 changes back</em>.
-Every change (from the UI, cues, MIDI or the remote) is sent back as the same address and
+Every change (from the UI, cues, <a class="term" data-term="midi" href="#midi-learn">MIDI</a> or the remote) is sent back as the same address and
 value, so a TouchOSC or Lemur layout follows the app.</p>
 <h2 id="midi-learn">MIDI learn <a class="heading-link" href="#midi-learn" aria-label="Link to: MIDI learn"><span aria-hidden="true">#</span></a></h2>
 <ol>
@@ -209,9 +219,9 @@ that does not open, or a controller pulled out since, is said on the card, on th
 Perform and in the check before going live. Plugged in again, the controller is opened
 again by itself (in a live show too) and the status line says so; one you disconnected
 by hand stays closed.</li>
-<li>Pick a <strong>Learn target</strong> (master, blackout, GO, stop, the music and ambient levels, every
-cue, every surface's opacity and every projector's brightness, each with its address), or
-type any address in <em>Learn address</em> (<em>MIDI learn opacity</em> in a surface inspector fills it
+<li>Pick a <strong>Learn target</strong> (master, <a class="term" data-term="blackout" href="cues.html">blackout</a>, <a class="term" data-term="go" href="cues.html">GO</a>, stop, the music and ambient levels, every
+<a class="term" data-term="cue" href="cues.html">cue</a>, every surface's opacity and every projector's brightness, each with its address), or
+type any address in <em>Learn address</em>, and the list then reads <em>Custom address</em> (<em>MIDI learn opacity</em> in a surface <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> fills it
 in). <em>Fader from</em> and <em>Fader to</em> are the values at the bottom and the top of the fader's
 travel: 0.2 to 0.8 keeps a level between those, and a <em>from</em> above the <em>to</em> turns the fader
 upside down. Then <strong>Learn fader</strong> (0-127 scaled over that range), <strong>Learn button</strong> (sends
@@ -222,15 +232,15 @@ fader's range can be changed there, and <em>Forget</em> removes that one control
 other control on the same address alone.</li>
 </ol>
 <p>Quicker: right-click any parameter slider or switch (Master, Music level, a surface's
-Opacity, Level and Visible, a projector's colour and blend, a source's speed, a room effect's
+Opacity, Level and Visible, a projector's colour and blend, a source's speed, a <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a>'s
 tuning, the ambient brightness and each piece's and layer's, and the sliders of a banner, a
-glow, a pet, an illusion, a widget and the status and now-playing panels) for <strong>Reset to default</strong> (one undo step), <strong>MIDI Learn</strong> (over the slider's own
+glow, a pet, an illusion, a <a class="term" data-term="widget" href="../design/widgets.html">widget</a> and the status and now-playing panels) for <strong>Reset to default</strong> (one undo step), <strong>MIDI Learn</strong> (over the slider's own
 range), <strong>Camera Learn (zone / gesture)</strong>, <em>Clear MIDI binding</em> and <em>Clear Camera binding</em>
 when something is tied to it, and <strong>Copy OSC path</strong>. Master's menu also has <em>Master to 0%
 (black)</em>, and both it and the top bar's <em>Blackout</em> button (with <em>Toggle blackout</em>, <em>Hold
 wall snapshot</em> and <em>Master to 0%</em>) have <em>Fade master to black</em> and <em>Fade master back</em>: Master
-down over three seconds and back to where it was, live in show mode, stopped wherever it is by
-a hand on the fader. The output pill has <em>Open all placed windows</em>, <em>Identify all</em> and <em>Stage
+down over three seconds and back to where it was, live in <a class="term" data-term="show-mode" href="go-live.html">show mode</a>, stopped wherever it is by
+a hand on the fader. The <a class="term" data-term="output-pill" href="../get-started/top-bar.html">output pill</a> has <em>Open all placed windows</em>, <em>Identify all</em> and <em>Stage
 Layout</em>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
@@ -258,5 +268,6 @@ Layout</em>.</p>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

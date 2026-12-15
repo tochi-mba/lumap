@@ -51,9 +51,10 @@ The role comes from the surface's name:
 
 1. Copy every `.cs` file from [examples/unity-starter](../../examples/unity-starter) into
    `Assets/Scripts/Lumap/`.
-2. Install `jp.keijiro.klak.spout` in Unity's Package Manager. It is in its author's own registry:
-   add the URL `https://registry.npmjs.com` with the scope `jp.keijiro` under Project Settings,
-   Package Manager, first.
+2. Install `jp.keijiro.klak.spout` in Unity's Package Manager. This is **KlakSpout**, a free add-on
+   that lets a Unity game send its picture over Spout. It is in its author's own registry: add
+   the URL `https://registry.npmjs.com` with the scope `jp.keijiro` under Project Settings, Package
+   Manager, first.
 3. Set the main camera's Clear Flags to Solid Color, `#000000`. Where the picture is black the
    projector sends no light. A dark grey sky would light the whole wall.
 4. Add KlakSpout's Spout Sender component to the camera. `LumapStage` makes a `RenderTexture` of

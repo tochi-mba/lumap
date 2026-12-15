@@ -6,7 +6,7 @@ related: [companion-clients.md, mcp.md, ../interactive/companion.md]
 
 Put your own AI character on the wall over HTTP, OSC or MCP.
 
-Plug any external AI agent (local LLM, Python script, Node bot, OpenClaw/MCP client, or OSC controller) directly into **lumap** as a room-aware character that floats cleanly over mapped walls, displays a custom face or expressive avatar, speaks with legible bubbles (and optional TTS), shows structured info cards, reacts to the room camera, and automatically avoids blurry, shadowed, unmapped, or user-defined dead zones.
+Plug any external AI agent (a local **LLM**, which is an AI that reads and writes text, Python script, Node bot, OpenClaw/MCP client, or OSC controller) directly into **lumap** as a room-aware character that floats cleanly over mapped walls, displays a custom face or expressive avatar, speaks with legible bubbles (and optional TTS), shows structured info cards, reacts to the room camera, and automatically avoids blurry, shadowed, unmapped, or user-defined dead zones.
 
 ---
 

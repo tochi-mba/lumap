@@ -184,11 +184,11 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#ambient">Ambient</a></li><li aria-current="page">Presence and the manual override</li></ol></nav>
 <h1 id="presence-and-the-manual-override">Presence and the manual override</h1>
 <p>The room notices when somebody is there, and you can overrule it.</p>
-<p>The ambient scene can follow who is in the room, the way a smart home's motion sensor runs its
+<p>The <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> can follow who is in the room, the way a smart home's motion sensor runs its
 lights, and it never fights a person who changes the room by hand.</p>
 <h2 id="presence">Presence <a class="heading-link" href="#presence" aria-label="Link to: Presence"><span aria-hidden="true">#</span></a></h2>
-<p>On the Ambient card, under the room switch, tick <em>Wake on camera motion</em>. lumap watches the
-camera it already has open (the one on Rig's <strong>Camera</strong> card; it never opens a second stream) for motion over
+<p>On the <a class="term" data-term="ambient" href="room-switch.html">Ambient</a> card, under the room switch, tick <em>Wake on camera motion</em>. lumap watches the
+camera it already has open (the one on <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>'s <strong>Camera</strong> card; it never opens a second stream) for motion over
 the whole picture, and the badge beside the switch says what it decided:</p>
 <ul>
 <li><strong>Presence: Active</strong>: somebody is there; the scene is as bright as it is set.</li>
@@ -198,16 +198,16 @@ straight up to full for the <em>Greeting pulse</em> and then settles, so the roo
 <em>Resting brightness</em> (a scene with no clock rests as a dim glow of everything). Its sounds
 go quiet with it.</li>
 <li><strong>Presence: Dark</strong>: nobody for <em>Dark after quiet</em>. The pieces go black (the show under them
-stays away) to save the lamp, and the room lamp follows.</li>
+stays away) to save the lamp, and the <a class="term" data-term="room-lamp" href="room-lamp.html">room lamp</a> follows.</li>
 <li><strong>Presence: Manual only</strong>: there is no fresh camera picture (none is set up, it would not
 open, or its pictures stopped coming for three seconds, as a phone webcam's do). Presence
 then decides nothing: the scene stays as bright as it is set and the room is run by hand.</li>
 </ul>
-<p>It is debounced and has hysteresis, so a flicker never wakes a dark room and someone sitting
-still is not dimmed on: waking needs motion over <em>Wake threshold</em> that lasts <em>Wake after
+<p>lumap waits a moment before it believes a change, so a flicker never wakes a dark room and someone
+sitting still is not dimmed on: waking needs motion over <em>Wake threshold</em> that lasts <em>Wake after
 motion for</em>; once awake, motion over the lower <em>Stay threshold</em> keeps the room awake.
 <em>Presence fade</em> is how long each change takes.</p>
-<p>Presence decides what <em>Auto Between Shows</em> does as people come and go. <em>On Now</em> and <em>Off</em> are
+<p>Presence decides what <em><a class="term" data-term="auto-between-shows" href="room-switch.html#the-switch">Auto Between Shows</a></em> does as people come and go. <em>On Now</em> and <em>Off</em> are
 choices by hand (below), and a running show always has the wall.</p>
 <h3 id="empty-room-rules">Empty-room rules <a class="heading-link" href="#empty-room-rules" aria-label="Link to: Empty-room rules"><span aria-hidden="true">#</span></a></h3>
 <p>While presence sees the room, every whole minute nobody is seen sends <em>Room empty</em> to the
@@ -217,19 +217,19 @@ person left (and again only after someone has come and gone).</p>
 <p>Presence never turns the projector's light off a person. A second camera can: see <a href="../rig/beam-dimming.html">When somebody
 stands in the beam</a>.</p>
 <h2 id="the-manual-override">The manual override <a class="heading-link" href="#the-manual-override" aria-label="Link to: The manual override"><span aria-hidden="true">#</span></a></h2>
-<p>These are the room changed by hand: <em>On Now</em> or <em>Off</em> on the room switch, <em>Ambient
+<p>These are the room changed by hand: <em><a class="term" data-term="on-now" href="room-switch.html#the-switch">On Now</a></em> or <em>Off</em> on the room switch, <em>Ambient
 brightness</em>, an Atmosphere, a piece's opacity or visibility from a controller, and the
-phone remote's Ambient button. Each starts a <strong>Manual override</strong> (only when something
+phone remote's <a class="term" data-term="ambient" href="room-switch.html">Ambient</a> button. Each starts a <strong>Manual override</strong> (only when something
 automatic watches the scene: presence, pieces with hours of the day, or a rule with an ambient
 action). While it holds, the line under the switch says <em>Manual override active</em> and:</p>
 <ul>
 <li>presence stops dimming, resting or darkening (it keeps watching underneath);</li>
-<li>rules may not change the ambient scene (their attempts are refused and logged);</li>
+<li>rules may not change the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> (their attempts are refused and logged);</li>
 <li>a scene with hours of the day stays at the hour it was taken over at.</li>
 </ul>
-<p>It ends with <strong>Resume Auto</strong> (beside the line, on the phone remote's Room tab, which also
+<p>It ends with <strong>Resume Auto</strong> (beside the line, on the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>'s Room tab, which also
 shows the line and what presence sees, <code>/ambient/resume</code>, or the switch set back to
-<em>Auto Between Shows</em>), which also puts the switch back on <em>Auto Between Shows</em>; or by itself
+<em><a class="term" data-term="auto-between-shows" href="room-switch.html#the-switch">Auto Between Shows</a></em>), which also puts the switch back on <em>Auto Between Shows</em>; or by itself
 once presence has seen an empty room for <em>Override ends after empty</em> (0 keeps it until
 released by hand; without a camera it is never ended by itself). It is not saved: a restart
 runs the room automatically.</p>
@@ -244,10 +244,10 @@ runs the room automatically.</p>
 <tr><td><code>/ambient/presence/rest_level</code></td><td>resting brightness, 0.05 to 0.9</td></tr>
 <tr><td><code>/ambient/presence/fade_secs</code>, <code>greet_secs</code></td><td>seconds</td></tr>
 <tr><td><code>/ambient/presence/override_expiry_secs</code></td><td>seconds of empty room; 0 never</td></tr>
-<tr><td><code>/ambient/resume</code></td><td>Resume Auto (a 0 is ignored)</td></tr>
+<tr><td><code>/ambient/resume</code></td><td><a class="term" data-term="manual-override" href="#the-manual-override">Resume Auto</a> (a 0 is ignored)</td></tr>
 <tr><td><code>/ambient/override</code></td><td>1 takes the room over, 0 resumes</td></tr>
 </tbody></table></div>
-<p>OSC feedback sends <code>/ambient/presence/state</code> (<code>active</code>, <code>greeting</code>, <code>resting</code>, <code>dark</code>) when it
+<p><a class="term" data-term="osc-feedback" href="../perform/control.html#osc">OSC feedback</a> sends <code>/ambient/presence/state</code> (<code>active</code>, <code>greeting</code>, <code>resting</code>, <code>dark</code>) when it
 changes and <code>/ambient/override</code> (1 or 0) when the override starts or ends. The settings are
 kept with the scene in the show and in <code>ambient-room.toml</code>.</p>
         <footer class="docs-foot">
@@ -276,5 +276,6 @@ kept with the scene in the show and in <code>ambient-room.toml</code>.</p>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

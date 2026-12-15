@@ -4,12 +4,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Which games there are, where they are played, and how to move and press in them.">
+  <meta name="description" content="What each game is, and how to move and press in it.">
   <meta name="robots" content="index,follow">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080A09">
   <meta property="og:title" content="The built-in room games - lumap docs - REX Technologies">
-  <meta property="og:description" content="Which games there are, where they are played, and how to move and press in them.">
+  <meta property="og:description" content="What each game is, and how to move and press in it.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/interactive/room-games.html">
   <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
@@ -123,9 +123,6 @@
             <li><a href="game-mode.html">Game Mode and Room Breaker</a></li>
             <li><a href="players.html">Players and their controllers</a></li>
             <li><a href="room-games.html" aria-current="page">The built-in room games</a></li>
-            <li><a href="each-game.html">The room games, one by one</a></li>
-            <li><a href="game-night.html">A game night</a></li>
-            <li><a href="own-game.html">Make your own game</a></li>
             <li><a href="companion.html">AI Companion</a></li>
             <li><a href="co-pilot.html">Co-Pilot</a></li>
             <li><a href="zones-and-gestures.html">Zones and gestures</a></li>
@@ -176,75 +173,103 @@
           <li class="level-2"><a href="#where-they-are-played">Where they are played</a></li>
           <li class="level-2"><a href="#how-they-are-played">How they are played</a></li>
           <li class="level-2"><a href="#the-games">The games</a></li>
+          <li class="level-3"><a href="#room-breaker">Room Breaker</a></li>
+          <li class="level-3"><a href="#light-chase">Light Chase</a></li>
+          <li class="level-3"><a href="#echo-the-room">Echo the Room</a></li>
+          <li class="level-3"><a href="#cool-wall">Cool Wall</a></li>
+          <li class="level-3"><a href="#paint-the-room">Paint the Room</a></li>
+          <li class="level-3"><a href="#beat-catch">Beat Catch</a></li>
+          <li class="level-3"><a href="#mote-fetch">Mote Fetch</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#interactive">Interactive</a></li><li aria-current="page">The built-in room games</li></ol></nav>
 <h1 id="the-built-in-room-games">The built-in room games</h1>
-<p>Which games there are, where they are played, and how to move and press in them.</p>
+<p>What each game is, and how to move and press in it.</p>
 <p>Every game here is played on the room's own mapped surfaces, drawn as light on black, with its
-own sounds and controller rumble. Start one from <strong>Interactive -&gt; Game Mode</strong>, from the command
+own sounds and controller <a class="term" data-term="rumble" href="../rig/sticks-and-rumble.html">rumble</a>. Start one from <strong>Interactive -&gt; Game Mode</strong>, from the command
 palette, or by its name.</p>
 <h2 id="where-they-are-played">Where they are played <a class="heading-link" href="#where-they-are-played" aria-label="Link to: Where they are played"><span aria-hidden="true">#</span></a></h2>
 <p>A surface that covers the whole stage is the backdrop and is left out. When the room has too few
 surfaces for a game, lumap splits the biggest. When it has more than the game can use, the
-biggest are taken. The status line and the Game Mode card say so when either happens. With
-nothing mapped yet, a game lays panels of its own, on the clearest places of the wall when the
-companion has looked for them.</p>
-<p>After a room scan the games know your real room too. Mote runs along your real shelves, and the ball
-of Room Breaker bounces on them on its way down. Whatever a game draws, it never lights clutter the
-scan found. Tick <em>Use only my surfaces</em> on the Game Mode card, then start the game again, to leave all
-of that out.</p>
+biggest are taken. The status line and the <a class="term" data-term="game-mode" href="game-mode.html">Game Mode</a> card say so when either happens. With
+nothing mapped yet, a game lays panels of its own.</p>
 <h2 id="how-they-are-played">How they are played <a class="heading-link" href="#how-they-are-played" aria-label="Link to: How they are played"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: How they are played"><table class="api-table">
 <thead><tr><th scope="col">To</th><th scope="col">Controller</th><th scope="col">Keyboard</th><th scope="col">Also</th></tr></thead>
 <tbody>
-<tr><td>Move</td><td>Left stick, D-pad, touchpad</td><td>Arrows or WASD</td><td>Drag on the canvas, the phone remote's Game page</td></tr>
+<tr><td>Move</td><td>Left stick, D-pad, touchpad</td><td>Arrows or WASD</td><td>Drag on the canvas, the <a class="term" data-term="phone-remote" href="phone-remote.html">phone remote</a>'s Game page</td></tr>
 <tr><td>Press</td><td>Cross / A</td><td>Space or Enter</td><td>A click on the canvas, <em>Launch</em> on the phone</td></tr>
-<tr><td>Start again</td><td>Options / Start, or Cross / A once it is over</td><td>R</td><td><em>Restart game</em></td></tr>
+<tr><td>Start again</td><td>Options / Start</td><td>R</td><td><em>Restart game</em></td></tr>
 </tbody></table></div>
-<p>Up to eight play together, each with a controller. Press any button and you are in: one that is only
-switched on is nobody. Everybody has a colour and a shape in the middle of their ring, and their
-score is at the top in that colour, after that shape where there is room. The wall names the buttons
-of whatever was pressed last: keys, a controller or the phone. Over things that stay dark nothing is lit, so
-somebody who stops there sees their ring wait at the nearest edge. Against others every way of steering is as fast, and two who
-are as near both get the point.</p>
-<p>When a player's controller goes away in the middle of a round, the game waits for it: see
+<p>A controller in the Player 2 seat plays from its first press, not from being switched on. When a
+player's controller goes away in the middle of a round, the game waits for it: see
 <a href="players.html#when-a-players-controller-goes-away">Players and their controllers</a>.</p>
-<p>Tick <em>Steer with the camera</em> on the Game Mode card to play with a hand or a small bright light the
+<p>Tick <em>Steer with the camera</em> on the <a class="term" data-term="game-mode" href="game-mode.html">Game Mode</a> card to play with a hand or a small bright light the
 camera sees. The camera only opens for a game when this is ticked. It moves your cursor once nothing
-else has for four seconds, and stops a second after it loses sight of you. A light plays from when it
-first moves, so a lamp in the room plays nothing. The card says so when hands cannot be followed on
-this computer, or when the camera's picture is too late for the quick games.</p>
-<p><em>Game difficulty</em> (Chill, Normal, Arcade) sets how fast every game is and how forgiving; changing it
+else has for four seconds, and stops a second after it loses sight of you.</p>
+<p><em>Game difficulty</em> (<a class="term" data-term="game-difficulty" href="game-mode.html">Chill</a>, Normal, Arcade) sets how fast every game is and how forgiving; changing it
 starts the game again.</p>
-<p>Points that add up over several rounds: <a href="game-night.html">A game night</a>. A game of your own:
-<a href="own-game.html">Make your own game</a>.</p>
 <h2 id="the-games">The games <a class="heading-link" href="#the-games" aria-label="Link to: The games"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: The games"><table class="api-table">
 <thead><tr><th scope="col">Game</th><th scope="col">Name</th><th scope="col">Players</th><th scope="col">Ends</th></tr></thead>
 <tbody>
-<tr><td>Room Breaker</td><td><code>room_breaker</code></td><td>1</td><td>Out of lives</td></tr>
-<tr><td>Light Chase</td><td><code>light_chase</code></td><td>1 to 8</td><td>After a minute</td></tr>
-<tr><td>Echo the Room</td><td><code>echo_the_room</code></td><td>1 to 8, as a relay</td><td>At the first wrong surface</td></tr>
-<tr><td>Cool Wall</td><td><code>cool_wall</code></td><td>1 to 8</td><td>Out of lives, or one is left</td></tr>
-<tr><td>Paint the Room</td><td><code>paint_the_room</code></td><td>1 against the computer, or 2 to 8</td><td>After a minute</td></tr>
-<tr><td>Beat Catch</td><td><code>beat_catch</code></td><td>1 to 8</td><td>After a minute</td></tr>
-<tr><td>Mote Fetch</td><td><code>mote_fetch</code></td><td>1 to 8, in turns</td><td>When you stop</td></tr>
+<tr><td><a class="term" data-term="room-breaker" href="#room-breaker">Room Breaker</a></td><td><code>room_breaker</code></td><td>1</td><td>Out of lives</td></tr>
+<tr><td><a class="term" data-term="light-chase" href="#light-chase">Light Chase</a></td><td><code>light_chase</code></td><td>1 or 2</td><td>After a minute</td></tr>
+<tr><td><a class="term" data-term="echo-the-room" href="#echo-the-room">Echo the Room</a></td><td><code>echo_the_room</code></td><td>1</td><td>At the first wrong surface</td></tr>
+<tr><td><a class="term" data-term="cool-wall" href="#cool-wall">Cool Wall</a></td><td><code>cool_wall</code></td><td>1 or 2</td><td>Out of lives, or one is left</td></tr>
+<tr><td><a class="term" data-term="paint-the-room" href="#paint-the-room">Paint the Room</a></td><td><code>paint_the_room</code></td><td>1 against the computer, or 2</td><td>After a minute</td></tr>
+<tr><td><a class="term" data-term="beat-catch" href="#beat-catch">Beat Catch</a></td><td><code>beat_catch</code></td><td>1 or 2</td><td>After a minute</td></tr>
+<tr><td><a class="term" data-term="mote-fetch" href="#mote-fetch">Mote Fetch</a></td><td><code>mote_fetch</code></td><td>1 or 2, in turns</td><td>When you stop</td></tr>
 </tbody></table></div>
-<p>What happens in each: <a href="each-game.html">the room games, one by one</a>.</p>
+<h3 id="room-breaker">Room Breaker <a class="heading-link" href="#room-breaker" aria-label="Link to: Room Breaker"><span aria-hidden="true">#</span></a></h3>
+<p>Bricks on your walls, linked <a class="term" data-term="warp" href="../design/surfaces.html">warp</a> portals, and a door to unlock and break through. See
+<a class="term" data-term="game-mode" href="game-mode.html#playing-the-built-in-games-from-the-editor">Game Mode</a> for what each difficulty changes.</p>
+<h3 id="light-chase">Light Chase <a class="heading-link" href="#light-chase" aria-label="Link to: Light Chase"><span aria-hidden="true">#</span></a></h3>
+<p>A light runs from surface to surface. Touch it with your ring to catch it, as often as you can.
+The controller buzzes harder the nearer you are. A controller in the Player 2 seat races you.</p>
+<h3 id="echo-the-room">Echo the Room <a class="heading-link" href="#echo-the-room" aria-label="Link to: Echo the Room"><span aria-hidden="true">#</span></a></h3>
+<p>Three to six surfaces flash one after another, each with its own colour, note and <a class="term" data-term="rumble" href="../rig/sticks-and-rumble.html">rumble</a>. When it
+says it is your turn, go to each in the same order and press. With the camera there is no button: hold a hand still on
+the surface for a second, then move off it. Every round adds one more step. One wrong surface
+ends the run, and the right one blinks.</p>
+<h3 id="cool-wall">Cool Wall <a class="heading-link" href="#cool-wall" aria-label="Link to: Cool Wall"><span aria-hidden="true">#</span></a></h3>
+<p>Surge after surge, your surfaces heat up one after another, from amber to red. Be on one that
+stayed cool when the surge strikes: a hot surface, or the bare wall, costs a life. The surface
+you stand on always heats, so you have to move, and there is always time to reach a cool one.
+Each player's controller throbs and its <a class="term" data-term="light-bar" href="../rig/controllers.html">light bar</a> turns red with the heat under them. With a
+controller in the Player 2 seat, the last one standing wins.</p>
+<h3 id="paint-the-room">Paint the Room <a class="heading-link" href="#paint-the-room" aria-label="Link to: Paint the Room"><span aria-hidden="true">#</span></a></h3>
+<p>Your brush floods the surface it is on with your colour, and the paint spreads for as long as you
+stay. You can paint over the other colour. After a minute whoever holds the most wall wins: the
+score is how much of the mapped wall you hold, in per cent, so a big surface counts for more than
+a small one. Alone, you play against a computer painter that is slower the easier the difficulty.
+A controller in the Player 2 seat takes its brush.</p>
+<h3 id="beat-catch">Beat Catch <a class="heading-link" href="#beat-catch" aria-label="Link to: Beat Catch"><span aria-hidden="true">#</span></a></h3>
+<p>Notes fall down your surfaces and reach the gold bar near the bottom of each on the beat. Be under
+a note when it lands to catch it. Press at that moment and it counts double. Wide surfaces have
+several lanes. The first note of each bar is bigger and gold.</p>
+<p>The beat is the song's while one from the soundtrack plays that lumap has listened to (making a
+show, or finding its <a class="term" data-term="tempo" href="../perform/show-maker.html">tempo</a>, listens to it). With no such song the game keeps a steady beat of its
+own, ticks it, and says so on the wall before you start. A controller in the
+Player 2 seat catches for its own score.</p>
+<h3 id="mote-fetch">Mote Fetch <a class="heading-link" href="#mote-fetch" aria-label="Link to: Mote Fetch"><span aria-hidden="true">#</span></a></h3>
+<p>A calm one. Aim, then press to throw a ball of light. It comes down through your aim, bounces on
+the tops of your surfaces, and <a class="term" data-term="mote" href="../design/creatures-and-illusions.html#mote-the-pet">Mote</a> runs along the <a class="term" data-term="ledge" href="../design/room-effects.html">ledges</a> and brings it back. The score is
+fetches in a row: a ball that leaves the stage starts the count again. The longer the row, the
+more your aim sways (not at <a class="term" data-term="game-difficulty" href="game-mode.html">Chill</a>). With the camera, a hand throws by holding still for a little over a second.
+With a controller in the Player 2 seat you take turns at throwing, for one score. Flat tops work
+best: a surface whose top is steep is not used while there is a flatter one.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
-            <li><a href="each-game.html">The room games, one by one</a><span>What you do in each of the seven games, and how it is won.</span></li>
             <li><a href="game-mode.html">Game Mode and Room Breaker</a><span>Start a built-in game on your wall, pause it, and set how hard it is.</span></li>
-            <li><a href="players.html">Players and their controllers</a><span>Who plays with which controller, and what happens when one goes away.</span></li>
-            <li><a href="game-night.html">A game night</a><span>Play several rounds, with points that add up and a table on the wall.</span></li>
-            <li><a href="own-game.html">Make your own game</a><span>Write a game as one sentence, and play it on your wall while you choose the words.</span></li>
+            <li><a href="../rig/controllers.html">Controllers</a><span>Connect game controllers, give each one a job, and find them in the room.</span></li>
+            <li><a href="../developers/game-kit.html">The game kit</a><span>Make a game in Unity, Godot or another engine that plays on the room.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="players.html"><span>Previous</span>Players and their controllers</a>
-            <a class="next" rel="next" href="each-game.html"><span>Next</span>The room games, one by one</a>
+            <a class="next" rel="next" href="companion.html"><span>Next</span>AI Companion</a>
           </nav>
           <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/room-games.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20built-in%20room%20games&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Froom-games.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
         </footer>
@@ -262,5 +287,6 @@ starts the game again.</p>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

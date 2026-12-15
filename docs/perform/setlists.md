@@ -17,3 +17,15 @@ setlist** brings one back, and **Open last setlist** (here and in LIVE LOCK) reo
 saved or opened last. In LIVE LOCK the **Setlist** section lists the shows with the one
 on marked, says where it is (*Show 2 starts in 5 s*), and has **Play setlist**, **Next show**,
 **Stop setlist** and **Open a setlist**.
+
+## Fill the list
+
+1. Save your show, open the *Show playlist* card and press *+ Current show*. *+ Add show…* picks
+   another saved one.
+2. Set *Gap (s)*, the rest after a show, and *Countdown (s)*, how long the projectors count down
+   before it.
+3. Tick *Return to ambient at the end* if the room should go back to its
+   [ambient scene](../ambient/room-switch.md) afterwards.
+
+Right-click a show in the list to move it or take it out. *Record it when it plays* there is the same
+as *Record this show*.
