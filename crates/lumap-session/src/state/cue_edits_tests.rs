@@ -109,7 +109,7 @@ fn whatever_is_done_to_one_cue_of_a_made_show_the_others_stay_in_time() {
     assert!(e.status.contains("waits for GO"), "{}", e.status);
     assert_in_time(&before, &e.project.cues, "mine", "store after the end");
     assert!(e.undo());
-    let edits: [(&str, Edit); 9] = [
+    let edits: [(&str, Edit<'_>); 9] = [
         ("store after", &|e, i| {
             e.selected_cue = Some(i);
             e.store_cue("mine", 1.0);

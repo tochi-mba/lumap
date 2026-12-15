@@ -9,6 +9,7 @@ use lumap_core::project::demo_project;
 use lumap_core::soundtrack::Track;
 use lumap_sources::audio::player::FakeOut;
 use lumap_sources::audio::FakeEar;
+use std::time::Duration;
 
 fn track(path: &str) -> Track {
     Track {

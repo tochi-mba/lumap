@@ -422,6 +422,12 @@ pub enum AlignOp {
     MatchSourceAspect,
 }
 
+/// The time of day the clocks are held at, for pictures that come out the same every time.
+fn fixed_clock_secs() -> Option<f64> {
+    let text = std::env::var(lumap_sources::timepiece::FIXED_TIME_VAR).ok()?;
+    lumap_sources::timepiece::parse_time(&text)
+}
+
 impl Editor {
     /// Creates an editor around a project.
     pub fn new(project: Project, path: Option<PathBuf>) -> Self {
@@ -522,10 +528,7 @@ impl Editor {
             remote_published_port: None,
             remote_dirty: true,
             remote_host: None,
-            fixed_clock_secs: std::env::var(lumap_sources::timepiece::FIXED_TIME_VAR)
-                .ok()
-                .as_deref()
-                .and_then(lumap_sources::timepiece::parse_time),
+            fixed_clock_secs: fixed_clock_secs(),
             sun_cache: std::sync::Mutex::new(None),
             room_light: None,
             ambient_lint: std::collections::HashMap::new(),
