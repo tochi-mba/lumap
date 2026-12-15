@@ -30,6 +30,8 @@ pub enum OutputStatus {
     HoldingWall,
     /// At least one open projector is mapped fullscreen onto a connected display.
     LiveFullscreen(String),
+    /// A projector window is open on its display and does not fill it.
+    NotFullscreen,
     /// Open projector windows are floating preview windows only.
     PreviewWindow,
 }
@@ -44,6 +46,7 @@ impl OutputStatus {
             Self::Disconnected => "DISCONNECTED".into(),
             Self::HoldingWall => "HOLDING WALL".into(),
             Self::LiveFullscreen(disp) => format!("LIVE: {disp}"),
+            Self::NotFullscreen => "NOT FULL SCREEN".into(),
             Self::PreviewWindow => "PREVIEW WINDOW".into(),
         }
     }
@@ -54,7 +57,7 @@ impl OutputStatus {
         match self {
             Self::Blackout | Self::Disconnected => PillTone::Danger,
             Self::Off => PillTone::Neutral,
-            Self::HoldingWall | Self::PreviewWindow => PillTone::Warning,
+            Self::HoldingWall | Self::PreviewWindow | Self::NotFullscreen => PillTone::Warning,
             Self::LiveFullscreen(_) => PillTone::Signal,
         }
     }
@@ -73,6 +76,9 @@ impl OutputStatus {
             }
             Self::LiveFullscreen(_) => {
                 "Projector is live fullscreen on its display. Click for Hold Wall & monitor routing."
+            }
+            Self::NotFullscreen => {
+                "A projector window does not fill its display. Close it and open it again."
             }
             Self::PreviewWindow => {
                 "Floating preview window only (not fullscreen on a projector). Click to assign a display."
@@ -121,6 +127,9 @@ pub fn classify(editor: &Editor, monitors: &[MonitorInfo]) -> OutputStatus {
     }
     if editor.stage.wall_held {
         return OutputStatus::HoldingWall;
+    }
+    if !editor.windows_not_fullscreen.is_empty() {
+        return OutputStatus::NotFullscreen;
     }
     let placed_names: Vec<String> = editor
         .open_outputs

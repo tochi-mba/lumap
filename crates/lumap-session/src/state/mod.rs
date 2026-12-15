@@ -236,6 +236,8 @@ pub struct Editor {
     pub recovery: Option<PathBuf>,
     /// Last known outer position (points) of each open output window.
     pub window_positions: std::collections::HashMap<String, (f32, f32)>,
+    /// Open projector windows that should fill their display and say they do not.
+    pub windows_not_fullscreen: std::collections::HashSet<String>,
     /// Outputs flash their id and colour until this instant.
     pub identify_until: Option<Instant>,
     /// Additional surfaces selected with Shift-click (the primary is in `selection`).
@@ -456,6 +458,7 @@ impl Editor {
             last_patch: None,
             recovery: None,
             window_positions: std::collections::HashMap::new(),
+            windows_not_fullscreen: std::collections::HashSet::new(),
             identify_until: None,
             extra_selected: Vec::new(),
             pending: None,

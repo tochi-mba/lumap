@@ -167,6 +167,13 @@ impl OutputUiState {
             && self.frames.saturating_sub(self.fullscreen_at) > FULLSCREEN_WITHIN
             && self.asked_again < FULLSCREEN_TRIES
     }
+
+    /// True when the editor should say that a window meant to be fullscreen is not: it has
+    /// been asked for again already, or has been open for long without being asked at all.
+    pub fn falls_short(&self) -> bool {
+        self.is_fullscreen == Some(false)
+            && (self.asked_again > 0 || self.frames > 2 * FULLSCREEN_WITHIN)
+    }
 }
 
 /// The state kept for window `id`, begun afresh when it is new or changes between a projector
@@ -223,6 +230,7 @@ pub fn show_output_windows(
 ) {
     let ids = editor.open_outputs.clone();
     ui_state.retain(|k, _| ids.contains(k));
+    editor.windows_not_fullscreen.retain(|k| ids.contains(k));
     let now = Instant::now();
     let identify = editor.identify_active(now);
     // A recording's sync flash lights every projector, over everything, bit by bit.
@@ -579,6 +587,11 @@ pub fn show_output_windows(
         }
         if need_fill_repaint {
             ctx.request_repaint();
+        }
+        if spec.fullscreen && state.falls_short() {
+            editor.windows_not_fullscreen.insert(id.clone());
+        } else {
+            editor.windows_not_fullscreen.remove(&id);
         }
         if let Some(r) = outer {
             editor

@@ -200,3 +200,25 @@ fn a_window_that_did_not_go_fullscreen_is_asked_again_a_few_times() {
     s.asked_again = FULLSCREEN_TRIES;
     assert!(!s.lost_fullscreen(), "left as it is");
 }
+
+#[test]
+fn the_editor_says_so_when_a_window_stays_short_of_fullscreen() {
+    let mut s = OutputUiState {
+        is_fullscreen: Some(false),
+        frames: 10,
+        ..OutputUiState::default()
+    };
+    assert!(!s.falls_short(), "still opening");
+    s.asked_again = 1;
+    assert!(s.falls_short());
+    s.is_fullscreen = Some(true);
+    assert!(!s.falls_short());
+    s.is_fullscreen = None;
+    assert!(!s.falls_short(), "a backend that does not tell");
+    s = OutputUiState {
+        is_fullscreen: Some(false),
+        frames: 2 * FULLSCREEN_WITHIN + 1,
+        ..OutputUiState::default()
+    };
+    assert!(s.falls_short(), "never asked for at all");
+}

@@ -531,7 +531,9 @@ fn draw_output_chrome(
         let mode_note = match o.and_then(|out| out.placement.as_ref().map(|p| (out, p))) {
             Some((out, p)) => match displays::placed_on(out, monitors) {
                 Some(m) if (p.x, p.y) == (m.x, m.y) => {
-                    if is_live {
+                    if is_live && editor.windows_not_fullscreen.contains(id) {
+                        "LIVE, not full screen".into()
+                    } else if is_live {
                         "LIVE Fullscreen".into()
                     } else {
                         "Fullscreen".into()
