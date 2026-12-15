@@ -24,6 +24,7 @@ mod card;
 
 use super::actioncam_rtp::BareRtpSplitter;
 use super::actioncam_wire::{AskError, Control, RtspConn};
+use super::jpeg_facts;
 use super::{camera_error, lock, CameraBackend, CameraInfo, CameraStream, CaptureSettings, Slot};
 use crate::{Frame, SourceError};
 use std::collections::HashMap;
@@ -535,7 +536,11 @@ impl Session {
                     let picture = picture.to_rgba8();
                     let (width, height) = picture.dimensions();
                     if self.slot.seen() == 0 {
-                        log::info!("action camera: first picture, {width}x{height}");
+                        // What it is made of too: a band of grey along its foot is either data
+                        // the camera did not send or lumap's own doing, and only this says.
+                        let facts = jpeg_facts::read(&jpeg)
+                            .map_or_else(|| "not a baseline JPEG".into(), |f| f.to_string());
+                        log::info!("action camera: first picture, {width}x{height}: {facts}");
                     }
                     self.slot.publish(Arc::new(Frame {
                         width,

@@ -24,6 +24,7 @@ mod actioncam_rtp;
 mod actioncam_wire;
 mod fake;
 mod ffmpeg;
+mod jpeg_facts;
 mod names;
 mod parse;
 mod reopen;

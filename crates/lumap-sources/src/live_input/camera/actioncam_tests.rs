@@ -784,3 +784,27 @@ fn two_cameras_at_one_address_are_told_apart_by_their_adapters() {
     drop(stream);
     cam.switch_off();
 }
+
+#[test]
+fn a_picture_cut_short_is_plain_below_the_cut_and_not_a_made_up_pattern() {
+    // The camera ends a picture early: its last packet has the marker bit and no end marker.
+    let jpeg = encode_test_jpeg_640x360();
+    let cut = &jpeg[..jpeg.len() * 3 / 4];
+    let mut joiner = RtpJpegReassembler::new();
+    let mut whole = Vec::new();
+    for packet in split_jfif_to_rtp_packets(cut, 0x2222_2222, 0, 0, 1400, ACTIONCAM_SIZE) {
+        whole.extend(joiner.push_packet_jpeg(&packet).unwrap());
+    }
+    assert_eq!(whole, [cut.to_vec()], "nothing is added to what it sent");
+    let mut joiner = RtpJpegReassembler::new();
+    let frame = split_jfif_to_rtp_packets(cut, 0x2222_2222, 0, 0, 1400, ACTIONCAM_SIZE)
+        .iter()
+        .find_map(|p| joiner.push_packet(p).unwrap())
+        .unwrap();
+    let last_rows = &frame.rgba[(640 * 344 * 4) as usize..];
+    let first = &last_rows[..4];
+    assert!(
+        last_rows.chunks_exact(4).all(|px| px == first),
+        "the foot of the picture is one plain colour"
+    );
+}

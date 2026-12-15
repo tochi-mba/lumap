@@ -12,6 +12,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- An action camera's picture that arrives cut short is plain grey below the cut, not filled with a made-up checkered pattern, and the log says what the first picture is made of and whether its data covers the whole of it.
 - An action camera is reached through the Wi-Fi adapter its camera slot names, so two action cameras on two adapters are no longer taken for one.
 - *Pull 1080p SD card clip* speaks the action camera's own card protocol, down the connection its picture uses, and says beforehand that the live picture then ends until the camera's battery has been out. An AVI clip keeps its ending. Not tried on a real camera yet.
 - *Look through it* shows the picture right under its button and scrolls to it, where it used to open further down, out of sight.
