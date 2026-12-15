@@ -8,7 +8,7 @@
 
 use super::actioncam::{
     build_gpsocket_frame, GP_FILE_COUNT, GP_FILE_DATA, GP_FILE_LIST, GP_GET_DEVICE_STATUS,
-    GP_RESTART_STREAMING, GP_SET_MODE,
+    GP_MENU_GET, GP_MENU_SET, GP_RESTART_STREAMING, GP_SET_MODE,
 };
 use super::lock;
 use std::io::{ErrorKind, Read, Write};
@@ -69,6 +69,7 @@ impl FakeControl {
         let mut camera = Camera {
             files,
             mode: 0,
+            exposure: 6,
             asked: Arc::clone(&asked),
         };
         let stop = Arc::clone(&off);
@@ -112,6 +113,8 @@ impl Drop for FakeControl {
 struct Camera {
     files: Vec<FakeFile>,
     mode: u8,
+    /// The value of its one setting, as its menu has it.
+    exposure: u8,
     asked: Arc<Mutex<Vec<Request>>>,
 }
 
@@ -121,6 +124,9 @@ fn payload_of(command: u16) -> usize {
         GP_SET_MODE => 1,
         GP_FILE_LIST => 3,
         GP_FILE_DATA => 2,
+        GP_MENU_GET => 4,
+        // The setting's number, the size of the value, and a value of one byte.
+        GP_MENU_SET => 6,
         _ => 0,
     }
 }
@@ -183,6 +189,11 @@ impl Camera {
                 vec![ack(command, &[])]
             }
             GP_RESTART_STREAMING => vec![ack(command, &[])],
+            GP_MENU_SET => {
+                self.exposure = payload[5];
+                vec![ack(command, &[])]
+            }
+            GP_MENU_GET => vec![ack(command, &[self.exposure])],
             GP_GET_DEVICE_STATUS => {
                 let mut status = [0u8; 16];
                 status[0] = self.mode;

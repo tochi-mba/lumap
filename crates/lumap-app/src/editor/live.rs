@@ -8,8 +8,10 @@ use super::{panels, Editor, LumapApp};
 use eframe::egui;
 use lumap_core::cammap::{CamEvent, CamKey};
 use lumap_core::geom::Vec2;
+use lumap_core::project::CameraKind;
 use lumap_core::style_pack::{PackStyle, RoomColour};
 use lumap_sources::live_input::awake::Awake;
+use lumap_sources::live_input::camera::actioncam;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -559,6 +561,11 @@ impl LumapApp {
         // Before anything looks through the camera: its pictures come out upright.
         let setup = &self.editor.project.camera;
         self.camera.show_view(&setup.device, setup.view);
+        for slot in &setup.views {
+            if let CameraKind::ActionCam { exposure, .. } = slot.kind {
+                actioncam::want_exposure(&slot.hub_key(), exposure);
+            }
+        }
         self.tick_lab(ctx, now);
         self.tick_scan(now);
         self.tick_closer(now);

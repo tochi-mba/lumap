@@ -490,6 +490,7 @@ fn an_action_camera_s_own_clip_is_pulled_off_its_card_beside_the_last_take() {
         kind: CameraKind::ActionCam {
             address: "127.0.0.1".into(),
             adapter: None,
+            exposure: None,
         },
         role: CameraRole::FilmOnly,
         view: lumap_core::camview::CameraView::default(),

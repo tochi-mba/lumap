@@ -520,6 +520,7 @@ mod tests {
         sofa.kind = CameraKind::ActionCam {
             address: "192.168.100.1".into(),
             adapter: Some("192.168.100.2".into()),
+            exposure: None,
         };
         let key = sofa.hub_key();
         e.project.camera.views = vec![slot("main", CameraRole::Main), sofa];

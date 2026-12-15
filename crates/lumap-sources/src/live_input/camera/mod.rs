@@ -19,6 +19,7 @@
 
 pub mod actioncam;
 mod actioncam_connect;
+mod actioncam_exposure;
 pub mod actioncam_fake;
 mod actioncam_rtp;
 mod actioncam_tally;

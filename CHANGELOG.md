@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- An action camera can be asked to film darker or brighter than it chooses (*Exposure of (id)* on its card, two stops either way), for a projected picture that comes out burnt white. The card shows what the camera says it uses. Not tried on a real camera yet.
 - An action camera's card says what its live picture costs before it is asked for (one picture each time the camera is switched on), that leaving its Wi-Fi ends it, when the camera cannot be reached, and when it *needs restarting* (its battery out and in). The go-live check and the lab tell that apart from a camera that is only late.
 
 ### Fixed

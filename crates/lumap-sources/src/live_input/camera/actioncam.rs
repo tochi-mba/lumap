@@ -22,6 +22,7 @@
 #[path = "actioncam_card.rs"]
 mod card;
 
+use super::actioncam_exposure::Exposure;
 use super::actioncam_rtp::BareRtpSplitter;
 use super::actioncam_tally::Tally;
 use super::actioncam_wire::{AskError, Control, RtspConn};
@@ -90,6 +91,8 @@ const STALL: Duration = Duration::from_secs(8);
 /// How often the camera is asked for its status. The asking keeps the control channel, and with
 /// it the camera's access point, in use; the answers are only kept for the log ([`Tally`]).
 const STATUS_EVERY: Duration = Duration::from_secs(3);
+/// How long after asking for its status the camera is asked anything else.
+const STATUS_ANSWER: Duration = Duration::from_millis(500);
 /// How long a picture that the card ended is still read, for the camera to hang it up itself.
 const HANG_UP: Duration = Duration::from_secs(5);
 /// How long the picture's connection waits for bytes before the worker looks at the clock.
@@ -100,6 +103,9 @@ pub use card::{
     GP_SET_MODE,
 };
 
+pub use super::actioncam_exposure::{
+    exposure_state, want_exposure, ExposureState, GP_MENU_GET, GP_MENU_SET,
+};
 pub use super::actioncam_rtp::{
     split_jfif_to_rtp_packets, split_jpeg_to_rfc2435_packets, RtpJpegReassembler,
 };
@@ -200,11 +206,8 @@ pub enum Life {
 /// Never waits, so a panel can ask every frame.
 #[must_use]
 pub fn life(device: &str) -> Life {
-    let cfg = ActionCamBackend::default().resolve_target(device);
-    let Ok(host) = cfg.host.parse::<Ipv4Addr>() else {
-        return Life::NotAsked;
-    };
-    let Some(camera) = lock(cameras()).get(&camera_key(&cfg, host)).map(Arc::clone) else {
+    let Some(camera) = camera_of(device).and_then(|key| lock(cameras()).get(&key).map(Arc::clone))
+    else {
         return Life::NotAsked;
     };
     // Held for as long as the camera takes to start, which is a camera being asked.
@@ -216,6 +219,13 @@ pub fn life(device: &str) -> Life {
         Some(Some(why)) => Life::Ended(why),
         None => known.spent.clone().map_or(Life::NotAsked, Life::Ended),
     }
+}
+
+/// [`camera_key`] of the camera `device` names, or `None` when its address is no address.
+pub(super) fn camera_of(device: &str) -> Option<String> {
+    let cfg = ActionCamBackend::default().resolve_target(device);
+    let host = cfg.host.parse().ok()?;
+    Some(camera_key(&cfg, host))
 }
 
 /// What tells one camera from another in [`cameras`]. Two action cameras are both at the same
@@ -567,15 +577,15 @@ impl Session {
     /// nobody watching, so the camera is never left blocked writing to a connection nobody
     /// drains, and asks for the camera's status now and then so its control channel stays in
     /// use.
-    fn run(&self, started: Started) -> Ended {
+    fn run(&self, started: Started, exposure: Exposure) -> Ended {
         let mut tally = Tally::new(Instant::now());
-        let ended = self.read(started, &mut tally);
+        let ended = self.read(started, exposure, &mut tally);
         // The next time a camera ends its picture by itself, this is all there is to go by.
         log::info!("action camera: {}", tally.line(Instant::now()));
         ended
     }
 
-    fn read(&self, started: Started, tally: &mut Tally) -> Ended {
+    fn read(&self, started: Started, mut exposure: Exposure, tally: &mut Tally) -> Ended {
         let Started {
             mut control,
             mut picture,
@@ -602,12 +612,23 @@ impl Session {
                     }),
                 };
             }
-            if control_up && asked.elapsed() >= STATUS_EVERY {
-                asked = Instant::now();
+            if control_up {
+                let now = Instant::now();
                 control_up = match control.heard() {
                     Ok(replies) => {
-                        tally.heard(&replies, Instant::now());
-                        control.poke()
+                        tally.heard(&replies, now);
+                        exposure.heard(&replies, &mut control, now);
+                        // One request at a time: a status is not asked for over another.
+                        if asked.elapsed() >= STATUS_EVERY && !exposure.waiting() {
+                            asked = now;
+                            control.poke()
+                        } else {
+                            // Nor is a setting before the status has had time to be answered.
+                            if asked.elapsed() >= STATUS_ANSWER {
+                                exposure.tick(&mut control, now);
+                            }
+                            true
+                        }
                     }
                     Err(()) => false,
                 };
@@ -719,10 +740,11 @@ impl CameraBackend for ActionCamBackend {
             hand_over: Mutex::new(None),
         });
         let running = Arc::clone(&session);
+        let exposure = Exposure::new(&camera_key(&cfg, host));
         let spawned = std::thread::Builder::new()
             .name("lumap-actioncam".into())
             .spawn(move || {
-                let Ended { why, handed } = running.run(started);
+                let Ended { why, handed } = running.run(started, exposure);
                 log::warn!("action camera: {why}");
                 running.slot.fail(format!("{why} {ACTIONCAM_SPENT_ADVICE}"));
                 // Whoever asked for the channel too late to get it hears so at once.

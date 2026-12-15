@@ -272,9 +272,15 @@ impl Control {
 
     /// Asks for the camera's status without waiting for it. False once the channel is gone.
     pub(super) fn poke(&mut self) -> bool {
+        self.tell(GP_GET_DEVICE_STATUS, &[])
+    }
+
+    /// Sends `command` without waiting for its answer, which [`Control::heard`] then has. False
+    /// once the channel is gone.
+    pub(super) fn tell(&mut self, command: u16, payload: &[u8]) -> bool {
         match self
             .stream
-            .write_all(&build_gpsocket_request(GP_GET_DEVICE_STATUS, &[]))
+            .write_all(&build_gpsocket_request(command, payload))
         {
             Ok(()) => true,
             Err(e) => e.kind() == ErrorKind::WouldBlock,

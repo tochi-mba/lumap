@@ -808,3 +808,44 @@ fn a_picture_cut_short_is_plain_below_the_cut_and_not_a_made_up_pattern() {
         "the foot of the picture is one plain colour"
     );
 }
+
+#[test]
+fn an_exposure_is_asked_for_down_the_stream_s_channel_and_read_back() {
+    use super::super::actioncam_fake::FakeControl;
+    let asked = Asked::default();
+    let pictures = stream_server(vec![Rtsp::Plays], &asked);
+    let control = FakeControl::start(Vec::new()).unwrap();
+    let key = format!(
+        "actioncam://127.0.0.1:{}?gpsocket={}",
+        pictures.port, control.port
+    );
+    // Wanted before there is a picture: nothing is asked of the camera for it.
+    want_exposure(&key, Some(-4));
+    assert_eq!(exposure_state(&key), ExposureState::Idle);
+    let backend = ActionCamBackend::default();
+    let stream = backend.open(&key, &CaptureSettings::default()).unwrap();
+    wait_for("the exposure to be read back", || {
+        exposure_state(&key) == ExposureState::Reads(-4)
+    });
+    let settings = || {
+        let mut asked = control.asked();
+        asked.retain(|(command, _)| [GP_MENU_SET, GP_MENU_GET].contains(command));
+        asked
+    };
+    let set = |value: u8| (GP_MENU_SET, vec![1, 0, 0, 0, 1, value]);
+    let get = (GP_MENU_GET, vec![1, 0, 0, 0]);
+    assert_eq!(settings(), [set(10), get.clone()]);
+    // Said again every frame, it is asked for once; and left alone, the camera is.
+    want_exposure(&key, Some(-4));
+    want_exposure(&key, None);
+    assert_eq!(exposure_state(&key), ExposureState::Idle);
+    want_exposure(&key, Some(2));
+    wait_for("the next one", || {
+        exposure_state(&key) == ExposureState::Reads(2)
+    });
+    assert_eq!(settings(), [set(10), get.clone(), set(4), get]);
+    assert!(stream.error().is_none());
+    drop(stream);
+    drop(control);
+    pictures.stop();
+}

@@ -335,6 +335,7 @@ fn offer_camera(ui: &mut egui::Ui, editor: &mut Editor, ssid: &str) -> bool {
         CameraKind::ActionCam {
             address: ACTIONCAM_ADDRESS.into(),
             adapter: None,
+            exposure: None,
         },
         CameraRole::SecondView,
     );
