@@ -174,7 +174,7 @@ linked to this computer, then scan again.*
    pre-flight card says *Camera is busy in another app* when it can tell.
 2. In Windows, open Settings, then "Privacy & security", then "Camera", and check that camera access is
    on and desktop apps may use it.
-3. Unplug the camera and plug it in again, then press **Retry camera**.
+3. Unplug the camera and plug it in again, then press *Retry camera*. lumap also keeps trying by itself.
 4. With no camera at all (*No camera detected*), you can still map by hand: **Manual 4-corner
    pin**.
 
@@ -183,7 +183,8 @@ linked to this computer, then scan again.*
 A phone used as a camera stops sending pictures when it locks, sleeps or gets hot. lumap says
 *Waiting for the camera — wake the phone and open its camera app*, or *the camera is sending
 no picture. If it is a phone, its camera has paused: check it is unlocked, not too hot, and that
-no other app took it*. The health pill says *Camera: frozen* or *Camera: no picture*.
+no other app took it*. The camera's pill says *frozen*, *black*, *paused* or *no new pictures*, and lumap opens a
+camera that froze or went quiet again by itself.
 
 1. Unlock the phone and keep its camera app open on screen.
 2. Keep it plugged in and out of the sun.

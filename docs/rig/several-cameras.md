@@ -19,17 +19,19 @@ its purpose (*Second view*, *Audience view*, *Drawing*, *Film only*) and a name.
 
 Every camera is equal to the main one:
 
-- *Rotate (id) left*, *Rotate (id) right* and *Mirror (id)* turn and flip its own picture, kept
+- *Rotate left*, *Rotate right* and *Mirror* turn and flip its own picture, kept
   in the show with the camera (`[[camera.views]]` `view`), so a phone on its side is upright in
   scans, checks and the room view;
-- *Look through (id)* shows its live picture, to aim it;
+- *Look through it* shows its live picture, to aim it, and turns into *Stop looking*. When the
+  camera stops, its last picture stays, dimmed, with its age over it (*Last picture, 2 min ago*);
 - under it, its lag behind the projectors as the last scan measured it (*Runs 640 ms behind
   the projectors*). The main camera shows its lag the same way.
 
 ## Scanning with several cameras
 
 Pre-Flight in the Calibration Studio opens every extra camera and shows a pill for each
-(*ready*, *waking*, *frozen*, *problem*, *needs restarting*), so a slow phone is awake before the stripes start.
+(*ready*, *waking*, or what is wrong, such as *frozen* or *not connected*), so a slow phone is awake
+before the stripes start. An action camera is not asked until you press its button there and say yes.
 
 During the scan every camera photographs every pattern. Each camera is timed on the white
 picture at the start: lumap watches when its picture turns brighter, and that is its lag. Each
@@ -69,13 +71,16 @@ loads them when it opens again.
 
 **Where.** Rig, the *Camera* card, *+ Add camera*. Pick the *Device*, its *Purpose*, a *Camera
 name*, then *Save camera* (or *Cancel camera*). Extra cameras are listed under *Additional & role
-cameras*, each with its state (*on*, *starting*, *frozen*, *problem*, *out of reach*,
-*needs restarting*, *idle*), a *Rename* button, a *Role for* menu and a *Remove* button (each followed by the camera's name or id). Right-click a row for *Use it for* (*Use it as* each role), *Rename this
+cameras*, each with its state (such as *on*, *starting*, *idle*, *paused*, *used by another app* or
+*not connected*; the sentence under a camera in trouble says what to do), a *Rename* button, a *Role*
+menu and, last, *Remove* (undo brings the camera back). Right-click a row for *Use it for* (*Use it as* each role), *Rename this
 camera* and *Remove this camera* (undo brings it back).
 
 What each role does today:
 
 - *Main*: becomes the show's camera in place of the one chosen at the top of the card.
+- Only a camera with its own map from the scan places a hand, a light or a shadow on the wall. If
+  you turn or mirror an extra camera afterwards, its card says to scan again first.
 - *Second view* and *Audience view*: join every scan. The projector shows its patterns once and
   every such camera is photographed with the main one; the scan sheet lists them under
   *Participating cameras:*. Each one's scan is kept in `<show>.scan/<projector>/views/<camera>/`.

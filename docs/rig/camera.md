@@ -39,6 +39,16 @@ camera). Each extra camera has its own *Rotate*, *Mirror*, live picture and lag,
 scan paced by its own lag, and is left out (with the reason said) if it fails, freezes or drops
 out; one camera works exactly as before. See [Several cameras](several-cameras.md).
 
+## When the camera is on
+
+While lumap uses a camera the top bar says *Camera on* (or *2 cameras on*), in every workspace and
+over a live show. Click it for what the camera is used for now, whether a film is being made, and
+what may be sent on. *Turn the camera off* makes everything let go of every camera, also the ones
+shown as content on the wall, which goes black; a film under way ends. The cameras stay off until
+*Turn the camera on again*. *Show a small dot on the wall while it is on* puts a dot in the corner
+of every projector, for guests. An action camera keeps sending, because it would not start again,
+but nothing looks at its picture.
+
 ## Where the pictures go
 
 Camera pictures, scans and recordings stay on this computer: scans in `<show>.scan/`, takes in

@@ -34,7 +34,7 @@ the running time is in the top bar and on the show-mode screen.
   the phone's own sign) until the camera is back, and the result says for how long there was no
   picture.
 - **A camera that runs behind.** What a phone shows is what the wall showed a moment ago, so
-  after you stop, the recording goes on for the lag the last scan measured and a second more
+  after you stop, the recording goes on for that camera's delay and a second more
   (two and a half seconds when it was never measured, ten at most). The end of the show is in
   the film.
 - **The music is added when the recording stops.** The camera films without sound. While it
@@ -42,7 +42,8 @@ the running time is in the top bar and on the show-mode screen.
   written it lays the same songs under the pictures from their own files, in the order and
   with the crossfades the show played, silent where nothing played. The pictures are not
   encoded again. Sound and picture agree: the music sits as late in the film as the camera's
-  pictures are (the lag the last scan measured). The pill says *adding the music* meanwhile;
+  pictures are. Each camera's delay is kept on this computer, from its last scan or the last sync
+  flash it filmed, and each camera's film uses its own. The pill says *adding the music* meanwhile;
   for a long show that takes some seconds. The file gets its sound under the same name only
   once the new file is complete. If the music cannot be added (a song file that has gone, a
   full disk), the silent video is kept and the result says why. A recording made while no
