@@ -314,6 +314,10 @@ pub struct Editor {
     /// Where the room's ambient scene is kept between shows and restarts (`ambient-room.toml`);
     /// `None` keeps it nowhere (tests, the CLI).
     pub room_file: Option<PathBuf>,
+    /// Where this show's scans wait until it is saved (see [`Editor::scan_root`]).
+    unsaved_home: PathBuf,
+    /// The folders this show's file was in before, the last one last.
+    former_homes: Vec<PathBuf>,
     /// Projector settings changed while live, on their way to the show file.
     pub kept: keep::Kept,
     /// Game Mode runtime state.
@@ -509,6 +513,8 @@ impl Editor {
             ambient_selected: None,
             presence: ambient_presence::PresenceRoom::default(),
             room_file: None,
+            unsaved_home: super::scan::home::new_unsaved_home(),
+            former_homes: Vec::new(),
             kept: keep::Kept::default(),
             game: game::GameRuntime::default(),
             stage: stage::StageArbiter::default(),
@@ -560,7 +566,17 @@ impl Editor {
         path: &Path,
         cameras: Arc<dyn CameraBackend>,
     ) -> Result<Self, lumap_core::project::ProjectError> {
-        let project = Project::load(path)?;
+        let mut project = Project::load(path)?;
+        // A scan that still waits where unsaved shows keep theirs moves in now.
+        let before = project.clone();
+        for trouble in super::scan::home::bring_home(&mut project, Some(path), path) {
+            log::warn!("not brought beside the show: {trouble}");
+        }
+        if project != before {
+            if let Err(e) = project.save(path) {
+                log::warn!("the show does not know its scan has moved in: {e}");
+            }
+        }
         Ok(Self::with_cameras(
             project,
             Some(path.to_path_buf()),

@@ -234,6 +234,9 @@ fn card_body(
         .weak()
         .small(),
     );
+    if let Some(missing) = editor.scan_missing() {
+        ui.colored_label(crate::theme::LIVE, missing);
+    }
     ui.horizontal_wrapped(|ui| {
         if crate::theme::primary_button(ui, "Scan the room")
             .on_hover_text("Keep the camera and projectors still while it runs")

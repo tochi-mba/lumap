@@ -149,10 +149,26 @@ fn first_show(launch: &Launch, settings: &Settings) -> anyhow::Result<Editor> {
     ))
 }
 
+/// Removes, on a thread, the scans of shows that were never saved and that nobody needs now.
+fn clean_unsaved_scans(settings: &Settings) {
+    let mut shows = settings.existing_recent();
+    let kept: Vec<PathBuf> = shows
+        .iter()
+        .map(|p| crate::autosave::autosave_path(p))
+        .collect();
+    shows.extend(kept);
+    shows.extend(crate::autosave::draft_autosave_path());
+    std::thread::spawn(move || {
+        let dir = scan::home::unsaved_dir();
+        scan::home::clean_unsaved(&dir, &shows, std::time::SystemTime::now());
+    });
+}
+
 /// Runs the editor until the window closes.
 pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     let (settings, settings_trouble) = Settings::load_saying();
     let editor = first_show(launch, &settings)?;
+    clean_unsaved_scans(&settings);
     let mut launch_for_app = launch.clone();
     // With no show to go live with, the editor opens instead of the demo going live.
     launch_for_app.show &= editor.path.is_some();
@@ -770,8 +786,17 @@ impl LumapApp {
     pub fn save_as(&mut self) {
         let suggested = self.editor.path.clone();
         if let Some(path) = self.panels.dialogs.save_project(suggested.as_deref()) {
+            let first = self.editor.path.is_none();
             match self.editor.save_as(&path) {
-                Ok(()) => self.note_recent(),
+                Ok(()) => {
+                    if first && !self.panels.walkaround.spots.is_empty() {
+                        panels::scan::walkaround_ui::save_spots(
+                            &self.editor,
+                            &mut self.panels.walkaround,
+                        );
+                    }
+                    self.note_recent();
+                }
                 Err(e) => self.panels.error = Some(e),
             }
         }

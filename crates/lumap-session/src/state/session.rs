@@ -2,8 +2,9 @@
 
 use super::{Editor, Pending, Selection};
 use crate::autosave::{self};
+use crate::scan::home;
 use lumap_core::project::Project;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 impl Editor {
@@ -37,11 +38,43 @@ impl Editor {
         self.save_as(&path)
     }
 
-    /// Saves to `path` and adopts it.
+    /// Where this show's scans are kept: beside its file, or in a waiting folder of its own
+    /// until it has one.
+    pub fn scan_root(&self) -> PathBuf {
+        if let Some(path) = &self.path {
+            return crate::scan::scan_root(path);
+        }
+        // A show brought back from its draft goes on in the folder it had.
+        self.project
+            .outputs
+            .iter()
+            .filter_map(|o| Path::new(o.scan.as_deref()?).parent())
+            .find(|root| home::is_unsaved(root))
+            .map_or_else(|| self.unsaved_home.clone(), Path::to_path_buf)
+    }
+
+    /// Saves to `path` and adopts it. The show's scans and the names of its media come along
+    /// (see `scan::home`).
     pub fn save_as(&mut self, path: &Path) -> Result<(), String> {
-        self.project.save(path).map_err(|e| e.to_string())?;
-        if self.path.as_deref() != Some(path) {
+        let mut project = self.project.clone();
+        let left_behind = home::bring_home(&mut project, self.path.as_deref(), path);
+        project.save(path).map_err(|e| e.to_string())?;
+        let moved = self.path.as_deref() != Some(path);
+        if moved {
+            if self.path.is_some() {
+                self.former_homes.push(self.base_dir());
+            }
             self.path = Some(path.to_path_buf());
+        }
+        if moved || project != self.project {
+            let base = self.base_dir();
+            for output in &project.outputs {
+                if let Some(scan) = &output.scan {
+                    let folder = lumap_sources::resolve(scan, &base);
+                    self.scans.relocate(&output.id, &folder);
+                }
+            }
+            self.project = project;
             self.reload_sources();
         }
         if self.recovery.as_deref() != Some(autosave::autosave_path(path).as_path()) {
@@ -52,6 +85,12 @@ impl Editor {
         self.dirty = false;
         self.autosave.mark_saved(Instant::now());
         self.status = format!("saved {}", path.display());
+        if !left_behind.is_empty() {
+            let what = left_behind.join(", ");
+            log::warn!("not brought beside the show: {what}");
+            self.status
+                .push_str(&format!(". Still in its old place: {what}"));
+        }
         Ok(())
     }
 

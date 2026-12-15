@@ -4,7 +4,7 @@ use super::super::super::camera::CameraHub;
 use super::super::super::scan::walkaround::{
     check_spot_before_scan, detect_spot_change, SpotChange, WalkaroundSpot, WalkaroundState,
 };
-use super::super::super::scan::{self, walkaround_store, Kind};
+use super::super::super::scan::{walkaround_store, Kind};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, Color32, RichText, Stroke};
@@ -177,12 +177,12 @@ fn capture_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, wk: &mut
 
 /// Where a show's walkaround spots are kept: beside its scans.
 fn spots_folder(editor: &Editor) -> std::path::PathBuf {
-    walkaround_store::folder(&scan::scan_root(editor.path.as_deref()))
+    walkaround_store::folder(&editor.scan_root())
 }
 
 /// Saves the spots with the show's scans; says so when that fails. An unsaved show keeps them
-/// in memory: they are saved with the next photo once the show has a file.
-fn save_spots(editor: &Editor, wk: &mut WalkaroundState) {
+/// in memory: its first save saves them too.
+pub(crate) fn save_spots(editor: &Editor, wk: &mut WalkaroundState) {
     if editor.path.is_none() {
         return;
     }

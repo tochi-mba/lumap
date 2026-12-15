@@ -214,6 +214,28 @@ impl Editor {
             .collect()
     }
 
+    /// What to say when a projector's scan is on the show and cannot be read: its files are gone
+    /// or broken, so everything that needs to know the room has stopped.
+    pub fn scan_missing(&self) -> Option<String> {
+        let lost: Vec<String> = self
+            .project
+            .outputs
+            .iter()
+            .filter(|o| {
+                self.scans
+                    .error(&o.id)
+                    .is_some_and(|why| why != super::super::scan::TURNED)
+            })
+            .map(|o| o.id.clone())
+            .collect();
+        (!lost.is_empty()).then(|| {
+            format!(
+                "The room scan of {} is missing. Scan the room again.",
+                names(&lost)
+            )
+        })
+    }
+
     /// The camera's line of the check, when any projector has a scan: not checked yet, where
     /// it was scanned, moved (re-align), or the camera itself moved (scan again).
     pub fn preflight_camera(
@@ -228,6 +250,9 @@ impl Editor {
             .count();
         if scanned == 0 {
             return None;
+        }
+        if let Some(missing) = self.scan_missing() {
+            return Some(Check::fix(missing, Fix::Rescan));
         }
         let Some(drift) = drift else {
             return Some(Check::fix(

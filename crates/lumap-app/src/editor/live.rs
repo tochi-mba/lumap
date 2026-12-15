@@ -352,7 +352,7 @@ impl LumapApp {
         self.editor.game.beacon_view = None;
         self.live.reveal_after_beacon = false;
         self.extinguish_controller_lightbar();
-        let root = scan::scan_root(self.editor.path.as_deref());
+        let root = self.editor.scan_root();
         self.panels.scan_ui = panels::scan::ScanUi::default();
         self.scan = Some(
             ScanSession::start(kind, &self.editor, &ids, &device, root, now).carefully(careful),

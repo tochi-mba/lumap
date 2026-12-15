@@ -61,6 +61,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Closing the window during a live show takes a second press within three seconds, like Escape.
 - A saved spot that cannot be read no longer switches off the phone remote, OSC and MIDI of the open show.
 - The names and eyes in the Layers list can be read: those of layers not selected were drawn in the colour of the background.
+- A room scanned before the show's first save keeps its scan: it moves in beside the show (`<show>.scan`). It stayed in Windows' temporary folder, which Windows empties, and nothing said so when it was gone. *Save as* into another folder now brings the scans along, and pictures, films, songs and sounds are found from there, also after undo.
+- A show whose scan files are gone says so on the Rig's camera card and in the go-live check, where it said the scan was only not checked.
 - *Controller located on ...* goes with the surface, the projector or the scan it was found by, and no show opens with it: a show could name a surface it never had.
 - Buttons and messages name the workspaces as they are called: *Open Rig*, *Open Design*, *See them in Design*, "Scan this projector in Rig first". Some still said Setup, Map or Step 4.
 - The start page reads plainly: the displays it found are named with their size and which one this screen is, the steps light up in order as they are done, and "1 projector" is no longer "1 projector(s)".
