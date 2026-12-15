@@ -4,7 +4,7 @@ title: New room effect: Your things go for a walk, the light picks up your real 
 status: open
 priority: 1
 area: library
-files: [crates/lumap-session/src/scan/data.rs, crates/lumap-vision/src/find/mod.rs, crates/lumap-session/src/room/solids.rs, crates/lumap-core/src/project/camera.rs, docs/room-effects.md]
+files: [crates/lumap-session/src/scan/data.rs, crates/lumap-vision/src/find/mod.rs, crates/lumap-session/src/room/solids.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
 depends: [ledges-that-lean]
 added: 2026-12-15
 ---

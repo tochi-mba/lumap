@@ -4,7 +4,7 @@ title: Every tap lands, even when lumap is idle, and the phone says what happene
 status: open
 priority: 1
 area: remote
-files: [crates/lumap-control/src/web/routes.rs, crates/lumap-session/src/state/control.rs, docs/manual.md, crates/lumap-control/src/mcp_tools.rs, crates/lumap-app/src/editor/frame.rs, crates/lumap-control/assets/remote.html, crates/lumap-session/src/state/music.rs, crates/lumap-control/src/mcp_preview.rs, crates/lumap-control/src/lib.rs, crates/lumap-control/src/midi.rs]
+files: [crates/lumap-control/src/web/routes.rs, crates/lumap-session/src/state/control.rs, docs/interactive/phone-remote.md, crates/lumap-control/src/mcp_tools.rs, crates/lumap-app/src/editor/frame.rs, crates/lumap-control/assets/remote.html, crates/lumap-session/src/state/music.rs, crates/lumap-control/src/mcp_preview.rs, crates/lumap-control/src/lib.rs, crates/lumap-control/src/midi.rs]
 depends: []
 added: 2026-12-15
 ---
@@ -14,7 +14,7 @@ What is wrong: **The phone (and an AI) is told "done" before anything was tried.
 `routes.rs:73-78` answers ok when the request is well formed. If the editor then refuses (no next
 cue, a doubled GO inside the GO guard, the wall belongs to a show, an address that is not there),
 `poll_remote` drops the reason (`control.rs:692, 706`). The page already has a "Not done: ..."
-line, and the manual promises it (`docs/manual.md:343`), but a refusal by the editor can never
+line, and the manual promises it (`docs/interactive/phone-remote.md`), but a refusal by the editor can never
 reach it. The MCP door does the same: `"ok": true, "queued"` (`mcp_tools.rs:206`), so an AI
 believes a refused change happened. *Fix*: this task.
 
@@ -57,3 +57,5 @@ phone within 0.1 s. Size: medium. Value 5. Sure 5.
 Paths: `web/` is crates/lumap-control/src/web/, `assets/` is crates/lumap-control/assets/,
 `state/` is crates/lumap-session/src/state/, `lab/` is crates/lumap-app/src/editor/lab/. Read from
 the code on 2026-12-15, not run: line numbers may have moved.
+
+Note (2026-12-15, every-control): From the audit of every control: one press lies outright. 'Hold on wall' (remote.html:112, remote.js:880) sends /ambient/hold, which holds the scene OFF until released. It is the first row of controls-phone; whoever takes this one first should fix that word.

@@ -69,9 +69,35 @@ jobs:
   site:
     name: Website
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.97.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: The docs pages are what docs/ makes
+        id: pages
+        run: cargo run -p xtask -- check-site-docs
+      - name: Make the pages that are out of date
+        if: failure() && steps.pages.outcome == 'failure'
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends libasound2-dev
+          cargo run -p xtask -- reference
+          cargo run -p xtask -- platforms
+          cargo run -p xtask -- docs
+      - name: Offer them, ready to commit
+        if: failure() && steps.pages.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: docs-pages
+          if-no-files-found: ignore
+          path: |
+            docs/reference/
+            site/docs.html
+            site/docs/
+            site/images/
+            site/sitemap.xml
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
@@ -89,8 +115,8 @@ jobs:
         run: |
           PYTHONPATH=python/lumap-assistant python3 -m unittest discover -s python/lumap-assistant/tests -p "test_*.py"
           PYTHONPATH=python/lumap-assistant python3 -m lumap_assistant --version
-      - name: Test the page script (100% lines, branches, functions)
-        run: node --test --experimental-test-coverage --test-coverage-include='site/**' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/site/app.test.mjs
+      - name: Test the page scripts (100% lines, branches, functions)
+        run: node --test --experimental-test-coverage --test-coverage-include='site/**' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/site/*.test.mjs
       - name: Test the phone remote's page script on its fake DOM
         run: node --test tests/remote/*.test.mjs
 
@@ -151,8 +177,20 @@ jobs:
           echo "LUMAP_REQUIRE_GPU=1" >> "$GITHUB_ENV"
           echo "LUMAP_REQUIRE_FFMPEG=1" >> "$GITHUB_ENV"
           echo "WGPU_BACKEND=vulkan" >> "$GITHUB_ENV"
+      - name: A folder for the pictures tests draw for people
+        if: runner.os == 'Linux' && startsWith(github.ref, 'refs/heads/todos/')
+        # Any test may leave a PNG in the folder LUMAP_PICTURES names; without it none is drawn.
+        run: echo "LUMAP_PICTURES=$RUNNER_TEMP/pictures" >> "$GITHUB_ENV"
       - name: Unit, integration and golden tests
         run: cargo nextest run --workspace --all-features --no-fail-fast
+      - name: Upload the pictures
+        if: ${{ !cancelled() && runner.os == 'Linux' && startsWith(github.ref, 'refs/heads/todos/') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pictures
+          if-no-files-found: ignore
+          retention-days: 7
+          path: ${{ runner.temp }}/pictures/*.png
       - name: Doc tests
         run: cargo test --workspace --all-features --doc
       - name: Upload golden diffs

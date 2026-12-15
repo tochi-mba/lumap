@@ -4,7 +4,7 @@ title: The walkaround can no longer replace a good scan or delete another show's
 status: open
 priority: 1
 area: scan
-files: [crates/lumap-app/src/editor/panels/scan/walkaround_ui.rs, crates/lumap-session/src/scan/workers.rs, crates/lumap-session/src/scan/adopt.rs, crates/lumap-session/src/scan/store.rs, crates/lumap-app/src/editor/mod.rs, crates/lumap-session/src/scan/walkaround_store.rs, crates/lumap-app/src/editor/scan/walkaround_tests.rs, crates/lumap-vision/src/walkaround.rs, docs/vision.md, docs/multi-camera.md]
+files: [crates/lumap-app/src/editor/panels/scan/walkaround_ui.rs, crates/lumap-session/src/scan/workers.rs, crates/lumap-session/src/scan/adopt.rs, crates/lumap-session/src/scan/store.rs, crates/lumap-app/src/editor/mod.rs, crates/lumap-session/src/scan/walkaround_store.rs, crates/lumap-app/src/editor/scan/walkaround_tests.rs, crates/lumap-vision/src/walkaround.rs, docs/rig/scan.md, docs/rig/several-cameras.md]
 depends: []
 added: 2026-12-15
 ---

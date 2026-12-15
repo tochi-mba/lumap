@@ -4,7 +4,7 @@ title: New creature: The Moth You Never See, only its shadow circles the lamp
 status: open
 priority: 2
 area: library
-files: [crates/lumap-session/src/room.rs, docs/room-effects.md]
+files: [crates/lumap-session/src/room.rs, docs/design/creatures-and-illusions.md]
 depends: []
 added: 2026-12-15
 ---

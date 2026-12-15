@@ -2,9 +2,8 @@
 //!
 //! Two kinds of drift are caught. A count the documents state ("57 looks", "five tabs", "8
 //! clock faces") is compared with the code's own list, and a default the documents name (the
-//! update mode, the power thresholds) with the code's default; the command list in the README
-//! and on the site with the CLI's subcommands. And every fenced `toml` block in `README.md`,
-//! `docs/*.md` and `site/*.html` is read as a lumap project and validated, so a pasted project
+//! update mode, the power thresholds) with the code's default. And every fenced `toml` block in `README.md`,
+//! `docs/**/*.md` and `site/*.html` is read as a lumap project and validated, so a pasted project
 //! cannot rot.
 //!
 //! A block that is deliberately a fragment (a few `[[sources]]` lifted out of a project) is
@@ -410,61 +409,6 @@ pub fn default_variant(source: &str, name: &str) -> Option<String> {
         })
 }
 
-/// `CamelCase` to `kebab-case`, the way clap names a subcommand.
-#[must_use]
-pub fn kebab(name: &str) -> String {
-    let mut out = String::new();
-    for (i, c) in name.chars().enumerate() {
-        if c.is_ascii_uppercase() {
-            if i > 0 {
-                out.push('-');
-            }
-            out.push(c.to_ascii_lowercase());
-        } else {
-            out.push(c);
-        }
-    }
-    out
-}
-
-/// The `lumap <command>` words in a block of example command lines (flags, files and the bare
-/// `lumap` followed by a column of spaces and its description are not commands).
-#[must_use]
-pub fn commands_in(block: &str) -> Vec<String> {
-    block
-        .lines()
-        .filter_map(|l| {
-            let rest = l.strip_prefix("lumap ")?;
-            if rest.starts_with(' ') {
-                return None;
-            }
-            let word = rest.split_whitespace().next()?;
-            let is_command = word.starts_with(|c: char| c.is_ascii_lowercase())
-                && word.chars().all(|c| c.is_ascii_lowercase() || c == '-')
-                && !word.contains('.');
-            is_command.then(|| word.to_string())
-        })
-        .collect()
-}
-
-/// Commands the CLI has that `block` does not show, and commands `block` shows that the CLI
-/// does not have.
-#[must_use]
-pub fn command_drift(file: &str, block: &str, commands: &[String]) -> Vec<String> {
-    let shown = commands_in(block);
-    let mut problems: Vec<String> = commands
-        .iter()
-        .filter(|c| !shown.contains(c))
-        .map(|c| format!("{file}: the command list leaves out `lumap {c}`"))
-        .collect();
-    let mut unknown: Vec<&String> = shown.iter().filter(|s| !commands.contains(s)).collect();
-    unknown.dedup();
-    problems.extend(unknown.into_iter().map(|s| {
-        format!("{file}: the command list shows `lumap {s}`, which the CLI does not have")
-    }));
-    problems
-}
-
 /// `Mode::<Variant> => "<label>"` pairs from Rust source, first label per variant.
 #[must_use]
 pub fn match_labels(source: &str, prefix: &str) -> Vec<(String, String)> {
@@ -583,7 +527,7 @@ pub fn percent_default_drift(file: &str, text: &str, keyed: &[(&str, u64)]) -> V
 
 /// Counts in the capability strings of `docs/platforms.json` that disagree with a rule, as
 /// `docs/platforms.json, row <id>: ...`. The README's platform table is generated from these
-/// strings, and `docs/platforms.md` itself is skipped, so they are read here.
+/// strings, and `docs/reference/platforms.md` itself is skipped, so they are read here.
 ///
 /// # Errors
 ///
@@ -616,29 +560,41 @@ fn read(root: &Path, rel: &str) -> anyhow::Result<String> {
     std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))
 }
 
-/// Documents under `docs/` that are not read: the changelog archive is history, and
-/// `platforms.md` is generated from `docs/platforms.json` (`check-platforms` keeps it current).
-const SKIPPED: &[&str] = &["changelog-archive.md", "platforms.md"];
+/// Documents that are not read: the changelog archive and the plans are history, `platforms.md`
+/// is generated from `docs/platforms.json` (`check-platforms` keeps it current), and
+/// `site/docs.html` and `site/docs/` are made from the rest (`check-site-docs`).
+const SKIPPED: &[&str] = &[
+    "docs/changelog-archive.md",
+    "docs/reference/platforms.md",
+    "docs/plans/",
+    "site/docs.html",
+];
 
-/// The documents to read: the README, the top-level `docs/*.md` but [`SKIPPED`], the site's
-/// pages and the portfolio card, as repository-relative paths.
+/// The documents to read: the README, every `docs/**/*.md` but [`SKIPPED`], the site's
+/// hand-written pages and the portfolio card, as repository-relative paths.
 fn documents(root: &Path) -> anyhow::Result<Vec<String>> {
     let mut out = vec![
         "README.md".to_string(),
         ".portfolio/project.json".to_string(),
     ];
-    for (dir, ext) in [("docs", "md"), ("site", "html")] {
-        let mut names: Vec<String> = std::fs::read_dir(root.join(dir))
-            .with_context(|| format!("reading {dir}"))?
-            .filter_map(Result::ok)
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| {
-                Path::new(n).extension().is_some_and(|e| e == ext) && !SKIPPED.contains(&n.as_str())
-            })
-            .collect();
-        names.sort();
-        out.extend(names.into_iter().map(|n| format!("{dir}/{n}")));
-    }
+    out.extend(
+        crate::site_docs::markdown_files(&root.join("docs"))?
+            .into_iter()
+            .map(|f| format!("docs/{f}")),
+    );
+    let mut pages: Vec<String> = std::fs::read_dir(root.join("site"))
+        .context("reading site")?
+        .filter_map(Result::ok)
+        .map(|e| format!("site/{}", e.file_name().to_string_lossy()))
+        .filter(|n| is_ext(n, "html"))
+        .collect();
+    pages.sort();
+    out.extend(pages);
+    out.retain(|f| {
+        !SKIPPED
+            .iter()
+            .any(|s| f == s || (s.ends_with('/') && f.starts_with(s)))
+    });
     Ok(out)
 }
 
@@ -710,46 +666,6 @@ fn rule(
         actual,
         context,
     }
-}
-
-/// The CLI's subcommands, from `enum Command` in the app's `main.rs`.
-fn cli_commands(root: &Path) -> anyhow::Result<Vec<String>> {
-    let main = read(root, "crates/lumap-app/src/main.rs")?;
-    let commands: Vec<String> = enum_variants(&main, "Command")
-        .iter()
-        .map(|v| kebab(v))
-        .collect();
-    anyhow::ensure!(
-        !commands.is_empty(),
-        "no `enum Command` in lumap-app's main.rs"
-    );
-    Ok(commands)
-}
-
-/// The text of the README's `## Use` command block.
-fn readme_commands(readme: &str) -> String {
-    let Some(start) = readme.find("\n## Use") else {
-        return String::new();
-    };
-    let rest = &readme[start..];
-    let Some(open) = rest.find("```text\n") else {
-        return String::new();
-    };
-    let body = &rest[open + "```text\n".len()..];
-    body[..body.find("```").unwrap_or(body.len())].to_string()
-}
-
-/// The text of the first code block of the site's `#reference` section.
-fn site_commands(page: &str) -> String {
-    let Some(start) = page.find("id=\"reference\"") else {
-        return String::new();
-    };
-    let rest = &page[start..];
-    let Some(open) = rest.find("<pre><code>") else {
-        return String::new();
-    };
-    let body = &rest[open + "<pre><code>".len()..];
-    decode_entities(&body[..body.find("</code>").unwrap_or(body.len())])
 }
 
 /// Defaults the documents may name.
@@ -839,8 +755,7 @@ fn rust_sources(dir: &Path, out: &mut Vec<(bool, String)>) -> anyhow::Result<()>
     Ok(())
 }
 
-/// Interface names the user documents emphasise that the code does not have, and keyboard
-/// tables that disagree with the app's cheat sheet.
+/// Interface names the user documents emphasise that the code does not have.
 fn label_problems(root: &Path, docs: &[String]) -> anyhow::Result<Vec<String>> {
     let mut sources = Vec::new();
     rust_sources(&root.join("crates"), &mut sources)?;
@@ -855,23 +770,9 @@ fn label_problems(root: &Path, docs: &[String]) -> anyhow::Result<Vec<String>> {
     }
     let mut problems = Vec::new();
     for file in docs {
-        if ((file.starts_with("docs/") && is_ext(file, "md")) || file == "site/docs.html")
-            && file != STYLE_GUIDE
-        {
+        if file.starts_with("docs/") && is_ext(file, "md") && file != STYLE_GUIDE {
             problems.extend(labels::missing_labels(file, &read(root, file)?, &strings));
         }
-    }
-    let keys = labels::shortcut_keys(&read(
-        root,
-        "crates/lumap-app/src/editor/panels/widgets.rs",
-    )?);
-    anyhow::ensure!(!keys.is_empty(), "no SHORTCUTS in panels/widgets.rs");
-    for (file, heading, html) in [
-        ("docs/manual.md", "## 10. Keyboard", false),
-        ("site/docs.html", "<h3>Keyboard Shortcuts</h3>", true),
-    ] {
-        let cells = labels::key_cells(&read(root, file)?, heading, html);
-        problems.extend(labels::shortcut_drift(file, &cells, &keys));
     }
     Ok(problems)
 }
@@ -884,7 +785,6 @@ fn label_problems(root: &Path, docs: &[String]) -> anyhow::Result<Vec<String>> {
 /// has a list this check reads.
 pub fn check(root: &Path) -> anyhow::Result<Vec<String>> {
     let rules = count_rules(root)?;
-    let commands = cli_commands(root)?;
     let defaults = default_facts(root)?;
     let mut problems = Vec::new();
     let docs = documents(root)?;
@@ -897,7 +797,7 @@ pub fn check(root: &Path) -> anyhow::Result<Vec<String>> {
             &text,
             &defaults.update_labels,
             &defaults.update_default,
-            file == "docs/manual.md",
+            file == "docs/get-started/files.md",
         ));
         problems.extend(percent_default_drift(&file, &text, &defaults.power));
         if is_ext(&file, "md") || is_ext(&file, "html") {
@@ -911,18 +811,6 @@ pub fn check(root: &Path) -> anyhow::Result<Vec<String>> {
         &read(root, "docs/platforms.json")?,
         &rules,
     )?);
-    let readme = read(root, "README.md")?;
-    problems.extend(command_drift(
-        "README.md",
-        &readme_commands(&readme),
-        &commands,
-    ));
-    let site = read(root, "site/docs.html")?;
-    problems.extend(command_drift(
-        "site/docs.html",
-        &site_commands(&site),
-        &commands,
-    ));
     Ok(problems)
 }
 

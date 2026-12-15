@@ -5,7 +5,7 @@ description: Make a projection-mapping show or interactive room game with lumap 
 
 # Making a show with lumap
 
-You drive the real editor through its lab service (`lumap --lab`, see `docs/lab.md`), write the
+You drive the real editor through its lab service (`lumap --lab`, see `docs/developers/lab.md`), write the
 show file yourself, and judge everything through the camera. The work has two halves that must
 not be mixed up:
 
@@ -176,7 +176,7 @@ frame, so change `picture_scale` or `frame` only where no glow keeps time with t
 
 ### A Wi-Fi action camera (`ActionCam_*`)
 
-It is not a webcam, and treating it like one costs its picture (`docs/multi-camera.md`, "What
+It is not a webcam, and treating it like one costs its picture (`docs/rig/action-camera.md`, "What
 this camera is like"; the measurements are Sightline's `docs/PROTOCOL.md` in `../sightline`).
 
 - It gives its live picture to ONE connection each time it is switched on. Never point
@@ -671,7 +671,7 @@ A calibrated room can run games across its mapped surfaces in two ways (`referen
    with `A`/`D` or `ArrowLeft`/`ArrowRight`, `Space` to launch, `R` to restart, `Esc` to stop,
    drag on the editor canvas, or point a hand / flashlight in view of the camera. The banner
    over the canvas has *Pause game*, *Mute SFX* and *Exit to wall* (gives the wall back);
-   the Design workspace pauses the game (`docs/controllers.md`).
+   the Design workspace pauses the game (`docs/rig/controllers.md`).
 2. **External engines (Unity / Spout + OSC).** Export the calibrated layout with
    `lumap export-stage <show.lumap.toml> --out <dir>` (writes `stage.json` + `stage_template.png`),
    copy `examples/unity-starter/` scripts into Unity, enable **Game Mode** in lumap, and keep

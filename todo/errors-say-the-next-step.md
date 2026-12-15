@@ -4,7 +4,7 @@ title: Every refusal says why, and the exact request that puts it right
 status: open
 priority: 2
 area: lab
-files: [crates/lumap-control/src/lab/mod.rs, crates/lumap-control/src/lab/server.rs, crates/lumap-control/src/mcp_tools.rs, crates/lumap-session/src/state/command_bus.rs, docs/lab.md]
+files: [crates/lumap-control/src/lab/mod.rs, crates/lumap-control/src/lab/server.rs, crates/lumap-control/src/mcp_tools.rs, crates/lumap-session/src/state/command_bus.rs, docs/developers/lab.md]
 depends: []
 added: 2026-12-15
 ---
@@ -19,7 +19,7 @@ scan waits for advice -> `scan_control accept`; a show runs -> wait until `run` 
 surface -> the three nearest names). Unknown names list the nearest. A test fails when a listed
 code has no `fix`. Lab answers for surfaces use the names people see, and `/lab/state?brief=1`
 gives one screen instead of the whole show. Files: `crates/lumap-control/src/lab/{mod,server}.rs`,
-`lab/*.rs`, `mcp_tools.rs`, `state/command_bus.rs`, `docs/lab.md`. Needs:
+`lab/*.rs`, `mcp_tools.rs`, `state/command_bus.rs`, `docs/developers/lab.md`. Needs:
 `lab-never-locks-itself-out`. Risk and fallback: none worth naming; old clients still read
 `error`. Done when: for each of the twenty, a test provokes the refusal, sends the `fix` and the
 first request then works. Size: medium. Value 4. Sure 5.

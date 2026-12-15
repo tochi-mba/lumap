@@ -4,7 +4,7 @@ title: Smooth, or 'missed 12 pictures, Aurora is heavy': every missed picture is
 status: open
 priority: 2
 area: perf
-files: [crates/lumap-sources/src/pool.rs, crates/lumap-session/src/pace.rs, crates/lumap-session/src/watchdog.rs, crates/lumap-app/src/editor/frame.rs, crates/lumap-app/src/editor/outputs.rs, crates/lumap-app/src/editor/panels/show_mode.rs, crates/lumap-sources/src/source_set.rs, crates/lumap-render/src/gpu.rs, docs/lab.md]
+files: [crates/lumap-sources/src/pool.rs, crates/lumap-session/src/pace.rs, crates/lumap-session/src/watchdog.rs, crates/lumap-app/src/editor/frame.rs, crates/lumap-app/src/editor/outputs.rs, crates/lumap-app/src/editor/panels/show_mode.rs, crates/lumap-sources/src/source_set.rs, crates/lumap-render/src/gpu.rs, docs/developers/lab.md]
 depends: []
 added: 2026-12-15
 ---
@@ -28,7 +28,7 @@ function `pace::said()` makes the words. Numbers stay on hover and in `/lab/stat
 
 **Files.** `crates/lumap-session/src/{pace,watchdog}.rs`,
 `crates/lumap-app/src/editor/{frame,outputs}.rs`, `panels/show_mode.rs`,
-`crates/lumap-sources/src/{pool,source_set}.rs`, `crates/lumap-render/src/gpu.rs`, `docs/lab.md`.
+`crates/lumap-sources/src/{pool,source_set}.rs`, `crates/lumap-render/src/gpu.rs`, `docs/developers/lab.md`.
 
 **Needs.** The projector's refresh rate (winit's refresh_rate_millihertz, kept in MonitorInfo); lumap counts with 60 Hz today.
 

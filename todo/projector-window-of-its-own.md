@@ -4,7 +4,7 @@ title: Live, the projector is drawn by a thread that nothing in the editor can s
 status: open
 priority: 2
 area: perf
-files: [docs/lab.md, crates/lumap-app/src/editor/mod.rs, crates/lumap-app/src/editor/outputs.rs, crates/lumap-app/src/editor/outputs_paint.rs, crates/lumap-render/src/gpu.rs, crates/lumap-render/src/gpu_context.rs, crates/lumap-render/src/scene.rs]
+files: [docs/developers/lab.md, crates/lumap-app/src/editor/mod.rs, crates/lumap-app/src/editor/outputs.rs, crates/lumap-app/src/editor/outputs_paint.rs, crates/lumap-render/src/gpu.rs, crates/lumap-render/src/gpu_context.rs, crates/lumap-render/src/scene.rs]
 depends: [content-drawn-off-the-frame-loop]
 added: 2026-12-15
 ---
@@ -20,7 +20,7 @@ to pick music, and the wall turns into a slide show.
 **Evidence (seen in the window library's code, not on a wall).** eframe 0.37 lets a minimised
 window ask for a frame at most every 100 ms (`run.rs:16-26`, `:368-383`) and sleeps 10 ms after
 each (`winit_integration.rs`). lumap asks through the main window, and projector windows are drawn
-inside its frame. So a quiet show falls to about 10 pictures a second. `docs/lab.md:155` says
+inside its frame. So a quiet show falls to about 10 pictures a second. `docs/developers/lab.md` says
 "about 45". That fits when something in the projector window asks by itself (a message, the light
 bridge), because that window is not held back. One look at `fps` on the rig settles it.
 

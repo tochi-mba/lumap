@@ -4,7 +4,7 @@ title: A mark that says the camera is on, why, and one click to turn it off
 status: open
 priority: 1
 area: camera
-files: [crates/lumap-sources/src/camera_hub/mod.rs, crates/lumap-app/src/editor/live.rs, crates/lumap-app/src/editor/panels/shell.rs, crates/lumap-app/src/editor/panels/show_mode.rs, docs/vision.md]
+files: [crates/lumap-sources/src/camera_hub/mod.rs, crates/lumap-app/src/editor/live.rs, crates/lumap-app/src/editor/panels/shell.rs, crates/lumap-app/src/editor/panels/show_mode.rs, docs/rig/scan.md]
 depends: []
 added: 2026-12-15
 ---

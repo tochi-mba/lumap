@@ -1,0 +1,50 @@
+---
+updated: 2026-12-15
+related: [when-something-fails.md, console.md, ../reference/troubleshooting.md]
+---
+# Go live
+
+Check the show, lock the editor and open the projectors.
+
+## The check and show mode
+
+**Go live** in the top bar checks the show first ("N of M checks ready", scrollable): projectors on their displays, content on every surface, ffmpeg when there is video, the show saved, cues to fade between, the music's files and player when the show has songs, and—when a scanned show opens or goes live—an automatic white/black camera check confirming no projector moved since its scan (offering *Check position* or *Re-align*, and reporting *Cannot tell* non-blockingly in bright daylight), listing heaviest sources if FPS drops. Camera scans, checks, and recordings also wait patiently with a clear *"wake the phone and open its camera app"* prompt until a sleeping camera sends its first real picture. Each line ticks or offers a one-click fix; *Go live anyway* is always there. The check also says when blackout is on, the master is at 0, a picture or film a surface shows is missing on the disk, the ambient sound has no player, OSC would not listen, MIDI is mapped but not connected, Eco is on, or one of several cameras sends no picture. `F10` opens the same check and, pressed again, goes live; `lumap show project.lumap.toml` starts live. Editing is locked, every enabled output opens where it is placed, OSC/MIDI/remote stay live, overlays are hidden, and autosave pauses. Going live does not change the screen: the Perform console stays, under a **LIVE LOCK** bar. Its safety bus keeps **GO** (with an optional *GO guard* that ignores a doubled press), **Back**, **Stop all**, the countdown with **Cancel countdown** and *GO NOW*, the fade bar, **Panic blackout**, **Master**, **Music level** and the VU meter (it meters what plays through lumap's own mixer, songs and ambient sound alike; the music level, a blackout's mute and a pause reach a song while it plays. Only when the mixer cannot open a sound output do songs fall back to one ffplay each, with no meter and a level that changes from the next song); under it are a live monitor of every projector, the health of camera, MIDI, OSC, remote, sound and power, and what a controller last sent (the last MIDI message and the last change), so a fader that is moved is seen to arrive. The cue list stays on the left (GO a cue; storing and editing wait for the unlock), **Record show** and **Wall Sim** on the LIVE LOCK bar, **Ambient & sound**, the playlist, the **Setlist** and the collapsible **Phone remote** QR on the right, an Escape countdown banner on first `Escape`, and a two-tap **Unlock editor** button for touchscreens. Keyboard controls remain `Space` (GO), `B` (blackout), `A` (ambient), `M` (mute the ambient sound), `R` (record), `?`, `Ctrl+S`, and double-`Escape` (`F10`, `Ctrl+K` and undo wait for the unlock) (or two taps on **Unlock editor**) to unlock.
+
+## In short
+
+**Go live** (or `F10`) opens *Before you go live*: one line per thing the show needs, each ticked
+or with a button that fixes it, some of which take you to the workspace where the fix is. When all
+are ticked the button is *Go live now*; otherwise it is *Go live anyway* (the lines are advice).
+*Not yet* closes it. With the check open, `F10` again goes live. What it checks is above.
+
+Going live opens every projector that is on in the show and turns Perform into the live console,
+under a **LIVE LOCK** bar with the show's name (and *Eco* or *Pad low* when power saving is on).
+
+What stays live:
+
+- the safety bus: GO, Back, Stop all, the countdown, Panic blackout, Master and Music level;
+- the cue list on the left: each cue's *GO* works, but *Locked while live: GO a cue here.
+  Storing and editing wait for the unlock.*;
+- the right-hand console: *Ambient & sound* with *Ambient level*, the *Playlist* of songs (read
+  only), the *Setlist*, and *Phone remote* (its address, PIN and QR code, or *Start remote*);
+- **Record show** (`R`, twice to stop) and **Wall Sim** on the lock bar;
+- the keys `Space`, `B`, `A`, `M`, `R`, `?` and `Ctrl+S`.
+
+What is locked: everything else. The *GO guard* says *Locked while the show is live*, the health
+pills are no longer buttons, the Layers tab, the Show and Control tabs and the workspaces are
+gone, and `Ctrl+K`, `F10`, the number keys, Undo, Open, New and Save as do nothing. The middle
+of the screen shows every projector's picture, large; if none is on it says *No projector is on*.
+
+**Unlock editor**: press `Escape` twice within two seconds (the bar says *Press Escape again
+within 2s to unlock the editor* after the first), or tap *Unlock editor* and then *Tap again to
+unlock editor*. The projectors stay open and the show keeps playing; you are back in the
+workspace you went live from.
+
+## The displays stay on
+
+While a projector window is open, in show mode or not, lumap holds the computer's displays on:
+a show that runs on cues, OSC, MIDI or the phone remote is not blacked out when the system's
+"turn off the display" minutes run out, and the computer does not lock itself in the middle of
+it. The hold ends when the last projector window closes. This works on Windows and macOS; on
+Linux turn screen blanking off yourself for the show. A lock that a company policy forces after
+a fixed time is not lumap's to prevent.

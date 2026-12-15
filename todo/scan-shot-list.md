@@ -4,7 +4,7 @@ title: A scan takes only the photos that help, and the extra ones that pay
 status: open
 priority: 2
 area: scan
-files: [crates/lumap-vision/src/graycode.rs, crates/lumap-session/src/scan/session_tick.rs, crates/lumap-session/src/scan/story.rs, crates/lumap-session/src/scan/data.rs, docs/vision.md, crates/lumap-vision/src/focus.rs]
+files: [crates/lumap-vision/src/graycode.rs, crates/lumap-session/src/scan/session_tick.rs, crates/lumap-session/src/scan/story.rs, crates/lumap-session/src/scan/data.rs, docs/rig/scan.md, crates/lumap-vision/src/focus.rs]
 depends: [one-exposure-for-all-photos]
 added: 2026-12-15
 ---

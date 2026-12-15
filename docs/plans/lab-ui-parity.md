@@ -2,7 +2,7 @@
 
 Status: built, kept as the design record. The presenter, the activity list, the Lab pill and
 the show-mode guard are in `crates/lumap-app/src/editor/lab/` (`presenter.rs`, `activity.rs`,
-`guard.rs`, `plugin.rs`); [docs/lab.md](../lab.md) is the reference for what the lab does today.
+`guard.rs`, `plugin.rs`); [docs/lab.md](../developers/lab.md) is the reference for what the lab does today.
 The inventories below describe the tree as it was when the plan was written (PR 29).
 
 ## Why
