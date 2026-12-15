@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-app/src/editor/panels/steps/library_menu.rs, crates/lumap-core/src/project/source_def.rs, crates/lumap-session/src/room.rs]
-depends: [phone-photos-upright]
+depends: [phone-films-just-work]
 added: 2026-12-15
 ---
 Groundwork for the Project Media ideas. A new header, Bring it to life, in the media part of the

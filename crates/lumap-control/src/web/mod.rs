@@ -382,14 +382,18 @@ fn handle_pair(
             None,
         );
     };
-    // The PIN is read off the desktop, so it gives everything; a token gives its own role.
-    let role = if parsed.pin.as_deref().is_some_and(|p| auth.verify_pin(p)) {
-        Some(RemoteRole::Full)
-    } else {
-        parsed.token.as_deref().and_then(|t| auth.role_of_token(t))
+    // The PIN is read off the desktop, so it gives everything; a token gives its own role. A PIN
+    // is judged alone: a guest's token beside a wrong one must not make the try a success, or
+    // whoever holds a guest link could guess for as long as they like.
+    let role = match parsed.pin.as_deref() {
+        Some(pin) => auth.verify_pin(pin).then_some(RemoteRole::Full),
+        None => parsed.token.as_deref().and_then(|t| auth.role_of_token(t)),
     };
     if let Some(role) = role {
-        auth.reset_failures();
+        // Nor does a token's success wipe out the wrong PINs before it.
+        if parsed.pin.is_some() {
+            auth.reset_failures();
+        }
         (
             200,
             "application/json",

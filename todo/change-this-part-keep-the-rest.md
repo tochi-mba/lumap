@@ -1,0 +1,35 @@
+---
+id: change-this-part-keep-the-rest
+title: Try another, calmer, bigger or keep, on one part of the show at a time
+status: open
+priority: 2
+area: music
+files: [crates/lumap-core/src/autoshow/rebuild.rs, crates/lumap-app/src/editor/panels/steps/music_menus.rs]
+depends: [cue-edits-keep-the-rest-in-time, a-show-with-a-story, the-song-strip]
+added: 2026-12-15
+---
+The plan: Change this part, keep the rest.
+
+**What.** Select one part of the strip: *Try another*, *Calmer*, *Bigger*, *Colours*, *Keep*.
+**Why the user would notice.** They fix the one thing they dislike and lose nothing they like.
+**How.** Each works on that part's entry in the `Plan` and rebuilds only its cues through the
+`cue-edits-keep-the-rest-in-time` timeline and the stretch-replacing code in `rebuild_song`. A
+part the owner edited by hand (a stored or updated cue inside it) is **kept** by itself: *Make the
+show again* asks nothing and leaves it, and the strip shows a small lock. Repeated parts change
+together by default ("Both big parts changed"), with *Only here* to split one off. Playing on
+while a part is rebuilt is allowed when the playhead is not in it.
+**Files.** `autoshow/rebuild.rs` (from song to part), `autoshow/plan.rs`, `music_menus.rs`, the
+strip.
+**Needs.** `cue-edits-keep-the-rest-in-time`, `a-show-with-a-story`, `the-song-strip`.
+**Risk and fallback.** The song's bars changed under a kept part: keep it at its time and say
+"Kept, but the bars moved".
+**Done when.** Test: after *Try another* on part 4, every cue outside it is the same byte for
+byte. Visible: hear the part again at once with the new look. **Size** medium. **Value** 5.
+**Sure** 4.
+
+Paths: `music.rs`, `control.rs`, `reconcile.rs`, `editor_ops.rs` are in
+crates/lumap-session/src/state/; `autoshow/`, `cues.rs`, `beatmap.rs` in crates/lumap-core/src/;
+`listen.rs`, `mixer.rs`, `player.rs`, `sink.rs` in crates/lumap-sources/src/audio/; `jukebox.rs`,
+`showmaker.rs`, `phase.rs`, `bands.rs` in crates/lumap-sources/src/; `bus.rs`, `soundtrack.rs`,
+`beat_strip.rs`, `show.rs`, `music_menus.rs` in crates/lumap-app/src/editor/panels/steps/. Read
+from the code on 2026-12-15, not run: line numbers may have moved.
