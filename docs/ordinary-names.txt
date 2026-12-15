@@ -523,7 +523,6 @@ Frames per second
 + Fri 9pm -> Mix
 Friday 9 pm -> Start mix
 From the command line
-From the top
 Front
 FULL WALL
 Fullscreen
@@ -641,7 +640,6 @@ Keep the scene off
 Keep the song's beat
 Keep-out zone
 Keeping lumap current
-Keeping room
 Keyboard
 Keyboard shortcuts
 Keyframe ease
@@ -1063,7 +1061,6 @@ Ramp
 Ramp up
 Raw
 Raw Projector Output
-Re-align
 Re-aligning
 Re-aligning the scans to the camera...
 React to game events
@@ -1161,7 +1158,6 @@ Role
 Role for
 Romance
 Room
-Room ambient
 Room and presence
 Room content
 Room empty
@@ -1401,7 +1397,6 @@ Steps
 Still face
 Still to do
 Stop
-Stop all
 Stop clip
 Stop fade
 Stop game
@@ -1568,7 +1563,6 @@ Use current window position
 Use it as
 Use it for
 Use it now
-Use measured blends
 Use only this
 Use what is on the wall
 Use whole scanned wall

@@ -281,7 +281,7 @@ and answers, per projector, how far the camera has moved since that scan (<code>
 may differ: the pictures are matched by their edges. <code>{&quot;do&quot;: &quot;follow_camera&quot;, &quot;dx&quot;: ..., &quot;dy&quot;: ...}</code> shifts every scan by that move so it fits the camera where it stands now; the
 scans reload for a few seconds. The editor checks on its own every 15 s while the camera
 is on (never during a show or scan) and shows &quot;Camera moved N px since the scan&quot; with
-Re-align and Rescan when two checks in a row agree on 2 px or more.</li>
+<a class="term" data-term="re-align" href="../rig/alignment.html#before-going-live">Re-align</a> and Rescan when two checks in a row agree on 2 px or more.</li>
 <li><code>GET /lab/cameras.json</code> lists every configured camera slot (<code>id</code>, <code>name</code>, <code>role</code>, <code>device</code>,
 <code>busy</code>, <code>status</code>) along with <code>available</code> devices; <code>GET /lab/camera.png?camera=&lt;id&gt;</code>
 photographs a chosen camera slot or role (<code>main</code>, <code>second_view</code>, <code>audience_view</code>, <code>drawing</code>,
@@ -474,7 +474,7 @@ client with <code>--help</code> for its commands.</p>
 <tr><td><code>scan_closer</code></td><td>a surface's &quot;Scan closer&quot;; the sheet's &quot;Skip the close-up checks&quot;</td></tr>
 <tr><td><code>balance_levels</code>, <code>across_room</code>, <code>share_picture</code>, <code>own_picture</code>, <code>follow_camera</code></td><td>Map's &quot;Tools&quot; ▸ &quot;<a class="term" data-term="balance-levels" href="../design/picking-surfaces.html">Balance levels</a>&quot;; the surface menu; the status bar's &quot;Re-align&quot;</td></tr>
 <tr><td><code>apply_look</code>, <code>seek</code>, <code>param</code></td><td>&quot;Apply look&quot;; the content's &quot;Position&quot;; any slider or toggle with an address</td></tr>
-<tr><td><code>store_cue</code>, <code>go</code>, <code>stop_show</code>, <code>add_songs</code>, <code>make_show</code>, <code>clear_show</code></td><td>Show: &quot;Store this look&quot;, &quot;GO&quot;, &quot;Stop all&quot;, &quot;Add songs&quot;, &quot;<a class="term" data-term="show-maker" href="../perform/show-maker.html">Make the show</a>&quot;, &quot;Remove made show&quot;</td></tr>
+<tr><td><code>store_cue</code>, <code>go</code>, <code>stop_show</code>, <code>add_songs</code>, <code>make_show</code>, <code>clear_show</code></td><td>Show: &quot;Store this look&quot;, &quot;GO&quot;, &quot;<a class="term" data-term="stop-all" href="../perform/cues.html">Stop all</a>&quot;, &quot;Add songs&quot;, &quot;Make the show&quot;, &quot;Remove made show&quot;</td></tr>
 <tr><td><code>identify</code>, <code>overlay</code>, <code>show_pattern</code>, <code>open_window</code>, <code>close_window</code></td><td>&quot;<a class="term" data-term="identify" href="../rig/projectors.html">Identify</a>&quot;; a projector's Calibration (&quot;Gamma match&quot;); its &quot;Test pattern&quot; picker; &quot;Open window&quot; / &quot;Close window&quot;</td></tr>
 <tr><td><code>go_live</code>, <code>leave_live</code>, <code>undo</code>, <code>redo</code>, <code>wait</code></td><td>&quot;Go live&quot;; Escape twice; Undo; Redo; (pacing only)</td></tr>
 <tr><td><code>camera</code>, <code>recording</code></td><td>Setup's &quot;Camera&quot;; &quot;Record the show&quot;</td></tr>
@@ -499,7 +499,7 @@ waits up to 10 s and then answers <code>409</code> with what they are doing: ask
 Only a person holds the lab up: the caret that the lab's own typing left, a dialog its click
 opened and its own scan do not. Typing counts for 10 s after the last key or move, and anything
 left open for 2 minutes.</p>
-<p>The music and the show maker are actions too. <code>{&quot;do&quot;: &quot;add_songs&quot;, &quot;paths&quot;: [...]}</code> adds audio
+<p>The music and the <a class="term" data-term="show-maker" href="../perform/show-maker.html">show maker</a> are actions too. <code>{&quot;do&quot;: &quot;add_songs&quot;, &quot;paths&quot;: [...]}</code> adds audio
 files to the show's music and <code>{&quot;do&quot;: &quot;make_show&quot;}</code> makes the show (<code>&quot;minutes&quot;: 10</code> for a set
 length; as long as the music otherwise). Both do their slow part in the background: <code>music</code> in
 <code>/lab/state</code> lists the songs once they are read, and <code>music.making</code> says what the show maker is

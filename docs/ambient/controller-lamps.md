@@ -27,7 +27,7 @@ unplugged half way and when lumap closes.
 Each lamp has a place of its own, kept with the show. The next day they are lamps in their places as
 soon as they are switched on, in any order; the card of an Xbox controller asks first whether it is
 still the same one. Every room effect that lights the wall round the
-controller does it for every lamp, and an arc in the Tesla coil buzzes only the lamp it struck. The
+controller does it for every lamp, and *Tesla arcs* buzz only the lamp they strike. The
 [Light Bridge](room-lamp.md#light-bridge) lights all lamps in step.
 
 Under *More* a lamp can have its own colour (untick *Glow with the room's colour*) and brightness.

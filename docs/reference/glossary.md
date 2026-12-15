@@ -356,6 +356,14 @@ More about it: [Projector colour](../rig/colour.md).
 
 Used on: [Platforms](platforms.md).
 
+### Use measured blends
+
+Sets the width of every blend from the scans, which know where the light of two projectors overlaps.
+
+More about it: [Edge blending](../rig/edge-blending.md).
+
+Used on: [The window](../get-started/window.md), [Scan the room](../rig/scan.md), [Troubleshooting](troubleshooting.md).
+
 ### overlap
 
 The strip of wall that two projectors both light. Edge blending hides it.
@@ -1390,6 +1398,14 @@ More about it: [Check the alignment](../rig/alignment.md).
 
 Used on: [Scan the room](../rig/scan.md), [The Calibration Studio](../rig/calibration-studio.md), [Room spots](../rig/room-spots.md), [The canvas](../design/canvas.md), [The lab](../developers/lab.md).
 
+### Re-align
+
+Moves every surface of a projector that was bumped, so the pictures sit where they did.
+
+More about it: [Check the alignment](../rig/alignment.md#before-going-live).
+
+Used on: [Go live](../perform/go-live.md), [Troubleshooting](troubleshooting.md), [The lab](../developers/lab.md).
+
 ### Check position
 
 Shows white and black on one projector to see whether it still stands where the scan found it.
@@ -1534,6 +1550,8 @@ More about it: [Room effects](../design/room-effects.md#light-and-relief).
 A room effect: lightning jumps between the corners and shelves of the room.
 
 More about it: [Room effects](../design/room-effects.md#light-and-relief).
+
+Used on: [Controllers as lamps](../ambient/controller-lamps.md).
 
 ### Kintsugi
 
@@ -2391,6 +2409,22 @@ More about it: [The room lamp](../ambient/room-lamp.md#breathing-and-flashes).
 
 Used on: [Widgets](../design/widgets.md), [Room and studio widgets](../design/room-widgets.md), [Atmospheres](../ambient/atmospheres.md).
 
+### Keeping room
+
+What the status bar says while lumap will bring this room back by itself after a restart.
+
+More about it: [Keep the room running](../ambient/after-a-restart.md).
+
+Used on: [Troubleshooting](troubleshooting.md).
+
+### Room ambient
+
+The folded part of Perform's right side that holds the switch of the ambient scene.
+
+More about it: [The ambient scene](../ambient/room-switch.md).
+
+Used on: [Atmospheres](../ambient/atmospheres.md), [The Perform console](../perform/console.md).
+
 ### Keep the room running
 
 Makes the room come back by itself when the computer restarts, with the show and the ambient scene on the wall.
@@ -2666,6 +2700,22 @@ Used on: [The top bar and the command palette](../get-started/top-bar.md), [The 
 A cue that starts by itself when the one before has finished, so the list of cues runs itself.
 
 More about it: [A list that runs itself](../perform/self-running-list.md).
+
+### Stop all
+
+Stops the fade, the cues that would follow, the countdown and the music. The look stays on the wall, and GO carries on with the next cue.
+
+More about it: [Cues and GO](../perform/cues.md).
+
+Used on: [The Perform console](../perform/console.md), [A list that runs itself](../perform/self-running-list.md), [The show maker](../perform/show-maker.md), [Go live](../perform/go-live.md), [The lab](../developers/lab.md).
+
+### From the top
+
+Sends the first cue again: the show and its music start from the beginning.
+
+More about it: [A list that runs itself](../perform/self-running-list.md).
+
+Used on: [The Perform console](../perform/console.md).
 
 ### GO guard
 
