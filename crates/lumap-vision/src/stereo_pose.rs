@@ -239,6 +239,7 @@ const FOCAL_P: [f64; 7] = [0.6, 0.8, 1.0, 1.3, 1.7, 2.2, 3.0];
 type Pairs = (Vec<(Vec2, Vec2)>, Vec<(Vec2, Vec2)>);
 
 /// Works out where two cameras stood from what they both see of a projector's picture.
+#[allow(clippy::too_many_lines)]
 pub fn pose(
     a: &Eye,
     b: &Eye,
@@ -432,7 +433,7 @@ pub struct Seen<'a> {
 }
 
 /// The room two scans of one projector show. Can take seconds: call it on a worker thread.
-pub fn room(a: &Seen, b: &Seen) -> Result<StereoRoom, NotKnown> {
+pub fn room(a: &Seen<'_>, b: &Seen<'_>) -> Result<StereoRoom, NotKnown> {
     let size = (a.corr.proj_w, a.corr.proj_h);
     if size != (b.corr.proj_w, b.corr.proj_h) || size.0 == 0 || size.1 == 0 {
         return Err(NotKnown::Disagree);

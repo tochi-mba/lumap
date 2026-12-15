@@ -407,6 +407,7 @@ fn sides_that_cannot_be_measured_say_why() {
     let photos = Photos {
         plain: &blank,
         line: &line,
+        lens: None,
     };
     let checks = measure(&quad_sides(object), FRAME, &photos, &same, &settings);
     assert_eq!(why(checks), vec![Some(Why::NoEdge); 4]);
@@ -429,6 +430,7 @@ fn sides_that_cannot_be_measured_say_why() {
     let photos = Photos {
         plain: &white,
         line: &line,
+        lens: None,
     };
     let checks = measure(&quad_sides(object), FRAME, &photos, &same, &settings);
     assert_eq!(why(checks), vec![Some(Why::OverExposed); 4]);

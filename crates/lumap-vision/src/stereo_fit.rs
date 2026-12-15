@@ -461,7 +461,7 @@ fn cost(r: &[f64], sigma: f64) -> f64 {
 }
 
 /// Levenberg and Marquardt's descent from `x`, outliers weighed down.
-pub(crate) fn refine(of: &Refine, mut x: Unknowns) -> Option<Fit> {
+pub(crate) fn refine(of: &Refine<'_>, mut x: Unknowns) -> Option<Fit> {
     let mut r = of.errors(&x)?;
     let mut damping = 1e-3_f64;
     let mut fit = None;
