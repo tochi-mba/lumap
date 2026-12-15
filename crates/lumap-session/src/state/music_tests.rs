@@ -663,7 +663,7 @@ fn the_looks_are_told_the_place_of_the_song_in_beats_through_songs_scrubs_and_pa
         cue("end", 1.0, None, 0.0),
     ];
     let beats = |e: &mut Editor| {
-        e.hear_music(std::time::Instant::now());
+        e.hear_music(Instant::now());
         e.sources.song_place().map(|p| p.beats)
     };
     e.cue_go(0, 100.0);

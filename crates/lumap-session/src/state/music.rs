@@ -118,13 +118,11 @@ impl Editor {
     /// fade. False at the start of the first part and when no cue has gone.
     pub fn cue_back(&mut self, now: f64) -> bool {
         self.countdown = None;
-        match self.cues.back_stop(&self.project.cues, now) {
-            Some(index) => self.cue_go(index, now),
-            None => {
-                self.status = "Back: already at the first cue".into();
-                false
-            }
+        if let Some(index) = self.cues.back_stop(&self.project.cues, now) {
+            return self.cue_go(index, now);
         }
+        self.status = "Back: already at the first cue".into();
+        false
     }
 
     fn go_or_count(&mut self, index: Option<usize>, now: f64) -> bool {

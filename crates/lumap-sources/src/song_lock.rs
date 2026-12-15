@@ -100,6 +100,7 @@ impl SongLock {
 mod tests {
     use super::*;
 
+    #[allow(clippy::unnecessary_wraps)] // every caller wants it as the lock takes it
     fn place(beats: f64, bpm: f64) -> Option<SongPlace> {
         Some(SongPlace { beats, bpm })
     }
