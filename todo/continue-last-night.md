@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-session/src/recover.rs, crates/lumap-session/src/resume.rs, crates/lumap-session/src/settings.rs, crates/lumap-app/src/editor/panels/start.rs, crates/lumap-app/src/editor/placed_check.rs]
-depends: [scan-moves-in-with-the-show, wall-says-what-and-why]
+depends: []
 added: 2026-12-15
 ---
 The plan: Continue last night.

@@ -103,6 +103,33 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - The exported companion SDK and MCP files point at the server's address; they had the link's token in the middle of it.
 - The Recording card with its takes and beat cut scrolls when it is higher than the window: *Make the beat cut* could end up below the bottom edge, and the running order with it.
 - The editor's first window is whole on a laptop scaled to 125 %: it opened with the status bar under the taskbar. It now opens in the middle of its display, above the taskbar, or maximised where 1280x760 does not fit, and from then on at the size it was last given.
+- Edits nobody saved are offered back after a crash in a live show. One brightness turned from the phone made the show's file newer than the autosave, and the edits were on the disk and never offered. Going live now writes the autosave first, what is kept while live goes into it too, and lumap compares what the two hold, not their times.
+- A show that was never saved comes back after the graphics card stopped answering, with its projector windows.
+- The room's ambient scene is kept after starting from the demo or a saved spot, and its file is written whole or not at all.
+- **Place on free displays** in the go-live check leaves the display lumap itself is on alone.
+- A settings file that cannot be read is set aside as `settings.bad.toml` and lumap says so. It was replaced without a word, and the recent shows with it.
+- The Rig tab gets its tick when a projector is on a display, scanned or open, not because the demo has two.
+- The status bar says *kept, not saved yet* for edits that would survive a crash, where it said *unsaved*.
+- The start page asks before it replaces an unsaved show: a saved spot and the demo did not, and *Start from the demo* did nothing at all with unsaved work. **Play** on the playlist asks too, and between its shows lumap keeps what was not saved in the autosave.
+- Deleting a saved room asks by name, and the start page can bring the room back; its files are kept for 30 days. The small x deleted the room and its scan from the disk at once. On *Recent shows* the button is called **Hide**, as that is all it does.
+- Closing the window during a live show takes a second press within three seconds, like Escape.
+- A saved spot that cannot be read no longer switches off the phone remote, OSC and MIDI of the open show.
+- The names and eyes in the Layers list can be read: those of layers not selected were drawn in the colour of the background.
+- A room scanned before the show's first save keeps its scan: it moves in beside the show (`<show>.scan`). It stayed in Windows' temporary folder, which Windows empties, and nothing said so when it was gone. *Save as* into another folder now brings the scans along, and pictures, films, songs and sounds are found from there, also after undo.
+- A show whose scan files are gone says so on the Rig's camera card and in the go-live check, where it said the scan was only not checked.
+- Two ticked shows in a row in a playlist are both recorded, and so is a show that goes live while the recording before it is still being finished: its recording starts as soon as that is done. The second was left out and nothing said so. If the show is over first, the status line says it was not recorded.
+- The state beside a card's title (*Off*, a MIDI port's name) stays on one line in a narrow panel, and the title gives way. Beside *Control from other apps (OSC)* it stood one letter to a line.
+- A live show says when its projector is gone: **Projector: unplugged** in red, first in the health strip, its picture on the console dimmed, and the status line counts only windows that are on a display. The status says when a display goes and when it comes back. Before, the console went on showing a green frame round a dark wall.
+- Every live show is guarded against a freeze, not only one started with `--restart-on-stall`: stuck for 20 seconds in one part of a frame, lumap starts again with the same show, windows and cue, and says what it was stuck in. The guard no longer takes an editor that has nothing to draw, or an open file box, for a freeze.
+- After a restart of its own lumap runs the cue that was on the wall again. It waited for GO.
+- Errors are seen during a live show; only the editor drew them.
+- `Ctrl+S` in a live show that was never saved saves it under its own name. It opened a file box, which held the wall still.
+- When its window is lost for good lumap ends with an error code, so whatever starts it again does. It ended as if somebody had closed it.
+- **Screen readers can read lumap**: the names of its controls now reach Narrator, and not only the tests. **Text size** (Normal, Large, Larger) in Settings and on the welcome page makes lumap's own windows larger and leaves the picture on the wall as it is. Grey text is a little lighter, small text a little larger.
+- Counts read as words everywhere: *1 projector*, *2 projectors*, never *projector(s)*, in the app, the command line and the log.
+- The tips bar no longer promises smart lights, and it has a button to the next workspace from Ambient and Interactive too. From the welcome page, a `Ctrl+K` command that needs the editor opens it; **Go live**, the scan and Wall Sim seemed to do nothing there.
+- Opening a show never changes its file. When its room scan still waits in a temporary folder, the status bar says so and the next save brings it along.
+- One line above the canvas says what is on the wall and why, in every workspace, on the live console and on the phone: *The wall is black. Master is at 0.* with **Turn up Master** beside it. The *Wall:* badge, which only wide windows had, is gone, and a built-in game is called by its own name.
 - *Controller located on ...* goes with the surface, the projector or the scan it was found by, and no show opens with it: a show could name a surface it never had.
 - Buttons and messages name the workspaces as they are called: *Open Rig*, *Open Design*, *See them in Design*, "Scan this projector in Rig first". Some still said Setup, Map or Step 4.
 - The start page reads plainly: the displays it found are named with their size and which one this screen is, the steps light up in order as they are done, and "1 projector" is no longer "1 projector(s)".

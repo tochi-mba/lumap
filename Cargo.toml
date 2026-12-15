@@ -46,7 +46,7 @@ tract-linalg = { version = "=0.23.9", default-features = false }
 # Windowing and UI
 winit = "0.30"
 egui = "0.37"
-eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu", "x11", "wayland"] }
+eframe = { version = "0.37", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "x11", "wayland"] }
 
 # Control
 rosc = "0.11"

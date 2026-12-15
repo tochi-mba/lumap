@@ -5,6 +5,7 @@ use lumap_core::geom::Vec2;
 use lumap_core::project::Project;
 use lumap_core::undo::Command;
 use lumap_core::warp::WarpKind;
+use lumap_core::words::count;
 
 /// Ordered view over the active surface selection (`primary` + `extra_selected`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -256,13 +257,19 @@ impl Editor {
             return Vec::new();
         }
         let mut copies = Vec::new();
-        let ok = self.edit_named(format!("Duplicate {} surface(s)", ids.len()), |p| {
-            for id in &ids {
-                if let Some(new_id) = p.duplicate_surface(id) {
-                    copies.push(new_id);
+        let ok = self.edit_named(
+            format!(
+                "Duplicate {surfaces}",
+                surfaces = count(ids.len(), "surface")
+            ),
+            |p| {
+                for id in &ids {
+                    if let Some(new_id) = p.duplicate_surface(id) {
+                        copies.push(new_id);
+                    }
                 }
-            }
-        });
+            },
+        );
         if !ok || copies.is_empty() {
             return Vec::new();
         }
@@ -296,13 +303,19 @@ impl Editor {
         if updates.is_empty() {
             return false;
         }
-        self.edit_named(format!("Align {} surface(s)", updates.len()), |p| {
-            for (id, warp) in updates {
-                if let Some(s) = p.surface_mut(&id) {
-                    s.warp = warp;
+        self.edit_named(
+            format!(
+                "Align {surfaces}",
+                surfaces = count(updates.len(), "surface")
+            ),
+            |p| {
+                for (id, warp) in updates {
+                    if let Some(s) = p.surface_mut(&id) {
+                        s.warp = warp;
+                    }
                 }
-            }
-        })
+            },
+        )
     }
 
     /// Sets visibility on every selected surface in one undo step.
@@ -312,9 +325,9 @@ impl Editor {
             return false;
         }
         let label = format!(
-            "{} {} surface(s)",
+            "{} {surfaces}",
             if visible { "Show" } else { "Hide" },
-            ids.len()
+            surfaces = count(ids.len(), "surface")
         );
         self.edit_named(label, |p| {
             for id in &ids {
@@ -332,9 +345,9 @@ impl Editor {
             return false;
         }
         let label = format!(
-            "{} {} surface(s)",
+            "{} {surfaces}",
             if locked { "Lock" } else { "Unlock" },
-            ids.len()
+            surfaces = count(ids.len(), "surface")
         );
         self.edit_named(label, |p| {
             for id in &ids {
@@ -352,13 +365,19 @@ impl Editor {
             return false;
         }
         let clamped = opacity.clamp(0.0, 1.0);
-        self.edit_named(format!("Set opacity on {} surface(s)", ids.len()), |p| {
-            for id in &ids {
-                if let Some(s) = p.surface_mut(id) {
-                    s.opacity = clamped;
+        self.edit_named(
+            format!(
+                "Set opacity on {surfaces}",
+                surfaces = count(ids.len(), "surface")
+            ),
+            |p| {
+                for id in &ids {
+                    if let Some(s) = p.surface_mut(id) {
+                        s.opacity = clamped;
+                    }
                 }
-            }
-        })
+            },
+        )
     }
 
     /// Inserts a mask polygon vertex at `uv` directly after `after_vertex` in one undo step.

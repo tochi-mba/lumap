@@ -431,6 +431,7 @@ mod tests {
             fade_seconds: 1.0,
             follow_seconds: None,
             role: None,
+            wait_for_go: false,
             values: crate::cues::capture(&p),
         });
         assert!(p.surface_is_named_elsewhere("shelf"));

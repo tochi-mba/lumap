@@ -54,7 +54,21 @@ pub fn initial_pos_for_root_scale(m: &MonitorInfo, root_ppp: f32) -> [f32; 2] {
     [px as f32 / ppp, py as f32 / ppp]
 }
 
-pub fn window_spec(output: &lumap_core::project::Output, monitors: &[MonitorInfo]) -> WindowSpec {
+/// `zoom` is how much larger the editor's text was made. It is one setting for every window of
+/// the toolkit, so it is taken out again here: a projector window keeps its size on the wall.
+pub fn window_spec(
+    output: &lumap_core::project::Output,
+    monitors: &[MonitorInfo],
+    zoom: f32,
+) -> WindowSpec {
+    let mut spec = unzoomed_spec(output, monitors);
+    spec.pos = spec.pos.map(|pos| pos.map(|v| v / zoom));
+    spec.size = spec.size.map(|v| v / zoom);
+    spec
+}
+
+/// [`window_spec`] with the text at its normal size.
+fn unzoomed_spec(output: &lumap_core::project::Output, monitors: &[MonitorInfo]) -> WindowSpec {
     if let Some(m) = super::displays::placed_on(output, monitors) {
         // Open well inside the display, so fullscreen takes the right one.
         let inset = |origin: i32, extent: u32| origin + (extent / 4) as i32;
@@ -251,7 +265,7 @@ pub fn show_output_windows(
             ui_state.remove(&id);
             continue;
         }
-        let spec = window_spec(&output, monitors);
+        let spec = window_spec(&output, monitors, ctx.zoom_factor());
         let target_mon = super::displays::placed_on_index(&output, monitors);
         let root_ppp = ctx.pixels_per_point();
         let state_snapshot = ui_state.get(&id);

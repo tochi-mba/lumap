@@ -4,7 +4,7 @@
 //! the usual one.
 
 use super::LumapApp;
-use crate::settings::WindowSize;
+use crate::settings::{TextSize, WindowSize};
 use eframe::egui;
 use lumap_session::displays::MonitorInfo;
 use std::time::{Duration, Instant};
@@ -97,6 +97,8 @@ pub fn fit(cc: &eframe::CreationContext<'_>, last: Option<WindowSize>) {
 pub struct SizeWatch {
     /// The size it has now, and since when.
     now: Option<(WindowSize, Instant)>,
+    /// The text size the windows were last given.
+    text: TextSize,
 }
 
 impl SizeWatch {
@@ -142,6 +144,18 @@ fn size_now(ctx: &egui::Context, last: Option<WindowSize>) -> Option<WindowSize>
 }
 
 impl LumapApp {
+    /// Makes the editor's text the size the settings say, when that has changed.
+    pub(super) fn size_the_text(&mut self, ctx: &egui::Context) {
+        let size = self.settings.text_size;
+        if self.window_size.text == size {
+            return;
+        }
+        self.window_size.text = size;
+        ctx.set_zoom_factor(size.zoom());
+        // In points, which are larger now: the panels keep the room they need.
+        ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(SMALLEST.into()));
+    }
+
     /// Remembers the size the window was given, once it is left alone, or at once when it is
     /// `closing`.
     pub(super) fn remember_window_size(

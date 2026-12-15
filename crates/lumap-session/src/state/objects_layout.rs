@@ -4,6 +4,7 @@ use super::{source_kind_for, Editor, Selection};
 use lumap_core::geom::Vec2;
 use lumap_core::project::{Crop, Output, Source, SourceKind, Surface, TestPattern};
 use lumap_core::warp::{Quad, WarpKind};
+use lumap_core::words::count;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -276,7 +277,7 @@ impl Editor {
         }
         let added = prepared.len();
         let mut last_sid = None;
-        let ok = self.edit_named(format!("Add {added} file(s)"), |p| {
+        let ok = self.edit_named(format!("Add {files}", files = count(added, "file")), |p| {
             for (stem, kind) in prepared {
                 let id = p.fresh_id(&stem);
                 p.sources.push(Source {

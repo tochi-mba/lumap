@@ -2,6 +2,7 @@
 
 use super::Editor;
 use lumap_core::project::{Piece, Project, SourceKind};
+use lumap_core::words::count;
 
 impl Editor {
     pub(super) fn check_ambient_piece_travel(
@@ -59,11 +60,11 @@ impl Editor {
             if !breaks.is_empty() {
                 let first = &breaks[0];
                 return Err(format!(
-                    "ambient track {} failed travel check ({} break(s)): [{}] {}",
+                    "ambient track {} failed travel check ({breaks}): [{}] {}",
                     path.display(),
-                    breaks.len(),
                     first.kind,
-                    first.message
+                    first.message,
+                    breaks = count(breaks.len(), "break")
                 ));
             }
         }

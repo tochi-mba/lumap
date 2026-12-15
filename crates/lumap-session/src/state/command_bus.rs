@@ -461,7 +461,10 @@ impl Editor {
                         None,
                         now,
                     ) {
-                        Some(count) => format!("fired {count} rule(s)"),
+                        Some(count) => format!(
+                            "fired {rules}",
+                            rules = lumap_core::words::count(count, "rule")
+                        ),
                         None => "held back: the same again, or too many at once".to_string(),
                     },
                 );
