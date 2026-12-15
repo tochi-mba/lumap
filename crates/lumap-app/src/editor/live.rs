@@ -779,6 +779,8 @@ impl LumapApp {
             presence,
         });
         let seen = v.seen();
+        // A camera that repeats one picture shows no motion, which is not an empty room.
+        let presence = presence && self.camera.seeing(&device);
         self.camera_events(&seen);
         self.hand_cursor(&seen);
         self.stream_game_vision(&seen);

@@ -95,6 +95,11 @@ impl Dark {
         (self.seen, self.since, self.sign, self.stuck) = (u64::MAX, None, false, false);
     }
 
+    /// True while the last picture had nothing on it.
+    pub(super) fn blank(&self) -> bool {
+        self.since.is_some()
+    }
+
     /// True while the camera sends no picture: its stream has shown nothing for a while, or
     /// was opened afresh for that and has yet to show the room.
     pub(super) fn waiting(&self) -> bool {

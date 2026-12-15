@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: camera
 files: [crates/lumap-app/src/editor/panels/scan/preflight.rs, crates/lumap-sources/src/camera_hub/dark.rs, crates/lumap-sources/src/live_input/camera/ffmpeg.rs, crates/lumap-sources/src/live_input/camera/parse.rs, crates/lumap-app/src/editor/panels/steps/bus.rs, crates/lumap-session/src/state/live_checks.rs, crates/lumap-sources/src/camera_hub/mod.rs, crates/lumap-sources/src/camera_hub/frozen.rs, crates/lumap-app/src/editor/panels/steps/camera_slots.rs]
-depends: [cameras-come-back-by-themselves]
+depends: []
 added: 2026-12-15
 ---
 The screen below shows the Camera card and the Recording card as they should end up; this task

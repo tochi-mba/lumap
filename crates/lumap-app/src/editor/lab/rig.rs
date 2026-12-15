@@ -568,13 +568,14 @@ mod tests {
         assert!(frame_seq >= 2);
         assert!(captured_at_ms > 0);
 
-        // Drive identical frames to FROZEN_FRAMES: status flips to Frozen and /lab/camera.png -> 503.
-        for i in 0..crate::editor::camera::frozen::FROZEN_FRAMES {
+        // The same picture for seconds: the status flips to Frozen and /lab/camera.png -> 503.
+        for i in 0..100 {
+            if app.camera.is_frozen("Test camera") {
+                break;
+            }
             let _ = cam.advance();
-            app.camera.ensure(
-                "Test camera",
-                now + Duration::from_millis(40 + u64::from(i)),
-            );
+            app.camera
+                .ensure("Test camera", now + Duration::from_millis(40 + i * 110));
         }
         assert!(matches!(app.camera.status(), CameraStatus::Frozen { .. }));
         let state = super::super::images::state(&mut app);

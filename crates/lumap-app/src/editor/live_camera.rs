@@ -26,8 +26,8 @@ fn floats_text(args: &[f32]) -> String {
 }
 
 /// How old the vision worker's last report may be and still say who is in the room. A camera
-/// that froze (a phone webcam does) says nothing, so the room is not darkened on a picture
-/// that stopped changing.
+/// that froze or went quiet says nothing either ([`super::camera::CameraHub::seeing`]), so the
+/// room is not darkened on a picture that stopped changing.
 const PRESENCE_FRESH: Duration = Duration::from_secs(3);
 
 /// Room presence's reading from the worker's report `seen` at `now`, while presence `wanted`

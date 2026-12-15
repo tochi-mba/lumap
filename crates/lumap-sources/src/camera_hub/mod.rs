@@ -19,6 +19,10 @@
 //! black, for as long as the stream stays open, and often the room again as soon as it is
 //! opened afresh. So a stream that has sent nothing else for a while is stopped and started
 //! again, and until a picture comes the camera counts as failed, with the reason.
+//!
+//! A stream can also stick on one picture, or send no more, without ending. That one is started
+//! again too ([`frozen`]), and until it shows the room [`CameraHub::seeing`] says not to believe
+//! it: a picture that stopped changing is not an empty room.
 
 use crate::live_input::camera::actioncam::needs_restart;
 use crate::live_input::camera::{self, CameraBackend, CameraInfo, CameraStream, Reopener, LOOK};
@@ -32,7 +36,8 @@ mod dark;
 pub mod frozen;
 use dark::Dark;
 pub use dark::WENT_DARK;
-use frozen::FrozenWatch;
+use frozen::{Stuck, Trouble};
+pub use frozen::{WENT_QUIET, WENT_STILL};
 
 /// A camera something asked for.
 struct Wanted {
@@ -42,27 +47,55 @@ struct Wanted {
     camera: Reopener,
     /// Whether its stream shows anything.
     dark: Dark,
-    /// Whether its stream is sending repeated identical frames.
-    frozen: FrozenWatch,
+    /// Whether its stream is stuck on one picture, or has gone quiet.
+    stuck: Stuck,
 }
 
 impl Wanted {
-    /// Why the camera gives no picture: it would not open, it stopped, or it was opened afresh
-    /// for sending no picture and none has come since.
+    /// Why the camera gives no picture: it would not open, it stopped, it has gone quiet, or it
+    /// was opened afresh for sending no picture and none has come since.
     fn problem(&self) -> Option<String> {
         self.camera.problem().or_else(|| {
-            (self.camera.stream().is_some() && self.dark.waiting()).then(|| WENT_DARK.to_string())
+            self.camera.stream()?;
+            if self.dark.waiting() {
+                Some(WENT_DARK.to_string())
+            } else {
+                let quiet = self.stuck.trouble() == Some(Trouble::Quiet);
+                quiet.then(|| WENT_QUIET.to_string())
+            }
         })
+    }
+
+    /// True when the camera's picture shows the room as it is now.
+    fn seeing(&self) -> bool {
+        self.camera.running() && self.problem().is_none() && !self.stuck.blind()
+    }
+
+    /// Starts a stream that is stuck again, when it is time to.
+    fn free(&mut self, now: Instant) {
+        let Some(stream) = self.camera.stream() else {
+            return;
+        };
+        // An action camera gives one picture each time it is switched on: opening it afresh
+        // brings the same stream back, and that ends by itself when it has died.
+        let once = self.camera.device().starts_with("actioncam://");
+        let Some(trouble) = self.stuck.look(&**stream, self.dark.blank(), once, now) else {
+            return;
+        };
+        log::warn!("{}", trouble.words());
+        stream.stop(trouble.words());
     }
 
     fn status(&self) -> CameraStatus {
         match (self.problem(), self.camera.stream()) {
             (Some(why), _) if needs_restart(&why) => CameraStatus::NeedsRestart(why),
             (Some(why), _) => CameraStatus::Failed(why),
-            (None, Some(_)) if self.frozen.is_frozen() => CameraStatus::Frozen {
-                name: self.camera.device().to_string(),
-                same_frames: self.frozen.same_frames(),
-            },
+            (None, Some(_)) if self.stuck.trouble() == Some(Trouble::Frozen) => {
+                CameraStatus::Frozen {
+                    name: self.camera.device().to_string(),
+                    same_frames: self.stuck.same_frames(),
+                }
+            }
             (None, Some(s)) => CameraStatus::On {
                 name: self.camera.device().to_string(),
                 size: s.size(),
@@ -86,7 +119,8 @@ pub enum CameraStatus {
         /// Picture size.
         size: (u32, u32),
     },
-    /// Streaming repeated byte-identical frames (`FROZEN_FRAMES`+ times in a row).
+    /// Streaming one and the same picture for [`frozen::STUCK`] and [`frozen::FROZEN_FRAMES`]
+    /// pictures or longer.
     Frozen {
         /// Device name.
         name: String,
@@ -325,25 +359,23 @@ impl CameraHub {
                     used: true,
                     camera: Reopener::new(device, now),
                     dark: Dark::default(),
-                    frozen: FrozenWatch::default(),
+                    stuck: Stuck::default(),
                 });
                 self.wanted.len() - 1
             });
         let wanted = &mut self.wanted[at];
         wanted.used = true;
         if let Some(stream) = wanted.camera.stream().filter(|s| s.error().is_none()) {
-            if let Some(frame) = stream.latest() {
-                wanted.frozen.observe(stream.frames_seen(), &frame);
-            }
             if wanted.dark.gone(&**stream, now) {
                 log::warn!("a camera has sent no picture for a while: starting it again");
                 stream.stop(WENT_DARK);
-                wanted.frozen.reset();
+            } else {
+                wanted.free(now);
             }
         } else {
             // A stream that is not there is not watched; one that opens is, from its start.
             wanted.dark.forget();
-            wanted.frozen.reset();
+            wanted.stuck.forget();
         }
         wanted.camera.poll(&self.backend, now);
         wanted.camera.stream().cloned()
@@ -356,13 +388,14 @@ impl CameraHub {
             if let Some(stream) = w.camera.stream() {
                 stream.stop(WENT_DARK);
             }
-            w.frozen.reset();
+            w.stuck = Stuck::default();
         }
     }
 
     /// [`CameraHub::ensure`] for a scan, which turns its projector black on purpose: in a dark
     /// room the camera then shows plain black for as long as it runs behind, and starting it
-    /// again would end the scan. A camera that really stopped is the scan's to notice.
+    /// again would end the scan. A wall lit by one pattern looks the same for long as well. A
+    /// camera that really stopped is the scan's to notice.
     pub fn ensure_through_black(
         &mut self,
         device: &str,
@@ -370,6 +403,7 @@ impl CameraHub {
     ) -> Option<Arc<dyn CameraStream>> {
         if let Some(wanted) = self.wanted.iter_mut().find(|w| w.camera.device() == device) {
             wanted.dark = Dark::default();
+            wanted.stuck = Stuck::default();
         }
         self.ensure(device, now)
     }
@@ -461,13 +495,21 @@ impl CameraHub {
         all.into_iter().next()
     }
 
-    /// True when `device` is open and flagged as frozen (repeated identical frames).
+    /// True when `device` is open and stuck on one picture ([`CameraStatus::Frozen`]).
     #[must_use]
     pub fn is_frozen(&self, device: &str) -> bool {
+        matches!(self.status_for(device), CameraStatus::Frozen { .. })
+    }
+
+    /// True when `device` shows the room as it is now, so that what is not in its picture can be
+    /// taken to be gone. False while it is starting, has failed, shows nothing, sends nothing
+    /// new or repeats one picture.
+    #[must_use]
+    pub fn seeing(&self, device: &str) -> bool {
         self.wanted
             .iter()
             .find(|w| w.camera.device() == device)
-            .is_some_and(|w| w.frozen.is_frozen())
+            .is_some_and(Wanted::seeing)
     }
 
     /// The open stream for `device`, if any, without marking it used.

@@ -14,9 +14,10 @@ use lumap_sources::live_input::camera::{
 };
 use lumap_sources::{Frame, SourceError};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-/// More identical frames than the hub needs to call a camera frozen.
-const FREEZE: usize = 40;
+/// Longer than the hub needs to call a camera frozen.
+const FREEZE: Duration = Duration::from_secs(10);
 
 /// The editor on Design with `hub` as its cameras, no camera picked (the show uses the first
 /// one) and the Calibration Studio open on its Quick Scan track, where Pre-Flight is. Design
@@ -55,9 +56,11 @@ fn retry_camera_reopens_the_first_camera_when_none_was_picked() {
     let first = h.state().camera.stream(name).unwrap();
 
     // It freezes: frame after frame of the same picture.
-    for _ in 0..FREEZE {
+    let until = Instant::now() + FREEZE;
+    while !h.state().camera.is_frozen(name) && Instant::now() < until {
         slow.inner.advance();
         h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(20));
     }
     assert!(
         matches!(
@@ -70,14 +73,18 @@ fn retry_camera_reopens_the_first_camera_when_none_was_picked() {
     assert!(h.query_by_label("Camera feed is frozen").is_some());
     assert!(h.state().editor.project.camera.device.is_empty());
 
-    // Retry camera closes it, though no camera was picked, and the hub opens it afresh.
-    click(&mut h, RETRY_CAMERA);
+    // The hub opens it afresh by itself, and the phone takes its time over that.
     assert!(eventually(|| {
         h.run_steps(1);
         slow.entered() == 2
     }));
-    h.run_steps(2);
+    assert!(h.query_by_label("Camera feed is frozen").is_some());
+
+    // Retry camera does not wait for that: it closes the camera, though none was picked, and
+    // opens it once more.
+    click(&mut h, RETRY_CAMERA);
     assert_eq!(h.state().camera.status_for(name), CameraStatus::Starting);
+    open.send(()).unwrap();
     open.send(()).unwrap();
     assert!(eventually(|| {
         h.run_steps(1);
@@ -85,7 +92,7 @@ fn retry_camera_reopens_the_first_camera_when_none_was_picked() {
     }));
     let second = h.state().camera.stream(name).unwrap();
     assert!(!Arc::ptr_eq(&first, &second), "the frozen stream came back");
-    assert_eq!(slow.inner.opens(), 2);
+    assert!(slow.inner.opens() >= 2);
     assert!(h.query_by_label("Camera feed is frozen").is_none());
     assert!(h.state().editor.project.camera.device.is_empty());
 }
