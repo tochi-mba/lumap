@@ -6,6 +6,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-15
+
 ### Added
 
 - A word you may not know has a dotted line under it in the docs and leads to the place that explains it, the first time each part of a page uses it. Point at it, or move to it with the keyboard, and a box says what it means; on a phone a tap does. The page it leads to has a way back to the word.

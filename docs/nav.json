@@ -473,6 +473,11 @@
           "anchor": "troubleshooting"
         },
         {
+          "file": "reference/whats-new/0-15.md",
+          "title": "What's new in lumap 0.15",
+          "description": "Five new room games, any number of controllers, and cameras that recover by themselves."
+        },
+        {
           "file": "reference/whats-new/0-14.md",
           "title": "What's new in lumap 0.14",
           "description": "Sony controllers by themselves, an ambient scene that stays on its shapes, and music from any app."

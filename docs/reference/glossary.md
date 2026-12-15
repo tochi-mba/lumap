@@ -1185,7 +1185,7 @@ A small sports camera that makes its own Wi-Fi network. lumap can use its pictur
 
 More about it: [An action camera over Wi-Fi](../rig/action-camera.md).
 
-Used on: [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [Platforms](platforms.md), [System requirements](requirements.md), [The lab](../developers/lab.md).
+Used on: [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [Platforms](platforms.md), [System requirements](requirements.md), [What's new in lumap 0.15](whats-new/0-15.md), [The lab](../developers/lab.md).
 
 ### USB tether
 
@@ -2480,7 +2480,14 @@ A built-in game: break the bricks on your walls with a ball, then get through th
 
 More about it: [The built-in room games](../interactive/room-games.md#room-breaker).
 
-Used on: [The window](../get-started/window.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [OSC addresses](osc.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
+Used on: [The window](../get-started/window.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [OSC addresses](osc.md), [What's new in lumap 0.15](whats-new/0-15.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md).
+
+<details>
+<summary>and 1 more</summary>
+
+[The lab](../developers/lab.md).
+
+</details>
 
 ### Light Chase
 
@@ -2496,11 +2503,15 @@ A built-in game: your surfaces flash one after another, and you repeat the order
 
 More about it: [The built-in room games](../interactive/room-games.md#echo-the-room).
 
+Used on: [What's new in lumap 0.15](whats-new/0-15.md).
+
 ### Cool Wall
 
 A built-in game: your surfaces heat up, and you must stand on one that stayed cool.
 
 More about it: [The built-in room games](../interactive/room-games.md#cool-wall).
+
+Used on: [What's new in lumap 0.15](whats-new/0-15.md).
 
 ### Paint the Room
 
@@ -2508,17 +2519,23 @@ A built-in game: flood the walls with your colour. Whoever holds the most wall w
 
 More about it: [The built-in room games](../interactive/room-games.md#paint-the-room).
 
+Used on: [What's new in lumap 0.15](whats-new/0-15.md).
+
 ### Beat Catch
 
 A built-in game played to the beat of the music.
 
 More about it: [The built-in room games](../interactive/room-games.md#beat-catch).
 
+Used on: [What's new in lumap 0.15](whats-new/0-15.md).
+
 ### Mote Fetch
 
 A built-in game of fetch with Mote, the wall's pet.
 
 More about it: [The built-in room games](../interactive/room-games.md#mote-fetch).
+
+Used on: [What's new in lumap 0.15](whats-new/0-15.md).
 
 ### game difficulty
 
@@ -2668,9 +2685,9 @@ More about it: [Cues and GO](../perform/cues.md).
 Used on: [The top bar and the command palette](../get-started/top-bar.md), [Images, video and other content](../design/media.md), [Clocks](../design/clocks.md), [The ambient scene](../ambient/room-switch.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md).
 
 <details>
-<summary>and 19 more</summary>
+<summary>and 20 more</summary>
 
-[Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Co-Pilot](../interactive/co-pilot.md), [The Perform console](../perform/console.md), [A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [The show maker](../perform/show-maker.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Setlists](../perform/setlists.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+[Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Co-Pilot](../interactive/co-pilot.md), [The Perform console](../perform/console.md), [A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [The show maker](../perform/show-maker.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Setlists](../perform/setlists.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.15](whats-new/0-15.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2689,9 +2706,9 @@ More about it: [Cues and GO](../perform/cues.md).
 Used on: [The top bar and the command palette](../get-started/top-bar.md), [The ambient scene](../ambient/room-switch.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [The Perform console](../perform/console.md).
 
 <details>
-<summary>and 11 more</summary>
+<summary>and 12 more</summary>
 
-[A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [The show maker](../perform/show-maker.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.13](whats-new/0-13.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
+[A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [The show maker](../perform/show-maker.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.15](whats-new/0-15.md), [What's new in lumap 0.13](whats-new/0-13.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
 
 </details>
 
