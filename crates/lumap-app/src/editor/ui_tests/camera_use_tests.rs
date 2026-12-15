@@ -9,13 +9,18 @@ use crate::editor::camera::CameraHub;
 use crate::editor::panels::camera_pill::{DOT, NOT_RECORDED, STAYS, TURN_OFF, TURN_ON};
 use lumap_core::project::{Brush, PaintInput, RoomEffect, RoomTuning, SourceKind};
 use lumap_sources::camera_hub::User;
-use lumap_sources::live_input::camera::FakeCamera;
+use lumap_sources::live_input::camera::{CameraInfo, FakeCamera};
+use lumap_sources::Frame;
 use std::sync::Arc;
 
 /// The editor on Design with one camera, which nothing uses yet. Each test names its own: the
 /// cameras that run are shared by name across the process.
 fn with_camera(name: &str) -> (Harness<'static, LumapApp>, Arc<FakeCamera>) {
-    let camera = Arc::new(FakeCamera::solid(name, 64, 36, [90, 90, 90, 255]));
+    // No two pictures are the same, as a real camera's never are: one that repeats a picture
+    // is frozen to lumap, and is started again after three seconds.
+    let picture = |n: u64| Frame::solid(64, 36, [90, 90, 90 + (n % 2) as u8, 255]);
+    let camera = vec![CameraInfo::new(name, name)];
+    let camera = Arc::new(FakeCamera::new(camera, 30, Arc::new(picture)));
     let mut editor = Editor::new(demo_project(), None);
     editor.project.camera.device = name.into();
     let mut h = harness(editor);
@@ -97,16 +102,7 @@ fn every_feature_that_uses_the_camera_is_named_by_the_mark() {
         );
         h.run_steps(1);
         click(&mut h, "Camera on");
-        if h.query_by_label(user.words()).is_none() {
-            // The top bar was still making room for the feature, and the click went past it.
-            click(&mut h, "Camera on");
-        }
-        assert!(
-            h.query_by_label(user.words()).is_some(),
-            "{user:?}: {:?}; {}",
-            uses(&h),
-            whereabouts(&h, &["Camera on", NOT_RECORDED])
-        );
+        assert!(h.query_by_label(user.words()).is_some(), "{user:?}");
         assert!(h.query_by_label(NOT_RECORDED).is_some(), "{user:?}");
         // A game is sent where hands are; nothing else here sends anything on.
         assert_eq!(h.query_by_label(STAYS).is_none(), user == User::Game);
@@ -177,4 +173,33 @@ fn the_mark_stands_over_a_live_show_and_a_dot_on_the_wall_is_asked_for() {
     click(&mut h, "Camera on");
     assert!(h.query_by_label(User::PaintLight.words()).is_some());
     assert!(h.query_by_label(TURN_OFF).is_some());
+}
+
+#[test]
+fn the_mark_and_its_open_list_stay_while_the_camera_starts_again() {
+    let _settings = settings_guard();
+    let (mut h, camera) = with_camera("Camera that drops out (mark test)");
+    h.state_mut().editor.add_source(paint(PaintInput::Light));
+    assert!(eventually(|| {
+        h.run_steps(1);
+        uses(&h).contains(&User::PaintLight)
+    }));
+    click(&mut h, "Camera on");
+    let opens = camera.opens();
+    camera.fail("the phone dropped out");
+    // The mark went for the frames in between and shut the list with it: a press then hit
+    // nothing.
+    assert!(eventually(|| {
+        h.run_steps(1);
+        assert!(h.query_by_label("Camera on").is_some());
+        assert!(h.query_by_label(User::PaintLight.words()).is_some());
+        camera.opens() > opens && h.state().camera.restarting().is_empty()
+    }));
+
+    // One that does not come back is not on.
+    camera.fail_for_good("the phone is locked");
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("Camera on").is_none()
+    }));
 }

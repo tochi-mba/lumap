@@ -41,7 +41,15 @@ impl LumapApp {
             self.settings.camera_dot = dot;
             self.settings.save();
         }
-        let sending = self.camera.sending();
+        let mut sending = self.camera.sending();
+        // A camera that is started again after it froze or dropped out is still on: without it
+        // the mark would go for a moment, and its open list with it.
+        for key in self.camera.restarting() {
+            if !sending.contains(&key) {
+                sending.push(key);
+            }
+        }
+        sending.sort();
         let users = if sending.is_empty() {
             Vec::new()
         } else {

@@ -58,6 +58,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- The *Camera on* mark stays, with its list open, while a camera that froze or dropped out is started again. It went for a moment, and a press on it then did nothing.
 - Drawing with your hands at a desk camera no longer blinds the wall: the desk's camera reads only those hands, and lights, shadows, zones and gestures stay with the show's camera. An extra camera that *Looks at* people in the room reads presence. A camera slot with the role *Main* is now the show's camera everywhere, not only in scans.
 - The lab no longer locks itself out. A scan it started that cannot see the projector's light holds nothing else up, can be answered with `scan_control`, keeps its sheet open for whoever is at the screen, and gives the wall back by itself after two minutes; the caret its own typing left and a dialog its own click opened no longer count as a person at work; and what a person left open stops counting two minutes after they have gone.
 - A scan that waits for the camera to be put right stops when the show goes live: its white light stayed on the projector.

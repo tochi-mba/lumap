@@ -535,6 +535,16 @@ impl CameraHub {
             .is_some_and(Wanted::seeing)
     }
 
+    /// The cameras that stopped a moment ago and are being started again.
+    #[must_use]
+    pub fn restarting(&self) -> Vec<String> {
+        self.wanted
+            .iter()
+            .filter(|w| w.camera.restarting())
+            .map(|w| w.camera.device().to_string())
+            .collect()
+    }
+
     /// The open stream for `device`, if any, without marking it used.
     pub fn stream(&self, device: &str) -> Option<Arc<dyn CameraStream>> {
         self.wanted
