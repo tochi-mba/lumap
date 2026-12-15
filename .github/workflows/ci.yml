@@ -1,6 +1,8 @@
 # Build, lint and test lumap.
 # The Linux test job installs Mesa's lavapipe so the wgpu renderer is compared against the
 # software oracle headlessly; the Windows jobs prove the app and the Spout feature build there.
+# A branch named todos/... is one piece of a bigger pull request: it gets the lint, the site and
+# the Linux tests only, and the pull request it is merged into gets everything.
 name: Build lumap
 
 on:
@@ -45,6 +47,7 @@ jobs:
 
   default-features:
     name: Default features (no optional features)
+    if: ${{ !startsWith(github.ref, 'refs/heads/todos/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -107,7 +110,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(startsWith(github.ref, 'refs/heads/todos/') && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -162,6 +165,7 @@ jobs:
 
   coverage:
     name: Coverage gate
+    if: ${{ !startsWith(github.ref, 'refs/heads/todos/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -189,6 +193,7 @@ jobs:
 
   msrv:
     name: Minimum supported Rust
+    if: ${{ !startsWith(github.ref, 'refs/heads/todos/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -207,6 +212,7 @@ jobs:
 
   build-windows:
     name: Windows installer
+    if: ${{ !startsWith(github.ref, 'refs/heads/todos/') }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -251,6 +257,7 @@ jobs:
 
   build-macos:
     name: macOS build (universal, macOS 12 floor)
+    if: ${{ !startsWith(github.ref, 'refs/heads/todos/') }}
     runs-on: macos-latest
     timeout-minutes: 45
     env:
