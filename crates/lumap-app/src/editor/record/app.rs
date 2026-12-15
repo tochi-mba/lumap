@@ -124,7 +124,7 @@ impl LumapApp {
         let Some((slot, name)) = others.into_iter().find(|(s, _)| s.id == id) else {
             return;
         };
-        let address = slot.kind.device_name().to_string();
+        let address = slot.hub_key();
         let show = self.editor.project.name.clone();
         let take = self.record.last().and_then(|last| {
             let film = last.files.first()?;
@@ -146,7 +146,8 @@ impl LumapApp {
         };
         self.editor.status = match self.record.pull_card(target) {
             Ok(()) => format!(
-                "Pulling the clip off {name}'s card: its live picture stops until it is done."
+                "Pulling the clip off {name}'s card. That ends its live picture: take its battery \
+                 out and back in to have it again."
             ),
             Err(why) => format!("Cannot pull the card: {why}."),
         };

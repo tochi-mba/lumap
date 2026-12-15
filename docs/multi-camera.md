@@ -98,6 +98,11 @@ three of its habits are worth knowing before a show depends on it:
 Windows goes back to a network it joins automatically whenever it likes, which ends the picture:
 turn off *Connect automatically* for your own network while you use the camera.
 
+*Pull 1080p SD card clip from (camera)*, on the **Recording** card in Perform, copies the newest clip off the
+camera's own card beside the last take and lines it up by the sync flash. Reading the card ends
+the live picture, which then needs the battery out and in, so pull it when you are done filming.
+This has only been tested against a stand-in for the camera, not a real one.
+
 When the camera does not start, the card says why under *Look through (id)*: *out of reach*
 when this computer is not on its Wi-Fi or the camera has switched that off, held by another app
 (it answers one at a time: close the camera's own phone app), or which step it refused.

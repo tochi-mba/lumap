@@ -193,7 +193,7 @@ fn a_card_is_pulled_only_while_nothing_records_and_its_end_is_said_once() {
     let mut rec = Recorder::new(Arc::new(fake.clone())).with_card_port(port);
     assert_eq!(rec.card_port(), port);
     let target = CardTarget {
-        address: "127.0.0.1".into(),
+        address: "actioncam://127.0.0.1:8080".into(),
         port: rec.card_port(),
         camera: "Side".into(),
         folder: dir.path().to_path_buf(),
@@ -221,7 +221,7 @@ fn a_card_is_pulled_only_while_nothing_records_and_its_end_is_said_once() {
         ended.is_some()
     }));
     let ended = ended.unwrap();
-    assert!(matches!(&ended, PullStage::Failed(why) if why.starts_with("connect to")));
+    assert!(matches!(&ended, PullStage::Failed(why) if why.contains("Nothing answered")));
     assert_eq!(rec.poll_card(), None, "said once");
     assert_eq!(rec.card(), Some(("Side".to_string(), ended.clone())));
     assert_eq!(rec.view().card, Some(("Side".to_string(), ended)));

@@ -678,3 +678,87 @@ fn a_camera_that_gave_its_picture_away_is_left_alone_until_it_has_been_away() {
     drop(stream);
     cam.switch_off();
 }
+
+#[test]
+fn the_card_is_read_down_the_stream_s_own_channel_and_ends_its_picture() {
+    use super::super::actioncam_fake::{FakeControl, FakeFile};
+    let asked = Asked::default();
+    let pictures = stream_server(vec![Rtsp::Plays], &asked);
+    let control = FakeControl::start(vec![FakeFile::film(9, b"a film")]).unwrap();
+    let backend = ActionCamBackend::default();
+    let key = format!(
+        "actioncam://127.0.0.1:{}?gpsocket={}",
+        pictures.port, control.port
+    );
+    let stream = backend.open(&key, &CaptureSettings::default()).unwrap();
+    first_frame(&stream);
+    assert_eq!(life(&key), Life::Running);
+
+    // The camera answers one client: a second connection would wait in silence for ever.
+    let patience = Duration::from_secs(5);
+    let mut card = open_card(&key, control.port, patience).unwrap();
+    let why = stream.error().unwrap();
+    assert!(why.contains("Reading the camera's card"), "{why}");
+    assert!(needs_restart(&why), "{why}");
+    let files = card.files().unwrap();
+    assert_eq!(files.len(), 1);
+    assert_eq!((files[0].index, files[0].name()), (9, "MOVI0009".into()));
+    let mut film = Vec::new();
+    card.copy(9, &mut |bytes| {
+        film.extend_from_slice(bytes);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(film, b"a film");
+    // A number the card does not have is refused in words.
+    let told = card.copy(77, &mut |_| Ok(())).unwrap_err();
+    assert_eq!(told, gp_refusal(-2));
+
+    // Meanwhile nobody else asks the camera anything, for its card or its picture.
+    let again = open_card(&key, control.port, patience).err().unwrap();
+    assert!(again.contains("being read already"), "{again}");
+    let told = refusal(&backend, &key);
+    assert!(told.contains("Reading the camera's card"), "{told}");
+    drop(card);
+    let commands: Vec<u16> = control
+        .asked()
+        .iter()
+        .map(|(command, _)| *command)
+        .collect();
+    assert_eq!(
+        commands,
+        [
+            GP_RESTART_STREAMING,
+            GP_SET_MODE,
+            GP_FILE_COUNT,
+            GP_FILE_LIST,
+            GP_FILE_DATA,
+            GP_FILE_DATA,
+            GP_SET_MODE,
+        ]
+    );
+    drop(control);
+    pictures.stop();
+}
+
+#[test]
+fn a_page_of_the_card_s_list_is_read_by_its_count() {
+    let entry = |code: u8, index: u16| {
+        let mut e = vec![code];
+        e.extend_from_slice(&index.to_le_bytes());
+        e.extend_from_slice(&[26, 10, 6, 12, 30, 0]);
+        e.extend_from_slice(&1300u32.to_le_bytes());
+        e
+    };
+    let page = [vec![2], entry(b'A', 1), entry(b'J', 258)].concat();
+    let files = parse_file_page(&page).unwrap();
+    assert_eq!((files[0].index, files[0].kilobytes), (1, 1300));
+    assert!(files[0].is_film() && !files[1].is_film());
+    assert_eq!(files[1].name(), "PICT0258");
+    // Longer entries than the known ones are read by their start.
+    let longer = [vec![1], entry(b'L', 3), vec![0; 4]].concat();
+    assert_eq!(parse_file_page(&longer).unwrap()[0].name(), "LOCK0003");
+    assert_eq!(parse_file_page(&[]).unwrap(), []);
+    assert_eq!(parse_file_page(&[0]).unwrap(), []);
+    assert!(parse_file_page(&page[..20]).is_err());
+}

@@ -18,6 +18,7 @@
 //! content source ([`open_source`]) is built on one.
 
 pub mod actioncam;
+pub mod actioncam_fake;
 mod actioncam_rtp;
 mod actioncam_wire;
 mod fake;

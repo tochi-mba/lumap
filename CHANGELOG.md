@@ -12,6 +12,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- *Pull 1080p SD card clip* speaks the action camera's own card protocol, down the connection its picture uses, and says beforehand that the live picture then ends until the camera's battery has been out. An AVI clip keeps its ending. Not tried on a real camera yet.
 - *Look through it* shows the picture right under its button and scrolls to it, where it used to open further down, out of sight.
 - The *Camera* row in the Rig panel keeps its label on one line beside a camera with a long name.
 - The log no longer repeats a frozen camera on every frame, never holds a camera's name (on a phone, often a person's), and does not call a phone that is still connecting an error.

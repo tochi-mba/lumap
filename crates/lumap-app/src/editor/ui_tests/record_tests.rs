@@ -472,47 +472,18 @@ fn another_camera_chosen_on_the_card_films_the_take_beside_the_show_s_camera() {
     h.state().settings.save();
 }
 
-/// An action camera's card on a socket of the test's own: answers the list of clips, then
-/// the newest clip. Returns its port and the clip it asked for.
-fn action_card(clip: &'static [u8]) -> (u16, std::thread::JoinHandle<Vec<u8>>) {
-    use lumap_sources::live_input::camera::actioncam::{
-        build_gpsocket_frame, parse_gpsocket_frame,
-    };
-    use lumap_sources::recorder::card_film::{
-        CARD_CMD_LIST, CARD_MODE_PLAYBACK, CARD_MSG_RESPONSE,
-    };
-    use std::io::{Read, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let server = std::thread::spawn(move || {
-        let mut fetched = Vec::new();
-        for _ in 0..2 {
-            let (mut conn, _) = listener.accept().unwrap();
-            let mut buf = [0u8; 256];
-            let n = conn.read(&mut buf).unwrap();
-            let (_, _, cmd, payload) = parse_gpsocket_frame(&buf[..n]).unwrap();
-            let body: &[u8] = if cmd == CARD_CMD_LIST {
-                b"MOVI0001.MOV:5\nMOVI0002.MOV:9\n"
-            } else {
-                fetched = payload.to_vec();
-                clip
-            };
-            for chunk in [body, &[][..]] {
-                let frame = build_gpsocket_frame(CARD_MSG_RESPONSE, CARD_MODE_PLAYBACK, cmd, chunk);
-                conn.write_all(&frame).unwrap();
-            }
-        }
-        fetched
-    });
-    (port, server)
-}
-
 #[test]
 fn an_action_camera_s_own_clip_is_pulled_off_its_card_beside_the_last_take() {
     use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
+    use lumap_sources::live_input::camera::actioncam::GP_FILE_DATA;
+    use lumap_sources::live_input::camera::actioncam_fake::{FakeControl, FakeFile};
     let (mut h, fake, dir) = show_step("camera beside an action camera (ui test)");
-    let (port, card) = action_card(b"1080p clip");
-    h.state_mut().record = Recorder::new(Arc::new(fake.clone())).with_card_port(port);
+    let camera = FakeControl::start(vec![
+        FakeFile::film(1, b"older"),
+        FakeFile::film(2, b"1080p clip"),
+    ])
+    .unwrap();
+    h.state_mut().record = Recorder::new(Arc::new(fake.clone())).with_card_port(camera.port);
     h.state_mut().editor.project.camera.views.push(CameraSlot {
         id: "action".into(),
         name: "Action".into(),
@@ -535,7 +506,8 @@ fn an_action_camera_s_own_clip_is_pulled_off_its_card_beside_the_last_take() {
     settle(&mut h);
     assert!(h
         .query_by_label(
-            "Pulling a clip off the card stops that camera's live picture until it is done."
+            "Pulling a clip off the card ends that camera's live picture until its battery has \
+             been taken out and put back. Pull it when you are done filming."
         )
         .is_some());
     click(&mut h, "Pull 1080p SD card clip from Action");
@@ -563,7 +535,8 @@ fn an_action_camera_s_own_clip_is_pulled_off_its_card_beside_the_last_take() {
         h.run_steps(1);
     }
     settle(&mut h);
-    assert_eq!(card.join().unwrap(), b"MOVI0002.MOV");
+    // The newest film, by its number on the card.
+    assert!(camera.asked().contains(&(GP_FILE_DATA, vec![2, 0])));
     let (camera, stage) = h.state().panels.record.card.clone().unwrap();
     assert_eq!(camera, "Action");
     let crate::editor::record::PullStage::Done(file, sync) = &stage else {
