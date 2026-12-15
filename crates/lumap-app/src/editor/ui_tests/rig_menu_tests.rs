@@ -6,6 +6,7 @@
 
 use super::context_menu_tests::{item, right_click_at};
 use super::*;
+use crate::editor::camera::fakes::eventually;
 use crate::editor::panels::scan::done_menu::{RELIEF, REVIEW, TRY};
 use crate::editor::panels::steps::rig_menus::{
     look_label, pattern_item, role_item, CAMERA_CARD, DELETE, MIRROR, NEW_NAME, PATTERN,
@@ -105,6 +106,8 @@ fn camera_card_menu(h: &mut Harness<'static, LumapApp>) {
     let card = h.get_by_label(CAMERA_CARD).rect();
     assert!(card.contains(at), "{at:?} is off the card {card:?}");
     right_click_at(h, at);
+    let after = h.get_by_label(CAMERA_CARD).rect();
+    assert_eq!(after.min, card.min, "the card moved under the click");
 }
 
 #[test]
@@ -126,6 +129,12 @@ fn the_camera_cards_menu_turns_the_picture_looks_through_it_and_opens_the_studio
         h.state().panels.camera_preview,
         "the picture shows on the card"
     );
+    // The card scrolls to its picture once, when the first one comes from the camera's thread: a
+    // click while it moves lands beside its place.
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("Camera picture").is_some()
+    }));
 
     card(&mut h);
     item(&mut h, MIRROR);
