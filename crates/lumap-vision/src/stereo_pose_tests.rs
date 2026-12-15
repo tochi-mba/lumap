@@ -467,7 +467,7 @@ fn two_scans_give_the_room_and_tell_a_touch_from_a_hover() {
     let (on_wall, off) = at(0.3, 0.2);
     assert!(off.abs() < 1e-9);
     assert!(on_wall.unwrap().abs() < 0.02, "{on_wall:?}");
-    let (on_box, off) = at(0.68, 0.45);
+    let (on_box, off) = at(0.68, 0.6);
     assert!((off - 0.6).abs() < 1e-9, "the test looks at the box");
     assert!(on_box.unwrap() > 0.15, "{on_box:?}");
 

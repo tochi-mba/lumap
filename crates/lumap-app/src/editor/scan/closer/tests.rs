@@ -423,11 +423,11 @@ fn a_place_two_cameras_disagree_about_is_read_again_closer() {
     let planned = |app: &LumapApp| app.plan_closeups(&["left".to_string()]).0;
     let before = planned(&app);
     // A patch of plain wall the wall camera read well.
-    let patch = |x: u32, y: u32| (36..46).contains(&x) && (4..12).contains(&y);
-    let corner = [36 * 4, 4 * 4];
+    let patch = |x: u32, y: u32| (66..74).contains(&x) && (36..46).contains(&y);
     let inside = |j: &Planned| {
         let [x, y, w, h] = j.job.area;
-        (x..x + w).contains(&(corner[0] + 12)) && (y..y + h).contains(&(corner[1] + 12))
+        // Where the second camera's wrong readings land, right of the patch.
+        (x..x + w).contains(&304) && (y..y + h).contains(&160)
     };
     assert!(!before.iter().any(inside), "{before:?}");
 
