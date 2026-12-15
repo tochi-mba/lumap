@@ -87,17 +87,15 @@ fn owner_shots() {
         shot(&mut h, "07 choosing a colour");
     }
 
-    // What is on the wall, above the canvas and on the live console.
-    let mut project = demo_project();
-    project.master = 0.0;
-    let mut h = page(Editor::new(project, None));
+    // What is on the wall, above the canvas and on the live console. The test window draws a
+    // projector's window over the editor, so none is left open.
+    let mut h = page(Editor::new(demo_project(), None));
     h.state_mut().panels.workspace = Workspace::Design;
-    h.state_mut().editor.open_outputs = vec!["left".into()];
-    shot(&mut h, "08 nothing to see and why");
+    shot(&mut h, "08 what is on the wall and why");
     let mut h = page(Editor::new(demo_project(), None));
     h.state_mut().editor.enter_show_mode();
-    h.state_mut().editor.project.blackout = true;
-    shot(&mut h, "09 live console in a blackout");
+    h.state_mut().editor.open_outputs.clear();
+    shot(&mut h, "09 live console with no projector window");
     let mut h = page_at(Editor::new(demo_project(), None), 1.3);
     h.state_mut().panels.workspace = Workspace::Design;
     shot(&mut h, "10 the largest text");
