@@ -396,6 +396,7 @@ fn scan(scene: &Scene, cam: &Cam, p: &Cam) -> Correspondence {
 /// Two whole scans, made and read as lumap's are, give the room: the box stands off the wall
 /// by what it does, and a finger on the box is told from one held 15 cm in front of it.
 #[test]
+#[allow(clippy::too_many_lines)]
 fn two_scans_give_the_room_and_tell_a_touch_from_a_hover() {
     let (scene, mut rig) = (furnished(0.6), rig(LEFT, RIGHT));
     // Half-size pictures: enough, and quick in a debug build.

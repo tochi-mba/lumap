@@ -194,7 +194,7 @@ mod tests {
     }
 
     fn answer(scan: &Arc<ScanData>) -> Room3d {
-        let until = Instant::now() + Duration::from_secs(60);
+        let until = Instant::now() + Duration::from_mins(1);
         loop {
             match scan.room3d() {
                 Room3d::Working => assert!(Instant::now() < until, "never done"),

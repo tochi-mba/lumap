@@ -428,7 +428,9 @@ impl Drop for BeamWatch {
 struct Kept {
     scan: Arc<ScanData>,
     judge: Option<Judge>,
-    scene: Option<Option<Arc<Scene>>>,
+    /// The judge has been told what the projector shows, which is `scene`.
+    noted: bool,
+    scene: Option<Arc<Scene>>,
 }
 
 fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, camera_id: &str) {
@@ -453,6 +455,7 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, camera_id: &str) {
                     Kept {
                         scan: Arc::clone(&w.scan),
                         judge,
+                        noted: false,
                         scene: None,
                     },
                 );
@@ -461,11 +464,11 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, camera_id: &str) {
                 continue;
             };
             let unchanged = match (&k.scene, &w.scene) {
-                (Some(None), None) => true,
-                (Some(Some(a)), Some(b)) => Arc::ptr_eq(a, b),
+                (None, None) => true,
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
                 _ => false,
             };
-            if unchanged {
+            if k.noted && unchanged {
                 continue;
             }
             if let Some(judge) = &mut k.judge {
@@ -476,7 +479,8 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, camera_id: &str) {
                 );
                 judge.note(t, &picture);
             }
-            k.scene = Some(w.scene);
+            k.noted = true;
+            k.scene = w.scene;
         }
         let count = stream.frames_seen();
         let Some(frame) = (count != seen).then(|| stream.latest()).flatten() else {
