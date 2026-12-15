@@ -1,7 +1,7 @@
 //! Types, sound events, and internal entities for Room Breaker.
 
 /// Semantic arcade sound events emitted by [`super::RoomBreaker::step`] and drained via
-/// [`super::RoomBreaker::take_sfx`].
+/// [`super::RoomBreaker::take_sounds`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ArcadeSfx {
     /// Ball bounced cleanly off the paddle (or cracked a multi-hit brick).
