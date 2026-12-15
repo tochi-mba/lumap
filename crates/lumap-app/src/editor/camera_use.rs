@@ -13,6 +13,7 @@ use std::time::Instant;
 
 /// What the mark and its list show.
 #[derive(Debug, Clone, Default)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct CameraUse {
     /// The cameras that send pictures, by name, with what each is used for.
     pub on: Vec<(String, Vec<User>)>,
