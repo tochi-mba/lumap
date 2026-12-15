@@ -63,11 +63,14 @@ impl ArcadeHud {
     #[must_use]
     pub fn headline(&self) -> String {
         match (self.game, self.rival_score) {
-            (GameKind::RoomBreaker, _) => format!("Score {}", self.score),
-            (GameKind::LightChase, Some(p2)) => format!("P1 {}  P2 {p2}", self.score),
+            (GameKind::RoomBreaker, _) | (GameKind::BeatCatch, None) => {
+                format!("Score {}", self.score)
+            }
+            (GameKind::LightChase | GameKind::CoolWall | GameKind::BeatCatch, Some(p2)) => {
+                format!("P1 {}  P2 {p2}", self.score)
+            }
             (GameKind::LightChase, None) => format!("Caught {}", self.score),
             (GameKind::EchoTheRoom, _) => format!("Repeated {}", self.score),
-            (GameKind::CoolWall, Some(p2)) => format!("P1 {}  P2 {p2}", self.score),
             (GameKind::CoolWall, None) => format!("Survived {}", self.score),
             (GameKind::PaintTheRoom, p2) => {
                 let rival = if self.against_computer {
@@ -77,8 +80,6 @@ impl ArcadeHud {
                 };
                 format!("P1 {}%  {rival} {}%", self.score, p2.unwrap_or(0))
             }
-            (GameKind::BeatCatch, Some(p2)) => format!("P1 {}  P2 {p2}", self.score),
-            (GameKind::BeatCatch, None) => format!("Score {}", self.score),
             (GameKind::MoteFetch, _) => format!("Fetched {}", self.score),
         }
     }
@@ -111,7 +112,9 @@ impl ArcadeHud {
             GameKind::RoomBreaker if self.waiting_launch => "Press Space to launch ball",
             GameKind::RoomBreaker if self.door_unlocked => "Door unlocked! Hit the door to advance",
             GameKind::RoomBreaker => "A/D or Arrows to steer · Camera hand/light supported",
-            GameKind::LightChase if self.game_over => {
+            GameKind::LightChase | GameKind::PaintTheRoom | GameKind::BeatCatch
+                if self.game_over =>
+            {
                 "Time! Press R or Restart game for another round"
             }
             GameKind::LightChase if self.waiting_launch => {
@@ -139,9 +142,6 @@ impl ArcadeHud {
                 "Get onto a surface that stays cool before the surge strikes: the bare wall is \
                  no refuge"
             }
-            GameKind::PaintTheRoom if self.game_over => {
-                "Time! Press R or Restart game for another round"
-            }
             GameKind::PaintTheRoom if self.waiting_launch => {
                 "Press Space to start: a pad in the Player 2 seat paints against you, else the \
                  computer does"
@@ -149,9 +149,6 @@ impl ArcadeHud {
             GameKind::PaintTheRoom => {
                 "Stay on a surface and your paint spreads over it, on top of theirs too: big \
                  ones count for more"
-            }
-            GameKind::BeatCatch if self.game_over => {
-                "Time! Press R or Restart game for another round"
             }
             GameKind::BeatCatch if self.waiting_launch => {
                 "Press Space to start: play a song lumap has listened to and the notes keep its \

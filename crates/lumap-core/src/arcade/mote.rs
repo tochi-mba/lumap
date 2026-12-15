@@ -462,7 +462,7 @@ impl MoteFetch {
         self.best = self.best.max(self.streak);
         self.phase = Phase::Aim;
         self.take_ball();
-        self.table.play_sfx(if self.streak % 5 == 0 {
+        self.table.play_sfx(if self.streak.is_multiple_of(5) {
             ArcadeSfx::WaveClear
         } else {
             ArcadeSfx::PowerUp
@@ -806,7 +806,8 @@ mod tests {
             assert!(!g.ledges.is_empty() && g.ledges.len() <= MOST);
             for i in 0..g.ledges.len() {
                 let [a, b] = g.ledges[i].0;
-                throw_at(&mut g, g.ledges[i].at((a[0] + b[0]) * 0.5), press());
+                let middle = g.ledges[i].at((a[0] + b[0]) * 0.5);
+                throw_at(&mut g, middle, press());
                 g.render_rgba(320, 180, &mut buf);
             }
             assert_eq!(g.hud().wave as usize, g.ledges.len());
@@ -815,7 +816,7 @@ mod tests {
             g.step(DT, press());
             for _ in 0..600 {
                 g.step(DT, ArcadeInput::default());
-                if g.steps() % 20 == 0 {
+                if g.steps().is_multiple_of(20) {
                     g.render_rgba(320, 180, &mut buf);
                     assert!(buf.chunks_exact(4).any(|p| p[1] > 150));
                 }

@@ -257,13 +257,13 @@ impl PaintTheRoom {
     fn paint(&mut self, dt: f32) {
         let hands = self.table.hands;
         let aspect = self.table.aspect;
-        for p in 0..2 {
+        for (p, hand) in hands.into_iter().enumerate() {
             let rate = if p == 1 && !self.two {
                 SPREAD * self.computer_pace()
             } else {
                 SPREAD
             };
-            let on = self.table.under(hands[p]);
+            let on = self.table.under(hand);
             let brush = &mut self.brushes[p];
             if brush.on == on {
                 brush.spread += rate * dt;
@@ -553,7 +553,7 @@ mod tests {
                 let i = (g.steps() / 60) as usize % g.walls.len();
                 g.table.hands[0] = g.table.zones[i].centre();
                 g.step(DT, ArcadeInput::default());
-                if g.steps() % 200 == 0 {
+                if g.steps().is_multiple_of(200) {
                     g.render_rgba(320, 180, &mut buf);
                     assert!(buf.chunks_exact(4).any(|p| p[0] > 100));
                 }

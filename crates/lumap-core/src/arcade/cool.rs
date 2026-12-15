@@ -197,7 +197,12 @@ impl CoolWall {
     /// The shortest surge that still leaves time, once every hot surface shows, to go from any
     /// surface or either player to the nearest cool one.
     fn least_time(&self) -> f32 {
-        let centres: Vec<[f32; 2]> = self.table.zones.iter().map(|z| z.centre()).collect();
+        let centres: Vec<[f32; 2]> = self
+            .table
+            .zones
+            .iter()
+            .map(super::types::SurfaceZone::centre)
+            .collect();
         let to_cool = |from: [f32; 2]| {
             (0..centres.len())
                 .filter(|&i| self.heats_at[i].is_none())
@@ -567,7 +572,7 @@ mod tests {
                 g.step(DT, press(difficulty == Difficulty::Arcade));
                 for _ in 0..3000 {
                     g.step(DT, ArcadeInput::default());
-                    if g.steps() % 25 == 0 {
+                    if g.steps().is_multiple_of(25) {
                         g.render_rgba(320, 180, &mut buf);
                         assert!(buf.chunks_exact(4).any(|p| p[0] > 100));
                     }

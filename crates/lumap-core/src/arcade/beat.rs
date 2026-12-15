@@ -7,7 +7,6 @@
 //! carries it on at the song's tempo and draws it gently onto the song's, so a late frame never
 //! makes the notes jump. With no such song it keeps a steady beat of its own and ticks it.
 
-use super::geom;
 use super::render::Canvas;
 use super::table::{point_in, sides, table_game, Table, CURSOR_SPEED, GOLD, P1, P2, WHITE};
 use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind, HeardBeat};
