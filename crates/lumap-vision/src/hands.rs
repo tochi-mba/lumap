@@ -83,7 +83,7 @@ impl Cut {
             let seen = palm.points.map(|p| p[0] * axis[0] + p[1] * axis[1]);
             let low = seen.iter().copied().fold(f32::INFINITY, f32::min);
             let high = seen.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-            ((low + high) / 2.0, high - low)
+            (f32::midpoint(low, high), high - low)
         };
         let ((x, wide), (y, tall)) = (along(across), along(down));
         let y = y - TOWARDS_FINGERS * tall;
