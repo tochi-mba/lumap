@@ -764,3 +764,37 @@ fn the_camera_row_keeps_its_label_on_one_line_on_a_laptop() {
     }
     assert!(refresh.height() < 30.0, "{refresh:?}");
 }
+
+#[test]
+fn look_through_it_shows_the_picture_under_its_button_and_on_screen() {
+    let _settings = settings_guard();
+    let camera = camera("Phone to look through (ui test)");
+    // A window so short that the Camera card, at the bottom of the panel, never fits.
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(1400.0, SHORT))
+        .build_ui_state(
+            |ui, app: &mut LumapApp| app.frame(ui),
+            app(Editor::new(demo_project(), None)),
+        );
+    crate::theme::apply(&h.ctx);
+    h.state_mut().camera = listed(CameraHub::new(camera as Arc<_>));
+    workspace(&mut h, "Rig");
+    click(&mut h, "Look through it");
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("Camera picture").is_some()
+    }));
+    // The panel scrolls to it.
+    h.run_steps(30);
+    let button = h.get_by_label("Look through it").rect();
+    let picture = h.get_by_label("Camera picture").rect();
+    assert!(picture.top() >= button.bottom(), "{button:?} {picture:?}");
+    assert!(
+        picture.top() - button.bottom() < 40.0,
+        "something stands between them: {button:?} {picture:?}"
+    );
+    assert!(
+        picture.top() >= 0.0 && picture.bottom() <= SHORT,
+        "off the screen: {picture:?}"
+    );
+}
