@@ -6,6 +6,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-15
+
 ### Added
 
 - lumap checks that a camera sees the wall before it scans: the projector shows large grey squares that swap in a rhythm of their own, and the camera's card says *Sees all of it*, *Sees part of it*, *Does not see it* or *Cannot tell*, with the one thing to do. **Check it** asks any time, *Looks at* keeps a camera that watches people out of it, and a switch in Settings turns the check before scans off.
