@@ -6,6 +6,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-15
+
 ### Added
 
 - A third to an eighth controller really plays in the room games, and each player feels their own. The scores stay on one projector however many play. Each game's tile says how many it takes and how many of your controllers that is, one Play button stands out, and the Game card says how many this wall has room for. Nobody loses their ring in the dark clutter or behind the scores, the scores carry each player's shape, the words on the wall name the buttons of what Player 1 holds, and the table between rounds stands on one surface where one is big enough.
