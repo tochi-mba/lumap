@@ -260,6 +260,20 @@ fn both_players_lost_at_once_are_both_waited_for() {
 }
 
 #[test]
+fn player_one_plays_by_steering_alone() {
+    // Started with the mouse, steered with the stick: no button was ever pressed.
+    let at_rest = [xbox(0, 0)];
+    let mut t = Table::playing(GameKind::LightChase, &[]);
+    t.run(&at_rest, 200);
+    let mut steering = at_rest;
+    steering[0].state.left_x = -0.9;
+    t.run(&steering, 100);
+    t.run(&at_rest, 100);
+    t.run(&[], 600);
+    assert!(t.waits());
+}
+
+#[test]
 fn nobody_is_waited_for_who_did_not_play() {
     // A pad on the shelf, switched on and never touched, goes flat.
     let two = [xbox(0, 0), xbox(1, 0)];

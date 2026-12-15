@@ -24,6 +24,8 @@ const BAD_LINK: usize = 3;
 const BAD_LINK_IN: Duration = Duration::from_mins(1);
 /// How long Cross (A) is held to play on without the one who is away.
 const HELD: Duration = Duration::from_secs(1);
+/// A stick pushed further than this is pushed by somebody: none drifts half way.
+const STEERS: f32 = 0.5;
 
 /// Somebody who has played in the running game.
 #[derive(Debug, Clone, PartialEq)]
@@ -85,8 +87,8 @@ impl AwayPlayer {
     }
 }
 
-/// Who plays the running built-in game: whoever pressed a button since it opened. A controller
-/// that is only switched on is nobody.
+/// Who plays the running built-in game: whoever pressed a button since it opened, and Player 1
+/// also by steering. A controller that is only switched on is nobody.
 #[derive(Debug, Clone, Default)]
 pub struct GamePlayers {
     joined: Vec<Joined>,
@@ -99,8 +101,13 @@ pub struct GamePlayers {
 }
 
 impl GamePlayers {
-    /// Whether `pad` plays: it has pressed a button since the game opened, or does now.
+    /// Whether `pad` plays: it has been used since the game opened, or is now.
     pub(super) fn join(&mut self, pad: &PadView) -> bool {
+        // Player 1 may start with the mouse and steer with the stick or the touchpad alone.
+        // Anybody further on takes a place by pressing: a stick may lie on its side.
+        let [x, y] = [pad.state.left_x, pad.state.left_y].map(f32::abs);
+        let steers =
+            pad.role.player() == Some(1) && (x.max(y) > STEERS || pad.state.touch.is_some());
         let now = Joined {
             id: pad.id.clone(),
             name: pad.label.clone(),
@@ -109,7 +116,7 @@ impl GamePlayers {
         };
         if let Some(j) = self.joined.iter_mut().find(|j| j.id == pad.id) {
             *j = now;
-        } else if pad.state.buttons.0 == 0 {
+        } else if pad.state.buttons.0 == 0 && !steers {
             return false;
         } else {
             self.joined.push(now);
