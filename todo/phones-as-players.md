@@ -1,38 +1,56 @@
 ---
 id: phones-as-players
-title: Each phone is a player with its own seat, colour and the right pad, Light Chase included
+title: Your phone is a controller: scan the code, get a colour, play
 status: open
 priority: 2
 area: game
-files: [crates/lumap-control/src/web/mod.rs, crates/lumap-core/src/arcade/types.rs, crates/lumap-session/src/state/game.rs, crates/lumap-control/src/web/routes.rs, crates/lumap-control/src/web/wire.rs, crates/lumap-session/src/state/game_input.rs, crates/lumap-session/src/state/room_games.rs, crates/lumap-control/assets/remote-companion.js]
-depends: []
+files: [crates/lumap-control/src/web/mod.rs, crates/lumap-control/src/web/auth.rs, crates/lumap-control/assets/remote-companion.js, crates/lumap-control/src/web/routes.rs, crates/lumap-control/src/web/wire.rs, crates/lumap-control/src/web/nics.rs]
+depends: [game-everybody-in, remote-cannot-be-hung]
 added: 2026-12-15
 ---
-What is wrong: **Phones cannot play Light Chase, and two phones fight over one paddle.** Seen in
-code. `RemoteCommand::GameInput` (`web/mod.rs:222-231`) has left-right and launch only, while
-Light Chase steers up and down too (`arcade/types.rs:55-64`). It also carries no sender:
-`state/game.rs:439-483` keeps one `phone_steer`, so the last phone to send wins, and one finger
-lifting (`steer: 0`) stops the other's paddle. *Fix*: this task.
+Two audits found this one. From the audit of the remote: today a phone can only go left, right and
+launch, so Light Chase cannot be played with one; the last phone to send wins, and one finger
+lifting stops the other's paddle (state/game.rs keeps a single phone_steer). Each game says which
+pad it wants (paddle, stick or tap) and the page draws that one. On a late network keep the last
+direction for 0.2 s, not today's 0.6 s, then centre.
 
-The plan: Each phone is a player.
+What is wrong: **All phones are one pad, and any guest can end everybody's game.** A phone sends
+no name with its input (`lumap-control/src/web/mod.rs:293-300`), every phone with the same link
+has the same token (`web/auth.rs:18-22`), and lumap keeps one value for all (`game.rs:447-474`).
+Two phones fight over one cursor. A visitor's phone has "Restart game" and the difficulty, and a
+changed difficulty starts the game again (`game.rs:536-537`), so one tap ends the round for all.
+No phone page can choose, pause or leave a game. The pad is two sliders and four buttons, sent
+every 70 ms (`assets/remote-companion.js:93-169`). Seen in code. Proposal this task; until then,
+hide Restart and difficulty from the Guest and Game links while a round runs.
 
-What: in a game each phone gets its own seat, colour and name; controllers and phones share the
-same seats. The pad on the phone fits the game: left and right for Room Breaker, a full stick for
-Light Chase. Why the user would notice: four friends play with the phones they have; nobody fights
-over one paddle. How: the stream gives each phone a number; `GameInput` carries it, with
-`steer_y`, `aim: [x, y]` and `buttons`. Replace the single `phone_*` fields by `PhonePads`, a map
-from phone to `PadAim` and the time it was last heard, and fold it into the seats `merged` already
-makes. Each `GameKind` says how many seats and which pad it wants (`paddle`, `stick`, `tap`), and
-the page draws that. A seat goes free after 10 s without a word. Use the open stream's replies or
-a WebSocket only if measurement shows 70 ms posts are late; first fix `remote-cannot-be-hung`'s
-single thread. Files: `web/{mod,routes,wire}.rs`, `state/{game,game_input,room_games}.rs`,
-`crates/lumap-core/src/arcade/types.rs`, `assets/remote-companion.js` split into `remote-game.js`.
-Needs: `remote-taps-land-and-say-so`, `remote-sofa-page`. Tell whoever builds the `room-game-*`
-tasks, so new games declare their pad. Risk and fallback: Wi-Fi delay: keep the last direction for
-0.2 s, not today's 0.6 s, then centre. Done when: a test steers two phones in opposite directions
-and both paddles move; Light Chase is won in a test with phone input only. Size: medium. Value 5.
-Sure 4.
+The plan: Your phone is a controller.
 
-Paths: `web/` is crates/lumap-control/src/web/, `assets/` is crates/lumap-control/assets/,
-`state/` is crates/lumap-session/src/state/, `lab/` is crates/lumap-app/src/editor/lab/. Read from
-the code on 2026-12-15, not run: line numbers may have moved.
+**What:** the join screen shows a QR code. Each phone that opens it becomes a player of its own:
+the page takes that player's colour and turns into one big touch pad and one big button.
+**Why the user would notice:** no more hunting for controllers. Six friends play with what is in
+their pockets.
+**How:**
+- `POST /api/game/join` gives a random seat code in an HttpOnly cookie, kept in memory until lumap
+  closes. Input carries it, and `GameInputBody` gains a counter so that a late message never
+  undoes a newer one.
+- The page: drag anywhere moves the cursor as far as the finger moved, a tap or the button
+  presses, `navigator.vibrate` for rumble where the browser has it. Send on change, at most 30 a
+  second, and a sign of life twice a second while playing. Away for 3 seconds means
+  `game-nobody-gets-lost`.
+- The phone shows the score, whose turn it is and, for whoever joined first, the next game. Guests
+  lose Restart and difficulty.
+- The QR code holds only the Game link, which can do nothing but play. It is on the wall only
+  while joining.
+**Files:** `lumap-control/src/web/{auth,routes,mod,wire}.rs`, `assets/remote*.{html,js,css}`,
+`tests/remote/`, `state/roster.rs`, `arcade/lobby.rs`. **Needs:** `game-everybody-in`.
+**Risk and fallback:** a network that keeps phones apart: after 20 s with no join, show what
+`nics.rs` knows ("Is the phone on the same Wi-Fi?"). More than eight: they become the crowd (see
+`game-the-crowd-has-a-say`).
+**Done when:** tests show two cookies moving two cursors, a third phone with a copied link having
+its own, and a guest refused a restart; on the rig, finger to cursor is under 150 ms.
+**Size:** medium to large. **Value:** 5. **Sure:** 4.
+
+Paths: `arcade/` is crates/lumap-core/src/arcade/, `state/` is crates/lumap-session/src/state/,
+`panels/` is crates/lumap-app/src/editor/panels/. Read from the code on 2026-12-15 before the
+games and the controllers work was merged, not run: line numbers may have moved, so look for the
+function's name.

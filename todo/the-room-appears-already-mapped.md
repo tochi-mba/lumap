@@ -1,0 +1,70 @@
+---
+id: the-room-appears-already-mapped
+title: After one scan the room appears already mapped, and one tap keeps it
+status: open
+priority: 1
+area: ui
+files: [crates/lumap-app/src/editor/panels/scan/done.rs, crates/lumap-app/src/editor/canvas_dock.rs, crates/lumap-app/src/editor/wall.rs, crates/lumap-app/src/editor/panels/steps/map.rs, crates/lumap-session/src/scan/reveal.rs, docs/manual.md]
+depends: [ten-surfaces-worth-having, the-proof-pass]
+added: 2026-12-15
+---
+The screen this whole pipeline is for. Build it early on today's finder after
+scan-finder-first-aid, so that each later stage only makes it better.
+
+The plan: The room appears already mapped.
+
+What: When the scan ends, the surfaces are there: filled in on the photo, outlined on the wall,
+named and sized. One button accepts. One tap switches one off.
+Why: The faults listed at the end, and the owner's goal itself. Today there are two lists, a menu
+on every outline, and a main button that joins everything into one box.
+How:
+1. The finish sheet (`panels/scan/done.rs`) becomes the room photo with the chosen faces lightly
+   filled, each with its name. Main button: **Use these 9**. Beside it: *Choose myself* (today's
+   view).
+2. On the wall the reveal plays with the same outlines, then holds them until the user decides.
+3. **Tap = off or on**, on the photo or in the list beside it. Off goes grey and stays visible. A
+   tap where nothing is chosen offers the face there.
+4. A selected face shows four small buttons: *Rename, Split, Join, Margin*. **Split** shows the
+   lines the model already has inside it (the panels, a crease); one click cuts there. No line: a
+   straight cut that snaps. **Join** offers only neighbours that share a line; the joined shape is
+   drawn before the click.
+5. **Three words, each with a reason**:
+   - **Sure**: every side measured, and within 1 camera px.
+   - **Check this**: one or two sides are doubtful. They are named, and drawn dashed. "Right side:
+     too dark to see. I used the left side and the door's shape."
+   - **Guess**: the outline is mostly worked out. Off until tapped. No percentages on a surface.
+     Once the proof stage has run, its words take over.
+6. **One undo step**, "Map the room". A show with no surfaces: make them at once and say so; Undo
+   takes them away. A show with surfaces: never touch them, open
+   `scan-again-and-keep-everything`'s list.
+7. Content: all start with the show's first content, as `add_surface_shaped` does now.
+8. The same list works without a screen: a command and a lab step, "map the room", so that the
+   assistant, the remote and the tests use the same road.
+9. Every face is a row with a spoken name ("Door, on, sure, about 82 by 204 cm"), reachable by
+   keyboard. Signal green is for chosen, dashes for doubt, no new colour.
+Files: `crates/lumap-app/src/editor/panels/scan/done.rs`, `canvas_dock.rs`, `wall.rs`,
+`panels/steps/map.rs`, new `editor/panels/scan/mapped.rs`; new
+`crates/lumap-session/src/scan/map_room.rs` (headless, one edit);
+`crates/lumap-session/src/scan/reveal.rs`; `crates/lumap-core/src/command`; `docs/manual.md`.
+Needs: `one-solve-for-the-whole-room` to `ten-surfaces-worth-having`. Until then it works with
+today's finder cleaned up by `scan-finder-first-aid`.
+Risk and fallback: a poor scan gives a poor first picture. With fewer than three "sure" faces do
+not map by itself: show what there is, say what went wrong (the trouble reasons exist) and offer
+the straight screen.
+Done when: a UI test: synthetic scan, one click, N surfaces with the right names, one Undo, none.
+Off, split, join and rename are each tested by their spoken names. On the wall: from "Scan" to
+light on ten objects with **two clicks**.
+Size: medium. Value: 5. Sure: 4.
+
+The faults:
+
+- **The main button joins everything.** [code] The strip's main button is "Combine into one
+  surface": one box round all twelve. "Add as separate surfaces" adds even those the scan has
+  marked too shallow to map.
+- **No tap for off, split or join.** [code] There is no split or join command at all.
+
+Stages 1 to 8, their order and who owns what are in docs/plans/one-scan.md. Marks: [code] read in
+the source, [real] or [scan] measured on saved scans of one room with one phone and one projector,
+[sim] a small simulation, [calc] worked out, [read] read in the paper, [docs] from the skill,
+[found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
+on it. Found on 2026-12-15.

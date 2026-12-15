@@ -13,7 +13,7 @@ added: 2026-12-15
 What is wrong: **The beat needs a made show.** Seen. Adding a song only reads its length. Until
 *Make the show* is pressed the beat strip is empty and the tempo buttons are grey ("Make the show
 first", `beat_strip.rs:241`), and a show of the owner's own cues gets guessed beats for its looks
-even for a file on the disk. *Fix:* this task.
+even for a file on the disk.
 
 The plan: The song strip.
 

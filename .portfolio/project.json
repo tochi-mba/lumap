@@ -11,7 +11,7 @@
     "Game Mode: built-in Room Breaker, Unity Spout + Stage Kit starter, Vision OSC, and DS4Windows/HID haptics + Room Lamp",
     "AI Companion SDK (HTTP, OSC, Python & Node) with spatial focus/shadow simulation and SafeMap placement",
     "Control from Keyboard (Ctrl+K), OSC, MIDI Learn, camera zones and gestures, Automations, 5-tab Phone Remote, or headless CLI",
-    "One native Rust executable (wgpu + egui + bundled ffmpeg), plain TOML projects, MIT OR Apache-2.0"
+    "One native Rust executable (wgpu + egui + bundled ffmpeg), plain TOML projects, free for non-commercial use"
   ],
   "stack": ["Rust", "egui", "wgpu", "Spout", "OSC", "MIDI", "ffmpeg", "ONNX"],
   "category": "product",

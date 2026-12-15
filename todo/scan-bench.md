@@ -1,0 +1,148 @@
+---
+id: scan-bench
+title: Random drawn rooms with known answers tell whether a change made scans better
+status: open
+priority: 1
+area: scan
+files: [crates/lumap-app/src/editor/scan/closer/mod.rs, .claude/skills/lumap-show/references/fitting.md, crates/lumap-vision/src/shift.rs, crates/lumap-session/src/follow.rs, crates/lumap-vision/src/align/tests.rs, crates/lumap-vision/src/studio.rs]
+depends: [scan-check-first-aid]
+added: 2026-12-15
+---
+Nothing in this pipeline can be judged without it, and its first third is enough to start: the 3D
+room, new noise in every photo, the score. It shares its room with drawn-room-with-people: whoever
+comes second adds to the first one's.
+
+Weak points.
+
+**It is not part of the scan [code].** The check works only on surfaces that already exist, when
+somebody presses a button or the lab asks. Found surfaces are never proved. The close-up pass is
+off by default too (`scan_closeups: false` in `settings.rs`), although the comment at the top of
+`closer/mod.rs` says it is on.
+
+**The object's edge is the weak half [real].** From the saved wall-check photos of two runs on one
+phone camera (1280x720, outlines of level 255 on grey 40):
+
+| | Run A | Run B |
+| --- | --- | --- |
+| Sides usable | 20 | 5 |
+| Width of the line in the photo, at half height | 1.75 camera px | 2.5 camera px |
+| Line: scatter of one sample about a straight line | 0.11 px | 0.12 px |
+| Line: two halves of the same side's samples differ by | 0.02 px | 0.03 px |
+| Object's edge: scatter of one sample | 0.22 px | 0.38 px |
+| Object's edge: same edge in two photos minutes apart (one common shift removed) | 0.33 px, worst 1.4 | 0.63 px, worst 0.8 |
+
+Noise in those photos: 1.2 to 2 levels a pixel, and the whole picture drifting 0.7 to 1.6 levels
+between photos. 69 % of the picture read below level 30 under the grey 40 field, so the edge is
+being looked for in the dark. That explains the rig note in `fitting.md` that a third round moved
+nothing: the light was right, the edge it was compared with was not.
+
+**A thin line fails at depth edges [sim, and seen on the rig].** Part of the line misses the
+object and lands far away, so its middle is pulled inwards. `fitting.md` reports readings there
+flipping by 1.4 to 4 camera px. See the table in section 2.
+
+**The edge is measured in the photo's own brightness scale [code, sim].** `Prepared::grey` uses
+the gamma-coded photo. A blurred edge between a light and a dark thing then appears 0.15 to 0.3 px
+too far towards the dark side. The same holds for every other stage that snaps to edges.
+
+**It proves "on an edge", not "on the right edge" [code].** `Settings::default` looks 8 px either
+way for any edge (`Step::Either`). The skill's own rule, learned on the rig, is 3.5 to 4, because
+a wider search locked onto a neighbouring moulding and asked for false 17 to 23 px moves.
+
+**The correction trusts itself [code].** `tick_align` applies the full move and measures again.
+`history` is shown on the sheet but never acted on: a round that made things worse is not undone.
+No side is weighted by how well it was seen, and a corner between a measured and an unmeasured
+side moves anyway.
+
+**"Aligned" is too generous [code].** `Report::aligned` is `off == 0 && within > 0`. One good side
+and three unseen ones pass, and auto mode stops there.
+
+**Nothing checks spill in the loop [code].** `glare.rs` looks at stray light separately, above 12
+% lift, and does not move a surface's side.
+
+**Moved things are handled as one sideways shift [code].** `shift.rs` and `follow.rs` know no
+turning, zoom or keystone. `shift.rs` is only tested to 0.6 px. `placed.rs` calls up to 4 camera
+px (about 12 projector px on this rig) "not moved".
+
+**Following a moved projector flattens curved surfaces [code].** In
+`crates/lumap-session/src/follow.rs`, `evaluate_slide` and the manual re-fit below it both replace
+a Bezier warp with a four-corner quad made from its outer corners. `apply_refit_shift` also clamps
+each corner to the picture on its own, which bends a surface near the border.
+
+**The synthetic room is too kind [code].**
+- `box_on_wall` builds its box faces with the wall's own homography, so the box has no depth: no
+  step, no hidden part, no shadow, no light landing behind.
+- The noise depends only on the pixel and one seed, so it is identical in every photo and cancels
+  in every pattern-minus-inverse.
+- No compression, sharpening, changing exposure, lens bend, gloss or bounced light. Lag exists
+  only in session tests, with a projector of 64x36.
+- `align/tests.rs` paints its own photos and never goes through `photograph`.
+- No test compares the surfaces found in a scan with the true ones.
+
+---
+
+The plan: Scan bench: random rooms with known truth, and a table CI guards.
+
+What: Turn the synthetic room into a real 3D one with a phone camera's faults, make many random
+rooms from seeds, run the whole pipeline on each, and compare with the truth.
+Why: No test today can tell whether a change made surfaces better. Every other proposal from every
+stage needs this to be judged. The user notices that versions stop getting worse. Gain: none by
+itself; it makes all the others measurable.
+How:
+1. **3D room** (metres). Projector and camera are pinholes with a lens shift and one bend term.
+   Things: wall, side wall, door with one or two mouldings, boxes on a table, open shelf, picture
+   frame, disc, cylinder, near-black and glossy white items, plain and patterned paint. One ray
+   per projector and camera pixel gives the hit point, then a shadow test between the two. Compute
+   this map once a room: each photo is then a table lookup.
+2. **Light.** Projector blur by distance from its focus; colour times light; one mirror bounce for
+   gloss; bounced light solved once on a 32x18 patch grid.
+3. **Camera faults, in this order**: lens bend, blur, exposure that follows the picture's mean
+   with a delay and is slightly wrong per photo, read and shot noise **with a new seed every
+   frame**, response curve, sharpening, clipping, then compression: 8x8 DCT with a quality table,
+   and blocks that keep the previous picture when they changed little (how a video stream leaves a
+   ghost of the pattern before). Then lag with jitter, and now and then a frozen frame.
+4. **Random rooms** from one number: choose things, sizes, poses, paint, daylight and camera
+   place. Reject rooms no camera could do. Keep every room that ever broke something as a named
+   case.
+5. **Truth**: each visible face's outline in camera and projector pixels, its size in cm, its kind
+   of edge (colour, depth, frame, hidden), and what the projector lights behind it.
+6. **Table**, one row per metric: sides found within 1, 2 and 5 camera px; corner error, middle
+   and worst tenth; false surfaces a room; size error in %; spill width in mm; **share of sides
+   called "proven" that really are within the stated distance**; share of bad sides marked unsure;
+   photos taken. Also split by edge kind and by fault.
+7. **Guard**: the baseline is a file in the repository. Compare the *same rooms* before and after.
+   Fail when a metric drops by more than its allowance, or when more than two rooms that passed
+   now fail. Raising the baseline is part of the change that earns it, like the coverage floors.
+8. **Two sizes**: 12 small rooms (camera 320x180, projector 480x270) in the normal test run, and
+   200 full-size rooms on demand and nightly through `cargo xtask scan-bench`, table printed to
+   the job summary. Time [guess]: seconds for the small set in release, 20 to 40 minutes for the
+   large. Debug builds may need the small set to run optimised.
+Files: `crates/lumap-vision/src/studio.rs` becomes
+`studio/{mod,scene,light,faults,rooms,truth,score}.rs` (old functions kept); new
+`crates/lumap-vision/tests/scan_bench.rs`, `tests/bench/scan-baseline.toml`,
+`xtask/src/scan_bench.rs`; `.github/workflows/ci.yml`.
+Needs: nothing. Every stage gets a ruler.
+Risk and fallback: tuning to the simulator. Guards: faults drawn from wide ranges, a held-back set
+of seeds run only nightly, and `scan-tape`'s real scans as a second opinion. Start from the
+measured figures above (noise 1.2 to 2 levels, drift about 1 %, blur 1.75 to 2.5 px wide).
+Done when: the table prints for today's pipeline; turning the noise off, or giving the box no
+depth, visibly changes it; a deliberately broken `snap` fails CI. On the wall: nothing to see.
+Size: large (useful after its first third: 3D scene, fresh noise, score). Value: 5. Sure: 5.
+
+What the other stages need from the room, so that a test cannot pass while the real rig fails:
+
+- The projector's picture squashed (0.85 to 1.15), leaning (up to 4 degrees) and off to one side,
+  as on the owner's rig; the camera at 1/5 to 1/30 of the wall's distance from the projector;
+  pairs of scans where the camera only turned, where it moved, and where the projector moved.
+- A picture that slides smoothly by 0 and by 0.45 camera px from pair to pair, an exposure of its
+  own for each photo, blur that changes over the picture, one bounce of light, a brightness curve
+  the test does not know, and compression that keeps a ghost of the picture before.
+- Rounded corners, a shadow from a room lamp, prints, paints of equal brightness, gloss and things
+  that glow.
+- For planes a tiny version comes first: the readings made directly, with bands, misreads and
+  holes, and no photos (`pinhole_room`).
+
+Stages 1 to 8, their order and who owns what are in docs/plans/one-scan.md. Marks: [code] read in
+the source, [real] or [scan] measured on saved scans of one room with one phone and one projector,
+[sim] a small simulation, [calc] worked out, [read] read in the paper, [docs] from the skill,
+[found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
+on it. Found on 2026-12-15.
