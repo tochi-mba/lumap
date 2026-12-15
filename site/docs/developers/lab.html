@@ -329,9 +329,12 @@ answer's <code>careful</code> lists the projectors scanned carefully. Read resul
 <code>/lab/scan/&lt;id&gt;/photo.png</code>, <code>map.png</code>, <code>footprint.png</code>, <code>steps.png</code> (white where the room
 steps back, in the camera's view: the edges of things that stand in front of what is behind
 them), <code>unreached.png</code> (camera pixels inside the lit area that received no projector light,
-with occluding edges highlighted), <code>/lab/scan/&lt;id&gt;/features.json</code> (detected ledges, lips,
-corners and keep-dark clutter regions with <code>kind</code>, <code>outline</code>, <code>normal</code>, <code>keep_dark</code>,
-<code>score</code>), and <code>/lab/found/&lt;id&gt;</code> (each surface's <code>depth_step</code> is the share of its outline
+with occluding edges highlighted), <code>/lab/scan/&lt;id&gt;/features.json</code> (the edges worth
+lighting and the clutter to keep dark, as the <strong>Library</strong> lists them: <code>id</code>, <code>name</code>, <code>kind</code>,
+<code>outline</code>, <code>normal</code>, <code>sure</code>, <code>why</code>, <code>keep_dark</code>, <code>score</code>, and <code>light</code>: <code>off</code>, <code>on</code>,
+<code>kept</code> or <code>covered</code>, with the <code>surface</code> that lights it;
+<code>{&quot;do&quot;: &quot;room_edge&quot;, &quot;edge&quot;: &quot;Long ledge, upper left&quot;, &quot;on&quot;: true, &quot;look&quot;: &quot;line&quot;}</code> switches
+one, and without <code>edge</code> all the sure ones), and <code>/lab/found/&lt;id&gt;</code> (each surface's <code>depth_step</code> is the share of its outline
 that runs along such a step). Each surface in <code>/lab/state</code> also includes <code>occlusion</code>
 (a plain note when an unreached shadow sits right beside one of its edges, or <code>null</code>). A
 projector's <code>scan</code> in the state lists <code>troubles</code>: areas of the camera's picture that were
@@ -462,6 +465,7 @@ client with <code>--help</code> for its commands.</p>
 <tr><td><code>step</code>, <code>select</code></td><td>the step tabs; clicking a projector, surface, content or cue (<code>&quot;what&quot;: &quot;cue&quot;</code> picks it in the cue list)</td></tr>
 <tr><td><code>add_surface</code>, <code>rename_surface</code>, <code>straight_screen</code>, <code>outline_surface</code></td><td>&quot;+ surface&quot; (accepts optional <code>&quot;name&quot;</code> and <code>&quot;corners&quot;</code>); Rename surface (both also work live when idle); Map's &quot;+ Add&quot; ▸ &quot;Straight screen&quot;; &quot;Tools&quot; ▸ &quot;Pick Surface&quot;</td></tr>
 <tr><td><code>set_corners</code>, <code>square_surface</code>, <code>snap_edges</code>, <code>make_level</code>, <code>pin</code>, <code>unpin</code></td><td>dragging corners; the surface inspector's &quot;Fit to scan&quot; ▸ &quot;Square to the object&quot;, &quot;Snap to edges&quot;, &quot;Make level&quot;; &quot;Tools&quot; ▸ &quot;Pin a point&quot;</td></tr>
+<tr><td><code>room_edge</code></td><td>the library's &quot;Light on the room's edges&quot;: a row's switch and its look, &quot;All on&quot;, &quot;All off&quot;</td></tr>
 <tr><td><code>align_check</code></td><td>&quot;Check alignment of all surfaces&quot;; a surface inspector's &quot;Check alignment&quot;; the sheet's &quot;Apply corrections&quot;</td></tr>
 <tr><td><code>scan_closer</code></td><td>a surface's &quot;Scan closer&quot;; the sheet's &quot;Skip the close-up checks&quot;</td></tr>
 <tr><td><code>balance_levels</code>, <code>across_room</code>, <code>share_picture</code>, <code>own_picture</code>, <code>follow_camera</code></td><td>Map's &quot;Tools&quot; ▸ &quot;Balance levels&quot;; the surface menu; the status bar's &quot;Re-align&quot;</td></tr>
