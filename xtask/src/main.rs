@@ -19,6 +19,12 @@ mod site_docs;
 /// Longest a source file may be; longer ones get split into modules.
 pub const MAX_FILE_LINES: usize = 1000;
 
+/// Made from `docs/terms.json`: nobody edits them, and a glossary is one page.
+const MADE_LONG: &[&str] = &[
+    "docs/reference/glossary.md",
+    "site/docs/reference/glossary.html",
+];
+
 /// Source files (Rust, WGSL, HTML, TOML, Markdown, YAML, JS, CSS, Python, PowerShell, Inno,
 /// JSON) under `dir` that exceed [`MAX_FILE_LINES`], as `path: lines`.
 pub fn long_files(dir: &Path) -> anyhow::Result<Vec<String>> {
@@ -53,7 +59,8 @@ pub fn long_files(dir: &Path) -> anyhow::Result<Vec<String>> {
                         | "iss"
                         | "json"
                 )
-            ) && name != "Cargo.lock";
+            ) && name != "Cargo.lock"
+                && !MADE_LONG.iter().any(|made| path.ends_with(made));
             if counted {
                 let lines = std::fs::read_to_string(&path)
                     .with_context(|| format!("reading {}", path.display()))?

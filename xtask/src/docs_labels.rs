@@ -18,6 +18,10 @@ pub const PROSE: &[&str] = &[
     "Xbox controllers",
     "Clear Flags",
     "SafeMap",
+    "API key",
+    "Bitfocus Companion",
+    "LLM",
+    "USB tethering",
     "Automations & APIs",
 ];
 

@@ -8,9 +8,10 @@ Where lumap keeps your shows and your settings, and how it keeps itself current.
 
 ## Show files
 
-Projects are TOML with a `schema_version`; older files are migrated on load and
-`lumap migrate` rewrites them. Media paths are stored relative to the project file when
-possible. `lumap validate` reports every broken reference or degenerate warp.
+A show is one file whose name ends in `.lumap.toml`. It is plain text you can read: see
+[The show file](../reference/project-file.md). Films and pictures stay beside it, and the show file
+only says where they are. A show made with an older lumap is brought up to date when you open it;
+`lumap migrate` writes the new form back to the file. `lumap validate` reports every broken reference or degenerate warp.
 
 ## Settings
 
@@ -19,6 +20,9 @@ Windows; `LUMAP_CONFIG_DIR` overrides): recent files, OSC port, MIDI port, OSC f
 target, remote port, grid, snap, edit-on-wall, autosave interval, ffmpeg path and whether to
 skip the welcome screen. *Start with Windows* is not kept there but in Windows' own list of
 start-up apps (see [Keep the room running](../ambient/after-a-restart.md)).
+
+*Show the start page when lumap opens* decides whether you see the welcome screen first or go straight
+to the editor.
 
 ## Larger text and screen readers
 
@@ -35,13 +39,16 @@ ships), then at the PATH. The show inspector says which one is in use. The bundl
 LGPL build; its licence and origin are in `ffmpeg\LICENSE.txt` and `ffmpeg\VERSION.txt` next
 to it.
 
+To use a copy of your own, open *Menu ▸ Settings…* and type its place in *ffmpeg path*, or press *Browse…*
+beside it (a screen reader says *Browse ffmpeg path*).
+
 ## Updates
 
 Once a day, and never while show mode is on or an output window is open, lumap asks GitHub
 whether a newer release exists. *Updates* under *Menu ▸ Settings… ▸ Keeping lumap current*
 decides what happens next: *Download automatically* (the default) fetches the installer in the
-background and offers *Install and restart* once it has been checked against the release's
-SHA-256; *Notify only* shows a line in the status bar and downloads only when asked; *Off
+background and offers *Install and restart* once lumap has checked that the download is complete and
+is ours; *Notify only* shows a line in the status bar and downloads only when asked; *Off
 (manual only)* never looks by itself. *Check for updates* asks at once. Installing always asks: lumap saves, closes, the installer replaces it and opens it
 again. Later keeps the offer quiet for a day; Skip never offers that version again. Developer
 builds (any version that is not `x.y.z`) do not update. Downloads live in

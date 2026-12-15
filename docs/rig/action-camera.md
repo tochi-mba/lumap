@@ -45,11 +45,15 @@ three of its habits are worth knowing before a show depends on it:
   again. While lumap shows its picture the network stays up.
 - **640x360, about 12 pictures a second**, with the date burnt into the corner.
 
-The camera sets its own exposure from the whole picture, so a bright projection in a dark room
-comes out burnt white. *Exposure of (id)* on its card asks it to film up to two stops darker or
+**Exposure** is how bright a camera takes its picture. This camera sets its own from the whole
+picture, so a bright projection in a dark room comes out burnt white. *Exposure of (id)* on its card asks it to film up to two stops darker or
 brighter; *As the camera has it* asks nothing. It is asked while its picture runs and the card
 then shows what the camera says it uses. This has not been tried on a real camera yet: look
 through it to see whether the live picture changes.
+
+Want the internet on this computer while you use the camera? Connect a phone with a cable and share
+its internet with the computer, which the phone calls **USB tethering**. The computer's own Wi-Fi is then
+free for the camera.
 
 Windows goes back to a network it joins automatically whenever it likes, which ends the picture:
 turn off *Connect automatically* for your own network while you use the camera.

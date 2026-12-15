@@ -31,8 +31,8 @@ Show batteries, the Wi-Fi and the song that is playing.
 atelier* (or *minimal*, *neon*, *retro*) in the **Ambient content** list of the Ambient
 workspace (`"content": {"kind": "now_playing", "style": "atelier"}`),
 displays the active track playing on the computer (title, artist, app, album art thumbnail, and
-timeline progress via Windows Media Transport Controls), an animated harmonic spectrum
-visualizer, and the system master speaker volume and mute status (via CoreAudio) under a safe
+how far it is), as Windows reports them, with a spectrum that moves with the sound and the
+computer's speaker volume, under a safe
 `peak` brightness cap (0.75 by default). Every setting (`style`, `show_art`, `show_visualizer`,
 `show_volume`, `show_progress`, `color`, `peak`, `wide`) works live through `/source/<id>/*`
 or the *Settings* button on any ambient piece row.
@@ -59,7 +59,7 @@ live address: `/source/<id>/style` (`orb`, `minimal`, `neon`, `retro`, or 0 to 3
 `show_laptop`, `show_wifi`, `show_phone`, `show_labels`, `show_ssid`, `color` (`#rrggbb`, or
 `auto` for the style's own), `peak`, `layout` (`auto`, `row`, `stack`) and `wide` (the
 place's width over its height, measured when the panel is put on a surface). On Windows the
-battery is read through WMI, the Wi-Fi through `netsh`, and the phone's battery from the card
+battery and the Wi-Fi are what Windows reports, and the phone's battery comes from the card
 Phone Link writes for the Start menu, of which only the battery line is ever read; nothing is
 logged. It is read every 20 seconds on a thread of its own while a panel is shown. Other
 systems show every item as unknown for now.

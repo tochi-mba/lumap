@@ -173,6 +173,7 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
+          <li class="level-2"><a href="#keep-it-open-or-lend-it">Keep it open, or lend it</a></li>
           <li class="level-2"><a href="#a-camera-on-its-side">A camera on its side</a></li>
           <li class="level-2"><a href="#more-cameras">More cameras</a></li>
           <li class="level-2"><a href="#where-the-pictures-go">Where the pictures go</a></li>
@@ -186,37 +187,60 @@
 A laptop's own camera sitting on the projector works; a USB webcam on a tripod sees more of the
 room's shape. On Windows, allow desktop apps to use the camera (Settings ▸ Privacy ▸ Camera).
 The camera only runs while something uses it: its picture where you can see it, a scan, room
-content, or a zone or gesture that drives something. It starts in the background, so a phone
+content, or a zone or <a class="term" data-term="gesture" href="../interactive/zones-and-gestures.html">gesture</a> that drives something. It starts in the background, so a phone
 that takes seconds to answer does not hold up the editor or the projectors; until its picture
 arrives the place for it says <em>Starting the camera</em>. The cameras are looked for in the
 background too: a camera card says <em>Looking for cameras</em> until the list arrives, and <em>Refresh</em>
 keeps the list it has until the new one is in. Pictures stay on the computer, except a photo
-you allow the Co-Pilot to send to Claude and, with <em>Allow AI to access live camera</em> on, the
-companion's view (see <a href="#where-the-pictures-go">Where the pictures go</a>).</p>
+you allow the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> to send to Claude and, with <em>Allow AI to access live camera</em> on, the
+<a class="term" data-term="companion" href="../interactive/companion.html">companion</a>'s view (see <a href="#where-the-pictures-go">Where the pictures go</a>).</p>
+<h2 id="keep-it-open-or-lend-it">Keep it open, or lend it <a class="heading-link" href="#keep-it-open-or-lend-it" aria-label="Link to: Keep it open, or lend it"><span aria-hidden="true">#</span></a></h2>
+<p>A camera that closes between jobs can be slow to start again, above all a phone. Two boxes on the
+<strong>Camera</strong> card change that:</p>
+<ul>
+<li><em>Keep the camera open</em> holds it open between scans and photos, for up to 30 minutes. The card and
+a note in the corner say how long is left. <em>Let it go</em> ends it sooner.</li>
+<li><em>Camera busy</em> gives the camera to another app while the projectors carry on. Untick it, or press
+<em>Release</em> on the note in the corner, to take it back.</li>
+</ul>
+<p>Right-click the card for the same two, there called <em>Hold it open</em> and <em>Mark it busy for another
+app</em> (then <em>Release it back to lumap</em>). When no camera shows up at all, plug it in and press <em>Look for
+cameras again</em>.</p>
 <h2 id="a-camera-on-its-side">A camera on its side <a class="heading-link" href="#a-camera-on-its-side" aria-label="Link to: A camera on its side"><span aria-hidden="true">#</span></a></h2>
 <p>A phone mounted in portrait sends the room on its side, often
-between black bars. On the <strong>Camera</strong> card in Rig, <em>Rotate left</em> and <em>Rotate right</em> turn its picture
+between black bars. On the <strong>Camera</strong> card in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, <em>Rotate left</em> and <em>Rotate right</em> turn its picture
 a quarter at a time and <em>Mirror</em> flips it; each turn also finds the black bars and cuts them off
 (when the picture is too dark to tell, the bars stay as they were). The card says how the
 picture is set (<em>turned 90 degrees, black bars cut</em>). Once a projector is scanned, lumap knows
 which way its top is in the camera's picture: when that is not the picture's top, the card
 offers <em>Rotate to match the projector</em>. The turn is kept in the show (<code>[camera.view]</code>: <code>turn</code>,
 <code>mirror</code>, <code>crop</code>) and applied the moment camera pictures come into lumap, so the Camera step,
-the room view, scans, checks, lab photos and recordings all see the room upright. A scan is
+the <a class="term" data-term="room-view" href="../design/design-on-the-room.html">room view</a>, scans, checks, lab photos and recordings all see the room upright. A scan is
 made in the upright picture, so turning the camera puts the scans taken the other way out of
 use (the card says <em>scan again</em>); they stay on disk, and turning back brings them back.</p>
 <h2 id="more-cameras">More cameras <a class="heading-link" href="#more-cameras" aria-label="Link to: More cameras"><span aria-hidden="true">#</span></a></h2>
-<p><em>+ Add camera</em> adds a second camera (a system camera or a Wi-Fi action
-camera). Each extra camera has its own <em>Rotate</em>, <em>Mirror</em>, live picture and lag, joins every
+<p><em>+ Add camera</em> adds a second camera (a system camera or a Wi-Fi <a class="term" data-term="action-camera" href="action-camera.html">action
+camera</a>). Each extra camera has its own <em>Rotate</em>, <em>Mirror</em>, live picture and <a class="term" data-term="lag" href="several-cameras.html">lag</a>, joins every
 scan paced by its own lag, and is left out (with the reason said) if it fails, freezes or drops
 out; one camera works exactly as before. See <a href="several-cameras.html">Several cameras</a>.</p>
+<p>Each camera has a purpose, and the app says in a few words what it is:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: More cameras"><table class="api-table">
+<thead><tr><th scope="col">Purpose</th><th scope="col">In the app's words</th></tr></thead>
+<tbody>
+<tr><td><em>Main</em></td><td><em>Main room view (canvas, map, checks)</em></td></tr>
+<tr><td><em><a class="term" data-term="second-view" href="several-cameras.html#what-each-camera-is-for">Second view</a></em></td><td><em>Fill blind spots &amp; glare during scans</em></td></tr>
+<tr><td><em><a class="term" data-term="audience-view" href="../interactive/audience-view.html">Audience view</a></em></td><td><em>Preview how the room looks from a seat</em></td></tr>
+<tr><td><em>Drawing</em></td><td><em>Hand tracking &amp; desk paint</em></td></tr>
+<tr><td><em><a class="term" data-term="film-only" href="several-cameras.html#what-each-camera-is-for">Film only</a></em></td><td><em>Record another angle of the show</em></td></tr>
+</tbody></table></div>
+<p><em>Drawing</em> and <em>Film only</em> are kept with the show but do nothing yet.</p>
 <h2 id="where-the-pictures-go">Where the pictures go <a class="heading-link" href="#where-the-pictures-go" aria-label="Link to: Where the pictures go"><span aria-hidden="true">#</span></a></h2>
 <p>Camera pictures, scans and recordings stay on this computer: scans in <code>&lt;show&gt;.scan/</code>, takes in
 <code>recordings</code> beside the show file. The camera only runs while something uses it. Three things can send a picture
 further, and each is off until you turn it on:</p>
 <ul>
 <li><strong>The Co-Pilot.</strong> It sends a room photo to Claude only with <em>Allow sending room photos to
-Claude</em> ticked (Settings, or the Co-Pilot panel, which says <em>Room photos are withheld until you
+Claude</em> ticked (Settings, or the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> panel, which says <em>Room photos are withheld until you
 grant consent below</em> while it is off). A step that needs a photo asks first, with <em>Allow photos
 &amp; approve</em>.</li>
 <li><strong>The AI Companion.</strong> It sees the simulated wall, not the camera, unless <em>Allow AI to access
@@ -252,5 +276,6 @@ live camera</em> is ticked (or the <em>Open room</em> privacy tier is chosen). S
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

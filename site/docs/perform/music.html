@@ -172,18 +172,20 @@
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">Music</li></ol></nav>
 <h1 id="music">Music</h1>
-<p>Add songs, and let the cues keep time with them.</p>
+<p>Add songs, and let the <a class="term" data-term="cue" href="cues.html">cues</a> keep time with them.</p>
 <p>The <strong>Music</strong> card on Show holds the show's songs in playing order (mp3, flac, wav, m4a, aac,
 ogg, opus, wma, aiff). <em>Add songs</em> (or drop the files on the window), click a song to move it
 up or down or remove it, and set the
 <strong>Crossfade</strong>: how long one song takes to fade into the next. <em>Play music</em> plays them without
-the cues, to hear the order and the fades. GO on the first cue starts the music; a GO on any
+the cues, to hear the order and the fades. <a class="term" data-term="go" href="cues.html">GO</a> on the first cue starts the music; a GO on any
 cue of a list that runs itself moves the music to that cue's place, so the two stay together.
 lumap listens for where the sound really is and makes the cues wait when a song starts late, so
 pictures land on the beat they were made for.</p>
-<p>Songs are played by <code>ffplay</code>, which comes with ffmpeg and is looked for beside the ffmpeg lumap
+<p>Songs are played by <code>ffplay</code>, which comes with <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> and is looked for beside the ffmpeg lumap
 uses (<code>LUMAP_FFPLAY</code> names another). The check before going live says when it is missing or a
 song's file has gone. Song files are stored in the project as paths, like media.</p>
+<p>If the show moves at half or twice the speed you hear, the <a class="term" data-term="tempo" href="show-maker.html">tempo</a> was heard wrong. Right-click the
+song and choose <em>Halve its tempo</em> or <em>Double its tempo</em>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -210,5 +212,6 @@ song's file has gone. Song files are stored in the project as paths, like media.
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

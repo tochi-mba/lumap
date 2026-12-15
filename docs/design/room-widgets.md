@@ -12,7 +12,8 @@ from the internet. Every widget has a *Widget brightness cap* (OSC `/source/<id>
 
 - **Audio scope** moves with the music lumap hears (the beat bus): a *Vinyl platter* turning
   with the track's title on its label, a *Radial spectrum*, an *Oscilloscope ribbon* or a pair of
-  *VU meters* with peak hold. It draws 24 times a second. While lumap's own player sounds,
+  *VU meters*: two needles that jump with how loud the sound is, each with a dot that stays a
+  moment at the loudest point. It draws 24 times a second. While lumap's own player sounds,
   the spectrum and the trace show sixteen frequency bands from 40 Hz to 12 kHz; music from
   other apps has only a level, and they follow its loudness instead.
 - **Habit grid** keeps twelve weeks of check-ins with the current and best streak. *Check in
@@ -24,12 +25,10 @@ from the internet. Every widget has a *Widget brightness cap* (OSC `/source/<id>
   times in UTC or with a `TZID` are read, a named zone through the file's own `VTIMEZONE`
   block, winter or summer time as on that date; `EXDATE` removes a cancelled repeat).
 - **System HUD** shows this computer's CPU, memory, graphics (or the output's frame rate) and
-  disk (or temperature) as four arcs with half a minute of history. On Windows it is read every
-  two seconds through PowerShell and CIM (the temperature is the warmest ACPI thermal zone,
-  which needs no administrator rights; some machines have none), on macOS from `top`,
-  `vm_stat`, `sysctl`, `iostat` and `ioreg` (the disk is its throughput as a share of 500 MB/s,
-  and there is no temperature), on Linux from `/proc` and `/sys`; the readings stay on the
-  machine, and the reading stops 20 seconds after nothing shows the widget.
+  disk (or temperature) as four arcs with half a minute of history. lumap asks Windows, macOS or
+  Linux for the numbers every two seconds. Some computers give no temperature, and macOS never does.
+  The readings stay on the computer, and lumap stops asking 20 seconds after the widget was last
+  shown.
 - **Status tiles** are six badges (`Label: Value`, 3 x 2 or 2 x 3); a value like *Open*,
   *Offline* or *Low* makes its badge's dot glow. Set one with OSC `/source/<id>/tile/<0-5>` or
   `POST /api/widget/tile` `{"tile": 0, "text": "Door: Open"}` (or `"label"` and `"value"`;
@@ -37,9 +36,10 @@ from the internet. Every widget has a *Widget brightness cap* (OSC `/source/<id>
 - **Breath pacer** opens and closes a flower of light to *Box 4-4-4-4*, *4-7-8* or
   *Coherent 5.5-5.5* (5.5 s in, 5.5 s out) breathing, naming each stage and its seconds. The room lamp's
   *Paced breath* and the breath rumble follow it.
-- **Kinetic lyrics** sings `[mm:ss.xx]` lines (typed, or a `.lrc` file, or a folder of them
-  matched to the song by name) in time with the track the computer's media session is playing,
-  or round by themselves when nothing plays. Untimed lines take four seconds each.
+- **Kinetic lyrics** shows the words of the song that plays, line by line. It takes them from an
+  **LRC** file: a small text file with the words of a song and the time of each line
+  (`[mm:ss.xx]`). Type the lines, or choose one `.lrc` file or a folder of them, matched to the song
+  by name. They go in time with the song the computer is playing, or round by themselves when nothing plays. Untimed lines take four seconds each.
 
 ## Moon and sun, message board and weather
 

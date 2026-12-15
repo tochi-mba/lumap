@@ -175,18 +175,19 @@
 <p>Let lumap build a whole show from your surfaces and your songs.</p>
 <p><strong>Make the show</strong> on the Show maker card builds a whole show from what is mapped. Every surface
 gets a stack of looks, a scanned projector gets effects that follow its real room (the room's
-edges traced in light, snow that settles on them, marbles that roll down them), and a cue list
+edges traced in light, snow that settles on them, marbles that roll down them), and a <a class="term" data-term="cue" href="cues.html">cue</a> list
 that runs itself brings them in and out, ending in the dark.</p>
 <p>A surface the scan found out of the projector's focus (a box close to the lens, say) gets
 broad looks only: chases, outlines, wireframes, windows and stars blur away there, so the show
-maker puts aurora on it instead. The surface's inspector and Design's <strong>Library</strong> say so
+maker puts aurora on it instead. The surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> and Design's <strong><a class="term" data-term="library" href="../design/library.html">Library</a></strong> say so
 in red (&quot;box is out of focus: no text or thin lines&quot;), and also name a surface the scan read
-badly over (clipped, washed out by daylight, or soft); hover for the whole story.</p>
+badly over (<a class="term" data-term="clipped" href="../rig/scan-details.html#how-the-scan-checks-itself">clipped</a>, washed out by daylight, or soft); hover for the whole story.</p>
 <p>With songs in the Music card the show is a choreography. lumap listens to each song for its
-tempo, its bars and how loud each stretch is. Scenes change on the first beat of a phrase;
+<strong>tempo</strong> (how fast it is, in beats per minute or <strong>BPM</strong>), its <strong>bars</strong> (groups of beats, four in
+most songs) and how loud each stretch is. Scenes change on the first beat of a phrase;
 quiet passages get slow fades and calm looks (stars, aurora, rain, candlelight), loud ones get
 fast cuts, busy looks and a hit of light on every bar; looks with a pulse (the disco floor, the
-edge chase) keep the song's own beat: the floor changes on the kick, after a GO, a scrub and a
+edge chase) keep the song's own beat: the floor changes on the kick, after a <a class="term" data-term="go" href="cues.html">GO</a>, a scrub and a
 pause too. Any look with a pulse does when <em>Keep the song's beat</em> is ticked in its settings.
 <em>As long as the music</em> ends the show with the last song;
 untick it for a length in minutes and the music fades out there. Without songs the show has the
@@ -196,12 +197,12 @@ and leaves the surfaces, content and cues you made yourself alone (your cues sta
 made ones), and it is one undo step. <em>Remove made show</em> takes it out again. The hits are
 folded under their scene in the running order: the <strong>+</strong> on a scene lists its own, and <em>List
 hits too</em> lists them all. Folded or not, they run. The made layers and looks are driven by
-the made cues, so Design's layers and library, the command palette and the phone remote's
+the made cues, so Design's layers and library, the <a class="term" data-term="command-palette" href="../get-started/top-bar.html#command-palette">command palette</a> and the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>'s
 faders leave them out; tick <em>Show made show layers</em> above Design's layers to list them.</p>
 <p>Making a show never stops the one that is on. When the new show is ready while cues run, or while
 the editor is locked live, it waits, and so do songs you added: the card says &quot;The new show is
 ready. It waits until you unlock and this show is over.&quot; It goes in by itself then, or when you
-press <strong>Stop all</strong>. <strong>Rebuild cues on this track</strong>, when you right-click a song, does not wait: the
+press <strong><a class="term" data-term="stop-all" href="cues.html">Stop all</a></strong>. <strong>Rebuild cues on this track</strong>, when you right-click a song, does not wait: the
 show plays on from the same moment.</p>
 <p>What lumap heard in each song is kept in the project, so making the show again (or after
 reopening the file) needs no listening. The <strong>Beat &amp; energy</strong> card draws it along the music:
@@ -212,6 +213,19 @@ taps along with the beat. <em>Keep my surface content</em> makes the show put it
 what your own surfaces show instead of turning them off. When the music, a tempo or that
 choice has changed since the show was made, the card says <em>Out of date</em>: <strong>Rebuild show</strong>
 makes it again from what is kept, <em>Listen again</em> listens afresh.</p>
+<h2 id="the-scenes-it-picks-from">The scenes it picks from <a class="heading-link" href="#the-scenes-it-picks-from" aria-label="Link to: The scenes it picks from"><span aria-hidden="true">#</span></a></h2>
+<p>Each part of the music gets a scene, named in the running order. The show opens with <em>First light</em>, a
+soft line of light round the edges of your room.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The scenes it picks from"><table class="api-table">
+<thead><tr><th scope="col">How loud the music is</th><th scope="col">Scenes</th></tr></thead>
+<tbody>
+<tr><td>Quiet</td><td><em>Night sky</em>, <em><a class="term" data-term="northern-lights" href="../design/looks.html#edges-walls-nature-and-the-rest">Northern lights</a></em>, <em>Rain on glass</em>, <em>Snowfall</em>, <em>Candlelight</em>, <em>Solar nebula</em></td></tr>
+<tr><td>In between</td><td><em><a class="term" data-term="night-windows" href="../design/looks.html#edges-walls-nature-and-the-rest">Night windows</a></em>, <em>Deep water</em>, <em>Breathing bricks</em>, <em>Marble run</em>, <em>Wire cube</em>, <em>Tetris</em>, <em>Contour map</em>, <em>Bauhaus</em>, <em>Laser lines</em></td></tr>
+<tr><td>Loud</td><td><em><a class="term" data-term="disco-floor" href="../design/looks.html#edges-walls-nature-and-the-rest">Disco floor</a></em>, <em>Kaleidoscope</em>, <em>Plasma storm</em>, <em>Wildfire</em>, <em>Everything at once</em></td></tr>
+</tbody></table></div>
+<p>The names say what you see: <em>Deep water</em> is rain with slow waves of light, <em>Contour map</em> the lines of a hiking map,
+<em>Laser lines</em> thin beams, <em>Plasma storm</em> and <em>Wildfire</em> fast colour and flames, and <em>Everything at once</em>
+the peak of the show.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -239,5 +253,6 @@ makes it again from what is kept, <em>Listen again</em> listens afresh.</p>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

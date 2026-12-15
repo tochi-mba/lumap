@@ -18,6 +18,20 @@ keeps the list it has until the new one is in. Pictures stay on the computer, ex
 you allow the Co-Pilot to send to Claude and, with *Allow AI to access live camera* on, the
 companion's view (see [Where the pictures go](#where-the-pictures-go)).
 
+## Keep it open, or lend it
+
+A camera that closes between jobs can be slow to start again, above all a phone. Two boxes on the
+**Camera** card change that:
+
+- *Keep the camera open* holds it open between scans and photos, for up to 30 minutes. The card and
+  a note in the corner say how long is left. *Let it go* ends it sooner.
+- *Camera busy* gives the camera to another app while the projectors carry on. Untick it, or press
+  *Release* on the note in the corner, to take it back.
+
+Right-click the card for the same two, there called *Hold it open* and *Mark it busy for another
+app* (then *Release it back to lumap*). When no camera shows up at all, plug it in and press *Look for
+cameras again*.
+
 ## A camera on its side
 
 A phone mounted in portrait sends the room on its side, often
@@ -38,6 +52,18 @@ use (the card says *scan again*); they stay on disk, and turning back brings the
 camera). Each extra camera has its own *Rotate*, *Mirror*, live picture and lag, joins every
 scan paced by its own lag, and is left out (with the reason said) if it fails, freezes or drops
 out; one camera works exactly as before. See [Several cameras](several-cameras.md).
+
+Each camera has a purpose, and the app says in a few words what it is:
+
+| Purpose | In the app's words |
+|---|---|
+| *Main* | *Main room view (canvas, map, checks)* |
+| *Second view* | *Fill blind spots & glare during scans* |
+| *Audience view* | *Preview how the room looks from a seat* |
+| *Drawing* | *Hand tracking & desk paint* |
+| *Film only* | *Record another angle of the show* |
+
+*Drawing* and *Film only* are kept with the show but do nothing yet.
 
 ## Where the pictures go
 

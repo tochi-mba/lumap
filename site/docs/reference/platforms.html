@@ -178,42 +178,42 @@
 <thead><tr><th scope="col">Capability</th><th scope="col">Windows</th><th scope="col">macOS</th><th scope="col">Linux</th><th scope="col">Proof</th></tr></thead>
 <tbody>
 <tr><td>Outputs: one borderless window per projector, placed on a monitor</td><td>supported</td><td>supported</td><td>supported</td><td><code>output_inspector_places_and_opens_windows</code></td></tr>
-<tr><td>Corner-pin homographies and bicubic Bezier meshes</td><td>supported</td><td>supported</td><td>supported</td><td><code>gpu_matches_software_oracle</code></td></tr>
-<tr><td>Edge blending in linear light, blend suggestion</td><td>supported</td><td>supported</td><td>supported</td><td><code>gpu_matches_software_oracle</code></td></tr>
-<tr><td>Calibration overlays (grid, crosshair, bars, grey steps, blend check)</td><td>supported</td><td>supported</td><td>supported</td><td><code>gpu_matches_software_oracle</code></td></tr>
+<tr><td><a class="term" data-term="corner-pin" href="../design/corner-pin.html">Corner-pin</a> homographies and bicubic Bezier meshes</td><td>supported</td><td>supported</td><td>supported</td><td><code>gpu_matches_software_oracle</code></td></tr>
+<tr><td><a class="term" data-term="edge-blending" href="../rig/edge-blending.html">Edge blending</a> in linear light, blend suggestion</td><td>supported</td><td>supported</td><td>supported</td><td><code>gpu_matches_software_oracle</code></td></tr>
+<tr><td><a class="term" data-term="calibration" href="../rig/calibration-studio.html">Calibration</a> overlays (grid, crosshair, bars, grey steps, blend check)</td><td>supported</td><td>supported</td><td>supported</td><td><code>gpu_matches_software_oracle</code></td></tr>
 <tr><td>PNG and JPEG sources</td><td>supported</td><td>supported</td><td>supported</td><td><code>image_round_trip_and_errors</code></td></tr>
-<tr><td>Video through ffmpeg (bundled on Windows; PATH elsewhere)</td><td>supported</td><td>supported</td><td>supported</td><td><code>ffmpeg_is_found_in_the_setting_then_beside_the_exe_then_on_the_path</code></td></tr>
+<tr><td>Video through <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> (bundled on Windows; PATH elsewhere)</td><td>supported</td><td>supported</td><td>supported</td><td><code>ffmpeg_is_found_in_the_setting_then_beside_the_exe_then_on_the_path</code></td></tr>
 <tr><td>Image sequences and GIFs</td><td>supported</td><td>supported</td><td>supported</td><td><code>folder_and_gif_sources</code></td></tr>
-<tr><td>Animated generators, curated architectural scenes, and view-independent optical illusions</td><td>supported</td><td>supported</td><td>supported</td><td><code>every_generator_is_deterministic_and_consistent</code></td></tr>
-<tr><td>Built-in looks and live widgets from Design's Library</td><td>supported</td><td>supported</td><td>supported</td><td><code>applying_a_look_points_the_surface_at_it_and_is_idempotent</code></td></tr>
-<tr><td>Live input from Spout senders</td><td>supported</td><td>n/a</td><td>n/a</td><td><code>lifecycle</code></td></tr>
-<tr><td>Live input from Syphon servers</td><td>n/a</td><td>planned</td><td>n/a</td><td>``</td></tr>
+<tr><td>Animated <a class="term" data-term="generator" href="../design/media.html">generators</a>, curated architectural scenes, and view-independent optical illusions</td><td>supported</td><td>supported</td><td>supported</td><td><code>every_generator_is_deterministic_and_consistent</code></td></tr>
+<tr><td>Built-in looks and live widgets from Design's <a class="term" data-term="library" href="../design/library.html">Library</a></td><td>supported</td><td>supported</td><td>supported</td><td><code>applying_a_look_points_the_surface_at_it_and_is_idempotent</code></td></tr>
+<tr><td>Live input from <a class="term" data-term="spout" href="../design/media.html">Spout</a> senders</td><td>supported</td><td>n/a</td><td>n/a</td><td><code>lifecycle</code></td></tr>
+<tr><td>Live input from <a class="term" data-term="syphon" href="requirements.html#not-supported-yet">Syphon</a> servers</td><td>n/a</td><td>planned</td><td>n/a</td><td>``</td></tr>
 <tr><td>Webcam capture and Camera live input</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-sources/src/live_input/camera</code></td></tr>
-<tr><td>Action camera Wi-Fi adapter advisor and netsh join without dropping the main camera</td><td>supported</td><td>planned</td><td>planned</td><td><code>advisor_picks_spare_adapter_and_refuses_main_camera_adapter</code></td></tr>
+<tr><td><a class="term" data-term="action-camera" href="../rig/action-camera.html">Action camera</a> Wi-Fi adapter advisor and netsh join without dropping the main camera</td><td>supported</td><td>planned</td><td>planned</td><td><code>advisor_picks_spare_adapter_and_refuses_main_camera_adapter</code></td></tr>
 <tr><td>Structured-light room scan and measured projector overlap</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-session/src/scan</code></td></tr>
-<tr><td>Wall photo, automatic surfaces and object picker</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-vision/src/find</code></td></tr>
-<tr><td>Camera drift check and one-click projector re-alignment</td><td>supported</td><td>supported</td><td>supported</td><td><code>the_camera_line_appears_with_a_scan_and_follows_the_drift_check</code></td></tr>
+<tr><td><a class="term" data-term="wall-photo" href="../design/whole-room.html#map-with-the-wall">Wall photo</a>, automatic surfaces and object picker</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-vision/src/find</code></td></tr>
+<tr><td>Camera <a class="term" data-term="projector-drift" href="../rig/calibration-studio.html">drift check</a> and one-click projector re-alignment</td><td>supported</td><td>supported</td><td>supported</td><td><code>the_camera_line_appears_with_a_scan_and_follows_the_drift_check</code></td></tr>
 <tr><td>Recording the show through the camera (ffmpeg, with the show's music)</td><td>supported</td><td>supported</td><td>supported</td><td><code>the_show_step_records_through_the_camera_and_says_how_it_went</code></td></tr>
-<tr><td>OSC control and feedback</td><td>supported</td><td>supported</td><td>supported</td><td><code>osc_patches_apply_live</code></td></tr>
-<tr><td>MIDI learn and control</td><td>supported</td><td>supported</td><td>supported</td><td><code>control_section_learns_midi_and_runs_feedback_and_remote</code></td></tr>
-<tr><td>Phone remote over HTTP with a QR code</td><td>supported</td><td>supported</td><td>supported</td><td><code>control_section_learns_midi_and_runs_feedback_and_remote</code></td></tr>
-<tr><td>Cues with crossfades</td><td>supported</td><td>supported</td><td>supported</td><td><code>cue_cards_store_go_update_rename_reorder_and_delete</code></td></tr>
-<tr><td>Locked show mode, autosave, crash recovery</td><td>supported</td><td>supported</td><td>supported</td><td><code>show_mode_locks_edits_and_double_escape_exits</code></td></tr>
-<tr><td>Render-loop watchdog that relaunches the show</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-session/src/watchdog.rs</code></td></tr>
-<tr><td>Start with the computer, live: the ambient scene up, projectors on their displays, never waiting for the camera (the Run key on Windows)</td><td>supported</td><td>planned</td><td>planned</td><td><code>starting_with_the_computer_goes_live_with_the_ambient_scene_and_never_waits_for_the_camera</code></td></tr>
+<tr><td><a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> control and feedback</td><td>supported</td><td>supported</td><td>supported</td><td><code>osc_patches_apply_live</code></td></tr>
+<tr><td><a class="term" data-term="midi-learn" href="../perform/control.html#midi-learn">MIDI learn</a> and control</td><td>supported</td><td>supported</td><td>supported</td><td><code>control_section_learns_midi_and_runs_feedback_and_remote</code></td></tr>
+<tr><td>Phone remote over <a class="term" data-term="http" href="../developers/lab.html">HTTP</a> with a QR code</td><td>supported</td><td>supported</td><td>supported</td><td><code>control_section_learns_midi_and_runs_feedback_and_remote</code></td></tr>
+<tr><td><a class="term" data-term="cue" href="../perform/cues.html">Cues</a> with crossfades</td><td>supported</td><td>supported</td><td>supported</td><td><code>cue_cards_store_go_update_rename_reorder_and_delete</code></td></tr>
+<tr><td>Locked <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>, autosave, crash recovery</td><td>supported</td><td>supported</td><td>supported</td><td><code>show_mode_locks_edits_and_double_escape_exits</code></td></tr>
+<tr><td>Render-loop <a class="term" data-term="watchdog" href="../ambient/after-a-restart.html">watchdog</a> that relaunches the show</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-session/src/watchdog.rs</code></td></tr>
+<tr><td>Start with the computer, live: the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> up, projectors on their displays, never waiting for the camera (the Run key on Windows)</td><td>supported</td><td>planned</td><td>planned</td><td><code>starting_with_the_computer_goes_live_with_the_ambient_scene_and_never_waits_for_the_camera</code></td></tr>
 <tr><td>Projector settings changed live (soft edges, colour) saved to the show by themselves</td><td>supported</td><td>supported</td><td>supported</td><td><code>a_soft_edge_set_live_is_in_the_show_file_once_it_settles</code></td></tr>
 <tr><td>Displays held on while a projector window is open</td><td>supported</td><td>supported</td><td>planned</td><td><code>holding_runs_the_helper_until_it_is_let_go</code></td></tr>
 <tr><td>Headless render, validate, migrate, new</td><td>supported</td><td>supported</td><td>supported</td><td><code>render_uses_the_gpu_when_one_is_available</code></td></tr>
-<tr><td>GPU backend (DirectX 12 / Metal / Vulkan)</td><td>supported</td><td>supported</td><td>supported</td><td><code>windows_prefers_dx12_unless_the_environment_says_otherwise</code></td></tr>
+<tr><td><a class="term" data-term="gpu" href="requirements.html#graphics">GPU</a> backend (DirectX 12 / Metal / Vulkan)</td><td>supported</td><td>supported</td><td>supported</td><td><code>windows_prefers_dx12_unless_the_environment_says_otherwise</code></td></tr>
 <tr><td>Installer (Inno Setup / .dmg / package)</td><td>supported</td><td>planned</td><td>planned</td><td><code>installer/smoke-test.ps1</code></td></tr>
-<tr><td>Open .lumap.toml projects from the file manager</td><td>supported</td><td>planned</td><td>planned</td><td><code>installer/smoke-test.ps1</code></td></tr>
+<tr><td>Open <a class="term" data-term="lumaptoml" href="../get-started/files.html#show-files">.lumap.toml</a> projects from the file manager</td><td>supported</td><td>planned</td><td>planned</td><td><code>installer/smoke-test.ps1</code></td></tr>
 <tr><td>The lumap command on the PATH</td><td>supported</td><td>planned</td><td>planned</td><td><code>installer/smoke-test.ps1</code></td></tr>
 <tr><td>In-app updates from GitHub Releases</td><td>supported</td><td>planned</td><td>planned</td><td><code>notify_mode_checks_offers_downloads_on_request_and_installs_on_request</code></td></tr>
 <tr><td>Ambient scene between shows; its clock shows local time (the offset is asked of PowerShell on Windows, of date elsewhere)</td><td>supported</td><td>supported</td><td>supported</td><td><code>this_system_says_its_offset</code></td></tr>
-<tr><td>Device status panel: the computer's battery and Wi-Fi and the linked phone's battery, read live</td><td>supported</td><td>planned</td><td>planned</td><td><code>only_windows_reads_device_status_and_elsewhere_it_is_unknown</code></td></tr>
+<tr><td><a class="term" data-term="device-status" href="../design/status-and-now-playing.html">Device status</a> panel: the computer's battery and Wi-Fi and the linked phone's battery, read live</td><td>supported</td><td>planned</td><td>planned</td><td><code>only_windows_reads_device_status_and_elsewhere_it_is_unknown</code></td></tr>
 <tr><td>Now Playing panel: active media track, album art, spectrum visualizer, and speaker volume read live</td><td>supported</td><td>planned</td><td>planned</td><td><code>windows_media_reader_matches_os_capabilities</code></td></tr>
-<tr><td>Notifications banner: the computer's own notifications scroll across the wall as they arrive</td><td>supported</td><td>planned</td><td>planned</td><td><code>only_windows_has_a_reader_and_it_ends_with_lumap</code></td></tr>
-<tr><td>System HUD widget: processor, memory and disk load read live (graphics too on Windows and macOS; on macOS the disk is its throughput)</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-sources/src/live_input/telemetry.rs</code></td></tr>
+<tr><td><a class="term" data-term="notifications-banner" href="../ambient/notifications.html#the-banner">Notifications banner</a>: the computer's own notifications scroll across the wall as they arrive</td><td>supported</td><td>planned</td><td>planned</td><td><code>only_windows_has_a_reader_and_it_ends_with_lumap</code></td></tr>
+<tr><td><a class="term" data-term="system-hud" href="../design/room-widgets.html">System HUD</a> widget: processor, memory and disk load read live (graphics too on Windows and macOS; on macOS the disk is its throughput)</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-sources/src/live_input/telemetry.rs</code></td></tr>
 <tr><td>System HUD temperature: the warmest thermal zone, read without administrator rights</td><td>supported</td><td>n/a</td><td>supported</td><td><code>the_windows_line_reads_into_percentages_and_unknowns</code></td></tr>
 <tr><td>Built and tested on every push</td><td>supported</td><td>supported</td><td>supported</td><td><code>.github/workflows/ci.yml</code></td></tr>
 </tbody></table></div>
@@ -242,5 +242,6 @@
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

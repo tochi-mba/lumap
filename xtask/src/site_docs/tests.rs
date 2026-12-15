@@ -2,7 +2,7 @@ use super::markdown::{headings, is_key, render, slug, Picture, Resolve};
 use super::*;
 
 /// Keeps links as they are and calls every picture 4 by 3.
-struct Plain;
+pub struct Plain;
 
 impl Resolve for Plain {
     fn link(&mut self, href: &str) -> Result<String, String> {
@@ -17,10 +17,14 @@ impl Resolve for Plain {
             size: (4, 3),
         })
     }
+    fn entry(&self, href: &str, _words: &str) -> Option<String> {
+        href.strip_prefix("reference/glossary.md#")
+            .map(str::to_string)
+    }
 }
 
 fn html(text: &str) -> String {
-    let body = render(text, &headings(text), &mut Plain);
+    let body = render(text, &headings(text), &[], &mut Plain);
     assert_eq!(body.problems, vec![]);
     body.html
 }
@@ -126,7 +130,7 @@ fn only_folds_and_small_marks_pass_as_html() {
     );
     assert!(!html("<!-- check-docs: fragment -->\n\nText\n").contains("check-docs"));
     let text = "One\n\nthe <id> of it\n\n[x](gone.md)\n\n<details>\n\nopen\n\n![](a.png)\n";
-    let body = render(text, &[], &mut Plain);
+    let body = render(text, &[], &[], &mut Plain);
     let lines: Vec<usize> = body.problems.iter().map(|(l, _)| *l).collect();
     assert_eq!(lines, [3, 5, 11, 1], "{:?}", body.problems);
 }
@@ -201,16 +205,25 @@ impl Repo {
             r#"{"about": "test", "sections": [{"title": "Rig", "description": "The wall.", "anchor": "rig", "pages": [
                 {"file": "rig/a.md", "title": "A", "description": "Everything about the letter A."},
                 {"file": "rig/b.md", "title": "B", "description": "Everything about the letter B.", "anchor": "bee"},
-                {"file": "reference/whats-new/1-2.md", "title": "New", "description": "What changed in 1.2."}]}],
+                {"file": "reference/whats-new/1-2.md", "title": "New", "description": "What changed in 1.2."},
+                {"file": "reference/glossary.md", "title": "Glossary", "description": "What each word means here."}]}],
               "left_out": [{"file": "notes.md", "why": "for writers"}], "moved": ["old.md"]}"#,
         );
         repo.write(
             "docs/rig/a.md",
-            "---\nupdated: 2026-12-15\nrelated: [b.md]\n---\n# A\n\n[b](b.md#two) [me](#a) [code](../../site)\n",
+            "---\nupdated: 2026-12-15\nrelated: [b.md]\n---\n# A\n\n[b](b.md#two) [me](#a) [code](../../site)\n\nThe Big B is next, or [that one](../reference/glossary.md#big-b), or [Big B](b.md).\n\n## More\n\nA Big B.\n",
         );
         repo.write(
             "docs/rig/b.md",
             "---\nupdated: 2026-12-15\n---\n# B\n\n## Two\n\n## Three \u{2192}\n\ntext\n",
+        );
+        repo.write(
+            "docs/reference/glossary.md",
+            "---\nupdated: 2026-12-15\n---\n# Glossary\n",
+        );
+        repo.write(
+            "docs/terms.json",
+            r#"[{"name": "Big B", "also": [], "how": "N", "goes_to": "rig/b.md#two", "group": "Letters", "says": "The second letter, big."}]"#,
         );
         repo.write(
             "docs/reference/whats-new/1-2.md",
@@ -226,7 +239,7 @@ impl Repo {
     }
 
     fn problems(&self) -> String {
-        build(&self.0).unwrap().1.join("\n")
+        build(&self.0).unwrap().problems.join("\n")
     }
 }
 
@@ -258,6 +271,22 @@ fn a_small_site_is_made_once_and_then_stays_current() {
         let want = want.replace("\" >", "\">");
         assert!(a.contains(&want), "{want}\n{a}");
     }
+    // The list gives the page a link, and the box over a word its text.
+    let terms = std::fs::read_to_string(repo.0.join("site/terms.json")).unwrap();
+    assert_eq!(
+        terms,
+        "{\n\"big-b\":[\"Big B\",\"The second letter, big.\"]\n}\n"
+    );
+    assert!(
+        a.contains("<p>A <a class=\"term\" data-term=\"big-b\" href=\"b.html#two\">Big B</a>.</p>"),
+        "{a}"
+    );
+    assert!(
+        a.contains(
+            "<p>The Big B is next, or <a class=\"term\" data-term=\"big-b\" href=\"../reference/glossary.html#big-b\">that one</a>, or <a class=\"term\" data-term=\"big-b\" href=\"b.html\">Big B</a>.</p>"
+        ),
+        "{a}"
+    );
     let b = std::fs::read_to_string(repo.0.join("site/docs/rig/b.html")).unwrap();
     assert!(
         b.contains("<a href=\"#two\">Two</a>") && b.contains("Three \u{2192}"),
@@ -278,6 +307,15 @@ fn a_small_site_is_made_once_and_then_stays_current() {
         ) && list.contains("[\"Two\",\"two\","),
         "{list}"
     );
+    // The search knows the word, and not the pages that use it.
+    assert!(
+        list.starts_with(
+            "{\"terms\":[\n[\"Big B\",[],\"The second letter, big.\",\"rig/b.html#two\"]\n],"
+        ) && !list.contains("Used on"),
+        "{list}"
+    );
+    let words = std::fs::read_to_string(repo.0.join("site/docs/reference/glossary.html")).unwrap();
+    assert!(words.contains("<p class=\"used-on\">Used on: "), "{words}");
     assert!(a.contains("data-index=\"../search.json\""), "{a}");
 
     // Windows line endings are the same page; a changed or left-over one is not.
@@ -366,6 +404,26 @@ fn a_new_version_is_not_released_with_the_old_one_on_the_site() {
         "{}",
         repo.problems()
     );
+}
+
+#[test]
+fn the_glossary_is_made_and_a_change_to_it_by_hand_is_noticed() {
+    let repo = Repo::new("glossary");
+    run(&repo.0, true).unwrap();
+    let path = repo.0.join("docs/reference/glossary.md");
+    let page = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        page.ends_with(
+            "## Letters\n\n### Big B\n\nThe second letter, big.\n\nMore about it: [B](../rig/b.md#two).\n\nUsed on: [A](../rig/a.md).\n"
+        ),
+        "{page}"
+    );
+    run(&repo.0, false).unwrap();
+    repo.write("docs/reference/glossary.md", &(page + "\nMore.\n"));
+    let why = run(&repo.0, false).unwrap_err().to_string();
+    assert!(why.contains("docs/terms.json"), "{why}");
+    run(&repo.0, true).unwrap();
+    run(&repo.0, false).unwrap();
 }
 
 #[test]

@@ -39,6 +39,11 @@ export class FakeElement {
 
   querySelectorAll() { return this.children; }
 
+  /** The element itself when `selector` is one of its classes: no test needs a parent. */
+  closest(selector) { return this.matches(selector) ? this : null; }
+
+  matches(selector) { return (this.attributes.class ?? '').split(' ').includes(selector.slice(1)); }
+
   /** All the text in it, as a reader sees it. */
   get words() { return this.textContent + this.children.map(child => child.words).join(''); }
 }

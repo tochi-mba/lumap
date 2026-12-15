@@ -62,6 +62,22 @@ pub trait Resolve {
     fn link(&mut self, href: &str) -> Result<String, String>;
     /// The picture at `src`.
     fn picture(&mut self, src: &str) -> Result<Picture, String>;
+    /// The glossary entry of the term that a link to `href` with these words explains, if it
+    /// explains one.
+    fn entry(&self, href: &str, words: &str) -> Option<String>;
+}
+
+/// A link the page gets from the list of terms: see [`super::links`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TermLink {
+    /// Where it opens: which event of the page, and how far into its text.
+    pub open: (usize, usize),
+    /// Where it closes.
+    pub close: (usize, usize),
+    /// Its address from the page.
+    pub href: String,
+    /// The term's id in the glossary.
+    pub id: String,
 }
 
 /// The text under one heading, for the search.
@@ -159,7 +175,16 @@ pub fn is_key(text: &str) -> bool {
         && (one(last) || (!modifiers.is_empty() && last.len() == 1 && last.is_ascii()))
 }
 
-fn events(text: &str) -> Vec<(Event<'_>, Range<usize>)> {
+/// The words of the link that opens at event `at`, when they are nothing but text.
+fn link_words(events: &[(Event<'_>, Range<usize>)], at: usize) -> String {
+    match (events.get(at + 1), events.get(at + 2)) {
+        (Some((Event::Text(words), _)), Some((Event::End(TagEnd::Link), _))) => words.to_string(),
+        _ => String::new(),
+    }
+}
+
+/// A page as the parser reads it: each event and where it stands.
+pub fn events(text: &str) -> Vec<(Event<'_>, Range<usize>)> {
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
     TextMergeWithOffset::new(Parser::new_ext(text, options).into_offset_iter()).collect()
 }
@@ -206,7 +231,8 @@ pub fn headings(text: &str) -> Vec<Heading> {
     out
 }
 
-fn level_number(level: HeadingLevel) -> u8 {
+/// 1 to 6.
+pub fn level_number(level: HeadingLevel) -> u8 {
     level as u8
 }
 
@@ -248,6 +274,15 @@ fn callout(events: &[(Event<'_>, Range<usize>)], at: usize) -> Option<&'static s
     }
 }
 
+/// The start of a link to where a word is explained.
+fn term_tag(href: &str, id: &str) -> String {
+    format!(
+        "<a class=\"term\" data-term=\"{}\" href=\"{}\">",
+        escape(id),
+        escape(href)
+    )
+}
+
 struct Writer<'a> {
     text: &'a str,
     body: Body,
@@ -264,10 +299,17 @@ struct Writer<'a> {
     code: Option<(String, String)>,
     /// The raw HTML block being read.
     raw: Option<String>,
+    terms: &'a [TermLink],
 }
 
-/// Renders a page. `headings` are its own, from [`headings`].
-pub fn render(text: &str, headings: &[Heading], resolve: &mut dyn Resolve) -> Body {
+/// Renders a page. `headings` are its own, from [`headings`]; `terms` are the links it gets from
+/// the list of terms, in its order.
+pub fn render(
+    text: &str,
+    headings: &[Heading],
+    terms: &[TermLink],
+    resolve: &mut dyn Resolve,
+) -> Body {
     let events = events(text);
     let mut w = Writer {
         text,
@@ -280,6 +322,7 @@ pub fn render(text: &str, headings: &[Heading], resolve: &mut dyn Resolve) -> Bo
         paragraph_callout: false,
         code: None,
         raw: None,
+        terms,
     };
     let mut at = 0;
     while at < events.len() {
@@ -372,7 +415,7 @@ impl Writer<'_> {
                     } else {
                         t
                     };
-                    self.push(&escape(shown));
+                    self.words(shown, at);
                     self.say(t);
                 }
             }
@@ -406,6 +449,24 @@ impl Writer<'_> {
                 "this Markdown is not one the site knows".into(),
             ),
         }
+    }
+
+    /// The text of the event at `at`, with the links to terms that open or close in it.
+    fn words(&mut self, text: &str, at: usize) {
+        let mut done = 0;
+        for link in self.terms {
+            if link.open.0 == at {
+                self.push(&escape(&text[done..link.open.1]));
+                done = link.open.1;
+                self.push(&term_tag(&link.href, &link.id));
+            }
+            if link.close.0 == at {
+                self.push(&escape(&text[done..link.close.1]));
+                done = link.close.1;
+                self.push("</a>");
+            }
+        }
+        self.push(&escape(&text[done..]));
     }
 
     fn html(&mut self, raw: &str, offset: usize) {
@@ -489,7 +550,10 @@ impl Writer<'_> {
             Tag::Strong => self.push("<strong>"),
             Tag::Strikethrough => self.push("<del>"),
             Tag::Link { dest_url, .. } => match resolve.link(dest_url) {
-                Ok(to) => self.push(&format!("<a href=\"{}\">", escape(&to))),
+                Ok(to) => match resolve.entry(dest_url, &link_words(events, at)) {
+                    Some(id) => self.push(&term_tag(&to, &id)),
+                    None => self.push(&format!("<a href=\"{}\">", escape(&to))),
+                },
                 Err(why) => {
                     self.problem(events[at].1.start, why);
                     self.push("<a>");

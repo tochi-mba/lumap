@@ -28,3 +28,12 @@ output levels, blend widths, transport) plus a fade time.
   second GO of the next cue that comes that soon after one, wherever it comes from: a doubled
   press does not skip a cue. A cue's own GO and Back are never held.
 - **Blackout** (`B`) and **master** are always live and are captured by cues too.
+
+## Change a cue quickly
+
+Right-click a cue for *Quick fade*: *Cut (0 s)* changes at once, the others take 1, 2 or 5 seconds.
+*Update with the live look* does the same as **Update cue**: it overwrites the cue with what is on the
+wall now. Undo brings the old one back.
+
+When a controller is the room lamp, a cue that has its light in it shows a small colour beside its
+name. Click that to change the colour of the light in this cue.

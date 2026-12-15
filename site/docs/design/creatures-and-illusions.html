@@ -186,10 +186,10 @@
 <em>+ Add</em> &gt; <em>Mote Pet</em>. Settings: <em>Pose</em> (<em>Idle</em>, <em>Walk</em>, <em>Sit</em>, <em>Leap</em>, <em>Sleep</em>, <em>Greet</em>), <em>Mood</em>
 (<em>Calm</em>, <em>Playful</em>, <em>Curious</em>, <em>Sleepy</em>; it also sets how briskly it walks), <em>Path</em> (where it
 stands along its path), <em>Scale</em>, <em>Pet colour</em>, <em>Path waypoints</em> (<em>+ Waypoint</em>, <em>Reset path</em>, an x
-and y per point; with none it walks a flat ledge near the bottom), and <em>Patrol speed</em> (in the
+and y per point, and a button that says <em>Remove waypoint</em> for each; with none it walks a flat <a class="term" data-term="ledge" href="room-effects.html">ledge</a> near the bottom), and <em>Patrol speed</em> (in the
 <em>Walk</em> pose it walks the path and back by itself; 0 walks on the spot). After a scan, <em>Snap path
 to scanned ledge</em> puts its path on the longest ledge under its surface, <em>Roam every ledge</em> walks
-them all, and <em>Ledge to walk</em> picks one. Without a scan or a ledge the button is greyed out and
+them all, and <em>Ledge to walk</em> picks one (<em>Choose a ledge</em> until you do). Without a scan or a ledge the button is greyed out and
 says why (<em>Scan this projector in Rig first, ...</em>, <em>The scan found no ledge under the surface
 Mote is on.</em>). Addresses: <code>/source/&lt;id&gt;/pose</code>, <code>mood</code> (by name), <code>position</code>, <code>scale</code>, <code>patrol</code>.</p>
 <h2 id="3d-illusions">3D illusions <a class="heading-link" href="#3d-illusions" aria-label="Link to: 3D illusions"><span aria-hidden="true">#</span></a></h2>
@@ -199,9 +199,9 @@ from the <em>Creatures &amp; 3D</em> tiles or <em>+ Add</em> &gt; <em>3D Illusio
 <em>Radius</em>, <em>Anchor X</em>, <em>Anchor Y</em>, <em>Depth</em> (under 1 it floats in front of the wall, over 1 it sits
 behind it; for the box hole, how deep the hole goes), <em>Spin speed</em> and <em>Illusion colour</em>.
 Addresses: <code>/source/&lt;id&gt;/radius</code>, <code>spin_speed</code>, <code>position/x</code>, <code>position/y</code>, <code>position/depth</code>.</p>
-<p>A viewpoint is a seat: in the scan's <em>Walk around the room (one camera)</em>, tick <em>I watch from
-here</em> on a photo spot. With no viewpoint (<em>(none)</em>), or one without four usable points, the
-object is drawn with no warp for any seat, so the 3D effect does not hold.</p>
+<p>A viewpoint is a seat: in the scan's <em>Walk around the room (one camera)</em>, tick <em><a class="term" data-term="audience-seat" href="../rig/several-cameras.html#what-each-camera-is-for">I watch from
+here</a></em> on a photo spot. With no viewpoint (<em>(none)</em>), or one without four usable points, the
+object is drawn with no <a class="term" data-term="warp" href="surfaces.html">warp</a> for any seat, so the 3D effect does not hold.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -228,5 +228,6 @@ object is drawn with no warp for any seat, so the 3D effect does not hold.</p>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

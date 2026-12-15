@@ -174,6 +174,7 @@
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
           <li class="level-2"><a href="#put-text-where-it-can-be-read">Put text where it can be read</a></li>
+          <li class="level-2"><a href="#where-the-light-cannot-reach">Where the light cannot reach</a></li>
           <li class="level-2"><a href="#focus-optics-and-room-features">Focus, optics and room features</a></li>
         </ul>
       </nav>
@@ -188,8 +189,8 @@ picture is sharp, tinted in signal where it is soft (no fine text or thin lines)
 colour where it is blurred (broad looks only: colour, light, big shapes), and grey where the
 scan read nothing (unknown, not sharp). A key in the corner gives the bands in projector
 pixels of blur (sharp under about 5 px, soft to about 24, blurred beyond), and the pointer
-reads the blur under it (&quot;12 px blur: soft: no fine text&quot;). <em>Simulate room optics</em> (in
-<em>Overlays</em>, off until you turn it on) draws the canvas, stage view, and <em>Whole room</em> view the
+reads the blur under it (&quot;12 px blur: soft: no fine text&quot;). <em><a class="term" data-term="simulate-room-optics" href="#focus-optics-and-room-features">Simulate room optics</a></em> (in
+<em><a class="term" data-term="overlay" href="canvas.html">Overlays</a></em>, off until you turn it on) draws the canvas, stage view, and <em><a class="term" data-term="whole-room" href="whole-room.html">Whole room</a></em> view the
 way the room really shows them: blurred by the scan's focus, dimmed where objects cast shadows
 or block the beam, and lifted slightly by room light washout so you see shadows and readability
 gaps before going live. While it is on, a pill on the canvas says so. It is a preview only: the
@@ -197,23 +198,28 @@ projectors themselves always stay sharp, and toggling it off shows the clean uns
 <h2 id="put-text-where-it-can-be-read">Put text where it can be read <a class="heading-link" href="#put-text-where-it-can-be-read" aria-label="Link to: Put text where it can be read"><span aria-hidden="true">#</span></a></h2>
 <p>Words and clock figures need a surface that is in focus, flat and dark.</p>
 <ul>
-<li>After a scan, the Library says <em>Best for clock/text: &lt;surface&gt;</em> (click it to select that
+<li>After a scan, the <a class="term" data-term="library" href="library.html">Library</a> says <em>Best for clock/text: &lt;surface&gt;</em> (click it to select that
 surface), and warns in the live colour when a target surface is out of focus or read badly; hover for why.</li>
 <li>The <em>Widget gallery</em> checks the surface first. A surface smaller than 48 x 32 projector pixels,
 or one the scan found blurred, greys out every <em>Add</em> button with the reason, for example
 <em>... is too blurry for small text: pick a sharper surface, or refocus the projector and scan
 again.</em> With no scan only the size is checked.</li>
-<li>A clock's inspector offers <em>Flat sharp bands for text</em> from the scan: <em>Use &lt;projector&gt; ·
+<li>A clock's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> offers <em>Flat sharp bands for text</em> from the scan: <em>Use &lt;projector&gt; ·
 &lt;band&gt;</em> moves the surface showing the clock onto that band.</li>
-<li>A widget is light on black: nothing is drawn behind it, so where it is clear the wall stays
+<li>A <a class="term" data-term="widget" href="widgets.html">widget</a> is light on black: nothing is drawn behind it, so where it is clear the wall stays
 dark.</li>
 </ul>
+<h2 id="where-the-light-cannot-reach">Where the light cannot reach <a class="heading-link" href="#where-the-light-cannot-reach" aria-label="Link to: Where the light cannot reach"><span aria-hidden="true">#</span></a></h2>
+<p>An <strong>unreached shadow</strong> is a part of the wall that a projector cannot light, because something stands
+in the way. <em>Unreached shadows</em> in Design's <em><a class="term" data-term="overlay" href="canvas.html">Overlays</a></em> menu shows them after a scan (<em>Show unreached shadows</em>
+when you right-click the canvas). Keep words and
+faces off them, or light that place with a second projector.</p>
 <h2 id="focus-optics-and-room-features">Focus, optics and room features <a class="heading-link" href="#focus-optics-and-room-features" aria-label="Link to: Focus, optics and room features"><span aria-hidden="true">#</span></a></h2>
-<p><em>Focus map</em>, <em>Simulate room optics</em>, <em>Unreached shadows</em> and <em>Room features</em> are in Design's
+<p><em>Focus map</em>, <em>Simulate room optics</em>, <em><a class="term" data-term="unreached-shadow" href="#where-the-light-cannot-reach">Unreached shadows</a></em> and <em>Room features</em> are in Design's
 <em>Overlays</em> menu and are described above. The scan
 results sheet has the same layers as toggles (<em>Relief</em>, <em>Focus blur</em>, <em>Unreached shadows</em>,
-<em>Troubles</em>, <em>Room features</em>). Room features also have their own list in Design's <strong>Library</strong>,
-with <em>Put light here</em> to frame a ledge; see <a href="room-effects.html">Room effects</a>
+<em>Troubles</em>, <em>Room features</em>). Room features also have their own list in Design's <strong><a class="term" data-term="library" href="library.html">Library</a></strong>,
+with <em>Put light here</em> to frame a ledge; see <a class="term" data-term="room-effect" href="room-effects.html">Room effects</a>
 for what the room effects do with them.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
@@ -241,5 +247,6 @@ for what the room effects do with them.</p>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

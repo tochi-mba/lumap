@@ -7,7 +7,8 @@ related: [companion.md]
 Move a character on the wall and make it speak, from a few lines of script.
 
 **Export Companion SDK...** in the *AI Companion* card writes both clients into a folder, with nothing
-else to install. What each call does is in [The companion API](companion.md).
+else to install. (An **SDK** is a folder of ready-made code and examples for connecting your own
+program to something.) What each call does is in [The companion API](companion.md).
 
 ## Python
 

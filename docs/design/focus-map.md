@@ -35,6 +35,13 @@ Words and clock figures need a surface that is in focus, flat and dark.
 - A widget is light on black: nothing is drawn behind it, so where it is clear the wall stays
   dark.
 
+## Where the light cannot reach
+
+An **unreached shadow** is a part of the wall that a projector cannot light, because something stands
+in the way. *Unreached shadows* in Design's *Overlays* menu shows them after a scan (*Show unreached shadows*
+when you right-click the canvas). Keep words and
+faces off them, or light that place with a second projector.
+
 ## Focus, optics and room features
 
 *Focus map*, *Simulate room optics*, *Unreached shadows* and *Room features* are in Design's

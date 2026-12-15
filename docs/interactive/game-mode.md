@@ -35,3 +35,15 @@ ends the game and gives the wall back to your surfaces through the stage's one o
   back when it ends.
 - A *Game surface* that no longer exists, or sits on a projector that is switched off, plays
   the game across the whole stage instead of on nothing.
+
+## Sound and steering
+
+- *Game sounds* chooses where the effects play: *Room speakers*, or *Controller (USB only)* for the
+  small speaker in the controller. That works only with the cable in; without it they stay in the room.
+- *Tilt the controller to steer* moves the paddle when you tilt a PlayStation controller sideways.
+
+## Your own game
+
+With a game of your own on the wall, *Game surface* says where its picture goes: *All surfaces
+(stage)* spreads it over everything you mapped, or pick one surface. *Fallback to Ambient when game
+closes* shows the ambient scene when the game stops, and not a black wall.

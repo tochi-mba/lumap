@@ -8,8 +8,17 @@ Run the show from a fader box or from another program.
 
 ## OSC
 
+[OSC](../reference/glossary.md#osc) is how other programs send lumap small messages such as "master
+to half". Show programs use it (**QLab** on a Mac, which runs sound, light and film from one list),
+so do apps with buttons and faders you lay out yourself on a tablet or phone (**TouchOSC**,
+**Lemur**), and so does **Bitfocus Companion**, the program for boxes of little buttons like the
+Stream Deck. (It has nothing to do with lumap's own [AI Companion](../interactive/companion.md).)
+
 The *Control from other apps (OSC)* card in Perform, Control: set the port and *Start
-listening* (lumap remembers it, 9000 at first), *Stop listening* to close it. The card says
+listening* (lumap remembers it, 9000 at first), *Stop listening* to close it. A **port** is a numbered
+door of the computer: the other program must send to the number lumap listens on. It also asks for
+this computer's **IP address**, the number by which it is found on your network. On the same computer
+that is always `127.0.0.1`. The card says
 how many messages have changed something, and *Copy /cue/go* copies an address to try. `--osc-port` overrides the remembered port for one run (`0` disables).
 OSC keeps running when you open or start another show. Values that are not finite numbers
 (NaN, infinity) are refused. The card's *OSC addresses* list
@@ -25,6 +34,9 @@ The ones most shows use:
 /cue/go
 /cue/opening/go
 ```
+
+Some values are words, and a colour can be a **hex colour**: six letters and numbers for red, green
+and blue, such as `#F5A524` for amber.
 
 Every address, with its range and an example, is in [OSC addresses](../reference/osc.md).
 
@@ -44,7 +56,7 @@ value, so a TouchOSC or Lemur layout follows the app.
    by hand stays closed.
 2. Pick a **Learn target** (master, blackout, GO, stop, the music and ambient levels, every
    cue, every surface's opacity and every projector's brightness, each with its address), or
-   type any address in *Learn address* (*MIDI learn opacity* in a surface inspector fills it
+   type any address in *Learn address*, and the list then reads *Custom address* (*MIDI learn opacity* in a surface inspector fills it
    in). *Fader from* and *Fader to* are the values at the bottom and the top of the fader's
    travel: 0.2 to 0.8 keeps a level between those, and a *from* above the *to* turns the fader
    upside down. Then **Learn fader** (0-127 scaled over that range), **Learn button** (sends

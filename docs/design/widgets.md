@@ -61,6 +61,10 @@ the accent colour) or *Editorial* (a rule under the title with a heavier stroke 
 | *Breath pacer* | A petal of light opening and closing to a breathing rhythm | *Widget mode*: *Box 4-4-4-4*, *4-7-8*, *Coherent 5.5-5.5* |
 | *Kinetic lyrics* | `[mm:ss.xx]` lines in time with the song playing | Typed lines, or an `.lrc` file, or a folder of `.lrc` files matched to the song's title |
 
+The numbers of a **breathing pattern** are seconds: breathe in, hold, breathe out. *4-7-8* is in for
+4, hold for 7, out for 8. *Box 4-4-4-4* holds again after breathing out. *Coherent 5.5-5.5* has no
+hold.
+
 More on the room and studio widgets (what each draws, how often) is in
 [Room and studio widgets](room-widgets.md).
 

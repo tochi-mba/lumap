@@ -2,18 +2,17 @@
 // docs/search.json; this reads that file once, when the box is first used, and looks in it. Nothing
 // is sent anywhere. start() wires a document and does nothing without one.
 
-/** What people type, and what these docs call it. The one place for it. */
+/**
+ * What people type, and the words the page that answers them uses. Another name for a thing
+ * (`beamer` for a projector) is no line here: it stands with the thing in docs/terms.json.
+ */
 export const SYNONYMS = [
   ['black screen', 'nothing on the wall'],
-  ['soft edge', 'edge blending'],
   ['keystone', 'corner pin'],
-  ['mapping', 'warp'],
   ['output', 'projector'],
   ['mask', 'cut-out'],
-  ['remote', 'phone remote'],
   ['lag', 'stutters'],
   ['lag', 'runs late'],
-  ['webcam', 'camera'],
   ['hotkeys', 'keyboard shortcuts'],
 ];
 
@@ -34,12 +33,13 @@ function worth(list) {
   return kept.length ? kept : list;
 }
 
-/** The query, and the query again with each other name of a thing in it. */
-export function variants(query) {
+/** The query, and the query again with the docs' own name for each thing in it. */
+export function variants(query, terms = []) {
+  const names = terms.flatMap(({ name, typed }) => typed.map(other => [other, name]));
   const typed = words(query);
   const line = ` ${typed.join(' ')} `;
   const out = [worth(typed)];
-  for (const [said, called] of SYNONYMS) {
+  for (const [said, called] of [...SYNONYMS, ...names]) {
     const other = ` ${words(called).join(' ')} `;
     if (line.includes(` ${said} `) && !line.includes(other)) out.push(worth(words(line.replace(` ${said} `, other))));
   }
@@ -84,10 +84,38 @@ export function entries(index) {
   })));
 }
 
-/** The best answers to what was typed, best first, each with the words that found it. */
-export function search(all, query) {
+/** The terms of the index, each with its spellings in small letters. */
+export function glossary(index) {
+  return (index.terms ?? []).map(([name, typed, says, url]) => ({
+    name, says, url, typed: typed.map(other => words(other).join(' ')),
+  }));
+}
+
+/**
+ * The term somebody asks for: the one with this very spelling, or its plural, or else the shortest
+ * name that starts with what was typed so far.
+ */
+export function meaning(terms, query) {
+  const asked = words(query).join(' ');
+  if (asked.length < 2) return null;
+  const spelled = term => [words(term.name).join(' '), ...term.typed];
+  const same = text => text === asked || `${text}s` === asked;
+  return terms.find(term => spelled(term).some(same))
+    ?? terms
+      .filter(term => asked.length > 2 && words(term.name).join(' ').startsWith(asked))
+      .sort((a, b) => a.name.length - b.name.length)[0]
+    ?? null;
+}
+
+/**
+ * The best answers to what was typed, best first, each with the words that found it. A word the
+ * docs explain comes before the pages, as `{ term }`.
+ */
+export function search(all, query, terms = []) {
   const best = new Map();
-  variants(query).forEach((typed, i) => {
+  const term = meaning(terms, query);
+  const first = term ? [{ term, words: words(query) }] : [];
+  variants(query, terms).forEach((typed, i) => {
     if (!typed.length) return;
     for (const entry of all) {
       const points = score(typed, entry) * (i ? 0.8 : 1);
@@ -95,14 +123,16 @@ export function search(all, query) {
     }
   });
   const shown = new Map();
-  return [...best.values()]
+  const pages = [...best.values()]
     .sort((a, b) => b.points - a.points)
     .filter(({ entry }) => {
+      // The place that explains the term is there already, and its glossary entry says the same.
+      if (term && (entry.url === term.url || (entry.title === 'Glossary' && entry.heading === term.name))) return false;
       const count = (shown.get(entry.page) ?? 0) + 1;
       shown.set(entry.page, count);
       return count <= PER_PAGE;
-    })
-    .slice(0, LIMIT);
+    });
+  return [...first, ...pages].slice(0, LIMIT);
 }
 
 /** A text cut into `[piece, found]`, where a found piece starts a word of the query. */
@@ -167,7 +197,7 @@ export function wireSearch(doc, { fetcher, go, address }) {
   const load = () => {
     index ??= fetcher(base.href)
       .then(response => (response.ok ? response.json() : Promise.reject(new Error('no index'))))
-      .then(entries);
+      .then(list => ({ pages: entries(list), terms: glossary(list) }));
     return index;
   };
   const mark = to => {
@@ -188,20 +218,26 @@ export function wireSearch(doc, { fetcher, go, address }) {
     }
   };
   const show = results => {
-    options = results.map(({ entry, words: query }, i) => {
+    options = results.map(({ entry, term, words: query }, i) => {
       const item = doc.createElement('li');
       item.id = `docs-result-${i}`;
       item.setAttribute('role', 'option');
       const link = doc.createElement('a');
-      const href = new URL(entry.url, base).href;
+      const href = new URL((term ?? entry).url, base).href;
       link.setAttribute('href', href);
       link.setAttribute('tabindex', '-1');
       const place = doc.createElement('small');
-      place.textContent = entry.heading ? `${entry.section} > ${entry.title}` : entry.section;
       const name = doc.createElement('strong');
-      write(name, entry.heading || entry.title, query);
       const line = doc.createElement('p');
-      write(line, snippet(entry.text, query), query);
+      if (term) {
+        place.textContent = 'What it is';
+        write(name, term.name, query);
+        line.textContent = term.says;
+      } else {
+        place.textContent = entry.heading ? `${entry.section} > ${entry.title}` : entry.section;
+        write(name, entry.heading || entry.title, query);
+        write(line, snippet(entry.text, query), query);
+      }
       link.append(place, name, line);
       item.append(link);
       return { item, href };
@@ -221,7 +257,8 @@ export function wireSearch(doc, { fetcher, go, address }) {
     }
     let results;
     try {
-      results = search(await load(), query);
+      const { pages, terms } = await load();
+      results = search(pages, query, terms);
     } catch {
       index = null;
       status.textContent = 'The search list could not be read. Try again, or use the topics below.';

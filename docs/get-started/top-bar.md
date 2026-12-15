@@ -55,6 +55,23 @@ live* while the wall is held. When several things are in the way it names the fi
 many more there are. A live show has the same line under **LIVE LOCK**, and the phone remote at the
 top of its page. If you are editing and the wall does not change, look here first.
 
+## Hold Wall
+
+Change the show without anybody seeing you work. *Hold Wall*, in the output pill, freezes what every
+projector shows. Your changes then stay on the canvas. When you like them, *Push to Wall (Fade)*
+puts them on the wall, and the wall stays held for the next change. *Resume Live* ends the hold:
+from then on every change shows on the wall at once. While the wall is held, the output pill says
+`HOLDING WALL` and the bar above the canvas says *Wall held*. A blackout still works.
+
+Right-click menus call it *Hold wall snapshot*, and *Let the wall go live again* to end it. After a push
+the status bar says *Pushed changes to wall (fade)*. The change arrives at once today; the fade is not built yet.
+
+## Test Card
+
+*Test Card*, in the output pill, puts an alignment grid on every projector at once, so you can
+focus them and see where they reach. Choose it again to take the grid away. It never changes your
+show.
+
 ## Command palette
 
 `Ctrl+K`, the *Ctrl+K* button, or *Menu > Command palette…* opens it. Type part of a name: it finds

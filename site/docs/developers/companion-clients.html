@@ -183,7 +183,8 @@
 <h1 id="companion-clients-for-python-and-node">Companion clients for Python and Node</h1>
 <p>Move a character on the wall and make it speak, from a few lines of script.</p>
 <p><strong>Export Companion SDK...</strong> in the <em>AI Companion</em> card writes both clients into a folder, with nothing
-else to install. What each call does is in <a href="companion.html">The companion API</a>.</p>
+else to install. (An <strong>SDK</strong> is a folder of ready-made code and examples for connecting your own
+program to something.) What each call does is in <a href="companion.html">The companion API</a>.</p>
 <h2 id="python">Python <a class="heading-link" href="#python" aria-label="Link to: Python"><span aria-hidden="true">#</span></a></h2>
 <div class="code-block"><button class="copy-button" type="button" data-copy="from lumap_companion import CompanionClient&#10;&#10;ai = CompanionClient()&#10;ai.move(0.62, 0.38, surface=&quot;wall-right&quot;)&#10;ai.say(&quot;Stage calibrated!&quot;, mood=&quot;happy&quot;, speak=True)&#10;ai.card(title=&quot;Rig&quot;, bullets=[&quot;60 fps&quot;, &quot;12 cues&quot;], progress=1.0)&#10;events = ai.events(since=0)">Copy</button><pre tabindex="0"><code class="language-python">from lumap_companion import CompanionClient
 
@@ -202,7 +203,7 @@ const zones = await ai.zones();
 const frame = await ai.viewPng();</code></pre></div>
 <h2 id="where-it-may-stand">Where it may stand <a class="heading-link" href="#where-it-may-stand" aria-label="Link to: Where it may stand"><span aria-hidden="true">#</span></a></h2>
 <p>Every move keeps off places that are out of focus, in shadow, cluttered, not mapped, or that you
-marked as a dead zone. <em>What your AI sees</em> in the <em>AI Companion</em> card shows the picture it gets: the
+marked as a <a class="term" data-term="dead-zone" href="../interactive/companion.html">dead zone</a>. <em>What your AI sees</em> in the <em><a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a></em> card shows the picture it gets: the
 clean picture, the wall as it really looks, both side by side, or with the unreadable parts cut out.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
@@ -229,5 +230,6 @@ clean picture, the wall as it really looks, both side by side, or with the unrea
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

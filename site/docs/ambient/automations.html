@@ -176,6 +176,7 @@
           <li class="level-2"><a href="#starting-from-a-blueprint">Starting from a blueprint</a></li>
           <li class="level-2"><a href="#the-card">The card</a></li>
           <li class="level-2"><a href="#triggers">Triggers</a></li>
+          <li class="level-3"><a href="#let-another-service-start-a-rule">Let another service start a rule</a></li>
           <li class="level-2"><a href="#conditions">Conditions</a></li>
           <li class="level-2"><a href="#actions">Actions</a></li>
           <li class="level-2"><a href="#where-to-find-them">Where to find them</a></li>
@@ -186,15 +187,16 @@
 <h1 id="automations">Automations</h1>
 <p>When something happens, do something: rules for the room.</p>
 <p>Automations make the room react by itself: <strong>WHEN</strong> something happens, <strong>AND IF</strong> the room
-allows it, <strong>THEN DO</strong> something. They live at the top of the Ambient workspace's panel, above
+allows it, <strong>THEN DO</strong> something. They live at the top of the <a class="term" data-term="ambient" href="room-switch.html">Ambient</a> workspace's panel, above
 the Room Lamp, and are saved in the show file.</p>
 <h2 id="starting-from-a-blueprint">Starting from a blueprint <a class="heading-link" href="#starting-from-a-blueprint" aria-label="Link to: Starting from a blueprint"><span aria-hidden="true">#</span></a></h2>
 <p>The blueprint buttons are grouped by what starts them: <em>Time and sun</em>, <em>Room and presence</em>,
 <em>Notifications</em>, <em>Devices and controller</em>. A blueprint names things by what they are for (a
-hallway, a status panel, a mix cue, a camera zone). When you add one, lumap points each of those
+hallway, a status panel, a mix <a class="term" data-term="cue" href="../perform/cues.html">cue</a>, a camera zone). When you add one, lumap points each of those
 at the closest thing your show has (a surface whose name holds &quot;hallway&quot;, the ambient piece
 showing your devices, the cue called &quot;Big Mix&quot;) and says in the status line what it moved, or
-what it could not find. <em>+ Blank rule</em> starts from nothing.</p>
+what it could not find. <em>+ Blank rule</em> starts from nothing, as a rule called
+<em>Custom rule</em>. When you have rules, the blueprints are folded under <em>Starter recipes</em>.</p>
 <h2 id="the-card">The card <a class="heading-link" href="#the-card" aria-label="Link to: The card"><span aria-hidden="true">#</span></a></h2>
 <p>Each rule is one card that reads as a sentence in three lanes:</p>
 <ul>
@@ -216,12 +218,12 @@ trace for <em>Try this rule now</em>, <em>Turn rule off</em> (or on), <em>Duplic
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Triggers"><table class="api-table">
 <thead><tr><th scope="col">WHEN</th><th scope="col">Comes from</th></tr></thead>
 <tbody>
-<tr><td>Notification</td><td>The phone remote's <code>/api/notify</code>, OSC <code>/notify/&lt;topic&gt;</code>, the lab, or <em>Send test notification</em></td></tr>
-<tr><td>Cue GO</td><td>A cue starting</td></tr>
-<tr><td>Ambient changes</td><td>The ambient scene coming onto or leaving the wall</td></tr>
-<tr><td>Camera zone, Hand gesture</td><td>Somebody coming into one of the camera's zones, or a hand gesture; nothing needs to be tied to it with Camera learn</td></tr>
+<tr><td>Notification</td><td>The phone remote's <code>/api/notify</code>, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> <code>/notify/&lt;topic&gt;</code>, the lab, or <em>Send test notification</em></td></tr>
+<tr><td>Cue <a class="term" data-term="go" href="../perform/cues.html">GO</a></td><td>A cue starting</td></tr>
+<tr><td><a class="term" data-term="ambient" href="room-switch.html">Ambient</a> changes</td><td>The ambient scene coming onto or leaving the wall</td></tr>
+<tr><td>Camera zone, Hand <a class="term" data-term="gesture" href="../interactive/zones-and-gestures.html">gesture</a></td><td>Somebody coming into one of the camera's zones, or a hand gesture; nothing needs to be tied to it with Camera learn</td></tr>
 <tr><td>Controller button</td><td>A controller button press (not while a built-in game has the controller)</td></tr>
-<tr><td>Time of day</td><td>The clock entering a part of the day; with <em>Follow real sun</em> the parts follow today's sun</td></tr>
+<tr><td>Time of day</td><td>The clock entering a part of the day; with <em><a class="term" data-term="follow-real-sun" href="day-parts.html#follow-the-real-sun">Follow real sun</a></em> the parts follow today's sun</td></tr>
 <tr><td>Sun event</td><td>Sunrise or sunset: today's real ones with <em>Follow real sun</em>, else 07:00 and 18:00</td></tr>
 <tr><td>Schedule</td><td>A weekday (or every day) at an hour and minute</td></tr>
 <tr><td>Battery low</td><td>The laptop's or the linked phone's battery crossing below a percentage, off the charger (Windows)</td></tr>
@@ -236,27 +238,39 @@ trace for <em>Try this rule now</em>, <em>Turn rule off</em> (or on), <em>Duplic
 same: a rule that is on and waits for a zone, a gesture or an empty room starts it and keeps it
 running. One visit fires a <em>Camera zone</em> rule once: somebody who comes in, stands still and walks
 out again is one visit, however long they stay (up to five minutes without moving).</p>
+<p>A trigger can be wide or narrow. Left empty, it means any: <em>Any camera zone</em>, <em>Any hand gesture</em>,
+<em>Presence changes</em>. On the card the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> reads <em>Ambient turns on</em> or <em>Ambient turns off</em>, and
+shaking a phone that is the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> reads <em>Controller shaken</em>.</p>
+<p>To see whether your rules answer, fill in <em>Test topic</em> and <em>Test message</em> and press <em>Send test
+notification</em>. It is a real notification: every rule that waits for it runs.</p>
+<h3 id="let-another-service-start-a-rule">Let another service start a rule <a class="heading-link" href="#let-another-service-start-a-rule" aria-label="Link to: Let another service start a rule"><span aria-hidden="true">#</span></a></h3>
+<p>Home Assistant, a phone shortcut or any other service can tell lumap that something happened, and a
+<em>Notification</em> rule answers it. It does that with a <strong>webhook</strong>: a web address the service calls when
+the thing happens. Open <em>Webhook &amp; OSC notifications</em> under your rules, press <em>Start remote webhook</em>,
+and copy the address it shows into the other service. The address holds a secret part, so give it
+only to services you trust. The line under it shows the words to send.</p>
 <h2 id="conditions">Conditions <a class="heading-link" href="#conditions" aria-label="Link to: Conditions"><span aria-hidden="true">#</span></a></h2>
 <p><em>Between hours</em>, <em>Ambient is on</em>, <em>Show is running</em>, and <em>Sun is up</em> (untick it for <em>After
 sunset</em>).</p>
 <h2 id="actions">Actions <a class="heading-link" href="#actions" aria-label="Link to: Actions"><span aria-hidden="true">#</span></a></h2>
-<p>Rumble, flash the controller's LED, the Room Lamp's mode, a wall notice, a cue GO, any
-parameter (a number, on or off, or text), the ambient scene on or off, blackout, show or hide a
+<p><a class="term" data-term="rumble" href="../rig/sticks-and-rumble.html">Rumble</a>, flash the controller's LED, the <a class="term" data-term="room-lamp" href="room-lamp.html">Room Lamp</a>'s mode, a <em>Wall toast</em> (a short message that
+shows on the wall for a few seconds and goes), a cue <a class="term" data-term="go" href="../perform/cues.html">GO</a>, any
+parameter (a number, on or off, or text), the ambient scene on or off (<em>Send ambient away</em>), blackout, show or hide a
 surface or an ambient piece (a surface's name also hides the pieces that take its place), a
 bright pulse over a mapped surface on the projector (<em>Flash surface</em>), an Atmosphere, a style
 pack, one ambient piece, and the room pet's pose.</p>
-<p>Everything a rule changes in the show goes through the same checks as a person: in show mode a
-rule cannot change what the live show refuses, flashes and notices stay dark during a blackout,
-and an Atmosphere is sent as the <code>apply_atmosphere</code> command, so it is refused while a show has
-the room (a show running by itself, music playing, a cue fading or a list part way through)
+<p>Everything a rule changes in the show goes through the same checks as a person: in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> a
+rule cannot change what the live show refuses, flashes and notices stay dark during a <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>,
+and an <a class="term" data-term="atmosphere" href="atmospheres.html">Atmosphere</a> is sent as the <code>apply_atmosphere</code> command, so it is refused while a show has
+the room (a show running by itself, music playing, a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> fading or a list part way through)
 exactly as the companion's changes to the ambient scene are, and refused too while the room is
 taken over by hand until <em>Resume Auto</em>. The refusal is in the rule's trace and the command
 log. A rule's Atmosphere never takes the room over itself, and a rule with an Atmosphere counts
-as automation, so a person's change by hand holds it off. OSC, MCP and the phone can send the
+as automation, so a person's change by hand holds it off. <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, <a class="term" data-term="mcp" href="../developers/mcp.html">MCP</a> and the phone can send the
 same command (<code>{&quot;cmd&quot;: &quot;apply_atmosphere&quot;, &quot;preset&quot;: &quot;Calm night&quot;}</code>). A rule edited, added or switched while
 live is written to the show file a moment later, so the room keeps it after a restart.</p>
 <h2 id="where-to-find-them">Where to find them <a class="heading-link" href="#where-to-find-them" aria-label="Link to: Where to find them"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Automations (<code>IFTTT</code>).</strong> The Ambient workspace's panel opens with <em>Automations</em>:
+<p><strong>Automations.</strong> The <a class="term" data-term="ambient" href="room-switch.html">Ambient</a> <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>'s panel opens with <em>Automations</em>:
 <code>WHEN -&gt; AND IF -&gt; THEN DO</code> recipe cards triggered by notifications, cues, the sun, schedules,
 battery, Wi-Fi, the empty or returning room, presence, music, the rig moving, camera zones or
 controller buttons. Each card shows a one-line <em>Live trace</em> of what it did last and why, and
@@ -287,5 +301,6 @@ blueprints are fitted to your show.</p>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

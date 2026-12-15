@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  LIMIT, SYNONYMS, entries, isTyping, marked, move, score, search, snippet, start, variants,
+  LIMIT, SYNONYMS, entries, glossary, isTyping, marked, meaning, move, score, search, snippet, start, variants,
   wireSearch, words,
 } from '../../site/search.js';
 import { FakeDocument, FakeElement } from './fake-dom.mjs';
@@ -27,17 +27,24 @@ const INDEX = {
     },
   ],
 };
+const TERMS = glossary({
+  terms: [
+    ['corner pin', ['corner-pin', 'four corners'], 'Four corners you drag.', 'design/corner-pin.html'],
+    ['corner', [], 'Where two walls meet.', 'rig/projectors.html#identify-a-projector'],
+    ['GO', [], 'The button that starts the next cue.', 'perform/cues.html'],
+  ],
+});
 const ALL = entries(INDEX);
 const urls = results => results.map(({ entry }) => entry.url);
 
+const REAL = JSON.parse(readFileSync(new URL('../../site/docs/search.json', import.meta.url), 'utf8'));
+
 test('the generated list answers what people ask first', () => {
-  const real = entries(JSON.parse(readFileSync(new URL('../../site/docs/search.json', import.meta.url), 'utf8')));
+  const real = entries(REAL);
   for (const [query, page, heading] of [
     ['midi learn', 'perform/control.html', 'MIDI learn'],
-    ['blend gamma', 'reference/glossary.html', 'blend gamma'],
     ['phone remote', 'interactive/phone-remote.html', ''],
     ['ffmpeg', 'get-started/files.html', 'Where ffmpeg comes from'],
-    ['blackout', 'reference/glossary.html', 'blackout'],
     ['scan the room', 'rig/scan.html', ''],
   ]) {
     const top = search(real, query).slice(0, 3).map(({ entry }) => `${entry.page} ${entry.heading}`);
@@ -45,9 +52,45 @@ test('the generated list answers what people ask first', () => {
   }
 });
 
+test('any spelling of a word gives what it means first', () => {
+  const pages = entries(REAL);
+  const terms = glossary(REAL);
+  for (const [typed, name] of [
+    ['Light Bridge', 'Light Bridge'], ['keystone', 'keystone'], ['soft edge', 'edge blending'],
+    ['Magic Wand', 'Pick Surface'], ['PS5', 'DualSense'], ['PS4 controller', 'DualSense'],
+    ['beamer', 'projector'], ['webcam', 'camera'], ['seam', 'edge blending'], ['dark', 'blackout'],
+    ['playlist', 'setlist'], ['text to speech', 'TTS'], ['remote', 'phone remote'], ['mapping', 'warp'],
+    ['cues', 'cue'], ['blend gamma', 'blend gamma'],
+  ]) {
+    const [first, ...rest] = search(pages, typed, terms);
+    assert.equal(first.term?.name, name, typed);
+    assert.ok(rest.length > 0 && rest.every(({ term }) => !term), `${typed}: then the pages`);
+  }
+});
+
 test('every other name leads to something in the generated list', () => {
-  const real = entries(JSON.parse(readFileSync(new URL('../../site/docs/search.json', import.meta.url), 'utf8')));
-  for (const [said] of SYNONYMS) assert.ok(search(real, said).length > 0, said);
+  for (const [said] of SYNONYMS) assert.ok(search(entries(REAL), said).length > 0, said);
+});
+
+test('a term is known by any spelling, its plural, or the start of its name', () => {
+  const name = query => meaning(TERMS, query)?.name;
+  assert.equal(name('Corner-pin'), 'corner pin');
+  assert.equal(name('four corners'), 'corner pin');
+  assert.equal(name('corner pins'), 'corner pin');
+  assert.equal(name('corn'), 'corner', 'the shortest');
+  assert.equal(name('go'), 'GO');
+  assert.equal(name('co'), undefined, 'too little to guess from');
+  assert.equal(name('g'), undefined);
+  assert.equal(name('banana'), undefined);
+  assert.deepEqual(glossary({}), []);
+});
+
+test('the place that explains a term is not listed twice', () => {
+  const results = search(ALL, 'four corners', TERMS);
+  assert.equal(results[0].term.name, 'corner pin');
+  assert.deepEqual(results.slice(1), []);
+  const book = entries({ pages: [{ section: 'Reference', title: 'Glossary', url: 'g.html', parts: [['GO', 'go', 'Go.'], ['GO guard', 'go-guard', 'Go.']] }] });
+  assert.deepEqual(search(book, 'go', TERMS).slice(1).map(({ entry }) => entry.heading), ['GO guard']);
 });
 
 test('words are small letters and numbers', () => {
@@ -59,6 +102,7 @@ test('a query is also asked with the names the docs use', () => {
   assert.deepEqual(variants('Keystone fix'), [['keystone', 'fix'], ['corner', 'pin', 'fix']]);
   assert.deepEqual(variants('phone remote'), [['phone', 'remote']], 'it is the docs\' name already');
   assert.deepEqual(variants('how do I scan the room'), [['scan', 'room']], 'common words are not looked for');
+  assert.deepEqual(variants('four corners', TERMS), [['four', 'corners'], ['corner', 'pin']]);
   assert.deepEqual(variants('the'), [['the']], 'unless they are all there is');
 });
 
@@ -157,6 +201,16 @@ test('typing lists results that open at their heading', async () => {
   await p.type('projector');
   assert.equal(p.status.textContent, '3 results');
   assert.equal(p.list.children[0].children[0].children[0].words, 'Rig');
+});
+
+test('a word the docs explain comes first, with its sentence', async () => {
+  const terms = [['Light Bridge', ['bridge'], 'Light that leaves the wall.', 'ambient/room-lamp.html#light-bridge']];
+  const p = page(async () => ({ ok: true, json: async () => ({ ...INDEX, terms }) }));
+  await p.type('light bri');
+  assert.equal(p.status.textContent, '1 result');
+  const [link] = p.list.children[0].children;
+  assert.equal(link.getAttribute('href'), 'https://example.org/docs/ambient/room-lamp.html#light-bridge');
+  assert.deepEqual(link.children.map(child => child.words), ['What it is', 'Light Bridge', 'Light that leaves the wall.']);
 });
 
 test('arrows mark a result, Enter opens it and Escape clears', async () => {

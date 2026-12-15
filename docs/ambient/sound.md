@@ -10,8 +10,15 @@ Give a piece a sound that comes from where it is on the wall.
 the hallway). It is heard from where the piece is: more in the left speaker for a piece on
 the left, and quieter and duller the farther away it is, so a bird down the hallway sounds
 far off. A sound can follow a track (where a character is at each moment of its film), so it
-moves with what is seen and goes muffled while the character is behind a door. Sounds play
-while the scene is up and stop when a show takes over. *Ambient sound* in the top bar and on
+moves with what is seen and goes muffled while the character is behind a door. This is called
+**spatial sound**. *Near to far* on a piece sets the distance by hand: 0 is close to the wall, 1 is
+quiet and muffled.
+
+lumap has six sounds of its own, such as *Rain on the window* and *Night garden*. A **drone** is one
+long, steady note under everything else; the *Tanpura drone* is the sound of the tanpura, an Indian
+string instrument.
+
+Sounds play while the scene is up and stop when a show takes over. *Ambient sound* in the top bar and on
 the show-mode screen (the `M` key, `/ambient/sound`) mutes or hears them all at once;
 *Ambient sound level* sets how loud. In the Ambient workspace, each piece has a
 **Customize** button that opens a drawer under it: its own style (*Piece style*), whether it
