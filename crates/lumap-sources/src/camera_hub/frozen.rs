@@ -1,5 +1,5 @@
 //! Watching a running camera that is stuck: its stream goes on sending one and the same picture
-//! (a phone webcam does that), or sends no more pictures without ever ending. [`Stuck`] looks
+//! (a phone webcam does that), or sends no more pictures without ever ending. `Stuck` looks
 //! at a stream on every frame it is wanted and says when to open it afresh, which is often all
 //! it takes. Until then nobody may take its picture for the room as it is now.
 
