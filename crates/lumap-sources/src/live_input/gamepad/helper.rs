@@ -1,18 +1,28 @@
 //! The Windows helper: a `PowerShell` child that polls all four `XInput` slots, drives each
-//! slot's motors, and holds up to four Sony HID handles (a `DualSense` or `DualShock` 4 on the
-//! cable or Bluetooth), reading each one's input reports on a thread of its own (`ReadFile` on
-//! a second handle, so writes never wait behind a read) and writing the output reports lumap
-//! builds ([`super::sony`]). Started once and kept while the hub lives.
+//! slot's motors, and holds up to [`MAX_SONY`] Sony HID handles (a `DualSense` or `DualShock` 4
+//! on the cable or Bluetooth). Started once and kept while the hub lives.
+//!
+//! One pad never waits for another. Each Sony handle has a thread that reads it and a thread
+//! that writes it (`ReadFile` and `WriteFile` on handles of their own, with no lock held), and a
+//! report that waits is replaced by a newer one, so a Bluetooth pad that has gone away holds up
+//! its own light bar and nothing else. Looking for pads that were plugged in has a thread too:
+//! opening one asks it questions, and a dying pad answers slowly. A handle is closed by the
+//! thread that uses it, because closing it from another would wait for the same slow pad; until
+//! both have let go, the same pad is not opened again, so there are never more than two threads
+//! to a pad.
+//!
+//! A pad's address is its serial number over Bluetooth. On the cable it has none, so it is asked
+//! for the address it pairs with: the same pad has the same id either way, in any USB port.
 //!
 //! Protocol, stdin: `R <l> <r> <ms> <hz_x10> [<slot>]` (`XInput` rumble; no slot = the first
 //! pad, `R 0 0 0 0` stops every slot), `H <hex> [<idx>]` (raw output report for Sony handle
-//! `idx`, `0` when not said). Stdout, every 10 ms: one
-//! `X 1 <lx> <ly> <rx> <ry> <lt> <rt> <buttons> <hid> <slot>` line per connected slot, or
-//! `X 0 0 0 0 0 0 0 0 <hid>` when none is, where `<hid>` is `0` or handle 0's
-//! `<pid>:<out_len>`; then one `S <idx> <pid>:<out_len> <serial|-> <hex|->` line per open
-//! Sony handle with the latest input report it read.
+//! `idx`, `0` when not said). The end of stdin ends the helper, after what waits is written.
+//! Stdout, every 10 ms: one `X 1 <lx> <ly> <rx> <ry> <lt> <rt> <buttons> <hid> <slot>` line per
+//! connected slot, or `X 0 0 0 0 0 0 0 0 <hid>` when none is, where `<hid>` is `0` or the first
+//! open handle's `<pid>:<out_len>`; then one `S <idx> <pid>:<out_len> <serial|-> <hex|->` line
+//! per open Sony handle with the latest input report it read.
 
-use super::sony::parse_sony_line;
+use super::sony::{parse_sony_line, MAX_SONY};
 use super::{parse_xinput_slot_line, Shared};
 use std::io::{BufRead, BufReader};
 use std::process::{Child, ChildStdin, Stdio};
@@ -31,6 +41,7 @@ pub(super) fn spawn_xinput(
 $ErrorActionPreference = 'Stop';
 Add-Type -TypeDefinition @'
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 public static class LumapPad {
@@ -83,36 +94,57 @@ public static class LumapPad {
     public static State[] Pads = new State[4];
     public static bool[] Live = new bool[4];
 
-    // Sony HID handles: one to write, one to read on its own thread, per pad.
-    const int MaxSony = 4;
-    static IntPtr[] _hw = new IntPtr[] { None, None, None, None };
-    static IntPtr[] _hr = new IntPtr[] { None, None, None, None };
+    // Sony HID handles: one to write and one to read per pad, each used by a thread of its own.
+    // _raw is the next report to write (a newer one takes its place), _held the paths some
+    // thread still has open.
+    const int MaxSony = __MAX_SONY__;
+    static IntPtr[] _hw = Closed();
+    static IntPtr[] _hr = Closed();
     static ushort[] _pid = new ushort[MaxSony];
     static int[] _outLen = new int[MaxSony];
     static long[] _gen = new long[MaxSony];
-    static string[] _path = new string[MaxSony];
     static string[] _serial = new string[MaxSony];
     static byte[][] _in = new byte[MaxSony][];
     static byte[][] _raw = new byte[MaxSony][];
-    static long _nextHidProbeTicks;
+    static bool[] _writing = new bool[MaxSony];
+    static AutoResetEvent[] _wake = new AutoResetEvent[MaxSony];
+    static Dictionary<string, int> _held = new Dictionary<string, int>();
+    public static volatile bool Ended;
+
+    static IntPtr[] Closed() {
+        var all = new IntPtr[MaxSony];
+        for (int k = 0; k < MaxSony; k++) all[k] = None;
+        return all;
+    }
+
+    static bool IsDualSense(ushort pid) { return pid == 0x0CE6 || pid == 0x0DF2; }
 
     static bool IsSonyPad(ushort pid) {
-        return pid == 0x09CC || pid == 0x05C4 || pid == 0x0BA0 || pid == 0x0CE6 || pid == 0x0DF2;
+        return pid == 0x09CC || pid == 0x05C4 || pid == 0x0BA0 || IsDualSense(pid);
     }
 
     public static string HidTag() {
-        lock (_lock) { return _hw[0] == None ? "0" : (_pid[0].ToString() + ":" + _outLen[0].ToString()); }
+        lock (_lock) {
+            for (int k = 0; k < MaxSony; k++) {
+                if (_hw[k] != None) return _pid[k].ToString() + ":" + _outLen[k].ToString();
+            }
+        }
+        return "0";
     }
 
-    // One "S <idx> <pid>:<out_len> <serial|-> <hex|->" line, or null when the handle is closed.
-    public static string SonyLine(int i) {
+    // One "S <idx> <pid>:<out_len> <serial|-> <hex|->" line per open handle.
+    public static string SonyLines() {
+        var all = new System.Text.StringBuilder();
         lock (_lock) {
-            if (_hw[i] == None) return null;
-            string ser = string.IsNullOrEmpty(_serial[i]) ? "-" : _serial[i];
-            byte[] r = _in[i];
-            string hex = (r == null || r.Length == 0) ? "-" : BitConverter.ToString(r).Replace("-", "");
-            return "S " + i.ToString() + " " + _pid[i].ToString() + ":" + _outLen[i].ToString() + " " + ser + " " + hex;
+            for (int i = 0; i < MaxSony; i++) {
+                if (_hw[i] == None) continue;
+                byte[] r = _in[i];
+                all.Append("S ").Append(i).Append(' ').Append(_pid[i]).Append(':').Append(_outLen[i]).Append(' ');
+                all.Append(string.IsNullOrEmpty(_serial[i]) ? "-" : _serial[i]).Append(' ');
+                all.Append((r == null || r.Length == 0) ? "-" : BitConverter.ToString(r).Replace("-", "")).Append('\n');
+            }
         }
+        return all.ToString();
     }
 
     public static void StartStdinReader() {
@@ -144,9 +176,12 @@ public static class LumapPad {
                     }
                     int hi = 0; int hk;
                     if (p.Length >= 3 && int.TryParse(p[2], out hk) && hk >= 0 && hk < MaxSony) hi = hk;
-                    if (ok) { lock (_lock) { _raw[hi] = raw; } }
+                    if (ok) {
+                        lock (_lock) { if (_hw[hi] != None) { _raw[hi] = raw; _wake[hi].Set(); } }
+                    }
                 }
             }
+            Ended = true;
         });
         t.IsBackground = true;
         t.Start();
@@ -157,21 +192,42 @@ public static class LumapPad {
         try { Set14(slot, ref v); } catch (DllNotFoundException) { Set91(slot, ref v); }
     }
 
-    // Call with _lock held.
+    // Call with _lock held. Ends both threads of a handle; each closes its own.
     static void CloseSony(int i) {
         _gen[i]++;
-        if (_hr[i] != None) { CancelIoEx(_hr[i], IntPtr.Zero); CloseHandle(_hr[i]); _hr[i] = None; }
-        if (_hw[i] != None) { CloseHandle(_hw[i]); _hw[i] = None; }
-        _pid[i] = 0; _outLen[i] = 0; _path[i] = null; _serial[i] = null; _in[i] = null; _raw[i] = null;
+        if (_hr[i] != None) { CancelIoEx(_hr[i], IntPtr.Zero); _hr[i] = None; }
+        if (_hw[i] != None) { CancelIoEx(_hw[i], IntPtr.Zero); _hw[i] = None; }
+        if (_wake[i] != null) { _wake[i].Set(); _wake[i] = null; }
+        _pid[i] = 0; _outLen[i] = 0; _serial[i] = null; _in[i] = null; _raw[i] = null; _writing[i] = false;
     }
 
-    // Call with _lock held.
-    static void WriteRaw(int i, byte[] raw) {
-        if (_hw[i] == None || _outLen[i] < 1 || raw == null) return;
-        byte[] pkt = new byte[_outLen[i]];
-        Array.Copy(raw, pkt, Math.Min(raw.Length, pkt.Length));
-        uint wr = 0;
-        if (!WriteFile(_hw[i], pkt, (uint)pkt.Length, out wr, IntPtr.Zero)) { CloseSony(i); }
+    static void LetGo(IntPtr h, string path) {
+        CloseHandle(h);
+        lock (_lock) {
+            int n;
+            if (_held.TryGetValue(path, out n) && n > 1) _held[path] = n - 1; else _held.Remove(path);
+        }
+    }
+
+    static void StartWriter(int i, IntPtr h, int len, long gen, string path, AutoResetEvent wake) {
+        var t = new Thread(() => {
+            while (true) {
+                byte[] raw;
+                lock (_lock) {
+                    if (_gen[i] != gen) break;
+                    raw = _raw[i]; _raw[i] = null; _writing[i] = raw != null;
+                }
+                if (raw == null) { wake.WaitOne(1000); continue; }
+                byte[] pkt = new byte[len];
+                Array.Copy(raw, pkt, Math.Min(raw.Length, len));
+                uint wr = 0;
+                bool ok = WriteFile(h, pkt, (uint)len, out wr, IntPtr.Zero);
+                lock (_lock) { if (!ok && _gen[i] == gen) CloseSony(i); }
+            }
+            LetGo(h, path);
+        });
+        t.IsBackground = true;
+        t.Start();
     }
 
     static void Level(int k, long now, out ushort l, out ushort r) {
@@ -186,7 +242,7 @@ public static class LumapPad {
         if (on) { l = _tL[k]; r = _tR[k]; }
     }
 
-    static void StartReader(int i, IntPtr h, int len, long gen) {
+    static void StartReader(int i, IntPtr h, int len, long gen, string path) {
         var t = new Thread(() => {
             byte[] buf = new byte[len];
             while (true) {
@@ -199,9 +255,10 @@ public static class LumapPad {
                     mine = _gen[i] == gen;
                     if (mine) _in[i] = copy;
                 }
-                if (!mine) return;
+                if (!mine) break;
             }
             lock (_lock) { if (_gen[i] == gen) CloseSony(i); }
+            LetGo(h, path);
         });
         t.IsBackground = true;
         t.Start();
@@ -218,6 +275,17 @@ public static class LumapPad {
         return clean.ToString();
     }
 
+    // The address a pad on the cable pairs with, least significant byte first in the report.
+    static string ReadAddress(IntPtr h, ushort pid, int featLen) {
+        if (featLen < 7 || pid == 0x0BA0) return "";
+        byte[] b = new byte[featLen];
+        b[0] = IsDualSense(pid) ? (byte)0x09 : (byte)0x12;
+        if (!HidD_GetFeature(h, b, b.Length)) return "";
+        var s = new System.Text.StringBuilder();
+        for (int i = 6; i >= 1; i--) s.Append(b[i].ToString("x2"));
+        return s.ToString();
+    }
+
     static void TryOpen(int slot, string path) {
         IntPtr h = CreateFile(path, 0xC0000000u, 3u, IntPtr.Zero, 3u, 0u, IntPtr.Zero);
         if (h == None) return;
@@ -227,39 +295,48 @@ public static class LumapPad {
         if (HidD_GetPreparsedData(h, out pp)) { HidP_GetCaps(pp, out caps); HidD_FreePreparsedData(pp); }
         if (caps.OutLen < 32) { CloseHandle(h); return; }
         string serial = ReadSerial(h);
+        if (serial.Length < 12) serial = ReadAddress(h, attr.Pid, caps.FeatLen);
         // Reading the calibration feature report turns on a Bluetooth pad's full input reports
         // (0x05 for a DualSense, and for a DualShock 4 over Bluetooth; 0x02 on its cable).
         if (caps.FeatLen > 0) {
             byte[] feat = new byte[caps.FeatLen];
-            bool ds = attr.Pid == 0x0CE6 || attr.Pid == 0x0DF2;
-            feat[0] = (ds || caps.OutLen >= 78) ? (byte)0x05 : (byte)0x02;
+            feat[0] = (IsDualSense(attr.Pid) || caps.OutLen >= 78) ? (byte)0x05 : (byte)0x02;
             HidD_GetFeature(h, feat, feat.Length);
         }
         IntPtr hr = (caps.InLen > 0) ? CreateFile(path, 0xC0000000u, 3u, IntPtr.Zero, 3u, 0u, IntPtr.Zero) : None;
+        var wake = new AutoResetEvent(false);
         long gen;
         lock (_lock) {
             _hw[slot] = h; _hr[slot] = hr; _pid[slot] = attr.Pid; _outLen[slot] = caps.OutLen;
-            _path[slot] = path; _serial[slot] = serial; _in[slot] = null; _raw[slot] = null;
+            _serial[slot] = serial; _in[slot] = null; _raw[slot] = null; _wake[slot] = wake;
             _gen[slot]++; gen = _gen[slot];
+            _held[path] = hr == None ? 1 : 2;
         }
-        if (hr != None) StartReader(slot, hr, caps.InLen, gen);
+        StartWriter(slot, h, caps.OutLen, gen, path, wake);
+        if (hr != None) StartReader(slot, hr, caps.InLen, gen, path);
     }
 
-    // The first free Sony slot not already holding `path`: -1 when `path` is open or all are taken.
+    // The first free Sony slot: -1 when some thread still has `path` open or all are taken.
     static int FreeSlot(string path) {
         lock (_lock) {
-            int free = -1;
-            for (int k = 0; k < MaxSony; k++) {
-                if (_hw[k] != None && _path[k] == path) return -1;
-                if (_hw[k] == None && free < 0) free = k;
-            }
-            return free;
+            if (_held.ContainsKey(path)) return -1;
+            for (int k = 0; k < MaxSony; k++) { if (_hw[k] == None) return k; }
+            return -1;
         }
     }
 
-    static void EnsureHid(long nowTicks) {
-        if (nowTicks < _nextHidProbeTicks) return;
-        _nextHidProbeTicks = nowTicks + 20000000L;
+    public static void StartHidProbe() {
+        var t = new Thread(() => {
+            while (true) {
+                try { EnsureHid(); } catch (Exception) { }
+                Thread.Sleep(2000);
+            }
+        });
+        t.IsBackground = true;
+        t.Start();
+    }
+
+    static void EnsureHid() {
         Guid g; HidD_GetHidGuid(out g);
         IntPtr devs = SetupDiGetClassDevs(ref g, IntPtr.Zero, IntPtr.Zero, 0x12);
         if (devs == None) return;
@@ -281,28 +358,29 @@ public static class LumapPad {
         } finally { SetupDiDestroyDeviceInfoList(devs); }
     }
 
+    // The end: motors off, and up to 0.3 s for what the Sony pads were last told.
     public static void ClearAll() {
         for (uint i = 0; i < 4; i++) { SetMotor(i, 0, 0); }
-        lock (_lock) {
-            for (int k = 0; k < MaxSony; k++) {
-                if (_raw[k] != null) WriteRaw(k, _raw[k]);
-                CloseSony(k);
+        for (int wait = 0; wait < 60; wait++) {
+            bool waiting = false;
+            lock (_lock) {
+                for (int k = 0; k < MaxSony; k++) { if (_raw[k] != null || _writing[k]) waiting = true; }
             }
+            if (!waiting) return;
+            Thread.Sleep(5);
         }
     }
 
-    public static bool Poll(out State s, out bool hidReady) {
+    public static bool Poll() {
         int active = -1;
-        s = new State();
         for (uint i = 0; i < 4; i++) {
             State si; uint r;
             try { r = Get14(i, out si); } catch (DllNotFoundException) { r = Get91(i, out si); }
             Live[i] = r == 0;
             Pads[i] = si;
-            if (r == 0 && active < 0) { active = (int)i; s = si; }
+            if (r == 0 && active < 0) active = (int)i;
         }
         long now = DateTime.UtcNow.Ticks;
-        EnsureHid(now);
 
         ushort[] wl = new ushort[4], wr = new ushort[4];
         ushort anyL, anyR;
@@ -312,12 +390,6 @@ public static class LumapPad {
             if (active >= 0) {
                 wl[active] = Math.Max(wl[active], anyL);
                 wr[active] = Math.Max(wr[active], anyR);
-            }
-            hidReady = false;
-            for (int k = 0; k < MaxSony; k++) {
-                if (_hw[k] == None) continue;
-                hidReady = true;
-                if (_raw[k] != null) { byte[] raw = _raw[k]; _raw[k] = null; WriteRaw(k, raw); }
             }
         }
         for (int k = 0; k < 4; k++) {
@@ -335,12 +407,11 @@ public static class LumapPad {
 }
 '@
 [LumapPad]::StartStdinReader()
+[LumapPad]::StartHidProbe()
 $parent = Get-Process -Id __PID__ -ErrorAction SilentlyContinue
 try {
-    while ($parent -and !$parent.HasExited) {
-        $st = New-Object LumapPad+State
-        $hidOk = $false
-        $any = [LumapPad]::Poll([ref]$st, [ref]$hidOk)
+    while ($parent -and !$parent.HasExited -and ![LumapPad]::Ended) {
+        $any = [LumapPad]::Poll()
         $hf = [LumapPad]::HidTag()
         if ($any) {
             for ($i = 0; $i -lt 4; $i++) {
@@ -352,10 +423,7 @@ try {
         } else {
             [Console]::Out.WriteLine("X 0 0 0 0 0 0 0 0 $hf")
         }
-        for ($k = 0; $k -lt 4; $k++) {
-            $sl = [LumapPad]::SonyLine($k)
-            if ($sl) { [Console]::Out.WriteLine($sl) }
-        }
+        [Console]::Out.Write([LumapPad]::SonyLines())
         [Console]::Out.Flush()
         Start-Sleep -Milliseconds 10
     }
@@ -363,7 +431,8 @@ try {
     [LumapPad]::ClearAll()
 }
 "#
-    .replace("__PID__", &pid.to_string());
+    .replace("__PID__", &pid.to_string())
+    .replace("__MAX_SONY__", &MAX_SONY.to_string());
     let Ok(mut child) = super::super::background("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .stdin(Stdio::piped())

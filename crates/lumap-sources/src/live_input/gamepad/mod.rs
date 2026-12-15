@@ -10,7 +10,9 @@
 //! keeps every slot's pad apart by slot and MAC, so [`GamepadHub::devices`] lists each pad
 //! under a stable id ([`devices`]) and [`GamepadHub::rumble_on`] buzzes one of them. A Sony
 //! pad with no `DS4Windows` is read and driven straight over HID by the helper ([`sony`]): its
-//! own card, its own rumble and its own light bar. Sticks
+//! own card, its own rumble and its own light bar. A pad `DS4Windows` has keeps its own light
+//! bar too, found by its MAC ([`sony::claim_handles`]). `XInput` has four slots (Windows'
+//! limit); the Sony handles past them are lumap's to open, up to [`sony::MAX_SONY`]. Sticks
 //! are handed on raw; each pad's measured rest is taken off first ([`rest::centre_state`]),
 //! then the one user deadzone is applied where they are read ([`apply_deadzone`]).
 
@@ -181,6 +183,9 @@ const COMMANDS_WAITING: usize = 64;
 /// How long closing waits for the last command (stop every motor) to reach the helper.
 const LAST_COMMAND: Duration = Duration::from_millis(200);
 
+/// How long closing then waits for the helper to pass it on to the pads and end by itself.
+const LAST_REPORT: Duration = Duration::from_millis(400);
+
 /// The queue to the helper and the thread that empties it.
 struct Commands {
     queue: SyncSender<String>,
@@ -230,6 +235,8 @@ struct Shared {
     slot_mac: [Option<[u8; 6]>; 4],
     /// Each Sony HID handle's last `S` line (link, MAC, pad) and when it came.
     sony: [Option<SonyPad>; sony::MAX_SONY],
+    /// `XInput` pads that may be one of the Sony pads (see [`twins`]).
+    twins: Twins,
 }
 
 /// One Sony HID handle as the helper last reported it.
@@ -309,23 +316,61 @@ impl Shared {
             .filter(|(.., at)| now.saturating_duration_since(*at) <= DSU_FRESH)
             .map(|(slot, mac, s, _)| (*slot, *mac, *s))
             .collect();
-        let mut devs = merge_devices(&fresh_x, &fresh_d, &mut self.slot_mac);
-        for d in &mut devs {
-            d.state.hid_connected = self.hid.open;
-            d.state.hid_pid = self.hid.pid;
-        }
-        let fresh_s: Vec<(u8, Option<[u8; 6]>, GamepadState)> = self
+        let open: Vec<(u8, SonyPad)> = self
             .sony
             .iter()
             .zip(0u8..)
             .filter_map(|(e, i)| {
                 let p = e.filter(|p| now.saturating_duration_since(p.at) <= XINPUT_FRESH)?;
-                Some((i, p.mac, p.state?))
+                Some((i, p))
             })
+            .collect();
+        self.find_twins(&fresh_x, &fresh_d, &open, now);
+        let mut devs = merge_devices(&fresh_x, &fresh_d, &mut self.slot_mac);
+        let fresh_s: Vec<(u8, Option<[u8; 6]>, GamepadState)> = open
+            .iter()
+            .filter_map(|(i, p)| Some((*i, p.mac, p.state?)))
             .collect();
         let heard = self.dsu_heard(now);
         sony::add_sony_pads(&mut devs, &fresh_s, heard);
+        let handles: Vec<_> = open.iter().map(|(i, p)| (*i, p.mac)).collect();
+        sony::claim_handles(&mut devs, &handles);
+        for d in &mut devs {
+            // A helper that names no handles says only whether one is open.
+            let link = match d.light {
+                Some(i) => self.sony[usize::from(i)].map(|p| p.link),
+                None => Some(self.hid).filter(|_| open.is_empty()),
+            }
+            .unwrap_or_default();
+            d.state.hid_connected = link.open;
+            d.state.hid_pid = link.pid;
+        }
         devs
+    }
+
+    /// Watches the `XInput` pads nobody knows the MAC of beside the Sony pads nobody else has:
+    /// one that turns out to be the other takes its MAC, and is listed once from then on.
+    fn find_twins(
+        &mut self,
+        xinput: &[Option<GamepadState>; 4],
+        dsu: &[(u8, [u8; 6], GamepadState)],
+        open: &[(u8, SonyPad)],
+        now: Instant,
+    ) {
+        let slots: Vec<(u8, GamepadState)> = (0u8..)
+            .zip(xinput)
+            .filter(|(k, _)| self.slot_mac[usize::from(*k)].is_none())
+            .filter_map(|(k, s)| Some((k, (*s)?)))
+            .collect();
+        let sony: Vec<([u8; 6], GamepadState)> = open
+            .iter()
+            .filter_map(|(_, p)| Some((p.mac?, p.state?)))
+            .filter(|(m, _)| !self.slot_mac.contains(&Some(*m)))
+            .filter(|(m, _)| dsu.iter().all(|(_, d, _)| d != m))
+            .collect();
+        if let Some((slot, mac)) = self.twins.watch(&slots, &sony, now) {
+            self.slot_mac[usize::from(slot)] = Some(mac);
+        }
     }
 
     fn dsu_heard(&self, now: Instant) -> bool {
@@ -457,24 +502,35 @@ impl GamepadHub {
         self.set_lightbar_on(None, rgb, flash_on, flash_off);
     }
 
-    /// The light bar of one pad: a Sony pad read over HID by its rumble slot
-    /// ([`sony::SONY_RUMBLE_BASE`] `+ handle`), else (an `XInput` slot, or `None`) the first
-    /// Sony pad linked. A pad not linked yet is given its colour when it links.
-    pub fn set_lightbar_on(&self, slot: Option<u8>, rgb: [u8; 3], flash_on: u8, flash_off: u8) {
+    /// The light bar of one pad, by its Sony handle ([`ControllerDevice::light`]); with `None`
+    /// the first Sony pad linked. Every pad keeps its own colour. A pad not linked yet is given
+    /// its colour when it links.
+    pub fn set_lightbar_on(&self, handle: Option<u8>, rgb: [u8; 3], flash_on: u8, flash_off: u8) {
         let now = Instant::now();
         let (links, xinput_live) = self.sony_now(now);
         let cmds = {
             let mut hid = self.hid.lock().unwrap_or_else(PoisonError::into_inner);
             hid.set_links(&links);
-            let idx = sony::sony_index(slot)
-                .or_else(|| hid.first_open())
-                .unwrap_or(0);
+            let idx = handle.or_else(|| hid.first_open()).unwrap_or(0);
             hid.set_lightbar(idx, rgb, flash_on, flash_off);
             hid.tick(now, !xinput_live)
         };
         for c in cmds {
             self.send_helper_cmd(&c);
         }
+    }
+
+    /// A light bar lumap can reach that is none of `devices`' as far as it can tell (a pad
+    /// another app holds, or one `DS4Windows` shows without saying which).
+    #[must_use]
+    pub fn spare_light(&self, devices: &[ControllerDevice]) -> Option<u8> {
+        let g = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        let links = g.sony_links(Instant::now());
+        let open: Vec<(u8, Option<[u8; 6]>)> = (0u8..)
+            .zip(links)
+            .filter_map(|(i, link)| link.map(|_| (i, None)))
+            .collect();
+        sony::spare_handle(devices, &open)
     }
 
     /// The Sony handles open at `now` and whether an `XInput` pad is live.
@@ -571,6 +627,11 @@ impl Drop for GamepadHub {
             }
         }
         if let Some(mut child) = self.xinput_child.take() {
+            // The end of its orders ends the helper, once the pads have had their last one.
+            let until = Instant::now() + LAST_REPORT;
+            while matches!(child.try_wait(), Ok(None)) && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(5));
+            }
             let _ = child.kill();
             let _ = child.wait();
         }
@@ -589,6 +650,7 @@ mod helper;
 mod protocol;
 pub mod rest;
 pub mod sony;
+mod twins;
 use devices::merge_devices;
 pub use devices::{ControllerDevice, ControllerKey};
 pub use protocol::{
@@ -597,6 +659,7 @@ pub use protocol::{
     parse_dsu_reading, parse_xinput_line, parse_xinput_slot_line, DsuReading, HidLink, XInputLine,
 };
 use sony::{HidPads, SonyLine};
+use twins::Twins;
 
 fn run_dsu_loop(addr: SocketAddr, shared: &Arc<Mutex<Shared>>, stop: &Arc<AtomicBool>) {
     let Ok(socket) = UdpSocket::bind("127.0.0.1:0") else {
@@ -620,5 +683,7 @@ fn run_dsu_loop(addr: SocketAddr, shared: &Arc<Mutex<Shared>>, stop: &Arc<Atomic
     }
 }
 
+#[cfg(test)]
+mod crowd_tests;
 #[cfg(test)]
 mod tests;

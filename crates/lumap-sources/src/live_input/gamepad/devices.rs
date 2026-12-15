@@ -7,6 +7,9 @@
 //! where its rumble goes. A pad's id is its MAC once the DSU server has told it, remembered
 //! for the slot while the slot stays occupied (so a short DSU silence does not change the id),
 //! and `slot:k` for a pad that never reported a MAC (an Xbox pad).
+//!
+//! `XInput` has four slots and no more: that is Windows' limit. A Sony pad past the fourth is
+//! still its own controller, read and driven straight over HID ([`super::sony`]).
 
 use super::{GamepadSource, GamepadState};
 
@@ -43,8 +46,12 @@ pub struct ControllerDevice {
     pub key: ControllerKey,
     /// The slot it sits in (`XInput` or DSU), `0`-based.
     pub slot: u8,
-    /// The `XInput` slot its rumble goes to, when it has one.
+    /// Where its rumble goes: its `XInput` slot, or its Sony HID handle
+    /// ([`super::sony::SONY_RUMBLE_BASE`] `+ handle`). `None` when it cannot rumble.
     pub rumble_slot: Option<u8>,
+    /// The Sony HID handle its light bar is on (see [`super::GamepadHub::set_lightbar_on`]).
+    /// `None` for a pad with no light bar, or one lumap cannot reach.
+    pub light: Option<u8>,
     /// Its state (sticks raw).
     pub state: GamepadState,
 }
@@ -90,6 +97,7 @@ pub fn merge_devices(
                     key: slot_mac[i].map_or(ControllerKey::Slot(k), ControllerKey::Mac),
                     slot: k,
                     rumble_slot,
+                    light: None,
                     state,
                 });
             }
@@ -97,6 +105,7 @@ pub fn merge_devices(
                 key: slot_mac[i].map_or(ControllerKey::Slot(k), ControllerKey::Mac),
                 slot: k,
                 rumble_slot,
+                light: None,
                 state,
             }),
             (None, None) => slot_mac[i] = None,
@@ -111,6 +120,7 @@ pub fn merge_devices(
             },
             slot: *slot,
             rumble_slot: None,
+            light: None,
             state: *state,
         });
     }
@@ -125,6 +135,10 @@ pub const NO_RUMBLE: &str = "A controller reaches lumap over DS4Windows UDP only
 /// `XInput` pads but no DSU server.
 pub const NO_UDP: &str = "No DS4Windows UDP server answered on port 26760, so the touchpad and \
      battery are not read: turn on the UDP server in DS4Windows' settings.";
+/// Every `XInput` slot taken: Windows has no fifth.
+pub const FOUR_XBOX: &str = "Windows lets in four Xbox controllers and all four places are taken \
+     (DS4Windows takes one for each of its controllers too). A fifth Xbox controller cannot be \
+     reached. A Sony controller can: connect it without DS4Windows.";
 /// A `DualSense` light link with no pad read from it (another app holds its input).
 pub const DUALSENSE_ALONE: &str = "A DualSense is linked for its light bar but lumap cannot \
      read it: close the app holding it, or start DS4Windows.";
@@ -151,6 +165,13 @@ pub fn diagnose(
         .any(|d| d.rumble_slot.is_none() && d.state.source == GamepadSource::Ds4Udp)
     {
         hints.push(NO_RUMBLE);
+    }
+    let in_slots = devices
+        .iter()
+        .filter(|d| d.rumble_slot.is_some_and(|k| k < 4))
+        .count();
+    if in_slots >= 4 {
+        hints.push(FOUR_XBOX);
     }
     if !dsu_heard
         && devices
