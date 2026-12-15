@@ -4,7 +4,7 @@ title: New widget: Rain on the shelf, the real shelf is the next twelve hours
 status: open
 priority: 2
 area: library
-files: [crates/lumap-sources/src/widget/weather.rs, crates/lumap-vision/src/room_fx/waterfall.rs, crates/lumap-vision/src/physics/snow.rs, crates/lumap-core/src/project/widget.rs, docs/widgets.md]
+files: [crates/lumap-sources/src/widget/weather.rs, crates/lumap-vision/src/room_fx/waterfall.rs, crates/lumap-vision/src/physics/snow.rs, crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
 depends: [room-effects-read-live-information, ledges-that-lean]
 added: 2026-12-15
 ---

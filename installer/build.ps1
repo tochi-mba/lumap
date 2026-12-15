@@ -44,14 +44,18 @@ if ($LASTEXITCODE -ne 0) { throw "Bundled python -m lumap_assistant --version fa
 
 New-Item -ItemType Directory -Path (Join-Path $payload "examples") | Out-Null
 Copy-Item (Join-Path $root "examples\*.lumap.toml") (Join-Path $payload "examples")
-# The Unity and Godot starter packs the Complete Game Kit guide (docs\game-dev-kit.md) points at.
+# The Unity and Godot starter packs the Complete Game Kit guide (docs\developers\game-kit.md) points at.
 foreach ($pack in @("unity-starter", "godot-starter")) {
     Copy-Item -Recurse (Join-Path $root "examples\$pack") (Join-Path $payload "examples\$pack")
 }
 New-Item -ItemType Directory -Path (Join-Path $payload "docs") | Out-Null
-# Every user guide the manual links to; the changelog archive and the generated platforms table stay in the repository.
+# Every page of the user guide, in its folders, and the old pages that say where their text went.
+# The plans, the changelog archive, the style guide and the pictures stay in the repository.
+foreach ($section in (Get-ChildItem -Directory (Join-Path $root "docs") | Where-Object { $_.Name -notin @("images", "plans") })) {
+    Copy-Item -Recurse $section.FullName (Join-Path $payload "docs")
+}
 Get-ChildItem (Join-Path $root "docs\*.md") |
-    Where-Object { $_.Name -notin @("changelog-archive.md", "platforms.md", "audience-view.md") } |
+    Where-Object { $_.Name -notin @("changelog-archive.md", "STYLE.md") } |
     Copy-Item -Destination (Join-Path $payload "docs")
 foreach ($file in @("README.md", "CHANGELOG.md", "LICENSE.md", "NOTICE.md")) {
     Copy-Item (Join-Path $root $file) $payload

@@ -3,3 +3,6 @@
 *.jpg binary
 # Keep line endings stable across the Windows and Linux CI runners.
 * text=auto eol=lf
+# Made by `cargo xtask docs`; after a merge conflict in one, run it again.
+site/docs/** linguist-generated
+site/docs.html linguist-generated

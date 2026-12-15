@@ -48,8 +48,11 @@ fn the_start_page_asks_before_it_replaces_an_unsaved_show() {
     ] {
         match &action {
             Pending::StartFromSpot(_) => click(&mut h, "Ask first (2p · 3s)"),
-            Pending::Demo(1) => click(&mut h, "One projector only"),
-            _ => click(&mut h, "Start from the demo"),
+            // The box says which demo the button starts: ticked for the first, not for the second.
+            _ => {
+                click(&mut h, "One projector only");
+                click(&mut h, "Start from the demo");
+            }
         }
         assert_eq!(h.state().editor.pending.as_ref(), Some(&action));
         assert!(h.query_by_label("Unsaved changes").is_some());

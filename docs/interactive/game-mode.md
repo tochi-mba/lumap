@@ -1,0 +1,37 @@
+---
+updated: 2026-12-15
+related: [room-games.md, players.md, ../rig/controllers.md, ../developers/game-kit.md]
+---
+# Game Mode and Room Breaker
+
+Play a built-in game on your wall.
+
+## Playing the built-in games from the editor
+
+What each game is and how to move and press in it: [the built-in room games](room-games.md).
+
+**Interactive -> Game Mode** opens with the Arcade launcher: a tile for each game (*Play Room
+Breaker*, *Play Light Chase* and so on, and *Connect your own game* for a Unity or other engine
+over Spout), and *Game sound volume* for the game's sound effects. While a game has the wall a
+banner sits over the canvas: its score and what else it counts, *Launch*, *Pause game* / *Resume game*, *Restart*, *Mute SFX*
+(its own mute, apart from the show's sound; a blackout mutes it too) and *Exit to wall*, which
+ends the game and gives the wall back to your surfaces through the stage's one owner.
+
+- *Game difficulty* (`/game/difficulty`, kept with the show), in Room Breaker: **Chill** (the default,
+  for anyone) starts the ball slow (0.38 of the wall's height a second, never past 0.7), speeds
+  it up only per wave, gives the wide paddle and five lives, draws a faint line where the ball
+  will land, and eases the paddle along from the stick (a light push is fine control).
+  **Normal** plays as Room Breaker always did; **Arcade** is faster with a narrower paddle.
+  The other games are slower and more forgiving in Chill and faster in Arcade. Changing it while
+  a game plays starts it again.
+- Starting, restarting or resuming the game lets go of the editor's keyboard focus, whichever
+  button, menu or palette entry did it, so Space and the arrows reach the game.
+- Pressing or dragging on the canvas steers the paddle or the cursor to the pointer; a click
+  launches a waiting ball, starts a round, or presses where the game has something to press. With the game on one surface, the pointer is placed through that surface's
+  perspective, and the other projector steers nothing.
+- Going to the **Design** workspace pauses the game, and the canvas says so instead of
+  quietly taking your clicks; *Resume game* plays on there.
+- The *Edit on the wall* handles leave the projector windows while the game plays and come
+  back when it ends.
+- A *Game surface* that no longer exists, or sits on a projector that is switched off, plays
+  the game across the whole stage instead of on nothing.

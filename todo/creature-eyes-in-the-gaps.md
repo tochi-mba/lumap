@@ -4,7 +4,7 @@ title: New creature: Eyes in the Gaps, they open in the dark places of your room
 status: open
 priority: 2
 area: library
-files: [crates/lumap-core/src/presence.rs, crates/lumap-vision/src/shadowplay.rs, crates/lumap-session/src/room.rs, docs/room-effects.md]
+files: [crates/lumap-core/src/presence.rs, crates/lumap-vision/src/shadowplay.rs, crates/lumap-session/src/room.rs, docs/design/creatures-and-illusions.md]
 depends: []
 added: 2026-12-15
 ---

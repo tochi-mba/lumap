@@ -4,7 +4,7 @@ title: New 3D piece: Glass Ball, it rolls along your shelf with your room inside
 status: open
 priority: 2
 area: library
-files: [crates/lumap-vision/src/physics/balls.rs, crates/lumap-session/src/room/solids.rs, crates/lumap-core/src/rules/shake.rs, crates/lumap-session/src/room.rs, docs/room-effects.md]
+files: [crates/lumap-vision/src/physics/balls.rs, crates/lumap-session/src/room/solids.rs, crates/lumap-core/src/rules/shake.rs, crates/lumap-session/src/room.rs, docs/design/creatures-and-illusions.md]
 depends: [ledges-that-lean]
 added: 2026-12-15
 ---

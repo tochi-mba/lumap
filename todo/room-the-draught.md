@@ -4,7 +4,7 @@ title: New room effect: The draught, streamers on every shelf swing when somebod
 status: open
 priority: 3
 area: library
-files: [crates/lumap-sources/src/widget/weather.rs, crates/lumap-core/src/project/camera.rs, docs/room-effects.md]
+files: [crates/lumap-sources/src/widget/weather.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
 depends: [ledges-that-lean, media-photos-on-a-line]
 added: 2026-12-15
 ---

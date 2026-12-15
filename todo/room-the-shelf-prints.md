@@ -4,7 +4,7 @@ title: New room effect: The shelf prints, a paper strip feeds out from under a r
 status: open
 priority: 3
 area: library
-files: [crates/lumap-app/src/editor/panels/steps/content_features.rs, crates/lumap-session/src/state/objects.rs, crates/lumap-core/src/project/camera.rs, docs/room-effects.md]
+files: [crates/lumap-app/src/editor/panels/steps/content_features.rs, crates/lumap-session/src/state/objects.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
 depends: [ledges-that-lean]
 added: 2026-12-15
 ---

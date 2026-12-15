@@ -9,13 +9,14 @@
 
 mod cli;
 mod cli_assistant;
+mod cli_help;
 mod editor;
 mod logging;
 mod theme;
 pub use lumap_session::mappings;
 pub(crate) use lumap_session::{autosave, recover, settings, update, watchdog};
 
-use clap::{Parser, Subcommand};
+use clap::{FromArgMatches, Parser, Subcommand};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -43,7 +44,7 @@ struct Args {
     #[arg(long)]
     osc_port: Option<u16>,
 
-    /// Serve the lab: a local automation API for driving lumap from scripts (see docs/lab.md).
+    /// Serve the lab: a local automation API for driving lumap from scripts (see docs/developers/lab.md).
     #[arg(long)]
     lab: bool,
 
@@ -133,6 +134,12 @@ enum Command {
         /// Destination `.ico`.
         out: PathBuf,
     },
+    /// Write the docs pages made from the app's own tables (`cargo xtask reference`).
+    #[command(hide = true)]
+    Reference {
+        /// Folder to write `shortcuts.md`, `osc.md` and `cli.md` into.
+        dir: PathBuf,
+    },
     /// Copy a recording of a show cut to where its projectors show, at the video's own shape.
     CropRecording {
         /// The recording.
@@ -216,7 +223,8 @@ fn set_tile_aside() {
 fn main() -> ExitCode {
     let log_file = logging::init();
     set_tile_aside();
-    let args = Args::parse();
+    let args = Args::from_arg_matches(&cli_help::command::<Args>().get_matches())
+        .unwrap_or_else(|e| e.exit());
     log::info!(
         "lumap {} on {} {}, log file {}",
         env!("CARGO_PKG_VERSION"),
@@ -274,6 +282,7 @@ fn main() -> ExitCode {
         Some(Command::New { path, force, look }) => cli::new_project(&path, force, look.as_deref()),
         Some(Command::Looks) => cli::list_looks(),
         Some(Command::Icon { out }) => cli::icon(&out),
+        Some(Command::Reference { dir }) => editor::docs_reference::write(&dir),
         Some(Command::CropRecording { video, show, force }) => {
             cli::crop_recording(&video, &show, force)
         }
@@ -303,16 +312,14 @@ fn main() -> ExitCode {
         }) => cli::mcp_companion(&remote, token.as_deref(), &profile),
         Some(Command::Assistant(assistant)) => cli::assistant(&assistant),
     };
-    match result {
-        Ok(code) => code,
-        Err(e) => {
-            #[allow(clippy::print_stderr)]
-            {
-                eprintln!("error: {e:#}");
-            }
-            ExitCode::from(2)
-        }
-    }
+    result.unwrap_or_else(|e| failed(&e))
+}
+
+/// Says on the console what went wrong, and what that means to whoever started lumap.
+#[allow(clippy::print_stderr)]
+fn failed(e: &anyhow::Error) -> ExitCode {
+    eprintln!("error: {e:#}");
+    ExitCode::from(2)
 }
 
 #[cfg(test)]

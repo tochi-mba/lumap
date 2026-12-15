@@ -4,7 +4,7 @@ title: The film shows colours instead of white blobs
 status: open
 priority: 2
 area: record
-files: [docs/recording.md, crates/lumap-sources/src/live_input/camera/reopen.rs, crates/lumap-sources/src/live_input/camera/ffmpeg.rs, crates/lumap-sources/src/live_input/camera/mod.rs, crates/lumap-app/src/editor/panels/steps/record.rs]
+files: [docs/perform/recording.md, crates/lumap-sources/src/live_input/camera/reopen.rs, crates/lumap-sources/src/live_input/camera/ffmpeg.rs, crates/lumap-sources/src/live_input/camera/mod.rs, crates/lumap-app/src/editor/panels/steps/record.rs]
 depends: [camera-proves-it-sees-the-wall]
 added: 2026-12-15
 ---

@@ -4,7 +4,7 @@ title: One call, or one button: make this room a show
 status: open
 priority: 2
 area: lab
-files: [crates/lumap-session/src/assistant_tools.rs, docs/lab.md]
+files: [crates/lumap-session/src/assistant_tools.rs, docs/developers/lab.md]
 depends: [lab-never-locks-itself-out, every-surface-knows-its-part]
 added: 2026-12-15
 ---
@@ -24,7 +24,7 @@ a share done and what it decided ("left out the mirror: light grazes it"). Each 
 alone or skipped (`"from": "map"`). What fails leaves the stages before it saved, and one undo
 step takes the whole thing back. Files: a new `crates/lumap-app/src/editor/lab/room_show.rs` with
 a pure planner in `crates/lumap-core` (which found surfaces to keep, in what order, with tests),
-`crates/lumap-control/src/lab/routes/`, the scan sheet's done page, `docs/lab.md`, and a much
+`crates/lumap-control/src/lab/routes/`, the scan sheet's done page, `docs/developers/lab.md`, and a much
 shorter `SKILL.md`. Needs: `lab-never-locks-itself-out`, and `proof-sheet` for the pictures. Risk
 and fallback: a poor scan makes poor surfaces: anything whose check stays over 4 camera pixels is
 dropped and named, and with none left it offers one straight screen. Done when: with the made-up

@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Every message lumap answers and sends, with its range and an example.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="OSC addresses - lumap docs - REX Technologies">
+  <meta property="og:description" content="Every message lumap answers and sends, with its range and an example.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/reference/osc.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/reference/osc.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>OSC addresses - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="glossary.html">glossary</a>, or see <a href="troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details open><summary>Reference</summary><ul>
+            <li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="osc.html" aria-current="page">OSC addresses</a></li>
+            <li><a href="cli.html">Command line</a></li>
+            <li><a href="project-file.html">The project file</a></li>
+            <li><a href="platforms.html">Platforms</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+            <li><a href="requirements.html">System requirements</a></li>
+            <li><a href="troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details><summary>Developers</summary><ul>
+            <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/companion.html">The companion API</a></li>
+            <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="../developers/mcp.html">MCP</a></li>
+            <li><a href="../developers/lab.html">The lab</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#cue">/cue</a></li>
+          <li class="level-2"><a href="#show">/show</a></li>
+          <li class="level-2"><a href="#music">/music</a></li>
+          <li class="level-2"><a href="#record">/record</a></li>
+          <li class="level-2"><a href="#ambient">/ambient</a></li>
+          <li class="level-2"><a href="#surface">/surface</a></li>
+          <li class="level-2"><a href="#output">/output</a></li>
+          <li class="level-2"><a href="#source">/source</a></li>
+          <li class="level-2"><a href="#paint">/paint</a></li>
+          <li class="level-2"><a href="#game">/game</a></li>
+          <li class="level-2"><a href="#lightbar">/lightbar</a></li>
+          <li class="level-2"><a href="#notify">/notify</a></li>
+          <li class="level-2"><a href="#companion">/companion</a></li>
+          <li class="level-2"><a href="#what-lumap-sends-back">What lumap sends back</a></li>
+          <li class="level-2"><a href="#what-lumap-sends-to-a-game">What lumap sends to a game</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#reference">Reference</a></li><li aria-current="page">OSC addresses</li></ol></nav>
+<h1 id="osc-addresses">OSC addresses</h1>
+<p>Every message lumap answers and sends. Switch OSC on in <strong>Perform &gt; Control</strong>, on the <strong>Control from other apps (OSC)</strong> card: choose a port (9000 at first) and press <strong>Start listening</strong>.</p>
+<p>Each message has one value, the first argument. <code>&lt;id&gt;</code> is the name of a surface, projector, cue or piece of content, as the app shows it. <code>&lt;number&gt;</code> is a lamp's, under <strong>More</strong> on its controller's card. A message without a value counts as 1. A number past its range is set to the nearest end. &quot;In cues&quot; says whether a cue stores the value, so GO can fade it.</p>
+<p>To copy the address of something on screen, right-click its slider and choose <strong>Copy OSC path</strong>. Widgets, clocks and pets have more addresses than this page lists; that menu shows them.</p>
+<h2 id="cue">/cue <a class="heading-link" href="#cue" aria-label="Link to: /cue"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /cue"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
+<tbody>
+<tr><td><code>/cue/go</code></td><td>GO the next cue</td><td>nothing</td><td><code>/cue/go</code></td><td>no</td></tr>
+<tr><td><code>/cue/&lt;id&gt;/go</code></td><td>GO one cue</td><td>nothing</td><td><code>/cue/opening/go</code></td><td>no</td></tr>
+<tr><td><code>/cue/back</code></td><td>Back to the cue before</td><td>nothing</td><td><code>/cue/back</code></td><td>no</td></tr>
+<tr><td><code>/cue/stop</code></td><td>Stop the fade, the list and the music</td><td>nothing</td><td><code>/cue/stop</code></td><td>no</td></tr>
+<tr><td><code>/cue/pause</code></td><td>Hold the show: fade, next cue, music</td><td>nothing, or 1; 0 is ignored</td><td><code>/cue/pause 1</code></td><td>no</td></tr>
+<tr><td><code>/cue/resume</code></td><td>Let a paused show run on</td><td>nothing, or 1; 0 is ignored</td><td><code>/cue/resume 1</code></td><td>no</td></tr>
+<tr><td><code>/cue/seek</code></td><td>Move the show and its music to this time</td><td>seconds</td><td><code>/cue/seek 90</code></td><td>no</td></tr>
+</tbody></table></div>
+<h2 id="show">/show <a class="heading-link" href="#show" aria-label="Link to: /show"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /show"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
+<tbody>
+<tr><td><code>/show/blackout</code></td><td>Every projector black</td><td>0 or 1</td><td><code>/show/blackout 1</code></td><td>no</td></tr>
+<tr><td><code>/show/master</code></td><td>Brightness of the whole show</td><td>0 to 1</td><td><code>/show/master 0.8</code></td><td>no</td></tr>
+<tr><td><code>/show/go_guard</code></td><td>Seconds a doubled GO is ignored</td><td>0 to 5</td><td><code>/show/go_guard 0.5</code></td><td>no</td></tr>
+</tbody></table></div>
+<h2 id="music">/music <a class="heading-link" href="#music" aria-label="Link to: /music"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /music"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
+<tbody>
+<tr><td><code>/music/volume</code></td><td>How loud the songs are</td><td>0 to 1</td><td><code>/music/volume 0.7</code></td><td>no</td></tr>
+</tbody></table></div>
+<h2 id="record">/record <a class="heading-link" href="#record" aria-label="Link to: /record"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /record"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
+<tbody>
+<tr><td><code>/record/start</code></td><td>Record the show through the camera</td><td>nothing, or 1; 0 is ignored</td><td><code>/record/start 1</code></td><td>no</td></tr>
+<tr><td><code>/record/stop</code></td><td>Stop recording</td><td>nothing, or 1; 0 is ignored</td><td><code>/record/stop 1</code></td><td>no</td></tr>
+<tr><td><code>/record/toggle</code></td><td>Start or stop recording</td><td>nothing, or 1; 0 is ignored</td><td><code>/record/toggle 1</code></td><td>no</td></tr>
+<tr><td><code>/record/active</code></td><td>Record or not; sent back when it changes</td><td>0 or 1</td><td><code>/record/active 1</code></td><td>no</td></tr>
+</tbody></table></div>
+<h2 id="ambient">/ambient <a class="heading-link" href="#ambient" aria-label="Link to: /ambient"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /ambient"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
+<tbody>
+<tr><td><code>/ambient/on</code></td><td>Show the ambient scene or send it away</td><td>0 or 1</td><td><code>/ambient/on 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/toggle</code></td><td>Show it if it is away, send it away if it shows</td><td>nothing, or 1; 0 is ignored</td><td><code>/ambient/toggle 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/hold</code></td><td>Hold it off</td><td>0 or 1</td><td><code>/ambient/hold 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/override</code></td><td>Take the room over from its own rules, or hand it back</td><td>0 or 1</td><td><code>/ambient/override 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/resume</code></td><td>Hand the room back to its own rules</td><td>nothing, or 1; 0 is ignored</td><td><code>/ambient/resume 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/active</code></td><td>Only sent back: 1 while the scene is on the wall</td><td>not answered</td><td><code>/ambient/active 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/enabled</code></td><td>Comes on between shows by itself</td><td>0 or 1</td><td><code>/ambient/enabled 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/level</code></td><td>Its brightness</td><td>0 to 1</td><td><code>/ambient/level 0.6</code></td><td>no</td></tr>
+<tr><td><code>/ambient/sound</code></td><td>Its sounds heard</td><td>0 or 1</td><td><code>/ambient/sound 0</code></td><td>no</td></tr>
+<tr><td><code>/ambient/sound_level</code></td><td>How loud its sounds are</td><td>0 to 1</td><td><code>/ambient/sound_level 0.4</code></td><td>no</td></tr>
+<tr><td><code>/ambient/style_pack</code></td><td>The style its pieces share, by name, or none</td><td>text</td><td><code>/ambient/style_pack none</code></td><td>no</td></tr>
+<tr><td><code>/ambient/piece/&lt;id&gt;/opacity</code></td><td>How solid one piece is</td><td>0 to 1</td><td><code>/ambient/piece/moon/opacity 0.5</code></td><td>no</td></tr>
+<tr><td><code>/ambient/piece/&lt;id&gt;/visible</code></td><td>One piece shown or hidden</td><td>0 or 1</td><td><code>/ambient/piece/moon/visible 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/presence/enabled</code></td><td>The room notices whether somebody is there</td><td>0 or 1</td><td><code>/ambient/presence/enabled 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/presence/rest_after_secs</code></td><td>Seconds without anybody before the room rests</td><td>1 to 86400</td><td><code>/ambient/presence/rest_after_secs 300</code></td><td>no</td></tr>
+<tr><td><code>/ambient/presence/dark_after_secs</code></td><td>Seconds without anybody before the room goes dark</td><td>2 to 86400</td><td><code>/ambient/presence/dark_after_secs 1800</code></td><td>no</td></tr>
+<tr><td><code>/ambient/presence/rest_level</code></td><td>How bright the resting room is</td><td>0.05 to 0.9</td><td><code>/ambient/presence/rest_level 0.3</code></td><td>no</td></tr>
+</tbody></table></div>
+<h2 id="surface">/surface <a class="heading-link" href="#surface" aria-label="Link to: /surface"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /surface"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
+<tbody>
+<tr><td><code>/surface/&lt;id&gt;/opacity</code></td><td>How solid a surface is</td><td>0 to 1</td><td><code>/surface/wall/opacity 0.5</code></td><td>yes</td></tr>
+<tr><td><code>/surface/&lt;id&gt;/level</code></td><td>How bright a surface is</td><td>0 to 1</td><td><code>/surface/wall/level 0.8</code></td><td>no</td></tr>
+<tr><td><code>/surface/&lt;id&gt;/visible</code></td><td>A surface shown or hidden</td><td>0 or 1</td><td><code>/surface/wall/visible 0</code></td><td>yes</td></tr>
+<tr><td><code>/surface/&lt;id&gt;/z</code></td><td>Its place in the stack; higher is in front</td><td>-100000 to 100000</td><td><code>/surface/wall/z 2</code></td><td>no</td></tr>
+<tr><td><code>/surface/&lt;id&gt;/corner/&lt;n&gt;/x</code></td><td>A corner across the picture; corners are 0 to 3, clockwise from top left</td><td>any number</td><td><code>/surface/wall/corner/0/x 0.1</code></td><td>no</td></tr>
+<tr><td><code>/surface/&lt;id&gt;/corner/&lt;n&gt;/y</code></td><td>The same corner, down the picture</td><td>any number</td><td><code>/surface/wall/corner/0/y 0.1</code></td><td>no</td></tr>
+<tr><td><code>/surface/&lt;id&gt;/crop/x</code></td><td>Left edge of the part of the content shown</td><td>0 to 0.99</td><td><code>/surface/wall/crop/x 0.25</code></td><td>no</td></tr>
+<tr><td><code>/surface/&lt;id&gt;/crop/y</code></td><td>Top edge of that part</td><td>0 to 0.99</td><td><code>/surface/wall/crop/y 0.25</code></td><td>no</td></tr>
+<tr><td><code>/surface/&lt;id&gt;/crop/w</code></td><td>Width of that part</td><td>0.01 to 1</td><td><code>/surface/wall/crop/w 0.5</code></td><td>no</td></tr>
+<tr><td><code>/surface/&lt;id&gt;/crop/h</code></td><td>Height of that part</td><td>0.01 to 1</td><td><code>/surface/wall/crop/h 0.5</code></td><td>no</td></tr>
+</tbody></table></div>
+<h2 id="output">/output <a class="heading-link" href="#output" aria-label="Link to: /output"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /output"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
+<tbody>
+<tr><td><code>/output/&lt;id&gt;/enabled</code></td><td>A projector on or off in the show</td><td>0 or 1</td><td><code>/output/left/enabled 1</code></td><td>yes</td></tr>
+<tr><td><code>/output/&lt;id&gt;/brightness</code></td><td>A projector's brightness</td><td>0 to 4</td><td><code>/output/left/brightness 1.1</code></td><td>yes</td></tr>
+<tr><td><code>/output/&lt;id&gt;/contrast</code></td><td>Its contrast</td><td>0 to 4</td><td><code>/output/left/contrast 1</code></td><td>yes</td></tr>
+<tr><td><code>/output/&lt;id&gt;/gamma</code></td><td>Its gamma</td><td>0.2 to 5</td><td><code>/output/left/gamma 1</code></td><td>yes</td></tr>
+<tr><td><code>/output/&lt;id&gt;/sharpen</code></td><td>Its sharpening</td><td>0 to 2</td><td><code>/output/left/sharpen 0.3</code></td><td>no</td></tr>
+<tr><td><code>/output/&lt;id&gt;/gain/r</code></td><td>How much red it shows</td><td>0 to 2</td><td><code>/output/left/gain/r 0.95</code></td><td>no</td></tr>
+<tr><td><code>/output/&lt;id&gt;/gain/g</code></td><td>How much green it shows</td><td>0 to 2</td><td><code>/output/left/gain/g 1</code></td><td>no</td></tr>
+<tr><td><code>/output/&lt;id&gt;/gain/b</code></td><td>How much blue it shows</td><td>0 to 2</td><td><code>/output/left/gain/b 1.05</code></td><td>no</td></tr>
+<tr><td><code>/output/&lt;id&gt;/linear_light</code></td><td>Layers add up the way light does, on or off</td><td>0 or 1</td><td><code>/output/left/linear_light 1</code></td><td>no</td></tr>
+<tr><td><code>/output/&lt;id&gt;/blend/&lt;edge&gt;/width</code></td><td>How much of the picture one edge fades over: left, right, top or bottom</td><td>0 to 1</td><td><code>/output/left/blend/right/width 0.2</code></td><td>no</td></tr>
+<tr><td><code>/output/&lt;id&gt;/blend/gamma</code></td><td>The blend gamma, to even out a seam</td><td>0.5 to 4</td><td><code>/output/left/blend/gamma 2.2</code></td><td>no</td></tr>
+</tbody></table></div>
+<h2 id="source">/source <a class="heading-link" href="#source" aria-label="Link to: /source"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /source"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
+<tbody>
+<tr><td><code>/source/&lt;id&gt;/play</code></td><td>A film plays or is held</td><td>0 or 1</td><td><code>/source/clip/play 1</code></td><td>yes</td></tr>
+<tr><td><code>/source/&lt;id&gt;/loop</code></td><td>A film starts again at its end</td><td>0 or 1</td><td><code>/source/clip/loop 1</code></td><td>yes</td></tr>
+<tr><td><code>/source/&lt;id&gt;/speed</code></td><td>How fast it plays; 1 is as filmed</td><td>0 to 16</td><td><code>/source/clip/speed 0.5</code></td><td>yes</td></tr>
+<tr><td><code>/source/&lt;id&gt;/restart</code></td><td>A film from its start</td><td>nothing, or any value</td><td><code>/source/clip/restart</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/audio_reactive</code></td><td>A look moves with the music</td><td>0 or 1</td><td><code>/source/look/audio_reactive 1</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/beats_per_cycle</code></td><td>A look with a pulse keeps the song's beat: beats to a round; 0 runs at its own speed</td><td>0 to 64</td><td><code>/source/look/beats_per_cycle 4</code></td><td>no</td></tr>
+</tbody></table></div>
+<h2 id="paint">/paint <a class="heading-link" href="#paint" aria-label="Link to: /paint"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /paint"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
+<tbody>
+<tr><td><code>/paint/&lt;id&gt;/clear</code></td><td>Wipe a wall people paint on</td><td>nothing</td><td><code>/paint/mural/clear</code></td><td>no</td></tr>
+</tbody></table></div>
+<h2 id="game">/game <a class="heading-link" href="#game" aria-label="Link to: /game"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /game"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
+<tbody>
+<tr><td><code>/game/enabled</code></td><td>Game Mode on</td><td>0 or 1</td><td><code>/game/enabled 1</code></td><td>no</td></tr>
+<tr><td><code>/game/difficulty</code></td><td>How hard Room Breaker is: chill, normal or arcade</td><td>text</td><td><code>/game/difficulty chill</code></td><td>no</td></tr>
+<tr><td><code>/game/deadzone</code></td><td>Stick deadzone, in percent</td><td>0 to 40</td><td><code>/game/deadzone 15</code></td><td>no</td></tr>
+<tr><td><code>/game/vibration</code></td><td>Controllers may vibrate</td><td>0 or 1</td><td><code>/game/vibration 1</code></td><td>no</td></tr>
+<tr><td><code>/game/vibration_percent</code></td><td>How strongly they vibrate</td><td>0 to 100</td><td><code>/game/vibration_percent 70</code></td><td>no</td></tr>
+<tr><td><code>/game/rumble</code></td><td>Vibrate the player's controller</td><td>0 to 1, a preset (tap, brick, portal, door, heavy, heartbeat, max, stop), clip:a clip's name, or left,right,ms,hz</td><td><code>/game/rumble heartbeat</code></td><td>no</td></tr>
+<tr><td><code>/game/lightbar</code></td><td>The controller's light while a game runs; release hands it back</td><td>a colour name, #RRGGBB, r,g,b, r,g,b,on,off, or release</td><td><code>/game/lightbar #E86F2C</code></td><td>no</td></tr>
+<tr><td><code>/game/lamp/&lt;number&gt;/rgb</code></td><td>One lamp's own colour: #RRGGBB, r,g,b or a name; room follows the room again</td><td>text</td><td><code>/game/lamp/2/rgb #FF8428</code></td><td>no</td></tr>
+<tr><td><code>/game/lamp/&lt;number&gt;/follow</code></td><td>That lamp glows with the room's colour</td><td>0 or 1</td><td><code>/game/lamp/2/follow 1</code></td><td>no</td></tr>
+<tr><td><code>/game/lamp/&lt;number&gt;/brightness</code></td><td>That lamp's brightness, of the room's</td><td>0 to 1</td><td><code>/game/lamp/2/brightness 0.5</code></td><td>no</td></tr>
+<tr><td><code>/game/lamp/&lt;number&gt;/rumble</code></td><td>That lamp may buzz when an arc strikes it</td><td>0 or 1</td><td><code>/game/lamp/2/rumble 0</code></td><td>no</td></tr>
+</tbody></table></div>
+<h2 id="lightbar">/lightbar <a class="heading-link" href="#lightbar" aria-label="Link to: /lightbar"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /lightbar"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
+<tbody>
+<tr><td><code>/lightbar/r</code></td><td>Room lamp red</td><td>0 to 1</td><td><code>/lightbar/r 1</code></td><td>yes</td></tr>
+<tr><td><code>/lightbar/g</code></td><td>Room lamp green</td><td>0 to 1</td><td><code>/lightbar/g 0.5</code></td><td>yes</td></tr>
+<tr><td><code>/lightbar/b</code></td><td>Room lamp blue</td><td>0 to 1</td><td><code>/lightbar/b 0.2</code></td><td>yes</td></tr>
+<tr><td><code>/lightbar/rgb</code></td><td>Room lamp colour in one message: #RRGGBB, r,g,b or a name</td><td>text</td><td><code>/lightbar/rgb #FF8428</code></td><td>no</td></tr>
+<tr><td><code>/lightbar/brightness</code></td><td>Room lamp brightness</td><td>0 to 1</td><td><code>/lightbar/brightness 0.6</code></td><td>yes</td></tr>
+<tr><td><code>/lightbar/mode</code></td><td>What drives it: show, ambient, manual or off</td><td>text</td><td><code>/lightbar/mode ambient</code></td><td>no</td></tr>
+<tr><td><code>/lightbar/effect</code></td><td>How it moves: solid, breathe, candle or pulse</td><td>text</td><td><code>/lightbar/effect candle</code></td><td>no</td></tr>
+</tbody></table></div>
+<h2 id="notify">/notify <a class="heading-link" href="#notify" aria-label="Link to: /notify"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /notify"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
+<tbody>
+<tr><td><code>/notify</code></td><td>Something happened: your automations and the notice banners hear it</td><td>the text of the notice</td><td><code>/notify &quot;Dinner is ready&quot;</code></td><td>no</td></tr>
+<tr><td><code>/notify/&lt;topic&gt;</code></td><td>The same, with a topic a rule can look for</td><td>the text of the notice, or nothing</td><td><code>/notify/doorbell &quot;Front gate&quot;</code></td><td>no</td></tr>
+</tbody></table></div>
+<h2 id="companion">/companion <a class="heading-link" href="#companion" aria-label="Link to: /companion"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /companion"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
+<tbody>
+<tr><td><code>/companion/enabled</code></td><td>AI Companion on or off</td><td>0 or 1</td><td><code>/companion/enabled 1</code></td><td>no</td></tr>
+<tr><td><code>/companion/x</code></td><td>Where it should stand, across the wall</td><td>0 to 1</td><td><code>/companion/x 0.6</code></td><td>no</td></tr>
+<tr><td><code>/companion/y</code></td><td>Where it should stand, down the wall</td><td>0 to 1</td><td><code>/companion/y 0.4</code></td><td>no</td></tr>
+<tr><td><code>/companion/surface</code></td><td>The surface it should stand on</td><td>a surface's id</td><td><code>/companion/surface wall</code></td><td>no</td></tr>
+<tr><td><code>/companion/say</code></td><td>Show a speech bubble, and say it when speech is on</td><td>text</td><td><code>/companion/say &quot;Hello&quot;</code></td><td>no</td></tr>
+<tr><td><code>/companion/mood</code></td><td>How it feels: happy, thinking, listening and more</td><td>a mood's name</td><td><code>/companion/mood happy</code></td><td>no</td></tr>
+</tbody></table></div>
+<h2 id="what-lumap-sends-back">What lumap sends back <a class="heading-link" href="#what-lumap-sends-back" aria-label="Link to: What lumap sends back"><span aria-hidden="true">#</span></a></h2>
+<p>Type <code>host:port</code> into <strong>Feedback host:port</strong> on the OSC card and press <strong>Send changes back</strong>. Every change, from the screen, a cue, MIDI or the phone remote, then goes out as the same address and value, so the faders on your controller follow the app.</p>
+<h2 id="what-lumap-sends-to-a-game">What lumap sends to a game <a class="heading-link" href="#what-lumap-sends-to-a-game" aria-label="Link to: What lumap sends to a game"><span aria-hidden="true">#</span></a></h2>
+<p>While Game Mode is on, lumap sends what the camera and the phone game pad see to the game, on port 9001 unless Game Mode names another.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What lumap sends to a game"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it says</th><th scope="col">Values</th><th scope="col">Example</th></tr></thead>
+<tbody>
+<tr><td><code>/lumap/zone/&lt;id&gt;</code></td><td>Movement or presence in a camera zone</td><td>0 to 1</td><td><code>/lumap/zone/door 0.8</code></td></tr>
+<tr><td><code>/lumap/point/0</code></td><td>The brightest moving spot the camera sees, such as a torch</td><td>across and down the camera's picture, and strength, each 0 to 1</td><td><code>/lumap/point/0 0.42 0.61 0.9</code></td></tr>
+<tr><td><code>/lumap/hand/0</code></td><td>The first hand the camera follows; the last number is 1 while it pinches</td><td>across and down the camera's picture, each 0 to 1, and 0 or 1</td><td><code>/lumap/hand/0 0.42 0.61 1</code></td></tr>
+<tr><td><code>/lumap/gamepad/steer</code></td><td>The phone game pad's stick</td><td>-1 to 1</td><td><code>/lumap/gamepad/steer -0.4</code></td></tr>
+<tr><td><code>/lumap/gamepad/pointer</code></td><td>Where a finger is across the phone game pad</td><td>0 to 1</td><td><code>/lumap/gamepad/pointer 0.5</code></td></tr>
+<tr><td><code>/lumap/gamepad/launch</code></td><td>The phone game pad's launch button</td><td>1</td><td><code>/lumap/gamepad/launch 1</code></td></tr>
+<tr><td><code>/lumap/gamepad/restart</code></td><td>The phone game pad's restart button</td><td>1</td><td><code>/lumap/gamepad/restart 1</code></td></tr>
+</tbody></table></div>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="../perform/control.html">OSC and MIDI</a><span>Run the show from a fader box or from another program.</span></li>
+            <li><a href="cli.html">Command line</a><span>Everything lumap does without its window, and the options for starting it.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="shortcuts.html"><span>Previous</span>Keyboard shortcuts</a>
+            <a class="next" rel="next" href="cli.html"><span>Next</span>Command line</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/crates/lumap-app/src/editor/panels/steps/osc_addresses.rs">Made from crates/lumap-app/src/editor/panels/steps/osc_addresses.rs</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20OSC%20addresses&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fosc.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.14.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+</body>
+</html>

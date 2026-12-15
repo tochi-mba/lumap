@@ -438,8 +438,8 @@ impl LumapApp {
 }
 
 /// Reads this frame's shortcuts. While a text field has focus, only the Ctrl shortcuts that
-/// do not edit text (save, open, new) and F10 are taken; every other key, Backspace, Delete,
-/// Ctrl+Z and the arrows included, is left for the field. The Shift variants are matched
+/// do not edit text are taken (`panels::KEYS_WHILE_TYPING`); every other key, F10, Backspace,
+/// Delete, Ctrl+Z and the arrows included, is left for the field. The Shift variants are matched
 /// before the plain ones, because egui's matching ignores an extra Shift: otherwise
 /// Ctrl+Shift+Z would undo and Ctrl+Shift+S would save.
 fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Shortcuts {
@@ -541,5 +541,68 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
         order_down,
         select_all,
         zoom_selection,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Key, Modifiers};
+
+    /// What `read_keys` takes from one key press.
+    fn pressed(key: Key, modifiers: Modifiers, typing: bool) -> String {
+        let ctx = egui::Context::default();
+        let mut took = String::new();
+        let input = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            }],
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            let keys = ui.ctx().input_mut(|i| read_keys(i, typing, false));
+            if took.is_empty() {
+                took = format!("{keys:?}");
+            }
+        });
+        // Nothing is drawn here, and egui insists that its textures are not forgotten.
+        output.textures_delta.clear();
+        took
+    }
+
+    /// `Ctrl+Shift+S` as egui has it.
+    fn chord(text: &str) -> (Key, Modifiers) {
+        let mut modifiers = Modifiers::NONE;
+        let mut key = Key::Space;
+        for part in text.split('+') {
+            match part {
+                "Ctrl" => modifiers = modifiers | Modifiers::CTRL | Modifiers::COMMAND,
+                "Shift" => modifiers |= Modifiers::SHIFT,
+                // A range is tried at its first key.
+                name => {
+                    let first = name.split('\u{2013}').next().unwrap_or(name);
+                    key = Key::from_name(first).unwrap_or(Key::F35);
+                }
+            }
+        }
+        (key, modifiers)
+    }
+
+    #[test]
+    fn only_the_listed_keys_act_while_a_field_has_the_keyboard() {
+        let nothing = format!("{:?}", Shortcuts::default());
+        for listed in panels::KEYS_WHILE_TYPING {
+            let (key, modifiers) = chord(listed);
+            assert_ne!(pressed(key, modifiers, true), nothing, "{listed}");
+        }
+        for field in ["F10", "Space", "B", "Delete", "Ctrl+Z", "Ctrl+A", "Ctrl+D"] {
+            let (key, modifiers) = chord(field);
+            assert_eq!(pressed(key, modifiers, true), nothing, "{field}");
+            assert_ne!(pressed(key, modifiers, false), nothing, "{field}");
+        }
     }
 }

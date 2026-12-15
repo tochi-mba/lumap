@@ -4,7 +4,7 @@ title: New room effect: The outlines fall off, and pile up on the real shelf
 status: open
 priority: 2
 area: library
-files: [crates/lumap-vision/src/trace.rs, crates/lumap-session/src/room/solids.rs, crates/lumap-core/src/project/camera.rs, docs/room-effects.md]
+files: [crates/lumap-vision/src/trace.rs, crates/lumap-session/src/room/solids.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
 depends: [ledges-that-lean]
 added: 2026-12-15
 ---

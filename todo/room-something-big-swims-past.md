@@ -4,7 +4,7 @@ title: New room effect: Something big swims past, behind your wardrobe, lamp and
 status: open
 priority: 2
 area: library
-files: [crates/lumap-vision/src/room_fx/topography.rs, crates/lumap-core/src/project/camera.rs, docs/room-effects.md]
+files: [crates/lumap-vision/src/room_fx/topography.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
 depends: [creatures-one-mind-roads-and-cover]
 added: 2026-12-15
 ---

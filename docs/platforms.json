@@ -1,5 +1,5 @@
 {
-  "_comment": "What lumap does on each platform. `cargo xtask platforms` renders docs/platforms.md from this file and CI checks that the two agree; every `supported` cell must name a test that exists in the tree (a `fn` in crates/ or tests/, or a file path). Values: supported | planned | n/a.",
+  "_comment": "What lumap does on each platform. `cargo xtask platforms` renders docs/reference/platforms.md from this file and CI checks that the two agree; every `supported` cell must name a test that exists in the tree (a `fn` in crates/ or tests/, or a file path). Values: supported | planned | n/a.",
   "platforms": ["windows", "macos", "linux"],
   "rows": [
     { "id": "outputs", "capability": "Outputs: one borderless window per projector, placed on a monitor", "windows": "supported", "macos": "supported", "linux": "supported", "test": "output_inspector_places_and_opens_windows" },

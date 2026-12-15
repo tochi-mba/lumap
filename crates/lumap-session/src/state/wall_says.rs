@@ -412,8 +412,8 @@ mod tests {
             wall_says(&e, &m).line,
             format!("On the wall: cue Opening, on {}.", count(lit, "surface"))
         );
-        e.start_room_game_named("pong");
-        assert_eq!(wall_says(&e, &m).line, "On the wall: the game Pong.");
+        e.start_room_game_named("Light Chase");
+        assert_eq!(wall_says(&e, &m).line, "On the wall: the game Light Chase.");
         e.request_stage_owner(super::super::stage::StageTarget::Show, "test");
         e.project.output_mut("left").unwrap().overlay = Some(Overlay::Grid);
         let pattern = wall_says(&e, &m);

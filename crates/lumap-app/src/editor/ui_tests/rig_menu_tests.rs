@@ -85,8 +85,11 @@ fn a_projector_cards_menu_renames_it_puts_up_a_pattern_identifies_and_deletes_it
 /// Right-clicks the free margin in the top-left corner of the node called `label`, scrolled
 /// into view: off every control inside it.
 fn corner_menu(h: &mut Harness<'static, LumapApp>, label: &str, inset: egui::Vec2) {
-    h.get_by_label(label).scroll_to_me();
-    h.run_steps(6);
+    // Twice, as `click` does: a long panel may lay itself out again once it has scrolled.
+    for steps in [20, 6] {
+        h.get_by_label(label).scroll_to_me();
+        h.run_steps(steps);
+    }
     let at = h.get_by_label(label).rect().left_top() + inset;
     right_click_at(h, at);
 }

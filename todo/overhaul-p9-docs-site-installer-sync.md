@@ -4,7 +4,7 @@ title: Sync docs/site/README/installer with lumap 2.0 and validate snippets auto
 status: open
 priority: 3
 area: site
-files: [README.md, docs/manual.md, docs/platforms.json, site/index.html, site/docs.html, installer/build.ps1, installer/lumap.iss, xtask/src/main.rs]
+files: [README.md, docs/get-started/window.md, docs/platforms.json, site/index.html, site/docs.html, installer/build.ps1, installer/lumap.iss, xtask/src/main.rs]
 depends: [overhaul-p9-ci-perf-coverage-harness]
 added: 2026-12-12
 ---
@@ -26,3 +26,5 @@ portfolio card, and the installer bundling every user guide and both engine star
 
 Done looks like: the installer installs the guides and starter packs and the smoke test passes;
 the screenshots show the workspaces.
+
+Note (2026-12-15, docs-site): The manual is split: installer/build.ps1 now copies the whole docs tree and smoke-test.ps1 looks for pages in it (item 1 names old paths). The keyboard, OSC and command line pages are written by cargo xtask reference and a lumap-app test keeps them current, so no drift check is needed for those three tables.

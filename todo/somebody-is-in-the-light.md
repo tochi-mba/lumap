@@ -4,7 +4,7 @@ title: Light goes low on whoever stands in the beam, and lumap says how well it 
 status: open
 priority: 1
 area: vision
-files: [docs/presence.md]
+files: [docs/ambient/presence.md]
 depends: [every-camera-earns-its-say]
 added: 2026-12-15
 ---

@@ -4,7 +4,7 @@ title: New widget: The room fills up, a timer as a waterline with a paper boat
 status: open
 priority: 2
 area: library
-files: [crates/lumap-vision/src/room_fx/ripples.rs, crates/lumap-core/src/project/widget.rs, docs/widgets.md]
+files: [crates/lumap-vision/src/room_fx/ripples.rs, crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
 depends: [room-effects-read-live-information]
 added: 2026-12-15
 ---

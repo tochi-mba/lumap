@@ -4,7 +4,7 @@ title: New room effect: Night train, station lights sweep the wall and bend roun
 status: open
 priority: 3
 area: library
-files: [crates/lumap-sources/src/soundscape.rs, crates/lumap-core/src/project/camera.rs, docs/room-effects.md]
+files: [crates/lumap-sources/src/soundscape.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
 depends: [room-shadows-on-strike]
 added: 2026-12-15
 ---

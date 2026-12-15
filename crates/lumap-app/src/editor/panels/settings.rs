@@ -3,6 +3,7 @@
 use super::{Actions, PanelState};
 use crate::settings::Settings;
 use crate::update::flow::{Mode, Stage};
+use crate::update::offer::Version;
 use crate::update::{CheckUi, Request};
 use eframe::egui::{self, RichText};
 
@@ -188,6 +189,10 @@ fn settings_body(
         ui.strong(format!("lumap {}", env!("CARGO_PKG_VERSION")));
         ui.separator();
         ui.hyperlink_to("Latest releases", crate::update::offer::RELEASES_PAGE);
+        if let Some(running) = Version::running() {
+            ui.separator();
+            ui.hyperlink_to("What's new in this version", running.whats_new());
+        }
     });
     ui.add_space(4.0);
     ui.horizontal(|ui| {
@@ -248,14 +253,10 @@ fn settings_body(
                     ui.label("Starting installer…");
                 }
             }
-            let page = if p
-                .page_url
-                .starts_with("https://github.com/tochi-mba/lumap/releases/")
-            {
-                p.page_url.as_str()
-            } else {
-                crate::update::offer::RELEASES_PAGE
-            };
+            let page = Version::parse(&p.version).map_or_else(
+                || crate::update::offer::RELEASES_PAGE.to_string(),
+                Version::whats_new,
+            );
             ui.hyperlink_to("What's new", page);
         });
         if !p.notes.is_empty() {
