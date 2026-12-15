@@ -350,3 +350,17 @@ fn a_moved_lamp_says_so_until_it_is_placed_again() {
     e.place_lamp(&id(1), place(0.6));
     assert!(!e.lamp_moved(&id(1)));
 }
+
+#[test]
+fn another_show_finds_the_controllers_by_their_names_with_parts_of_its_own() {
+    let (mut old, here) = room(2, &[1]);
+    assert!(old.rename_pad(&id(1), "Shelf"));
+    old.game.sticks.rests.insert(id(0), [0.1, 0.0, 0.0, 0.0]);
+    let mut new = Editor::new(demo_project(), None);
+    new.adopt_services(&mut old);
+    new.set_pads(&here);
+    assert_eq!(new.pad_name(&id(1)), "Shelf");
+    assert!(new.game.sticks.rests.contains_key(&id(0)));
+    assert!(!new.project.game.has_lamps());
+    assert_eq!(new.game.pads.pads[1].role, ControllerRole::Player2);
+}

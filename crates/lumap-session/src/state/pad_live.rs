@@ -292,6 +292,14 @@ impl PadMemory {
         self.0.iter().filter(|(_, l)| l.here)
     }
 
+    /// Every one stands where the show says it does, as far as anybody can tell (another show
+    /// was opened).
+    pub fn settle(&mut self) {
+        for live in self.0.values_mut() {
+            live.settle();
+        }
+    }
+
     /// Drops every buzz waiting.
     pub fn hush(&mut self) {
         for live in self.0.values_mut() {

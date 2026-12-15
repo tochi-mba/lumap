@@ -180,6 +180,17 @@ impl PadRoster {
         out
     }
 
+    /// Takes over the controllers of the show that was open before. Which of them is which is
+    /// asked again: this show may mean another one by the same place.
+    pub(super) fn adopt(&mut self, old: &mut Self) {
+        self.book = std::mem::take(&mut old.book);
+        self.live = std::mem::take(&mut old.live);
+        self.live.settle();
+        self.seats = std::mem::take(&mut old.seats);
+        self.spare_light = old.spare_light;
+        self.spare_told = old.spare_told;
+    }
+
     /// No light bar is taken to show what it was last told: the links were opened again.
     pub fn forget_lights(&mut self) {
         self.live.forget_lights();
