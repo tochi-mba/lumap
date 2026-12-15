@@ -135,10 +135,11 @@ pub(super) fn record_stopped(ui: &mut activity::LabUiState, now: Instant) {
     ui.record(&who, "stop".into(), true, None, now);
 }
 
-/// Starts `POST /lab/locate_controller` cleanly.
+/// Starts `POST /lab/locate_controller` cleanly: every lamp, or the one called `pad`.
 pub(super) fn start_beacon(
     app: &mut LumapApp,
     ctx: &egui::Context,
+    pad: Option<&str>,
     pending: Pending,
     now: Instant,
 ) -> Option<Wait> {
@@ -153,7 +154,24 @@ pub(super) fn start_beacon(
         pending.reply(Reply::Error(409, app.no_camera()));
         return None;
     }
-    app.live.beacon = Some(crate::editor::scan::beacon::BeaconScan::start(now));
+    let lamps = match pad {
+        None => app.editor.lamps_to_locate(),
+        Some(asked) => {
+            let Some(id) = app.editor.find_pad(asked) else {
+                pending.reply(Reply::Error(
+                    404,
+                    format!("No controller called {asked:?} is here: see game.controllers."),
+                ));
+                return None;
+            };
+            vec![id]
+        }
+    };
+    if lamps.is_empty() {
+        pending.reply(Reply::Error(409, "No lamp is switched on.".into()));
+        return None;
+    }
+    app.live.beacon = Some(crate::editor::scan::beacon::BeaconScan::start(lamps, now));
     app.editor.game.beacon_view = None;
     ctx.request_repaint();
     Some(Wait::Beacon { pending })
@@ -175,10 +193,11 @@ pub(super) fn advance_beacon(
         pending.reply(Reply::Error(409, err));
         return None;
     }
-    let loc = &app.editor.project.game.controller_location;
-    pending.reply(Reply::Json(
-        serde_json::json!({ "ok": true, "location": loc }),
-    ));
+    pending.reply(Reply::Json(serde_json::json!({
+        "ok": true,
+        "location": app.editor.project.game.first_place(),
+        "lamps": super::game::lamps_json(&app.editor),
+    })));
     None
 }
 

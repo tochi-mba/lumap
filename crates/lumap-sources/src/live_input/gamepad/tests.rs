@@ -308,7 +308,7 @@ fn a_lone_dualsense_read_over_hid_is_its_own_controller() {
     // It rumbles and lights through its own handle, quietly with no helper here.
     hub.rumble_on(pad.rumble_slot, 1.0, 0.5, 200, 0.0);
     hub.rumble_modulated(0.5, 0.5, 100, 10.0);
-    hub.set_lightbar_on(pad.rumble_slot, [0, 0, 255], 0, 0);
+    hub.set_lightbar_on(pad.light, [0, 0, 255], 0, 0);
     assert!(hub.hid.lock().unwrap().is_open(0));
     hub.stop_rumble();
     assert_eq!(hub.state().source, GamepadSource::SonyHid);

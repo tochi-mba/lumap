@@ -181,6 +181,7 @@ fn unplugged_prompt_opens_and_dismisses_and_offline_game_auto_opens() {
         &mut h.state_mut().editor,
         &WallSimView::SingleProjector(out_id),
         [0.5, 0.5],
+        "",
     );
     assert!(h.state().editor.project.game.controller_location.is_some());
 

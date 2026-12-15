@@ -3,11 +3,9 @@
 //! is; Player 2's pad for the games two race in; and the rumble that pad is to feel.
 
 use super::game::ArcadeFrameSource;
-use super::pads::PadTarget;
 use super::Editor;
-use lumap_core::arcade::{GameKind, PadAim, RoomGame};
+use lumap_core::arcade::{most_players, GameKind, PadAim, RoomGame};
 use lumap_core::game::{build_stage_kit, RumblePulse, GAME_SOURCE_ID};
-use lumap_core::haptics::HapticClip;
 use lumap_sources::live_input::gamepad::{apply_deadzone, GamepadButtons};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
@@ -22,9 +20,9 @@ impl Editor {
     pub fn start_room_game(&mut self, kind: GameKind) {
         self.request_stage_owner(super::stage::StageTarget::Arcade, kind.title());
         let mut kit = build_stage_kit(&self.project);
-        if self.project.game_surface().is_some() {
+        if self.project.game_surface().is_some() || self.project.game.has_lamps() {
             // The game is the whole of one surface: where the controller is along the stage
-            // is not where it is along the picture.
+            // is not where it is along the picture. And a lamp is not where a player stands.
             kit.controller_location = None;
         }
         let arcade: SharedGame =
@@ -34,12 +32,12 @@ impl Editor {
         self.game.ticks = 0;
         self.game.queued_input = None;
         self.game.paused = false;
+        self.new_players();
         self.game.release_focus = true;
         self.game.pointer_x = None;
         self.game.pointer_y = None;
         self.game.phone_height = super::game_input::PhoneHeight::default();
         self.game.camera_pointed = None;
-        self.game.player2_in = false;
         self.game.last_manual_input = None;
         self.game.bound_sender = None;
         self.game.prev_south_p2 = false;
@@ -93,22 +91,25 @@ impl Editor {
     /// Player 2's controller for this step, when a pad sits in that seat and somebody plays
     /// with it: its stick (with the show's deadzone; the D-pad pushes it all the way) and a
     /// fresh press of Cross / A. A pad that is only switched on is nobody: it plays from its
-    /// first press after the game opened until it is gone.
+    /// first press after the game opened until it is gone ([`super::game_players`]). While the
+    /// game finds out whether it is gone, its player stands still.
     pub(super) fn player2_aim(&mut self) -> Option<PadAim> {
-        let roster = &self.game.pads;
-        let pad = roster.lookup.players[1]
-            .and_then(|i| roster.pads.get(i))
-            .map(|p| p.state)
-            .filter(|state| state.connected);
-        let Some(pad) = pad else {
-            self.game.prev_south_p2 = false;
-            self.game.player2_in = false;
-            return None;
-        };
-        self.game.player2_in |= pad.buttons.0 != 0;
-        if !self.game.player2_in {
+        if self
+            .builtin_game_kind()
+            .is_some_and(|k| most_players(k) < 2)
+        {
             return None;
         }
+        let roster = &self.game.pads;
+        let players = &mut self.game.players;
+        let Some(pad) = roster.second_player().filter(|p| p.state.connected) else {
+            self.game.prev_south_p2 = false;
+            return players.second_is_missing(roster).then(PadAim::default);
+        };
+        if !players.join(pad) {
+            return None;
+        }
+        let pad = pad.state;
         let dz = f32::from(self.project.game.stick_deadzone) / 100.0;
         let south = pad.buttons.has(GamepadButtons::SOUTH);
         let launch = south && !self.game.prev_south_p2;
@@ -128,13 +129,10 @@ impl Editor {
     /// no pad sits in that seat.
     pub(super) fn second_player_rumble(&mut self, pulse: RumblePulse) -> bool {
         let roster = &self.game.pads;
-        let Some(id) = roster.lookup.players[1]
-            .and_then(|i| roster.pads.get(i))
-            .map(|p| p.id.clone())
-        else {
+        let Some(id) = roster.second_player().map(|p| p.id.clone()) else {
             return false;
         };
-        self.play_haptic_clip(HapticClip::from_pulse(pulse), PadTarget::Id(id))
+        self.trigger_pad_rumble(&id, pulse)
     }
 }
 
@@ -155,6 +153,7 @@ mod tests {
             key: ControllerKey::Mac([mac, 0, 0, 0, 0, 1]),
             slot,
             rumble_slot: Some(slot),
+            light: None,
             state: GamepadState {
                 connected: true,
                 source: GamepadSource::Ds4Udp,
@@ -257,10 +256,12 @@ mod tests {
 
         // Its rumble goes to that pad.
         assert!(e.second_player_rumble(RumblePulse::BRICK));
-        assert_eq!(
-            e.game.pads.clip.as_ref().unwrap().target,
-            PadTarget::Id(id(0x20))
-        );
+        let buzzes = |e: &Editor, mac: u8| {
+            let live = e.game.pads.live.get(&id(mac)).unwrap();
+            live.rumble.is_some()
+        };
+        assert!(buzzes(&e, 0x20) && !buzzes(&e, 0x10));
+        assert!(e.game.pads.clip.is_none(), "a clip that plays is not cut");
         e.project.game.vibration = false;
         assert!(!e.second_player_rumble(RumblePulse::BRICK), "vibration off");
 
@@ -269,8 +270,10 @@ mod tests {
         e.tick_builtin_game(Instant::now(), ArcadeInput::default());
         assert_eq!(e.builtin_game_hud().unwrap().rival_score, Some(0));
 
-        // Gone, it is forgotten.
+        // Gone, it stands still for a moment, then it is forgotten: no round is on.
         e.set_pads(&[device(0, 0x10, 0.0, 0)]);
+        assert_eq!(e.player2_aim(), Some(PadAim::default()));
+        e.tick_builtin_game(Instant::now(), ArcadeInput::default());
         assert_eq!(e.player2_aim(), None);
         assert!(!e.game.prev_south_p2);
     }
@@ -341,7 +344,7 @@ mod tests {
             thrown = e.builtin_game_hud().unwrap().wave;
         }
         assert!(thrown > 1, "Player 1 throws every time: {thrown}");
-        assert!(!e.game.player2_in);
+        assert_eq!(e.player2_aim(), None, "nobody holds it");
     }
 
     #[test]

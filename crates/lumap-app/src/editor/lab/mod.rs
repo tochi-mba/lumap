@@ -497,7 +497,7 @@ impl LabCore {
             }
             LabRequest::Scan { .. }
             | LabRequest::Realign
-            | LabRequest::LocateController
+            | LabRequest::LocateController { .. }
             | LabRequest::Closeup { .. }
             | LabRequest::ProjectorCheck { .. }
             | LabRequest::OutlineCheck { .. }
@@ -562,8 +562,8 @@ impl LabCore {
                 }
                 Err(e) => pending.reply(Reply::Error(409, e)),
             },
-            LabRequest::LocateController => {
-                if let Some(w) = progress::start_beacon(app, ctx, pending, now) {
+            LabRequest::LocateController { pad } => {
+                if let Some(w) = progress::start_beacon(app, ctx, pad.as_deref(), pending, now) {
                     self.waits.push(w);
                 }
             }

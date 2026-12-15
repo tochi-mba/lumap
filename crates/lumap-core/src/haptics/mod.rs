@@ -652,7 +652,9 @@ pub use lamp::{
     resolve_lamp_heard, resolve_lamp_moving, solar_lamp_hour, ControllerLocation, LampEval,
     LampMotion, PowerDimConfig, CURVE_SUNRISE, CURVE_SUNSET,
 };
-pub use roles::{assign_roles, bind_role, ControllerRole, RoleBinding, RoleLookup};
+pub use roles::{
+    assign_roles, assign_roles_held, bind_role, ControllerRole, RoleBinding, RoleLookup, Seats,
+};
 
 #[cfg(test)]
 mod tests;

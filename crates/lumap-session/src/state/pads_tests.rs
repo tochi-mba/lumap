@@ -10,6 +10,7 @@ fn device(slot: u8, mac: u8, lt: u8, left_x: f32) -> ControllerDevice {
         key: ControllerKey::Mac([mac, 0, 0, 0, 0, 1]),
         slot,
         rumble_slot: Some(slot),
+        light: None,
         state: GamepadState {
             connected: true,
             source: GamepadSource::Ds4Udp,
@@ -23,6 +24,11 @@ fn device(slot: u8, mac: u8, lt: u8, left_x: f32) -> ControllerDevice {
 
 fn id(mac: u8) -> String {
     ControllerKey::Mac([mac, 0, 0, 0, 0, 1]).id()
+}
+
+/// The buzz waiting for one pad.
+fn buzz(e: &Editor, mac: u8) -> Option<RumblePulse> {
+    e.game.pads.live.get(&id(mac)).and_then(|l| l.rumble)
 }
 
 #[test]
@@ -39,7 +45,7 @@ fn one_controller_is_player_one_the_room_pad_and_the_remote() {
     // Room rumble on one controller is the rumble it always was.
     e.trigger_room_rumble(RumblePulse::TAP);
     assert!(e.game.pending_rumble.is_some());
-    assert!(e.game.pads.pending_room_rumble.is_none());
+    assert!(e.game.pads.live.get(&id(0x10)).unwrap().rumble.is_none());
     assert_eq!(e.game.pads.rumble_slot(&PadTarget::Room), Some(0));
     assert_eq!(e.game.pads.rumble_slot(&PadTarget::Player), Some(0));
 }
@@ -64,15 +70,16 @@ fn player_one_sticks_and_triggers_never_drive_the_room_lamp_pad() {
     assert!((input.axis_x - 1.0).abs() < 1e-4);
     // Room rumble goes to the lamp pad's slot, game rumble to Player 1's.
     e.trigger_room_rumble(RumblePulse::TAP);
-    assert!(e.game.pads.pending_room_rumble.is_some());
+    assert!(buzz(&e, 0x20).is_some());
+    assert!(buzz(&e, 0x10).is_none());
     assert!(e.game.pending_rumble.is_none());
     assert_eq!(e.game.pads.rumble_slot(&PadTarget::Room), Some(1));
     assert_eq!(e.game.pads.rumble_slot(&PadTarget::Player), Some(0));
     e.trigger_room_rumble(RumblePulse::BRICK);
-    let merged = e.game.pads.pending_room_rumble.unwrap();
+    let merged = buzz(&e, 0x20).unwrap();
     assert_eq!(merged.duration_ms, RumblePulse::BRICK.duration_ms);
     e.trigger_room_rumble(RumblePulse::STOP);
-    assert_eq!(e.game.pads.pending_room_rumble, Some(RumblePulse::STOP));
+    assert_eq!(buzz(&e, 0x20), Some(RumblePulse::STOP));
 }
 
 #[test]
@@ -164,14 +171,14 @@ fn a_clip_plays_scaled_ends_by_itself_and_respects_vibration() {
 }
 
 #[test]
-fn identify_buzzes_one_known_pad_and_flashes_the_light() {
+fn identify_buzzes_one_known_pad_and_blinks_its_own_light() {
     let mut e = Editor::new(demo_project(), None);
     e.set_pads(&[device(0, 0x10, 0, 0.0), device(2, 0x30, 0, 0.0)]);
     assert!(!e.identify_pad("mac:nobody"));
     assert!(e.identify_pad(&id(0x30)));
     assert_eq!(e.game.pads.pending_identify, Some(id(0x30)));
     assert_eq!(e.game.pads.rumble_slot(&PadTarget::Id(id(0x30))), Some(2));
-    assert!(e.rules.notice_lightbar.is_some());
+    assert_eq!(e.status, "Pad 2 is buzzing and blinking now.");
     e.project.blackout = true;
     assert!(!e.identify_pad(&id(0x10)));
 }

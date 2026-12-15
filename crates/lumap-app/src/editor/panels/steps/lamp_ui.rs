@@ -11,6 +11,7 @@ use lumap_core::game::{
     MAX_RUMBLE_MS,
 };
 use lumap_core::haptics::{chip_hidden, priority_text, GlowKind, LampChoice, LampTile};
+use lumap_session::state::lamps::RoomLamp;
 
 /// Why the rumble buttons are greyed out.
 const VIBRATION_OFF: &str =
@@ -249,6 +250,46 @@ fn glow_row(ui: &mut egui::Ui, editor: &mut Editor, now: LampChoice) {
     }
 }
 
+/// `A, B and C`.
+fn listed(names: &[&str]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => (*one).to_string(),
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+    }
+}
+
+/// Which of the lamps that were chosen the Light Bridge reaches; `None` with no lamp chosen,
+/// or none reached yet.
+#[must_use]
+pub fn linked_lamps(editor: &Editor) -> Option<String> {
+    if !editor.project.game.has_lamps() {
+        return None;
+    }
+    let lamps = editor.room_lamps();
+    let reached = |l: &&RoomLamp| l.here && BridgeReadiness::of(true, l.place.as_ref()).is_ready();
+    let (linked, others): (Vec<&RoomLamp>, Vec<&RoomLamp>) = lamps.iter().partition(reached);
+    let names = |lamps: &[&RoomLamp]| -> String {
+        listed(&lamps.iter().map(|l| l.name.as_str()).collect::<Vec<_>>())
+    };
+    if linked.is_empty() {
+        return None;
+    }
+    let mut words = format!(
+        "Linked to {}: light flows between the ambient pieces (or the surfaces) and the lamps.",
+        names(&linked)
+    );
+    if !others.is_empty() {
+        use std::fmt::Write as _;
+        let _ = write!(
+            words,
+            " Not linked: {}. Each needs to be switched on and located in a projector's light.",
+            names(&others)
+        );
+    }
+    Some(words)
+}
+
 /// The Light Bridge's readiness banner, its live phase once ready, and the locate row.
 fn bridge_rows(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
     let readiness = editor.light_bridge_readiness();
@@ -265,7 +306,7 @@ fn bridge_rows(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
             ui.label(RichText::new(bridge.phase.label()).weak().small());
         }
     });
-    let note = match &readiness {
+    let note = linked_lamps(editor).unwrap_or_else(|| match &readiness {
         BridgeReadiness::Ready { projector } => format!(
             "Linked to the controller on {projector}: light flows between the ambient pieces \
              (or the surfaces) and the controller."
@@ -278,7 +319,7 @@ fn bridge_rows(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
              with the camera so projector light can enter and leave it. Until then the lamp \
              glows the steady ambient shade."
             .to_string(),
-    };
+    });
     ui.label(RichText::new(note).weak().small());
     super::locate_ui::row(
         ui,

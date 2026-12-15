@@ -11,6 +11,7 @@ fn resting(ly: f32) -> ControllerDevice {
         key: ControllerKey::Slot(0),
         slot: 0,
         rumble_slot: Some(0),
+        light: None,
         state: GamepadState {
             connected: true,
             source: GamepadSource::XInput,
@@ -123,6 +124,7 @@ fn pad_in(slot: u8, lx: f32, ly: f32) -> ControllerDevice {
         key: ControllerKey::Slot(slot),
         slot,
         rumble_slot: Some(slot),
+        light: None,
         state: GamepadState {
             connected: true,
             source: GamepadSource::XInput,
