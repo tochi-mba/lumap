@@ -1,21 +1,26 @@
 //! The focus preview on the GPU: [`super::blur`] as three steps on a picture already rendered.
 //!
-//! 1. [`FocusBlur::prepare`] readies a target named by a key (a mip-mapped texture the size of
-//!    the preview and the radius texture made from the blur field) and gives the view of its
-//!    first level, for the caller to draw the picture into (the app draws the scene's post pass
-//!    there through [`crate::gpu::GpuRenderer::paint`]);
-//! 2. [`FocusBlur::reduce`] makes the other mip levels;
+//! 1. a target named by a key (a mip-mapped texture the size of the preview and the radius
+//!    texture made from the blur field) takes the sharp picture in its first level;
+//! 2. the other mip levels are made from it;
 //! 3. [`FocusBlur::paint`] draws the blurred picture into the caller's pass.
+//!
+//! [`FocusBlur::prepare_scene`] does the first two for a scene, and does them again only when
+//! the picture has changed: a still scene costs the one blur pass.
 //!
 //! Nothing here runs unless the preview is asked for, and it never touches the composite or
 //! post passes the projectors are drawn with.
 
 use super::{levels, optics_bytes, MAX_RADIUS};
-use crate::gpu::{GpuError, COMPOSITE_FORMAT};
+use crate::gpu::{GpuError, GpuRenderer, COMPOSITE_FORMAT};
+use crate::gpu_cache::{UseClock, KEEP};
+use crate::gpu_read::Reading;
+use crate::Scene;
 use image::RgbaImage;
 use lumap_core::optics::{BlurField, RoomOptics};
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 /// The picture's format while it is blurred.
 const FORMAT: wgpu::TextureFormat = COMPOSITE_FORMAT;
@@ -43,6 +48,9 @@ struct Target {
     optics: Arc<RoomOptics>,
     width: u32,
     height: u32,
+    /// The picture its levels were made from, as the renderer numbers it.
+    picture: Option<u64>,
+    used: Duration,
 }
 
 /// Blurs previews by a blur field on the GPU. One serves every preview, keyed like
@@ -57,6 +65,9 @@ pub struct FocusBlur {
     down: wgpu::RenderPipeline,
     blur: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     targets: HashMap<String, Target>,
+    clock: UseClock,
+    /// How many times a picture's levels have been made.
+    reductions: u64,
 }
 
 impl FocusBlur {
@@ -125,23 +136,77 @@ impl FocusBlur {
             down,
             blur: HashMap::new(),
             targets: HashMap::new(),
+            clock: UseClock::default(),
+            reductions: 0,
         }
     }
 
-    /// Readies the target `key` for a `width × height` picture blurred by `field`, `scale`
-    /// picture pixels to a projector pixel, to be drawn into a target in `format`. Returns the
-    /// view to draw the sharp picture into (in [`COMPOSITE_FORMAT`]).
-    pub fn prepare(
+    /// Readies the target `key` with `scene` at `size`, blurred, shadowed and washed out by
+    /// `optics` at `scale` picture pixels to a projector pixel, to be painted into a target in
+    /// `format`. The sharp picture and its levels are made again only when the scene, the size
+    /// or the optics changed. They are submitted here, so they hold whatever becomes of the
+    /// caller's frame.
+    #[allow(clippy::too_many_arguments)]
+    pub fn prepare_scene(
         &mut self,
+        renderer: &mut GpuRenderer,
         key: &str,
-        width: u32,
-        height: u32,
-        field: &Arc<BlurField>,
+        scene: &Scene,
+        size: [u32; 2],
+        optics: &Arc<RoomOptics>,
         scale: f32,
         format: wgpu::TextureFormat,
-    ) -> wgpu::TextureView {
-        let optics = Arc::new(RoomOptics::from_blur((**field).clone()));
-        self.prepare_optics(key, width, height, &optics, scale, format)
+    ) {
+        let [w, h] = size;
+        if self.clock.tick(Instant::now()) {
+            let now = self.clock.now();
+            self.targets
+                .retain(|_, t| now.saturating_sub(t.used) <= KEEP);
+        }
+        let view = self.prepare_optics(key, w, h, optics, scale, format);
+        let picture = renderer.prepare_preview(key, scene, w, h, FORMAT);
+        let now = self.clock.now();
+        let Some(target) = self.targets.get_mut(key) else {
+            return;
+        };
+        target.used = now;
+        if target.picture == Some(picture) {
+            return;
+        }
+        target.picture = Some(picture);
+        self.reductions += 1;
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("lumap focus picture"),
+            });
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("lumap focus picture"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            renderer.paint(key, FORMAT, &mut pass);
+        }
+        self.reduce(key, &mut encoder);
+        self.queue.submit(Some(encoder.finish()));
+    }
+
+    /// How many times a picture and its levels have been made: still scenes do not move it.
+    #[must_use]
+    pub fn reductions(&self) -> u64 {
+        self.reductions
     }
 
     /// Drops focus targets whose keys are no longer active.
@@ -166,7 +231,7 @@ impl FocusBlur {
     }
 
     /// Readies `key` using full [`RoomOptics`] (blur + cast shadows + ambient washout).
-    pub fn prepare_optics(
+    fn prepare_optics(
         &mut self,
         key: &str,
         width: u32,
@@ -218,7 +283,7 @@ impl FocusBlur {
     }
 
     /// Makes the mip levels of `key`'s picture, once it is drawn.
-    pub fn reduce(&self, key: &str, encoder: &mut wgpu::CommandEncoder) {
+    fn reduce(&self, key: &str, encoder: &mut wgpu::CommandEncoder) {
         let Some(target) = self.targets.get(key) else {
             return;
         };
@@ -329,32 +394,7 @@ impl FocusBlur {
             });
             self.paint(key, FORMAT, &mut pass);
         }
-        let row = (width * 4).div_ceil(256) * 256;
-        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("lumap focus readback"),
-            size: u64::from(row) * u64::from(height),
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: &out,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(row),
-                    rows_per_image: Some(height),
-                },
-            },
-            extent(width, height),
-        );
-        self.queue.submit(Some(encoder.finish()));
-        read(&self.device, &buffer, width, height, row)
+        Reading::start(&self.device, &self.queue, encoder, &out).finish_alone()
     }
 
     fn target(
@@ -391,30 +431,14 @@ impl FocusBlur {
         let (fw, fh) = (optics.blur.width.max(1), optics.blur.height.max(1));
         let mut bytes = optics_bytes(optics);
         bytes.resize((fw * fh * 4) as usize, 0);
-        let radius = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("lumap focus optics"),
-            size: extent(fw, fh),
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        self.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &radius,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
+        let radius = GpuRenderer::create_and_write_texture(
+            &self.device,
+            &self.queue,
+            "lumap focus optics",
+            (fw, fh),
+            wgpu::TextureFormat::Rgba8Unorm,
+            4,
             &bytes,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(fw * 4),
-                rows_per_image: Some(fh),
-            },
-            extent(fw, fh),
         );
         let radius = radius.create_view(&wgpu::TextureViewDescriptor::default());
         let uniforms = self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -463,41 +487,10 @@ impl FocusBlur {
             optics: Arc::clone(optics),
             width,
             height,
+            picture: None,
+            used: self.clock.now(),
         }
     }
-}
-
-/// The rows of a mapped readback `buffer`, `row` bytes apart, as an image.
-fn read(
-    device: &wgpu::Device,
-    buffer: &wgpu::Buffer,
-    width: u32,
-    height: u32,
-    row: u32,
-) -> Result<RgbaImage, GpuError> {
-    let slice = buffer.slice(..);
-    let (tx, rx) = std::sync::mpsc::channel();
-    slice.map_async(wgpu::MapMode::Read, move |r| {
-        let _ = tx.send(r);
-    });
-    device
-        .poll(wgpu::PollType::wait_indefinitely())
-        .map_err(|e| GpuError::Readback(e.to_string()))?;
-    rx.recv()
-        .map_err(|e| GpuError::Readback(e.to_string()))?
-        .map_err(|e| GpuError::Readback(e.to_string()))?;
-    let data = slice
-        .get_mapped_range()
-        .map_err(|e| GpuError::Readback(e.to_string()))?;
-    let mut pixels = Vec::with_capacity((width * height * 4) as usize);
-    for y in 0..height {
-        let start = (y * row) as usize;
-        pixels.extend_from_slice(&data[start..start + (width * 4) as usize]);
-    }
-    drop(data);
-    buffer.unmap();
-    RgbaImage::from_raw(width, height, pixels)
-        .ok_or_else(|| GpuError::Readback("size mismatch".into()))
 }
 
 fn extent(width: u32, height: u32) -> wgpu::Extent3d {

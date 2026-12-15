@@ -264,9 +264,19 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
         "remote started on {free}"
     );
     assert_eq!(h.state().settings.remote_port, free);
+    // The QR opens the https page once its certificate is made; the plain link stands by.
+    let door = wait_for_secure_door(&mut h);
     let url = h.state().editor.remote_url().unwrap();
-    assert!(url.starts_with(&format!("http://127.0.0.1:{free}/?token=")));
+    assert!(url.starts_with(&format!("https://127.0.0.1:{door}/?token=")));
     assert!(h.query_by_label(url.as_str()).is_some());
+    let plain = h
+        .state()
+        .editor
+        .remote_plain_role_url(lumap_control::web::RemoteRole::Full)
+        .unwrap();
+    assert!(plain.starts_with(&format!("http://127.0.0.1:{free}/?token=")));
+    assert!(h.query_by_label(plain.as_str()).is_some());
+    click(&mut h, "Copy plain link");
     assert!(h
         .query_by_label("Scan with a phone on the same Wi-Fi:")
         .is_some());
@@ -437,6 +447,20 @@ fn midi_learn_finds_ports_takes_a_target_and_a_range_and_forgets_one_control() {
     }
     click(&mut h, "Forget /ambient/level");
     assert!(h.state().editor.project.midi.mappings.is_empty());
+}
+
+/// Draws frames until the phone remote's secure door is open, and gives its port.
+fn wait_for_secure_door(h: &mut Harness<'static, LumapApp>) -> u16 {
+    for _ in 0..500 {
+        h.step();
+        let door = h.state().editor.remote.as_ref().unwrap().secure_addr();
+        if let Some(door) = door {
+            settle(h);
+            return door.port();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the secure door never opened");
 }
 
 #[test]

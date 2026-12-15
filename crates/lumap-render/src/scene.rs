@@ -335,7 +335,50 @@ pub struct Scene {
     pub beam: Option<Arc<BeamRaster>>,
 }
 
+impl SurfaceDraw {
+    /// True when drawing `self` and `other` gives the same pixels. Frames and masks are
+    /// compared by identity: the same `Arc` is the same picture, and a new one is taken to be
+    /// new.
+    #[must_use]
+    pub fn same_picture(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.frame, &other.frame)
+            && self.opacity.to_bits() == other.opacity.to_bits()
+            && self.level.to_bits() == other.level.to_bits()
+            && self.blend_mode == other.blend_mode
+            && self.crop == other.crop
+            && self.source_map == other.source_map
+            && (Arc::ptr_eq(&self.mask, &other.mask) || self.mask == other.mask)
+            && self.id == other.id
+            && self.source_id == other.source_id
+            && (Arc::ptr_eq(&self.mesh, &other.mesh) || *self.mesh == *other.mesh)
+    }
+}
+
 impl Scene {
+    /// True when the surfaces of `self` and `other` composite to the same picture, whatever
+    /// the post pass then does to it.
+    #[must_use]
+    pub fn same_draws(&self, other: &Self) -> bool {
+        self.post.color.linear_light == other.post.color.linear_light
+            && self.draws.len() == other.draws.len()
+            && self
+                .draws
+                .iter()
+                .zip(&other.draws)
+                .all(|(a, b)| a.same_picture(b))
+    }
+
+    /// True when the post pass and the beam dimming of `self` and `other` are the same.
+    #[must_use]
+    pub fn same_finish(&self, other: &Self) -> bool {
+        self.post == other.post
+            && match (&self.beam, &other.beam) {
+                (None, None) => true,
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                _ => false,
+            }
+    }
+
     /// The final colour at normalised `(x, y)` of a composited `rgb`: the post pass, then the
     /// beam dimming. Both renderers implement exactly this.
     #[must_use]

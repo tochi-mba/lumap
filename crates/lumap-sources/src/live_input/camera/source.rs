@@ -42,13 +42,13 @@ impl CameraSource {
         }
         let problem = self.camera.problem();
         if problem != self.logged {
-            let name = match self.camera.device() {
-                "" => "the first camera",
-                device => device,
-            };
+            // Without its name, which on a phone is often its owner's.
             match &problem {
-                Some(why) => log::warn!("camera content ({name}): {why}; trying again"),
-                None => log::info!("camera content ({name}): the camera is back"),
+                Some(why) => log::warn!(
+                    "camera content: {}; trying again",
+                    super::without_names(why)
+                ),
+                None => log::info!("camera content: the camera is back"),
             }
             self.logged = problem;
         }

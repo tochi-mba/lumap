@@ -77,7 +77,7 @@ impl GpuRenderer {
         );
     }
 
-    fn alloc_gen(&mut self) -> u64 {
+    pub(super) fn alloc_gen(&mut self) -> u64 {
         let g = self.next_gen;
         self.next_gen = self.next_gen.saturating_add(1).max(1);
         g
@@ -141,6 +141,7 @@ impl GpuRenderer {
                         width: f.width,
                         height: f.height,
                         gen,
+                        used: self.clock.now(),
                         frame: Arc::clone(f),
                     },
                 );
@@ -187,6 +188,7 @@ impl GpuRenderer {
                         view,
                         size: m.size,
                         gen,
+                        used: self.clock.now(),
                         mask: Arc::clone(m),
                     },
                 );
@@ -238,6 +240,7 @@ impl GpuRenderer {
                 mesh: Arc::clone(&draw.mesh),
                 vertices: vb.clone(),
                 indices: ib.clone(),
+                used: self.clock.now(),
             },
         );
         Some((vb, ib))
@@ -247,6 +250,7 @@ impl GpuRenderer {
         &mut self,
         key: &str,
         draw: &SurfaceDraw,
+        linear: bool,
     ) -> Option<(wgpu::Buffer, wgpu::Buffer, u32, wgpu::BindGroup, BlendMode)> {
         let (vb, ib) = self.mesh_buffers(draw)?;
         let uniforms = SurfaceUniforms {
@@ -259,7 +263,7 @@ impl GpuRenderer {
             opacity: draw.opacity as f32,
             level: draw.level as f32,
             mapped: if draw.source_map.is_some() { 1.0 } else { 0.0 },
-            _pad: 0.0,
+            linear_light: if linear { 1.0 } else { 0.0 },
             map: {
                 let m = draw
                     .source_map
@@ -324,6 +328,7 @@ impl GpuRenderer {
             bind_group: bind_group.clone(),
             src_gen,
             mask_gen,
+            used: self.clock.now(),
         };
         if let Some(target_draws) = self.draws.get_mut(key) {
             target_draws.insert(draw.id.clone(), cached);

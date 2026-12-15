@@ -386,6 +386,23 @@ fn output_color_gain_params_round_trip_and_omit_default() {
 }
 
 #[test]
+fn mixing_in_linear_light_is_off_until_asked_for_and_saves() {
+    let mut p = demo_project();
+    assert!(!p.to_toml().unwrap().contains("linear_light"));
+    let addr = ParamAddress::parse("/output/left/linear_light").unwrap();
+    assert_eq!(p.get_param(&addr), Some(ParamValue::Bool(false)));
+    p.apply_patch(&ParamPatch {
+        address: addr.clone(),
+        value: ParamValue::Bool(true),
+    })
+    .unwrap();
+    assert_eq!(p.get_param(&addr), Some(ParamValue::Bool(true)));
+    let back = Project::from_toml(&p.to_toml().unwrap()).unwrap();
+    assert!(back.output("left").unwrap().color.linear_light);
+    assert!(!back.output("right").unwrap().color.linear_light);
+}
+
+#[test]
 fn a_show_with_every_widget_saves_and_opens_again() {
     use crate::project::{widget::WidgetKind, Source, WidgetConfig};
     let mut p = demo_project();
