@@ -177,16 +177,16 @@ Windows, lumap runs</p>
 <p>and the room comes back on its own:</p>
 <ul>
 <li><strong>Live, with the ambient scene up.</strong> Show mode at once and the ambient scene on the wall,
-even if the room switch is <em>Off</em>, until the first GO. A show with no ambient scene goes
+even if the room switch is <em>Off</em>, until the first <a class="term" data-term="go" href="../perform/cues.html">GO</a>. A show with no ambient scene goes
 live as it is.</li>
 <li><strong>Each projector on its display.</strong> Every enabled output opens on the display it was placed
 on. A projector often wakes after Windows has signed in: until its display is there the
 window waits on the main screen, and lumap looks for the display every two seconds and moves
 the window onto it, full screen, the moment it arrives. A display that Windows numbered
 afresh (<code>DISPLAY3</code> where it was <code>DISPLAY2</code>) is found where it was on the desktop.</li>
-<li><strong>The camera when it answers.</strong> The show's own camera is used. A phone camera is often
+<li><strong>The camera when it answers.</strong> The show's own camera is used. A <a class="term" data-term="phone-camera" href="../rig/phone-camera.html">phone camera</a> is often
 locked or asleep for a while after a restart: nothing waits for it. Camera content is black
-until its first picture and is tried again by itself; the ambient scene, the cues and the
+until its first picture and is tried again by itself; the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a>, the cues and the
 controllers run meanwhile.</li>
 <li><strong>A watchdog.</strong> If the picture ever stops drawing for 30 seconds lumap starts itself again.</li>
 </ul>
@@ -194,8 +194,8 @@ controllers run meanwhile.</li>
 installer offers the same, <em>Start with Windows: go live with the show opened last</em>, which runs
 <code>lumap show --start-up</code> with no file: the show opened most recently. A show already chosen in
 Settings is kept when lumap is installed again or updated. Other systems are planned.</p>
-<p><strong>Changes made live are kept.</strong> A projector's own settings changed while live (from the phone
-remote, OSC, MIDI or the lab), such as a soft edge's width
+<p><strong>Changes made live are kept.</strong> A projector's own settings changed while live (from the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone
+remote</a>, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> or the lab), such as a soft edge's width
 (<code>/output/&lt;id&gt;/blend/&lt;edge&gt;/width</code>), the blend gamma, brightness, contrast or gamma, are written
 to the show file by themselves two seconds after the last change, when show mode is left, and
 when lumap closes, so a restart does not lose them. Only those values are written: an edit

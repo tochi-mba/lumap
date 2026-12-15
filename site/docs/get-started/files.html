@@ -183,10 +183,10 @@
 <p>A show is one file whose name ends in <code>.lumap.toml</code>. It is plain text you can read: see
 <a href="../reference/project-file.html">The show file</a>. Films and pictures stay beside it, and the show file
 only says where they are. A show made with an older lumap is brought up to date when you open it;
-<code>lumap migrate</code> writes the new form back to the file. <code>lumap validate</code> reports every broken reference or degenerate warp.</p>
+<code>lumap migrate</code> writes the new form back to the file. <code>lumap validate</code> reports every broken reference or degenerate <a class="term" data-term="warp" href="../design/surfaces.html">warp</a>.</p>
 <h2 id="settings">Settings <a class="heading-link" href="#settings" aria-label="Link to: Settings"><span aria-hidden="true">#</span></a></h2>
 <p>Preferences live in <code>settings.toml</code> in the OS config directory (<code>%APPDATA%\lumap</code> on
-Windows; <code>LUMAP_CONFIG_DIR</code> overrides): recent files, OSC port, MIDI port, OSC feedback
+Windows; <code>LUMAP_CONFIG_DIR</code> overrides): recent files, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> port, <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> port, OSC feedback
 target, remote port, grid, snap, edit-on-wall, autosave interval, ffmpeg path and whether to
 skip the welcome screen. <em>Start with Windows</em> is not kept there but in Windows' own list of
 start-up apps (see <a href="../ambient/after-a-restart.html">Keep the room running</a>).</p>
@@ -194,11 +194,11 @@ start-up apps (see <a href="../ambient/after-a-restart.html">Keep the room runni
 <p>Video needs <code>ffmpeg</code> and <code>ffprobe</code>. lumap looks, in order, at the ffmpeg path in the settings
 (the <code>LUMAP_FFMPEG</code> environment variable; <code>LUMAP_FFPROBE</code> names ffprobe separately), then at
 <code>ffmpeg\ffmpeg.exe</code> or <code>ffmpeg.exe</code> beside its own executable (the copy the Windows installer
-ships), then at the PATH. The show inspector says which one is in use. The bundled copy is an
+ships), then at the PATH. The show <a class="term" data-term="inspector" href="window.html#design">inspector</a> says which one is in use. The bundled copy is an
 LGPL build; its licence and origin are in <code>ffmpeg\LICENSE.txt</code> and <code>ffmpeg\VERSION.txt</code> next
 to it.</p>
 <h2 id="updates">Updates <a class="heading-link" href="#updates" aria-label="Link to: Updates"><span aria-hidden="true">#</span></a></h2>
-<p>Once a day, and never while show mode is on or an output window is open, lumap asks GitHub
+<p>Once a day, and never while <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> is on or an output window is open, lumap asks GitHub
 whether a newer release exists. <em>Updates</em> under <em>Menu ▸ Settings… ▸ Keeping lumap current</em>
 decides what happens next: <em>Download automatically</em> (the default) fetches the installer in the
 background and offers <em>Install and restart</em> once lumap has checked that the download is complete and

@@ -186,16 +186,16 @@ a cupboard;</li>
 <li><strong>keep-dark clutter</strong> is a busy place, such as cables or a full shelf, that looks bad with light on
 it. The effects stay off it.</li>
 </ul>
-<p><strong>Room content</strong> (Design ▸ <em>Library</em>, filter <em>Room FX</em>). Trace the room, Letters, Shadow fill, Shadow
-monsters, Snow that settles, Bouncing light, Marble run, Cascade and pool, Bioluminescent
-overgrowth, Room wave tank, Perching fireflies; Paint with light (a phone torch, laser
-or glow stick), Paint with your hand (pinch to draw, open hand to stop, fist to
+<p><strong>Room content</strong> (Design ▸ <em><a class="term" data-term="library" href="library.html">Library</a></em>, filter <em>Room FX</em>). Trace the room, Letters, Shadow fill, Shadow
+monsters, Snow that settles, Bouncing light, Marble run, <a class="term" data-term="cascade-and-pool" href="#settings-and-the-physics-effects">Cascade and pool</a>, <a class="term" data-term="bioluminescent-overgrowth" href="#settings-and-the-physics-effects">Bioluminescent
+overgrowth</a>, <a class="term" data-term="room-wave-tank" href="#settings-and-the-physics-effects">Room wave tank</a>, <a class="term" data-term="perching-fireflies" href="#settings-and-the-physics-effects">Perching fireflies</a>; Paint with light (a phone torch, laser
+or glow stick), <a class="term" data-term="paint-with-your-hand" href="../interactive/hands.html">Paint with your hand</a> (pinch to draw, open hand to stop, fist to
 clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
-width and fade; <em>Clear the paint</em> (or <code>/paint/&lt;id&gt;/clear</code>). Below <em>Design on the room</em>,
+width and fade; <em>Clear the paint</em> (or <code>/paint/&lt;id&gt;/clear</code>). Below <em><a class="term" data-term="room-view" href="design-on-the-room.html">Design on the room</a></em>,
 <em>Room features</em> lists detected ledges, lips, corners and keep-dark clutter areas from ready
 scans (<code>/lab/scan/&lt;id&gt;/features.json</code>) with <em>Put light here</em> to frame a ledge right away.
 A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described below.
-The panel's <em>Show on</em> list puts a room or paint source on one projector or the <em>Whole room</em>
+The panel's <em>Show on</em> list puts a room or paint source on one projector or the <em><a class="term" data-term="whole-room" href="whole-room.html">Whole room</a></em>
 (every scanned projector, edited as one). Shadow fill and Shadow monsters lay a soft
 backlight where the wall is dark, so a shadow has light to stand in. Paint with your hand
 needs the hand tracking models (a <code>models</code> folder beside lumap, or <code>LUMAP_MODELS</code>).</p>
@@ -216,8 +216,8 @@ the music moves it, 0 to 1, 0.5 when not given), <code>/source/&lt;id&gt;/respec
 scan's keep-dark clutter, on when not given) and <code>/source/&lt;id&gt;/camera_react</code> (let the live
 camera add to an effect that works without it, off when not given). They are there for the
 effects that read them (the eight newest effects, whose content panel shows them as <em>Intensity</em>,
-<em>Audio reactivity</em>, <em>Respect keep-dark clutter</em> and <em>Live camera reaction</em>, each with a MIDI
-learn button, under badges for the scan layers the effect reads); the first seven draw the
+<em>Audio reactivity</em>, <em>Respect keep-dark clutter</em> and <em>Live camera reaction</em>, each with a <a class="term" data-term="midi-learn" href="../perform/control.html#midi-learn">MIDI
+learn</a> button, under badges for the scan layers the effect reads); the first seven draw the
 same whatever they say.</p>
 <p>Four more room effects are simulations that run from the scan alone and answer to the room:
 <em>Cascade and pool</em> (<code>waterfall</code>) rains water down the wall that pools on the scan's level
@@ -226,12 +226,12 @@ over their fronts when full; <em>Bioluminescent overgrowth</em> (<code>shadow_vi
 out of the rims of the patches the projector's light never reached (and the room's corners)
 that creep along its real edges; <em>Room wave tank</em> (<code>acoustic_ripples</code>) turns the wall into
 water whose waves bounce off the room's edges and ledges, slow over what stands off the wall
-and die in its blind spots, only the crests lit; <em>Perching fireflies</em> (<code>fireflies</code>) settle on
+and die in its <a class="term" data-term="blind-spot" href="../rig/several-cameras.html">blind spots</a>, only the crests lit; <em>Perching fireflies</em> (<code>fireflies</code>) settle on
 the tops of the ledges and in the corners, the darker the wall the better, and come to flash
 together. For all four, <em>intensity</em> sets how much there is and how bright, the beat (by
 <code>audio_react</code>) sends a surge of foam, a bloom of flowers, a wave or tighter flashing, a
 controller located on the projector is a fountain, a sun the vines lean toward, a humming
-subwoofer or a lantern half the fireflies circle (the Simulated Wall's light pointer stands
+subwoofer or a lantern half the fireflies circle (the <a class="term" data-term="wall-sim" href="../get-started/wall-sim.html">Simulated Wall</a>'s light pointer stands
 in for it), and with <code>camera_react</code> on people's shadows and hands deflect the water, shed
 pollen from the vines, push waves and scatter the fireflies. With <code>respect_clutter</code> on
 (the default) nothing of them lights the scan's keep-dark clutter. A controller's value

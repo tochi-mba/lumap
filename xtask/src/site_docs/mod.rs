@@ -7,6 +7,7 @@
 //! fails when one on disk differs, when a guide is missing from the manifest, and when a link or
 //! a heading a page points at does not exist.
 
+mod links;
 mod markdown;
 mod nav;
 mod picture;
@@ -16,7 +17,7 @@ mod terms;
 mod version;
 
 use anyhow::Context as _;
-use markdown::{Heading, Picture, Resolve};
+use markdown::{Heading, Picture, Resolve, TermLink};
 use nav::Nav;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -134,6 +135,8 @@ struct PageLinks<'a> {
     file: &'a str,
     /// The page, from `site/`.
     html: String,
+    /// The ids of the glossary's entries.
+    entries: &'a [String],
     /// Pictures the page shows: where in `site/` to what is in them.
     pictures: &'a mut BTreeMap<String, Vec<u8>>,
 }
@@ -202,6 +205,48 @@ impl Resolve for PageLinks<'_> {
         self.pictures.insert(to, bytes);
         Ok(Picture { src, size })
     }
+
+    fn entry(&self, href: &str) -> Option<String> {
+        let (path, id) = href.split_once('#')?;
+        let target = join(&format!("docs/{}", self.file), path)?;
+        let entry = target.strip_prefix("docs/") == Some(terms::PAGE)
+            && self.entries.iter().any(|e| e == id);
+        entry.then(|| id.to_string())
+    }
+}
+
+/// The links `source` gets by itself, with their addresses from the page at `html`.
+fn term_links(
+    entry: &nav::Entry,
+    source: &Source,
+    terms: &[terms::Term],
+    entries: &[String],
+    nav: &Nav,
+) -> Vec<TermLink> {
+    let page = links::PageOf {
+        file: &entry.file,
+        headings: &source.headings,
+        entries: (entry.file == terms::PAGE).then_some(entries),
+    };
+    links::marks(&source.text, page, terms)
+        .into_iter()
+        .filter_map(|mark| {
+            let (file, heading) = terms[mark.term].target();
+            let hash = heading.map(|h| format!("#{h}")).unwrap_or_default();
+            let to = nav.page(file)?.html();
+            let href = if file == entry.file && !hash.is_empty() {
+                hash
+            } else {
+                relative(&entry.html(), &to) + &hash
+            };
+            Some(TermLink {
+                open: mark.open,
+                close: mark.close,
+                href,
+                id: entries.get(mark.term)?.clone(),
+            })
+        })
+        .collect()
 }
 
 /// Every `.md` under `dir`, as paths from it, sorted.
@@ -241,34 +286,17 @@ struct Made {
     problems: Vec<String>,
 }
 
-/// Makes the website's docs in memory.
-///
-/// # Errors
-///
-/// When a file cannot be read or `docs/nav.json` does not parse.
-fn build(root: &Path) -> anyhow::Result<Made> {
-    let docs = root.join("docs");
-    let nav: Nav = serde_json::from_str(&read(&docs.join("nav.json"))?)
-        .context("docs/nav.json does not parse")?;
-    let cargo = read(&root.join("Cargo.toml"))?;
-    let version = version::of_workspace(&cargo).context("no version in the root Cargo.toml")?;
-    let mut problems = nav.problems(&markdown_files(&docs)?);
-    problems.extend(version::problems(
-        version,
-        &read(&root.join("site/index.html"))?,
-        &nav,
-    ));
-    let terms =
-        terms::read(&read(&docs.join("terms.json"))?).context("docs/terms.json does not parse")?;
-    let glossary = terms::glossary(
-        &read(&docs.join(terms::PAGE)).unwrap_or_default(),
-        &terms,
-        &nav,
-    );
+/// Every page of the manifest, read and split. The glossary is the one just made.
+fn read_pages(
+    docs: &Path,
+    nav: &Nav,
+    glossary: &str,
+    problems: &mut Vec<String>,
+) -> BTreeMap<String, Source> {
     let mut sources = BTreeMap::new();
     for (_, entry) in nav.pages() {
         let text = if entry.file == terms::PAGE {
-            glossary.clone()
+            glossary.to_string()
         } else if let Ok(text) = read(&docs.join(&entry.file)) {
             text
         } else {
@@ -295,9 +323,38 @@ fn build(root: &Path) -> anyhow::Result<Made> {
             },
         );
     }
+    sources
+}
+
+/// Makes the website's docs in memory.
+///
+/// # Errors
+///
+/// When a file cannot be read or `docs/nav.json` does not parse.
+fn build(root: &Path) -> anyhow::Result<Made> {
+    let docs = root.join("docs");
+    let nav: Nav = serde_json::from_str(&read(&docs.join("nav.json"))?)
+        .context("docs/nav.json does not parse")?;
+    let cargo = read(&root.join("Cargo.toml"))?;
+    let version = version::of_workspace(&cargo).context("no version in the root Cargo.toml")?;
+    let mut problems = nav.problems(&markdown_files(&docs)?);
+    problems.extend(version::problems(
+        version,
+        &read(&root.join("site/index.html"))?,
+        &nav,
+    ));
+    let terms =
+        terms::read(&read(&docs.join("terms.json"))?).context("docs/terms.json does not parse")?;
+    let glossary = terms::glossary(
+        &read(&docs.join(terms::PAGE)).unwrap_or_default(),
+        &terms,
+        &nav,
+    );
+    let sources = read_pages(&docs, &nav, &glossary, &mut problems);
     problems.extend(terms::problems(&terms, |page| {
         sources.get(page).map(|s: &Source| s.headings.as_slice())
     }));
+    let entries = terms::ids(&glossary);
     let mut out = BTreeMap::new();
     let mut pictures = BTreeMap::new();
     let mut found = Vec::new();
@@ -311,9 +368,15 @@ fn build(root: &Path) -> anyhow::Result<Made> {
             sources: &sources,
             file: &entry.file,
             html: entry.html(),
+            entries: &entries,
             pictures: &mut pictures,
         };
-        let body = markdown::render(&source.text, &source.headings, &mut links);
+        let body = markdown::render(
+            &source.text,
+            &source.headings,
+            &term_links(entry, source, &terms, &entries, &nav),
+            &mut links,
+        );
         for (line, why) in &body.problems {
             problems.push(format!("docs/{}:{line}: {why}", entry.file));
         }
@@ -349,6 +412,10 @@ fn build(root: &Path) -> anyhow::Result<Made> {
     out.insert(
         "docs/search.json".into(),
         search::file(&found)?.into_bytes(),
+    );
+    out.insert(
+        "terms.json".into(),
+        terms::file(&terms, &entries)?.into_bytes(),
     );
     out.insert("docs.html".into(), shell::front(&nav, version).into_bytes());
     out.insert("sitemap.xml".into(), sitemap(root, &nav)?.into_bytes());
@@ -516,6 +583,9 @@ pub fn run(root: &Path, write: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod links_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod terms_tests;

@@ -170,11 +170,11 @@
 <h1 id="mcp">MCP</h1>
 <p>Let an AI app use lumap's tools.</p>
 <p><strong>MCP.</strong> <code>lumap mcp-companion --remote 127.0.0.1:8080 --profile show</code> gives an MCP client the
-companion tools (<code>--profile companion</code>, the default), plus the queries and every live-safe
+<a class="term" data-term="companion" href="../interactive/companion.html">companion</a> tools (<code>--profile companion</code>, the default), plus the queries and every live-safe
 command as <code>lumap_&lt;command&gt;</code> tools (<code>show</code>), or every command an MCP client may run
 (<code>studio</code>). The tools and their inputs come from lumap's own command list, and each call
 runs through the same checks as the editor; <code>lumap_preview</code> says what one would change first,
-changing nothing. Over HTTP, <code>POST /api/companion/mcp?profile=show</code>.</p>
+changing nothing. Over <a class="term" data-term="http" href="lab.html">HTTP</a>, <code>POST /api/companion/mcp?profile=show</code>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

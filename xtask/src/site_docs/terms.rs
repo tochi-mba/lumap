@@ -112,6 +112,27 @@ pub fn glossary(on_disk: &str, terms: &[Term], nav: &Nav) -> String {
     out
 }
 
+/// The list for the box that opens over a word: the id of each term's glossary entry, with its
+/// name and what it means.
+///
+/// # Errors
+///
+/// When it cannot be written as JSON, which no text does.
+pub fn file(terms: &[Term], ids: &[String]) -> serde_json::Result<String> {
+    let lines = terms
+        .iter()
+        .zip(ids)
+        .map(|(t, id)| {
+            Ok(format!(
+                "{}:{}",
+                serde_json::to_string(id)?,
+                serde_json::to_string(&(&t.name, &t.says))?
+            ))
+        })
+        .collect::<serde_json::Result<Vec<_>>>()?;
+    Ok(format!("{{\n{}\n}}\n", lines.join(",\n")))
+}
+
 /// The id of each term's entry in the glossary, in the list's order.
 pub fn ids(glossary: &str) -> Vec<String> {
     headings(glossary)

@@ -184,21 +184,21 @@
 <p>Any number of controllers can be on at once, and each does what you choose for it: some are
 <a href="../interactive/players.html">played with</a>, some stand in the room
 <a href="../ambient/controller-lamps.html">as lamps</a>, some run the show. The controller card (in the
-Interactive workspace, and wherever the Game card shows) lists them under <strong>Controllers and
+Interactive <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>, and wherever the Game card shows) lists them under <strong>Controllers and
 roles</strong>, one small card each.</p>
 <p>A card shows the light the controller shows, its name, whether it is a player or a <em>Lamp</em>, and its
 battery when it is low or charging. Under that are the things people do with it: <em>Use as a lamp</em> or <em>Play with it</em>,
-<em>Identify</em>, and for a lamp <em>Locate</em>. Everything else is behind <em>More</em>: its name, its role in
+<em><a class="term" data-term="identify" href="projectors.html">Identify</a></em>, and for a lamp <em>Locate</em>. Everything else is behind <em>More</em>: its name, its role in
 full, a lamp's own colour, brightness and buzz, how it is connected, how full its battery is,
 <em>Centre its sticks</em>, and its sticks and triggers as they move. One controller by itself gets one plain card and does
 everything.</p>
 <p>Sticks that drift, the deadzone and rumble clips: <a href="sticks-and-rumble.html">Sticks and rumble</a>.
-A game of your own sets the light bar and rumble over OSC; see
+A game of your own sets the light bar and rumble over <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>; see
 <a href="../developers/game-kit.html">The game kit</a> for the engine side.</p>
 <h2 id="which-one-is-which">Which one is which <a class="heading-link" href="#which-one-is-which" aria-label="Link to: Which one is which"><span aria-hidden="true">#</span></a></h2>
 <ul>
 <li><strong>Press any button on it.</strong> Its card lights up and says <em>Pressed</em>.</li>
-<li><em>Identify</em> buzzes that controller (even with Vibration off, never in a blackout) and blinks
+<li><em><a class="term" data-term="identify" href="projectors.html">Identify</a></em> buzzes that controller (even with Vibration off, never in a blackout) and blinks
 its light white while every other light goes dark. Its card says so for the two seconds it lasts.</li>
 <li>Click the name on a card to give the controller a name of its own (&quot;Shelf&quot;). The name stays
 with the controller on this computer, whatever show is open, and the wall, the simulator, the
@@ -208,7 +208,7 @@ number when it is switched off and on.</li>
 <h2 id="where-controllers-come-from">Where controllers come from <a class="heading-link" href="#where-controllers-come-from" aria-label="Link to: Where controllers come from"><span aria-hidden="true">#</span></a></h2>
 <ul>
 <li><strong>PlayStation controllers</strong> are reached directly, by USB or Bluetooth: the <strong>DualSense</strong> of the
-PlayStation 5 and the <strong>DualShock 4</strong> of the PlayStation 4. Each has its own light and rumble and is known by its address, so it is the same
+PlayStation 5 and the <strong>DualShock 4</strong> of the PlayStation 4. Each has its own light and <a class="term" data-term="rumble" href="sticks-and-rumble.html">rumble</a> and is known by its address, so it is the same
 controller in any order and on any port. lumap keeps room for 16; how many a computer's
 Bluetooth keeps up with has not been measured.</li>
 <li><strong>Xbox controllers</strong> appear by themselves, without light, touchpad or motion. They come through
@@ -216,7 +216,7 @@ Bluetooth keeps up with has not been measured.</li>
 says only which place each is in, and the places can change when they are switched on again. If
 the show has a part for one, its card asks <em>Is this still Shelf?</em> and offers <em>Yes</em> or <em>No, it
 is Pad 2</em>, which swaps the two.</li>
-<li><strong>DS4Windows</strong>, if you use that program, shows each PlayStation controller a second time as an Xbox
+<li><strong><a class="term" data-term="ds4windows" href="#setting-up-ds4windows">DS4Windows</a></strong>, if you use that program, shows each PlayStation controller a second time as an Xbox
 one, and on its UDP server (port 26760) with its touchpad, battery and address. <strong>UDP</strong> is a quick
 way for programs to send each other small messages. lumap joins them, so one controller
 is one card. With the UDP server off nothing says that the two are the same, so lumap joins them
@@ -232,20 +232,20 @@ rumble or has no battery reading until something is switched on in DS4Windows.</
 leaves the light alone. Otherwise it paints the light bar blue again after lumap changes it.</li>
 <li><strong>Touchpad.</strong> Switch on the UDP Server in DS4Windows' settings (<code>127.0.0.1:26760</code>) to steer the
 built-in game with the touchpad.</li>
-<li><strong>Ports.</strong> Leave DS4Windows' own OSC server and sender off, or move them away from ports 9000 and
+<li><strong>Ports.</strong> Leave DS4Windows' own <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> server and sender off, or move them away from ports 9000 and
 9001, so lumap can use those.</li>
 </ul>
 <h2 id="roles">Roles <a class="heading-link" href="#roles" aria-label="Link to: Roles"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Roles"><table class="api-table">
 <thead><tr><th scope="col">Role</th><th scope="col">What it does</th></tr></thead>
 <tbody>
-<tr><td>Player 1</td><td>Plays the built-in game; game rumble (<code>/game/rumble</code>) goes to it.</td></tr>
+<tr><td>Player 1</td><td>Plays the built-in game; game <a class="term" data-term="rumble" href="sticks-and-rumble.html">rumble</a> (<code>/game/rumble</code>) goes to it.</td></tr>
 <tr><td>Player 2, 3, ...</td><td>As many seats as there are controllers. Which <a href="../interactive/room-games.html">games</a> take a second player is on their page.</td></tr>
-<tr><td>Room lamp</td><td>A light in the room with <a href="../ambient/controller-lamps.html">a place of its own</a>. Its triggers pulse the room effects.</td></tr>
-<tr><td>Show remote</td><td>Its buttons fire the controller rules (Automations). Several can be.</td></tr>
+<tr><td><a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">Room lamp</a></td><td>A light in the room with <a href="../ambient/controller-lamps.html">a place of its own</a>. Its triggers pulse the room effects.</td></tr>
+<tr><td>Show remote</td><td>Its buttons fire the controller rules (<a class="term" data-term="automation" href="../ambient/automations.html">Automations</a>). Several can be.</td></tr>
 <tr><td>Off</td><td>Ignored, and dark.</td></tr>
 </tbody></table></div>
-<p>A controller with no role chosen takes the first free player seat and stays in it. With no lamp
+<p>A controller with no role chosen takes the first free <a class="term" data-term="player-seat" href="../interactive/players.html#seats-and-colours">player seat</a> and stays in it. With no lamp
 chosen the room follows Player 1, and with no Show remote the rules follow Player 1, so one
 controller by itself does everything.</p>
 <p>Roles are kept with the show (<code>[[game.controller_roles]]</code>), lamps' places and settings beside
@@ -255,26 +255,26 @@ opens with its one lamp where it stood.</p>
 <h2 id="locate-controller">Locate controller <a class="heading-link" href="#locate-controller" aria-label="Link to: Locate controller"><span aria-hidden="true">#</span></a></h2>
 <p><strong>What it is.</strong> lumap finds a PlayStation controller in the room by its light: every controller's
 light goes dark, then this one's turns white for about a second while the camera watches. Games,
-the room effects and the Light Bridge use where it stands.</p>
+the room effects and the <a class="term" data-term="light-bridge" href="../ambient/room-lamp.html#light-bridge">Light Bridge</a> use where it stands.</p>
 <p><strong>Where.</strong> <em>Locate</em> on the card of each lamp finds that one. One button for all of them is over the
 cards, on the camera card, in the scan results and on the Light Bridge: <em>Locate controller</em> with no
 lamp chosen, <em>Locate the lamp</em> with one, <em>Locate all lamps</em> with more, and <em>Cancel locate</em> while it
-runs. <em>Also locate controller light</em> on the camera card and in <em>Quick Scan</em> does it right after a
+runs. <em>Also locate controller light</em> on the camera card and in <em><a class="term" data-term="quick-scan" href="calibration-studio.html">Quick Scan</a></em> does it right after a
 scan. With several lamps, see <a href="../ambient/controller-lamps.html">Controllers as lamps</a>.</p>
 <p><strong>What can go wrong.</strong> The button is greyed out until the controller is on, and while a show runs.
 When the camera did not see its light, the card says so: turn the light bar toward the camera and
-locate it again, or use <em>Place it by hand</em>. If the light stays blue, set DS4Windows' Lightbar Mode
-to Passthru. An Xbox controller has no light to look for and is always placed by hand. Locating also
+locate it again, or use <em>Place it by hand</em>. If the light stays blue, set <a class="term" data-term="ds4windows" href="#setting-up-ds4windows">DS4Windows</a>' Lightbar Mode
+to <a class="term" data-term="passthru" href="#setting-up-ds4windows">Passthru</a>. An Xbox controller has no light to look for and is always placed by hand. Locating also
 stops when no camera is set up or the camera gives no picture.</p>
 <h2 id="what-only-a-real-controller-shows">What only a real controller shows <a class="heading-link" href="#what-only-a-real-controller-shows" aria-label="Link to: What only a real controller shows"><span aria-hidden="true">#</span></a></h2>
 <p>These were built against fake pads and recorded packets; check them on the rig:</p>
 <ul>
-<li>Three or more controllers at once, some as lamps: each with its own card, light, rumble and
+<li>Three or more controllers at once, some as lamps: each with its own card, light, <a class="term" data-term="rumble" href="sticks-and-rumble.html">rumble</a> and
 triggers, and each lamp found by the camera by its own light.</li>
 <li>How many PlayStation controllers one Bluetooth adapter keeps up with.</li>
-<li>A controller on a cable and on Bluetooth at once, and one that DS4Windows shows as well, each
+<li>A controller on a cable and on Bluetooth at once, and one that <a class="term" data-term="ds4windows" href="#setting-up-ds4windows">DS4Windows</a> shows as well, each
 being one card.</li>
-<li>A DualSense's light bar over USB and over Bluetooth (lumap builds the report; DS4Windows
+<li>A <a class="term" data-term="dualsense" href="#where-controllers-come-from">DualSense</a>'s light bar over USB and over Bluetooth (lumap builds the report; DS4Windows
 still gives it rumble and buttons).</li>
 <li>Moving between steps without the controller helper restarting (it is kept two minutes after
 nothing needs it).</li>

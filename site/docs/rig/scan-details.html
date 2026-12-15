@@ -200,8 +200,8 @@ said about the room's light and how much of the view the projection fills.</p>
 <p>When a scan ends, lumap looks over what it read before it says
 it is done. It cuts the projector's picture into squares of about 64 pixels and scores each for
 doubt: places it read nothing or only guessed, places that read only the coarse stripes,
-readings that disagree with their neighbours, glare (places <strong>clipped</strong> in the photo: so bright that
-they are plain white, with nothing left to read), places the daylight washed out, places too dark to read, and the edges of things standing in front of
+readings that disagree with their neighbours, <a class="term" data-term="glare" href="calibration-studio.html">glare</a> (places <strong>clipped</strong> in the photo: so bright that
+they are plain white, with nothing left to read), places the daylight <a class="term" data-term="washed-out" href="scan-daylight.html">washed out</a>, places too dark to read, and the edges of things standing in front of
 others, with a little more weight where a surface's outline runs. Doubtful squares of the same
 kind join into boxes, and the worst are checked again close up, one by one, each with settings
 of its own: glare is lit dimmer (a glossy white box at 110 of 255, or lower where it still
@@ -215,7 +215,7 @@ reading replaces a coarse one, a hole is filled, and where it disagrees (a camer
 between the two) it is flagged and the scan is left as it was. <code>scan.toml</code> lists each place
 checked, why, with what settings and what it changed (<code>[[closeups]]</code>). Untick <em>Check unsure
 places close up after a scan</em> in Settings to turn it off. <em>Scan closer</em> in a surface's
-inspector checks that one surface close up whenever the room is not showing.</p>
+<a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> checks that one surface close up whenever the room is not showing.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

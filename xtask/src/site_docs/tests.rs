@@ -2,7 +2,7 @@ use super::markdown::{headings, is_key, render, slug, Picture, Resolve};
 use super::*;
 
 /// Keeps links as they are and calls every picture 4 by 3.
-struct Plain;
+pub struct Plain;
 
 impl Resolve for Plain {
     fn link(&mut self, href: &str) -> Result<String, String> {
@@ -17,10 +17,14 @@ impl Resolve for Plain {
             size: (4, 3),
         })
     }
+    fn entry(&self, href: &str) -> Option<String> {
+        href.strip_prefix("reference/glossary.md#")
+            .map(str::to_string)
+    }
 }
 
 fn html(text: &str) -> String {
-    let body = render(text, &headings(text), &mut Plain);
+    let body = render(text, &headings(text), &[], &mut Plain);
     assert_eq!(body.problems, vec![]);
     body.html
 }
@@ -126,7 +130,7 @@ fn only_folds_and_small_marks_pass_as_html() {
     );
     assert!(!html("<!-- check-docs: fragment -->\n\nText\n").contains("check-docs"));
     let text = "One\n\nthe <id> of it\n\n[x](gone.md)\n\n<details>\n\nopen\n\n![](a.png)\n";
-    let body = render(text, &[], &mut Plain);
+    let body = render(text, &[], &[], &mut Plain);
     let lines: Vec<usize> = body.problems.iter().map(|(l, _)| *l).collect();
     assert_eq!(lines, [3, 5, 11, 1], "{:?}", body.problems);
 }
@@ -207,7 +211,7 @@ impl Repo {
         );
         repo.write(
             "docs/rig/a.md",
-            "---\nupdated: 2026-12-15\nrelated: [b.md]\n---\n# A\n\n[b](b.md#two) [me](#a) [code](../../site)\n",
+            "---\nupdated: 2026-12-15\nrelated: [b.md]\n---\n# A\n\n[b](b.md#two) [me](#a) [code](../../site)\n\nThe Big B is next, or [that one](../reference/glossary.md#big-b).\n",
         );
         repo.write(
             "docs/rig/b.md",
@@ -267,6 +271,18 @@ fn a_small_site_is_made_once_and_then_stays_current() {
         let want = want.replace("\" >", "\">");
         assert!(a.contains(&want), "{want}\n{a}");
     }
+    // The list gives the page a link, and the box over a word its text.
+    let terms = std::fs::read_to_string(repo.0.join("site/terms.json")).unwrap();
+    assert_eq!(
+        terms,
+        "{\n\"big-b\":[\"Big B\",\"The second letter, big.\"]\n}\n"
+    );
+    assert!(
+        a.contains(
+            "<p>The <a class=\"term\" data-term=\"big-b\" href=\"b.html#two\">Big B</a> is next, or <a class=\"term\" data-term=\"big-b\" href=\"../reference/glossary.html#big-b\">that one</a>.</p>"
+        ),
+        "{a}"
+    );
     let b = std::fs::read_to_string(repo.0.join("site/docs/rig/b.html")).unwrap();
     assert!(
         b.contains("<a href=\"#two\">Two</a>") && b.contains("Three \u{2192}"),

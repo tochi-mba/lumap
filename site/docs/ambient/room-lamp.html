@@ -179,7 +179,7 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#ambient">Ambient</a></li><li aria-current="page">The room lamp</li></ol></nav>
 <h1 id="the-room-lamp">The room lamp</h1>
 <p>Let the light on your game controller glow with the room.</p>
-<p>The <strong>Room Lamp</strong> panel is in the right rail of the Ambient workspace. It lights every
+<p>The <strong>Room Lamp</strong> panel is in the right rail of the <a class="term" data-term="ambient" href="room-switch.html">Ambient</a> <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>. It lights every
 controller you use as a lamp in the colours of the room, so some PlayStation controllers can stand
 on shelves as lamps while others are for playing. To make a controller a lamp and tell lumap where
 it stands, see <a href="controller-lamps.html">Controllers as lamps</a>. With no lamp chosen, Player 1's
@@ -189,8 +189,8 @@ controller is the lamp.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: What the controller light does"><table class="api-table">
 <thead><tr><th scope="col">Choice</th><th scope="col">What the light does</th></tr></thead>
 <tbody>
-<tr><td><em>Follow Show</em></td><td>It takes the colour of the show: what the cues, OSC or the <em>Shade</em> buttons give it. Tick <em>Hold my shade</em> to keep the shade you picked between shows as well.</td></tr>
-<tr><td><em>Ambient Glow</em></td><td>It glows one calm shade while the ambient scene is up. A show's cues still take it over.</td></tr>
+<tr><td><em>Follow Show</em></td><td>It takes the colour of the show: what the cues, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> or the <em>Shade</em> buttons give it. Tick <em>Hold my shade</em> to keep the shade you picked between shows as well.</td></tr>
+<tr><td><em>Ambient Glow</em></td><td>It glows one calm shade while the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> is up. A show's cues still take it over.</td></tr>
 <tr><td><em>Light Bridge</em></td><td>Light travels between the wall and the controller. See <a href="#light-bridge">Light Bridge</a>.</td></tr>
 <tr><td><em>Lamp Off</em></td><td>It stays dark, except for a flash from a game or a notification.</td></tr>
 </tbody></table></div>
@@ -198,7 +198,7 @@ controller is the lamp.</p>
 lets the colour walk through the day, from dawn to night, with today's real sunrise and sunset when
 the scene <a href="day-parts.html#follow-the-real-sun">follows the real sun</a>.</p>
 <p>Tick <em>Glow through shows</em> to keep the glow, or the Light Bridge, going while a show runs, instead of
-giving the light to the cues.</p>
+giving the light to the <a class="term" data-term="cue" href="../perform/cues.html">cues</a>.</p>
 <h2 id="light-bridge">Light Bridge <a class="heading-link" href="#light-bridge" aria-label="Link to: Light Bridge"><span aria-hidden="true">#</span></a></h2>
 <p>Light leaves your wall, slides into your game controller, and comes back out onto the wall. A ball
 of light crosses the wall to where the controller stands. The controller's own light takes over and
@@ -210,7 +210,7 @@ PlayStation 4 have one), a <a href="../rig/scan.html">scan</a> of the room, and 
 <a href="room-switch.html">ambient scene</a> that is up.</p>
 <ol>
 <li>Stand the controller where a projector shines on it and the camera sees its light.</li>
-<li>In the Ambient workspace, open <strong>Room Lamp</strong> and choose <em>Light Bridge</em>.</li>
+<li>In the <a class="term" data-term="ambient" href="room-switch.html">Ambient</a> workspace, open <strong>Room Lamp</strong> and choose <em>Light Bridge</em>.</li>
 <li>Press <em>Locate controller</em>. Its light turns white for about a second while the camera finds it.</li>
 </ol>
 <p>You should see the two steps in the panel read <em>Controller OK</em> and <em>In the beam</em>, and the first ball
@@ -219,16 +219,16 @@ shade and nothing crosses the wall. If you move it, locate it again. With severa
 lamps, all of them go in step.</p>
 <h2 id="who-gets-the-light">Who gets the light <a class="heading-link" href="#who-gets-the-light" aria-label="Link to: Who gets the light"><span aria-hidden="true">#</span></a></h2>
 <p>When several things want the light at once, the first of these wins: a blackout, a notification, a
-game, <em>Lamp Off</em>, a shade you hold by hand, the ambient scene, then the show's cue.</p>
+game, <em><a class="term" data-term="lamp-off" href="#what-the-controller-light-does">Lamp Off</a></em>, a shade you hold by hand, the ambient scene, then the show's cue.</p>
 <h2 id="breathing-and-flashes">Breathing and flashes <a class="heading-link" href="#breathing-and-flashes" aria-label="Link to: Breathing and flashes"><span aria-hidden="true">#</span></a></h2>
-<p>An atmosphere sets the room lamp's ambient shade, how it follows the day and its effect
+<p>An <a class="term" data-term="atmosphere" href="atmospheres.html">atmosphere</a> sets the room lamp's ambient shade, how it follows the day and its effect
 (the first four hold their shade steady), so choosing one after another leaves no effect of
-the last behind. The controller can also be sent the gentle rumbles by name over OSC:
+the last behind. The controller can also be sent the gentle rumbles by name over <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>:
 <code>/game/rumble breath_in</code>, <code>breath_out</code> and <code>milestone</code> (two soft taps).</p>
 <p>The lamp's <em>Paced breath</em> follows the <em>Breath pacer</em> on the wall when there is one (in an
-ambient piece or on a surface): its rhythm (box, 4-7-8 or coherent) and its clock, so the
-petal, the lamp and the breath rumble turn together; with no pacer on the wall it keeps its
-own 5.5 s in and 5.5 s out. A <em>Status tiles</em> badge that turns to something that needs eyes
+ambient piece or on a surface): its rhythm (box, <a class="term" data-term="breathing-pattern" href="../design/widgets.html">4-7-8</a> or coherent) and its clock, so the
+petal, the lamp and the breath <a class="term" data-term="rumble" href="../rig/sticks-and-rumble.html">rumble</a> turn together; with no pacer on the wall it keeps its
+own 5.5 s in and 5.5 s out. A <em><a class="term" data-term="status-tiles" href="../design/room-widgets.html">Status tiles</a></em> badge that turns to something that needs eyes
 (open, alert, leak, offline and the like) flashes the room lamp once, briefly, never during
 a blackout and never over a notification already flashing.</p>
         <footer class="docs-foot">

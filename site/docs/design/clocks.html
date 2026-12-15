@@ -178,18 +178,18 @@
 <tr><td><em>Orbit</em></td><td>Hour dots and two hands; the minute counts down round the rim as a ring of dots</td><td>no</td><td>no</td><td>yes</td></tr>
 <tr><td><em>Pulse</em></td><td>Large digits with a ticking colon; the minute counts down as a row of dots underneath</td><td>yes</td><td>yes</td><td>yes</td></tr>
 <tr><td><em>Words</em></td><td>A word clock: eleven letters by ten, the time lit in words to the five minutes, a corner dot per minute past</td><td>no</td><td>no</td><td>no</td></tr>
-<tr><td><em>Split flap</em></td><td>Hours and minutes on big dim tiles with a hinge; a tile flips when its number changes</td><td>yes</td><td>yes</td><td>yes</td></tr>
-<tr><td><em>Sun horizon</em></td><td>Today's arc of daylight, the sun (or the moon) on it where it is now, the time under</td><td>no</td><td>yes</td><td>yes</td></tr>
+<tr><td><em><a class="term" data-term="split-flap" href="#more-on-each-face">Split flap</a></em></td><td>Hours and minutes on big dim tiles with a hinge; a tile flips when its number changes</td><td>yes</td><td>yes</td><td>yes</td></tr>
+<tr><td><em><a class="term" data-term="sun-horizon" href="#more-on-each-face">Sun horizon</a></em></td><td>Today's arc of daylight, the sun (or the moon) on it where it is now, the time under</td><td>no</td><td>yes</td><td>yes</td></tr>
 <tr><td><em>Bauhaus</em></td><td>An oversized hour, a hairline cross, a wedge that turns with the hour, a bar for the minute, a sweep for the seconds</td><td>yes</td><td>yes</td><td>yes</td></tr>
 </tbody></table></div>
 <p>Settings: <em>Clock face</em>, <em>Show seconds</em>, <em>24 hours</em>, <em>Wide digits</em> (each greyed out where the table
 says no), <em>Clock glow</em> and <em>Clock colour</em>. Addresses: <code>/source/&lt;id&gt;/face</code> (a name such as
 <code>split_flip</code>, the menu label, or the place in the menu from 0), <code>seconds</code>, <code>hours24</code>, <code>wide</code>,
 <code>glow</code> (0 to 1) and <code>color/r</code>, <code>color/g</code>, <code>color/b</code>, <code>color/a</code>. <em>Sun horizon</em> uses the place set
-under the Ambient scene's day parts. More on each face is below.</p>
+under the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">Ambient scene</a>'s <a class="term" data-term="day-part" href="../ambient/day-parts.html">day parts</a>. More on each face is below.</p>
 <h2 id="more-on-each-face">More on each face <a class="heading-link" href="#more-on-each-face" aria-label="Link to: More on each face"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li><strong>The clock.</strong> Its settings are in the content inspector: hands or digits, seconds, 12 or
+<li><strong>The clock.</strong> Its settings are in the content <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>: hands or digits, seconds, 12 or
 24 hours, its colour, a <em>Clock glow</em> (a soft halo round the strokes, like a lit sign) and
 <em>Wide digits</em>, which draws the digits three times as wide as tall so they fill a shelf or
 the dark space under a counter instead of sitting small in a square (the Digits, Pulse,
@@ -208,7 +208,7 @@ for each minute past; it reads to the minute, so it has no seconds. <em>Split fl
 hours and minutes (and the seconds, on a third tile) on big dim tiles with a hinge across
 each, and a tile flips over in under a fifth of a second when its number changes. <em>Sun
 horizon</em> lays the day along a horizon: today's arc of daylight from sunrise to sunset (worked
-out offline for the place under <em>Day parts</em>, or guessed from the time zone), taller and wider
+out offline for the place under <em><a class="term" data-term="day-part" href="../ambient/day-parts.html">Day parts</a></em>, or guessed from the time zone), taller and wider
 in summer, the sun riding it by day and the moon a ring on the faint dip below by night, with
 sunrise, sunset and the time written. <em>Bauhaus</em> is a Swiss poster: an oversized hour, a
 hairline cross through a dial, a quarter-circle wedge that turns with the hour, a bar for the
@@ -216,8 +216,8 @@ minute and a thin sweep for the seconds. Split flap and Bauhaus can go wide; Wor
 horizon stay square. In a bright room the word clock's faint letters, the night dip and the
 twilight ticks, the tiles' dim card (only its edge stays) and the seconds sweep are left out.
 Every clock setting is live: <code>/source/&lt;id&gt;/face</code> (a name such as <code>split_flip</code>, or the place in
-the menu from 0), <code>seconds</code>, <code>hours24</code>, <code>wide</code>, <code>glow</code> and <code>color/r|g|b|a</code>, from OSC, MIDI or a
-cue. A clock held still with <code>LUMAP_CLOCK_TIME</code> also holds its date at the March equinox.</li>
+the menu from 0), <code>seconds</code>, <code>hours24</code>, <code>wide</code>, <code>glow</code> and <code>color/r|g|b|a</code>, from <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> or a
+<a class="term" data-term="cue" href="../perform/cues.html">cue</a>. A clock held still with <code>LUMAP_CLOCK_TIME</code> also holds its date at the March equinox.</li>
 </ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>

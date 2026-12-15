@@ -82,6 +82,9 @@ html{scroll-padding-top:88px}
 .docs-page li + li{margin-top:.5em}
 .docs-page a{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 .docs-page a:hover{text-decoration-thickness:2px}
+/* A word with an explanation behind it: quieter than a link that takes you somewhere. */
+.docs-page .term{color:inherit;text-decoration:underline dotted var(--muted) 1px}
+.docs-page .term:hover,.docs-page .term:focus-visible{text-decoration:underline solid var(--signal) 2px}
 .docs-page code{font-size:.86em;overflow-wrap:anywhere}
 .docs-page pre code{overflow-wrap:normal}
 .docs-page kbd{font-size:.82em;white-space:nowrap}
@@ -165,7 +168,8 @@ html{scroll-padding-top:88px}
   .docs-page :is(h2,h3,h4){break-after:avoid;border-color:#999}
   .docs-page a{color:#000}
   .docs-page p a[href]:not([href^="#"])::after,.docs-page li a[href]:not([href^="#"])::after{content:" (" attr(href) ")";font-size:.85em;overflow-wrap:anywhere}
-  .breadcrumbs a[href]::after{content:none!important}
+  .breadcrumbs a[href]::after,.docs-page .term::after{content:none!important}
+  .docs-page .term{text-decoration:none}
   .docs-page code,.docs-page kbd,.code-block pre{background:#fff;color:#000;border-color:#999}
   .code-block,.callout,.table-wrap,.studio-tag,.docs-card,.api-table :is(th,td){background:#fff!important;color:#000;border-color:#999}
   .callout-warning > p:first-child > strong:first-child{color:#000}

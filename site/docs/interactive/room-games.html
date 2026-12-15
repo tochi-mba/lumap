@@ -186,49 +186,49 @@
 <h1 id="the-built-in-room-games">The built-in room games</h1>
 <p>What each game is, and how to move and press in it.</p>
 <p>Every game here is played on the room's own mapped surfaces, drawn as light on black, with its
-own sounds and controller rumble. Start one from <strong>Interactive -&gt; Game Mode</strong>, from the command
+own sounds and controller <a class="term" data-term="rumble" href="../rig/sticks-and-rumble.html">rumble</a>. Start one from <strong>Interactive -&gt; Game Mode</strong>, from the command
 palette, or by its name.</p>
 <h2 id="where-they-are-played">Where they are played <a class="heading-link" href="#where-they-are-played" aria-label="Link to: Where they are played"><span aria-hidden="true">#</span></a></h2>
 <p>A surface that covers the whole stage is the backdrop and is left out. When the room has too few
 surfaces for a game, lumap splits the biggest. When it has more than the game can use, the
-biggest are taken. The status line and the Game Mode card say so when either happens. With
+biggest are taken. The status line and the <a class="term" data-term="game-mode" href="game-mode.html">Game Mode</a> card say so when either happens. With
 nothing mapped yet, a game lays panels of its own.</p>
 <h2 id="how-they-are-played">How they are played <a class="heading-link" href="#how-they-are-played" aria-label="Link to: How they are played"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: How they are played"><table class="api-table">
 <thead><tr><th scope="col">To</th><th scope="col">Controller</th><th scope="col">Keyboard</th><th scope="col">Also</th></tr></thead>
 <tbody>
-<tr><td>Move</td><td>Left stick, D-pad, touchpad</td><td>Arrows or WASD</td><td>Drag on the canvas, the phone remote's Game page</td></tr>
+<tr><td>Move</td><td>Left stick, D-pad, touchpad</td><td>Arrows or WASD</td><td>Drag on the canvas, the <a class="term" data-term="phone-remote" href="phone-remote.html">phone remote</a>'s Game page</td></tr>
 <tr><td>Press</td><td>Cross / A</td><td>Space or Enter</td><td>A click on the canvas, <em>Launch</em> on the phone</td></tr>
 <tr><td>Start again</td><td>Options / Start</td><td>R</td><td><em>Restart game</em></td></tr>
 </tbody></table></div>
 <p>A controller in the Player 2 seat plays from its first press, not from being switched on. When a
 player's controller goes away in the middle of a round, the game waits for it: see
 <a href="players.html#when-a-players-controller-goes-away">Players and their controllers</a>.</p>
-<p>Tick <em>Steer with the camera</em> on the Game Mode card to play with a hand or a small bright light the
+<p>Tick <em>Steer with the camera</em> on the <a class="term" data-term="game-mode" href="game-mode.html">Game Mode</a> card to play with a hand or a small bright light the
 camera sees. The camera only opens for a game when this is ticked. It moves your cursor once nothing
 else has for four seconds, and stops a second after it loses sight of you.</p>
-<p><em>Game difficulty</em> (Chill, Normal, Arcade) sets how fast every game is and how forgiving; changing it
+<p><em>Game difficulty</em> (<a class="term" data-term="game-difficulty" href="game-mode.html">Chill</a>, Normal, Arcade) sets how fast every game is and how forgiving; changing it
 starts the game again.</p>
 <h2 id="the-games">The games <a class="heading-link" href="#the-games" aria-label="Link to: The games"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: The games"><table class="api-table">
 <thead><tr><th scope="col">Game</th><th scope="col">Name</th><th scope="col">Players</th><th scope="col">Ends</th></tr></thead>
 <tbody>
-<tr><td>Room Breaker</td><td><code>room_breaker</code></td><td>1</td><td>Out of lives</td></tr>
-<tr><td>Light Chase</td><td><code>light_chase</code></td><td>1 or 2</td><td>After a minute</td></tr>
-<tr><td>Echo the Room</td><td><code>echo_the_room</code></td><td>1</td><td>At the first wrong surface</td></tr>
-<tr><td>Cool Wall</td><td><code>cool_wall</code></td><td>1 or 2</td><td>Out of lives, or one is left</td></tr>
-<tr><td>Paint the Room</td><td><code>paint_the_room</code></td><td>1 against the computer, or 2</td><td>After a minute</td></tr>
-<tr><td>Beat Catch</td><td><code>beat_catch</code></td><td>1 or 2</td><td>After a minute</td></tr>
-<tr><td>Mote Fetch</td><td><code>mote_fetch</code></td><td>1 or 2, in turns</td><td>When you stop</td></tr>
+<tr><td><a class="term" data-term="room-breaker" href="#room-breaker">Room Breaker</a></td><td><code>room_breaker</code></td><td>1</td><td>Out of lives</td></tr>
+<tr><td><a class="term" data-term="light-chase" href="#light-chase">Light Chase</a></td><td><code>light_chase</code></td><td>1 or 2</td><td>After a minute</td></tr>
+<tr><td><a class="term" data-term="echo-the-room" href="#echo-the-room">Echo the Room</a></td><td><code>echo_the_room</code></td><td>1</td><td>At the first wrong surface</td></tr>
+<tr><td><a class="term" data-term="cool-wall" href="#cool-wall">Cool Wall</a></td><td><code>cool_wall</code></td><td>1 or 2</td><td>Out of lives, or one is left</td></tr>
+<tr><td><a class="term" data-term="paint-the-room" href="#paint-the-room">Paint the Room</a></td><td><code>paint_the_room</code></td><td>1 against the computer, or 2</td><td>After a minute</td></tr>
+<tr><td><a class="term" data-term="beat-catch" href="#beat-catch">Beat Catch</a></td><td><code>beat_catch</code></td><td>1 or 2</td><td>After a minute</td></tr>
+<tr><td><a class="term" data-term="mote-fetch" href="#mote-fetch">Mote Fetch</a></td><td><code>mote_fetch</code></td><td>1 or 2, in turns</td><td>When you stop</td></tr>
 </tbody></table></div>
 <h3 id="room-breaker">Room Breaker <a class="heading-link" href="#room-breaker" aria-label="Link to: Room Breaker"><span aria-hidden="true">#</span></a></h3>
-<p>Bricks on your walls, linked warp portals, and a door to unlock and break through. See
+<p>Bricks on your walls, linked <a class="term" data-term="warp" href="../design/surfaces.html">warp</a> portals, and a door to unlock and break through. See
 <a href="game-mode.html#playing-the-built-in-games-from-the-editor">Game Mode</a> for what each difficulty changes.</p>
 <h3 id="light-chase">Light Chase <a class="heading-link" href="#light-chase" aria-label="Link to: Light Chase"><span aria-hidden="true">#</span></a></h3>
 <p>A light runs from surface to surface. Touch it with your ring to catch it, as often as you can.
 The controller buzzes harder the nearer you are. A controller in the Player 2 seat races you.</p>
 <h3 id="echo-the-room">Echo the Room <a class="heading-link" href="#echo-the-room" aria-label="Link to: Echo the Room"><span aria-hidden="true">#</span></a></h3>
-<p>Three to six surfaces flash one after another, each with its own colour, note and rumble. When it
+<p>Three to six surfaces flash one after another, each with its own colour, note and <a class="term" data-term="rumble" href="../rig/sticks-and-rumble.html">rumble</a>. When it
 says it is your turn, go to each in the same order and press. With the camera there is no button: hold a hand still on
 the surface for a second, then move off it. Every round adds one more step. One wrong surface
 ends the run, and the right one blinks.</p>
@@ -236,7 +236,7 @@ ends the run, and the right one blinks.</p>
 <p>Surge after surge, your surfaces heat up one after another, from amber to red. Be on one that
 stayed cool when the surge strikes: a hot surface, or the bare wall, costs a life. The surface
 you stand on always heats, so you have to move, and there is always time to reach a cool one.
-Each player's controller throbs and its light bar turns red with the heat under them. With a
+Each player's controller throbs and its <a class="term" data-term="light-bar" href="../rig/controllers.html">light bar</a> turns red with the heat under them. With a
 controller in the Player 2 seat, the last one standing wins.</p>
 <h3 id="paint-the-room">Paint the Room <a class="heading-link" href="#paint-the-room" aria-label="Link to: Paint the Room"><span aria-hidden="true">#</span></a></h3>
 <p>Your brush floods the surface it is on with your colour, and the paint spreads for as long as you
@@ -249,14 +249,14 @@ A controller in the Player 2 seat takes its brush.</p>
 a note when it lands to catch it. Press at that moment and it counts double. Wide surfaces have
 several lanes. The first note of each bar is bigger and gold.</p>
 <p>The beat is the song's while one from the soundtrack plays that lumap has listened to (making a
-show, or finding its tempo, listens to it). With no such song the game keeps a steady beat of its
+show, or finding its <a class="term" data-term="tempo" href="../perform/show-maker.html">tempo</a>, listens to it). With no such song the game keeps a steady beat of its
 own, ticks it, and says so on the wall before you start. A controller in the
 Player 2 seat catches for its own score.</p>
 <h3 id="mote-fetch">Mote Fetch <a class="heading-link" href="#mote-fetch" aria-label="Link to: Mote Fetch"><span aria-hidden="true">#</span></a></h3>
 <p>A calm one. Aim, then press to throw a ball of light. It comes down through your aim, bounces on
-the tops of your surfaces, and Mote runs along the ledges and brings it back. The score is
+the tops of your surfaces, and <a class="term" data-term="mote" href="../design/creatures-and-illusions.html#mote-the-pet">Mote</a> runs along the <a class="term" data-term="ledge" href="../design/room-effects.html">ledges</a> and brings it back. The score is
 fetches in a row: a ball that leaves the stage starts the count again. The longer the row, the
-more your aim sways (not at Chill). With the camera, a hand throws by holding still for a little over a second.
+more your aim sways (not at <a class="term" data-term="game-difficulty" href="game-mode.html">Chill</a>). With the camera, a hand throws by holding still for a little over a second.
 With a controller in the Player 2 seat you take turns at throwing, for one score. Flat tops work
 best: a surface whose top is steep is not used while there is a flatter one.</p>
         <footer class="docs-foot">
