@@ -40,7 +40,7 @@ const ENTRY: usize = 13;
 /// Why a live picture ended when a card was read.
 pub(super) const CARD_ENDED_IT: &str = "Reading the camera's card ended its live picture.";
 /// Said to whoever asks for the picture while the card is read.
-pub(super) const CARD_IN_USE: &str = "lumap is copying a film off this camera's card: it gives \
+pub(crate) const CARD_IN_USE: &str = "lumap is copying a film off this camera's card: it gives \
     no picture meanwhile";
 
 /// One file on the card.

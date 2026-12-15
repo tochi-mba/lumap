@@ -6,9 +6,11 @@
 use super::super::super::camera::{CameraHub, CameraStatus};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
+use super::camera_light;
 use eframe::egui::{self, RichText};
 use lumap_core::camview::CameraView;
 use lumap_core::project::{CameraKind, CameraRole, CameraSlot, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT};
+use lumap_sources::camera_hub::Health;
 use lumap_sources::live_input::camera::actioncam::{
     self, ExposureState, Life, ACTIONCAM_AWAY_MSG, ACTIONCAM_COST, ACTIONCAM_KEEP,
 };
@@ -91,8 +93,9 @@ fn slot_row(
     slot: &CameraSlot,
     st: &CameraStatus,
 ) {
+    let health = hub.health(&slot.hub_key());
     ui.group(|ui| {
-        ui.horizontal_wrapped(|ui| name_and_status(ui, editor, state, slot, st));
+        ui.horizontal_wrapped(|ui| name_and_status(ui, editor, state, slot, &health));
         ui.horizontal_wrapped(|ui| {
             let mut role = slot.role;
             egui::ComboBox::from_label(format!("Role for {}", slot.id))
@@ -136,6 +139,8 @@ fn slot_row(
         if slot.is_actioncam() {
             exposure_row(ui, editor, slot);
             actioncam_line(ui, slot, st);
+        } else {
+            camera_light::trouble(ui, hub, &slot.hub_key(), &slot.name);
         }
         if look {
             tile(ui, hub, slot);
@@ -257,7 +262,7 @@ fn name_and_status(
     editor: &mut Editor,
     state: &mut PanelState,
     slot: &CameraSlot,
-    st: &CameraStatus,
+    health: &Health,
 ) {
     let is_renaming = state
         .cameras_ui
@@ -288,31 +293,7 @@ fn name_and_status(
     if slot.is_actioncam() {
         ui.label(RichText::new("Wi-Fi action camera").weak().small());
     }
-    match st {
-        CameraStatus::On { .. } => {
-            crate::theme::pill_tone(ui, "on", crate::theme::PillTone::Signal);
-        }
-        CameraStatus::Starting => {
-            crate::theme::pill_tone(ui, "starting", crate::theme::PillTone::Warning);
-        }
-        CameraStatus::Frozen { .. } => {
-            crate::theme::pill_tone(ui, "frozen", crate::theme::PillTone::Live);
-        }
-        CameraStatus::NeedsRestart(why) => {
-            crate::theme::pill_tone(ui, "needs restarting", crate::theme::PillTone::Live)
-                .on_hover_text(why);
-        }
-        CameraStatus::Failed(why) if actioncam::out_of_reach(why) => {
-            crate::theme::pill_tone(ui, "out of reach", crate::theme::PillTone::Warning)
-                .on_hover_text(why);
-        }
-        CameraStatus::Failed(why) => {
-            crate::theme::pill_tone(ui, "problem", crate::theme::PillTone::Live).on_hover_text(why);
-        }
-        CameraStatus::Off => {
-            ui.label(RichText::new("idle").weak().small());
-        }
-    }
+    camera_light::pill(ui, health);
     if ui
         .small_button(format!("Rename {}", slot.name))
         .on_hover_text("Rename this camera")
@@ -383,11 +364,6 @@ pub fn plain_reason<'a>(why: &'a str, key: &str) -> &'a str {
 fn tile(ui: &mut egui::Ui, hub: &mut CameraHub, slot: &CameraSlot) {
     let key = slot.hub_key();
     let stream = hub.ensure(&key, Instant::now());
-    // The reason itself, not only that there is one. An action camera's line above says it.
-    let problem = hub.problem(&key);
-    if let Some(why) = problem.as_ref().filter(|_| !slot.is_actioncam()) {
-        ui.add(egui::Label::new(RichText::new(plain_reason(why, &key)).small()).wrap());
-    }
     let Some(stream) = stream else {
         if hub.is_lent(&key) {
             ui.label(RichText::new(LENT).weak().small());

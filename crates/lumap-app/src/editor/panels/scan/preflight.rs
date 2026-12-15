@@ -3,156 +3,61 @@
 
 use super::super::super::camera::{CameraHub, CameraStatus};
 use super::super::super::Editor;
-use super::super::steps::turn;
+use super::super::steps::{camera_light, turn};
 use super::super::Actions;
 use crate::theme::{LIVE, PANEL, RAISED, SIGNAL, WARNING};
 use eframe::egui::{self, RichText, Stroke};
-use lumap_sources::live_input::camera::actioncam::{
-    self, needs_restart, out_of_reach, Life, ACTIONCAM_AWAY_MSG, ACTIONCAM_COST,
-    ACTIONCAM_SPENT_ADVICE,
-};
+use lumap_sources::camera_hub::{Health, Reason};
+use lumap_sources::live_input::camera::actioncam::{self, Life, ACTIONCAM_COST};
 use std::time::Instant;
 
-/// Categorized camera failure mode for plain-English recovery guidance.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CameraRecoveryKind {
-    /// Camera is locked or in use by another app (Zoom, OBS, Teams, etc.).
-    BusyByOtherApp,
-    /// Camera is streaming identical frames (frozen USB capture or stalled virtual cam).
-    FrozenStream,
-    /// Phone / RTSP / virtual camera over Wi-Fi looks asleep or offline.
-    WifiOffline,
-    /// Camera is still warming up asynchronously.
-    Starting,
-    /// No camera device is currently detected.
-    NoCamera,
-    /// An action camera that has given its one live picture.
-    NeedsRestart,
-    /// An action camera this computer cannot reach.
-    OutOfReach,
-    /// Other device failure.
-    Generic,
-}
-
-/// Human-friendly headline and actionable recovery hint for a camera issue.
+/// What the recovery box says of a camera that needs somebody.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CameraRecovery {
-    /// Failure category.
-    pub kind: CameraRecoveryKind,
+    /// Why, by name. `None` when there is no camera at all.
+    pub reason: Option<Reason>,
     /// Short headline for the recovery banner.
     pub headline: String,
-    /// Actionable troubleshooting guidance.
+    /// What it means and what to do.
     pub detail: String,
 }
 
-/// Classifies the current [`CameraStatus`] + hub error into a plain-English [`CameraRecovery`].
+/// The recovery box for a camera's [`Health`], or `None` when it needs none.
 #[must_use]
-pub fn classify_camera_problem(
-    status: &CameraStatus,
-    problem: Option<&str>,
-    has_devices: bool,
-) -> Option<CameraRecovery> {
+pub fn recovery(health: &Health, has_devices: bool) -> Option<CameraRecovery> {
     if !has_devices {
         return Some(CameraRecovery {
-            kind: CameraRecoveryKind::NoCamera,
+            reason: None,
             headline: "No camera detected".into(),
             detail: "Plug in a webcam or start a phone/virtual camera, or calibrate manually \
                      using 4-corner pinning."
                 .into(),
         });
     }
-    let msg = match status {
-        CameraStatus::Failed(e) | CameraStatus::NeedsRestart(e) => Some(e.as_str()),
-        _ => problem,
-    };
-    // An action camera's own two, before its words are taken for a phone's.
-    if msg.is_some_and(needs_restart) {
-        return Some(CameraRecovery {
-            kind: CameraRecoveryKind::NeedsRestart,
-            headline: "The action camera needs restarting".into(),
-            detail: ACTIONCAM_SPENT_ADVICE.into(),
-        });
-    }
-    if msg.is_some_and(out_of_reach) {
-        return Some(CameraRecovery {
-            kind: CameraRecoveryKind::OutOfReach,
-            headline: "The action camera cannot be reached".into(),
-            detail: format!("{ACTIONCAM_AWAY_MSG}."),
-        });
-    }
-    if matches!(status, CameraStatus::Frozen { .. })
-        || msg.is_some_and(|m| contains_any(m, &["frozen", "identical frames"]))
-    {
-        return Some(CameraRecovery {
-            kind: CameraRecoveryKind::FrozenStream,
-            headline: "Camera feed is frozen".into(),
-            detail: "Unplug and replug the USB cable or restart your virtual camera app, then \
-                     click Retry camera."
-                .into(),
-        });
-    }
-    if let Some(raw) = msg {
-        if contains_any(
-            raw,
-            &[
-                "in use",
-                "busy",
-                "access denied",
-                "locked",
-                "already open",
-                "sharing",
-            ],
-        ) {
-            return Some(CameraRecovery {
-                kind: CameraRecoveryKind::BusyByOtherApp,
-                headline: "Camera is busy in another app".into(),
-                detail: "Close Zoom, OBS, Teams, or any other app holding the camera, then \
-                         click Retry camera."
-                    .into(),
-            });
-        }
-        if contains_any(
-            raw,
-            &[
-                "wifi",
-                "wi-fi",
-                "network",
-                "timeout",
-                "timed out",
-                "connection",
-                "offline",
-                "rtsp",
-                "phone",
-                "virtual",
-            ],
-        ) {
-            return Some(CameraRecovery {
-                kind: CameraRecoveryKind::WifiOffline,
-                headline: "Phone or Wi-Fi camera looks offline".into(),
-                detail: "Wake the phone screen and confirm both devices are on the same \
-                         Wi-Fi, then click Retry camera."
-                    .into(),
-            });
-        }
-        return Some(CameraRecovery {
-            kind: CameraRecoveryKind::Generic,
-            headline: "Camera could not start".into(),
-            detail: raw.to_string(),
-        });
-    }
-    if matches!(status, CameraStatus::Starting) {
-        return Some(CameraRecovery {
-            kind: CameraRecoveryKind::Starting,
-            headline: "Waking camera…".into(),
-            detail: "Waiting asynchronously for live camera frames to arrive.".into(),
-        });
-    }
-    None
+    let shows = health.reason.is_trouble() || health.reason == Reason::Starting;
+    shows.then(|| CameraRecovery {
+        reason: Some(health.reason),
+        headline: health.reason.headline().into(),
+        detail: health.say(),
+    })
 }
 
-fn contains_any(haystack: &str, needles: &[&str]) -> bool {
-    let lower = haystack.to_ascii_lowercase();
-    needles.iter().any(|n| lower.contains(n))
+/// The recovery box after a scan that ended with `why`: the camera's own trouble first, and
+/// what ended the scan where the camera has none.
+#[must_use]
+pub fn after_scan(health: &Health, why: &str, has_devices: bool) -> Option<CameraRecovery> {
+    if health.reason.is_trouble() {
+        return recovery(health, has_devices);
+    }
+    let ended = Health {
+        reason: Reason::of(why),
+        detail: why.to_string(),
+    };
+    let mut told = recovery(&ended, has_devices)?;
+    if ended.reason == Reason::Other {
+        told.headline = "The scan could not finish".into();
+    }
+    Some(told)
 }
 
 /// Renders an inline plain-English camera recovery box with Retry, Switch Cam, and 4-corner pin.
@@ -169,9 +74,10 @@ pub fn recovery_card(
     hub: &mut CameraHub,
     actions: &mut Actions,
 ) {
-    let tone = match recovery.kind {
-        CameraRecoveryKind::Starting => WARNING,
-        _ => LIVE,
+    let tone = if recovery.reason == Some(Reason::Starting) {
+        WARNING
+    } else {
+        LIVE
     };
     egui::Frame::new()
         .fill(RAISED)
@@ -187,7 +93,8 @@ pub fn recovery_card(
             );
             ui.add(egui::Label::new(RichText::new(&recovery.detail).weak().small()).wrap());
             ui.add_space(4.0);
-            recovery_actions_row(ui, device_names, in_use, editor, hub, actions);
+            let retry = recovery.reason.is_none_or(Reason::retry_helps);
+            recovery_actions_row(ui, device_names, in_use, retry, editor, hub, actions);
         });
 }
 
@@ -200,13 +107,14 @@ fn recovery_actions_row(
     ui: &mut egui::Ui,
     device_names: &[String],
     in_use: &str,
+    retry: bool,
     editor: &mut Editor,
     hub: &mut CameraHub,
     actions: &mut Actions,
 ) {
     let chosen = editor.project.camera.device.clone();
     ui.horizontal_wrapped(|ui| {
-        if ui.small_button(RETRY_CAMERA).clicked() {
+        if retry && ui.small_button(RETRY_CAMERA).clicked() {
             // The camera actually in use, which is the first camera when none was picked (a
             // phone webcam, usually): closing only the picked one left a frozen phone frozen.
             let device = if in_use.is_empty() {
@@ -215,10 +123,7 @@ fn recovery_actions_row(
                 in_use
             };
             if !device.is_empty() {
-                // Stopped first, so a stream shared with camera content is not handed back
-                // as it was when the hub opens the camera again.
-                hub.restart(device);
-                hub.close_device(device);
+                camera_light::again(hub, device);
             }
             hub.refresh();
         }
@@ -270,15 +175,8 @@ pub fn preflight_panel(
     if !selected.is_empty() {
         let _ = hub.ensure(&selected, now);
     }
-    let status = if selected.is_empty() {
-        hub.status()
-    } else {
-        hub.status_for(&selected)
-    };
-    let problem = (!selected.is_empty())
-        .then(|| hub.problem(&selected))
-        .flatten();
-    let recovery = classify_camera_problem(&status, problem.as_deref(), !names.is_empty());
+    let health = hub.health(&selected);
+    let recovery = recovery(&health, !names.is_empty());
 
     egui::Frame::new()
         .fill(PANEL)
@@ -287,7 +185,7 @@ pub fn preflight_panel(
         .inner_margin(egui::Margin::same(10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            preflight_header(ui, &selected, &status, recovery.as_ref(), hub);
+            preflight_header(ui, &selected, health.reason, recovery.is_some(), hub);
             ui.add_space(4.0);
             if let Some(rec) = &recovery {
                 recovery_card(ui, rec, &names, &selected, editor, hub, actions);
@@ -304,8 +202,8 @@ pub fn preflight_panel(
 fn preflight_header(
     ui: &mut egui::Ui,
     selected: &str,
-    status: &CameraStatus,
-    recovery: Option<&CameraRecovery>,
+    reason: Reason,
+    needs_help: bool,
     hub: &CameraHub,
 ) {
     ui.horizontal_wrapped(|ui| {
@@ -314,9 +212,9 @@ fn preflight_header(
             crate::theme::pill_tone(ui, "looking", crate::theme::PillTone::Warning);
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(80));
-        } else if matches!(status, CameraStatus::On { .. }) && recovery.is_none() {
+        } else if reason == Reason::Good && !needs_help {
             crate::theme::pill_tone(ui, "camera ready", crate::theme::PillTone::Signal);
-        } else if matches!(status, CameraStatus::Starting) {
+        } else if reason == Reason::Starting {
             crate::theme::pill_tone(ui, "waking camera", crate::theme::PillTone::Warning);
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(80));
@@ -354,21 +252,21 @@ fn extra_cameras_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, no
                 continue;
             }
             let _ = hub.ensure(&key, now);
-            let (word, tone) = match hub.status_for(&key) {
-                CameraStatus::On { .. } => ("ready", crate::theme::PillTone::Signal),
-                CameraStatus::Starting | CameraStatus::Off => {
+            let health = hub.health(&key);
+            let (word, tone) = match health.reason {
+                Reason::Good => ("ready", crate::theme::PillTone::Signal),
+                Reason::Starting | Reason::Idle => {
                     ui.ctx()
                         .request_repaint_after(std::time::Duration::from_millis(200));
                     ("waking", crate::theme::PillTone::Warning)
                 }
-                CameraStatus::Frozen { .. } => ("frozen", crate::theme::PillTone::Live),
-                CameraStatus::Failed(_) => ("problem", crate::theme::PillTone::Live),
-                CameraStatus::NeedsRestart(_) => ("needs restarting", crate::theme::PillTone::Live),
+                reason => (reason.pill(), camera_light::tone(reason)),
             };
             let pill = crate::theme::pill_tone(ui, &format!("{}: {word}", slot.name), tone);
-            if let Some(why) = hub.problem(&key) {
+            if health.reason.is_trouble() {
                 pill.on_hover_text(format!(
-                    "{why}. A scan goes on without this camera if it is not ready."
+                    "{}\nA scan goes on without this camera if it is not ready.",
+                    camera_light::more(&health)
                 ));
             }
         }
@@ -415,66 +313,45 @@ fn preflight_projectors_row(ui: &mut egui::Ui, editor: &Editor) {
 mod tests {
     use super::*;
 
+    fn health(reason: Reason) -> Health {
+        Health {
+            reason,
+            detail: "its own words".into(),
+        }
+    }
+
     #[test]
-    fn classifies_busy_frozen_wifi_and_missing_cameras() {
-        let missing = classify_camera_problem(&CameraStatus::Off, None, false).unwrap();
-        assert_eq!(missing.kind, CameraRecoveryKind::NoCamera);
+    fn the_box_names_the_real_reason_and_is_gone_when_the_camera_is_well() {
+        let missing = recovery(&health(Reason::Idle), false).unwrap();
+        assert_eq!(missing.reason, None);
+        assert_eq!(missing.headline, "No camera detected");
 
-        let frozen = classify_camera_problem(
-            &CameraStatus::Frozen {
-                name: "USB Cam".into(),
-                same_frames: 60,
-            },
-            None,
-            true,
-        )
-        .unwrap();
-        assert_eq!(frozen.kind, CameraRecoveryKind::FrozenStream);
-        assert!(frozen.headline.contains("frozen"));
+        let locked = recovery(&health(Reason::PhonePaused), true).unwrap();
+        assert!(locked.detail.starts_with("Your phone is locked"));
+        let held = recovery(&health(Reason::HeldByAnotherApp), true).unwrap();
+        assert_eq!(held.headline, "Camera is busy in another app");
+        assert!(held.detail.contains("Zoom") && !held.detail.contains("phone"));
+        let odd = recovery(&health(Reason::Other), true).unwrap();
+        assert_eq!(odd.detail, "its own words");
 
-        let busy = classify_camera_problem(
-            &CameraStatus::Failed("Device is already open in OBS / Zoom".into()),
-            None,
-            true,
-        )
-        .unwrap();
-        assert_eq!(busy.kind, CameraRecoveryKind::BusyByOtherApp);
-        assert!(busy.detail.contains("Zoom"));
+        for well in [Reason::Good, Reason::Idle, Reason::Lent, Reason::CardInUse] {
+            assert_eq!(recovery(&health(well), true), None, "{well:?}");
+        }
+    }
 
-        let wifi = classify_camera_problem(
-            &CameraStatus::Failed("Timed out waiting for Wi-Fi phone stream".into()),
-            None,
-            true,
-        )
-        .unwrap();
-        assert_eq!(wifi.kind, CameraRecoveryKind::WifiOffline);
-
-        // An action camera's words are its own, not a phone's.
-        let spent = classify_camera_problem(
-            &CameraStatus::NeedsRestart(format!("It ended. {ACTIONCAM_SPENT_ADVICE}")),
-            None,
-            true,
-        )
-        .unwrap();
-        assert_eq!(spent.kind, CameraRecoveryKind::NeedsRestart);
-        assert!(spent.detail.contains("battery"));
-        let away = classify_camera_problem(
-            &CameraStatus::Failed(format!("{ACTIONCAM_AWAY_MSG}. Nothing answered")),
-            None,
-            true,
-        )
-        .unwrap();
-        assert_eq!(away.kind, CameraRecoveryKind::OutOfReach);
-        assert!(wifi.detail.contains("Wi-Fi"));
-
-        assert!(classify_camera_problem(
-            &CameraStatus::On {
-                name: "USB Cam".into(),
-                size: (1280, 720),
-            },
-            None,
-            true,
-        )
-        .is_none());
+    #[test]
+    fn a_scan_that_failed_blames_the_camera_only_when_it_was_the_camera() {
+        let why = "No projector light was seen on the wall";
+        let told = after_scan(&health(Reason::Good), why, true).unwrap();
+        assert_eq!(told.headline, "The scan could not finish");
+        assert_eq!(told.detail, why);
+        let told = after_scan(&health(Reason::Frozen), why, true).unwrap();
+        assert_eq!(told.headline, "Camera feed is frozen");
+        let why = format!(
+            "The camera stopped: {}",
+            lumap_sources::camera_hub::WENT_PAUSED
+        );
+        let told = after_scan(&health(Reason::Good), &why, true).unwrap();
+        assert_eq!(told.reason, Some(Reason::PhonePaused));
     }
 }

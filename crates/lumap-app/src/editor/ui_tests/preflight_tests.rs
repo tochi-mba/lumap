@@ -119,7 +119,9 @@ impl CameraBackend for BusyFirst {
         if device.is_empty() || device == self.busy.name {
             return Err(SourceError::Video(
                 PathBuf::from(&self.busy.name),
-                "the device is already open in another app".into(),
+                "it is connected, but another program is using the camera. Close that program. \
+                 (could not run graph)"
+                    .into(),
             ));
         }
         self.rest.open(device, settings)

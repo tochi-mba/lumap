@@ -8,6 +8,7 @@
 use super::parse::{explain, parse_avfoundation, parse_dshow, parse_v4l2, Banner};
 use super::PREFERRED_SIZE;
 use super::{camera_error, lock, CameraBackend, CameraInfo, CameraStream, CaptureSettings, Slot};
+use crate::camera_hub::health::{NONE_AT_ALL, NO_SUCH, SILENT, STOPPED};
 use crate::video::Tools;
 use crate::{Frame, SourceError};
 use std::collections::VecDeque;
@@ -24,9 +25,6 @@ use std::time::Duration;
 /// at ten only made it start from nothing again. Cameras are opened off the drawing thread, so
 /// the wait holds up nothing else, and one that refuses outright says so at once.
 const START_TIMEOUT: Duration = Duration::from_secs(30);
-/// What a camera that printed nothing in that time is said to have done.
-const SILENT: &str = "it did not answer in 30 seconds. If it is a phone, check it is unlocked \
-                      and still linked to this computer";
 /// Lines of ffmpeg's stderr kept for error messages.
 const LOG_LINES: usize = 12;
 /// `DirectShow`'s real-time buffer: room for a few raw 720p frames without letting a stalled
@@ -230,7 +228,7 @@ impl FfmpegCamera {
                 .list()
                 .into_iter()
                 .next()
-                .ok_or_else(|| camera_error(device, "no camera is connected"));
+                .ok_or_else(|| camera_error(device, NONE_AT_ALL));
         }
         if *api == Api::Dshow {
             return Ok(CameraInfo::new(device, device));
@@ -242,7 +240,7 @@ impl FfmpegCamera {
         {
             Some(camera) => Ok(camera),
             None if api.is_id(device) => Ok(CameraInfo::new(device, device)),
-            None => Err(camera_error(device, "no camera by that name is connected")),
+            None => Err(camera_error(device, NO_SUCH)),
         }
     }
 }
@@ -424,7 +422,7 @@ fn read_frames(
     if let Some(drain) = drain {
         let _ = drain.join();
     }
-    slot.fail(format!("the camera stopped: {}", last_words(log)));
+    slot.fail(format!("{STOPPED}: {}", explain(&last_words(log))));
 }
 
 impl CameraStream for FfmpegStream {

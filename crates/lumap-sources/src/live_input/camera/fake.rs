@@ -109,7 +109,7 @@ impl CameraBackend for FakeCamera {
             .cameras
             .iter()
             .find(|c| device.is_empty() || c.name == device || c.id == device)
-            .ok_or_else(|| camera_error(device, "no such camera is connected"))?;
+            .ok_or_else(|| camera_error(device, crate::camera_hub::health::NO_SUCH))?;
         let first = (self.frames)(0);
         let stream = Arc::new(FakeStream {
             name: camera.name.clone(),
@@ -172,7 +172,7 @@ impl CameraBackend for FakeRig {
                     .iter()
                     .any(|info| device.is_empty() || info.name == device || info.id == device)
             })
-            .ok_or_else(|| camera_error(device, "no such camera is connected"))?
+            .ok_or_else(|| camera_error(device, crate::camera_hub::health::NO_SUCH))?
             .open(device, settings)
     }
 }

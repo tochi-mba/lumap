@@ -1,12 +1,14 @@
 //! The camera in Setup: pick it, look through it to aim it, and start a scan of the room (the
 //! scan itself plays in the scan sheet, `panels::scan`).
 
-use super::super::super::camera::{CameraHub, CameraStatus};
+use super::super::super::camera::CameraHub;
 use super::super::super::scan::Kind;
 use super::super::super::Editor;
 use super::super::scan::CAREFULLY;
 use super::super::{Actions, PanelState};
+use super::camera_light;
 use eframe::egui::{self, RichText, Stroke};
+use lumap_sources::camera_hub::Reason;
 use std::time::Instant;
 
 /// The camera card's one way into the Calibration Studio's checks, beside "Scan the room".
@@ -138,43 +140,16 @@ fn card_body(
     } else {
         chosen
     };
-    let status = hub.status();
+    let health = hub.health(&device);
     ui.horizontal_wrapped(|ui| {
         ui.toggle_value(&mut state.camera_preview, "Look through it")
             .on_hover_text("Shows the camera's picture here, to aim it at the wall");
-        match &status {
-            CameraStatus::On { .. } => {
-                crate::theme::pill_tone(ui, "on", crate::theme::PillTone::Signal);
-            }
-            CameraStatus::Starting => {
-                crate::theme::pill_tone(ui, "starting", crate::theme::PillTone::Warning);
-            }
-            CameraStatus::Failed(e) => {
-                crate::theme::pill_tone(ui, "problem", crate::theme::PillTone::Live)
-                    .on_hover_text(e);
-            }
-            CameraStatus::NeedsRestart(e) => {
-                crate::theme::pill_tone(ui, "needs restarting", crate::theme::PillTone::Live)
-                    .on_hover_text(e);
-            }
-            CameraStatus::Frozen { same_frames, .. } => {
-                crate::theme::pill_tone(ui, "frozen", crate::theme::PillTone::Live).on_hover_text(
-                    format!("Camera has sent {same_frames} identical frames in a row"),
-                );
-            }
-            CameraStatus::Off => {}
+        if health.reason != Reason::Idle {
+            camera_light::pill(ui, &health);
         }
     });
-    if matches!(
-        status,
-        CameraStatus::Failed(_) | CameraStatus::NeedsRestart(_) | CameraStatus::Frozen { .. }
-    ) {
-        let problem = hub.problem(&device);
-        if let Some(rec) = super::super::scan::preflight::classify_camera_problem(
-            &status,
-            problem.as_deref(),
-            !names.is_empty(),
-        ) {
+    if health.reason.is_trouble() {
+        if let Some(rec) = super::super::scan::preflight::recovery(&health, !names.is_empty()) {
             super::super::scan::preflight::recovery_card(
                 ui, &rec, &names, &device, editor, hub, actions,
             );
@@ -322,12 +297,10 @@ pub fn looking(ui: &mut egui::Ui) {
         .request_repaint_after(std::time::Duration::from_millis(50));
 }
 
-/// Under a camera that is not running: why, and that it comes back without being asked. The
-/// hub only tries again when a frame asks it to, so this keeps frames coming.
-fn still_trying(ui: &mut egui::Ui, hub: &CameraHub, device: &str) {
-    if let Some(why) = hub.problem(device) {
-        ui.label(RichText::new(why).weak().small());
-    }
+/// Under a camera that is not running: that it comes back without being asked. Why it is away
+/// stands in the box above. The hub only tries again when a frame asks it to, so this keeps
+/// frames coming.
+fn still_trying(ui: &mut egui::Ui) {
     ui.label(
         RichText::new("lumap keeps trying: the picture comes back by itself when the camera does.")
             .weak()
@@ -357,12 +330,12 @@ fn preview(
             return;
         }
         ui.label(RichText::new("The camera did not start.").color(crate::theme::LIVE));
-        still_trying(ui, hub, device);
+        still_trying(ui);
         return;
     };
     if hub.problem(device).is_some() {
         ui.label(RichText::new("The camera stopped.").color(crate::theme::LIVE));
-        still_trying(ui, hub, device);
+        still_trying(ui);
     }
     let t = ui.input(|i| i.time);
     let stale = state

@@ -34,10 +34,12 @@ use std::time::{Duration, Instant};
 
 mod dark;
 pub mod frozen;
+pub mod health;
 use dark::Dark;
-pub use dark::WENT_DARK;
+pub use dark::{WENT_DARK, WENT_PAUSED};
 use frozen::{Stuck, Trouble};
 pub use frozen::{WENT_QUIET, WENT_STILL};
+pub use health::{Health, Reason};
 
 /// A camera something asked for.
 struct Wanted {
@@ -58,7 +60,7 @@ impl Wanted {
         self.camera.problem().or_else(|| {
             self.camera.stream()?;
             if self.dark.waiting() {
-                Some(WENT_DARK.to_string())
+                Some(self.dark.words().to_string())
             } else {
                 let quiet = self.stuck.trouble() == Some(Trouble::Quiet);
                 quiet.then(|| WENT_QUIET.to_string())
@@ -368,7 +370,7 @@ impl CameraHub {
         if let Some(stream) = wanted.camera.stream().filter(|s| s.error().is_none()) {
             if wanted.dark.gone(&**stream, now) {
                 log::warn!("a camera has sent no picture for a while: starting it again");
-                stream.stop(WENT_DARK);
+                stream.stop(wanted.dark.words());
             } else {
                 wanted.free(now);
             }
@@ -469,6 +471,19 @@ impl CameraHub {
             .iter()
             .find(|w| w.camera.device() == device)
             .map_or(CameraStatus::Off, Wanted::status)
+    }
+
+    /// How `device` is, with the reason by name: what a pill, a sentence and a button are made
+    /// of.
+    #[must_use]
+    pub fn health(&self, device: &str) -> Health {
+        if self.is_lent(device) {
+            return Health {
+                reason: Reason::Lent,
+                detail: String::new(),
+            };
+        }
+        Health::of(&self.status_for(device))
     }
 
     /// What the cameras are doing, worst news first: a camera that failed, else frozen, else one

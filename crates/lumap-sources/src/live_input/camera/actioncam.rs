@@ -98,6 +98,7 @@ const HANG_UP: Duration = Duration::from_secs(5);
 /// How long the picture's connection waits for bytes before the worker looks at the clock.
 const READ_WAIT: Duration = Duration::from_millis(250);
 
+pub(crate) use card::CARD_IN_USE;
 pub use card::{
     open_card, parse_file_page, Card, CardFile, GP_FILE_COUNT, GP_FILE_DATA, GP_FILE_LIST,
     GP_SET_MODE,
@@ -726,7 +727,7 @@ impl CameraBackend for ActionCamBackend {
             let why = known.spent.clone();
             return Err(camera_error(
                 device,
-                why.unwrap_or_else(|| card::CARD_IN_USE.into()),
+                why.unwrap_or_else(|| CARD_IN_USE.into()),
             ));
         }
         cfg.find_adapter()

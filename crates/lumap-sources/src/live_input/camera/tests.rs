@@ -308,7 +308,7 @@ fn camera_content_that_will_not_open_is_tried_again_ever_less_often_and_comes_ba
     let Some(Standby::Retrying(why)) = source.standby() else {
         panic!("it is not starting any more: it failed")
     };
-    assert!(why.contains("no such camera"), "{why}");
+    assert!(why.contains("no camera by that name"), "{why}");
     // A thousand more frames inside the first pause try nothing.
     for ms in 0..1000 {
         assert_eq!(
