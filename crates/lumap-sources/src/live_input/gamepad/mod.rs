@@ -339,7 +339,7 @@ impl Shared {
             // A helper that names no handles says only whether one is open.
             let link = match d.light {
                 Some(i) => self.sony[usize::from(i)].map(|p| p.link),
-                None => Some(self.hid).filter(|_| open.is_empty()),
+                None => open.is_empty().then_some(self.hid),
             }
             .unwrap_or_default();
             d.state.hid_connected = link.open;

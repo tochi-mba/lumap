@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
 use super::*;
 use lumap_core::project::demo_project;
 use lumap_sources::live_input::gamepad::{

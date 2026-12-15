@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
 use super::super::{build_stage_kit, StageKit};
 use super::*;
 use crate::params::{ParamAddress, ParamPatch};

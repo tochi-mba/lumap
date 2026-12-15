@@ -287,6 +287,7 @@ pub fn bind_role(bindings: &mut Vec<RoleBinding>, id: &str, role: ControllerRole
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use ControllerRole::{Off, Player, RoomLamp, ShowRemote};
