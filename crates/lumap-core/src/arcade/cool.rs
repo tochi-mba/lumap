@@ -270,17 +270,16 @@ impl CoolWall {
                 self.scores[p] += 1;
                 self.best = self.best.max(self.scores[p]);
                 self.table.buzz(p, RumblePulse::TAP);
+                let hand = self.table.hands[p];
+                self.table.play_sfx(ArcadeSfx::PowerUp.by(p).at(hand));
             } else {
                 self.lives[p] -= 1;
                 self.caught[p] = true;
                 self.table.buzz(p, RumblePulse::LIFE_LOST);
+                let hand = self.table.hands[p];
+                self.table.play_sfx(ArcadeSfx::LifeLost.by(p).at(hand));
             }
         }
-        self.table.play_sfx(if self.caught.contains(&true) {
-            ArcadeSfx::LifeLost
-        } else {
-            ArcadeSfx::PowerUp
-        });
     }
 
     /// The next surge, or the end: nobody left, or one of several.

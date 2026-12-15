@@ -3,8 +3,8 @@
 //! asks for) and the picker's list of games, [`GameKind`].
 
 use super::{
-    ArcadeHud, ArcadeInput, ArcadeSfx, BeatCatch, CoolWall, Difficulty, EchoTheRoom, LightChase,
-    MoteFetch, PaintTheRoom, RoomBreaker,
+    ArcadeHud, ArcadeInput, ArcadeSfx, BeatCatch, CoolWall, Difficulty, EchoTheRoom, GameSound,
+    LightChase, MoteFetch, PaintTheRoom, RoomBreaker,
 };
 use crate::game::{RumblePulse, StageKit};
 
@@ -43,7 +43,11 @@ pub trait RoomGame: Send + std::fmt::Debug {
         }
     }
     /// Takes the sound effects to play.
-    fn take_sfx(&mut self) -> Vec<ArcadeSfx>;
+    fn take_sounds(&mut self) -> Vec<GameSound>;
+    /// Takes them without whose they are and where.
+    fn take_sfx(&mut self) -> Vec<ArcadeSfx> {
+        self.take_sounds().into_iter().map(|s| s.sfx).collect()
+    }
     /// Plays at `difficulty` from now on (a change starts it again).
     fn set_difficulty(&mut self, difficulty: Difficulty);
     /// How hard it plays.
@@ -254,8 +258,8 @@ impl RoomGame for RoomBreaker {
     fn take_rumble(&mut self) -> Option<RumblePulse> {
         RoomBreaker::take_rumble(self)
     }
-    fn take_sfx(&mut self) -> Vec<ArcadeSfx> {
-        RoomBreaker::take_sfx(self)
+    fn take_sounds(&mut self) -> Vec<GameSound> {
+        RoomBreaker::take_sounds(self)
     }
     fn set_difficulty(&mut self, difficulty: Difficulty) {
         RoomBreaker::set_difficulty(self, difficulty);

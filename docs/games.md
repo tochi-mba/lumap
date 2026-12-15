@@ -57,6 +57,13 @@ everybody has a score of their own.
 on this computer, not in the show, as are the games' sound settings. *Clear the best scores* forgets
 them.
 
+## What you hear
+
+Each player's hits sound a little higher or lower, so two catches at once are two sounds. Three notes
+start a round and the winner gets a tune. *Pulse under the games* is a soft beat that quickens towards
+the end of Room Breaker, Light Chase, Cool Wall and Paint the Room. It stays out while your music
+plays, and the music goes down for a moment when a round ends.
+
 ## The games
 
 | Game | Name | Players | Ends |

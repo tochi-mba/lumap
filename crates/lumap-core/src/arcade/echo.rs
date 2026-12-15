@@ -178,7 +178,8 @@ impl EchoTheRoom {
     /// Lets a place light up, sound and shake.
     fn sound(&mut self, place: usize) {
         self.table.zones[place].flash = 1.0;
-        self.table.play_sfx(ArcadeSfx::ECHO[place]);
+        let at = self.table.zones[place].centre();
+        self.table.play_sfx(ArcadeSfx::ECHO[place].at(at));
         let [heavy, light, rate] = SHAKES[place];
         self.table
             .buzz_all(RumblePulse::with_rate(heavy, light, 240, rate));

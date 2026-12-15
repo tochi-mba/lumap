@@ -4,7 +4,7 @@
 use super::game_dev::at_brightness;
 use super::room_games::SharedGame;
 use super::Editor;
-use lumap_core::arcade::{ArcadeHud, ArcadeInput, ArcadeSfx, GameKind};
+use lumap_core::arcade::{ArcadeHud, ArcadeInput, GameKind, GameSound};
 use lumap_core::game::{GameConfig, LightbarConfig, RumblePulse, GAME_SOURCE_ID};
 use lumap_core::haptics::resolve_lamp_moving;
 use lumap_core::haptics::DEFAULT_LIGHTBAR_RGB;
@@ -245,7 +245,7 @@ pub struct GameRuntime {
     /// Queued OSC `(address, floats)` messages from phone gamepad inputs.
     pub pending_game_osc: Vec<(String, Vec<f32>)>,
     /// Queued retro sound events emitted by the running game for [`super::super::game_sfx::GameSfxPlayer`].
-    pub pending_sfx: Vec<ArcadeSfx>,
+    pub pending_sfx: Vec<GameSound>,
     /// Every connected controller, its role, and the rumble and clip queued for each.
     pub pads: super::pads::PadRoster,
     /// Where each pad's sticks rest, the centring under way and the drift watch.
@@ -254,6 +254,8 @@ pub struct GameRuntime {
     pub paused: bool,
     /// The built-in game's sound effects are switched off (apart from the blackout's mute).
     pub sfx_muted: bool,
+    /// The games have a quiet pulse of their own while no music plays.
+    pub pulse: bool,
     /// How loud the built-in game's sound effects play, 0 to 1.
     pub sfx_volume: f32,
     /// Where the built-in game's sound effects play: the room's speakers or the controller's.
@@ -321,6 +323,7 @@ impl Default for GameRuntime {
             sticks: super::stick_rest::StickCare::default(),
             paused: false,
             sfx_muted: false,
+            pulse: true,
             #[allow(clippy::cast_possible_truncation)]
             sfx_volume: lumap_sources::game_sfx::DEFAULT_SFX_VOLUME as f32,
             sfx_route: lumap_sources::game_sfx::SfxRoute::default(),
@@ -553,6 +556,7 @@ impl Editor {
         }
         self.camera_steers(now, &mut input);
         input.beat = input.beat.or_else(|| self.beat_for_game());
+        input.quiet = !self.game.pulse || self.jukebox.playing();
         let (pulse, second, hud, light, mut sfx) = {
             let mut guard = arcade.lock().unwrap_or_else(PoisonError::into_inner);
             // A difficulty changed while it plays (the picker, OSC, undo) starts it again.
@@ -563,11 +567,14 @@ impl Editor {
                 guard.take_second_rumble(),
                 guard.hud(),
                 guard.light(0),
-                guard.take_sfx(),
+                guard.take_sounds(),
             )
         };
         if let Some(pulse) = second {
             self.second_player_rumble(pulse);
+        }
+        if sfx.iter().any(|s| s.sfx.is_big()) && !self.game.sfx_muted {
+            self.jukebox.dip();
         }
         if !sfx.is_empty() {
             let space = 32usize.saturating_sub(self.game.pending_sfx.len());
@@ -640,7 +647,7 @@ impl Editor {
     }
 
     /// Drains queued retro sound events emitted by [`Self::tick_builtin_game`].
-    pub fn take_game_sfx(&mut self) -> Vec<ArcadeSfx> {
+    pub fn take_game_sfx(&mut self) -> Vec<GameSound> {
         std::mem::take(&mut self.game.pending_sfx)
     }
 

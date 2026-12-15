@@ -10,6 +10,7 @@
 
 use super::players::{colour, seated, MAX_PLAYERS};
 use super::render::{hud_scale, Canvas};
+use super::sound::{GameSound, Pulse};
 use super::table::{draw_line, home_of, GOLD, LETTERS, MAX_STEP};
 use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind, RoomGame};
 use crate::game::{RumblePulse, StageKit};
@@ -113,6 +114,9 @@ pub struct Night {
     over: bool,
     rumble: [Option<RumblePulse>; MAX_PLAYERS],
     luck: u64,
+    pulse: Pulse,
+    /// What the night itself asks to be heard.
+    sounds: Vec<GameSound>,
     steps: u64,
     revision: u64,
 }
@@ -161,6 +165,8 @@ impl Night {
             rumble: [None; MAX_PLAYERS],
             // A generator that starts at nothing gives nothing.
             luck: luck | 1,
+            pulse: Pulse::default(),
+            sounds: Vec::new(),
             steps: 0,
             revision: 0,
         }
@@ -184,6 +190,7 @@ impl Night {
         let first: Vec<usize> = (0..MAX_PLAYERS).filter(|&p| places[p] == Some(0)).collect();
         if let [winner] = first[..] {
             self.flash = Some((winner, FLASH));
+            self.sounds.push(ArcadeSfx::Winner.by(winner));
         }
         if self.mode == NightMode::Single {
             return;
@@ -336,7 +343,8 @@ impl Night {
     fn draw_table(&self, canvas: &mut Canvas<'_>) {
         let scale = hud_scale(canvas.h);
         let cx = self.home * canvas.w as f32;
-        let line = |k: f32| k * canvas.h as f32;
+        let tall = canvas.h as f32;
+        let line = |k: f32| k * tall;
         draw_line(canvas, self.home, &[(GOLD, self.title())]);
         let rows = self.lines();
         let every = (0.56 / rows.len().max(1) as f32).min(0.12);
@@ -386,8 +394,17 @@ impl RoomGame for Night {
             .filter(|(_, left)| *left > 0.0);
         match self.phase {
             Phase::Playing => {
+                let waited = self.game.hud().waiting_launch;
                 self.game.step(dt, input);
                 let hud = self.game.hud();
+                // Nobody may be taking them: no more than a game keeps itself.
+                if self.sounds.len() < 32 {
+                    if waited && !hud.waiting_launch && GameKind::RACES.contains(&hud.game) {
+                        self.sounds.push(ArcadeSfx::Start.into());
+                    }
+                    let beat = self.pulse.step(time, &hud);
+                    self.sounds.extend(beat.filter(|_| !input.quiet));
+                }
                 if hud.game_over {
                     self.count(&hud);
                 }
@@ -491,8 +508,10 @@ impl RoomGame for Night {
         let own = self.rumble.get_mut(player)?.take();
         own.or_else(|| self.game.take_player_rumble(player))
     }
-    fn take_sfx(&mut self) -> Vec<ArcadeSfx> {
-        self.game.take_sfx()
+    fn take_sounds(&mut self) -> Vec<GameSound> {
+        let mut all = self.game.take_sounds();
+        all.append(&mut self.sounds);
+        all
     }
 
     fn set_difficulty(&mut self, difficulty: Difficulty) {

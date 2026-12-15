@@ -36,6 +36,8 @@ pub struct RoomGameSettings {
     pub volume: f32,
     /// The effects are off.
     pub muted: bool,
+    /// The games have their quiet pulse.
+    pub pulse: bool,
     /// The effects play on the controller's speaker.
     pub controller_speaker: bool,
     /// How the rounds count, by its place in [`NightMode::ALL`].
@@ -57,6 +59,7 @@ impl RoomGameSettings {
             best: game.scores.best.clone(),
             volume: game.sfx_volume,
             muted: game.sfx_muted,
+            pulse: game.pulse,
             controller_speaker: game.sfx_route == SfxRoute::Controller,
             rounds: rounds.unwrap_or(0),
             only_surfaces: game.only_surfaces,
@@ -138,6 +141,7 @@ impl Editor {
             game.sfx_volume = kept.volume.clamp(0.0, 1.0);
         }
         game.sfx_muted = kept.muted;
+        game.pulse = kept.pulse;
         game.sfx_route = if kept.controller_speaker {
             SfxRoute::Controller
         } else {
@@ -232,6 +236,7 @@ mod tests {
         e.set_game_sfx_volume(0.25);
         e.game.night = NightMode::Party;
         e.game.only_surfaces = true;
+        e.game.pulse = false;
         e.game
             .scores
             .add(GameKind::BeatCatch, Difficulty::Chill, 30);
@@ -252,7 +257,7 @@ mod tests {
         let mut again = Editor::new(demo_project(), None);
         again.restore_game_settings(&back);
         assert_eq!(again.game.night, NightMode::Party);
-        assert!(again.game.only_surfaces && !again.game.sfx_muted);
+        assert!(again.game.only_surfaces && !again.game.sfx_muted && !again.game.pulse);
         assert_eq!(again.game.scores.best, e.game.scores.best);
         again.clear_best_scores();
         assert!(again.game.scores.best.is_empty());

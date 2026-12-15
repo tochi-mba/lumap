@@ -50,7 +50,7 @@ impl RoomGame for Bot {
     fn take_rumble(&mut self) -> Option<RumblePulse> {
         None
     }
-    fn take_sfx(&mut self) -> Vec<ArcadeSfx> {
+    fn take_sounds(&mut self) -> Vec<GameSound> {
         Vec::new()
     }
     fn set_difficulty(&mut self, _difficulty: Difficulty) {}
@@ -123,6 +123,25 @@ fn no_press_counts_right_after_a_round() {
     assert!(!n.hud().game_over);
     assert_eq!(n.phase, Phase::Playing);
     assert_eq!(n.hud().night, None, "nothing adds up");
+}
+
+#[test]
+fn a_round_is_counted_in_and_has_a_pulse_unless_it_is_to_be_quiet() {
+    for quiet in [false, true] {
+        let mut n = night(NightMode::Single);
+        n.step(DT, ArcadeInput { quiet, ..pressed() });
+        let mut heard = n.take_sfx();
+        assert!(heard.contains(&ArcadeSfx::Start));
+        let idle = ArcadeInput {
+            quiet,
+            ..ArcadeInput::default()
+        };
+        for _ in 0..40 {
+            n.step(DT, idle);
+            heard.extend(n.take_sfx());
+        }
+        assert_eq!(heard.contains(&ArcadeSfx::Pulse), !quiet);
+    }
 }
 
 #[test]
@@ -254,6 +273,7 @@ fn a_night_is_drawn_and_passes_the_game_through() {
         over: true,
     });
     n.step(DT, ArcadeInput::default());
+    assert!(n.take_sounds().contains(&ArcadeSfx::Winner.by(1)));
     let mut buf = vec![0u8; 320 * 180 * 4];
     n.render_rgba(320, 180, &mut buf);
     assert!(

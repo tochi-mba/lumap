@@ -8,7 +8,7 @@ use super::players::{colour, draw_mark, seated, MAX_PLAYERS};
 use super::render::{depth_in, hud_scale, turn_of, Canvas};
 use super::types::SurfaceZone;
 use super::{
-    picture_shape, room, ArcadeInput, ArcadeSfx, Difficulty, FRAME_HEIGHT, SURE_OF_PLAYER,
+    picture_shape, room, ArcadeInput, Difficulty, GameSound, FRAME_HEIGHT, SURE_OF_PLAYER,
 };
 use crate::game::{RumblePulse, StageKit};
 
@@ -308,7 +308,7 @@ pub(super) struct Table {
     pub steps: u64,
     pub revision: u64,
     pub rumble: [Option<RumblePulse>; MAX_PLAYERS],
-    pub sfx: Vec<ArcadeSfx>,
+    pub sfx: Vec<GameSound>,
     rng: u64,
 }
 
@@ -442,9 +442,9 @@ impl Table {
         ((self.random() * n as f32) as usize).min(n.saturating_sub(1))
     }
 
-    pub fn play_sfx(&mut self, sfx: ArcadeSfx) {
+    pub fn play_sfx(&mut self, sfx: impl Into<GameSound>) {
         if self.sfx.len() < 32 {
-            self.sfx.push(sfx);
+            self.sfx.push(sfx.into());
         }
     }
 
@@ -565,7 +565,7 @@ macro_rules! table_game {
             fn take_player_rumble(&mut self, player: usize) -> Option<$crate::game::RumblePulse> {
                 self.table.rumble.get_mut(player)?.take()
             }
-            fn take_sfx(&mut self) -> Vec<$crate::arcade::ArcadeSfx> {
+            fn take_sounds(&mut self) -> Vec<$crate::arcade::GameSound> {
                 std::mem::take(&mut self.table.sfx)
             }
             fn set_difficulty(&mut self, difficulty: $crate::arcade::Difficulty) {

@@ -330,7 +330,9 @@ impl PaintTheRoom {
             if let Some(p) = holder {
                 self.table.zones[i].flash = 1.0;
                 if self.table.here[usize::from(p)] {
-                    self.table.play_sfx(ArcadeSfx::PowerUp);
+                    let at = self.table.zones[i].centre();
+                    self.table
+                        .play_sfx(ArcadeSfx::PowerUp.by(usize::from(p)).at(at));
                     self.table.buzz(usize::from(p), RumblePulse::TAP);
                 }
             }

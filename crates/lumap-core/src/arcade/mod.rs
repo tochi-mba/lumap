@@ -29,6 +29,7 @@ mod paint;
 mod players;
 mod render;
 mod room;
+mod sound;
 mod table;
 mod tuning;
 mod types;
@@ -45,6 +46,7 @@ pub use night::{Night, NightHud, NightMode};
 pub use paint::PaintTheRoom;
 pub use players::{most_players, player_rgb, MAX_PLAYERS, PLAYER_COLOURS};
 pub use room::Dark;
+pub use sound::GameSound;
 pub use tuning::Difficulty;
 use tuning::Tuning;
 pub use types::{ArcadeHud, ArcadeInput, ArcadeSfx, HeardBeat, PadAim};
@@ -134,7 +136,7 @@ pub struct RoomBreaker {
     pub(super) clock: f32,
     pub(super) game_over: bool,
     pub(super) pending_rumble: Option<RumblePulse>,
-    pub(super) pending_sfx: Vec<ArcadeSfx>,
+    pub(super) pending_sfx: Vec<GameSound>,
     /// How many times [`Self::step`] has run.
     pub(super) steps: u64,
     /// How many times the game may have changed what it shows: its steps and its restarts.
@@ -310,14 +312,14 @@ impl RoomBreaker {
         self.pending_rumble.take()
     }
 
-    /// Takes and clears any queued [`ArcadeSfx`] events emitted during simulation steps.
-    pub fn take_sfx(&mut self) -> Vec<ArcadeSfx> {
+    /// Takes and clears any queued [`GameSound`]s emitted during simulation steps.
+    pub fn take_sounds(&mut self) -> Vec<GameSound> {
         std::mem::take(&mut self.pending_sfx)
     }
 
-    fn queue_sfx(&mut self, sfx: ArcadeSfx) {
+    fn queue_sfx(&mut self, sfx: impl Into<GameSound>) {
         if self.pending_sfx.len() < 32 {
-            self.pending_sfx.push(sfx);
+            self.pending_sfx.push(sfx.into());
         }
     }
 
@@ -624,7 +626,7 @@ impl RoomBreaker {
         self.combo = 0;
         self.spawn_sparks(bx, PADDLE_Y - PADDLE_HALF_H, [232, 111, 44], 6);
         self.queue_rumble(RumblePulse::TAP);
-        self.queue_sfx(ArcadeSfx::PaddleBounce);
+        self.queue_sfx(ArcadeSfx::PaddleBounce.at([bx, PADDLE_Y]));
     }
 
     /// Lets ball `idx` bounce on the room's real ledges. Only a falling ball meets one, so what
@@ -654,7 +656,7 @@ impl RoomBreaker {
         b.vy = -b.vy;
         b.ledge_hits += 1;
         self.spawn_sparks(at[0], at[1], [94, 214, 196], 5);
-        self.queue_sfx(ArcadeSfx::PaddleBounce);
+        self.queue_sfx(ArcadeSfx::PaddleBounce.at(at));
     }
 
     /// Turns ball `idx` back from what it has run into and sets it down just clear of it.
@@ -711,7 +713,7 @@ impl RoomBreaker {
         self.spawn_sparks(at[0], at[1], [56, 189, 248], 10);
         self.spawn_sparks(nx, ny, [244, 114, 182], 12);
         self.queue_rumble(RumblePulse::PORTAL);
-        self.queue_sfx(ArcadeSfx::PortalWarp);
+        self.queue_sfx(ArcadeSfx::PortalWarp.at([nx, ny]));
     }
 
     /// Lets ball `idx` meet a door. True when the door was unlocked and the ball went through.
@@ -731,7 +733,7 @@ impl RoomBreaker {
         }
         self.spawn_sparks(at[0], at[1], [250, 204, 21], 18);
         self.queue_rumble(RumblePulse::DOOR_BREACH);
-        self.queue_sfx(ArcadeSfx::DoorBreach);
+        self.queue_sfx(ArcadeSfx::DoorBreach.at(at));
         true
     }
 
@@ -758,7 +760,7 @@ impl RoomBreaker {
             self.combo += 1;
             self.add_score(50 * self.combo.min(5));
             self.queue_rumble(RumblePulse::BRICK);
-            self.queue_sfx(ArcadeSfx::BrickBreak);
+            self.queue_sfx(ArcadeSfx::BrickBreak.at([cx, cy]));
             if self.bricks.iter().all(|b| !b.alive) && !self.doors.is_empty() {
                 self.queue_sfx(ArcadeSfx::DoorUnlock);
             }
@@ -782,7 +784,7 @@ impl RoomBreaker {
         } else {
             self.add_score(20);
             self.queue_rumble(RumblePulse::TAP);
-            self.queue_sfx(ArcadeSfx::PaddleBounce);
+            self.queue_sfx(ArcadeSfx::PaddleBounce.at(at));
             self.spawn_sparks(at[0], at[1], [255, 255, 255], 4);
         }
     }
@@ -805,7 +807,7 @@ impl RoomBreaker {
         self.capsules.retain(|c| c.y <= 1.03 && !on_paddle(c));
         for c in caught {
             self.add_score(75);
-            self.queue_sfx(ArcadeSfx::PowerUp);
+            self.queue_sfx(ArcadeSfx::PowerUp.at([c.x, c.y]));
             match c.kind {
                 PowerKind::Wide => {
                     self.paddle_w = self.tuning.wide_w;

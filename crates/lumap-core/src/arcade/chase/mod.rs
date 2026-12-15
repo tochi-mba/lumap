@@ -17,7 +17,7 @@ use super::table::{
     MAX_STEP, OWN_PANELS,
 };
 use super::types::SurfaceZone;
-use super::{picture_shape, ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind};
+use super::{picture_shape, ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind, GameSound};
 use crate::game::{RumblePulse, StageKit};
 
 /// How long a round lasts, in seconds.
@@ -122,7 +122,7 @@ pub struct LightChase {
     rng: u64,
     pub(super) clock: f32,
     pending_rumble: [Option<RumblePulse>; MAX_PLAYERS],
-    pending_sfx: Vec<ArcadeSfx>,
+    pending_sfx: Vec<GameSound>,
     steps: u64,
     revision: u64,
     difficulty: Difficulty,
@@ -307,7 +307,7 @@ impl LightChase {
     }
 
     /// Takes the queued sound effects.
-    pub fn take_sfx(&mut self) -> Vec<ArcadeSfx> {
+    pub fn take_sounds(&mut self) -> Vec<GameSound> {
         std::mem::take(&mut self.pending_sfx)
     }
 
@@ -348,7 +348,7 @@ impl LightChase {
             for p in 1..MAX_PLAYERS {
                 let before = std::mem::replace(&mut self.cursors[p].joined, input.plays(p));
                 if self.cursors[p].joined && !before {
-                    self.queue_sfx(ArcadeSfx::PowerUp);
+                    self.queue_sfx(ArcadeSfx::PowerUp.by(p));
                 }
             }
         }
@@ -448,9 +448,9 @@ impl LightChase {
             self.scores[p] += 1;
             self.best = self.best.max(self.scores[p]);
             self.queue_rumble(p, RumblePulse::BRICK);
+            self.queue_sfx(ArcadeSfx::PowerUp.by(p).at(self.light));
         }
         self.escape = ESCAPE_TIME;
-        self.queue_sfx(ArcadeSfx::PowerUp);
         if let Some(z) = self.zones.get_mut(self.zone) {
             z.flash = 1.0;
         }
@@ -527,9 +527,9 @@ impl LightChase {
         ((self.random() * n as f32) as usize).min(n - 1)
     }
 
-    fn queue_sfx(&mut self, sfx: ArcadeSfx) {
+    fn queue_sfx(&mut self, sfx: impl Into<GameSound>) {
         if self.pending_sfx.len() < 32 {
-            self.pending_sfx.push(sfx);
+            self.pending_sfx.push(sfx.into());
         }
     }
 
@@ -582,8 +582,8 @@ impl super::RoomGame for LightChase {
     fn take_player_rumble(&mut self, player: usize) -> Option<RumblePulse> {
         LightChase::take_player_rumble(self, player)
     }
-    fn take_sfx(&mut self) -> Vec<ArcadeSfx> {
-        LightChase::take_sfx(self)
+    fn take_sounds(&mut self) -> Vec<GameSound> {
+        LightChase::take_sounds(self)
     }
     fn set_difficulty(&mut self, difficulty: Difficulty) {
         LightChase::set_difficulty(self, difficulty);

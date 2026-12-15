@@ -312,6 +312,10 @@ fn sfx_volume(ui: &mut egui::Ui, editor: &mut Editor) {
             editor.set_game_sfx_volume(volume);
         }
     });
+    ui.checkbox(&mut editor.game.pulse, PULSE).on_hover_text(
+        "A soft beat under Room Breaker, Light Chase, Cool Wall and Paint the Room that quickens \
+         towards the end. It stays out while your music plays.",
+    );
     ui.horizontal_wrapped(|ui| {
         let current = editor.game.sfx_route;
         let mut chosen = current;
@@ -337,6 +341,8 @@ fn sfx_volume(ui: &mut egui::Ui, editor: &mut Editor) {
     }
 }
 
+/// Switches the games' own quiet beat.
+pub const PULSE: &str = "Pulse under the games";
 /// Chooses where the game's sound effects play.
 pub const SFX_ROUTE: &str = "Game sounds";
 

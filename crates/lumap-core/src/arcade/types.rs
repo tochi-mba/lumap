@@ -22,6 +22,12 @@ pub enum ArcadeSfx {
     PowerUp,
     /// A beat of Beat Catch's own, when no song gives one.
     Tick,
+    /// A quiet beat under a round, quicker towards its end.
+    Pulse,
+    /// Three notes as a round starts.
+    Start,
+    /// The winner's tune, after the sound of the end.
+    Winner,
     /// The lowest of the six notes Echo the Room's surfaces sound; each one higher after it.
     Echo1,
     /// The second note.
@@ -48,7 +54,7 @@ impl ArcadeSfx {
     ];
 
     /// All sound effect variants in stable order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 18] = [
         Self::PaddleBounce,
         Self::BrickBreak,
         Self::PortalWarp,
@@ -58,6 +64,9 @@ impl ArcadeSfx {
         Self::LifeLost,
         Self::PowerUp,
         Self::Tick,
+        Self::Pulse,
+        Self::Start,
+        Self::Winner,
         Self::Echo1,
         Self::Echo2,
         Self::Echo3,
@@ -100,6 +109,8 @@ pub struct ArcadeInput {
     pub more: [Option<PadAim>; super::MAX_PLAYERS - 2],
     /// Where the beat of the song that is heard is, when lumap knows it.
     pub beat: Option<HeardBeat>,
+    /// The games keep their own pulse to themselves: music plays, or nobody wants it.
+    pub quiet: bool,
 }
 
 /// The beat of the song that is heard, at the moment of the step.

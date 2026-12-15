@@ -358,11 +358,12 @@ impl BeatCatch {
             self.scores[p] += now - got[p];
             self.best = self.best.max(self.scores[p]);
             self.table.zones[self.lanes[lane].zone].flash = 1.0;
+            let bar = self.lanes[lane].bar;
             if now == 2 {
-                self.table.play_sfx(ArcadeSfx::PowerUp);
+                self.table.play_sfx(ArcadeSfx::PowerUp.by(p).at(bar));
                 self.table.buzz(p, RumblePulse::BRICK);
             } else {
-                self.table.play_sfx(ArcadeSfx::PaddleBounce);
+                self.table.play_sfx(ArcadeSfx::PaddleBounce.by(p).at(bar));
                 self.table.buzz(p, RumblePulse::new(0.3, 0.6, 70));
             }
         }

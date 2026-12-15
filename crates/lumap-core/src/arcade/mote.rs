@@ -261,7 +261,7 @@ impl MoteFetch {
                 let (ledge, x) = (self.ball.on.unwrap_or(self.home.0), self.ball.at[0]);
                 if self.run_to(ledge, x, dt) {
                     self.phase = Phase::Bring;
-                    self.table.play_sfx(ArcadeSfx::BrickBreak);
+                    self.table.play_sfx(ArcadeSfx::BrickBreak.at(self.ball.at));
                 }
             }
             Phase::Bring => {
@@ -329,8 +329,9 @@ impl MoteFetch {
         self.phase = Phase::Flying;
         self.rested = 0.0;
         self.moved = false;
-        self.table.play_sfx(ArcadeSfx::PortalWarp);
         let who = self.thrower();
+        self.table
+            .play_sfx(ArcadeSfx::PortalWarp.by(who).at(self.ball.at));
         self.table.buzz(who, RumblePulse::TAP);
         self.throws += 1;
     }
@@ -374,7 +375,8 @@ impl MoteFetch {
                 self.ball.speed[1] = -away;
                 // Clear of the ledge, so the next fall lands on it again.
                 self.ball.at[1] -= 1e-4;
-                self.table.play_sfx(ArcadeSfx::PaddleBounce);
+                self.table
+                    .play_sfx(ArcadeSfx::PaddleBounce.at(self.ball.at));
             }
             return;
         }
