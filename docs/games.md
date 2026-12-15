@@ -48,7 +48,7 @@ The controller buzzes harder the nearer you are. A controller in the Player 2 se
 ### Echo the Room
 
 Three to six surfaces flash one after another, each with its own colour, note and rumble. When it
-says *your turn*, go to each in the same order and press. A hand has no button: hold it still on
+says it is your turn, go to each in the same order and press. A hand has no button: hold it still on
 the surface for a second, then move off it. Every round adds one more step. One wrong surface
 ends the run, and the right one blinks.
 
@@ -76,7 +76,7 @@ several lanes. The first note of each bar is bigger and gold.
 
 The beat is the song's while one from the soundtrack plays that lumap has listened to (making a
 show, or finding its tempo, listens to it). With no such song the game keeps a steady beat of its
-own, ticks it, and says *no song: own beat* on the wall before you start. A controller in the
+own, ticks it, and says so on the wall before you start. A controller in the
 Player 2 seat catches for its own score.
 
 ### Mote Fetch

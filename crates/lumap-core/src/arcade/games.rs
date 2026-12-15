@@ -130,21 +130,21 @@ impl GameKind {
                 "Your surfaces flash in a growing sequence, each with its own note: play it back."
             }
             Self::CoolWall => {
-"Your surfaces heat up from amber to red: stand on a cool one when the surge strikes. Two pads: \
- last one standing."
-}
+                "Your surfaces heat up from amber to red: stand on a cool one when the surge \
+                 strikes. Two pads: last one standing."
+            }
             Self::PaintTheRoom => {
-"Your brush floods the surface it is on: hold the most wall after a minute, against the computer \
- or a second pad."
-}
+                "Your brush floods the surface it is on: hold the most wall after a minute, \
+                 against the computer or a second pad."
+            }
             Self::BeatCatch => {
-"Notes fall down your surfaces in time with the song: be under them when they land, press on the \
- beat for double."
-}
+                "Notes fall down your surfaces in time with the song: be under them when they \
+                 land, press on the beat for double."
+            }
             Self::MoteFetch => {
-"Throw a ball of light onto the tops of your surfaces: Mote runs along the ledges and brings it \
- back."
-}
+                "Throw a ball of light onto the tops of your surfaces: Mote runs along the \
+                 ledges and brings it back."
+            }
         }
     }
 
@@ -162,15 +162,17 @@ impl GameKind {
                 "Space to start, then Arrows, WASD or the stick to a surface that stays cool"
             }
             Self::PaintTheRoom => {
-"Space to start, then Arrows, WASD or the stick: stay on a surface and your paint spreads"
-}
+                "Space to start, then Arrows, WASD or the stick: stay on a surface and your \
+                 paint spreads"
+            }
             Self::BeatCatch => {
-"Space to start, A/D, Left and Right or the stick to get under the notes, Space or Cross on the \
- beat for double"
-}
+                "Space to start, A/D, Left and Right or the stick to get under the notes, Space \
+                 or Cross on the beat for double"
+            }
             Self::MoteFetch => {
-"Arrows, WASD or the stick to aim, Space or Cross to throw so the ball lands on top of a surface"
-}
+                "Arrows, WASD or the stick to aim, Space or Cross to throw so the ball lands on \
+                 top of a surface"
+            }
         }
     }
 
