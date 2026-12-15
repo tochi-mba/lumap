@@ -71,7 +71,7 @@ impl Scene {
     }
 
     /// Scrolls the cards into view.
-    fn to_the_cards(&mut self) {
+    fn show_the_cards(&mut self) {
         for label in [TILT_STEERS, CONTROLLERS] {
             self.h.get_by_label(label).scroll_to_me();
             self.h.run_steps(25);
@@ -101,17 +101,17 @@ fn one_to_eight(eight: &[ControllerDevice]) {
     let two_lamps = [(1, Some(0.3)), (3, Some(0.75))];
     for (size, width) in [(NORMAL, "normal"), (NARROW, "narrow")] {
         let mut one = Scene::new(size, &eight[..1]);
-        one.to_the_cards();
+        one.show_the_cards();
         one.save(&format!("01 one controller, {width}"));
 
         let mut s = Scene::new(size, four);
-        s.to_the_cards();
+        s.show_the_cards();
         s.save(&format!("02 four controllers, nothing chosen yet, {width}"));
         s.lamps(four, &[(1, None), (3, None)]);
-        s.to_the_cards();
+        s.show_the_cards();
         s.save(&format!("03 four controllers, two are lamps, {width}"));
         s.lamps(four, &two_lamps);
-        s.to_the_cards();
+        s.show_the_cards();
         s.save(&format!("04 four controllers, both lamps located, {width}"));
 
         let mut s = Scene::new([size[0], size[1] * 1.6], eight);
@@ -119,7 +119,7 @@ fn one_to_eight(eight: &[ControllerDevice]) {
         s.editor()
             .rename_pad(&eight[7].id(), "The one on the top shelf");
         s.pads(eight);
-        s.to_the_cards();
+        s.show_the_cards();
         s.save(&format!("05 eight controllers, three are lamps, {width}"));
     }
 
@@ -128,13 +128,13 @@ fn one_to_eight(eight: &[ControllerDevice]) {
     let mut s = Scene::new(NORMAL, &held);
     held[2].state.buttons = GamepadButtons(GamepadButtons::SOUTH);
     s.pads(&held);
-    s.to_the_cards();
+    s.show_the_cards();
     s.pads(&held);
     s.save("06 a button pressed on the third of five");
     let mut s = Scene::new([NORMAL[0], 1100.0], four);
     s.lamps(four, &two_lamps);
     click(&mut s.h, &more_label("Pad 2", false));
-    s.to_the_cards();
+    s.show_the_cards();
     s.save("07 everything else about a lamp, behind More");
 }
 
@@ -153,10 +153,10 @@ fn what_can_go_wrong(four: &[ControllerDevice]) {
     live.trouble = Some(why.into());
     let live = e.game.pads.live.get_mut(&four[3].id()).unwrap();
     live.moved = true;
-    s.to_the_cards();
+    s.show_the_cards();
     s.save("08 battery low, not found and moved");
     s.pads(&weak[2..]);
-    s.to_the_cards();
+    s.show_the_cards();
     s.save("09 a lamp and a player are away, the lamp's battery ran flat");
 
     let x = [xbox(0), xbox(1), xbox(2)];
@@ -164,10 +164,10 @@ fn what_can_go_wrong(four: &[ControllerDevice]) {
     s.lamps(&x, &[(1, Some(0.4))]);
     s.pads(&[]);
     s.pads(&x);
-    s.to_the_cards();
+    s.show_the_cards();
     s.save("10 Xbox controllers that may have changed places");
     s.editor().vouch_for_pad(&x[1].id());
-    s.to_the_cards();
+    s.show_the_cards();
     click(&mut s.h, &place_label("Pad 2"));
     s.save("11 placing a lamp by hand");
 }
@@ -200,7 +200,7 @@ fn the_room_and_a_game(eight: &[ControllerDevice]) {
     std::thread::sleep(Duration::from_millis(450));
     s.pads(&two[..1]);
     assert!(s.editor().waiting_for_player().is_some());
-    s.to_the_cards();
+    s.show_the_cards();
     s.save("14 the game waits for a player whose battery ran out");
     s.h.state_mut().wall_sim.open = true;
     s.pads(&two[..1]);
