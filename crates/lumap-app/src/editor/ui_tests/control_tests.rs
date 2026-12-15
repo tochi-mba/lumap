@@ -539,7 +539,7 @@ fn settings_open_controllers_and_show_launch_takes_a_remote_port() {
             )
         })
         .find(|app| app.editor.remote.is_some())
-        .expect("the remote opens on a free port");
+        .unwrap();
     let bad = Launch {
         remote_port: Some(app.editor.remote.as_ref().unwrap().addr().port()),
         ..launch
