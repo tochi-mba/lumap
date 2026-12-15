@@ -15,7 +15,7 @@ The show stops there and the song plays on over a frozen picture. *Delete cue* (
 pulls every later cue earlier by that cue's length, and *duplicate* (315) pushes them later;
 moving (275) swaps lengths. Everything after the edit is off the beat for the rest of the night,
 and nothing says so. The code that puts a list back on its times exists (`autoshow/rebuild.rs:165`
-`chain`) but only *Rebuild cues on this track* uses it. *Fix:* this task.
+`chain`) but only *Rebuild cues on this track* uses it.
 
 The plan: Edits that keep the rest in time.
 

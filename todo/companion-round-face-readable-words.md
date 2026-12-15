@@ -18,7 +18,7 @@ a picture 2 m wide seen from 2.5 m that is 0.11 degrees; reading at full speed n
 2011](https://legge.dl8.umn.edu/sites/legge.psych.umn.edu/files/2020-08/Legge%20Bigelow%202011%20Does%20size%20matter%20for%20reading%3F%20A%20review%20of%20findings%20from%20vision%20science%20and%20typography.pdf)).
 Meanwhile a place with 12 pixels of blur still counts as legible (`mod.rs:321`), and a place never
 scanned counts as perfectly sharp (`safe_map.rs:283`, `map_or(1.0, ...)`), so the card says
-"legibility 100%" with no scan at all. *Fix:* this task.
+"legibility 100%" with no scan at all.
 
 What is wrong: **Long answers lose their end.** Seen in code, measured with the shipped font. The
 answer is cut at 240 characters (`assistant_companion.rs:15`), and the bubble draws four lines,

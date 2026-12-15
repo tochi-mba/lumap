@@ -18,7 +18,6 @@ Seen in code.**
 - Evidence: "can draw" means level above 0 and a piece at this hour (`ambient_ops.rs:55-61`). If
   not, the mix is 0 at once (`core/ambient.rs:240`) and `helpers.rs:76-81` draws the project as it
   is.
-- Fix: this task.
 
 What is wrong: **Energy saver mixes the old show in instead of dimming. Seen in code; the option
 is off at first.**
