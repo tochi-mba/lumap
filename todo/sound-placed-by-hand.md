@@ -1,6 +1,6 @@
 ---
 id: sound-placed-by-hand
-title: "Drag a sound to anywhere in the room, also behind you"
+title: Drag a sound to anywhere in the room, also behind you
 status: open
 priority: 3
 area: ambient
