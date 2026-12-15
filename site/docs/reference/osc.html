@@ -123,6 +123,9 @@
             <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
             <li><a href="../interactive/players.html">Players and their controllers</a></li>
             <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../interactive/game-night.html">A game night</a></li>
+            <li><a href="../interactive/own-game.html">Make your own game</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -303,11 +306,12 @@
 <thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
 <tbody>
 <tr><td><code>/game/enabled</code></td><td><a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> on</td><td>0 or 1</td><td><code>/game/enabled 1</code></td><td>no</td></tr>
-<tr><td><code>/game/difficulty</code></td><td>How hard <a class="term" data-term="room-breaker" href="../interactive/room-games.html#room-breaker">Room Breaker</a> is: chill, normal or arcade</td><td>text</td><td><code>/game/difficulty chill</code></td><td>no</td></tr>
+<tr><td><code>/game/difficulty</code></td><td>How hard <a class="term" data-term="room-breaker" href="../interactive/each-game.html#room-breaker">Room Breaker</a> is: chill, normal or arcade</td><td>text</td><td><code>/game/difficulty chill</code></td><td>no</td></tr>
 <tr><td><code>/game/deadzone</code></td><td>Stick <a class="term" data-term="deadzone" href="../rig/sticks-and-rumble.html#the-deadzone">deadzone</a>, in percent</td><td>0 to 40</td><td><code>/game/deadzone 15</code></td><td>no</td></tr>
 <tr><td><code>/game/vibration</code></td><td>Controllers may vibrate</td><td>0 or 1</td><td><code>/game/vibration 1</code></td><td>no</td></tr>
 <tr><td><code>/game/vibration_percent</code></td><td>How strongly they vibrate</td><td>0 to 100</td><td><code>/game/vibration_percent 70</code></td><td>no</td></tr>
 <tr><td><code>/game/rumble</code></td><td>Vibrate the player's controller</td><td>0 to 1, a preset (tap, brick, portal, door, heavy, heartbeat, max, stop), clip:a clip's name, or left,right,ms,hz</td><td><code>/game/rumble heartbeat</code></td><td>no</td></tr>
+<tr><td><code>/game/hello</code></td><td>A game's answer to <code>/lumap/hello</code>: it hears lumap</td><td>1</td><td><code>/game/hello 1</code></td><td>no</td></tr>
 <tr><td><code>/game/lightbar</code></td><td>The controller's light while a game runs; release hands it back</td><td>a colour name, #RRGGBB, r,g,b, r,g,b,on,off, or release</td><td><code>/game/lightbar #E86F2C</code></td><td>no</td></tr>
 <tr><td><code>/game/lamp/&lt;number&gt;/rgb</code></td><td>One lamp's own colour: #RRGGBB, r,g,b or a name; room follows the room again</td><td>text</td><td><code>/game/lamp/2/rgb #FF8428</code></td><td>no</td></tr>
 <tr><td><code>/game/lamp/&lt;number&gt;/follow</code></td><td>That lamp glows with the room's colour</td><td>0 or 1</td><td><code>/game/lamp/2/follow 1</code></td><td>no</td></tr>
@@ -347,11 +351,18 @@
 <h2 id="what-lumap-sends-back">What lumap sends back <a class="heading-link" href="#what-lumap-sends-back" aria-label="Link to: What lumap sends back"><span aria-hidden="true">#</span></a></h2>
 <p>Type <code>host:port</code> into <strong>Feedback host:port</strong> on the <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> card and press <strong>Send changes back</strong>. Every change, from the screen, a cue, MIDI or the phone remote, then goes out as the same address and value, so the faders on your controller follow the app.</p>
 <h2 id="what-lumap-sends-to-a-game">What lumap sends to a game <a class="heading-link" href="#what-lumap-sends-to-a-game" aria-label="Link to: What lumap sends to a game"><span aria-hidden="true">#</span></a></h2>
-<p>While <a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> is on, lumap sends what the camera and the phone game pad see to the game, on port 9001 unless Game Mode names another.</p>
+<p>While <a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> is on, lumap sends what the camera sees, the players and the phone game pad to the game, on port 9001 unless Game Mode names another.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: What lumap sends to a game"><table class="api-table">
 <thead><tr><th scope="col">Address</th><th scope="col">What it says</th><th scope="col">Values</th><th scope="col">Example</th></tr></thead>
 <tbody>
 <tr><td><code>/lumap/zone/&lt;id&gt;</code></td><td>Movement or presence in a camera zone</td><td>0 to 1</td><td><code>/lumap/zone/door 0.8</code></td></tr>
+<tr><td><code>/lumap/stage/point/0</code></td><td>A light the camera sees, where it is on the stage, as in <code>stage.json</code></td><td>across and down the stage, strength, each 0 to 1, and 1 while it is seen (0 once when it is gone)</td><td><code>/lumap/stage/point/0 0.42 0.61 0.9 1</code></td></tr>
+<tr><td><code>/lumap/stage/hand/0</code></td><td>The first hand, where it is on the stage</td><td>across and down the stage, 1 while it pinches, 1 while it is seen</td><td><code>/lumap/stage/hand/0 0.42 0.61 0 1</code></td></tr>
+<tr><td><code>/lumap/player/&lt;seat&gt;/here</code></td><td>A controller took that player's seat, or left it</td><td>1 or 0</td><td><code>/lumap/player/2/here 1</code></td></tr>
+<tr><td><code>/lumap/player/&lt;seat&gt;/colour</code></td><td>That player's colour</td><td>red, green, blue, each 0 to 1</td><td><code>/lumap/player/1/colour 0.91 0.44 0.17</code></td></tr>
+<tr><td><code>/lumap/player/&lt;seat&gt;/move</code></td><td>Their left stick, when it changes</td><td>across and up, each -1 to 1</td><td><code>/lumap/player/2/move 0.5 -1</code></td></tr>
+<tr><td><code>/lumap/player/&lt;seat&gt;/press</code></td><td>Their Cross (A)</td><td>1 or 0</td><td><code>/lumap/player/2/press 1</code></td></tr>
+<tr><td><code>/lumap/hello</code></td><td>Once a second; answer with <code>/game/hello</code> on lumap's own port</td><td>1</td><td><code>/lumap/hello 1</code></td></tr>
 <tr><td><code>/lumap/point/0</code></td><td>The brightest moving spot the camera sees, such as a torch</td><td>across and down the camera's picture, and strength, each 0 to 1</td><td><code>/lumap/point/0 0.42 0.61 0.9</code></td></tr>
 <tr><td><code>/lumap/hand/0</code></td><td>The first hand the camera follows; the last number is 1 while it pinches</td><td>across and down the camera's picture, each 0 to 1, and 0 or 1</td><td><code>/lumap/hand/0 0.42 0.61 1</code></td></tr>
 <tr><td><code>/lumap/gamepad/steer</code></td><td>The phone game pad's stick</td><td>-1 to 1</td><td><code>/lumap/gamepad/steer -0.4</code></td></tr>
