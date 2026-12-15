@@ -218,6 +218,7 @@ impl Editor {
             name.trim()
         });
         let cue = Cue {
+            role: None,
             id: id.clone(),
             name: name.trim().to_string(),
             fade_seconds: fade_seconds.max(0.0),

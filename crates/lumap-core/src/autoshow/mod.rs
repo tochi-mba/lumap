@@ -13,7 +13,7 @@ mod rebuild;
 
 pub use rebuild::rebuild_song;
 
-use crate::cues::Cue;
+use crate::cues::{Cue, CueRole};
 use crate::params::ParamValue;
 use crate::project::{BlendMode, Crop, Project, RoomEffect, Source, SourceKind, Surface};
 use crate::warp::{Quad, WarpKind};
@@ -692,6 +692,7 @@ fn cue_list(
                 values.insert(opacity(id), ParamValue::Number(*level));
             }
             cues.push(Cue {
+                role: Some(CueRole::Hit),
                 id: number(&cues, "hit"),
                 name: "Hit".into(),
                 fade_seconds: 0.0,
@@ -699,6 +700,7 @@ fn cue_list(
                 values,
             });
             cues.push(Cue {
+                role: Some(CueRole::Hit),
                 id: number(&cues, "fall"),
                 name: "Fall".into(),
                 fade_seconds: m.fade.min(until_next.unwrap_or(m.fade)),
@@ -716,6 +718,7 @@ fn cue_list(
             values.insert(opacity(id), ParamValue::Number(level));
         }
         cues.push(Cue {
+            role: None,
             id: number(&cues, name),
             name: name.clone(),
             fade_seconds: m.fade.min(until_next.unwrap_or(m.fade)).max(0.0),

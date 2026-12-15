@@ -15,7 +15,8 @@ mod seasonal;
 mod wall_tests;
 
 use crate::phase::Phase;
-use crate::{AudioPulse, Frame, FrameSource};
+use crate::song_lock::SongLock;
+use crate::{AudioPulse, Frame, FrameSource, SongPlace};
 pub(crate) use canvas::cover;
 use canvas::Canvas;
 use lumap_core::project::{GeneratorKind, Playback, SourceKind, STROBE_FLASHES_PER_SECOND};
@@ -331,6 +332,12 @@ pub struct GeneratorSource {
     aspect: Option<f64>,
     /// How far the pattern has run, carried on smoothly when the speed changes.
     phase: Phase,
+    /// How many beats of the song one cycle lasts, for a look that keeps its beat.
+    beats_per_cycle: Option<f64>,
+    /// Where the song that is heard is, as last told.
+    song: Option<SongPlace>,
+    /// How it is held on that song's beats.
+    lock: SongLock,
     last_t: Option<f64>,
     frame: Option<Arc<Frame>>,
     /// The frame before `frame`: by the time the next one is drawn nothing shows it any
@@ -352,6 +359,9 @@ impl GeneratorSource {
             size: native_size(kind),
             aspect: None,
             phase: Phase::new(speed),
+            beats_per_cycle: None,
+            song: None,
+            lock: SongLock::default(),
             last_t: None,
             frame: None,
             spare: None,
@@ -364,6 +374,13 @@ impl GeneratorSource {
     #[must_use]
     pub fn with_audio_reactive(mut self, on: bool) -> Self {
         self.audio_reactive = on;
+        self
+    }
+
+    /// The same generator, one cycle lasting `beats` beats of the song that is heard.
+    #[must_use]
+    pub fn with_beats_per_cycle(mut self, beats: Option<f64>) -> Self {
+        self.beats_per_cycle = beats;
         self
     }
 
@@ -403,9 +420,16 @@ impl FrameSource for GeneratorSource {
             if let Some(spare) = self.spare.take().and_then(|f| Arc::try_unwrap(f).ok()) {
                 scratch::give_rgba(spare.rgba);
             }
+            let phase = self.lock.phase(
+                &mut self.phase,
+                t,
+                self.song,
+                self.beats_per_cycle,
+                self.kind.cycle().map(|(seconds, _)| seconds),
+            );
             let next = Arc::new(render_live(
                 self.kind,
-                self.phase.at(t),
+                phase,
                 self.color,
                 self.size.0,
                 self.size.1,
@@ -429,8 +453,13 @@ impl FrameSource for GeneratorSource {
             speed,
             color,
             audio_reactive,
+            beats_per_cycle,
         } = kind
         {
+            if *beats_per_cycle != self.beats_per_cycle {
+                self.beats_per_cycle = *beats_per_cycle;
+                self.last_t = None;
+            }
             if *audio_reactive != self.audio_reactive {
                 let before = self.drawn_pulse();
                 self.audio_reactive = *audio_reactive;
@@ -452,6 +481,10 @@ impl FrameSource for GeneratorSource {
         if self.drawn_pulse() != before {
             self.last_t = None;
         }
+    }
+    fn set_song_place(&mut self, place: Option<SongPlace>) {
+        // The next frame is drawn for another time than the last: it needs no telling.
+        self.song = place;
     }
     fn set_shown_aspect(&mut self, aspect: Option<f64>) -> bool {
         self.aspect = aspect;
@@ -615,6 +648,7 @@ mod tests {
                 speed: 2.0,
                 color: [1.0; 4],
                 audio_reactive: false,
+                beats_per_cycle: None,
             },
         );
         let f = g.frame(1.5).unwrap();
@@ -732,6 +766,7 @@ mod tests {
             speed: 1.0,
             color: ink,
             audio_reactive,
+            beats_per_cycle: None,
         };
         FrameSource::configure(&mut g, &source(true));
         assert_eq!(
@@ -742,6 +777,51 @@ mod tests {
         assert_eq!(
             *g.frame(3.0).unwrap(),
             render_sized(kind, 3.0, ink, 256, 256)
+        );
+    }
+
+    #[test]
+    fn a_look_that_keeps_the_beat_is_drawn_where_the_song_is() {
+        let ink = [1.0; 4];
+        let kind = GeneratorKind::Disco;
+        let song = SongPlace {
+            beats: 33.5,
+            bpm: 120.0,
+        };
+        let mut free = GeneratorSource::new(kind, 1.0, ink);
+        free.set_song_place(Some(song));
+        assert_eq!(
+            *free.frame(2.0).unwrap(),
+            render_sized(kind, 2.0, ink, 256, 256),
+            "it was not asked to"
+        );
+        let mut held = GeneratorSource::new(kind, 1.0, ink).with_beats_per_cycle(Some(1.0));
+        held.set_song_place(Some(song));
+        // Half way through the thirty-fourth beat, at half a second a cycle.
+        assert_eq!(
+            *held.frame(2.0).unwrap(),
+            render_sized(kind, 16.75, ink, 256, 256)
+        );
+        held.set_song_place(None);
+        assert_eq!(
+            *held.frame(2.25).unwrap(),
+            render_sized(kind, 17.0, ink, 256, 256),
+            "and runs on from there"
+        );
+        // The switch comes from the project.
+        FrameSource::configure(
+            &mut free,
+            &SourceKind::Generator {
+                pattern: kind,
+                speed: 1.0,
+                color: ink,
+                audio_reactive: false,
+                beats_per_cycle: Some(1.0),
+            },
+        );
+        assert_eq!(
+            *free.frame(9.0).unwrap(),
+            render_sized(kind, 16.75, ink, 256, 256)
         );
     }
 
@@ -853,6 +933,7 @@ mod tests {
             speed: 1.0,
             color: [1.0; 4],
             audio_reactive: false,
+            beats_per_cycle: None,
         };
         FrameSource::configure(&mut g, &pattern(GeneratorKind::Bricks));
         assert_eq!(g.size(), (341, 192));

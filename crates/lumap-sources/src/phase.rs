@@ -48,6 +48,18 @@ impl Phase {
         self.reached + (t - self.since) * self.speed
     }
 
+    /// The latest show time asked about, if any.
+    #[must_use]
+    pub fn last(&self) -> Option<f64> {
+        self.seen
+    }
+
+    /// Puts the animation at `phase` at show time `t`: it carries on from there.
+    pub fn put(&mut self, t: f64, phase: f64) {
+        self.saw(t);
+        (self.since, self.reached) = (t, phase);
+    }
+
     /// Changes the speed, carrying on from the phase reached at the last time asked about.
     pub fn set_speed(&mut self, speed: f32) {
         let speed = f64::from(speed);

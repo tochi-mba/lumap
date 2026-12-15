@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: music
 files: [crates/lumap-core/src/autoshow/mod.rs, crates/lumap-core/src/autoshow/looks.rs, crates/lumap-core/src/cues.rs]
-depends: [looks-on-the-beat, the-parts-of-a-song, every-surface-knows-its-part]
+depends: [the-parts-of-a-song, every-surface-knows-its-part]
 added: 2026-12-15
 ---
 What is wrong: **Changes land late.** Seen. A scene's fade starts on the bar and ends after it
@@ -37,7 +37,7 @@ with a test:
    and the movement. The same seed gives the same show; *Try another* changes the seed.
 **Files.** new `autoshow/plan.rs`, `autoshow/mod.rs`, `autoshow/looks.rs` (tint, density),
 `cues.rs` (an `ease` field, default straight), `soundtrack.rs`.
-**Needs.** `looks-on-the-beat` and `the-parts-of-a-song`; better with `better-ears-for-songs`.
+**Needs.** `the-parts-of-a-song`; better with `better-ears-for-songs`.
 **Risk and fallback.** Taste. Ship with the old maker behind *Show maker style* for one version
 and compare on the wall. With no parts known, today's groups of bars feed the same plan.
 **Done when.** For a made song: same group, same scene; the last beat before the last big part is

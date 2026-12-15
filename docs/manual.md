@@ -183,7 +183,10 @@ output levels, blend widths, transport) plus a fade time.
   interpolate, booleans switch half way. Beside GO, *Next* names the cue it will fade to; the
   running cue carries a *live* pill. GO stops at the last cue rather than starting the list
   again: GO a cue by name to go back. **Back** (`/cue/back`) fades to the cue before the live
-  one. **Stop all** freezes a fade where it is.
+  one. In a list that runs itself it works as in a music player: more than two seconds into a part
+  it goes to the start of that part, pressed again to the one before. GO and Back pass over the
+  hits of a made show, and move a song that plays without stopping it. **Stop all** freezes a fade
+  where it is.
 - The **GO guard** on the same bar (`/show/go_guard`, 0 to 5 seconds, 0 is off) ignores a
   second GO of the next cue that comes that soon after one, wherever it comes from: a doubled
   press does not skip a cue. A cue's own GO and Back are never held.
@@ -237,7 +240,8 @@ With songs in the Music card the show is a choreography. lumap listens to each s
 tempo, its bars and how loud each stretch is. Scenes change on the first beat of a phrase;
 quiet passages get slow fades and calm looks (stars, aurora, rain, candlelight), loud ones get
 fast cuts, busy looks and a hit of light on every bar; looks with a pulse (the disco floor, the
-edge chase) run at the song's tempo. *As long as the music* ends the show with the last song;
+edge chase) keep the song's own beat: the floor changes on the kick, after a GO, a scrub and a
+pause too. Any look with a pulse does when *Keep the song's beat* is ticked in its settings. *As long as the music* ends the show with the last song;
 untick it for a length in minutes and the music fades out there. Without songs the show has the
 same shape: it starts quietly, builds in waves and comes down again.
 
@@ -279,6 +283,7 @@ arguments means `true`.
 /output/<id>/blend/<left|right|top|bottom>/width 0..0.5    /output/<id>/blend/gamma
 /source/<id>/play bool        /source/<id>/loop bool    /source/<id>/speed    /source/<id>/restart
 /source/<id>/audio_reactive bool (generators: move with the music)
+/source/<id>/beats_per_cycle number (looks with a pulse: beats of the song to a round; 0 runs at the speed)
 /cue/go                       /cue/<id>/go              /cue/stop         /cue/back
 /cue/pause                    /cue/resume               /cue/seek <seconds>
 /show/go_guard 0..5 s         /music/volume 0..1
