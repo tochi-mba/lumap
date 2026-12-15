@@ -117,9 +117,9 @@ pub fn start_page(
                         ui.add_space(20.0);
                         let displays = displays_found(monitors, editor_monitor);
                         start_card(ui, monitors, &displays, current_show, progress, actions);
-                        if !saved_mappings.is_empty() {
+                        if !saved_mappings.is_empty() || state.deleted_room.is_some() {
                             ui.add_space(16.0);
-                            spots_card(ui, &saved_mappings, actions);
+                            spots_card(ui, &saved_mappings, state.deleted_room.as_ref(), actions);
                         }
                         ui.add_space(16.0);
                         recent_card(ui, settings, actions);
@@ -403,6 +403,7 @@ fn needs(ui: &mut egui::Ui, text: &str) {
 fn spots_card(
     ui: &mut egui::Ui,
     saved_mappings: &[crate::mappings::SavedMapping],
+    deleted: Option<&crate::mappings::SavedMapping>,
     actions: &mut Actions,
 ) {
     let all_key = ui.make_persistent_id("lumap-welcome-spots-all");
@@ -415,6 +416,14 @@ fn spots_card(
                 .small(),
         );
         ui.add_space(6.0);
+        if let Some(room) = deleted {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(format!("Deleted the room {}.", room.name)).weak());
+                if ui.small_button("Bring it back").clicked() {
+                    actions.bring_back_room = true;
+                }
+            });
+        }
         let limit = if show_all { saved_mappings.len() } else { 6 };
         for m in saved_mappings.iter().take(limit) {
             ui.horizontal(|ui| {
@@ -434,14 +443,7 @@ fn spots_card(
                     ui.label(RichText::new(&m.note).weak().small());
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let del = ui
-                        .small_button("×")
-                        .on_hover_text(format!("Remove saved spot {}", m.name));
-                    let lbl = format!("Remove saved spot {}", m.name);
-                    del.widget_info(move || {
-                        egui::WidgetInfo::labeled(egui::Role::Button, true, lbl.clone())
-                    });
-                    if del.clicked() {
+                    if super::delete_room::button(ui, m) {
                         actions.delete_mapping = Some(m.slug.clone());
                     }
                 });
@@ -486,9 +488,9 @@ fn recent_card(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let del = ui
-                        .small_button("×")
-                        .on_hover_text(format!("Remove {name} from recent shows"));
-                    let lbl = format!("Remove recent {name}");
+                        .small_button("Hide")
+                        .on_hover_text(format!("Take {name} off this list. The file stays."));
+                    let lbl = format!("Hide {name} from recent shows");
                     del.widget_info(move || {
                         egui::WidgetInfo::labeled(egui::Role::Button, true, lbl.clone())
                     });
@@ -528,6 +530,8 @@ fn footer(
         {
             actions.start_page = Some(show);
         }
+        ui.add_space(8.0);
+        super::settings::text_size(ui, settings, actions);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             super::settings::check_button(ui, check, actions, "Check for updates");
             if ui.small_button("Settings…").clicked() {

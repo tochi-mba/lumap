@@ -13,6 +13,7 @@ mod run;
 pub mod sheet;
 
 use super::super::LumapApp;
+use lumap_core::words::count;
 use lumap_vision::align::{self, Check, Outline, Shift};
 use lumap_vision::Rgba;
 use serde_json::{json, Value};
@@ -379,7 +380,10 @@ impl LumapApp {
         if let Some(r) = &mut self.live.align.report {
             r.applied = true;
         }
-        self.editor.status = format!("Alignment: moved {moved} surface(s). Check again to see.");
+        self.editor.status = format!(
+            "Alignment: moved {surfaces}. Check again to see.",
+            surfaces = count(moved, "surface")
+        );
         Ok(moved)
     }
 

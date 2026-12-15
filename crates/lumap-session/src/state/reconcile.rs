@@ -73,6 +73,7 @@ impl Editor {
         let prev = self.project.clone();
         let did = self.history.undo(&mut self.project);
         if did {
+            self.find_moved_files();
             self.dirty = true;
             self.reconcile_after_project_change(&prev);
             if prev.ambient != self.project.ambient {
@@ -80,6 +81,15 @@ impl Editor {
             }
         }
         did
+    }
+
+    /// Files an earlier step of the history names from a folder the show was in before are named
+    /// from where it is now.
+    fn find_moved_files(&mut self) {
+        if !self.homes.before.is_empty() {
+            let base = self.base_dir();
+            crate::scan::home::find_again(&mut self.project, &base, &self.homes.before);
+        }
     }
 
     /// Redo the last undone edit and reconcile all derived runtime state with the restored project.
@@ -90,6 +100,7 @@ impl Editor {
         let prev = self.project.clone();
         let did = self.history.redo(&mut self.project);
         if did {
+            self.find_moved_files();
             self.dirty = true;
             self.reconcile_after_project_change(&prev);
             if prev.ambient != self.project.ambient {

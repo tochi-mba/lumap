@@ -20,6 +20,7 @@ pub fn dialogs(
     actions: &mut Actions,
 ) {
     super::steps::game_kit::dialog(ctx, editor, state, actions);
+    super::delete_room::sheet(ctx, &mut state.ask_delete_room, actions);
     if let Some(auto) = editor.recovery.clone() {
         #[derive(Clone)]
         struct CachedAge {
@@ -115,6 +116,21 @@ pub fn dialogs(
                 "Save your current show before opening another?",
                 "Save and open",
                 "Open without saving",
+            ),
+            Pending::StartFromSpot(_) => (
+                "Save your current show before starting a new one in this room?",
+                "Save and start",
+                "Start without saving",
+            ),
+            Pending::Demo(_) => (
+                "Save your current show before opening the demo?",
+                "Save and open",
+                "Open without saving",
+            ),
+            Pending::Playlist(_) => (
+                "Save your current show before the playlist opens its own?",
+                "Save and play",
+                "Play without saving",
             ),
         };
         let max_w = (ctx.content_rect().width() - 48.0).clamp(280.0, 440.0);

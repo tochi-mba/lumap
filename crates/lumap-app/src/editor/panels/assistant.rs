@@ -8,6 +8,7 @@ use crate::editor::Editor;
 use crate::settings::Settings;
 use crate::theme::{INFO, LIVE, MUTED, SIGNAL, WARNING};
 use eframe::egui::{self, RichText};
+use lumap_core::words::count;
 
 /// Why the buttons that change the room are greyed out during a show.
 const SHOW_IS_LIVE: &str = "The show is live: Claude cannot change the room until it ends.";
@@ -133,8 +134,10 @@ pub fn show(
                         match crate::editor::assistant_tools::design_from_prompt(editor, &p) {
                             Ok(d) => {
                                 let msg = format!(
-                                    "{} on {} surface(s), {} cue(s).",
-                                    d.theme, d.surfaces, d.cues
+                                    "{} on {surfaces}, {cues}.",
+                                    d.theme,
+                                    surfaces = count(d.surfaces, "surface"),
+                                    cues = count(d.cues, "cue")
                                 );
                                 assistant.record_phone_event("design", "Design from prompt", &msg);
                                 assistant.steps.push(("Design from prompt".into(), msg));

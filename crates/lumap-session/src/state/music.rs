@@ -78,6 +78,14 @@ impl Editor {
         }
     }
 
+    /// The id of the cue a live show has on the wall: not one that was stopped or paused, nor
+    /// one the ambient scene or a game has taken over from.
+    pub fn cue_on_the_wall(&self) -> Option<&str> {
+        let on = self.show_mode && self.cues.since.is_some() && self.cues.paused.is_none();
+        let cue = self.project.cues.get(self.cues.current.filter(|_| on)?)?;
+        (self.stage_state().owner == super::stage::WallOwner::Show).then_some(cue.id.as_str())
+    }
+
     /// GO the next cue (Space).
     pub fn cue_go_next(&mut self, now: f64) -> Option<usize> {
         let index = self.cues.next_stop(&self.project.cues)?;

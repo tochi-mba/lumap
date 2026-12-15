@@ -59,8 +59,11 @@ fn menu_on(h: &mut Harness<'static, LumapApp>, label: &str) {
             names
         }
     }
-    h.get_all_by_label(label).next().unwrap().scroll_to_me();
-    h.run_steps(20);
+    // Twice, as `click` does: a long panel may lay itself out again once it has scrolled.
+    for steps in [20, 6] {
+        h.get_all_by_label(label).next().unwrap().scroll_to_me();
+        h.run_steps(steps);
+    }
     for centre in centres(h, label) {
         context_menu_tests::right_click_at(h, centre);
         if h.query_all_by_label(PREVIEW).next().is_some() {

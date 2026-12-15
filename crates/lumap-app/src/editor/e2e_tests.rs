@@ -342,6 +342,7 @@ fn autosave_recovery_gpu_resume_and_multi_output_lifecycle() {
         project: Some(PathBuf::from("shows/demo.lumap.toml")),
         windows: vec!["left".into(), "right".into()],
         show: true,
+        ..Default::default()
     };
     let orig: Vec<std::ffi::OsString> = vec!["--osc-port".into(), "9005".into()];
     let args = crate::recover::args(&orig, &resume, 2_000);

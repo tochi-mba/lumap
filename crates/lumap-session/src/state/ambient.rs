@@ -12,6 +12,7 @@ use super::Editor;
 use lumap_core::ambient::{Moment, Phase};
 use lumap_core::params::{ParamPatch, ParamValue};
 use lumap_core::project::{BlendMode, Hours, Piece, Project, Source, SourceKind, OWN_SOURCE};
+use lumap_core::words::count;
 
 /// What a piece shows.
 #[derive(Debug, Clone, PartialEq)]
@@ -671,7 +672,10 @@ impl Editor {
         let n = pieces.len();
         if n > 0 {
             self.edit_ambient(|p| p.ambient.pieces = pieces);
-            self.status = format!("ambient: kept {n} surface(s) as they are on the wall");
+            self.status = format!(
+                "ambient: kept {surfaces} as they are on the wall",
+                surfaces = count(n, "surface")
+            );
         }
         n
     }
