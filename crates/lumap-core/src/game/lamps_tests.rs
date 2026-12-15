@@ -65,6 +65,15 @@ fn two_pads_that_changed_places_change_everything_back() {
     // With one that has no part, the lamp moves over and nothing is left behind.
     g.swap_pads("slot:1", "slot:3");
     assert!(g.is_lamp("slot:3") && g.lamp("slot:1").is_none());
+    // Its own address is read at last.
+    g.same_pad("slot:3", "mac:a");
+    assert!(g.is_lamp("mac:a") && g.lamp("slot:3").is_none());
+    assert_eq!(g.lamp("mac:a").and_then(|l| l.rgb), Some([9, 8, 7]));
+    // One that has a part of its own keeps it.
+    g.set_pad_role("slot:3", ControllerRole::Player(4), None);
+    g.same_pad("slot:3", "mac:a");
+    assert!(g.is_lamp("mac:a"));
+    assert!(g.controller_roles.iter().all(|r| r.id != "slot:3"));
 }
 
 #[test]

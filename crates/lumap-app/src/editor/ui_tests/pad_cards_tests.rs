@@ -463,3 +463,28 @@ fn more_players_than_the_game_takes_are_told_who_plays() {
     show(&mut h, &three[1..]);
     assert!(says(&h, "Pad 2 plays Room Breaker."));
 }
+
+#[test]
+fn the_light_bridge_names_the_lamps_it_reaches() {
+    use crate::editor::panels::steps::lamp_ui::linked_lamps;
+    let _settings = settings_guard();
+    let four: Vec<_> = (0..4).map(sony).collect();
+    let mut h = with(&four);
+    assert_eq!(linked_lamps(&h.state().editor), None, "no lamp is chosen");
+    for n in [1, 2, 3] {
+        let e = &mut h.state_mut().editor;
+        assert!(e.bind_pad_role(&sony(n).id(), ControllerRole::RoomLamp));
+        if n != 3 {
+            assert!(e.place_lamp(&sony(n).id(), place(0.2 * f64::from(n))));
+        }
+    }
+    show(&mut h, &four);
+    let words = linked_lamps(&h.state().editor).unwrap();
+    assert!(words.starts_with("Linked to Pad 2 and Pad 3:"), "{words}");
+    assert!(words.contains("Not linked: Pad 4."), "{words}");
+    // One that is switched off is not linked, wherever it stood.
+    show(&mut h, &four[..2]);
+    let words = linked_lamps(&h.state().editor).unwrap();
+    assert!(words.starts_with("Linked to Pad 2:"), "{words}");
+    assert!(words.contains("Not linked: Pad 3 and Pad 4."), "{words}");
+}

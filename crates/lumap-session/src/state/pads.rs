@@ -25,7 +25,7 @@ use lumap_core::haptics::{ControllerRole, HapticClip, RoleLookup, CLIP_PRESETS};
 use lumap_sources::live_input::gamepad::{
     ControllerDevice, ControllerKey, GamepadButtons, GamepadState,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 /// One connected controller as the device cards show it.
@@ -97,6 +97,9 @@ pub struct PadRoster {
     /// Pads known only by the place Windows gave them that somebody has looked at since they
     /// came: the others with a part are in doubt ([`Editor::pad_in_doubt`]).
     pub(super) vouched: BTreeSet<String>,
+    /// Pads known only by their place at first (`slot:0`) whose own address was read later, by
+    /// that place.
+    same_as: BTreeMap<String, String>,
     /// The lamp being put in its place by hand: the next click on the wall is its place.
     pub placing: Option<String>,
     /// Lamps that were here since the app started and went away.
@@ -251,20 +254,9 @@ impl Editor {
         let devices = centred.as_slice();
         let ids: Vec<String> = devices.iter().map(ControllerDevice::id).collect();
         let id_refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let places = self.known_at_last(devices);
         let bindings = &self.project.game.controller_roles;
         let roster = &mut self.game.pads;
-        let mut places = Vec::new();
-        for (d, id) in devices.iter().zip(&ids) {
-            // One known only by its place until now: it keeps its seat by its own name.
-            if let (ControllerKey::Mac(_), Some(place @ 0..=3)) = (d.key, d.rumble_slot) {
-                let place = ControllerKey::Slot(place).id();
-                if roster.live.get(&place).is_some_and(|l| l.here) {
-                    roster.seats.same(&place, id);
-                    roster.book.same(&place, id);
-                    places.push(place);
-                }
-            }
-        }
         let playing = self.game.arcade.is_some();
         let roles = roster.seats.assign(&id_refs, bindings, playing, now);
         let moved = roster.seats.take_moved();
@@ -317,6 +309,38 @@ impl Editor {
         player
     }
 
+    /// The controllers known only by the place Windows gave them until now, whose own address
+    /// `devices` has: each keeps its seat, and, when somebody chose it in this session, its
+    /// name and its part in the show. Returns the places' ids.
+    fn known_at_last(&mut self, devices: &[ControllerDevice]) -> Vec<String> {
+        let roster = &mut self.game.pads;
+        let mut places = Vec::new();
+        for d in devices {
+            let (ControllerKey::Mac(_), Some(place @ 0..=3)) = (d.key, d.rumble_slot) else {
+                continue;
+            };
+            let (id, place) = (d.id(), ControllerKey::Slot(place).id());
+            if roster.live.get(&place).is_some_and(|l| l.here) {
+                roster.seats.same(&place, &id);
+                // A name or a part from another day was another controller's as likely as not.
+                if roster.vouched.contains(&place) {
+                    roster.book.same(&place, &id);
+                    roster.same_as.insert(place.clone(), id.clone());
+                }
+                places.push(place.clone());
+            }
+            // Undo may bring the part back under the old name.
+            let game = &mut self.project.game;
+            if roster.same_as.get(&place) == Some(&id)
+                && game.controller_roles.iter().any(|b| b.id == place)
+                && devices.iter().all(|d| d.id() != place)
+            {
+                game.same_pad(&place, &id);
+            }
+        }
+        places
+    }
+
     /// Nobody reads the controllers for now: whatever was held on them is let go of, so nothing
     /// goes on being steered by the last push.
     pub fn let_go_of_pads(&mut self) {
@@ -361,6 +385,7 @@ impl Editor {
                 if let Some(p) = self.game.pads.pads.iter_mut().find(|p| p.id == id) {
                     p.label.clone_from(&now);
                 }
+                self.game.pads.vouched.insert(id.to_string());
                 self.status = format!("{was} is called {now} now.");
                 true
             }

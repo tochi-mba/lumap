@@ -438,3 +438,38 @@ fn a_controller_whose_address_is_read_late_does_not_go_and_come_back() {
     assert_eq!(role, ControllerRole::Player1, "its seat is its own");
     assert_eq!(e.pad_name(&known.id()), "Red");
 }
+
+#[test]
+fn a_lamp_chosen_before_its_address_was_read_stays_a_lamp() {
+    // DS4Windows runs with its UDP server off, and somebody switches it on.
+    let mut e = Editor::new(demo_project(), None);
+    let both = [xbox(0), xbox(1)];
+    e.set_pads(&both);
+    assert!(e.bind_pad_role(&both[1].id(), ControllerRole::RoomLamp));
+    assert!(e.place_lamp(&both[1].id(), place(0.4)));
+    e.set_pads(&both);
+    let mut known = sony(7);
+    known.rumble_slot = Some(1);
+    let now = [xbox(0), known];
+    e.set_pads(&now);
+    let lamp = e.game.pads.find(&known.id()).unwrap();
+    assert_eq!(lamp.role, ControllerRole::RoomLamp);
+    assert_eq!(lamp.label, "Pad 2");
+    assert_eq!(e.project.game.place_of(&known.id()), Some(&place(0.4)));
+    assert!(e.pads_away().is_empty());
+    // Undo brings back the state before it was placed, under the old name.
+    e.undo();
+    e.set_pads(&now);
+    let lamp = e.game.pads.find(&known.id()).unwrap();
+    assert_eq!(lamp.role, ControllerRole::RoomLamp);
+
+    // A part chosen on another day says nothing about the one in that place today.
+    let mut e = Editor::new(demo_project(), None);
+    e.project
+        .game
+        .set_pad_role("slot:1", ControllerRole::RoomLamp, None);
+    e.set_pads(&both);
+    e.set_pads(&now);
+    let role = e.game.pads.find(&known.id()).unwrap().role;
+    assert_eq!(role, ControllerRole::Player2);
+}

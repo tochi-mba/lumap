@@ -242,6 +242,17 @@ impl GameConfig {
         }
     }
 
+    /// The controller known as `old` until now is `new`: its part and its place in the room are
+    /// that one's, unless `new` has a part of its own already.
+    pub fn same_pad(&mut self, old: &str, new: &str) {
+        if self.controller_roles.iter().any(|r| r.id == new) {
+            self.forget_pad(old);
+            return;
+        }
+        self.lamps.retain(|l| l.id != new);
+        self.swap_pads(old, new);
+    }
+
     /// Where the controller `id` stands in the room: a lamp's own place, or, while no lamp is
     /// chosen, the place kept for the controller that does everything.
     #[must_use]

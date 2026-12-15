@@ -69,7 +69,8 @@ Parts and places hold still while a show runs; they change again when it stops.
 - **DS4Windows** shows each PlayStation controller a second time as an Xbox one, and on its UDP
   server (port 26760) with its touchpad, battery and address. lumap joins them, so one controller
   is one card. With the UDP server off nothing says that the two are the same, so lumap joins them
-  once the same three things were pressed on both.
+  once the same three things were pressed on both. Switch the server on later and each controller
+  keeps its name, its seat and its part.
 - A controller on a cable and on Bluetooth at the same time is one card too.
 - Hints under the cards say when something is missing: no controller at all, or one that cannot
   rumble or has no battery reading until something is switched on in DS4Windows.
