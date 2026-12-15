@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 /// The ambient scene of a show and when it plays.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[allow(clippy::struct_excessive_bools)] // each is a switch of its own in the show file
 pub struct Ambient {
     /// Whether it plays by itself between shows.
     pub enabled: bool,
