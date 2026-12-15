@@ -29,6 +29,7 @@ fn music() -> Music {
         }],
         clock: 5000.0,
         lag: Duration::from_millis(400),
+        lags: Vec::new(),
     }
 }
 

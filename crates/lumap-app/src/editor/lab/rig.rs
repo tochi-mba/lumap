@@ -138,6 +138,25 @@ pub fn device(app: &mut LumapApp, named: &str) -> Result<String, String> {
     Ok(named.to_string())
 }
 
+/// The camera `named` means: its id, its role (`second_view`), or an action camera's bare
+/// address (asked for by that, it would otherwise be opened twice).
+pub fn slot_named<'a>(
+    slots: &'a [lumap_core::project::CameraSlot],
+    named: &str,
+) -> Option<&'a lumap_core::project::CameraSlot> {
+    slots.iter().find(|s| {
+        s.id == named
+            || (s.is_actioncam() && s.kind.device_name() == named)
+            || match s.role {
+                lumap_core::project::CameraRole::Main => "main",
+                lumap_core::project::CameraRole::SecondView => "second_view",
+                lumap_core::project::CameraRole::AudienceView => "audience_view",
+                lumap_core::project::CameraRole::Drawing => "drawing",
+                lumap_core::project::CameraRole::FilmOnly => "film_only",
+            } == named
+    })
+}
+
 /// The key the hub opens a camera target by (`id`, role slug, alias, or device name). Refused
 /// when the camera is marked busy.
 pub fn resolve_slot_device(app: &mut LumapApp, target: &str) -> Result<String, String> {
@@ -145,18 +164,7 @@ pub fn resolve_slot_device(app: &mut LumapApp, target: &str) -> Result<String, S
         return Err(crate::editor::live::BUSY.into());
     }
     let slots = app.editor.project.camera.all_slots();
-    if let Some(slot) = slots.iter().find(|s| {
-        s.id == target
-            // Its bare address too: asked for by that, an action camera would be opened twice.
-            || (s.is_actioncam() && s.kind.device_name() == target)
-            || match s.role {
-                lumap_core::project::CameraRole::Main => "main",
-                lumap_core::project::CameraRole::SecondView => "second_view",
-                lumap_core::project::CameraRole::AudienceView => "audience_view",
-                lumap_core::project::CameraRole::Drawing => "drawing",
-                lumap_core::project::CameraRole::FilmOnly => "film_only",
-            } == target
-    }) {
+    if let Some(slot) = slot_named(&slots, target) {
         let key = slot.hub_key();
         if app.camera_is_busy(&slot.id) || app.camera_is_busy(&key) {
             return Err(crate::editor::live::BUSY.into());
@@ -560,13 +568,14 @@ mod tests {
         assert!(frame_seq >= 2);
         assert!(captured_at_ms > 0);
 
-        // Drive identical frames to FROZEN_FRAMES: status flips to Frozen and /lab/camera.png -> 503.
-        for i in 0..crate::editor::camera::frozen::FROZEN_FRAMES {
+        // The same picture for seconds: the status flips to Frozen and /lab/camera.png -> 503.
+        for i in 0..100 {
+            if app.camera.is_frozen("Test camera") {
+                break;
+            }
             let _ = cam.advance();
-            app.camera.ensure(
-                "Test camera",
-                now + Duration::from_millis(40 + u64::from(i)),
-            );
+            app.camera
+                .ensure("Test camera", now + Duration::from_millis(40 + i * 110));
         }
         assert!(matches!(app.camera.status(), CameraStatus::Frozen { .. }));
         let state = super::super::images::state(&mut app);
@@ -626,6 +635,7 @@ mod tests {
     fn an_action_camera_is_asked_about_and_opened_by_its_one_key() {
         use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
         use lumap_sources::live_input::camera::{CameraInfo, FakeCamera};
+        let now = Instant::now();
         let mut app = app();
         let slot = CameraSlot {
             id: "sofa".into(),
@@ -664,5 +674,16 @@ mod tests {
         assert_eq!(sofa["id"], "sofa");
         assert_eq!(sofa["status"]["state"], "on");
         assert_eq!(sofa["device"], "127.0.0.1");
+
+        // The phone is wanted elsewhere: held off by its id it really closes, and opens again
+        // once it is given back.
+        camera(&mut app, None, Some("sofa"), None, Some(true), now).unwrap();
+        assert_eq!(app.camera.status_for(&key), CameraStatus::Off);
+        assert!(app.camera.ensure(&key, Instant::now()).is_none());
+        assert_eq!(app.camera.status_for(&key), CameraStatus::Off, "not asked");
+        assert!(app.camera_is_busy("sofa") && app.camera_is_busy(&key));
+        camera(&mut app, None, Some("sofa"), None, Some(false), now).unwrap();
+        app.camera.ensure(&key, Instant::now());
+        assert_ne!(app.camera.status_for(&key), CameraStatus::Off);
     }
 }

@@ -137,7 +137,7 @@ fn a_room_source_renders_without_a_scan_and_stops_on_drop() {
 
 #[test]
 fn a_drawing_camera_s_picture_is_mirrored_onto_the_wall() {
-    let mut seen = crate::vision::Seen {
+    let mut seen = Seen {
         size: (200, 100),
         ..Default::default()
     };
@@ -154,7 +154,7 @@ fn a_drawing_camera_s_picture_is_mirrored_onto_the_wall() {
         score: 0.99,
     });
     let shared = Arc::new(VisionShared::default());
-    *shared.seen.lock().unwrap() = seen;
+    *shared.seen.lock().unwrap() = seen.clone();
     let inputs = Inputs {
         vision: Some(shared),
         own_camera: true,
@@ -176,13 +176,16 @@ fn a_drawing_camera_s_picture_is_mirrored_onto_the_wall() {
     let mut scan = crate::scan::leaning_scan("left");
     scan.stats.camera = "wall".into();
     let tip = Vec2::new(50.0, 25.0);
-    let n = map_hand_to_projector(&scan, tip, (200, 100), Some("desk")).unwrap();
+    seen.camera = "desk".into();
+    let n = map_hand_to_projector(&scan, &seen, tip, true).unwrap();
+    // Nobody said that camera is for drawing: it knows nothing of the wall.
+    assert!(map_hand_to_projector(&scan, &seen, tip, false).is_none());
     assert!(
         (n.x - 0.75).abs() < 1e-9 && (n.y - 0.25).abs() < 1e-9,
         "{n:?}"
     );
     let off = Vec2::new(-20.0, 400.0);
-    let n = map_hand_to_projector(&scan, off, (200, 100), Some("desk")).unwrap();
+    let n = map_hand_to_projector(&scan, &seen, off, true).unwrap();
     assert!(
         (n.x - 1.0).abs() < 1e-9 && (n.y - 1.0).abs() < 1e-9,
         "{n:?}"
@@ -192,7 +195,9 @@ fn a_drawing_camera_s_picture_is_mirrored_onto_the_wall() {
         .corr
         .sample(tip)
         .map(|p| p.x / f64::from(scan.corr.proj_w));
-    let wall = map_hand_to_projector(&scan, tip, (200, 100), Some("wall")).map(|n| n.x);
+    seen.camera = "wall".into();
+    seen.size = (160, 90);
+    let wall = map_hand_to_projector(&scan, &seen, tip, true).map(|n| n.x);
     assert_eq!(wall.is_some(), through.is_some());
     if let (Some(a), Some(b)) = (wall, through) {
         assert!((a - b).abs() < 1e-9);

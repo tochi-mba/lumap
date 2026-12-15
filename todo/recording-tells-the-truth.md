@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: record
 files: [crates/lumap-sources/src/recorder/writer.rs, crates/lumap-app/src/editor/record/app.rs, crates/lumap-session/src/state/readiness.rs, crates/lumap-sources/src/recorder/mod.rs]
-depends: [cameras-come-back-by-themselves, playlist-ticked-shows-back-to-back]
+depends: [playlist-ticked-shows-back-to-back]
 added: 2026-12-15
 ---
 What is wrong: **A film of a frozen picture is reported as a good one.** Seen in the code.

@@ -71,7 +71,7 @@ pub enum CameraKind {
     ActionCam {
         /// Camera IP address (typically `192.168.100.1`).
         address: String,
-        /// Optional local Wi-Fi adapter IP/interface name to bind to.
+        /// The Wi-Fi adapter that is on the camera's network: its name, or its address.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         adapter: Option<String>,
         /// How much brighter (or, below zero, darker) than its own choice the camera is asked to
@@ -97,8 +97,9 @@ impl CameraKind {
     /// Stream key passed to `lumap_sources::camera::backend` and `lumap_sources::camera::shared`.
     ///
     /// USB/virtual devices pass their device string unchanged; [`Self::ActionCam`] normalises
-    /// to `actioncam://host:port` and includes `?bind=<ipv4>` when `adapter` holds an IPv4
-    /// bind address so RTSP/UDP traffic binds to the action-camera Wi-Fi interface.
+    /// to `actioncam://host:port`, with `?bind=<ipv4>` when `adapter` holds an address and
+    /// `?adapter=<name>` when it holds a name, so every connection leaves by that adapter and
+    /// two cameras at the one address all of them have are two streams.
     #[must_use]
     pub fn stream_key(&self) -> String {
         match self {
@@ -114,12 +115,14 @@ impl CameraKind {
                 } else {
                     format!("{raw}:8080")
                 };
-                match adapter
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty() && s.parse::<std::net::Ipv4Addr>().is_ok())
-                {
-                    Some(ip) => format!("actioncam://{base}?bind={ip}"),
+                match adapter.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    Some(ip) if ip.parse::<std::net::Ipv4Addr>().is_ok() => {
+                        format!("actioncam://{base}?bind={ip}")
+                    }
+                    Some(name) => {
+                        let name = name.replace('%', "%25").replace('&', "%26");
+                        format!("actioncam://{base}?adapter={name}")
+                    }
                     None => format!("actioncam://{base}"),
                 }
             }
@@ -197,7 +200,7 @@ mod tests {
             adapter: adapter.map(str::to_string),
             exposure: None,
         };
-        // No address is the camera's own; a port given is kept; a name is no bind address.
+        // No address is the camera's own; a port given is kept; an adapter keeps its name.
         assert_eq!(cam("", None).stream_key(), "actioncam://192.168.100.1:8080");
         assert_eq!(
             cam("actioncam://10.0.0.5:554", None).stream_key(),
@@ -205,7 +208,7 @@ mod tests {
         );
         assert_eq!(
             cam(" 192.168.100.1 ", Some("Wi-Fi 2")).stream_key(),
-            "actioncam://192.168.100.1:8080"
+            "actioncam://192.168.100.1:8080?adapter=Wi-Fi 2"
         );
         let side = slot(
             cam(ACTIONCAM_ADDRESS, Some("192.168.100.30")),

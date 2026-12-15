@@ -112,6 +112,14 @@ pub fn flash_in(lumas: &[f64], t0: Instant, shown: Instant) -> Option<f64> {
     Some((from + found) as f64 / per)
 }
 
+/// How far behind the projectors a camera runs, told by the sync flash in its film.
+#[must_use]
+pub fn lag_of(film: &First, shown: Option<Instant>) -> Option<Duration> {
+    let shown = shown?;
+    let flash = flash_in(&film.1, film.0, shown)?;
+    (film.0 + Duration::from_secs_f64(flash)).checked_duration_since(shown)
+}
+
 /// How a film lines up with the show's camera's: by the sync flash when both saw it, else by
 /// when their first slots were due. `film` and `main` are each film's first slot and first
 /// slots' brightness; `shown` is when the projectors showed the flash, if they did.

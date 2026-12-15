@@ -59,7 +59,7 @@ fn a_main_action_camera_is_opened_with_the_adapter_it_binds_to() {
     app.set_camera_busy(Some("main"), false);
     assert_eq!(app.camera_device().as_deref(), Some(key.as_str()));
 
-    // An adapter given by name is no bind address: whatever the stream key says is used.
+    // An adapter given by name is told apart by that name.
     app.editor.edit(|p| {
         p.camera.views[0].kind = CameraKind::ActionCam {
             address: ACTIONCAM_ADDRESS.into(),
