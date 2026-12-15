@@ -4,7 +4,7 @@ title: "Things walk off the wall and you hear them go round behind you"
 status: open
 priority: 3
 area: ambient
-files: [crates/lumap-core/src/room_sound.rs, crates/lumap-session/src/state/ambient_recipes.rs, crates/lumap-sources/src/ambient_sound.rs]
+files: [crates/lumap-session/src/state/ambient_recipes.rs, crates/lumap-sources/src/ambient_sound.rs]
 depends: [sound-comes-from-where-it-is, sound-weather-all-round, creatures-one-mind-roads-and-cover]
 added: 2026-12-15
 ---
