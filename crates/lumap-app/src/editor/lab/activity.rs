@@ -172,7 +172,8 @@ pub fn describe_request(req: &LabRequest) -> String {
         LabRequest::Preview { projector, .. } => format!("preview picture on {projector}"),
         LabRequest::Record { .. } => "record camera frames".into(),
         LabRequest::Realign => "re-align projectors".into(),
-        LabRequest::LocateController => "locate controller lightbar".into(),
+        LabRequest::LocateController { pad: None } => "locate controller lightbar".into(),
+        LabRequest::LocateController { pad: Some(pad) } => format!("locate {pad} by its light"),
         _ => "read state".into(),
     }
 }

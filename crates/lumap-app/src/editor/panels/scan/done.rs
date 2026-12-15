@@ -384,12 +384,7 @@ fn result(
                 painter.image(unreached_tex.id(), picture, uv(), Color32::WHITE);
             }
         }
-        let controller = editor
-            .project
-            .game
-            .controller_location
-            .as_ref()
-            .and_then(|loc| reveal::controller_on_projector(loc, &scan.projector));
+        let lamps = reveal::lamps_on_projector(editor, &scan.projector);
         let playing = editor
             .reveal
             .as_ref()
@@ -406,7 +401,7 @@ fn result(
                 &scan.found,
                 (pw, ph),
                 0.75,
-                controller,
+                &lamps,
             );
             ui.ctx().request_repaint();
         } else {

@@ -660,7 +660,7 @@ impl LumapApp {
             || self.record.active()
             || self.wall_sim.open
             || self.editor.scans.any_loading()
-            || (self.live.gamepad.is_some() && self.editor.game.gamepad_state.connected)
+            || (self.live.gamepad.is_some() && !self.editor.game.pads.pads.is_empty())
         {
             ctx.request_repaint_after(Duration::from_millis(frame_ms));
         } else if self.live.gamepad.is_some() {
@@ -678,7 +678,7 @@ impl LumapApp {
         self.panels.wall_sim_prompt =
             super::wall_sim::should_prompt_wall_sim(&self.editor, &self.monitors, &self.wall_sim);
         if self.wall_sim.open && self.live.gamepad.is_none() {
-            let _ = self.resolve_lightbar_target(now);
+            let _ = self.resolve_lighting(now);
         }
     }
 

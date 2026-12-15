@@ -438,10 +438,12 @@ pub fn show(
 
     let pan_active = handle_canvas_pan_zoom(ui, editor, state, &response, base);
     if !pan_active {
-        if editor.builtin_game_active() {
+        let map = Mapping { rect };
+        if super::lamp_marks::on_canvas(ui, editor, &response, &map, &output_id) {
+            // The click is the lamp's place.
+        } else if editor.builtin_game_active() {
             super::canvas_arcade::play(ui, editor, &response, rect, &output_id);
         } else if !companion_consumed {
-            let map = Mapping { rect };
             let consumed = super::wall::tools(
                 ui,
                 editor,

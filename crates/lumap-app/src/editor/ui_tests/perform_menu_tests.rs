@@ -367,6 +367,7 @@ fn fake_pad(slot: u8, mac: u8) -> ControllerDevice {
         key: ControllerKey::Mac([mac, 0, 0, 0, 0, 1]),
         slot,
         rumble_slot: Some(slot),
+        light: None,
         state: GamepadState {
             connected: true,
             source: GamepadSource::Ds4Udp,

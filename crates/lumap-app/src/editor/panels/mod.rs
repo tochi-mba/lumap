@@ -143,6 +143,8 @@ pub struct Actions {
     pub companion_push_to_talk: Option<bool>,
     /// Start (`Some(true)`) or cancel (`Some(false)`) controller lightbar location scan.
     pub locate_controller: Option<bool>,
+    /// Locate one lamp alone, by the controller's id.
+    pub locate_lamp: Option<String>,
     /// Pick an audio file for this ambient piece id.
     pub ambient_sound_pick: Option<String>,
     /// Pick an optional JSON track file for this ambient piece id.

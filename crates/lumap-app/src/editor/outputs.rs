@@ -339,12 +339,11 @@ pub fn show_output_windows(
             .filter(|r| !editor.project.blackout && scan.is_none() && r.covers(&id))
             .and_then(|r| r.at(now))
             .zip(editor.scans.get(&id));
-        let reveal_controller = editor
-            .project
-            .game
-            .controller_location
-            .as_ref()
-            .and_then(|loc| reveal::controller_on_projector(loc, &id));
+        let reveal_lamps: Vec<[f32; 2]> = if revealed.is_some() {
+            reveal::lamps_on_projector(editor, &id)
+        } else {
+            Vec::new()
+        };
         let hand = editor.hand_cursor.get(&id).copied();
         let vp_tag = if spec.fullscreen && !was_embedded {
             "lumap-output-fs"
@@ -421,7 +420,7 @@ pub fn show_output_windows(
                     &id,
                     *moment,
                     found,
-                    reveal_controller,
+                    &reveal_lamps,
                     &mut state.reveal,
                 );
                 ui.ctx().request_repaint_after(Duration::from_millis(16));
@@ -432,7 +431,7 @@ pub fn show_output_windows(
                 }
             }
             if !editor.project.blackout && scan.is_none() && !beacon_running && revealed.is_none() {
-                if let Some((bridge, mix)) = super::light_bridge::active_for_output(editor, &id) {
+                for (bridge, mix) in super::light_bridge::active_for_output(editor, &id) {
                     super::light_bridge::paint(ui.painter(), rect, &bridge, mix);
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
                 }

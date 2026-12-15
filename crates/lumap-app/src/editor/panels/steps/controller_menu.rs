@@ -116,7 +116,7 @@ fn role_menu(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
                 .weak()
                 .small(),
         );
-        for role in ControllerRole::ALL {
+        for role in ControllerRole::menu(editor.game.pads.pads.len()) {
             let mut on = pad.role == role;
             if ui.checkbox(&mut on, role_item(role)).clicked() {
                 if pad.role != role {
@@ -129,8 +129,9 @@ fn role_menu(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
 }
 
 fn items(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
-    if let Some(pad) = menu_pad(ui.ctx(), &editor.game.pads.pads) {
-        role_menu(ui, editor, &pad);
+    let pad = menu_pad(ui.ctx(), &editor.game.pads.pads);
+    if let Some(pad) = &pad {
+        role_menu(ui, editor, pad);
     }
     let now = LampChoice::from_config(&editor.project.game.lightbar);
     ui.menu_button(LAMP, |ui| {
@@ -148,7 +149,12 @@ fn items(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             }
         }
     });
-    let connected = editor.game.gamepad_state.connected;
+    let connected = editor.lamps_to_look_for();
+    // Opened on one lamp's card, the camera looks for that one alone.
+    let lamp = pad
+        .as_ref()
+        .filter(|p| p.role == ControllerRole::RoomLamp)
+        .map(|p| p.id.clone());
     let locating = matches!(editor.game.beacon_view, Some(BeaconView::Running(_)));
     let locate_why = if locating {
         Some("It is being looked for now.")
@@ -163,7 +169,10 @@ fn items(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         .on_disabled_hover_text(locate_why.unwrap_or_default())
         .clicked()
     {
-        actions.locate_controller = Some(true);
+        match lamp {
+            Some(id) => actions.locate_lamp = Some(id),
+            None => actions.locate_controller = Some(true),
+        }
         ui.close();
     }
     ui.separator();
@@ -174,7 +183,10 @@ fn items(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         .on_disabled_hover_text(rumble_why.unwrap_or_default())
         .clicked()
     {
-        editor.trigger_rumble(RumblePulse::TAP);
+        match &pad {
+            Some(pad) => editor.trigger_pad_rumble(&pad.id, RumblePulse::TAP),
+            None => editor.trigger_rumble(RumblePulse::TAP),
+        }
         ui.close();
     }
     let blackout = editor.project.blackout;
@@ -184,7 +196,16 @@ fn items(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         .on_disabled_hover_text("Blackout is on: clear it to flash the light.")
         .clicked()
     {
-        editor.rules.notice_lightbar = Some(([255, 255, 255], true, Instant::now() + FLASH_FOR));
+        match &pad {
+            // One of several: it alone blinks, so it is clear which it is.
+            Some(pad) if editor.game.pads.pads.len() > 1 => {
+                editor.identify_pad(&pad.id);
+            }
+            _ => {
+                let until = Instant::now() + FLASH_FOR;
+                editor.rules.notice_lightbar = Some(([255, 255, 255], true, until));
+            }
+        }
         ui.close();
     }
 }
@@ -205,7 +226,7 @@ mod tests {
         assert_ne!(RUMBLE, "Test rumble");
         assert_ne!(LOCATE, super::super::locate_ui::LOCATE);
         assert_eq!(role_item(ControllerRole::Player2), "Make it Player 2");
-        for role in ControllerRole::ALL {
+        for role in ControllerRole::menu(8) {
             assert_ne!(role_item(role), role.label());
         }
     }
