@@ -114,8 +114,8 @@ built-in game holds still, and the wall and the bar over the canvas say who is m
 
 - Switch it on again. The game goes on three seconds later, with the player in their own seat.
 - Or play on: press *Play without Pad 2* in the bar, or hold Cross (A) for a second on another
-  player's controller. When it was Player 1 who left, Space plays on with the keyboard. The
-  others move up a seat.
+  player's controller. When it was Player 1 who left, Space plays on with the keyboard, or the
+  next player takes that seat. Everybody else keeps their seat, their colour and their score.
 - While a show runs the game waits five seconds, then plays on by itself.
 
 Only somebody who has played is waited for: a controller that is switched on and never touched is

@@ -223,7 +223,7 @@ fn the_room_and_a_game(eight: &[ControllerDevice]) {
     s.pads(&two[..1]);
     std::thread::sleep(Duration::from_millis(450));
     s.pads(&two[..1]);
-    assert!(s.editor().waiting_for_player().is_some());
+    assert!(s.editor().waiting_for_players().is_some());
     s.show_the_cards();
     s.save("14 the game waits for a player whose battery ran out");
     s.h.state_mut().wall_sim.open = true;

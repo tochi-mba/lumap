@@ -6,15 +6,15 @@
 //! them when somebody says so: *Play without Pad 2* in the editor, or Cross (A) held for a
 //! second on another player's controller. A show that runs by itself waits a few seconds only.
 
-use super::pads::{PadRoster, PadView};
+use super::pads::{listed, PadRoster, PadView};
 use super::Editor;
-use lumap_core::arcade::{most_players, player_rgb};
+use lumap_core::arcade::{most_players, player_rgb, MAX_PLAYERS};
 use lumap_sources::live_input::gamepad::GamepadButtons;
 use std::time::{Duration, Instant};
 
 /// Gone for less than this is a hiccup of the radio.
 const MISSED: Duration = Duration::from_millis(400);
-/// From when it is back until the game goes on: time to take it in both hands.
+/// From when they are back until the game goes on: time to take it in both hands.
 const TAKE_HOLD: Duration = Duration::from_secs(3);
 /// How long a show that runs by itself waits for a player.
 const SHOW_WAITS: Duration = Duration::from_secs(5);
@@ -22,7 +22,7 @@ const SHOW_WAITS: Duration = Duration::from_secs(5);
 /// again would be no game for the others.
 const BAD_LINK: usize = 3;
 const BAD_LINK_IN: Duration = Duration::from_mins(1);
-/// How long Cross (A) is held to play on without the one who is away.
+/// How long Cross (A) is held to play on without those who are away.
 const HELD: Duration = Duration::from_secs(1);
 /// A stick pushed further than this is pushed by somebody: none drifts half way.
 const STEERS: f32 = 0.5;
@@ -32,20 +32,26 @@ const STEERS: f32 = 0.5;
 struct Joined {
     id: String,
     name: String,
-    seat: u8,
+    /// Which player of the game they are, from 1.
+    place: u8,
     low: bool,
+    /// Cross (A) was down at the last step.
+    pressing: bool,
+    /// Since when the controller is not here.
+    gone: Option<Instant>,
 }
 
-/// The player the game waits for.
+/// The players the game waits for.
 #[derive(Debug, Clone, PartialEq)]
-pub struct AwayPlayer {
-    /// The controller's id.
-    pub id: String,
-    /// What it is called.
+pub struct AwayPlayers {
+    /// Their controllers, in the order of their places: those that are not here, or all that
+    /// were waited for once the last of them is back.
+    ids: Vec<String>,
+    /// What those are called, in one go: "Pad 2 and Pad 3".
     pub name: String,
-    /// The seat it played in.
-    pub seat: u8,
-    /// Its battery was low when it went.
+    /// Which player of the game the first of them is.
+    pub place: u8,
+    /// Their batteries were low when they went.
     pub flat: bool,
     since: Instant,
     back: Option<Instant>,
@@ -56,15 +62,43 @@ pub struct AwayPlayer {
     said: String,
 }
 
-impl AwayPlayer {
+impl AwayPlayers {
+    fn new(gone: &[Joined], now: Instant) -> Self {
+        let mut away = Self {
+            ids: Vec::new(),
+            name: String::new(),
+            place: 1,
+            flat: false,
+            since: now,
+            back: None,
+            let_go: false,
+            held: None,
+            said: String::new(),
+        };
+        away.are(gone);
+        away
+    }
+
+    /// `gone` are the ones who are away now.
+    fn are(&mut self, gone: &[Joined]) {
+        let names: Vec<&str> = gone.iter().map(|j| j.name.as_str()).collect();
+        self.name = listed(&names);
+        self.ids = gone.iter().map(|j| j.id.clone()).collect();
+        self.place = gone.first().map_or(1, |j| j.place);
+        self.flat = gone.iter().all(|j| j.low);
+    }
+
     /// What the wall and the editor say about them.
     #[must_use]
     pub fn words(&self) -> String {
         let name = &self.name;
+        let several = self.ids.len() > 1;
         if self.back.is_some() {
-            format!("{name} is back. The game goes on in a moment.")
+            let are = if several { "are" } else { "is" };
+            format!("{name} {are} back. The game goes on in a moment.")
         } else if self.flat {
-            format!("The battery of {name} ran out. The game waits.")
+            let battery = if several { "batteries" } else { "battery" };
+            format!("The {battery} of {name} ran out. The game waits.")
         } else {
             format!("{name} went away. The game waits.")
         }
@@ -77,10 +111,11 @@ impl AwayPlayer {
             return words;
         }
         let what = words.trim_end_matches('.');
-        format!("{what}: hold Cross (A) to play on without it.")
+        let them = if self.ids.len() > 1 { "them" } else { "it" };
+        format!("{what}: hold Cross (A) to play on without {them}.")
     }
 
-    /// Whether it is back and the game is about to go on.
+    /// Whether they are back and the game is about to go on.
     #[must_use]
     pub fn is_back(&self) -> bool {
         self.back.is_some()
@@ -92,36 +127,50 @@ impl AwayPlayer {
 #[derive(Debug, Clone, Default)]
 pub struct GamePlayers {
     joined: Vec<Joined>,
-    missing: Option<(String, Instant)>,
     /// Who was lost lately, and when.
     lost: Vec<(String, Instant)>,
-    /// What the game says on the light of the one who plays second (the heat under them).
-    pub(super) second_light: Option<[u8; 3]>,
-    waiting: Option<AwayPlayer>,
+    /// What the game says on the light of Player 2 and each one after (the heat under them).
+    pub(super) lights: [Option<[u8; 3]>; MAX_PLAYERS - 1],
+    waiting: Option<AwayPlayers>,
 }
 
 impl GamePlayers {
-    /// Whether `pad` plays: it has been used since the game opened, or is now.
-    pub(super) fn join(&mut self, pad: &PadView) -> bool {
+    /// Whether `pad` plays in `place`: it has been used since the game opened, or is now.
+    fn join(&mut self, place: u8, pad: &PadView) -> Option<&mut Joined> {
         // Player 1 may start with the mouse and steer with the stick or the touchpad alone.
         // Anybody further on takes a place by pressing: a stick may lie on its side.
         let [x, y] = [pad.state.left_x, pad.state.left_y].map(f32::abs);
-        let steers =
-            pad.role.player() == Some(1) && (x.max(y) > STEERS || pad.state.touch.is_some());
-        let now = Joined {
-            id: pad.id.clone(),
-            name: pad.label.clone(),
-            seat: pad.role.player().unwrap_or(1),
-            low: pad.state.is_low_battery(),
-        };
-        if let Some(j) = self.joined.iter_mut().find(|j| j.id == pad.id) {
-            *j = now;
-        } else if pad.state.buttons.0 == 0 && !steers {
-            return false;
-        } else {
-            self.joined.push(now);
+        let steers = place == 1 && (x.max(y) > STEERS || pad.state.touch.is_some());
+        let at = self.joined.iter().position(|j| j.id == pad.id);
+        if at.is_none() && pad.state.buttons.0 == 0 && !steers {
+            return None;
         }
-        true
+        let at = at.unwrap_or_else(|| {
+            self.joined.push(Joined {
+                id: pad.id.clone(),
+                name: String::new(),
+                place,
+                low: false,
+                pressing: false,
+                gone: None,
+            });
+            self.joined.len() - 1
+        });
+        let joined = &mut self.joined[at];
+        joined.name.clone_from(&pad.label);
+        joined.place = place;
+        joined.low = pad.state.is_low_battery();
+        Some(joined)
+    }
+
+    /// Whether `pad`, which is in `place`, has just pressed Cross (A); `None` while it does not
+    /// play.
+    pub(super) fn pressed(&mut self, place: u8, pad: &PadView) -> Option<bool> {
+        let down = pad.state.buttons.has(GamepadButtons::SOUTH);
+        let joined = self.join(place, pad)?;
+        let fresh = down && !joined.pressing;
+        joined.pressing = down;
+        Some(fresh)
     }
 
     /// Whether the controller `id` plays.
@@ -129,63 +178,109 @@ impl GamePlayers {
         self.joined.iter().any(|j| j.id == id)
     }
 
-    /// Whether the one who plays second has no controller here now.
-    pub(super) fn second_is_missing(&self, pads: &PadRoster) -> bool {
-        self.joined
-            .iter()
-            .any(|j| j.seat > 1 && pads.find(&j.id).is_none())
+    /// The places of those whose controllers are not here now.
+    pub(super) fn empty_places(&mut self, pads: &PadRoster) -> Vec<u8> {
+        let gone = self.joined.iter_mut();
+        let gone = gone.filter(|j| pads.find(&j.id).is_none());
+        gone.map(|j| {
+            j.pressing = false;
+            j.place
+        })
+        .collect()
+    }
+
+    /// Those who are away now, in the order of their places.
+    fn gone(&self) -> Vec<Joined> {
+        let gone = self.joined.iter().filter(|j| j.gone.is_some());
+        gone.cloned().collect()
+    }
+
+    /// Notes who is here at `now` and who is not.
+    fn look(&mut self, pads: &PadRoster, now: Instant) {
+        for j in &mut self.joined {
+            j.gone = match pads.find(&j.id) {
+                Some(_) => None,
+                None => j.gone.or(Some(now)),
+            };
+        }
+        self.joined.sort_by_key(|j| j.place);
     }
 }
 
 impl PadRoster {
-    /// The controller that plays second in a game for two: the one in the lowest seat after
-    /// Player 1's. A seat kept for a player who went away is still theirs.
+    /// The controllers that play a game for `most`, each with which player they are, from 1. A
+    /// seat the game has a place for is that place, so a player has one colour on the wall and
+    /// on their controller. The seats after those take the places that are left over. A seat
+    /// kept for a player who went away is still theirs.
     #[must_use]
-    pub fn second_player(&self) -> Option<&PadView> {
-        let seat = |p: &PadView| p.role.player().filter(|s| *s > 1);
-        let second = self.pads.iter().filter(|p| seat(p).is_some());
-        let second = second.min_by_key(|p| seat(p))?;
-        let kept = self.kept_seats().into_iter().map(|(_, s)| s);
-        let first_kept = kept.filter(|s| *s > 1).min();
-        let here_first = first_kept.is_none_or(|k| Some(k) > seat(second));
-        here_first.then_some(second)
-    }
-
-    /// The controllers that play a game for `most`, in the order of their seats.
-    #[must_use]
-    pub fn players(&self, most: u8) -> Vec<&PadView> {
+    pub fn players(&self, most: u8) -> Vec<(u8, &PadView)> {
         let first = self.lookup.player1().and_then(|i| self.pads.get(i));
-        let second = self.second_player().filter(|_| most > 1);
-        first.into_iter().chain(second).collect()
+        let here = self.pads.iter();
+        let here = here.filter_map(|p| Some((p.role.player()?, Some(p))));
+        let kept = self.kept_seats().into_iter().map(|(_, seat)| (seat, None));
+        let mut seated: Vec<(u8, Option<&PadView>)> =
+            here.chain(kept).filter(|(seat, _)| *seat > 1).collect();
+        seated.sort_by_key(|(seat, _)| *seat);
+        let (mut places, over): (Vec<_>, Vec<_>) =
+            seated.into_iter().partition(|(seat, _)| *seat <= most);
+        for (_, pad) in over {
+            let taken = |n: &u8| places.iter().any(|(place, _)| place == n);
+            let Some(free) = (2..=most).find(|n| !taken(n)) else {
+                break;
+            };
+            places.push((free, pad));
+        }
+        places.sort_by_key(|(place, _)| *place);
+        let others = places.into_iter().filter_map(|(n, pad)| Some((n, pad?)));
+        first.map(|p| (1, p)).into_iter().chain(others).collect()
     }
 }
 
 impl Editor {
-    /// The player the running game waits for, if it waits for one.
+    /// The players the running game waits for, if it waits for any.
     #[must_use]
-    pub fn waiting_for_player(&self) -> Option<&AwayPlayer> {
+    pub fn waiting_for_players(&self) -> Option<&AwayPlayers> {
         self.game.players.waiting.as_ref()
     }
 
-    /// Plays on without the player who went away. The others move up.
+    /// Which player of the running built-in game the controller `id` is, from 1. `None` for one
+    /// that does not play, and while no game runs.
+    #[must_use]
+    pub fn place_in_game(&self, id: &str) -> Option<u8> {
+        let most = most_players(self.builtin_game_kind()?);
+        let players = self.game.pads.players(most);
+        let place = players.into_iter().find(|(_, p)| p.id == id);
+        place.map(|(place, _)| place)
+    }
+
+    /// Plays on without the players who went away. When the first of them was Player 1, the
+    /// next one takes that seat.
     pub fn play_on_without(&mut self) {
         let Some(away) = self.game.players.waiting.take() else {
             return;
         };
-        self.game.pads.release_seat(&away.id);
-        self.go_on(&away, &format!("goes on without {}", away.name));
+        for id in &away.ids {
+            if self.game.pads.find(id).is_none() {
+                self.game.pads.release_seat(id);
+            }
+        }
+        if away.is_back() {
+            self.go_on(&away, "goes on");
+        } else {
+            self.go_on(&away, &format!("goes on without {}", away.name));
+        }
     }
 
     /// The seat kept for the controller `id`, which is not here, is free again.
     pub fn give_seat_away(&mut self, id: &str) {
-        if self
-            .waiting_for_player()
-            .is_some_and(|away| away.id == *id && !away.is_back())
-        {
+        let waited_for = self.waiting_for_players().filter(|away| !away.is_back());
+        if waited_for.is_some_and(|away| away.ids == [id]) {
             self.play_on_without();
         } else {
+            // The game goes on waiting for the others.
             let name = self.pad_name(id);
             self.game.pads.release_seat(id);
+            self.game.players.joined.retain(|j| j.id != *id);
             self.status = format!("The seat of {name} is free.");
         }
     }
@@ -210,7 +305,7 @@ impl Editor {
     /// before the game's step; `launch`: somebody pressed Launch this frame.
     pub(super) fn mind_the_players(&mut self, now: Instant, launch: bool) {
         if self.game.players.waiting.is_some() {
-            self.wait_for_player(now, launch);
+            self.wait_for_players(now, launch);
             return;
         }
         let Some((kind, hud)) = self.builtin_game_kind().zip(self.builtin_game_hud()) else {
@@ -219,68 +314,60 @@ impl Editor {
         let pads = &self.game.pads;
         let players = &mut self.game.players;
         let playing = pads.players(most_players(kind));
-        for pad in &playing {
-            players.join(pad);
+        for (place, pad) in &playing {
+            players.join(*place, pad);
         }
         // Between rounds nobody loses anything: who left then has left. And one that is here
         // but plays no longer (it was made a lamp) did so by choice.
         let between = hud.game_over || hud.waiting_launch;
         players.joined.retain(|j| {
-            playing.iter().any(|p| p.id == j.id) || (!between && pads.find(&j.id).is_none())
+            playing.iter().any(|(_, p)| p.id == j.id) || (!between && pads.find(&j.id).is_none())
         });
-        players.joined.sort_by_key(|j| j.seat);
-        let gone = players.joined.iter().find(|j| pads.find(&j.id).is_none());
-        let Some(gone) = gone.cloned() else {
-            players.missing = None;
-            return;
+        players.look(pads, now);
+        let missed = |j: &Joined| {
+            let gone = j.gone.map(|at| now.saturating_duration_since(at));
+            gone.is_some_and(|away| away >= MISSED)
         };
-        if self.game.paused {
+        if self.game.paused || !players.joined.iter().any(missed) {
             return;
         }
-        let since = match &players.missing {
-            Some((id, at)) if *id == gone.id => *at,
-            _ => {
-                players.missing = Some((gone.id.clone(), now));
-                now
-            }
-        };
-        if now.saturating_duration_since(since) < MISSED {
+        // Whoever went with them is waited for in one go.
+        let gone = self.without_bad_links(now);
+        if gone.is_empty() {
             return;
         }
-        players.missing = None;
-        let lately = |at: Instant| now.saturating_duration_since(at) < BAD_LINK_IN;
-        players.lost.retain(|(_, at)| lately(*at));
-        players.lost.push((gone.id.clone(), now));
-        if players.lost.iter().filter(|(id, _)| *id == gone.id).count() >= BAD_LINK {
-            players.joined.retain(|j| j.id != gone.id);
-            self.game.pads.release_seat(&gone.id);
-            let words = format!(
-                "{} keeps losing its link. The game goes on without it.",
-                gone.name
-            );
-            self.status.clone_from(&words);
-            let until = now + Duration::from_secs(4);
-            self.rules.wall_toast = Some((words, player_rgb(gone.seat), now, until));
-            return;
-        }
-        let mut away = AwayPlayer {
-            id: gone.id,
-            name: gone.name,
-            seat: gone.seat,
-            flat: gone.low,
-            since: now,
-            back: None,
-            let_go: false,
-            held: None,
-            said: String::new(),
-        };
+        let mut away = AwayPlayers::new(&gone, now);
         self.game.paused = true;
         self.status = away.words();
         self.say_on_the_wall(&mut away, now);
         self.game.players.waiting = Some(away);
     }
 
-    fn wait_for_player(&mut self, now: Instant, launch: bool) {
+    /// Those who are away and are worth waiting for. One whose link keeps breaking loses its
+    /// place, and the wall says so.
+    fn without_bad_links(&mut self, now: Instant) -> Vec<Joined> {
+        let players = &mut self.game.players;
+        let lately = |at: Instant| now.saturating_duration_since(at) < BAD_LINK_IN;
+        players.lost.retain(|(_, at)| lately(*at));
+        let gone = players.gone();
+        players
+            .lost
+            .extend(gone.iter().map(|j| (j.id.clone(), now)));
+        let often = |j: &Joined| players.lost.iter().filter(|(id, _)| *id == j.id).count();
+        let (bad, gone): (Vec<_>, Vec<_>) = gone.into_iter().partition(|j| often(j) >= BAD_LINK);
+        players.joined.retain(|j| bad.iter().all(|b| b.id != j.id));
+        for j in &bad {
+            self.game.pads.release_seat(&j.id);
+            let name = &j.name;
+            let words = format!("{name} keeps losing its link. The game goes on without it.");
+            self.status.clone_from(&words);
+            let until = now + Duration::from_secs(4);
+            self.rules.wall_toast = Some((words, player_rgb(j.place), now, until));
+        }
+        gone
+    }
+
+    fn wait_for_players(&mut self, now: Instant, launch: bool) {
         if !self.game.paused {
             // Somebody pressed Resume game.
             self.play_on_without();
@@ -289,77 +376,89 @@ impl Editor {
         let Some(mut away) = self.game.players.waiting.take() else {
             return;
         };
-        let here = self.game.pads.find(&away.id).is_some();
+        if launch {
+            // Player 1's controller is gone, so this was the keyboard, a phone or another
+            // controller that has their seat now: they play on with that.
+            let gone = |j: &Joined| j.place == 1 && j.gone.is_some();
+            self.game.players.joined.retain(|j| !gone(j));
+        }
+        self.game.players.look(&self.game.pads, now);
+        let mut gone = self.game.players.gone();
+        if away.is_back() && !gone.is_empty() {
+            away.back = None;
+            away.since = now;
+            gone = self.without_bad_links(now);
+        }
         match away.back {
-            None if here => {
+            None if gone.is_empty() => {
+                let joined = self.game.players.joined.iter();
+                let back = joined.filter(|j| away.ids.contains(&j.id));
+                let back: Vec<Joined> = back.cloned().collect();
+                if back.is_empty() {
+                    self.go_on(&away, "goes on");
+                    return;
+                }
+                away.are(&back);
                 away.back = Some(now);
                 self.status = away.words();
             }
-            Some(_) if !here => {
-                away.back = None;
-                away.since = now;
-                self.status = away.words();
+            None => {
+                let before = std::mem::take(&mut away.ids);
+                away.are(&gone);
+                if away.ids != before {
+                    self.status = away.words();
+                }
             }
             Some(at) if now.saturating_duration_since(at) >= TAKE_HOLD => {
-                self.go_on(&away, &format!("goes on: {} is back", away.name));
+                let are = if away.ids.len() > 1 { "are" } else { "is" };
+                self.go_on(&away, &format!("goes on: {} {are} back", away.name));
                 return;
             }
-            _ => {}
+            Some(_) => {}
         }
-        let holding = self
-            .game
-            .pads
-            .pads
-            .iter()
-            .any(|p| p.role.player().is_some() && p.state.buttons.has(GamepadButtons::SOUTH));
+        let mut pads = self.game.pads.pads.iter();
+        let holding =
+            pads.any(|p| p.role.player().is_some() && p.state.buttons.has(GamepadButtons::SOUTH));
         away.let_go |= !holding;
         away.held = if holding && away.let_go {
             away.held.or(Some(now))
         } else {
             None
         };
-        let meant = away
-            .held
-            .is_some_and(|at| now.saturating_duration_since(at) >= HELD);
+        let held_for = away.held.map(|at| now.saturating_duration_since(at));
+        let meant = held_for.is_some_and(|held| held >= HELD);
         let waited = now.saturating_duration_since(away.since);
-        if !here && launch && away.seat == 1 {
-            // Their controller is gone, so this was the keyboard, a phone or another
-            // controller that has their seat now: they play on with that.
-            self.go_on(&away, "goes on");
-            return;
-        }
         let alone_in_a_show = self.show_mode && waited >= SHOW_WAITS;
-        let say = !here && (meant || alone_in_a_show);
+        let enough = !away.is_back() && (meant || alone_in_a_show);
         self.say_on_the_wall(&mut away, now);
         self.game.players.waiting = Some(away);
-        if say {
+        if enough {
             self.play_on_without();
         }
     }
 
-    fn go_on(&mut self, away: &AwayPlayer, how: &str) {
+    fn go_on(&mut self, away: &AwayPlayers, how: &str) {
         self.clear_wall_of(away);
+        let pads = &self.game.pads;
         let players = &mut self.game.players;
-        if self.game.pads.find(&away.id).is_none() {
-            players.joined.retain(|j| j.id != away.id);
-        }
+        players.joined.retain(|j| pads.find(&j.id).is_some());
         self.game.paused = false;
         self.game.release_focus = true;
         self.status = format!("{} {how}.", self.builtin_game_title());
     }
 
-    /// Says on the wall, in the player's own colour, who the game waits for.
-    fn say_on_the_wall(&mut self, away: &mut AwayPlayer, now: Instant) {
+    /// Says on the wall, in the first one's own colour, who the game waits for.
+    fn say_on_the_wall(&mut self, away: &mut AwayPlayers, now: Instant) {
         let mut pads = self.game.pads.pads.iter();
-        let others = pads.any(|p| p.role.player().is_some() && p.id != away.id);
+        let others = pads.any(|p| p.role.player().is_some() && !away.ids.contains(&p.id));
         away.said = away.wall_words(others);
         let from = away.back.unwrap_or(away.since);
         let until = now + Duration::from_secs(1);
         let words = away.said.clone();
-        self.rules.wall_toast = Some((words, player_rgb(away.seat), from, until));
+        self.rules.wall_toast = Some((words, player_rgb(away.place), from, until));
     }
 
-    fn clear_wall_of(&mut self, away: &AwayPlayer) {
+    fn clear_wall_of(&mut self, away: &AwayPlayers) {
         let ours = |(words, ..): &(String, [u8; 3], Instant, Instant)| *words == away.said;
         if self.rules.wall_toast.as_ref().is_some_and(ours) {
             self.rules.wall_toast = None;

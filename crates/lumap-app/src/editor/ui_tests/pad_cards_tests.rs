@@ -16,7 +16,7 @@ use crate::editor::panels::steps::pads_ui::{
     AWAY, CAN_BE_LAMPS, NOBODY_PLAYS, SHOW_RUNS, STAND_THEM, STOP_PLACING, WHICH_IS_WHICH,
 };
 use egui_kittest::kittest::NodeT;
-use lumap_core::arcade::GameKind;
+use lumap_core::arcade::{most_players, GameKind};
 use lumap_core::game::ControllerLocation;
 use lumap_core::haptics::ControllerRole;
 use lumap_sources::live_input::gamepad::{
@@ -450,23 +450,25 @@ fn the_game_waits_for_a_player_whose_controller_went_away_and_says_what_to_do() 
 #[test]
 fn more_players_than_the_game_takes_are_told_who_plays() {
     let _settings = settings_guard();
-    let three: Vec<_> = (0..3).map(sony).collect();
-    let mut h = with(&three[..2]);
+    let most = GameKind::ALL.into_iter().map(most_players).max().unwrap();
+    let crowd: Vec<_> = (0..=most).map(sony).collect();
+    let mut h = with(&crowd[..usize::from(most)]);
     let others = "the others take over when a place is free";
-    assert!(!says(&h, others), "two can play");
-    show(&mut h, &three);
+    assert!(!says(&h, others), "all of them can play");
+    show(&mut h, &crowd);
     assert!(says(
         &h,
-        "A built-in game takes up to 2: Pad 1 and Pad 2 play"
+        &format!("A built-in game takes up to {most}: Pad 1")
     ));
+    assert!(says(&h, &format!(" and Pad {most} play, and {others}")));
     h.state_mut().editor.start_room_game(GameKind::RoomBreaker);
     settle(&mut h);
     assert!(says(&h, "Pad 1 plays Room Breaker. The others take over"));
 
     // Pad 1's owner goes home: the seat is given away and the next one plays.
-    show(&mut h, &three[1..]);
+    show(&mut h, &crowd[1..]);
     click(&mut h, &give_away_label("Pad 1"));
-    show(&mut h, &three[1..]);
+    show(&mut h, &crowd[1..]);
     assert!(says(&h, "Pad 2 plays Room Breaker."));
 }
 
