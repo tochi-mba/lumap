@@ -211,7 +211,7 @@ impl LumapApp {
 
     /// Goes on with the check, and between checks notices a camera that was moved.
     pub(crate) fn tick_sight(&mut self, now: Instant) {
-        let root = super::scan::scan_root(self.editor.path.as_deref());
+        let root = self.editor.scan_root();
         self.editor.sightings.sync(&root);
         let Some(mut check) = self.live.sight.check.take() else {
             self.panels.sees.now = None;
