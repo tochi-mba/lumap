@@ -24,6 +24,7 @@ impl GameKind {
     pub const fn launch_label(self) -> &'static str {
         match self {
             Self::RoomBreaker => "Launch ball",
+            Self::MoteFetch => "Throw the ball",
             _ => "Start round",
         }
     }
@@ -41,7 +42,11 @@ impl GameKind {
     pub const fn up_launches(self) -> bool {
         matches!(
             self,
-            Self::RoomBreaker | Self::LightChase | Self::CoolWall | Self::PaintTheRoom
+            Self::RoomBreaker
+                | Self::LightChase
+                | Self::CoolWall
+                | Self::PaintTheRoom
+                | Self::BeatCatch
         )
     }
 
@@ -49,7 +54,7 @@ impl GameKind {
     /// the canvas presses it and not only starts the round.
     #[must_use]
     pub const fn press_plays(self) -> bool {
-        matches!(self, Self::EchoTheRoom | Self::BeatCatch | Self::BeatCatch)
+        matches!(self, Self::EchoTheRoom | Self::BeatCatch | Self::MoteFetch)
     }
 }
 
@@ -131,25 +136,30 @@ impl ArcadeHud {
                 "Press Space to start: a pad in the Player 2 seat plays too"
             }
             GameKind::CoolWall => {
-                "Get onto a surface that stays cool before the surge strikes: the bare wall is no refuge"
+                "Get onto a surface that stays cool before the surge strikes: the bare wall is \
+                 no refuge"
             }
             GameKind::PaintTheRoom if self.game_over => {
                 "Time! Press R or Restart game for another round"
             }
             GameKind::PaintTheRoom if self.waiting_launch => {
-                "Press Space to start: a pad in the Player 2 seat paints against you, else the computer does"
+                "Press Space to start: a pad in the Player 2 seat paints against you, else the \
+                 computer does"
             }
             GameKind::PaintTheRoom => {
-                "Stay on a surface and your paint spreads over it, on top of theirs too: big ones count for more"
+                "Stay on a surface and your paint spreads over it, on top of theirs too: big \
+                 ones count for more"
             }
             GameKind::BeatCatch if self.game_over => {
                 "Time! Press R or Restart game for another round"
             }
             GameKind::BeatCatch if self.waiting_launch => {
-                "Press Space to start: play a song lumap has listened to and the notes keep its beat"
+                "Press Space to start: play a song lumap has listened to and the notes keep its \
+                 beat"
             }
             GameKind::BeatCatch => {
-                "Be under each note when it reaches the gold bar; press Space or Cross right then for double"
+                "Be under each note when it reaches the gold bar; press Space or Cross right \
+                 then for double"
             }
             GameKind::MoteFetch if self.game_over => {
                 "Press R or Restart game to play again"

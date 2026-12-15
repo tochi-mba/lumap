@@ -1,8 +1,8 @@
 //! The built-in room games, each played on the mapped surfaces behind one [`RoomGame`] trait
 //! and picked by [`GameKind`]: **Room Breaker** (this module), **Light Chase** (`chase`),
-//! **Echo the Room** (`echo`), **Cool Wall** (`cool`), **Paint the Room**
-//! (`paint`), **Beat Catch** (`beat`) and **Mote Fetch** (`mote`). Those after Light Chase share `table`: which surfaces they are
-//! played on, the cursors, the sound and rumble queues.
+//! **Echo the Room** (`echo`), **Cool Wall** (`cool`), **Paint the Room** (`paint`), **Beat
+//! Catch** (`beat`) and **Mote Fetch** (`mote`). Those after Light Chase share `table`: which
+//! surfaces they are played on, the cursors, the sound and rumble queues.
 //!
 //! Room Breaker:
 //! Turns calibrated room surfaces from a [`StageKit`] into playable game geometry:
