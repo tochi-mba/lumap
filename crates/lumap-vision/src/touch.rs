@@ -167,6 +167,7 @@ mod tests {
             fy: 800.0,
             cx: 320.0,
             cy: 240.0,
+            lens: None,
         };
         let cam_b = CameraPose {
             origin: [0.9, 0.0, 0.2],
@@ -177,6 +178,7 @@ mod tests {
             fy: 800.0,
             cx: 320.0,
             cy: 240.0,
+            lens: None,
         };
         // Box front face centered at x = [-0.25..0.25], y = [-0.25..0.25], z = 2.0.
         let box_face = SurfacePlane3d {

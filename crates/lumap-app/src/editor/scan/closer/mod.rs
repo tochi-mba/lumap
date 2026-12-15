@@ -328,6 +328,58 @@ fn input<'a>(scan: &'a ScanData, surfaces: &'a [(String, Vec<Vec2>)]) -> Input<'
     }
 }
 
+fn overlap(a: [u32; 4], b: [u32; 4]) -> bool {
+    a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+}
+
+/// Whether at least half of `a` is inside `b`: reading `b` reads it too. A corner is not enough.
+fn mostly_inside(a: [u32; 4], b: [u32; 4]) -> bool {
+    let shared = |k: usize| {
+        let end = (a[k] + a[k + 2]).min(b[k] + b[k + 2]);
+        u64::from(end.saturating_sub(a[k].max(b[k])))
+    };
+    2 * shared(0) * shared(1) >= u64::from(a[2]) * u64::from(a[3])
+}
+
+/// Cameras that disagree over more than this share of the picture do not doubt a place in it:
+/// one of them moved.
+const MOST: f64 = 0.25;
+
+/// Where two cameras of `scan` disagree, squares that touch joined into one box each, with how
+/// many went into it.
+fn disagreements(scan: &ScanData) -> Vec<([u32; 4], usize)> {
+    let cells = scan.unsure_areas();
+    let area: f64 = cells
+        .iter()
+        .map(|c| f64::from(c[2]) * f64::from(c[3]))
+        .sum();
+    if area > MOST * f64::from(scan.map.proj_w) * f64::from(scan.map.proj_h) {
+        return Vec::new();
+    }
+    let mut boxes: Vec<([u32; 4], usize)> = Vec::new();
+    for cell in cells {
+        let mut joined = (cell, 1);
+        // A box that grows may touch another one now: again until none does.
+        while let Some(i) = boxes.iter().position(|(b, _)| {
+            overlap(
+                *b,
+                [joined.0[0], joined.0[1], joined.0[2] + 1, joined.0[3] + 1],
+            ) || overlap([b[0], b[1], b[2] + 1, b[3] + 1], joined.0)
+        }) {
+            let (b, n) = boxes.swap_remove(i);
+            let a = joined.0;
+            let (x, y) = (a[0].min(b[0]), a[1].min(b[1]));
+            let (r, t) = (
+                (a[0] + a[2]).max(b[0] + b[2]),
+                (a[1] + a[3]).max(b[1] + b[3]),
+            );
+            joined = ([x, y, r - x, t - y], joined.1 + n);
+        }
+        boxes.push(joined);
+    }
+    boxes
+}
+
 /// What a close-up by hand reads: one surface, or one box of a projector's picture.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Target {
@@ -375,7 +427,16 @@ impl LumapApp {
                 continue;
             };
             let surfaces = outlines(&self.editor, id, (out.width, out.height));
-            let jobs = doubt::candidates(&input(&scan, &surfaces));
+            let mut jobs = doubt::candidates(&input(&scan, &surfaces));
+            for (area, cells) in disagreements(&scan) {
+                if jobs.iter().any(|j| mostly_inside(area, j.area)) {
+                    continue;
+                }
+                if let Some(mut job) = doubt::job_disagreeing(&input(&scan, &surfaces), area) {
+                    job.rank = job.rank.max(cells as f64);
+                    jobs.push(job);
+                }
+            }
             all.extend(jobs.into_iter().map(|job| Planned {
                 projector: id.clone(),
                 job,

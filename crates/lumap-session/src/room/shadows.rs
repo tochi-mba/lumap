@@ -13,7 +13,7 @@ use lumap_vision::{shadowplay, Gray, Rgba};
 use std::sync::Arc;
 
 /// The luma of `scene` drawn `w` by `h` pixels.
-fn luma(scene: &Scene, (w, h): (u32, u32)) -> Gray {
+pub(crate) fn luma(scene: &Scene, (w, h): (u32, u32)) -> Gray {
     let image = lumap_render::software::render_at(scene, w, h);
     Gray::from_rgba(&Rgba {
         width: image.width(),

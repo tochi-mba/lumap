@@ -1,15 +1,18 @@
 //! Guided 1-camera walkaround controls and live interactive 3D room preview UI (`one-camera-walkaround`).
 
 use super::super::super::camera::CameraHub;
+use super::super::super::scan::room3d::{self, Room3d, RoomJob};
 use super::super::super::scan::walkaround::{
     check_spot_before_scan, detect_spot_change, SpotChange, WalkaroundSpot, WalkaroundState,
 };
-use super::super::super::scan::{self, walkaround_store, Kind};
+use super::super::super::scan::{self, walkaround_store, Kind, ScanData};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, Color32, RichText, Stroke};
+use lumap_vision::stereo_pose::StereoRoom;
 use lumap_vision::walkaround_sample::{self, ScanView, SpotSample, Unplaced};
 use lumap_vision::Gray;
+use std::sync::Arc;
 
 /// What the camera sees from where it stands now, and the wall's map from there when its
 /// picture matches a scan's own photo (see [`walkaround_sample`]). A spot is never handed
@@ -88,9 +91,58 @@ pub fn section(
             }
             next_step(ui, wk);
             seat_row(ui, editor, wk);
+            let depth = room_depth(editor, wk, &mut state.walk_depth);
+            if depth == Room3d::Working {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(250));
+            }
             draw_3d_preview(ui, wk);
+            ui.add(egui::Label::new(RichText::new(depth.says()).weak().small()).wrap());
             legend(ui);
         });
+}
+
+/// The room's depth as two walkaround spots saw it.
+#[derive(Default)]
+pub struct WalkDepth {
+    /// The spots it is of, and how much of the wall each read: a spot scanned again is another.
+    of: Option<[(String, u64); 2]>,
+    job: RoomJob,
+    /// The room the map is drawn from now.
+    drawn: Option<Arc<StereoRoom>>,
+}
+
+/// Gives the room map its depth: from two cameras that scanned together, or else from the two
+/// mapped spots furthest apart. Says what is known of it.
+fn room_depth(editor: &Editor, wk: &mut WalkaroundState, kept: &mut WalkDepth) -> Room3d {
+    let mut said = Room3d::OneView;
+    for room in editor.scans.ready().iter().map(ScanData::room3d) {
+        if said == Room3d::OneView || matches!(room, Room3d::Known(_)) {
+            said = room;
+        }
+    }
+    if !matches!(said, Room3d::Known(_) | Room3d::Working) {
+        if let Some((a, b)) = wk.widest_pair() {
+            let of = [a, b].map(|s| (s.id.clone(), s.coverage.to_bits()));
+            if kept.of.as_ref() != Some(&of) {
+                let (a, b) = (a.corr.clone(), b.corr.clone());
+                kept.of = Some(of);
+                kept.job = RoomJob::start(move || room3d::from_maps(&a, &b));
+            }
+            said = kept.job.answer();
+        }
+    }
+    let room = match &said {
+        Room3d::Known(room) => Some(room),
+        _ => None,
+    };
+    if room.map(Arc::as_ptr) != kept.drawn.as_ref().map(Arc::as_ptr) {
+        let relief = room.and_then(|r| r.relief());
+        let across = room.map_or(0, |r| r.cloud.width as usize);
+        wk.set_depth(relief.as_deref(), across);
+        kept.drawn = room.cloned();
+    }
+    said
 }
 
 /// Progress line, then the two capture buttons.
@@ -550,5 +602,113 @@ fn viewpoint_from_walkaround_spot(
         black_ref: None,
         camera_id: None,
         azimuth_deg: Some(spot.azimuth_deg),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_vision::correspondence::Correspondence;
+    use lumap_vision::depth::{CameraPose, StereoRoomCloud};
+    use lumap_vision::stereo_pose::StereoPose;
+
+    /// A room whose wall is 3 m away, with a box standing half a metre off it.
+    fn room() -> StereoRoom {
+        let camera = CameraPose {
+            origin: [0.0; 3],
+            right: [1.0, 0.0, 0.0],
+            down: [0.0, -1.0, 0.0],
+            forward: [0.0, 0.0, 1.0],
+            fx: 900.0,
+            fy: 900.0,
+            cx: 640.0,
+            cy: 360.0,
+            lens: None,
+        };
+        let points = (0..160 * 90)
+            .map(|i| {
+                let (x, y) = (i % 160, i / 160);
+                let on_box = (90..130).contains(&x) && (35..80).contains(&y);
+                let off = if on_box { 0.5 } else { 0.0 };
+                let at = [f64::from(x), f64::from(y)].map(|v| v * 0.015);
+                Some([at[0] - 1.2, 0.7 - at[1], 3.0 - off])
+            })
+            .collect();
+        StereoRoom {
+            pose: StereoPose {
+                a: camera,
+                b: camera,
+                error_px: 0.1,
+            },
+            cloud: StereoRoomCloud {
+                width: 160,
+                height: 90,
+                points,
+            },
+            metres: None,
+        }
+    }
+
+    /// The whole wall, as a camera square on sees it.
+    fn whole_wall() -> Correspondence {
+        let (w, h) = (96u32, 54u32);
+        Correspondence {
+            cam_w: w,
+            cam_h: h,
+            proj_w: w,
+            proj_h: h,
+            proj: (0..h)
+                .flat_map(|y| (0..w).map(move |x| [x as f32, y as f32]))
+                .collect(),
+            confidence: vec![200; (w * h) as usize],
+            band: Vec::new(),
+        }
+    }
+
+    /// Two spots saw the wall; the map draws the box off it, once its depth is known.
+    #[test]
+    fn the_room_map_draws_what_stands_off_the_wall() {
+        let mut wk = WalkaroundState::default();
+        for (n, azimuth) in [(1, 0.0), (2, 35.0)] {
+            wk.record_spot(WalkaroundSpot {
+                id: format!("spot-{n}"),
+                label: spot_label(n, azimuth),
+                azimuth_deg: azimuth,
+                is_seat: false,
+                lag_ms: 0,
+                lift_levels: 60.0,
+                corr: whole_wall(),
+                white: Gray::new(96, 54),
+                black: Gray::new(96, 54),
+                coverage: 1.0,
+            });
+        }
+        let nearest = |wk: &WalkaroundState| {
+            let off = wk.preview.points_3d.iter().map(|(at, _)| at[2]);
+            off.fold(0.0f32, f32::max)
+        };
+        assert!(nearest(&wk) < 1e-6, "flat while nothing is known");
+        let room = room();
+        wk.set_depth(room.relief().as_deref(), 160);
+        assert!(nearest(&wk) > 0.1, "{}", nearest(&wk));
+
+        let Some(dir) = std::env::var_os("LUMAP_PICTURES") else {
+            return;
+        };
+        std::fs::create_dir_all(&dir).unwrap();
+        let says = Room3d::Known(Arc::new(room)).says();
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(340.0, 250.0))
+            .with_pixels_per_point(3.0)
+            .build_ui(move |ui| {
+                draw_3d_preview(ui, &mut wk);
+                ui.add(egui::Label::new(RichText::new(says.as_str()).weak().small()).wrap());
+                legend(ui);
+            });
+        crate::theme::apply(&h.ctx);
+        h.run_steps(3);
+        let file = std::path::Path::new(&dir).join("walkaround room map with depth.png");
+        h.render().unwrap().save(file).unwrap();
     }
 }
