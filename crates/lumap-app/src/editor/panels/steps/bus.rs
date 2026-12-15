@@ -1,6 +1,6 @@
 //! The Perform console's safety bus: the strip across the top of Perform that stays exactly
 //! where it is when the show goes live. GO (with the GO guard), Back, Stop all, the countdown,
-//! the running fade, Panic blackout, the master and music faders with the VU meter, a live
+//! the running fade, a live show's Blackout, the master and music faders with the VU meter, a live
 //! monitor of every projector, and the health of what the show depends on.
 
 use super::super::super::outputs::{paint_scene, waiting_for_monitor};
@@ -181,12 +181,12 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
     }
 }
 
-/// Panic blackout, the master and music faders, the VU meter and the GO guard.
-fn safety(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
+/// Every projector black at once, and back, from one place.
+fn blackout_button(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
     let blackout = if editor.project.blackout {
         ui.add(
             egui::Button::new(
-                RichText::new("Lift blackout")
+                RichText::new(super::super::shell::END_BLACKOUT)
                     .family(crate::theme::strong_family())
                     .color(crate::theme::INK),
             )
@@ -194,13 +194,21 @@ fn safety(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
             .stroke(Stroke::NONE),
         )
     } else {
-        crate::theme::danger_button(ui, "Panic blackout")
+        crate::theme::danger_button(ui, "Blackout")
     };
     if blackout
         .on_hover_text("Every projector goes black at once, and comes back as it was (B)")
         .clicked()
     {
         editor.toggle_blackout(now);
+    }
+}
+
+/// A live show's blackout, the master and music faders, the VU meter and the GO guard.
+fn safety(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
+    // Before the show it is in the top bar, which a live show does not have.
+    if editor.show_mode {
+        blackout_button(ui, editor, now);
     }
     ui.spacing_mut().slider_width = 90.0;
     param_slider(ui, editor, "Master", "/show/master", 0.0..=1.0);
@@ -599,7 +607,13 @@ pub fn activity(editor: &Editor) -> Option<String> {
     let change = editor
         .last_patch
         .as_ref()
-        .map(|p| format!("Last change: {p}"));
+        .map(|p| match p.split_once(" = ") {
+            Some((address, value)) => {
+                let what = lumap_session::plain_words::address(address);
+                format!("Last change: {what} = {value}")
+            }
+            None => format!("Last change: {p}"),
+        });
     match (midi, change) {
         (Some(midi), Some(change)) => Some(format!("{midi} · {change}")),
         (midi, change) => midi.or(change),
@@ -774,14 +788,11 @@ mod tests {
         e.handle_midi_event(lumap_core::midimap::MidiEvent { key, value: 0 }, 0.0);
         assert_eq!(
             activity(&e).as_deref(),
-            Some("MIDI in: CC 7 · channel 1 = 0 · Last change: /show/master = 0.00")
+            Some("MIDI in: CC 7 · channel 1 = 0 · Last change: Master = 0.00")
         );
         // A change with no MIDI behind it stands alone.
         e.last_midi = None;
-        assert_eq!(
-            activity(&e).as_deref(),
-            Some("Last change: /show/master = 0.00")
-        );
+        assert_eq!(activity(&e).as_deref(), Some("Last change: Master = 0.00"));
     }
 
     #[test]

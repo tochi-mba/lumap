@@ -183,7 +183,6 @@ fn live_lock_keeps_the_cue_deck_the_countdown_and_the_monitors() {
         "GO",
         "Back",
         "Stop all",
-        "Panic blackout",
         "VU: no meter",
         "Monitor left",
         "Monitor right",
@@ -256,10 +255,10 @@ fn live_lock_keeps_the_cue_deck_the_countdown_and_the_monitors() {
     assert_eq!(h.state().editor.cues.current, Some(0));
     assert!(h.get_by_label("Back").accesskit_node().is_disabled());
 
-    // Panic blackout is on the bus, and lifts from the same place.
-    click(&mut h, "Panic blackout");
+    // Blackout is on the bus of a live show, and lifts from the same place.
+    click(&mut h, "Blackout");
     assert!(h.state().editor.project.blackout);
-    click(&mut h, "Lift blackout");
+    click(&mut h, "End blackout");
     assert!(!h.state().editor.project.blackout);
 
     // Nothing selected takes the console away: the right side stays the live console.

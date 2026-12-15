@@ -85,7 +85,13 @@ pub fn cue(ui: &mut egui::Ui, editor: &mut Editor, i: usize, now: f64) {
         editor.duplicate_cue(i);
         ui.close();
     }
-    if ui.button(UPDATE).clicked() {
+    let changes = lumap_session::plain_words::cue_changes(editor, i);
+    if ui
+        .add_enabled(!changes.is_empty(), egui::Button::new(UPDATE))
+        .on_hover_text(super::show::update_hint(&changes))
+        .on_disabled_hover_text(super::show::NOTHING_NEW)
+        .clicked()
+    {
         editor.update_cue(i);
         ui.close();
     }

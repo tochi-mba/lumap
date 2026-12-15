@@ -600,9 +600,11 @@ fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
         when_row(ui, editor, &cue_id, i);
     });
     ui.horizontal(|ui| {
+        let changes = lumap_session::plain_words::cue_changes(editor, i);
         if ui
-            .button("Update cue")
-            .on_hover_text("Overwrite this cue with the live look")
+            .add_enabled(!changes.is_empty(), egui::Button::new("Update cue"))
+            .on_hover_text(update_hint(&changes))
+            .on_disabled_hover_text(NOTHING_NEW)
             .clicked()
         {
             editor.update_cue(i);
@@ -611,6 +613,20 @@ fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
             editor.delete_cue(i);
         }
     });
+}
+
+/// Why *Update cue* is greyed out.
+pub const NOTHING_NEW: &str = "This cue already holds what is on now.";
+
+/// What *Update cue* would change, line by line: the first eight, and how many more.
+pub fn update_hint(changes: &[String]) -> String {
+    const MOST: usize = 8;
+    let mut lines = vec!["Saves what is on now into this cue:".to_string()];
+    lines.extend(changes.iter().take(MOST).map(|line| format!("- {line}")));
+    if changes.len() > MOST {
+        lines.push(format!("... and {} more", changes.len() - MOST));
+    }
+    lines.join("\n")
 }
 
 /// When the selected cue goes, and what comes after it. On a timeline both move one cue and

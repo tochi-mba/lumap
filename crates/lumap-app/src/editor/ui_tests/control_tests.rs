@@ -8,7 +8,7 @@ use crate::editor::panels::steps::controllers::{
 };
 use crate::editor::Editor;
 use eframe::egui::{self, accesskit::Role, Key};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use lumap_core::midimap::{MidiEvent, MidiKey, MidiMode};
 use lumap_core::params::ParamValue;
 use lumap_core::project::demo_project;
@@ -81,6 +81,10 @@ fn cue_cards_store_go_update_rename_reorder_and_delete() {
         .set_param("/surface/logo/opacity", ParamValue::Number(0.45));
     h.state_mut().editor.commit();
     click(&mut h, "Update cue");
+    assert!(
+        h.get_by_label("Update cue").accesskit_node().is_disabled(),
+        "there is nothing more to save"
+    );
     assert_eq!(
         h.state().editor.project.cues[1].values["/surface/logo/opacity"],
         ParamValue::Number(0.45)
