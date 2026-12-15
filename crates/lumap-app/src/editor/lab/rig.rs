@@ -598,6 +598,7 @@ mod tests {
                 },
                 role: CameraRole::SecondView,
                 view: lumap_core::camview::CameraView::default(),
+                beam_dimming: false,
             });
         });
 

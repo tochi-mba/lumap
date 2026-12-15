@@ -37,6 +37,7 @@ fn with_extra(id: &str, device: &str, colour: [u8; 4]) -> Harness<'static, Lumap
         },
         role: CameraRole::SecondView,
         view: CameraView::default(),
+        beam_dimming: false,
     });
     let mut h = harness(editor);
     h.state_mut().editor.cameras = Arc::clone(&rig) as Arc<_>;

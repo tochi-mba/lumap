@@ -110,6 +110,7 @@ fn slot_row(
             }
         });
         view_row(ui, editor, slot);
+        super::beam_ui::beam_row(ui, editor, slot);
         ui.label(
             RichText::new(lag_words(slot_lag(editor, slot)))
                 .weak()
@@ -440,6 +441,7 @@ pub fn add_slot(editor: &mut Editor, name: &str, kind: CameraKind, role: CameraR
             kind,
             role,
             view: CameraView::default(),
+            beam_dimming: false,
         });
     });
 }

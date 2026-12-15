@@ -550,6 +550,19 @@ camera). Each extra camera has its own *Rotate*, *Mirror*, live picture and lag,
 scan paced by its own lag, and is left out (with the reason said) if it fails, freezes or drops
 out; one camera works exactly as before. See [Several cameras](multi-camera.md).
 
+**Keeping the light out of people's eyes.** On the card of a second camera whose role is a
+second view, "Eye-safe beam dimming with" that camera turns a projector's light off where the
+camera sees somebody in the beam. The projector must have been scanned with that camera. The
+card says what happens to each projector: clear, dimmed, dark, or not protected, and how much
+of its picture the camera can watch. When lumap cannot tell who is in the beam, the projector
+goes dark: before the first judgement, when the camera stops, freezes, is turned or is more than a
+second behind with its answer, and while the scan is still loading. Light comes back three
+seconds after nobody is seen there, and more slowly each time they turn out to be there still.
+While lumap shows its own test patterns (a scan, a position check) nothing is dimmed, because
+the patterns must arrive whole. This is a comfort, not a safety device: it is as late as the
+camera's picture is (a phone camera can be half a second behind), it does not cover what the
+camera cannot see, and nobody should look into the lens because of it.
+
 **Scanning in daylight.** In a sunlit room the camera exposes for the dark things, so pale
 walls and doors sit near the top of its range and the projector adds only a few levels to them:
 a normal scan cannot tell its stripes apart there and leaves them unread. A *careful* scan reads

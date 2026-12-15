@@ -9,6 +9,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 ### Added
 
 - The phone remote's QR code opens an `https` page, so *Hold to talk* and the light sensor can work on a phone. The phone warns once about the certificate lumap made itself; the plain link stands under the QR code for a phone that will not go past that, and is what the QR code shows when the secure address cannot open.
+- *Eye-safe beam dimming*: a second camera turns a projector's light off where it sees somebody in the beam, and all of it when the camera stops, freezes or was turned since its scan. It is as late as the camera is and is not a safety device.
 
 ### Fixed
 

@@ -131,6 +131,30 @@ impl BeamMask {
     }
 }
 
+/// Where `observed` is darker than `dimmest` or brighter than `brightest` by at least
+/// `settings.margin`, cleaned of specks: something is there that the light on the wall (which
+/// was between the two) does not explain.
+pub fn outside(
+    observed: &Gray,
+    dimmest: &Gray,
+    brightest: &Gray,
+    settings: &ShadowSettings,
+) -> Gray {
+    let raw = Gray::from_fn(observed.width, observed.height, |x, y| {
+        let o = observed.get(x, y);
+        let off = dimmest
+            .get(x, y)
+            .saturating_sub(o)
+            .max(o.saturating_sub(brightest.get(x, y)));
+        if off >= settings.margin {
+            255
+        } else {
+            0
+        }
+    });
+    clean_blobs(morph(&morph(&raw, false), true), settings.min_area)
+}
+
 /// Detect people or objects crossing in front of a projector using a side camera view.
 ///
 /// Any region whose brightness differs from the empty-room `side_expected` reference by at
@@ -144,16 +168,7 @@ pub fn side_camera_beam_mask(
     proj_h: u32,
     side_proj_to_cam: &dyn Fn(Vec2) -> Option<Vec2>,
 ) -> BeamMask {
-    let raw = Gray::from_fn(side_observed.width, side_observed.height, |x, y| {
-        let o = side_observed.get(x, y);
-        let e = side_expected.get(x, y);
-        if o.abs_diff(e) >= settings.margin {
-            255
-        } else {
-            0
-        }
-    });
-    let side_clean = clean_blobs(morph(&morph(&raw, false), true), settings.min_area);
+    let side_clean = outside(side_observed, side_expected, side_expected, settings);
     let proj_mask = to_projector(&side_clean, proj_w, proj_h, side_proj_to_cam);
     BeamMask {
         width: proj_mask.width,

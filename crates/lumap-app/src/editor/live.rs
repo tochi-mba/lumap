@@ -56,6 +56,8 @@ pub struct LiveState {
     pub record_armed: Option<Instant>,
     /// Since when closing lumap has waited for a recording's file.
     pub closing: Option<Instant>,
+    /// Side cameras dimming projectors where somebody stands in the beam.
+    pub(super) beams: super::beams::Beams,
     /// How far behind the wall the camera's picture ran in the last scan.
     pub camera_lag: Option<Duration>,
     /// Whether the camera has moved since the scans.
@@ -583,6 +585,7 @@ impl LumapApp {
         self.watch_camera(now);
         self.followed_camera();
         self.tick_vision(now);
+        self.tick_beams(now);
         self.room.set_sim_pointer(self.wall_sim.sim_pointer.clone());
         let shared = self.vision.as_ref().map(Vision::shared);
         self.room.sync(&mut self.editor, shared.as_ref());

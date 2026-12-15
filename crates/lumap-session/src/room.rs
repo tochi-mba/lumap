@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 pub mod fields;
 pub mod light_fx;
 mod nature;
-mod shadows;
+pub(crate) mod shadows;
 pub mod signals;
 mod solids;
 #[cfg(test)]

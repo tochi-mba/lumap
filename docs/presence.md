@@ -35,6 +35,30 @@ While presence sees the room, every whole minute nobody is seen sends *Room empt
 rules, so a rule *Room empty 60 min* fires once per empty spell, an hour after the last
 person left (and again only after someone has come and gone).
 
+### When somebody stands in front of the projector
+
+The picture lands on them, light in the eyes included. What lumap does about it depends on the
+cameras:
+
+- **No camera.** Nothing. The show plays on, and nothing can tell that anybody is there.
+- **One camera**, the one on the **Camera** card. The projector's light is not turned off. With
+  *Wake on camera motion* ticked, moving about keeps the ambient scene bright (or wakes it), which
+  is more light, not less. A room effect that plays with shadows may draw in or round
+  somebody's shadow on the wall; that is decoration, and the light on the person stays.
+- **A second camera** whose role is *Second view*, scanned together with the projector, with
+  *Eye-safe beam dimming with* that camera ticked on its card. The projector turns black where
+  that camera sees somebody in the beam, and stays lit round them. The light there comes back
+  about three seconds after nobody is seen, and later each time they turn out to be there still.
+  If the camera stops, freezes, is turned, or falls more than a second behind, the whole
+  projector goes dark until it can see again. Without the tick, or for a projector that was
+  never scanned with that camera, it is the same as with one camera.
+
+It is as late as the camera's picture: somebody who steps into the beam is lit until the camera
+has shown them, half a second or more with a phone's. It does not cover what the camera cannot
+see, and it has been tested with made-up pictures only, not yet with people in a real room. It is
+a comfort and not a safety device: do not look into the lens. *Blackout* stops all of the
+projector's light at once, with any cameras or none.
+
 ## The manual override
 
 These are the room changed by hand: *On Now* or *Off* on the room switch, *Ambient

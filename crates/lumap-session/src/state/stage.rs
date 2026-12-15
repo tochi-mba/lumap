@@ -301,8 +301,19 @@ impl Editor {
     }
 
     /// Returns the scene to display on projector window `output`, honoring Hold Wall snapshots
-    /// unless Blackout is engaged (safety override).
+    /// unless Blackout is engaged (safety override), with the light off where a side camera sees
+    /// somebody in the beam.
     pub fn output_scene(&mut self, output: &str) -> Option<Arc<lumap_render::Scene>> {
+        let scene = self.undimmed_scene(output)?;
+        let Some(beam) = self.beams.get(output) else {
+            return Some(scene);
+        };
+        let mut dimmed = (*scene).clone();
+        dimmed.beam = Some(Arc::clone(beam));
+        Some(Arc::new(dimmed))
+    }
+
+    fn undimmed_scene(&mut self, output: &str) -> Option<Arc<lumap_render::Scene>> {
         if self.project.blackout || !self.stage.wall_held {
             return crate::helpers::scene_for(self, output);
         }

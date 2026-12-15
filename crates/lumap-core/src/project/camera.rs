@@ -81,6 +81,7 @@ impl CameraSetup {
                     },
                     role: CameraRole::Main,
                     view: self.view,
+                    beam_dimming: false,
                 },
             );
         }
@@ -93,6 +94,7 @@ impl CameraSetup {
                 },
                 role: CameraRole::Drawing,
                 view: crate::camview::CameraView::default(),
+                beam_dimming: false,
             });
         }
         out
@@ -736,6 +738,7 @@ mod tests {
             },
             role: CameraRole::AudienceView,
             view: crate::camview::CameraView::default(),
+            beam_dimming: false,
         });
         assert_eq!(multi.view_cameras().len(), 1);
         assert_eq!(

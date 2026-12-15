@@ -213,6 +213,7 @@ mod ambient_tests;
 mod ambient_widget_tests;
 mod batch4_tests;
 mod batch5_tests;
+mod beam_tests;
 mod beat_cut_tests;
 mod bus_tests;
 mod camera_tests;
