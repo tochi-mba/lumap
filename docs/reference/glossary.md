@@ -443,12 +443,12 @@ Also: lightbar.
 
 More about it: [Controllers](../rig/controllers.md).
 
-Used on: [The room lamp](../ambient/room-lamp.md), [Controllers as lamps](../ambient/controller-lamps.md), [Power and battery](../ambient/power.md), [Players and their controllers](../interactive/players.md), [The room games, one by one](../interactive/each-game.md), [OSC addresses](osc.md).
+Used on: [Controllers as lamps](../ambient/controller-lamps.md), [Power and battery](../ambient/power.md), [Players and their controllers](../interactive/players.md), [The room games, one by one](../interactive/each-game.md), [OSC addresses](osc.md), [What's new in lumap 0.14](whats-new/0-14.md).
 
 <details>
-<summary>and 4 more</summary>
+<summary>and 3 more</summary>
 
-[What's new in lumap 0.14](whats-new/0-14.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
+[The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
 
 </details>
 

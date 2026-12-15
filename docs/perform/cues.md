@@ -32,7 +32,7 @@ output levels, blend widths, transport) plus a fade time.
 ## Change a cue quickly
 
 Right-click a cue for *Quick fade*: *Cut (0 s)* changes at once, the others take 1, 2 or 5 seconds.
-*Update with the live look* does the same as **Update cue**: it overwrites the cue with what is on the
+*Save what is on now into this cue* is there too: it overwrites the cue with what is on the
 wall now. Undo brings the old one back.
 
 When a controller is the room lamp, a cue that has its light in it shows a small colour beside its

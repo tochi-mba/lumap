@@ -59,7 +59,7 @@ top of its page. If you are editing and the wall does not change, look here firs
 ## Hold Wall
 
 Change the show without anybody seeing you work. *Hold Wall*, in the output pill, freezes what every
-projector shows. Your changes then stay on the canvas. When you like them, *Push to Wall (Fade)*
+projector shows. Your changes then stay on the canvas. When you like them, *Push changes to wall*
 puts them on the wall, and the wall stays held for the next change. *Resume Live* ends the hold:
 from then on every change shows on the wall at once. While the wall is held, the output pill says
 `HOLDING WALL` and the bar above the canvas says *Wall held*. A blackout still works.

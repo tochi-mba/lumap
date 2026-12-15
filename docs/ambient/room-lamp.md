@@ -84,7 +84,7 @@ a blackout and never over a notification already flashing.
 
 ## Try the light and the motors by hand
 
-*Granular motor, speed & lightbar lab* is folded away at the end of the panel. It is for trying
+*Fine tuning* is folded away at the end of the panel. It is for trying
 things out: how strong each of the controller's two motors shakes, how fast, for how long, and how
 the light flashes. The ready-made rumbles go up to *Max 100%*, both motors at full strength.
 

@@ -80,6 +80,7 @@ impl Editor {
                 locked: true,
                 face_anchor: None,
                 nicknames: Vec::new(),
+                room_edge: None,
             });
             on.sources.push(source);
             on.surfaces.push(surface);
