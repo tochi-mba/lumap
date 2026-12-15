@@ -401,6 +401,8 @@ pub struct PanelState {
     pub camera_frame: Option<std::sync::Arc<lumap_sources::Frame>>,
     /// The camera's latest live report (zones, gestures), for meters.
     pub seen: Option<crate::editor::vision::Seen>,
+    /// The same from the desk's own camera, while somebody draws there.
+    pub desk_seen: Option<crate::editor::vision::Seen>,
     /// A zone's meter was on screen this frame, so the camera should watch the zones.
     pub camera_meters: bool,
     /// Where a zone being drawn on the camera picture started.
@@ -558,6 +560,7 @@ impl Default for PanelState {
             want_camera: false,
             camera_frame: None,
             seen: None,
+            desk_seen: None,
             camera_meters: false,
             zone_drag: None,
             scan_ui: scan::ScanUi::default(),

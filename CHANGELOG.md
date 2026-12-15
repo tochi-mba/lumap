@@ -51,6 +51,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- Drawing with your hands at a desk camera no longer blinds the wall: the desk's camera reads only those hands, and lights, shadows, zones and gestures stay with the show's camera. An extra camera that *Looks at* people in the room reads presence. A camera slot with the role *Main* is now the show's camera everywhere, not only in scans.
 - The phone's "Hold on wall" did the opposite: it took the ambient scene off the wall and kept it away. It now reads "Keep the scene off", and "Let the scene come back" while it is kept off.
 - Uninstalling asks before it deletes your saved rooms. The question spoke of "settings and recent-file list" only, and a Yes also deleted the saved rooms and a show not saved yet.
 - A followed hand is where the hand is. The fingertips were read from the wrong answer of the hand model and all landed on the corner of a box round the palm, so painting, *Edit on the wall* and the gestures missed or misfired. The models are now shown the picture in its own shape and colours, with the hand upright, the palm finder's coarse places are read in their right order, and the model's own "this is not a hand" counts.

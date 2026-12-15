@@ -70,6 +70,50 @@ impl CameraSetup {
         }
     }
 
+    /// The key the hub opens the show's camera by: the slot with the role `Main`, else the one
+    /// chosen on the Camera card. Empty when the show has chosen none. Everybody asks this; a
+    /// second answer somewhere else scans one camera and watches another.
+    #[must_use]
+    pub fn main_camera(&self) -> String {
+        self.camera_for(CameraRole::Main).unwrap_or_default()
+    }
+
+    /// What the show's camera is called: its slot's name, or the device's own.
+    #[must_use]
+    pub fn main_camera_name(&self) -> String {
+        let slot = self.views.iter().find(|v| v.role == CameraRole::Main);
+        slot.map_or_else(|| self.device.clone(), |s| s.name.clone())
+    }
+
+    /// Makes `device` the show's camera.
+    pub fn choose_main_camera(&mut self, device: String) {
+        match self.views.iter_mut().find(|v| v.role == CameraRole::Main) {
+            Some(slot) => {
+                slot.name.clone_from(&device);
+                slot.kind = super::CameraKind::Device { device };
+            }
+            None => self.device = device,
+        }
+    }
+
+    /// The camera kept for hands at a desk, when it is not the show's camera.
+    #[must_use]
+    pub fn desk_camera(&self) -> Option<String> {
+        self.camera_for(CameraRole::Drawing)
+            .filter(|key| *key != self.main_camera())
+    }
+
+    /// The extra camera that somebody said watches the people in the room. One that only
+    /// films has no such duty.
+    #[must_use]
+    pub fn people_camera(&self) -> Option<String> {
+        self.views
+            .iter()
+            .filter(|v| v.role != CameraRole::Main && v.looks_at == Some(LooksAt::People))
+            .map(super::CameraSlot::hub_key)
+            .find(|key| !key.is_empty())
+    }
+
     /// How the picture of the camera opened by `key` is set upright.
     #[must_use]
     pub fn view_of(&self, key: &str) -> CameraView {
@@ -134,6 +178,17 @@ mod tests {
         assert_eq!(kept.looks_at("side"), LooksAt::People);
         setup.set_looks_at("side", LooksAt::Wall);
         assert_eq!(setup.views[0].looks_at, None, "its role says so already");
+        assert_eq!(setup.main_camera(), "wall");
+        assert_eq!(setup.desk_camera().as_deref(), Some("pens"));
+        assert_eq!(setup.people_camera(), None, "one that films has no duty");
+        setup.set_looks_at("side", LooksAt::People);
+        assert_eq!(setup.people_camera().as_deref(), Some("side"));
+        setup.views.push(slot("new", CameraRole::Main));
+        assert_eq!(setup.main_camera(), "new", "the role decides");
+        setup.choose_main_camera("newer".into());
+        assert_eq!(setup.main_camera(), "newer");
+        assert_eq!(setup.main_camera_name(), "newer");
+        assert_eq!(setup.device, "wall");
         let words = LooksAt::ALL.map(LooksAt::label);
         assert_eq!(words, ["The wall", "People in the room", "A desk"]);
     }

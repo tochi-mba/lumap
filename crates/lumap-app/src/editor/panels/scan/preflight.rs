@@ -112,7 +112,7 @@ fn recovery_actions_row(
     hub: &mut CameraHub,
     actions: &mut Actions,
 ) {
-    let chosen = editor.project.camera.device.clone();
+    let chosen = editor.project.camera.main_camera();
     ui.horizontal_wrapped(|ui| {
         if retry && ui.small_button(RETRY_CAMERA).clicked() {
             // The camera actually in use, which is the first camera when none was picked (a
@@ -139,7 +139,7 @@ fn recovery_actions_row(
                     for n in device_names {
                         if ui.selectable_label(*n == chosen, n).clicked() {
                             let n = n.clone();
-                            editor.edit(move |p| p.camera.device = n);
+                            editor.edit(move |p| p.camera.choose_main_camera(n));
                         }
                     }
                 })
@@ -167,11 +167,10 @@ pub fn preflight_panel(
 ) {
     let now = Instant::now();
     let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
-    let selected = if editor.project.camera.device.is_empty() {
-        names.first().cloned().unwrap_or_default()
-    } else {
-        editor.project.camera.device.clone()
-    };
+    let mut selected = editor.project.camera.main_camera();
+    if selected.is_empty() {
+        selected = names.first().cloned().unwrap_or_default();
+    }
     if !selected.is_empty() {
         let _ = hub.ensure(&selected, now);
     }

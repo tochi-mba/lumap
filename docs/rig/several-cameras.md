@@ -45,6 +45,19 @@ the projector's light, falls behind, freezes or stops, the scan carries on with 
 that work and says which one it left out and why (the sheet's *Participating cameras* pills, and
 a line on the result).
 
+## Which camera does what
+
+Each job goes to one camera, and only a camera with a job runs:
+
+| Job | Camera |
+|---|---|
+| Scans, lights, shadows, zones, gestures, recordings | the show's camera: the one on the Camera card, or the one with the purpose *Main* |
+| Drawing with your hands | the *Drawing* camera, when there is one |
+| Whether anybody is in the room | an extra camera that *Looks at* *People in the room*, when there is one |
+
+So drawing at a desk does not blind the wall. Zones are drawn on the show's camera and stay
+with it. Presence never starts an action camera by itself: its one picture is yours to spend.
+
 ## Place by light
 
 With a *Second view* or *Audience view* camera and a scanned projector, *Place by light* lights

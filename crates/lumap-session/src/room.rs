@@ -11,7 +11,7 @@ use super::scan::ScanData;
 use super::vision::{PaintFloor, Seen, Shared as VisionShared, OFF_CANVAS};
 use lumap_core::game::ControllerLocation;
 use lumap_core::geom::Vec2;
-use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
+use lumap_core::project::{Brush, CameraRole, PaintInput, RoomEffect, SourceKind};
 use lumap_sources::{Frame, FrameSource};
 use lumap_vision::room_fx::Lamp;
 use lumap_vision::{letters, paint, physics, shadow, shadowplay, trace, Gray, Rgba};
@@ -639,6 +639,8 @@ pub struct Runtime {
     attached: HashMap<String, (SourceKind, Arc<Mutex<Inputs>>)>,
     epoch: Option<u64>,
     sim_pointer: Option<(String, [f32; 2], bool)>,
+    /// What the desk's own camera reports, while somebody draws with their hands there.
+    desk: Option<Arc<VisionShared>>,
     /// What each projector shows behind its shadow effects, and when the app said so.
     backdrops: HashMap<String, (Instant, Arc<Gray>)>,
     /// When the runtime first synced: the clock its ear and trigger follow.
@@ -722,6 +724,12 @@ impl Runtime {
     pub fn set_sim_pointer(&mut self, pointer: Option<(String, [f32; 2], bool)>) {
         self.sim_pointer = pointer;
     }
+
+    /// Hands that draw come from this worker, when a desk has a camera of its own.
+    pub fn set_desk(&mut self, desk: Option<Arc<VisionShared>>) {
+        self.desk = desk;
+    }
+
     /// Attaches a live source for every room and paint source of the show (again after the
     /// sources were reopened), and keeps each one's inputs current.
     pub fn sync(&mut self, editor: &mut super::Editor, vision: Option<&Arc<VisionShared>>) {
@@ -759,15 +767,21 @@ impl Runtime {
                 _ => continue,
             };
             let scan = editor.scans.get(&projector);
-            let draw_dev = editor.project.camera.draw_device.as_str();
-            let own_camera = matches!(
+            let by_hand = matches!(
                 &kind,
                 SourceKind::Paint {
                     input: PaintInput::Hand,
                     ..
                 }
-            ) && !draw_dev.is_empty()
-                && scan.as_ref().is_none_or(|s| s.stats.camera != draw_dev);
+            );
+            let desk = editor.project.camera.camera_for(CameraRole::Drawing);
+            let own_camera =
+                by_hand && desk.is_some_and(|d| scan.as_ref().is_none_or(|s| s.stats.camera != d));
+            let watched = if by_hand && self.desk.is_some() {
+                self.desk.clone()
+            } else {
+                vision.cloned()
+            };
             let sim_pointer = self
                 .sim_pointer
                 .as_ref()
@@ -786,7 +800,7 @@ impl Runtime {
             };
             let inputs = Inputs {
                 scan,
-                vision: vision.cloned(),
+                vision: watched,
                 own_camera,
                 sim_pointer,
                 backdrop,

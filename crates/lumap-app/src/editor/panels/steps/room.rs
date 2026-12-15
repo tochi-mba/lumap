@@ -476,7 +476,7 @@ fn drawing_camera(
         ui.colored_label(crate::theme::LIVE, "No webcam found.");
         return;
     }
-    let wall = editor.project.camera.device.clone();
+    let wall = editor.project.camera.main_camera();
     let chosen = editor.project.camera.draw_device.clone();
     let device = if chosen.is_empty() {
         if wall.is_empty() {
@@ -554,7 +554,7 @@ fn drawing_camera(
         egui::Rect::from_min_max(egui::pos2(1.0, 0.0), egui::pos2(0.0, 1.0)),
         egui::Color32::WHITE,
     );
-    if let Some(seen) = &state.seen {
+    if let Some(seen) = state.desk_seen.as_ref().or(state.seen.as_ref()) {
         let (cw, ch) = (f64::from(seen.size.0.max(1)), f64::from(seen.size.1.max(1)));
         for hand in &seen.hands {
             let p = lumap_vision::gestures::pinch_point(hand);

@@ -38,6 +38,20 @@ pub struct Wants {
     pub presence: bool,
 }
 
+/// How often the room is looked at while nothing but presence asks.
+const PRESENCE_EVERY: Duration = Duration::from_millis(200);
+
+impl Wants {
+    /// Nothing is asked but whether anybody is there, which needs no hurry.
+    fn only_presence(&self) -> bool {
+        self.presence
+            && !self.spot
+            && !self.hands
+            && self.zones.is_empty()
+            && self.shadows.is_empty()
+    }
+}
+
 /// Motion over the whole camera picture, for room presence.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct RoomMotion {
@@ -221,7 +235,6 @@ impl Shared {
 /// The running worker.
 pub struct Vision {
     shared: Arc<Shared>,
-    thread: Option<std::thread::JoinHandle<()>>,
     camera: String,
     stream: Arc<dyn CameraStream>,
 }
@@ -237,13 +250,14 @@ impl Vision {
         let worker = Arc::clone(&shared);
         let by = camera.to_string();
         let watched = Arc::clone(&stream);
-        let thread = std::thread::Builder::new()
+        let started = std::thread::Builder::new()
             .name("lumap-vision".into())
-            .spawn(move || run(&worker, &by, &watched, models))
-            .ok();
+            .spawn(move || run(&worker, &by, &watched, models.as_deref()));
+        if let Err(e) = started {
+            log::error!("nothing can watch the camera: {e}");
+        }
         Self {
             shared,
-            thread,
             camera: camera.to_string(),
             stream,
         }
@@ -292,10 +306,9 @@ impl Vision {
 
 impl Drop for Vision {
     fn drop(&mut self) {
+        // It ends after the picture it is at. Nobody waits for that: this runs on the thread
+        // that draws.
         self.shared.stop.store(true, Ordering::Relaxed);
-        if let Some(t) = self.thread.take() {
-            let _ = t.join();
-        }
     }
 }
 
@@ -359,34 +372,40 @@ fn run(
     shared: &Shared,
     camera: &str,
     stream: &Arc<dyn CameraStream>,
-    models: Option<std::path::PathBuf>,
+    models: Option<&std::path::Path>,
 ) {
-    let mut handless = hands_missing(models.as_deref());
+    let mut handless = hands_missing(models);
     let mut last = 0u64;
     let mut spots = SpotTracker::new(SpotSettings::default());
     let mut motion: Option<MotionDetector> = None;
     let mut stays: HashMap<String, Stay> = HashMap::new();
     let mut changed = Instant::now();
     let mut classifier = GestureClassifier::new();
-    let mut hands = HandRunner::new(models);
+    let mut hands = HandRunner::default();
     let started = Instant::now();
     let mut count = 0u32;
     let mut window = Instant::now();
     let mut fps = 0.0f32;
     let mut rgba = Rgba::default();
     let mut grey = Gray::default();
+    let mut rested = Instant::now();
     while !shared.stop.load(Ordering::Relaxed) {
         let seen = stream.frames_seen();
         let Some(frame) = (seen != last).then(|| stream.latest()).flatten() else {
             std::thread::sleep(Duration::from_millis(5));
             continue;
         };
-        last = seen;
         let wants = shared
             .wants
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
+        if wants.only_presence() && rested.elapsed() < PRESENCE_EVERY {
+            std::thread::sleep(Duration::from_millis(5));
+            continue;
+        }
+        rested = Instant::now();
+        last = seen;
         let t = started.elapsed().as_secs_f64();
         if rgba.data != frame.rgba {
             changed = Instant::now();
@@ -442,7 +461,7 @@ fn run(
                 // Said once: something asked for hands, and none will ever be seen.
                 log::warn!("hands are wanted and cannot be followed: {why}");
             }
-            report.hands = hands.track(&rgba);
+            report.hands = hands.track(&rgba, models);
             report.gestures = classifier.update(report.hands.first(), t);
         }
         count += 1;
@@ -458,40 +477,48 @@ fn run(
     }
 }
 
-/// Hand tracking when this build has it and the models are installed; nothing otherwise.
+/// Hand tracking when this build has it and the models are installed; nothing otherwise. The
+/// models are loaded when the first hand is asked for, and go to the next worker afterwards: a
+/// phone that drops out and comes back starts a new one each time.
+#[derive(Default)]
 struct HandRunner {
     #[cfg(feature = "hands")]
     tracker: Option<lumap_vision::hands::HandTracker>,
+    #[cfg(feature = "hands")]
+    tried: bool,
+}
+
+/// The models a worker that ended has left.
+#[cfg(feature = "hands")]
+static SPARE: Mutex<Option<lumap_vision::hands::HandTracker>> = Mutex::new(None);
+
+#[cfg(feature = "hands")]
+impl Drop for HandRunner {
+    fn drop(&mut self) {
+        if let Some(tracker) = self.tracker.take() {
+            *SPARE.lock().unwrap_or_else(PoisonError::into_inner) = Some(tracker);
+        }
+    }
 }
 
 impl HandRunner {
-    #[cfg_attr(not(feature = "hands"), allow(clippy::needless_pass_by_value))]
-    fn new(models: Option<std::path::PathBuf>) -> Self {
-        #[cfg(feature = "hands")]
-        {
-            let tracker = models.and_then(|dir| {
-                lumap_vision::hands::HandTracker::load(&dir)
+    #[cfg(feature = "hands")]
+    fn track(&mut self, frame: &Rgba, models: Option<&std::path::Path>) -> Vec<HandPose> {
+        if !std::mem::replace(&mut self.tried, true) {
+            let spare = SPARE.lock().unwrap_or_else(PoisonError::into_inner).take();
+            self.tracker = spare.or_else(|| {
+                lumap_vision::hands::HandTracker::load(models?)
                     .map_err(|e| log::warn!("hand tracking off: {e}"))
                     .ok()
             });
-            Self { tracker }
         }
-        #[cfg(not(feature = "hands"))]
-        {
-            let _ = models;
-            Self {}
-        }
+        let tracker = self.tracker.as_mut();
+        tracker.map(|t| t.track(frame)).unwrap_or_default()
     }
 
-    #[cfg_attr(not(feature = "hands"), allow(clippy::unused_self))]
-    fn track(&mut self, frame: &Rgba) -> Vec<HandPose> {
-        #[cfg(feature = "hands")]
-        {
-            if let Some(t) = &mut self.tracker {
-                return t.track(frame);
-            }
-        }
-        let _ = frame;
+    #[cfg(not(feature = "hands"))]
+    #[allow(clippy::unused_self)]
+    fn track(&mut self, _frame: &Rgba, _models: Option<&std::path::Path>) -> Vec<HandPose> {
         Vec::new()
     }
 }
@@ -676,5 +703,42 @@ mod tests {
             Some(std::path::PathBuf::from("/somewhere/models"))
         );
         std::env::remove_var("LUMAP_MODELS");
+    }
+
+    /// A camera whose picture takes a second to be handed over.
+    struct Slow(Arc<dyn CameraStream>);
+
+    impl CameraStream for Slow {
+        fn latest(&self) -> Option<Arc<Frame>> {
+            std::thread::sleep(Duration::from_secs(1));
+            self.0.latest()
+        }
+        fn frames_seen(&self) -> u64 {
+            1
+        }
+        fn size(&self) -> (u32, u32) {
+            self.0.size()
+        }
+        fn name(&self) -> &str {
+            self.0.name()
+        }
+        fn error(&self) -> Option<String> {
+            None
+        }
+        fn stop(&self, why: &str) {
+            self.0.stop(why);
+        }
+    }
+
+    #[test]
+    fn letting_a_worker_go_waits_for_nothing() {
+        let camera = FakeCamera::solid("slow", 16, 9, [9, 9, 9, 255]);
+        let stream = camera.open("slow", &CaptureSettings::default()).unwrap();
+        let v = Vision::start("slow", Arc::new(Slow(stream)), None);
+        std::thread::sleep(Duration::from_millis(50));
+        let before = Instant::now();
+        drop(v);
+        let took = before.elapsed();
+        assert!(took < Duration::from_millis(200), "{took:?}");
     }
 }

@@ -18,10 +18,11 @@ use std::sync::Arc;
 /// picture matches a scan's own photo (see [`walkaround_sample`]). A spot is never handed
 /// another place's map or a made-up one: a camera that has moved gets its photo and no map.
 fn sample_spot_frames(editor: &Editor, hub: &mut CameraHub) -> SpotSample {
-    let device = if editor.project.camera.device.is_empty() {
+    let chosen = editor.project.camera.main_camera();
+    let device = if chosen.is_empty() {
         hub.devices().first().map(|d| d.name.clone())
     } else {
-        Some(editor.project.camera.device.clone())
+        Some(chosen)
     };
     let live = device
         .and_then(|dev| hub.stream(&dev).and_then(|s| s.latest()))

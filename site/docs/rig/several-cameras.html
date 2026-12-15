@@ -171,6 +171,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#adding-a-camera">Adding a camera</a></li>
           <li class="level-2"><a href="#scanning-with-several-cameras">Scanning with several cameras</a></li>
+          <li class="level-2"><a href="#which-camera-does-what">Which camera does what</a></li>
           <li class="level-2"><a href="#place-by-light">Place by light</a></li>
           <li class="level-2"><a href="#walkaround">Walkaround</a></li>
           <li class="level-2"><a href="#what-each-camera-is-for">What each camera is for</a></li>
@@ -213,6 +214,17 @@ for or turned on by the room's light, is careful for every camera.</p>
 the projector's light, falls behind, freezes or stops, the scan carries on with the cameras
 that work and says which one it left out and why (the sheet's <em>Participating cameras</em> pills, and
 a line on the result).</p>
+<h2 id="which-camera-does-what">Which camera does what <a class="heading-link" href="#which-camera-does-what" aria-label="Link to: Which camera does what"><span aria-hidden="true">#</span></a></h2>
+<p>Each job goes to one camera, and only a camera with a job runs:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Which camera does what"><table class="api-table">
+<thead><tr><th scope="col">Job</th><th scope="col">Camera</th></tr></thead>
+<tbody>
+<tr><td>Scans, lights, shadows, zones, gestures, recordings</td><td>the show's camera: the one on the Camera card, or the one with the purpose <em>Main</em></td></tr>
+<tr><td>Drawing with your hands</td><td>the <em>Drawing</em> camera, when there is one</td></tr>
+<tr><td>Whether anybody is in the room</td><td>an extra camera that <em>Looks at</em> <em>People in the room</em>, when there is one</td></tr>
+</tbody></table></div>
+<p>So drawing at a desk does not blind the wall. Zones are drawn on the show's camera and stay
+with it. Presence never starts an action camera by itself: its one picture is yours to spend.</p>
 <h2 id="place-by-light">Place by light <a class="heading-link" href="#place-by-light" aria-label="Link to: Place by light"><span aria-hidden="true">#</span></a></h2>
 <p>With a <em>Second view</em> or <em>Audience view</em> camera and a scanned projector, <em>Place by light</em> lights
 every projector pixel the main camera could not see in the signal colour. Carry the new camera

@@ -7,6 +7,7 @@ use super::LumapApp;
 use crate::settings::RecordPolicy;
 use lumap_core::companion::{CompanionViewMode, FollowCameraMode};
 use lumap_core::project::{CameraRole, SourceKind};
+use lumap_session::vision::Vision;
 use lumap_sources::camera_hub::User;
 use lumap_sources::live_input::camera::actioncam::{self, Life};
 use std::time::Instant;
@@ -156,9 +157,10 @@ impl LumapApp {
 
     /// What the one who watches people, hands and lights is watching for.
     fn tracking_users(&self) -> Vec<(String, User)> {
-        let Some(vision) = &self.vision else {
-            return Vec::new();
-        };
+        let name = |v: &Option<Vision>| v.as_ref().map(|v| v.camera().to_string());
+        let wall = name(&self.vision);
+        let desk = name(&self.live.desk).or_else(|| wall.clone());
+        let people = name(&self.live.people).or_else(|| wall.clone());
         let editor = &self.editor;
         let (light, hand, shadows) = self.room.needs_camera();
         let game = &editor.project.game;
@@ -185,7 +187,14 @@ impl LumapApp {
         ]
         .into_iter()
         .filter(|(is, _)| *is)
-        .map(|(_, user)| (vision.camera().to_string(), user))
+        .filter_map(|(_, user)| {
+            let camera = match user {
+                User::Presence => &people,
+                User::PaintHand => &desk,
+                _ => &wall,
+            };
+            Some((camera.clone()?, user))
+        })
         .collect()
     }
 

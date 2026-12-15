@@ -682,6 +682,8 @@ impl LumapApp {
             || self.scan.is_some()
             || self.editor.reveal.is_some()
             || self.vision.is_some()
+            || self.live.desk.is_some()
+            || self.live.people.is_some()
             || !self.editor.beams.is_empty()
             || self.record.active()
             || self.wall_sim.open

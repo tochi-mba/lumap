@@ -356,7 +356,7 @@ pub fn camera_info(app: &mut LumapApp) -> Value {
         }
     };
     json!({
-        "chosen": app.editor.project.camera.device,
+        "chosen": app.editor.project.camera.main_camera(),
         "devices": devices,
         "looking": app.camera.looking(),
         "status": status,
@@ -398,7 +398,7 @@ pub fn cameras_json(app: &mut LumapApp) -> Value {
         }));
     }
     json!({
-        "chosen": app.editor.project.camera.device,
+        "chosen": app.editor.project.camera.main_camera(),
         "cameras": rows,
         "available": app.camera.devices().iter().map(|d| json!({ "name": d.name, "id": d.id })).collect::<Vec<_>>(),
     })

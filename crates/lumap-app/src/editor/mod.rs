@@ -51,6 +51,7 @@ mod ui_tests;
 mod wall;
 mod wall_sim;
 mod wall_sim_paint;
+mod watching;
 mod window_size;
 
 pub use lumap_session::resume::{resume, Resumed};
