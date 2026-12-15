@@ -1,7 +1,7 @@
 //! Pictures of the controllers' cards, the lamps on the wall and the game that waits for a
-//! player, from made-up controllers: to look at after a change, not a check. Ignored by
-//! default because it writes files; run it on purpose, with the folder in `LUMAP_PICTURES`:
-//! `cargo test -p lumap-app -- --ignored pictures_of_several_controllers`.
+//! player, from made-up controllers: for people to look at after a change. They are drawn only
+//! when `LUMAP_PICTURES` names a folder for them. GitHub sets it for `todos/` branches and keeps
+//! every PNG found there as the run's `pictures`.
 
 use super::pad_cards_tests::{place, sony, xbox};
 use super::*;
@@ -17,6 +17,13 @@ use std::time::{Duration, Instant};
 const NORMAL: [f32; 2] = [1400.0, 860.0];
 const NARROW: [f32; 2] = [900.0, 700.0];
 
+/// The folder pictures go to, made when it is missing.
+fn folder() -> Option<PathBuf> {
+    let dir = PathBuf::from(std::env::var_os("LUMAP_PICTURES")?);
+    std::fs::create_dir_all(&dir).unwrap();
+    Some(dir)
+}
+
 /// One window with made-up controllers, and where its pictures go.
 struct Scene {
     h: Harness<'static, LumapApp>,
@@ -25,8 +32,7 @@ struct Scene {
 
 impl Scene {
     fn new([wide, high]: [f32; 2], pads: &[ControllerDevice]) -> Self {
-        let out = std::env::var("LUMAP_PICTURES").map_or_else(|_| std::env::temp_dir(), Into::into);
-        std::fs::create_dir_all(&out).unwrap();
+        let out = folder().unwrap();
         let mut editor = Editor::new(demo_project(), None);
         let light = &mut editor.project.game.lightbar;
         light.lamp_mode = LampMode::Manual;
@@ -86,13 +92,31 @@ impl Scene {
 }
 
 #[test]
-#[ignore = "writes pictures; run on purpose after a visual change"]
-fn pictures_of_several_controllers() {
-    let _settings = settings_guard();
-    let eight: Vec<_> = (0..8).map(sony).collect();
-    one_to_eight(&eight);
-    what_can_go_wrong(&eight[..4]);
-    the_room_and_a_game(&eight);
+fn pictures_of_one_to_eight_controllers() {
+    if folder().is_some() {
+        let _settings = settings_guard();
+        one_to_eight(&eight());
+    }
+}
+
+#[test]
+fn pictures_of_what_can_go_wrong_with_a_controller() {
+    if folder().is_some() {
+        let _settings = settings_guard();
+        what_can_go_wrong(&eight()[..4]);
+    }
+}
+
+#[test]
+fn pictures_of_lamps_on_the_wall_and_a_game_that_waits() {
+    if folder().is_some() {
+        let _settings = settings_guard();
+        the_room_and_a_game(&eight());
+    }
+}
+
+fn eight() -> Vec<ControllerDevice> {
+    (0..8).map(sony).collect()
 }
 
 /// The cards with one, four and eight controllers, wide and narrow.
