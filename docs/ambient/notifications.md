@@ -66,7 +66,7 @@ read as one.
 ## The glow
 
 **Notifications glow.** *Notifications glow* (or `"content": {"kind": "notice_glow"}`) is
-the banner's companion for places too far or too soft for words, such as doors seen down a
+the banner's partner for places too far or too soft for words, such as doors seen down a
 hallway. At each notification the whole surface flashes twice, quickly and up to `peak`, 0.42 s
 apart (under three flashes a second), so it is noticed from across the room; then a warm swell
 blooms from the surface's centre and rings ripple out from it; the surface then breathes with a slow heartbeat for exactly as long as the

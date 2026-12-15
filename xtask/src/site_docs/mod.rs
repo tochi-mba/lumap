@@ -1,7 +1,8 @@
 //! `cargo xtask docs`: the website's docs, made from the Markdown in `docs/`.
 //!
 //! GitHub Pages has no build step, so the HTML is committed: people change `docs/**/*.md` and
-//! `docs/nav.json`, run `cargo xtask docs`, and commit what it wrote under `site/`.
+//! `docs/nav.json`, run `cargo xtask docs`, and commit what it wrote under `site/`. The glossary is
+//! made too, from `docs/terms.json`.
 //! `cargo xtask check-site-docs` (part of `cargo xtask ci`) makes the same files in memory and
 //! fails when one on disk differs, when a guide is missing from the manifest, and when a link or
 //! a heading a page points at does not exist.
@@ -11,6 +12,7 @@ mod nav;
 mod picture;
 mod search;
 mod shell;
+mod terms;
 mod version;
 
 use anyhow::Context as _;
@@ -228,12 +230,23 @@ fn read(path: &Path) -> anyhow::Result<String> {
         .replace("\r\n", "\n"))
 }
 
-/// Everything the website's docs are made of, by its path from `site/`, and every problem.
+/// What `docs/` makes.
+#[derive(Debug)]
+struct Made {
+    /// Everything the website's docs are made of, by its path from `site/`.
+    site: BTreeMap<String, Vec<u8>>,
+    /// The Markdown of the glossary.
+    glossary: String,
+    /// Every problem found on the way.
+    problems: Vec<String>,
+}
+
+/// Makes the website's docs in memory.
 ///
 /// # Errors
 ///
 /// When a file cannot be read or `docs/nav.json` does not parse.
-fn build(root: &Path) -> anyhow::Result<(BTreeMap<String, Vec<u8>>, Vec<String>)> {
+fn build(root: &Path) -> anyhow::Result<Made> {
     let docs = root.join("docs");
     let nav: Nav = serde_json::from_str(&read(&docs.join("nav.json"))?)
         .context("docs/nav.json does not parse")?;
@@ -245,9 +258,20 @@ fn build(root: &Path) -> anyhow::Result<(BTreeMap<String, Vec<u8>>, Vec<String>)
         &read(&root.join("site/index.html"))?,
         &nav,
     ));
+    let terms =
+        terms::read(&read(&docs.join("terms.json"))?).context("docs/terms.json does not parse")?;
+    let glossary = terms::glossary(
+        &read(&docs.join(terms::PAGE)).unwrap_or_default(),
+        &terms,
+        &nav,
+    );
     let mut sources = BTreeMap::new();
     for (_, entry) in nav.pages() {
-        let Ok(text) = read(&docs.join(&entry.file)) else {
+        let text = if entry.file == terms::PAGE {
+            glossary.clone()
+        } else if let Ok(text) = read(&docs.join(&entry.file)) {
+            text
+        } else {
             continue; // Named above.
         };
         let (front, text) = front_matter(&text).unwrap_or_else(|why| {
@@ -271,6 +295,9 @@ fn build(root: &Path) -> anyhow::Result<(BTreeMap<String, Vec<u8>>, Vec<String>)
             },
         );
     }
+    problems.extend(terms::problems(&terms, |page| {
+        sources.get(page).map(|s: &Source| s.headings.as_slice())
+    }));
     let mut out = BTreeMap::new();
     let mut pictures = BTreeMap::new();
     let mut found = Vec::new();
@@ -325,7 +352,11 @@ fn build(root: &Path) -> anyhow::Result<(BTreeMap<String, Vec<u8>>, Vec<String>)
     );
     out.insert("docs.html".into(), shell::front(&nav, version).into_bytes());
     out.insert("sitemap.xml".into(), sitemap(root, &nav)?.into_bytes());
-    Ok((out, problems))
+    Ok(Made {
+        site: out,
+        glossary,
+        problems,
+    })
 }
 
 /// A page starts with its title, which is the manifest's, and has no other `h1`; levels are
@@ -422,13 +453,27 @@ fn same(path: &str, on_disk: &[u8], made: &[u8]) -> bool {
 /// when checking, the committed site is not what the Markdown makes.
 pub fn run(root: &Path, write: bool) -> anyhow::Result<()> {
     println!("==> the website's docs");
-    let (files, problems) = build(root)?;
+    let Made {
+        site: files,
+        glossary,
+        problems,
+    } = build(root)?;
     if !problems.is_empty() {
         anyhow::bail!(
             "{} problem(s) in the docs:\n  {}",
             problems.len(),
             problems.join("\n  ")
         );
+    }
+    let page = root.join("docs").join(terms::PAGE);
+    if !read(&page).is_ok_and(|on_disk| on_disk == glossary) {
+        if !write {
+            anyhow::bail!(
+                "docs/{} is not what docs/terms.json makes; change the list, run `cargo xtask docs` and commit both",
+                terms::PAGE
+            );
+        }
+        std::fs::write(&page, &glossary).with_context(|| format!("writing {}", page.display()))?;
     }
     let site = root.join("site");
     let mut stale: Vec<String> = files
@@ -471,6 +516,9 @@ pub fn run(root: &Path, write: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod terms_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests;

@@ -201,7 +201,8 @@ impl Repo {
             r#"{"about": "test", "sections": [{"title": "Rig", "description": "The wall.", "anchor": "rig", "pages": [
                 {"file": "rig/a.md", "title": "A", "description": "Everything about the letter A."},
                 {"file": "rig/b.md", "title": "B", "description": "Everything about the letter B.", "anchor": "bee"},
-                {"file": "reference/whats-new/1-2.md", "title": "New", "description": "What changed in 1.2."}]}],
+                {"file": "reference/whats-new/1-2.md", "title": "New", "description": "What changed in 1.2."},
+                {"file": "reference/glossary.md", "title": "Glossary", "description": "What each word means here."}]}],
               "left_out": [{"file": "notes.md", "why": "for writers"}], "moved": ["old.md"]}"#,
         );
         repo.write(
@@ -211,6 +212,14 @@ impl Repo {
         repo.write(
             "docs/rig/b.md",
             "---\nupdated: 2026-12-15\n---\n# B\n\n## Two\n\n## Three \u{2192}\n\ntext\n",
+        );
+        repo.write(
+            "docs/reference/glossary.md",
+            "---\nupdated: 2026-12-15\n---\n# Glossary\n",
+        );
+        repo.write(
+            "docs/terms.json",
+            r#"[{"name": "Big B", "also": [], "how": "N", "goes_to": "rig/b.md#two", "group": "Letters", "says": "The second letter, big."}]"#,
         );
         repo.write(
             "docs/reference/whats-new/1-2.md",
@@ -226,7 +235,7 @@ impl Repo {
     }
 
     fn problems(&self) -> String {
-        build(&self.0).unwrap().1.join("\n")
+        build(&self.0).unwrap().problems.join("\n")
     }
 }
 
@@ -366,6 +375,26 @@ fn a_new_version_is_not_released_with_the_old_one_on_the_site() {
         "{}",
         repo.problems()
     );
+}
+
+#[test]
+fn the_glossary_is_made_and_a_change_to_it_by_hand_is_noticed() {
+    let repo = Repo::new("glossary");
+    run(&repo.0, true).unwrap();
+    let path = repo.0.join("docs/reference/glossary.md");
+    let page = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        page.ends_with(
+            "## Letters\n\n### Big B\n\nThe second letter, big.\n\nMore about it: [B](../rig/b.md#two).\n"
+        ),
+        "{page}"
+    );
+    run(&repo.0, false).unwrap();
+    repo.write("docs/reference/glossary.md", &(page + "\nMore.\n"));
+    let why = run(&repo.0, false).unwrap_err().to_string();
+    assert!(why.contains("docs/terms.json"), "{why}");
+    run(&repo.0, true).unwrap();
+    run(&repo.0, false).unwrap();
 }
 
 #[test]

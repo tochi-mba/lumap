@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: docs
 files: [xtask/src/site_docs/markdown.rs, xtask/src/site_docs/mod.rs, xtask/src/site_docs/tests.rs, site/docs.css, docs/STYLE.md]
-depends: [docs-links-2-one-term-list]
+depends: []
 added: 2026-12-15
 ---
 The owner's wish (2026-12-15): as on Wikipedia, a reader who does not know a word, for example

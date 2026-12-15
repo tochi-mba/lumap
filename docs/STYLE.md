@@ -100,6 +100,21 @@ They go under a "How it works" heading at the end of the page, or in the develop
 
 A page for users over about 1,200 words is two pages. Split it by task.
 
+## Words that get a link by themselves
+
+`docs/terms.json` has every word that lumap uses in a way of its own. `cargo xtask docs` makes the
+glossary from it and links the first mention of each in a section to the page that explains it, so
+write the word and leave the link out. At most one link comes to 25 words.
+
+- **A new name** gets its sentence on the page it belongs to and a line in `docs/terms.json`: `name`,
+  `also` (other spellings), `goes_to` (the page and heading), `group`, and `says` (one or two plain
+  sentences, 45 words at most: people read it in a small box).
+- **`how`** says which mentions count: `N` a name, only with these capitals; `W` a word in any
+  capitals, also its plural; `H` an ordinary word too (window, look), which is never linked by
+  itself. Link it by hand to `../reference/glossary.md#window` where a reader needs it.
+- **A changed name** is one changed line there. Never write `docs/reference/glossary.md` by hand, but
+  for its first lines.
+
 ## The word list
 
 One word for each thing. Use the word in the first column. The words in the last column are not

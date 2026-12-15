@@ -1037,11 +1037,11 @@ The sweep of light after a scan that draws the edges and surfaces lumap found on
 
 More about it: [Scan the room](../rig/scan.md#what-it-found).
 
-### drift
+### projector drift
 
 A projector or the camera has moved a little since the scan, so the pictures no longer sit where they did.
 
-Also: Check projector drift.
+Also: Check projector drift, drift check.
 
 More about it: [The Calibration Studio](../rig/calibration-studio.md).
 
