@@ -55,3 +55,5 @@ Done looks like:
 - The three automation recipes were built once in the app as written and work (say so in the
   PR).
 - Each page fits the template and has at least one picture.
+
+Note (2026-12-15, doc-links): 2026-12-15, every Ambient and Interactive page read in full. More faults: room-lamp.md leaves out the whole Controller Lamp card (docs-links-1-explain-every-name writes it); notifications.md has OKLab and k-means; presence.md 'debounced and has hysteresis'; automations.md repeats itself at the end and says 'wall notice' where the app says 'Wall toast'; room-switch.md lacks the drift watch that What's new 0.14 links it for; interactive/companion.md is one sentence of about 100 words in jargon and never says what the companion is for; zones-and-gestures.md says everything twice, points at 'the hand models above' that are not there and says 'on another step'; co-pilot.md says 'Map canvas'; game-mode.md says 'through the stage's one owner'; phone-remote.md ends in an HTTP API that belongs to the developers.
