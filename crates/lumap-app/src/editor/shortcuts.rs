@@ -545,7 +545,6 @@ mod tests {
         let ctx = egui::Context::default();
         let mut took = String::new();
         let input = egui::RawInput {
-            modifiers,
             events: vec![egui::Event::Key {
                 key,
                 physical_key: None,

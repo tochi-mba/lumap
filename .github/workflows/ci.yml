@@ -75,7 +75,27 @@ jobs:
           toolchain: 1.97.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: The docs pages are what docs/ makes
+        id: pages
         run: cargo run -p xtask -- check-site-docs
+      - name: Make the pages that are out of date
+        if: failure() && steps.pages.outcome == 'failure'
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends libasound2-dev
+          cargo run -p xtask -- reference
+          cargo run -p xtask -- platforms
+          cargo run -p xtask -- docs
+      - name: Offer them, ready to commit
+        if: failure() && steps.pages.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: docs-pages
+          if-no-files-found: ignore
+          path: |
+            docs/reference/
+            site/docs.html
+            site/docs/
+            site/images/
+            site/sitemap.xml
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"

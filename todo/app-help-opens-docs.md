@@ -4,7 +4,7 @@ title: Help in the app: a Help menu, a help link on each workspace and hard card
 status: open
 priority: 2
 area: app
-files: [crates/lumap-app/src/editor/panels/shell.rs, crates/lumap-app/src/editor/panels/command_palette.rs, crates/lumap-app/src/editor/panels/dialogs.rs, crates/lumap-app/src/editor/panels/start.rs, crates/lumap-app/src/editor/panels/settings.rs, crates/lumap-app/src/editor/shortcuts.rs, crates/lumap-sources/src/live_input/os.rs, installer/build.ps1, installer/lumap.iss, docs/manual.md]
+files: [crates/lumap-app/src/editor/panels/shell.rs, crates/lumap-app/src/editor/panels/command_palette.rs, crates/lumap-app/src/editor/panels/dialogs.rs, crates/lumap-app/src/editor/panels/start.rs, crates/lumap-app/src/editor/panels/settings.rs, crates/lumap-app/src/editor/shortcuts.rs, crates/lumap-sources/src/live_input/os.rs, installer/build.ps1, installer/lumap.iss, docs/get-started/window.md]
 depends: [docs-site-generator, docs-manual-split-by-workspace]
 added: 2026-12-14
 ---

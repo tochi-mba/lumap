@@ -1,6 +1,6 @@
 //! The part of `cargo xtask check-docs` that reads names off the screen: every interface name a
-//! document puts in *italic* or **bold** must be a string the code has, and the keyboard tables
-//! must list exactly the keys of the app's own cheat sheet.
+//! document puts in *italic* or **bold** must be a string the code has. (The keyboard, OSC and
+//! command line pages are written from the code, so they need no check here.)
 //!
 //! A label is looked for in the string literals of every `.rs` file under `crates/`. A literal
 //! with `{...}` placeholders (`format!("Open {out} window")`) matches any text in their place,
@@ -461,8 +461,10 @@ fn blank_parens(text: &str) -> String {
     out
 }
 
-/// A phrase with every `<placeholder>` written as `...`, which matches anything.
+/// A phrase with every `<placeholder>` written as `...`, which matches anything. Markdown writes
+/// one as `\<placeholder>`, so that it is not taken for HTML.
 fn placeholders_to_dots(text: &str) -> String {
+    let text = &text.replace("\\<", "<");
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(open) = rest.find('<') {
@@ -514,108 +516,6 @@ pub fn missing_labels(file: &str, text: &str, strings: &Strings) -> Vec<String> 
             ));
         }
     }
-    problems
-}
-
-/// One key of the app's cheat sheet (`SHORTCUTS` in `panels/widgets.rs`), folded for comparing.
-#[must_use]
-pub fn fold_key(key: &str) -> String {
-    key.replace(['–', '—'], "-")
-        .replace('×', "x")
-        .replace('`', "")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// The keys of `const SHORTCUTS` in Rust source: the first string of every `("key", "what")`
-/// pair inside it.
-#[must_use]
-pub fn shortcut_keys(source: &str) -> Vec<String> {
-    let Some(start) = source.find("SHORTCUTS: &[") else {
-        return Vec::new();
-    };
-    let body = &source[start..];
-    let body = &body[..body.find("\n];").unwrap_or(body.len())];
-    let literals = string_literals(body);
-    // Group names stand alone; pairs are a key then a description. A group is a literal
-    // followed by a line that opens `&[`.
-    let mut keys = Vec::new();
-    let lines: Vec<&str> = body.lines().collect();
-    let mut groups = Vec::new();
-    for (i, line) in lines.iter().enumerate() {
-        if lines
-            .get(i + 1)
-            .is_some_and(|n| n.trim_start().starts_with("&["))
-        {
-            groups.extend(string_literals(line));
-        }
-    }
-    let mut rest: Vec<String> = literals
-        .into_iter()
-        .filter(|l| !groups.contains(l))
-        .collect();
-    while rest.len() >= 2 {
-        keys.push(fold_key(&rest.remove(0)));
-        rest.remove(0);
-    }
-    keys
-}
-
-/// The first cell of every row of the Markdown tables between `heading` and the next `## `
-/// heading, or of the HTML table after `heading`.
-#[must_use]
-pub fn key_cells(text: &str, heading: &str, html: bool) -> Vec<(usize, String)> {
-    let Some(start) = text.find(heading) else {
-        return Vec::new();
-    };
-    let base = text[..start].matches('\n').count();
-    let section = &text[start..];
-    let mut out = Vec::new();
-    if html {
-        let end = section.find("</table>").unwrap_or(section.len());
-        for (i, line) in section[..end].lines().enumerate() {
-            let Some(cell) = line.trim().strip_prefix("<tr><td>") else {
-                continue;
-            };
-            let cell = &cell[..cell.find("</td>").unwrap_or(cell.len())];
-            out.push((base + i + 1, fold_key(&super::strip_tags(cell))));
-        }
-    } else {
-        let end = section[heading.len()..]
-            .find("\n## ")
-            .map_or(section.len(), |e| e + heading.len());
-        for (i, line) in section[..end].lines().enumerate() {
-            let Some(row) = line.trim().strip_prefix('|') else {
-                continue;
-            };
-            let cell = row.split('|').next().unwrap_or("").trim();
-            if cell == "Key" || cell.chars().all(|c| c == '-' || c == ':') {
-                continue;
-            }
-            out.push((base + i + 1, fold_key(cell)));
-        }
-    }
-    out
-}
-
-/// Keys the app has that a document's table leaves out, and keys the table has that the app
-/// does not.
-#[must_use]
-pub fn shortcut_drift(file: &str, cells: &[(usize, String)], keys: &[String]) -> Vec<String> {
-    let mut problems: Vec<String> = keys
-        .iter()
-        .filter(|k| !cells.iter().any(|(_, c)| c == *k))
-        .map(|k| {
-            format!("{file}: the keyboard table leaves out `{k}` (SHORTCUTS in panels/widgets.rs)")
-        })
-        .collect();
-    problems.extend(
-        cells
-            .iter()
-            .filter(|(_, c)| !keys.contains(c))
-            .map(|(line, c)| format!("{file}:{line}: the keyboard table lists `{c}`, which the app's SHORTCUTS do not have")),
-    );
     problems
 }
 

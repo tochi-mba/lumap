@@ -1,0 +1,18 @@
+---
+updated: 2026-12-15
+related: [go-live.md, ../get-started/files.md]
+---
+# Setlists
+
+Play several saved shows in a row.
+
+The **Show playlist** card (Perform, *Show* tab) plays several saved shows in a row: each one opens, runs
+from its first cue, rests for its gap and hands over to the next, and the room returns to the
+ambient scene at the end. Nothing is recorded unless a show's *Record this show* is ticked. A
+show with a *Countdown* counts down on the projectors before it opens ("Next: finale").
+Name the list and **Save setlist** to keep it as a `name.lumap-setlist.toml` file (shows in its
+folder are written relative to it, so the folder can move to the show computer); **Open
+setlist** brings one back, and **Open last setlist** (here and in LIVE LOCK) reopens the one
+saved or opened last. In LIVE LOCK the **Setlist** section lists the shows with the one
+on marked, says where it is (*Show 2 starts in 5 s*), and has **Play setlist**, **Next show**,
+**Stop setlist** and **Open a setlist**.

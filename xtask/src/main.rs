@@ -436,7 +436,7 @@ fn fn_in_tree(name: &str) -> bool {
     false
 }
 
-/// `cargo xtask platforms`: writes docs/platforms.md. `check-platforms`: verifies the json and
+/// `cargo xtask platforms`: writes docs/reference/platforms.md. `check-platforms`: verifies the json and
 /// that the Markdown is current.
 fn platforms(write: bool) -> anyhow::Result<()> {
     let p = load_platforms()?;
@@ -445,14 +445,22 @@ fn platforms(write: bool) -> anyhow::Result<()> {
         bail!("docs/platforms.json: {}", problems.join("; "));
     }
     let md = render_platforms(&p);
-    let path = root().join("docs/platforms.md");
+    let path = root().join("docs/reference/platforms.md");
+    let current = std::fs::read_to_string(&path)
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
+    // The front matter (the date, the related pages) is a person's to set.
+    let front = current
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.find("\n---\n"))
+        .map_or("", |end| &current[..end + "---\n\n---\n".len()]);
+    let md = format!("{front}{md}");
     if write {
         std::fs::write(&path, &md).with_context(|| format!("writing {}", path.display()))?;
         println!("wrote {}", path.display());
     } else {
-        let current = std::fs::read_to_string(&path).unwrap_or_default();
-        if current.replace("\r\n", "\n") != md {
-            bail!("docs/platforms.md is stale; run `cargo xtask platforms`");
+        if current != md {
+            bail!("docs/reference/platforms.md is stale; run `cargo xtask platforms`");
         }
         println!("==> platforms table is current ({} rows)", p.rows.len());
     }

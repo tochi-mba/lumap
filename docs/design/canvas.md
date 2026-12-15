@@ -1,0 +1,32 @@
+---
+updated: 2026-12-15
+related: [whole-room.md, ../reference/shortcuts.md]
+---
+# The canvas
+
+Zoom, move around, and edit on the wall itself.
+
+**Canvas**: scroll to zoom, middle-drag or Ctrl-drag to pan, `0` fits. `G` toggles a grid in
+output space, `S` snapping to edges, centre and grid lines.
+
+**Edit on the wall**: while not in show mode, output windows draw the same handles as the
+canvas and accept the same drags and keys, so you can calibrate while looking at the
+surface. *Edit on the wall* in Design's toolbar turns it off. The cursor hides after two seconds
+of stillness on an output.
+
+**Right-click on the canvas**: on a surface (it becomes the selection; one already in a
+multi-selection keeps the others) the tree's menu plus *Zoom to this surface*, *Bend into a
+curve* / *Back to four corners*, *Match source aspect*, *Look closer with the camera*,
+*Check alignment on the wall* and *Copy surface*; on a corner *Reset this corner*, *Snap to
+the room edge* and *Pin this corner*; on a cut-out point *Delete this cut-out point* and
+turning the cut-out inside out; on a pin *Remove this pin*; on empty canvas *+ Add surface
+here*, *+ Pick surface here (Magic Wand)*, *Paste surface here*, the grid, snap and scan
+overlays, the views and *Fit the view*. On the stage, a projector offers its window,
+*Identify this projector*, *Put on a display*, *Scan it with the camera*, blends and *Lights
+up in show mode*; empty stage offers *+ Add a projector*, *Make one projector per display*
+and blends for every projector. In Rig a projector's card has the same menu plus a name
+field, *Test pattern on it*, the wall checks and *Delete this projector*; the Camera card's
+menu turns, mirrors, shows and holds the camera and opens the Calibration Studio; an extra
+camera's row sets what it is for, renames and removes it. A finished scan's picture and its
+found surfaces offer *Review them in Map*, the reveal, an effect, close-ups, Claude and the
+picture's layers.

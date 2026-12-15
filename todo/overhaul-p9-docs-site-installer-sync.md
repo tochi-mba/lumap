@@ -4,7 +4,7 @@ title: Sync docs/site/README/installer with lumap 2.0 and validate snippets auto
 status: open
 priority: 3
 area: site
-files: [README.md, docs/manual.md, docs/platforms.json, site/index.html, site/docs.html, installer/build.ps1, installer/lumap.iss, xtask/src/main.rs]
+files: [README.md, docs/get-started/window.md, docs/platforms.json, site/index.html, site/docs.html, installer/build.ps1, installer/lumap.iss, xtask/src/main.rs]
 depends: [overhaul-p9-ci-perf-coverage-harness]
 added: 2026-12-12
 ---

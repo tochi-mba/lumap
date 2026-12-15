@@ -9,11 +9,13 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 ### Added
 
 - Every user guide can be read on the website, with a list of all pages beside it: <https://tochi-mba.github.io/lumap/docs.html>. `cargo xtask docs` makes the pages from `docs/`.
+- Keyboard shortcuts, OSC addresses and the command line each have a page written from the code (`docs/reference/`), so they are always what the app does. `lumap <command> --help` ends with an example of every command.
 - The phone remote's QR code opens an `https` page, so *Hold to talk* and the light sensor can work on a phone. The phone warns once about the certificate lumap made itself; the plain link stands under the QR code for a phone that will not go past that, and is what the QR code shows when the secure address cannot open.
 - *Mix in linear light*, a switch in a projector's *Colour & white balance* (`/output/<id>/linear_light`): layers add up the way light does, so a crossfade does not dip and soft edges and added layers keep their colour. It is off until you switch it on, because see-through layers come out brighter. Not yet judged on a real wall.
 
 ### Changed
 
+- The manual is many short pages now, one for each job, in the order of the app's workspaces: Get started, Rig, Design, Ambient, Interactive, Perform, Reference and Developers. Old links still land on a page that says where the text went.
 - The whole-room view and the companion's view of the wall take the projectors' pictures from the graphics card instead of drawing them again on the processor.
 - A projector's picture is drawn once however many places show it: the canvas, the stage and the monitors use what its window already drew, and a still scene is not drawn or blurred again at all.
 - Pictures, masks and effects nothing shows any more leave the graphics card after about twenty seconds, so a long session no longer fills its memory.

@@ -4,7 +4,7 @@ title: Rewrite the Rig pages as tasks: projectors, blending, the camera and the 
 status: open
 priority: 3
 area: docs
-files: [docs/manual.md, docs/controllers.md, docs/platforms.json]
+files: [docs/rig/projectors.md, docs/rig/controllers.md, docs/platforms.json]
 depends: [docs-manual-split-by-workspace, docs-screenshots-five-workspaces]
 added: 2026-12-14
 ---

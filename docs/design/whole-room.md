@@ -1,0 +1,42 @@
+---
+updated: 2026-12-15
+related: [picking-surfaces.md, design-on-the-room.md, ../rig/scan.md]
+---
+# The whole room
+
+Work on the picture of your real room after a scan.
+
+## Whole room
+
+**Whole room** (Design, once any projector has a scan). The toolbar's one *View* switcher
+chooses what the canvas shows: *Projector* is one projector's own picture, and once a scan
+exists it also lists *Whole room*, each extra camera and each audience seat (before a scan
+they are not listed: there is nothing to draw them from). *Whole room* shows the room as the
+camera sees it: the scan's photo, lit by what every scanned projector is showing, with each
+surface outlined where it lands in the room and named. Click a surface to select it; its
+handles are edited back in the projector's own picture (pick *Projector* in *View*). The
+picture is redrawn a few times a second.
+
+## Map with the wall
+
+**Map with the wall** (Design). The toolbar is in groups: *+ Add* (a surface, a cut-out, a
+straight screen), *Tools* (what works on the scan's wall photo, and *Mappings*), *Overlays*,
+*Snap*, *Edit on the wall* and *Fit view*. *Wall photo* (in *Overlays*) draws what the
+projector sees over the canvas (slider for strength). With snapping on (S), corners snap to
+real corners and edges.
+*+ Add ▸ Straight screen* adds the biggest screen that looks upright and rectangular from
+where the camera stood, however the projector leans: *Whole picture* squares up the whole
+projection (what stands in front of the wall is lit too), *Clear wall only* keeps to wall with
+nothing in front of it. Put the camera where the audience sits before scanning, then fine-tune
+the corners by hand if you like.
+*Tools ▸ Find surfaces* shows what the scan found as dashed outlines: click one, then *Use only
+this* or *Combine all into one*. *Tools ▸ Pick Surface*: click anything on the photo to outline
+it, then *Make a surface* or *Cut it out of* the selected surface. The strip of the tool in use,
+the found areas and the *Simulate room optics* pill are stacked in the canvas's top-left corner,
+so none covers another. *Hands* appears beside *Edit on the wall* while that is on: pinch near a
+corner on the wall to grab it. A quad surface's inspector also offers the *Fit to scan* menu:
+*Snap to edges* (pulls each side onto the strongest edge in the white scan photo), *Make level*
+(squares a tilted rectangle to real horizontal and vertical on the scanned wall) and *Square to
+the object* (a rectangle on the object as the camera sees it). The inspector warns whenever an
+unreached shadow sits right beside one of the surface's edges
+(`/lab/scan/<id>/unreached.png`).

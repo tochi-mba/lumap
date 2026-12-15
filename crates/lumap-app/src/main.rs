@@ -44,7 +44,7 @@ struct Args {
     #[arg(long)]
     osc_port: Option<u16>,
 
-    /// Serve the lab: a local automation API for driving lumap from scripts (see docs/lab.md).
+    /// Serve the lab: a local automation API for driving lumap from scripts (see docs/developers/lab.md).
     #[arg(long)]
     lab: bool,
 

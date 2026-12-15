@@ -4,7 +4,7 @@ title: A Developers area apart from the user docs: games, the companion SDK, con
 status: open
 priority: 3
 area: docs
-files: [site/docs.html, site/index.html, docs/companion.md, docs/game-dev-kit.md, docs/controllers.md, docs/lab.md, docs/audience-view.md, README.md, examples/unity-starter/README.md, examples/atelier-room-game.lumap.toml]
+files: [site/docs.html, site/index.html, docs/developers/companion.md, docs/developers/game-kit.md, docs/rig/controllers.md, docs/developers/lab.md, docs/interactive/audience-view.md, README.md, examples/unity-starter/README.md, examples/atelier-room-game.lumap.toml]
 depends: [docs-site-generator, docs-manual-split-by-workspace]
 added: 2026-12-14
 ---

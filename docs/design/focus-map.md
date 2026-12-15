@@ -1,0 +1,45 @@
+---
+updated: 2026-12-15
+related: [clocks.md, ../rig/scan.md]
+---
+# Focus map and room realism
+
+See where the picture is sharp enough for text before you put any there.
+
+**See the focus & room realism** (the canvas toolbar). A projector is sharp at one distance:
+a box close to the lens, or a lamp well in front of the wall, gets a softer picture than the
+wall, and the scan measures how soft. *Focus map* lays that over the canvas: clear where the
+picture is sharp, tinted in signal where it is soft (no fine text or thin lines), in the live
+colour where it is blurred (broad looks only: colour, light, big shapes), and grey where the
+scan read nothing (unknown, not sharp). A key in the corner gives the bands in projector
+pixels of blur (sharp under about 5 px, soft to about 24, blurred beyond), and the pointer
+reads the blur under it ("12 px blur: soft: no fine text"). *Simulate room optics* (in
+*Overlays*, off until you turn it on) draws the canvas, stage view, and *Whole room* view the
+way the room really shows them: blurred by the scan's focus, dimmed where objects cast shadows
+or block the beam, and lifted slightly by room light washout so you see shadows and readability
+gaps before going live. While it is on, a pill on the canvas says so. It is a preview only: the
+projectors themselves always stay sharp, and toggling it off shows the clean unshaded scene.
+
+## Put text where it can be read
+
+Words and clock figures need a surface that is in focus, flat and dark.
+
+- After a scan, the Library says *Best for clock/text: \<surface>* (click it to select that
+  surface), and warns in the live colour when a target surface is out of focus or read badly; hover for why.
+- The *Widget gallery* checks the surface first. A surface smaller than 48 x 32 projector pixels,
+  or one the scan found blurred, greys out every *Add* button with the reason, for example
+  *... is too blurry for small text: pick a sharper surface, or refocus the projector and scan
+  again.* With no scan only the size is checked.
+- A clock's inspector offers *Flat sharp bands for text* from the scan: *Use \<projector> ·
+  \<band>* moves the surface showing the clock onto that band.
+- A widget is light on black: nothing is drawn behind it, so where it is clear the wall stays
+  dark.
+
+## Focus, optics and room features
+
+*Focus map*, *Simulate room optics*, *Unreached shadows* and *Room features* are in Design's
+*Overlays* menu and are described above. The scan
+results sheet has the same layers as toggles (*Relief*, *Focus blur*, *Unreached shadows*,
+*Troubles*, *Room features*). Room features also have their own list in Design's **Library**,
+with *Put light here* to frame a ledge; see [Room effects that read the scan](room-effects.md)
+for what the room effects do with them.

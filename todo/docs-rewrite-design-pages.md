@@ -4,7 +4,7 @@ title: Rewrite the Design pages as tasks: surfaces, warps, masks, the library an
 status: open
 priority: 3
 area: docs
-files: [docs/manual.md, docs/room-effects.md, docs/audience-view.md, crates/lumap-core/src/looks.rs]
+files: [docs/design/surfaces.md, docs/design/room-effects.md, docs/interactive/audience-view.md, crates/lumap-core/src/looks.rs]
 depends: [docs-manual-split-by-workspace, docs-screenshots-five-workspaces]
 added: 2026-12-14
 ---

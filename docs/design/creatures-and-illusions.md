@@ -1,0 +1,33 @@
+---
+updated: 2026-12-15
+related: [library.md, ../interactive/audience-view.md]
+---
+# Mote and 3D illusions
+
+A small creature that walks the wall, and objects that look solid.
+
+## Mote, the pet
+
+A small creature drawn live, walking a path on its surface. Add it with the *Mote Pet* tile or
+*+ Add* > *Mote Pet*. Settings: *Pose* (*Idle*, *Walk*, *Sit*, *Leap*, *Sleep*, *Greet*), *Mood*
+(*Calm*, *Playful*, *Curious*, *Sleepy*; it also sets how briskly it walks), *Path* (where it
+stands along its path), *Scale*, *Pet colour*, *Path waypoints* (*+ Waypoint*, *Reset path*, an x
+and y per point; with none it walks a flat ledge near the bottom), and *Patrol speed* (in the
+*Walk* pose it walks the path and back by itself; 0 walks on the spot). After a scan, *Snap path
+to scanned ledge* puts its path on the longest ledge under its surface, *Roam every ledge* walks
+them all, and *Ledge to walk* picks one. Without a scan or a ledge the button is greyed out and
+says why (*Scan this projector in Setup first, ...*, *The scan found no ledge under the surface
+Mote is on.*). Addresses: `/source/<id>/pose`, `mood` (by name), `position`, `scale`, `patrol`.
+
+## 3D illusions
+
+An object drawn so it looks solid from one seat: *3D Globe* (a turning banded sphere),
+*Recessed Box Hole* (a hole into the wall) and *Floating 3D Sprite* (a glowing billboard). Add one
+from the *Creatures & 3D* tiles or *+ Add* > *3D Illusion*. Settings: *3D Shape*, *Viewpoint*,
+*Radius*, *Anchor X*, *Anchor Y*, *Depth* (under 1 it floats in front of the wall, over 1 it sits
+behind it; for the box hole, how deep the hole goes), *Spin speed* and *Illusion colour*.
+Addresses: `/source/<id>/radius`, `spin_speed`, `position/x`, `position/y`, `position/depth`.
+
+A viewpoint is a seat: in the scan's *Walk around the room (one camera)*, tick *I watch from
+here* on a photo spot. With no viewpoint (*(none)*), or one without four usable points, the
+object is drawn with no warp for any seat, so the 3D effect does not hold.

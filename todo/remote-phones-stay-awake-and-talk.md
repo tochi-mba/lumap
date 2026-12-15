@@ -4,7 +4,7 @@ title: Check on real phones that the remote keeps the screen on and Hold to talk
 status: open
 priority: 2
 area: remote
-files: [crates/lumap-control/assets/remote.js, crates/lumap-control/assets/remote-ask.js, docs/manual.md]
+files: [crates/lumap-control/assets/remote.js, crates/lumap-control/assets/remote-ask.js, docs/interactive/phone-remote.md]
 depends: []
 added: 2026-12-14
 ---
