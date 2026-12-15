@@ -203,6 +203,10 @@ impl Editor {
             .iter()
             .filter_map(|slot| match status(&slot.hub_key()) {
                 CameraStatus::Failed(_) => Some(format!("{} (no picture)", slot.name)),
+                CameraStatus::NeedsRestart(_) => Some(format!(
+                    "{} (take its battery out and put it back)",
+                    slot.name
+                )),
                 CameraStatus::Frozen { .. } => Some(format!("{} (frozen)", slot.name)),
                 _ => None,
             })
@@ -538,6 +542,14 @@ mod tests {
             .preflight_cameras(only(CameraStatus::Failed("gone".into())))
             .unwrap();
         assert_eq!(gone.text, "Camera trouble: sofa (no picture)");
+        let ended = e
+            .preflight_cameras(only(CameraStatus::NeedsRestart("ended".into())))
+            .unwrap();
+        assert!(!ended.ok);
+        assert_eq!(
+            ended.text,
+            "Camera trouble: sofa (take its battery out and put it back)"
+        );
     }
 
     #[test]

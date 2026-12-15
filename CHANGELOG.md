@@ -6,6 +6,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+### Added
+
+- An action camera's card says what its live picture costs before it is asked for (one picture each time the camera is switched on), that leaving its Wi-Fi ends it, when the camera cannot be reached, and when it *needs restarting* (its battery out and in). The go-live check and the lab tell that apart from a camera that is only late.
+
 ### Fixed
 
 - *Look through it* shows the picture right under its button and scrolls to it, where it used to open further down, out of sight.

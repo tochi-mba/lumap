@@ -301,3 +301,50 @@ fn with_one_wifi_adapter_no_join_is_offered_and_a_second_adapter_is_recommended(
         .query_by_label("Recommended: a second (USB) Wi-Fi adapter for the action camera.")
         .is_some());
 }
+
+#[test]
+fn an_action_camera_s_card_says_what_its_picture_costs_and_when_it_needs_restarting() {
+    use lumap_sources::live_input::camera::actioncam::{
+        ACTIONCAM_AWAY_MSG, ACTIONCAM_COST, ACTIONCAM_KEEP, ACTIONCAM_SPENT_ADVICE,
+    };
+    let _settings = settings_guard();
+    let kind = CameraKind::ActionCam {
+        // An address of this machine nothing answers at: the camera is a fake.
+        address: "127.0.0.9".into(),
+        adapter: None,
+    };
+    let key = kind.stream_key();
+    let mut h = with_extra("sofa", &key, [40, 40, 40, 255]);
+    let rig = Arc::new(FakeCamera::solid(&key, 64, 36, [40, 40, 40, 255]));
+    h.state_mut().camera = listed(CameraHub::new(Arc::clone(&rig) as Arc<_>));
+    h.state_mut()
+        .editor
+        .edit(move |p| p.camera.views[0].kind = kind);
+    settle(&mut h);
+    // Before anybody looks: what looking costs, while it can still be decided.
+    assert!(h.query_by_label(ACTIONCAM_COST).is_some());
+
+    click(&mut h, "Look through sofa");
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("sofa camera picture").is_some()
+    }));
+    h.run_steps(2);
+    assert!(h.query_by_label(ACTIONCAM_KEEP).is_some());
+    assert!(h.query_by_label(ACTIONCAM_COST).is_none());
+
+    // It ends: the pill is its own, and nothing promises it will come back by itself.
+    let told = format!("The camera ended its live picture. {ACTIONCAM_SPENT_ADVICE}");
+    let hold = h.state().camera.stream(&key).unwrap();
+    hold.stop(&told);
+    let status = h.state().camera.status_for(&key);
+    assert!(
+        matches!(&status, crate::editor::camera::CameraStatus::NeedsRestart(why) if *why == told),
+        "{status:?}"
+    );
+
+    // A camera out of reach is said to be that.
+    assert!(lumap_sources::live_input::camera::actioncam::out_of_reach(
+        &format!("cannot play video {key}: {ACTIONCAM_AWAY_MSG}. Nothing answered")
+    ));
+}

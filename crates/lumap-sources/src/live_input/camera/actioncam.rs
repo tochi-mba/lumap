@@ -49,6 +49,29 @@ pub const ACTIONCAM_AWAY_MSG: &str = "This computer is not on the action camera'
 pub const ACTIONCAM_SPENT_ADVICE: &str = "This camera gives its live picture once each time it \
     is switched on: take its battery out, put it back, switch it on and join its Wi-Fi again.";
 
+/// Said of an action camera before its picture is first asked for: what asking costs.
+pub const ACTIONCAM_COST: &str = "This camera gives its live picture once each time it is \
+    switched on, and its own buttons stop working once that picture ends. Switch it on and look \
+    through it when you are ready to use it.";
+/// Said while its picture runs: what ends it.
+pub const ACTIONCAM_KEEP: &str = "Stay on this camera's Wi-Fi: leaving it ends the picture \
+    until its battery has been out. If this computer goes back to another network by itself, \
+    turn off \"Connect automatically\" for that network while you use the camera.";
+
+/// True for a camera's problem that only taking its battery out mends: it has given its one
+/// picture, and that has ended.
+#[must_use]
+pub fn needs_restart(why: &str) -> bool {
+    why.contains(ACTIONCAM_SPENT_ADVICE)
+}
+
+/// True for the problem of an action camera nothing answers for: this computer is not on its
+/// Wi-Fi, or the camera has switched that off.
+#[must_use]
+pub fn out_of_reach(why: &str) -> bool {
+    why.contains(ACTIONCAM_AWAY_MSG)
+}
+
 /// How long the camera is given to start its picture ([`ActionCamConfig::start_timeout`]).
 const START: Duration = Duration::from_secs(10);
 /// How long the control channel is given to answer.
@@ -139,6 +162,44 @@ type Cameras = Mutex<HashMap<String, Arc<Mutex<Known>>>>;
 fn cameras() -> &'static Cameras {
     static CAMERAS: OnceLock<Cameras> = OnceLock::new();
     CAMERAS.get_or_init(Cameras::default)
+}
+
+/// What has become of the one picture a camera gives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Life {
+    /// lumap has not had it since the camera was switched on, or is asking for it now.
+    NotAsked,
+    /// It runs, whether anybody watches it or not.
+    Running,
+    /// It has ended (why, and what to do).
+    Ended(String),
+}
+
+/// What has become of the picture of the camera `device` names (its `actioncam://` key).
+/// Never waits, so a panel can ask every frame.
+#[must_use]
+pub fn life(device: &str) -> Life {
+    let cfg = ActionCamBackend::default().resolve_target(device);
+    let Ok(host) = cfg.host.parse::<Ipv4Addr>() else {
+        return Life::NotAsked;
+    };
+    let Some(camera) = lock(cameras()).get(&camera_key(&cfg, host)).map(Arc::clone) else {
+        return Life::NotAsked;
+    };
+    // Held for as long as the camera takes to start, which is a camera being asked.
+    let Ok(known) = camera.try_lock() else {
+        return Life::NotAsked;
+    };
+    match known.session.as_ref().map(|s| s.slot.error()) {
+        Some(None) => Life::Running,
+        Some(Some(why)) => Life::Ended(why),
+        None => known.spent.clone().map_or(Life::NotAsked, Life::Ended),
+    }
+}
+
+/// What tells one camera from another in [`cameras`].
+fn camera_key(cfg: &ActionCamConfig, host: Ipv4Addr) -> String {
+    format!("{host}:{}:{}", cfg.rtsp_port, cfg.gpsocket_port)
 }
 
 /// One watcher of an action camera's stream. Stopping or dropping it leaves the stream
@@ -509,10 +570,7 @@ impl CameraBackend for ActionCamBackend {
         } else {
             device.to_string()
         };
-        let camera = {
-            let key = format!("{host}:{}:{}", cfg.rtsp_port, cfg.gpsocket_port);
-            Arc::clone(lock(cameras()).entry(key).or_default())
-        };
+        let camera = { Arc::clone(lock(cameras()).entry(camera_key(&cfg, host)).or_default()) };
         // Held while the camera starts, so two askers never make two connections.
         let mut known = lock(&camera);
         if let Some(session) = known.session.take() {
