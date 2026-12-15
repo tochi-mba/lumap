@@ -116,7 +116,7 @@ fn picture_shape(kit: &StageKit) -> f32 {
 #[derive(Debug, Clone)]
 pub struct RoomBreaker {
     pub(super) kit: StageKit,
-    /// What Player 1 holds.
+    /// What somebody last pressed something on.
     pub(super) held: Held,
     /// The picture's width over its height, on the wall.
     pub(super) aspect: f32,
@@ -377,7 +377,7 @@ impl RoomBreaker {
         self.decay_effects(dt);
 
         if self.game_over {
-            if input.restart {
+            if input.restart || input.launch {
                 self.restart();
             }
             return;

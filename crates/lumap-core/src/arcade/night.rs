@@ -103,7 +103,7 @@ pub struct Night {
     kit: StageKit,
     /// Where the table is written, `[x, y, width, height]` of the stage ([`page`]).
     page: [f32; 4],
-    /// What Player 1 holds.
+    /// What somebody last pressed something on.
     held: Held,
     game: Box<dyn RoomGame>,
     phase: Phase,
@@ -177,6 +177,10 @@ fn page(kit: &StageKit) -> [f32; 4] {
 fn places(scores: &[Option<u32>; MAX_PLAYERS]) -> [Option<usize>; MAX_PLAYERS] {
     scores.map(|mine| mine.map(|m| scores.iter().flatten().filter(|&&s| s > m).count()))
 }
+
+/// A line of the table: the player, when it is one's alone, its colour, whose it is and their
+/// points.
+type Row = (Option<usize>, [u8; 3], String, String);
 
 impl Night {
     /// A night that begins with `kind` on the room in `kit`. `luck` picks the games of a party.
@@ -356,8 +360,8 @@ impl Night {
             .collect()
     }
 
-    /// The lines of the table: whose, and what they say.
-    fn lines(&self) -> Vec<(Option<usize>, [u8; 3], String)> {
+    /// The lines of the table.
+    fn lines(&self) -> Vec<Row> {
         if self.mode == NightMode::Teams {
             let side = |side: usize| {
                 let who: Vec<String> = (side..MAX_PLAYERS)
@@ -365,8 +369,8 @@ impl Night {
                     .filter(|&p| self.here[p])
                     .map(|p| format!("P{}", p + 1))
                     .collect();
-                let words = format!("{}   {}", who.join(" "), self.points[side]);
-                (None, colour(side), words)
+                let points = self.points[side].to_string();
+                (None, colour(side), who.join(" "), points)
             };
             return vec![side(0), side(1)];
         }
@@ -378,7 +382,8 @@ impl Night {
                 (
                     Some(p),
                     colour(p),
-                    format!("P{}   {}", p + 1, self.points[p]),
+                    format!("P{}", p + 1),
+                    self.points[p].to_string(),
                 )
             })
             .collect()
@@ -417,24 +422,25 @@ impl Night {
         let units = |words: &str| super::hud_font::layout(words).1;
         let title = self.title();
         canvas.text(cx, line(0.0), sized(most, units(&title)), &title, GOLD);
-        // The rows stand under each other: the shape, then the words.
+        // The rows stand under each other: the shape, whose they are, then the points, which
+        // end at one place.
         let rows = self.lines();
         let every = (0.58 / rows.len().max(1) as f32).min(0.13);
-        let longest = rows.iter().map(|(_, _, words)| units(words)).max();
-        let longest = longest.unwrap_or(0) + MARK;
+        let (longest, places) = columns(&rows);
         // Eight fit: the letters are as small as the rows are near.
         let near = (every * h * tall / 9.0) as i32;
         let scale = sized(most.min(near), longest);
         let s = scale as f32;
         let left = cx - 0.5 * longest as f32 * s;
-        for (k, (player, rgb, words)) in rows.iter().enumerate() {
+        for (k, ((player, rgb, who, points), at)) in rows.iter().zip(places).enumerate() {
             let top = line(0.14 + every * k as f32);
             if let Some(player) = player {
                 let at = [left + 3.5 * s, top + 3.5 * s];
                 draw_mark(canvas, *player, at, [2.6 * s; 2]);
             }
-            let middle = left + (MARK as f32 + 0.5 * units(words) as f32) * s;
-            canvas.text(middle, top, scale, words, *rgb);
+            for (words, middle) in [(who, at[0]), (points, at[1])] {
+                canvas.text(left + middle * s, top, scale, words, *rgb);
+            }
         }
         let next = format!("NEXT: {}", self.next.title());
         canvas.text(cx, line(0.78), sized(most, units(&next)), &next, LETTERS);
@@ -451,6 +457,23 @@ impl Night {
 
 /// A player's shape before their row, with the gap after it, in cells.
 const MARK: i32 = 12;
+/// Between the longest name and the longest points, in cells.
+const APART: i32 = 10;
+
+/// How many cells the longest row of the table takes, and where in it the middle of each
+/// row's name and of its points is: the names begin at one place and the points end at one.
+fn columns(rows: &[Row]) -> (i32, Vec<[f32; 2]>) {
+    let units = |words: &str| super::hud_font::layout(words).1;
+    let most = |of: fn(&Row) -> &String| rows.iter().map(|r| units(of(r))).max().unwrap_or(0);
+    let longest = MARK + most(|r| &r.2) + APART + most(|r| &r.3);
+    let at = rows.iter().map(|(_, _, who, points)| {
+        [
+            MARK as f32 + 0.5 * units(who) as f32,
+            longest as f32 - 0.5 * units(points) as f32,
+        ]
+    });
+    (longest, at.collect())
+}
 
 impl RoomGame for Night {
     fn kind(&self) -> GameKind {

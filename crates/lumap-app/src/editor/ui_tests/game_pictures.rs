@@ -313,6 +313,9 @@ fn film(number: u32, title: &str, mut game: Night, kind: GameKind, players: usiz
             _ => bot.think(kind, &game, &buf, t),
         };
         crowd(&mut input, players, t);
+        // Several have a controller each.
+        let held = if players > 1 { Held::Pad } else { Held::Keys };
+        input.held = held;
         if step < 20 {
             // They are here and have not pressed.
             input.player2 = input.player2.map(|_| PadAim::default());
@@ -340,7 +343,14 @@ fn film(number: u32, title: &str, mut game: Night, kind: GameKind, players: usiz
     }
     // Past the winner's flash, while no press counts.
     for _ in 0..20 {
-        game.step(DT, ArcadeInput::default());
+        let held = if players > 1 { Held::Pad } else { Held::Keys };
+        game.step(
+            DT,
+            ArcadeInput {
+                held,
+                ..ArcadeInput::default()
+            },
+        );
     }
     save(&shot(&game, &mut dark, BIG), "end");
     save(&strip, "strip");

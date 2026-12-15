@@ -102,7 +102,7 @@ pub(super) struct Cursor {
 #[derive(Debug, Clone)]
 pub struct LightChase {
     pub(super) kit: StageKit,
-    /// What Player 1 holds.
+    /// What somebody last pressed something on.
     pub(super) held: Held,
     /// Where nothing is lit, `[left, top, right, bottom]`.
     pub(super) unlit: Vec<[f32; 4]>,

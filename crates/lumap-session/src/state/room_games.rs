@@ -133,7 +133,7 @@ impl Editor {
     }
 
     /// How many the running built-in game takes; no limit of its own while none runs.
-    fn most_in_game(&self) -> u8 {
+    pub(super) fn most_in_game(&self) -> u8 {
         self.builtin_game_kind().map_or(u8::MAX, most_players)
     }
 
@@ -369,7 +369,7 @@ mod tests {
     }
 
     #[test]
-    fn the_wall_names_what_player_one_holds() {
+    fn the_wall_names_the_buttons_of_what_was_last_pressed() {
         use lumap_core::arcade::Held;
         let mut e = Editor::new(demo_project(), None);
         let idle = ArcadeInput::default();
@@ -385,6 +385,17 @@ mod tests {
             ..idle
         };
         assert_eq!(e.who_holds(&stick), Held::Pad);
+        let space = ArcadeInput {
+            launch: true,
+            ..idle
+        };
+        assert_eq!(e.who_holds(&space), Held::Keys);
+        assert_eq!(e.who_holds(&idle), Held::Keys, "nothing since");
+        // The same press, from the controller this time.
+        e.set_pads(&[device(0, 0x10, 0.0, GamepadButtons::SOUTH)]);
+        assert_eq!(e.who_holds(&space), Held::Pad);
+        e.set_pads(&[device(0, 0x10, 0.0, 0)]);
+        assert_eq!(e.who_holds(&idle), Held::Pad);
     }
 
     #[test]

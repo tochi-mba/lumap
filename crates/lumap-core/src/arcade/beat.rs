@@ -155,7 +155,9 @@ impl BeatCatch {
     /// A game on the surfaces in `kit`, at [`Difficulty::Normal`].
     #[must_use]
     pub fn from_stage_kit(kit: &StageKit) -> Self {
-        let table = Table::new(kit, 1, MOST);
+        let mut table = Table::new(kit, 1, MOST);
+        // A quick song has more than 99 points in a round.
+        table.digits = 3;
         let lanes = lay_lanes(&table);
         let mut game = Self {
             table,

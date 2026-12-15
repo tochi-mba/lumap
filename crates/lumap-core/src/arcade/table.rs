@@ -395,30 +395,22 @@ pub(super) fn starts(home: f32) -> [[f32; 2]; MAX_PLAYERS] {
 
 /// A line of `parts` along the top, in front of the player at `home` across, each in its own
 /// colour, a player's after their shape where there is room for it. Nothing shines through it.
-/// The letters are smaller when there are too many to fit.
-pub(super) fn draw_line(canvas: &mut Canvas<'_>, home: f32, parts: &[([u8; 3], String)]) {
-    /// Between two parts, in cells.
-    const GAP: i32 = 9;
-    /// A player's shape before their score, with the gap after it, in cells.
-    const MARK: i32 = 11;
-    let wide = |words: &str| super::hud_font::layout(words).1;
-    let total: i32 = parts
-        .iter()
-        .map(|(_, words)| wide(words) + GAP)
-        .sum::<i32>()
-        - GAP;
+/// The letters are smaller when there are too many to fit. Every score has room for `digits`
+/// digits, so neither the size nor the places change while the scores do.
+pub(super) fn draw_line(
+    canvas: &mut Canvas<'_>,
+    home: f32,
+    digits: usize,
+    parts: &[([u8; 3], String)],
+) {
     let w = canvas.w as f32;
     let span = canvas.span;
-    let players = |rgb: [u8; 3]| (0..MAX_PLAYERS).find(|&p| colour(p) == rgb);
-    let marks = parts.iter().filter(|(c, _)| players(*c).is_some()).count() as i32;
-    let sized = |total: i32| {
-        let fits = ((span[1] - span[0]) * w) as i32 / (total + 8).max(1);
-        hud_scale(canvas.h).min(fits).max(1)
-    };
-    // The shapes may cost the letters one size, no more.
-    let marked = marks > 0 && sized(total + marks * MARK) + 1 >= sized(total);
-    let total = total + if marked { marks * MARK } else { 0 };
-    let scale = sized(total);
+    let Line {
+        scale,
+        marked,
+        total,
+        slots,
+    } = line_of((span[1] - span[0]) * w, canvas.h, digits, parts);
     let half = 0.5 * (total * scale) as f32;
     let margin = half + 4.0 * scale as f32;
     let middle = kept_in(span, home, margin / w) * w;
@@ -428,15 +420,81 @@ pub(super) fn draw_line(canvas: &mut Canvas<'_>, home: f32, parts: &[([u8; 3], S
     let [x0, y0] = [x - 2.0 * s, top - 2.0 * s];
     let [x1, y1] = [middle + half + 2.0 * s, top + 9.0 * s];
     canvas.quad([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 0.5, [0; 3], 1.0);
-    for (rgb, words) in parts {
-        if let Some(player) = players(*rgb).filter(|_| marked) {
+    for ((rgb, words), slot) in parts.iter().zip(slots) {
+        if let Some(player) = player_of(*rgb).filter(|_| marked) {
             draw_mark(canvas, player, [x + 3.5 * s, top + 3.5 * s], [2.6 * s; 2]);
             x += MARK as f32 * s;
         }
-        let long = (wide(words) * scale) as f32;
+        let long = (super::hud_font::layout(words).1 * scale) as f32;
         canvas.text(x + 0.5 * long, top, scale, words, *rgb);
-        x += long + (GAP * scale) as f32;
+        x += ((slot + GAP) * scale) as f32;
     }
+}
+
+/// Between two parts of the line along the top, in cells.
+const GAP: i32 = 9;
+/// A player's shape before their score, with the gap after it, in cells.
+const MARK: i32 = 11;
+
+/// Whose colour `rgb` is.
+fn player_of(rgb: [u8; 3]) -> Option<usize> {
+    (0..MAX_PLAYERS).find(|&p| colour(p) == rgb)
+}
+
+/// How the line along the top is laid: pixels a cell, whether the players' shapes are in it,
+/// and how many cells all of it and each part take.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Line {
+    scale: i32,
+    marked: bool,
+    total: i32,
+    slots: Vec<i32>,
+}
+
+/// Lays `parts` out on `room` pixels of a picture `height` tall, each as wide as it can get
+/// with `digits` digits to a score.
+pub(super) fn line_of(room: f32, height: u32, digits: usize, parts: &[([u8; 3], String)]) -> Line {
+    let slots: Vec<i32> = parts
+        .iter()
+        .map(|(rgb, words)| {
+            // What has no player's colour is the line of one alone, where there is room.
+            let digits = if player_of(*rgb).is_some() { digits } else { 2 };
+            super::hud_font::layout(&widest(words, digits)).1
+        })
+        .collect();
+    let total = slots.iter().map(|slot| slot + GAP).sum::<i32>() - GAP;
+    let marks = parts.iter().filter(|(rgb, _)| player_of(*rgb).is_some());
+    let marks = marks.count() as i32;
+    let sized = |total: i32| {
+        let fits = room as i32 / (total + 8).max(1);
+        hud_scale(height).min(fits).max(1)
+    };
+    // The shapes may cost the letters one size, no more.
+    let marked = marks > 0 && sized(total + marks * MARK) + 1 >= sized(total);
+    let total = total + if marked { marks * MARK } else { 0 };
+    Line {
+        scale: sized(total),
+        marked,
+        total,
+        slots,
+    }
+}
+
+/// `words` with every number as wide as it gets: at least `digits` digits, all of the widest.
+/// A player's name stays as it is, and a clock as long as it is.
+fn widest(words: &str, digits: usize) -> String {
+    let each = words.split(' ').map(|word| {
+        let count = word.chars().filter(char::is_ascii_digit).count();
+        if count == 0 || word.starts_with(|c: char| c.is_ascii_alphabetic()) {
+            return word.to_string();
+        }
+        let wide = word.replace(|c: char| c.is_ascii_digit(), "8");
+        if word.contains(':') {
+            return wide;
+        }
+        "8".repeat(digits.saturating_sub(count)) + &wide
+    });
+    each.collect::<Vec<_>>().join(" ")
 }
 
 /// What a game played over the room's surfaces carries besides its own rules.
@@ -451,8 +509,10 @@ pub(super) struct Table {
     pub middle: [f32; 2],
     /// Where nothing is lit ([`dark_boxes`]).
     pub dark: Vec<[f32; 4]>,
-    /// What Player 1 holds.
+    /// What somebody last pressed something on.
     pub held: Held,
+    /// How many digits a player's score can have: the line along the top has room for them.
+    pub digits: usize,
     pub zones: Vec<SurfaceZone>,
     pub notice: Option<String>,
     /// The players' cursors.
@@ -480,6 +540,7 @@ impl Table {
             middle: middle_span(kit),
             dark: dark_boxes(kit),
             held: Held::Keys,
+            digits: 2,
             zones,
             notice,
             hands: starts(0.5),
@@ -670,7 +731,7 @@ impl Table {
     /// `parts` along the top, each in its colour, on one projector.
     pub fn draw_parts(&self, canvas: &mut Canvas<'_>, parts: &[([u8; 3], String)]) {
         canvas.span = self.span;
-        draw_line(canvas, self.home, parts);
+        draw_line(canvas, self.home, self.digits, parts);
     }
 
     /// The middle of something `half` wide to either side, in front of the player and on one
@@ -691,16 +752,15 @@ impl Table {
         self.draw_middle(canvas, middle);
     }
 
-    /// The line in the middle, if any.
+    /// The line in the middle, if any, over everything else.
     pub fn draw_middle(&self, canvas: &mut Canvas<'_>, middle: Option<&str>) {
-        canvas.clip = None;
         canvas.span = self.middle;
         canvas.held = self.held;
         let scale = hud_scale(canvas.h);
         let cx = self.home * canvas.w as f32;
         if let Some(words) = middle {
             let y = 0.5 * canvas.h as f32 - 3.5 * scale as f32;
-            canvas.text(cx, y, scale, words, GOLD);
+            canvas.told(cx, y, scale, words, GOLD);
         }
     }
 }

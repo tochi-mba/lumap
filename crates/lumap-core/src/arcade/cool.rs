@@ -83,7 +83,9 @@ impl CoolWall {
     /// A game on the surfaces in `kit`, at [`Difficulty::Normal`].
     #[must_use]
     pub fn from_stage_kit(kit: &StageKit) -> Self {
-        let table = Table::new(kit, LEAST, MOST);
+        let mut table = Table::new(kit, LEAST, MOST);
+        // The lives.
+        table.digits = 1;
         let places = table.zones.len();
         let mut game = Self {
             table,

@@ -67,6 +67,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- What a room game tells its players stands on a dark plate, so no outline, lit surface or ring runs
+  through the letters. The score line keeps one size for the whole game, the points of a party's
+  table end under each other, and the wall names the buttons of whatever was pressed last: a
+  controller reads *Cross or A*, which now also starts Room Breaker again.
 - The lab no longer locks itself out. A scan it started that cannot see the projector's light holds nothing else up, can be answered with `scan_control`, keeps its sheet open for whoever is at the screen, and gives the wall back by itself after two minutes; the caret its own typing left and a dialog its own click opened no longer count as a person at work; and what a person left open stops counting two minutes after they have gone.
 - A scan that waits for the camera to be put right stops when the show goes live: its white light stayed on the projector.
 - Renaming a surface by a command works in show mode while no show runs, as the command always said.
