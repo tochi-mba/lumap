@@ -2,7 +2,7 @@
 //! and a switch for each. Pointing at a row or an outline shows the place on the photo, on the
 //! canvas and, when nothing else has the wall, on the wall itself.
 
-use super::super::super::canvas::CanvasState;
+use super::super::super::canvas::{CanvasState, PressPreview};
 use super::super::super::{Editor, Selection};
 use super::super::{Actions, PanelState};
 use super::content_edges_photo::EdgePhoto;
@@ -71,10 +71,14 @@ pub fn section(
     let List { ask, pointed, .. } = list;
     if let Some(i) = pointed {
         let row = &rows[i];
-        canvas.pointed_edge = Some((row.projector.clone(), row.quad));
+        canvas.preview = Some(PressPreview {
+            output: row.projector.clone(),
+            outline: row.quad.to_vec(),
+            words: row.name.clone(),
+        });
         // Only while this window has the person's attention.
         if ui.input(|i| i.focused) {
-            editor.point_at_edge(&row.projector, row.quad);
+            editor.glow_at(&row.projector, row.quad);
         }
     }
     if let Some(ask) = ask {
@@ -163,11 +167,11 @@ fn all_at_once(ui: &mut egui::Ui, editor: &mut Editor, rows: &[EdgeRow]) {
     ui.horizontal_wrapped(|ui| {
         let all_on = ui.add_enabled(off > 0, egui::Button::new("All on").small());
         all_on.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::Role::Button, off > 0, "Light on all the edges")
+            egui::WidgetInfo::labeled(egui::Role::Button, off > 0, "All on: light every edge")
         });
         let all_off = ui.add_enabled(on > 0, egui::Button::new("All off").small());
         all_off.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::Role::Button, on > 0, "Light off all the edges")
+            egui::WidgetInfo::labeled(egui::Role::Button, on > 0, "All off: no light on the edges")
         });
         if all_on.clicked() {
             want = Some(true);
@@ -560,14 +564,10 @@ pub(super) fn best_text_hint(ui: &mut egui::Ui, editor: &mut Editor) {
     };
     let selected_already = matches!(
         &editor.selection,
-        super::super::super::Selection::Surface { id, .. } if id == &best.surface_id
+        Selection::Surface { id, .. } if id == &best.surface_id
     );
     let label = format!("Best for clock/text: {}", best.surface_id);
-    let color = if selected_already {
-        crate::theme::SIGNAL
-    } else {
-        crate::theme::MUTED
-    };
+    let color = if selected_already { SIGNAL } else { MUTED };
     if ui
         .add(egui::Button::new(RichText::new(label).color(color).small()).frame(false))
         .on_hover_text(format!(
@@ -576,7 +576,7 @@ pub(super) fn best_text_hint(ui: &mut egui::Ui, editor: &mut Editor) {
         ))
         .clicked()
     {
-        editor.selection = super::super::super::Selection::Surface {
+        editor.selection = Selection::Surface {
             id: best.surface_id,
             mask: None,
         };

@@ -230,7 +230,7 @@ impl LumapApp {
     #[allow(clippy::too_many_lines)]
     fn editor_frame(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, now: Instant, clock: f64) {
         self.arrange_for_workspace();
-        self.canvas.pointed_edge = None;
+        self.canvas.preview = None;
         let post_hint = self.panels.info_hint.take();
         let mut actions = panels::Actions::default();
         let readiness = self.editor.readiness();

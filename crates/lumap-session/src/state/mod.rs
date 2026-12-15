@@ -432,6 +432,7 @@ impl Editor {
     ///
     /// No camera is opened here, however slow: camera content starts its camera on a thread of
     /// its own and is black until the first picture arrives.
+    #[allow(clippy::too_many_lines)]
     pub fn with_cameras(
         mut project: Project,
         path: Option<PathBuf>,

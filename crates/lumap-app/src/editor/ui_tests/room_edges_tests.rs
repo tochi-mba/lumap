@@ -53,6 +53,15 @@ fn first(h: &Harness<'static, LumapApp>) -> EdgeRow {
         .unwrap()
 }
 
+/// What the canvas shows while `row` is pointed at.
+fn preview_of(row: &EdgeRow) -> crate::editor::canvas::PressPreview {
+    crate::editor::canvas::PressPreview {
+        output: row.projector.clone(),
+        outline: row.quad.to_vec(),
+        words: row.name.clone(),
+    }
+}
+
 fn switch(row: &EdgeRow) -> String {
     format!("Light on {}", row.name)
 }
@@ -133,21 +142,21 @@ fn pointing_at_a_row_or_at_the_photo_shows_the_place_everywhere() {
     let at = into_view(&mut h, &switch(&row)).center();
     h.hover_at(at);
     h.run_steps(40);
-    let here = Some(("left".to_string(), row.quad));
-    assert_eq!(h.state().canvas.pointed_edge, here);
+    let here = Some(preview_of(&row));
+    assert_eq!(h.state().canvas.preview, here);
     let glow = h.state().editor.edge_glow_on("left");
     assert_eq!(glow.len(), 1);
     assert_eq!(glow[0].0, row.quad);
     // Gone by itself once nothing is pointed at.
     h.hover_at(egui::pos2(2.0, 2.0));
     h.run_steps(40);
-    assert_eq!(h.state().canvas.pointed_edge, None);
+    assert_eq!(h.state().canvas.preview, None);
     assert!(h.state().editor.edge_glow_on("left").is_empty());
     // The outline on the photo is the row.
     let on = on_photo(&mut h, &row);
     h.hover_at(on);
     h.run_steps(3);
-    assert_eq!(h.state().canvas.pointed_edge, here);
+    assert_eq!(h.state().canvas.preview, here);
     let before = h.state().editor.project.clone();
     click_at(&mut h, on);
     assert!(first(&h).light.is_on());
@@ -173,7 +182,8 @@ fn the_glow_on_the_wall_goes_when_the_list_the_focus_or_editing_does() {
         let mut h = on_edges();
         h.state_mut().editor.open_outputs.push("left".into());
         settle(&mut h);
-        let at = into_view(&mut h, &switch(&first(&h))).center();
+        let label = switch(&first(&h));
+        let at = into_view(&mut h, &label).center();
         h.hover_at(at);
         h.run_steps(10);
         assert!(!h.state().editor.edge_glow_on("left").is_empty(), "{what}");
@@ -191,14 +201,11 @@ fn a_row_works_by_keyboard_and_shows_its_place_while_it_has_the_focus() {
     h.hover_at(egui::pos2(2.0, 2.0));
     h.get_by_label(&switch(&row)).focus();
     settle(&mut h);
-    assert_eq!(
-        h.state().canvas.pointed_edge,
-        Some(("left".to_string(), row.quad))
-    );
-    h.key_press(egui::Key::Enter);
+    assert_eq!(h.state().canvas.preview, Some(preview_of(&row)));
+    h.key_press(Key::Enter);
     settle(&mut h);
     assert!(first(&h).light.is_on());
-    h.key_press(egui::Key::Enter);
+    h.key_press(Key::Enter);
     settle(&mut h);
     assert!(!first(&h).light.is_on());
 }
@@ -230,7 +237,8 @@ fn the_less_sure_ones_wait_behind_a_button_and_no_two_controls_share_a_name() {
         named(h, |n| {
             [
                 "Light on ",
-                "Light off ",
+                "All on",
+                "All off",
                 "Look of ",
                 "Select ",
                 "Show ",
@@ -264,7 +272,7 @@ fn with_no_scan_there_is_one_sentence_and_one_thing_to_press() {
     let mut h = library(harness(Editor::new(show(), None)));
     assert!(h.query_by_label(TITLE).is_some());
     into_view(&mut h, "Scan the room for its edges");
-    assert!(h.query_by_label("Light on all the edges").is_none());
+    assert!(h.query_by_label("All on: light every edge").is_none());
 }
 
 #[test]

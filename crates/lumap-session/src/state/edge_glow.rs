@@ -1,5 +1,5 @@
-//! The glow on the real wall that shows where light would go, while an edge of the room is
-//! pointed at in a list.
+//! The glow on the real wall that shows the place a press would change, while its control is
+//! pointed at: an edge of the room in the library, or any other place in a picture.
 //!
 //! It is asked for anew every frame and goes by itself the moment nobody asks, so it cannot be
 //! left behind: not by the pointer leaving the window, the panel closing, the app losing the
@@ -60,7 +60,7 @@ impl Editor {
     }
 
     /// Makes `quad` (shares of the picture of `projector`) glow on the wall, for this frame.
-    pub fn point_at_edge(&mut self, projector: &str, quad: [Vec2; 4]) {
+    pub fn glow_at(&mut self, projector: &str, quad: [Vec2; 4]) {
         self.edge_glow.asked = Some((projector.to_string(), quad));
     }
 
@@ -215,7 +215,7 @@ mod tests {
             self.now += Duration::from_millis(16);
             self.e.begin_edge_glow();
             if let Some(q) = at {
-                self.e.point_at_edge("left", q);
+                self.e.glow_at("left", q);
             }
             let _ = self.e.edge_glow_over_ambient();
             self.e.settle_edge_glow(self.now, busy);

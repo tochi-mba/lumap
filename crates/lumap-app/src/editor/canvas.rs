@@ -22,6 +22,17 @@ pub enum CanvasView {
     Stage,
 }
 
+/// The place a press would change, drawn on the canvas before anything is pressed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PressPreview {
+    /// The projector whose picture it is in.
+    pub output: String,
+    /// The place, in shares of that picture.
+    pub outline: Vec<lumap_core::geom::Vec2>,
+    /// What to write beside it; nothing when empty.
+    pub words: String,
+}
+
 /// Canvas state.
 #[allow(clippy::struct_excessive_bools)]
 pub struct CanvasState {
@@ -61,9 +72,9 @@ pub struct CanvasState {
     pub show_unreached: bool,
     /// Show the room's edges the scan found, and its clutter.
     pub show_features: bool,
-    /// The edge of the room pointed at in the library: its projector, and where it is in shares
-    /// of that projector's picture.
-    pub pointed_edge: Option<(String, [lumap_core::geom::Vec2; 4])>,
+    /// What a press on the control pointed at would do, shown before it is pressed. Set anew
+    /// every frame by whatever control is hovered or has the keyboard's focus.
+    pub preview: Option<PressPreview>,
     /// Cached unreached-shadow overlay texture, keyed by scan instance pointer.
     pub unreached_tex: Option<(usize, egui::TextureHandle)>,
     /// What a click on the canvas does.
@@ -169,7 +180,7 @@ impl Default for CanvasState {
             show_found: false,
             show_unreached: false,
             show_features: false,
-            pointed_edge: None,
+            preview: None,
             unreached_tex: None,
             tool: Tool::Edit,
             wand_tolerance: 24.0,
@@ -424,6 +435,9 @@ pub fn show(
         draw_unreached(ui, rect, avail, scan, state);
         draw_features(&painter, rect, scan, state);
     }
+    if let Some(preview) = &state.preview {
+        draw_preview(&painter, rect, &output_id, preview);
+    }
     let companion_consumed =
         super::panels::steps::companion_ui::canvas_overlay(
             ui,
@@ -577,8 +591,7 @@ fn draw_unreached(
     }
 }
 
-/// The edges the scan found, when asked for, each with its name, and over them the one a list
-/// is pointing at.
+/// The edges the scan found, when asked for, each with its name.
 fn draw_features(
     painter: &egui::Painter,
     rect: Rect,
@@ -607,15 +620,33 @@ fn draw_features(
         let font = egui::FontId::proportional(10.0);
         painter.text(at, egui::Align2::LEFT_TOP, &feat.name, font, col);
     }
-    if let Some((projector, quad)) = &state.pointed_edge {
-        if *projector == scan.projector {
-            let pts = on_screen(quad);
-            let fill = crate::theme::SIGNAL.gamma_multiply(0.35);
-            let dark = Stroke::new(4.5, crate::theme::INK.gamma_multiply(0.7));
-            painter.add(egui::Shape::closed_line(pts.clone(), dark));
-            let line = Stroke::new(2.5, crate::theme::SIGNAL);
-            painter.add(egui::Shape::convex_polygon(pts, fill, line));
-        }
+}
+
+/// Draws what a press would change, when it is in the picture of `output`.
+fn draw_preview(painter: &egui::Painter, rect: Rect, output: &str, preview: &PressPreview) {
+    if preview.output != output || preview.outline.len() < 3 {
+        return;
+    }
+    let pts: Vec<egui::Pos2> = preview
+        .outline
+        .iter()
+        .map(|p| rect.min + EVec2::new(p.x as f32, p.y as f32) * rect.size())
+        .collect();
+    let dark = Stroke::new(4.5, crate::theme::INK.gamma_multiply(0.7));
+    painter.add(egui::Shape::closed_line(pts.clone(), dark));
+    let at = pts[0] - EVec2::new(0.0, 6.0);
+    let fill = crate::theme::SIGNAL.gamma_multiply(0.35);
+    let line = Stroke::new(2.5, crate::theme::SIGNAL);
+    painter.add(egui::Shape::convex_polygon(pts, fill, line));
+    if !preview.words.is_empty() {
+        let text = painter.layout_no_wrap(
+            preview.words.clone(),
+            egui::FontId::proportional(12.0),
+            crate::theme::TEXT,
+        );
+        let tag = Rect::from_min_size(at - EVec2::new(0.0, text.size().y), text.size());
+        painter.rect_filled(tag.expand(3.0), 4.0, crate::theme::INK.gamma_multiply(0.88));
+        painter.galley(tag.min, text, crate::theme::TEXT);
     }
 }
 
