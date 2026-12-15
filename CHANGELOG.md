@@ -39,6 +39,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - The lights of every controller come back after locating is cancelled or fails, and when lumap closes meanwhile.
 - Opening another show no longer forgets where each controller's sticks rest.
 - Sentences in the scan results no longer have a wide gap in the middle.
+- Words the companion speaks can no longer run as a command on the computer. They were pasted into a script in which curly quotes count as real ones, and a phone link, a program on the network or an AI's answer could send them; a sentence with a curly apostrophe also went unspoken. They are now handed over as data only.
+- A guest's link to the phone remote can no longer be used to guess the PIN of the full remote without limit.
+- With *Keep the room running (start with Windows)* the room's clock runs: the scenes, sunset and timed automations stayed at the hour the computer started.
+- Movement on the wall is smoother: lumap waited a sixtieth of a second after each picture's work instead of counting from its start, so a show with 10 ms of work ran at 38 pictures a second and no show ever reached 60. The wall also keeps its pace while the editor is minimised.
 - *Look through it* shows the picture right under its button and scrolls to it, where it used to open further down, out of sight.
 - The *Camera* row in the Rig panel keeps its label on one line beside a camera with a long name.
 - The log no longer repeats a frozen camera on every frame, never holds a camera's name (on a phone, often a person's), and does not call a phone that is still connecting an error.

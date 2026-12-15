@@ -130,6 +130,8 @@ pub struct OutputUiState {
     pub focus_restored: bool,
     /// Rendered inside an embedded egui window rather than an OS viewport (`egui_kittest`).
     pub embedded: bool,
+    /// The window of its own it was last drawn in; `None` before that and while embedded.
+    pub window: Option<egui::ViewportId>,
 }
 
 impl Default for OutputUiState {
@@ -149,6 +151,7 @@ impl Default for OutputUiState {
             applied_locked: false,
             focus_restored: false,
             embedded: false,
+            window: None,
         }
     }
 }
@@ -473,6 +476,7 @@ pub fn show_output_windows(
             close = info.close_requested();
             state.is_fullscreen = info.fullscreen;
             state.embedded = class != egui::ViewportClass::Immediate;
+            state.window = (!state.embedded).then_some(viewport_id);
             child_ppp = if state.embedded {
                 1.0
             } else {

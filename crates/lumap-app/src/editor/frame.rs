@@ -73,12 +73,7 @@ impl LumapApp {
         self.answer_phone_assistant(live_ro);
         self.part("the cues, the music and the ambient scene");
         if self.editor.tick_show(clock) > 0 || self.editor.show_busy() {
-            let ms = if self.editor.power.cap_30fps && !self.editor.show_mode {
-                33
-            } else {
-                16
-            };
-            ctx.request_repaint_after(Duration::from_millis(ms));
+            self.ask_for_a_frame(ctx, now, false);
         }
         self.part("writing live changes to the show's file");
         self.editor.write_kept(clock);
@@ -649,17 +644,30 @@ impl LumapApp {
         self.part("");
     }
 
+    /// Asks for the frame after the one that began at `started`. `full_rate` ignores the 30 a
+    /// second that saving power allows outside a show.
+    ///
+    /// A minimised window is given ten frames a second at most, whatever it asks for, and the
+    /// projector windows are drawn inside its frames. So while the editor is minimised the frame
+    /// is asked for through a projector's window, which brings the editor's frame with it.
+    fn ask_for_a_frame(&self, ctx: &egui::Context, started: Instant, full_rate: bool) {
+        let eco = self.editor.power.cap_30fps && !self.editor.show_mode && !full_rate;
+        let frame = if eco { pace::FRAME_ECO } else { pace::FRAME };
+        let wait = pace::next_frame_in(started, Instant::now(), frame);
+        ctx.request_repaint_after(wait);
+        if ctx.input(|i| i.viewport().minimized == Some(true)) {
+            if let Some(window) = self.wall.values().find_map(|w| w.window) {
+                ctx.request_repaint_after_for(wait, window);
+            }
+        }
+    }
+
     /// Says when the next frame is wanted.
     fn ask_for_the_next_frame(&mut self, ctx: &egui::Context, now: Instant) {
         // Keep live sources, identify flashes, optical scans and the show-mode status fresh
         // without spinning when idle. Bypass 30 fps cap while any optical scan is active so
         // stripe cadence stays fast.
         let optical = self.optical_scan_active();
-        let frame_ms = if self.editor.power.cap_30fps && !self.editor.show_mode && !optical {
-            33
-        } else {
-            16
-        };
         if (self.editor.sources.has_live() && !self.panels.home)
             || self.editor.show_mode
             || optical
@@ -672,7 +680,7 @@ impl LumapApp {
             || self.editor.scans.any_loading()
             || (self.live.gamepad.is_some() && !self.editor.game.pads.pads.is_empty())
         {
-            ctx.request_repaint_after(Duration::from_millis(frame_ms));
+            self.ask_for_a_frame(ctx, now, optical);
         } else if self.live.gamepad.is_some() {
             ctx.request_repaint_after(Duration::from_millis(500));
         }
