@@ -85,6 +85,15 @@ html{scroll-padding-top:88px}
 /* A word with an explanation behind it: quieter than a link that takes you somewhere. */
 .docs-page .term{color:inherit;text-decoration:underline dotted var(--muted) 1px}
 .docs-page .term:hover,.docs-page .term:focus-visible{text-decoration:underline solid var(--signal) 2px}
+/* In the glossary: the pages that use a word, quieter than what it means. */
+.docs-page .used-on,.docs-page .used-on + details{margin-top:.6em;font-size:14px;line-height:1.6;color:var(--muted)}
+.docs-page .used-on a,.docs-page .used-on + details a{color:var(--muted)}
+.docs-page .used-on a:hover,.docs-page .used-on + details a:hover{color:var(--signal)}
+.docs-page .used-on + details{margin-top:0}
+.docs-page .used-on + details summary{font-weight:400}
+.docs-page .term-back{margin-top:.6em;font-size:15px}
+.docs-page .term-back a{display:inline-flex;align-items:center;min-height:44px}
+.docs-page .term-back a::before{content:"<";margin-right:8px;color:var(--muted)}
 /* What a term means: a box beside it, or a sheet from the foot of a touch screen. */
 .term-box{position:absolute;z-index:60;width:max-content;max-width:min(340px,calc(100vw - 16px));padding:12px 14px;border:1px solid var(--muted);border-radius:var(--radius-m);background:var(--raised);color:var(--text);font-size:15px;line-height:1.5;overflow-wrap:anywhere}
 .term-box[hidden]{display:none}
@@ -177,7 +186,7 @@ html{scroll-padding-top:88px}
 /* On paper: the text in black on white, with the addresses of links, and nothing to press. */
 @media print{
   html,body.docs{background:#fff;color:#000;font-size:11pt}
-  .site-header,.site-footer,.docs-sidebar,.page-toc,.docs-foot,.docs-find,.heading-link,.copy-button,.skip-link,.term-box,.term-sheet{display:none!important}
+  .site-header,.site-footer,.docs-sidebar,.page-toc,.docs-foot,.docs-find,.heading-link,.copy-button,.skip-link,.term-box,.term-sheet,.term-back{display:none!important}
   .docs .container{width:auto;margin:0}
   .docs-layout,.docs-cards{display:block;padding:0}
   .docs-page{max-width:none;font-size:11pt;line-height:1.5}

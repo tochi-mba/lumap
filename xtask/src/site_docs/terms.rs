@@ -3,7 +3,7 @@
 //! a word in a page to the place that explains it.
 
 use super::markdown::{headings, Heading};
-use super::nav::Nav;
+use super::nav::{Entry, Nav};
 use serde::Deserialize;
 use std::fmt::Write as _;
 
@@ -11,6 +11,10 @@ use std::fmt::Write as _;
 pub const PAGE: &str = "reference/glossary.md";
 /// What a sentence may hold: more is an article, not a preview.
 const MAX_WORDS: usize = 45;
+/// How many pages an entry names before it folds the rest away.
+const MAX_USED: usize = 6;
+/// What opens the list of the pages that use a term. The search stops reading an entry there.
+pub const USED_ON: &str = "Used on:";
 
 /// How a mention of a term in a page is known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -50,6 +54,12 @@ impl Term {
         std::iter::once(self.name.as_str()).chain(self.also.iter().map(String::as_str))
     }
 
+    /// Every way a person may type it.
+    pub fn typed(&self) -> impl Iterator<Item = &str> {
+        self.spellings()
+            .chain(self.search.iter().map(String::as_str))
+    }
+
     /// The page that explains it, from `docs/`, and the heading on it.
     pub fn target(&self) -> (&str, Option<&str>) {
         self.goes_to
@@ -75,11 +85,13 @@ pub fn read(text: &str) -> serde_json::Result<Vec<Term>> {
 
 /// The glossary's Markdown: the start of the page as it is on disk, which a person writes, then
 /// an entry for each term.
-pub fn glossary(on_disk: &str, terms: &[Term], nav: &Nav) -> String {
+///
+/// `used` has the pages that use each term, in the order of the manifest: they close its entry.
+pub fn glossary(on_disk: &str, terms: &[Term], nav: &Nav, used: &[Vec<&Entry>]) -> String {
     let head = on_disk.split("\n## ").next().unwrap_or_default().trim_end();
     let mut out = format!("{head}\n");
     let mut group = "";
-    for term in terms {
+    for (at, term) in terms.iter().enumerate() {
         if term.group != group {
             group = &term.group;
             let _ = write!(out, "\n## {group}\n");
@@ -108,6 +120,25 @@ pub fn glossary(on_disk: &str, terms: &[Term], nav: &Nav) -> String {
             )
         };
         let _ = write!(out, "\nMore about it: [{name}]({address}{hash}).\n");
+        let links: Vec<String> = used
+            .get(at)
+            .into_iter()
+            .flatten()
+            // The page that explains it has just been named.
+            .filter(|entry| entry.file != page)
+            .map(|entry| format!("[{}]({})", entry.title, super::relative(PAGE, &entry.file)))
+            .collect();
+        let (first, more) = links.split_at(links.len().min(MAX_USED));
+        if !first.is_empty() {
+            let _ = write!(out, "\n{USED_ON} {}.\n", first.join(", "));
+        }
+        if !more.is_empty() {
+            let (n, more) = (more.len(), more.join(", "));
+            let _ = write!(
+                out,
+                "\n<details>\n<summary>and {n} more</summary>\n\n{more}.\n\n</details>\n"
+            );
+        }
     }
     out
 }
@@ -172,6 +203,18 @@ pub fn problems<'a>(terms: &[Term], page: impl Fn(&str) -> Option<&'a [Heading]>
                 term,
                 format!("says {words} words; {MAX_WORDS} at most fit in its box"),
             );
+        }
+        for other in terms.iter().filter(|t| *t != term) {
+            let taken = |s: &&String| other.spellings().any(|t| alike(t) == alike(s));
+            if let Some(typed) = term.search.iter().find(taken) {
+                say(
+                    term,
+                    format!(
+                        "is found by {typed:?}, which is {:?} already: leave it out",
+                        other.name
+                    ),
+                );
+            }
         }
         for other in &terms[..at] {
             // A name with capitals may stand beside an ordinary word: PIN and pin.

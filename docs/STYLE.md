@@ -109,6 +109,8 @@ write the word and leave the link out. At most one link comes to 25 words.
 - **A new name** gets its sentence on the page it belongs to and a line in `docs/terms.json`: `name`,
   `also` (other spellings), `goes_to` (the page and heading), `group`, and `says` (one or two plain
   sentences, 45 words at most: people read it in a small box).
+- **`search`** has what people type and no page says ("beamer" for a projector): the docs search finds
+  the term by it.
 - **`how`** says which mentions count: `N` a name, only with these capitals; `W` a word in any
   capitals, also its plural; `H` an ordinary word too (window, look), which is never linked by
   itself. Link it by hand to `../reference/glossary.md#window` where a reader needs it.

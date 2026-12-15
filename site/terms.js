@@ -119,8 +119,8 @@ export function wireBox(doc, win, load) {
   });
 }
 
-/** The sheet a tap opens, on a touch screen. */
-export function wireSheet(doc, win, load) {
+/** The sheet a tap opens, on a touch screen. `leave` is told of a word whose page opens next. */
+export function wireSheet(doc, win, load, leave) {
   const sheet = make(doc, 'dialog', 'term-sheet');
   const name = make(doc, 'h2', 'term-name');
   const says = make(doc, 'p', 'term-says');
@@ -150,6 +150,7 @@ export function wireSheet(doc, win, load) {
     const waited = new Promise(done => { win.setTimeout(done, GIVE_UP_AFTER); });
     const found = (await Promise.race([load(), waited]))?.[term.dataset.term];
     if (!found) {
+      leave(term);
       win.location.assign(term.href);
       return;
     }
@@ -161,6 +162,7 @@ export function wireSheet(doc, win, load) {
   shut.addEventListener('click', () => sheet.close());
   // A link to a place on this same page leaves the sheet open otherwise.
   more.addEventListener('click', () => {
+    leave(word);
     word = null;
     sheet.close();
   });
@@ -170,18 +172,83 @@ export function wireSheet(doc, win, load) {
   });
   sheet.addEventListener('close', () => {
     if (!word) return;
-    // Back to the word, without the keyboard's box over it.
-    word.dataset.quiet = 'yes';
-    word.focus();
-    delete word.dataset.quiet;
+    focusOn(word);
   });
 }
 
+/** Puts the focus on a word without the keyboard's box over it. */
+function focusOn(word) {
+  word.dataset.quiet = 'yes';
+  word.focus({ preventScroll: true });
+  delete word.dataset.quiet;
+}
+
+/** A heading as it reads, without the # that links to it. */
+const heading = element => element.textContent.replace(/\s*#\s*$/, '');
+
+/** An address without its heading. */
+const pageOf = address => address.split('#')[0];
+
+/**
+ * The way back. A click on a word is kept for the tab; the page it leads to shows "Back to" the
+ * page and the heading it stood under, and that link returns to the word itself. Any other way
+ * of arriving shows nothing. Gives the function that keeps a word.
+ */
+export function wireBack(doc, win) {
+  const KEY = 'lumap-term';
+  // A browser may refuse the store: then there is no way back and nothing else is missing.
+  const store = what => {
+    try {
+      return what(win.sessionStorage);
+    } catch {
+      return null;
+    }
+  };
+  const here = win.location.href;
+  const kept = store(held => JSON.parse(held.getItem(KEY)));
+  store(held => held.removeItem(KEY));
+  const terms = [...doc.querySelectorAll('.term')];
+  const title = doc.querySelector('.docs-page h1');
+  if (kept?.to === here && title) {
+    const line = make(doc, 'p', 'term-back');
+    const link = make(doc, 'a', 'term-back-link', `Back to ${kept.from}`);
+    link.setAttribute('href', pageOf(kept.page));
+    link.addEventListener('click', () => store(held => held.setItem(KEY, JSON.stringify({ word: kept.word, page: kept.page }))));
+    line.append(link);
+    // Under the heading the reader lands on, where it is seen.
+    (doc.getElementById(new URL(here).hash.slice(1)) ?? title).after(line);
+  } else if (kept && !kept.to && kept.page === pageOf(here) && terms[kept.word]) {
+    terms[kept.word].scrollIntoView({ block: 'center', behavior: 'instant' });
+    focusOn(terms[kept.word]);
+  }
+
+  const leave = term => {
+    const page = pageOf(here);
+    if (pageOf(term.href) === page || !title) return;
+    const above = [...doc.querySelectorAll('.docs-page h2, .docs-page h3')]
+      .filter(h => h.getBoundingClientRect().top <= term.getBoundingClientRect().top)
+      .at(-1);
+    const from = [title, above].filter(Boolean).map(heading).join(', ');
+    store(held => held.setItem(KEY, JSON.stringify({ to: term.href, page, from, word: terms.indexOf(term) })));
+  };
+  doc.addEventListener('click', event => {
+    const term = event.target.closest('.term');
+    const elsewhere = event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey;
+    if (term && !elsewhere) leave(term);
+  });
+  return leave;
+}
+
 export function start(doc = globalThis.document, win = globalThis) {
-  if (!doc?.querySelector('.term')) return;
+  if (!doc?.body || !win.location) return;
   const load = sentences(url => win.fetch(url), new URL('terms.json', import.meta.url));
-  wireBox(doc, win, load);
-  wireSheet(doc, win, load);
+  // The sheet first: a tap it answers is no click that leaves the page.
+  let leave;
+  if (doc.querySelector('.term')) {
+    wireBox(doc, win, load);
+    wireSheet(doc, win, load, term => leave(term));
+  }
+  leave = wireBack(doc, win);
 }
 
 start();

@@ -214,6 +214,9 @@ impl Resolve for PageLinks<'_> {
         if target.strip_prefix("docs/") == Some(terms::PAGE) {
             return self.entries.iter().find(|e| *e == id).cloned();
         }
+        if self.file == terms::PAGE {
+            return None;
+        }
         // A writer linked the word to the place that explains it: the same as a made link.
         let (range, at) = links::mentions(words, self.terms).into_iter().next()?;
         let place = format!("docs/{}", self.terms[at].target().0);
@@ -356,6 +359,45 @@ fn read_pages(
     sources
 }
 
+/// The pages that use each term, in the manifest's order. The glossary has every one of them.
+fn used_on<'a>(
+    nav: &'a Nav,
+    sources: &BTreeMap<String, Source>,
+    terms: &[terms::Term],
+    entries: &[String],
+) -> Vec<Vec<&'a nav::Entry>> {
+    let mut out = vec![Vec::new(); terms.len()];
+    for (_, entry) in nav.pages().filter(|(_, e)| e.file != terms::PAGE) {
+        if let Some(source) = sources.get(&entry.file) {
+            for at in links::used(&source.text, terms, entries) {
+                out[at].push(entry);
+            }
+        }
+    }
+    out
+}
+
+/// The pages the front matter offers under the text.
+fn related_pages<'a>(
+    nav: &'a Nav,
+    entry: &nav::Entry,
+    source: &Source,
+    problems: &mut Vec<String>,
+) -> Vec<&'a nav::Entry> {
+    let mut related = Vec::new();
+    for to in &source.front.related {
+        let file = join(&format!("docs/{}", entry.file), to).unwrap_or_default();
+        match nav.page(file.strip_prefix("docs/").unwrap_or_default()) {
+            Some(page) => related.push(page),
+            None => problems.push(format!(
+                "docs/{}:1: related: {to} is not a page of docs/nav.json",
+                entry.file
+            )),
+        }
+    }
+    related
+}
+
 /// Makes the website's docs in memory.
 ///
 /// # Errors
@@ -375,16 +417,22 @@ fn build(root: &Path) -> anyhow::Result<Made> {
     ));
     let terms =
         terms::read(&read(&docs.join("terms.json"))?).context("docs/terms.json does not parse")?;
+    let on_disk = read(&docs.join(terms::PAGE)).unwrap_or_default();
+    let draft = terms::glossary(&on_disk, &terms, &nav, &[]);
+    let entries = terms::ids(&draft);
+    let mut sources = read_pages(&docs, &nav, &draft, &mut problems);
     let glossary = terms::glossary(
-        &read(&docs.join(terms::PAGE)).unwrap_or_default(),
+        &on_disk,
         &terms,
         &nav,
+        &used_on(&nav, &sources, &terms, &entries),
     );
-    let sources = read_pages(&docs, &nav, &glossary, &mut problems);
+    if let (Some(page), Ok((_, text))) = (sources.get_mut(terms::PAGE), front_matter(&glossary)) {
+        page.text = text;
+    }
     problems.extend(terms::problems(&terms, |page| {
         sources.get(page).map(|s: &Source| s.headings.as_slice())
     }));
-    let entries = terms::ids(&glossary);
     let mut out = BTreeMap::new();
     let mut pictures = BTreeMap::new();
     let mut found = Vec::new();
@@ -402,12 +450,17 @@ fn build(root: &Path) -> anyhow::Result<Made> {
             entries: &entries,
             pictures: &mut pictures,
         };
-        let body = markdown::render(
+        let mut body = markdown::render(
             &source.text,
             &source.headings,
             &term_links(entry, source, &terms, &entries, &nav),
             &mut links,
         );
+        if entry.file == terms::PAGE {
+            // The pages that use a word are quieter than what it means.
+            let quiet = format!("<p class=\"used-on\">{}", terms::USED_ON);
+            body.html = body.html.replace(&format!("<p>{}", terms::USED_ON), &quiet);
+        }
         for (line, why) in &body.problems {
             problems.push(format!("docs/{}:{line}: {why}", entry.file));
         }
@@ -417,17 +470,7 @@ fn build(root: &Path) -> anyhow::Result<Made> {
             &source.headings,
             &body.passages,
         ));
-        let mut related = Vec::new();
-        for to in &source.front.related {
-            let file = join(&format!("docs/{}", entry.file), to).unwrap_or_default();
-            match nav.page(file.strip_prefix("docs/").unwrap_or_default()) {
-                Some(page) => related.push(page),
-                None => problems.push(format!(
-                    "docs/{}:1: related: {to} is not a page of docs/nav.json",
-                    entry.file
-                )),
-            }
-        }
+        let related = related_pages(&nav, entry, source, &mut problems);
         let page = shell::Page {
             section,
             entry,
@@ -442,7 +485,7 @@ fn build(root: &Path) -> anyhow::Result<Made> {
     out.append(&mut pictures);
     out.insert(
         "docs/search.json".into(),
-        search::file(&found)?.into_bytes(),
+        search::file(&search::words(&terms, &nav), &found)?.into_bytes(),
     );
     out.insert(
         "terms.json".into(),

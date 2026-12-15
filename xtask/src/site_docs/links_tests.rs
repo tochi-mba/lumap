@@ -1,4 +1,4 @@
-use super::links::{marks, mentions, PageOf};
+use super::links::{marks, mentions, used, PageOf};
 use super::markdown::{headings, render, TermLink};
 use super::terms::{How, Term};
 use super::terms_tests::term;
@@ -177,4 +177,14 @@ fn mentions_come_in_the_order_of_the_text() {
         .map(|(_, t)| t)
         .collect();
     assert_eq!(found, [7, 3, 7]);
+}
+
+#[test]
+fn a_page_uses_a_word_it_names_and_an_ordinary_one_only_by_a_link() {
+    let ids: Vec<String> = list().iter().map(|t| t.name.to_lowercase()).collect();
+    let page = |text: &str| used(text, &list(), &ids).into_iter().collect::<Vec<_>>();
+    assert_eq!(page("# GO\n\nA **cue** and a\nwindow.\n"), [3, 4]);
+    assert_eq!(page("The blend\ngamma.\n"), [2]);
+    assert_eq!(page("A [hole](../reference/glossary.md#window).\n"), [6]);
+    assert_eq!(page("```text\ncue\n```\n\n`GO`\n"), Vec::<usize>::new());
 }

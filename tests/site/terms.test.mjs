@@ -18,14 +18,35 @@ function word(id, { keyboard = true } = {}) {
     { left: 300, top: 100, bottom: 120 },
     { left: 20, top: 130, bottom: 150 },
   ];
+  term.getBoundingClientRect = () => ({ top: 100 });
   const { matches } = term;
   term.matches = selector => (selector === ':focus-visible' ? keyboard : matches.call(term, selector));
   return term;
 }
 
+/** A heading at `top`, which keeps what is put after it. */
+function headline(text, top) {
+  const element = new FakeElement({ text });
+  element.getBoundingClientRect = () => ({ top });
+  element.after = line => { element.next = line; };
+  return element;
+}
+
+const LAMPS = 'https://site/docs/controller-lamps.html';
+
+/** What a tab keeps. */
+class Store extends Map {
+  getItem(key) { return this.get(key) ?? null; }
+
+  setItem(key, value) { this.set(key, value); }
+
+  removeItem(key) { this.delete(key); }
+}
+
 /** A page with words on it, and a window whose clock the test moves. */
-function page({ answer = { ok: true, json: async () => LIST }, fetcher } = {}) {
+function page({ answer = { ok: true, json: async () => LIST }, fetcher, href = LAMPS, store = new Store() } = {}) {
   const doc = new FakeDocument();
+  doc.byId['light-bridge'] = headline('Light Bridge #', 50);
   const terms = [word('light-bridge'), word('cue'), word('unknown'), word('cue', { keyboard: false })];
   doc.bySelector['.term'] = terms;
   doc.body = new FakeElement();
@@ -54,7 +75,10 @@ function page({ answer = { ok: true, json: async () => LIST }, fetcher } = {}) {
       return fetcher ? fetcher() : Promise.resolve(answer);
     },
   };
-  win.location = { assign: to => win.went.push(to) };
+  win.location = { href, assign: to => win.went.push(to) };
+  win.sessionStorage = store;
+  doc.bySelector['.docs-page h1'] = [headline('Controllers as lamps', 0)];
+  doc.bySelector['.docs-page h2, .docs-page h3'] = [headline('What each lamp keeps #', 90), headline('Later #', 900)];
   /** Runs what waits for `after` milliseconds. */
   win.pass = async after => {
     for (const [id, timer] of [...win.timers]) {
@@ -71,7 +95,7 @@ function page({ answer = { ok: true, json: async () => LIST }, fetcher } = {}) {
   const tap = async (target, more) => {
     let kept = false;
     await doc.fire('pointerdown', { target, pointerType: 'touch' });
-    const clicked = doc.fire('click', { target, detail: 1, preventDefault() { kept = true; }, ...more });
+    const clicked = doc.fire('click', { target, detail: 1, preventDefault() { kept = true; this.defaultPrevented = true; }, ...more });
     await settle();
     return { kept, clicked };
   };
@@ -228,9 +252,75 @@ test('a tap that can show nothing goes to the page', async () => {
   assert.equal(slow.sheet.open, false);
 });
 
-test('a page without such words is left alone', () => {
-  const doc = new FakeDocument();
-  start(doc, {});
+test('the page a word leads to offers the way back to it', async () => {
+  const store = new Store();
+  const from = page({ store });
+  const [bridge, cue] = from.terms;
+  assert.equal(from.doc.bySelector['.docs-page h1'][0].next, undefined, 'nobody came from a word');
+  await from.doc.fire('click', { target: cue, detail: 1 });
+
+  const there = page({ store, href: cue.href });
+  const line = there.doc.bySelector['.docs-page h1'][0].next;
+  assert.equal(line.words, 'Back to Controllers as lamps, What each lamp keeps');
+  assert.equal(line.children[0].getAttribute('href'), LAMPS);
+  // Back with the link: to the word itself.
+  await line.children[0].fire('click');
+  const back = page({ store, href: LAMPS });
+  assert.deepEqual([back.terms[1].scrolled, back.terms[1].focused, back.terms[0].scrolled], [1, true, 0]);
+  assert.equal(back.doc.bySelector['.docs-page h1'][0].next, undefined);
+  assert.equal(page({ store }).terms[1].scrolled, 0, 'once');
+
+  // The line stands under the heading the reader lands on.
+  bridge.href = 'https://site/docs/room-lamp.html#light-bridge';
+  await from.doc.fire('click', { target: bridge, detail: 1 });
+  const lamp = page({ store, href: bridge.href });
+  assert.match(lamp.doc.byId['light-bridge'].next.words, /^Back to Controllers/);
+  assert.equal(page({ store, href: bridge.href }).doc.byId['light-bridge'].next, undefined, 'and not again');
+});
+
+test('no other way of going to a page gives a way back', async () => {
+  const store = new Store();
+  const { doc, terms: [bridge], ground } = page({ store });
+  await doc.fire('click', { target: ground });
+  for (const other of [{ defaultPrevented: true }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) {
+    await doc.fire('click', { target: bridge, ...other });
+  }
+  bridge.href = `${LAMPS}#what-each-lamp-keeps`;
+  await doc.fire('click', { target: bridge });
+  assert.equal(store.size, 0);
+  // A click on a word, and then another page.
+  bridge.href = 'https://site/docs/room-lamp.html';
+  await doc.fire('click', { target: bridge });
+  assert.equal(page({ store, href: 'https://site/docs/other.html' }).doc.bySelector['.docs-page h1'][0].next, undefined);
+  assert.equal(store.size, 0);
+});
+
+test('a tap keeps the word only when its page opens', async () => {
+  const store = new Store();
+  const { terms: [bridge], sheet, tap } = page({ store });
+  await tap(bridge);
+  assert.equal(store.size, 0);
+  await sheet.children[2].children[0].fire('click');
+  assert.equal(JSON.parse(store.get('lumap-term')).to, bridge.href);
+  const gone = page({ store, answer: { ok: false } });
+  await gone.tap(gone.terms[0]);
+  assert.equal(store.size, 1);
+});
+
+test('a browser that keeps nothing loses only the way back', async () => {
+  const { doc, terms: [bridge] } = page({ store: null });
+  await doc.fire('click', { target: bridge });
+  assert.equal(doc.bySelector['.docs-page h1'][0].next, undefined);
+});
+
+test('a page without such words, or without a title, is left alone', async () => {
   start();
-  assert.deepEqual(doc.listeners, {});
+  const doc = new FakeDocument();
+  doc.body = new FakeElement();
+  start(doc, { location: { href: LAMPS }, sessionStorage: new Store() });
+  assert.deepEqual(doc.body.children, []);
+  const front = page();
+  front.doc.bySelector['.docs-page h1'] = [];
+  start(front.doc, front.win);
+  await front.doc.fire('click', { target: front.terms[3] });
 });

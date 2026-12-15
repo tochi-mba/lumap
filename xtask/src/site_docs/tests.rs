@@ -307,6 +307,15 @@ fn a_small_site_is_made_once_and_then_stays_current() {
         ) && list.contains("[\"Two\",\"two\","),
         "{list}"
     );
+    // The search knows the word, and not the pages that use it.
+    assert!(
+        list.starts_with(
+            "{\"terms\":[\n[\"Big B\",[],\"The second letter, big.\",\"rig/b.html#two\"]\n],"
+        ) && !list.contains("Used on"),
+        "{list}"
+    );
+    let words = std::fs::read_to_string(repo.0.join("site/docs/reference/glossary.html")).unwrap();
+    assert!(words.contains("<p class=\"used-on\">Used on: "), "{words}");
     assert!(a.contains("data-index=\"../search.json\""), "{a}");
 
     // Windows line endings are the same page; a changed or left-over one is not.
@@ -405,7 +414,7 @@ fn the_glossary_is_made_and_a_change_to_it_by_hand_is_noticed() {
     let page = std::fs::read_to_string(&path).unwrap();
     assert!(
         page.ends_with(
-            "## Letters\n\n### Big B\n\nThe second letter, big.\n\nMore about it: [B](../rig/b.md#two).\n"
+            "## Letters\n\n### Big B\n\nThe second letter, big.\n\nMore about it: [B](../rig/b.md#two).\n\nUsed on: [A](../rig/a.md).\n"
         ),
         "{page}"
     );

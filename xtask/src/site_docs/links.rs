@@ -138,6 +138,36 @@ pub fn mentions(text: &str, terms: &[Term]) -> Vec<(Range<usize>, usize)> {
     kept
 }
 
+/// The terms a page uses, for the glossary: each one named in its text, and an ordinary word only
+/// where a writer linked it to its entry. `entries` are the ids of the entries.
+pub fn used(text: &str, terms: &[Term], entries: &[String]) -> BTreeSet<usize> {
+    let mut words = String::new();
+    let mut out = BTreeSet::new();
+    let mut code = false;
+    for (event, _) in events(text) {
+        match event {
+            Event::Start(Tag::CodeBlock(_)) => code = true,
+            Event::End(TagEnd::CodeBlock) => code = false,
+            Event::Text(t) if !code => words.push_str(&t),
+            Event::SoftBreak => words.push(' '),
+            Event::Start(Tag::Link { dest_url, .. }) => {
+                let entry = dest_url.split_once("glossary.md#");
+                out.extend(
+                    entries
+                        .iter()
+                        .position(|e| entry.is_some_and(|(_, id)| e == id)),
+                );
+            }
+            // Bold and links run on in a sentence; everything else ends it.
+            Event::Start(Tag::Emphasis | Tag::Strong)
+            | Event::End(TagEnd::Emphasis | TagEnd::Strong | TagEnd::Link) => {}
+            _ => words.push('\0'),
+        }
+    }
+    out.extend(mentions(&words, terms).into_iter().map(|(_, t)| t));
+    out
+}
+
 /// The terms a writer linked by hand, for each section of the page in order.
 fn by_hand(text: &str, terms: &[Term]) -> Vec<BTreeSet<usize>> {
     let mut out = vec![BTreeSet::new()];
