@@ -6,8 +6,8 @@ use super::super::Actions;
 use eframe::egui;
 use lumap_core::project::RoomEffect;
 
-/// Goes to Map with the wall photo and the found surfaces, as "See them in Map" does.
-pub const REVIEW: &str = "Review them in Map";
+/// Goes to Design with the wall photo and the found surfaces, as "See them in Design" does.
+pub const REVIEW: &str = "Review them in Design";
 /// Plays the reveal on the real wall, as "Show it on the wall" does.
 pub const REVEAL: &str = "Play the reveal on the wall";
 /// The submenu of room effects to try on the wall.
@@ -89,7 +89,7 @@ impl Layers {
 pub fn show(ui: &mut egui::Ui, projector: &str, layers: &mut Layers, actions: &mut Actions) {
     if ui
         .button(REVIEW)
-        .on_hover_text("Go to Map with the wall photo and the found surfaces showing")
+        .on_hover_text("Go to Design with the wall photo and the found surfaces showing")
         .clicked()
     {
         actions.review_found = true;

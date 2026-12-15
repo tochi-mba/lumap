@@ -186,6 +186,7 @@ impl LumapApp {
             ui,
             &panels::StartPageCtx {
                 monitors: &self.monitors,
+                editor_monitor: self.editor_monitor.as_deref(),
                 settings: &self.settings,
                 current_show: current_show.as_deref(),
                 check: &check,
@@ -598,6 +599,7 @@ impl LumapApp {
         self.editor.maybe_autosave(now);
         self.hold_close_for_recording(&ctx, now);
         self.handle_close_request(&ctx);
+        self.remember_window_size(&ctx, Instant::now(), false);
         self.handle_dropped_files(&ctx);
         self.handle_shortcuts(&ctx);
         let title = self.editor.title();
@@ -618,6 +620,9 @@ impl LumapApp {
         }
         self.pace.done(pace::Part::Panels, Instant::now());
         self.part("the projector windows");
+        if !self.editor.open_outputs.is_empty() {
+            self.textures.hold(&ctx);
+        }
         outputs::show_output_windows(
             &ctx,
             &mut self.editor,
@@ -631,6 +636,8 @@ impl LumapApp {
                 0
             },
         );
+        // Freed with the main window's own pass, once it has been painted.
+        self.textures.release(&ctx);
         self.editor.frame_scenes = None;
         self.pace.done(pace::Part::Windows, Instant::now());
         self.part("saving the settings");

@@ -267,3 +267,96 @@ fn point_in_surface_and_describe_location_behave_cleanly() {
     );
     assert!(describe_place("Shelf", &loc).starts_with("Shelf located on wall-left"));
 }
+
+/// The rule: where a controller was found belongs to the show and the scan it was found
+/// in. It goes with its surface, its projector or its scan, and no other show has it.
+#[test]
+fn a_found_controller_is_forgotten_with_its_surface_its_scan_or_its_show() {
+    let located = || {
+        let mut e = Editor::new(demo_project(), None);
+        e.edit(|p| p.outputs[0].scan = Some("left.lumap-scan".into()));
+        let (projector, surface) = (e.project.outputs[0].id.clone(), "wall-left".to_string());
+        e.edit(|p| {
+            p.game.controller_location = Some(ControllerLocation {
+                camera_pos: [0.4, 0.6],
+                projector: Some(projector),
+                projector_pos: Some([0.5, 0.5]),
+                stage_pos: [0.25, 0.5],
+                surface_id: Some(surface),
+                confidence: 0.9,
+            });
+        });
+        e
+    };
+    let found = |e: &Editor| e.project.game.controller_location.is_some();
+
+    let mut e = located();
+    e.edit(|p| p.master = 0.5);
+    assert!(found(&e), "another edit leaves it");
+    e.edit(|p| p.surfaces.retain(|s| s.id != "wall-left"));
+    assert!(!found(&e), "its surface went");
+    e.undo();
+    assert!(found(&e), "and came back with it");
+    e.edit(|p| p.outputs[0].scan = None);
+    assert!(!found(&e), "its scan went");
+
+    // Saved with its show, and opened again or with another name: it says nothing.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("second.lumap.toml");
+    located().project.save(&path).unwrap();
+    assert!(!found(&Editor::open(&path).unwrap()));
+}
+
+/// A lamp stands in the room whatever the show does: it keeps its place when the show is saved
+/// and opened again, or a surface is deleted. Without its projector or its scan nothing says
+/// where that is.
+#[test]
+fn a_lamp_keeps_its_place_and_names_no_surface_that_went() {
+    let mut e = Editor::new(demo_project(), None);
+    e.edit(|p| p.outputs[0].scan = Some("left.lumap-scan".into()));
+    let projector = e.project.outputs[0].id.clone();
+    let at = |projector: &str, surface: &str| ControllerLocation {
+        camera_pos: [0.4, 0.6],
+        projector: Some(projector.into()),
+        projector_pos: Some([0.5, 0.5]),
+        stage_pos: [0.25, 0.5],
+        surface_id: Some(surface.into()),
+        confidence: 0.9,
+    };
+    for (n, surface) in [(1, "wall-left"), (2, "wall-right")] {
+        assert!(e.bind_pad_role(&id(n), ControllerRole::RoomLamp));
+        assert!(e.place_lamp(&id(n), at(&projector, surface)));
+    }
+    let place = |e: &Editor, n: u8| e.project.game.place_of(&id(n)).cloned();
+    let surface = |e: &Editor, n: u8| place(e, n).unwrap().surface_id;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("lamps.lumap.toml");
+    e.project.save(&path).unwrap();
+    let next_day = Editor::open(&path).unwrap();
+    assert_eq!(
+        place(&next_day, 1),
+        place(&e, 1),
+        "still there the next day"
+    );
+    assert_eq!(place(&next_day, 2), place(&e, 2));
+
+    e.edit(|p| p.surfaces.retain(|s| s.id != "wall-left"));
+    assert_eq!(place(&e, 1).unwrap().projector_pos, Some([0.5, 0.5]));
+    assert_eq!(surface(&e, 1), None, "it names no surface that went");
+    assert!(surface(&e, 2).is_some(), "the other is as it was");
+    e.undo();
+    assert_eq!(surface(&e, 1).as_deref(), Some("wall-left"));
+
+    e.edit(|p| p.outputs[0].scan = None);
+    assert_eq!((place(&e, 1), place(&e, 2)), (None, None), "its scan went");
+    assert!(e.project.game.is_lamp(&id(1)), "it is a lamp all the same");
+
+    // A show that names what it does not have is put right as it opens.
+    let mut odd = next_day.project.clone();
+    odd.game.lamps[0].location = Some(at("no-such-projector", "wall-left"));
+    odd.game.lamps[1].location = Some(at(&projector, "no-such-surface"));
+    let odd = Editor::new(odd, None);
+    assert_eq!(place(&odd, 1), None);
+    assert_eq!(surface(&odd, 2), None);
+}

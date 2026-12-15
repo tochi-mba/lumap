@@ -275,6 +275,12 @@ fn a_setlist_shows_menu_moves_records_and_removes_it() {
     item(&mut h, music_menus::RECORD_IT);
     assert!(h.state().panels.playlist.playlist.entries[0].record);
 
+    // With recording set to Never a tick would do nothing: the card says why it cannot be set.
+    assert!(h.query_by_label(music_menus::RECORDING_OFF).is_none());
+    h.state_mut().settings.record_policy = crate::settings::RecordPolicy::Off;
+    settle(&mut h);
+    assert!(h.query_by_label(music_menus::RECORDING_OFF).is_some());
+
     menu_on(&mut h, "2. first");
     item(&mut h, music_menus::REMOVE_SHOW);
     assert_eq!(paths(&h), ["second.lumap.toml"]);

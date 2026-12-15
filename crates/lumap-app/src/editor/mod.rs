@@ -8,6 +8,7 @@ mod copilot;
 mod displays;
 #[cfg(test)]
 mod e2e_tests;
+mod event_loop;
 mod focus_view;
 mod follow_run;
 mod frame;
@@ -39,12 +40,14 @@ mod setlist;
 mod shortcuts;
 mod stage;
 mod startup;
+mod texture_hold;
 mod thumbs;
 #[cfg(test)]
 mod ui_tests;
 mod wall;
 mod wall_sim;
 mod wall_sim_paint;
+mod window_size;
 
 pub use lumap_session::resume::{resume, Resumed};
 pub use lumap_session::{
@@ -102,6 +105,17 @@ fn with_room_file(mut editor: Editor) -> Editor {
     editor
 }
 
+/// What lumap starts with when no show is named: the demo, and the draft of a show that was
+/// never saved, on offer, when the last run ended with one.
+fn untitled_show() -> Editor {
+    let mut editor = Editor::new(demo_project(), None);
+    if let Some(draft) = crate::autosave::recoverable_draft() {
+        editor.status = format!("autosave found: {}", draft.display());
+        editor.recovery = Some(draft);
+    }
+    editor
+}
+
 /// Runs the editor until the window closes.
 pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     let settings = Settings::load();
@@ -122,14 +136,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             editor
         }
         None if launch.new_show => Editor::new(Project::default(), None),
-        None => {
-            let mut editor = Editor::new(demo_project(), None);
-            if let Some(draft) = crate::autosave::recoverable_draft() {
-                editor.status = format!("autosave found: {}", draft.display());
-                editor.recovery = Some(draft);
-            }
-            editor
-        }
+        None => untitled_show(),
     });
     let mut launch_for_app = launch.clone();
     // With no show to go live with, the editor opens instead of the demo going live.
@@ -141,8 +148,8 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             .with_title("lumap")
             .with_app_id("lumap")
             .with_icon(crate::theme::icon_data(64))
-            .with_inner_size([1280.0, 760.0])
-            .with_min_inner_size([800.0, 500.0]),
+            .with_inner_size(window_size::FIRST)
+            .with_min_inner_size(window_size::SMALLEST),
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
             wgpu_setup: eframe::egui_wgpu::WgpuSetup::CreateNew(
@@ -155,8 +162,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
         },
         ..Default::default()
     };
-    eframe::run_native(
-        "lumap",
+    event_loop::run(
         options,
         Box::new(move |cc| {
             crate::theme::apply(&cc.egui_ctx);
@@ -183,6 +189,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             );
             app.editor_monitor = editor_monitor;
             app.apply_settings(Settings::load());
+            window_size::fit(cc, app.settings.window);
             app.live.keep_awake = true;
             app.panels.home = !launch_for_app.new_show
                 && !launch_for_app.open_show
@@ -203,8 +210,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             }
             Ok(Box::new(app))
         }),
-    )
-    .map_err(|e| anyhow::anyhow!("{e}"))?;
+    )?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -229,6 +235,10 @@ pub struct LumapApp {
     last_title: String,
     /// Per-output-window interaction state.
     wall: HashMap<String, outputs::OutputUiState>,
+    /// The main window's textures, while the windows inside its frame are painted.
+    textures: texture_hold::TextureHold,
+    /// The main window's size, watched to open with it the next time.
+    window_size: window_size::SizeWatch,
     /// User preferences.
     settings: Settings,
     /// Set once the user confirmed quitting with unsaved changes.
@@ -338,6 +348,8 @@ impl LumapApp {
             pace: pace::Pace::default(),
             last_title: String::new(),
             wall: HashMap::new(),
+            textures: texture_hold::TextureHold::default(),
+            window_size: window_size::SizeWatch::default(),
             settings: Settings::default(),
             close_confirmed: false,
             drop_hover: false,
@@ -558,6 +570,7 @@ impl LumapApp {
                 self.reset_placed_check();
                 let _ = lab::rig::new(self, Some(lumap_control::lab::Keep::Outputs));
             }
+            Pending::NewForDisplays => self.new_show_for_displays(),
             Pending::Open(path) => match Editor::open_with(&path, self.editor.cameras.clone()) {
                 Ok(mut e) => {
                     self.record_ends_with_its_show();
@@ -585,6 +598,44 @@ impl LumapApp {
         }
     }
 
+    /// A new show with one projector on each display besides the editor's, and nothing else of
+    /// the show that was open.
+    fn new_show_for_displays(&mut self) {
+        self.record_ends_with_its_show();
+        self.reset_placed_check();
+        let cameras = self.editor.cameras.clone();
+        let mut fresh = Editor::with_cameras(Project::default(), None, cameras);
+        // The projectors first: the room's ambient scene then goes onto them, where a show with
+        // none would take in the projectors it was made on.
+        let made = fresh.create_outputs_for_monitors_excluding(
+            &self.monitors,
+            self.editor_monitor.as_deref(),
+            true,
+        );
+        let count = panels::start::projectors(made.len());
+        fresh.project.name = format!("Room with {count}");
+        fresh.status = format!("New show with {count}. Next: scan the room with a camera.");
+        let mut old = std::mem::replace(&mut self.editor, fresh);
+        self.editor.adopt_services(&mut old);
+        self.editor.preserve_room_ambient_from(&old);
+        self.canvas.reset_view();
+        self.panels.home = false;
+        self.panels.workspace = panels::shell::Workspace::Rig;
+    }
+
+    /// [`Self::perform`] for a person who chose not to save: once the show has gone, so does
+    /// its autosave, or the next start would offer what they just gave up. If it has not gone
+    /// after all (the other show would not open), the autosave stays with it.
+    pub fn perform_without_saving(&mut self, action: Pending) {
+        let given_up = self.editor.autosaved.take();
+        self.perform(action);
+        if self.editor.dirty && !self.close_confirmed {
+            self.editor.autosaved = given_up;
+        } else if let Some(auto) = given_up.filter(|a| self.editor.recovery.as_ref() != Some(a)) {
+            crate::autosave::remove(&auto);
+        }
+    }
+
     /// Handles the window's close button: with unsaved changes the close is cancelled and
     /// the prompt opens instead.
     fn handle_close_request(&mut self, ctx: &egui::Context) {
@@ -595,11 +646,15 @@ impl LumapApp {
         if !self.editor.dirty {
             self.leave_lights_on();
         }
+        self.remember_window_size(ctx, Instant::now(), true);
         if self.editor.dirty && self.editor.pending.is_none() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.editor.pending = Some(Pending::Close);
         } else if self.editor.dirty {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        } else {
+            // All of it is in the show's own file: nothing is left to recover.
+            self.editor.drop_autosave();
         }
     }
 

@@ -30,6 +30,9 @@ impl LumapApp {
         if actions.new_keep_outputs {
             self.request(Pending::NewKeepOutputs);
         }
+        if actions.new_for_displays {
+            self.request(Pending::NewForDisplays);
+        }
         if let Some(path) = actions.open_path {
             self.request(Pending::Open(path));
         }
@@ -531,7 +534,7 @@ impl LumapApp {
                 }
                 panels::PendingChoice::Discard => {
                     if let Some(action) = self.editor.resolve_pending(true) {
-                        self.perform(action);
+                        self.perform_without_saving(action);
                     }
                     if std::mem::take(&mut self.panels.leave_home_after_pending) {
                         self.panels.home = false;

@@ -3,6 +3,7 @@
 
 use super::{angles, files, tail, takes, Ask, Blocked, By, CardTarget, Music, Phase, Sound};
 use crate::editor::LumapApp;
+use crate::settings::RecordPolicy;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use std::time::{Duration, Instant};
 
@@ -15,27 +16,28 @@ const CLOSE_WAIT_SOUND: Duration = Duration::from_mins(2);
 const TWICE: Duration = Duration::from_secs(2);
 
 impl LumapApp {
-    /// The recorder's part of a frame: what controllers and buttons asked for, "record every
-    /// show", the camera kept on and handed over, and how a recording that ended went. Runs
-    /// before the camera hub's own tick, which lets go of a camera nobody asked for.
+    /// The recorder's part of a frame: what controllers and buttons asked for, recording
+    /// shows that go live, the camera kept on and handed over, and how a recording that ended
+    /// went. Runs before the camera hub's own tick, which lets go of a camera nobody asked for.
     pub(crate) fn tick_record(&mut self, now: Instant) {
         if let Some(ask) = self.editor.record_ask.take() {
             self.record_ask(ask, By::Hand, now);
         }
-        // A recording that starts with the show ends with the show (except under a playlist,
-        // where nothing is recorded unless that playlist entry opted in).
+        // A recording that starts with the show ends with the show; under a playlist it is one
+        // film of them all.
+        let every_show = self.settings.record_policy == RecordPolicy::EveryLiveShow;
         let live = self.editor.show_mode;
         if live != self.live.was_live {
             self.live.was_live = live;
-            if live && self.settings.record_shows && !self.panels.playlist.phase.is_active() {
+            if live && every_show {
                 self.record_ask(Ask::Start, By::Show, now);
             } else if !live && self.record.by() == Some(By::Show) {
                 self.record_ask(Ask::Stop, By::Show, now);
             }
         }
-        // While the go-live check is up with "record every show" on, the camera is already
+        // While the go-live check is up with every live show recorded, the camera is already
         // started: a phone needs up to half a minute, and the check can say how it stands.
-        let warming = self.panels.golive && self.settings.record_shows;
+        let warming = self.panels.golive && every_show;
         let mut camera_ready = false;
         if self.record.wants_camera() || warming {
             let device = self.camera_device();
@@ -82,7 +84,7 @@ impl LumapApp {
         self.editor.jukebox.note(self.record.wants_camera());
         self.record_preferences();
         let mut view = self.record.view();
-        view.every_show = self.settings.record_shows;
+        view.every_show = every_show;
         view.blocked = self.record_blocked();
         view.camera_ready = camera_ready;
         self.editor.recording = view.active();
@@ -124,7 +126,7 @@ impl LumapApp {
         let Some((slot, name)) = others.into_iter().find(|(s, _)| s.id == id) else {
             return;
         };
-        let address = slot.kind.device_name().to_string();
+        let address = slot.hub_key();
         let show = self.editor.project.name.clone();
         let take = self.record.last().and_then(|last| {
             let film = last.files.first()?;
@@ -146,7 +148,8 @@ impl LumapApp {
         };
         self.editor.status = match self.record.pull_card(target) {
             Ok(()) => format!(
-                "Pulling the clip off {name}'s card: its live picture stops until it is done."
+                "Pulling the clip off {name}'s card. That ends its live picture: take its battery \
+                 out and back in to have it again."
             ),
             Err(why) => format!("Cannot pull the card: {why}."),
         };
@@ -171,10 +174,11 @@ impl LumapApp {
         }
         card.chosen.clone_from(&self.settings.record_cameras);
         card.flash = self.settings.record_flash;
-        if let Some(every) = self.panels.record_every.take() {
-            changed |= self.settings.record_shows != every;
-            self.settings.record_shows = every;
+        if let Some(policy) = self.panels.record_policy_set.take() {
+            changed |= self.settings.record_policy != policy;
+            self.settings.record_policy = policy;
         }
+        self.panels.record_policy = self.settings.record_policy;
         if let Some(folder) = self.panels.record_folder_set.take() {
             changed |= self.settings.record_folder != folder;
             self.settings.record_folder = folder;

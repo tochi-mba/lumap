@@ -107,8 +107,8 @@ impl Fix {
     pub fn label(self) -> &'static str {
         match self {
             Self::Place => "Place on free displays",
-            Self::Setup => "Open Setup",
-            Self::Map => "Open Map",
+            Self::Setup => "Open Rig",
+            Self::Map => "Open Design",
             Self::Content => "Choose content",
             Self::Settings => "Open Settings",
             Self::Save => "Save the show",

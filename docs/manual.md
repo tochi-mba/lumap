@@ -15,8 +15,9 @@ only*; with no projector plugged in it plays in the Wall Sim preview), **Set up 
 each action needs beside it) and **Open a show**. It lists the displays it found once, with
 one *Rescan displays*.
 
-An **output** is one projector. Create them from the welcome screen (*Create N projector(s)*
-makes one per secondary display, placed and full size) or with *+ projector* in Rig.
+An **output** is one projector. Create them from the welcome screen (*Create 1 projector*, or as
+many as there are displays besides the editor's, starts a new show with one on each, placed and
+full size) or with *+ projector* in Rig.
 
 - **Placement** ties an output to a monitor. *Fill monitor …* sets size and position from the
   OS; *Use current window position* takes the preview window where you dragged it. Placed
@@ -70,7 +71,7 @@ selected or exist).
   field, *Test pattern on it*, the wall checks and *Delete this projector*; the Camera card's
   menu turns, mirrors, shows and holds the camera and opens the Calibration Studio; an extra
   camera's row sets what it is for, renames and removes it. A finished scan's picture and its
-  found surfaces offer *Review them in Map*, the reveal, an effect, close-ups, Claude and the
+  found surfaces offer *Review them in Design*, the reveal, an effect, close-ups, Claude and the
   picture's layers.
 - **Masks** (the *Masks & Pins* tab): *+ cut-out* adds a feathered polygon. Switch it between
   *Cut-out* (hides what is inside) and *Window* (shows only what is inside), set *Feather* in
@@ -364,7 +365,8 @@ API requests use JSON (`GET /api/state`, `POST /api/param {address, value}`, `PO
 
 The **Show playlist** card (Perform, *Show* tab) plays several saved shows in a row: each one opens, runs
 from its first cue, rests for its gap and hands over to the next, and the room returns to the
-ambient scene at the end. Nothing is recorded unless a show's *Record this show* is ticked. A
+ambient scene at the end. *Record this show* films one while it plays, unless
+*Record shows* on the Recording card is *Never*. A
 show with a *Countdown* counts down on the projectors before it opens ("Next: finale").
 Name the list and **Save setlist** to keep it as a `name.lumap-setlist.toml` file (shows in its
 folder are written relative to it, so the folder can move to the show computer); **Open
@@ -621,7 +623,7 @@ the room's edges glowing on it, the found surfaces drawing themselves in with th
 everything standing off the wall shaded by how far it stands off (point at it for the distance
 in projector pixels; *Relief* turns the shading off). Beside it: how
 much of the projector the camera saw, the surfaces found, how long the scan took. *See them in
-Map*, *Use measured blends* and *Close* are where they were.
+Design*, *Use measured blends* and *Close* are where they were.
 At the same moment the scanned projectors play it **on the real wall** for a few seconds: a
 line of light crosses the wall and leaves the room's edges glowing exactly on the real edges,
 then the found outlines draw on, and the show comes back. It is the proof that lumap knows the

@@ -85,8 +85,11 @@ impl Take {
 #[must_use]
 pub fn parse(file: &str, show: &str) -> Option<(u32, Option<String>)> {
     let lower = file.to_lowercase();
-    let mp4 = Path::new(&lower).extension().is_some_and(|e| e == "mp4");
-    if lower.ends_with(PART_SUFFIX) || !mp4 {
+    // A clip off a camera's card may be an AVI; everything lumap films is an MP4.
+    let film = Path::new(&lower)
+        .extension()
+        .is_some_and(|e| e == "mp4" || e == "avi");
+    if lower.ends_with(PART_SUFFIX) || !film {
         return None;
     }
     let prefix = format!("{} - take ", show.to_lowercase());
@@ -102,9 +105,7 @@ pub fn parse(file: &str, show: &str) -> Option<(u32, Option<String>)> {
         .and_then(|at| file.get(at..))
         .filter(|t| t.to_lowercase() == lower_tail)
         .unwrap_or(lower_tail);
-    let label = tail
-        .strip_suffix(".mp4")
-        .or_else(|| tail.strip_suffix(".MP4"))?;
+    let label = &tail[..tail.rfind('.')?];
     if label.is_empty() {
         return Some((number, None));
     }

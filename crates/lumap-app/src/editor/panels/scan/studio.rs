@@ -160,7 +160,7 @@ pub(super) fn verify_tab(
     glare_report_box(ui, state, &chosen, actions);
     ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {
-        if ui.button("See them in Map").clicked() {
+        if ui.button("See them in Design").clicked() {
             actions.review_found = true;
         }
         if ui.button("Show it on the wall").clicked() {

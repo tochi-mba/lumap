@@ -234,6 +234,9 @@ pub struct Editor {
     pub last_patch: Option<String>,
     /// An autosave newer than the project, offered for recovery.
     pub recovery: Option<PathBuf>,
+    /// The autosave file that holds this editor's unsaved edits: the one it wrote, or was
+    /// recovered from. Only this one may be deleted when the edits are saved or given up.
+    pub autosaved: Option<PathBuf>,
     /// Last known outer position (points) of each open output window.
     pub window_positions: std::collections::HashMap<String, (f32, f32)>,
     /// Open projector windows that should fill their display and say they do not.
@@ -394,6 +397,8 @@ pub enum Pending {
     New,
     /// Start a new project while keeping the existing outputs, scans, and open windows.
     NewKeepOutputs,
+    /// Start a new project with one projector on each display besides the editor's.
+    NewForDisplays,
     /// Open this project.
     Open(PathBuf),
 }
@@ -426,7 +431,7 @@ impl Editor {
     /// No camera is opened here, however slow: camera content starts its camera on a thread of
     /// its own and is black until the first picture arrives.
     pub fn with_cameras(
-        project: Project,
+        mut project: Project,
         path: Option<PathBuf>,
         cameras: Arc<dyn CameraBackend>,
     ) -> Self {
@@ -435,6 +440,10 @@ impl Editor {
             .and_then(Path::parent)
             .unwrap_or(Path::new("."))
             .to_path_buf();
+        // Where a controller lay when the show was saved says nothing of where it is now. One
+        // that was made a lamp stands where it stood.
+        project.game.controller_location = None;
+        crate::scan::beacon::forget_lost(None, &mut project);
         let (mut sources, errors) = SourceSet::open_with(&project, &base, &cameras);
         sources.poll();
         let status = if errors.is_empty() {
@@ -459,6 +468,7 @@ impl Editor {
             escape_armed: None,
             last_patch: None,
             recovery: None,
+            autosaved: None,
             window_positions: std::collections::HashMap::new(),
             windows_not_fullscreen: std::collections::HashSet::new(),
             identify_until: None,

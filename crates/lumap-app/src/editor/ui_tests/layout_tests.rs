@@ -777,9 +777,9 @@ fn the_start_page_offers_three_paths_says_displays_once_and_what_each_action_nee
     );
     assert_eq!(h.query_all_by_label("New Empty Room").count(), 1);
     assert!(h
-        .query_by_label("Displays found: 2. DISPLAY1 (1920 x 1080), DISPLAY2 (1280 x 720)")
+        .query_by_label("Displays found: Display 1 (1920x1080, this screen), Display 2 (1280x720)")
         .is_some());
-    assert!(h.query_by_label("Create 1 projector(s)").is_some());
+    assert!(h.query_by_label("Create 1 projector").is_some());
     // Each quick action says what it needs beside it.
     for (action, need) in [
         (

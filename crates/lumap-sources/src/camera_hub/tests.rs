@@ -376,3 +376,21 @@ fn a_camera_that_stops_keeps_its_last_picture_and_starts_again_by_itself() {
     assert!(!std::ptr::addr_eq(Arc::as_ptr(&back), Arc::as_ptr(&first)));
     assert!(matches!(h.status(), CameraStatus::On { .. }));
 }
+
+#[test]
+fn an_action_camera_that_gave_its_picture_away_needs_a_restart_and_is_not_merely_late() {
+    use crate::live_input::camera::ACTIONCAM_SPENT_ADVICE;
+    let name = "Action camera that ends (hub test)";
+    let camera = Arc::new(FakeCamera::solid(name, 8, 4, [90, 90, 90, 255]));
+    let mut hub = CameraHub::new(Arc::clone(&camera) as Arc<dyn CameraBackend>);
+    let until = Instant::now() + Duration::from_secs(5);
+    while hub.ensure(name, Instant::now()).is_none() {
+        assert!(Instant::now() < until, "it never opened");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    camera.fail(&format!("The camera ended it. {ACTIONCAM_SPENT_ADVICE}"));
+    assert!(
+        matches!(hub.status_for(name), CameraStatus::NeedsRestart(why) if why.contains("battery"))
+    );
+    assert!(matches!(hub.status(), CameraStatus::NeedsRestart(_)));
+}

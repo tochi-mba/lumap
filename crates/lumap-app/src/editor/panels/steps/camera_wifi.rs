@@ -16,6 +16,7 @@ use lumap_core::project::{CameraKind, CameraRole, ACTIONCAM_ADDRESS};
 use lumap_sources::live_input::actioncam_wifi::{
     self as wifi, ActionCamNetwork, JoinPlan, WifiAdapter,
 };
+use lumap_sources::live_input::camera::actioncam::ACTIONCAM_KEEP;
 use std::sync::{Arc, Mutex};
 
 /// What a look for action cameras found: the adapters and the networks.
@@ -204,6 +205,16 @@ fn found(
                 .small(),
         );
     }
+    if plan.joined.is_some() {
+        ui.add(
+            egui::Label::new(
+                RichText::new(ACTIONCAM_KEEP)
+                    .color(crate::theme::WARNING)
+                    .small(),
+            )
+            .wrap(),
+        );
+    }
     if networks.is_empty() {
         ui.label(
             RichText::new("No action camera network in range. Turn the camera's Wi-Fi on.")
@@ -324,6 +335,7 @@ fn offer_camera(ui: &mut egui::Ui, editor: &mut Editor, ssid: &str) -> bool {
         CameraKind::ActionCam {
             address: ACTIONCAM_ADDRESS.into(),
             adapter: None,
+            exposure: None,
         },
         CameraRole::SecondView,
     );

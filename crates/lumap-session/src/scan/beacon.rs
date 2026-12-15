@@ -387,6 +387,46 @@ pub fn remap_location(
     (updated.projector.is_some() && updated != *loc).then_some(updated)
 }
 
+/// Keeps no place in `after`, an edit of `before` (or a show just opened), that is told by what
+/// the show no longer has. Where the one controller that does everything was found goes with its
+/// surface, its projector, or the scan the projector was found with. A lamp still stands where it
+/// stood when a surface is deleted: its place only stops naming that surface.
+pub fn forget_lost(before: Option<&Project>, after: &mut Project) {
+    let Project {
+        game,
+        surfaces,
+        outputs,
+        ..
+    } = after;
+    let surface_gone = |loc: &ControllerLocation| {
+        let named = loc.surface_id.as_ref();
+        named.is_some_and(|id| surfaces.iter().all(|s| s.id != *id))
+    };
+    let projector_gone = |loc: &ControllerLocation| {
+        loc.projector.as_deref().is_some_and(|id| {
+            let had_scan = before
+                .and_then(|p| p.output(id))
+                .is_some_and(|o| o.scan.is_some());
+            let now = outputs.iter().find(|o| o.id == id);
+            now.is_none_or(|o| had_scan && o.scan.is_none())
+        })
+    };
+    let found = game.controller_location.as_ref();
+    if found.is_some_and(|loc| surface_gone(loc) || projector_gone(loc)) {
+        game.controller_location = None;
+    }
+    for lamp in &mut game.lamps {
+        if lamp.location.as_ref().is_some_and(projector_gone) {
+            lamp.location = None;
+        }
+        if let Some(loc) = &mut lamp.location {
+            if surface_gone(loc) {
+                loc.surface_id = None;
+            }
+        }
+    }
+}
+
 /// Human summary for toast / status bar.
 #[must_use]
 pub fn describe_location(loc: &ControllerLocation) -> String {

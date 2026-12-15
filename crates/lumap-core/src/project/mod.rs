@@ -749,7 +749,7 @@ pub use ambient::{
 };
 pub use camera::{
     Brush, CameraKind, CameraRole, CameraSetup, CameraSlot, PaintInput, RoomEffect, ScanLayer,
-    Zone, ACTIONCAM_ADDRESS,
+    Zone, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
 };
 pub use clockface::ClockFace;
 pub use colour_params::{colour_paths, SourceColour, COLOUR_PARTS};

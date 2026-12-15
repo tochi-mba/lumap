@@ -128,7 +128,7 @@ fn action_buttons(
     }
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
-        if crate::theme::primary_button(ui, "See them in Map").clicked() {
+        if crate::theme::primary_button(ui, "See them in Design").clicked() {
             actions.review_found = true;
         }
         if !scanned.is_empty()
@@ -657,14 +657,14 @@ fn facts(
     ui.label(format!("{} surface(s) found", scan.found.len()))
         .on_hover_text(
             "Flat areas lumap found on the wall, named by shape and where they sit. Point at a \
-             name to find it on the picture; double-click to rename it. Open Map to turn any of \
+             name to find it on the picture; double-click to rename it. Open Design to turn any of \
              them into a surface.",
         );
     let renamed = spots::found_rows(ui, about.labels, pointing, hovered, menu);
     if scan.found.len() > MOST {
         ui.label(
             RichText::new(format!(
-                "+ {} more found — see all in Map",
+                "+ {} more found — see all in Design",
                 scan.found.len() - MOST
             ))
             .weak()
