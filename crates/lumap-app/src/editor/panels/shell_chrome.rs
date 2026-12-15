@@ -141,7 +141,16 @@ fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
                     }
                 }
                 if stage.owner == WallOwner::Ambient {
-                    crate::theme::pill_tone(ui, "Ambient on wall", crate::theme::PillTone::Signal);
+                    // The card's own words when the scene has nothing to show.
+                    if let Some(dark) = editor.ambient_dark_because() {
+                        ui.label(RichText::new(dark).color(crate::theme::MUTED));
+                    } else {
+                        crate::theme::pill_tone(
+                            ui,
+                            "Ambient on wall",
+                            crate::theme::PillTone::Signal,
+                        );
+                    }
                     if ui
                         .small_button("Hide ambient")
                         .on_hover_text("Dismiss the ambient preview so edited surfaces show (A)")

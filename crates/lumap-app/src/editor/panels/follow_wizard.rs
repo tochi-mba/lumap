@@ -23,6 +23,13 @@ pub fn overlay(ctx: &egui::Context, state: &mut PanelState, actions: &mut Action
 }
 
 /// Asks about a light that no longer lands as it was scanned, which lumap cannot put right.
+/// What *Scan again* does.
+pub(crate) const LIGHT_SCAN: &str = "Scan again: about half a minute of patterns on the wall, \
+     longer in daylight. Your pieces then fit the room as it is now.";
+/// What *It stays there* does.
+pub(crate) const LIGHT_STAYS: &str = "It stays there: nothing moves, and lumap stops asking until \
+     this projector is scanned again.";
+
 fn light_notice_banner(
     ctx: &egui::Context,
     notice: &crate::editor::follow::LightNotice,
@@ -34,6 +41,10 @@ fn light_notice_banner(
             crate::theme::toast_frame(true).show(ui, |ui| {
                 ui.set_max_width(560.0);
                 ui.add(egui::Label::new(&notice.say).wrap());
+                for what in [LIGHT_SCAN, LIGHT_STAYS] {
+                    let what = RichText::new(what).small().color(crate::theme::MUTED);
+                    ui.add(egui::Label::new(what).wrap());
+                }
                 ui.horizontal(|ui| {
                     if crate::theme::primary_button(ui, "Scan again")
                         .on_hover_text(format!(

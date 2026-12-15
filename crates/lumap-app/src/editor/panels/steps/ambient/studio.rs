@@ -76,23 +76,27 @@ fn card(ui: &mut egui::Ui, preset: AmbientPreset, width: f32, actions: &mut Acti
         .corner_radius(egui::CornerRadius::same(6))
         .inner_margin(egui::Margin::symmetric(6, 4))
         .show(ui, |ui| {
-            // The frame adds its margin (6 a side) and its line (1 a side) to this: a card is
-            // `width` wide, so two and the gap fit the panel exactly. Two pixels more each and
-            // the grid was wider than its panel, which then grew a little every frame and
-            // moved everything under the pointer.
-            ui.set_width(width - 14.0);
-            if ui
-                .add(egui::Button::new(preset.label()).wrap())
-                .on_hover_text(format!(
-                    "{} Lays the pieces out so they never overlap, holds the room lamp at its \
+            // The grid lays its cells out from left to right: without this the words would stand
+            // beside the name, in whatever width it leaves them.
+            ui.vertical(|ui| {
+                // The frame adds its margin (6 a side) and its line (1 a side) to this: a card is
+                // `width` wide, so two and the gap fit the panel exactly. Two pixels more each and
+                // the grid was wider than its panel, which then grew a little every frame and
+                // moved everything under the pointer.
+                ui.set_width(width - 14.0);
+                if ui
+                    .add(egui::Button::new(preset.label()).wrap())
+                    .on_hover_text(format!(
+                        "{} Lays the pieces out so they never overlap, holds the room lamp at its \
                      shade and plays its sound. One undo step; works live.",
-                    preset.blurb()
-                ))
-                .clicked()
-            {
-                actions.ambient_preset = Some(preset);
-            }
-            ui.add(egui::Label::new(RichText::new(preset.blurb()).weak().small()).wrap());
+                        preset.blurb()
+                    ))
+                    .clicked()
+                {
+                    actions.ambient_preset = Some(preset);
+                }
+                ui.add(egui::Label::new(RichText::new(preset.blurb()).weak().small()).wrap());
+            });
         });
 }
 

@@ -57,6 +57,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- The *Atmospheres* cards put their words under the name. They stood beside it, and next to a long name such as *Vinyl listening room* ran down one letter to a line.
 - The room keeps the right time. *Preview an hour* in Ambient only changes the picture on your screen; it used to run the real automations and hold the wall at that hour for as long as it was ticked. Starting lumap no longer sets off a false sunset or sunrise, a timed automation runs once on the nights the clocks change (it was lost in spring and ran twice in autumn), and one missed by up to ten minutes while the computer slept runs on waking. If the computer does not say its time zone, lumap says so and goes by the last one it knew.
 - Between shows the wall is black, never the last show. When the ambient scene had no piece for the hour, its last piece was hidden or *Ambient brightness* was pulled to 0, the show's last picture came on at full brightness and stayed. Now the scene fades to dark and the card says why; *Off* brings the show's picture back. Starting live no longer flashes the show before the scene either.
 - *Dim room Ambient level while Eco mode is active* only dims the scene. It used to mix the last show in: at 60 % the wall was two fifths old show.

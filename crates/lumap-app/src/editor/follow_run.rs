@@ -21,6 +21,11 @@ const TOASTS: usize = 3;
 /// Two checks of a projector that stands still may differ by this many camera pixels.
 const SAME_CAMERA_PX: f64 = 1.5;
 
+/// What lumap asks about once something has stayed in the light of `projector`.
+pub(crate) fn new_in_the_light(projector: &str) -> String {
+    format!("Something new stands in the light of the projector {projector}.")
+}
+
 impl LumapApp {
     /// The ambient scene is on the wall: the room idles in it, or it is previewed there.
     fn ambient_on_wall(&self) -> bool {
@@ -144,8 +149,7 @@ impl LumapApp {
             Answer::InTheWay => {
                 // Somebody is there: nothing moves, and it is looked at again later.
                 if self.live.follow_watch.in_the_way(projector, scan_id) {
-                    self.live.light_notice =
-                        ask(format!("Something new stands in the light of {projector}."));
+                    self.live.light_notice = ask(new_in_the_light(projector));
                 }
                 return;
             }

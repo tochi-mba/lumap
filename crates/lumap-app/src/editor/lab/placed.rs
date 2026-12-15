@@ -214,7 +214,7 @@ fn sentence(projector: &str, p: &Placed, camera_known: bool) -> String {
         ),
         (Some(false), _) => format!("{projector} is where it was scanned."),
         (None, Answer::InTheWay) => format!(
-            "Something stands in the light of {projector}, so lumap cannot tell whether it has \
+            "Something stands in the light of the projector {projector}, so lumap cannot tell whether it has \
              moved. Step out of the light and check again."
         ),
         (None, _) if by_day => format!(

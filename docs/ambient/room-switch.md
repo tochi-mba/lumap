@@ -43,7 +43,8 @@ about every ten minutes, it lights the whole wall white and then black for a few
 the camera looks whether the picture still lands where it was scanned.
 
 It waits while the wall is blacked out, while the room rests or is dark, between 23:00 and 5:00,
-and while the scene draws nothing. A slide of up to 20 pixels is put right by itself; a bigger one
+and while the scene draws nothing. The line under the tick says why, and when the next check
+comes if the hour is what it waits for. A slide of up to 20 pixels is put right by itself; a bigger one
 asks you to **Re-fit**, **Redesign** or **Ignore**.
 
 Somebody sitting in the light, or a cat, moves nothing. When something is in the light three

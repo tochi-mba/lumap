@@ -48,7 +48,7 @@ first surface* or *Add your media…* in Design, *Open Design* and so on once a 
 The *×* hides it; *Menu > Show coach bar* brings it back.
 
 Above the canvas a bar appears whenever something other than your show owns the wall: *Game Mode
-(Spout)* with *Stop game mode*, *Ambient on wall* with *Hide ambient*, *Wall held* with *Push to
+(Spout)* with *Stop game mode*, *Ambient on wall* (or why the wall is dark) with *Hide ambient*, *Wall held* with *Push to
 wall* and *Resume live*, or *BLACKOUT* with *Exit blackout*. If you are editing and the wall does
 not change, look here first.
 

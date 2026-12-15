@@ -182,6 +182,26 @@ impl Editor {
         }
         None
     }
+
+    /// The local hour the next check comes at while the hour is what holds it back (it is night,
+    /// or nothing is drawn now): [`WATCH_EVERY`] into the next time the scene draws by day.
+    /// `None` when the scene never does, or when something other than the hour decides.
+    #[must_use]
+    pub fn next_check_hour(&self) -> Option<f64> {
+        if self.project.blackout || !self.project.ambient.check_position {
+            return None;
+        }
+        // Every five minutes of the next day, on the clock's own marks.
+        let first = (self.known_hour()? * 12.0).floor();
+        let night = lumap_core::project::day_part("night")?.hours;
+        let sun = self.today_sun();
+        (1..=288)
+            .map(|step| ((first + f64::from(step)) / 12.0).rem_euclid(24.0))
+            .find(|hour| {
+                !night.holds(*hour) && self.project.ambient_drawable_at_with_sun(Some(*hour), sun)
+            })
+            .map(|hour| (hour + WATCH_EVERY.as_secs_f64() / 3600.0).rem_euclid(24.0))
+    }
 }
 
 /// A slide read in the scan's projector pixels, in the projector's pixels now (`out` is its
@@ -536,6 +556,21 @@ mod tests {
             e.fixed_clock_secs = Some(hour * 3600.0);
             assert_eq!(e.check_waits().is_some(), night, "{hour}");
         }
+        // A piece that is on all day is checked ten minutes after the night ends; one for the
+        // evening, ten minutes into the evening.
+        let next = |e: &Editor| e.next_check_hour().map(|h| (h * 60.0).round());
+        e.fixed_clock_secs = Some(23.5 * 3600.0);
+        assert_eq!(next(&e), Some(5.0 * 60.0 + 10.0));
+        let all_day = e.project.ambient.pieces.clone();
+        for piece in &mut e.project.ambient.pieces {
+            piece.hours = Some(lumap_core::project::day_part("evening").unwrap().hours);
+        }
+        assert_eq!(next(&e), Some(20.0 * 60.0 + 10.0));
+        e.project.ambient.level = 0.0;
+        assert_eq!(next(&e), None, "it never draws");
+        e.project.ambient.level = 1.0;
+        e.project.ambient.pieces = all_day;
+        e.fixed_clock_secs = Some(5.1 * 3600.0);
         // Another hour being looked at is not the hour it is.
         e.preview_hour = Some(23.5);
         assert_eq!(e.check_waits(), None);

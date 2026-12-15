@@ -63,7 +63,9 @@ fn the_card_says_why_the_wall_is_dark_and_a_previewed_hour_stays_on_the_screen()
     h.state_mut().editor.ambient.show();
     until_on(&mut h);
     settle(&mut h);
-    assert!(h.query_by_label(DARK).is_some());
+    let said = h.query_all_by_label(DARK).count();
+    assert_eq!(said, 2, "the card and the bar over the canvas say the same");
+    assert!(h.query_by_label("Ambient on wall").is_none());
 
     h.get_by_label("Preview an hour").scroll_to_me();
     h.run_steps(20);
@@ -84,7 +86,35 @@ fn the_card_says_why_the_wall_is_dark_and_a_previewed_hour_stays_on_the_screen()
     h.run_steps(20);
     click(&mut h, SWITCH);
     assert!(h.state().editor.project.ambient.check_position);
-    assert!(h.query_by_label("No check now: it is night.").is_some());
+    let waits = "No check now: it is night. Next one: about 20:10.";
+    assert!(h.query_by_label(waits).is_some());
+}
+
+#[test]
+fn the_words_of_an_atmosphere_stand_under_its_name_in_a_narrow_window_too() {
+    use crate::editor::state::ambient::AmbientPreset;
+    for wide in [1400.0, 900.0] {
+        let mut h = Harness::builder()
+            .with_size(egui::Vec2::new(wide, 860.0))
+            .build_ui_state(
+                |ui, app: &mut LumapApp| app.frame(ui),
+                app(evening_room(21.0)),
+            );
+        crate::theme::apply(&h.ctx);
+        h.run_steps(3);
+        workspace(&mut h, "Ambient");
+        settle(&mut h);
+        for preset in AmbientPreset::ALL {
+            let words = h.get_by_label(preset.blurb()).rect();
+            let name = h
+                .query_all_by_label(preset.label())
+                .map(|n| n.rect())
+                .find(|r| r.bottom() <= words.top() && words.top() - r.bottom() < 20.0);
+            let card = preset.label();
+            assert!(name.is_some(), "{card} at {wide}: {words:?}");
+            assert!(words.height() < 120.0, "{card} at {wide}: {words:?}");
+        }
+    }
 }
 
 /// The folder pictures go to, made when it is missing.
@@ -187,7 +217,7 @@ fn pictures_of_the_room_between_shows() {
     h.state_mut().live.light_notice = Some(LightNotice {
         projector: "left".into(),
         scan_id: 1,
-        say: "Something new stands in the light of left.".into(),
+        say: crate::editor::follow_run::new_in_the_light("left"),
     });
     save(
         &mut h,
