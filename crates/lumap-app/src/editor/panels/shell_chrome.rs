@@ -153,23 +153,21 @@ fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
                 wall_line(ui, editor);
                 if stage.owner == WallOwner::Arcade {
                     super::steps::arcade_banner::show(ui, editor, ws);
-                } else if stage.owner == WallOwner::SpoutGame || editor.project.game.enabled {
-                    if ui
+                } else if (stage.owner == WallOwner::SpoutGame || editor.project.game.enabled)
+                    && ui
                         .small_button("Stop game mode")
                         .on_hover_text("Leave external Spout Game Mode and show normal surfaces")
                         .clicked()
-                    {
-                        editor.toggle_game_mode(false);
-                    }
+                {
+                    editor.toggle_game_mode(false);
                 }
-                if stage.owner == WallOwner::Ambient {
-                    if ui
+                if stage.owner == WallOwner::Ambient
+                    && ui
                         .small_button("Hide ambient")
                         .on_hover_text("Dismiss the ambient preview so edited surfaces show (A)")
                         .clicked()
-                    {
-                        editor.ambient_show(false);
-                    }
+                {
+                    editor.ambient_show(false);
                 }
                 if stage.wall_held {
                     if crate::theme::primary_button(ui, "Push to wall")
@@ -186,15 +184,14 @@ fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
                         editor.set_wall_held(false);
                     }
                 }
-                if stage.blackout {
-                    if ui
+                if stage.blackout
+                    && ui
                         .small_button("Exit blackout")
                         .on_hover_text("Restore projector output (B)")
                         .clicked()
-                    {
-                        let now = editor.sources.time();
-                        editor.toggle_blackout(now);
-                    }
+                {
+                    let now = editor.sources.time();
+                    editor.toggle_blackout(now);
                 }
             });
         });

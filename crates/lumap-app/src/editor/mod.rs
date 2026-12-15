@@ -204,7 +204,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     };
     event_loop::run(
         options,
-        told,
+        &told,
         Box::new(move |cc| {
             crate::theme::apply(&cc.egui_ctx);
             let Some(render_state) = cc.wgpu_render_state.as_ref() else {

@@ -168,7 +168,7 @@ impl ApplicationHandler<UserEvent> for Loop<'_> {
 /// Runs the app `create` makes in a window of its own until it closes.
 pub fn run(
     options: eframe::NativeOptions,
-    told: Rc<RefCell<Option<Told>>>,
+    told: &Rc<RefCell<Option<Told>>>,
     create: eframe::AppCreator<'_>,
 ) -> anyhow::Result<()> {
     let event_loop = EventLoop::<UserEvent>::with_user_event().build()?;
@@ -187,7 +187,7 @@ pub fn run(
     let mut app = Loop {
         inner: eframe::create_native("lumap", options, create, &event_loop),
         pointer: PointerMemory::default(),
-        told: Rc::clone(&told),
+        told: Rc::clone(told),
     };
     event_loop.run_app(&mut app)?;
     drop(app);
