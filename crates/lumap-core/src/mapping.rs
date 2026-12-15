@@ -422,6 +422,7 @@ mod tests {
                 speed: 1.0,
                 color: [1.0, 1.0, 1.0, 1.0],
                 audio_reactive: false,
+                beats_per_cycle: None,
             },
         });
         target.surface_mut(&first_id).unwrap().source = "custom-look".into();

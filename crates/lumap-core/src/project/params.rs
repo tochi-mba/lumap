@@ -99,6 +99,12 @@ impl Project {
                     (["audio_reactive"], SourceKind::Generator { audio_reactive, .. }) => {
                         Some(Bool(*audio_reactive))
                     }
+                    (
+                        ["beats_per_cycle"],
+                        SourceKind::Generator {
+                            beats_per_cycle, ..
+                        },
+                    ) => Some(Number(beats_per_cycle.unwrap_or(0.0))),
                     (["text"], SourceKind::Room { text, .. }) => {
                         Some(ParamValue::Text(text.clone()))
                     }
@@ -333,6 +339,17 @@ impl Project {
                     (rest, &mut s.kind)
                 {
                     *audio_reactive = boolean()?;
+                    return Ok(());
+                }
+                if let (
+                    ["beats_per_cycle"],
+                    SourceKind::Generator {
+                        beats_per_cycle, ..
+                    },
+                ) = (rest, &mut s.kind)
+                {
+                    let beats = num()?;
+                    *beats_per_cycle = (beats > 0.0).then(|| beats.clamp(0.25, 64.0));
                     return Ok(());
                 }
                 if let (["text"], SourceKind::Room { text, .. }) = (rest, &mut s.kind) {

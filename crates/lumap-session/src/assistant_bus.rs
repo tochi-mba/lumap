@@ -170,6 +170,7 @@ pub fn simulate(project: &Project, cmd: &Command) -> Option<Project> {
             let id = p.fresh_id(name);
             let values = lumap_core::cues::capture(&p);
             p.cues.push(lumap_core::cues::Cue {
+                role: None,
                 id,
                 name: name.clone(),
                 fade_seconds: *fade_seconds,
