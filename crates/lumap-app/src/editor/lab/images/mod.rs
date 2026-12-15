@@ -366,8 +366,8 @@ pub fn camera_info(app: &mut LumapApp) -> Value {
 pub fn cameras_json(app: &mut LumapApp) -> Value {
     let mut rows = Vec::new();
     for slot in app.editor.project.camera.all_slots() {
-        let dev = slot.kind.device_name().to_string();
-        let st = match app.camera.status_for(&dev) {
+        let key = slot.hub_key();
+        let st = match app.camera.status_for(&key) {
             super::super::camera::CameraStatus::Off => json!({ "state": "off" }),
             super::super::camera::CameraStatus::Starting => json!({ "state": "starting" }),
             super::super::camera::CameraStatus::On { name, size } => {
@@ -380,13 +380,13 @@ pub fn cameras_json(app: &mut LumapApp) -> Value {
                 json!({ "state": "failed", "error": e })
             }
         };
-        let busy = app.camera_is_busy(&slot.id) || app.camera_is_busy(&dev);
+        let busy = app.camera_is_busy(&slot.id) || app.camera_is_busy(&key);
         rows.push(json!({
             "id": slot.id,
             "name": slot.name,
             "role": slot.role,
             "role_label": slot.role.label(),
-            "device": dev,
+            "device": slot.kind.device_name(),
             "busy": busy,
             "status": st,
         }));

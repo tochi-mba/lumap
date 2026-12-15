@@ -22,6 +22,7 @@ mod actioncam_rtp;
 mod actioncam_wire;
 mod fake;
 mod ffmpeg;
+mod names;
 mod parse;
 mod reopen;
 mod source;
@@ -35,6 +36,7 @@ pub use actioncam::{
 };
 pub use fake::{FakeCamera, FakeRig, FrameFn};
 pub use ffmpeg::FfmpegCamera;
+pub use names::without_names;
 pub use parse::{parse_avfoundation, parse_dshow, parse_v4l2};
 pub use reopen::{Reopener, FIRST_RETRY, LOOK, SLOWEST_RETRY};
 pub use view::{apply as apply_view, bars, set_view, view_of, Bars};
@@ -158,7 +160,11 @@ impl CameraBackend for CompositeCameraBackend {
     }
 
     fn list(&self) -> Vec<CameraInfo> {
-        self.devices.list()
+        let cameras = self.devices.list();
+        for camera in &cameras {
+            names::remember(&camera.name);
+        }
+        cameras
     }
 
     fn open(
@@ -273,6 +279,7 @@ pub fn shared(
     } else {
         device
     };
+    names::remember(device);
     let running = {
         let mut cameras = lock(registry());
         // Forget every camera nothing has open and nothing is opening. A camera being opened

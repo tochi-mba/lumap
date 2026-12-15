@@ -440,7 +440,8 @@ fn colour_and_white_balance_section(
         && (output.color.brightness - 1.0).abs() < 1e-4
         && (output.color.contrast - 1.0).abs() < 1e-4
         && (output.color.gamma - 1.0).abs() < 1e-4
-        && output.color.sharpen <= 1e-4;
+        && output.color.sharpen <= 1e-4
+        && !output.color.linear_light;
     let unit_gain = output.color.gain.iter().all(|v| (*v - 1.0).abs() < 1e-4);
     ui.add_space(4.0);
     crate::theme::SectionCollapsingHeader::new(("setup-colour-wb", id), "Colour & white balance")
@@ -499,6 +500,20 @@ fn colour_and_white_balance_section(
             ui.label(
                 RichText::new(
                     "Sharpness crisps up a projector a little out of focus. Focus the lens first.",
+                )
+                .weak()
+                .small(),
+            );
+            param_toggle(
+                ui,
+                editor,
+                "Mix in linear light",
+                &format!("/output/{id}/linear_light"),
+            );
+            ui.label(
+                RichText::new(
+                    "Layers add up as light does: even crossfades and soft edges. \
+                     See-through layers come out brighter, so look at the wall after switching it.",
                 )
                 .weak()
                 .small(),

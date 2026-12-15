@@ -5,6 +5,8 @@
 //! two passes as the software renderer: composite every surface with premultiplied alpha, then
 //! post-process (colour, edge blend, master, blackout).
 
+use crate::gpu_cache::UseClock;
+use crate::gpu_context::light_supported;
 use crate::scene::{BeamRaster, MaskRaster, Post, Scene};
 use image::RgbaImage;
 use lumap_core::blend::BlendCurve;
@@ -12,10 +14,11 @@ use lumap_core::project::BlendMode;
 use lumap_sources::Frame;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 pub use crate::gpu_context::{
     instance_descriptor, preferred_backends, preferred_backends_for, GpuContext, GpuError,
-    COMPOSITE_FORMAT,
+    COMPOSITE_FORMAT, LIGHT_FORMAT,
 };
 
 #[repr(C)]
@@ -33,7 +36,8 @@ pub(super) struct SurfaceUniforms {
     pub(super) level: f32,
     /// 1 when the source map below is used in place of the crop.
     pub(super) mapped: f32,
-    pub(super) _pad: f32,
+    /// 1 when the source is decoded to light before it is blended.
+    pub(super) linear_light: f32,
     /// The source map's rows, each padded to four.
     pub(super) map: [[f32; 4]; 3],
 }
@@ -49,7 +53,8 @@ struct PostUniforms {
 }
 
 impl PostUniforms {
-    fn from_post(post: &Post) -> Self {
+    /// `linear` says whether the composite holds light.
+    fn from_post(post: &Post, linear: bool) -> Self {
         let b = post.blend.sanitised();
         let curve = |c: BlendCurve| match c {
             BlendCurve::Linear => 0,
@@ -86,7 +91,7 @@ impl PostUniforms {
                 post.master as f32,
                 if post.blackout { 1.0 } else { 0.0 },
                 post.color.sharpen.clamp(0.0, 2.0) as f32,
-                0.0,
+                if linear { 1.0 } else { 0.0 },
             ],
             gain: [
                 chan(post.color.gain[0]),
@@ -104,6 +109,8 @@ pub(super) struct CachedTexture {
     pub(super) width: u32,
     pub(super) height: u32,
     pub(super) gen: u64,
+    /// When a picture last used it, on the caches' clock.
+    pub(super) used: Duration,
     pub(super) frame: Arc<Frame>,
 }
 
@@ -112,6 +119,8 @@ pub(super) struct CachedMask {
     pub(super) view: wgpu::TextureView,
     pub(super) size: u32,
     pub(super) gen: u64,
+    /// When a picture last used it, on the caches' clock.
+    pub(super) used: Duration,
     pub(super) mask: Arc<MaskRaster>,
 }
 
@@ -121,16 +130,24 @@ pub(super) struct CachedDraw {
     pub(super) bind_group: wgpu::BindGroup,
     pub(super) src_gen: u64,
     pub(super) mask_gen: u64,
+    pub(super) used: Duration,
 }
 
-struct Composite {
+pub(super) struct Composite {
     pub(super) view: wgpu::TextureView,
     pub(super) bind_group: wgpu::BindGroup,
     pub(super) uniforms: wgpu::Buffer,
     pub(super) width: u32,
     pub(super) height: u32,
+    /// Whether it holds light.
+    linear: bool,
     /// The beam dimming bound to the post pass, `None` for the clear texture.
     pub(super) beam: Option<Arc<BeamRaster>>,
+    /// The scene it holds, `None` until it is first drawn.
+    pub(super) scene: Option<Scene>,
+    /// A number never used before for each picture it has held, the post pass included.
+    pub(super) drawn: u64,
+    pub(super) used: Duration,
 }
 
 /// Renders scenes with wgpu. One renderer serves every output window.
@@ -139,7 +156,10 @@ pub struct GpuRenderer {
     pub(super) queue: wgpu::Queue,
     pub(super) sampler: wgpu::Sampler,
     pub(super) surface_layout: wgpu::BindGroupLayout,
-    surface_pipelines: HashMap<BlendMode, wgpu::RenderPipeline>,
+    /// By blend mode, and whether the composite holds light.
+    surface_pipelines: HashMap<(BlendMode, bool), wgpu::RenderPipeline>,
+    /// Whether this device can mix in linear light; one that cannot mixes as if not asked.
+    light: bool,
     post_layout: wgpu::BindGroupLayout,
     post_module: wgpu::ShaderModule,
     post_pipeline_layout: wgpu::PipelineLayout,
@@ -156,7 +176,12 @@ pub struct GpuRenderer {
     /// Cached per-target, per-surface uniform buffers & bind groups so concurrent targets in one
     /// `CommandEncoder` never overwrite each other's uniform buffer before submit.
     pub(super) draws: HashMap<String, HashMap<String, CachedDraw>>,
-    composites: HashMap<String, Composite>,
+    pub(super) composites: HashMap<String, Composite>,
+    /// Keys whose picture is another key's composite, and that key.
+    pub(super) shared: HashMap<String, String>,
+    pub(super) clock: UseClock,
+    /// How many composite passes have been drawn.
+    passes: u64,
 }
 
 pub(super) enum TextureUpdate {
@@ -170,6 +195,7 @@ pub(super) struct CachedMesh {
     pub(super) mesh: Arc<lumap_core::warp::WarpMesh>,
     pub(super) vertices: wgpu::Buffer,
     pub(super) indices: wgpu::Buffer,
+    pub(super) used: Duration,
 }
 
 impl GpuRenderer {
@@ -231,13 +257,25 @@ impl GpuRenderer {
                 bind_group_layouts: &[Some(&surface_layout)],
                 ..Default::default()
             });
+        let light = light_supported(&device);
+        if !light {
+            log::warn!(
+                "this graphics card cannot mix in linear light: projectors set to it mix as usual"
+            );
+        }
         let mut surface_pipelines = HashMap::new();
-        for mode in [
+        let modes = [
             BlendMode::Normal,
             BlendMode::Add,
             BlendMode::Multiply,
             BlendMode::Screen,
-        ] {
+        ];
+        let formats = [(false, COMPOSITE_FORMAT), (true, LIGHT_FORMAT)];
+        for (mode, (linear, format)) in modes
+            .into_iter()
+            .flat_map(|m| formats.into_iter().map(move |f| (m, f)))
+            .filter(|(_, (linear, _))| light || !linear)
+        {
             let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("lumap surface"),
                 layout: Some(&surface_pipeline_layout),
@@ -263,7 +301,7 @@ impl GpuRenderer {
                     entry_point: Some("fs_main"),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     targets: &[Some(wgpu::ColorTargetState {
-                        format: COMPOSITE_FORMAT,
+                        format,
                         blend: Some(blend_state(mode)),
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
@@ -271,7 +309,7 @@ impl GpuRenderer {
                 multiview_mask: None,
                 cache: None,
             });
-            surface_pipelines.insert(mode, pipeline);
+            surface_pipelines.insert((mode, linear), pipeline);
         }
         let post_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("lumap post"),
@@ -317,6 +355,7 @@ impl GpuRenderer {
             sampler,
             surface_layout,
             surface_pipelines,
+            light,
             post_layout,
             post_module,
             post_pipeline_layout,
@@ -329,6 +368,9 @@ impl GpuRenderer {
             meshes: HashMap::new(),
             draws: HashMap::new(),
             composites: HashMap::new(),
+            shared: HashMap::new(),
+            clock: UseClock::default(),
+            passes: 0,
         }
     }
 
@@ -337,11 +379,18 @@ impl GpuRenderer {
         &self.device
     }
 
-    /// Records the composite pass for `scene` into `encoder` and readies the post pass for a
-    /// target in `format`. `key` names the composite buffer (one per output window or preview)
-    /// so several targets can be in flight without re-allocating.
+    /// Makes sure the composite named `key` holds `scene` at `width × height`, and readies the
+    /// post pass for a target in `format`. `key` names the composite (one per output window or
+    /// preview) so several targets can be in flight without re-allocating. Call
+    /// [`GpuRenderer::paint`] with the same `key` inside a render pass on the target.
     ///
-    /// Call [`GpuRenderer::paint`] with the same `key` inside a render pass on the target.
+    /// The composite pass is submitted here, not left in a caller's encoder: a window that
+    /// cannot paint this time (minimised, its surface lost) throws its encoder away, and what
+    /// it would have drawn must still be there for whoever shares it. So a scene is drawn once:
+    /// nothing is drawn when a composite of this size already holds the same picture, this
+    /// key's own from the last frame or another window's.
+    ///
+    /// Returns a number that is the same only while the picture is.
     pub fn prepare(
         &mut self,
         key: &str,
@@ -349,25 +398,114 @@ impl GpuRenderer {
         width: u32,
         height: u32,
         format: wgpu::TextureFormat,
-        encoder: &mut wgpu::CommandEncoder,
-    ) {
-        let (width, height) = (width.max(1), height.max(1));
-        self.ensure_composite(key, width, height);
-        self.ensure_beam(key, scene.beam.as_ref());
+    ) -> u64 {
+        self.prepare_at(key, scene, (width, height), format, false)
+    }
+
+    /// Like [`GpuRenderer::prepare`] for a preview, which may also be painted from a composite
+    /// larger than itself: while a projector's window is open, its previews cost no composite
+    /// pass at all. Never for a projector's own window, whose pixels are the projector's.
+    pub fn prepare_preview(
+        &mut self,
+        key: &str,
+        scene: &Scene,
+        width: u32,
+        height: u32,
+        format: wgpu::TextureFormat,
+    ) -> u64 {
+        self.prepare_at(key, scene, (width, height), format, true)
+    }
+
+    fn prepare_at(
+        &mut self,
+        key: &str,
+        scene: &Scene,
+        (width, height): (u32, u32),
+        format: wgpu::TextureFormat,
+        shrink: bool,
+    ) -> u64 {
+        let max_dim = self.device.limits().max_texture_dimension_2d.max(1);
+        let (width, height) = (width.clamp(1, max_dim), height.clamp(1, max_dim));
+        self.sweep(Instant::now());
         self.ensure_post_pipeline(format);
+        if let Some(from) = self.holding(key, scene, width, height, shrink) {
+            self.touch(&from, scene);
+            let drawn = self.composites.get(&from).map_or(0, |c| c.drawn);
+            if from == key {
+                self.shared.remove(key);
+            } else if self.shared.get(key) != Some(&from) {
+                self.shared.insert(key.to_string(), from);
+            }
+            return drawn;
+        }
+        self.shared.remove(key);
+        let linear = scene.post.color.linear_light && self.light;
+        self.ensure_composite(key, width, height, linear);
+        self.ensure_beam(key, scene.beam.as_ref());
+        let redraw = self
+            .composites
+            .get(key)
+            .and_then(|c| c.scene.as_ref())
+            .is_none_or(|held| !held.same_draws(scene));
+        if redraw {
+            self.composite(key, scene, linear);
+        }
+        self.touch(key, scene);
+        let drawn = self.alloc_gen();
+        if let Some(composite) = self.composites.get_mut(key) {
+            self.queue.write_buffer(
+                &composite.uniforms,
+                0,
+                bytemuck::bytes_of(&PostUniforms::from_post(&scene.post, linear)),
+            );
+            composite.scene = Some(scene.clone());
+            composite.drawn = drawn;
+        }
+        drawn
+    }
+
+    /// The composite that already holds `scene` at `width × height`: `key`'s own, else
+    /// another's, or with `shrink` the smallest one that is larger.
+    fn holding(
+        &self,
+        key: &str,
+        scene: &Scene,
+        width: u32,
+        height: u32,
+        shrink: bool,
+    ) -> Option<String> {
+        let holds = |c: &Composite| {
+            (if shrink {
+                c.width >= width && c.height >= height
+            } else {
+                c.width == width && c.height == height
+            }) && c
+                .scene
+                .as_ref()
+                .is_some_and(|held| held.same_finish(scene) && held.same_draws(scene))
+        };
+        self.composites
+            .iter()
+            .filter(|(_, c)| holds(c))
+            .min_by_key(|(k, c)| (u64::from(c.width) * u64::from(c.height), *k != key))
+            .map(|(k, _)| k.clone())
+    }
+
+    /// Draws `scene`'s surfaces into the composite named `key`.
+    fn composite(&mut self, key: &str, scene: &Scene, linear: bool) {
         let draws: Vec<(wgpu::Buffer, wgpu::Buffer, u32, wgpu::BindGroup, BlendMode)> = scene
             .draws
             .iter()
-            .filter_map(|d| self.prepare_draw(key, d))
+            .filter_map(|d| self.prepare_draw(key, d, linear))
             .collect();
         let Some(composite) = self.composites.get(key) else {
             return;
         };
-        self.queue.write_buffer(
-            &composite.uniforms,
-            0,
-            bytemuck::bytes_of(&PostUniforms::from_post(&scene.post)),
-        );
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("lumap composite"),
+            });
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("lumap composite"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -390,19 +528,30 @@ impl GpuRenderer {
             multiview_mask: None,
         });
         for (vb, ib, count, bind_group, mode) in &draws {
-            pass.set_pipeline(&self.surface_pipelines[mode]);
+            pass.set_pipeline(&self.surface_pipelines[&(*mode, linear)]);
             pass.set_bind_group(0, bind_group, &[]);
             pass.set_vertex_buffer(0, vb.slice(..));
             pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..*count, 0, 0..1);
         }
+        drop(pass);
+        self.queue.submit(Some(encoder.finish()));
+        self.passes += 1;
+    }
+
+    /// How many composite passes this renderer has drawn: what a frame costs is how far this
+    /// moves.
+    #[must_use]
+    pub fn composite_passes(&self) -> u64 {
+        self.passes
     }
 
     /// Draws the post-processed composite named `key` into `pass`, whose colour target must be
     /// in `format`. Does nothing if `key` was never prepared.
     pub fn paint(&self, key: &str, format: wgpu::TextureFormat, pass: &mut wgpu::RenderPass<'_>) {
+        let from = self.shared.get(key).map_or(key, String::as_str);
         let (Some(composite), Some(pipeline)) =
-            (self.composites.get(key), self.post_pipelines.get(&format))
+            (self.composites.get(from), self.post_pipelines.get(&format))
         else {
             return;
         };
@@ -421,119 +570,61 @@ impl GpuRenderer {
         width: u32,
         height: u32,
     ) {
+        let key = format!("view:{}", scene.output_id);
+        let encoder = self.post_to(&key, scene, target, format, (width, height), false);
+        self.queue.submit(Some(encoder.finish()));
+    }
+
+    /// Prepares `scene` as `key` and records its post pass into `target`, for the caller to
+    /// submit.
+    pub(super) fn post_to(
+        &mut self,
+        key: &str,
+        scene: &Scene,
+        target: &wgpu::TextureView,
+        format: wgpu::TextureFormat,
+        size: (u32, u32),
+        shrink: bool,
+    ) -> wgpu::CommandEncoder {
+        self.prepare_at(key, scene, size, format, shrink);
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("lumap frame"),
             });
-        let key = format!("view:{}", scene.output_id);
-        self.prepare(&key, scene, width, height, format, &mut encoder);
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("lumap post"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: target,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            self.paint(&key, format, &mut pass);
-        }
-        self.queue.submit(Some(encoder.finish()));
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("lumap post"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        self.paint(key, format, &mut pass);
+        drop(pass);
+        encoder
     }
 
-    /// Renders `scene` at `width × height` and reads the pixels back.
+    /// Renders `scene` at `width × height` and reads the pixels back, waiting for them: for
+    /// the command line and the tests. The editor asks a
+    /// [`SceneReader`](crate::gpu_read::SceneReader).
     pub fn render_to_image(
         &mut self,
         scene: &Scene,
         width: u32,
         height: u32,
     ) -> Result<RgbaImage, GpuError> {
-        let max_dim = self.device.limits().max_texture_dimension_2d.max(1);
-        let (width, height) = (width.clamp(1, max_dim), height.clamp(1, max_dim));
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("lumap readback target"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: COMPOSITE_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        self.render_to_view(scene, &view, COMPOSITE_FORMAT, width, height);
-
-        let bytes_per_row = (width * 4).div_ceil(256) * 256;
-        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("lumap readback"),
-            size: u64::from(bytes_per_row) * u64::from(height),
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("lumap readback"),
-            });
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(bytes_per_row),
-                    rows_per_image: Some(height),
-                },
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
-        self.queue.submit(Some(encoder.finish()));
-
-        let slice = buffer.slice(..);
-        let (tx, rx) = std::sync::mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |r| {
-            let _ = tx.send(r);
-        });
-        self.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|e| GpuError::Readback(e.to_string()))?;
-        rx.recv()
-            .map_err(|e| GpuError::Readback(e.to_string()))?
-            .map_err(|e| GpuError::Readback(e.to_string()))?;
-        let data = slice
-            .get_mapped_range()
-            .map_err(|e| GpuError::Readback(e.to_string()))?;
-        let mut pixels = Vec::with_capacity((width * height * 4) as usize);
-        for row in 0..height {
-            let start = (row * bytes_per_row) as usize;
-            pixels.extend_from_slice(&data[start..start + (width * 4) as usize]);
-        }
-        drop(data);
-        buffer.unmap();
-        RgbaImage::from_raw(width, height, pixels)
-            .ok_or_else(|| GpuError::Readback("size mismatch".into()))
+        let key = format!("view:{}", scene.output_id);
+        self.start_read(&key, scene, width, height, false)
+            .finish_alone()
     }
 
     /// Drops cached textures for sources no longer in use.
@@ -554,13 +645,14 @@ impl GpuRenderer {
     pub fn retain_targets(&mut self, keep: impl Fn(&str) -> bool) {
         self.composites.retain(|k, _| keep(k));
         self.draws.retain(|k, _| keep(k));
+        let composites = &self.composites;
+        self.shared
+            .retain(|k, from| keep(k) && composites.contains_key(from));
     }
 
-    fn ensure_composite(&mut self, key: &str, width: u32, height: u32) {
-        let max_dim = self.device.limits().max_texture_dimension_2d.max(1);
-        let (width, height) = (width.clamp(1, max_dim), height.clamp(1, max_dim));
+    fn ensure_composite(&mut self, key: &str, width: u32, height: u32, linear: bool) {
         if let Some(c) = self.composites.get(key) {
-            if c.width == width && c.height == height {
+            if c.width == width && c.height == height && c.linear == linear {
                 return;
             }
         }
@@ -574,7 +666,11 @@ impl GpuRenderer {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: COMPOSITE_FORMAT,
+            format: if linear {
+                LIGHT_FORMAT
+            } else {
+                COMPOSITE_FORMAT
+            },
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         });
@@ -594,7 +690,11 @@ impl GpuRenderer {
                 uniforms,
                 width,
                 height,
+                linear,
                 beam: None,
+                scene: None,
+                drawn: 0,
+                used: self.clock.now(),
             },
         );
     }

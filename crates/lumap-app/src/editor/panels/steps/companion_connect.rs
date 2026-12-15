@@ -40,7 +40,7 @@ pub fn connect_tab(
         actions.remote_port = Some(if on { state.remote_port } else { 0 });
     }
     let (Some(base), Some(token)) = (
-        editor.remote_base_url(),
+        editor.remote_plain_base_url(),
         editor.remote.as_ref().map(|r| r.token().to_string()),
     ) else {
         ui.label(

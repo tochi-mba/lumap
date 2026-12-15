@@ -69,7 +69,7 @@ non-blocking UDP OSC to `osc_host:osc_port`:
   1..4, Room lamp, Show remote, Off), kept by id in `[[game.controller_roles]]`. Room effects,
   the light bar, locating and Tesla-arc rumble follow the room pad (room lamp, else Player 1);
   rules follow the show remote (else Player 1). Shaped rumble: `/game/rumble "clip:heartbeat"`
-  (`HapticClip` presets). Sticks arrive raw; each pad's rest measured by *Centre sticks* (settings file, by pad id) is taken off in `set_pads` (`gamepad/rest.rs`), then `/game/deadzone` is the only deadzone. DualSense
+  (clips saved with the show, then `HapticClip` presets). Sticks arrive raw; each pad's rest measured by *Centre sticks* (settings file, by pad id) is taken off in `set_pads` (`gamepad/rest.rs`), then `/game/deadzone` is the only deadzone. DualSense
   (`PID_0CE6`/`0DF2`) light bar reports are built in Rust (`gamepad/dualsense.rs`).
 - **Granular dual-motor vibration, Hz pulse rate & lightbar control:**
   - `RumblePulse` (`crates/lumap-core/src/haptics.rs`) supports independent `left`/`right` motors

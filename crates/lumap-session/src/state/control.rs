@@ -531,11 +531,27 @@ impl Editor {
 
     /// Starts (or stops with `0`) the phone remote on `port`.
     pub fn set_remote_port(&mut self, port: u16) -> Result<(), String> {
+        let certificates = crate::settings::settings_path()
+            .and_then(|p| p.parent().map(std::path::Path::to_path_buf));
+        self.set_remote_port_in(port, certificates)
+    }
+
+    /// [`Self::set_remote_port`], with the folder the https certificate is kept in (none: plain
+    /// http only). The secure door opens on the next port up, or a free one when that is taken,
+    /// a moment later ([`Self::poll_remote`]); until then, and if it cannot, links are http.
+    pub fn set_remote_port_in(
+        &mut self,
+        port: u16,
+        certificates: Option<std::path::PathBuf>,
+    ) -> Result<(), String> {
         self.remote = None;
         if port == 0 {
             return Ok(());
         }
-        let server = RemoteServer::bind(port)?;
+        let mut server = RemoteServer::bind(port)?;
+        if let Some(dir) = certificates {
+            server.keep_secure(dir, port.checked_add(1).unwrap_or(0));
+        }
         self.remote = Some(server);
         self.remote_published_port = None;
         self.remote_dirty = true;
@@ -564,11 +580,28 @@ impl Editor {
         port
     }
 
-    /// Base URL (`http://<ip>:<port>`) of the phone remote server without query token. The
-    /// address is the one the person picked (`remote_host`), or else the one lumap picks: the
-    /// default route's, unless that is a VPN's or a virtual switch's.
+    /// Base URL of the phone remote without query token: `https://<ip>:<port>` while the secure
+    /// door is open, else [`Self::remote_plain_base_url`]. For a phone's browser.
     pub fn remote_base_url(&self) -> Option<String> {
         let r = self.remote.as_ref()?;
+        Some(match r.secure_addr() {
+            Some(door) => format!("https://{}", self.remote_link_addr(door.port())),
+            None => format!("http://{}", self.remote_link_addr(r.addr().port())),
+        })
+    }
+
+    /// The `http://<ip>:<port>` of the phone remote, which is always there. What a program is
+    /// given (a webhook, the companion SDK, an AI's MCP client): those refuse a certificate
+    /// nobody vouches for, and nobody is there to tap past the warning.
+    pub fn remote_plain_base_url(&self) -> Option<String> {
+        let r = self.remote.as_ref()?;
+        Some(format!("http://{}", self.remote_link_addr(r.addr().port())))
+    }
+
+    /// Where a link to `port` on this machine points. The
+    /// address is the one the person picked (`remote_host`), or else the one lumap picks: the
+    /// default route's, unless that is a VPN's or a virtual switch's.
+    fn remote_link_addr(&self, port: u16) -> std::net::SocketAddr {
         // A network picked at home is not there at the venue: then lumap picks again.
         let ip = self
             .remote_host
@@ -577,10 +610,7 @@ impl Editor {
             })
             .or_else(lumap_control::web::lan_ip)
             .unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
-        Some(format!(
-            "http://{}",
-            std::net::SocketAddr::new(ip, r.addr().port())
-        ))
+        std::net::SocketAddr::new(ip, port)
     }
 
     /// URL a phone on the same network can open, including its one-tap session token.
@@ -593,8 +623,18 @@ impl Editor {
     /// link is that role's own, and the server holds whoever opens it to the role; the
     /// `role=` word only tells the page what to draw before it has asked.
     pub fn remote_role_url(&self, role: lumap_control::web::RemoteRole) -> Option<String> {
+        self.role_url_on(&self.remote_base_url()?, role)
+    }
+
+    /// [`Self::remote_role_url`] over plain http, while the main link is https: for a phone that
+    /// will not go past the certificate warning. `None` when the main link is the plain one.
+    pub fn remote_plain_role_url(&self, role: lumap_control::web::RemoteRole) -> Option<String> {
+        self.remote.as_ref()?.secure_addr()?;
+        self.role_url_on(&self.remote_plain_base_url()?, role)
+    }
+
+    fn role_url_on(&self, base: &str, role: lumap_control::web::RemoteRole) -> Option<String> {
         let r = self.remote.as_ref()?;
-        let base = self.remote_base_url()?;
         let token = r.role_token(role);
         Some(if role == lumap_control::web::RemoteRole::Full {
             format!("{base}/?token={token}")
@@ -623,8 +663,12 @@ impl Editor {
     /// Drains remote commands and publishes the current state to the page.
     #[allow(clippy::too_many_lines)]
     pub fn poll_remote(&mut self, now: f64) -> usize {
-        let port = match &self.remote {
-            Some(r) => r.addr().port(),
+        let picked = self.remote_host;
+        let port = match &mut self.remote {
+            Some(r) => {
+                r.poll_secure(picked);
+                r.addr().port()
+            }
             None => return 0,
         };
         let commands = match &self.remote {

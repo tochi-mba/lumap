@@ -1,0 +1,41 @@
+---
+id: room-fill-it-with-light
+title: New room effect: Fill it with light, hold a torch on something and colour floods it to its real edges
+status: open
+priority: 2
+area: library
+files: [crates/lumap-session/src/room.rs, crates/lumap-vision/src/room_fx/kintsugi.rs, crates/lumap-vision/src/wand.rs, crates/lumap-session/src/vision.rs, crates/lumap-core/src/project/camera.rs, docs/room-effects.md]
+depends: []
+added: 2026-12-15
+---
+(painting)
+
+Pitch: Point your phone's torch at something real and hold still: colour wells up from that spot,
+floods the thing to its real edges, and stops.
+
+The moment: It stops exactly at the edge of the door, and nobody mapped the door.
+
+How it works: When the torch has rested in one place for a second, that place is the tap. The
+colour spreads outward by the shortest way that does not cross an edge or a depth step, with a
+bright lip on its front, for two seconds. If the spot is inside an object the scan found, that
+outline is the wall of the bath. Point again for the next colour; draw a circle to empty it. The
+delay: you are holding still, so 1.5 s late reads as the light soaking in. People take turns with
+the torch and the room stays coloured all evening. No music needed. No camera: the Simulated
+Wall's pointer works for trying it. No scan: not possible.
+
+Settings: Hold time (0.5 to 3 s, default 1); colours (a palette that moves on, or one); how long
+it stays (1 minute to for ever, default for ever); surface (flat, rippling, bright at the edges).
+
+Built from: `PaintInput::Light` and `pen_position` in `crates/lumap-session/src/room.rs`, the
+shortest-way search in `crates/lumap-vision/src/room_fx/kintsugi.rs`, `pick` in
+`crates/lumap-vision/src/wand.rs`, and `PaintFloor` in `crates/lumap-session/src/vision.rs`, which
+already stops paint being taken for the torch.
+
+Hard part: One gap in an edge and the wall floods. Treat anything within 3 px of an edge as
+closed, cap a fill at a quarter of the frame, and if it hits the cap draw a soft 60 px puddle
+instead.
+
+Done when: In a test frame a closed box fills to 98 % with nothing outside, and a box with a 4 px
+gap still holds.
+
+Size: medium. Wow: 5.

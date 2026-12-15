@@ -15,7 +15,7 @@ use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor
 use lumap_core::geom::Vec2;
 use lumap_core::optics::RoomOptics;
 use lumap_render::focus::gpu::FocusBlur;
-use lumap_render::gpu::{GpuRenderer, COMPOSITE_FORMAT};
+use lumap_render::gpu::GpuRenderer;
 use lumap_render::wall_sim::{
     build_corr_uv_bytes, build_room_wb_bytes, ProjectorSlot, WallSimGpu, WallSimMode,
     WallSimStaticData, WallSimUniforms, MAX_SIM_PROJECTORS,
@@ -59,50 +59,33 @@ impl CallbackTrait for WallSimPaint {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         _screen: &ScreenDescriptor,
-        encoder: &mut wgpu::CommandEncoder,
+        _encoder: &mut wgpu::CommandEncoder,
         resources: &mut CallbackResources,
     ) -> Vec<wgpu::CommandBuffer> {
         if resources.get::<GpuRenderer>().is_none() {
             return Vec::new();
         }
-        if resources.get::<FocusBlur>().is_none() {
-            resources.insert(FocusBlur::new(device.clone(), queue.clone()));
-        }
         if resources.get::<WallSimGpu>().is_none() {
             resources.insert(WallSimGpu::new(device.clone(), queue.clone()));
         }
-        for spec in &self.projectors {
-            let [w, h] = spec.size;
-            let Some(target) = resources
-                .get_mut::<FocusBlur>()
-                .map(|b| b.prepare_optics(&spec.key, w, h, &spec.optics, spec.scale, self.format))
-            else {
-                continue;
-            };
-            if let Some(renderer) = resources.get_mut::<GpuRenderer>() {
-                renderer.prepare(&spec.key, &spec.scene, w, h, COMPOSITE_FORMAT, encoder);
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("lumap wallsim proj"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &target,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                renderer.paint(&spec.key, COMPOSITE_FORMAT, &mut pass);
-            }
-            if let Some(blur) = resources.get::<FocusBlur>() {
-                blur.reduce(&spec.key, encoder);
+        // Taken out while both are in use: the resources lend one thing at a time.
+        let mut blur = resources
+            .remove::<FocusBlur>()
+            .unwrap_or_else(|| FocusBlur::new(device.clone(), queue.clone()));
+        if let Some(renderer) = resources.get_mut::<GpuRenderer>() {
+            for spec in &self.projectors {
+                blur.prepare_scene(
+                    renderer,
+                    &spec.key,
+                    &spec.scene,
+                    spec.size,
+                    &spec.optics,
+                    spec.scale,
+                    self.format,
+                );
             }
         }
+        resources.insert(blur);
 
         let slot_views: Vec<_> = resources.get::<FocusBlur>().map_or_else(Vec::new, |blur| {
             self.projectors
@@ -124,7 +107,7 @@ impl CallbackTrait for WallSimPaint {
             dims: c.dims,
             room_photo: &c.room_photo,
             room_wb: &c.room_wb,
-            corr_uvs: c.corr_uvs.clone(),
+            corr_uvs: &c.corr_uvs,
         });
         if let Some(sim_gpu) = resources.get_mut::<WallSimGpu>() {
             sim_gpu.prepare(&self.key, self.format, static_data, &slots, self.uniforms);
