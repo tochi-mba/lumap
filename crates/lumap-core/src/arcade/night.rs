@@ -443,13 +443,12 @@ impl RoomGame for Night {
 
     fn restart(&mut self) {
         self.revision += 1;
-        match self.phase {
+        if self.phase == Phase::Table {
             // The table is not to be lost by a wrong key: it goes on from there.
-            Phase::Table => self.begin_next(),
-            _ => {
-                self.game.restart();
-                self.phase = Phase::Playing;
-            }
+            self.begin_next();
+        } else {
+            self.game.restart();
+            self.phase = Phase::Playing;
         }
         self.flash = None;
     }
