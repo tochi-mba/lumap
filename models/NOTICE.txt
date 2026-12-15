@@ -2,7 +2,7 @@ lumap hand-tracking models
 ==========================
 
 This folder holds the two neural-network models lumap uses to follow hands in a camera image.
-They are not lumap's own work and are not covered by lumap's MIT OR Apache-2.0 grant: they come
+They are not lumap's own work and are not covered by lumap's own licence: they come
 from the projects named below under the Apache License, Version 2.0, and are redistributed
 unmodified. lumap runs them with tract, a Rust inference library compiled into lumap itself.
 
@@ -32,7 +32,7 @@ Licence
 
       http://www.apache.org/licenses/LICENSE-2.0
 
-  The full text is also LICENSE-APACHE in lumap's folder. Unless required by applicable law or
+  The full text is LICENSE-APACHE.txt beside this file. Unless required by applicable law or
   agreed to in writing, software distributed under the License is distributed on an "AS IS"
   BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License
   for the specific language governing permissions and limitations under the License.

@@ -19,7 +19,7 @@ There are no bass or treble bands from it, so the Audio scope falls back to one 
 Playing widget draws its bars from the history of that one level (`now_playing/mod.rs:145`). A
 beat is guessed as "louder than the last second" (`room/signals.rs:203`). The switch is off at
 first and named "Move the looks with music from other apps", with PowerShell mentioned in its
-tooltip (`soundtrack.rs:318`). *Fix:* this task.
+tooltip (`soundtrack.rs:318`).
 
 The plan: Hear anything the computer plays.
 

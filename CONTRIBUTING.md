@@ -36,6 +36,12 @@ Windows.
 - Commits: `lumap: <imperative summary>`, body explains the why. Keep `CHANGELOG.md` current
   under *Unreleased*.
 
+## Licence of contributions
+
+lumap is free for non-commercial use ([LICENSE.md](LICENSE.md)), and REX Technologies also licenses
+it commercially. By sending a change you agree that REX Technologies may use and license it under
+both, and that it is yours to give.
+
 ## Releasing
 
 1. Move *Unreleased* in `CHANGELOG.md` to a version heading and bump `version` in

@@ -21,7 +21,7 @@ tempo. Two songs whose tempos round to the same number also share the first one'
 (`autoshow/looks.rs:39` `source_id` rounds, `autoshow/mod.rs:389` `add_source` keeps the first).
 On top of that every made look has music turned off (`autoshow/looks.rs:74`, `audio_reactive:
 false`), although step 5 knows the exact beat. The manual promises that these looks "run at the
-song's tempo", which is true and not what anyone hears in it. *Fix:* this task.
+song's tempo", which is true and not what anyone hears in it.
 
 The plan: Looks locked to the beat.
 
