@@ -104,7 +104,9 @@ pub fn sheet(
                     .show(ui, |ui| {
                         for check in &checks {
                             mark(ui, check.ok);
-                            ui.allocate_ui(egui::vec2(text_w, 0.0), |ui| {
+                            // As tall as one line from the start, so it lines up with its mark.
+                            let line_h = ui.text_style_height(&egui::TextStyle::Body);
+                            ui.allocate_ui(egui::vec2(text_w, line_h), |ui| {
                                 ui.set_width(text_w);
                                 ui.add(
                                     egui::Label::new(
