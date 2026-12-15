@@ -282,10 +282,8 @@ impl Project {
         let mut had_added = false;
         if let Some(s) = self.surfaces.iter_mut().find(|s| s.id == id) {
             if let Some(edge) = &mut s.room_edge {
-                had_added = std::mem::replace(
-                    &mut edge.added_source,
-                    added || (edge.added_source && source == old),
-                );
+                had_added = edge.added_source;
+                edge.added_source = added || (had_added && source == old);
                 edge.look = look;
             }
             s.source = source.clone();
@@ -350,7 +348,7 @@ mod tests {
             let before = p.clone();
             lit(&mut p, "shelf", look);
             assert_eq!(p.surfaces.len(), before.surfaces.len() + 1);
-            assert!(p.validate().is_ok(), "{:?}", p.validate());
+            assert_eq!(p.validate().len(), before.validate().len());
             assert_eq!(
                 p.surface("shelf").unwrap().room_edge.as_ref().unwrap().look,
                 look

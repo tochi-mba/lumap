@@ -24,7 +24,7 @@ mod companion_vision;
 pub mod content;
 mod content_drop;
 mod content_edges_photo;
-mod content_features;
+pub mod content_features;
 mod content_previews;
 mod content_widgets;
 pub mod control_menus;

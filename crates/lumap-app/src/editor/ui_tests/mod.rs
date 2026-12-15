@@ -253,6 +253,7 @@ mod preflight_tests;
 mod record_tests;
 mod residents_tests;
 mod rig_menu_tests;
+mod room_edges_tests;
 mod room_fx_tests;
 mod scroll_bar_tests;
 mod setlist_recent_tests;

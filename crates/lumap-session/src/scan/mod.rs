@@ -96,6 +96,25 @@ pub fn leaning_scan(projector: &str) -> ScanData {
     )
 }
 
+/// A scan of a drawn room with real depth ([`lumap_vision::testroom`]), for tests and for the
+/// pictures they draw.
+#[doc(hidden)]
+#[must_use]
+pub fn drawn_scan(projector: &str, drawn: lumap_vision::testroom::DrawnScan) -> ScanData {
+    let mut scan = ScanData::build(
+        projector,
+        std::env::temp_dir().join("lumap-drawn-room"),
+        "cam",
+        drawn.corr,
+        drawn.white,
+        drawn.black,
+        &drawn.color,
+        &lumap_vision::graycode::ScanStats::default(),
+    );
+    scan.set_sharp(drawn.sharp);
+    scan
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
