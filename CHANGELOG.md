@@ -6,6 +6,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+### Changed
+
+- What is recorded without being asked is one choice, *Record shows*, on the Recording card and in Settings: *Never*, *Ticked in the playlist* (as before, the default) or *Every live show* (what *Record every show* was). *Every live show* now films a playlist too, from going live until the show is left, and *Never* also holds for shows ticked in the playlist.
+
 ### Fixed
 
 - The editor's first window is whole on a laptop scaled to 125 %: it opened with the status bar under the taskbar. It now opens in the middle of its display, above the taskbar, or maximised where 1280x760 does not fit, and from then on at the size it was last given.

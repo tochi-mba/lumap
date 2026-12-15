@@ -358,7 +358,8 @@ API requests use JSON (`GET /api/state`, `POST /api/param {address, value}`, `PO
 
 The **Show playlist** card (Perform, *Show* tab) plays several saved shows in a row: each one opens, runs
 from its first cue, rests for its gap and hands over to the next, and the room returns to the
-ambient scene at the end. Nothing is recorded unless a show's *Record this show* is ticked. A
+ambient scene at the end. *Record this show* films one while it plays, unless
+*Record shows* on the Recording card is *Never*. A
 show with a *Countdown* counts down on the projectors before it opens ("Next: finale").
 Name the list and **Save setlist** to keep it as a `name.lumap-setlist.toml` file (shows in its
 folder are written relative to it, so the folder can move to the show computer); **Open

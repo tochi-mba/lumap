@@ -50,7 +50,7 @@ pub struct LiveState {
     awake: Option<Awake>,
     /// Holding them was tried for the windows now open, and this system has no way to.
     cannot_hold: bool,
-    /// The show was live last frame: "record every show" starts and stops on the change.
+    /// The show was live last frame: recording every live show starts and stops on the change.
     pub was_live: bool,
     /// When the recording key was last pressed in show mode (it stops on the second press).
     pub record_armed: Option<Instant>,

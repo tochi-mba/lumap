@@ -9,6 +9,7 @@ use super::*;
 use crate::editor::camera::fakes::listed;
 use crate::editor::camera::CameraHub;
 use crate::editor::record::{Phase, Recorder};
+use crate::settings::RecordPolicy;
 use egui_kittest::kittest::NodeT;
 use lumap_sources::live_input::camera::FakeCamera;
 use lumap_sources::record::FakeEncoders;
@@ -25,7 +26,7 @@ fn show_step(camera: &str) -> (Harness<'static, LumapApp>, FakeEncoders, tempfil
     let cameras = Arc::new(FakeCamera::solid(camera, 64, 36, [90, 90, 90, 255]));
     app.camera = listed(CameraHub::new(cameras as Arc<_>));
     app.record = Recorder::new(Arc::new(fake.clone()));
-    app.settings.record_shows = false;
+    app.settings.record_policy = RecordPolicy::PlaylistOptIn;
     app.settings.record_folder = dir.path().display().to_string();
     app.panels.ffmpeg_ok = true;
     // A camera nobody measured gets two and a half seconds of film after the stop; this one
@@ -145,10 +146,14 @@ fn record_every_show_starts_with_the_show_ends_with_it_and_is_in_the_check() {
     click(&mut h, "Go live");
     assert!(h.query_by_label_contains("record the show").is_none());
     click(&mut h, "Not yet");
-    click(&mut h, "Record every show");
-    assert!(h.state().settings.record_shows);
+    click(&mut h, "Record shows");
+    click(&mut h, "Every live show");
+    assert_eq!(
+        h.state().settings.record_policy,
+        RecordPolicy::EveryLiveShow
+    );
     let saved = crate::settings::Settings::load_from(&config_dir().join("settings.toml")).unwrap();
-    assert!(saved.record_shows);
+    assert_eq!(saved.record_policy, RecordPolicy::EveryLiveShow);
 
     // The check holds the camera open and says when it is ready.
     click(&mut h, "Go live");
@@ -186,11 +191,62 @@ fn record_every_show_starts_with_the_show_ends_with_it_and_is_in_the_check() {
     // Switched off again in Settings, with the folder the recordings go to.
     h.state_mut().panels.settings_open = true;
     settle(&mut h);
-    click(&mut h, "Record every show through the camera");
-    assert!(!h.state().settings.record_shows);
+    click(&mut h, "Record shows through the camera");
+    click(&mut h, "Never");
+    assert_eq!(h.state().settings.record_policy, RecordPolicy::Off);
+    // Nothing is recorded on its own now, and the go-live check does not speak of it.
+    h.state_mut().panels.settings_open = false;
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    assert_eq!(h.state().panels.record.phase, Phase::Off);
+    h.state_mut().editor.exit_show_mode();
+    h.state_mut().panels.settings_open = true;
+    settle(&mut h);
     assert!(h.query_by_label("Recordings folder").is_some());
-    h.state_mut().settings.record_shows = false;
+    h.state_mut().settings.record_policy = RecordPolicy::default();
     h.state().settings.save();
+}
+
+#[test]
+fn a_playlist_follows_the_recording_policy() {
+    use crate::editor::playlist::PlaylistAction;
+    let _settings = settings_guard();
+    let (mut h, fake, dir) = show_step("camera for a playlist (ui test)");
+    let path = dir.path().join("ticked.lumap.toml");
+    demo_project().save(&path).unwrap();
+    let mut entry = lumap_core::playlist::PlaylistEntry::new(path.display().to_string());
+    entry.record = true;
+    h.state_mut().panels.playlist.playlist.add_entry(entry);
+    let play = |h: &mut Harness<'static, LumapApp>, action| {
+        h.state_mut().run_playlist_action(action, Instant::now());
+    };
+
+    // Never: the tick is not followed.
+    h.state_mut().settings.record_policy = RecordPolicy::Off;
+    play(&mut h, PlaylistAction::PlayFrom(0));
+    assert!(!h.state().record.active());
+    play(&mut h, PlaylistAction::Stop);
+
+    // Ticked in the playlist: the film begins and ends with the ticked show.
+    h.state_mut().settings.record_policy = RecordPolicy::PlaylistOptIn;
+    play(&mut h, PlaylistAction::PlayFrom(0));
+    assert!(h.state().record.active());
+    play(&mut h, PlaylistAction::Stop);
+    until(&mut h, Phase::Off);
+    let before = fake.starts().len();
+
+    // Every live show: one film from going live until the show is left, whatever is ticked.
+    h.state_mut().settings.record_policy = RecordPolicy::EveryLiveShow;
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    until(&mut h, Phase::Recording);
+    play(&mut h, PlaylistAction::PlayFrom(0));
+    play(&mut h, PlaylistAction::Stop);
+    assert_eq!(h.state().record.phase(), Phase::Recording, "it goes on");
+    h.state_mut().editor.exit_show_mode();
+    settle(&mut h);
+    until(&mut h, Phase::Off);
+    assert_eq!(fake.starts().len(), before + 1);
 }
 
 #[test]
@@ -382,7 +438,7 @@ fn two_cameras(
     app.editor.cameras = Arc::clone(&rig) as Arc<_>;
     app.camera = listed(CameraHub::new(rig as Arc<_>));
     app.record = Recorder::new(Arc::new(fake.clone()));
-    app.settings.record_shows = false;
+    app.settings.record_policy = RecordPolicy::PlaylistOptIn;
     app.settings.record_cameras = Vec::new();
     app.settings.record_flash = false;
     app.settings.record_folder = dir.path().display().to_string();

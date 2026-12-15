@@ -38,6 +38,8 @@ pub const SHOW_EARLIER: &str = "Move this show earlier";
 pub const SHOW_LATER: &str = "Move this show later";
 /// Records the show when it plays, as "Record this show" does.
 pub const RECORD_IT: &str = "Record it when it plays";
+/// Why a show in the setlist cannot be ticked to be recorded.
+pub const RECORDING_OFF: &str = "Record shows, on the Recording card, is set to Never.";
 /// Takes the show off the setlist, as "Remove" does.
 pub const REMOVE_SHOW: &str = "Take it off the setlist";
 
@@ -216,6 +218,7 @@ pub fn setlist_show(
     runner: &mut PlaylistRunner,
     actions: &mut Actions,
     i: usize,
+    may_record: bool,
 ) {
     let len = runner.playlist.entries.len();
     let Some(entry) = runner.playlist.entries.get_mut(i) else {
@@ -232,7 +235,8 @@ pub fn setlist_show(
     }
     let mut record = entry.record;
     if ui
-        .checkbox(&mut record, RECORD_IT)
+        .add_enabled(may_record, egui::Checkbox::new(&mut record, RECORD_IT))
+        .on_disabled_hover_text(RECORDING_OFF)
         .on_hover_text("Film the wall through the camera while this show plays")
         .clicked()
     {
