@@ -2,6 +2,7 @@
 //! what closing lumap does to a recording under way.
 
 use super::{angles, files, tail, takes, Ask, Blocked, By, CardTarget, Music, Phase, Sound};
+use crate::editor::scan::times::How;
 use crate::editor::LumapApp;
 use crate::settings::RecordPolicy;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
@@ -12,6 +13,9 @@ const CLOSE_WAIT: Duration = Duration::from_secs(15);
 /// How long it waits when the show's music is being laid under the film: that reads every
 /// song that was heard, which a long show needs longer for.
 const CLOSE_WAIT_SOUND: Duration = Duration::from_mins(2);
+/// Said of a film with music from a camera whose delay nobody has measured.
+const UNMEASURED: &str = "The music may be out of step: this camera's delay is not measured yet. \
+                          A scan measures it, and so does the flash at the start of a recording.";
 /// In show mode the recording stops on the second press of its key within this long.
 const TWICE: Duration = Duration::from_secs(2);
 
@@ -70,15 +74,21 @@ impl LumapApp {
         }
         // The film has no sound of its own: what the jukebox played while it was filmed is
         // laid under it when it is written, as late in the film as the camera's pictures are.
+        let (main, angles) = self.filming();
+        let lag = self.lag_of(main.as_deref());
+        let lags: Vec<(String, Duration)> = angles
+            .iter()
+            .filter_map(|(name, key)| Some((name.clone(), self.editor.scans.lag(key)?)))
+            .collect();
         let (jukebox, clock) = (&self.editor.jukebox, self.editor.sources.time());
-        let lag = self.live.camera_lag.unwrap_or_default();
         let music = || Music {
             heard: jukebox.heard(clock),
             clock,
-            lag,
+            lag: lag.unwrap_or_default(),
+            lags,
         };
         if let Some(outcome) = self.record.poll_with(now, music) {
-            self.editor.status = outcome.summary();
+            self.take_ended(&outcome, main.as_deref(), &angles, lag);
             self.record_feedback(false);
         }
         self.editor.jukebox.note(self.record.wants_camera());
@@ -89,6 +99,58 @@ impl LumapApp {
         view.camera_ready = camera_ready;
         self.editor.recording = view.active();
         self.panels.record = view;
+    }
+
+    /// The cameras that film the take under way: the show's own, and the others by the name
+    /// their films carry, each with the key the hub opens it by. Nothing is asked of the
+    /// cameras while nothing records.
+    fn filming(&mut self) -> (Option<String>, Vec<(String, String)>) {
+        if self.record.phase() == Phase::Off {
+            return (None, Vec::new());
+        }
+        let main = self.camera_device();
+        let (names, keys): (Vec<_>, Vec<_>) =
+            self.record_angles(main.as_deref()).into_iter().unzip();
+        let angles = angles::unique(&names).into_iter().zip(keys).collect();
+        (main, angles)
+    }
+
+    /// Says how a recording went, and keeps the delays its sync flash measured for the films to
+    /// come. `lag` is the show's camera's as it was known before.
+    fn take_ended(
+        &mut self,
+        outcome: &super::Outcome,
+        main: Option<&str>,
+        angles: &[(String, String)],
+        lag: Option<Duration>,
+    ) {
+        for (camera, lag) in &outcome.lags {
+            let key = match camera {
+                None => main,
+                Some(name) => angles
+                    .iter()
+                    .find(|(n, _)| n == name)
+                    .map(|(_, key)| key.as_str()),
+            };
+            if let Some(key) = key {
+                self.editor.scans.note_lag(key, *lag, How::Flash);
+            }
+        }
+        let mut said = outcome.summary();
+        let measured = lag.is_some() || outcome.lags.iter().any(|(camera, _)| camera.is_none());
+        if outcome.sound == Sound::Added && !measured {
+            said.push(' ');
+            said.push_str(UNMEASURED);
+        }
+        self.editor.status = said;
+    }
+
+    /// How far `camera` runs behind the projectors: as it was last measured, kept from one day
+    /// to the next, else what the last scan here found.
+    fn lag_of(&self, camera: Option<&str>) -> Option<Duration> {
+        camera
+            .and_then(|key| self.editor.scans.lag(key))
+            .or(self.live.camera_lag)
     }
 
     /// The other cameras chosen to film each take, by the name their films carry and the name
@@ -241,7 +303,9 @@ impl LumapApp {
         } else if stop && self.record.sounding() {
             self.editor.status = "Adding the show's music to the recording.".into();
         } else if stop && self.record.phase() != Phase::Finishing {
-            self.record.stop(tail(self.live.camera_lag), now);
+            let camera = self.camera_device();
+            let lag = self.lag_of(camera.as_deref());
+            self.record.stop(tail(lag), now);
             self.editor.status = "Finishing the recording.".into();
         }
         self.live.record_armed = None;

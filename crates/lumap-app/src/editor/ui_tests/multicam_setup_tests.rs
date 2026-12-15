@@ -9,6 +9,7 @@ use super::*;
 use crate::editor::camera::fakes::{eventually, listed};
 use crate::editor::camera::CameraHub;
 use crate::editor::panels::steps::camera_wifi::{Found, WifiTools};
+use crate::editor::scan::times::How;
 use crate::editor::scan::{placement, ScanData};
 use crate::editor::Editor;
 use egui_kittest::kittest::Queryable;
@@ -65,10 +66,11 @@ fn every_extra_camera_turns_mirrors_and_shows_its_lag_and_picture_in_setup() {
         .query_all_by_label_contains("Lag not measured yet")
         .next()
         .is_some());
-    h.state_mut()
-        .editor
-        .scans
-        .note_lag("Sofa Cam (setup test)", Duration::from_millis(640));
+    h.state_mut().editor.scans.note_lag(
+        "Sofa Cam (setup test)",
+        Duration::from_millis(640),
+        How::Scan,
+    );
     settle(&mut h);
     // The row says it and so does the picture's caption.
     assert!(h

@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: camera
 files: [crates/lumap-app/src/editor/panels/steps/camera.rs, crates/lumap-app/src/editor/panels/steps/game.rs, crates/lumap-app/src/editor/panels/steps/room.rs, crates/lumap-session/src/scan/beacon.rs, crates/lumap-app/src/editor/live.rs, crates/lumap-session/src/state/game_input.rs]
-depends: [camera-delay-measures-itself]
+depends: []
 added: 2026-12-15
 ---
 The words are one pure function from the delay to a verdict. The second half is finding the

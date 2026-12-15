@@ -4,6 +4,7 @@
 //! adds a system camera or a Wi-Fi action camera.
 
 use super::super::super::camera::{CameraHub, CameraStatus};
+use super::super::super::scan::times::{How, Timing};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use super::camera_light;
@@ -14,7 +15,7 @@ use lumap_sources::camera_hub::Health;
 use lumap_sources::live_input::camera::actioncam::{
     self, ExposureState, Life, ACTIONCAM_AWAY_MSG, ACTIONCAM_COST, ACTIONCAM_KEEP,
 };
-use std::time::Instant;
+use std::time::{Duration, Instant, SystemTime};
 
 /// The "+ Add camera" sheet's choice of a Wi-Fi action camera instead of a system camera.
 pub const ACTION_CAMERA: &str = "Action camera (Wi-Fi)";
@@ -53,33 +54,31 @@ pub fn list_and_add_sheet(
 /// Under a camera: its lag behind the projectors as the last scan measured it.
 pub fn lag_readout(ui: &mut egui::Ui, editor: &Editor, key: &str) {
     ui.label(
-        RichText::new(lag_words(editor.scans.lag(key)))
+        RichText::new(lag_words(editor.scans.timing(key)))
             .weak()
             .small(),
     );
 }
 
 /// The lag readout in words.
-pub fn lag_words(lag: Option<std::time::Duration>) -> String {
-    match lag {
-        Some(l) => format!(
-            "Runs {} ms behind the projectors (measured by the last scan).",
-            l.as_millis()
-        ),
-        None => "Lag not measured yet: each scan measures it as it starts.".into(),
-    }
+pub fn lag_words(timing: Option<&Timing>) -> String {
+    timing.map_or_else(
+        || "Lag not measured yet: each scan measures it as it starts.".into(),
+        |t| t.words(SystemTime::now()),
+    )
 }
 
-/// The slot's lag: this session's last scan, else what its saved view recorded.
-fn slot_lag(editor: &Editor, slot: &CameraSlot) -> Option<std::time::Duration> {
-    editor.scans.lag(&slot.hub_key()).or_else(|| {
+/// The slot's lag: as it was last measured, else what its saved view recorded.
+fn slot_lag(editor: &Editor, slot: &CameraSlot) -> Option<Timing> {
+    let kept = editor.scans.timing(&slot.hub_key()).copied();
+    kept.or_else(|| {
         editor
             .scans
             .ready()
             .iter()
             .find_map(|s| s.views.get(&slot.id).map(|v| v.lag_ms))
             .filter(|ms| *ms > 0)
-            .map(std::time::Duration::from_millis)
+            .map(|ms| Timing::new(Duration::from_millis(ms), How::Scan, SystemTime::now()))
     })
 }
 
@@ -120,7 +119,7 @@ fn slot_row(
         });
         view_row(ui, editor, slot);
         ui.label(
-            RichText::new(lag_words(slot_lag(editor, slot)))
+            RichText::new(lag_words(slot_lag(editor, slot).as_ref()))
                 .weak()
                 .small(),
         );
@@ -199,7 +198,10 @@ fn exposure_row(ui: &mut egui::Ui, editor: &mut Editor, slot: &CameraSlot) {
     let words = |exposure: Option<i8>| {
         exposure.map_or_else(
             || "As the camera has it".to_string(),
-            |thirds| format!("{} stops", exposure_words(thirds)),
+            |thirds| {
+                let s = if thirds.abs() == 3 { "" } else { "s" };
+                format!("{} stop{s}", exposure_words(thirds))
+            },
         )
     };
     let mut next = exposure;
@@ -378,8 +380,7 @@ fn tile(ui: &mut egui::Ui, hub: &mut CameraHub, slot: &CameraSlot) {
                     .small(),
             );
         }
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(250));
+        ui.ctx().request_repaint_after(Duration::from_millis(250));
         return;
     };
     let id = egui::Id::NULL.with(("lumap-camera-tile", &slot.id));
@@ -410,9 +411,7 @@ fn tile(ui: &mut egui::Ui, hub: &mut CameraHub, slot: &CameraSlot) {
         }
     }
     ui.ctx()
-        .request_repaint_after(std::time::Duration::from_secs_f64(
-            super::camera::PREVIEW_EVERY,
-        ));
+        .request_repaint_after(Duration::from_secs_f64(super::camera::PREVIEW_EVERY));
     let Some(tex) = tex else {
         ui.label(RichText::new("Waiting for the camera...").weak().small());
         return;
@@ -561,7 +560,11 @@ mod tests {
     #[test]
     fn the_lag_is_said_in_words() {
         assert_eq!(
-            lag_words(Some(std::time::Duration::from_millis(1040))),
+            lag_words(Some(&Timing::new(
+                Duration::from_millis(1040),
+                How::Scan,
+                SystemTime::now()
+            ))),
             "Runs 1040 ms behind the projectors (measured by the last scan)."
         );
         assert!(lag_words(None).starts_with("Lag not measured yet"));

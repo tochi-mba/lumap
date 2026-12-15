@@ -21,6 +21,7 @@ mod store;
 pub mod surface;
 pub mod sync;
 pub mod text_bands;
+pub mod times;
 pub mod walkaround_store;
 pub use lumap_vision::walkaround;
 
