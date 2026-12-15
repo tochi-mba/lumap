@@ -459,7 +459,8 @@ fn a_place_two_cameras_disagree_about_is_read_again_closer() {
     assert!(!scan.unsure_areas().is_empty());
     app.editor.scans.put(scan);
     let after = planned(&app);
-    let place = after.iter().find(|j| inside(j)).unwrap();
+    let place = after.iter().find(|j| inside(j));
+    let place = place.unwrap_or_else(|| panic!("{after:?}"));
     assert_eq!(place.job.reason, doubt::Reason::Uneven);
     assert!(place.label().contains("readings disagree"));
     assert!(place.job.area[2] < PW / 2, "a place, not the picture");

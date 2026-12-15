@@ -679,8 +679,8 @@ mod tests {
                 lag_ms: 0,
                 lift_levels: 60.0,
                 corr: whole_wall(),
-                white: lumap_vision::Gray::new(96, 54),
-                black: lumap_vision::Gray::new(96, 54),
+                white: Gray::new(96, 54),
+                black: Gray::new(96, 54),
                 coverage: 1.0,
             });
         }

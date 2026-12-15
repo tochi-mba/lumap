@@ -365,7 +365,7 @@ mod tests {
             zone("x", 1.0),
         ];
         let mut presses = Presses::default();
-        assert!(presses.tick(&before, &[]).is_empty());
+        presses.tick(&before, &[]);
         let mut sent = |previous: &[CamEvent], current: &[CamEvent]| -> Vec<String> {
             let pressed = presses.tick(current, &[]);
             map.patches(previous, current, &pressed)

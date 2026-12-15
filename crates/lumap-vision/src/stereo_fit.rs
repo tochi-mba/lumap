@@ -484,9 +484,9 @@ impl<'a> Refine<'a> {
             for ((at, q), w) in seen.iter().zip(&weights) {
                 let at = scale3(*at, size * w);
                 let at = [at[0], at[1], at[2], *w];
-                for side in 0..2 {
+                for (side, off) in q.iter().take(2).enumerate() {
                     rows.push(std::array::from_fn(|i| match i / 4 {
-                        2 => -q[side] * at[i % 4],
+                        2 => -off * at[i % 4],
                         k if k == side => at[i % 4],
                         _ => 0.0,
                     }));
