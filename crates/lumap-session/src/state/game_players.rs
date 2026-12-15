@@ -21,7 +21,7 @@ const SHOW_WAITS: Duration = Duration::from_secs(5);
 /// A controller lost this often within [`BAD_LINK_IN`] has a bad link: waiting for it again and
 /// again would be no game for the others.
 const BAD_LINK: usize = 3;
-const BAD_LINK_IN: Duration = Duration::from_secs(60);
+const BAD_LINK_IN: Duration = Duration::from_mins(1);
 /// How long Cross (A) is held to play on without the one who is away.
 const HELD: Duration = Duration::from_secs(1);
 

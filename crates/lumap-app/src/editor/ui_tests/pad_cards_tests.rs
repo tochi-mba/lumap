@@ -23,8 +23,8 @@ use lumap_sources::live_input::gamepad::{
     ControllerDevice, ControllerKey, GamepadButtons, GamepadSource, GamepadState,
 };
 
-/// The PlayStation controller number `n`, with a light bar lumap can reach.
-fn sony(n: u8) -> ControllerDevice {
+/// The `PlayStation` controller number `n`, with a light bar lumap can reach.
+pub(super) fn sony(n: u8) -> ControllerDevice {
     ControllerDevice {
         key: ControllerKey::Mac([n, 0, 0, 0, 0, 1]),
         slot: n,
@@ -40,7 +40,7 @@ fn sony(n: u8) -> ControllerDevice {
 }
 
 /// The Xbox controller in the place `n` of Windows' four.
-fn xbox(n: u8) -> ControllerDevice {
+pub(super) fn xbox(n: u8) -> ControllerDevice {
     ControllerDevice {
         key: ControllerKey::Slot(n),
         slot: n,
@@ -54,7 +54,7 @@ fn xbox(n: u8) -> ControllerDevice {
     }
 }
 
-fn place(x: f64) -> ControllerLocation {
+pub(super) fn place(x: f64) -> ControllerLocation {
     ControllerLocation {
         camera_pos: [x, 0.5],
         projector: Some("left".into()),

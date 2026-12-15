@@ -8,7 +8,7 @@ use std::time::Duration;
 
 const ROOM: Light = ([200, 100, 50], 0, 0);
 
-/// The PlayStation pad number `n` (its light bar on handle `n`).
+/// The `PlayStation` pad number `n` (its light bar on handle `n`).
 fn sony(n: u8) -> ControllerDevice {
     ControllerDevice {
         key: ControllerKey::Mac([n, 0, 0, 0, 0, 1]),

@@ -337,7 +337,7 @@ fn a_game_for_two_takes_the_first_two_whatever_their_seats() {
     e.set_pads(&three[..2]);
     // Pad 3's seat is kept for a while; then the next one in line has the place.
     assert_eq!(names(&e, 2), ["Pad 1"]);
-    e.set_pads_at(&three[..2], Instant::now() + Duration::from_secs(60));
+    e.set_pads_at(&three[..2], Instant::now() + Duration::from_mins(1));
     assert_eq!(names(&e, 2), ["Pad 1", "Pad 2"]);
 }
 

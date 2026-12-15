@@ -229,7 +229,7 @@ mod tests {
     fn nobody_changes_seats_while_a_game_is_played() {
         let mut seats = SeatKeeper::default();
         let t = Instant::now();
-        let long = t + Duration::from_secs(600);
+        let long = t + Duration::from_mins(10);
         // Xbox controllers, known only by their places.
         seats.assign(&["slot:0", "slot:1"], &[], true, t);
         assert_eq!(seats.assign(&["slot:1"], &[], true, long), [Player(2)]);

@@ -244,6 +244,7 @@ mod multicam_setup_tests;
 mod music_tests;
 mod now_playing_tests;
 mod pad_cards_tests;
+mod pad_pictures;
 mod pads_tests;
 mod param_menu_tests;
 mod perform_menu_tests;

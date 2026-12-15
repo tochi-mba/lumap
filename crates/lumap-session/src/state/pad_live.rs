@@ -263,19 +263,16 @@ impl PadMemory {
             }
         }
         for p in pads {
-            match self.0.get_mut(&p.id) {
-                Some(live) => {
-                    if !live.here {
-                        came.push(p.id.clone());
-                    }
-                    live.feel(&p.state, now);
-                }
-                None => {
+            if let Some(live) = self.0.get_mut(&p.id) {
+                if !live.here {
                     came.push(p.id.clone());
-                    let mut live = PadLive::new(&p.state, now);
-                    live.feel(&p.state, now);
-                    self.0.insert(p.id.clone(), live);
                 }
+                live.feel(&p.state, now);
+            } else {
+                came.push(p.id.clone());
+                let mut live = PadLive::new(&p.state, now);
+                live.feel(&p.state, now);
+                self.0.insert(p.id.clone(), live);
             }
         }
         self.0.retain(|id, live| live.here || wanted(id));
