@@ -46,6 +46,7 @@ mod ui_tests;
 mod wall;
 mod wall_sim;
 mod wall_sim_paint;
+mod window_size;
 
 pub use lumap_session::resume::{resume, Resumed};
 pub use lumap_session::{
@@ -146,8 +147,8 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             .with_title("lumap")
             .with_app_id("lumap")
             .with_icon(crate::theme::icon_data(64))
-            .with_inner_size([1280.0, 760.0])
-            .with_min_inner_size([800.0, 500.0]),
+            .with_inner_size(window_size::FIRST)
+            .with_min_inner_size(window_size::SMALLEST),
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
             wgpu_setup: eframe::egui_wgpu::WgpuSetup::CreateNew(
@@ -187,6 +188,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             );
             app.editor_monitor = editor_monitor;
             app.apply_settings(Settings::load());
+            window_size::fit(cc, app.settings.window);
             app.live.keep_awake = true;
             app.panels.home = !launch_for_app.new_show
                 && !launch_for_app.open_show
@@ -234,6 +236,8 @@ pub struct LumapApp {
     wall: HashMap<String, outputs::OutputUiState>,
     /// The main window's textures, while the windows inside its frame are painted.
     textures: texture_hold::TextureHold,
+    /// The main window's size, watched to open with it the next time.
+    window_size: window_size::SizeWatch,
     /// User preferences.
     settings: Settings,
     /// Set once the user confirmed quitting with unsaved changes.
@@ -345,6 +349,7 @@ impl LumapApp {
             last_title: String::new(),
             wall: HashMap::new(),
             textures: texture_hold::TextureHold::default(),
+            window_size: window_size::SizeWatch::default(),
             settings: Settings::default(),
             close_confirmed: false,
             drop_hover: false,
@@ -634,6 +639,7 @@ impl LumapApp {
             return;
         }
         self.editor.write_kept(f64::INFINITY);
+        self.remember_window_size(ctx, Instant::now(), true);
         if self.editor.dirty && self.editor.pending.is_none() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.editor.pending = Some(Pending::Close);

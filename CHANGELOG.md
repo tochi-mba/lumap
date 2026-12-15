@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- The editor's first window is whole on a laptop scaled to 125 %: it opened with the status bar under the taskbar. It now opens in the middle of its display, above the taskbar, or maximised where 1280x760 does not fit, and from then on at the size it was last given.
 - *Controller located on ...* goes with the surface, the projector or the scan it was found by, and no show opens with it: a show could name a surface it never had.
 - Buttons and messages name the workspaces as they are called: *Open Rig*, *Open Design*, *See them in Design*, "Scan this projector in Rig first". Some still said Setup, Map or Step 4.
 - The start page reads plainly: the displays it found are named with their size and which one this screen is, the steps light up in order as they are done, and "1 projector" is no longer "1 projector(s)".

@@ -78,6 +78,21 @@ pub struct Settings {
     /// (`mac:...` or `slot:N`), measured by "Centre sticks" and taken off before the deadzone.
     #[serde(default)]
     pub stick_rests: std::collections::BTreeMap<String, [f32; 4]>,
+    /// The size the editor's window was last given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<WindowSize>,
+}
+
+/// The size the editor's window was last given, in points of the display it was on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowSize {
+    /// Width of its inside.
+    pub width: u32,
+    /// Height of its inside.
+    pub height: u32,
+    /// It filled its display; the size is the one it goes back to.
+    #[serde(default)]
+    pub maximised: bool,
 }
 
 /// Host mode for the Offline Simulated Wall Mini-Window.
@@ -454,6 +469,7 @@ impl Default for Settings {
             wall_sim: WallSimSettings::default(),
             last_setlist: None,
             stick_rests: std::collections::BTreeMap::new(),
+            window: None,
         }
     }
 }
@@ -614,6 +630,25 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(!text.contains("last_setlist"), "{text}");
         assert_eq!(Settings::load_from(&path).unwrap().last_setlist, None);
+    }
+
+    #[test]
+    fn the_windows_size_is_kept_and_an_old_file_has_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        let size = WindowSize {
+            width: 1400,
+            height: 700,
+            maximised: true,
+        };
+        let s = Settings {
+            window: Some(size),
+            ..Settings::default()
+        };
+        s.save_to(&path).unwrap();
+        assert_eq!(Settings::load_from(&path).unwrap().window, Some(size));
+        std::fs::write(&path, "osc_port = 9001\n").unwrap();
+        assert_eq!(Settings::load_from(&path).unwrap().window, None);
     }
 
     #[test]

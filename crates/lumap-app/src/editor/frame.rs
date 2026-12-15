@@ -562,6 +562,7 @@ impl LumapApp {
         self.editor.maybe_autosave(now);
         self.hold_close_for_recording(&ctx, now);
         self.handle_close_request(&ctx);
+        self.remember_window_size(&ctx, Instant::now(), false);
         self.handle_dropped_files(&ctx);
         self.handle_shortcuts(&ctx);
         let title = self.editor.title();
