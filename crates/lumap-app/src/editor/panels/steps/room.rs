@@ -69,10 +69,10 @@ pub fn apply_room_effect(
     };
     let status = if editor.scans.get(projector).is_some() {
         if effect == RoomEffect::Snow {
-            format!("Snow that settles is live on {projector} — settling on scanned ledges")
+            format!("Snow that settles is live on {projector} - settling on scanned ledges")
         } else {
             format!(
-                "{} is live on {projector} — reacting to your scanned room",
+                "{} is live on {projector} - reacting to your scanned room",
                 effect.label()
             )
         }
@@ -594,7 +594,7 @@ fn scan_note(
         ui.horizontal_wrapped(|ui| {
             ui.colored_label(
                 crate::theme::LIVE,
-                format!("{projector} has no scan yet — falling without ledges."),
+                format!("{projector} has no scan yet - falling without ledges."),
             );
             if ui.small_button("Scan the room").clicked() {
                 actions.scan = Some((crate::editor::scan::Kind::Full, Some(projector.to_string())));

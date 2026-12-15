@@ -405,9 +405,9 @@ fn placement_section(
         .is_some_and(|(idx, _)| idx == 0);
     if on_primary_or_only {
         let msg = if monitors.len() <= 1 {
-            "On your only screen — opening fullscreen will cover the editor (Ctrl+Shift+D closes all projectors)."
+            "On your only screen - opening fullscreen will cover the editor (Ctrl+Shift+D closes all projectors)."
         } else {
-            "On your main screen — choose another display above to project on the wall."
+            "On your main screen - choose another display above to project on the wall."
         };
         ui.label(RichText::new(msg).color(crate::theme::LIVE).small());
     }

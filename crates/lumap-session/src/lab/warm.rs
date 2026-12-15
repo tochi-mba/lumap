@@ -18,7 +18,7 @@ pub const NO_PICTURE: &str = "The camera opened but is sending no picture of the
     its camera app, then ask again.";
 
 /// Shown live while waiting for a sleeping phone camera's first real picture of the room.
-pub const WAKE_PHONE: &str = "Waiting for the camera — wake the phone and open its camera app";
+pub const WAKE_PHONE: &str = "Waiting for the camera - wake the phone and open its camera app";
 
 /// How long a photo waits for the camera's exposure to stop moving before it takes the
 /// picture as it is: a film on the wall changes brightness for good reason.
