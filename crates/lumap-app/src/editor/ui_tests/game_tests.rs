@@ -475,6 +475,38 @@ fn a_resting_stick_lights_nothing_after_centre_sticks() {
 }
 
 #[test]
+fn the_rounds_picker_starts_a_night_and_the_best_scores_can_be_cleared() {
+    use crate::editor::panels::steps::game::{BEST_SCORES, CLEAR_SCORES, ROUNDS};
+    use crate::editor::state::game_scores::BestScore;
+    use lumap_core::arcade::{Difficulty, GameKind, NightMode};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    assert!(h.query_by_label(BEST_SCORES).is_none(), "none yet");
+    h.state_mut().editor.game.scores.best = vec![BestScore {
+        game: GameKind::LightChase.name().into(),
+        difficulty: Difficulty::Chill,
+        score: 41,
+    }];
+    h.step();
+    click(&mut h, BEST_SCORES);
+    // The fold opens over a few frames.
+    for _ in 0..20 {
+        h.step();
+    }
+    assert!(h.query_by_label("Light Chase: 41").is_some());
+    click(&mut h, CLEAR_SCORES);
+    assert!(h.state().editor.game.scores.best.is_empty());
+
+    click(&mut h, ROUNDS);
+    click(&mut h, "Party");
+    assert_eq!(h.state().editor.game.night, NightMode::Party);
+    click(&mut h, GameKind::LightChase.play_label());
+    let night = h.state().editor.builtin_game_hud().unwrap().night;
+    assert_eq!(night.unwrap().round, 1);
+}
+
+#[test]
 fn the_difficulty_picker_sets_how_hard_room_breaker_plays() {
     use crate::editor::panels::steps::game::DIFFICULTY;
     use lumap_core::arcade::Difficulty;

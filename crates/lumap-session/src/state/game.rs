@@ -177,6 +177,10 @@ pub struct GameRuntime {
     /// Built-in games use the mapped surfaces only, not the ledges and the clutter the room
     /// scan found.
     pub only_surfaces: bool,
+    /// How the rounds count from the next game that is started.
+    pub night: lumap_core::arcade::NightMode,
+    /// The best scores of this computer.
+    pub scores: super::game_scores::GameScores,
     /// Player 2's pad has been pressed since the game opened, so somebody plays with it.
     pub player2_in: bool,
     /// Last timestamp manual input (keyboard, gamepad, or phone) controlled the paddle.
@@ -279,6 +283,8 @@ impl Default for GameRuntime {
             camera_pointed: None,
             camera_plays: false,
             only_surfaces: false,
+            night: lumap_core::arcade::NightMode::Single,
+            scores: super::game_scores::GameScores::default(),
             player2_in: false,
             last_manual_input: None,
             last_tick: None,
@@ -568,6 +574,7 @@ impl Editor {
             sfx.truncate(space);
             self.game.pending_sfx.extend(sfx);
         }
+        self.game.scores.watch(&hud, self.project.game.difficulty);
         self.game_feedback(now, pulse, hud, light);
         self.poll_game_source();
     }

@@ -97,6 +97,15 @@ impl GameKind {
         Self::MoteFetch,
     ];
 
+    /// The games in which everybody has a score of their own, so a round of them has a first, a
+    /// second and a third.
+    pub const RACES: [Self; 4] = [
+        Self::LightChase,
+        Self::CoolWall,
+        Self::PaintTheRoom,
+        Self::BeatCatch,
+    ];
+
     /// The name a command or OSC uses (`room_breaker`, `light_chase`).
     #[must_use]
     pub const fn name(self) -> &'static str {

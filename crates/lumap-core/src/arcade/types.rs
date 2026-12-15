@@ -159,6 +159,8 @@ pub struct ArcadeHud {
     pub against_computer: bool,
     /// Whole seconds left in a timed round (`None` for a game without a clock).
     pub seconds_left: Option<u32>,
+    /// How the night stands, when the rounds add up.
+    pub night: Option<super::NightHud>,
 }
 
 impl ArcadeHud {
@@ -180,6 +182,7 @@ impl ArcadeHud {
             scores: [None; super::MAX_PLAYERS],
             against_computer: false,
             seconds_left: None,
+            night: None,
         }
     }
 }

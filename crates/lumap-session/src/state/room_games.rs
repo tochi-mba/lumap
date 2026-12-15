@@ -5,7 +5,7 @@
 use super::game::ArcadeFrameSource;
 use super::pads::PadTarget;
 use super::Editor;
-use lumap_core::arcade::{Dark, GameKind, PadAim, RoomGame};
+use lumap_core::arcade::{Dark, GameKind, Night, PadAim, RoomGame};
 use lumap_core::game::{build_stage_kit, RumblePulse, GAME_SOURCE_ID};
 use lumap_core::haptics::HapticClip;
 use lumap_sources::live_input::gamepad::{apply_deadzone, GamepadButtons};
@@ -32,8 +32,13 @@ impl Editor {
         } else {
             self.stage_kit_for_engines()
         };
-        let arcade: SharedGame =
-            Arc::new(Mutex::new(kind.build(&kit, self.project.game.difficulty)));
+        // Which games a party picks is different every evening.
+        let luck = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(1, |t| t.as_secs());
+        let difficulty = self.project.game.difficulty;
+        let night = Night::new(kind, &kit, difficulty, self.game.night, luck);
+        let arcade: SharedGame = Arc::new(Mutex::new(Box::new(night)));
         self.game.arcade = Some(Arc::clone(&arcade));
         self.game.last_tick = Some(Instant::now());
         self.game.ticks = 0;

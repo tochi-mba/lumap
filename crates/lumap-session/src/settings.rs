@@ -80,6 +80,9 @@ pub struct Settings {
     /// (`mac:...` or `slot:N`), measured by "Centre sticks" and taken off before the deadzone.
     #[serde(default)]
     pub stick_rests: std::collections::BTreeMap<String, [f32; 4]>,
+    /// The built-in games' best scores, sound and rounds.
+    #[serde(default)]
+    pub games: crate::state::game_scores::RoomGameSettings,
     /// The size the editor's window was last given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<WindowSize>,
@@ -530,6 +533,7 @@ impl Default for Settings {
             wall_sim: WallSimSettings::default(),
             last_setlist: None,
             stick_rests: std::collections::BTreeMap::new(),
+            games: crate::state::game_scores::RoomGameSettings::default(),
             window: None,
         }
     }

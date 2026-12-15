@@ -2,7 +2,7 @@
 //! editor's card, the bar over the canvas, the phone remote and the command palette take their
 //! words from.
 
-use super::{ArcadeHud, GameKind};
+use super::{ArcadeHud, GameKind, NightHud};
 
 impl GameKind {
     /// The words on the button that starts it.
@@ -114,6 +114,20 @@ impl ArcadeHud {
     /// What else there is to know: the clock, the lives, how long the sequence is.
     #[must_use]
     pub fn details(&self) -> Vec<String> {
+        let mut all = self.of_the_round();
+        if let Some(night) = &self.night {
+            let each = night.points.iter().enumerate();
+            let each = each.filter_map(|(p, n)| n.map(|n| format!("P{} {n}", p + 1)));
+            let points = each.collect::<Vec<_>>().join("  ");
+            all.push(format!("Round {}", night.round));
+            if !points.is_empty() {
+                all.push(format!("Points {points}"));
+            }
+        }
+        all
+    }
+
+    fn of_the_round(&self) -> Vec<String> {
         if let Some(secs) = self.seconds_left {
             return vec![format!("{}:{:02} left", secs / 60, secs % 60)];
         }
@@ -137,6 +151,9 @@ impl ArcadeHud {
     /// What the player is to do next.
     #[must_use]
     pub const fn prompt(&self) -> &'static str {
+        if let Some(NightHud { next: Some(_), .. }) = self.night {
+            return "Left and Right choose the next game, Space or Cross starts it";
+        }
         match self.game {
             GameKind::RoomBreaker if self.game_over => "Game over — press R or Restart game",
             GameKind::RoomBreaker if self.waiting_launch => "Press Space to launch ball",

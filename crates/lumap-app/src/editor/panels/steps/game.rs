@@ -6,7 +6,7 @@ use super::super::super::state::game::GamePhase;
 use super::super::super::Editor;
 use super::super::{draft_field, Actions, PanelState};
 use eframe::egui::{self, RichText};
-use lumap_core::arcade::{ArcadeHud, GameKind};
+use lumap_core::arcade::{ArcadeHud, GameKind, NightMode};
 use lumap_sources::game_sfx::SfxRoute;
 
 /// What the pill on the Game Mode card says, and whether it is lit.
@@ -86,7 +86,9 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
                 }
             });
     } else {
+        rounds_row(ui, editor);
         launcher(ui, editor, actions);
+        best_scores(ui, editor);
     }
     sfx_volume(ui, editor);
     difficulty_row(ui, editor);
@@ -125,6 +127,55 @@ fn score_card(ui: &mut egui::Ui, hud: &ArcadeHud) {
         );
     });
     ui.label(RichText::new(hud.prompt()).weak().small());
+}
+
+/// How the rounds of the next game count.
+pub const ROUNDS: &str = "Rounds";
+/// The fold with the best scores of this computer.
+pub const BEST_SCORES: &str = "Best scores";
+/// Forgets them.
+pub const CLEAR_SCORES: &str = "Clear the best scores";
+
+/// One game, best of three, teams or a party of several games.
+fn rounds_row(ui: &mut egui::Ui, editor: &mut Editor) {
+    let mode = &mut editor.game.night;
+    egui::ComboBox::from_label(ROUNDS)
+        .selected_text(mode.label())
+        .show_ui(ui, |ui| {
+            for m in NightMode::ALL {
+                ui.selectable_value(mode, m, m.label())
+                    .on_hover_text(m.about());
+            }
+        })
+        .response
+        .on_hover_text(
+            "Points that add up over several rounds, on a table on the wall where the next game \
+             is chosen with a controller",
+        );
+}
+
+/// The best scores of each game at the chosen difficulty, when there are any.
+fn best_scores(ui: &mut egui::Ui, editor: &mut Editor) {
+    if editor.game.scores.best.is_empty() {
+        return;
+    }
+    let mut clear = false;
+    ui.collapsing(BEST_SCORES, |ui| {
+        let difficulty = editor.project.game.difficulty;
+        for kind in GameKind::ALL {
+            let scores = editor.game.scores.of(kind, difficulty);
+            let scores: Vec<String> = scores.map(|s| s.to_string()).collect();
+            if !scores.is_empty() {
+                let words = format!("{}: {}", kind.title(), scores.join(", "));
+                ui.label(RichText::new(words).small());
+            }
+        }
+        let hint = "For every game and every difficulty, on this computer";
+        clear = ui.small_button(CLEAR_SCORES).on_hover_text(hint).clicked();
+    });
+    if clear {
+        editor.clear_best_scores();
+    }
 }
 
 /// How hard the built-in games play.

@@ -395,12 +395,11 @@ impl Table {
 
     fn steer_at(&mut self, input: &ArcadeInput, dt: f32, jumps: bool) {
         let at = &mut self.hands[0];
-        match pointed(input, *at).filter(|_| input.launch && jumps) {
-            Some(want) => *at = want,
-            None => {
-                let pointing = if jumps { POINTER_SPEED } else { CURSOR_SPEED };
-                steer_cursor(at, input, dt, self.aspect, pointing);
-            }
+        if let Some(want) = pointed(input, *at).filter(|_| input.launch && jumps) {
+            *at = want;
+        } else {
+            let pointing = if jumps { POINTER_SPEED } else { CURSOR_SPEED };
+            steer_cursor(at, input, dt, self.aspect, pointing);
         }
         for p in 1..MAX_PLAYERS {
             if let Some(aim) = input.aim(p) {
