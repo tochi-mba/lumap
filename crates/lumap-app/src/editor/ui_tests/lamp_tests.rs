@@ -55,7 +55,7 @@ fn the_light_bridge_shows_its_readiness_until_the_controller_is_in_a_beam() {
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Ambient");
     click(&mut h, "Light Bridge");
-    let pad = super::pads_tests::fake_pad(0, 0x11);
+    let pad = pads_tests::fake_pad(0, 0x11);
     h.state_mut().editor.set_pads(&[pad]);
     settle(&mut h);
     assert!(h

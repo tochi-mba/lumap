@@ -400,7 +400,8 @@ fn a_name_and_a_lamps_own_settings_are_behind_more() {
     assert!(!kept.rumble);
     assert!(kept.rgb.is_some(), "a colour of its own");
 
-    let field = h.get_by_role_and_label(Role::TextInput, &name_label("Pad 2"));
+    let called = name_label("Pad 2");
+    let field = h.get_by_role_and_label(Role::TextInput, &called);
     field.focus();
     field.type_text("Shelf");
     settle(&mut h);

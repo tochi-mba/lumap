@@ -101,7 +101,10 @@ fn a_lost_controller_holds_the_game_and_it_goes_on_when_it_is_back() {
     // The wall says so, in that player's colour, for as long as it lasts.
     t.run(&two[..1], 4000);
     let (words, rgb, strength) = t.e.active_wall_toast(t.now).unwrap();
-    assert_eq!(words, "Pad 2 went away. The game waits.");
+    assert_eq!(
+        words,
+        "Pad 2 went away. The game waits: hold Cross (A) to play on without it."
+    );
     assert_eq!(rgb, PLAYER_COLOURS[1]);
     assert!(strength > 0.9);
     let clock = t.e.builtin_game_hud().unwrap().seconds_left;
@@ -193,6 +196,11 @@ fn a_lone_player_takes_the_keyboard_when_the_battery_dies() {
     let mut t = Table::playing(GameKind::LightChase, &one);
     t.run(&[], 600);
     assert!(t.waits());
+    let (words, ..) = t.e.active_wall_toast(t.now).unwrap();
+    assert_eq!(
+        words, "Pad 1 went away. The game waits.",
+        "nobody else is here"
+    );
     t.frame(&[], true);
     assert!(!t.waits());
     t.run(&[], 2000);
@@ -268,6 +276,39 @@ fn nobody_is_waited_for_who_did_not_play() {
     t.run(&two, 100);
     t.run(&two[..1], 1500);
     assert!(!t.waits());
+}
+
+#[test]
+fn a_controller_with_a_bad_link_does_not_stop_the_game_for_ever() {
+    let two = [xbox(0, 0), xbox(1, 0)];
+    let mut t = Table::playing(GameKind::LightChase, &two);
+    for _ in 0..2 {
+        t.run(&two[..1], 500);
+        assert!(t.waits());
+        t.run(&two, 3100);
+        assert!(!t.waits());
+    }
+    t.run(&two[..1], 1000);
+    assert!(!t.waits(), "the third time within a minute");
+    let (words, ..) = t.e.active_wall_toast(t.now).unwrap();
+    assert_eq!(
+        words,
+        "Pad 2 keeps losing its link. The game goes on without it."
+    );
+    assert!(t.e.pads_away().is_empty());
+}
+
+#[test]
+fn a_spare_controller_takes_the_place_of_the_one_that_left() {
+    let three = [xbox(0, 0), xbox(1, 0), xbox(2, 0)];
+    let mut t = Table::playing(GameKind::LightChase, &three);
+    t.run(&[three[0], three[2]], 600);
+    assert!(t.waits(), "Pad 2 played");
+    let taking = [three[0], xbox(2, SOUTH)];
+    t.run(&taking, 1200);
+    assert!(!t.waits());
+    let second = t.e.game.pads.second_player().unwrap();
+    assert_eq!(second.label, "Pad 3");
 }
 
 #[test]

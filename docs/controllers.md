@@ -113,9 +113,10 @@ built-in game holds still, and the wall and the bar over the canvas say who is m
   others move up a seat.
 - While a show runs the game waits five seconds, then plays on by itself.
 
-Only somebody who has used their controller in the game is waited for. Nobody changes seats
-while a built-in game runs; without one, a seat is kept for 20 seconds, and the controller is
-listed under *Not here now* until then. *Give its seat away* ends that at once.
+Only somebody who has used their controller in the game is waited for, and one that is lost three
+times within a minute is not waited for again. Nobody changes seats while a built-in game runs;
+without one, a seat is kept for 20 seconds, and the controller is listed under *Not here now* until
+then. *Give its seat away* ends that at once.
 
 ## Lamps over OSC and in the lab
 

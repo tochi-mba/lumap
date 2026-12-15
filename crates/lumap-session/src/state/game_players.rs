@@ -18,6 +18,10 @@ const MISSED: Duration = Duration::from_millis(400);
 const TAKE_HOLD: Duration = Duration::from_secs(3);
 /// How long a show that runs by itself waits for a player.
 const SHOW_WAITS: Duration = Duration::from_secs(5);
+/// A controller lost this often within [`BAD_LINK_IN`] has a bad link: waiting for it again and
+/// again would be no game for the others.
+const BAD_LINK: usize = 3;
+const BAD_LINK_IN: Duration = Duration::from_secs(60);
 /// How long Cross (A) is held to play on without the one who is away.
 const HELD: Duration = Duration::from_secs(1);
 
@@ -46,6 +50,8 @@ pub struct AwayPlayer {
     /// Nobody has been holding Cross since the game stopped, so a hold from now on is meant.
     let_go: bool,
     held: Option<Instant>,
+    /// What the wall says about it now.
+    said: String,
 }
 
 impl AwayPlayer {
@@ -62,6 +68,16 @@ impl AwayPlayer {
         }
     }
 
+    /// What the wall says: also how to play on without them, when there is somebody who can.
+    fn wall_words(&self, others: bool) -> String {
+        let words = self.words();
+        if self.back.is_some() || !others {
+            return words;
+        }
+        let what = words.trim_end_matches('.');
+        format!("{what}: hold Cross (A) to play on without it.")
+    }
+
     /// Whether it is back and the game is about to go on.
     #[must_use]
     pub fn is_back(&self) -> bool {
@@ -75,6 +91,8 @@ pub struct GamePlayers {
     started: Option<Instant>,
     joined: Vec<Joined>,
     missing: Option<(String, Instant)>,
+    /// Who was lost lately, and when.
+    lost: Vec<(String, Instant)>,
     waiting: Option<AwayPlayer>,
 }
 
@@ -201,7 +219,22 @@ impl Editor {
             return;
         }
         players.missing = None;
-        let away = AwayPlayer {
+        let lately = |at: Instant| now.saturating_duration_since(at) < BAD_LINK_IN;
+        players.lost.retain(|(_, at)| lately(*at));
+        players.lost.push((gone.id.clone(), now));
+        if players.lost.iter().filter(|(id, _)| *id == gone.id).count() >= BAD_LINK {
+            players.joined.retain(|j| j.id != gone.id);
+            self.game.pads.release_seat(&gone.id);
+            let words = format!(
+                "{} keeps losing its link. The game goes on without it.",
+                gone.name
+            );
+            self.status.clone_from(&words);
+            let until = now + Duration::from_secs(4);
+            self.rules.wall_toast = Some((words, player_rgb(gone.seat), now, until));
+            return;
+        }
+        let mut away = AwayPlayer {
             id: gone.id,
             name: gone.name,
             seat: gone.seat,
@@ -210,10 +243,11 @@ impl Editor {
             back: None,
             let_go: false,
             held: None,
+            said: String::new(),
         };
         self.game.paused = true;
         self.status = away.words();
-        self.say_on_the_wall(&away, now);
+        self.say_on_the_wall(&mut away, now);
         self.game.players.waiting = Some(away);
     }
 
@@ -267,7 +301,7 @@ impl Editor {
         }
         let alone_in_a_show = self.show_mode && waited >= SHOW_WAITS;
         let say = !here && (meant || alone_in_a_show);
-        self.say_on_the_wall(&away, now);
+        self.say_on_the_wall(&mut away, now);
         self.game.players.waiting = Some(away);
         if say {
             self.play_on_without();
@@ -286,14 +320,18 @@ impl Editor {
     }
 
     /// Says on the wall, in the player's own colour, who the game waits for.
-    fn say_on_the_wall(&mut self, away: &AwayPlayer, now: Instant) {
+    fn say_on_the_wall(&mut self, away: &mut AwayPlayer, now: Instant) {
+        let mut pads = self.game.pads.pads.iter();
+        let others = pads.any(|p| p.role.player().is_some() && p.id != away.id);
+        away.said = away.wall_words(others);
         let from = away.back.unwrap_or(away.since);
         let until = now + Duration::from_secs(1);
-        self.rules.wall_toast = Some((away.words(), player_rgb(away.seat), from, until));
+        let words = away.said.clone();
+        self.rules.wall_toast = Some((words, player_rgb(away.seat), from, until));
     }
 
     fn clear_wall_of(&mut self, away: &AwayPlayer) {
-        let ours = |(words, ..): &(String, [u8; 3], Instant, Instant)| *words == away.words();
+        let ours = |(words, ..): &(String, [u8; 3], Instant, Instant)| *words == away.said;
         if self.rules.wall_toast.as_ref().is_some_and(ours) {
             self.rules.wall_toast = None;
         }

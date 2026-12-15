@@ -10,35 +10,25 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - The phone remote's QR code opens an `https` page, so *Hold to talk* and the light sensor can work on a phone. The phone warns once about the certificate lumap made itself; the plain link stands under the QR code for a phone that will not go past that, and is what the QR code shows when the secure address cannot open.
 - *Mix in linear light*, a switch in a projector's *Colour & white balance* (`/output/<id>/linear_light`): layers add up the way light does, so a crossfade does not dip and soft edges and added layers keep their colour. It is off until you switch it on, because see-through layers come out brighter. Not yet judged on a real wall.
-
 - Any number of controllers can stand in the room as lamps while any number of others are played with. *Use as a lamp* on a controller's card makes it one, *Play with it* picks it up again, and *Locate all lamps* lights one at a time and finds each with the camera. Every lamp has its own place, colour, brightness and buzz, and the room effects, the arcs and the Simulated Wall follow them all. A show with one lamp opens with it where it stood.
 - A card for every controller: its light, its name, player or lamp, battery, and whether it is located. Press a button on one and its card lights up; click the name to give it one of its own ("Shelf"), which stays with the controller. One that is switched off is listed under *Not here now* with the part it comes back to.
-- *Place it by hand*: a lamp with no light lumap can reach (an Xbox controller), or that the camera does not see, is put where you click on the wall picture.
-- A lamp that was carried off or tipped over says so and offers *Locate again*; one with a low battery says so before it goes out.
-- Xbox controllers that may have changed places are asked about on their cards (*Is this still Shelf?*), since Windows does not say which is which.
+- A lamp whose light lumap cannot reach, or that the camera does not see, is placed with a click on the wall picture (*Place it by hand*). One that was moved says so and offers *Locate again*, one with a low battery says so before it goes out, and an Xbox controller that may have changed places is asked about (*Is this still Shelf?*).
 - A built-in game waits for a player whose controller ran flat or went out of reach: it holds still, says who is missing on the wall, and goes on three seconds after they are back, or without them (*Play without Pad 2*, Cross held for a second on another controller, or after five seconds in a show).
 - `/game/lamp/<number>/rgb`, `/brightness`, `/rumble` and `/follow` set one lamp over OSC, `stage.json` lists every lamp, and `POST /lab/locate_controller` takes `{"pad": "<name>"}`.
 
 ### Changed
 
-- There is a player seat for every controller, where there were four; each player's light shows the colour of their seat while lamps light the room.
-- PlayStation controllers past the fourth keep their own light and rumble, reached directly.
+- There is a player seat for every controller, where there were four. Each player's light has the colour they have on the wall, and PlayStation controllers past the fourth keep their own light and rumble.
 - The whole-room view and the companion's view of the wall take the projectors' pictures from the graphics card instead of drawing them again on the processor.
 - A projector's picture is drawn once however many places show it: the canvas, the stage and the monitors use what its window already drew, and a still scene is not drawn or blurred again at all.
 - Pictures, masks and effects nothing shows any more leave the graphics card after about twenty seconds, so a long session no longer fills its memory.
 
 ### Fixed
 
-- A player's controller glows in the colour they have on the wall; Player 1 and Player 2 had other colours in their hands than on the wall.
-- A player whose Xbox controller drops out keeps the seat for 20 seconds, and for as long as a built-in game runs; before, the next player took it at once.
-- Player 2's place in a built-in game goes to the next controller in line when seat 2 is empty; before, a third player played nothing.
-- A hit felt by Player 2 no longer cuts off a haptic clip that is playing.
+- A player whose Xbox controller drops out keeps the seat, for 20 seconds or as long as a built-in game runs, where the next player took it at once. With seat 2 empty the next in line plays second, and a hit felt by Player 2 no longer cuts off a haptic clip.
 - A built-in game keeps hearing the controllers on every page, and nothing goes on being steered by a controller that nobody reads any more.
-- A controller that DS4Windows shows a second time as an Xbox one, or that is on a cable and on Bluetooth at once, is one controller in the list.
-- A controller standing in the room as a lamp never takes a player's seat, also with no player left.
-- The lights of every controller come back after locating is cancelled or fails, and when lumap closes meanwhile.
-- Opening another show no longer forgets where each controller's sticks rest.
-- Sentences in the scan results no longer have a wide gap in the middle.
+- A controller that DS4Windows shows a second time as an Xbox one, or that is on a cable and on Bluetooth at once, is one controller in the list, and one standing in the room as a lamp never takes a player's seat.
+- Opening another show no longer forgets where each controller's sticks rest, and sentences in the scan results no longer have a wide gap in the middle.
 - Words the companion speaks can no longer run as a command on the computer. They were pasted into a script in which curly quotes count as real ones, and a phone link, a program on the network or an AI's answer could send them; a sentence with a curly apostrophe also went unspoken. They are now handed over as data only.
 - A guest's link to the phone remote can no longer be used to guess the PIN of the full remote without limit.
 - With *Keep the room running (start with Windows)* the room's clock runs: the scenes, sunset and timed automations stayed at the hour the computer started.
