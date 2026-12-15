@@ -13,6 +13,7 @@
 pub mod compare;
 pub mod focus;
 pub mod gpu;
+mod gpu_cache;
 mod gpu_context;
 mod gpu_draw;
 pub mod room;

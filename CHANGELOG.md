@@ -6,6 +6,11 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+### Changed
+
+- A projector's picture is drawn once however many places show it: the canvas, the stage and the monitors use what its window already drew, and a still scene is not drawn or blurred again at all.
+- Pictures, masks and effects nothing shows any more leave the graphics card after about twenty seconds, so a long session no longer fills its memory.
+
 ### Fixed
 
 - A projector window fills its display again. It was never sent full screen (since 2026-12-12), so on a laptop scaled to 125 % it sat a fifth too low, with the desktop showing above it and the taskbar over it. A window that does not take full screen is now asked again. While one still falls short, the status pill and the stage view say it is not full screen instead of calling it live full screen.

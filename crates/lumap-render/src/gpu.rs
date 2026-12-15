@@ -5,6 +5,7 @@
 //! two passes as the software renderer: composite every surface with premultiplied alpha, then
 //! post-process (colour, edge blend, master, blackout).
 
+use crate::gpu_cache::UseClock;
 use crate::scene::{BeamRaster, MaskRaster, Post, Scene};
 use image::RgbaImage;
 use lumap_core::blend::BlendCurve;
@@ -12,6 +13,7 @@ use lumap_core::project::BlendMode;
 use lumap_sources::Frame;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 pub use crate::gpu_context::{
     instance_descriptor, preferred_backends, preferred_backends_for, GpuContext, GpuError,
@@ -104,6 +106,8 @@ pub(super) struct CachedTexture {
     pub(super) width: u32,
     pub(super) height: u32,
     pub(super) gen: u64,
+    /// When a picture last used it, on the caches' clock.
+    pub(super) used: Duration,
     pub(super) frame: Arc<Frame>,
 }
 
@@ -112,6 +116,8 @@ pub(super) struct CachedMask {
     pub(super) view: wgpu::TextureView,
     pub(super) size: u32,
     pub(super) gen: u64,
+    /// When a picture last used it, on the caches' clock.
+    pub(super) used: Duration,
     pub(super) mask: Arc<MaskRaster>,
 }
 
@@ -121,9 +127,10 @@ pub(super) struct CachedDraw {
     pub(super) bind_group: wgpu::BindGroup,
     pub(super) src_gen: u64,
     pub(super) mask_gen: u64,
+    pub(super) used: Duration,
 }
 
-struct Composite {
+pub(super) struct Composite {
     pub(super) view: wgpu::TextureView,
     pub(super) bind_group: wgpu::BindGroup,
     pub(super) uniforms: wgpu::Buffer,
@@ -131,6 +138,11 @@ struct Composite {
     pub(super) height: u32,
     /// The beam dimming bound to the post pass, `None` for the clear texture.
     pub(super) beam: Option<Arc<BeamRaster>>,
+    /// The scene it holds, `None` until it is first drawn.
+    pub(super) scene: Option<Scene>,
+    /// A number never used before for each picture it has held, the post pass included.
+    pub(super) drawn: u64,
+    pub(super) used: Duration,
 }
 
 /// Renders scenes with wgpu. One renderer serves every output window.
@@ -156,7 +168,12 @@ pub struct GpuRenderer {
     /// Cached per-target, per-surface uniform buffers & bind groups so concurrent targets in one
     /// `CommandEncoder` never overwrite each other's uniform buffer before submit.
     pub(super) draws: HashMap<String, HashMap<String, CachedDraw>>,
-    composites: HashMap<String, Composite>,
+    pub(super) composites: HashMap<String, Composite>,
+    /// Keys whose picture is another key's composite, and that key.
+    pub(super) shared: HashMap<String, String>,
+    pub(super) clock: UseClock,
+    /// How many composite passes have been drawn.
+    passes: u64,
 }
 
 pub(super) enum TextureUpdate {
@@ -170,6 +187,7 @@ pub(super) struct CachedMesh {
     pub(super) mesh: Arc<lumap_core::warp::WarpMesh>,
     pub(super) vertices: wgpu::Buffer,
     pub(super) indices: wgpu::Buffer,
+    pub(super) used: Duration,
 }
 
 impl GpuRenderer {
@@ -329,6 +347,9 @@ impl GpuRenderer {
             meshes: HashMap::new(),
             draws: HashMap::new(),
             composites: HashMap::new(),
+            shared: HashMap::new(),
+            clock: UseClock::default(),
+            passes: 0,
         }
     }
 
@@ -337,11 +358,18 @@ impl GpuRenderer {
         &self.device
     }
 
-    /// Records the composite pass for `scene` into `encoder` and readies the post pass for a
-    /// target in `format`. `key` names the composite buffer (one per output window or preview)
-    /// so several targets can be in flight without re-allocating.
+    /// Makes sure the composite named `key` holds `scene` at `width × height`, and readies the
+    /// post pass for a target in `format`. `key` names the composite (one per output window or
+    /// preview) so several targets can be in flight without re-allocating. Call
+    /// [`GpuRenderer::paint`] with the same `key` inside a render pass on the target.
     ///
-    /// Call [`GpuRenderer::paint`] with the same `key` inside a render pass on the target.
+    /// The composite pass is submitted here, not left in a caller's encoder: a window that
+    /// cannot paint this time (minimised, its surface lost) throws its encoder away, and what
+    /// it would have drawn must still be there for whoever shares it. So a scene is drawn once:
+    /// nothing is drawn when a composite of this size already holds the same picture, this
+    /// key's own from the last frame or another window's.
+    ///
+    /// Returns a number that is the same only while the picture is.
     pub fn prepare(
         &mut self,
         key: &str,
@@ -349,12 +377,100 @@ impl GpuRenderer {
         width: u32,
         height: u32,
         format: wgpu::TextureFormat,
-        encoder: &mut wgpu::CommandEncoder,
-    ) {
-        let (width, height) = (width.max(1), height.max(1));
+    ) -> u64 {
+        self.prepare_at(key, scene, (width, height), format, false)
+    }
+
+    /// Like [`GpuRenderer::prepare`] for a preview, which may also be painted from a composite
+    /// larger than itself: while a projector's window is open, its previews cost no composite
+    /// pass at all. Never for a projector's own window, whose pixels are the projector's.
+    pub fn prepare_preview(
+        &mut self,
+        key: &str,
+        scene: &Scene,
+        width: u32,
+        height: u32,
+        format: wgpu::TextureFormat,
+    ) -> u64 {
+        self.prepare_at(key, scene, (width, height), format, true)
+    }
+
+    fn prepare_at(
+        &mut self,
+        key: &str,
+        scene: &Scene,
+        (width, height): (u32, u32),
+        format: wgpu::TextureFormat,
+        shrink: bool,
+    ) -> u64 {
+        let max_dim = self.device.limits().max_texture_dimension_2d.max(1);
+        let (width, height) = (width.clamp(1, max_dim), height.clamp(1, max_dim));
+        self.sweep(Instant::now());
+        self.ensure_post_pipeline(format);
+        if let Some(from) = self.holding(key, scene, width, height, shrink) {
+            self.touch(&from, scene);
+            let drawn = self.composites.get(&from).map_or(0, |c| c.drawn);
+            if from == key {
+                self.shared.remove(key);
+            } else if self.shared.get(key) != Some(&from) {
+                self.shared.insert(key.to_string(), from);
+            }
+            return drawn;
+        }
+        self.shared.remove(key);
         self.ensure_composite(key, width, height);
         self.ensure_beam(key, scene.beam.as_ref());
-        self.ensure_post_pipeline(format);
+        let redraw = self
+            .composites
+            .get(key)
+            .and_then(|c| c.scene.as_ref())
+            .is_none_or(|held| !held.same_draws(scene));
+        if redraw {
+            self.composite(key, scene);
+        }
+        self.touch(key, scene);
+        let drawn = self.alloc_gen();
+        if let Some(composite) = self.composites.get_mut(key) {
+            self.queue.write_buffer(
+                &composite.uniforms,
+                0,
+                bytemuck::bytes_of(&PostUniforms::from_post(&scene.post)),
+            );
+            composite.scene = Some(scene.clone());
+            composite.drawn = drawn;
+        }
+        drawn
+    }
+
+    /// The composite that already holds `scene` at `width × height`: `key`'s own, else
+    /// another's, or with `shrink` the smallest one that is larger.
+    fn holding(
+        &self,
+        key: &str,
+        scene: &Scene,
+        width: u32,
+        height: u32,
+        shrink: bool,
+    ) -> Option<String> {
+        let holds = |c: &Composite| {
+            (if shrink {
+                c.width >= width && c.height >= height
+            } else {
+                c.width == width && c.height == height
+            }) && c
+                .scene
+                .as_ref()
+                .is_some_and(|held| held.same_finish(scene) && held.same_draws(scene))
+        };
+        self.composites
+            .iter()
+            .filter(|(_, c)| holds(c))
+            .min_by_key(|(k, c)| (u64::from(c.width) * u64::from(c.height), *k != key))
+            .map(|(k, _)| k.clone())
+    }
+
+    /// Draws `scene`'s surfaces into the composite named `key`.
+    fn composite(&mut self, key: &str, scene: &Scene) {
         let draws: Vec<(wgpu::Buffer, wgpu::Buffer, u32, wgpu::BindGroup, BlendMode)> = scene
             .draws
             .iter()
@@ -363,11 +479,11 @@ impl GpuRenderer {
         let Some(composite) = self.composites.get(key) else {
             return;
         };
-        self.queue.write_buffer(
-            &composite.uniforms,
-            0,
-            bytemuck::bytes_of(&PostUniforms::from_post(&scene.post)),
-        );
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("lumap composite"),
+            });
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("lumap composite"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -396,13 +512,24 @@ impl GpuRenderer {
             pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..*count, 0, 0..1);
         }
+        drop(pass);
+        self.queue.submit(Some(encoder.finish()));
+        self.passes += 1;
+    }
+
+    /// How many composite passes this renderer has drawn: what a frame costs is how far this
+    /// moves.
+    #[must_use]
+    pub fn composite_passes(&self) -> u64 {
+        self.passes
     }
 
     /// Draws the post-processed composite named `key` into `pass`, whose colour target must be
     /// in `format`. Does nothing if `key` was never prepared.
     pub fn paint(&self, key: &str, format: wgpu::TextureFormat, pass: &mut wgpu::RenderPass<'_>) {
+        let from = self.shared.get(key).map_or(key, String::as_str);
         let (Some(composite), Some(pipeline)) =
-            (self.composites.get(key), self.post_pipelines.get(&format))
+            (self.composites.get(from), self.post_pipelines.get(&format))
         else {
             return;
         };
@@ -421,13 +548,13 @@ impl GpuRenderer {
         width: u32,
         height: u32,
     ) {
+        let key = format!("view:{}", scene.output_id);
+        self.prepare(&key, scene, width, height, format);
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("lumap frame"),
             });
-        let key = format!("view:{}", scene.output_id);
-        self.prepare(&key, scene, width, height, format, &mut encoder);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("lumap post"),
@@ -554,11 +681,12 @@ impl GpuRenderer {
     pub fn retain_targets(&mut self, keep: impl Fn(&str) -> bool) {
         self.composites.retain(|k, _| keep(k));
         self.draws.retain(|k, _| keep(k));
+        let composites = &self.composites;
+        self.shared
+            .retain(|k, from| keep(k) && composites.contains_key(from));
     }
 
     fn ensure_composite(&mut self, key: &str, width: u32, height: u32) {
-        let max_dim = self.device.limits().max_texture_dimension_2d.max(1);
-        let (width, height) = (width.clamp(1, max_dim), height.clamp(1, max_dim));
         if let Some(c) = self.composites.get(key) {
             if c.width == width && c.height == height {
                 return;
@@ -595,6 +723,9 @@ impl GpuRenderer {
                 width,
                 height,
                 beam: None,
+                scene: None,
+                drawn: 0,
+                used: self.clock.now(),
             },
         );
     }
