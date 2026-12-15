@@ -5,7 +5,7 @@
 use super::game::ArcadeFrameSource;
 use super::pads::PadTarget;
 use super::Editor;
-use lumap_core::arcade::{GameKind, PadAim, RoomGame};
+use lumap_core::arcade::{Dark, GameKind, PadAim, RoomGame};
 use lumap_core::game::{build_stage_kit, RumblePulse, GAME_SOURCE_ID};
 use lumap_core::haptics::HapticClip;
 use lumap_sources::live_input::gamepad::{apply_deadzone, GamepadButtons};
@@ -21,12 +21,17 @@ impl Editor {
     /// running is replaced.
     pub fn start_room_game(&mut self, kind: GameKind) {
         self.request_stage_owner(super::stage::StageTarget::Arcade, kind.title());
-        let mut kit = build_stage_kit(&self.project);
-        if self.project.game_surface().is_some() {
-            // The game is the whole of one surface: where the controller is along the stage
-            // is not where it is along the picture.
+        let kit = if self.project.game_surface().is_some() {
+            // The game is the whole of one surface: where the controller and the room's ledges
+            // are along the stage is not where they are along the picture.
+            let mut kit = build_stage_kit(&self.project);
             kit.controller_location = None;
-        }
+            kit
+        } else if self.game.only_surfaces {
+            build_stage_kit(&self.project)
+        } else {
+            self.stage_kit_for_engines()
+        };
         let arcade: SharedGame =
             Arc::new(Mutex::new(kind.build(&kit, self.project.game.difficulty)));
         self.game.arcade = Some(Arc::clone(&arcade));
@@ -45,7 +50,7 @@ impl Editor {
         self.game.prev_south_p2 = false;
         self.sources.insert(
             GAME_SOURCE_ID.to_string(),
-            Box::new(ArcadeFrameSource::new(arcade)),
+            Box::new(ArcadeFrameSource::new(arcade, Dark::of(&kit))),
         );
         self.poll_game_source();
         self.invalidate_frame_scenes();
@@ -342,6 +347,48 @@ mod tests {
         }
         assert!(thrown > 1, "Player 1 throws every time: {thrown}");
         assert!(!e.game.player2_in);
+    }
+
+    #[test]
+    fn a_scanned_room_is_the_level_until_told_otherwise() {
+        use lumap_core::geom::Vec2;
+        use lumap_vision::room_features::{FeatureKind, RoomFeature};
+        let quad = |x0: f64, y0: f64, x1: f64, y1: f64| {
+            [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| Vec2::new(x, y))
+        };
+        let feature = |kind: FeatureKind, outline: [Vec2; 4]| RoomFeature {
+            id: format!("{}-1", kind.name()),
+            kind,
+            outline: outline.to_vec(),
+            normal: [0.0, -1.0],
+            keep_dark: kind == FeatureKind::Clutter,
+            score: 0.6,
+        };
+        let mut e = Editor::new(demo_project(), None);
+        e.project.surfaces.clear();
+        let mut scan = crate::scan::leaning_scan("left");
+        scan.features = vec![
+            feature(FeatureKind::Ledge, quad(0.1, 0.5, 0.9, 0.51)),
+            feature(FeatureKind::Clutter, quad(0.0, 0.0, 1.0, 1.0)),
+        ];
+        e.scans.put(scan);
+        e.start_room_game(GameKind::MoteFetch);
+        let notice = e.builtin_game_notice().unwrap();
+        assert!(notice.contains("ledges"), "{notice}");
+        // The projector's whole picture is clutter here, so the game lights nothing on it.
+        let lit = |e: &Editor| {
+            let frame = e.sources.frame(GAME_SOURCE_ID).unwrap();
+            let w = frame.width as usize;
+            let left = |i: usize| i % w < w / 3;
+            let pixels = frame.rgba.chunks_exact(4).enumerate();
+            pixels.filter(|(i, p)| left(*i) && p[0] > 30).count()
+        };
+        assert_eq!(lit(&e), 0);
+
+        e.game.only_surfaces = true;
+        e.start_room_game(GameKind::MoteFetch);
+        assert!(!e.builtin_game_notice().unwrap().contains("ledges"));
+        assert!(lit(&e) > 0);
     }
 
     #[test]

@@ -189,3 +189,36 @@ fn emits_distinct_arcade_sfx_for_bricks_portals_door_and_life_lost() {
     game.restart();
     assert!(game.take_sfx().is_empty());
 }
+
+#[test]
+fn a_falling_ball_bounces_on_the_rooms_real_ledges() {
+    use super::room::tests::feature;
+    let mut kit = build_stage_kit(&demo_project());
+    kit.surfaces.clear();
+    kit.room_features = vec![
+        feature("ledge", [0.3, 0.6, 0.4, 0.01]),
+        feature("ledge", [0.1, 0.88, 0.8, 0.01]),
+    ];
+    let mut game = RoomBreaker::from_stage_kit(&kit);
+    assert_eq!(game.ledges.len(), 1, "none down by the paddle");
+    let drop_from = |game: &mut RoomBreaker, y: f32, vy: f32| {
+        game.balls.truncate(1);
+        let b = &mut game.balls[0];
+        (b.stuck, b.x, b.y, b.vx, b.vy) = (false, 0.5, y, 0.0, vy);
+        for _ in 0..20 {
+            game.step(0.01, ArcadeInput::default());
+        }
+        (game.balls[0].y, game.balls[0].vy)
+    };
+    let (y, vy) = drop_from(&mut game, 0.55, 0.5);
+    assert!(vy < 0.0 && y < 0.6, "back up: {y} {vy}");
+    // From below it goes through.
+    let (y, _) = drop_from(&mut game, 0.65, -0.5);
+    assert!(y < 0.6, "{y}");
+    // Three times, then it falls through to the paddle.
+    game.balls[0].ledge_hits = LEDGE_HITS;
+    let (y, vy) = drop_from(&mut game, 0.55, 0.5);
+    assert!(y > 0.6 && vy > 0.0, "{y} {vy}");
+    let mut buf = vec![0u8; 320 * 180 * 4];
+    game.render_rgba(320, 180, &mut buf);
+}

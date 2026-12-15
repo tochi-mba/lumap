@@ -9,7 +9,13 @@ palette, or by its name.
 A surface that covers the whole stage is the backdrop and is left out. When the room has too few
 surfaces for a game, lumap splits the biggest. When it has more than the game can use, the
 biggest are taken. The status line and the Game Mode card say so when either happens. With
-nothing mapped yet, a game lays panels of its own.
+nothing mapped yet, a game lays panels of its own, on the clearest places of the wall when the
+companion has looked for them.
+
+After a room scan the games know your real room too. Mote runs along your real shelves, and the ball
+of Room Breaker bounces on them on its way down. Whatever a game draws, it never lights clutter the
+scan found. Tick *Use only my surfaces* on the Game Mode card, then start the game again, to leave all
+of that out.
 
 ## How they are played
 

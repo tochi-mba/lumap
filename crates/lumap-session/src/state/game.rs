@@ -92,12 +92,15 @@ pub(super) struct ArcadeFrameSource {
     slot: usize,
     /// The game's revision the newest frame was drawn at.
     drawn: Option<u64>,
+    /// The room's clutter, where nothing is lit.
+    dark: lumap_core::arcade::Dark,
 }
 
 impl ArcadeFrameSource {
-    pub(super) fn new(game: SharedGame) -> Self {
+    pub(super) fn new(game: SharedGame, dark: lumap_core::arcade::Dark) -> Self {
         Self {
             game,
+            dark,
             pool: [None, None, None],
             slot: 0,
             drawn: None,
@@ -122,12 +125,14 @@ impl FrameSource for ArcadeFrameSource {
         if let Some(arc) = self.pool[idx].as_mut().and_then(Arc::get_mut) {
             if (arc.width, arc.height) == (width, height) && arc.rgba.len() == needed {
                 guard.render_rgba(width, height, &mut arc.rgba);
+                self.dark.put_out(width, height, &mut arc.rgba);
                 drop(guard);
                 return self.pool[idx].clone();
             }
         }
         let mut rgba = vec![0u8; needed];
         guard.render_rgba(width, height, &mut rgba);
+        self.dark.put_out(width, height, &mut rgba);
         drop(guard);
         let built = Arc::new(Frame {
             width,
@@ -169,6 +174,9 @@ pub struct GameRuntime {
     /// The player chose to steer with the camera: a hand or a light it sees points. Off until
     /// asked for, so a game never opens the camera by itself.
     pub camera_plays: bool,
+    /// Built-in games use the mapped surfaces only, not the ledges and the clutter the room
+    /// scan found.
+    pub only_surfaces: bool,
     /// Player 2's pad has been pressed since the game opened, so somebody plays with it.
     pub player2_in: bool,
     /// Last timestamp manual input (keyboard, gamepad, or phone) controlled the paddle.
@@ -270,6 +278,7 @@ impl Default for GameRuntime {
             pointer_y: None,
             camera_pointed: None,
             camera_plays: false,
+            only_surfaces: false,
             player2_in: false,
             last_manual_input: None,
             last_tick: None,

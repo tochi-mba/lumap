@@ -275,6 +275,7 @@ impl RoomBreaker {
         self.draw_doors(&mut canvas, pulse, door_unlocked);
         // What flies and what is read, anywhere on the stage.
         canvas.clip = None;
+        self.draw_ledges(&mut canvas);
         self.draw_pieces(&mut canvas);
         if self.tuning.landing_line {
             self.draw_landing(&mut canvas);
@@ -360,6 +361,14 @@ impl RoomBreaker {
             let scale = hud_scale(canvas.h) / 2 + 1;
             let tag = if door_unlocked { "OPEN" } else { "LOCK" };
             canvas.text(cx, cy - 2.5 * scale as f32, scale, tag, col);
+        }
+    }
+
+    /// The room's real ledges that a falling ball bounces on.
+    fn draw_ledges(&self, canvas: &mut Canvas<'_>) {
+        for ledge in &self.ledges {
+            let [a, b] = ledge.map(|p| canvas.at(p));
+            canvas.line(a, b, 1.6 * canvas.unit(), [94, 214, 196], 0.7);
         }
     }
 

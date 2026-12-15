@@ -1,5 +1,6 @@
 //! **Mote Fetch**: a calm one. The player aims and throws a ball of light in a lob that comes
-//! down through the aim; it bounces on the tops of the room's surfaces, and Mote runs along
+//! down through the aim; it bounces on the room's real ledges, where a scan found them, and on
+//! the tops of its surfaces, and Mote runs along
 //! those ledges, hopping from one to the next, and brings it back. The score is fetches in a
 //! row: a ball that leaves the stage starts the count again. The longer the row, the more the
 //! aim sways. Several, each with a pad, take turns at throwing, for one
@@ -11,7 +12,7 @@ use super::geom;
 use super::players::{colour, seated};
 use super::render::Canvas;
 use super::table::{table_game, Table, EDGE, GOLD, WHITE};
-use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind};
+use super::{room, ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind};
 use crate::game::{RumblePulse, StageKit};
 
 /// The most surfaces whose tops are ledges.
@@ -125,9 +126,10 @@ pub struct MoteFetch {
     moved: bool,
 }
 
-/// The tops of the table's surfaces that a ball can lie on; when none can, the tops of the
-/// boxes round them.
-fn find_ledges(table: &Table) -> Vec<Ledge> {
+/// Where a ball can lie: on the real ledges `scanned` in the room, and on the tops of the
+/// table's surfaces that are not one of those; when nowhere, on the tops of the boxes round the
+/// surfaces.
+fn find_ledges(table: &Table, scanned: Vec<[[f32; 2]; 2]>) -> Vec<Ledge> {
     let top = |corners: &[[f32; 2]; 4]| {
         // Whichever way round the corners go, the top is the side whose middle is highest.
         let (a, b) = (0..4)
@@ -137,7 +139,11 @@ fn find_ledges(table: &Table) -> Vec<Ledge> {
         let (long, climb) = ((b[0] - a[0]) * table.aspect, (b[1] - a[1]).abs());
         (long > 0.03 && climb <= STEEP * long).then_some(Ledge([a, b]))
     };
-    let ledges: Vec<Ledge> = table.zones.iter().filter_map(|z| top(&z.corners)).collect();
+    let tops = table.zones.iter().filter_map(|z| top(&z.corners));
+    let tops: Vec<Ledge> = tops
+        .filter(|t| !scanned.iter().any(|s| room::same_board(s, &t.0)))
+        .collect();
+    let ledges: Vec<Ledge> = scanned.into_iter().map(Ledge).chain(tops).collect();
     if !ledges.is_empty() {
         return ledges;
     }
@@ -149,8 +155,16 @@ impl MoteFetch {
     /// A game on the surfaces in `kit`, at [`Difficulty::Normal`].
     #[must_use]
     pub fn from_stage_kit(kit: &StageKit) -> Self {
-        let table = Table::new(kit, 1, MOST);
-        let ledges = find_ledges(&table);
+        let mut table = Table::new(kit, 1, MOST);
+        let mut scanned = room::ledges(kit, table.aspect);
+        // A ball thrown over a ledge this high would leave the picture.
+        scanned.retain(|l| l.iter().all(|end| (0.1..0.94).contains(&end[1])));
+        if kit.surfaces.is_empty() && !scanned.is_empty() {
+            // Nothing is mapped, but the room has ledges: no made-up panels then.
+            table.zones.clear();
+            table.notice = Some("on the ledges the room scan found".to_string());
+        }
+        let ledges = find_ledges(&table, scanned);
         // Mote waits on the ledge nearest to the player.
         let player = [table.home, 1.0];
         let far = |l: &Ledge| geom::apart(l.at(player[0]), player, table.aspect);
@@ -818,6 +832,34 @@ mod tests {
         input.more[1] = None;
         g.step(DT, input);
         assert!([0, 6].contains(&g.thrower()));
+    }
+
+    #[test]
+    fn it_runs_along_the_rooms_real_ledges() {
+        use super::super::room::tests::feature;
+        // No surface at all, one shelf: Mote lives on the shelf.
+        let mut kit = room(&[]);
+        kit.surfaces.clear();
+        kit.room_features = vec![feature("ledge", [0.2, 0.6, 0.6, 0.01])];
+        let mut g = MoteFetch::from_stage_kit(&kit);
+        assert_eq!(g.ledges, [Ledge([[0.2, 0.6], [0.8, 0.6]])]);
+        assert!(g.notice().unwrap().contains("ledges"));
+        throw_at(
+            &mut g,
+            [0.5, 0.55],
+            ArcadeInput {
+                launch: true,
+                ..ArcadeInput::default()
+            },
+        );
+        assert_eq!(g.hud().score, 1);
+        let mut buf = vec![0u8; 320 * 180 * 4];
+        g.render_rgba(320, 180, &mut buf);
+        // A surface that stands on the shelf keeps its own top; one whose top is the shelf does
+        // not make a second ledge of it.
+        let mut kit = room(&[[0.3, 0.3, 0.2, 0.3], [0.2, 0.61, 0.6, 0.2]]);
+        kit.room_features = vec![feature("ledge", [0.2, 0.6, 0.6, 0.01])];
+        assert_eq!(MoteFetch::from_stage_kit(&kit).ledges.len(), 2);
     }
 
     #[test]

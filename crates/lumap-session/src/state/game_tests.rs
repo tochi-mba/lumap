@@ -139,7 +139,7 @@ fn arcade_frame_source_draws_once_for_each_change_and_never_into_a_frame_still_h
     let mut e = Editor::new(demo_project(), None);
     e.start_builtin_game();
     let arcade = Arc::clone(e.game.arcade.as_ref().unwrap());
-    let mut src = ArcadeFrameSource::new(Arc::clone(&arcade));
+    let mut src = ArcadeFrameSource::new(Arc::clone(&arcade), lumap_core::arcade::Dark::default());
     let launch = ArcadeInput {
         launch: true,
         ..ArcadeInput::default()

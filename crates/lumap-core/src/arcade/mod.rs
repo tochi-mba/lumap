@@ -27,6 +27,7 @@ mod mote;
 mod paint;
 mod players;
 mod render;
+mod room;
 mod table;
 mod tuning;
 mod types;
@@ -41,6 +42,7 @@ pub use games::{GameKind, RoomGame};
 pub use mote::MoteFetch;
 pub use paint::PaintTheRoom;
 pub use players::{most_players, player_rgb, MAX_PLAYERS, PLAYER_COLOURS};
+pub use room::Dark;
 pub use tuning::Difficulty;
 use tuning::Tuning;
 pub use types::{ArcadeHud, ArcadeInput, ArcadeSfx, HeardBeat, PadAim};
@@ -56,6 +58,8 @@ const BALL_RADIUS: f32 = 0.0196;
 const PADDLE_Y: f32 = 0.91;
 /// Paddle half-height in normalised stage coordinates.
 const PADDLE_HALF_H: f32 = 0.012;
+/// A ball bounces this often on the room's ledges before the paddle has to have it again.
+const LEDGE_HITS: u8 = 3;
 /// Default paddle width, as a share of the stage's width.
 const BASE_PADDLE_W: f32 = 0.16;
 /// Widened paddle width during a `WidePaddle` power-up.
@@ -110,6 +114,8 @@ pub struct RoomBreaker {
     pub(super) banks: Vec<SurfaceZone>,
     pub(super) portals: Vec<SurfaceZone>,
     pub(super) doors: Vec<SurfaceZone>,
+    /// The room's real ledges above the paddle: a falling ball bounces on them.
+    pub(super) ledges: Vec<[[f32; 2]; 2]>,
     pub(super) bricks: Vec<Brick>,
     pub(super) balls: Vec<Ball>,
     pub(super) capsules: Vec<PowerCapsule>,
@@ -172,6 +178,7 @@ impl RoomBreaker {
         let mut game = Self {
             kit: kit.clone(),
             aspect: picture_shape(kit),
+            ledges: Vec::new(),
             banks,
             portals,
             doors,
@@ -198,6 +205,9 @@ impl RoomBreaker {
             tuning: Difficulty::Normal.tuning(),
             stick_vel: 0.0,
         };
+        game.ledges = room::ledges(kit, game.aspect);
+        game.ledges
+            .retain(|l| l.iter().all(|end| end[1] < PADDLE_Y - PADDLE_CLEARANCE));
         game.paddle_x = game.home_x();
         game.populate_bricks();
         game.reset_ball();
@@ -434,6 +444,7 @@ impl RoomBreaker {
             trail: [(self.paddle_x, PADDLE_Y); 6],
             trail_len: 0,
             trail_clock: 0.0,
+            ledge_hits: 0,
         });
     }
 
@@ -522,6 +533,7 @@ impl RoomBreaker {
             }
             self.fly(idx, piece);
             self.bounce_off_paddle(idx);
+            self.bounce_off_ledges(idx);
             self.collide_ball_bricks(idx);
             self.collide_ball_portals(idx);
             breached |= self.collide_ball_door(idx);
@@ -606,9 +618,40 @@ impl RoomBreaker {
         b.vx = speed * angle.sin();
         b.vy = -(speed * angle.cos()).abs().max(0.28);
         b.y = PADDLE_Y - PADDLE_HALF_H - BALL_RADIUS - 0.002;
+        b.ledge_hits = 0;
         self.combo = 0;
         self.spawn_sparks(bx, PADDLE_Y - PADDLE_HALF_H, [232, 111, 44], 6);
         self.queue_rumble(RumblePulse::TAP);
+        self.queue_sfx(ArcadeSfx::PaddleBounce);
+    }
+
+    /// Lets ball `idx` bounce on the room's real ledges. Only a falling ball meets one, so what
+    /// is above it can always be reached from below; and after [`LEDGE_HITS`] bounces it falls
+    /// through until the paddle has had it, so it is never stuck up there.
+    fn bounce_off_ledges(&mut self, idx: usize) {
+        let b = &self.balls[idx];
+        if b.vy <= 0.0 || b.ledge_hits >= LEDGE_HITS {
+            return;
+        }
+        let reach = BALL_RADIUS / self.aspect;
+        let under = |l: &[[f32; 2]; 2]| {
+            let [left, right] = *l;
+            let along = (b.x - left[0]) / (right[0] - left[0]).max(1e-6);
+            let top = left[1] + (right[1] - left[1]) * along.clamp(0.0, 1.0);
+            // Its middle is still above the ledge and its edge is at it.
+            b.x >= left[0] - reach
+                && b.x <= right[0] + reach
+                && b.y < top
+                && b.y + BALL_RADIUS >= top
+        };
+        if !self.ledges.iter().any(under) {
+            return;
+        }
+        let at = [b.x, b.y + BALL_RADIUS];
+        let b = &mut self.balls[idx];
+        b.vy = -b.vy;
+        b.ledge_hits += 1;
+        self.spawn_sparks(at[0], at[1], [94, 214, 196], 5);
         self.queue_sfx(ArcadeSfx::PaddleBounce);
     }
 

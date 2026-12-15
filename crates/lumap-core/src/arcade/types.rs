@@ -246,6 +246,8 @@ pub(crate) struct Ball {
     pub trail_len: usize,
     /// Time flown since the trail's newest point was dropped.
     pub trail_clock: f32,
+    /// How often it bounced on the room's ledges since the paddle had it.
+    pub ledge_hits: u8,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

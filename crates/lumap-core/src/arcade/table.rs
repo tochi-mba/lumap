@@ -7,7 +7,9 @@ use super::geom;
 use super::players::{colour, draw_mark, seated, MAX_PLAYERS};
 use super::render::{depth_in, hud_scale, turn_of, Canvas};
 use super::types::SurfaceZone;
-use super::{picture_shape, ArcadeInput, ArcadeSfx, Difficulty, FRAME_HEIGHT, SURE_OF_PLAYER};
+use super::{
+    picture_shape, room, ArcadeInput, ArcadeSfx, Difficulty, FRAME_HEIGHT, SURE_OF_PLAYER,
+};
 use crate::game::{RumblePulse, StageKit};
 
 /// The longest stretch of time one step plays.
@@ -91,7 +93,7 @@ pub(super) fn places(kit: &StageKit, aspect: f32, least: usize, most: usize) -> 
         corners,
         flash: 0.0,
     };
-    let room: Vec<SurfaceZone> = kit
+    let mapped: Vec<SurfaceZone> = kit
         .surfaces
         .iter()
         .filter(|s| !(s.bounds[2] >= 0.92 && s.bounds[3] >= 0.92))
@@ -99,20 +101,27 @@ pub(super) fn places(kit: &StageKit, aspect: f32, least: usize, most: usize) -> 
         .filter(|s| area(&s.corners, aspect) > 1e-6)
         .map(|s| zone(s.corners, s.bounds))
         .collect();
-    let found = room.len();
+    let found = mapped.len();
     let thin = |z: &SurfaceZone| {
         let [w, h] = sides(&z.corners, aspect);
         w.min(h) < LEAST_SIDE
     };
-    let mut zones: Vec<SurfaceZone> = room.iter().filter(|z| !thin(z)).cloned().collect();
+    let mut zones: Vec<SurfaceZone> = mapped.iter().filter(|z| !thin(z)).cloned().collect();
     if zones.is_empty() {
-        zones = room;
+        zones = mapped;
     }
+    let clear = if zones.is_empty() {
+        room::good_places(kit)
+    } else {
+        Vec::new()
+    };
     if zones.is_empty() {
-        zones = OWN_PANELS
-            .iter()
-            .map(|&b| SurfaceZone::upright(b))
-            .collect();
+        let panels = if clear.is_empty() {
+            &OWN_PANELS[..]
+        } else {
+            &clear[..]
+        };
+        zones = panels.iter().map(|&b| SurfaceZone::upright(b)).collect();
     }
     let size = |z: &SurfaceZone| area(&z.corners, aspect);
     if zones.len() > most {
@@ -149,7 +158,9 @@ pub(super) fn places(kit: &StageKit, aspect: f32, least: usize, most: usize) -> 
         zones.splice(big..=big, halves);
     }
     let many = |n: usize| if n == 1 { "surface" } else { "surfaces" };
-    let notice = if found == 0 {
+    let notice = if !clear.is_empty() {
+        Some("no mapped surfaces yet, so it uses the clearest places on your wall".to_string())
+    } else if found == 0 {
         Some("no mapped surfaces yet, so it lays panels of its own".to_string())
     } else if taken < least {
         Some(format!(

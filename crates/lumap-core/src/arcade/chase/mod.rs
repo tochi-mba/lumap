@@ -145,6 +145,12 @@ impl LightChase {
             })
             .collect();
         if zones.is_empty() {
+            zones = super::room::good_places(kit)
+                .into_iter()
+                .map(SurfaceZone::upright)
+                .collect();
+        }
+        if zones.is_empty() {
             zones = OWN_PANELS
                 .iter()
                 .map(|&b| SurfaceZone::upright(b))

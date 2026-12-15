@@ -95,8 +95,15 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
             "The camera opens while a built-in game runs, and a hand or a small bright light it \
              sees moves your cursor when nothing else has for four seconds",
         );
+    ui.checkbox(&mut editor.game.only_surfaces, ONLY_SURFACES)
+        .on_hover_text(
+            "Leaves out what the room scan found: the real ledges a ball lands on and the \
+             clutter that stays dark. From the next game you start",
+        );
 }
 
+/// Leaves the room scan's ledges and clutter out of the built-in games.
+pub const ONLY_SURFACES: &str = "Use only my surfaces";
 /// Lets a hand or a light the camera sees play the built-in games. Off until ticked.
 pub const CAMERA_PLAYS: &str = "Steer with the camera";
 
