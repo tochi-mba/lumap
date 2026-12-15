@@ -100,7 +100,7 @@ fn checked(editor: &mut Editor, names: [&str; 2]) -> [Arc<Frame>; 2] {
 #[test]
 fn every_camera_is_asked_at_once_and_the_answers_are_kept() {
     let dir = tempfile::tempdir().unwrap();
-    let mut editor = self::editor(dir.path());
+    let mut editor = editor(dir.path());
     let projector = editor.project.outputs[0].id.clone();
     let (sees, away) = ("sees (sighting test)", "away (sighting test)");
     assert_eq!(editor.sees_wall(sees), Sees::NotChecked);
@@ -161,7 +161,7 @@ fn a_moved_camera_is_not_believed(editor: &mut Editor, key: &str, picture: &Fram
 #[test]
 fn a_show_that_starts_ends_the_check_and_keeps_the_windows() {
     let dir = tempfile::tempdir().unwrap();
-    let mut editor = self::editor(dir.path());
+    let mut editor = editor(dir.path());
     let projector = editor.project.outputs[0].id.clone();
     let mut hub = CameraHub::new(Arc::new(FakeRig::new(Vec::new())));
     let mut check = Check::start(&editor, Vec::new(), std::slice::from_ref(&projector));

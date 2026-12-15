@@ -13,7 +13,7 @@ struct Room {
     /// What a light square adds, in levels.
     light: f64,
     /// What the room has without it.
-    room: f64,
+    base: f64,
     /// How much of the projector's light comes back from everywhere else, in levels.
     thrown: f64,
     noise: f64,
@@ -46,7 +46,7 @@ impl Default for Room {
         Self {
             wall: Some(quad(0.15, 0.15, 0.85, 0.85)),
             light: 90.0,
-            room: 25.0,
+            base: 25.0,
             thrown: 0.0,
             noise: 3.0,
             delay: 0.3,
@@ -78,7 +78,7 @@ impl Room {
         (x, y): (f64, f64),
         at: f64,
     ) -> f64 {
-        let mut v = self.room * (0.7 + 0.3 * (x * 9.0).sin() * (y * 7.0).cos());
+        let mut v = self.base * (0.7 + 0.3 * (x * 9.0).sin() * (y * 7.0).cos());
         if self.thrown > 0.0 {
             // Nearer squares throw a little more: the swap shows faintly, one side against the
             // other.
@@ -162,7 +162,7 @@ impl Room {
     }
 
     fn says(&self, seed: u64) -> Sighting {
-        self.judged(seed, 11.0).expect("an answer in 11 seconds").0
+        self.judged(seed, 11.0).unwrap().0
     }
 }
 
@@ -273,7 +273,7 @@ fn it_is_seen_from_the_side_in_daylight_and_with_a_room_full_of_life() {
             "daylight",
             Room {
                 light: 4.0,
-                room: 170.0,
+                base: 170.0,
                 ..Room::default()
             },
         ),
@@ -418,7 +418,7 @@ fn the_sofa_a_lamp_and_a_television_are_not_the_projector() {
             "a dark room",
             Room {
                 thrown: 0.0,
-                room: 4.0,
+                base: 4.0,
                 ..Room::sofa()
             },
         ),
@@ -437,7 +437,7 @@ fn elsewhere(rng: &mut Rng) -> Room {
     Room {
         wall: None,
         thrown: rng.range(0.0, 80.0),
-        room: rng.range(2.0, 120.0),
+        base: rng.range(2.0, 120.0),
         noise: rng.range(0.5, 8.0),
         delay: rng.range(0.0, 3.0),
         television: rng.unit() < 0.5,
@@ -472,7 +472,7 @@ fn ten_thousand_rooms_without_a_false_yes() {
 fn doubt_is_never_called_no() {
     let says = |room: Room| room.says(41).answer;
     let glare = Room {
-        room: 600.0,
+        base: 600.0,
         ..Room::default()
     };
     assert_eq!(says(glare), Answer::Unsure(Doubt::TooBright));
@@ -484,7 +484,7 @@ fn doubt_is_never_called_no() {
     let grain = Room {
         wall: None,
         noise: 60.0,
-        room: 120.0,
+        base: 120.0,
         ..Room::default()
     };
     assert_eq!(says(grain), Answer::Unsure(Doubt::Restless));
