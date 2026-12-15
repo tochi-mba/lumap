@@ -273,14 +273,14 @@ mod tests {
         ];
         let mut m = MotionDetector::new(80, 45);
         let (mut stay, mut presses) = (Stay::default(), Presses::default());
-        let mut dice = 7u32;
+        let dice = std::cell::Cell::new(7u32);
         let mut out = Vec::new();
         for k in 0..seconds * 30 {
             let t = k as f64 / 30.0;
             let somebody = there(t);
             m.update(&Gray::from_fn(80, 45, |x, y| {
-                dice = dice.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-                let noise = (dice >> 16) % 4;
+                dice.set(dice.get().wrapping_mul(1_103_515_245).wrapping_add(12_345));
+                let noise = (dice.get() >> 16) % 4;
                 let v = if somebody && (30..45).contains(&x) && y >= 12 {
                     45 + (x * 3 + y * 5) % 11
                 } else {

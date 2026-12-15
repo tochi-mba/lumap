@@ -453,7 +453,7 @@ fn the_inspector_says_what_does_not_fit_the_wall() {
         });
         let s = p.surfaces.iter_mut().find(|s| s.id == "wall-left").unwrap();
         s.source = "white".into();
-        s.warp = lumap_core::warp::WarpKind::Quad(Quad::full_frame());
+        s.warp = WarpKind::Quad(Quad::full_frame());
         s.crop = Crop::default();
         s.masks.clear();
     });
