@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-app/src/editor/ui_tests/mod.rs, crates/lumap-app/src/editor/ui_tests/a11y_tests.rs, crates/lumap-app/src/editor/ui_tests/layout_tests.rs]
-depends: [controls-shared-pieces]
+depends: []
 added: 2026-12-15
 ---
 `every_control_has_a_name` (a11y_tests.rs:41) already fails on a button without a name. Nothing checks the

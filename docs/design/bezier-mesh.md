@@ -6,6 +6,6 @@ related: [corner-pin.md, canvas.md]
 
 Bend a surface round a pillar or a curved wall.
 
-**Bezier mesh**: *Make it curved* (the two numbers beside the button set the grid: patches
+**Bezier mesh**: *Bend it* (the two numbers beside the button set the grid: patches
 across and down), then drag the control points. *Flatten the curve* and *Back to four
 corners* are one click.

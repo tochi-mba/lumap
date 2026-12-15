@@ -183,9 +183,11 @@ pub struct Actions {
     pub toggle_projectors: bool,
     /// Close the scan sheet (if open) and put a full-wall room effect live immediately.
     pub quick_room_effect: Option<lumap_core::project::RoomEffect>,
+    /// Show this room effect on the wall without putting it in the show, or take it off again.
+    pub try_effect: Option<lumap_core::project::RoomEffect>,
     /// Run the white/black projector footprint check against saved scans.
     pub check_placed: bool,
-    /// Show playlist action (add/remove/reorder/play/skip/stop).
+    /// Setlist action (add/remove/reorder/play/skip/stop).
     pub playlist: Option<crate::editor::playlist::PlaylistAction>,
     /// Updated power & energy-saver preferences from Settings.
     pub power_settings: Option<crate::settings::PowerSettings>,

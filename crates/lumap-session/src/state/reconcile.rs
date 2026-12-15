@@ -36,6 +36,7 @@ impl Editor {
         if self.show_mode && (!allow_live || !self.wall_can_be_borrowed()) {
             return false;
         }
+        self.stop_trying();
         let mut after = self.project.clone();
         f(&mut after);
         // A surface or source that went takes its ambient pieces with it, in the same step.
@@ -70,6 +71,7 @@ impl Editor {
         if self.show_mode {
             return false;
         }
+        self.stop_trying();
         let prev = self.project.clone();
         let did = self.history.undo(&mut self.project);
         if did {
@@ -97,6 +99,7 @@ impl Editor {
         if self.show_mode {
             return false;
         }
+        self.stop_trying();
         let prev = self.project.clone();
         let did = self.history.redo(&mut self.project);
         if did {

@@ -227,6 +227,11 @@ fn slider_fits(ui: &egui::Ui, label: &str) -> bool {
     ui.available_width() >= need
 }
 
+/// What the Blackout button says while the wall is black.
+pub const END_BLACKOUT: &str = "End blackout";
+/// What the line above the canvas calls its End blackout, beside the one in the top bar.
+pub const LIGHT_AGAIN: &str = "End blackout and light the wall";
+
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn top_controls_items(
     ui: &mut egui::Ui,
@@ -239,7 +244,15 @@ fn top_controls_items(
     actions: &mut Actions,
 ) {
     menu(ui, editor, state, settings, actions);
-    let go = crate::theme::primary_button(ui, "Go live").on_hover_text(
+    let next = super::steps::soundtrack::next_step(editor);
+    let go = if state.workspace == Workspace::Perform
+        && next != super::steps::soundtrack::NextStep::GoLive
+    {
+        ui.button("Go live")
+    } else {
+        crate::theme::primary_button(ui, "Go live")
+    };
+    let go = go.on_hover_text(
         "Check the show, then lock editing and open every projector. F10 opens the same check; F10 again goes live.",
     );
     hint_on_hover(
@@ -292,6 +305,7 @@ fn top_controls_items(
         &sim_btn,
         "Toggle Offline Simulated Wall Mini-Window to preview your show without a projector.",
     );
+    crate::theme::says_on(&sim_btn, state.wall_sim_open);
     if sim_btn.clicked() {
         actions.toggle_wall_sim = true;
     }
@@ -318,23 +332,23 @@ fn top_controls_items(
 
     let push_to_wall = !editor.open_outputs.is_empty() && editor.stage.wall_held;
     let safety: &[&str] = if push_to_wall {
-        &["Push to wall", "Blackout"]
+        &["Push to wall", END_BLACKOUT]
     } else {
-        &["Blackout"]
+        &[END_BLACKOUT]
     };
-    if vp_w >= 1120.0 && fits(ui, safety) {
+    if fits(ui, safety) {
         if push_to_wall
             && crate::theme::primary_button(ui, "Push to wall")
                 .on_hover_text("Publish live canvas edits onto held projector outputs")
                 .clicked()
         {
-            editor.push_to_wall_fade();
+            editor.push_to_wall();
         }
         let blackout = editor.project.blackout;
         let bo_r = ui
             .add(
                 egui::Button::new(if blackout {
-                    RichText::new("Blackout")
+                    RichText::new(END_BLACKOUT)
                         .strong()
                         .color(crate::theme::DANGER_FG)
                 } else {
@@ -346,7 +360,11 @@ fn top_controls_items(
                     Color32::TRANSPARENT
                 }),
             )
-            .on_hover_text("Every projector black (B)");
+            .on_hover_text(if blackout {
+                "The picture comes back on every projector (B)"
+            } else {
+                "Every projector black (B)"
+            });
         hint_on_hover(
             &mut state.info_hint,
             &bo_r,
@@ -419,6 +437,14 @@ fn top_controls_items(
     }
 }
 
+/// What the one button of a narrow window does when pressed, for whoever is in mode `now`.
+fn tools_words(now: UiMode) -> &'static str {
+    match now {
+        UiMode::Starter => "Show more tools",
+        UiMode::Studio => "Show fewer tools",
+    }
+}
+
 fn ui_mode_switch(ui: &mut egui::Ui, vp_w: f32, state: &mut PanelState, actions: &mut Actions) {
     if vp_w < 900.0 {
         let current = state.ui_mode;
@@ -438,11 +464,11 @@ fn ui_mode_switch(ui: &mut egui::Ui, vp_w: f32, state: &mut PanelState, actions:
         };
         let r = ui
             .add(
-                egui::Button::new(RichText::new(current.label()).small().color(fg))
+                egui::Button::new(RichText::new(tools_words(current)).small().color(fg))
                     .fill(crate::theme::RAISED)
                     .stroke(stroke),
             )
-            .on_hover_text("Switch between Starter essentials and Studio full controls");
+            .on_hover_text("Starter shows what a first show needs; Studio shows every setting");
         hint_on_hover(
             &mut state.info_hint,
             &r,
@@ -484,6 +510,7 @@ fn ui_mode_switch(ui: &mut egui::Ui, vp_w: f32, state: &mut PanelState, actions:
                     "Studio mode: expose advanced calibration, OSC, and tuning inline"
                 }
             });
+        crate::theme::says_on(&r, active);
         hint_on_hover(
             &mut state.info_hint,
             &r,

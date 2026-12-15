@@ -7,6 +7,7 @@ use super::super::{param_slider, param_toggle, rename_box, Actions, PanelState};
 use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::blend::BlendCurve;
 use lumap_core::project::{Output, Overlay, Placement};
+use lumap_core::words::count;
 use std::time::Instant;
 
 /// A display's name as people say it: "Display 2 · 1280×720" for `\\.\DISPLAY2`, the raw name
@@ -66,11 +67,7 @@ pub fn projector_list(
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.heading("Projectors");
-                    if ui
-                        .small_button("+ projector")
-                        .on_hover_text("Add a projector")
-                        .clicked()
-                    {
+                    if ui.small_button("Add a projector").clicked() {
                         editor.add_output();
                     }
                 });
@@ -79,7 +76,7 @@ pub fn projector_list(
                     crate::theme::empty_state(
                         ui,
                         "No projectors yet",
-                        "Plug them in and create one per display, or add one by hand.",
+                        "Plug them in and press Use every display, or add one by hand.",
                     );
                 }
                 let outputs = editor.project.outputs.clone();
@@ -90,7 +87,7 @@ pub fn projector_list(
                     );
                     ui.add_space(6.0);
                 }
-                if monitors.len() > 1 && ui.button("One projector per display").clicked() {
+                if monitors.len() > 1 && ui.button("Use every display").clicked() {
                     actions.create_outputs = true;
                 }
                 ui.add_space(6.0);
@@ -209,7 +206,7 @@ pub fn projector_inspector(
         ui.heading(format!("Projector {id}"));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
-                .button("Identify on the projector")
+                .button("Flash the names")
                 .on_hover_text("Flash every projector's name on its wall (I)")
                 .clicked()
             {
@@ -242,9 +239,17 @@ pub fn projector_inspector(
     );
 
     ui.add_space(10.0);
-    if crate::theme::danger_button(ui, "Delete projector").clicked() {
+    if crate::theme::danger_button(ui, &delete_words(editor, id)).clicked() {
         editor.selection = Selection::Output(id.to_string());
         editor.delete_selection();
+    }
+}
+
+/// What the button that deletes projector `id` says: what goes with it is in the words.
+pub fn delete_words(editor: &Editor, id: &str) -> String {
+    match editor.project.surfaces_for_output(id).len() {
+        0 => format!("Delete {id}"),
+        n => format!("Delete {id} and its {}", count(n, "surface")),
     }
 }
 
@@ -290,6 +295,7 @@ pub(super) const NO_PATTERN_IN_SHOW: &str =
 fn calibration_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str, output: &Output) {
     crate::theme::section_header(ui, "Calibration");
     let usable = !editor.show_mode;
+    let matching = output.overlay == Some(Overlay::GreySteps);
     let mut chosen: Option<Option<Overlay>> = None;
     ui.horizontal_wrapped(|ui| {
         let picker = ui
@@ -319,24 +325,37 @@ fn calibration_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str, output:
         ui.ctx()
             .accesskit_node_builder(picker.id, |node| node.set_label("Test pattern"));
         if ui
-            .add_enabled(usable, egui::Button::new("Gamma match"))
+            .add_enabled(
+                usable,
+                crate::theme::Switch::toggle(matching, "Match the greys"),
+            )
             .on_hover_text(
-                "Grey steps on this projector; match them across the seam with Alt+[ and Alt+]",
+                "Grey steps on this projector; match them across the seam with Alt+[ and Alt+]. \
+                 Press again to take them away",
             )
             .on_disabled_hover_text(NO_PATTERN_IN_SHOW)
             .clicked()
         {
-            chosen = Some(Some(Overlay::GreySteps));
+            chosen = Some((!matching).then_some(Overlay::GreySteps));
         }
     });
     if let Some(pattern) = chosen {
         choose_pattern(editor, id, pattern);
     }
-    ui.label(
-        RichText::new("A test pattern stays up until you choose Off. It never shows in show mode.")
-            .weak()
-            .small(),
-    );
+    if let Some(pattern) = output.overlay.filter(|_| usable) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(format!("{} is on this projector.", pattern.label())).small());
+            if ui.small_button("Take it away").clicked() {
+                choose_pattern(editor, id, None);
+            }
+        });
+    } else {
+        ui.label(
+            RichText::new("A test pattern stays up until you take it away. It never shows live.")
+                .weak()
+                .small(),
+        );
+    }
     let window_open = editor.open_outputs.iter().any(|open| open == id);
     if usable && output.overlay.is_some() && !window_open {
         ui.horizontal_wrapped(|ui| {
@@ -348,8 +367,8 @@ fn calibration_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str, output:
                 .small(),
             );
             if ui
-                .small_button("Show it on the wall")
-                .on_hover_text("Open this projector's window, the same as Open window above")
+                .small_button("Open its window")
+                .on_hover_text("Puts the pattern on the wall")
                 .clicked()
             {
                 editor.toggle_output_window(id);

@@ -40,8 +40,8 @@ const GLOW_HELP: &str = "Show the light of the game controller on the wall where
 pub(super) const fn mode_label(mode: WallSimModeSetting) -> &'static str {
     match mode {
         WallSimModeSetting::SimulatedWall => "Simulated",
-        WallSimModeSetting::RawProjector => "Raw",
-        WallSimModeSetting::SplitWipeCompare => "Wipe",
+        WallSimModeSetting::RawProjector => "As sent",
+        WallSimModeSetting::SplitWipeCompare => "Side by side",
     }
 }
 
@@ -79,8 +79,7 @@ pub(super) fn bottom_micro_bar(
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
         for mode in MODES {
-            if ui
-                .selectable_label(cfg.mode == mode, mode_label(mode))
+            if crate::theme::choice(ui, cfg.mode == mode, mode_label(mode))
                 .on_hover_text(mode_help(mode))
                 .clicked()
             {
@@ -94,7 +93,7 @@ pub(super) fn bottom_micro_bar(
     ui.horizontal_wrapped(|ui| {
         viewpoint_combo(ui, editor, canvas, state);
         if ui
-            .selectable_label(cfg.optics_sim, BLUR_LABEL)
+            .add(crate::theme::Switch::toggle(cfg.optics_sim, BLUR_LABEL))
             .on_hover_text(BLUR_HELP)
             .clicked()
         {
@@ -102,7 +101,10 @@ pub(super) fn bottom_micro_bar(
             changed = true;
         }
         if ui
-            .selectable_label(cfg.show_controller_glow, GLOW_LABEL)
+            .add(crate::theme::Switch::toggle(
+                cfg.show_controller_glow,
+                GLOW_LABEL,
+            ))
             .on_hover_text(GLOW_HELP)
             .clicked()
         {
@@ -110,7 +112,7 @@ pub(super) fn bottom_micro_bar(
             changed = true;
         }
         touch_sim_button(ui, state, cfg.mode);
-        let menu = ui.menu_button("Options", |ui| options_items(ui, editor, state, cfg));
+        let menu = ui.menu_button("Room and light", |ui| options_items(ui, editor, state, cfg));
         changed |= menu.inner.unwrap_or(false);
         menu.response.on_hover_text(
             "Room light presets, the direction of the wipe, and how this window behaves.",
@@ -170,7 +172,7 @@ fn room_light_controls(ui: &mut egui::Ui, cfg: &mut WallSimSettings) -> bool {
     ui.label(RichText::new("Light").weak().small());
     let scan_on = cfg.ambient_source == AmbientLightMode::MeasuredFromScan;
     if ui
-        .selectable_label(scan_on, "Scan")
+        .add(crate::theme::Switch::toggle(scan_on, "Scan"))
         .on_hover_text("Use the room light that was measured during the scan.")
         .clicked()
     {
@@ -225,7 +227,7 @@ fn viewpoint_combo(
             if ui
                 .selectable_label(
                     matches!(state.view, WallSimView::FollowCanvas),
-                    "Follow Canvas",
+                    "Same as the canvas",
                 )
                 .clicked()
             {
@@ -361,9 +363,12 @@ pub(super) fn context_menu_items(
 ) -> bool {
     let mut changed = false;
     for (mode, lbl) in [
-        (WallSimModeSetting::SimulatedWall, "Simulated Real Wall"),
-        (WallSimModeSetting::RawProjector, "Raw Projector Output"),
-        (WallSimModeSetting::SplitWipeCompare, "Split Wipe Compare"),
+        (WallSimModeSetting::SimulatedWall, "Simulated wall"),
+        (WallSimModeSetting::RawProjector, "As sent to the projector"),
+        (
+            WallSimModeSetting::SplitWipeCompare,
+            "Bare wall and picture side by side",
+        ),
     ] {
         if ui
             .selectable_label(cfg.mode == mode, lbl)
@@ -422,7 +427,7 @@ mod tests {
     #[test]
     fn every_mode_has_a_short_label_and_a_plain_explanation() {
         let labels: Vec<&str> = MODES.iter().map(|m| mode_label(*m)).collect();
-        assert_eq!(labels, ["Simulated", "Raw", "Wipe"]);
+        assert_eq!(labels, ["Simulated", "As sent", "Side by side"]);
         for mode in MODES {
             assert!(mode_help(mode).len() > 20, "{mode:?} explains itself");
             assert!(mode_help(mode).is_ascii());

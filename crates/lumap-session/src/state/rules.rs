@@ -87,6 +87,8 @@ pub struct RuleRuntime {
     pub flashes: Vec<SurfaceFlash>,
     /// Re-entrancy guard preventing rule actions from triggering recursive rule storms.
     dispatching: bool,
+    /// What the rule tried last found, to put back.
+    pub(super) tried: Option<super::rule_tries::RuleTry>,
     /// Edge detector for Ambient mode visibility transitions.
     prev_ambient_showing: Option<bool>,
     /// Previous controller button mask for rising-edge button triggers.

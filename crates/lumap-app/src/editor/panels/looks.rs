@@ -31,7 +31,7 @@ pub fn apply_look_everywhere(editor: &mut Editor, look: &Look) {
         .map(|s| s.id.clone())
         .collect();
     if surfaces.is_empty() {
-        editor.status = "Add a projector and a surface first, then pick a look.".into();
+        editor.problem("Add a projector and a surface first, then pick a look.");
         return;
     }
     if editor.edit(|p| {

@@ -60,9 +60,10 @@ fn coach_bar_and_status_quick_actions_work() {
 
     // Clicking the snap pill toggles snapping cleanly.
     let initial_snap = h.state().canvas.handles.snap;
-    let snap_label = if initial_snap { "snap on" } else { "snap off" };
-    click(&mut h, snap_label);
+    click(&mut h, "Snap corners");
     assert_ne!(h.state().canvas.handles.snap, initial_snap);
+    click(&mut h, "Snap corners");
+    assert_eq!(h.state().canvas.handles.snap, initial_snap);
 
     // Clicking OSC pill opens Perform Control tab.
     click(&mut h, "OSC off");
@@ -341,10 +342,10 @@ fn right_inspector_and_top_bar_do_not_clip_at_1024x680() {
         );
     }
     click(&mut h, "Transform");
-    let r = h.get_by_label("Reset shape").rect();
+    let r = h.get_by_label("Fill the whole picture").rect();
     assert!(
         r.min.x >= -0.5 && r.max.x <= 1025.0,
-        "Reset shape clipped horizontally at 1024x680: {r:?}"
+        "Fill the whole picture clipped horizontally at 1024x680: {r:?}"
     );
 }
 
@@ -459,7 +460,7 @@ fn canvas_selection_does_not_hijack_ambient_interactive_or_perform_right_rails()
     for (ws_label, expected_control) in [
         ("Ambient", "Room Lamp"),
         ("Interactive", "Enable AI Companion"),
-        ("Perform", "Store this look"),
+        ("Perform", "Keep this look as a new cue"),
     ] {
         workspace(&mut h, ws_label);
         assert!(
@@ -518,14 +519,14 @@ fn output_pill_reports_honest_states_and_popover_controls() {
     assert!(h.query_by_label("LIVE: Disp 2").is_some());
 
     // Test Card & Identify inside popover.
-    click(&mut h, "Identify (1, 2, 3)");
+    click(&mut h, "Flash the names");
     assert!(h.state().editor.identify_until.is_some());
-    click(&mut h, "Test Card");
+    click(&mut h, "Test picture");
     assert_eq!(
         h.state().editor.project.output("left").unwrap().overlay,
         Some(lumap_core::project::Overlay::Grid)
     );
-    click(&mut h, "Test Card");
+    click(&mut h, "Test picture");
     assert_eq!(
         h.state().editor.project.output("left").unwrap().overlay,
         None
@@ -548,7 +549,7 @@ fn output_pill_reports_honest_states_and_popover_controls() {
 }
 
 #[test]
-fn hold_wall_freezes_output_scene_until_push_to_wall_fade() {
+fn hold_wall_freezes_output_scene_until_the_push() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     click(&mut h, "Output: Off");
@@ -581,11 +582,14 @@ fn hold_wall_freezes_output_scene_until_push_to_wall_fade() {
         "output_scene must remain frozen while Hold Wall is active"
     );
 
-    // Push to Wall (Fade) publishes the pending edit and stamps last_push_fade_at.
-    click(&mut h, "Push to Wall (Fade)");
-    assert!(h.state().editor.stage.last_push_fade_at.is_some());
+    // The push publishes the pending edit, and the wall is still held.
+    click(&mut h, "Push changes to wall");
+    assert!(h.state().editor.stage.wall_held);
     let pushed_now = h.state_mut().editor.output_scene("left").unwrap();
     assert_eq!(pushed_now.draws.len(), live_now.draws.len());
+    // The press that held the wall lets it go.
+    click(&mut h, "Hold Wall");
+    assert!(!h.state().editor.stage.wall_held);
 }
 
 #[test]

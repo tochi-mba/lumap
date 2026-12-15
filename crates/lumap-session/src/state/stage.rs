@@ -125,8 +125,6 @@ pub struct StageArbiter {
     pub wall_held: bool,
     /// Frozen scene snapshots per output id captured at Hold Wall or [`Editor::push_to_wall`].
     pub held_scenes: HashMap<String, Arc<lumap_render::Scene>>,
-    /// Timestamp of the most recent fade-triggered Push to Wall.
-    pub last_push_fade_at: Option<std::time::Instant>,
     /// What is on the wall, in words, as of this frame.
     pub says: super::wall_says::WallSays,
     /// Most recent mode switch for status feedback.
@@ -293,13 +291,6 @@ impl Editor {
             }
         }
         self.status = "Pushed changes to wall".into();
-    }
-
-    /// Publishes current editor edits onto held projector outputs with a fade marker.
-    pub fn push_to_wall_fade(&mut self) {
-        self.push_to_wall();
-        self.stage.last_push_fade_at = Some(std::time::Instant::now());
-        self.status = "Pushed changes to wall (fade)".into();
     }
 
     /// Returns the scene to display on projector window `output`, honoring Hold Wall snapshots

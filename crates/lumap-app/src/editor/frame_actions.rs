@@ -8,6 +8,30 @@ use lumap_core::words::count;
 use std::time::Instant;
 
 impl LumapApp {
+    /// Puts an effect on the wall to look at, or takes it off. It goes by itself with the scan
+    /// sheet it was tried from, and when the next scan needs the wall.
+    fn run_try_out(&mut self, effect: Option<lumap_core::project::RoomEffect>) {
+        let scanning = self.scan.as_ref().is_some_and(|s| !s.finished());
+        if !self.panels.scan_sheet || scanning {
+            self.editor.stop_trying();
+            return;
+        }
+        let Some(effect) = effect else { return };
+        let preferred = self.panels.scan_ui.chosen.clone();
+        let Some(on) = panels::steps::room::target_projector(&self.editor, preferred.as_deref())
+        else {
+            return;
+        };
+        let kind = panels::steps::room::effect_kind(&on, effect);
+        match self.editor.try_on_wall(&on, &kind) {
+            Ok(true) => {
+                self.editor.status = "On your wall to look at. It is not in your show yet.".into();
+            }
+            Ok(false) => self.editor.status = "Taken off the wall.".into(),
+            Err(why) => self.editor.problem(why),
+        }
+    }
+
     /// Runs the actions the panels asked for (they cannot borrow the app themselves).
     #[allow(clippy::too_many_lines)]
     pub(super) fn run_actions(&mut self, actions: panels::Actions, ctx: &egui::Context) {
@@ -440,6 +464,7 @@ impl LumapApp {
                 self.open_placed_output_windows();
             }
         }
+        self.run_try_out(actions.try_effect);
         if let Some(effect) = actions.quick_room_effect {
             self.panels.home = false;
             if self.editor.project.outputs.is_empty() {

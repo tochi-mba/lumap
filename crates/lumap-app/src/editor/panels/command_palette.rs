@@ -370,7 +370,11 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             no_outputs.then(|| "Add a projector first".into()),
         ),
         (
-            "Toggle Blackout",
+            if editor.project.blackout {
+                "End blackout"
+            } else {
+                "Blackout"
+            },
             CommandOp::Bus(lumap_core::command::Command::ToggleBlackout),
             Some("B"),
             None,

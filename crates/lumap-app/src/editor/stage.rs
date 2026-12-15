@@ -165,7 +165,7 @@ pub fn show(
         painter.text(
             avail.center(),
             egui::Align2::CENTER_CENTER,
-            "No displays or placed projectors yet. Plug in a projector or click + projector.",
+            "No displays or placed projectors yet. Plug in a projector or click Add a projector.",
             egui::FontId::proportional(13.0),
             crate::theme::MUTED,
         );

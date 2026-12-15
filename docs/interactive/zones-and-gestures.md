@@ -7,8 +7,8 @@ related: [hands.md, ../perform/control.md]
 Start something when a person moves or makes a sign with a hand.
 
 **Zones and gestures** (Perform, *Control* tab, *Camera* card). Drag across the camera picture to draw a zone;
-its meter shows motion or presence. Under *Camera learn* pick a *Target* or type an *Address* (for
-example `/cue/go`), press *Learn as button* (or fader, or switch) and move in the zone or make a
+its meter shows motion or presence. Under *Do something when somebody moves here* pick *What it
+does* (or type an address such as `/cue/go` under *Details: any camera address*), press *Learn as button* (or fader, or switch) and move in the zone or make a
 gesture (pinch, open hand, fist, swipe left or right, thumbs up, point). Forget a mapping from
 the list. The card's picture and meters run the camera only while they are in view: scrolled
 away, or on another step, they cost nothing. A zone or gesture that is mapped to something is
@@ -23,8 +23,8 @@ Each zone has a meter and a *Sensitivity* value; *Delete zone* removes it. While
 *Gestures* lists what it is doing: Pinch, Open hand, Fist, Swipe left, Swipe right, Thumbs up,
 Point.
 
-**Tie one to something.** Under *Camera learn*, pick a *Target* or type an *Address* (such as
-`/cue/go`), press *Learn as fader*, *Learn as button* or *Learn as switch*, then move in a zone or
+**Tie one to something.** Under *Do something when somebody moves here*, pick *What it does*, or type
+an address such as `/cue/go` under *Details: any camera address*. Press *Learn as fader*, *Learn as button* or *Learn as switch*, then move in a zone or
 make a gesture. *Cancel camera learn* stops waiting. Any parameter's right-click menu has *Camera
 Learn (zone / gesture)* for the same thing. Each mapping is listed with *Forget*.
 

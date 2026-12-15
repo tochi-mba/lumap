@@ -91,6 +91,12 @@ fn the_library_lays_the_edges_of_the_room_over_every_scanned_projector() {
     let mut h = harness(Editor::new(p, None));
     design_library(&mut h);
     h.get_by_label("Room view of");
+    // On, off again from the same place, and on.
+    let bare = h.state().editor.project.surfaces.clone();
+    click(&mut h, "Lay over the room");
+    assert_ne!(h.state().editor.project.surfaces, bare);
+    click(&mut h, crate::editor::panels::steps::roomview::TAKE_OFF);
+    assert_eq!(h.state().editor.project.surfaces, bare);
     click(&mut h, "Lay over the room");
     let p = &h.state().editor.project;
     assert!(matches!(

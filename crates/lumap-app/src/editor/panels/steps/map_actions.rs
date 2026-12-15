@@ -3,7 +3,6 @@
 use super::super::super::canvas::{CanvasState, CanvasView};
 use super::super::super::handles::{handles, Mapping};
 use super::super::super::{AlignOp, Editor, Selection};
-use super::super::PanelState;
 use eframe::egui::{self, Stroke};
 use lumap_core::project::Surface;
 use lumap_core::warp::WarpKind;
@@ -46,7 +45,7 @@ pub(super) fn pins_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
                 .labelled_by(label.id);
             if r.lost_focus() && text != name {
                 if let Err(e) = crate::editor::square::pins::rename(editor, id, &name, &text) {
-                    editor.status = e;
+                    editor.problem(e);
                 }
                 ui.data_mut(|d| d.remove::<String>(key));
             } else if r.changed() {
@@ -89,7 +88,7 @@ fn picture_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, scanned: bool
                 .clicked()
         {
             if let Err(e) = lay(editor, &group, Frame::Together, source.as_deref()) {
-                editor.status = e;
+                editor.problem(e);
             }
             ui.close();
         }
@@ -101,7 +100,7 @@ fn picture_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, scanned: bool
             .clicked()
         {
             if let Err(e) = lay(editor, &[], Frame::Room, source.as_deref()) {
-                editor.status = e;
+                editor.problem(e);
             }
             ui.close();
         }
@@ -143,7 +142,7 @@ pub(crate) fn surface_context_menu(
                 .clicked()
             {
                 if let Err(e) = crate::editor::square::square_surface(editor, sid, checker) {
-                    editor.status = e;
+                    editor.problem(e);
                 }
                 ui.close();
             }
@@ -171,7 +170,7 @@ pub(crate) fn surface_context_menu(
         ui.close();
     }
     surface_group_menu_items(ui, editor, sid);
-    if ui.button("Reset warp to full frame").clicked() {
+    if ui.button("Fill the whole picture").clicked() {
         editor.set_warp(sid, WarpKind::default());
         editor.commit();
         ui.close();
@@ -247,12 +246,7 @@ fn surface_group_menu_items(ui: &mut egui::Ui, editor: &mut Editor, sid: &str) {
 }
 
 /// The small action bar beside the selected surface on the canvas.
-pub fn action_bar(
-    ctx: &egui::Context,
-    editor: &mut Editor,
-    canvas: &CanvasState,
-    state: &PanelState,
-) {
+pub fn action_bar(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasState) {
     let Selection::Surface { id, .. } = editor.selection.clone() else {
         return;
     };
@@ -299,7 +293,7 @@ pub fn action_bar(
                 .corner_radius(egui::CornerRadius::same(10))
                 .inner_margin(egui::Margin::symmetric(8, 4))
                 .show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| actions(ui, editor, state, &id, &surface));
+                    ui.horizontal_wrapped(|ui| actions(ui, editor, &id, &surface));
                 });
         });
 }
@@ -342,8 +336,8 @@ pub const MORE: [(&str, &str, MoreAction); 5] = [
         MoreAction::Align(AlignOp::RotateQuarter),
     ),
     (
-        "Fit",
-        "Cover the whole projector",
+        "Fill the whole picture",
+        "Its corners go to the corners of the projector",
         MoreAction::Align(AlignOp::FitOutput),
     ),
     (
@@ -358,15 +352,9 @@ pub const MORE: [(&str, &str, MoreAction); 5] = [
     ),
 ];
 
-/// The action bar: Lock, Duplicate, Curve, More and Delete. Five buttons, so it reads at a
-/// glance; the rest are one click away in More.
-fn actions(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    state: &PanelState,
-    id: &str,
-    surface: &Surface,
-) {
+/// The action bar: Lock, Duplicate and More. What changes the shape, and Delete, are in the
+/// inspector of the surface, so neither is on the screen twice.
+fn actions(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Surface) {
     if ui
         .button(if surface.locked { "Unlock" } else { "Lock" })
         .on_hover_text("No handles, no accidental drags (L)")
@@ -376,21 +364,6 @@ fn actions(
     }
     if ui.button("Duplicate").on_hover_text("Ctrl+D").clicked() {
         editor.duplicate_surface(id);
-    }
-    let curved = matches!(surface.warp, WarpKind::Bezier(_));
-    if ui
-        .button(if curved { "Corners" } else { "Curve" })
-        .on_hover_text(if curved {
-            "Back to four corners"
-        } else {
-            "Bend the surface onto a curved object"
-        })
-        .clicked()
-    {
-        if let Some(w) = curve_toggled(&surface.warp, state.mesh_cols, state.mesh_rows) {
-            editor.set_warp(id, w);
-            editor.commit();
-        }
     }
     let more = ui.menu_button("More", |ui| {
         for (label, hint, action) in MORE {
@@ -406,16 +379,8 @@ fn actions(
         }
     });
     more.response
-        .on_hover_text("Flip, rotate, fit the projector, bring to front, send to back")
+        .on_hover_text("Flip, rotate, fill the whole picture, bring to front, send to back")
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, MORE_MENU));
-    if crate::theme::danger_button(ui, "Delete").clicked() {
-        editor.selection = Selection::Surface {
-            id: id.to_string(),
-            mask: None,
-        };
-        editor.extra_selected.clear();
-        editor.delete_selection();
-    }
 }
 
 #[cfg(test)]
@@ -448,7 +413,10 @@ mod tests {
     #[test]
     fn the_more_menu_keeps_the_occasional_actions_one_click_away() {
         let labels: Vec<&str> = MORE.iter().map(|(label, _, _)| *label).collect();
-        assert_eq!(labels, ["Flip", "Rotate", "Fit", "Front", "Back"]);
+        assert_eq!(
+            labels,
+            ["Flip", "Rotate", "Fill the whole picture", "Front", "Back"]
+        );
         assert_eq!(MORE[0].2, MoreAction::Align(AlignOp::FlipHorizontal));
         assert_eq!(MORE[2].2, MoreAction::Align(AlignOp::FitOutput));
         assert_eq!(MORE[3].2, MoreAction::Send(true));

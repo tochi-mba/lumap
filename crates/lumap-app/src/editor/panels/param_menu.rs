@@ -13,6 +13,7 @@ use lumap_core::blend::EdgeBlend;
 use lumap_core::midimap::MidiMode;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{ColorAdjust, Project, RoomTuning, SourceKind};
+use lumap_session::plain_words;
 use std::time::Instant;
 
 pub mod colour;
@@ -413,7 +414,10 @@ fn midi_items(
     {
         let a = address.to_string();
         editor.edit_named("Clear MIDI binding", move |p| p.midi.forget(&a));
-        editor.status = format!("forgot the MIDI controls for {address}");
+        editor.status = format!(
+            "{} is no longer on a MIDI control. Undo brings it back.",
+            plain_words::address(address)
+        );
         ui.close();
     }
 }
@@ -459,7 +463,10 @@ fn camera_items(ui: &mut egui::Ui, editor: &mut Editor, address: &str, mode: Mid
     {
         let a = address.to_string();
         editor.edit_named("Clear Camera binding", move |p| p.camera.map.forget(&a));
-        editor.status = format!("forgot the camera ties for {address}");
+        editor.status = format!(
+            "{} is no longer tied to the camera. Undo brings it back.",
+            plain_words::address(address)
+        );
         ui.close();
     }
 }

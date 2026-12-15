@@ -111,7 +111,7 @@ non-blocking UDP OSC to `osc_host:osc_port`:
     two stored enums (`LampChoice` in `crates/lumap-core/src/haptics/choice.rs`): *Follow Show*
     (*Hold my shade* = `LampMode::Manual`), *Ambient Glow* (*Fixed shade* = `Fixed`, *Solar Sun*
     = `DayCycle`, which follows today's sunrise and sunset when the Ambient schedule follows the
-    real sun), *Light Bridge*, *Lamp Off*; *Glow through shows* = `LampMode::Ambient`. OSC, the
+    real sun), *Light Bridge*, *Lamp off*; *Glow through shows* = `LampMode::Ambient`. OSC, the
     phone and `/lab/act` still send `mode` and `ambient`. A shade chip that another owner would
     cover switches the lamp to Follow Show holding it, so the colour is seen.
   - **`/lab` rig automation:** `GET /lab/state` exposes `game.*` (Game Mode, HUD, controller

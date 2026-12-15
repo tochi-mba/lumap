@@ -1,4 +1,4 @@
-//! The last setlist is remembered: saved on the Show playlist card, it opens again from there
+//! The last setlist is remembered: saved on the Setlist card, it opens again from there
 //! and from LIVE LOCK's Setlist section without a dialog.
 
 #![allow(clippy::unwrap_used)]

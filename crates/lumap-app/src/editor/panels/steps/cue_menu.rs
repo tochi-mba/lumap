@@ -15,16 +15,16 @@ pub const QUICK_FADE: &str = "Quick fade";
 pub const WAIT: &str = "Wait here for GO";
 /// Copies the cue to just after it.
 pub const DUPLICATE: &str = "Duplicate this cue";
-/// Overwrites the cue with the live look, as "Update cue" does.
-pub const UPDATE: &str = "Update with the live look";
+/// Overwrites the cue with the live look, as "Save what is on now into this cue" does.
+pub const UPDATE: &str = "Save what is on now into this cue";
 /// Moves the cue up the list.
 pub const MOVE_UP: &str = "Move up";
 /// Moves it down.
 pub const MOVE_DOWN: &str = "Move down";
 /// Deletes the cue, as "Delete cue" does.
 pub const DELETE: &str = "Delete this cue";
-/// Stores the live look as the first cue, as "Store this look" does.
-pub const CAPTURE: &str = "Capture the live look as a cue";
+/// Stores the live look as the first cue, as "Keep this look as a new cue" does.
+pub const CAPTURE: &str = "Keep this look as a new cue";
 /// Makes a whole show, as the show maker's button does.
 pub const MAKE: &str = "Make a show by itself";
 
@@ -85,7 +85,13 @@ pub fn cue(ui: &mut egui::Ui, editor: &mut Editor, i: usize, now: f64) {
         editor.duplicate_cue(i);
         ui.close();
     }
-    if ui.button(UPDATE).clicked() {
+    let changes = lumap_session::plain_words::cue_changes(editor, i);
+    if ui
+        .add_enabled(!changes.is_empty(), egui::Button::new(UPDATE))
+        .on_hover_text(super::show::update_hint(&changes))
+        .on_disabled_hover_text(super::show::NOTHING_NEW)
+        .clicked()
+    {
         editor.update_cue(i);
         ui.close();
     }
@@ -180,9 +186,7 @@ mod tests {
         assert_eq!(fade_item(5.0), "Fade over 5 s");
         for (mine, theirs) in [
             (WAIT, "Then go on by itself"),
-            (UPDATE, "Update cue"),
             (DELETE, "Delete cue"),
-            (CAPTURE, "Store this look"),
             (MAKE, "Make the show"),
         ] {
             assert_ne!(mine, theirs);

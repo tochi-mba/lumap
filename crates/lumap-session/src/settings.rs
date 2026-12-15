@@ -96,7 +96,7 @@ pub struct Settings {
     pub window: Option<WindowSize>,
 }
 
-/// Which shows are recorded without anyone pressing *Record the show*.
+/// Which shows are recorded without anyone pressing *Record now*.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RecordPolicy {
@@ -119,7 +119,7 @@ impl RecordPolicy {
         match self {
             Self::Off => "Never",
             Self::EveryLiveShow => "Every live show",
-            Self::PlaylistOptIn => "Ticked in the playlist",
+            Self::PlaylistOptIn => "Ticked in the setlist",
         }
     }
 
@@ -127,13 +127,13 @@ impl RecordPolicy {
     #[must_use]
     pub const fn says(self) -> &'static str {
         match self {
-            Self::Off => "lumap records only when you press Record the show.",
+            Self::Off => "lumap records only when you press Record now.",
             Self::EveryLiveShow => {
                 "Recording starts when a show goes live and stops when it ends. A playlist is one \
                  film."
             }
             Self::PlaylistOptIn => {
-                "Only shows with Record this show ticked in the Show playlist are recorded."
+                "Only shows with Record this show ticked in the Setlist are recorded."
             }
         }
     }

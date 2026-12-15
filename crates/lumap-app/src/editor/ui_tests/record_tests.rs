@@ -62,10 +62,10 @@ fn the_show_step_records_through_the_camera_and_says_how_it_went() {
     assert!(h
         .query_by_label_contains("Films the wall through the camera")
         .is_some());
-    click(&mut h, "Record the show");
+    click(&mut h, "Record now");
     until(&mut h, Phase::Recording);
     assert!(h.state().on_air(), "nothing installs while it records");
-    assert!(h.query_by_label("Record the show").is_none());
+    assert!(h.query_by_label("Record now").is_none());
     let pill = h.state().panels.record.pill().unwrap();
     assert!(pill.starts_with("REC 0:0"), "{pill}");
     // The pill is in the top bar and on the card.
@@ -92,7 +92,7 @@ fn the_show_step_records_through_the_camera_and_says_how_it_went() {
     assert!(!h.state().on_air());
 
     // Opening another show ends the recording of this one.
-    click(&mut h, "Record the show");
+    click(&mut h, "Record now");
     until(&mut h, Phase::Recording);
     h.state_mut().perform(Pending::New);
     h.run_steps(1);
@@ -146,7 +146,7 @@ fn record_every_show_starts_with_the_show_ends_with_it_and_is_in_the_check() {
     click(&mut h, "Go live");
     assert!(h.query_by_label_contains("record the show").is_none());
     click(&mut h, "Not yet");
-    click(&mut h, "Record shows");
+    click(&mut h, "Record by itself");
     click(&mut h, "Every live show");
     assert_eq!(
         h.state().settings.record_policy,
@@ -331,7 +331,7 @@ fn a_show_that_goes_live_while_the_last_film_is_finished_is_recorded_after_it() 
 #[test]
 fn closing_lumap_waits_for_the_recording_to_be_finished() {
     let (mut h, fake, _dir) = show_step("camera for a close (ui test)");
-    click(&mut h, "Record the show");
+    click(&mut h, "Record now");
     until(&mut h, Phase::Recording);
     h.input_mut()
         .viewports
@@ -377,7 +377,7 @@ fn a_recording_of_a_show_with_music_is_saved_with_the_music() {
     assert!(h
         .query_by_label_contains("The show's music is added when it stops")
         .is_some());
-    click(&mut h, "Record the show");
+    click(&mut h, "Record now");
     until(&mut h, Phase::Recording);
     assert_eq!(h.state().record_state()["adding_sound"], false);
     // Ensure the recorder's start timestamp strictly precedes toggle_music even on slow CI runners.
@@ -421,7 +421,7 @@ fn a_recording_of_a_show_with_music_is_saved_with_the_music() {
 
     // The next one fails to get its music: the silent video is kept, and the reason is said.
     fake.sound_fails(true);
-    click(&mut h, "Record the show");
+    click(&mut h, "Record now");
     until(&mut h, Phase::Recording);
     std::thread::sleep(Duration::from_millis(100));
     click(&mut h, "Stop recording");
@@ -444,7 +444,7 @@ fn a_recording_of_a_show_with_music_is_saved_with_the_music() {
 fn closing_lumap_waits_for_the_music_to_be_laid_under_the_film() {
     let (mut h, fake, _dir) = show_step("camera for a close with music (ui test)");
     with_music(&mut h);
-    click(&mut h, "Record the show");
+    click(&mut h, "Record now");
     until(&mut h, Phase::Recording);
     let clock = h.state().editor.sources.time();
     assert!(h.state_mut().editor.toggle_music(clock));
@@ -548,7 +548,7 @@ fn another_camera_chosen_on_the_card_films_the_take_beside_the_show_s_camera() {
     assert_eq!(saved.record_cameras, vec!["side".to_string()]);
     assert!(saved.record_flash);
 
-    click(&mut h, "Record the show");
+    click(&mut h, "Record now");
     until(&mut h, Phase::Recording);
     // The side camera joins once the take is claimed, and then the projectors flash.
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -637,7 +637,7 @@ fn an_action_camera_s_own_clip_is_pulled_off_its_card_beside_the_last_take() {
     assert!(h
         .query_by_label("Pull 1080p SD card clip from Action")
         .is_none());
-    click(&mut h, "Record the show");
+    click(&mut h, "Record now");
     until(&mut h, Phase::Recording);
     click(&mut h, "Stop recording");
     until(&mut h, Phase::Off);

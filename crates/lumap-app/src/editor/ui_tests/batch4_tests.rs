@@ -1,7 +1,7 @@
 //! UI & integration regression tests for Batch 4 features:
 //! - Ambient style packs (`"Style pack"` selector + per-piece override).
 //! - Pre-wall ambient frame linter (`LabRequest::AmbientLint` + Ambient card findings).
-//! - Glare & stray-light report (`"Check glare"`, one-click `"Dim"` & `"Mask"`).
+//! - Glare & stray-light report (`"Check glare"`, one-click `"Dim wall-left a little"` & `"Cut this spot out of wall-left"`).
 //! - Ambient follows a moved projector (8 px silent auto re-fit, 60 px alert + Redesign wizard).
 
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
@@ -104,8 +104,8 @@ fn glare_report_dim_and_mask_update_surface_in_one_click() {
     workspace(&mut h, "Rig");
     click(&mut h, "left");
     assert!(h.query_by_label("Check glare").is_some());
-    assert!(h.query_by_label("Dim").is_some());
-    assert!(h.query_by_label("Mask").is_some());
+    assert!(h.query_by_label("Dim wall-left a little").is_some());
+    assert!(h.query_by_label("Cut this spot out of wall-left").is_some());
 
     let before_level = h.state().editor.project.surface("wall-left").unwrap().level;
     let before_masks = h
@@ -117,13 +117,13 @@ fn glare_report_dim_and_mask_update_surface_in_one_click() {
         .masks
         .len();
 
-    click(&mut h, "Dim");
+    click(&mut h, "Dim wall-left a little");
     assert!(
         h.state().editor.project.surface("wall-left").unwrap().level < before_level,
         "expected Dim button to lower surface level"
     );
 
-    click(&mut h, "Mask");
+    click(&mut h, "Cut this spot out of wall-left");
     let masks = &h.state().editor.project.surface("wall-left").unwrap().masks;
     assert_eq!(masks.len(), before_masks + 1);
     assert!(masks.last().unwrap().subtract);

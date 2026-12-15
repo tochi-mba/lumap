@@ -33,7 +33,7 @@ fn layers_list_one_projector_top_first_and_tabs_switch_it() {
     assert!(h.query_by_label("On right, top first").is_some());
     assert!(h.query_by_label("logo").is_some());
     // Hide and show from the eye.
-    h.get_by_label("Show or hide logo").click();
+    h.get_by_label("Show logo").click();
     settle(&mut h);
     let hidden = h
         .state()
@@ -95,18 +95,19 @@ fn the_action_bar_locks_duplicates_flips_rotates_fits_curves_and_deletes() {
         warp
     );
     menu(&mut h, "More surface actions", "Rotate");
-    menu(&mut h, "More surface actions", "Fit");
+    menu(&mut h, "More surface actions", "Fill the whole picture");
     assert_eq!(
         h.state().editor.project.surface("wall-left").unwrap().warp,
         WarpKind::default(),
         "fit covers the projector"
     );
-    click(&mut h, "Curve");
+    click(&mut h, "Transform");
+    click(&mut h, "Bend it");
     assert!(matches!(
         h.state().editor.project.surface("wall-left").unwrap().warp,
         WarpKind::Bezier(_)
     ));
-    click(&mut h, "Corners");
+    click(&mut h, "Back to four corners");
     assert!(matches!(
         h.state().editor.project.surface("wall-left").unwrap().warp,
         WarpKind::Quad(_)
@@ -125,7 +126,7 @@ fn the_action_bar_locks_duplicates_flips_rotates_fits_curves_and_deletes() {
     click(&mut h, "wall-left");
     click(&mut h, "Duplicate");
     assert!(h.state().editor.project.surface("wall-left-copy").is_some());
-    click(&mut h, "Delete");
+    click(&mut h, "Delete wall-left-copy");
     assert!(h.state().editor.project.surface("wall-left-copy").is_none());
 }
 
@@ -162,7 +163,7 @@ fn a_layers_right_click_menu_duplicates_locks_orders_resets_and_deletes() {
             .id,
         "logo"
     );
-    menu(&mut h, "Reset warp to full frame");
+    menu(&mut h, "Fill the whole picture");
     assert_eq!(
         h.state().editor.project.surface("logo").unwrap().warp,
         WarpKind::default()
@@ -171,7 +172,7 @@ fn a_layers_right_click_menu_duplicates_locks_orders_resets_and_deletes() {
     assert!(h.state().editor.project.surface("logo").is_none());
     // A new projector from Setup gets its own tab here.
     workspace(&mut h, "Rig");
-    click(&mut h, "+ projector");
+    click(&mut h, "Add a projector");
     assert_eq!(h.state().editor.project.outputs.len(), 3);
     let new = h.state().editor.project.outputs[2].id.clone();
     design_surfaces(&mut h);
@@ -435,18 +436,18 @@ fn long_surface_name_never_clips_eye_or_lock_controls() {
     h.state_mut().editor.rename("wall-left", long_id).unwrap();
     settle(&mut h);
 
-    let eye = h.get_by_label(&format!("Show or hide {long_id}")).rect();
-    let lock = h.get_by_label(&format!("Lock or unlock {long_id}")).rect();
+    let eye = h.get_by_label(&format!("Show {long_id}")).rect();
+    let lock = h.get_by_label(&format!("Lock {long_id}")).rect();
     assert!(
         lock.right() <= 300.0 && lock.width() >= 18.0 && eye.right() <= lock.left(),
         "pinned icons clipped or crowded by long name: eye={eye:?} lock={lock:?}"
     );
 
-    h.get_by_label(&format!("Show or hide {long_id}")).click();
+    h.get_by_label(&format!("Show {long_id}")).click();
     settle(&mut h);
     assert!(!h.state().editor.project.surface(long_id).unwrap().visible);
 
-    h.get_by_label(&format!("Lock or unlock {long_id}")).click();
+    h.get_by_label(&format!("Lock {long_id}")).click();
     settle(&mut h);
     assert!(h.state().editor.project.surface(long_id).unwrap().locked);
 }
@@ -474,8 +475,7 @@ fn group_hide_lock_and_reorder_each_commit_one_undo_step() {
     assert_eq!(h.state().editor.project.groups.len(), 1);
     let gname = h.state().editor.project.groups[0].name.clone();
 
-    h.get_by_label(&format!("Show or hide group {gname}"))
-        .click();
+    h.get_by_label(&format!("Show group {gname}")).click();
     settle(&mut h);
     assert!(!h.state().editor.project.surface("logo").unwrap().visible);
     assert!(!h.state().editor.project.surface(&extra).unwrap().visible);
@@ -484,8 +484,7 @@ fn group_hide_lock_and_reorder_each_commit_one_undo_step() {
     assert!(h.state().editor.project.surface("logo").unwrap().visible);
     assert!(h.state().editor.project.surface(&extra).unwrap().visible);
 
-    h.get_by_label(&format!("Lock or unlock group {gname}"))
-        .click();
+    h.get_by_label(&format!("Lock group {gname}")).click();
     settle(&mut h);
     assert!(h.state().editor.project.surface("logo").unwrap().locked);
     assert!(h.state().editor.project.surface(&extra).unwrap().locked);
@@ -506,9 +505,7 @@ fn group_hide_lock_and_reorder_each_commit_one_undo_step() {
     workspace(&mut h, "Perform");
     click(&mut h, "Layers");
     assert!(h.query_by_label("On right, top first").is_some());
-    assert!(h
-        .query_by_label(&format!("Show or hide group {gname}"))
-        .is_some());
+    assert!(h.query_by_label(&format!("Show group {gname}")).is_some());
 }
 
 #[test]

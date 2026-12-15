@@ -9,10 +9,10 @@ Keep a look as a cue, and fade from one to the next.
 A **cue** is a snapshot of every live parameter (opacities, visibility, master, blackout,
 output levels, blend widths, transport) plus a fade time.
 
-- **Store this look** (Perform, *Cues*) keeps the live look as a new cue after the selected
+- **Keep this look as a new cue** (Perform, *Cues*) keeps the live look as a new cue after the selected
   one, with the name and fade typed above it (in [a list that runs itself](self-running-list.md),
   where the show is). Cues are cards: click one to select it, then
-  rename it (its id, used by OSC, stays), change its fade, **Update cue** with the live look,
+  rename it (its id, used by OSC, stays), change its fade, **Save what is on now into this cue** with the live look (point at it for what would change),
   or delete it. Drag a card by its six dots to reorder; right-click for GO, update, move and
   delete.
 - **GO** (`Space`, the big GO on the bar across the top of Perform, a cue's own GO button,

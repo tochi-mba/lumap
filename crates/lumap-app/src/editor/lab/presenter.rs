@@ -270,7 +270,7 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
             fallback: Some("Design".into()),
             ..Default::default()
         },
-        // "Balance levels" and "Pin a point" are items of the toolbar's "Tools" menu.
+        // "Even out bright and pale" and "Pin a point" are items of the toolbar's "Tools" menu.
         Action::BalanceLevels => simple(Some(Workspace::Design), TOOLS_MENU, Some("Design")),
         Action::FollowCamera { .. } => simple(None, "Re-align", None),
         Action::RoomEdge { projector, .. } => Place {
@@ -400,7 +400,7 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
         Action::StoreCue { .. } => Place {
             step: Some(Workspace::Perform),
             select: Some(Selection::None),
-            control: Some("Store this look".into()),
+            control: Some("Keep this look as a new cue".into()),
             fallback: Some("Perform".into()),
             ..Default::default()
         },
@@ -420,7 +420,7 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
             step: Some(Workspace::Rig),
             select: Some(Selection::Output(projector.clone())),
             output: Some(projector.clone()),
-            control: Some("Gamma match".into()),
+            control: Some("Match the greys".into()),
             fallback: Some("Rig".into()),
             ..Default::default()
         },
@@ -462,9 +462,7 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
             simple(Some(Workspace::Rig), ctl, Some("Rig"))
         }
         Action::CameraRotation { .. } => simple(Some(Workspace::Rig), "Rotate right", Some("Rig")),
-        Action::Recording { .. } => {
-            simple(Some(Workspace::Perform), "Record the show", Some("Perform"))
-        }
+        Action::Recording { .. } => simple(Some(Workspace::Perform), "Record now", Some("Perform")),
         Action::Ambient { .. } => simple(Some(Workspace::Ambient), "Room: On Now", Some("Ambient")),
         Action::AmbientPut { .. } => {
             simple(Some(Workspace::Ambient), "Add to ambient", Some("Ambient"))

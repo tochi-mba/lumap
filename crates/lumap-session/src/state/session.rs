@@ -57,6 +57,7 @@ impl Editor {
     /// Saves to `path` and adopts it. The show's scans and the names of its media come along
     /// (see `scan::home`).
     pub fn save_as(&mut self, path: &Path) -> Result<(), String> {
+        self.stop_trying();
         let mut project = self.project.clone();
         let left_behind = home::bring_home(&mut project, self.path.as_deref(), path);
         project.save(path).map_err(|e| e.to_string())?;
@@ -110,13 +111,13 @@ impl Editor {
 
     /// Writes the autosave file if one is due. Returns true when it wrote.
     pub fn maybe_autosave(&mut self, now: Instant) -> bool {
-        if self.show_mode || !self.autosave.due(self.dirty, now) {
+        if self.show_mode || self.trying().is_some() || !self.autosave.due(self.dirty, now) {
             return false;
         }
         match self.write_autosave(now) {
             Ok(wrote) => wrote,
             Err(e) => {
-                self.status = format!("autosave failed: {e}");
+                self.problem(format!("autosave failed: {e}"));
                 false
             }
         }
@@ -156,6 +157,7 @@ impl Editor {
     /// Enters show mode: edits locked, every enabled output window opened. Edits nobody has
     /// saved are written to the autosave first, as nothing writes it during the show.
     pub fn enter_show_mode(&mut self) {
+        self.stop_trying();
         self.history.commit();
         let not_kept = if self.dirty && !self.show_mode {
             self.write_autosave(Instant::now()).err()
@@ -292,7 +294,7 @@ impl Editor {
                 true
             }
             Err(e) => {
-                self.status = format!("cannot recover: {e}");
+                self.problem(format!("cannot recover: {e}"));
                 false
             }
         }

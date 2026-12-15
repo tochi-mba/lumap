@@ -93,7 +93,7 @@ pub fn toolbar(
         if canvas.view != CanvasView::Stage {
             ui.separator();
             overlays_menu(ui, editor, canvas, scan.as_ref(), current.as_deref());
-            ui.toggle_value(&mut canvas.handles.snap, "Snap")
+            crate::theme::toggle(ui, &mut canvas.handles.snap, "Snap")
                 .on_hover_text("Snap corners to the grid, edges and centre (S)");
             edit_on_wall_group(ui, editor, canvas, designing && scan.is_some());
             if canvas.view == CanvasView::Projector
@@ -122,8 +122,7 @@ fn view_group(
     if !(workspace == Workspace::Rig && canvas.is_stage()) {
         for id in &ids {
             let active = canvas.view == CanvasView::Projector && current == Some(id.as_str());
-            if ui
-                .selectable_label(active, id)
+            if crate::theme::choice(ui, active, id)
                 .on_hover_text("Show and edit this projector's picture")
                 .clicked()
             {
@@ -140,7 +139,10 @@ fn view_group(
     }
     super::map_views::view_switcher(ui, editor, canvas, current);
     if ui
-        .selectable_label(canvas.view == CanvasView::Stage, "Stage view")
+        .add(crate::theme::Switch::toggle(
+            canvas.view == CanvasView::Stage,
+            "Stage view",
+        ))
         .on_hover_text("Arrange your projectors across the displays they are plugged into (T)")
         .clicked()
     {
@@ -264,12 +266,12 @@ fn scan_tools(
         || "Find surfaces".to_string(),
         |n| format!("Find surfaces ({n})"),
     );
-    ui.toggle_value(&mut canvas.show_found, find)
+    crate::theme::toggle(ui, &mut canvas.show_found, find)
         .on_hover_text("Surfaces the scan found; click one to use it")
         .on_disabled_hover_text(NEEDS_SCAN);
     let picking = canvas.tool == Tool::Pick;
     if ui
-        .selectable_label(picking, "Pick Surface")
+        .add(crate::theme::Switch::toggle(picking, "Pick Surface"))
         .on_hover_text("Click any object in the wall photo to turn it into a surface. Esc to stop.")
         .on_disabled_hover_text(NEEDS_SCAN)
         .clicked()
@@ -282,7 +284,7 @@ fn scan_tools(
     if ui
         .add_enabled(
             has_surface || pinning,
-            egui::Button::selectable(pinning, "Pin a point"),
+            crate::theme::Switch::toggle(pinning, "Pin a point"),
         )
         .on_hover_text(super::map_actions::PIN_HINT)
         .on_disabled_hover_text(if found.is_some() {
@@ -295,7 +297,7 @@ fn scan_tools(
         canvas.tool = if pinning { Tool::Edit } else { Tool::Pin };
     }
     if ui
-        .button("Balance levels")
+        .button("Even out bright and pale")
         .on_hover_text(
             "Bring pale surfaces down so they do not glare beside dark ones, from how much \
              light each sent back in the scan",
@@ -304,7 +306,7 @@ fn scan_tools(
         .clicked()
     {
         if let Err(e) = super::super::super::levels::balance(editor) {
-            editor.status = e;
+            editor.problem(e);
         }
     }
 }
@@ -317,16 +319,15 @@ fn edit_on_wall_group(
     canvas: &mut CanvasState,
     hands_offered: bool,
 ) {
-    ui.toggle_value(&mut editor.edit_on_wall, "Edit on the wall")
+    crate::theme::toggle(ui, &mut editor.edit_on_wall, "Edit on the wall")
         .on_hover_text("Show the handles on the projectors too, and drag them there");
     if !editor.edit_on_wall {
         canvas.hands_map = false;
     } else if hands_offered {
-        ui.toggle_value(&mut canvas.hands_map, RichText::new("Hands").small())
-            .on_hover_text(
-                "With Edit on the wall on: pinch near a corner on the real wall to grab and \
+        crate::theme::toggle(ui, &mut canvas.hands_map, "Hands").on_hover_text(
+            "With Edit on the wall on: pinch near a corner on the real wall to grab and \
                  move it",
-            );
+        );
     }
 }
 

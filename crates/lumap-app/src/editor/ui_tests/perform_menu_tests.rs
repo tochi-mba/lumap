@@ -314,7 +314,7 @@ fn a_mapped_midi_controls_menu_presses_it_and_forgets_it() {
         format!(
             "{} → {} ({})",
             crate::editor::panels::steps::midi::key_label(mapped[i].key),
-            mapped[i].address,
+            lumap_session::plain_words::address(&mapped[i].address),
             if mapped[i].mode == MidiMode::Fader {
                 "fader"
             } else {

@@ -64,7 +64,7 @@ lamps, all of them go in step.
 ## Who gets the light
 
 When several things want the light at once, the first of these wins: a blackout, a notification, a
-game, *Lamp Off*, a shade you hold by hand, the ambient scene, then the show's cue. Point at
+game, *Lamp off*, a shade you hold by hand, the ambient scene, then the show's cue. Point at
 *Priority* in the panel to read this order there. *Active owner* names the one that has the light
 now.
 

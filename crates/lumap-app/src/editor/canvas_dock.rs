@@ -227,7 +227,7 @@ fn found_strip(
                 state.show_found = false;
                 state.found_pick = None;
             }
-            if ui.button("Hide").clicked() {
+            if ui.button("Hide this bar").on_hover_text("The surfaces the scan found stay found: Surfaces, above the canvas, shows them again").clicked() {
                 state.show_found = false;
                 state.found_pick = None;
             }

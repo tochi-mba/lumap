@@ -62,8 +62,8 @@ pub(super) fn shape_section(
         WarpKind::Bezier(b) => curved(ui, editor, state, id, b),
     }
     if ui
-        .button("Reset shape")
-        .on_hover_text("Fill the projector again")
+        .button("Fill the whole picture")
+        .on_hover_text("Its corners go to the corners of the projector. Undo puts them back")
         .clicked()
     {
         editor.set_warp(id, WarpKind::default());
@@ -149,7 +149,7 @@ fn four_corners(
     );
     ui.horizontal_wrapped(|ui| {
         let make = ui
-            .button("Make it curved")
+            .button("Bend it")
             .on_hover_text(
                 "Bend the surface onto a curved object. The two numbers beside this button \
                  are the curve's grid: patches across and patches down.",
@@ -197,7 +197,7 @@ fn fit_to_scan(
                     }
                     Fit::Square => {
                         if let Err(why) = crate::editor::square::square_surface(editor, id, false) {
-                            editor.status = why;
+                            editor.problem(why);
                         }
                     }
                 }
@@ -300,7 +300,7 @@ fn one_picture(
             {
                 let src = surface.source.clone();
                 if let Err(e) = lay(editor, &group, Frame::Together, Some(&src)) {
-                    editor.status = e;
+                    editor.problem(e);
                 }
             }
             if ui
@@ -312,7 +312,7 @@ fn one_picture(
             {
                 let src = surface.source.clone();
                 if let Err(e) = lay(editor, &[], Frame::Room, Some(&src)) {
-                    editor.status = e;
+                    editor.problem(e);
                 }
             }
         }

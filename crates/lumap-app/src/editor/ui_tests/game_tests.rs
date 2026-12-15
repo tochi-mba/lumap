@@ -239,8 +239,6 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
         h.state_mut().editor.game.pending_lightbar.take(),
         Some(([56, 189, 248], 0, 0))
     );
-    click(&mut h, "LED Off");
-    assert_eq!(h.state().editor.project.game.lightbar.rgb, [0, 0, 0]);
     click(&mut h, "Warm");
     assert_eq!(h.state().editor.project.game.lightbar.rgb, [255, 188, 110]);
 
@@ -261,8 +259,8 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
     assert!(h.query_by_label("Room lamp (ambient)").is_none());
 
     // Opening the Granular lab exposes independent motors, Hz speed & flash controls.
-    click(&mut h, "Granular motor, speed & lightbar lab");
-    assert!(h.query_by_label("Fire custom").is_some());
+    click(&mut h, "Fine tuning");
+    assert!(h.query_by_label("Feel it").is_some());
     assert!(h.query_by_label("Stop rumble").is_some());
     assert!(h.query_by_label("Heartbeat").is_some());
     assert!(h.query_all_by_label("Pulse speed").next().is_some());

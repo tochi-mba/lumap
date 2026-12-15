@@ -6,13 +6,13 @@ related: [surfaces.md, canvas.md]
 
 Line surfaces up, lock the finished ones and choose which is on top.
 
-- **Align** menu: flip horizontal/vertical, rotate 90°, fit to output, centre, match the
+- **Align** menu: flip horizontal/vertical, rotate 90°, centre, match the
   source's aspect.
 - **Lock** (`L`) hides the handles so a finished surface cannot be nudged by accident.
   **Duplicate** (Ctrl+D), **Up**, **Down**, **Front** and **Back** under *Layer order* change draw order, rename in the inspector,
-  right-click a tree item or the canvas for the same actions. The bar beside a selected
-  surface has *Lock*, *Duplicate*, *Curve*, *Delete* and *More* (flip, rotate, fit the
-  projector, bring to front, send to back).
+  the *...* on a row of the tree, or a right-click there or on the canvas, for the same actions. The bar beside a selected
+  surface has *Lock*, *Duplicate* and *More* (flip, rotate, fill the whole picture, bring to
+  front, send to back). *Bend it* and *Delete* are in the surface's inspector.
 
 ## Several at once
 
@@ -28,11 +28,11 @@ A **group** keeps surfaces together in the Surfaces list, so you can lock or hid
 
 ## The short names
 
-The *More* menu beside a selected surface has one word on each button. Point at it for the rest:
+Most buttons of the *More* menu beside a selected surface have one word. Point at one for the rest:
 
 | Button | What it does |
 |---|---|
 | *Flip* | *Mirror left and right* |
 | *Rotate* | *A quarter turn* |
-| *Fit* | *Cover the whole projector* |
 | *Front* | *Bring in front of every other surface* |
+| *Back* | *Send behind every other surface* |

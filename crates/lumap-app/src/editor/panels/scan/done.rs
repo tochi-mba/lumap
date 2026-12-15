@@ -9,7 +9,9 @@ use super::super::{Actions, PanelState};
 use super::{caption, fit, inked, pane, spots, texture, uv, ScanUi};
 use crate::theme::{INFO, LIVE, OVERLAY_CLUTTER, OVERLAY_SHADOW, SIGNAL};
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
+use lumap_core::project::{RoomEffect, SourceKind};
 use lumap_core::words::count;
+use lumap_session::state::try_out::STOP_FIRST;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -100,6 +102,49 @@ pub(super) fn show(
     action_buttons(ui, editor, &scanned, chosen, actions);
 }
 
+/// The effects to try on the wall. One that is on says so, and the same press takes it off.
+fn try_on_wall(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
+    let on = editor.trying().and_then(|t| match t.kind {
+        SourceKind::Room { effect, .. } => Some(effect),
+        _ => None,
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.label(
+            RichText::new("Try on your wall now:")
+                .family(crate::theme::strong_family())
+                .small()
+                .color(SIGNAL),
+        );
+        for (label, effect) in [
+            ("Snow that settles", RoomEffect::Snow),
+            ("Trace the room", RoomEffect::Trace),
+            ("Bouncing light", RoomEffect::Bounce),
+        ] {
+            let tile = crate::theme::Switch::toggle(on == Some(effect), label);
+            if ui
+                .add_enabled(!editor.show_mode, tile)
+                .on_hover_text("Lights the whole wall. Press again to take it off.")
+                .on_disabled_hover_text(STOP_FIRST)
+                .clicked()
+            {
+                actions.try_effect = Some(effect);
+            }
+        }
+    });
+    if let Some(effect) = on {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("On your wall now, not in your show.").small());
+            if ui
+                .button(super::done_menu::KEEP)
+                .on_hover_text("Adds it to your show and opens it in Design. Undo takes it out.")
+                .clicked()
+            {
+                actions.quick_room_effect = Some(effect);
+            }
+        });
+    }
+}
+
 fn action_buttons(
     ui: &mut egui::Ui,
     editor: &Editor,
@@ -109,23 +154,7 @@ fn action_buttons(
 ) {
     if !scanned.is_empty() {
         ui.add_space(6.0);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(
-                RichText::new("Try on your wall now:")
-                    .family(crate::theme::strong_family())
-                    .small()
-                    .color(SIGNAL),
-            );
-            for (label, effect) in [
-                ("Snow that settles", lumap_core::project::RoomEffect::Snow),
-                ("Trace the room", lumap_core::project::RoomEffect::Trace),
-                ("Bouncing light", lumap_core::project::RoomEffect::Bounce),
-            ] {
-                if ui.small_button(label).clicked() {
-                    actions.quick_room_effect = Some(effect);
-                }
-            }
-        });
+        try_on_wall(ui, editor, actions);
     }
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {

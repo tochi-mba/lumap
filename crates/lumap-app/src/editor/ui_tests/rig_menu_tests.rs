@@ -221,10 +221,8 @@ fn plain_scan(dir: &std::path::Path) -> crate::editor::scan::ScanData {
     )
 }
 
-#[test]
-fn the_finished_scans_picture_has_a_menu_that_goes_to_map() {
-    let _settings = settings_guard();
-    let dir = tempfile::tempdir().unwrap();
+/// The scan sheet with the results of a scan of `left`, which are kept in `dir`.
+fn finished_scan(dir: &std::path::Path) -> Harness<'static, LumapApp> {
     let mut h = harness(Editor::new(demo_project(), None));
     h.state_mut().editor.edit(|p| {
         p.outputs[0].placement = Some(Placement {
@@ -243,7 +241,7 @@ fn the_finished_scans_picture_has_a_menu_that_goes_to_map() {
     // The scan landed: its results are the one put here, and the show points at it as
     // adopting a scan does. Without that, the next frame's `ScanStore::sync` drops a scan no
     // projector names, and the results view has nothing to draw.
-    let scan = plain_scan(dir.path());
+    let scan = plain_scan(dir);
     let folder = scan.folder.to_string_lossy().into_owned();
     h.state_mut()
         .editor
@@ -251,6 +249,54 @@ fn the_finished_scans_picture_has_a_menu_that_goes_to_map() {
     h.state_mut().editor.scans.put(scan);
     h.state_mut().scan.as_mut().unwrap().set_done_for_test();
     settle(&mut h);
+    h
+}
+
+#[test]
+fn an_effect_is_tried_on_the_wall_taken_off_again_and_kept_only_when_asked() {
+    use crate::editor::panels::scan::done_menu::KEEP;
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = finished_scan(dir.path());
+    let show = h.state().editor.project.clone();
+    let steps = h.state().editor.history.undo_len();
+    let open = h.state().editor.open_outputs.clone();
+
+    click(&mut h, "Snow that settles");
+    assert!(h.state().editor.trying().is_some());
+    assert!(h.state().panels.scan_sheet, "the results stay on screen");
+    click(&mut h, "Snow that settles");
+    assert!(h.state().editor.trying().is_none());
+    assert_eq!(h.state().editor.project, show);
+    assert_eq!(h.state().editor.open_outputs, open);
+    assert_eq!(h.state().editor.history.undo_len(), steps);
+
+    // Another one takes its place, and leaving the results takes it off.
+    click(&mut h, "Snow that settles");
+    click(&mut h, "Trace the room");
+    assert_eq!(
+        h.state().editor.project.surfaces.len(),
+        show.surfaces.len() + 1
+    );
+    h.state_mut().close_scan();
+    settle(&mut h);
+    assert_eq!(h.state().editor.project, show);
+
+    // Kept, it is one step of the show.
+    let mut h = finished_scan(dir.path());
+    let steps = h.state().editor.history.undo_len();
+    click(&mut h, "Bouncing light");
+    click(&mut h, KEEP);
+    assert!(h.state().editor.trying().is_none());
+    assert_eq!(h.state().editor.history.undo_len(), steps + 1);
+    assert!(!h.state().panels.scan_sheet);
+}
+
+#[test]
+fn the_finished_scans_picture_has_a_menu_that_goes_to_map() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = finished_scan(dir.path());
 
     let pane = h.get_by_label("What the projector sees").rect().center();
     right_click_at(&mut h, pane);

@@ -223,7 +223,7 @@ fn osc_page() -> anyhow::Result<String> {
     }
     out.push_str(concat!(
         "\n## What lumap sends back\n\n",
-        "Type `host:port` into **Feedback host:port** on the OSC card and press ",
+        "Type `host:port` into **Send changes to (address:port)** on the OSC card and press ",
         "**Send changes back**. Every change, from the screen, a cue, MIDI or the phone remote, ",
         "then goes out as the same address and value, so the faders on your controller follow ",
         "the app.\n\n",

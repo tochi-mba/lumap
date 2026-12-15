@@ -274,6 +274,7 @@ mod start_page_tests;
 mod startup_tests;
 mod status_tests;
 mod surface_inspector_tests;
+mod switch_tests;
 mod text_size_tests;
 mod turn_tests;
 mod update_tests;
@@ -378,9 +379,9 @@ fn setup_cards_list_projectors_and_add_or_create_them() {
         super::panels::shell::Workspace::Rig
     );
     assert!(h.query_by_label("No projectors yet").is_some());
-    click(&mut h, "+ projector");
+    click(&mut h, "Add a projector");
     assert_eq!(h.state().editor.project.outputs.len(), 1);
-    click(&mut h, "One projector per display");
+    click(&mut h, "Use every display");
     assert!(h.state().editor.project.outputs.len() >= 2);
     // The new projectors' windows are separate OS windows in the app; the harness embeds them
     // over the panels, so close them before clicking around.

@@ -26,13 +26,13 @@ On the right, from the edge inwards:
 - The **output pill**: `Output: Off`, `PREVIEW WINDOW` (projector windows open but not
   full screen on a display), `LIVE: Disp 2`, `HOLDING WALL`, `DISCONNECTED` (a projector's display
   is unplugged) or `BLACKOUT`. Click it for *Output & Wall Routing*: *Show on wall* / *Close
-  projectors*, *Rescan displays*, *Identify (1, 2, 3)*, *Test Card*, *Hold Wall* / *Resume Live*,
-  *Push to Wall (Fade)* (greyed out until you hold the wall), *Blackout wall*, *Open Wall Sim*,
+  projectors*, *Rescan displays*, *Flash the names*, *Test picture*, *Hold Wall* (press it
+  again to let the wall follow you), *Push changes to wall* (greyed out until you hold the wall), *Blackout wall*, *Simulated wall*,
   the list of displays to put a projector on, and *Open Stage view*.
 - **Wall Sim**: the simulated wall (`Ctrl+Shift+M`), see [Wall Sim](wall-sim.md).
 - **Studio** and **Starter**: how much of each panel opens by itself, see
   [Starter and Studio](window.md#starter-and-studio).
-- Then, only when the window is wide enough: **Co-Pilot**, **Blackout** (`B`), **Push to wall**
+- Then, only when the window is wide enough: **Co-Pilot**, **Blackout** (*End blackout* while the wall is black, `B`), **Push to wall**
   (while the wall is held), **Identify** (`I`), **Undo** and **Redo**, **Ctrl+K**, and the
   **Master** fader and **Ambient sound** switch (when an ambient piece has a sound). Perform has
   no Master here: it is on the console under the bar. *Undo* says *Nothing to undo yet.* on
@@ -43,14 +43,14 @@ and the Co-Pilot stay in **Menu**; Undo (`Ctrl+Z`), Redo (`Ctrl+Y`) and Blackout
 their keys.
 
 Under the bar is the **coach bar**: *Rig guide*, *Design guide* and so on, one sentence on what to
-do next and one button to do it (*Add projector* or *One projector per display* in Rig, *Add your
+do next and one button to do it (*Add projector* or *Use every display* in Rig, *Add your
 first surface* or *Add your media…* in Design, *Open Design* and so on once a workspace is done).
 The *×* hides it; *Menu > Show coach bar* brings it back.
 
 Above the canvas, in every workspace, one line says **what is on the wall and why**: *On the wall:
 cue Opening, on 3 surfaces.*, *The wall is black. Blackout is on.*,
 *The wall is dark: no piece is set for this hour.*, *Nothing is on the wall. No
-projector window is open.* Beside it are the buttons that change it: *Exit blackout*, *Turn up
+projector window is open.* Beside it are the buttons that change it: *End blackout*, *Turn up
 Master*, *Take the pattern off*, *Hide ambient*, *Stop game mode*, or *Push to wall* and *Resume
 live* while the wall is held. When several things are in the way it names the first and says how
 many more there are. A live show has the same line under **LIVE LOCK**, and the phone remote at the
@@ -78,7 +78,7 @@ show.
 `Ctrl+K`, the *Ctrl+K* button, or *Menu > Command palette…* opens it. Type part of a name: it finds
 workspaces, the Design tabs (*Surfaces & layers*, *Content library*), panels (*Music &
 Soundtrack*, *Room Lamp*, *Keyboard & Phone Remote & OSC & MIDI & Camera*, *Switch Starter /
-Studio mode* ...), canvas overlays, actions (*Go live (Show Mode)*, *Toggle Blackout*, *Save
+Studio mode* ...), canvas overlays, actions (*Go live (Show Mode)*, *Blackout*, *Save
 show*, the Wall Sim views, ambient presets, room effects), every surface (*Select surface S1*),
 every cue (*GO cue ...*) and every saved room spot. Arrow keys move, `Enter` runs, `Esc` closes.
 

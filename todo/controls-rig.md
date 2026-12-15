@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-app/src/editor/panels/steps/setup.rs, crates/lumap-app/src/editor/panels/steps/setup_checks.rs, crates/lumap-app/src/editor/panels/steps/rig_menus.rs, crates/lumap-app/src/editor/panels/inspectors.rs, crates/lumap-session/src/state/objects.rs]
-depends: [controls-shared-pieces]
+depends: []
 added: 2026-12-15
 ---
 The camera card (camera.rs, camera_slots.rs, camera_wifi.rs) belongs to the camera branch.

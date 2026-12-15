@@ -12,6 +12,8 @@ pub const REVIEW: &str = "Review them in Design";
 pub const REVEAL: &str = "Play the reveal on the wall";
 /// The submenu of room effects to try on the wall.
 pub const TRY: &str = "Try an effect on the wall";
+/// Puts the effect that is being tried in the show.
+pub const KEEP: &str = "Keep it in my show";
 /// A close-up pass over the scan's unsure places.
 pub const SHARPEN: &str = "Sharpen the unsure spots";
 /// Asks Claude to fix the scan.
@@ -106,7 +108,7 @@ pub fn show(ui: &mut egui::Ui, projector: &str, layers: &mut Layers, actions: &m
     ui.menu_button(TRY, |ui| {
         for (label, effect) in EFFECTS {
             if ui.button(label).clicked() {
-                actions.quick_room_effect = Some(effect);
+                actions.try_effect = Some(effect);
                 ui.close();
             }
         }

@@ -70,10 +70,7 @@ pub fn surface_panel(
             (SurfaceTab::Transform, "Transform"),
             (SurfaceTab::MasksPins, "Masks & Pins"),
         ] {
-            if ui
-                .selectable_label(state.surface_tab == tab, label)
-                .clicked()
-            {
+            if crate::theme::choice(ui, state.surface_tab == tab, label).clicked() {
                 state.surface_tab = tab;
                 if tab != SurfaceTab::MasksPins && mask.is_some() {
                     editor.selection = Selection::Surface {
@@ -104,7 +101,7 @@ pub fn surface_panel(
     }
 
     ui.add_space(10.0);
-    if crate::theme::danger_button(ui, "Delete surface").clicked() {
+    if crate::theme::danger_button(ui, &format!("Delete {id}")).clicked() {
         editor.selection = Selection::Surface {
             id: id.to_string(),
             mask: None,
@@ -216,7 +213,6 @@ fn surface_transform_tab(
                 ("Flip horizontal", AlignOp::FlipHorizontal),
                 ("Flip vertical", AlignOp::FlipVertical),
                 ("Rotate 90°", AlignOp::RotateQuarter),
-                ("Fit the projector", AlignOp::FitOutput),
                 ("Centre", AlignOp::Centre),
                 ("Match the content's shape", AlignOp::MatchSourceAspect),
             ] {
@@ -434,7 +430,7 @@ fn batch_selection_card(ui: &mut egui::Ui, editor: &mut Editor) {
                     ("Flip horizontal", AlignOp::FlipHorizontal),
                     ("Flip vertical", AlignOp::FlipVertical),
                     ("Rotate 90°", AlignOp::RotateQuarter),
-                    ("Fit the projector", AlignOp::FitOutput),
+                    ("Fill the whole picture", AlignOp::FitOutput),
                     ("Centre", AlignOp::Centre),
                     ("Match the content's shape", AlignOp::MatchSourceAspect),
                 ] {
@@ -472,7 +468,7 @@ fn nicknames_box(ui: &mut egui::Ui, editor: &mut Editor, surface: &Surface) {
         if edit.lost_focus() && text != saved {
             let names: Vec<String> = text.split(',').map(str::to_string).collect();
             if let Err(e) = editor.set_surface_nicknames(&surface.id, &names) {
-                editor.status = e;
+                editor.problem(e);
             }
             ui.data_mut(|d| d.remove::<String>(key));
         } else if edit.has_focus() {

@@ -22,6 +22,7 @@ pub mod levels;
 pub mod mappings;
 pub mod outline_surface;
 pub mod pace;
+pub mod plain_words;
 pub mod pulse;
 pub mod recover;
 pub mod resume;

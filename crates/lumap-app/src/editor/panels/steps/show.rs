@@ -128,11 +128,11 @@ pub fn cue_list(
             if !locked {
                 ui.horizontal(|ui| {
                     let cues_active = state.perform_tab == PerformTab::Cues;
-                    if ui.selectable_label(cues_active, "Cues").clicked() {
+                    if crate::theme::choice(ui, cues_active, "Cues").clicked() {
                         state.perform_tab = PerformTab::Cues;
                     }
                     let layers_active = state.perform_tab == PerformTab::Layers;
-                    if ui.selectable_label(layers_active, "Layers").clicked() {
+                    if crate::theme::choice(ui, layers_active, "Layers").clicked() {
                         state.perform_tab = PerformTab::Layers;
                     }
                 });
@@ -190,7 +190,7 @@ fn running_order(
             crate::theme::empty_state(
                 ui,
                 "No cues yet",
-                "Set up a look, then Store this look. Change something, store again. GO (or \
+                "Set up a look, then Keep this look as a new cue. Change something, keep it again. GO (or \
                  Space) fades from one to the next.",
             );
         });
@@ -301,7 +301,7 @@ fn store_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
         .on_hover_text("How long GO takes to fade into this cue");
     });
     if ui
-        .button("Store this look")
+        .button("Keep this look as a new cue")
         .on_hover_text(
             "Keep every live setting as a new cue: where the show is while it plays or is paused, \
              else after the selected cue. In a show that runs itself every other cue keeps its \
@@ -600,9 +600,14 @@ fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
         when_row(ui, editor, &cue_id, i);
     });
     ui.horizontal(|ui| {
+        let changes = lumap_session::plain_words::cue_changes(editor, i);
         if ui
-            .button("Update cue")
-            .on_hover_text("Overwrite this cue with the live look")
+            .add_enabled(
+                !changes.is_empty(),
+                egui::Button::new("Save what is on now into this cue"),
+            )
+            .on_hover_text(update_hint(&changes))
+            .on_disabled_hover_text(NOTHING_NEW)
             .clicked()
         {
             editor.update_cue(i);
@@ -611,6 +616,20 @@ fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
             editor.delete_cue(i);
         }
     });
+}
+
+/// Why *Save what is on now into this cue* is greyed out.
+pub const NOTHING_NEW: &str = "This cue already holds what is on now.";
+
+/// What *Save what is on now into this cue* would change, line by line: the first eight, and how many more.
+pub fn update_hint(changes: &[String]) -> String {
+    const MOST: usize = 8;
+    let mut lines = vec!["Saves what is on now into this cue:".to_string()];
+    lines.extend(changes.iter().take(MOST).map(|line| format!("- {line}")));
+    if changes.len() > MOST {
+        lines.push(format!("... and {} more", changes.len() - MOST));
+    }
+    lines.join("\n")
 }
 
 /// When the selected cue goes, and what comes after it. On a timeline both move one cue and

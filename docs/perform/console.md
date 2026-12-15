@@ -13,16 +13,16 @@ Perform is the console. Its layout:
 - Across the top, the **safety bus**: **GO** (`Space`, which only does GO in Perform or a live
   show), **Back**, **Stop all**, *Next: 3 · Finale* (what GO fades to), the running clock with
   pause and position when the list runs itself, *From the top*, and the fade bar. On the line
-  under it: **Panic blackout** (*Lift blackout* while on), **Master**, **Music level**, the VU
+  under it: **Blackout** in a live show (*End blackout* while on; before it, the one in the top bar), **Master**, **Music level**, the VU
   meter and the **GO guard**. Then a small monitor of every projector that is on, and health
   pills: *Camera* (when the show has one), *MIDI*, *OSC*, *Remote*, *Sound* (when the show has
   songs) and *Power* (when power saving is on). Click a pill to open the *Control* tab.
 - The left rail: **Cues** and **Layers**. *Cues* holds *New cue* (*Cue name*, *Fade*, *Store this
   look*), *Countdown*, the **Recording** card and the *Running order*: one card per cue, with its
   own *GO* and a *live* pill on the one that is live. Select a card to rename it, to set when it
-  *Goes at* on a timeline, *Update cue* or *Delete cue*.
+  *Goes at* on a timeline, *Save what is on now into this cue* or *Delete cue*.
 - The right rail: *Room ambient* (folded), then two tabs. **Show** has the **Music** card and the
-  **Show playlist** card. **Control** has **Keyboard**, **Phone remote**, **Control from other
+  **Setlist** card. **Control** has **Keyboard**, **Phone remote**, **Control from other
   apps (OSC)**, **Camera** and **MIDI**.
 
 ## Greyed-out buttons and the countdown

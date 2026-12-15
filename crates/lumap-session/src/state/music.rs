@@ -392,7 +392,7 @@ impl Editor {
             self.cues.delay(wait);
         }
         if let Some(why) = self.jukebox.trouble.take() {
-            self.status = why;
+            self.problem(why);
         }
         let mut moved = 0;
         // The cue it waits after no longer asks for it.
@@ -489,7 +489,7 @@ impl Editor {
         };
         let sent = self.add_songs(&songs);
         if sent == 0 && !songs.is_empty() {
-            self.status = "Unlock the editor to add songs to the music.".into();
+            self.problem("Unlock the editor to add songs to the music.");
         }
         (sent, added)
     }
@@ -557,7 +557,7 @@ impl Editor {
     /// ([`Editor::new_show_note`]).
     pub fn make_show(&mut self, seconds: f64) {
         if self.show_mode {
-            self.status = "The show is locked live: unlock it to make a new one.".into();
+            self.problem("The show is locked live: unlock it to make a new one.");
             return;
         }
         if self.project.soundtrack.is_empty() {
@@ -621,7 +621,7 @@ impl Editor {
         let made = match autoshow::build_keeping(&mut draft, seconds, score, &soft, keep) {
             Ok(made) => made,
             Err(why) => {
-                self.status = why;
+                self.problem(why);
                 return false;
             }
         };

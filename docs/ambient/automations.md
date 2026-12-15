@@ -33,8 +33,9 @@ Under it, the **Live trace** says what the rule did the last time its trigger ca
 `Fired 2m ago`, `Blocked: After sunset false (just now)`, `Blocked 5s ago: a show was running`,
 `Cooling down just now: 4s left`, or `Fired just now, but there is no surface called "hallway"`
 when an action could not do what it asked. *Waiting: not triggered yet* means the trigger has
-not come. The **Cooldown** chips set how often the rule may fire at most. *Try it* runs the
-actions now, skipping the cooldown. *Edit* opens the three lane editors; in **AND IF** each check
+not come. The **Cooldown** chips set how often the rule may fire at most. *Try it* does
+what the rule does now, for real, without waiting for its moment. For ten seconds the button is *Put it
+back*: the room is as it was before. While a show runs nothing can be tried. *Edit* opens the three lane editors; in **AND IF** each check
 shows `[ok]` or `[no]` for the room as it is right now. Right-click a rule's name or its live
 trace for *Try this rule now*, *Turn rule off* (or on), *Duplicate rule*, *Copy trace line* and
 *Delete this rule*; undo brings a deleted rule back.

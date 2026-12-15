@@ -23,14 +23,14 @@ busy in another app*, *Phone or Wi-Fi camera looks offline*, *Camera could not s
 hand. *Start Quick Scan* runs the same scan as *Scan the room*.
 
 *Check & fine-tune* needs a scan (without one it says *No room scan yet* and offers *Go to Quick
-Scan*). With several scanned projectors, pick one under *Projector:*. Each check takes seconds
-and changes nothing until you accept its result:
+Scan*). With several scanned projectors, pick one under *Projector:*. The first four take
+seconds and change nothing; *Sharpen unsure spots* takes minutes and makes the scan finer:
 
 - *Check projector drift*: a two-second check that each projector is still where it was
   scanned. Use it when the picture slid off its surfaces.
 - *Check alignment of all surfaces*: projects every outline and measures each side against the
   real edge. The sheet is described in [Check the alignment](alignment.md).
-- *Check position*: shows white and black on the chosen projector to confirm it is where the
+- *Did it move?*: shows white and black on the chosen projector to confirm it is where the
   scan says. Step out of the light first: it asks all four sides of the picture, and says so when
   something stands in it. It does not run while the wall is blacked out.
 - *Check glare*: photographs the wall dark and with the show, and lists bright spots and light

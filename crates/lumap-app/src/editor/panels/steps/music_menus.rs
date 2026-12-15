@@ -39,7 +39,7 @@ pub const SHOW_LATER: &str = "Move this show later";
 /// Records the show when it plays, as "Record this show" does.
 pub const RECORD_IT: &str = "Record it when it plays";
 /// Why a show in the setlist cannot be ticked to be recorded.
-pub const RECORDING_OFF: &str = "Record shows, on the Recording card, is set to Never.";
+pub const RECORDING_OFF: &str = "Record by itself, on the Recording card, is set to Never.";
 /// Takes the show off the setlist, as "Remove" does.
 pub const REMOVE_SHOW: &str = "Take it off the setlist";
 
@@ -305,6 +305,22 @@ pub fn take(
     }
 }
 
+/// A take's menu: by a right-click on its line, and from the "..." beside it, which says "More
+/// for `what`".
+pub fn take_menu(
+    ui: &mut egui::Ui,
+    line: &egui::Response,
+    what: &str,
+    actions: &mut Actions,
+    file: &Path,
+    show: &str,
+    state: &mut PanelState,
+) {
+    let delete = &mut state.cut.delete;
+    line.context_menu(|ui| take(ui, actions, file, show, delete));
+    crate::theme::more(ui, what, |ui| take(ui, actions, file, show, delete));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,9 +328,6 @@ mod tests {
     #[test]
     fn menu_items_are_named_apart_from_the_buttons_beside_them() {
         for (mine, theirs) in [
-            (SONG_UP, "Move song up"),
-            (SONG_DOWN, "Move song down"),
-            (REMOVE_SONG, "Remove song"),
             (LISTEN, "Listen again"),
             (REBUILD, "Rebuild show"),
             (REBUILD, "Make the show again"),

@@ -70,7 +70,7 @@ pub const LOOK_CLOSER: &str = "Look closer with the camera";
 /// button says "Check alignment", and both can be on screen at once.
 pub const CHECK_ON_WALL: &str = "Check alignment on the wall";
 /// The surface menu's item that bends four corners into a curve. The inspector's own button
-/// says "Make it curved".
+/// says "Bend it".
 pub const BEND: &str = "Bend into a curve";
 /// The surface menu's item that sets the surface to the content's own shape.
 pub const MATCH_ASPECT: &str = "Match source aspect";
@@ -579,7 +579,7 @@ fn here_items(
         .clicked()
     {
         if let Err(e) = editor.add_surface_named(output, None, Some(corners_around(at)), false) {
-            editor.status = e;
+            editor.problem(e);
         }
         ui.close();
     }
@@ -597,7 +597,7 @@ fn here_items(
             state.picked = lumap_vision::wand::pick(&scan.photo, px, state.wand_tolerance)
                 .map(|o| lumap_vision::wand::trim_outline(&o, state.wand_trim_px, size.0, size.1));
             if state.picked.is_none() {
-                editor.status = "Nothing to pick there: right-click inside an object.".into();
+                editor.problem("Nothing to pick there: right-click inside an object.");
             }
         }
         ui.close();
@@ -613,7 +613,7 @@ fn here_items(
     {
         if let Some(clip) = state.menu.clipboard.clone() {
             if paste(editor, &clip, output, at).is_none() {
-                editor.status = "The surface could not be pasted here.".into();
+                editor.problem("The surface could not be pasted here.");
             }
         }
         ui.close();

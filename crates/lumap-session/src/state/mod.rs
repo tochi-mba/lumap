@@ -220,6 +220,10 @@ pub struct Editor {
     pub osc: Option<OscServer>,
     /// Last status line.
     pub status: String,
+    /// What could not be done, until the window that shows it takes it ([`Editor::problem`]).
+    pub problem: Option<String>,
+    /// An effect on the wall that is not in the show: see [`Editor::try_on_wall`].
+    try_out: Option<try_out::TryOut>,
     /// Opened sources.
     pub sources: SourceSet,
     /// Where camera content finds its cameras: the platform's, or stand-ins in tests.
@@ -454,6 +458,15 @@ fn folder_of(path: Option<&Path>) -> PathBuf {
 }
 
 impl Editor {
+    /// Says that something could not be done and what to do about it. It stays on the screen
+    /// until somebody closes it, where [`Editor::status`] goes by itself after a few seconds
+    /// and is for good news.
+    pub fn problem(&mut self, text: impl Into<String>) {
+        let text = text.into();
+        self.status.clone_from(&text);
+        self.problem = Some(text);
+    }
+
     /// Creates an editor around a project.
     pub fn new(project: Project, path: Option<PathBuf>) -> Self {
         Self::with_cameras(project, path, camera::backend())
@@ -485,6 +498,8 @@ impl Editor {
             autosave: Autosave::new(autosave::DEFAULT_INTERVAL),
             osc: None,
             status,
+            problem: None,
+            try_out: None,
             sources: SourceSet::open(&Project::default(), &base).0,
             cameras,
             mask_cache: MaskCache::default(),
@@ -662,6 +677,7 @@ pub mod reconcile;
 pub mod room_edges;
 pub mod room_games;
 mod room_time;
+pub mod rule_tries;
 pub mod rules;
 mod rules_watch;
 pub mod selection;
@@ -669,6 +685,7 @@ mod session;
 mod source_group;
 pub mod stage;
 pub mod stick_rest;
+pub mod try_out;
 mod wall_check;
 pub mod wall_says;
 pub mod widget_publish;

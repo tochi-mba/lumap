@@ -210,7 +210,10 @@ fn a_control_is_learned_with_a_range_and_forgotten_alone() {
 
     // Forgetting the first leaves the second control of the master mapped.
     assert!(e.forget_midi(0));
-    assert_eq!(e.status, "forgot the control for /show/master");
+    assert_eq!(
+        e.status,
+        "Master is no longer on that control. Undo brings it back."
+    );
     assert_eq!(e.project.midi.mappings.len(), 2);
     assert_eq!(e.project.midi.mappings[0].key, cc(8, 0).key);
     e.handle_midi_event(cc(8, 127), 0.0);

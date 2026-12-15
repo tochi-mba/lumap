@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-app/src/editor/panels/steps/map.rs, crates/lumap-app/src/editor/panels/steps/map_views.rs, crates/lumap-app/src/editor/panels/steps/map_actions.rs, crates/lumap-app/src/editor/panels/steps/map_inspector.rs, crates/lumap-app/src/editor/panels/steps/surface_shape.rs, crates/lumap-app/src/editor/panels/steps/surface_precise.rs, crates/lumap-app/src/editor/panels/steps/outliner.rs, crates/lumap-app/src/editor/canvas_menu.rs, crates/lumap-app/src/editor/wall.rs, crates/lumap-app/src/editor/frame.rs]
-depends: [controls-shared-pieces]
+depends: []
 added: 2026-12-15
 ---
 | Where | Now | Should be |

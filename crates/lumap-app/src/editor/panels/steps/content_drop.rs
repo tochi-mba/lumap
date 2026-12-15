@@ -14,13 +14,19 @@ use std::sync::Arc;
 
 pub(super) fn filters(ui: &mut egui::Ui, filter: &mut Filter) {
     ui.horizontal_wrapped(|ui| {
-        ui.selectable_value(filter, Filter::All, "All");
-        ui.selectable_value(filter, Filter::Looks, "Looks");
-        ui.selectable_value(filter, Filter::Widgets, "Widgets");
-        ui.selectable_value(filter, Filter::RoomEffects, "Room FX");
-        ui.selectable_value(filter, Filter::Creatures3d, "Creatures & 3D");
-        ui.selectable_value(filter, Filter::Media, "Project Media");
-        ui.selectable_value(filter, Filter::Patterns, "Patterns & Solids");
+        for (which, text) in [
+            (Filter::All, "All"),
+            (Filter::Looks, "Looks"),
+            (Filter::Widgets, "Widgets"),
+            (Filter::RoomEffects, "Room FX"),
+            (Filter::Creatures3d, "Creatures & 3D"),
+            (Filter::Media, "Project Media"),
+            (Filter::Patterns, "Patterns & Solids"),
+        ] {
+            if crate::theme::choice(ui, *filter == which, text).clicked() {
+                *filter = which;
+            }
+        }
     });
 }
 
@@ -306,12 +312,12 @@ fn drop_whole_room_effect(
                 match *tile {
                     Tile::Room(effect) => {
                         if let Err(e) = super::room::apply_room_effect(editor, &proj, effect) {
-                            editor.status = e;
+                            editor.problem(e);
                         }
                     }
                     Tile::Paint(input) => {
                         if let Err(e) = super::room::apply_paint_effect(editor, &proj, input) {
-                            editor.status = e;
+                            editor.problem(e);
                         }
                     }
                     _ => {}

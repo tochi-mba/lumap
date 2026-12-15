@@ -221,19 +221,20 @@ fn group_row(ui: &mut egui::Ui, editor: &mut Editor, group: &SurfaceGroup) {
     );
 
     let eye_rect = Rect::from_min_size(
-        pos2(row_rect.right() - 46.0, row_rect.top() + 2.0),
-        vec2(20.0, 20.0),
+        pos2(row_rect.right() - 50.0, row_rect.top()),
+        vec2(24.0, 24.0),
     );
     let lock_rect = Rect::from_min_size(
-        pos2(row_rect.right() - 22.0, row_rect.top() + 2.0),
-        vec2(20.0, 20.0),
+        pos2(row_rect.right() - 24.0, row_rect.top()),
+        vec2(24.0, 24.0),
     );
     let chevron_rect = Rect::from_min_size(
-        pos2(row_rect.left() + 14.0, row_rect.top() + 2.0),
-        vec2(20.0, 20.0),
+        pos2(row_rect.left() + 14.0, row_rect.top()),
+        vec2(24.0, 24.0),
     );
+    let more_rect = eye_rect.translate(vec2(-26.0, 0.0));
     let body_left = chevron_rect.right() + 2.0;
-    let body_right = (eye_rect.left() - 4.0).max(body_left + 16.0);
+    let body_right = (more_rect.left() - 4.0).max(body_left + 16.0);
     let body_rect = Rect::from_min_max(
         pos2(body_left, row_rect.top()),
         pos2(body_right, row_rect.bottom()),
@@ -270,6 +271,7 @@ fn group_row(ui: &mut egui::Ui, editor: &mut Editor, group: &SurfaceGroup) {
             &format!("Toggle group {}", group.name),
         )
     });
+    crate::theme::expands(&chevron_resp.inner, !group.collapsed);
     if chevron_resp.inner.clicked() {
         editor.toggle_group_collapsed(&group.id);
     }
@@ -288,6 +290,9 @@ fn group_row(ui: &mut egui::Ui, editor: &mut Editor, group: &SurfaceGroup) {
         });
     });
 
+    ui.scope_builder(egui::UiBuilder::new().max_rect(more_rect), |ui| {
+        crate::theme::more(ui, &group.name, |ui| group_context_menu(ui, editor, group));
+    });
     group_pinned_controls(ui, editor, group, eye_rect, lock_rect);
     group_drop_target(ui, editor, row_rect, group);
 }
@@ -313,10 +318,11 @@ fn group_pinned_controls(
             } else {
                 crate::theme::MUTED
             },
-            &format!("Show or hide group {}", group.name),
+            &format!("Show group {}", group.name),
         )
         .on_hover_text("Show or hide all surfaces in this group")
     });
+    crate::theme::says_on(&eye_resp.inner, group.visible);
     if eye_resp.inner.clicked() {
         editor.set_group_visible(&group.id, !group.visible);
     }
@@ -335,10 +341,11 @@ fn group_pinned_controls(
             } else {
                 crate::theme::MUTED
             },
-            &format!("Lock or unlock group {}", group.name),
+            &format!("Lock group {}", group.name),
         )
         .on_hover_text("Lock or unlock all surfaces in this group")
     });
+    crate::theme::says_on(&lock_resp.inner, group.locked);
     if lock_resp.inner.clicked() {
         editor.set_group_locked(&group.id, !group.locked);
     }
@@ -473,15 +480,21 @@ fn surface_row(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, depth: usize) 
     paint_grip(ui.painter(), grip_rect);
 
     let eye_rect = Rect::from_min_size(
-        pos2(row_rect.right() - 46.0, row_rect.top() + 2.0),
-        vec2(20.0, 20.0),
+        pos2(row_rect.right() - 50.0, row_rect.top()),
+        vec2(24.0, 24.0),
     );
     let lock_rect = Rect::from_min_size(
-        pos2(row_rect.right() - 22.0, row_rect.top() + 2.0),
-        vec2(20.0, 20.0),
+        pos2(row_rect.right() - 24.0, row_rect.top()),
+        vec2(24.0, 24.0),
     );
+    let row_id = ui.scope_id().with(("outliner-surf-row", sid));
+    // The way to the row's menu without a right-click, on the row that is in hand.
+    let in_hand =
+        selected || ui.rect_contains_pointer(row_rect) || ui.memory(|m| m.has_focus(row_id));
+    let more_rect = eye_rect.translate(vec2(-26.0, 0.0));
     let body_left = grip_rect.right() + 4.0;
-    let body_right = (eye_rect.left() - 4.0).max(body_left + 16.0);
+    let body_end = if in_hand { more_rect } else { eye_rect };
+    let body_right = (body_end.left() - 4.0).max(body_left + 16.0);
     let body_rect = Rect::from_min_max(
         pos2(body_left, row_rect.top()),
         pos2(body_right, row_rect.bottom()),
@@ -491,11 +504,7 @@ fn surface_row(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, depth: usize) 
         pos2(row_rect.left() + indent, row_rect.top()),
         pos2(body_right, row_rect.bottom()),
     );
-    let row_resp = ui.interact(
-        drag_rect,
-        ui.scope_id().with(("outliner-surf-row", sid)),
-        Sense::click_and_drag(),
-    );
+    let row_resp = ui.interact(drag_rect, row_id, Sense::click_and_drag());
     row_resp
         .clone()
         .on_hover_cursor(egui::CursorIcon::Grab)
@@ -544,8 +553,27 @@ fn surface_row(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, depth: usize) 
         });
     });
 
+    if in_hand {
+        surface_more(ui, editor, sid, more_rect, (locked, selected));
+    }
     surface_pinned_controls(ui, editor, sid, visible, locked, eye_rect, lock_rect);
     surface_drop_target(ui, editor, row_rect, sid);
+}
+
+/// The "..." of a row. Pressing it picks the surface, so the row stays in hand.
+fn surface_more(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    sid: &str,
+    rect: Rect,
+    (locked, selected): (bool, bool),
+) {
+    let more = ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+        crate::theme::more(ui, sid, |ui| surface_context_menu(ui, editor, sid, locked))
+    });
+    if more.inner.clicked() && !selected {
+        editor.select_surface(sid, false);
+    }
 }
 
 fn surface_pinned_controls(
@@ -567,10 +595,11 @@ fn surface_pinned_controls(
             } else {
                 crate::theme::MUTED
             },
-            &format!("Show or hide {sid}"),
+            &format!("Show {sid}"),
         )
         .on_hover_text("Show or hide")
     });
+    crate::theme::says_on(&eye_resp.inner, visible);
     if eye_resp.inner.clicked() {
         editor.set_param(
             &format!("/surface/{sid}/visible"),
@@ -589,10 +618,11 @@ fn surface_pinned_controls(
             } else {
                 crate::theme::MUTED
             },
-            &format!("Lock or unlock {sid}"),
+            &format!("Lock {sid}"),
         )
         .on_hover_text("Lock or unlock (L)")
     });
+    crate::theme::says_on(&lock_resp.inner, locked);
     if lock_resp.inner.clicked() {
         editor.set_locked(sid, !locked);
     }

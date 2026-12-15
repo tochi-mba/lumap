@@ -185,6 +185,7 @@ struct CardOps {
     toggle: Option<(String, bool)>,
     remove: Option<String>,
     test: Option<String>,
+    put_back: Option<String>,
     replace: Option<Rule>,
     menu: Option<(String, super::rule_menu::Pick)>,
 }
@@ -201,8 +202,10 @@ fn rules_list(ui: &mut egui::Ui, editor: &mut Editor) {
         editor.set_rule_enabled(&id, en);
     }
     if let Some(id) = ops.test {
-        let now_s = editor.sources.time();
-        editor.test_rule(&id, now_s);
+        super::rule_menu::apply(editor, &id, super::rule_menu::Pick::Try);
+    }
+    if let Some(id) = ops.put_back {
+        editor.put_back_rule(&id, std::time::Instant::now());
     }
     if let Some(edited) = ops.replace {
         editor.replace_rule(edited);
@@ -296,15 +299,32 @@ fn card_header(
             if del_btn.clicked() {
                 ops.remove = Some(rule.id.clone());
             }
-            if ui
-                .small_button("Try it")
-                .on_hover_text("Runs the THEN DO actions now, skipping the cooldown")
-                .clicked()
-            {
-                ops.test = Some(rule.id.clone());
-            }
+            try_button(ui, editor, rule, ops);
         });
     });
+}
+
+/// *Try it*, and for a few seconds after it *Put it back* in the same place.
+fn try_button(ui: &mut egui::Ui, editor: &Editor, rule: &Rule, ops: &mut CardOps) {
+    use lumap_session::state::rule_tries::NOT_IN_A_SHOW;
+    if editor.can_put_back(&rule.id, std::time::Instant::now()) {
+        ui.ctx().request_repaint_after(Duration::from_millis(500));
+        let back = ui
+            .small_button("Put it back")
+            .on_hover_text("The room as it was before you tried this");
+        if crate::theme::named(back, &format!("Put it back: {}", rule.name)).clicked() {
+            ops.put_back = Some(rule.id.clone());
+        }
+        return;
+    }
+    let does: Vec<String> = rule.actions.iter().map(RuleAction::summary).collect();
+    let r = ui
+        .add_enabled(!editor.show_mode, egui::Button::new("Try it").small())
+        .on_hover_text(format!("Does this now, for real: {}", does.join(", ")))
+        .on_disabled_hover_text(NOT_IN_A_SHOW);
+    if crate::theme::named(r, &format!("Try it: {}", rule.name)).clicked() {
+        ops.test = Some(rule.id.clone());
+    }
 }
 
 /// The rule as one sentence in three lanes: `WHEN ...`, `AND IF ...`, `THEN DO ...`.

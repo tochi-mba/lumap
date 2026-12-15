@@ -70,6 +70,8 @@ pub enum Pick {
 pub struct LibraryMenu {
     projector: Option<String>,
     picked: Option<(Tile, Pick)>,
+    /// The tile whose next press takes it off again.
+    on: Option<Tile>,
 }
 
 /// The surfaces of `projector`, in project order.
@@ -134,23 +136,91 @@ fn entry(ui: &mut egui::Ui, on: bool, text: &str, hint: &str, why: &str) -> bool
 }
 
 impl LibraryMenu {
-    /// The menus for this frame, pointed at the projector the library's clicks go to.
+    /// The menus for this frame, pointed at the projector the library's clicks go to. `on` is
+    /// the tile whose next press takes it off again.
     #[must_use]
-    pub fn new(projector: Option<String>) -> Self {
+    pub fn new(projector: Option<String>, on: Option<Tile>) -> Self {
         Self {
             projector,
             picked: None,
+            on,
         }
     }
 
-    /// Gives tile `r` its right-click menu.
-    pub fn attach(&mut self, r: &egui::Response, editor: &Editor, tile: &Tile) {
+    /// Gives tile `r`, called `name`, its menu: by a right-click, and from a "..." on the tile
+    /// while the pointer or the keyboard is on it, or while the tile is on.
+    pub fn attach(
+        &mut self,
+        ui: &egui::Ui,
+        r: &egui::Response,
+        editor: &Editor,
+        tile: &Tile,
+        name: &str,
+    ) {
+        let on = self.on.as_ref() == Some(tile);
+        crate::theme::says_on(r, on);
+        if on {
+            r.ctx.layer_painter(r.layer_id).rect_stroke(
+                r.rect,
+                8.0,
+                egui::Stroke::new(2.0, crate::theme::SIGNAL),
+                egui::StrokeKind::Inside,
+            );
+            r.clone()
+                .on_hover_text("On now. Press again for what was there before.");
+        }
         r.context_menu(|ui| {
             if let Some(pick) = self.items(ui, editor, tile) {
                 self.picked = Some((tile.clone(), pick));
                 ui.close();
             }
         });
+        let id = r.id.with("more");
+        let near = on
+            || ui.rect_contains_pointer(r.rect)
+            || r.has_focus()
+            || ui.memory(|m| m.has_focus(id))
+            || egui::Popup::is_id_open(ui.ctx(), id.with("popup"));
+        if !near {
+            return;
+        }
+        let at = egui::Rect::from_min_size(
+            r.rect.right_top() + egui::vec2(-27.0, 3.0),
+            egui::Vec2::splat(crate::theme::TARGET),
+        );
+        let dots = ui.interact(at, id, egui::Sense::click());
+        dots.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Button, true, format!("More for {name}"))
+        });
+        let line = if dots.hovered() || dots.has_focus() {
+            crate::theme::SIGNAL
+        } else {
+            crate::theme::LINE
+        };
+        ui.painter().rect(
+            at,
+            4.0,
+            crate::theme::RAISED,
+            egui::Stroke::new(1.0, line),
+            egui::StrokeKind::Inside,
+        );
+        ui.painter().text(
+            at.center(),
+            egui::Align2::CENTER_CENTER,
+            "...",
+            egui::FontId::proportional(13.0),
+            crate::theme::TEXT,
+        );
+        let picked = egui::Popup::menu(&dots).show(|ui| {
+            let pick = self.items(ui, editor, tile);
+            if pick.is_some() {
+                ui.close();
+            }
+            pick
+        });
+        if let Some(pick) = picked.and_then(|p| p.inner) {
+            self.picked = Some((tile.clone(), pick));
+        }
     }
 
     fn items(&self, ui: &mut egui::Ui, editor: &Editor, tile: &Tile) -> Option<Pick> {
@@ -331,7 +401,7 @@ impl LibraryMenu {
 fn whole_room(editor: &mut Editor, canvas: &CanvasState, tile: &Tile) {
     let preferred = super::map::current_projector(editor, canvas);
     let Some(proj) = super::room::target_projector(editor, preferred.as_deref()) else {
-        editor.status = NO_PROJECTOR.into();
+        editor.problem(NO_PROJECTOR);
         return;
     };
     let done = match tile {
@@ -340,7 +410,7 @@ fn whole_room(editor: &mut Editor, canvas: &CanvasState, tile: &Tile) {
         _ => return,
     };
     if let Err(e) = done {
-        editor.status = e;
+        editor.problem(e);
     }
 }
 
@@ -370,7 +440,7 @@ fn add_to_ambient(editor: &mut Editor, tile: &Tile, projector: Option<&str>) {
         sound: None,
     };
     if let Err(why) = editor.ambient_put(put) {
-        editor.status = why;
+        editor.problem(why);
     }
 }
 
@@ -409,7 +479,7 @@ pub fn make_unique(editor: &mut Editor, id: &str) -> Option<String> {
 /// Takes content `id` out of the show (refused while a surface or a room view shows it).
 fn remove(editor: &mut Editor, id: &str) {
     if editor.project.source_in_use(id) {
-        editor.status = format!("{id} is still used by a surface or a room view");
+        editor.problem(format!("{id} is still used by a surface or a room view"));
         return;
     }
     let gone = id.to_string();

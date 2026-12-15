@@ -241,7 +241,10 @@ impl Editor {
     pub fn arm_midi_learn(&mut self, address: &str, mode: MidiMode) {
         self.midi_learn = Some((address.to_string(), mode));
         self.midi_learn_range = None;
-        self.status = format!("move a control to map it to {address}");
+        self.status = format!(
+            "Move a slider or press a button on your controller: it will do {}.",
+            crate::plain_words::address(address)
+        );
     }
 
     /// Arms learn mode with a fader range: the control at its lowest gives `min`, at its
@@ -267,7 +270,10 @@ impl Editor {
             p.midi.forget_index(index);
         });
         if done {
-            self.status = format!("forgot the control for {}", mapping.address);
+            self.status = format!(
+                "{} is no longer on that control. Undo brings it back.",
+                crate::plain_words::address(&mapping.address)
+            );
         }
         done
     }

@@ -134,8 +134,7 @@ fn profile_picker(ui: &mut egui::Ui) -> McpProfile {
                 "Every command an AI may run, editing included",
             ),
         ] {
-            if ui
-                .selectable_label(profile == p, label)
+            if crate::theme::choice(ui, profile == p, label)
                 .on_hover_text(says)
                 .clicked()
             {

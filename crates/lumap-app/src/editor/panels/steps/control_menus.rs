@@ -4,6 +4,8 @@
 use super::super::super::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::{MidiEvent, MidiMode};
+use lumap_session::state::rule_tries;
+use std::time::Instant;
 
 /// Presses a mapped MIDI button once, as the control itself would.
 pub const PRESS: &str = "Press it once";
@@ -21,6 +23,8 @@ pub const NEW_ZONE_NAME: &str = "New zone name";
 pub const RENAME_ZONE: &str = "Rename this zone";
 /// Fires what is learned for the zone, as motion in it would.
 pub const TEST_FIRE: &str = "Test fire this zone";
+/// For a few seconds after [`TEST_FIRE`]: the room as it was before.
+pub const PUT_BACK: &str = "Put it back";
 
 /// Why "Press it once" is greyed out for a mapping in `mode`, or `None` when it can press.
 #[must_use]
@@ -123,16 +127,29 @@ pub fn zone(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
         .iter()
         .filter(|m| matches!(&m.key, lumap_core::cammap::CamKey::Zone { zone } if zone == id))
         .count();
+    let key = rule_tries::zone_key(id);
+    if editor.can_put_back(&key, Instant::now())
+        && ui
+            .button(PUT_BACK)
+            .on_hover_text("The room as it was before you fired this zone")
+            .clicked()
+    {
+        editor.put_back_rule(&key, Instant::now());
+        ui.close();
+    }
     if ui
-        .button(TEST_FIRE)
+        .add_enabled(!editor.show_mode, egui::Button::new(TEST_FIRE))
         .on_hover_text(format!(
-            "Fire what is learned for it ({tied} tied) and its rules, as if someone walked \
-             through it"
+            "Fire what is learned for it ({tied} tied) and its rules, for real, as if someone \
+             walked through it"
         ))
+        .on_disabled_hover_text(rule_tries::NOT_IN_A_SHOW)
         .clicked()
     {
         let now = editor.sources.time();
-        editor.test_fire_zone(id, now);
+        if let Err(why) = editor.try_zone(id, now, Instant::now()) {
+            editor.problem(why);
+        }
         ui.close();
     }
     if rename_zone_row(ui, editor, id) {
@@ -179,7 +196,7 @@ fn rename_zone_row(ui: &mut egui::Ui, editor: &mut Editor, id: &str) -> bool {
             if (press || enter) && !name.trim().is_empty() {
                 match editor.rename_camera_zone(id, &name) {
                     Ok(()) => renamed = true,
-                    Err(e) => editor.status = format!("could not rename zone {id}: {e}"),
+                    Err(e) => editor.problem(format!("Zone {id} keeps its name: {e}")),
                 }
             }
         });

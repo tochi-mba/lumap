@@ -1,7 +1,7 @@
 //! Designing on the room: the library's "Design on the room" section, and the controls of a
 //! room view and of the room's edges.
 
-use super::super::super::room_view::lay_over_room;
+use super::super::super::room_view::{laid_over_room, lay_over_room, take_off_room};
 use super::super::super::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::project::SourceKind;
@@ -23,6 +23,21 @@ fn choices(editor: &Editor) -> Vec<String> {
         .collect()
 }
 
+/// Takes what [`lay`] put over the room off it, in the same place.
+pub const TAKE_OFF: &str = "Take it off the room";
+
+/// The content that `pick` has over the room now, if it has any.
+fn laid(editor: &Editor, pick: &str) -> Option<String> {
+    let content = if pick == EDGES {
+        let edges =
+            |s: &&lumap_core::project::Source| matches!(s.kind, SourceKind::RoomEdges { .. });
+        editor.project.sources.iter().find(edges)?.id.clone()
+    } else {
+        pick.to_string()
+    };
+    laid_over_room(editor, &content).map(|_| content)
+}
+
 /// Lays `pick` over the room: a source id, or [`EDGES`] for the edges of the first scanned
 /// projector (the show's, or new ones). Says how it went in the status line.
 pub fn lay(editor: &mut Editor, pick: &str) {
@@ -34,8 +49,7 @@ pub fn lay(editor: &mut Editor, pick: &str) {
             .find(|o| o.scan.is_some())
             .map(|o| o.id.clone())
         else {
-            editor.status =
-                "Scan the room in Rig first: a room view draws through the scans.".into();
+            editor.problem("Scan the room in Rig first: a room view draws through the scans.");
             return;
         };
         let found = editor.project.sources.iter().find(
@@ -54,7 +68,7 @@ pub fn lay(editor: &mut Editor, pick: &str) {
     };
     match lay_over_room(editor, &content) {
         Ok(_) => editor.yield_stage_for_content("room view"),
-        Err(e) => editor.status = e,
+        Err(e) => editor.problem(e),
     }
 }
 
@@ -89,7 +103,15 @@ pub fn library_section(ui: &mut egui::Ui, editor: &mut Editor) {
                 }
             });
         let scanned = editor.project.outputs.iter().any(|o| o.scan.is_some());
-        if ui
+        if let Some(content) = laid(editor, &pick) {
+            if ui
+                .button(TAKE_OFF)
+                .on_hover_text("From every projector it was put on")
+                .clicked()
+            {
+                take_off_room(editor, &content);
+            }
+        } else if ui
             .add_enabled(scanned, egui::Button::new("Lay over the room"))
             .on_disabled_hover_text("Scan the room in Rig first")
             .clicked()
@@ -153,7 +175,7 @@ pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceK
             if ui.button("Lay over every scanned projector").clicked() {
                 let content = content.clone();
                 if let Err(e) = lay_over_room(editor, &content) {
-                    editor.status = e;
+                    editor.problem(e);
                 }
             }
         }

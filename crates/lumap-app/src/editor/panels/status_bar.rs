@@ -136,7 +136,7 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                     crate::theme::PillTone::Neutral
                 },
             )
-            .on_hover_text("Click to open Perform Control settings")
+            .on_hover_text("Opens the OSC card in Perform, Control")
             .clicked()
             {
                 actions.open_control_tab = true;
@@ -164,21 +164,13 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                     actions.reset_zoom = true;
                 }
                 ui.separator();
-                if crate::theme::interactive_pill(
-                    ui,
-                    if canvas.handles.snap {
-                        "snap on"
-                    } else {
-                        "snap off"
-                    },
-                    if canvas.handles.snap {
-                        crate::theme::PillTone::Signal
-                    } else {
-                        crate::theme::PillTone::Neutral
-                    },
-                )
-                .on_hover_text("Toggle corner snapping (S)")
-                .clicked()
+                if ui
+                    .add(crate::theme::Switch::toggle(
+                        canvas.handles.snap,
+                        "Snap corners",
+                    ))
+                    .on_hover_text("Corners catch on edges and on each other (S)")
+                    .clicked()
                 {
                     actions.toggle_snap = true;
                 }
@@ -243,12 +235,12 @@ fn keymap_hints(ui: &mut egui::Ui, workspace: Workspace, selection: &Selection) 
             ("Ctrl+Z", "Undo edit"),
         ],
         (Workspace::Design, _) => &[("T", "Stage/Wall"), ("Ctrl+K", "Palette")],
-        (Workspace::Ambient, _) => &[("B", "Mute beam"), ("Ctrl+K", "Palette")],
-        (Workspace::Interactive, _) => &[("Space", "Action"), ("B", "Mute beam"), ("Esc", "Exit")],
+        (Workspace::Ambient, _) => &[("B", "Blackout"), ("Ctrl+K", "Palette")],
+        (Workspace::Interactive, _) => &[("Space", "Action"), ("B", "Blackout"), ("Esc", "Exit")],
         (Workspace::Perform, _) => &[
             ("Space", "Next cue"),
-            ("C", "Store cue"),
-            ("B", "Mute beam"),
+            ("C", "Keep look"),
+            ("B", "Blackout"),
             ("F10", "Live"),
         ],
     };
@@ -323,7 +315,7 @@ fn camera_moved(ui: &mut egui::Ui, moved: &crate::editor::moved::Watch, actions:
         actions.follow_camera = Some((m.dx, m.dy));
     }
     if ui
-        .button("Rescan")
+        .button("Scan the room again")
         .on_hover_text("Scan the room again with the camera where it is")
         .clicked()
     {

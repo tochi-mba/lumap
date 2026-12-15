@@ -218,7 +218,7 @@ mod tests {
 
     #[test]
     fn lamp_items_are_named_apart_from_the_tiles_and_the_rumble_says_why_it_waits() {
-        assert_eq!(lamp_item(LampTile::Off), "Set the lamp to Lamp Off");
+        assert_eq!(lamp_item(LampTile::Off), "Set the lamp to Lamp off");
         for tile in LampTile::ALL {
             assert_ne!(lamp_item(tile), tile.label());
         }

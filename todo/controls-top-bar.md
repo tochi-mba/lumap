@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: ui
 files: [crates/lumap-app/src/editor/panels/shell.rs, crates/lumap-app/src/editor/panels/shell_chrome.rs, crates/lumap-app/src/editor/panels/status_bar.rs, crates/lumap-app/src/editor/panels/output_pill.rs, crates/lumap-app/src/editor/panels/command_palette.rs, crates/lumap-app/src/editor/panels/lab_pill.rs, crates/lumap-app/src/editor/panels/param_menu.rs, crates/lumap-app/src/editor/canvas_dock.rs, crates/lumap-app/src/editor/wall_sim/bar.rs, crates/lumap-session/src/state/stage.rs]
-depends: [controls-shared-pieces]
+depends: []
 added: 2026-12-15
 ---
 Shares files with `quiet-screen-until-you-ask` (which controls are there) and `one-word-for-one-thing`

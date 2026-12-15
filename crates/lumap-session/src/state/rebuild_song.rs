@@ -30,14 +30,14 @@ impl Editor {
     /// on. False, with the reason in the status line, when it cannot be done.
     pub fn rebuild_song_cues(&mut self, track: usize, seconds: f64) -> bool {
         if let Some(why) = self.rebuild_song_blocked(track) {
-            self.status = why.into();
+            self.problem(why);
             return false;
         }
         let score = self.project.beatmap.score(&self.project.soundtrack);
         let mut whole = self.project.soundtrack.clone();
         whole.length = None;
         let Some(song) = whole.segments().iter().position(|s| s.track == track) else {
-            self.status = "This song does not play: it has no length yet.".into();
+            self.problem("This song does not play: it has no length yet.");
             return false;
         };
         let soft: Vec<String> = self
@@ -57,7 +57,7 @@ impl Editor {
         let made = match autoshow::rebuild_song(&mut draft, seconds, &score, song, &soft, keep) {
             Ok(made) => made,
             Err(why) => {
-                self.status = why;
+                self.problem(why);
                 return false;
             }
         };
