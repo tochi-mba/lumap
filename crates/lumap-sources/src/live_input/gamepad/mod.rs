@@ -178,12 +178,32 @@ const DSU_HEARD: Duration = Duration::from_secs(5);
 /// How many commands may wait for the helper before new ones are dropped.
 const COMMANDS_WAITING: usize = 64;
 
+/// How long closing waits for the last command (stop every motor) to reach the helper.
+const LAST_COMMAND: Duration = Duration::from_millis(200);
+
+/// The queue to the helper and the thread that empties it.
+struct Commands {
+    queue: SyncSender<String>,
+    writer: JoinHandle<()>,
+}
+
+impl Commands {
+    /// Takes no more commands and gives those waiting [`LAST_COMMAND`] to be written.
+    fn finish(self) {
+        drop(self.queue);
+        let until = Instant::now() + LAST_COMMAND;
+        while !self.writer.is_finished() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
 /// Writes commands to `out` on a thread of its own. The helper stops reading when a pad that
 /// has gone away holds up its Bluetooth write; a pipe nobody reads fills, and writing to it
 /// from the frame loop would then freeze the whole app.
-fn command_writer(mut out: impl Write + Send + 'static) -> Option<SyncSender<String>> {
-    let (tx, rx) = sync_channel::<String>(COMMANDS_WAITING);
-    std::thread::Builder::new()
+fn command_writer(mut out: impl Write + Send + 'static) -> Option<Commands> {
+    let (queue, rx) = sync_channel::<String>(COMMANDS_WAITING);
+    let writer = std::thread::Builder::new()
         .name("lumap-gamepad-commands".into())
         .spawn(move || {
             for cmd in rx {
@@ -193,7 +213,7 @@ fn command_writer(mut out: impl Write + Send + 'static) -> Option<SyncSender<Str
             }
         })
         .ok()?;
-    Some(tx)
+    Some(Commands { queue, writer })
 }
 
 #[derive(Default)]
@@ -321,7 +341,7 @@ pub struct GamepadHub {
     shared: Arc<Mutex<Shared>>,
     stop: Arc<AtomicBool>,
     xinput_child: Option<Child>,
-    commands: Mutex<Option<SyncSender<String>>>,
+    commands: Mutex<Option<Commands>>,
     xinput_thread: Option<JoinHandle<()>>,
     dsu_thread: Option<JoinHandle<()>>,
     /// Every Sony handle's motors and light bar, resent whenever either changes or the handle
@@ -481,7 +501,7 @@ impl GamepadHub {
     /// helper that far behind is stuck, and every rumble ends by itself).
     fn send_helper_cmd(&self, cmd: &str) {
         let mut guard = self.commands.lock().unwrap_or_else(PoisonError::into_inner);
-        let sent = guard.as_ref().map(|tx| tx.try_send(cmd.to_string()));
+        let sent = guard.as_ref().map(|c| c.queue.try_send(cmd.to_string()));
         if matches!(sent, Some(Err(TrySendError::Disconnected(_)))) {
             *guard = None;
         }
@@ -546,7 +566,9 @@ impl Drop for GamepadHub {
         self.stop.store(true, Ordering::Relaxed);
         {
             let mut guard = self.commands.lock().unwrap_or_else(PoisonError::into_inner);
-            *guard = None;
+            if let Some(commands) = guard.take() {
+                commands.finish();
+            }
         }
         if let Some(mut child) = self.xinput_child.take() {
             let _ = child.kill();
