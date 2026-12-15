@@ -20,6 +20,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- The command that stops a built-in game is called *Stop the room game*: it said *Stop Room Breaker* whichever game ran.
 - The whole-room view and the companion's view of the wall take the projectors' pictures from the graphics card instead of drawing them again on the processor.
 - A projector's picture is drawn once however many places show it: the canvas, the stage and the monitors use what its window already drew, and a still scene is not drawn or blurred again at all.
 - Pictures, masks and effects nothing shows any more leave the graphics card after about twenty seconds, so a long session no longer fills its memory.

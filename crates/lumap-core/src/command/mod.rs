@@ -223,7 +223,7 @@ pub enum Command {
     },
     /// Launch the built-in Room Breaker arcade session.
     PlayRoomBreaker,
-    /// Exit the built-in Room Breaker session.
+    /// Stop whichever built-in room game is running.
     StopRoomBreaker,
     /// Play one of the built-in room games on the mapped surfaces (`room_breaker`,
     /// `light_chase`), replacing any built-in game already running.

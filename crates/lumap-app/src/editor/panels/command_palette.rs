@@ -443,10 +443,10 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         ),
         ("Play Room Breaker", CommandOp::PlayRoomBreaker, None, None),
         (
-            "Stop Room Breaker",
+            "Stop the room game",
             CommandOp::Bus(lumap_core::command::Command::StopRoomBreaker),
             None,
-            (!editor.builtin_game_active()).then(|| "Room Breaker is not running".into()),
+            (!editor.builtin_game_active()).then(|| "No room game is running".into()),
         ),
         (
             "Toggle ambient on wall",
