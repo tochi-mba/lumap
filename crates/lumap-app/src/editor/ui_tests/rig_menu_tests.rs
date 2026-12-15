@@ -94,14 +94,14 @@ fn corner_menu(h: &mut Harness<'static, LumapApp>, label: &str, inset: egui::Vec
     right_click_at(h, at);
 }
 
-/// Right-clicks the Camera card, on the free space beside its "Camera busy" box. The card is
-/// taller than its panel, so its own corner may be out of sight.
+/// Right-clicks the Camera card, on the free space beside its Refresh button, which has a row
+/// to itself. The card is taller than its panel, so its own corner may be out of sight.
 fn camera_card_menu(h: &mut Harness<'static, LumapApp>) {
     for steps in [20, 6] {
-        h.get_by_label("Camera busy").scroll_to_me();
+        h.get_by_label("Refresh").scroll_to_me();
         h.run_steps(steps);
     }
-    let at = h.get_by_label("Camera busy").rect().right_center() + egui::vec2(40.0, 0.0);
+    let at = h.get_by_label("Refresh").rect().right_center() + egui::vec2(40.0, 0.0);
     let card = h.get_by_label(CAMERA_CARD).rect();
     assert!(card.contains(at), "{at:?} is off the card {card:?}");
     right_click_at(h, at);
