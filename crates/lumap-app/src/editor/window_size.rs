@@ -164,6 +164,7 @@ impl LumapApp {
 }
 
 #[cfg(test)]
+#[allow(clippy::float_cmp)] // whole points
 mod tests {
     use super::*;
 

@@ -70,8 +70,9 @@ mod tests {
 
     impl Card {
         /// What the real painter does with a pass: upload, paint, free.
-        fn paint(&mut self, ctx: &Context, out: egui::FullOutput) {
-            self.textures.extend(out.textures_delta.set.keys());
+        fn paint(&mut self, ctx: &Context, mut out: egui::FullOutput) {
+            let mut delta = std::mem::take(&mut out.textures_delta);
+            self.textures.extend(delta.set.keys());
             for shape in ctx.tessellate(out.shapes, out.pixels_per_point) {
                 if let Primitive::Mesh(mesh) = shape.primitive {
                     if !self.textures.contains(&mesh.texture_id) {
@@ -79,9 +80,10 @@ mod tests {
                     }
                 }
             }
-            for id in &out.textures_delta.free {
+            for id in &delta.free {
                 self.textures.remove(id);
             }
+            delta.clear();
         }
     }
 

@@ -232,6 +232,8 @@ fn a_playlist_follows_the_recording_policy() {
     play(&mut h, PlaylistAction::PlayFrom(0));
     assert!(h.state().record.active());
     play(&mut h, PlaylistAction::Stop);
+    settle(&mut h);
+    assert_eq!(h.state().panels.record.phase, Phase::Finishing);
     until(&mut h, Phase::Off);
     let before = fake.starts().len();
 

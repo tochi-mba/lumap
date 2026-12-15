@@ -62,10 +62,12 @@ pub fn primary_button(ui: &mut Ui, text: &str) -> Response {
 
 /// A [`primary_button`] at least `width` points wide, to line up with the buttons below it.
 pub fn primary_button_wide(ui: &mut Ui, text: &str, width: f32) -> Response {
+    // Its own edge, as the buttons below it have one: without, it is two points lower.
+    let edge = if width > 0.0 { 1.0 } else { 0.0 };
     ui.add(
         egui::Button::new(RichText::new(text).color(INK).family(strong_family()))
             .fill(SIGNAL)
-            .stroke(Stroke::NONE)
+            .stroke(Stroke::new(edge, SIGNAL))
             .min_size(egui::vec2(width, 0.0)),
     )
 }

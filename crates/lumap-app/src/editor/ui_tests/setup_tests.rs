@@ -298,7 +298,10 @@ fn close_window_closes_a_projector_window_on_one_click() {
         assert_eq!(h.state().editor.open_outputs, ["left"]);
         // Long enough for the window to have settled into full screen.
         h.run_steps(20);
-        click(&mut h, "Close window");
+        // The harness draws the projector's window over the panel, where the app has it on the
+        // projector: the button is pressed by name, not through the window.
+        h.get_by_label("Close window").click_accesskit();
+        settle(&mut h);
         assert!(h.state().editor.open_outputs.is_empty(), "at {scale}");
         h.run_steps(10);
         assert!(
