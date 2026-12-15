@@ -1,4 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
+use super::super::lamps::{self, Lighting};
 use super::*;
 use lumap_core::arcade::{ArcadeInput, GameKind, PLAYER_COLOURS};
 use lumap_core::haptics::ControllerRole;
@@ -345,7 +346,7 @@ fn a_game_for_two_takes_the_first_two_whatever_their_seats() {
 fn the_wall_and_the_controller_show_a_player_the_same_colour() {
     for seat in 1..=4u8 {
         let wall = player_rgb(seat);
-        let bar = super::super::lamps::seat_rgb(seat);
+        let bar = lamps::seat_rgb(seat);
         let hue = |[r, g, b]: [u8; 3]| {
             let most = f32::from(r.max(g).max(b));
             [r, g, b].map(|c| f32::from(c) / most)
@@ -371,4 +372,35 @@ fn what_is_held_is_let_go_of_when_nobody_reads_the_controllers() {
         assert_eq!((state.left_x, state.rt, state.buttons.0), (0.0, 0, 0));
     }
     assert_eq!(e.lamp_trigger("", Instant::now()), 0.0);
+}
+
+#[test]
+fn each_player_reads_the_heat_on_their_own_controller() {
+    let mut two = [xbox(0, 0), xbox(1, 0)];
+    let mut t = Table::playing(GameKind::CoolWall, &two);
+    t.e.project.game.lightbar.reactive = true;
+    t.e.project.game.lightbar.brightness = 100;
+    let hot = t.e.game.arcade.clone().unwrap();
+    let mut told = Vec::new();
+    for k in 0..2000 {
+        // Player 2 walks to and fro along the wall, over hot surfaces and cool ones.
+        two[1].state.left_x = if k / 150 % 2 == 0 { -1.0 } else { 1.0 };
+        t.frame(&two, false);
+        let second = hot.lock().unwrap().light(1);
+        let room = t.e.eval_lamp(0.0);
+        t.e.pad_lights(&Lighting::Room(room), true, t.now);
+        let shows = t.e.game.pads.live.get(&two[1].id()).unwrap().light;
+        if let Some(rgb) = second {
+            assert_eq!(shows, Some((rgb, 0, 0)));
+            told.push(rgb);
+        }
+    }
+    told.dedup();
+    assert!(told.len() > 1, "it changes with the heat: {told:?}");
+    t.e.stop_builtin_game();
+    t.e.set_pads_at(&two, t.now);
+    t.e.pad_lights(&Lighting::Room(([0; 3], 0, 0)), true, t.now);
+    let shows = t.e.game.pads.live.get(&two[1].id()).unwrap().light;
+    let seat = lamps::seat_rgb(2);
+    assert_eq!(shows, Some((seat, 0, 0)), "its own colour again");
 }

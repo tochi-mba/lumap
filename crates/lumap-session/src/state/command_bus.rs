@@ -570,6 +570,8 @@ mod tests {
         )
         .unwrap();
         assert!(!e.builtin_game_active());
+        // It stops whichever game runs, so it names none.
+        assert_eq!(Command::StopRoomBreaker.meta().title, "Stop the room game");
         // Any built-in game by name; a name that is no game starts nothing.
         let play = |game: &str| Command::PlayRoomGame { game: game.into() };
         e.dispatch(

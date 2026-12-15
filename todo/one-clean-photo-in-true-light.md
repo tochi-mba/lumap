@@ -1,0 +1,101 @@
+---
+id: one-clean-photo-in-true-light
+title: One clean photo, in true light, for every edge to be measured on
+status: open
+priority: 1
+area: scan
+files: [crates/lumap-vision/src/graycode.rs, crates/lumap-vision/src/features/prepared.rs, crates/lumap-vision/src/align/measure.rs, crates/lumap-session/src/scan/data.rs, crates/lumap-vision/src/shift.rs, crates/lumap-session/src/scan/workers.rs, crates/lumap-session/src/scan/store.rs]
+depends: [one-exposure-for-all-photos]
+added: 2026-12-15
+---
+The photo puts strong edges up to 0.9 px too far to the dark side, and no number of photos removes
+that. One shift for the whole picture is not enough when adding the pairs: use the field of
+hold-the-picture-still once it exists, and until then only pairs that did not slide.
+
+The plan: Measure edges in true light.
+
+What: Undo the camera's brightness curve before looking for an edge, and learn that curve from the
+scan itself.
+Why: Removes the faults listed at the end. The pull was 0.90 px on a saved scan and up to 0.85 px
+in simulation, so up to about 3 projector px. Bright objects come out too big on every side and
+dark ones too small, so light spills onto the wall behind a white box. The proof stage cannot find
+it, because its target edge is pulled the same way.
+How:
+1. **The swap test.** At a stripe's edge on evenly painted places, find the steepest place in the
+   stripe photo and in its inverse. With a true curve the two agree. Half the distance between
+   them is the pull. It needs no target, works in every scan with enough bright, even paint, and
+   measures exactly what matters.
+2. Curve: increasing, 8 straight pieces, from 0 at level 0 to 1 at level 255. Make `g(P) + g(Q) =
+   g(W) + g(B)` true for stripe P, inverse Q, white W and black B, at pixels where P and Q both
+   lie between 20 and 80 % of the way from black to white. That is a small least squares problem
+   with a light wish for smoothness. Correct each photo's exposure first (stage one).
+3. **Only those half-lit pixels count.** Where a pixel is fully lit in one photo and dark in the
+   other, P equals W and Q equals B, so the sum is right for *every* curve. A test over all lit
+   pixels, like the one in stage one that preferred no curve at all, therefore says little about
+   the curve: raising the exponent mainly magnifies the spread that is there for other reasons.
+4. Choose the strength of the curve that brings the swap test nearest to zero. If steps 2 and 4
+   disagree by more than 0.2 px, trust the swap test.
+5. Work in `f32` from photo to gradient. Give the limits in multiples of the noise, not in grey
+   levels. Leave out pixels above 245.
+6. Keep the curve and the remaining pull in the scan file, and add the remaining pull to each
+   side's error.
+Files: new `crates/lumap-vision/src/response.rs`; `crates/lumap-vision/src/graycode.rs` (hand the
+photos over before they are dropped); `crates/lumap-vision/src/features/prepared.rs` (an `f32`,
+linear version); `crates/lumap-vision/src/align/measure.rs`;
+`crates/lumap-session/src/scan/data.rs`.
+Needs: exposure correction from stage one. Gives true light to every stage that snaps, and to the
+colour stages.
+Risk and fallback: phones may treat parts of a picture differently. Run the swap test in a 4x3
+grid. If it varies by over 0.3 px, use local strengths. With under 200 usable edges use the curve
+2.2, which halved the pull here, and say so.
+Done when: in a synthetic room with an unknown curve and sharpening, the median error of strong
+sides is under 0.1 px, and white and black boxes of equal size measure equal within 0.2 px. On
+saved scans: the swap test reads under 0.15 px. On the wall: a white box has no bright rim on the
+wall behind it.
+Size: small. Value: 5. Sure: 4.
+
+The faults:
+
+- **Edges are measured in the camera's bent brightness [code, scan, sim].** See the next table.
+  `features/prepared.rs` also rounds its blurred picture back to 8 bits, so a cleaner average
+  would be lost, and it uses brightness only, so two paints of equal brightness have no edge.
+
+The plan: One clean photo from the stripes.
+
+What: Add every stripe photo to its inverse as it arrives, line the sums up and average them. Two
+quieter photos come out for free: the room fully lit, and the room under direct light only.
+Why: lumap takes 44 photos and throws them away. Two halves of them agree on an edge to 0.07 and
+0.10 px (median) on two saved scans, while one white and black pair was 0.25 and 1.1 px off the
+average. Faint sides gain most: spread 0.20 to 0.06 px and slant 0.6 to 0.1 px [sim]. Three frames
+taken in a row can share the codec's mistakes. Photos of different patterns share fewer. Stage one
+found only 10 to 12 % less noise for strong edges. That does not conflict: the gain is in place,
+on faint sides, and in undoing camera movement.
+How:
+1. In `Decoder`, keep running `f32` sums in colour: P + Q in true light after exposure correction,
+   and |P - Q| for the pairs whose stripes are 16 to 64 projector px wide.
+2. For each pair measure a shift against the first with `shift.rs`, made finer by least squares on
+   the gradient. Under 0.1 px ignore it, up to 4 px undo it, above that leave the pair out. Keep
+   the list: it is the record of the camera's movement during the scan.
+3. Leave out the brightest and darkest of the 22 at each pixel, then average. Count clipped photos
+   for each pixel. A clipped pixel looks harmless in an average, so it stays marked.
+4. Direct light is the largest |P - Q|. Edges that are in the full photo and not in this one are
+   reflections or bounced light.
+5. Save `clean.png` (16 bit, colour) and `direct.png`. Old scans without them use `camera.png`.
+Files: `crates/lumap-vision/src/graycode.rs`; new `crates/lumap-vision/src/clean.rs`;
+`crates/lumap-vision/src/shift.rs`; `crates/lumap-session/src/scan/workers.rs`, `data.rs` and
+`store.rs`.
+Needs: exposure correction. Gives a better picture to `one-line-for-each-side`,
+`every-edge-says-what-it-is`, `corners-from-crossings`, `stubborn-sides` and the proof stage.
+Risk and fallback: a person walks through: a pixel whose sums disagree falls back to its median,
+which needs a few of the sums kept. Memory is about 45 MB at 1280x720 in colour for the running
+sums.
+Done when: in the synthetic room with new noise and compression in every photo, the spread of
+faint sides falls at least to half of one photo's. On saved photos: two halves agree within 0.1 px
+(median) and 0.3 (worst tenth).
+Size: medium. Value: 4. Sure: 4.
+
+Stages 1 to 8, their order and who owns what are in docs/plans/one-scan.md. Marks: [code] read in
+the source, [real] or [scan] measured on saved scans of one room with one phone and one projector,
+[sim] a small simulation, [calc] worked out, [read] read in the paper, [docs] from the skill,
+[found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
+on it. Found on 2026-12-15.

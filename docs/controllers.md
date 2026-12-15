@@ -80,7 +80,7 @@ Parts and places hold still while a show runs; they change again when it stops.
 | Role | What it does |
 | --- | --- |
 | Player 1 | Plays the built-in game; game rumble (`/game/rumble`) goes to it. |
-| Player 2, 3, ... | As many seats as there are controllers. Room Breaker is for one player, Light Chase for two. |
+| Player 2, 3, ... | As many seats as there are controllers. Room Breaker and Echo the Room are for one player, the other [games](games.md) for one or two. |
 | Room lamp | A light in the room with a place of its own: see above. Its triggers pulse the room effects. |
 | Show remote | Its buttons fire the controller rules (Automations). Several can be. |
 | Off | Ignored, and dark. |
@@ -114,7 +114,7 @@ built-in game holds still, and the wall and the bar over the canvas say who is m
   others move up a seat.
 - While a show runs the game waits five seconds, then plays on by itself.
 
-Only somebody who has used their controller in the game is waited for, and one that is lost three
+Only somebody who has pressed a button in the game is waited for, and one that is lost three
 times within a minute is not waited for again. Nobody changes seats while a built-in game runs;
 without one, a seat is kept for 20 seconds, and the controller is listed under *Not here now* until
 then. *Give its seat away* ends that at once.
@@ -159,25 +159,28 @@ third of its travel or a button or trigger is held. When a stick holds one value
 for five seconds with nothing pressed, the card says so (*Left stick drifts (rests at +0.15)*)
 beside the *Centre sticks* button.
 
-## Playing the built-in game from the editor
+## Playing the built-in games from the editor
+
+What each game is and how to move and press in it: [the built-in room games](games.md).
 
 **Interactive -> Game Mode** opens with the Arcade launcher: a tile for each game (*Play Room
-Breaker*, and *Connect your own game* for a Unity or other engine over Spout), and *Game sound
-volume* for the game's sound effects. While Room Breaker has the wall a banner sits over the
-canvas: score, wave and lives, *Launch*, *Pause game* / *Resume game*, *Restart*, *Mute SFX*
+Breaker*, *Play Light Chase* and so on, and *Connect your own game* for a Unity or other engine
+over Spout), and *Game sound volume* for the game's sound effects. While a game has the wall a
+banner sits over the canvas: its score and what else it counts, *Launch*, *Pause game* / *Resume game*, *Restart*, *Mute SFX*
 (its own mute, apart from the show's sound; a blackout mutes it too) and *Exit to wall*, which
 ends the game and gives the wall back to your surfaces through the stage's one owner.
 
-- *Room Breaker difficulty* (`/game/difficulty`, kept with the show): **Chill** (the default,
+- *Game difficulty* (`/game/difficulty`, kept with the show), in Room Breaker: **Chill** (the default,
   for anyone) starts the ball slow (0.38 of the wall's height a second, never past 0.7), speeds
   it up only per wave, gives the wide paddle and five lives, draws a faint line where the ball
   will land, and eases the paddle along from the stick (a light push is fine control).
   **Normal** plays as Room Breaker always did; **Arcade** is faster with a narrower paddle.
-  Changing it while the game plays starts it again at wave 1.
+  The other games are slower and more forgiving in Chill and faster in Arcade. Changing it while
+  a game plays starts it again.
 - Starting, restarting or resuming the game lets go of the editor's keyboard focus, whichever
   button, menu or palette entry did it, so Space and the arrows reach the game.
-- Pressing or dragging on the canvas steers the paddle to the pointer; a click launches a
-  waiting ball. With the game on one surface, the pointer is placed through that surface's
+- Pressing or dragging on the canvas steers the paddle or the cursor to the pointer; a click
+  launches a waiting ball, starts a round, or presses where the game has something to press. With the game on one surface, the pointer is placed through that surface's
   perspective, and the other projector steers nothing.
 - Going to the **Design** workspace pauses the game, and the canvas says so instead of
   quietly taking your clicks; *Resume game* plays on there.

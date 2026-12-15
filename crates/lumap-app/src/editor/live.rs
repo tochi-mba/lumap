@@ -692,12 +692,14 @@ impl LumapApp {
             .iter()
             .any(|m| matches!(m.key, CamKey::Gesture { .. }));
         let learning = self.editor.cam_learn.is_some();
-        let hands = hand_paint || gesture_mapped || self.canvas.hands_map || learning;
+        let game_camera = self.editor.camera_plays_game();
+        let hands =
+            hand_paint || gesture_mapped || self.canvas.hands_map || learning || game_camera;
         // Zones are watched while they drive something, or while their meters are on screen.
         let meters = std::mem::take(&mut self.panels.camera_meters);
         let game_vision = (self.editor.project.game.enabled
             && self.editor.project.game.stream_vision)
-            || self.editor.builtin_game_active();
+            || game_camera;
         let companion_vision = self.editor.project.companion.enabled
             && self.editor.project.companion.follow_camera
                 != lumap_core::companion::FollowCameraMode::Off;

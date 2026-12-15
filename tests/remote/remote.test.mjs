@@ -645,6 +645,30 @@ test('the Companion and Game tabs', async () => {
   ]);
 });
 
+test('a game whose cursor goes anywhere offers up and down, and says its own score', async () => {
+  const h = load({ search: '?role=game' });
+  await h.push('state', showState({ role: 'game' }));
+  assert.equal(h.$('game-height').hidden, true, 'a paddle only goes across');
+  assert.equal(h.$('game-title').textContent, 'Game pad');
+  const game = {
+    ...showState().game, title: 'Echo the Room', line: 'Repeated 2 - Steps 3', up_and_down: true,
+  };
+  await h.push('patch', { set: { game } });
+  assert.equal(h.$('game-title').textContent, 'Echo the Room');
+  assert.equal(h.$('game-hud').textContent, 'Repeated 2 - Steps 3');
+  assert.equal(h.$('game-height').hidden, false);
+  fire(h.$('game-up'), 'pointerdown');
+  fire(h.$('game-up'), 'pointerup');
+  h.$('game-pad-y').value = '0.75';
+  fire(h.$('game-pad-y'), 'input');
+  await settle();
+  assert.deepEqual(h.posts(), [
+    ['/api/game/input', { steer_y: 1 }],
+    ['/api/game/input', { steer_y: 0 }],
+    ['/api/game/input', { pointer_y: 0.25 }],
+  ]);
+});
+
 test('Room Breaker\'s difficulty is picked on the Game page and shown on every phone', async () => {
   const h = load({ search: '?role=game' });
   await h.push('state', showState({ role: 'game' }));

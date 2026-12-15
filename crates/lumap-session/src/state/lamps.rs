@@ -218,7 +218,12 @@ impl Editor {
                 return self.saved(pad, room, false);
             }
             let rgb = match pad.role {
-                ControllerRole::Player(seat) => seat_rgb(seat),
+                ControllerRole::Player(seat) => {
+                    if let Some(rgb) = self.told_second_player(&pad.id) {
+                        return self.saved(pad, (rgb, 0, 0), true);
+                    }
+                    seat_rgb(seat)
+                }
                 ControllerRole::ShowRemote => [level(255, SEAT_LEVEL * 0.5); 3],
                 ControllerRole::RoomLamp | ControllerRole::Off => [0, 0, 0],
             };
@@ -242,6 +247,17 @@ impl Editor {
         };
         let (_, on, off) = room;
         self.saved(pad, (follows.light(room.0, false), on, off), false)
+    }
+
+    /// What the running game says on the light of the controller `id`, when that one plays
+    /// second in it.
+    fn told_second_player(&self, id: &str) -> Option<[u8; 3]> {
+        let lightbar = &self.project.game.lightbar;
+        let players = &self.game.players;
+        let second = || self.game.pads.second_player().is_some_and(|p| p.id == id);
+        let rgb = players.second_light.filter(|_| lightbar.reactive)?;
+        (players.plays(id) && second())
+            .then(|| rgb.map(|c| level(c, f32::from(lightbar.brightness) / 100.0)))
     }
 
     /// `light` dimmed to save power: for the pad's own battery, and, for a colour that is not

@@ -134,6 +134,8 @@ pub struct KnownBeat {
     pub beat_at: f64,
     /// The tempo there, in beats a minute.
     pub bpm: f32,
+    /// Which beat of its bar it was, 0 to 3.
+    pub in_bar: u8,
     /// How loud the bar that plays is, 0 to 1; `None` when the song's bars carry no loudness.
     pub bar_energy: Option<f32>,
 }
@@ -164,6 +166,7 @@ pub fn known_beat(song: &SongBeat, into: f64, now: f64) -> Option<KnownBeat> {
     Some(KnownBeat {
         beat_at: now - since,
         bpm: (60.0 / period) as f32,
+        in_bar: (beats % 4.0) as u8,
         bar_energy: (!song.energy.is_empty())
             .then(|| (song.energy_at(into) as f32).clamp(0.0, 1.0)),
     })
@@ -544,6 +547,8 @@ mod tests {
         let last = *song.bars.last().unwrap();
         let k = known_beat(&song, last + 0.75, 50.0).unwrap();
         assert!((k.beat_at - (50.0 - 0.25)).abs() < 1e-9, "{k:?}");
+        assert_eq!(k.in_bar, 1, "half a second to a beat");
+        assert_eq!(known_beat(&song, last + 2.1, 50.0).unwrap().in_bar, 0);
         let quiet = SongBeat {
             energy: Vec::new(),
             ..song

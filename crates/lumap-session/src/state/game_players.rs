@@ -85,15 +85,49 @@ impl AwayPlayer {
     }
 }
 
-/// Who plays the running built-in game.
+/// Who plays the running built-in game: whoever pressed a button since it opened. A controller
+/// that is only switched on is nobody.
 #[derive(Debug, Clone, Default)]
 pub struct GamePlayers {
-    started: Option<Instant>,
     joined: Vec<Joined>,
     missing: Option<(String, Instant)>,
     /// Who was lost lately, and when.
     lost: Vec<(String, Instant)>,
+    /// What the game says on the light of the one who plays second (the heat under them).
+    pub(super) second_light: Option<[u8; 3]>,
     waiting: Option<AwayPlayer>,
+}
+
+impl GamePlayers {
+    /// Whether `pad` plays: it has pressed a button since the game opened, or does now.
+    pub(super) fn join(&mut self, pad: &PadView) -> bool {
+        let now = Joined {
+            id: pad.id.clone(),
+            name: pad.label.clone(),
+            seat: pad.role.player().unwrap_or(1),
+            low: pad.state.is_low_battery(),
+        };
+        if let Some(j) = self.joined.iter_mut().find(|j| j.id == pad.id) {
+            *j = now;
+        } else if pad.state.buttons.0 == 0 {
+            return false;
+        } else {
+            self.joined.push(now);
+        }
+        true
+    }
+
+    /// Whether the controller `id` plays.
+    pub(super) fn plays(&self, id: &str) -> bool {
+        self.joined.iter().any(|j| j.id == id)
+    }
+
+    /// Whether the one who plays second has no controller here now.
+    pub(super) fn second_is_missing(&self, pads: &PadRoster) -> bool {
+        self.joined
+            .iter()
+            .any(|j| j.seat > 1 && pads.find(&j.id).is_none())
+    }
 }
 
 impl PadRoster {
@@ -177,31 +211,19 @@ impl Editor {
         };
         let pads = &self.game.pads;
         let players = &mut self.game.players;
-        let started = *players.started.get_or_insert(now);
-        let mut joined: Vec<Joined> = Vec::new();
-        for pad in pads.players(most_players(kind)) {
-            let live = pads.live.get(&pad.id);
-            let used = live.and_then(|l| l.pressed).is_some_and(|at| at >= started);
-            if used || players.joined.iter().any(|j| j.id == pad.id) {
-                joined.push(Joined {
-                    id: pad.id.clone(),
-                    name: pad.label.clone(),
-                    seat: pad.role.player().unwrap_or(1),
-                    low: pad.state.is_low_battery(),
-                });
-            }
+        let playing = pads.players(most_players(kind));
+        for pad in &playing {
+            players.join(pad);
         }
         // Between rounds nobody loses anything: who left then has left. And one that is here
         // but plays no longer (it was made a lamp) did so by choice.
         let between = hud.game_over || hud.waiting_launch;
-        let gone = players
-            .joined
-            .drain(..)
-            .filter(|j| pads.find(&j.id).is_none());
-        let gone: Vec<Joined> = gone.filter(|_| !between).collect();
-        joined.extend(gone.iter().cloned());
-        players.joined = joined;
-        let Some(gone) = gone.into_iter().next() else {
+        players.joined.retain(|j| {
+            playing.iter().any(|p| p.id == j.id) || (!between && pads.find(&j.id).is_none())
+        });
+        players.joined.sort_by_key(|j| j.seat);
+        let gone = players.joined.iter().find(|j| pads.find(&j.id).is_none());
+        let Some(gone) = gone.cloned() else {
             players.missing = None;
             return;
         };

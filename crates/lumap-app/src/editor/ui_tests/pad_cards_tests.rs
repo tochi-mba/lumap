@@ -420,7 +420,7 @@ fn the_game_waits_for_a_player_whose_controller_went_away_and_says_what_to_do() 
     h.state_mut().editor.start_room_game(GameKind::LightChase);
     settle(&mut h);
     h.state_mut().editor.launch_builtin_game();
-    two[1].state.left_x = 0.9;
+    two[1].state.buttons = GamepadButtons(GamepadButtons::EAST);
     show(&mut h, &two);
     show(&mut h, &two[..1]);
     std::thread::sleep(std::time::Duration::from_millis(450));

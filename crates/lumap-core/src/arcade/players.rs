@@ -31,8 +31,12 @@ pub fn player_rgb(seat: u8) -> [u8; 3] {
 #[must_use]
 pub const fn most_players(kind: GameKind) -> u8 {
     match kind {
-        GameKind::RoomBreaker => 1,
-        GameKind::LightChase => 2,
+        GameKind::RoomBreaker | GameKind::EchoTheRoom => 1,
+        GameKind::LightChase
+        | GameKind::CoolWall
+        | GameKind::PaintTheRoom
+        | GameKind::BeatCatch
+        | GameKind::MoteFetch => 2,
     }
 }
 

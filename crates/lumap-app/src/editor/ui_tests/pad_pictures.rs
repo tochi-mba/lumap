@@ -193,7 +193,7 @@ fn the_room_and_a_game(eight: &[ControllerDevice]) {
     s.editor().start_room_game(GameKind::LightChase);
     s.pads(&two);
     s.editor().launch_builtin_game();
-    two[1].state.left_x = 0.9;
+    two[1].state.buttons = GamepadButtons(GamepadButtons::EAST);
     two[1].state.battery = Some("Dying");
     s.pads(&two);
     s.pads(&two[..1]);

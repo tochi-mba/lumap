@@ -3,16 +3,10 @@
 //! cursor as wide as its reach that brightens as it closes in, and the score and clock in
 //! front of the player.
 
-use super::super::players::PLAYER_COLOURS;
 use super::super::render::{hud_scale, Canvas};
+use super::super::table::{GOLD, P1, P2, WHITE};
 use super::{LightChase, Phase, LIGHT_RADIUS};
 
-const WHITE: [u8; 3] = [255, 255, 255];
-const GOLD: [u8; 3] = [250, 204, 21];
-/// Player 1's colour.
-pub(super) const P1: [u8; 3] = PLAYER_COLOURS[0];
-/// Player 2's colour.
-pub(super) const P2: [u8; 3] = PLAYER_COLOURS[1];
 const OUTLINE: [u8; 3] = [70, 110, 160];
 
 impl LightChase {

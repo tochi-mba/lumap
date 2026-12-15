@@ -20,11 +20,35 @@ pub enum ArcadeSfx {
     LifeLost,
     /// Player caught a falling power capsule.
     PowerUp,
+    /// A beat of Beat Catch's own, when no song gives one.
+    Tick,
+    /// The lowest of the six notes Echo the Room's surfaces sound; each one higher after it.
+    Echo1,
+    /// The second note.
+    Echo2,
+    /// The third note.
+    Echo3,
+    /// The fourth note.
+    Echo4,
+    /// The fifth note.
+    Echo5,
+    /// The highest note.
+    Echo6,
 }
 
 impl ArcadeSfx {
+    /// The six notes, lowest first.
+    pub const ECHO: [Self; 6] = [
+        Self::Echo1,
+        Self::Echo2,
+        Self::Echo3,
+        Self::Echo4,
+        Self::Echo5,
+        Self::Echo6,
+    ];
+
     /// All sound effect variants in stable order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 15] = [
         Self::PaddleBounce,
         Self::BrickBreak,
         Self::PortalWarp,
@@ -33,6 +57,13 @@ impl ArcadeSfx {
         Self::WaveClear,
         Self::LifeLost,
         Self::PowerUp,
+        Self::Tick,
+        Self::Echo1,
+        Self::Echo2,
+        Self::Echo3,
+        Self::Echo4,
+        Self::Echo5,
+        Self::Echo6,
     ];
 }
 
@@ -62,8 +93,22 @@ pub struct ArcadeInput {
     /// Optional normalised pointer Y (`0..=1`, down the picture) from the touchpad or the
     /// canvas.
     pub pointer_y: Option<f32>,
-    /// Player 2's controller, when one sits in that seat: games two can race in read it.
+    /// Player 2's controller, when one sits in that seat and has been pressed since the game
+    /// opened: one that is only switched on is not playing.
     pub player2: Option<PadAim>,
+    /// Where the beat of the song that is heard is, when lumap knows it.
+    pub beat: Option<HeardBeat>,
+}
+
+/// The beat of the song that is heard, at the moment of the step.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HeardBeat {
+    /// Seconds since the latest beat fell.
+    pub since: f32,
+    /// The tempo there, in beats a minute.
+    pub bpm: f32,
+    /// Which beat of its bar that was, 0 to 3.
+    pub in_bar: u8,
 }
 
 /// One more player's controller for a step: where its stick points and whether its Cross / A
@@ -80,6 +125,7 @@ pub struct PadAim {
 
 /// Read-only HUD snapshot for the editor UI card and tests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct ArcadeHud {
     /// Current score.
     pub score: u32,
@@ -104,8 +150,32 @@ pub struct ArcadeHud {
     pub game: super::GameKind,
     /// Player 2's score, when a second player is in the game.
     pub rival_score: Option<u32>,
+    /// The rival is the computer, not a second player (Paint the Room played alone).
+    pub against_computer: bool,
     /// Whole seconds left in a timed round (`None` for a game without a clock).
     pub seconds_left: Option<u32>,
+}
+
+impl ArcadeHud {
+    /// `game` with nothing scored and nothing running, for a game to fill in what it counts.
+    #[must_use]
+    pub(crate) fn of(game: super::GameKind) -> Self {
+        Self {
+            score: 0,
+            high_score: 0,
+            wave: 0,
+            lives: 0,
+            combo: 0,
+            bricks_left: 0,
+            door_unlocked: false,
+            game_over: false,
+            waiting_launch: false,
+            game,
+            rival_score: None,
+            against_computer: false,
+            seconds_left: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

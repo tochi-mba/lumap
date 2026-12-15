@@ -7,6 +7,7 @@ use super::super::super::Editor;
 use super::super::shell::Workspace;
 use crate::theme::PillTone;
 use eframe::egui::{self, RichText};
+use lumap_core::arcade::GameKind;
 
 /// Launches the waiting ball.
 pub const LAUNCH: &str = "Launch";
@@ -59,21 +60,21 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     let Some(hud) = editor.builtin_game_hud() else {
         return;
     };
+    let breaker = hud.game == GameKind::RoomBreaker;
+    let (score, details) = if breaker {
+        (
+            format!("Score: {}", hud.score),
+            format!("Wave: {} | {} lives", hud.wave, hud.lives),
+        )
+    } else {
+        (hud.headline(), hud.details().join(" | "))
+    };
     ui.label(
-        RichText::new(format!("Score: {}", hud.score))
+        RichText::new(score)
             .family(crate::theme::strong_family())
             .color(crate::theme::SIGNAL),
     );
-    match (hud.seconds_left, hud.rival_score) {
-        (Some(secs), rival) => {
-            let p2 = rival.map(|s| format!(" | P2: {s}")).unwrap_or_default();
-            let clock = format!("{}:{:02} left{p2}", secs / 60, secs % 60);
-            ui.label(RichText::new(clock).small());
-        }
-        (None, _) => {
-            ui.label(RichText::new(format!("Wave: {} | {} lives", hud.wave, hud.lives)).small());
-        }
-    }
+    ui.label(RichText::new(details).small());
     if hud.waiting_launch && !paused {
         let launch = crate::theme::primary_button(ui, LAUNCH)
             .on_hover_text("Launch the ball, or start the round's clock (Space or Enter)");
@@ -129,7 +130,14 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
         Some(away) if away.is_back() => away.words(),
         Some(away) => waiting_hint(&away.name, away.seat),
         None if paused => "Paused: Resume game to play on, or Exit to wall to edit surfaces".into(),
-        None => "Space/Enter launch | A/D, Arrows or drag on the canvas to steer | Esc stop".into(),
+        None if breaker => {
+            "Space/Enter launch | A/D, Arrows or drag on the canvas to steer | Esc stop".into()
+        }
+        None => {
+            "Space/Enter or a click presses | WASD, Arrows or drag on the canvas to move | Esc \
+                 stop"
+                .into()
+        }
     };
     ui.label(RichText::new(hint).weak().small());
 }

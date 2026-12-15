@@ -26,7 +26,7 @@ const PINK: [u8; 3] = [244, 114, 182];
 pub(super) type Quad = [[f32; 2]; 4];
 
 /// Which way round a quad's corners go: 1 or -1.
-fn turn_of(quad: &Quad) -> f32 {
+pub(super) fn turn_of(quad: &Quad) -> f32 {
     let area: f32 = (0..4)
         .map(|i| quad[i][0] * quad[(i + 1) % 4][1] - quad[(i + 1) % 4][0] * quad[i][1])
         .sum();
@@ -39,7 +39,7 @@ fn turn_of(quad: &Quad) -> f32 {
 
 /// How far inside the convex `quad` (going round by `turn`) the point `p` is: negative when it
 /// is outside.
-fn depth_in(quad: &Quad, turn: f32, p: [f32; 2]) -> f32 {
+pub(super) fn depth_in(quad: &Quad, turn: f32, p: [f32; 2]) -> f32 {
     let mut inside = f32::MAX;
     for i in 0..4 {
         let (a, b) = (quad[i], quad[(i + 1) % 4]);

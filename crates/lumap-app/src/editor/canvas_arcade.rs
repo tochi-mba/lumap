@@ -32,7 +32,10 @@ pub fn play(
         return;
     };
     let at = Mapping { rect }.to_norm(pos);
-    let launch = response.clicked() && editor.builtin_game_hud().is_some_and(|h| h.waiting_launch);
+    let launch = response.clicked()
+        && editor
+            .builtin_game_hud()
+            .is_some_and(|h| h.waiting_launch || h.game.press_plays());
     let steered = editor.steer_builtin_game_from_canvas(
         output_id,
         [at.x, at.y],

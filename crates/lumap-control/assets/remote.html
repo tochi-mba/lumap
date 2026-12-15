@@ -212,7 +212,7 @@
 
   <section id="tab-game" class="tab-panel" hidden>
     <div class="card">
-      <h2>Room Breaker: gamepad</h2>
+      <h2 id="game-title">Game pad</h2>
       <div id="game-hud" class="hud">Start Game Mode in lumap to steer from your phone.</div>
       <div id="game-difficulty-row" hidden>
         <div class="row-name" id="game-difficulty-name">Difficulty</div>
@@ -223,8 +223,18 @@
         </div>
       </div>
       <div class="row">
-        <label for="game-pad">Paddle</label>
+        <label for="game-pad">Across</label>
         <input type="range" id="game-pad" min="0" max="1" step="0.01" value="0.5">
+      </div>
+      <div id="game-height" hidden>
+        <div class="row">
+          <label for="game-pad-y">Up and down</label>
+          <input type="range" id="game-pad-y" min="0" max="1" step="0.01" value="0.2">
+        </div>
+        <div class="row">
+          <button id="game-up" class="wide">Up</button>
+          <button id="game-down" class="wide">Down</button>
+        </div>
       </div>
       <div class="row">
         <button id="game-restart" class="wide">Restart game</button>

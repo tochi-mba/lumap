@@ -131,6 +131,16 @@ impl Editor {
         crate::room::signals::known_beat(song, into, now)
     }
 
+    /// The same beat for the built-in game, counted from this moment.
+    pub(super) fn beat_for_game(&self) -> Option<lumap_core::arcade::HeardBeat> {
+        let known = self.heard_song_beat(0.0)?;
+        Some(lumap_core::arcade::HeardBeat {
+            since: -known.beat_at as f32,
+            bpm: known.bpm,
+            in_bar: known.in_bar,
+        })
+    }
+
     /// True while something moves by itself and needs every frame: a fade, a list that runs
     /// itself, music, or the show maker at work.
     pub fn show_busy(&self) -> bool {

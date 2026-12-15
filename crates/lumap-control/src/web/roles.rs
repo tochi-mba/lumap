@@ -238,6 +238,8 @@ mod tests {
             pointer_x: None,
             launch: false,
             restart: false,
+            steer_y: None,
+            pointer_y: None,
         };
         let notify = RemoteCommand::Notify {
             topic: "alert".into(),

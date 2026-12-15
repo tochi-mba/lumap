@@ -1,0 +1,54 @@
+---
+id: outline-from-the-shadow
+title: A thing's outline is read from the shadow it throws in the projector's light
+status: open
+priority: 2
+area: scan
+files: [.claude/skills/lumap-show/references/fitting.md, crates/lumap-vision/src/unreached.rs, crates/lumap-session/src/scan/surface/mod.rs]
+depends: [direct-light-decides, one-line-for-each-side]
+added: 2026-12-15
+---
+The plan: Read the outline from the shadow.
+
+What: The shadow an object throws on the wall is bounded by the last rays that just pass the
+object. Carried through the wall's own map, the far border of the shadow *is* the object's outline
+in projector pixels.
+Why: At black, shiny or round things the object has no readings to carry its side with. The wall
+behind is usually easy to read. `fitting.md` describes the bowl whose lip had to be found by hand
+from where readings stop and start. This also answers a question the photo cannot: on a round
+object the camera and the projector see *different* outlines, and only the projector's matters.
+How:
+1. `D` = the direct light (stripe minus inverse, from `one-clean-photo-in-true-light`, in true
+   light) divided by its value on the lit wall nearby. The shadow is where D falls under a tenth.
+   White minus black is not enough: stage six found a shadow that bounced light had lifted by 31
+   levels, over three times the limit in `unreached.rs`. Without stripe photos use W - B and
+   measure D from the shadow's own level up to the wall's.
+2. For each step from `every-edge-says-what-it-is`, walk away from the object along the jump
+   direction, across the shadow, to where light returns. Fit that border with the same line or
+   curve fit, at D = 0.5.
+3. Carry it with the **wall's** H to projector px. No reading on the object is used.
+4. Which sides: only those where the shadow lies on the camera's side of the object. With the
+   camera left of the projector that is the left side. The others keep
+   `sides-carried-by-their-owner`.
+5. Where both exist and the object is flat, they must agree. The difference tests both the map and
+   the edge. For round things use the shadow.
+6. The border is slightly soft, because the projector's lens is not a point. The middle of the
+   ramp in true light is still the right place.
+Files: new `crates/lumap-vision/src/side/shadow_edge.rs`; `crates/lumap-vision/src/unreached.rs`
+(relative limit, linear light); `crates/lumap-session/src/scan/surface/mod.rs`.
+Needs: `one-clean-photo-in-true-light`, `every-edge-says-what-it-is`,
+`one-clean-photo-in-true-light`, the wall's flat map. Gives masks and round things a side in
+projector px.
+Risk and fallback: the shadow falls on another object or a corner of the room: require that the
+pixels just beyond the border belong to one flat face with at least 30 readings; otherwise do not
+use it.
+Done when: a synthetic black box and a ball in front of a wall have their shadow-side outline
+within 1.5 projector px of the truth with no reading on either. On the wall: a dark or shiny
+object is outlined with no light landing behind it on that side.
+Size: medium. Value: 4. Sure: 4.
+
+Stages 1 to 8, their order and who owns what are in docs/plans/one-scan.md. Marks: [code] read in
+the source, [real] or [scan] measured on saved scans of one room with one phone and one projector,
+[sim] a small simulation, [calc] worked out, [read] read in the paper, [docs] from the skill,
+[found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
+on it. Found on 2026-12-15.
