@@ -6,6 +6,7 @@
 //! post-process (colour, edge blend, master, blackout).
 
 use crate::gpu_cache::UseClock;
+use crate::gpu_context::light_supported;
 use crate::scene::{BeamRaster, MaskRaster, Post, Scene};
 use image::RgbaImage;
 use lumap_core::blend::BlendCurve;
@@ -17,7 +18,7 @@ use std::time::{Duration, Instant};
 
 pub use crate::gpu_context::{
     instance_descriptor, preferred_backends, preferred_backends_for, GpuContext, GpuError,
-    COMPOSITE_FORMAT,
+    COMPOSITE_FORMAT, LIGHT_FORMAT,
 };
 
 #[repr(C)]
@@ -35,7 +36,8 @@ pub(super) struct SurfaceUniforms {
     pub(super) level: f32,
     /// 1 when the source map below is used in place of the crop.
     pub(super) mapped: f32,
-    pub(super) _pad: f32,
+    /// 1 when the source is decoded to light before it is blended.
+    pub(super) linear_light: f32,
     /// The source map's rows, each padded to four.
     pub(super) map: [[f32; 4]; 3],
 }
@@ -51,7 +53,8 @@ struct PostUniforms {
 }
 
 impl PostUniforms {
-    fn from_post(post: &Post) -> Self {
+    /// `linear` says whether the composite holds light.
+    fn from_post(post: &Post, linear: bool) -> Self {
         let b = post.blend.sanitised();
         let curve = |c: BlendCurve| match c {
             BlendCurve::Linear => 0,
@@ -88,7 +91,7 @@ impl PostUniforms {
                 post.master as f32,
                 if post.blackout { 1.0 } else { 0.0 },
                 post.color.sharpen.clamp(0.0, 2.0) as f32,
-                0.0,
+                if linear { 1.0 } else { 0.0 },
             ],
             gain: [
                 chan(post.color.gain[0]),
@@ -136,6 +139,8 @@ pub(super) struct Composite {
     pub(super) uniforms: wgpu::Buffer,
     pub(super) width: u32,
     pub(super) height: u32,
+    /// Whether it holds light.
+    linear: bool,
     /// The beam dimming bound to the post pass, `None` for the clear texture.
     pub(super) beam: Option<Arc<BeamRaster>>,
     /// The scene it holds, `None` until it is first drawn.
@@ -151,7 +156,10 @@ pub struct GpuRenderer {
     pub(super) queue: wgpu::Queue,
     pub(super) sampler: wgpu::Sampler,
     pub(super) surface_layout: wgpu::BindGroupLayout,
-    surface_pipelines: HashMap<BlendMode, wgpu::RenderPipeline>,
+    /// By blend mode, and whether the composite holds light.
+    surface_pipelines: HashMap<(BlendMode, bool), wgpu::RenderPipeline>,
+    /// Whether this device can mix in linear light; one that cannot mixes as if not asked.
+    light: bool,
     post_layout: wgpu::BindGroupLayout,
     post_module: wgpu::ShaderModule,
     post_pipeline_layout: wgpu::PipelineLayout,
@@ -249,13 +257,23 @@ impl GpuRenderer {
                 bind_group_layouts: &[Some(&surface_layout)],
                 ..Default::default()
             });
+        let light = light_supported(&device);
+        if !light {
+            log::warn!("this graphics card cannot mix in linear light: projectors set to it mix as usual");
+        }
         let mut surface_pipelines = HashMap::new();
-        for mode in [
+        let modes = [
             BlendMode::Normal,
             BlendMode::Add,
             BlendMode::Multiply,
             BlendMode::Screen,
-        ] {
+        ];
+        let formats = [(false, COMPOSITE_FORMAT), (true, LIGHT_FORMAT)];
+        for (mode, (linear, format)) in modes
+            .into_iter()
+            .flat_map(|m| formats.into_iter().map(move |f| (m, f)))
+            .filter(|(_, (linear, _))| light || !linear)
+        {
             let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("lumap surface"),
                 layout: Some(&surface_pipeline_layout),
@@ -281,7 +299,7 @@ impl GpuRenderer {
                     entry_point: Some("fs_main"),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     targets: &[Some(wgpu::ColorTargetState {
-                        format: COMPOSITE_FORMAT,
+                        format,
                         blend: Some(blend_state(mode)),
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
@@ -289,7 +307,7 @@ impl GpuRenderer {
                 multiview_mask: None,
                 cache: None,
             });
-            surface_pipelines.insert(mode, pipeline);
+            surface_pipelines.insert((mode, linear), pipeline);
         }
         let post_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("lumap post"),
@@ -335,6 +353,7 @@ impl GpuRenderer {
             sampler,
             surface_layout,
             surface_pipelines,
+            light,
             post_layout,
             post_module,
             post_pipeline_layout,
@@ -418,7 +437,8 @@ impl GpuRenderer {
             return drawn;
         }
         self.shared.remove(key);
-        self.ensure_composite(key, width, height);
+        let linear = scene.post.color.linear_light && self.light;
+        self.ensure_composite(key, width, height, linear);
         self.ensure_beam(key, scene.beam.as_ref());
         let redraw = self
             .composites
@@ -426,7 +446,7 @@ impl GpuRenderer {
             .and_then(|c| c.scene.as_ref())
             .is_none_or(|held| !held.same_draws(scene));
         if redraw {
-            self.composite(key, scene);
+            self.composite(key, scene, linear);
         }
         self.touch(key, scene);
         let drawn = self.alloc_gen();
@@ -434,7 +454,7 @@ impl GpuRenderer {
             self.queue.write_buffer(
                 &composite.uniforms,
                 0,
-                bytemuck::bytes_of(&PostUniforms::from_post(&scene.post)),
+                bytemuck::bytes_of(&PostUniforms::from_post(&scene.post, linear)),
             );
             composite.scene = Some(scene.clone());
             composite.drawn = drawn;
@@ -470,11 +490,11 @@ impl GpuRenderer {
     }
 
     /// Draws `scene`'s surfaces into the composite named `key`.
-    fn composite(&mut self, key: &str, scene: &Scene) {
+    fn composite(&mut self, key: &str, scene: &Scene, linear: bool) {
         let draws: Vec<(wgpu::Buffer, wgpu::Buffer, u32, wgpu::BindGroup, BlendMode)> = scene
             .draws
             .iter()
-            .filter_map(|d| self.prepare_draw(key, d))
+            .filter_map(|d| self.prepare_draw(key, d, linear))
             .collect();
         let Some(composite) = self.composites.get(key) else {
             return;
@@ -506,7 +526,7 @@ impl GpuRenderer {
             multiview_mask: None,
         });
         for (vb, ib, count, bind_group, mode) in &draws {
-            pass.set_pipeline(&self.surface_pipelines[mode]);
+            pass.set_pipeline(&self.surface_pipelines[&(*mode, linear)]);
             pass.set_bind_group(0, bind_group, &[]);
             pass.set_vertex_buffer(0, vb.slice(..));
             pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
@@ -628,9 +648,9 @@ impl GpuRenderer {
             .retain(|k, from| keep(k) && composites.contains_key(from));
     }
 
-    fn ensure_composite(&mut self, key: &str, width: u32, height: u32) {
+    fn ensure_composite(&mut self, key: &str, width: u32, height: u32, linear: bool) {
         if let Some(c) = self.composites.get(key) {
-            if c.width == width && c.height == height {
+            if c.width == width && c.height == height && c.linear == linear {
                 return;
             }
         }
@@ -644,7 +664,11 @@ impl GpuRenderer {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: COMPOSITE_FORMAT,
+            format: if linear {
+                LIGHT_FORMAT
+            } else {
+                COMPOSITE_FORMAT
+            },
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         });
@@ -664,6 +688,7 @@ impl GpuRenderer {
                 uniforms,
                 width,
                 height,
+                linear,
                 beam: None,
                 scene: None,
                 drawn: 0,

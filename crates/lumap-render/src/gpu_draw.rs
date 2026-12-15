@@ -250,6 +250,7 @@ impl GpuRenderer {
         &mut self,
         key: &str,
         draw: &SurfaceDraw,
+        linear: bool,
     ) -> Option<(wgpu::Buffer, wgpu::Buffer, u32, wgpu::BindGroup, BlendMode)> {
         let (vb, ib) = self.mesh_buffers(draw)?;
         let uniforms = SurfaceUniforms {
@@ -262,7 +263,7 @@ impl GpuRenderer {
             opacity: draw.opacity as f32,
             level: draw.level as f32,
             mapped: if draw.source_map.is_some() { 1.0 } else { 0.0 },
-            _pad: 0.0,
+            linear_light: if linear { 1.0 } else { 0.0 },
             map: {
                 let m = draw
                     .source_map

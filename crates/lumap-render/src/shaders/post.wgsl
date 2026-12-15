@@ -5,7 +5,7 @@ struct PostUniforms {
     widths: vec4<f32>,   // left, right, top, bottom
     curves: vec4<u32>,   // 0 linear, 1 smooth, 2 cosine
     params: vec4<f32>,   // blend gamma, brightness, contrast, output gamma
-    params2: vec4<f32>,  // master, blackout, sharpen, unused
+    params2: vec4<f32>,  // master, blackout, sharpen, 1: the composite is light
     gain: vec4<f32>,     // R, G, B channel gains, 1.0
 };
 
@@ -52,6 +52,14 @@ fn edge(width: f32, kind: u32, d: f32) -> f32 {
     return curve(kind, d / width);
 }
 
+// Light as an sRGB-encoded colour: lumap_render::software::from_light.
+fn from_light(c_in: vec3<f32>) -> vec3<f32> {
+    let c = clamp(c_in, vec3<f32>(0.0), vec3<f32>(1.0));
+    let low = c * 12.92;
+    let high = 1.055 * pow(c, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055);
+    return select(high, low, c <= vec3<f32>(0.0031308));
+}
+
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     if u.params2.y > 0.5 {
@@ -67,6 +75,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let b = textureSample(composite, samp, in.uv + vec2<f32>(0.0, texel.y)).rgb;
         let mean = (l + r + t + b) * 0.25;
         c_in = clamp(c_in + u.params2.z * (c_in - mean), vec3<f32>(0.0), vec3<f32>(1.0));
+    }
+    if u.params2.w > 0.5 {
+        c_in = from_light(c_in);
     }
     let x = in.uv.x;
     let y = in.uv.y;

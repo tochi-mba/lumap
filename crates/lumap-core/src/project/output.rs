@@ -20,6 +20,12 @@ pub struct ColorAdjust {
     /// Per-channel output gain `[R, G, B]` in `0.0..=2.0` (`[1, 1, 1]` is neutral).
     #[serde(default = "default_gain", skip_serializing_if = "is_unit_gain")]
     pub gain: [f64; 3],
+    /// Mix the surfaces in linear light, the way light itself adds up: a half-faded picture
+    /// sends out half its light, two pictures crossfade without a dip, and soft mask edges and
+    /// added layers keep their colour (`/output/<id>/linear_light`). Off by default: it
+    /// makes everything partly see-through brighter than a show made without it expects.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub linear_light: bool,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde hands `skip_serializing_if` a reference.
@@ -43,6 +49,7 @@ impl Default for ColorAdjust {
             gamma: 1.0,
             sharpen: 0.0,
             gain: [1.0, 1.0, 1.0],
+            linear_light: false,
         }
     }
 }

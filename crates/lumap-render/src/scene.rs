@@ -359,7 +359,8 @@ impl Scene {
     /// the post pass then does to it.
     #[must_use]
     pub fn same_draws(&self, other: &Self) -> bool {
-        self.draws.len() == other.draws.len()
+        self.post.color.linear_light == other.post.color.linear_light
+            && self.draws.len() == other.draws.len()
             && self
                 .draws
                 .iter()
