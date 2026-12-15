@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   RELEASE_API, RELEASES_PAGE, SUPPORTED, detectPlatform, applyPlatform, findInstaller, formatSize,
   describeRelease, fetchRelease, decorateDownload, wireMenu, wireCopyButtons,
-  wireDocsSearch, start,
+  start,
 } from '../../site/app.js';
 import { FakeDocument, FakeElement } from './fake-dom.mjs';
 
@@ -210,66 +210,4 @@ test('without a clipboard a copy reports failure', async () => {
   start(doc, {});
   await button.fire('click');
   assert.equal(button.textContent, 'Copy failed');
-});
-
-test('docs search filters guides and TOC links, and clears cleanly', async () => {
-  wireDocsSearch(new FakeDocument());
-
-  const minimal = new FakeDocument();
-  const minInput = new FakeElement();
-  const secA = new FakeElement({ id: 'games', text: 'Unity Stage Kit Spout' });
-  const secB = new FakeElement({ id: 'companion', text: 'AI Companion SafeMap' });
-  minimal.byId['docs-search'] = minInput;
-  minimal.bySelector['[data-doc-section]'] = [secA, secB];
-  wireDocsSearch(minimal);
-  minInput.value = 'unity';
-  await minInput.fire('input');
-  assert.equal(secA.hidden, false);
-  assert.equal(secB.hidden, true);
-
-  const full = new FakeDocument();
-  const input = new FakeElement();
-  const empty = new FakeElement({ hidden: true });
-  const status = new FakeElement();
-  const clearBtn = new FakeElement({ hidden: true });
-  const resetBtn = new FakeElement();
-  const s1 = new FakeElement({ id: 'games', text: 'Unity Spout Guide' });
-  const s2 = new FakeElement({ id: 'controllers', text: 'DS4Windows Haptics' });
-  const l1 = new FakeElement({ href: '#games' });
-  const l2 = new FakeElement({});
-  full.byId['docs-search'] = input;
-  full.byId['docs-empty'] = empty;
-  full.byId['docs-search-status'] = status;
-  full.byId['docs-search-clear'] = clearBtn;
-  full.byId['docs-reset'] = resetBtn;
-  full.bySelector['[data-doc-section]'] = [s1, s2];
-  full.bySelector['.docs-toc a[data-doc-link]'] = [l1, l2];
-  wireDocsSearch(full);
-
-  input.value = 'unity';
-  await input.fire('input');
-  assert.equal(status.textContent, '1 guide');
-  assert.equal(empty.hidden, true);
-  assert.equal(l1.hidden, false);
-  assert.equal(l2.hidden, true);
-  assert.equal(clearBtn.hidden, false);
-
-  await clearBtn.fire('click');
-  assert.equal(input.value, '');
-  assert.equal(input.focused, true);
-  assert.equal(status.textContent, '2 guides');
-  assert.equal(l2.hidden, false);
-  assert.equal(clearBtn.hidden, true);
-
-  input.value = 'nomatch';
-  await input.fire('input');
-  assert.equal(status.textContent, '0 guides');
-  assert.equal(empty.hidden, false);
-
-  await resetBtn.fire('click');
-  assert.equal(input.value, '');
-  assert.equal(status.textContent, '2 guides');
-  assert.equal(empty.hidden, true);
-  assert.equal(s1.hidden, false);
-  assert.equal(s2.hidden, false);
 });

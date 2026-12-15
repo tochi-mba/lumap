@@ -9,6 +9,7 @@
 mod markdown;
 mod nav;
 mod picture;
+mod search;
 mod shell;
 
 use anyhow::Context as _;
@@ -264,6 +265,7 @@ fn build(root: &Path) -> anyhow::Result<(BTreeMap<String, Vec<u8>>, Vec<String>)
     }
     let mut out = BTreeMap::new();
     let mut pictures = BTreeMap::new();
+    let mut found = Vec::new();
     for (section, entry) in nav.pages() {
         let Some(source) = sources.get(&entry.file) else {
             continue;
@@ -280,6 +282,12 @@ fn build(root: &Path) -> anyhow::Result<(BTreeMap<String, Vec<u8>>, Vec<String>)
         for (line, why) in &body.problems {
             problems.push(format!("docs/{}:{line}: {why}", entry.file));
         }
+        found.push(search::page(
+            section,
+            entry,
+            &source.headings,
+            &body.passages,
+        ));
         let mut related = Vec::new();
         for to in &source.front.related {
             let file = join(&format!("docs/{}", entry.file), to).unwrap_or_default();
@@ -302,6 +310,7 @@ fn build(root: &Path) -> anyhow::Result<(BTreeMap<String, Vec<u8>>, Vec<String>)
         out.insert(entry.html(), shell::page(&nav, &page).into_bytes());
     }
     out.append(&mut pictures);
+    out.insert("docs/search.json".into(), search::file(&found)?.into_bytes());
     out.insert("docs.html".into(), shell::front(&nav).into_bytes());
     out.insert("sitemap.xml".into(), sitemap(root, &nav)?.into_bytes());
     Ok((out, problems))

@@ -264,6 +264,14 @@ fn a_small_site_is_made_once_and_then_stays_current() {
     let map = std::fs::read_to_string(repo.0.join("site/sitemap.xml")).unwrap();
     assert!(map.contains("lumap/docs/rig/b.html</loc>"), "{map}");
 
+    let list = std::fs::read_to_string(repo.0.join("site/docs/search.json")).unwrap();
+    assert!(
+        list.contains("{\"section\":\"Rig\",\"title\":\"B\",\"url\":\"rig/b.html\",\"parts\":[[\"\",\"\",")
+            && list.contains("[\"Two\",\"two\","),
+        "{list}"
+    );
+    assert!(a.contains("data-index=\"../search.json\""), "{a}");
+
     // Windows line endings are the same page; a changed or left-over one is not.
     repo.write("site/docs/rig/a.html", &a.replace('\n', "\r\n"));
     run(&repo.0, false).unwrap();

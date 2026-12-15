@@ -23,6 +23,22 @@ html{scroll-padding-top:88px}
 .docs-page{min-width:0;max-width:74ch;font-size:17px;line-height:1.7}
 
 .docs-sidebar{display:flex;flex-direction:column;gap:12px;min-width:0}
+.docs-find{min-width:0;font-size:15px}
+.no-js .docs-find{display:none}
+.docs-find label{display:block;margin-bottom:6px;font-weight:700;font-size:14px}
+.docs-find input{width:100%;min-height:44px;padding:0 14px;border:1px solid var(--muted);border-radius:var(--radius-s);background:var(--ink);color:var(--text);font:inherit;font-size:16px}
+.docs-find input::placeholder{color:var(--muted);opacity:1}
+.docs-find ul{list-style:none;margin:8px 0 0;padding:0;border:1px solid var(--line);border-radius:var(--radius-m);background:var(--panel);overflow:hidden}
+.docs-find li + li{border-top:1px solid var(--line)}
+.docs-find li a{display:block;padding:10px 14px;border-left:3px solid transparent;color:var(--text);line-height:1.4;overflow-wrap:anywhere}
+.docs-find li a:hover,.docs-find li[aria-selected="true"] a{border-left-color:var(--signal);background:var(--raised);text-decoration:none}
+.docs-find li strong{display:block}
+.docs-find li small,.docs-find li p{font-size:13px;color:var(--muted)}
+.docs-find mark{background:none;color:var(--signal)}
+.docs-find > p{margin-top:6px;font-size:14px;color:var(--muted)}
+.docs-find > p:empty{display:none}
+.docs-find > p a{text-decoration:underline;text-underline-offset:3px}
+.docs-hero .docs-find{max-width:640px;margin-top:10px}
 .docs-toc-toggle,.page-toc-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:0 16px;border-radius:var(--radius-s);border:1px solid var(--line);background:var(--raised);color:var(--text);font-weight:700;font-size:15px;cursor:pointer}
 .docs-toc-toggle::after,.page-toc-toggle::after{content:"+";color:var(--signal);font-size:20px;line-height:1}
 [aria-expanded="true"].docs-toc-toggle::after,[aria-expanded="true"].page-toc-toggle::after{content:"-"}

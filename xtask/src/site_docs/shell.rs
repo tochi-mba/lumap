@@ -56,10 +56,10 @@ pub fn front(nav: &Nav) -> String {
       <p class="eyebrow signal">lumap docs</p>
       <h1>Documentation</h1>
       <p class="hero-lede">How to put a picture on a wall with a projector, and what to do next. New here? Start at the top. Stuck? Go to Troubleshooting under Reference.</p>
-    </section>
-    <div class="docs-cards">
 "#,
     );
+    main.push_str(&search_box(path));
+    main.push_str("    </section>\n    <div class=\"docs-cards\">\n");
     for section in &nav.sections {
         let _ = writeln!(
             main,
@@ -97,7 +97,11 @@ pub fn front(nav: &Nav) -> String {
 fn tree(nav: &Nav, path: &str) -> String {
     let mut out = String::from(
         r#"      <div class="docs-sidebar">
-        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+"#,
+    );
+    out.push_str(&search_box(path));
+    out.push_str(
+        r#"        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
 "#,
     );
@@ -127,6 +131,23 @@ fn tree(nav: &Nav, path: &str) -> String {
     }
     out.push_str("        </nav>\n      </div>\n");
     out
+}
+
+/// The search box and its results. Hidden without scripts: the tree is there to be read.
+fn search_box(path: &str) -> String {
+    format!(
+        r#"        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs</label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Press / to search" data-index="{index}">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="{glossary}">glossary</a>, or see <a href="{trouble}">Troubleshooting</a>.</p>
+        </div>
+"#,
+        index = relative(path, "docs/search.json"),
+        glossary = relative(path, "docs/reference/glossary.html"),
+        trouble = relative(path, "docs/reference/troubleshooting.html"),
+    )
 }
 
 /// "On this page": the `##` and `###` headings. Nothing for a page with fewer than two.
@@ -313,6 +334,7 @@ fn document(path: &str, title: &str, description: &str, main: &str) -> String {
   </footer>
   <script type="module" src="{script}"></script>
   <script type="module" src="{docs_script}"></script>
+  <script type="module" src="{search_script}"></script>
 </body>
 </html>
 "##,
@@ -321,6 +343,7 @@ fn document(path: &str, title: &str, description: &str, main: &str) -> String {
         docs_styles = at("docs.css"),
         script = at("app.js"),
         docs_script = at("docs.js"),
+        search_script = at("search.js"),
         home = at("index.html"),
         docs = at("docs.html"),
     )
