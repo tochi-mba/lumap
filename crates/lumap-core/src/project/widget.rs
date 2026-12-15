@@ -231,11 +231,36 @@ impl WidgetStyle {
     }
 }
 
+/// `text` (a show or room file) with the widget sources that lumap up to 0.14.0 wrote with two
+/// `kind` keys (`kind = "widget"`, then the widget's own) made readable: the second becomes
+/// `widget`. Any other text comes back as it is.
+#[must_use]
+pub fn repair_widget_sources(text: &str) -> std::borrow::Cow<'_, str> {
+    const TAG: &str = "kind = \"widget\"";
+    if !text.contains(TAG) {
+        return text.into();
+    }
+    let mut out = String::with_capacity(text.len() + 16);
+    let mut after_tag = false;
+    for line in text.split_inclusive('\n') {
+        match line.strip_prefix("kind = ").filter(|_| after_tag) {
+            Some(value) => {
+                out.push_str("widget = ");
+                out.push_str(value);
+            }
+            None => out.push_str(line),
+        }
+        after_tag = line.trim_end() == TAG;
+    }
+    out.into()
+}
+
 /// Persistent settings for a `SourceKind::Widget` live source.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WidgetConfig {
-    /// Which widget family this source draws.
-    #[serde(default)]
+    /// Which widget family this source draws. Written as `widget`: a source writes its own
+    /// `kind` into the same table, and two keys of one name make a file that cannot be read.
+    #[serde(default, rename = "widget", alias = "kind")]
     pub kind: WidgetKind,
     /// Visual framing preset.
     #[serde(default)]

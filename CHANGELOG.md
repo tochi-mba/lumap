@@ -8,6 +8,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A show or ambient room with a room widget in it (moon and sun, breath pacer, timer, any of them) can be opened again. lumap wrote the widget's source with two `kind` keys, which no reader accepts, so the saved show and its autosave were refused. Files already written that way open too.
+- A controller that goes away can no longer freeze lumap. Rumble and light bar commands went to the controller helper from the frame loop, which waited for ever once the helper stopped reading; they now go through a thread of their own.
+- When lumap does freeze, the log says so and names the part of the frame it was in ("lumap has stopped answering").
+- The Now Playing and System HUD helpers end when lumap is ended from outside (Task Manager, a crash) instead of running on.
 - A Wi-Fi action camera now shows its picture. lumap spoke a guessed protocol to it ("The camera did not start: lumap keeps trying", the log said `RTSP 404 Not Found`); it now speaks the one measured on the camera: streaming is asked for on the control channel first (with requests the camera understands, and the channel held open), the stream is `/?action=stream` with its video track at `/track0`, replies with a body are read whole, and the picture is read as it comes, bare RTP down the same connection, each picture a whole JPEG.
 - An action camera's stream is opened once and never closed, because the camera gives one each time it is switched on: closing the Rig panel, a camera restarted for sending black, or a scan ending no longer costs the picture. Once the stream has ended the card says to take the camera's battery out and put it back, and lumap leaves the camera alone until it has been away and come back.
 - A camera card under *Look through* says why its camera did not start (not on its Wi-Fi, held by another app, which step it refused), not only that it did not.

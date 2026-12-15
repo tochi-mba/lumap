@@ -243,7 +243,11 @@ $tick = 0
 while ($true) {
     $volStr = 'NA|0|0.0000'
     try { $volStr = [LumapAudioProbe]::Poll() } catch {}
-    if (($tick % 12) -eq 0) { $cached = ReadTrack $wantArt $cached.Key }
+    if (($tick % 12) -eq 0) {
+        # lumap was ended from outside: nobody is left to end this.
+        if (-not (Get-Process -Id $env:LUMAP_PID -ErrorAction SilentlyContinue)) { break }
+        $cached = ReadTrack $wantArt $cached.Key
+    }
     [Console]::Out.WriteLine("$volStr`t$($cached.Line)")
     [Console]::Out.Flush()
     $tick++
@@ -271,6 +275,7 @@ fn windows_script(streaming: bool) -> String {
 fn spawn_powershell(script: &str, want_art: bool) -> std::io::Result<std::process::Child> {
     super::background("powershell")
         .env("LUMAP_WANT_ART", if want_art { "1" } else { "0" })
+        .env("LUMAP_PID", std::process::id().to_string())
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())

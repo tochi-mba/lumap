@@ -122,10 +122,11 @@ pub fn parse_windows_line(line: &str) -> Option<Reading> {
 /// The script the Windows reader runs: one line every [`EVERY`] until it is ended.
 fn windows_script() -> String {
     let every = EVERY.as_secs().max(1);
+    let lumap = std::process::id();
     format!(
         "$ErrorActionPreference = 'SilentlyContinue';\
          function N($v) {{ if ($null -eq $v) {{ -1 }} else {{ [int][math]::Round([double]$v) }} }};\
-         while ($true) {{\
+         while (Get-Process -Id {lumap} -ErrorAction SilentlyContinue) {{\
            $c = (Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter 'Name=''_Total''').PercentProcessorTime;\
            $o = Get-CimInstance Win32_OperatingSystem;\
            $m = $null; if ($o.TotalVisibleMemorySize) {{ $m = 100 - 100 * $o.FreePhysicalMemory / $o.TotalVisibleMemorySize }};\
@@ -549,6 +550,9 @@ mod tests {
         assert!(parse_windows_line("WARNING: something").is_none());
         assert!(parse_windows_line("").is_none());
         assert!(windows_script().contains("lumap-telemetry"));
+        // Ends by itself when lumap is ended from outside.
+        let alive = format!("while (Get-Process -Id {} ", std::process::id());
+        assert!(windows_script().contains(&alive));
     }
 
     #[test]

@@ -26,6 +26,7 @@ pub const fn can_relaunch(count: u32) -> bool {
 pub struct Heartbeat {
     start: Instant,
     last_ms: Arc<AtomicU64>,
+    doing: Arc<Mutex<&'static str>>,
 }
 
 impl Default for Heartbeat {
@@ -40,7 +41,27 @@ impl Heartbeat {
         Self {
             start: Instant::now(),
             last_ms: Arc::new(AtomicU64::new(0)),
+            doing: Arc::new(Mutex::new("")),
         }
+    }
+
+    /// Says what the frame is doing from here on; empty between frames, when an editor with
+    /// nothing to draw rests for as long as it likes.
+    pub fn doing(&self, what: &'static str) {
+        *self
+            .doing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = what;
+    }
+
+    /// What a frame that has gone on for longer than `limit` is stuck in.
+    #[must_use]
+    pub fn stuck_in(&self, limit: Duration) -> Option<&'static str> {
+        let what = *self
+            .doing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        (!what.is_empty() && stalled(self.since_last(), limit)).then_some(what)
     }
 
     /// Records a frame.
@@ -184,6 +205,18 @@ mod tests {
         assert!(hb.since_last() >= Duration::from_millis(25));
         hb.beat();
         assert!(hb.since_last() < Duration::from_millis(25));
+    }
+
+    #[test]
+    fn a_frame_that_hangs_names_its_part_and_a_resting_editor_is_not_stuck() {
+        let hb = Heartbeat::new();
+        hb.beat();
+        std::thread::sleep(Duration::from_millis(30));
+        let limit = Duration::from_millis(10);
+        assert_eq!(hb.stuck_in(limit), None, "between frames");
+        hb.doing("the panels");
+        assert_eq!(hb.stuck_in(limit), Some("the panels"));
+        assert_eq!(hb.stuck_in(Duration::from_mins(1)), None);
     }
 
     #[test]
