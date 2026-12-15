@@ -51,6 +51,18 @@ pub fn open_placed_window(editor: &mut Editor, projector: &str) {
     }
 }
 
+/// Room effect `effect` as it starts, drawn for `projector`.
+pub fn effect_kind(projector: &str, effect: RoomEffect) -> SourceKind {
+    SourceKind::Room {
+        projector: projector.to_string(),
+        effect,
+        color: [1.0, 1.0, 1.0, 1.0],
+        speed: 1.0,
+        text: String::new(),
+        tuning: lumap_core::project::RoomTuning::default(),
+    }
+}
+
 /// Puts a room effect (such as `Snow that settles`) live across the entire `projector` frame so
 /// scanned ledges and shadows align 1:1 with the real wall, and across every other scanned
 /// projector's frame with it: the whole room.
@@ -59,14 +71,7 @@ pub fn apply_room_effect(
     projector: &str,
     effect: RoomEffect,
 ) -> Result<String, String> {
-    let kind = SourceKind::Room {
-        projector: projector.to_string(),
-        effect,
-        color: [1.0, 1.0, 1.0, 1.0],
-        speed: 1.0,
-        text: String::new(),
-        tuning: lumap_core::project::RoomTuning::default(),
-    };
+    let kind = effect_kind(projector, effect);
     let status = if editor.scans.get(projector).is_some() {
         if effect == RoomEffect::Snow {
             format!("Snow that settles is live on {projector} - settling on scanned ledges")

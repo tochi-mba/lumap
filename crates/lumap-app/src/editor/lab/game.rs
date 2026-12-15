@@ -168,9 +168,10 @@ pub fn act(app: &mut LumapApp, action: &Action) -> Result<Option<Value>, String>
             }
             if let Some(id) = test {
                 let t = e.sources.time();
-                if !e.test_rule(id, t) {
+                if !e.project.rules.iter().any(|r| r.id == *id) {
                     return Err(format!("No automation rule {id}."));
                 }
+                e.try_rule(id, t, std::time::Instant::now())?;
             }
             Ok(Some(automations_state(app)))
         }

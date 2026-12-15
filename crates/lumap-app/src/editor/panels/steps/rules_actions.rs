@@ -408,7 +408,7 @@ mod tests {
             h.run();
             h.get_by_label("+ Sunset -> Evening").click();
             h.run();
-            h.get_by_label("Try it").click();
+            h.get_by_label_contains("Try it: ").click();
             h.run();
         }
 
@@ -448,7 +448,7 @@ mod tests {
             assert!(h
                 .query_by_label("Live trace: Waiting: not triggered yet")
                 .is_some());
-            h.get_by_label("Try it").click();
+            h.get_by_label_contains("Try it: ").click();
             h.run();
             h.get_by_label("Cooldown 5 s for sunset_evening").click();
             h.run();

@@ -106,7 +106,7 @@ pub fn show(ui: &mut egui::Ui, projector: &str, layers: &mut Layers, actions: &m
     ui.menu_button(TRY, |ui| {
         for (label, effect) in EFFECTS {
             if ui.button(label).clicked() {
-                actions.quick_room_effect = Some(effect);
+                actions.try_effect = Some(effect);
                 ui.close();
             }
         }

@@ -50,8 +50,9 @@ pub fn attach(r: &egui::Response, editor: &Editor, rule: &Rule) -> Option<Pick> 
     let mut pick = None;
     r.context_menu(|ui| {
         if ui
-            .button(TRY)
-            .on_hover_text("Runs the THEN DO actions now, skipping the cooldown")
+            .add_enabled(!editor.show_mode, egui::Button::new(TRY))
+            .on_hover_text("Does what it does, for real, without waiting for its moment")
+            .on_disabled_hover_text(lumap_session::state::rule_tries::NOT_IN_A_SHOW)
             .clicked()
         {
             pick = Some(Pick::Try);
@@ -99,7 +100,9 @@ pub fn apply(editor: &mut Editor, id: &str, pick: Pick) {
     match pick {
         Pick::Try => {
             let now_s = editor.sources.time();
-            editor.test_rule(id, now_s);
+            if let Err(why) = editor.try_rule(id, now_s, std::time::Instant::now()) {
+                editor.problem(why);
+            }
         }
         Pick::Enable(on) => {
             editor.set_rule_enabled(id, on);

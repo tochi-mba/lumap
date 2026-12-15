@@ -324,11 +324,10 @@ fn edit_on_wall_group(
     if !editor.edit_on_wall {
         canvas.hands_map = false;
     } else if hands_offered {
-        crate::theme::toggle(ui, &mut canvas.hands_map, "Hands")
-            .on_hover_text(
-                "With Edit on the wall on: pinch near a corner on the real wall to grab and \
+        crate::theme::toggle(ui, &mut canvas.hands_map, "Hands").on_hover_text(
+            "With Edit on the wall on: pinch near a corner on the real wall to grab and \
                  move it",
-            );
+        );
     }
 }
 
