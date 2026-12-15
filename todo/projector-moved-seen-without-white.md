@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-vision/src/shadow.rs, crates/lumap-vision/src/follow.rs, crates/lumap-session/src/follow.rs, crates/lumap-app/src/editor/follow_run.rs, crates/lumap-session/src/state/ambient_presence.rs, crates/lumap-core/src/presence.rs]
-depends: [position-check-stops-flashing-the-room]
+depends: [position-check-stops-flashing-the-room, what-the-camera-should-see]
 added: 2026-12-15
 ---
 The plan: A position check nobody sees.

@@ -52,3 +52,15 @@ What is wrong: **Each check also throws the scene away and shows the old show. S
 Paths: `core`, `session`, `app`, `sources`, `vision` stand for crates/lumap-core/src and so on;
 `state/` is crates/lumap-session/src/state/. Read from the code on 2026-12-15, not run: line
 numbers may have moved.
+
+A second audit found another place that starts the same white flash. Stop both in one change.
+
+What is wrong: **lumap flashes the wall white without being asked.** Seen in the code:
+`placed_check.rs:37-60` starts its white-then-black check by itself when a scanned show is open
+and a projector window is on. The same flash every three minutes in ambient is already
+`position-check-stops-flashing-the-room`; this second starter, when a show is opened, is not in
+that task and should be added to it.
+
+Read from the code on 2026-12-15, before the camera worker's changes were merged, and not run on
+the rig: line numbers may have moved. The sums for the patchwork come from a made-up model, not
+from real pictures.

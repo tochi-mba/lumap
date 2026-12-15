@@ -1,0 +1,89 @@
+---
+id: things-that-answer-people
+title: One card where you see what the camera sees, pick what people can do, and try it
+status: open
+priority: 2
+area: ui
+files: [crates/lumap-app/src/editor/live_camera.rs, crates/lumap-app/src/editor/panels/steps/watch.rs, crates/lumap-app/src/editor/panels/steps/residents.rs, crates/lumap-core/src/cammap.rs]
+depends: [what-the-camera-should-see]
+added: 2026-12-15
+---
+What is wrong: **Learning takes the first thing that moves. Seen in the code.**
+- `live_camera.rs:262-272`: the first reading over 0.5 wins, and zones come before gestures. With
+  a zone over the moving picture, "make a gesture" learns the zone. No countdown, no "is this the
+  one?".
+
+What is wrong: **A fist wipes the drawing at once, with no way back. Seen in the code**
+(`live_camera.rs:284-311`). One wrong reading loses everybody's work. Fix: hold the fist for 1 s
+while a ring closes, and keep the last drawing for *Undo*.
+
+The plan: Things that answer people.
+
+**What:** One card in *Interactive* where you see what the camera sees, pick what people can do,
+and try it.
+**Why the user would notice:** "When somebody *opens a hand*, lumap *goes to the next cue*", made
+in under a minute, with proof on screen that it worked.
+**How:** The screen is sketched below. Each row is one sentence: *When* (a zone, a gesture, hold
+here) *then* (plain names: Next cue, Blackout while held, Brightness, Start recording; *Something
+else...* for the address). Both the learned ties and the automations on people are shown as these
+rows, so there is one list, not two. *Teach it* takes three steps: (1) "Do it now, three times",
+with the live picture, the hand's outline drawn in the accent colour and three empty rings that
+fill; (2) "I saw *Open hand* 3 times. Is that it?" with the runners-up as other choices; (3) "Now
+do something else for ten seconds", counting false alarms: 0 is good, 1 or more offers *Hold it
+for a second*. During teaching nothing really fires. Weighty actions (GO, blackout, recording)
+start with a 0.6 s hold and a ring. The old places keep a link: "People and hands moved to
+Interactive."
+**Files:** new `app/editor/panels/steps/people.rs`; `steps/watch.rs` (picture and zones move);
+`steps/residents.rs`; `live_camera.rs` (learning collects, does not take the first);
+`core/cammap.rs` (a `hold` time with a default).
+**Needs:** 1 and 2.
+**Risk and fallback:** With no hand models the gesture choices are greyed with the reason, and
+zones still work.
+**Done when:** A kittest goes from the empty card to a working row by buttons alone, by mouse and
+by keyboard; a zone that moves by itself is never learned while a gesture is being taught; every
+control has a name.
+**Size:** large. **Value:** 5. **Sure:** 4.
+
+The ideal screen.
+
+*Interactive*, first card, above the games.
+
+```
+ Things that answer people                                   ( Camera on )
+ +---------------------------------------+   Wall camera, 1.6 s behind
+ |   live picture, 480 wide              |   Good for presence, zones and slow magic.
+ |      [ Sofa ]   outline of the zone   |   Too slow to steer a game.
+ |      fills from below as it reads     |   ( Point with a controller )
+ |            o--o  a hand, its outline  |
+ |            |     and the word         |   I see: 1 person, 1 open hand
+ |           Open hand                   |
+ +---------------------------------------+   [x] Hide lumap's own picture
+
+ When somebody opens a hand    ->  Next cue          held 0.6 s    Try  ...
+ When somebody is in  Sofa     ->  Brighter          slowly        Try  ...
+ When somebody holds  Lamp     ->  Lights out        ring 1.5 s    Try  ...
+
+ ( + Add something people can do )        Nothing is recorded. Nothing leaves this computer.
+```
+
+- **Empty:** "Let the room answer people. Pick what they do." Three large choices: *Walk into a
+  place*, *Show a hand*, *Hold a spot on the wall*. Picking one starts *Teach it*. The camera
+  comes on only then, and the card says so first.
+- **Working:** the row that fires lights up for a second, with "just now". If it did not fire, its
+  *Why not?* says the nearest reason: "Saw an open hand for 0.3 s; it needs 0.6."
+- **Failing:** the picture is replaced by one line and one button: "The phone stopped sending
+  pictures 12 s ago. Everything it was holding has let go." ( Try again ). Hand models missing:
+  the gesture choices grey, with the reason.
+- **Colour:** the accent only for the outline, the fill and the one main button. Red never appears
+  here.
+- **Keyboard and screen reader:** each row reads as its sentence. The live picture has a words
+  version, the "I see" line, spoken when it changes, at most every 2 s. A zone can be placed with
+  the arrow keys.
+- **Narrow window:** the picture on top, the words under it, rows on two lines. Nothing scrolls
+  sideways.
+- **In a show:** the same list, locked, still showing what fired; only *Turn the camera off*
+  works.
+- **The numbers** (sensitivity, hold time, address, OSC lines) live under *Fine tuning*, closed.
+
+Paths: `core`, `session`, `app`, `sources`, `vision` stand for crates/lumap-core/src and so on.
+Read from the code on 2026-12-15, not run: line numbers may have moved.

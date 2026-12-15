@@ -25,7 +25,6 @@ the camera since the scan", because it looks at the path, not the scan
 unsaved show can write over it (suspected). This machine's temporary folder held four such
 folders. **Save as** into another folder breaks scans and media the same way: their paths are
 relative to the show (`objects_layout.rs:325`) and `save_as` neither copies nor rewrites them.
-*Fix:* this task.
 
 The plan: The scan moves in with the show.
 

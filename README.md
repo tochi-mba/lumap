@@ -42,8 +42,8 @@ surfaces through one or many projectors. It is a native Rust application (`egui`
   mode (double-Escape to leave), autosave with crash recovery, atomic `.lumap.toml` saves, a render watchdog, IFTTT
   *When -> Then* automations, *Power & Energy Saver* controller dimming, and a 5-tab Phone Remote with links per role.
 - **Scriptable, testable, free.** `lumap render`, `export-stage`, `export-mapping`,
-  `crop-recording`, `validate`, `migrate`, `assistant`, `mcp-companion` and `/lab` HTTP automation cover headless workflows. MIT OR Apache-2.0, one
-  executable, no watermark, no subscription.
+  `crop-recording`, `validate`, `migrate`, `assistant`, `mcp-companion` and `/lab` HTTP automation cover headless workflows. Free for non-commercial use, one
+  executable, no subscription.
 
 | Left output of the demo, blended right edge | Right output: overlap, screen-mode logo, feathered mask | Bezier mesh on a curve |
 |---|---|---|
@@ -263,4 +263,7 @@ macOS / Linux output windows with per-monitor DPI.
 
 ## Licence
 
-Copyright REX Technologies. MIT OR Apache-2.0, at your option. Spout2 (vendored by `spout2-rs`) is BSD-2-Clause.
+Copyright REX Technologies. lumap is free for personal and other non-commercial use under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md). Making money with it needs a commercial licence:
+ask in an [issue](https://github.com/tochi-mba/lumap/issues). Versions up to 0.14.0 were released
+under MIT OR Apache-2.0. [NOTICE.md](NOTICE.md) lists the parts that are other people's work.

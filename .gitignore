@@ -6,7 +6,7 @@ tests/golden/*.actual.png
 **/proptest-regressions/
 lcov.info
 lab-runs/
-# Hand-tracking models: installer/fetch-models.ps1 downloads them; only models/NOTICE.txt is tracked.
+# Hand-tracking models: installer/fetch-models.ps1 downloads them; only their notice and licence are tracked.
 models/*.onnx
 
 # IDE

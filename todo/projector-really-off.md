@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: ambient
 files: [crates/lumap-app/src/editor/live.rs, crates/lumap-sources/src/live_input/awake.rs]
-depends: [presence-ignores-its-own-light]
+depends: [what-the-camera-should-see]
 added: 2026-12-15
 ---
 What is wrong: ***Dark* "to save the lamp" does not. Seen in code.**
@@ -26,7 +26,7 @@ Never switch more than once in 30 minutes, and never during a show. Watch with t
 it takes to come back, and say it: "Ready in about 40 s".
 **Files:** `app/editor/live.rs:keep_awake`; `sources/live_input/awake.rs`; new `control/pjlink.rs`
 behind a trait with a fake; a row in Rig beside the projector.
-**Needs:** `presence-ignores-its-own-light` (it must be sure the room is empty),
+**Needs:** `what-the-camera-should-see` (it must be sure the room is empty),
 `night-gate-and-quiet-hours`, `wall-says-what-and-why`.
 **Risk and fallback:** Windows may shuffle the windows when the display returns: the same display
 search used at start puts them back. Some projectors answer PJLink badly: one failure turns it off

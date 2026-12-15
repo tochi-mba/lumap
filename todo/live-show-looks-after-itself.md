@@ -16,11 +16,11 @@ that fact are the top bar's projector button and Wall Sim, and neither is the li
 health strip there (`steps/bus.rs:health`) lists camera, MIDI, OSC, remote, sound and power, not
 the projector, and the status line goes on counting "1 projector window(s)"
 (`panels/show_mode.rs:276`). Errors are not drawn in show mode either: `panels.error` is drawn
-only by `shell::toasts`, which `live_frame` does not call (`frame.rs:540-560`). *Fix:* this task.
+only by `shell::toasts`, which `live_frame` does not call (`frame.rs:540-560`).
 
 What is wrong: **An ordinary Go live has no safety net for a freeze.** The watchdog runs only with
 `--restart-on-stall` (`editor/mod.rs:314`), which **Go live** never sets. A freeze has been seen
-on the real rig (`todo/freeze-after-telling-the-companion`). *Fix:* this task.
+on the real rig (`todo/freeze-after-telling-the-companion`).
 
 What is wrong: **File boxes stop the wall (freeze suspected, not seen).** Open, Save as, Add songs
 and Add media use the blocking file box on the drawing thread (`panels/dialogs_io.rs:46-125`), and

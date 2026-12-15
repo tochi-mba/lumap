@@ -1,7 +1,7 @@
 # Fetches the ffmpeg the installer ships: one pinned BtbN LGPL shared build of the 8.1 branch,
 # verified against a SHA-256 recorded here. Only ffmpeg.exe, ffprobe.exe, ffplay.exe (it plays a
 # show's music), the DLLs they load and the licence text are kept. Nothing links against ffmpeg
-# (lumap runs it as a separate process), so lumap stays MIT OR Apache-2.0 and the LGPL copy sits
+# (lumap runs it as a separate process), so lumap keeps its own licence and the LGPL copy sits
 # beside it with its licence and a note of where its source is.
 #
 # Moving to a newer build is a deliberate commit that changes $Url and $Sha256 together.

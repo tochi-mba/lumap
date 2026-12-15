@@ -12,7 +12,6 @@ What is wrong: **A screen reader gets nothing from lumap.** Every control has a 
 tests and the lab read them. But `Cargo.toml:49` turns eframe's default features off and does not
 turn `accesskit` back on, and `Cargo.lock` has no `accesskit_winit`, the part that hands the names
 to Windows. The changelog's "every control has an accessible name" is true inside the tests only.
-*Fix:* this task.
 
 The plan: lumap can be read and be bigger.
 

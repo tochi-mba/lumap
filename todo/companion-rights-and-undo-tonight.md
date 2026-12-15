@@ -14,7 +14,7 @@ outside assistants: whichever is built first makes it, the other uses it.
 What is wrong: **It can hardly be itself.** Seen in code. Of the helper's commands only
 `SetCompanionEnabled` is about the companion. "Be quiet", "go to the door", "smile" have no
 command in its instructions, and the general one (`SetParam /companion/...`) needs an approval
-card. *Fix:* this task.
+card.
 
 What is wrong: **Undo reaches one message back.** Seen in code. The list of what the helper did is
 cleared at each run (`assistant.rs:374`). "Undo everything it did tonight" does not exist. *Fix:*
