@@ -670,7 +670,7 @@ pub(super) fn sdk_footer_section(ui: &mut egui::Ui, editor: &Editor, actions: &m
         {
             actions.export_companion_sdk = true;
         }
-        if let Some(url) = editor.remote_base_url() {
+        if let Some(url) = editor.remote_plain_base_url() {
             if ui.button("Copy Companion API URL").clicked() {
                 ui.ctx().copy_text(format!("{url}/api/companion"));
             }

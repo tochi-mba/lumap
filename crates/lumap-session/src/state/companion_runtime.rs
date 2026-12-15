@@ -294,7 +294,7 @@ impl Editor {
             })
             .unwrap_or_default();
         let api_base = self
-            .remote_url()
+            .remote_plain_base_url()
             .unwrap_or_else(|| "http://127.0.0.1:8080".into());
         let osc_port = self.osc.as_ref().map_or(9000, |s| s.local_addr().port());
         let files = build_companion_sdk(
