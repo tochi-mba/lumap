@@ -398,13 +398,13 @@ mod tests {
         /// Runs one quiet check, due now, with the projector's light landing on `lit` in the
         /// camera's picture while it shows white.
         fn check(&mut self, lit: [u32; 4]) {
-            self.check_seeing(room_frame(Some(lit)));
+            self.check_seeing(&room_frame(Some(lit)));
         }
 
         /// Runs one quiet check with somebody sitting at the left of the projector's light.
         fn check_past_somebody(&mut self) {
             let (lit, dark) = (room_frame(Some(LIT)), room_frame(None));
-            self.check_seeing(Frame::from_fn(W, H, |x, y| {
+            self.check_seeing(&Frame::from_fn(W, H, |x, y| {
                 let from = if x < LIT[0] + 25 && y >= LIT[1] + 20 {
                     &dark
                 } else {
@@ -416,7 +416,7 @@ mod tests {
         }
 
         /// Runs one quiet check, due now, with the camera seeing `white` while it is up.
-        fn check_seeing(&mut self, white: Frame) {
+        fn check_seeing(&mut self, white: &Frame) {
             let black = room_frame(None);
             let t0 = Instant::now();
             self.app.live.follow_watch.next_check = Some(t0);
@@ -505,7 +505,7 @@ mod tests {
         let notice = r.app.live.light_notice.clone().unwrap();
         assert!(notice.say.contains("Something new stands"), "{notice:?}");
         // No further check while it is asked.
-        let later = Instant::now() + Duration::from_secs(3600);
+        let later = Instant::now() + Duration::from_hours(1);
         r.app.live.follow_watch.next_check = Some(Instant::now());
         r.app.tick_follow(later);
         assert!(r.app.live.follow_run.is_none());
