@@ -88,7 +88,7 @@ pub struct ArcadeInput {
     pub axis_x: f32,
     /// Launch ball from paddle (`Space` or Cross / A).
     pub launch: bool,
-    /// Restart after game over (`R` or Options / Start).
+    /// Restart (`R` or Options / Start).
     pub restart: bool,
     /// Optional normalised pointer X (`0..=1`) from DS4 touchpad or camera tracking.
     pub pointer_x: Option<f32>,
@@ -111,11 +111,11 @@ pub struct ArcadeInput {
     pub beat: Option<HeardBeat>,
     /// The games keep their own pulse to themselves: music plays, or nobody wants it.
     pub quiet: bool,
-    /// What Player 1 has in their hands, so that the wall names the right button.
+    /// What somebody last pressed something on, so that the wall names the right button.
     pub held: Held,
 }
 
-/// What Player 1 plays with.
+/// What was last played with.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Held {
     /// The keyboard or the mouse.
@@ -132,7 +132,7 @@ impl Held {
     pub(super) fn words(self, words: &str) -> String {
         let [launch, again, choose] = match self {
             Self::Keys => return words.to_string(),
-            Self::Pad => ["CROSS OR A", "PRESS OPTIONS", "STICK"],
+            Self::Pad => ["CROSS OR A", "CROSS OR A", "STICK"],
             Self::Phone => ["PRESS LAUNCH", "PRESS RESTART", "STEER"],
         };
         words
@@ -330,7 +330,7 @@ mod tests {
         assert_eq!(Held::Keys.words(how), how);
         let pad = Held::Pad.words(how);
         assert_eq!(pad, "STICK TO CHOOSE - CROSS OR A TO START");
-        assert_eq!(Held::Pad.words("TIE - PRESS R"), "TIE - PRESS OPTIONS");
+        assert_eq!(Held::Pad.words("TIE - PRESS R"), "TIE - CROSS OR A");
         assert_eq!(Held::Phone.words("SPACE TO LAUNCH"), "PRESS LAUNCH");
         assert_eq!(Held::Phone.words("TIE - PRESS R"), "TIE - PRESS RESTART");
     }

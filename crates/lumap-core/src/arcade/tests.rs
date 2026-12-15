@@ -133,6 +133,15 @@ fn losing_all_lives_triggers_game_over_and_restart_resets() {
     assert_eq!(game.hud().lives, 3);
     assert_eq!(game.hud().score, 0);
     assert!(game.take_sfx().is_empty());
+
+    // So does the button that launches: it is the one the wall names for a controller.
+    game.game_over = true;
+    let launch = ArcadeInput {
+        launch: true,
+        ..ArcadeInput::default()
+    };
+    game.step(0.02, launch);
+    assert!(!game.hud().game_over && game.hud().waiting_launch);
 }
 
 #[test]

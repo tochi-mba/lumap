@@ -29,12 +29,12 @@ of that out.
 |---|---|---|---|
 | Move | Left stick, D-pad, touchpad | Arrows or WASD | Drag on the canvas, the phone remote's Game page |
 | Press | Cross / A | Space or Enter | A click on the canvas, *Launch* on the phone |
-| Start again | Options / Start | R | *Restart game* |
+| Start again | Options / Start, or Cross / A once it is over | R | *Restart game* |
 
 Up to eight play together, each with a controller. Press any button and you are in: one that is only
 switched on is nobody. Everybody has a colour and a shape in the middle of their ring, and their
 score is at the top in that colour, after that shape where there is room. The wall names the buttons
-of what Player 1 holds: keys, a controller or the phone. Over things that stay dark nothing is lit, so
+of whatever was pressed last: keys, a controller or the phone. Over things that stay dark nothing is lit, so
 somebody who stops there sees their ring wait at the nearest edge. Against others every way of steering is as fast, and two who
 are as near both get the point.
 

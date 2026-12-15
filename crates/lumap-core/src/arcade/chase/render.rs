@@ -92,12 +92,12 @@ impl LightChase {
         canvas.held = self.held;
         let scale = hud_scale(canvas.h);
         let cx = self.home_x() * canvas.w as f32;
-        draw_line(canvas, self.home_x(), &self.score_line());
+        draw_line(canvas, self.home_x(), 2, &self.score_line());
         canvas.span = middle_span(&self.kit);
         let middle = 0.5 * canvas.h as f32 - 3.5 * scale as f32;
         match self.phase {
-            Phase::Ready => canvas.text(cx, middle, scale, "SPACE TO START", GOLD),
-            Phase::Over => canvas.text(cx, middle, scale, &self.result_line(), P1),
+            Phase::Ready => canvas.told(cx, middle, scale, "SPACE TO START", GOLD),
+            Phase::Over => canvas.told(cx, middle, scale, &self.result_line(), P1),
             Phase::Running => {}
         }
     }

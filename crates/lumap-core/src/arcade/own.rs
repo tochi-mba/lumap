@@ -336,6 +336,8 @@ impl OwnPlay {
             &chosen
         };
         let mut table = Table::new(kit, LEAST, MOST);
+        // Lives, or the points of up to five minutes.
+        table.digits = if rules.cost == Cost::Life { 1 } else { 3 };
         if missing {
             table.notice = Some(format!(
                 "no surface is a {}, so it is played on all of them",

@@ -23,6 +23,9 @@ const GREEN: [u8; 3] = [74, 222, 128];
 const BLUE: [u8; 3] = [56, 189, 248];
 const PINK: [u8; 3] = [244, 114, 182];
 
+/// How far the dark plate behind a message reaches past its letters, in cells.
+const PLATE: f32 = 2.0;
+
 pub(super) type Quad = [[f32; 2]; 4];
 
 /// Which way round a quad's corners go: 1 or -1.
@@ -71,7 +74,7 @@ pub(super) struct Canvas<'a> {
     /// What part of the picture's width words stay inside, 0 to 1: the whole of it, or one
     /// projector's for what is read ([`super::table::words_span`]).
     pub(super) span: [f32; 2],
-    /// What Player 1 holds, for the words that name a button.
+    /// What was last pressed, for the words that name a button.
     pub(super) held: super::Held,
 }
 
@@ -244,7 +247,37 @@ impl<'a> Canvas<'a> {
     /// writing from across a room rather than as loose squares.
     pub(super) fn text(&mut self, cx: f32, top: f32, scale: i32, text: &str, rgb: [u8; 3]) {
         let text = self.held.words(text);
-        let (letters, units) = hud_font::layout(&text);
+        let (letters, _) = hud_font::layout(&text);
+        let (left, _, s) = self.placed(cx, scale, &text);
+        let top = top.round();
+        let half = 0.5 * s * 0.9;
+        for (glyph, first, at) in letters {
+            let x0 = left + (at - first) as f32 * s;
+            let centre = |(row, col): (i32, i32)| {
+                [x0 + (col as f32 + 0.5) * s, top + (row as f32 + 0.5) * s]
+            };
+            for (a, b) in hud_font::strokes(glyph) {
+                self.line(centre(a), centre(b), half, rgb, 1.0);
+            }
+        }
+    }
+
+    /// `text` like [`Self::text`], on a dark plate: whatever was drawn there before, an
+    /// outline, a lit surface or a player's ring, does not run through the letters.
+    pub(super) fn told(&mut self, cx: f32, top: f32, scale: i32, text: &str, rgb: [u8; 3]) {
+        let (left, wide, s) = self.placed(cx, scale, &self.held.words(text));
+        let pad = PLATE * s;
+        let [x0, x1] = [left - pad, left + wide + pad];
+        let [y0, y1] = [top.round() - pad, top.round() + 7.0 * s + pad];
+        self.clip = None;
+        self.quad([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 0.5, [0; 3], 1.0);
+        self.text(cx, top, scale, text, rgb);
+    }
+
+    /// Where `words` centred on `cx` begin, how wide they are, and the size of a cell, in
+    /// pixels: moved in from the sides of [`Self::span`], and smaller, if they would run off.
+    pub(super) fn placed(&self, cx: f32, scale: i32, words: &str) -> (f32, f32, f32) {
+        let units = hud_font::layout(words).1;
         let [lo, hi] = self.span.map(|x| x * self.w as f32);
         let fits = ((hi - lo) / (units + 2) as f32) as i32;
         let s = scale.min(fits).max(1) as f32;
@@ -258,17 +291,7 @@ impl<'a> Canvas<'a> {
         } else {
             (lo + room / 2.0).round()
         };
-        let top = top.round();
-        let half = 0.5 * s * 0.9;
-        for (glyph, first, at) in letters {
-            let x0 = left + (at - first) as f32 * s;
-            let centre = |(row, col): (i32, i32)| {
-                [x0 + (col as f32 + 0.5) * s, top + (row as f32 + 0.5) * s]
-            };
-            for (a, b) in hud_font::strokes(glyph) {
-                self.line(centre(a), centre(b), half, rgb, 1.0);
-            }
-        }
+        (left, wide, s)
     }
 }
 
@@ -474,12 +497,12 @@ impl RoomBreaker {
         if self.game_over {
             canvas.span = super::table::middle_span(&self.kit);
             let middle = 0.5 * canvas.h as f32 - 3.5 * scale as f32;
-            canvas.text(cx, middle, scale, "GAME OVER - PRESS R", SIGNAL);
+            canvas.told(cx, middle, scale, "GAME OVER - PRESS R", SIGNAL);
         } else if self.balls.iter().any(|b| b.stuck) {
             let above = (PADDLE_Y - 0.08) * canvas.h as f32 - 3.5 * scale as f32;
             canvas.text(cx, above, scale, "SPACE TO LAUNCH", GOLD);
         } else if door_unlocked && !self.doors.is_empty() {
-            canvas.text(cx, top + line, scale, "DOOR UNLOCKED - HIT DOOR", GOLD);
+            canvas.told(cx, top + line, scale, "DOOR UNLOCKED - HIT DOOR", GOLD);
         }
     }
 }

@@ -293,3 +293,19 @@ fn a_night_is_drawn_and_passes_the_game_through() {
     assert_eq!(n.notice(), None);
     assert!(n.take_player_rumble(0).is_none() && n.take_sfx().is_empty());
 }
+
+#[test]
+fn the_points_of_the_table_end_at_one_place() {
+    let row = |p: usize, points: &str| {
+        let who = format!("P{}", p + 1);
+        (Some(p), colour(p), who, points.to_string())
+    };
+    let rows = [row(0, "3"), row(1, "12"), row(3, "1"), row(2, "0")];
+    let units = |words: &str| super::super::hud_font::layout(words).1 as f32;
+    let (longest, at) = columns(&rows);
+    for ((_, _, who, points), [name, score]) in rows.iter().zip(at) {
+        assert_eq!(name - 0.5 * units(who), MARK as f32, "{who}");
+        assert_eq!(score + 0.5 * units(points), longest as f32, "{points}");
+        assert!(name + 0.5 * units(who) < score - 0.5 * units(points));
+    }
+}
