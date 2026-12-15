@@ -146,7 +146,9 @@ pub fn state(app: &mut LumapApp) -> Value {
         "made": e.has_made_show(),
     });
     let step = app.panels.workspace;
-    json!({
+    let counting = e.countdown_remaining(e.sources.time());
+    let counting_down = counting.map(|(left, _, _)| left);
+    let mut state = json!({
         "version": env!("CARGO_PKG_VERSION"),
         "home": app.panels.home,
         "step": { "number": step.number(), "label": step.label() },
@@ -169,8 +171,6 @@ pub fn state(app: &mut LumapApp) -> Value {
         "automations": super::game::automations_state(app),
         "companion": e.companion_api_json(),
         "run": run.map(|t| json!({ "elapsed": t.elapsed, "total": t.total, "song": t.song, "next_in": t.next_in })),
-        // Seconds until the countdown before the show fires its first cue.
-        "counting_down": e.countdown_remaining(e.sources.time()).map(|(left, _, _)| left),
         "camera": camera_info(app),
         "camera_busy": app.live.camera_busy,
         "camera_moved": camera_moved(app),
@@ -204,7 +204,11 @@ pub fn state(app: &mut LumapApp) -> Value {
         "client": app.panels.lab.client_name,
         "scheduled_previews": app.lab.core.scheduled_previews.list_json(),
         "activity": app.panels.lab.entries.iter().rev().take(20).rev().collect::<Vec<_>>(),
-    })
+    });
+    // Seconds until the countdown before the show fires its first cue. Put in here because one
+    // key more in the `json!` above passes the macro's recursion limit.
+    state["counting_down"] = json!(counting_down);
+    state
 }
 
 /// Where the frames of the last two seconds went, in milliseconds a frame.

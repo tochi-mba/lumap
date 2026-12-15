@@ -430,7 +430,7 @@ impl ScanSession {
     /// projector, for headless tests of who may answer it.
     #[doc(hidden)]
     pub fn set_blind_for_test(&mut self) {
-        let dark = lumap_vision::Gray::new(8, 8);
+        let dark = Gray::new(8, 8);
         let framing = lumap_vision::framing::check(&dark, &dark);
         let advice = framing
             .problems

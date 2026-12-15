@@ -10,7 +10,6 @@ use lumap_core::cammap::{CamEvent, CamKey};
 use lumap_core::geom::Vec2;
 use lumap_core::project::CameraKind;
 use lumap_core::style_pack::{PackStyle, RoomColour};
-use lumap_session::lab::guard::ADVICE_WAIT;
 use lumap_sources::live_input::awake::Awake;
 use lumap_sources::live_input::camera::actioncam;
 use std::collections::HashMap;
@@ -405,7 +404,7 @@ impl LumapApp {
                 let person = shared.lock().ok().and_then(|s| s.person_at);
                 let since = *self.live.advice_at.get_or_insert(now);
                 let last = person.map_or(since, |at| at.max(since));
-                if now.saturating_duration_since(last) >= ADVICE_WAIT {
+                if now.saturating_duration_since(last) >= lumap_session::lab::guard::ADVICE_WAIT {
                     log::info!("the lab's scan waited for an answer in vain: it stopped");
                     session.cancel(&mut self.editor);
                     self.editor.status =
