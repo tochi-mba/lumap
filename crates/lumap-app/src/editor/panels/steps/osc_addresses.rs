@@ -285,6 +285,11 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/output/left/gain/b 1.05",
     ),
     value(
+        "/output/<id>/linear_light",
+        "Layers add up the way light does, on or off",
+        "/output/left/linear_light 1",
+    ),
+    value(
         "/output/<id>/blend/<edge>/width",
         "How much of the picture one edge fades over: left, right, top or bottom",
         "/output/left/blend/right/width 0.2",

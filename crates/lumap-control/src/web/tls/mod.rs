@@ -10,6 +10,7 @@
 //! server trusts no address, so a request arriving through here from 127.0.0.1 gains nothing.
 
 pub mod cert;
+pub(super) mod keeper;
 
 use cert::RemoteCertificate;
 use rustls::pki_types::pem::PemObject;
@@ -55,9 +56,13 @@ pub fn server_config(cert: &RemoteCertificate) -> Result<Arc<ServerConfig>, Stri
     Ok(Arc::new(config))
 }
 
+/// The settings new connections are made with; a new certificate replaces them in place.
+type LiveConfig = Arc<Mutex<Arc<ServerConfig>>>;
+
 /// The running secure door. Dropping it stops taking connections.
 pub struct SecureDoor {
     addr: SocketAddr,
+    config: LiveConfig,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -74,20 +79,30 @@ impl SecureDoor {
     /// Listens on `0.0.0.0:port` (`0` picks a free port) with `cert`, and hands every
     /// connection's requests to the plain server on `127.0.0.1:plain_port`.
     pub fn open(port: u16, cert: &RemoteCertificate, plain_port: u16) -> Result<Self, String> {
-        let config = server_config(cert)?;
+        Self::open_with(port, server_config(cert)?, plain_port)
+    }
+
+    /// [`Self::open`] with the TLS settings already made.
+    pub(super) fn open_with(
+        port: u16,
+        config: Arc<ServerConfig>,
+        plain_port: u16,
+    ) -> Result<Self, String> {
+        let config: LiveConfig = Arc::new(Mutex::new(config));
         let listener = TcpListener::bind(("0.0.0.0", port)).map_err(|e| e.to_string())?;
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
         let addr = listener.local_addr().map_err(|e| e.to_string())?;
         let plain = SocketAddr::from(([127, 0, 0, 1], plain_port));
         let stop = Arc::new(AtomicBool::new(false));
-        let stop_t = Arc::clone(&stop);
+        let (stop_t, config_t) = (Arc::clone(&stop), Arc::clone(&config));
         let thread = std::thread::Builder::new()
             .name("lumap-remote-tls".into())
-            .spawn(move || accept_loop(&listener, &config, plain, &stop_t))
+            .spawn(move || accept_loop(&listener, &config_t, plain, &stop_t))
             .map_err(|e| e.to_string())?;
         log::info!("phone remote also on https://{addr}");
         Ok(Self {
             addr,
+            config,
             stop,
             thread: Some(thread),
         })
@@ -97,6 +112,17 @@ impl SecureDoor {
     #[must_use]
     pub fn addr(&self) -> SocketAddr {
         self.addr
+    }
+
+    /// True while it takes connections.
+    #[must_use]
+    pub fn is_open(&self) -> bool {
+        self.thread.as_ref().is_some_and(|t| !t.is_finished())
+    }
+
+    /// Uses `config` from the next connection on; open connections go on as they are.
+    pub(super) fn set_config(&self, config: Arc<ServerConfig>) {
+        *self.config.lock().unwrap_or_else(PoisonError::into_inner) = config;
     }
 }
 
@@ -109,12 +135,7 @@ impl Drop for SecureDoor {
     }
 }
 
-fn accept_loop(
-    listener: &TcpListener,
-    config: &Arc<ServerConfig>,
-    plain: SocketAddr,
-    stop: &AtomicBool,
-) {
+fn accept_loop(listener: &TcpListener, config: &LiveConfig, plain: SocketAddr, stop: &AtomicBool) {
     let open = Arc::new(AtomicUsize::new(0));
     while !stop.load(Ordering::Relaxed) {
         let phone = match listener.accept() {
@@ -133,7 +154,8 @@ fn accept_loop(
             open.fetch_sub(1, Ordering::SeqCst);
             continue;
         }
-        let (config, count) = (Arc::clone(config), Arc::clone(&open));
+        let config = Arc::clone(&config.lock().unwrap_or_else(PoisonError::into_inner));
+        let count = Arc::clone(&open);
         let spawned = std::thread::Builder::new()
             .name("lumap-remote-tls-in".into())
             .spawn(move || {

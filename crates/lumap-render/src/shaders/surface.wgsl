@@ -5,7 +5,7 @@ struct Uniforms {
     opacity: f32,
     level: f32,       // colour scale: the surface's level
     mapped: f32,      // 1: the source map below in place of the crop
-    _pad: f32,
+    linear_light: f32, // 1: the source is decoded to light before it is blended
     map0: vec4<f32>,  // the source map's rows: (u, v, 1) to (x w, y w, w)
     map1: vec4<f32>,
     map2: vec4<f32>,
@@ -36,6 +36,13 @@ fn vs_main(in: VsIn) -> VsOut {
     return out;
 }
 
+// The light of an sRGB-encoded colour: lumap_render::software::to_light.
+fn to_light(c: vec3<f32>) -> vec3<f32> {
+    let low = c / 12.92;
+    let high = pow((max(c, vec3<f32>(0.0)) + vec3<f32>(0.055)) / 1.055, vec3<f32>(2.4));
+    return select(high, low, c <= vec3<f32>(0.04045));
+}
+
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let uv = clamp(in.uvw.xy / in.uvw.z, vec2<f32>(0.0), vec2<f32>(1.0));
@@ -48,5 +55,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
     let s = textureSample(src_tex, src_samp, suv);
     let a = s.a * u.opacity * mask;
-    return vec4<f32>(s.rgb * (a * u.level), a);
+    var rgb = s.rgb;
+    if (u.linear_light > 0.5) {
+        rgb = to_light(rgb);
+    }
+    return vec4<f32>(rgb * (a * u.level), a);
 }

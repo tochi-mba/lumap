@@ -15,7 +15,7 @@ use crate::theme;
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Stroke, Vec2};
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor};
 use lumap_render::focus::gpu::FocusBlur;
-use lumap_render::gpu::{GpuRenderer, COMPOSITE_FORMAT};
+use lumap_render::gpu::GpuRenderer;
 use lumap_render::Scene;
 use lumap_vision::focus::{self, Band, BlurField, RoomOptics};
 use std::collections::HashMap;
@@ -179,45 +179,25 @@ impl CallbackTrait for FocusPaint {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         _screen: &ScreenDescriptor,
-        encoder: &mut wgpu::CommandEncoder,
+        _encoder: &mut wgpu::CommandEncoder,
         resources: &mut CallbackResources,
     ) -> Vec<wgpu::CommandBuffer> {
-        if resources.get::<GpuRenderer>().is_none() {
-            return Vec::new();
-        }
-        if resources.get::<FocusBlur>().is_none() {
-            resources.insert(FocusBlur::new(device.clone(), queue.clone()));
-        }
-        let [w, h] = self.size;
-        let Some(target) = resources
-            .get_mut::<FocusBlur>()
-            .map(|b| b.prepare_optics(&self.key, w, h, &self.optics, self.scale, self.format))
-        else {
-            return Vec::new();
-        };
+        // Taken out while both are in use: the resources lend one thing at a time.
+        let mut blur = resources
+            .remove::<FocusBlur>()
+            .unwrap_or_else(|| FocusBlur::new(device.clone(), queue.clone()));
         if let Some(renderer) = resources.get_mut::<GpuRenderer>() {
-            renderer.prepare(&self.key, &self.scene, w, h, COMPOSITE_FORMAT, encoder);
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("lumap focus picture"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &target,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            renderer.paint(&self.key, COMPOSITE_FORMAT, &mut pass);
+            blur.prepare_scene(
+                renderer,
+                &self.key,
+                &self.scene,
+                self.size,
+                &self.optics,
+                self.scale,
+                self.format,
+            );
         }
-        if let Some(blur) = resources.get::<FocusBlur>() {
-            blur.reduce(&self.key, encoder);
-        }
+        resources.insert(blur);
         Vec::new()
     }
 

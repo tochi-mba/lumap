@@ -26,7 +26,8 @@ pub const fn can_relaunch(count: u32) -> bool {
 pub struct Heartbeat {
     start: Instant,
     last_ms: Arc<AtomicU64>,
-    doing: Arc<Mutex<&'static str>>,
+    /// The part of the frame under way, and since when.
+    doing: Arc<Mutex<(&'static str, Instant)>>,
 }
 
 impl Default for Heartbeat {
@@ -41,23 +42,27 @@ impl Heartbeat {
         Self {
             start: Instant::now(),
             last_ms: Arc::new(AtomicU64::new(0)),
-            doing: Arc::new(Mutex::new("")),
+            doing: Arc::new(Mutex::new(("", Instant::now()))),
         }
     }
 
     /// Says what the frame is doing from here on; empty between frames, when an editor with
-    /// nothing to draw rests for as long as it likes.
-    pub fn doing(&self, what: &'static str) {
-        *self
+    /// nothing to draw rests for as long as it likes. Returns the part this ends and how long
+    /// it took.
+    pub fn doing(&self, what: &'static str) -> (&'static str, Duration) {
+        let now = Instant::now();
+        let mut doing = self
             .doing
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = what;
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (ended, since) = std::mem::replace(&mut *doing, (what, now));
+        (ended, now.saturating_duration_since(since))
     }
 
     /// What a frame that has gone on for longer than `limit` is stuck in.
     #[must_use]
     pub fn stuck_in(&self, limit: Duration) -> Option<&'static str> {
-        let what = *self
+        let (what, _) = *self
             .doing
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -217,6 +222,12 @@ mod tests {
         hb.doing("the panels");
         assert_eq!(hb.stuck_in(limit), Some("the panels"));
         assert_eq!(hb.stuck_in(Duration::from_mins(1)), None);
+        std::thread::sleep(Duration::from_millis(30));
+        let (part, took) = hb.doing("the projector windows");
+        assert_eq!(part, "the panels");
+        assert!(took >= Duration::from_millis(25), "took {took:?}");
+        assert_eq!(hb.doing("").0, "the projector windows");
+        assert_eq!(hb.stuck_in(limit), None, "between frames again");
     }
 
     #[test]

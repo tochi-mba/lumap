@@ -258,6 +258,31 @@ fn phone(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, actions: &m
             .small(),
     );
     qr_code(ui, &url);
+    plain_link(ui, editor, role);
+}
+
+/// Under an https link: what its one warning is, and the plain link for a phone that will not
+/// go past it. Nothing while the main link is the plain one.
+pub(in crate::editor::panels) fn plain_link(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    role: lumap_control::web::RemoteRole,
+) {
+    let Some(plain) = editor.remote_plain_role_url(role) else {
+        return;
+    };
+    ui.label(
+        RichText::new(
+            "The phone warns once, because lumap made the certificate itself: go on to the \
+             page. If the phone will not, use the plain link (no Hold to talk there):",
+        )
+        .weak()
+        .small(),
+    );
+    ui.label(RichText::new(&plain).monospace().small());
+    if ui.button("Copy plain link").clicked() {
+        ui.ctx().copy_text(plain);
+    }
 }
 
 /// Who the link on screen is for: everything, or only the show, the room, a guest's lamp and

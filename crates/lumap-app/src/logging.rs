@@ -160,13 +160,14 @@ impl Log for Logger {
             return;
         }
         let thread = std::thread::current();
+        // Whoever wrote the line: ffmpeg's own words and the errors made of them name the camera.
+        let words = lumap_sources::live_input::camera::without_names(&record.args().to_string());
         let line = format!(
-            "{} {:<5} [{}] {}: {}",
+            "{} {:<5} [{}] {}: {words}",
             timestamp(SystemTime::now()),
             record.level(),
             thread.name().unwrap_or("-"),
             record.target(),
-            record.args()
         );
         eprintln!("{line}");
         if let Ok(mut f) = self.file.lock() {

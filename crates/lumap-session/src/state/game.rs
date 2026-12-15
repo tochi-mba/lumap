@@ -767,7 +767,8 @@ impl Editor {
     /// Handles `/game/rumble` from OSC, the phone remote, or Unity (`LumapHaptics.cs`).
     /// Accepts `Bool(false)` / `0` to stop, `Number(0..=1)` for symmetric pulse,
     /// or `Text("tap" | "brick" | "portal" | "door" | "heavy" | "heartbeat" | "max" | "stop" | "l,r,ms[,hz]")`,
-    /// or `Text("clip:<name>")` to play a haptic clip ([`lumap_core::haptics::CLIP_PRESETS`]) on Player 1.
+    /// or `Text("clip:<name>")` to play a haptic clip on Player 1: one
+    /// saved with the show, else a preset ([`lumap_core::haptics::CLIP_PRESETS`]).
     #[allow(clippy::cast_possible_truncation)]
     pub fn game_rumble_control(&mut self, value: &ParamValue) -> bool {
         let pulse = match value {
@@ -783,7 +784,14 @@ impl Editor {
             }
             ParamValue::Text(spec) => {
                 if let Some(name) = spec.trim().strip_prefix("clip:") {
-                    return lumap_core::haptics::HapticClip::preset(name).is_some_and(|clip| {
+                    // The show's own clips first: one saved under a preset's name replaces it.
+                    let clip = self
+                        .project
+                        .game
+                        .saved_clip(name)
+                        .cloned()
+                        .or_else(|| lumap_core::haptics::HapticClip::preset(name.trim()));
+                    return clip.is_some_and(|clip| {
                         self.play_haptic_clip(clip, super::pads::PadTarget::Player);
                         true
                     });

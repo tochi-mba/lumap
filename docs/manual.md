@@ -32,7 +32,9 @@ makes one per secondary display, placed and full size) or with *+ projector* in 
   selects, drag moves the placement. Point at a free display to see which projector a click
   puts there. Outputs that are not on a display yet wait in a dock along the bottom, which
   scrolls when there are many: drag one onto a display, or click it and then click the display.
-- **Colour**: brightness, contrast and gamma per output.
+- **Colour**: brightness, contrast and gamma per output, and *Mix in linear light*, which adds
+  layers up as light does (even crossfades, soft edges that keep their colour). It is off until
+  you switch it on, because see-through layers come out brighter.
 
 ## 2. Surfaces and warps
 
@@ -272,6 +274,7 @@ arguments means `true`.
 /surface/<id>/corner/<0-3>/x|y 0..1 (quads)
 /surface/<id>/crop/x|y|w|h 0..1 (the part of the source shown; kept inside it)
 /output/<id>/enabled bool     /output/<id>/brightness|contrast|gamma
+/output/<id>/linear_light bool (mix the layers in linear light)
 /output/<id>/blend/<left|right|top|bottom>/width 0..0.5    /output/<id>/blend/gamma
 /source/<id>/play bool        /source/<id>/loop bool    /source/<id>/speed    /source/<id>/restart
 /source/<id>/audio_reactive bool (generators: move with the music)
@@ -347,7 +350,11 @@ Layout*.
 
 **Hold to Blackout** sits at the right of the thumb bar on every tab but Game: hold it for a little over half a second to black out, and again to release. A brush does nothing, so the show cannot be blacked out from a pocket.
 
-On a phone the browser only offers some things to pages served over HTTPS, and lumap's remote is plain HTTP on your own network. Chrome still offers speech recognition to a plain page but cannot hear there, so the page hides *Hold to talk* unless it is secure. So over Wi-Fi the page keeps the screen on by looping a silent clip from your first tap (the top bar says *Screen stays on*, or *Tap once to keep the screen on* until you tap), but *Hold to talk* does not appear on the Ask tab and the phone's light sensor is not read. A short vibration answers taps on Android; iPhones have none. The page can be added to the phone's home screen; opened from there it may ask for the pairing PIN once.
+**The warning on the first visit.** A phone's browser only gives *Hold to talk*, the light sensor and a screen that stays awake to pages served over HTTPS, so the QR code opens an `https` address on the port after the remote's own (or a free one when that is taken). lumap makes the certificate itself, on this computer and for its own addresses, so each phone warns about it once. In Chrome tap "Advanced", then "Proceed"; in Safari tap "Show Details", then "visit this website". It warns again when lumap makes a new certificate: about once a year, or on a network this computer has not been on before. Its key stays on this computer, beside the settings file.
+
+**The plain link.** When a phone will not go past the warning, use the plain `http` link under the QR code (*Copy plain link*). It opens the same page with the same token. There *Hold to talk* does not appear on the Ask tab, the light sensor is not read, and the page keeps the screen on by looping a silent clip from your first tap (the top bar says *Screen stays on*, or *Tap once to keep the screen on* until you tap). For the first moment after the remote starts, and whenever the secure address cannot open, the QR code itself is the plain link. Webhooks and the companion's AI clients always use the plain address, because programs refuse a certificate nobody vouches for.
+
+ A short vibration answers taps on Android; iPhones have none. The page can be added to the phone's home screen; opened from there it may ask for the pairing PIN once.
 
 API requests use JSON (`GET /api/state`, `POST /api/param {address, value}`, `POST /api/cue/go {id?}`, `POST /api/cue/stop {}`); POSTs must send `Content-Type: application/json` from the same origin, blocking cross-site tabs. `GET /api/v1/events` is the live connection: a `text/event-stream` that sends `state` once, then `patch` with only what changed, `ask` with the assistant's new steps, and `ping` every three seconds. Every request carries the link's token (the page keeps it in a cookie; scripts send `Authorization: Bearer <token>`), and each token is held to its role.
 

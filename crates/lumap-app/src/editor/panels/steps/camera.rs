@@ -25,6 +25,9 @@ pub struct CamerasUiState {
     pub draft_role: lumap_core::project::CameraRole,
     /// Active inline rename `(slot_id, draft_text)`.
     pub renaming: Option<(String, String)>,
+    /// The main camera's picture is to be scrolled into view when it next shows: it has only
+    /// just been asked for.
+    pub bring_picture: bool,
     /// Extra cameras being looked through, by slot id.
     pub looking: std::collections::BTreeSet<String>,
     /// Action camera Wi-Fi: the adapters and networks found, and a join waiting for its yes.
@@ -90,19 +93,35 @@ fn card_body(
         chosen.clone()
     };
     ui.horizontal_wrapped(|ui| {
-        let cb_w = (ui.available_width() - 96.0).clamp(90.0, 175.0);
-        egui::ComboBox::from_label("Camera")
-            .width(cb_w)
-            .truncate()
-            .selected_text(shown)
-            .show_ui(ui, |ui| {
-                for n in &names {
-                    if ui.selectable_label(*n == chosen, n).clicked() {
-                        let n = n.clone();
-                        editor.edit(move |p| p.camera.device = n);
-                    }
-                }
-            });
+        // The box gets what the label leaves: a long camera name would otherwise take the whole
+        // row and leave the label a letter's width.
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let label_w = ui
+            .painter()
+            .layout_no_wrap("Camera".into(), font, crate::theme::TEXT)
+            .size()
+            .x;
+        let gap = ui.spacing().item_spacing.x;
+        let width = (ui.available_width() - label_w - gap).clamp(90.0, 175.0);
+        let combo = ui
+            .allocate_ui(egui::vec2(width, ui.spacing().interact_size.y), |ui| {
+                egui::ComboBox::from_id_salt("lumap-main-camera")
+                    .width(width)
+                    .truncate()
+                    .selected_text(shown)
+                    .show_ui(ui, |ui| {
+                        for n in &names {
+                            if ui.selectable_label(*n == chosen, n).clicked() {
+                                let n = n.clone();
+                                editor.edit(move |p| p.camera.device = n);
+                            }
+                        }
+                    })
+                    .response
+            })
+            .inner;
+        let label = ui.add(egui::Label::new("Camera").extend());
+        combo.labelled_by(label.id);
         if ui
             .small_button("Refresh")
             .on_hover_text("Look for cameras again")
@@ -157,6 +176,13 @@ fn card_body(
             );
         }
     }
+    // Right under its button: further down it opened below the fold, where nobody saw it. The
+    // menu turns it on too, so what counts is that it has come on, not which control did it.
+    if !state.camera_preview {
+        state.cameras_ui.bring_picture = true;
+    } else if !state.scan_sheet {
+        preview(ui, editor, hub, state, &device);
+    }
     ui.horizontal_wrapped(|ui| {
         let mut hold = state.camera_hold.is_some();
         let hold_resp = ui
@@ -184,9 +210,6 @@ fn card_body(
     });
     super::turn::row(ui, editor, hub, &device);
     super::camera_slots::lag_readout(ui, editor, &device);
-    if state.camera_preview && !state.scan_sheet {
-        preview(ui, editor, hub, state, &device);
-    }
     let scanned = editor
         .project
         .outputs
@@ -362,6 +385,9 @@ fn preview(
     let w = ui.available_width().min(320.0);
     let h = w * size.y / size.x.max(1.0);
     let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
+    if std::mem::take(&mut state.cameras_ui.bring_picture) {
+        response.scroll_to_me(None);
+    }
     ui.painter().image(
         tex.id(),
         rect,
