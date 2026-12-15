@@ -182,6 +182,10 @@ fn eight_controllers_fit_a_narrow_panel_each_with_names_of_its_own() {
             let title = h.get_by_label(&name).rect();
             assert!(title.height() < 30.0, "{name} is wrapped: {title:?}");
         }
+        let line = |label: &str| h.get_by_label(label).rect().center().y;
+        let (first, last) = (lamp_label("Pad 1"), more_label("Pad 1", false));
+        let apart = (line(&first) - line(&last)).abs();
+        assert!(apart < 2.0, "a player's buttons share a line at {wide}");
         // Nothing sticks out of the panel: the numbers beside the sliders end before the canvas.
         let canvas = h.get_all_by_label("Stage view").next().unwrap();
         let edge = canvas.rect().min.x;
