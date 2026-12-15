@@ -724,3 +724,43 @@ fn a_zones_menu_test_fires_it_and_renames_it_with_its_ties() {
         "its camera tie follows the new name"
     );
 }
+
+#[test]
+fn the_camera_row_keeps_its_label_on_one_line_on_a_laptop() {
+    let _settings = settings_guard();
+    let name = "A phone whose name is far too long for the card it is in (ui test)";
+    let camera = FakeCamera::solid(name, 64, 36, [30, 30, 30, 255]);
+    // 1920x1080 at 125 %.
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(1536.0, 864.0))
+        .with_pixels_per_point(1.25)
+        .build_ui_state(
+            |ui, app: &mut LumapApp| app.frame(ui),
+            app(Editor::new(demo_project(), None)),
+        );
+    crate::theme::apply(&h.ctx);
+    h.state_mut().camera = listed(CameraHub::new(Arc::new(camera)));
+    workspace(&mut h, "Rig");
+    h.run_steps(3);
+    let combo = h.get_by_role_and_label(Role::ComboBox, "Camera").rect();
+    assert!(combo.width() >= 90.0, "{combo:?}");
+    let refresh = h.get_by_label("Refresh").rect();
+    for label in ["Camera", "as the camera sends it"] {
+        let nodes: Vec<egui::Rect> = h
+            .query_all(
+                egui_kittest::kittest::by()
+                    .label(label)
+                    .role(Role::Label)
+                    .include_labels(),
+            )
+            .map(|n| n.rect())
+            .collect();
+        assert!(!nodes.is_empty(), "no label {label:?}");
+        for rect in nodes {
+            // One line: no taller than a button, and wider than a letter.
+            assert!(rect.height() < 30.0, "{label:?} wraps: {rect:?}");
+            assert!(rect.width() > 30.0, "{label:?} is squeezed: {rect:?}");
+        }
+    }
+    assert!(refresh.height() < 30.0, "{refresh:?}");
+}
