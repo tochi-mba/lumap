@@ -100,6 +100,9 @@ fn cue_cards_store_go_update_rename_reorder_and_delete() {
     assert!(h.query_by_label("GO finale").is_some());
 
     // Drag the second card by its dots onto the first: it moves up, and stays the running cue.
+    // The rename can scroll the list: measure the cards once they are at rest.
+    h.get_by_label("finale").scroll_to_me();
+    h.run_steps(20);
     let finale = h.get_by_label("finale").rect();
     let opening = h.get_by_label("opening").rect();
     let grip = egui::pos2(finale.left() - 30.0, finale.center().y);

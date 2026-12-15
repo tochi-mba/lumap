@@ -271,9 +271,13 @@ fn two_ticked_shows_with_no_gap_get_a_film_each() {
     play(&mut h, PlaylistAction::PlayFrom(0));
     until(&mut h, Phase::Recording);
     // The second follows at once, while the first one's film is still being finished.
+    // Read before a frame runs: the phase moves only when a frame looks at the writer, and on a
+    // slow machine opening the show and one frame can outlast the one second of film after the
+    // stop, so the first is already finished and the second waiting for the camera.
     play(&mut h, PlaylistAction::PlayFrom(1));
+    assert_eq!(h.state().record.phase(), Phase::Finishing);
+    assert!(h.state().live.record_next.is_some(), "the second waits");
     h.run_steps(1);
-    assert_eq!(h.state().panels.record.phase, Phase::Finishing);
     until(&mut h, Phase::Recording);
     let starts = fake.starts();
     assert_eq!(starts.len(), 2);
