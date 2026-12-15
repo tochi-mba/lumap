@@ -1,15 +1,18 @@
 //! **Mote Fetch**: a calm one. The player aims and throws a ball of light in a lob that comes
-//! down through the aim; it bounces on the tops of the room's surfaces, and Mote runs along
+//! down through the aim; it bounces on the room's real ledges, where a scan found them, and on
+//! the tops of its surfaces, and Mote runs along
 //! those ledges, hopping from one to the next, and brings it back. The score is fetches in a
 //! row: a ball that leaves the stage starts the count again. The longer the row, the more the
-//! aim sways. With a second pad the two take turns at throwing, for one score.
+//! aim sways. Several, each with a pad, take turns at throwing, for one
+//! score.
 //!
 //! A camera player has no button, so a pointer held still for [`HOLD`] seconds throws.
 
 use super::geom;
+use super::players::{colour, seated};
 use super::render::Canvas;
-use super::table::{table_game, Table, EDGE, GOLD, P1, P2, WHITE};
-use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind};
+use super::table::{in_sight, table_game, Table, EDGE, GOLD, WHITE};
+use super::{room, ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind};
 use crate::game::{RumblePulse, StageKit};
 
 /// The most surfaces whose tops are ledges.
@@ -112,7 +115,6 @@ pub struct MoteFetch {
     ball: Ball,
     /// Where the ball is brought back to.
     home: (usize, f32),
-    two: bool,
     /// How many balls were thrown, the next thrower's turn with it.
     throws: u32,
     streak: u32,
@@ -124,9 +126,10 @@ pub struct MoteFetch {
     moved: bool,
 }
 
-/// The tops of the table's surfaces that a ball can lie on; when none can, the tops of the
-/// boxes round them.
-fn find_ledges(table: &Table) -> Vec<Ledge> {
+/// Where a ball can lie: on the real ledges `scanned` in the room, and on the tops of the
+/// table's surfaces that are not one of those; when nowhere, on the tops of the boxes round the
+/// surfaces.
+fn find_ledges(table: &Table, scanned: Vec<[[f32; 2]; 2]>) -> Vec<Ledge> {
     let top = |corners: &[[f32; 2]; 4]| {
         // Whichever way round the corners go, the top is the side whose middle is highest.
         let (a, b) = (0..4)
@@ -136,7 +139,11 @@ fn find_ledges(table: &Table) -> Vec<Ledge> {
         let (long, climb) = ((b[0] - a[0]) * table.aspect, (b[1] - a[1]).abs());
         (long > 0.03 && climb <= STEEP * long).then_some(Ledge([a, b]))
     };
-    let ledges: Vec<Ledge> = table.zones.iter().filter_map(|z| top(&z.corners)).collect();
+    let tops = table.zones.iter().filter_map(|z| top(&z.corners));
+    let tops: Vec<Ledge> = tops
+        .filter(|t| !scanned.iter().any(|s| room::same_board(s, &t.0)))
+        .collect();
+    let ledges: Vec<Ledge> = scanned.into_iter().map(Ledge).chain(tops).collect();
     if !ledges.is_empty() {
         return ledges;
     }
@@ -148,8 +155,16 @@ impl MoteFetch {
     /// A game on the surfaces in `kit`, at [`Difficulty::Normal`].
     #[must_use]
     pub fn from_stage_kit(kit: &StageKit) -> Self {
-        let table = Table::new(kit, 1, MOST);
-        let ledges = find_ledges(&table);
+        let mut table = Table::new(kit, 1, MOST);
+        let mut scanned = room::ledges(kit, table.aspect);
+        // A ball thrown over a ledge this high would leave the picture.
+        scanned.retain(|l| l.iter().all(|end| (0.1..0.94).contains(&end[1])));
+        if kit.surfaces.is_empty() && !scanned.is_empty() {
+            // Nothing is mapped, but the room has ledges: no made-up panels then.
+            table.zones.clear();
+            table.notice = Some("on the ledges the room scan found".to_string());
+        }
+        let ledges = find_ledges(&table, scanned);
         // Mote waits on the ledge nearest to the player.
         let player = [table.home, 1.0];
         let far = |l: &Ledge| geom::apart(l.at(player[0]), player, table.aspect);
@@ -174,7 +189,6 @@ impl MoteFetch {
                 on: None,
             },
             home: (ledge, at[0]),
-            two: false,
             throws: 0,
             streak: 0,
             best: 0,
@@ -201,7 +215,6 @@ impl MoteFetch {
             running: false,
         };
         self.phase = Phase::Aim;
-        self.two = false;
         self.throws = 0;
         self.streak = 0;
         self.rested = 0.0;
@@ -218,23 +231,20 @@ impl MoteFetch {
         };
     }
 
-    /// Whose throw it is.
+    /// Whose throw it is: everybody who plays, one after another.
     fn thrower(&self) -> usize {
-        usize::from(self.two && self.throws % 2 == 1)
+        let turn = self.throws as usize % self.table.crowd().max(1);
+        seated(self.table.here).nth(turn).unwrap_or(0)
     }
 
     fn play(&mut self, dt: f32, input: &ArcadeInput) {
-        self.table.steer(input, dt);
-        self.two = input.player2.is_some();
+        self.table.steer_in_turn(input, dt);
+        self.table.seat(input);
         self.mote.running = false;
         match self.phase {
             Phase::Aim => {
                 let who = self.thrower();
-                let pressed = if who == 0 {
-                    input.launch
-                } else {
-                    input.player2.is_some_and(|aim| aim.launch)
-                };
+                let pressed = input.pressed(who);
                 // Mote looks where the throw will go.
                 self.mote.facing = (self.aim()[0] - self.mote.at[0]).signum();
                 if pressed || self.held_still(dt, who, input) {
@@ -251,7 +261,7 @@ impl MoteFetch {
                 let (ledge, x) = (self.ball.on.unwrap_or(self.home.0), self.ball.at[0]);
                 if self.run_to(ledge, x, dt) {
                     self.phase = Phase::Bring;
-                    self.table.play_sfx(ArcadeSfx::BrickBreak);
+                    self.table.play_sfx(ArcadeSfx::BrickBreak.at(self.ball.at));
                 }
             }
             Phase::Bring => {
@@ -319,8 +329,9 @@ impl MoteFetch {
         self.phase = Phase::Flying;
         self.rested = 0.0;
         self.moved = false;
-        self.table.play_sfx(ArcadeSfx::PortalWarp);
         let who = self.thrower();
+        self.table
+            .play_sfx(ArcadeSfx::PortalWarp.by(who).at(self.ball.at));
         self.table.buzz(who, RumblePulse::TAP);
         self.throws += 1;
     }
@@ -364,7 +375,8 @@ impl MoteFetch {
                 self.ball.speed[1] = -away;
                 // Clear of the ledge, so the next fall lands on it again.
                 self.ball.at[1] -= 1e-4;
-                self.table.play_sfx(ArcadeSfx::PaddleBounce);
+                self.table
+                    .play_sfx(ArcadeSfx::PaddleBounce.at(self.ball.at));
             }
             return;
         }
@@ -372,7 +384,7 @@ impl MoteFetch {
             self.phase = Phase::Lost(LOST);
             self.streak = 0;
             self.table.play_sfx(ArcadeSfx::LifeLost);
-            self.table.buzz(0, RumblePulse::LIFE_LOST);
+            self.table.buzz_all(RumblePulse::LIFE_LOST);
         }
     }
 
@@ -467,10 +479,7 @@ impl MoteFetch {
         } else {
             ArcadeSfx::PowerUp
         });
-        self.table.buzz(0, RumblePulse::BRICK);
-        if self.two {
-            self.table.buzz(1, RumblePulse::BRICK);
-        }
+        self.table.buzz_all(RumblePulse::BRICK);
     }
 
     fn score(&self) -> ArcadeHud {
@@ -514,7 +523,7 @@ impl MoteFetch {
             canvas.disc(at, r, GOLD, 1.0);
         }
         let mut top = format!("FETCHED {}   BEST {}", self.streak, self.best);
-        if self.two && self.phase == Phase::Aim {
+        if self.table.crowd() > 1 && self.phase == Phase::Aim {
             top = format!("P{} THROWS   {top}", self.thrower() + 1);
         }
         let middle = match self.phase {
@@ -528,7 +537,7 @@ impl MoteFetch {
     /// The way the ball will fly, in dots, and the aim at the end of it.
     fn draw_aim(&self, canvas: &mut Canvas<'_>) {
         let aim = self.aim();
-        let rgb = [P1, P2][self.thrower()];
+        let rgb = colour(self.thrower());
         let ([vx, vy], time) = self.lob(aim);
         let dot = self.table.round(canvas, 0.004);
         for k in 1..24_u8 {
@@ -539,7 +548,7 @@ impl MoteFetch {
             ]);
             canvas.disc(at, dot, rgb, 0.8);
         }
-        let at = canvas.at(aim);
+        let at = canvas.at(in_sight(&self.table.dark, aim, self.table.aspect));
         let ring = self.table.round(canvas, 0.026);
         canvas.ring(at, ring, 1.8 * canvas.unit(), rgb, 0.95);
         if self.rested > 0.0 {
@@ -787,6 +796,72 @@ mod tests {
         throw_at(&mut g, [0.15, 0.3], both(false, true));
         assert_eq!((g.thrower(), g.hud().score), (0, 2));
         assert!(g.take_second_rumble().is_some());
+    }
+
+    #[test]
+    fn a_group_throws_in_the_order_of_its_seats_and_a_leaver_is_passed_over() {
+        let mut g = game();
+        g.set_difficulty(Difficulty::Chill);
+        let mut input = ArcadeInput::default();
+        input.more[1] = Some(PadAim::default());
+        input.more[4] = Some(PadAim::default());
+        let mut order = Vec::new();
+        for _ in 0..4 {
+            g.step(DT, input);
+            assert_eq!(g.phase, Phase::Aim);
+            let who = g.thrower();
+            order.push(who);
+            let mut press = input;
+            if who == 0 {
+                press.launch = true;
+            } else {
+                press.more[who - 2] = Some(PadAim {
+                    launch: true,
+                    ..PadAim::default()
+                });
+            }
+            g.table.hands[who] = [0.5, 0.7];
+            g.step(DT, press);
+            for _ in 0..60 * 40 {
+                if g.phase == Phase::Aim {
+                    break;
+                }
+                g.step(DT, input);
+            }
+        }
+        assert_eq!(order, [0, 3, 6, 0]);
+        // Player 4 goes: the turn is somebody's who is here.
+        input.more[1] = None;
+        g.step(DT, input);
+        assert!([0, 6].contains(&g.thrower()));
+    }
+
+    #[test]
+    fn it_runs_along_the_rooms_real_ledges() {
+        use super::super::room::tests::feature;
+        // No surface at all, one shelf: Mote lives on the shelf.
+        let mut kit = room(&[]);
+        kit.surfaces.clear();
+        kit.room_features = vec![feature("ledge", [0.2, 0.6, 0.6, 0.01])];
+        let mut g = MoteFetch::from_stage_kit(&kit);
+        assert_eq!(g.ledges, [Ledge([[0.2, 0.6], [0.8, 0.6]])]);
+        assert!(g.notice().unwrap().contains("ledges"));
+        throw_at(
+            &mut g,
+            [0.5, 0.55],
+            ArcadeInput {
+                launch: true,
+                ..ArcadeInput::default()
+            },
+        );
+        assert_eq!(g.hud().score, 1);
+        let mut buf = vec![0u8; 320 * 180 * 4];
+        g.render_rgba(320, 180, &mut buf);
+        // A surface that stands on the shelf keeps its own top; one whose top is the shelf does
+        // not make a second ledge of it.
+        let mut kit = room(&[[0.3, 0.3, 0.2, 0.3], [0.2, 0.61, 0.6, 0.2]]);
+        kit.room_features = vec![feature("ledge", [0.2, 0.6, 0.6, 0.01])];
+        assert_eq!(MoteFetch::from_stage_kit(&kit).ledges.len(), 2);
     }
 
     #[test]

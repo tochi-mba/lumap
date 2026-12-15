@@ -3,8 +3,11 @@
 //! is; what the controllers of Player 2 and those after do; and the rumble each is to feel.
 
 use super::game::ArcadeFrameSource;
+use super::stage::WallOwner;
 use super::Editor;
-use lumap_core::arcade::{most_players, GameKind, PadAim, RoomGame, MAX_PLAYERS};
+use lumap_core::arcade::{
+    most_players, room_for, Dark, GameKind, Night, OwnGame, PadAim, RoomGame, MAX_PLAYERS,
+};
 use lumap_core::game::{build_stage_kit, RumblePulse, GAME_SOURCE_ID};
 use lumap_sources::live_input::gamepad::{apply_deadzone, GamepadButtons, GamepadState};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -18,15 +21,39 @@ impl Editor {
     /// difficulty, without touching the saved show or its undo history. A game already
     /// running is replaced.
     pub fn start_room_game(&mut self, kind: GameKind) {
+        self.start_game_with(kind, None);
+    }
+
+    /// Starts `kind`, or the game that the `own` rules say.
+    pub(super) fn start_game_with(&mut self, kind: GameKind, own: Option<&OwnGame>) {
         self.request_stage_owner(super::stage::StageTarget::Arcade, kind.title());
-        let mut kit = build_stage_kit(&self.project);
-        if self.project.game_surface().is_some() || self.project.game.has_lamps() {
-            // The game is the whole of one surface: where the controller is along the stage
-            // is not where it is along the picture. And a lamp is not where a player stands.
+        let mut kit = if self.project.game_surface().is_some() {
+            // The game is the whole of one surface: where the controller and the room's ledges
+            // are along the stage is not where they are along the picture.
+            let mut kit = build_stage_kit(&self.project);
+            kit.controller_location = None;
+            kit
+        } else if self.game.only_surfaces {
+            build_stage_kit(&self.project)
+        } else {
+            self.stage_kit_for_engines()
+        };
+        if self.project.game.has_lamps() {
+            // A lamp is not where a player stands.
             kit.controller_location = None;
         }
-        let arcade: SharedGame =
-            Arc::new(Mutex::new(kind.build(&kit, self.project.game.difficulty)));
+        // Which games a party picks is different every evening.
+        let luck = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(1, |t| t.as_secs());
+        let difficulty = self.project.game.difficulty;
+        let mode = self.game.night;
+        let night = match own {
+            Some(rules) => Night::own(rules, &kit, difficulty, mode, luck),
+            None => Night::new(kind, &kit, difficulty, mode, luck),
+        };
+        self.game.own_running = None;
+        let arcade: SharedGame = Arc::new(Mutex::new(Box::new(night)));
         self.game.arcade = Some(Arc::clone(&arcade));
         self.game.last_tick = Some(Instant::now());
         self.game.ticks = 0;
@@ -38,11 +65,12 @@ impl Editor {
         self.game.pointer_y = None;
         self.game.phone_height = super::game_input::PhoneHeight::default();
         self.game.camera_pointed = None;
+        self.game.camera_lamp = super::game_input::SeenLight::default();
         self.game.last_manual_input = None;
         self.game.bound_sender = None;
         self.sources.insert(
             GAME_SOURCE_ID.to_string(),
-            Box::new(ArcadeFrameSource::new(arcade)),
+            Box::new(ArcadeFrameSource::new(arcade, Dark::of(&kit))),
         );
         self.poll_game_source();
         self.invalidate_frame_scenes();
@@ -61,14 +89,15 @@ impl Editor {
     }
 
     /// Starts the built-in game named `name` (`room_breaker`, `Light Chase`, ...). Returns
-    /// false, and starts nothing, for a name that is no built-in game.
+    /// false, and starts nothing, for a name that is neither a built-in game nor one of the
+    /// show's own.
     pub fn start_room_game_named(&mut self, name: &str) -> bool {
         match GameKind::parse(name) {
             Some(kind) => {
                 self.start_room_game(kind);
                 true
             }
-            None => false,
+            None => self.start_own_game_named(name),
         }
     }
 
@@ -87,8 +116,24 @@ impl Editor {
         self.builtin_game_kind().unwrap_or_default().title()
     }
 
+    /// What has the wall now, in words: a built-in game by its own name.
+    #[must_use]
+    pub fn wall_owner_title(&self) -> &'static str {
+        match self.stage_state().owner {
+            WallOwner::Arcade => self.builtin_game_title(),
+            other => other.label(),
+        }
+    }
+
+    /// How many can play on the show's surfaces without standing on each other: advice, nobody
+    /// is turned away.
+    #[must_use]
+    pub fn room_for_players(&self) -> u8 {
+        room_for(&build_stage_kit(&self.project))
+    }
+
     /// How many the running built-in game takes; no limit of its own while none runs.
-    fn most_in_game(&self) -> u8 {
+    pub(super) fn most_in_game(&self) -> u8 {
         self.builtin_game_kind().map_or(u8::MAX, most_players)
     }
 
@@ -194,6 +239,7 @@ mod tests {
         assert!(e.builtin_game_active());
         assert_eq!(e.builtin_game_kind(), Some(GameKind::LightChase));
         assert_eq!(e.builtin_game_title(), "Light Chase");
+        assert_eq!(e.wall_owner_title(), "Light Chase");
         assert!(
             e.status.starts_with("Light Chase live on stage"),
             "{}",
@@ -323,6 +369,56 @@ mod tests {
     }
 
     #[test]
+    fn the_wall_names_the_buttons_of_what_was_last_pressed() {
+        use lumap_core::arcade::Held;
+        let mut e = Editor::new(demo_project(), None);
+        let idle = ArcadeInput::default();
+        assert_eq!(e.who_holds(&idle), Held::Keys);
+        e.set_pads(&[device(0, 0x10, 0.0, 0)]);
+        assert_eq!(e.who_holds(&idle), Held::Pad);
+        e.game.phone_launch = true;
+        assert_eq!(e.who_holds(&idle), Held::Phone);
+        e.game.phone_launch = false;
+        assert_eq!(e.who_holds(&idle), Held::Phone, "nothing else was used");
+        let stick = ArcadeInput {
+            axis_x: 1.0,
+            ..idle
+        };
+        assert_eq!(e.who_holds(&stick), Held::Pad);
+        let space = ArcadeInput {
+            launch: true,
+            ..idle
+        };
+        assert_eq!(e.who_holds(&space), Held::Keys);
+        assert_eq!(e.who_holds(&idle), Held::Keys, "nothing since");
+        // The same press, from the controller this time.
+        e.set_pads(&[device(0, 0x10, 0.0, GamepadButtons::SOUTH)]);
+        assert_eq!(e.who_holds(&space), Held::Pad);
+        e.set_pads(&[device(0, 0x10, 0.0, 0)]);
+        assert_eq!(e.who_holds(&idle), Held::Pad);
+    }
+
+    #[test]
+    fn five_controllers_have_five_scores_and_an_idle_one_has_none() {
+        let mut e = Editor::new(demo_project(), None);
+        e.start_room_game(GameKind::LightChase);
+        let mut six: Vec<_> = (0..6).map(|n| device(n, 0x10 + n, 0.0, 0)).collect();
+        e.set_pads(&six);
+        let t0 = Instant::now();
+        e.tick_builtin_game(t0, ArcadeInput::default());
+        for pad in &mut six[1..5] {
+            pad.state.buttons = GamepadButtons(GamepadButtons::SOUTH);
+        }
+        e.set_pads(&six);
+        for step in 1..4 {
+            let now = t0 + Duration::from_millis(20 * step);
+            e.tick_builtin_game(now, ArcadeInput::default());
+        }
+        let hud = e.builtin_game_hud().unwrap();
+        assert_eq!(hud.scores.iter().flatten().count(), 5, "{hud:?}");
+    }
+
+    #[test]
     fn cool_wall_shows_the_heat_under_player_one_on_the_light_bar() {
         let mut e = Editor::new(demo_project(), None);
         e.project.game.lightbar.reactive = true;
@@ -389,6 +485,48 @@ mod tests {
         }
         assert!(thrown > 1, "Player 1 throws every time: {thrown}");
         assert_eq!(second(&mut e), None, "nobody holds it");
+    }
+
+    #[test]
+    fn a_scanned_room_is_the_level_until_told_otherwise() {
+        use lumap_core::geom::Vec2;
+        use lumap_vision::room_features::{FeatureKind, RoomFeature};
+        let quad = |x0: f64, y0: f64, x1: f64, y1: f64| {
+            [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| Vec2::new(x, y))
+        };
+        let feature = |kind: FeatureKind, outline: [Vec2; 4]| RoomFeature {
+            id: format!("{}-1", kind.name()),
+            kind,
+            outline: outline.to_vec(),
+            normal: [0.0, -1.0],
+            keep_dark: kind == FeatureKind::Clutter,
+            score: 0.6,
+        };
+        let mut e = Editor::new(demo_project(), None);
+        e.project.surfaces.clear();
+        let mut scan = crate::scan::leaning_scan("left");
+        scan.features = vec![
+            feature(FeatureKind::Ledge, quad(0.1, 0.5, 0.9, 0.51)),
+            feature(FeatureKind::Clutter, quad(0.0, 0.0, 1.0, 1.0)),
+        ];
+        e.scans.put(scan);
+        e.start_room_game(GameKind::MoteFetch);
+        let notice = e.builtin_game_notice().unwrap();
+        assert!(notice.contains("ledges"), "{notice}");
+        // The projector's whole picture is clutter here, so the game lights nothing on it.
+        let lit = |e: &Editor| {
+            let frame = e.sources.frame(GAME_SOURCE_ID).unwrap();
+            let w = frame.width as usize;
+            let left = |i: usize| i % w < w / 3;
+            let pixels = frame.rgba.chunks_exact(4).enumerate();
+            pixels.filter(|(i, p)| left(*i) && p[0] > 30).count()
+        };
+        assert_eq!(lit(&e), 0);
+
+        e.game.only_surfaces = true;
+        e.start_room_game(GameKind::MoteFetch);
+        assert!(!e.builtin_game_notice().unwrap().contains("ledges"));
+        assert!(lit(&e) > 0);
     }
 
     #[test]

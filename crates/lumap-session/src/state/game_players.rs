@@ -8,8 +8,8 @@
 
 use super::pads::{listed, PadRoster, PadView};
 use super::Editor;
-use lumap_core::arcade::{most_players, player_rgb, MAX_PLAYERS};
-use lumap_sources::live_input::gamepad::GamepadButtons;
+use lumap_core::arcade::{most_players, player_rgb, ArcadeInput, Held, MAX_PLAYERS};
+use lumap_sources::live_input::gamepad::{GamepadButtons, GamepadState};
 use std::time::{Duration, Instant};
 
 /// Gone for less than this is a hiccup of the radio.
@@ -132,6 +132,8 @@ pub struct GamePlayers {
     /// What the game says on the light of Player 2 and each one after (the heat under them).
     pub(super) lights: [Option<[u8; 3]>; MAX_PLAYERS - 1],
     waiting: Option<AwayPlayers>,
+    /// What somebody used last, when anything was.
+    held: Option<Held>,
 }
 
 impl GamePlayers {
@@ -310,6 +312,41 @@ impl Editor {
     pub(super) fn new_players(&mut self) {
         self.stop_waiting();
         self.game.players = GamePlayers::default();
+    }
+
+    /// What somebody last pressed something on, so the wall names its buttons: the phone, any
+    /// player's controller, or the keys and the mouse. Before anything is used, Player 1's
+    /// controller when there is one.
+    pub(super) fn who_holds(&mut self, input: &ArcadeInput) -> Held {
+        let game = &self.game;
+        let phone = game.phone_input_until.is_some() || game.phone_launch || game.phone_restart;
+        let pads = game.pads.players(self.most_in_game());
+        let pressed = |pad: &GamepadState| {
+            let pushed = pad.left_x.abs().max(pad.left_y.abs()) > STEERS;
+            pad.buttons != GamepadButtons::default() || pushed || pad.touch.is_some()
+        };
+        // Only a controller has a stick.
+        let pad = input.axis_x != 0.0
+            || input.axis_y != 0.0
+            || pads.iter().any(|(_, pad)| pressed(&pad.state));
+        let moved = input.left || input.right || input.up || input.down;
+        let keys = moved || input.launch || input.restart || input.pointer_x.is_some();
+        let used = match (phone, pad, keys) {
+            (true, ..) => Some(Held::Phone),
+            (_, true, _) => Some(Held::Pad),
+            (.., true) => Some(Held::Keys),
+            _ => None,
+        };
+        let last = used.or(game.players.held);
+        // One that is gone has no buttons to press.
+        let last = last.filter(|&held| held != Held::Pad || pad || !pads.is_empty());
+        let first = if game.pads.players(1).is_empty() {
+            Held::Keys
+        } else {
+            Held::Pad
+        };
+        self.game.players.held = last;
+        last.unwrap_or(first)
     }
 
     /// Holds the running game still while a player's controller is away. Called once a frame,

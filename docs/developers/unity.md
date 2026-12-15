@@ -49,15 +49,17 @@ The role comes from the surface's name:
 
 ## Set up Unity
 
-1. Copy `LumapStage.cs`, `LumapVisionOsc.cs`, `LumapHaptics.cs` and the sample
-   `LumapRoomBreaker.cs` from
-   [examples/unity-starter](../../examples/unity-starter) into `Assets/Scripts/Lumap/`.
+1. Copy every `.cs` file from [examples/unity-starter](../../examples/unity-starter) into
+   `Assets/Scripts/Lumap/`.
 2. Install `jp.keijiro.klak.spout` in Unity's Package Manager. This is **KlakSpout**, a free add-on
-   that lets a Unity game send its picture over Spout.
+   that lets a Unity game send its picture over Spout. It is in its author's own registry: add
+   the URL `https://registry.npmjs.com` with the scope `jp.keijiro` under Project Settings, Package
+   Manager, first.
 3. Set the main camera's Clear Flags to Solid Color, `#000000`. Where the picture is black the
    projector sends no light. A dark grey sky would light the whole wall.
-4. `LumapStage` makes an sRGB `RenderTexture` of `canvas_width` x `canvas_height`. Point KlakSpout's
-   `SpoutSender` at it, with the sender name `lumap-game`.
+4. Add KlakSpout's Spout Sender component to the camera. `LumapStage` makes a `RenderTexture` of
+   `canvas_width` x `canvas_height`, and `LumapSpout` gives it to the sender with the name lumap looks
+   for.
 5. `LumapStage` also sets `Application.runInBackground` and 60 frames a second. Leave both as they
    are.
 6. In lumap, leave **Keep game window focused** ticked, so a click on a projector does not take the

@@ -4,7 +4,7 @@
 use super::game_dev::at_brightness;
 use super::room_games::SharedGame;
 use super::Editor;
-use lumap_core::arcade::{ArcadeHud, ArcadeInput, ArcadeSfx, GameKind};
+use lumap_core::arcade::{ArcadeHud, ArcadeInput, GameKind, GameSound, MAX_PLAYERS};
 use lumap_core::game::{GameConfig, LightbarConfig, RumblePulse, GAME_SOURCE_ID};
 use lumap_core::haptics::resolve_lamp_moving;
 use lumap_core::haptics::DEFAULT_LIGHTBAR_RGB;
@@ -92,12 +92,15 @@ pub(super) struct ArcadeFrameSource {
     slot: usize,
     /// The game's revision the newest frame was drawn at.
     drawn: Option<u64>,
+    /// The room's clutter, where nothing is lit.
+    dark: lumap_core::arcade::Dark,
 }
 
 impl ArcadeFrameSource {
-    pub(super) fn new(game: SharedGame) -> Self {
+    pub(super) fn new(game: SharedGame, dark: lumap_core::arcade::Dark) -> Self {
         Self {
             game,
+            dark,
             pool: [None, None, None],
             slot: 0,
             drawn: None,
@@ -122,12 +125,14 @@ impl FrameSource for ArcadeFrameSource {
         if let Some(arc) = self.pool[idx].as_mut().and_then(Arc::get_mut) {
             if (arc.width, arc.height) == (width, height) && arc.rgba.len() == needed {
                 guard.render_rgba(width, height, &mut arc.rgba);
+                self.dark.put_out(width, height, &mut arc.rgba);
                 drop(guard);
                 return self.pool[idx].clone();
             }
         }
         let mut rgba = vec![0u8; needed];
         guard.render_rgba(width, height, &mut rgba);
+        self.dark.put_out(width, height, &mut rgba);
         drop(guard);
         let built = Arc::new(Frame {
             width,
@@ -166,9 +171,22 @@ pub struct GameRuntime {
     pub pointer_y: Option<f32>,
     /// When the camera last saw what points there: an old place is forgotten.
     pub camera_pointed: Option<Instant>,
+    /// Whether the light the camera sees plays, or is only a lamp in the room.
+    pub(super) camera_lamp: super::game_input::SeenLight,
+    /// How late the camera's picture is, when that has been measured.
+    pub camera_lag: Option<Duration>,
     /// The player chose to steer with the camera: a hand or a light it sees points. Off until
     /// asked for, so a game never opens the camera by itself.
     pub camera_plays: bool,
+    /// Built-in games use the mapped surfaces only, not the ledges and the clutter the room
+    /// scan found.
+    pub only_surfaces: bool,
+    /// How the rounds count from the next game that is started.
+    pub night: lumap_core::arcade::NightMode,
+    /// Which of the show's own games plays, when one does.
+    pub own_running: Option<usize>,
+    /// The best scores of this computer.
+    pub scores: super::game_scores::GameScores,
     /// Last timestamp manual input (keyboard, gamepad, or phone) controlled the paddle.
     pub last_manual_input: Option<Instant>,
     /// Timestamp of the last built-in game simulation step.
@@ -224,8 +242,10 @@ pub struct GameRuntime {
     pub phone_restart: bool,
     /// Queued OSC `(address, floats)` messages from phone gamepad inputs.
     pub pending_game_osc: Vec<(String, Vec<f32>)>,
+    /// What a game in an engine was last told, and when it last answered.
+    pub osc_told: super::game_osc::GameOsc,
     /// Queued retro sound events emitted by the running game for [`super::super::game_sfx::GameSfxPlayer`].
-    pub pending_sfx: Vec<ArcadeSfx>,
+    pub pending_sfx: Vec<GameSound>,
     /// Every connected controller, its role, and the rumble and clip queued for each.
     pub pads: super::pads::PadRoster,
     /// Where each pad's sticks rest, the centring under way and the drift watch.
@@ -236,6 +256,8 @@ pub struct GameRuntime {
     pub players: super::game_players::GamePlayers,
     /// The built-in game's sound effects are switched off (apart from the blackout's mute).
     pub sfx_muted: bool,
+    /// The games have a quiet pulse of their own while no music plays.
+    pub pulse: bool,
     /// How loud the built-in game's sound effects play, 0 to 1.
     pub sfx_volume: f32,
     /// Where the built-in game's sound effects play: the room's speakers or the controller's.
@@ -263,7 +285,13 @@ impl Default for GameRuntime {
             pointer_x: None,
             pointer_y: None,
             camera_pointed: None,
+            camera_lamp: super::game_input::SeenLight::default(),
+            camera_lag: None,
             camera_plays: false,
+            only_surfaces: false,
+            night: lumap_core::arcade::NightMode::Single,
+            own_running: None,
+            scores: super::game_scores::GameScores::default(),
             last_manual_input: None,
             last_tick: None,
             ticks: 0,
@@ -291,12 +319,14 @@ impl Default for GameRuntime {
             phone_launch: false,
             phone_restart: false,
             pending_game_osc: Vec::new(),
+            osc_told: super::game_osc::GameOsc::default(),
             pending_sfx: Vec::new(),
             pads: super::pads::PadRoster::default(),
             sticks: super::stick_rest::StickCare::default(),
             paused: false,
             players: super::game_players::GamePlayers::default(),
             sfx_muted: false,
+            pulse: true,
             #[allow(clippy::cast_possible_truncation)]
             sfx_volume: lumap_sources::game_sfx::DEFAULT_SFX_VOLUME as f32,
             sfx_route: lumap_sources::game_sfx::SfxRoute::default(),
@@ -370,6 +400,7 @@ impl Editor {
         self.game.pointer_x = None;
         self.game.pointer_y = None;
         self.game.camera_pointed = None;
+        self.game.camera_lamp = super::game_input::SeenLight::default();
         self.game.last_manual_input = None;
         self.game.bound_sender = None;
         self.game.game_reactive_rgb = None;
@@ -520,6 +551,7 @@ impl Editor {
             None => input,
         };
         self.phone_steers(now, &mut input);
+        input.held = self.who_holds(&input);
         if std::mem::take(&mut self.game.phone_launch) {
             input.launch = true;
         }
@@ -528,31 +560,41 @@ impl Editor {
         }
         let aims = self.player_aims();
         input.player2 = input.player2.or(aims[0]);
+        input.more.copy_from_slice(&aims[1..]);
         self.camera_steers(now, &mut input);
         input.beat = input.beat.or_else(|| self.beat_for_game());
-        let (pulse, second, hud, light, mut sfx, lights) = {
+        input.quiet = !self.game.pulse || self.jukebox.playing();
+        let (pulse, others, hud, light, mut sfx, lights) = {
             let mut guard = arcade.lock().unwrap_or_else(PoisonError::into_inner);
             // A difficulty changed while it plays (the picker, OSC, undo) starts it again.
             guard.set_difficulty(self.project.game.difficulty);
             guard.step(dt, input);
             (
                 guard.take_rumble(),
-                guard.take_second_rumble(),
+                std::array::from_fn::<_, { MAX_PLAYERS - 1 }, _>(|p| {
+                    guard.take_player_rumble(p + 1)
+                }),
                 guard.hud(),
                 guard.light(0),
-                guard.take_sfx(),
+                guard.take_sounds(),
                 std::array::from_fn(|p| guard.light(p + 1)),
             )
         };
         self.game.players.lights = lights;
-        if let Some(pulse) = second {
-            self.player_rumble(1, pulse);
+        for (p, pulse) in others.into_iter().enumerate() {
+            if let Some(pulse) = pulse {
+                self.player_rumble(p + 1, pulse);
+            }
+        }
+        if sfx.iter().any(|s| s.sfx.is_big()) && !self.game.sfx_muted {
+            self.jukebox.dip();
         }
         if !sfx.is_empty() {
             let space = 32usize.saturating_sub(self.game.pending_sfx.len());
             sfx.truncate(space);
             self.game.pending_sfx.extend(sfx);
         }
+        self.game.scores.watch(&hud, self.project.game.difficulty);
         self.game_feedback(now, pulse, hud, light);
         self.poll_game_source();
     }
@@ -618,7 +660,7 @@ impl Editor {
     }
 
     /// Drains queued retro sound events emitted by [`Self::tick_builtin_game`].
-    pub fn take_game_sfx(&mut self) -> Vec<ArcadeSfx> {
+    pub fn take_game_sfx(&mut self) -> Vec<GameSound> {
         std::mem::take(&mut self.game.pending_sfx)
     }
 

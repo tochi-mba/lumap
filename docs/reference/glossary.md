@@ -445,7 +445,7 @@ Also: lightbar.
 
 More about it: [Controllers](../rig/controllers.md).
 
-Used on: [The room lamp](../ambient/room-lamp.md), [Controllers as lamps](../ambient/controller-lamps.md), [Power and battery](../ambient/power.md), [Players and their controllers](../interactive/players.md), [The built-in room games](../interactive/room-games.md), [OSC addresses](osc.md).
+Used on: [The room lamp](../ambient/room-lamp.md), [Controllers as lamps](../ambient/controller-lamps.md), [Power and battery](../ambient/power.md), [Players and their controllers](../interactive/players.md), [The room games, one by one](../interactive/each-game.md), [OSC addresses](osc.md).
 
 <details>
 <summary>and 4 more</summary>
@@ -505,9 +505,9 @@ More about it: [Sticks and rumble](../rig/sticks-and-rumble.md).
 Used on: [Controllers](../rig/controllers.md), [Room and studio widgets](../design/room-widgets.md), [Pieces and the room canvas](../ambient/pieces.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Power and battery](../ambient/power.md).
 
 <details>
-<summary>and 5 more</summary>
+<summary>and 6 more</summary>
 
-[The built-in room games](../interactive/room-games.md), [What's new in lumap 0.14](whats-new/0-14.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
+[The built-in room games](../interactive/room-games.md), [The room games, one by one](../interactive/each-game.md), [What's new in lumap 0.14](whats-new/0-14.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -525,7 +525,7 @@ How a surface bends its content to fit the wall: a corner pin or a Bezier mesh.
 
 More about it: [Surfaces](../design/surfaces.md).
 
-Used on: [Files, settings and updates](../get-started/files.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Design on the room](../design/design-on-the-room.md), [The built-in room games](../interactive/room-games.md), [Looks right from the audience's seat](../interactive/audience-view.md), [Command line](cli.md).
+Used on: [Files, settings and updates](../get-started/files.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Design on the room](../design/design-on-the-room.md), [The room games, one by one](../interactive/each-game.md), [Looks right from the audience's seat](../interactive/audience-view.md), [Command line](cli.md).
 
 <details>
 <summary>and 1 more</summary>
@@ -1034,7 +1034,7 @@ Also: Mote Pet.
 
 More about it: [Mote and 3D illusions](../design/creatures-and-illusions.md#mote-the-pet).
 
-Used on: [Images, video and other content](../design/media.md), [Widgets](../design/widgets.md), [The built-in room games](../interactive/room-games.md), [The companion API](../developers/companion.md).
+Used on: [Images, video and other content](../design/media.md), [Widgets](../design/widgets.md), [The built-in room games](../interactive/room-games.md), [The room games, one by one](../interactive/each-game.md), [The companion API](../developers/companion.md).
 
 ### creature
 
@@ -1496,7 +1496,7 @@ Also: lip.
 
 More about it: [Room effects](../design/room-effects.md).
 
-Used on: [Focus map and room realism](../design/focus-map.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Pieces and the room canvas](../ambient/pieces.md), [The built-in room games](../interactive/room-games.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md).
+Used on: [Focus map and room realism](../design/focus-map.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Pieces and the room canvas](../ambient/pieces.md), [The room games, one by one](../interactive/each-game.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md).
 
 <details>
 <summary>and 1 more</summary>
@@ -2465,12 +2465,12 @@ Plays a game on your wall: one of lumap's own, or one you made in Unity, Godot o
 
 More about it: [Game Mode and Room Breaker](../interactive/game-mode.md).
 
-Used on: [The window](../get-started/window.md), [The built-in room games](../interactive/room-games.md), [OSC addresses](osc.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md), [The game kit](../developers/game-kit.md).
+Used on: [The window](../get-started/window.md), [The built-in room games](../interactive/room-games.md), [The room games, one by one](../interactive/each-game.md), [A game night](../interactive/game-night.md), [Make your own game](../interactive/own-game.md), [OSC addresses](osc.md).
 
 <details>
-<summary>and 2 more</summary>
+<summary>and 5 more</summary>
 
-[Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
+[Command line](cli.md), [Troubleshooting](troubleshooting.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2478,14 +2478,14 @@ Used on: [The window](../get-started/window.md), [The built-in room games](../in
 
 A built-in game: break the bricks on your walls with a ball, then get through the locked door.
 
-More about it: [The built-in room games](../interactive/room-games.md#room-breaker).
+More about it: [The room games, one by one](../interactive/each-game.md#room-breaker).
 
-Used on: [The window](../get-started/window.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [OSC addresses](osc.md), [What's new in lumap 0.15](whats-new/0-15.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md).
+Used on: [The window](../get-started/window.md), [Controllers](../rig/controllers.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Players and their controllers](../interactive/players.md), [The built-in room games](../interactive/room-games.md), [A game night](../interactive/game-night.md).
 
 <details>
-<summary>and 1 more</summary>
+<summary>and 5 more</summary>
 
-[The lab](../developers/lab.md).
+[OSC addresses](osc.md), [What's new in lumap 0.15](whats-new/0-15.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2493,49 +2493,81 @@ Used on: [The window](../get-started/window.md), [Game Mode and Room Breaker](..
 
 A built-in game: a light runs from surface to surface, and you catch it.
 
-More about it: [The built-in room games](../interactive/room-games.md#light-chase).
+More about it: [The room games, one by one](../interactive/each-game.md#light-chase).
 
-Used on: [Game Mode and Room Breaker](../interactive/game-mode.md).
+Used on: [Game Mode and Room Breaker](../interactive/game-mode.md), [The built-in room games](../interactive/room-games.md), [A game night](../interactive/game-night.md).
 
 ### Echo the Room
 
 A built-in game: your surfaces flash one after another, and you repeat the order.
 
-More about it: [The built-in room games](../interactive/room-games.md#echo-the-room).
+More about it: [The room games, one by one](../interactive/each-game.md#echo-the-room).
 
-Used on: [What's new in lumap 0.15](whats-new/0-15.md).
+Used on: [The built-in room games](../interactive/room-games.md), [What's new in lumap 0.15](whats-new/0-15.md).
 
 ### Cool Wall
 
 A built-in game: your surfaces heat up, and you must stand on one that stayed cool.
 
-More about it: [The built-in room games](../interactive/room-games.md#cool-wall).
+More about it: [The room games, one by one](../interactive/each-game.md#cool-wall).
 
-Used on: [What's new in lumap 0.15](whats-new/0-15.md).
+Used on: [The built-in room games](../interactive/room-games.md), [A game night](../interactive/game-night.md), [What's new in lumap 0.15](whats-new/0-15.md).
 
 ### Paint the Room
 
 A built-in game: flood the walls with your colour. Whoever holds the most wall wins.
 
-More about it: [The built-in room games](../interactive/room-games.md#paint-the-room).
+More about it: [The room games, one by one](../interactive/each-game.md#paint-the-room).
 
-Used on: [What's new in lumap 0.15](whats-new/0-15.md).
+Used on: [The built-in room games](../interactive/room-games.md), [A game night](../interactive/game-night.md), [What's new in lumap 0.15](whats-new/0-15.md).
 
 ### Beat Catch
 
 A built-in game played to the beat of the music.
 
-More about it: [The built-in room games](../interactive/room-games.md#beat-catch).
+More about it: [The room games, one by one](../interactive/each-game.md#beat-catch).
 
-Used on: [What's new in lumap 0.15](whats-new/0-15.md).
+Used on: [The built-in room games](../interactive/room-games.md), [A game night](../interactive/game-night.md), [What's new in lumap 0.15](whats-new/0-15.md).
 
 ### Mote Fetch
 
 A built-in game of fetch with Mote, the wall's pet.
 
-More about it: [The built-in room games](../interactive/room-games.md#mote-fetch).
+More about it: [The room games, one by one](../interactive/each-game.md#mote-fetch).
 
-Used on: [What's new in lumap 0.15](whats-new/0-15.md).
+Used on: [The built-in room games](../interactive/room-games.md), [What's new in lumap 0.15](whats-new/0-15.md).
+
+### Rounds
+
+How a game night goes on: each round for itself, best of three, two teams, or a party of five games with points that add up.
+
+Also: One game, Best of three, Teams.
+
+More about it: [A game night](../interactive/game-night.md#rounds-and-points).
+
+Used on: [Troubleshooting](troubleshooting.md).
+
+### Best scores
+
+The ten best scores of each game at each difficulty, kept on this computer and not in the show.
+
+More about it: [A game night](../interactive/game-night.md#best-scores).
+
+### Pulse under the games
+
+A soft beat under some of the games that quickens towards the end of a round. It stays out while your music plays.
+
+More about it: [A game night](../interactive/game-night.md#what-you-hear).
+
+### Make your own game
+
+A game written as one sentence with gaps: what everyone must do, what hurts and who wins. It plays on your wall while you choose the words.
+
+Also: Your own game.
+
+More about it: [Make your own game](../interactive/own-game.md).
+
+Used on: [Game Mode and Room Breaker](../interactive/game-mode.md), [The built-in room games](../interactive/room-games.md).
 
 ### game difficulty
 
@@ -2545,7 +2577,7 @@ Also: Chill, Arcade.
 
 More about it: [Game Mode and Room Breaker](../interactive/game-mode.md).
 
-Used on: [Phone remote](../interactive/phone-remote.md), [The built-in room games](../interactive/room-games.md).
+Used on: [Phone remote](../interactive/phone-remote.md), [The built-in room games](../interactive/room-games.md), [The room games, one by one](../interactive/each-game.md).
 
 ### player seat
 
@@ -2566,9 +2598,9 @@ More about it: [AI Companion](../interactive/companion.md).
 Used on: [The window](../get-started/window.md), [The camera](../rig/camera.md), [Room spots](../rig/room-spots.md), [Surfaces](../design/surfaces.md), [The canvas](../design/canvas.md), [Automations](../ambient/automations.md).
 
 <details>
-<summary>and 9 more</summary>
+<summary>and 10 more</summary>
 
-[Phone remote](../interactive/phone-remote.md), [OSC and MIDI](../perform/control.md), [OSC addresses](osc.md), [Command line](cli.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [MCP](../developers/mcp.md), [The lab](../developers/lab.md).
+[Phone remote](../interactive/phone-remote.md), [The built-in room games](../interactive/room-games.md), [OSC and MIDI](../perform/control.md), [OSC addresses](osc.md), [Command line](cli.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [MCP](../developers/mcp.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2836,7 +2868,7 @@ How fast the music is, counted in beats per minute.
 
 More about it: [The show maker](../perform/show-maker.md).
 
-Used on: [The built-in room games](../interactive/room-games.md), [Music](../perform/music.md).
+Used on: [The room games, one by one](../interactive/each-game.md), [Music](../perform/music.md).
 
 ### bar
 
@@ -3186,6 +3218,8 @@ Used on: [Command line](cli.md).
 A free add-on that lets a Unity game send its picture over Spout.
 
 More about it: [Unity, step by step](../developers/unity.md).
+
+Used on: [The game kit](../developers/game-kit.md).
 
 ### the lab
 

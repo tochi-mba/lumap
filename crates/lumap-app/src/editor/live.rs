@@ -815,6 +815,7 @@ impl LumapApp {
             .any(|m| matches!(m.key, CamKey::Gesture { .. }));
         let learning = self.editor.cam_learn.is_some();
         let game_camera = self.editor.camera_plays_game();
+        self.editor.game.camera_lag = self.live.camera_lag;
         let hands = hand_paint
             || gesture_mapped
             || self.canvas.hands_map

@@ -91,6 +91,9 @@ pub struct GameConfig {
     /// Haptic clips shaped in the clip studio and saved with the show ([`SavedClip`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub haptic_clips: Vec<SavedClip>,
+    /// The games somebody made.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own: Vec<crate::arcade::OwnGame>,
 }
 
 impl Default for GameConfig {
@@ -115,6 +118,7 @@ impl Default for GameConfig {
             difficulty: crate::arcade::Difficulty::default(),
             tilt_steer: false,
             haptic_clips: Vec::new(),
+            own: Vec::new(),
         }
     }
 }
@@ -265,6 +269,10 @@ pub struct StageKit {
     /// Where on the wall text and characters stay readable, when the companion has mapped it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub safe_map: Option<StageSafeMap>,
+    /// Where each projector's picture lies on the stage, `[x, y, width, height]` in `0..=1`.
+    /// Empty when the game has one surface to itself.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub projectors: Vec<[f32; 4]>,
 }
 
 /// One physical surface in the exported `stage.json`.
@@ -508,6 +516,16 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
             aspect_ratio: rectified_aspect(local, ow, oh),
         });
     }
+    let mut projectors: Vec<[f32; 4]> = Vec::new();
+    if only.is_none() {
+        let on_stage = |&[x, y, w, h]: &[f64; 4]| {
+            let [x, w] = [x - min_x, w].map(|v| (v / stage_w) as f32);
+            let [y, h] = [y - min_y, h].map(|v| (v / stage_h) as f32);
+            [x, y, w, h]
+        };
+        projectors.extend(out_rects.values().map(on_stage));
+        projectors.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    }
     let project_name = if project.name.trim().is_empty() {
         "Untitled show".to_string()
     } else {
@@ -532,6 +550,7 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
         lamps: project.game.stage_lamps(),
         room_features: Vec::new(),
         safe_map: None,
+        projectors,
     }
 }
 

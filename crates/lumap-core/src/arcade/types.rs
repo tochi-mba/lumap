@@ -1,7 +1,7 @@
 //! Types, sound events, and internal entities for Room Breaker.
 
 /// Semantic arcade sound events emitted by [`super::RoomBreaker::step`] and drained via
-/// [`super::RoomBreaker::take_sfx`].
+/// [`super::RoomBreaker::take_sounds`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ArcadeSfx {
     /// Ball bounced cleanly off the paddle (or cracked a multi-hit brick).
@@ -22,6 +22,12 @@ pub enum ArcadeSfx {
     PowerUp,
     /// A beat of Beat Catch's own, when no song gives one.
     Tick,
+    /// A quiet beat under a round, quicker towards its end.
+    Pulse,
+    /// Three notes as a round starts.
+    Start,
+    /// The winner's tune, after the sound of the end.
+    Winner,
     /// The lowest of the six notes Echo the Room's surfaces sound; each one higher after it.
     Echo1,
     /// The second note.
@@ -48,7 +54,7 @@ impl ArcadeSfx {
     ];
 
     /// All sound effect variants in stable order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 18] = [
         Self::PaddleBounce,
         Self::BrickBreak,
         Self::PortalWarp,
@@ -58,6 +64,9 @@ impl ArcadeSfx {
         Self::LifeLost,
         Self::PowerUp,
         Self::Tick,
+        Self::Pulse,
+        Self::Start,
+        Self::Winner,
         Self::Echo1,
         Self::Echo2,
         Self::Echo3,
@@ -79,7 +88,7 @@ pub struct ArcadeInput {
     pub axis_x: f32,
     /// Launch ball from paddle (`Space` or Cross / A).
     pub launch: bool,
-    /// Restart after game over (`R` or Options / Start).
+    /// Restart (`R` or Options / Start).
     pub restart: bool,
     /// Optional normalised pointer X (`0..=1`) from DS4 touchpad or camera tracking.
     pub pointer_x: Option<f32>,
@@ -96,8 +105,42 @@ pub struct ArcadeInput {
     /// Player 2's controller, when one sits in that seat and has been pressed since the game
     /// opened: one that is only switched on is not playing.
     pub player2: Option<PadAim>,
+    /// The same for Player 3 to Player 8, each in the place of their seat.
+    pub more: [Option<PadAim>; super::MAX_PLAYERS - 2],
     /// Where the beat of the song that is heard is, when lumap knows it.
     pub beat: Option<HeardBeat>,
+    /// The games keep their own pulse to themselves: music plays, or nobody wants it.
+    pub quiet: bool,
+    /// What somebody last pressed something on, so that the wall names the right button.
+    pub held: Held,
+}
+
+/// What was last played with.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Held {
+    /// The keyboard or the mouse.
+    #[default]
+    Keys,
+    /// A controller.
+    Pad,
+    /// The phone's game pad.
+    Phone,
+}
+
+impl Held {
+    /// `words` for the keyboard, with the buttons this has in their place.
+    pub(super) fn words(self, words: &str) -> String {
+        let [launch, again, choose] = match self {
+            Self::Keys => return words.to_string(),
+            Self::Pad => ["CROSS OR A", "CROSS OR A", "STICK"],
+            Self::Phone => ["PRESS LAUNCH", "PRESS RESTART", "STEER"],
+        };
+        words
+            .replace("SPACE", launch)
+            .replace("PRESS R", again)
+            .replace("LEFT RIGHT", choose)
+            .replace("PRESS LAUNCH TO LAUNCH", "PRESS LAUNCH")
+    }
 }
 
 /// The beat of the song that is heard, at the moment of the step.
@@ -150,10 +193,15 @@ pub struct ArcadeHud {
     pub game: super::GameKind,
     /// Player 2's score, when a second player is in the game.
     pub rival_score: Option<u32>,
+    /// Everybody's score (for Cool Wall their lives), each in the place of their seat, when two
+    /// or more play against each other.
+    pub scores: [Option<u32>; super::MAX_PLAYERS],
     /// The rival is the computer, not a second player (Paint the Room played alone).
     pub against_computer: bool,
     /// Whole seconds left in a timed round (`None` for a game without a clock).
     pub seconds_left: Option<u32>,
+    /// How the night stands, when the rounds add up.
+    pub night: Option<super::NightHud>,
 }
 
 impl ArcadeHud {
@@ -172,8 +220,10 @@ impl ArcadeHud {
             waiting_launch: false,
             game,
             rival_score: None,
+            scores: [None; super::MAX_PLAYERS],
             against_computer: false,
             seconds_left: None,
+            night: None,
         }
     }
 }
@@ -240,6 +290,8 @@ pub(crate) struct Ball {
     pub trail_len: usize,
     /// Time flown since the trail's newest point was dropped.
     pub trail_clock: f32,
+    /// How often it bounced on the room's ledges since the paddle had it.
+    pub ledge_hits: u8,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -266,4 +318,20 @@ pub(crate) struct Particle {
     pub life: f32,
     pub max_life: f32,
     pub color: [u8; 3],
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Held;
+
+    #[test]
+    fn the_wall_names_the_buttons_of_what_is_held() {
+        let how = "LEFT RIGHT TO CHOOSE - SPACE TO START";
+        assert_eq!(Held::Keys.words(how), how);
+        let pad = Held::Pad.words(how);
+        assert_eq!(pad, "STICK TO CHOOSE - CROSS OR A TO START");
+        assert_eq!(Held::Pad.words("TIE - PRESS R"), "TIE - CROSS OR A");
+        assert_eq!(Held::Phone.words("SPACE TO LAUNCH"), "PRESS LAUNCH");
+        assert_eq!(Held::Phone.words("TIE - PRESS R"), "TIE - PRESS RESTART");
+    }
 }

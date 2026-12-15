@@ -7,8 +7,9 @@
 //! carries it on at the song's tempo and draws it gently onto the song's, so a late frame never
 //! makes the notes jump. With no such song it keeps a steady beat of its own and ticks it.
 
+use super::players::{colour, leader, seated, tally, MAX_PLAYERS};
 use super::render::Canvas;
-use super::table::{point_in, sides, table_game, Table, CURSOR_SPEED, GOLD, P1, P2, WHITE};
+use super::table::{point_in, sides, table_game, Table, CURSOR_SPEED, GOLD, WHITE};
 use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind, HeardBeat};
 use crate::game::{RumblePulse, StageKit};
 
@@ -58,7 +59,7 @@ struct Note {
     /// The first of a bar: bigger and gold.
     strong: bool,
     /// What each player got for it: nothing yet, 1 caught, 2 caught on the beat.
-    got: [u32; 2],
+    got: [u32; MAX_PLAYERS],
 }
 
 /// The numbers a difficulty plays with.
@@ -111,7 +112,6 @@ pub struct BeatCatch {
     lanes: Vec<Lane>,
     phase: Phase,
     time_left: f32,
-    two: bool,
     /// Beats counted so far, fractions and all, and how many go to a minute.
     count: f64,
     bpm: f32,
@@ -121,8 +121,8 @@ pub struct BeatCatch {
     /// The beat the next note lands on, and its lane.
     next: f64,
     lane: usize,
-    scores: [u32; 2],
-    streaks: [u32; 2],
+    scores: [u32; MAX_PLAYERS],
+    streaks: [u32; MAX_PLAYERS],
     best: u32,
 }
 
@@ -155,22 +155,23 @@ impl BeatCatch {
     /// A game on the surfaces in `kit`, at [`Difficulty::Normal`].
     #[must_use]
     pub fn from_stage_kit(kit: &StageKit) -> Self {
-        let table = Table::new(kit, 1, MOST);
+        let mut table = Table::new(kit, 1, MOST);
+        // A quick song has more than 99 points in a round.
+        table.digits = 3;
         let lanes = lay_lanes(&table);
         let mut game = Self {
             table,
             lanes,
             phase: Phase::Ready,
             time_left: ROUND_SECONDS,
-            two: false,
             count: 0.0,
             bpm: 0.0,
             song: false,
             notes: Vec::new(),
             next: 0.0,
             lane: 0,
-            scores: [0, 0],
-            streaks: [0, 0],
+            scores: [0; MAX_PLAYERS],
+            streaks: [0; MAX_PLAYERS],
             best: 0,
         };
         game.begin_again();
@@ -186,8 +187,8 @@ impl BeatCatch {
         self.song = false;
         self.notes.clear();
         self.next = 0.0;
-        self.scores = [0, 0];
-        self.streaks = [0, 0];
+        self.scores = [0; MAX_PLAYERS];
+        self.streaks = [0; MAX_PLAYERS];
         self.place_catchers();
     }
 
@@ -195,11 +196,13 @@ impl BeatCatch {
         self.table.steer(input, dt * QUICK);
         self.keep_time(dt, input.beat);
         self.place_catchers();
-        let presses = [input.launch, input.player2.is_some_and(|aim| aim.launch)];
+        if self.phase != Phase::Over {
+            // Somebody new comes in at once; one who is gone stands in nobody's way.
+            self.table.seat(input);
+        }
         match self.phase {
             Phase::Ready => {
-                self.two = input.player2.is_some();
-                if presses.contains(&true) {
+                if input.somebody_pressed() {
                     self.phase = Phase::Running;
                     // The first notes come in at the top.
                     self.next = self.count.ceil() + FALL;
@@ -208,18 +211,13 @@ impl BeatCatch {
                 }
             }
             Phase::Running => {
-                if input.player2.is_some() {
-                    self.two = true;
-                }
                 self.send_notes();
-                for (p, pressed) in presses.into_iter().enumerate() {
-                    if p == 0 || self.two {
-                        self.catch(p, pressed);
-                    }
+                for p in seated(self.table.here) {
+                    self.catch(p, input.pressed(p));
                 }
                 let late = f64::from(pace(self.table.difficulty).window * self.bpm / 60.0);
                 let count = self.count;
-                for p in 0..2 {
+                for p in 0..MAX_PLAYERS {
                     if self
                         .notes
                         .iter()
@@ -235,7 +233,7 @@ impl BeatCatch {
                 }
             }
             Phase::Over => {
-                if presses.contains(&true) {
+                if input.somebody_pressed() {
                     self.begin_again();
                 }
             }
@@ -302,7 +300,7 @@ impl BeatCatch {
                 lane: self.lane,
                 beat: self.next,
                 strong: self.next.rem_euclid(4.0) < 0.25,
-                got: [0, 0],
+                got: [0; MAX_PLAYERS],
             });
             let mut gap = if self.table.random() < chance {
                 other
@@ -362,11 +360,12 @@ impl BeatCatch {
             self.scores[p] += now - got[p];
             self.best = self.best.max(self.scores[p]);
             self.table.zones[self.lanes[lane].zone].flash = 1.0;
+            let bar = self.lanes[lane].bar;
             if now == 2 {
-                self.table.play_sfx(ArcadeSfx::PowerUp);
+                self.table.play_sfx(ArcadeSfx::PowerUp.by(p).at(bar));
                 self.table.buzz(p, RumblePulse::BRICK);
             } else {
-                self.table.play_sfx(ArcadeSfx::PaddleBounce);
+                self.table.play_sfx(ArcadeSfx::PaddleBounce.by(p).at(bar));
                 self.table.buzz(p, RumblePulse::new(0.3, 0.6, 70));
             }
         }
@@ -375,7 +374,7 @@ impl BeatCatch {
     /// Puts each catcher at the height of a bar: of the soonest note it is under, else of the
     /// nearest lane.
     fn place_catchers(&mut self) {
-        for p in 0..2 {
+        for p in 0..MAX_PLAYERS {
             let at = self.table.hands[p];
             let soon = self
                 .notes
@@ -401,14 +400,15 @@ impl BeatCatch {
         self.phase = Phase::Over;
         self.notes.clear();
         self.table.play_sfx(ArcadeSfx::WaveClear);
-        self.table
-            .buzz(self.winner().unwrap_or(0), RumblePulse::DOOR_BREACH);
+        match self.winner() {
+            Some(p) => self.table.buzz(p, RumblePulse::DOOR_BREACH),
+            None => self.table.buzz_all(RumblePulse::DOOR_BREACH),
+        }
     }
 
-    /// Who won a round of two that is over, if either did.
+    /// Who won a round of several that is over, if anybody did.
     fn winner(&self) -> Option<usize> {
-        let [a, b] = self.scores;
-        (self.two && self.phase == Phase::Over && a != b).then_some(usize::from(b > a))
+        leader(&self.scores, self.table.here).filter(|_| self.phase == Phase::Over)
     }
 
     fn score(&self) -> ArcadeHud {
@@ -419,7 +419,8 @@ impl BeatCatch {
             combo: self.streaks[0],
             game_over: self.phase == Phase::Over,
             waiting_launch: self.phase == Phase::Ready,
-            rival_score: self.two.then_some(self.scores[1]),
+            rival_score: self.table.here[1].then_some(self.scores[1]),
+            scores: tally(&self.scores, self.table.here),
             seconds_left: Some(self.time_left.max(0.0).ceil() as u32),
             ..ArcadeHud::of(GameKind::BeatCatch)
         }
@@ -442,7 +443,7 @@ impl BeatCatch {
             let corners = self.table.zones[lane.zone].corners;
             let fallen = 1.0 - ((n.beat - self.count) / FALL) as f32;
             let v = TOP + (BAR - TOP) * fallen;
-            if v < 0.0 || n.got.contains(&2) || (n.got[0] > 0 && !self.two) {
+            if v < 0.0 || n.got.contains(&2) || (n.got[0] > 0 && self.table.crowd() < 2) {
                 continue;
             }
             canvas.keep_to(corners.map(|c| canvas.at(c)));
@@ -459,14 +460,12 @@ impl BeatCatch {
         }
         canvas.clip = None;
         let half = pace(self.table.difficulty).reach / self.table.aspect;
-        for (p, rgb) in [P1, P2].into_iter().enumerate() {
-            if p == 0 || self.two {
-                let [x, y] = self.table.hands[p];
-                // Player 2's a little lower, so both can be seen on one bar.
-                let y = y + 0.012 * p as f32;
-                let (a, b) = (canvas.at([x - half, y]), canvas.at([x + half, y]));
-                canvas.line(a, b, 3.2 * unit, rgb, 0.95);
-            }
+        for p in seated(self.table.here) {
+            let [x, y] = self.table.hands[p];
+            // Each a little lower than the one before, so all can be seen on one bar.
+            let y = y + 0.012 * p as f32;
+            let (a, b) = (canvas.at([x - half, y]), canvas.at([x + half, y]));
+            canvas.line(a, b, 3.2 * unit, colour(p), 0.95);
         }
         self.draw_score(canvas);
     }
@@ -474,22 +473,28 @@ impl BeatCatch {
     fn draw_score(&self, canvas: &mut Canvas<'_>) {
         let secs = self.time_left.max(0.0).ceil() as u32;
         let clock = format!("{}:{:02}", secs / 60, secs % 60);
-        let [a, b] = self.scores;
-        let top = match self.phase {
-            Phase::Ready if self.song => format!("ON THE SONG   {:.0} BPM", self.bpm),
-            Phase::Ready => format!("NO SONG: OWN BEAT   {:.0} BPM", self.bpm),
-            _ if self.two => format!("P1 {a}   P2 {b}   {clock}"),
-            _ => format!("SCORE {a}   STREAK {}   {clock}", self.streaks[0]),
-        };
+        let a = self.scores[0];
+        let race = self.table.crowd() > 1;
         let over = match self.winner() {
             Some(p) => format!("P{} WINS - PRESS R", p + 1),
-            None if self.two => "TIE - PRESS R".to_string(),
+            None if race => "TIE - PRESS R".to_string(),
             None => format!("{a} POINTS - PRESS R"),
         };
         let middle = match self.phase {
             Phase::Ready => Some("SPACE TO START"),
             Phase::Over => Some(over.as_str()),
             Phase::Running => None,
+        };
+        let top = match self.phase {
+            Phase::Ready if self.song => format!("ON THE SONG   {:.0} BPM", self.bpm),
+            Phase::Ready => format!("NO SONG: OWN BEAT   {:.0} BPM", self.bpm),
+            _ if race => {
+                let says = |p: usize| format!("P{} {}", p + 1, self.scores[p]);
+                self.table.draw_everybody(canvas, says, Some(clock));
+                self.table.draw_middle(canvas, middle);
+                return;
+            }
+            _ => format!("SCORE {a}   STREAK {}   {clock}", self.streaks[0]),
         };
         self.table.draw_words(canvas, &top, middle);
     }
@@ -654,6 +659,32 @@ mod tests {
         }
         assert_eq!((quiet.streaks[0], quiet.best), (0, best));
         assert_eq!(quiet.hud().combo, 0);
+    }
+
+    #[test]
+    fn somebody_in_a_later_seat_comes_in_and_goes_without_ending_the_round() {
+        let mut g = game();
+        g.step(
+            DT,
+            ArcadeInput {
+                launch: true,
+                ..ArcadeInput::default()
+            },
+        );
+        let mut input = ArcadeInput::default();
+        input.more[2] = Some(PadAim::default());
+        for _ in 0..(20.0 / DT) as u32 {
+            if let Some(n) = g.notes.first() {
+                g.table.hands[4][0] = g.lanes[n.lane].bar[0];
+            }
+            g.step(DT, input);
+        }
+        let caught = g.hud().scores[4].unwrap();
+        assert!(caught > 5, "{caught}");
+        assert_eq!(g.hud().rival_score, None, "nobody sits in seat 2");
+        g.step(DT, ArcadeInput::default());
+        assert_eq!(g.hud().scores, [None; MAX_PLAYERS]);
+        assert!(!g.hud().game_over);
     }
 
     #[test]

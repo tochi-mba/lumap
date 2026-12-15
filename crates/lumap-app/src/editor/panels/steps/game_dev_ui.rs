@@ -11,6 +11,8 @@ use std::time::Instant;
 pub const FOUND_SENDERS: &str = "Found Spout senders";
 /// Keeps `stage.json` in the last export folder in step with the room.
 pub const AUTO_SYNC: &str = "Auto-sync stage.json";
+/// The list of what works of a game of one's own.
+pub const CHECK_MY_GAME: &str = "Check my game";
 /// The OSC monitor's fold.
 pub const OSC_MONITOR: &str = "OSC monitor";
 /// Forgets the monitor's lines.
@@ -57,6 +59,29 @@ pub fn feed_readout(ui: &mut egui::Ui, editor: &Editor) {
         None => "No frames from the game yet".to_string(),
     };
     ui.label(RichText::new(text).small());
+}
+
+/// What of a game in an engine works, and for what does not, what to do.
+pub fn check_my_game(ui: &mut egui::Ui, editor: &Editor) {
+    egui::CollapsingHeader::new(CHECK_MY_GAME)
+        .id_salt("lumap-check-my-game")
+        .show(ui, |ui| {
+            if !editor.project.game.enabled {
+                ui.label(
+                    RichText::new(format!("First switch on: {}", super::game::SPOUT_TOGGLE))
+                        .small(),
+                );
+                return;
+            }
+            let senders = lumap_sources::live_input::spout_senders();
+            for check in editor.check_my_game(&senders, Instant::now()) {
+                let state = if check.ok { "works" } else { "not yet" };
+                ui.label(RichText::new(format!("{}: {state}", check.label)).small());
+                if !check.ok {
+                    ui.label(RichText::new(check.hint).weak().small());
+                }
+            }
+        });
 }
 
 /// The auto-sync toggle: on, `stage.json` in the last export folder follows the room.

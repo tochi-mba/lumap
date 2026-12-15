@@ -561,6 +561,7 @@ impl LumapApp {
             .sticks
             .rests
             .clone_from(&settings.stick_rests);
+        self.editor.restore_game_settings(&settings.games);
         self.editor.game.pads.book.clone_from(&settings.pads);
         self.settings = settings;
         if let Some(news) = self.updater.startup(&mut self.settings.update) {
@@ -585,6 +586,11 @@ impl LumapApp {
             self.settings.show_grid = self.canvas.show_grid;
             self.settings.snap = self.canvas.handles.snap;
             self.settings.edit_on_wall = self.editor.edit_on_wall;
+            self.settings.save();
+        }
+        let now = Instant::now();
+        if let Some(games) = self.editor.game_settings_to_keep(&self.settings.games, now) {
+            self.settings.games = games;
             self.settings.save();
         }
     }

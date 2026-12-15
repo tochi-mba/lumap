@@ -308,6 +308,7 @@ impl Editor {
 
     /// Notes an OSC message for the monitor.
     pub fn note_osc(&mut self, dir: OscDir, address: &str, args: String) {
+        self.heard_game(dir, address, Instant::now());
         self.game.dev.monitor.note(dir, address, args);
     }
 
@@ -346,6 +347,7 @@ impl Editor {
             self.game.dev.feed.observe(frame, now);
         }
         self.auto_sync_stage(now);
+        self.tell_game(now);
     }
 }
 

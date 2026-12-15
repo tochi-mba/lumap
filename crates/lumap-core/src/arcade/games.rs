@@ -3,8 +3,8 @@
 //! asks for) and the picker's list of games, [`GameKind`].
 
 use super::{
-    ArcadeHud, ArcadeInput, ArcadeSfx, BeatCatch, CoolWall, Difficulty, EchoTheRoom, LightChase,
-    MoteFetch, PaintTheRoom, RoomBreaker,
+    ArcadeHud, ArcadeInput, ArcadeSfx, BeatCatch, CoolWall, Difficulty, EchoTheRoom, GameSound,
+    LightChase, MoteFetch, OwnGame, OwnPlay, PaintTheRoom, RoomBreaker,
 };
 use crate::game::{RumblePulse, StageKit};
 
@@ -32,10 +32,22 @@ pub trait RoomGame: Send + std::fmt::Debug {
     fn take_rumble(&mut self) -> Option<RumblePulse>;
     /// Takes the rumble Player 2's controller is to feel (none in a one-player game).
     fn take_second_rumble(&mut self) -> Option<RumblePulse> {
-        None
+        self.take_player_rumble(1)
+    }
+    /// Takes the rumble the controller of `player` is to feel (0 is Player 1).
+    fn take_player_rumble(&mut self, player: usize) -> Option<RumblePulse> {
+        if player == 0 {
+            self.take_rumble()
+        } else {
+            None
+        }
     }
     /// Takes the sound effects to play.
-    fn take_sfx(&mut self) -> Vec<ArcadeSfx>;
+    fn take_sounds(&mut self) -> Vec<GameSound>;
+    /// Takes them without whose they are and where.
+    fn take_sfx(&mut self) -> Vec<ArcadeSfx> {
+        self.take_sounds().into_iter().map(|s| s.sfx).collect()
+    }
     /// Plays at `difficulty` from now on (a change starts it again).
     fn set_difficulty(&mut self, difficulty: Difficulty);
     /// How hard it plays.
@@ -75,6 +87,8 @@ pub enum GameKind {
     BeatCatch,
     /// Throw a ball of light onto the ledges; Mote runs and brings it back.
     MoteFetch,
+    /// A game somebody made, kept with the show ([`OwnGame`]). It is none of [`Self::ALL`].
+    OwnGame,
 }
 
 impl GameKind {
@@ -89,6 +103,15 @@ impl GameKind {
         Self::MoteFetch,
     ];
 
+    /// The games in which everybody has a score of their own, so a round of them has a first, a
+    /// second and a third.
+    pub const RACES: [Self; 4] = [
+        Self::LightChase,
+        Self::CoolWall,
+        Self::PaintTheRoom,
+        Self::BeatCatch,
+    ];
+
     /// The name a command or OSC uses (`room_breaker`, `light_chase`).
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -100,6 +123,7 @@ impl GameKind {
             Self::PaintTheRoom => "paint_the_room",
             Self::BeatCatch => "beat_catch",
             Self::MoteFetch => "mote_fetch",
+            Self::OwnGame => "own_game",
         }
     }
 
@@ -114,6 +138,7 @@ impl GameKind {
             Self::PaintTheRoom => "Paint the Room",
             Self::BeatCatch => "Beat Catch",
             Self::MoteFetch => "Mote Fetch",
+            Self::OwnGame => "Your own game",
         }
     }
 
@@ -123,19 +148,19 @@ impl GameKind {
         match self {
             Self::RoomBreaker => "Bricks on your walls, warp portals, a door to unlock.",
             Self::LightChase => {
-                "A light runs across your surfaces: catch it. The pad buzzes as you close in; two \
-                 pads race."
+                "A light runs across your surfaces: catch it. The pad buzzes as you close in; \
+                 others race you with a pad each."
             }
             Self::EchoTheRoom => {
                 "Your surfaces flash in a growing sequence, each with its own note: play it back."
             }
             Self::CoolWall => {
                 "Your surfaces heat up from amber to red: stand on a cool one when the surge \
-                 strikes. Two pads: last one standing."
+                 strikes. With others, the last one standing wins."
             }
             Self::PaintTheRoom => {
                 "Your brush floods the surface it is on: hold the most wall after a minute, \
-                 against the computer or a second pad."
+                 against the computer or the others."
             }
             Self::BeatCatch => {
                 "Notes fall down your surfaces in time with the song: be under them when they \
@@ -145,6 +170,7 @@ impl GameKind {
                 "Throw a ball of light onto the tops of your surfaces: Mote runs along the \
                  ledges and brings it back."
             }
+            Self::OwnGame => "The game you wrote.",
         }
     }
 
@@ -173,6 +199,7 @@ impl GameKind {
                 "Arrows, WASD or the stick to aim, Space or Cross to throw so the ball lands on \
                  top of a surface"
             }
+            Self::OwnGame => "Space to start, then Arrows, WASD or the stick",
         }
     }
 
@@ -199,6 +226,7 @@ impl GameKind {
             Self::PaintTheRoom => at(PaintTheRoom::from_stage_kit(kit), difficulty),
             Self::BeatCatch => at(BeatCatch::from_stage_kit(kit), difficulty),
             Self::MoteFetch => at(MoteFetch::from_stage_kit(kit), difficulty),
+            Self::OwnGame => at(OwnPlay::new(kit, &OwnGame::default()), difficulty),
         }
     }
 }
@@ -237,8 +265,8 @@ impl RoomGame for RoomBreaker {
     fn take_rumble(&mut self) -> Option<RumblePulse> {
         RoomBreaker::take_rumble(self)
     }
-    fn take_sfx(&mut self) -> Vec<ArcadeSfx> {
-        RoomBreaker::take_sfx(self)
+    fn take_sounds(&mut self) -> Vec<GameSound> {
+        RoomBreaker::take_sounds(self)
     }
     fn set_difficulty(&mut self, difficulty: Difficulty) {
         RoomBreaker::set_difficulty(self, difficulty);
@@ -269,6 +297,7 @@ mod tests {
             assert!(!kind.blurb().is_empty() && !kind.how_to_play().is_empty());
             assert_eq!(kind.play_label(), format!("Play {}", kind.title()));
             assert!(!kind.launch_label().is_empty());
+            assert!(kind.players().starts_with('1'));
         }
         assert_eq!(GameKind::parse(" LIGHT-chase "), Some(GameKind::LightChase));
         assert_eq!(GameKind::parse("pong"), None);

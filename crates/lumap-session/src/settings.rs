@@ -84,6 +84,9 @@ pub struct Settings {
     /// (`mac:...` or `slot:N`), measured by "Centre sticks" and taken off before the deadzone.
     #[serde(default)]
     pub stick_rests: std::collections::BTreeMap<String, [f32; 4]>,
+    /// The built-in games' best scores, sound and rounds.
+    #[serde(default)]
+    pub games: crate::state::game_scores::RoomGameSettings,
     /// The numbers and names of the controllers this computer has met.
     #[serde(default, skip_serializing_if = "PadBook::is_empty")]
     pub pads: PadBook,
@@ -610,6 +613,7 @@ impl Default for Settings {
             wall_sim: WallSimSettings::default(),
             last_setlist: None,
             stick_rests: std::collections::BTreeMap::new(),
+            games: crate::state::game_scores::RoomGameSettings::default(),
             pads: PadBook::default(),
             utc_offset: None,
             window: None,

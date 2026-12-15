@@ -94,6 +94,11 @@ fn system_player() -> Arc<dyn AudioOut> {
     }
 }
 
+/// What is left of the music's level in a dip: 6 dB less.
+const DIP: f64 = 0.5;
+/// How long a dip lasts before the music comes back up, in seconds.
+const DIP_TIME: f64 = 1.1;
+
 /// Plays a [`Soundtrack`] along a clock.
 pub struct Jukebox {
     player: Player,
@@ -120,6 +125,8 @@ pub struct Jukebox {
     paused: Option<f64>,
     /// Silent for a blackout: the music runs on, at no level.
     muted: bool,
+    /// The clock time until which it makes room for something else ([`Jukebox::dip`]).
+    dip: Option<f64>,
 }
 
 impl Default for Jukebox {
@@ -150,6 +157,7 @@ impl Jukebox {
             volume: 1.0,
             paused: None,
             muted: false,
+            dip: None,
         }
     }
 
@@ -166,12 +174,38 @@ impl Jukebox {
         self.volume
     }
 
-    /// The level songs sound at right now: [`Jukebox::volume`], or nothing while muted.
+    /// The level songs sound at right now: [`Jukebox::volume`], half of it in a dip, or nothing
+    /// while muted.
     fn level(&self) -> f64 {
         if self.muted {
             0.0
+        } else if self.dip.is_some() {
+            self.volume * DIP
         } else {
             self.volume
+        }
+    }
+
+    /// Takes the sounding songs to their level over `secs` seconds.
+    fn ramp(&mut self, secs: f64) {
+        let level = self.level();
+        for s in &mut self.sounding {
+            if s.voice.set_volume_over(level, secs) {
+                s.volume = level;
+            }
+        }
+    }
+
+    /// Makes room for something short: the music goes down by 6 dB for a little over a second
+    /// and comes back by itself. Nothing happens with no music, or a player that cannot change
+    /// a playing song.
+    pub fn dip(&mut self) {
+        if !self.playing() || self.paused.is_some() || !self.out().live() {
+            return;
+        }
+        let was = self.dip.replace(self.last + DIP_TIME);
+        if was.is_none() {
+            self.ramp(0.08);
         }
     }
 
@@ -192,9 +226,10 @@ impl Jukebox {
             // Heard when the mute lifts.
             return;
         }
+        let level = self.level();
         for s in &mut self.sounding {
-            if s.voice.set_volume(volume) {
-                s.volume = volume;
+            if s.voice.set_volume(level) {
+                s.volume = level;
             }
         }
     }
@@ -221,12 +256,7 @@ impl Jukebox {
             return true;
         }
         self.muted = on;
-        let level = self.level();
-        for s in &mut self.sounding {
-            if s.voice.set_volume_over(level, MUTE_RAMP) {
-                s.volume = level;
-            }
-        }
+        self.ramp(MUTE_RAMP);
         true
     }
 
@@ -463,6 +493,12 @@ impl Jukebox {
             return None;
         }
         self.last = now;
+        // Over, or the clock was set back.
+        let over = |until: f64| now >= until || until - now > 2.0 * DIP_TIME;
+        if self.dip.is_some_and(over) {
+            self.dip = None;
+            self.ramp(0.4);
+        }
         let segments = soundtrack.segments();
         if let Some(span) = self.span.as_mut().filter(|s| s.songs.is_none()) {
             let songs = segments.iter().filter_map(|segment| {

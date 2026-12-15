@@ -54,6 +54,7 @@ pub mod music_menus;
 pub mod now_playing;
 pub mod osc_addresses;
 pub mod outliner;
+pub mod own_game;
 pub mod pad_card;
 pub mod pad_more;
 pub mod pads_ui;

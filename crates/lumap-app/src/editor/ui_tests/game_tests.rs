@@ -477,6 +477,38 @@ fn a_resting_stick_lights_nothing_after_centre_sticks() {
 }
 
 #[test]
+fn the_rounds_picker_starts_a_night_and_the_best_scores_can_be_cleared() {
+    use crate::editor::panels::steps::game::{BEST_SCORES, CLEAR_SCORES, ROUNDS};
+    use crate::editor::state::game_scores::BestScore;
+    use lumap_core::arcade::{Difficulty, GameKind, NightMode};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    assert!(h.query_by_label(BEST_SCORES).is_none(), "none yet");
+    h.state_mut().editor.game.scores.best = vec![BestScore {
+        game: GameKind::LightChase.name().into(),
+        difficulty: Difficulty::Chill,
+        score: 41,
+    }];
+    h.step();
+    click(&mut h, BEST_SCORES);
+    // The fold opens over a few frames.
+    for _ in 0..20 {
+        h.step();
+    }
+    assert!(h.query_by_label("Light Chase: 41").is_some());
+    click(&mut h, CLEAR_SCORES);
+    assert!(h.state().editor.game.scores.best.is_empty());
+
+    click(&mut h, ROUNDS);
+    click(&mut h, "Party");
+    assert_eq!(h.state().editor.game.night, NightMode::Party);
+    click(&mut h, GameKind::LightChase.play_label());
+    let night = h.state().editor.builtin_game_hud().unwrap().night;
+    assert_eq!(night.unwrap().round, 1);
+}
+
+#[test]
 fn the_difficulty_picker_sets_how_hard_room_breaker_plays() {
     use crate::editor::panels::steps::game::DIFFICULTY;
     use lumap_core::arcade::Difficulty;
@@ -503,4 +535,40 @@ fn the_difficulty_picker_sets_how_hard_room_breaker_plays() {
     // Undo gives Chill back.
     h.state_mut().editor.undo();
     assert_eq!(h.state().editor.project.game.difficulty, Difficulty::Chill);
+}
+
+#[test]
+fn a_game_is_written_as_a_sentence_and_played() {
+    use crate::editor::panels::steps::own_game::{
+        MAKE_YOUR_OWN, PLAY_THIS, REMOVE_THIS, START_FROM,
+    };
+    use lumap_core::arcade::Goal;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    click(&mut h, MAKE_YOUR_OWN);
+    click(&mut h, START_FROM);
+    click(&mut h, "Keep away");
+    assert_eq!(h.state().editor.project.game.own[0].name, "Keep away");
+    for gap in [
+        "Everyone must",
+        "A new one lights",
+        "It can be",
+        "What hurts:",
+        "It costs",
+        "The winner is",
+    ] {
+        assert!(
+            h.query_by_role_and_label(Role::ComboBox, gap).is_some(),
+            "{gap}"
+        );
+    }
+    click(&mut h, PLAY_THIS);
+    assert!(h.state().editor.builtin_game_active());
+    h.state_mut()
+        .editor
+        .change_own_game(0, |g| g.goal = Goal::Touch);
+    assert!(h.state().editor.status.contains("touch"));
+    click(&mut h, REMOVE_THIS);
+    assert!(h.state().editor.project.game.own.is_empty());
 }

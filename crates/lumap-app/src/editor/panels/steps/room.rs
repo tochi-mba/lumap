@@ -119,7 +119,7 @@ pub fn apply_paint_effect(
 
 /// Why hands cannot be followed on this computer, when they cannot (see
 /// `vision::hands_missing`): without this, paint with a hand shows nothing and says nothing.
-fn hands_missing() -> Option<String> {
+pub(super) fn hands_missing() -> Option<String> {
     use crate::editor::vision;
     vision::hands_missing(vision::models_dir().as_deref())
 }

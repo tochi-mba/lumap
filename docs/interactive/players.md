@@ -13,9 +13,10 @@ A controller takes the first free player seat by itself and stays in it. Choose 
 controller: orange, blue, green, pink, and others after that. What a game shows on the light bar (a
 hit, a win) shows on Player 1's controller too, also while the room has lamps.
 
-A built-in game takes the controllers in the first seats. With more players than it has places for,
-a line over the cards says who plays. The others take over when a place is free. Which games take
-two players: [the built-in room games](room-games.md).
+A built-in game takes up to eight players, the controllers in the first seats, each from its first
+press. Only Room Breaker is for one. With more players than a game has places for, a line over the
+cards says who plays, and the others take over when a place is free. What the others do in each
+game: [the room games, one by one](each-game.md).
 
 When every controller is a lamp or runs the show, nobody plays with one. The keyboard still does:
 the arrow keys and `Space`.

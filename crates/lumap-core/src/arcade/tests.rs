@@ -133,6 +133,15 @@ fn losing_all_lives_triggers_game_over_and_restart_resets() {
     assert_eq!(game.hud().lives, 3);
     assert_eq!(game.hud().score, 0);
     assert!(game.take_sfx().is_empty());
+
+    // So does the button that launches: it is the one the wall names for a controller.
+    game.game_over = true;
+    let launch = ArcadeInput {
+        launch: true,
+        ..ArcadeInput::default()
+    };
+    game.step(0.02, launch);
+    assert!(!game.hud().game_over && game.hud().waiting_launch);
 }
 
 #[test]
@@ -188,4 +197,61 @@ fn emits_distinct_arcade_sfx_for_bricks_portals_door_and_life_lost() {
     game.step(0.02, ArcadeInput::default());
     game.restart();
     assert!(game.take_sfx().is_empty());
+}
+
+#[test]
+fn a_falling_ball_bounces_on_the_rooms_real_ledges() {
+    use super::room::tests::feature;
+    let mut kit = build_stage_kit(&demo_project());
+    kit.surfaces.clear();
+    kit.room_features = vec![
+        feature("ledge", [0.3, 0.6, 0.4, 0.01]),
+        feature("ledge", [0.1, 0.88, 0.8, 0.01]),
+    ];
+    let mut game = RoomBreaker::from_stage_kit(&kit);
+    assert_eq!(game.ledges.len(), 1, "none down by the paddle");
+    let drop_from = |game: &mut RoomBreaker, y: f32, vy: f32| {
+        game.balls.truncate(1);
+        let b = &mut game.balls[0];
+        (b.stuck, b.x, b.y, b.vx, b.vy) = (false, 0.5, y, 0.0, vy);
+        for _ in 0..20 {
+            game.step(0.01, ArcadeInput::default());
+        }
+        (game.balls[0].y, game.balls[0].vy)
+    };
+    let (y, vy) = drop_from(&mut game, 0.55, 0.5);
+    assert!(vy < 0.0 && y < 0.6, "back up: {y} {vy}");
+    // From below it goes through.
+    let (y, _) = drop_from(&mut game, 0.65, -0.5);
+    assert!(y < 0.6, "{y}");
+    // Three times, then it falls through to the paddle.
+    game.balls[0].ledge_hits = LEDGE_HITS;
+    let (y, vy) = drop_from(&mut game, 0.55, 0.5);
+    assert!(y > 0.6 && vy > 0.0, "{y} {vy}");
+    let mut buf = vec![0u8; 320 * 180 * 4];
+    game.render_rgba(320, 180, &mut buf);
+}
+
+#[test]
+fn two_scanned_corners_are_portals_when_no_surface_is_one() {
+    use super::room::tests::feature;
+    let corner = |x: f32, y: f32| feature("corner", [x, y, 0.004, 0.3]);
+    let mut kit = build_stage_kit(&demo_project());
+    kit.surfaces.clear();
+    kit.room_features = vec![corner(0.05, 0.4), corner(0.1, 0.4), corner(0.95, 0.4)];
+    let mut game = RoomBreaker::from_stage_kit(&kit);
+    assert_eq!(game.portals.len(), 2);
+    let (left, right) = (game.portals[0].centre(), game.portals[1].centre());
+    assert!(left[0] < 0.1 && right[0] > 0.9, "the farthest pair");
+
+    let b = &mut game.balls[0];
+    (b.stuck, b.x, b.y, b.vx, b.vy) = (false, left[0], left[1], 0.0, 0.1);
+    game.step(0.01, ArcadeInput::default());
+    assert!(game.balls[0].x > 0.9, "in at one and out at the other");
+
+    // One corner, or two side by side, is no pair.
+    kit.room_features.pop();
+    assert!(RoomBreaker::from_stage_kit(&kit).portals.is_empty());
+    kit.room_features.pop();
+    assert!(RoomBreaker::from_stage_kit(&kit).portals.is_empty());
 }

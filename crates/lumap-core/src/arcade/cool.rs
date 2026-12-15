@@ -2,11 +2,13 @@
 //! the players have until the surge strikes to stand on one that stayed cool. Whoever is on a
 //! hot surface then, or on none, loses a life. The surface a player stands on always heats, so
 //! nobody can stay put; and a surge always leaves time to get from any surface to the nearest
-//! cool one, however far apart the room's things are. Two pads play until one is left standing.
+//! cool one, however far apart the room's things are. Two to eight play until one is left
+//! standing.
 
 use super::geom;
+use super::players::{colour, seated, tally, MAX_PLAYERS};
 use super::render::Canvas;
-use super::table::{table_game, Table, CURSOR_SPEED, GOLD, P1, P2, WHITE};
+use super::table::{table_game, Table, CURSOR_SPEED, GOLD, WHITE};
 use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind};
 use crate::game::{RumblePulse, StageKit};
 
@@ -36,7 +38,7 @@ enum Phase {
     Heating,
     /// The surge struck; this many seconds of showing it are left.
     Struck(f32),
-    /// Nobody, or only one of two, is left.
+    /// Nobody, or only one of several, is left.
     Over,
 }
 
@@ -45,10 +47,8 @@ enum Phase {
 pub struct CoolWall {
     table: Table,
     phase: Phase,
-    /// Player 2 plays too.
-    two: bool,
-    lives: [u32; 2],
-    scores: [u32; 2],
+    lives: [u32; MAX_PLAYERS],
+    scores: [u32; MAX_PLAYERS],
     best: u32,
     surge: u32,
     /// When each place starts to heat in this surge, in seconds; `None` stays cool.
@@ -57,9 +57,9 @@ pub struct CoolWall {
     time: f32,
     length: f32,
     /// Seconds until each pad may throb again.
-    throb_in: [f32; 2],
+    throb_in: [f32; MAX_PLAYERS],
     /// Who the last strike caught.
-    caught: [bool; 2],
+    caught: [bool; MAX_PLAYERS],
 }
 
 /// A colour `t` of the way from `a` to `b`.
@@ -83,21 +83,22 @@ impl CoolWall {
     /// A game on the surfaces in `kit`, at [`Difficulty::Normal`].
     #[must_use]
     pub fn from_stage_kit(kit: &StageKit) -> Self {
-        let table = Table::new(kit, LEAST, MOST);
+        let mut table = Table::new(kit, LEAST, MOST);
+        // The lives.
+        table.digits = 1;
         let places = table.zones.len();
         let mut game = Self {
             table,
             phase: Phase::Ready,
-            two: false,
-            lives: [0, 0],
-            scores: [0, 0],
+            lives: [0; MAX_PLAYERS],
+            scores: [0; MAX_PLAYERS],
             best: 0,
             surge: 0,
             heats_at: vec![None; places],
             time: 0.0,
             length: 1.0,
-            throb_in: [0.0; 2],
-            caught: [false; 2],
+            throb_in: [0.0; MAX_PLAYERS],
+            caught: [false; MAX_PLAYERS],
         };
         game.begin_again();
         game
@@ -106,31 +107,37 @@ impl CoolWall {
     fn begin_again(&mut self) {
         self.table.clear();
         self.phase = Phase::Ready;
-        self.lives = [self.table.difficulty.tuning().lives; 2];
-        self.scores = [0, 0];
+        self.lives = [self.table.difficulty.tuning().lives; MAX_PLAYERS];
+        self.scores = [0; MAX_PLAYERS];
         self.surge = 0;
         self.heats_at.fill(None);
         self.time = 0.0;
-        self.throb_in = [0.0; 2];
-        self.caught = [false; 2];
+        self.throb_in = [0.0; MAX_PLAYERS];
+        self.caught = [false; MAX_PLAYERS];
     }
 
     /// Whether player `p` is in the game with a life left.
     fn stands(&self, p: usize) -> bool {
-        self.lives[p] > 0 && (p == 0 || self.two)
+        self.lives[p] > 0 && self.table.here[p]
+    }
+
+    /// Everybody who is in the game with a life left, in order.
+    fn standing(&self) -> impl Iterator<Item = usize> {
+        let lives = self.lives;
+        seated(self.table.here).filter(move |&p| lives[p] > 0)
     }
 
     fn play(&mut self, dt: f32, input: &ArcadeInput) {
         self.table.steer(input, dt);
-        let start = input.launch || input.player2.is_some_and(|aim| aim.launch);
-        if input.player2.is_none() && self.phase != Phase::Over {
-            // A pad that is gone (its battery, out of reach) does not end the game of the other.
-            self.two = false;
+        let start = input.somebody_pressed();
+        if self.phase != Phase::Over {
+            // A pad that is gone (its battery, out of reach) does not end the others' game.
+            self.table.leave(input);
         }
         match self.phase {
             Phase::Ready => {
-                // A second pad joins before a game, not in the middle of one.
-                self.two = input.player2.is_some();
+                // A pad joins before a game, not in the middle of one.
+                self.table.seat(input);
                 if start {
                     self.table.play_sfx(ArcadeSfx::PaddleBounce);
                     self.begin_surge();
@@ -156,7 +163,7 @@ impl CoolWall {
     /// Picks what heats next and for how long.
     fn begin_surge(&mut self) {
         self.surge += 1;
-        self.caught = [false; 2];
+        self.caught = [false; MAX_PLAYERS];
         let n = self.table.zones.len();
         let [base, shortest, extra] = match self.table.difficulty {
             Difficulty::Chill => [4.6, 2.6, 0.0],
@@ -165,12 +172,16 @@ impl CoolWall {
         };
         // Where somebody stands heats first; the rest in a shuffled order.
         let mut order: Vec<usize> = Vec::with_capacity(n);
-        for p in 0..2 {
+        for p in self.standing() {
             if let Some(at) = self.table.under(self.table.hands[p]) {
-                if self.stands(p) && !order.contains(&at) {
+                if !order.contains(&at) {
                     order.push(at);
                 }
             }
+        }
+        if order.len() == n {
+            // Somebody is on every one of them: which stays cool is drawn.
+            order.clear();
         }
         let stood_on = order.len();
         order.extend(
@@ -199,7 +210,7 @@ impl CoolWall {
     }
 
     /// The shortest surge that still leaves time, once every hot surface shows, to go from any
-    /// surface or either player to the nearest cool one.
+    /// surface or any player to the nearest cool one.
     fn least_time(&self) -> f32 {
         let centres: Vec<[f32; 2]> = self
             .table
@@ -213,9 +224,7 @@ impl CoolWall {
                 .map(|i| geom::apart(from, centres[i], self.table.aspect))
                 .fold(f32::MAX, f32::min)
         };
-        let hands = (0..2)
-            .filter(|&p| self.stands(p))
-            .map(|p| self.table.hands[p]);
+        let hands = self.standing().map(|p| self.table.hands[p]);
         let farthest = centres
             .iter()
             .copied()
@@ -238,7 +247,7 @@ impl CoolWall {
 
     /// A pad throbs while its cursor stands on something hot, harder and faster the hotter.
     fn throb(&mut self, dt: f32) {
-        for p in 0..2 {
+        for p in seated(self.table.here) {
             self.throb_in[p] -= dt;
             let heat = self
                 .table
@@ -254,10 +263,7 @@ impl CoolWall {
 
     fn strike(&mut self) {
         self.phase = Phase::Struck(STRIKE);
-        for p in 0..2 {
-            if !self.stands(p) {
-                continue;
-            }
+        for p in self.standing() {
             let cool = self
                 .table
                 .under(self.table.hands[p])
@@ -266,23 +272,22 @@ impl CoolWall {
                 self.scores[p] += 1;
                 self.best = self.best.max(self.scores[p]);
                 self.table.buzz(p, RumblePulse::TAP);
+                let hand = self.table.hands[p];
+                self.table.play_sfx(ArcadeSfx::PowerUp.by(p).at(hand));
             } else {
                 self.lives[p] -= 1;
                 self.caught[p] = true;
                 self.table.buzz(p, RumblePulse::LIFE_LOST);
+                let hand = self.table.hands[p];
+                self.table.play_sfx(ArcadeSfx::LifeLost.by(p).at(hand));
             }
         }
-        self.table.play_sfx(if self.caught.contains(&true) {
-            ArcadeSfx::LifeLost
-        } else {
-            ArcadeSfx::PowerUp
-        });
     }
 
-    /// The next surge, or the end: nobody left, or one of two.
+    /// The next surge, or the end: nobody left, or one of several.
     fn after_strike(&mut self) {
-        let standing = (0..2).filter(|&p| self.stands(p)).count();
-        if standing == usize::from(self.two) + 1 {
+        let needed = self.table.crowd().min(2);
+        if self.standing().count() >= needed {
             self.begin_surge();
             return;
         }
@@ -293,20 +298,20 @@ impl CoolWall {
         }
     }
 
-    /// The one left standing of two, once it is over.
+    /// The one left standing of several, once it is over.
     fn winner(&self) -> Option<usize> {
-        if !self.two || self.phase != Phase::Over {
+        if self.table.crowd() < 2 || self.phase != Phase::Over {
             return None;
         }
-        (0..2).find(|&p| self.stands(p))
+        self.standing().next()
     }
 
     /// The colour for player `p`'s light bar: how hot it is where they stand.
     fn glow(&self, p: usize) -> Option<[u8; 3]> {
-        if !matches!(self.phase, Phase::Heating | Phase::Struck(_)) || !self.stands(p.min(1)) {
+        if !matches!(self.phase, Phase::Heating | Phase::Struck(_)) || !self.stands(p) {
             return None;
         }
-        let place = self.table.under(self.table.hands[p.min(1)])?;
+        let place = self.table.under(self.table.hands[p])?;
         // In steps, so a pad is not sent a new colour every frame.
         Some(heat_colour((self.heat(place) * 12.0).round() / 12.0))
     }
@@ -319,7 +324,8 @@ impl CoolWall {
             lives: self.lives[0],
             game_over: self.phase == Phase::Over,
             waiting_launch: self.phase == Phase::Ready,
-            rival_score: self.two.then_some(self.scores[1]),
+            rival_score: self.table.here[1].then_some(self.scores[1]),
+            scores: tally(&self.lives, self.table.here),
             ..ArcadeHud::of(GameKind::CoolWall)
         }
     }
@@ -343,25 +349,21 @@ impl CoolWall {
             }
             canvas.outline(quad, (2.2 * unit).max(1.0), rgb, 0.85);
         }
-        for (p, rgb) in [P1, P2].into_iter().enumerate() {
+        for p in seated(self.table.here) {
             if self.stands(p) || self.caught[p] {
                 let hurt = self.caught[p] && struck > 0.0;
-                self.table
-                    .draw_hand(canvas, p, 0.03, if hurt { RED } else { rgb });
+                let rgb = if hurt { RED } else { colour(p) };
+                self.table.draw_hand(canvas, p, 0.03, rgb);
             }
         }
         if self.phase == Phase::Heating {
             self.draw_fuse(canvas);
         }
-        let top = if self.two {
-            format!("LIVES   P1 {}   P2 {}", self.lives[0], self.lives[1])
-        } else {
-            format!("SURVIVED {}   LIVES {}", self.scores[0], self.lives[0])
-        };
+        let crowd = self.table.crowd();
         let over = match self.winner() {
-            Some(0) => "P1 STANDS - PRESS R".to_string(),
-            Some(_) => "P2 STANDS - PRESS R".to_string(),
-            None if self.two => "BOTH MELTED - PRESS R".to_string(),
+            Some(p) => format!("P{} STANDS - PRESS R", p + 1),
+            None if crowd == 2 => "BOTH MELTED - PRESS R".to_string(),
+            None if crowd > 2 => "ALL MELTED - PRESS R".to_string(),
             None => format!("{} SURVIVED - PRESS R", self.scores[0]),
         };
         let middle = match self.phase {
@@ -369,15 +371,22 @@ impl CoolWall {
             Phase::Over => Some(over.as_str()),
             _ => None,
         };
-        self.table.draw_words(canvas, &top, middle);
+        if crowd > 1 {
+            let lives = |p: usize| format!("P{} {}", p + 1, self.lives[p]);
+            self.table
+                .draw_everybody(canvas, lives, Some("LIVES".to_string()));
+            self.table.draw_middle(canvas, middle);
+        } else {
+            let top = format!("SURVIVED {}   LIVES {}", self.scores[0], self.lives[0]);
+            self.table.draw_words(canvas, &top, middle);
+        }
     }
 
     /// A line under the words that burns down to the strike.
     fn draw_fuse(&self, canvas: &mut Canvas<'_>) {
         canvas.clip = None;
         let left = (1.0 - self.time / self.length).clamp(0.0, 1.0);
-        let half = 0.1 * left;
-        let cx = self.table.home.clamp(0.12, 0.88);
+        let (cx, half) = self.table.bar(left);
         let (a, b) = (canvas.at([cx - half, 0.115]), canvas.at([cx + half, 0.115]));
         canvas.line(a, b, 1.6 * canvas.unit(), mix(RED, GOLD, left), 0.9);
     }
@@ -431,7 +440,7 @@ mod tests {
             g.table.hands[p] = place.map_or([0.5, 0.95], |i| g.table.zones[i].centre());
         }
         let both = ArcadeInput {
-            player2: g.two.then(PadAim::default),
+            player2: g.table.here[1].then(PadAim::default),
             ..ArcadeInput::default()
         };
         while g.phase == Phase::Heating {
@@ -469,13 +478,13 @@ mod tests {
         let mut g = game();
         g.step(DT, press(true));
         for _ in 0..30 {
-            g.lives = [9, 9];
+            g.lives = [9; MAX_PLAYERS];
             let safe = cool(&g);
             surge(&mut g, [Some(safe), Some(safe)]);
             assert!(g.heats_at[safe].is_some(), "they have to move");
             assert!(g.heats_at.iter().any(Option::is_none));
         }
-        assert_eq!(g.scores, [30, 30]);
+        assert_eq!(g.scores[..2], [30, 30]);
         assert!(g.heats_at.iter().flatten().count() == 3, "late surges");
     }
 
@@ -492,7 +501,7 @@ mod tests {
         g.set_difficulty(Difficulty::Arcade);
         g.step(DT, press(false));
         for _ in 0..40 {
-            g.lives = [9, 9];
+            g.lives = [9; MAX_PLAYERS];
             let shown = g.heats_at.iter().flatten().fold(0.0_f32, |a, &b| a.max(b));
             let goal = cool(&g);
             let target = g.table.zones[goal].centre();
@@ -547,10 +556,53 @@ mod tests {
     }
 
     #[test]
+    fn of_eight_the_last_one_standing_wins_and_one_place_is_always_cool() {
+        let mut g = game();
+        let everybody = |launch| ArcadeInput {
+            launch,
+            player2: Some(PadAim::default()),
+            more: [Some(PadAim::default()); MAX_PLAYERS - 2],
+            ..ArcadeInput::default()
+        };
+        // Somebody on each of the four places when the first surge comes.
+        for p in 0..MAX_PLAYERS {
+            g.table.hands[p] = g.table.zones[p % 4].centre();
+        }
+        g.step(DT, everybody(true));
+        assert!(g.heats_at.iter().any(Option::is_none));
+        assert_eq!(g.hud().scores, [Some(3); MAX_PLAYERS]);
+        let mut buf = vec![0u8; 960 * 540 * 4];
+        for _ in 0..3 {
+            assert!(!g.hud().game_over);
+            let (safe, bad) = (cool(&g), hot(&g));
+            for p in 0..MAX_PLAYERS {
+                let at = if p == 5 { safe } else { bad };
+                g.table.hands[p] = g.table.zones[at].centre();
+            }
+            let surge = g.surge;
+            while g.surge == surge && !g.hud().game_over {
+                g.step(DT, everybody(false));
+            }
+            g.render_rgba(960, 540, &mut buf);
+        }
+        assert!(g.hud().game_over);
+        assert_eq!(g.winner(), Some(5));
+        assert!(g.take_player_rumble(5).is_some() && g.take_player_rumble(8).is_none());
+        // Two who are left play on when the rest are out.
+        g.restart();
+        g.step(DT, everybody(true));
+        g.lives = [0; MAX_PLAYERS];
+        g.lives[2..4].fill(3);
+        g.phase = Phase::Struck(0.0);
+        g.step(DT, everybody(false));
+        assert_eq!(g.phase, Phase::Heating);
+    }
+
+    #[test]
     fn a_pad_that_goes_away_leaves_the_game_to_the_other() {
         let mut g = game();
         g.step(DT, press(true));
-        assert!(g.two);
+        assert!(g.table.here[1]);
         g.step(DT, ArcadeInput::default());
         assert_eq!(g.hud().rival_score, None);
         let safe = cool(&g);

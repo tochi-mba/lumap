@@ -8,12 +8,16 @@ use lumap_core::game::stage_point_for_output;
 use lumap_core::geom::Vec2;
 use std::time::{Duration, Instant};
 
+/// A camera later than this is too late for a game of reflexes.
+const CAMERA_LATE: Duration = Duration::from_millis(400);
 /// How long the phone's last word holds: it repeats it while a button is held.
 const PHONE_HOLDS: Duration = Duration::from_millis(600);
 /// How long a place the camera saw a hand or a light at holds.
 const SEEN_HOLDS: Duration = Duration::from_secs(1);
 /// A hand or a light that moves less than this much of the stage is still.
 const CAMERA_STILL: f32 = 0.015;
+/// A light plays once it has moved this much of the stage: a lamp in the room never does.
+const LIGHT_JOINS: f32 = 0.08;
 /// How long after a key, a stick or the phone a camera's pointer is left out.
 const CAMERA_WAITS: Duration = Duration::from_secs(4);
 
@@ -26,6 +30,18 @@ pub struct PhoneHeight {
     pub pointer: Option<f32>,
     /// When it stops counting.
     pub until: Option<Instant>,
+}
+
+/// The light the camera sees while a game runs.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum SeenLight {
+    /// None yet.
+    #[default]
+    None,
+    /// One that has been where it was first seen ever since.
+    Still([f32; 2]),
+    /// One that has moved: somebody holds it.
+    Held,
 }
 
 /// `first` and `second` as one frame's input: a key held in either is held, the stick pushed
@@ -52,7 +68,10 @@ pub(super) fn merged(first: ArcadeInput, second: ArcadeInput) -> ArcadeInput {
         },
         pointer_y: second.pointer_y.or(first.pointer_y),
         player2: second.player2.or(first.player2),
+        more: std::array::from_fn(|p| second.more[p].or(first.more[p])),
         beat: second.beat.or(first.beat),
+        held: second.held,
+        quiet: first.quiet || second.quiet,
     }
 }
 
@@ -132,6 +151,33 @@ impl Editor {
             (game.pointer_x, game.pointer_y) = (Some(at[0]), Some(at[1]));
         }
         game.camera_pointed = Some(when);
+    }
+
+    /// The camera saw a light at `at` at `when`: it points as a hand does ([`Self::camera_points`])
+    /// from when it first moves, so a lamp that only stands in the room plays nothing.
+    pub fn camera_sees_light(&mut self, at: [f32; 2], when: Instant) {
+        let lamp = &mut self.game.camera_lamp;
+        match *lamp {
+            SeenLight::None => *lamp = SeenLight::Still(at),
+            SeenLight::Still(from) if (at[0] - from[0]).hypot(at[1] - from[1]) > LIGHT_JOINS => {
+                *lamp = SeenLight::Held;
+            }
+            SeenLight::Still(_) | SeenLight::Held => {}
+        }
+        if *lamp == SeenLight::Held {
+            self.camera_points(at, when);
+        }
+    }
+
+    /// What the player is to know before the camera plays: its picture is late.
+    #[must_use]
+    pub fn camera_play_warning(&self) -> Option<String> {
+        let late = self.game.camera_lag.filter(|l| *l > CAMERA_LATE)?;
+        Some(format!(
+            "Your camera's picture is {:.1} s late. That is fine for Echo the Room and Mote Fetch, \
+             and too late for the quick games.",
+            late.as_secs_f32()
+        ))
     }
 
     /// Lets the hand or the light the camera follows point, once nobody has touched a key, a
@@ -400,6 +446,33 @@ mod tests {
         e.camera_steers(t0 + Duration::from_millis(6100), &mut gone);
         assert_eq!((gone.pointer_x, gone.pointer_y), (None, None));
         assert_eq!(e.game.pointer_x, None);
+    }
+
+    #[test]
+    fn a_light_plays_once_it_moves_and_a_lamp_never_does() {
+        let mut e = Editor::new(demo_project(), None);
+        let t0 = Instant::now();
+        for _ in 0..5 {
+            e.camera_sees_light([0.5, 0.5], t0);
+        }
+        assert_eq!(e.game.pointer_x, None, "a lamp");
+        e.camera_sees_light([0.6, 0.5], t0);
+        assert_eq!(e.game.pointer_x, Some(0.6), "a torch");
+        e.camera_sees_light([0.5, 0.5], t0);
+        assert_eq!(e.game.pointer_x, Some(0.5));
+        e.start_builtin_game();
+        e.camera_sees_light([0.5, 0.5], t0);
+        assert_eq!(e.game.pointer_x, None, "a new game asks again");
+    }
+
+    #[test]
+    fn a_late_camera_is_said_before_it_plays() {
+        let mut e = Editor::new(demo_project(), None);
+        assert_eq!(e.camera_play_warning(), None);
+        e.game.camera_lag = Some(Duration::from_millis(250));
+        assert_eq!(e.camera_play_warning(), None);
+        e.game.camera_lag = Some(Duration::from_millis(1400));
+        assert!(e.camera_play_warning().unwrap().contains("1.4 s late"));
     }
 
     #[test]

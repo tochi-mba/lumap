@@ -10,6 +10,16 @@ class_name LumapOsc
 extends Node
 
 signal zone_changed(zone_id: String, value: float)
+## A light and a hand where they are on the stage, 0..1 from the top left. `seen` is false once
+## when it is gone.
+signal stage_point(position: Vector2, seen: bool)
+signal stage_hand(position: Vector2, pinching: bool, seen: bool)
+## Every controller in a player's seat in lumap, by seat from 1.
+signal player_here(seat: int, here: bool)
+signal player_colour(seat: int, colour: Color)
+signal player_moved(seat: int, stick: Vector2)
+signal player_pressed(seat: int, down: bool)
+## The same light and hand in the camera's own picture, which is not the stage.
 signal point_moved(position: Vector2, strength: float)
 signal hand_moved(position: Vector2, pinching: float)
 signal gamepad_steer(value: float)
@@ -48,6 +58,14 @@ func _process(_delta: float) -> void:
 		var args: Array = msg[1]
 		if addr.begins_with("/lumap/zone/") and args.size() >= 1:
 			zone_changed.emit(addr.substr(12), float(args[0]))
+		elif addr == "/lumap/hello":
+			_send("/game/hello", "godot")
+		elif addr == "/lumap/stage/point/0" and args.size() >= 4:
+			stage_point.emit(Vector2(args[0], args[1]), args[3] > 0.5)
+		elif addr == "/lumap/stage/hand/0" and args.size() >= 4:
+			stage_hand.emit(Vector2(args[0], args[1]), args[2] > 0.5, args[3] > 0.5)
+		elif addr.begins_with("/lumap/player/") and args.size() >= 1:
+			_hear_player(addr, args)
 		elif addr == "/lumap/point/0" and args.size() >= 3:
 			point_moved.emit(Vector2(args[0], args[1]), float(args[2]))
 		elif addr == "/lumap/hand/0" and args.size() >= 3:
@@ -60,6 +78,24 @@ func _process(_delta: float) -> void:
 			gamepad_launch.emit()
 		elif addr == "/lumap/gamepad/restart":
 			gamepad_restart.emit()
+
+
+func _hear_player(addr: String, args: Array) -> void:
+	var parts := addr.split("/")
+	if parts.size() != 5 or not parts[3].is_valid_int():
+		return
+	var seat := parts[3].to_int()
+	match parts[4]:
+		"here":
+			player_here.emit(seat, args[0] > 0.5)
+		"press":
+			player_pressed.emit(seat, args[0] > 0.5)
+		"move":
+			if args.size() >= 2:
+				player_moved.emit(seat, Vector2(args[0], args[1]))
+		"colour":
+			if args.size() >= 3:
+				player_colour.emit(seat, Color(args[0], args[1], args[2]))
 
 
 ## Rumble: a preset ("tap", "brick", "portal", "door", "heavy", "heartbeat", "max", "stop"),

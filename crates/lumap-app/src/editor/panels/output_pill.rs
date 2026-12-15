@@ -253,12 +253,11 @@ fn popover_area(
 }
 
 fn popover_header(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState) {
-    let stage = editor.stage_state();
     ui.horizontal(|ui| {
         ui.strong("Output & Wall Routing");
         pill_tone(
             ui,
-            &format!("Wall: {}", stage.owner.label()),
+            &format!("Wall: {}", editor.wall_owner_title()),
             PillTone::Neutral,
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

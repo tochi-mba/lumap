@@ -1,4 +1,21 @@
 # says what it does where it stands: a button, a field, a heading, a short message
+A new one lights
+Check my game
+Clear the best scores
+Everyone must
+It can be
+It costs
+Its name
+Nobody could win it
+Play this game
+Remove this game
+Shown
+Start from
+That player's colour
+The winner is
+Their Cross (A)
+Their left stick, when it changes
+Use only my surfaces
 + Current show
 A colour for each app
 A film from its start
@@ -1635,6 +1652,7 @@ YYYY-MM-DD or YYYY-MM-DD HH:MM
 Zoom to this surface
 
 # a value: a choice in a list, a state, a number, a colour, a day
+Whack
 Active
 Always on
 Analogous

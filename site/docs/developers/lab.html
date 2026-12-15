@@ -123,6 +123,9 @@
             <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
             <li><a href="../interactive/players.html">Players and their controllers</a></li>
             <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../interactive/game-night.html">A game night</a></li>
+            <li><a href="../interactive/own-game.html">Make your own game</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -531,7 +534,7 @@ shows in both <code>/lab/state</code> (<code>content[].behind</code>) and the st
 <code>last_export</code>), connected controller status + <code>location</code>, beacon scan state, and Room Lamp /
 Ambient <a class="term" data-term="light-bridge" href="../ambient/room-lamp.html#light-bridge">Light Bridge</a> state (<code>lamp.mode</code>, <code>tile</code> (the editor's <a class="term" data-term="controller-lamp" href="../ambient/room-lamp.html#what-the-controller-light-does">Controller Lamp</a> tile: <code>Follow Show</code>, <code>Ambient Glow</code>, <code>Light Bridge</code> or <code>Lamp Off</code>), <code>effect</code>, <code>ambient</code>, <code>brightness</code>,
 <code>active_rgb</code>, <code>owner</code>, <code>bridge</code> with <code>ready</code> and its <code>readiness</code> banner: the bridge animates
-only once the controller is located inside a projector's light). <code>{&quot;do&quot;: &quot;game&quot;, &quot;builtin&quot;: &quot;Light Chase&quot;, &quot;rumble&quot;: &quot;portal&quot;, &quot;export&quot;: &quot;&lt;dir&gt;&quot;}</code> starts a room game by its name (<code>true</code> is <a class="term" data-term="room-breaker" href="../interactive/room-games.html#room-breaker">Room Breaker</a>, <code>false</code>
+only once the controller is located inside a projector's light). <code>{&quot;do&quot;: &quot;game&quot;, &quot;builtin&quot;: &quot;Light Chase&quot;, &quot;rumble&quot;: &quot;portal&quot;, &quot;export&quot;: &quot;&lt;dir&gt;&quot;}</code> starts a room game by its name (<code>true</code> is <a class="term" data-term="room-breaker" href="../interactive/each-game.html#room-breaker">Room Breaker</a>, <code>false</code>
 stops whichever runs; <code>name</code> in the state says which that is), toggles <a class="term" data-term="spout" href="../design/media.html">Spout</a> Game Mode (<code>enabled</code>), restarts (<code>restart</code>), exports Stage Kit,
 or triggers haptic rumble (<code>rumble</code>); <code>{&quot;do&quot;: &quot;lamp&quot;, &quot;mode&quot;: &quot;ambient&quot;, &quot;ambient&quot;: &quot;light_bridge&quot;}</code> drives the Room Lamp and Ambient Light Bridge live.</p>
 <p><code>automations</code> in <code>/lab/state</code> lists active IFTTT <code>When -&gt; Then</code> rules (<code>rules</code>, <code>enabled_count</code>),

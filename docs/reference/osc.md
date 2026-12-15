@@ -125,6 +125,7 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/game/vibration` | Controllers may vibrate | 0 or 1 | `/game/vibration 1` | no |
 | `/game/vibration_percent` | How strongly they vibrate | 0 to 100 | `/game/vibration_percent 70` | no |
 | `/game/rumble` | Vibrate the player's controller | 0 to 1, a preset (tap, brick, portal, door, heavy, heartbeat, max, stop), clip:a clip's name, or left,right,ms,hz | `/game/rumble heartbeat` | no |
+| `/game/hello` | A game's answer to `/lumap/hello`: it hears lumap | 1 | `/game/hello 1` | no |
 | `/game/lightbar` | The controller's light while a game runs; release hands it back | a colour name, #RRGGBB, r,g,b, r,g,b,on,off, or release | `/game/lightbar #E86F2C` | no |
 | `/game/lamp/<number>/rgb` | One lamp's own colour: #RRGGBB, r,g,b or a name; room follows the room again | text | `/game/lamp/2/rgb #FF8428` | no |
 | `/game/lamp/<number>/follow` | That lamp glows with the room's colour | 0 or 1 | `/game/lamp/2/follow 1` | no |
@@ -167,11 +168,18 @@ Type `host:port` into **Send changes to (address:port)** on the OSC card and pre
 
 ## What lumap sends to a game
 
-While Game Mode is on, lumap sends what the camera and the phone game pad see to the game, on port 9001 unless Game Mode names another.
+While Game Mode is on, lumap sends what the camera sees, the players and the phone game pad to the game, on port 9001 unless Game Mode names another.
 
 | Address | What it says | Values | Example |
 |---|---|---|---|
 | `/lumap/zone/<id>` | Movement or presence in a camera zone | 0 to 1 | `/lumap/zone/door 0.8` |
+| `/lumap/stage/point/0` | A light the camera sees, where it is on the stage, as in `stage.json` | across and down the stage, strength, each 0 to 1, and 1 while it is seen (0 once when it is gone) | `/lumap/stage/point/0 0.42 0.61 0.9 1` |
+| `/lumap/stage/hand/0` | The first hand, where it is on the stage | across and down the stage, 1 while it pinches, 1 while it is seen | `/lumap/stage/hand/0 0.42 0.61 0 1` |
+| `/lumap/player/<seat>/here` | A controller took that player's seat, or left it | 1 or 0 | `/lumap/player/2/here 1` |
+| `/lumap/player/<seat>/colour` | That player's colour | red, green, blue, each 0 to 1 | `/lumap/player/1/colour 0.91 0.44 0.17` |
+| `/lumap/player/<seat>/move` | Their left stick, when it changes | across and up, each -1 to 1 | `/lumap/player/2/move 0.5 -1` |
+| `/lumap/player/<seat>/press` | Their Cross (A) | 1 or 0 | `/lumap/player/2/press 1` |
+| `/lumap/hello` | Once a second; answer with `/game/hello` on lumap's own port | 1 | `/lumap/hello 1` |
 | `/lumap/point/0` | The brightest moving spot the camera sees, such as a torch | across and down the camera's picture, and strength, each 0 to 1 | `/lumap/point/0 0.42 0.61 0.9` |
 | `/lumap/hand/0` | The first hand the camera follows; the last number is 1 while it pinches | across and down the camera's picture, each 0 to 1, and 0 or 1 | `/lumap/hand/0 0.42 0.61 1` |
 | `/lumap/gamepad/steer` | The phone game pad's stick | -1 to 1 | `/lumap/gamepad/steer -0.4` |

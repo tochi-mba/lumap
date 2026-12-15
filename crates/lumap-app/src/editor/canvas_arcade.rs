@@ -9,7 +9,7 @@ use lumap_session::state::game_players::AwayPlayers;
 
 /// What the canvas says over a paused game.
 pub const PAUSED_NOTE: &str =
-    "Room Breaker is paused. Resume game in the bar above, or Exit to wall to edit surfaces.";
+    "The game is paused. Resume game in the bar above, or Exit to wall to edit surfaces.";
 
 /// Runs the canvas's part of the game for one frame.
 pub fn play(

@@ -478,6 +478,17 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             }),
         ));
     }
+    // And those somebody made.
+    for own in &editor.project.game.own {
+        items.push(CommandItem::new(
+            "Action",
+            format!("Play {}", own.name),
+            format!("game {} {}", own.name, own.sentence()),
+            CommandOp::Bus(lumap_core::command::Command::PlayRoomGame {
+                game: own.name.clone(),
+            }),
+        ));
+    }
     // Every atmosphere, by its name and what it brings, so "breath" or "vinyl" finds it.
     for preset in crate::editor::state::ambient::AmbientPreset::ALL {
         items.push(CommandItem::new(

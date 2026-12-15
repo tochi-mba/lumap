@@ -70,7 +70,7 @@ A game of your own sets the light bar and rumble over OSC; see
 | Role | What it does |
 | --- | --- |
 | Player 1 | Plays the built-in game; game rumble (`/game/rumble`) goes to it. |
-| Player 2, 3, ... | As many seats as there are controllers. Which [games](../interactive/room-games.md) take a second player is on their page. |
+| Player 2, 3, ... | As many seats as there are controllers. The [built-in games](../interactive/room-games.md#the-games) take up to eight, Room Breaker one. |
 | Room lamp | A light in the room with [a place of its own](../ambient/controller-lamps.md). Its triggers pulse the room effects. |
 | Show remote | Its buttons fire the controller rules (Automations). Several can be. |
 | Off | Ignored, and dark. |

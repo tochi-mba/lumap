@@ -27,7 +27,7 @@ The button opens a dialog:
 | `stage.json` | The room for a game, version 2 (below). |
 | `stage_template.png` | Every surface to scale, to line a scene up on. |
 | `baked_warp.json`, `warp_<projector>.png`, `blend_<projector>.png` | Each projector's warp (16-bit positions split over two bytes) and edge blend, to play mapped without lumap running. |
-| `unity/*.cs` | `LumapStage` (loads stage.json, sizes the [RenderTexture](https://docs.unity3d.com/ScriptReference/RenderTexture.html), reloads on change), `LumapVisionOsc` (camera and phone gamepad over OSC), `LumapHaptics` (rumble and light bar), `LumapBakedWarpBinder` (feeds a warp material), `LumapRoomBreaker`. |
+| `unity/*.cs` | `LumapStage` (loads stage.json, sizes the [RenderTexture](https://docs.unity3d.com/ScriptReference/RenderTexture.html), reloads on change), `LumapSpout` (gives the picture and its name to KlakSpout's sender), `LumapInput` (keys and buttons with either of Unity's input systems), `LumapWarpOutput` (the baked warp on a camera of its own), `LumapVisionOsc` (camera, players and phone gamepad over OSC), `LumapHaptics` (rumble and light bar), `LumapBakedWarpBinder` (feeds a warp material), `LumapRoomBreaker`. |
 | `unity/builtin`, `unity/urp`, `unity/hdrp` | The baked warp shader for each pipeline. |
 | `godot/` | `lumap_stage.gd`, `lumap_osc.gd` and `lumap_baked_warp.gdshader`. |
 | `README.md` | What is in the kit, for this room: canvas size, Spout name, ports, each surface's role. |
@@ -47,6 +47,8 @@ role is only what the name suggests). The file also has:
   first of them.
 - `lamps`: every controller that stands in the room as a lamp, each with `number`, `located`,
   `stage_x`, `stage_y`, `surface_id` and `confidence`. `/game/lamp/<number>/rgb` colours that one.
+- `projectors`: where each projector's picture lies on the stage, as `[x, y, width, height]`.
+  Keep words inside one of them. Left out when the game has one surface to itself.
 - `room_features`: what the room scans found (ledges, lips, corners, clutter to keep dark),
   each with `kind`, `output_id`, `outline_flat` on the stage, `keep_dark` and `score`.
 - `safe_map`, once the AI Companion has mapped the wall: the legibility grid of one projector
@@ -61,6 +63,17 @@ After a first export, *Auto-sync stage.json* rewrites `stage.json` in that folde
 room changes (a surface moved, a mask drawn, a role chosen); lumap looks once a second and
 writes only when something changed. `LumapStage` (Unity) and `LumapStage` (Godot) read it again
 within a second.
+
+## What the game hears
+
+lumap tells the game where a light and a hand are on the stage, who holds which controller, and what
+each player does with it. The addresses are in
+[OSC addresses](../reference/osc.md#what-lumap-sends-to-a-game); the kit's scripts for Unity and Godot
+read them. Without a room scan, the place on the stage is only roughly right.
+
+*Check my game* says which part works, and what to do about the rest: the sender's name, the picture,
+its size, whether the game hears lumap, and the controllers. For the fourth, press *Start listening*
+under *Control from other apps (OSC)*, so the game can answer.
 
 ## Spout, the feed and OSC
 
@@ -86,4 +99,6 @@ Built and tested without the engines or a Spout sender here; check on the rig:
 
 - The URP and HDRP shaders compile and warp in Unity 2022.3 / Unity 6 (URP's Full Screen Pass
   Renderer Feature, HDRP's Fullscreen Custom Pass), and the Godot shader in Godot 4.
+- `LumapSpout`, `LumapInput`, `LumapWarpOutput` and the newer messages in `LumapVisionOsc` and
+  `lumap_osc.gd`: written from the engines' and KlakSpout's documentation, not yet run.
 - *Found Spout senders* listing a running Unity or Godot sender on Windows.

@@ -23,6 +23,9 @@ const GREEN: [u8; 3] = [74, 222, 128];
 const BLUE: [u8; 3] = [56, 189, 248];
 const PINK: [u8; 3] = [244, 114, 182];
 
+/// How far the dark plate behind a message reaches past its letters, in cells.
+const PLATE: f32 = 2.0;
+
 pub(super) type Quad = [[f32; 2]; 4];
 
 /// Which way round a quad's corners go: 1 or -1.
@@ -68,6 +71,11 @@ pub(super) struct Canvas<'a> {
     pub(super) h: u32,
     /// The quad (in pixels, with its turn) that what is drawn is kept inside, if any.
     pub(super) clip: Option<(Quad, f32)>,
+    /// What part of the picture's width words stay inside, 0 to 1: the whole of it, or one
+    /// projector's for what is read ([`super::table::words_span`]).
+    pub(super) span: [f32; 2],
+    /// What was last pressed, for the words that name a button.
+    pub(super) held: super::Held,
 }
 
 impl<'a> Canvas<'a> {
@@ -87,6 +95,8 @@ impl<'a> Canvas<'a> {
             w,
             h,
             clip: None,
+            span: [0.0, 1.0],
+            held: super::Held::Keys,
         })
     }
 
@@ -231,20 +241,14 @@ impl<'a> Canvas<'a> {
     }
 
     /// `text` in the HUD letters ([`hud_font`]), each letter cell `scale` pixels, centred on
-    /// `cx` (moved in from the picture's sides if it would run off them) with its top at
+    /// `cx` (moved in from the sides of [`Self::span`], and smaller, if it would run off them)
+    /// with its top at
     /// `top`. The cells of a letter are joined into round-ended strokes, so the words read as
     /// writing from across a room rather than as loose squares.
     pub(super) fn text(&mut self, cx: f32, top: f32, scale: i32, text: &str, rgb: [u8; 3]) {
-        let (letters, units) = hud_font::layout(text);
-        let s = scale as f32;
-        let wide = units as f32 * s;
-        let room = self.w as f32 - wide;
-        let margin = 4.0 * s;
-        let left = if room > 2.0 * margin {
-            (cx - wide / 2.0).clamp(margin, room - margin).round()
-        } else {
-            (room / 2.0).round()
-        };
+        let text = self.held.words(text);
+        let (letters, _) = hud_font::layout(&text);
+        let (left, _, s) = self.placed(cx, scale, &text);
         let top = top.round();
         let half = 0.5 * s * 0.9;
         for (glyph, first, at) in letters {
@@ -256,6 +260,38 @@ impl<'a> Canvas<'a> {
                 self.line(centre(a), centre(b), half, rgb, 1.0);
             }
         }
+    }
+
+    /// `text` like [`Self::text`], on a dark plate: whatever was drawn there before, an
+    /// outline, a lit surface or a player's ring, does not run through the letters.
+    pub(super) fn told(&mut self, cx: f32, top: f32, scale: i32, text: &str, rgb: [u8; 3]) {
+        let (left, wide, s) = self.placed(cx, scale, &self.held.words(text));
+        let pad = PLATE * s;
+        let [x0, x1] = [left - pad, left + wide + pad];
+        let [y0, y1] = [top.round() - pad, top.round() + 7.0 * s + pad];
+        self.clip = None;
+        self.quad([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 0.5, [0; 3], 1.0);
+        self.text(cx, top, scale, text, rgb);
+    }
+
+    /// Where `words` centred on `cx` begin, how wide they are, and the size of a cell, in
+    /// pixels: moved in from the sides of [`Self::span`], and smaller, if they would run off.
+    pub(super) fn placed(&self, cx: f32, scale: i32, words: &str) -> (f32, f32, f32) {
+        let units = hud_font::layout(words).1;
+        let [lo, hi] = self.span.map(|x| x * self.w as f32);
+        let fits = ((hi - lo) / (units + 2) as f32) as i32;
+        let s = scale.min(fits).max(1) as f32;
+        let wide = units as f32 * s;
+        let room = hi - lo - wide;
+        let margin = 4.0 * s;
+        let left = if room > 2.0 * margin {
+            (cx - wide / 2.0)
+                .clamp(lo + margin, hi - wide - margin)
+                .round()
+        } else {
+            (lo + room / 2.0).round()
+        };
+        (left, wide, s)
     }
 }
 
@@ -275,6 +311,7 @@ impl RoomBreaker {
         self.draw_doors(&mut canvas, pulse, door_unlocked);
         // What flies and what is read, anywhere on the stage.
         canvas.clip = None;
+        self.draw_ledges(&mut canvas);
         self.draw_pieces(&mut canvas);
         if self.tuning.landing_line {
             self.draw_landing(&mut canvas);
@@ -363,6 +400,14 @@ impl RoomBreaker {
         }
     }
 
+    /// The room's real ledges that a falling ball bounces on.
+    fn draw_ledges(&self, canvas: &mut Canvas<'_>) {
+        for ledge in &self.ledges {
+            let [a, b] = ledge.map(|p| canvas.at(p));
+            canvas.line(a, b, 1.6 * canvas.unit(), [94, 214, 196], 0.7);
+        }
+    }
+
     /// Capsules, sparks and the paddle.
     fn draw_pieces(&self, canvas: &mut Canvas<'_>) {
         let unit = canvas.unit();
@@ -438,6 +483,8 @@ impl RoomBreaker {
     /// The score along the top and whatever the player has to be told, written in front of
     /// where the player is.
     fn draw_hud(&self, canvas: &mut Canvas<'_>, door_unlocked: bool) {
+        canvas.span = super::table::words_span(&self.kit);
+        canvas.held = self.held;
         let scale = hud_scale(canvas.h);
         let line = 10.0 * scale as f32;
         let cx = self.home_x() * canvas.w as f32;
@@ -448,13 +495,14 @@ impl RoomBreaker {
         );
         canvas.text(cx, top, scale, &hud, [236, 240, 245]);
         if self.game_over {
+            canvas.span = super::table::middle_span(&self.kit);
             let middle = 0.5 * canvas.h as f32 - 3.5 * scale as f32;
-            canvas.text(cx, middle, scale, "GAME OVER - PRESS R", SIGNAL);
+            canvas.told(cx, middle, scale, "GAME OVER - PRESS R", SIGNAL);
         } else if self.balls.iter().any(|b| b.stuck) {
             let above = (PADDLE_Y - 0.08) * canvas.h as f32 - 3.5 * scale as f32;
             canvas.text(cx, above, scale, "SPACE TO LAUNCH", GOLD);
         } else if door_unlocked && !self.doors.is_empty() {
-            canvas.text(cx, top + line, scale, "DOOR UNLOCKED - HIT DOOR", GOLD);
+            canvas.told(cx, top + line, scale, "DOOR UNLOCKED - HIT DOOR", GOLD);
         }
     }
 }
