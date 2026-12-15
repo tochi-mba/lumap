@@ -530,6 +530,8 @@ fn footer(
         {
             actions.start_page = Some(show);
         }
+        ui.add_space(8.0);
+        super::settings::text_size(ui, settings, actions);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             super::settings::check_button(ui, check, actions, "Check for updates");
             if ui.small_button("Settings…").clicked() {

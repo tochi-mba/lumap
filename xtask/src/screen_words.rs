@@ -58,6 +58,18 @@ pub fn problems(file: &str, source: &str) -> Vec<String> {
     problems
 }
 
+/// The crate that hands the names of the controls to Windows' screen reader (and the Mac's and
+/// Linux's) has to be in `lock`, the text of `Cargo.lock`: without it every name is still there
+/// for the tests, and nobody can hear one.
+#[must_use]
+pub fn screen_reader(lock: &str) -> Option<String> {
+    (!lock.contains("name = \"accesskit_winit\"")).then(|| {
+        "Cargo.lock: accesskit_winit is gone, so screen readers get nothing; eframe needs its \
+         \"accesskit\" feature"
+            .to_string()
+    })
+}
+
 /// Whether a file or a folder of this name holds tests.
 fn is_for_tests(name: &str) -> bool {
     matches!(name, "target" | "tests" | "ui_tests" | "tests.rs") || name.ends_with("_tests.rs")
@@ -102,6 +114,15 @@ mod tests {
         assert_eq!(found.len(), 2, "{found:?}");
         assert!(found[0].contains("words::count"), "{found:?}");
         assert!(found[1].contains("run of spaces"), "{found:?}");
+    }
+
+    #[test]
+    fn the_screen_readers_crate_may_not_leave() {
+        assert_eq!(
+            screen_reader("[[package]]\nname = \"accesskit_winit\"\n"),
+            None
+        );
+        assert!(screen_reader("[[package]]\nname = \"accesskit\"\n").is_some());
     }
 
     #[test]

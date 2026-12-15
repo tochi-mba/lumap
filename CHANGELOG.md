@@ -83,6 +83,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Errors are seen during a live show; only the editor drew them.
 - `Ctrl+S` in a live show that was never saved saves it under its own name. It opened a file box, which held the wall still.
 - When its window is lost for good lumap ends with an error code, so whatever starts it again does. It ended as if somebody had closed it.
+- **Screen readers can read lumap**: the names of its controls now reach Narrator, and not only the tests. **Text size** (Normal, Large, Larger) in Settings and on the welcome page makes lumap's own windows larger and leaves the picture on the wall as it is. Grey text is a little lighter, small text a little larger.
 - Counts read as words everywhere: *1 projector*, *2 projectors*, never *projector(s)*, in the app, the command line and the log.
 - The tips bar no longer promises smart lights, and it has a button to the next workspace from Ambient and Interactive too. From the welcome page, a `Ctrl+K` command that needs the editor opens it; **Go live**, the scan and Wall Sim seemed to do nothing there.
 - Opening a show never changes its file. When its room scan still waits in a temporary folder, the status bar says so and the next save brings it along.

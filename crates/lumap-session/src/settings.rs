@@ -71,6 +71,9 @@ pub struct Settings {
     /// Studio disclosure complexity preference (`Starter` hides low-frequency tuning cleanly).
     #[serde(default)]
     pub ui_mode: UiMode,
+    /// How large the editor's text and controls are.
+    #[serde(default)]
+    pub text_size: TextSize,
     /// Offline Simulated Wall Mini-Window defaults (`EmbeddedPip` vs detached viewport, lighting).
     #[serde(default)]
     pub wall_sim: WallSimSettings,
@@ -273,6 +276,44 @@ impl UiMode {
     #[must_use]
     pub const fn is_studio(self) -> bool {
         matches!(self, Self::Studio)
+    }
+}
+
+/// How large the editor's text and controls are. The picture on the wall does not change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextSize {
+    /// As designed.
+    #[default]
+    Normal,
+    /// A little larger.
+    Large,
+    /// Larger still, for a small or far screen.
+    Larger,
+}
+
+impl TextSize {
+    /// Every size, smallest first.
+    pub const ALL: [Self; 3] = [Self::Normal, Self::Large, Self::Larger];
+
+    /// Short human label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Normal => "Normal",
+            Self::Large => "Large",
+            Self::Larger => "Larger",
+        }
+    }
+
+    /// What everything in the editor's windows is multiplied by.
+    #[must_use]
+    pub const fn zoom(self) -> f32 {
+        match self {
+            Self::Normal => 1.0,
+            Self::Large => 1.15,
+            Self::Larger => 1.3,
+        }
     }
 }
 
@@ -561,6 +602,7 @@ impl Default for Settings {
             power: PowerSettings::default(),
             assistant: AssistantSettings::default(),
             ui_mode: UiMode::Starter,
+            text_size: TextSize::Normal,
             wall_sim: WallSimSettings::default(),
             last_setlist: None,
             stick_rests: std::collections::BTreeMap::new(),
@@ -832,6 +874,10 @@ mod tests {
         assert_eq!(studio.ui_mode, UiMode::Studio);
         assert!(studio.ui_mode.is_studio());
         assert_eq!(studio.ui_mode.label(), "Studio");
+        assert_eq!(s.text_size, TextSize::Normal);
+        let larger: Settings = toml::from_str("text_size = \"larger\"").unwrap();
+        assert_eq!(larger.text_size, TextSize::Larger);
+        assert!(TextSize::ALL.windows(2).all(|w| w[0].zoom() < w[1].zoom()));
         assert_eq!(UiMode::Starter.label(), "Starter");
         assert!(s.stick_rests.is_empty(), "an old file has no stick rests");
         assert!(s.pads.is_empty(), "nor any controller's name");

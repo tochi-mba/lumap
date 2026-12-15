@@ -155,7 +155,7 @@ impl LumapApp {
                 let text = format!(
                     "{projector} slid {px:.0} px: lumap moved {surfaces} back onto \
                      the room.",
-                    surfaces = count(surfaces, "surface")
+                    surfaces = count(*surfaces, "surface")
                 );
                 log::info!("{text}");
                 self.editor.status.clone_from(&text);

@@ -229,6 +229,8 @@ pub struct Actions {
     pub ambient_preset: Option<crate::editor::state::ambient::AmbientPreset>,
     /// Switch Starter vs Studio disclosure mode (persists to settings).
     pub set_ui_mode: Option<crate::settings::UiMode>,
+    /// How large the editor's text is from now on.
+    pub set_text_size: Option<crate::settings::TextSize>,
     /// Start a blank room from the Welcome screen (leaving Home once pending resolves).
     pub new_blank: bool,
     /// Load the 1-projector or 2-projector demo project from the Welcome screen.

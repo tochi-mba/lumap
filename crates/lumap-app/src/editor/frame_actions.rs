@@ -210,6 +210,10 @@ impl LumapApp {
             self.settings.ui_mode = mode;
             self.settings.save();
         }
+        if let Some(size) = actions.set_text_size {
+            self.settings.text_size = size;
+            self.settings.save();
+        }
         if let Some(name) = actions.look {
             if let Some(look) = lumap_core::looks::find(&name) {
                 panels::looks::apply_look_everywhere(&mut self.editor, look);

@@ -892,6 +892,7 @@ pub fn check(root: &Path) -> anyhow::Result<Vec<String>> {
     let docs = documents(root)?;
     problems.extend(label_problems(root, &docs)?);
     problems.extend(screen::check(&root.join("crates"))?);
+    problems.extend(screen::screen_reader(&read(root, "Cargo.lock")?));
     for file in docs {
         let text = read(root, &file)?;
         problems.extend(stale_counts(&file, &text, &rules));

@@ -74,6 +74,23 @@ pub fn settings_window(
     }
 }
 
+/// How large the editor's text is: a choice of three, in the settings and on the start page.
+pub(super) fn text_size(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
+    egui::ComboBox::from_label("Text size")
+        .width(84.0)
+        .selected_text(settings.text_size.label())
+        .show_ui(ui, |ui| {
+            for size in crate::settings::TextSize::ALL {
+                if ui
+                    .selectable_label(settings.text_size == size, size.label())
+                    .clicked()
+                {
+                    actions.set_text_size = Some(size);
+                }
+            }
+        });
+}
+
 #[allow(clippy::too_many_lines)]
 fn settings_body(
     ui: &mut egui::Ui,
@@ -92,6 +109,14 @@ fn settings_body(
     }
 
     start_with_the_computer(ui, state);
+
+    crate::theme::section_header(ui, "Reading");
+    text_size(ui, settings, actions);
+    ui.label(
+        RichText::new("For lumap's own windows. The picture on the wall stays as it is.")
+            .weak()
+            .small(),
+    );
 
     crate::theme::section_header(ui, "Video");
     ui.label(if state.ffmpeg_ok {

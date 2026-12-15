@@ -161,6 +161,7 @@ impl LumapApp {
             crate::theme::apply(ctx);
             self.themed = true;
         }
+        self.size_the_text(ctx);
     }
 
     /// The start page, with the windows it can open.
