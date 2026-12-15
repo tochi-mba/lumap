@@ -129,6 +129,7 @@ pub(super) fn ambient_tuning_section(
             .small(),
         );
     }
+    position_check_switch(ui, editor, a.check_position);
     ui.horizontal_wrapped(|ui| {
         let mut held = editor.ambient.held();
         if ui
@@ -175,6 +176,31 @@ pub(super) fn ambient_tuning_section(
     });
     ui.add_space(4.0);
     sun_schedule_row(ui, editor, a, today_sun);
+}
+
+/// The switch for the position checks lumap starts by itself, and why it waits now.
+fn position_check_switch(ui: &mut egui::Ui, editor: &mut Editor, on: bool) {
+    let mut wanted = on;
+    if ui
+        .checkbox(&mut wanted, "Check that the projector has not moved")
+        .on_hover_text(
+            "About every ten minutes lumap lights the whole wall white, then black, for a few \
+             seconds, and the camera looks whether the picture still lands where it was scanned. \
+             A small slide is put right, a big one is asked about. It never does it while the \
+             wall is blacked out, the room rests, or between 23:00 and 5:00.",
+        )
+        .changed()
+    {
+        editor.ambient_settings(|a| a.check_position = wanted);
+        editor.keep_room_ambient();
+    }
+    if let Some(why) = editor.check_waits().filter(|_| wanted) {
+        ui.label(
+            RichText::new(format!("No check now: {why}."))
+                .weak()
+                .small(),
+        );
+    }
 }
 
 pub(super) enum SoundEdit {

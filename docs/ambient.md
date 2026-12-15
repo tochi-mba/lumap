@@ -129,8 +129,9 @@ section above the controllers.
   once the room has been quiet for *Comes back after* seconds (20 at first). GO takes it away
   within a second and the show plays; when the cue list has run out, or was stopped, the wait
   starts again. A list stepped by hand keeps the room until its last cue. Going live with
-  the scene switched on brings it up at once. Blackout is black, always. A scan, a test
-  pattern or a calibration overlay takes the wall at once and gives it back afterwards.
+  the scene switched on brings it up at once. Blackout is black, always. A scan, a check or a
+  test pattern borrows the wall and gives it back as it was: the scene is there again at once.
+  A calibration overlay, which only shows while you edit, sends the scene away while it is up.
 - **By the time of day.** Each piece has a choice beside it: *All day*, or one of eight parts
   of the day: *Dawn* (5 to 7), *Morning* (7 to 10), *Midday* (10 to 13), *Afternoon* (13 to
   16), *Golden hour* (16 to 18), *Dusk* (18 to 20), *Evening* (20 to 23) and *Night* (23 to 5).
@@ -142,6 +143,16 @@ section above the controllers.
 - **Who is in the room.** *Presence* (*Wake on camera motion*) rests the scene to a dim clock,
   darkens an empty room and greets whoever walks in; a change by hand is a *Manual override*
   until *Resume Auto*. See [Presence and the manual override](presence.md).
+- **If the projector is knocked.** lumap never lights your room white by itself unless you ask
+  for it. Tick *Check that the projector has not moved* under **Timing, style & daylight**
+  (`/ambient/check_position`) and, about every ten minutes, it lights the whole wall white and
+  then black for a few seconds while the camera looks whether the picture still lands where it was
+  scanned. It waits while the wall is blacked out, while the room rests or is dark, between 23:00
+  and 5:00, and while the scene draws nothing. A slide of up to 20 pixels is put right by itself; a
+  bigger one asks you to **Re-fit**, **Redesign** or **Ignore**. Somebody sitting in the light, or
+  a cat, moves nothing. When something is in the light three checks in a row, lumap asks: **Scan
+  again** fits your pieces to the room as it is now, **It stays there** leaves them and stops the
+  checks of that projector until its next scan.
 - **By hand.** *On Now* (the `A` key, the phone remote's Ambient button, `/ambient/on`)
   shows it, while editing too, to see it on the wall; *Auto Between Shows* or *Off* sends it
   away.

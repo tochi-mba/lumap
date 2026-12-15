@@ -48,6 +48,11 @@ pub struct Ambient {
         skip_serializing_if = "crate::presence::PresenceConfig::is_empty"
     )]
     pub presence: crate::presence::PresenceConfig,
+    /// Whether lumap may light the wall white, then black, by itself while the scene plays, to
+    /// see through the camera that the projector still lights what it lit at its scan. Off until
+    /// somebody asks for it: it is bright, and everybody in the room sees it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub check_position: bool,
 }
 
 /// The hours of the local day a piece is shown in, each 0 to 24. A room in daylight needs
@@ -168,6 +173,7 @@ impl Default for Ambient {
             adapt_to_room_light: false,
             style_pack: None,
             presence: crate::presence::PresenceConfig::default(),
+            check_position: false,
         }
     }
 }
@@ -459,6 +465,7 @@ impl Ambient {
             ["level"] => Some(Number(self.level)),
             ["sound"] => Some(Bool(self.sound)),
             ["sound_level"] => Some(Number(self.sound_level)),
+            ["check_position"] => Some(Bool(self.check_position)),
             ["presence", what] => self.presence.param(what),
             ["style_pack"] => Some(ParamValue::Text(
                 self.style_pack
@@ -505,6 +512,7 @@ impl Ambient {
                     .is_some(),
             ),
             ["presence", what] => self.presence.apply(what, value),
+            ["check_position"] => Some(value.as_bool().map(|v| self.check_position = v).is_some()),
             ["style_pack"] => match value {
                 ParamValue::Text(t) => {
                     let trimmed = t.trim();

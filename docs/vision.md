@@ -31,7 +31,8 @@ and changes nothing until you accept its result:
 - *Check alignment of all surfaces*: projects every outline and measures each side against the
   real edge. The sheet is described under "Check the alignment" in the manual.
 - *Check position*: shows white and black on the chosen projector to confirm it is where the
-  scan says.
+  scan says. Step out of the light first: it asks all four sides of the picture, and says so when
+  something stands in it. It does not run while the wall is blacked out.
 - *Check glare*: photographs the wall dark and with the show, and lists bright spots and light
   landing outside your surfaces, each with the surface it is on. *Dim* lowers that surface's
   level by a quarter (never below 10 %); *Mask* cuts the spot out of the surface (or of every

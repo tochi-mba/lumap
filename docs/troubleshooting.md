@@ -334,6 +334,7 @@ The lines are advice: **Go live anyway** is always there.
 | *Moved since the scan: P1 (12 px)* | **Re-align** |
 | *The camera moved since the scan* | **Scan again** |
 | *Projector position not checked since opening* | **Check position** |
+| *Something stands in the light of P1, ...* | Step out of the light, then **Check position** |
 | *The show will not be recorded: ...* | **Open Settings** (ffmpeg) or **Open Rig** (camera) |
 | *Blackout is on: the wall stays dark until it is lifted* | **Lift the blackout** |
 | *The master is at 0: nothing will be seen* | **Master to full** |

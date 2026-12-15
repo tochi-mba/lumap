@@ -583,6 +583,7 @@ impl LumapApp {
         self.panels.room_light = self.editor.room_light;
         self.panels.glare_reports = self.live.glare_reports.clone();
         self.panels.moved_alert = self.live.moved_alert.clone();
+        self.panels.light_notice.clone_from(&self.live.light_notice);
         // The last setlist is looked for on the disk only when its path changes.
         if self.panels.last_setlist.path != self.settings.last_setlist {
             self.panels.last_setlist =

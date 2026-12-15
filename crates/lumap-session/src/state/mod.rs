@@ -345,7 +345,7 @@ pub struct Editor {
     /// virtual switch's.
     pub remote_host: Option<std::net::IpAddr>,
     /// Fixed wall-clock seconds read once from `LUMAP_CLOCK_TIME`, avoiding per-frame env lookups.
-    pub(super) fixed_clock_secs: Option<f64>,
+    pub fixed_clock_secs: Option<f64>,
     /// Cache of last solar ephemeris lookup.
     pub(super) sun_cache:
         std::sync::Mutex<Option<(SunCacheKey, Option<lumap_core::sun::SunTimes>)>>,

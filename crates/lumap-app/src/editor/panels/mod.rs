@@ -193,6 +193,10 @@ pub struct Actions {
     pub glare_mask: Option<(String, Option<String>, [f64; 4])>,
     /// Re-run ambient frame linter across all ambient pieces.
     pub ambient_lint_all: bool,
+    /// The light notice was answered: its projector is being scanned again.
+    pub light_scan_again: bool,
+    /// The light notice was answered: what is in the light stays there.
+    pub light_stays: bool,
     /// Moved-projector actions from `follow_wizard`: re-fit anchored pieces.
     pub follow_refit: bool,
     /// Open Redesign wizard dialog from the moved-projector banner.
@@ -470,6 +474,8 @@ pub struct PanelState {
     pub room_light: Option<lumap_sources::room_light::RoomLightReading>,
     /// Latest glare / stray-light reports per projector id.
     pub glare_reports: std::collections::HashMap<String, lumap_vision::glare::GlareReport>,
+    /// Mirror of `live.light_notice`: something stays in a projector's light.
+    pub light_notice: Option<crate::editor::follow::LightNotice>,
     /// Mirror of `live.moved_alert` for the moved-projector banner and Redesign wizard.
     pub moved_alert: Option<crate::editor::follow::MovedAlert>,
     /// Multi-camera Add/Rename card UI state on Setup's Camera card.
@@ -582,6 +588,7 @@ impl Default for PanelState {
             closeup_slow: false,
             room_light: None,
             glare_reports: std::collections::HashMap::new(),
+            light_notice: None,
             moved_alert: None,
             cameras_ui: steps::camera::CamerasUiState::default(),
             walkaround: super::scan::walkaround::WalkaroundState::default(),

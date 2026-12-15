@@ -1,12 +1,18 @@
-//! Ambient follows a moved projector: periodic quiet checks, silent auto re-fit for
-//! `2..=20 px` slides, and alert + Redesign wizard for larger shifts or lost room faces.
+//! Ambient follows a moved projector: a check now and then for whoever switched it on, silent
+//! auto re-fit for `2..=20 px` slides, and alert + Redesign wizard for larger shifts or lost room
+//! faces.
+//!
+//! A check lights the whole wall white and then black, so lumap starts one by itself only when
+//! it was asked to (*Check that the projector has not moved*) and never while the wall is
+//! blacked out, the room rests, nothing is drawn or it is night ([`Editor::check_waits`]). Nothing
+//! moves unless the projector did: somebody in the light is waited for, and after three checks
+//! in a row lumap asks ([`LightNotice`]).
 
 use super::scan::ScanData;
 use super::Editor;
 use lumap_core::geom::Vec2;
 use lumap_core::project::FaceAnchor;
 use lumap_core::warp::WarpKind;
-use lumap_vision::correspondence::Correspondence;
 use lumap_vision::follow::{
     apply_refit_shift, classify_slide, propose_redesign, CandidateFace, RedesignProposal,
     SlideVerdict,
@@ -14,8 +20,22 @@ use lumap_vision::follow::{
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-/// Periodic background check interval while an ambient scene is running.
-pub const WATCH_EVERY: Duration = Duration::from_mins(3);
+/// How long the scene plays between two checks lumap starts by itself.
+pub const WATCH_EVERY: Duration = Duration::from_mins(10);
+/// After this many checks in a row with something in the light, it is there to stay: lumap asks.
+pub const IN_THE_WAY_TIMES: u32 = 3;
+
+/// The light of a projector no longer lands as its scan saw it, and lumap cannot put that right
+/// by itself: something new stands in it, or it was zoomed. Asks to scan again or to leave it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LightNotice {
+    /// The projector.
+    pub projector: String,
+    /// The scan it was compared with (its address in memory).
+    pub scan_id: usize,
+    /// What was seen, in a sentence.
+    pub say: String,
+}
 
 /// Alert surfaced in the GUI (and on the wall status) when a projector moves > 20 px or drops a face.
 #[derive(Debug, Clone, PartialEq)]
@@ -51,9 +71,48 @@ pub struct FollowWatch {
     /// The slide an alert stands for (projector, scan, slide): settled once the alert is
     /// answered, whichever way.
     pub pending: Option<(String, usize, (f64, f64))>,
+    /// Per projector, the scan and how many checks in a row found something in its light.
+    blocked: HashMap<String, (usize, u32)>,
+    /// Per projector, the scan whose light was said to stay as it is now: not checked by itself
+    /// until it is scanned again.
+    left: HashMap<String, usize>,
 }
 
 impl FollowWatch {
+    /// A check found something in `projector`'s light. Returns true when it was the
+    /// [`IN_THE_WAY_TIMES`]th in a row.
+    pub fn in_the_way(&mut self, projector: &str, scan_id: usize) -> bool {
+        let n = self
+            .blocked
+            .entry(projector.to_string())
+            .or_insert((scan_id, 0));
+        if n.0 != scan_id {
+            *n = (scan_id, 0);
+        }
+        n.1 += 1;
+        if n.1 < IN_THE_WAY_TIMES {
+            return false;
+        }
+        self.blocked.remove(projector);
+        true
+    }
+
+    /// A check saw `projector`'s light with nothing in it.
+    pub fn way_is_free(&mut self, projector: &str) {
+        self.blocked.remove(projector);
+    }
+
+    /// Somebody said that `projector`'s light stays as it is now.
+    pub fn leave_it(&mut self, projector: &str, scan_id: usize) {
+        self.left.insert(projector.to_string(), scan_id);
+    }
+
+    /// True while it was said to stay, with the same scan.
+    #[must_use]
+    pub fn is_left(&self, projector: &str, scan_id: usize) -> bool {
+        self.left.get(projector) == Some(&scan_id)
+    }
+
     /// True when a quiet check is due: `active` while the ambient scene is on the wall. The
     /// first check comes [`WATCH_EVERY`] after the scene came up, and the next that long after
     /// each; a scene that goes away starts the wait again.
@@ -93,48 +152,49 @@ impl FollowWatch {
     }
 }
 
-/// How far `projector`'s picture slid in its own pixels (`out` is its size), from how far its
-/// light moved in the camera's picture (`dx_cam`, `dy_cam`): the scan's camera-to-projector map
-/// `corr`, differenced across the box it lights (`lit`), turns one into the other. `None` when
-/// the map has nothing to measure with there.
-#[must_use]
-pub fn projector_slide(
-    corr: &Correspondence,
-    lit: Option<[u32; 4]>,
-    dx_cam: f64,
-    dy_cam: f64,
-    out: (u32, u32),
-) -> Option<(f64, f64)> {
-    const STEP: u32 = 4;
-    let [left, top, right, bottom] = lit.unwrap_or([0, 0, corr.cam_w, corr.cam_h]);
-    let stride = (right.saturating_sub(left).max(bottom.saturating_sub(top)) / 24).max(1) as usize;
-    let (mut xx, mut xy, mut yx, mut yy, mut n) = (0.0, 0.0, 0.0, 0.0, 0u32);
-    let step = f64::from(STEP);
-    for y in (top..bottom).step_by(stride) {
-        for x in (left..right).step_by(stride) {
-            let (Some(p), Some(across), Some(down)) =
-                (corr.get(x, y), corr.get(x + STEP, y), corr.get(x, y + STEP))
-            else {
-                continue;
-            };
-            xx += (across.x - p.x) / step;
-            yx += (across.y - p.y) / step;
-            xy += (down.x - p.x) / step;
-            yy += (down.y - p.y) / step;
-            n += 1;
+impl Editor {
+    /// Why lumap may not light the wall white by itself now, in a few words; `None` when it may.
+    /// A check somebody asks for (*Check position*, the go-live check) does not come here.
+    #[must_use]
+    pub fn check_waits(&self) -> Option<&'static str> {
+        use lumap_core::presence::PresenceState;
+        use lumap_sources::timepiece::WallClock as _;
+        if !self.project.ambient.check_position {
+            return Some("it is switched off");
         }
+        if self.project.blackout {
+            return Some("the wall is blacked out");
+        }
+        if matches!(
+            self.presence_state(),
+            PresenceState::Resting | PresenceState::Dark
+        ) {
+            return Some("the room rests");
+        }
+        // The clock on the wall, not an hour that is only being looked at.
+        let hour = self
+            .fixed_clock_secs
+            .unwrap_or_else(|| lumap_sources::timepiece::SystemClock.seconds_of_day())
+            / 3600.0;
+        if lumap_core::project::day_part("night").is_some_and(|p| p.hours.holds(hour)) {
+            return Some("it is night");
+        }
+        if !self.current_ambient_drawable() {
+            return Some("the scene draws nothing at this hour");
+        }
+        None
     }
-    if n == 0 {
-        return None;
-    }
-    let n = f64::from(n);
-    let (xx, xy, yx, yy) = (xx / n, xy / n, yx / n, yy / n);
-    let sx = f64::from(out.0) / f64::from(corr.proj_w.max(1));
-    let sy = f64::from(out.1) / f64::from(corr.proj_h.max(1));
-    Some((
-        (xx * dx_cam + xy * dy_cam) * sx,
-        (yx * dx_cam + yy * dy_cam) * sy,
-    ))
+}
+
+/// A slide read in the scan's projector pixels, in the projector's pixels now (`out` is its
+/// size): its resolution may have been changed since the scan.
+#[must_use]
+pub fn in_output_pixels(slide: (f64, f64), scan: (u32, u32), out: (u32, u32)) -> (f64, f64) {
+    let ratio = |now: u32, then: u32| f64::from(now) / f64::from(then.max(1));
+    (
+        slide.0 * ratio(out.0, scan.0),
+        slide.1 * ratio(out.1, scan.1),
+    )
 }
 
 /// The anchored surfaces of `projector` (a room face, or a piece of the ambient scene) whose
@@ -418,11 +478,12 @@ pub fn apply_redesign(editor: &mut Editor, alert: &MovedAlert) {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::state::ambient_presence::PresenceReading;
     use lumap_core::project::{demo_project, Piece};
     use lumap_core::warp::Quad;
 
     #[test]
-    fn a_check_is_due_every_few_minutes_while_the_scene_is_up() {
+    fn a_check_is_due_every_ten_minutes_while_the_scene_is_up() {
         let mut w = FollowWatch::default();
         let t0 = Instant::now();
         // Not before the scene has been up a while, and not at all while it is away.
@@ -440,6 +501,68 @@ mod tests {
     }
 
     #[test]
+    fn something_in_the_light_is_asked_about_the_third_time_in_a_row() {
+        let mut w = FollowWatch::default();
+        assert!(!w.in_the_way("left", 1));
+        assert!(!w.in_the_way("left", 1));
+        // Whoever it was got up again: the count starts over.
+        w.way_is_free("left");
+        assert!(!w.in_the_way("left", 1));
+        assert!(!w.in_the_way("left", 1));
+        assert!(!w.in_the_way("right", 1), "each projector on its own");
+        assert!(w.in_the_way("left", 1));
+        assert!(!w.in_the_way("left", 1), "asked once");
+        assert!(!w.in_the_way("left", 2), "a new scan starts over");
+        assert!(!w.in_the_way("left", 2));
+        assert!(w.in_the_way("left", 2));
+        // Told that it stays, the projector is left alone until it is scanned again.
+        w.leave_it("left", 2);
+        assert!(w.is_left("left", 2));
+        assert!(!w.is_left("left", 3) && !w.is_left("right", 2));
+    }
+
+    #[test]
+    fn lumap_lights_the_wall_by_itself_only_when_asked_to_and_never_in_the_dark() {
+        let mut e = editor_with_a_piece();
+        e.fixed_clock_secs = Some(14.0 * 3600.0);
+        assert_eq!(e.check_waits(), Some("it is switched off"), "until asked");
+        assert!(e.set_param(
+            "/ambient/check_position",
+            lumap_core::params::ParamValue::Bool(true)
+        ));
+        assert_eq!(e.check_waits(), None);
+        e.project.blackout = true;
+        assert_eq!(e.check_waits(), Some("the wall is blacked out"));
+        e.project.blackout = false;
+        for (hour, night) in [(22.9, false), (23.0, true), (2.5, true), (5.1, false)] {
+            e.fixed_clock_secs = Some(hour * 3600.0);
+            assert_eq!(e.check_waits().is_some(), night, "{hour}");
+        }
+        // Another hour being looked at is not the hour it is.
+        e.ambient_hour = Some(23.5);
+        assert_eq!(e.check_waits(), None);
+        e.ambient_hour = None;
+        // Nobody has moved for a while: the room rests, then goes dark.
+        e.project.ambient.presence.enabled = true;
+        let still = |e: &mut Editor, t| e.feed_presence(t, Some(PresenceReading::default()));
+        still(&mut e, 0.0);
+        assert_eq!(e.check_waits(), None);
+        for t in [200.0, 1000.0] {
+            still(&mut e, t);
+            assert_eq!(e.check_waits(), Some("the room rests"), "{t}");
+        }
+        e.project.ambient.presence.enabled = false;
+        e.feed_presence(1001.0, None);
+        assert_eq!(e.check_waits(), None);
+        e.project.ambient.level = 0.0;
+        assert_eq!(
+            e.check_waits(),
+            Some("the scene draws nothing at this hour"),
+            "dimmed to nothing"
+        );
+    }
+
+    #[test]
     fn a_slide_already_followed_is_not_followed_twice() {
         let mut w = FollowWatch::default();
         assert_eq!(w.unfollowed("left", 1, (12.0, -3.0)), (12.0, -3.0));
@@ -451,40 +574,14 @@ mod tests {
         assert_eq!(w.unfollowed("right", 1, (4.0, 0.0)), (4.0, 0.0));
     }
 
-    /// A map that lights camera pixels 40..160 across and 20..100 down with a 160 by 90
-    /// projector: 4/3 projector pixels a camera pixel across, 9/8 down.
-    fn linear_map() -> Correspondence {
-        let (cw, ch) = (200u32, 120u32);
-        let mut proj = vec![[f32::NAN; 2]; (cw * ch) as usize];
-        for y in 20..100 {
-            for x in 40..160 {
-                proj[(y * cw + x) as usize] =
-                    [(x - 40) as f32 * 4.0 / 3.0, (y - 20) as f32 * 9.0 / 8.0];
-            }
-        }
-        Correspondence {
-            cam_w: cw,
-            cam_h: ch,
-            proj_w: 160,
-            proj_h: 90,
-            proj,
-            confidence: vec![255; (cw * ch) as usize],
-            band: Vec::new(),
-        }
-    }
-
     #[test]
-    fn a_slide_in_the_camera_is_turned_into_projector_pixels_through_the_scan() {
-        let corr = linear_map();
-        let lit = Some([40, 20, 160, 100]);
-        let (dx, dy) = projector_slide(&corr, lit, 9.0, -4.0, (160, 90)).unwrap();
-        assert!((dx - 12.0).abs() < 1e-3, "{dx}");
-        assert!((dy + 4.5).abs() < 1e-3, "{dy}");
-        // The projector's own size scales it to the output's pixels.
-        let (dx, _) = projector_slide(&corr, lit, 9.0, 0.0, (1920, 1080)).unwrap();
-        assert!((dx - 144.0).abs() < 1e-2, "{dx}");
-        // Nothing mapped there: nothing to measure with.
-        assert!(projector_slide(&corr, Some([0, 0, 30, 10]), 9.0, 0.0, (160, 90)).is_none());
+    fn a_slide_is_told_in_the_projectors_size_now() {
+        assert_eq!(
+            in_output_pixels((12.0, -4.5), (160, 90), (160, 90)),
+            (12.0, -4.5)
+        );
+        let (dx, dy) = in_output_pixels((12.0, -4.5), (160, 90), (1920, 1080));
+        assert!((dx - 144.0).abs() < 1e-9 && (dy + 54.0).abs() < 1e-9);
     }
 
     fn editor_with_a_piece() -> Editor {

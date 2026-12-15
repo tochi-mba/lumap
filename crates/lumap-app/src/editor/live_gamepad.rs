@@ -26,6 +26,7 @@ impl LumapApp {
             || self.live.align.busy()
             || self.live.beacon.is_some()
             || self.live.auto_placed.is_some()
+            || self.live.follow_run.is_some()
             || self.editor.scan_pattern.is_some()
             || self.lab.checking_the_wall()
     }
@@ -350,6 +351,9 @@ impl LumapApp {
         }
         if actions.ambient_lint_all {
             super::lab::lint::refresh_all_ambient(&mut self.editor);
+        }
+        if actions.light_scan_again || actions.light_stays {
+            self.answer_light_notice(actions.light_stays);
         }
         if actions.follow_open_wizard {
             if let Some(a) = &mut self.live.moved_alert {

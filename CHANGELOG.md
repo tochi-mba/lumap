@@ -40,6 +40,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- Between shows lumap no longer lights the whole wall white by itself. It did so about every three minutes in a scanned room, at night and through a blackout, and each time a scanned show was opened. It now does it only if you tick *Check that the projector has not moved* in Ambient (off until you do, `/ambient/check_position`), about every ten minutes, and never while the wall is blacked out, the room rests or is dark, the scene draws nothing, or between 23:00 and 5:00. The go-live check and *Check position* work as before.
+- Somebody sitting down in the projector's light, a child or a cat on a shelf no longer moves the ambient scene or switches it off. The check that a projector moved now asks each side of its picture on its own and believes a move only when opposite sides say the same. When something stays in the light lumap asks once: **Scan again** or **It stays there**.
+- A position check or a scan no longer resets *Presence*: in a scanned room *Dark* never came, *Room empty* rules never fired and a manual override never ended. It also no longer brings the last show back on the wall for a few seconds, sets off *Ambient changes* rules or cuts the ambient sounds.
 - A player whose Xbox controller drops out keeps the seat, for 20 seconds or as long as a built-in game runs, where the next player took it at once. With seat 2 empty the next in line plays second, and a hit felt by Player 2 no longer cuts off a haptic clip.
 - A built-in game keeps hearing the controllers on every page, and nothing goes on being steered by a controller that nobody reads any more.
 - A controller that DS4Windows shows a second time as an Xbox one, or that is on a cable and on Bluetooth at once, is one controller in the list, and one standing in the room as a lamp never takes a player's seat.

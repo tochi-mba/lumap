@@ -161,12 +161,15 @@ impl Editor {
         self.show_running() || self.cues.is_fading() || part_way
     }
 
-    /// True while the wall is needed for something that is not a picture: a scan's stripes, a
-    /// pattern, the reveal after a scan, a calibration overlay.
+    /// True while a calibration overlay is drawn over the show (it is not, live).
     fn wall_is_needed(&self) -> bool {
-        self.scan_pattern.is_some()
-            || self.reveal.is_some()
-            || self.project.outputs.iter().any(|o| o.overlay.is_some())
+        !self.show_mode && self.project.outputs.iter().any(|o| o.overlay.is_some())
+    }
+
+    /// True while something covers the wall and gives it back: a scan's stripes, a check's
+    /// white, a pattern, the reveal after a scan.
+    fn wall_is_borrowed(&self) -> bool {
+        self.scan_pattern.is_some() || self.reveal.is_some()
     }
 
     /// The cues, the music, any background-loaded scans, and then the ambient scene, moved to `now`.
@@ -255,6 +258,7 @@ impl Editor {
             live: self.show_mode,
             running: self.show_has_the_room(),
             busy: self.wall_is_needed(),
+            borrowed: self.wall_is_borrowed(),
             drawable: self
                 .project
                 .ambient_drawable_at_with_sun(self.ambient_time, sun),

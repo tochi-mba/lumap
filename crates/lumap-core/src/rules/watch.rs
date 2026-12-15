@@ -119,6 +119,7 @@ impl WifiWatch {
 pub struct RoomWatch {
     quiet_since: Option<f64>,
     said: u32,
+    last: Option<f64>,
 }
 
 impl RoomWatch {
@@ -126,6 +127,7 @@ impl RoomWatch {
     /// is moving in it now. A room nobody watches is never said to be empty.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub fn tick(&mut self, now: f64, watching: bool, active: bool) -> Option<RuleEvent> {
+        self.last = Some(now).filter(|t| t.is_finite());
         if !watching || !now.is_finite() {
             self.quiet_since = None;
             self.said = 0;
@@ -146,6 +148,14 @@ impl RoomWatch {
         }
         let from = std::mem::replace(&mut self.said, minutes);
         Some(RuleEvent::RoomEmpty { minutes, from })
+    }
+
+    /// The camera is busy with something else until `now`: that time counts as nothing, and the
+    /// quiet minutes go on from where they were.
+    pub fn pause(&mut self, now: f64) {
+        let skipped = self.last.map_or(0.0, |t| (now - t).max(0.0));
+        self.last = Some(now).filter(|t| t.is_finite());
+        self.quiet_since = self.quiet_since.map(|t| t + skipped);
     }
 
     /// Whole minutes of quiet so far.
@@ -318,6 +328,24 @@ mod tests {
         assert_eq!(w.tick(500.0, false, false), None);
         assert_eq!(w.tick(510.0, true, false), None);
         assert_eq!(w.quiet_minutes(), 0);
+    }
+
+    #[test]
+    fn a_busy_camera_keeps_the_quiet_minutes() {
+        let mut w = RoomWatch::default();
+        assert_eq!(w.tick(0.0, true, true), None);
+        assert_eq!(w.tick(50.0, true, false), None);
+        // Ten seconds of it looking at something else do not count, and lose nothing.
+        w.pause(55.0);
+        w.pause(60.0);
+        assert_eq!(w.tick(65.0, true, false), None, "55 s of quiet so far");
+        assert_eq!(
+            w.tick(71.0, true, false),
+            Some(RuleEvent::RoomEmpty {
+                minutes: 1,
+                from: 0
+            })
+        );
     }
 
     #[test]

@@ -122,6 +122,15 @@ impl Editor {
     /// in`). The room counts as watched while the camera reports and it has a way to see
     /// people (a zone, or presence detection on); a room nobody watches is never empty.
     fn tick_rule_room(&mut self, now_s: f64) {
+        if self.presence.paused {
+            // A camera that was reporting when it was taken away still counts as reporting.
+            let w = &mut self.rules.watch;
+            w.camera_at = w
+                .camera_at
+                .map(|t| if now_s - t < CAMERA_QUIET { now_s } else { t });
+            w.room.pause(now_s);
+            return;
+        }
         let presence_on = self.project.ambient.presence.enabled;
         let state = self.ambient.presence_output().state;
         if let Some(prev) = self.rules.watch.presence.replace(state) {

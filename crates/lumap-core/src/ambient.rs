@@ -10,7 +10,9 @@
 //! - By itself it plays only while live, switched on, with something to show, no show running
 //!   and the room quiet for `after` seconds.
 //! - A GO takes it away at once (over `fade_out`), and the wait starts again when the show ends.
-//! - Anything that needs the wall for itself (a scan, a test pattern) takes it away instantly.
+//! - A calibration overlay takes it away instantly.
+//! - A scan, a check or a test pattern only borrows the wall ([`Moment::borrowed`]): the scene
+//!   stands still behind it and is there again the moment the wall is given back.
 //! - It can be shown now ([`Flow::show`]), sent away ([`Flow::dismiss`], it comes back after
 //!   the wait) or held off until released ([`Flow::hold`]).
 
@@ -28,8 +30,12 @@ pub struct Moment {
     pub live: bool,
     /// A show is running by itself, music is playing, or a cue is still fading.
     pub running: bool,
-    /// The wall is needed for something else: a scan, a test pattern, a calibration overlay.
+    /// The wall is needed for something else that shows the show: a calibration overlay.
     pub busy: bool,
+    /// Something covers the whole wall for a while and gives it back: a scan's stripes, a
+    /// position check's white and black, a test pattern. The scene waits behind it as it was, so
+    /// nothing else comes up in between and nobody is told that it went.
+    pub borrowed: bool,
     /// The scene has something it can draw.
     pub drawable: bool,
     /// Quiet seconds before it comes back.
@@ -145,6 +151,11 @@ impl Flow {
         self.presence_out
     }
 
+    /// The camera is busy with something else: presence holds still ([`crate::presence::PresenceFlow::pause`]).
+    pub fn pause_presence(&mut self, now: f64) {
+        self.presence.pause(now);
+    }
+
     /// Seconds until it starts to come back, while it is waiting.
     #[must_use]
     pub fn next_in(&self) -> Option<f64> {
@@ -223,6 +234,9 @@ impl Flow {
             .map_or(0.0, |last| (m.now - last).max(0.0))
             .min(1.0);
         self.last = Some(m.now);
+        if m.borrowed {
+            return self.mix;
+        }
         if m.running {
             self.quiet_since = None;
         } else if self.quiet_since.is_none() {
@@ -283,6 +297,7 @@ mod tests {
             live: true,
             running: false,
             busy: false,
+            borrowed: false,
             drawable: true,
             after: 20.0,
             fade_in: 2.0,
@@ -416,7 +431,7 @@ mod tests {
         run(&mut f, 0.0, 30.0, |_| {});
         let mut m = quiet(30.1);
         m.busy = true;
-        assert_eq!(f.tick(&m), 0.0, "no fade: a scan must not see it");
+        assert_eq!(f.tick(&m), 0.0, "no fade: the overlay is over the show");
         assert_eq!(f.phase(), Phase::Off);
         run(&mut f, 30.2, 40.0, |m| m.busy = true);
         // the room was quiet all along, so it fades straight back in
@@ -427,6 +442,32 @@ mod tests {
         m.drawable = false;
         assert_eq!(f.tick(&m), 0.0);
         assert_eq!(f.phase(), Phase::Off);
+    }
+
+    #[test]
+    fn a_borrowed_wall_comes_back_as_it_was() {
+        let mut f = Flow::new();
+        run(&mut f, 0.0, 30.0, |_| {});
+        assert_eq!(f.phase(), Phase::On);
+        // A position check: white, then black, for a few seconds.
+        for i in 0..40 {
+            let mut m = quiet(30.1 + f64::from(i) / 10.0);
+            m.borrowed = true;
+            assert_eq!(f.tick(&m), 1.0, "nothing fades behind it");
+            assert!(
+                f.showing() && f.phase() == Phase::On,
+                "nobody is told it went"
+            );
+        }
+        assert_eq!(f.tick(&quiet(34.1)), 1.0, "and it is there at once");
+        // One that was still on its way in goes on from where it was.
+        let mut f = Flow::new();
+        run(&mut f, 0.0, 21.0, |_| {});
+        let part = f.mix();
+        assert!(part > 0.0 && part < 1.0);
+        assert_eq!(run(&mut f, 21.1, 40.0, |m| m.borrowed = true), part);
+        assert!(run(&mut f, 40.1, 40.2, |_| {}) > part);
+        assert_eq!(f.phase(), Phase::FadingIn);
     }
 
     #[test]
