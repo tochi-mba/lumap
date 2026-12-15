@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: companion
 files: [crates/lumap-app/src/editor/panels/steps/companion_ui.rs, crates/lumap-app/src/editor/panels/steps/companion_canvas.rs, crates/lumap-app/src/editor/panels/steps/companion_menu.rs, crates/lumap-app/src/editor/panels/steps/companion_vision.rs, crates/lumap-app/src/editor/panels/steps/companion_studio.rs, crates/lumap-app/src/editor/panels/steps/companion_thresholds.rs, crates/lumap-app/src/editor/panels/steps/companion_connect.rs]
-depends: [controls-shared-pieces]
+depends: []
 added: 2026-12-15
 ---
 `companion-one-box` settles talking to it, `companion-rights-and-undo-tonight` what it may change. This is

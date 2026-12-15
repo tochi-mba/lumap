@@ -106,9 +106,7 @@ pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant)
                         lumap_control::lab::Pace::Watch,
                         lumap_control::lab::Pace::Slow,
                     ] {
-                        if ui
-                            .selectable_label(state.lab.pace == pace, pace.label())
-                            .clicked()
+                        if crate::theme::choice(ui, state.lab.pace == pace, pace.label()).clicked()
                         {
                             state.lab.pace = pace;
                         }

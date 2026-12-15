@@ -49,10 +49,7 @@ pub fn studio(
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         for tab in StudioTab::ALL {
-            if ui
-                .selectable_label(comp_ui.studio_tab == tab, tab.label())
-                .clicked()
-            {
+            if crate::theme::choice(ui, comp_ui.studio_tab == tab, tab.label()).clicked() {
                 comp_ui.studio_tab = tab;
             }
         }
@@ -94,8 +91,7 @@ fn privacy_section(ui: &mut egui::Ui, editor: &mut Editor) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         for tier in PrivacyTier::ALL {
-            if ui
-                .selectable_label(current == Some(tier), tier.label())
+            if crate::theme::choice(ui, current == Some(tier), tier.label())
                 .on_hover_text(tier.says())
                 .clicked()
                 && current != Some(tier)
@@ -161,7 +157,7 @@ fn microphone_section(
     if next.enabled && next.push_to_talk {
         let was = comp_ui.push_to_talk;
         ui.add_enabled_ui(!next.muted, |ui| {
-            ui.toggle_value(&mut comp_ui.push_to_talk, TALK_BUTTON)
+            crate::theme::toggle(ui, &mut comp_ui.push_to_talk, TALK_BUTTON)
                 .on_hover_text("Click to open the microphone, click again to close it");
         })
         .response

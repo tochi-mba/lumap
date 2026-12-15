@@ -181,15 +181,15 @@ pub(super) fn found_rows(
             continue;
         }
         let spot = Spot::Found(i);
-        let row = ui
-            .selectable_label(
-                pointing.pinned == Some(spot),
-                RichText::new(format!("{}. {label}", i + 1)).small(),
-            )
-            .on_hover_text(
-                "Ringed on the picture while you point here. Click to keep it ringed, \
+        let row = crate::theme::choice(
+            ui,
+            pointing.pinned == Some(spot),
+            format!("{}. {label}", i + 1),
+        )
+        .on_hover_text(
+            "Ringed on the picture while you point here. Click to keep it ringed, \
                  double-click to rename it.",
-            );
+        );
         if row.hovered() {
             *hovered = Some(spot);
         }
@@ -256,9 +256,9 @@ pub(super) fn trouble_rows(
             ui.spacing_mut().item_spacing.x = 4.0;
             let group = Spot::Sort(sort);
             let head = ui
-                .selectable_label(
-                    pointing.pinned == Some(group),
-                    RichText::new(sort.count(n)).small().color(sort.colour()),
+                .add(
+                    crate::theme::Switch::choice(pointing.pinned == Some(group), sort.count(n))
+                        .words(sort.colour()),
                 )
                 .on_hover_text(sort.advice());
             if head.hovered() {
@@ -274,12 +274,9 @@ pub(super) fn trouble_rows(
                 }
                 number += 1;
                 let spot = Spot::Trouble(i);
-                let chip = ui
-                    .selectable_label(
-                        pointing.pinned == Some(spot),
-                        RichText::new(number.to_string()).small(),
-                    )
-                    .on_hover_text(&trouble.text);
+                let chip =
+                    crate::theme::choice(ui, pointing.pinned == Some(spot), number.to_string())
+                        .on_hover_text(&trouble.text);
                 let name = sort.one(number);
                 chip.widget_info(|| {
                     egui::WidgetInfo::selected(

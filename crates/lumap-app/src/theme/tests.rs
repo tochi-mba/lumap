@@ -213,10 +213,16 @@ fn branded_widgets_and_studio_primitives_keep_accessible_names_and_toggle() {
     h.get_by_label("No cues yet");
     h.get_by_label("Store a cue to keep this look.");
 
-    // Collapse SectionCollapsingHeader via its accessible toggle name.
-    h.get_by_label("Toggle MIDI").click();
+    // A card folds and opens again from its title, and says which it is.
+    let open = |h: &Harness<'_>| h.get_by_label("MIDI").accesskit_node().data().is_expanded();
+    assert_eq!(open(&h), Some(true));
+    h.get_by_label("MIDI").click();
     h.run();
     assert!(h.query_by_label("MIDI body").is_none());
+    assert_eq!(open(&h), Some(false));
+    h.get_by_label("MIDI").click();
+    h.run();
+    assert!(h.query_by_label("MIDI body").is_some());
 
     h.get_by_label("GO").click();
     h.run();

@@ -40,6 +40,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- A switch looks like one whether it is on or off: a framed button with a box that is ticked while it is on, or a ring with a dot for one of several choices. Off, *Snap*, *Edit on the wall*, *Pick Surface*, the tabs and their like were plain text that did not look as if it could be pressed. The second press turns a switch off, in the same place.
+- A card opens and folds from its whole title, not only from the small arrow. The eye and the lock of a layer are bigger, and screen readers say what is on, open or picked.
+- What could not be done (no projector yet, a file that does not open, a surface still in use) stays on the screen until you press *Dismiss*. It went after four seconds, in the same grey as *Saved*.
 - What the lab does goes by the rules of the buttons, the keys, the phone and OSC: its `go` keeps to the GO guard and starts the countdown before a show (the answer says how long), a game does not start over a running show, and a command's address such as `/cue/stop` works in `param`. `POST /lab/preview_clip` and `/lab/locate_controller` wait as long as a scan for their answer, where they gave up after 30 seconds while the wall went on.
 - Storing, deleting, moving, copying or retiming one cue of a show that runs itself leaves every other cue where it was in the music, and the status bar says so. *Store this look* put a cue that waited for GO in second place, so the show stopped there while the song played on; deleting or copying one moved all the cues after it off the beat. While the show plays or is paused the look is stored where the show is, on the bar.
 - Nothing is selected after *Make the show*, so a look is not stored into it by accident.

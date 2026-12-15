@@ -216,7 +216,7 @@ fn show_on_row(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
         return;
     }
     if !whole::show_on(editor, id, &chosen) {
-        editor.status = "Leave show mode to move a room effect.".into();
+        editor.problem("Leave show mode to move a room effect.");
     } else if whole::shown_on(editor, id).as_ref() != Some(&chosen) {
         editor.status =
             "No other projector is scanned yet: scan one and it joins the whole room.".into();
@@ -369,7 +369,7 @@ pub fn controls(
                 .clicked()
                 && !super::super::super::room::clear_paint(id)
             {
-                editor.status = "The paint is not running yet.".into();
+                editor.problem("The paint is not running yet.");
             }
             ui.label(
                 RichText::new(match i {

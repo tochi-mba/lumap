@@ -197,7 +197,7 @@ fn fit_to_scan(
                     }
                     Fit::Square => {
                         if let Err(why) = crate::editor::square::square_surface(editor, id, false) {
-                            editor.status = why;
+                            editor.problem(why);
                         }
                     }
                 }
@@ -300,7 +300,7 @@ fn one_picture(
             {
                 let src = surface.source.clone();
                 if let Err(e) = lay(editor, &group, Frame::Together, Some(&src)) {
-                    editor.status = e;
+                    editor.problem(e);
                 }
             }
             if ui
@@ -312,7 +312,7 @@ fn one_picture(
             {
                 let src = surface.source.clone();
                 if let Err(e) = lay(editor, &[], Frame::Room, Some(&src)) {
-                    editor.status = e;
+                    editor.problem(e);
                 }
             }
         }

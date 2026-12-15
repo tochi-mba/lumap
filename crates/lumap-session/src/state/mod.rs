@@ -220,6 +220,8 @@ pub struct Editor {
     pub osc: Option<OscServer>,
     /// Last status line.
     pub status: String,
+    /// What could not be done, until the window that shows it takes it ([`Editor::problem`]).
+    pub problem: Option<String>,
     /// Opened sources.
     pub sources: SourceSet,
     /// Where camera content finds its cameras: the platform's, or stand-ins in tests.
@@ -444,6 +446,15 @@ fn fixed_clock_secs() -> Option<f64> {
     lumap_sources::timepiece::parse_time(&text)
 }
 
+/// Says that something could not be done and what to do about it. It stays on the screen
+/// until somebody closes it, where [`Editor::status`] goes by itself after a few seconds
+/// and is for good news.
+pub fn problem(&mut self, text: impl Into<String>) {
+    let text = text.into();
+    self.status.clone_from(&text);
+    self.problem = Some(text);
+}
+
 impl Editor {
     /// Creates an editor around a project.
     pub fn new(project: Project, path: Option<PathBuf>) -> Self {
@@ -479,6 +490,7 @@ impl Editor {
             autosave: Autosave::new(autosave::DEFAULT_INTERVAL),
             osc: None,
             status,
+            problem: None,
             sources: SourceSet::open(&Project::default(), &base).0,
             cameras,
             mask_cache: MaskCache::default(),

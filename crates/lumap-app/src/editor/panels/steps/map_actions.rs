@@ -46,7 +46,7 @@ pub(super) fn pins_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
                 .labelled_by(label.id);
             if r.lost_focus() && text != name {
                 if let Err(e) = crate::editor::square::pins::rename(editor, id, &name, &text) {
-                    editor.status = e;
+                    editor.problem(e);
                 }
                 ui.data_mut(|d| d.remove::<String>(key));
             } else if r.changed() {
@@ -89,7 +89,7 @@ fn picture_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, scanned: bool
                 .clicked()
         {
             if let Err(e) = lay(editor, &group, Frame::Together, source.as_deref()) {
-                editor.status = e;
+                editor.problem(e);
             }
             ui.close();
         }
@@ -101,7 +101,7 @@ fn picture_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, scanned: bool
             .clicked()
         {
             if let Err(e) = lay(editor, &[], Frame::Room, source.as_deref()) {
-                editor.status = e;
+                editor.problem(e);
             }
             ui.close();
         }
@@ -143,7 +143,7 @@ pub(crate) fn surface_context_menu(
                 .clicked()
             {
                 if let Err(e) = crate::editor::square::square_surface(editor, sid, checker) {
-                    editor.status = e;
+                    editor.problem(e);
                 }
                 ui.close();
             }

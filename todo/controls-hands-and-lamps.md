@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-app/src/editor/panels/steps/controllers.rs, crates/lumap-app/src/editor/panels/steps/controller_menu.rs, crates/lumap-app/src/editor/panels/steps/control_menus.rs, crates/lumap-app/src/editor/panels/steps/lamp_ui.rs, crates/lumap-app/src/editor/panels/steps/lamp_menu.rs, crates/lumap-app/src/editor/panels/steps/pad_card.rs, crates/lumap-app/src/editor/panels/steps/pad_more.rs, crates/lumap-app/src/editor/panels/steps/gamepad_ui.rs, crates/lumap-app/src/editor/panels/steps/haptic_studio.rs, crates/lumap-app/src/editor/panels/steps/midi.rs, crates/lumap-app/src/editor/panels/steps/watch.rs, crates/lumap-session/src/state/control.rs, crates/lumap-session/src/state/rules.rs]
-depends: [controls-shared-pieces]
+depends: []
 added: 2026-12-15
 ---
 `midi-map-by-touching` changes how a control is learned, and `first-automation-in-three-clicks` the rules

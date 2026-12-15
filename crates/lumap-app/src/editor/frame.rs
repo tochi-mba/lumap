@@ -223,7 +223,7 @@ impl LumapApp {
         super::lab::presenter::paint_ring(ctx, &mut self.panels.lab.presenter, &plugin, now);
         panels::lab_progress::overlay(ctx, &mut self.panels, &mut actions, now);
         panels::follow_wizard::overlay(ctx, &mut self.panels, &mut actions);
-        panels::shell::toasts(ctx, &self.editor, &mut self.panels, now);
+        panels::shell::toasts(ctx, &mut self.editor, &mut self.panels, now);
         self.run_actions(actions, ctx);
     }
 
@@ -329,7 +329,7 @@ impl LumapApp {
         super::lab::presenter::paint_ring(ctx, &mut self.panels.lab.presenter, &plugin, now);
         panels::lab_progress::overlay(ctx, &mut self.panels, &mut actions, now);
         panels::follow_wizard::overlay(ctx, &mut self.panels, &mut actions);
-        panels::shell::toasts(ctx, &self.editor, &mut self.panels, now);
+        panels::shell::toasts(ctx, &mut self.editor, &mut self.panels, now);
         self.show_wall_sim(ctx, now, &mut actions);
         self.run_actions(actions, ctx);
         self.drop_hover = ctx.input(|i| !i.raw.hovered_files.is_empty());
@@ -443,11 +443,11 @@ impl LumapApp {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             let surf_active = self.panels.design_tab == panels::DesignTab::Surfaces;
-                            if ui.selectable_label(surf_active, "Surfaces").clicked() {
+                            if crate::theme::choice(ui, surf_active, "Surfaces").clicked() {
                                 self.panels.design_tab = panels::DesignTab::Surfaces;
                             }
                             let lib_active = self.panels.design_tab == panels::DesignTab::Library;
-                            if ui.selectable_label(lib_active, "Library").clicked() {
+                            if crate::theme::choice(ui, lib_active, "Library").clicked() {
                                 self.panels.design_tab = panels::DesignTab::Library;
                             }
                         });
@@ -563,7 +563,7 @@ impl LumapApp {
             panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
         }
         self.show_wall_sim(ctx, now, &mut actions);
-        panels::shell::live_error(ctx, &mut self.panels);
+        panels::shell::live_error(ctx, &mut self.editor, &mut self.panels);
         self.run_actions(actions, ctx);
     }
 

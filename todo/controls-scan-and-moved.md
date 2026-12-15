@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-app/src/editor/panels/scan/studio.rs, crates/lumap-app/src/editor/panels/scan/walkaround_ui.rs, crates/lumap-app/src/editor/panels/scan/stage.rs, crates/lumap-app/src/editor/panels/scan/mod.rs, crates/lumap-app/src/editor/panels/scan/spots.rs, crates/lumap-app/src/editor/scan/align/sheet.rs, crates/lumap-app/src/editor/panels/follow_wizard.rs]
-depends: [controls-shared-pieces]
+depends: []
 added: 2026-12-15
 ---
 The camera branch rewrites scan/preflight.rs and part of scan/mod.rs: start from it.

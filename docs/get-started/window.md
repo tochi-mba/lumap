@@ -35,8 +35,7 @@ Surfaces and what they show. The left rail has two tabs:
 
 - **Surfaces**: the **Layers** list (also Perform's *Layers* tab). It shows only the projector
   on the canvas (*On P1, top first*): switch the canvas to see another projector's surfaces. It
-  has *+ surface* and *+ group*; each row has an eye (*Show or hide*) and a lock (*Lock or unlock
-  (L)*), and dragging rows changes the drawing order. A scanned projector with no surfaces offers
+  has *+ surface* and *+ group*; each row has an eye (shown or hidden) and a lock (`L`), and dragging rows changes the drawing order. A scanned projector with no surfaces offers
   *Use whole scanned wall*. Under it, *Saved room spots* folds open to save, export and import a
   mapping.
 - **Library**: the asset browser. The line at the top says where a click goes (*Apply to: S1*,
@@ -68,6 +67,15 @@ In these three workspaces a click on the canvas does not swap the right rail for
 line appears above it instead, *Selected: Surface S1*, with *Edit in Design* and *Clear*. To
 change a surface's corners or content, go to Design. One exception: an ambient piece's settings
 button in Ambient shows that piece's settings, with *Back to Ambient* to return.
+
+## Switches, cards and messages
+
+- A **switch** has a small box before its words, ticked while it is on. Press it again to turn it
+  off: it stays in the same place and keeps its name. One of several choices has a ring instead,
+  with a dot in the one that is picked.
+- A **card** opens and folds from its whole title.
+- **News** (*Saved*, *Undid*) goes by itself after a few seconds. What **could not be done**
+  stays, in red and with what to do about it, until you press **Dismiss**.
 
 ## Starter and Studio
 

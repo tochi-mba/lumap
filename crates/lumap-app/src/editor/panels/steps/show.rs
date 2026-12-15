@@ -128,11 +128,11 @@ pub fn cue_list(
             if !locked {
                 ui.horizontal(|ui| {
                     let cues_active = state.perform_tab == PerformTab::Cues;
-                    if ui.selectable_label(cues_active, "Cues").clicked() {
+                    if crate::theme::choice(ui, cues_active, "Cues").clicked() {
                         state.perform_tab = PerformTab::Cues;
                     }
                     let layers_active = state.perform_tab == PerformTab::Layers;
-                    if ui.selectable_label(layers_active, "Layers").clicked() {
+                    if crate::theme::choice(ui, layers_active, "Layers").clicked() {
                         state.perform_tab = PerformTab::Layers;
                     }
                 });

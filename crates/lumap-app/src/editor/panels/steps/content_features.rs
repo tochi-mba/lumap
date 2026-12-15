@@ -103,7 +103,7 @@ pub fn section(
                     editor.status = format!("Put light on {}", friendly_name(&feat, &proj));
                 }
                 Err(why) => {
-                    editor.status = why;
+                    editor.problem(why);
                 }
             }
         }

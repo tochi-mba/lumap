@@ -117,7 +117,7 @@ fn a_projector_is_switched_to_mix_in_linear_light_and_back() {
     let mut h = left_inspector();
     settle(&mut h);
     if h.query_by_label("Mix in linear light").is_none() {
-        click(&mut h, "Toggle Colour & white balance");
+        click(&mut h, "Colour & white balance");
     }
     let on = |h: &Harness<'_, LumapApp>| {
         let project = &h.state().editor.project;
@@ -141,7 +141,7 @@ fn reset_white_balance_resets_the_gains_and_nothing_else() {
     settle(&mut h);
     // The section is folded until asked for, outside studio mode.
     if h.query_by_label("Reset white balance").is_none() {
-        click(&mut h, "Toggle Colour & white balance");
+        click(&mut h, "Colour & white balance");
     }
     assert!(
         h.query_by_label("Reset colour").is_none(),
@@ -174,14 +174,14 @@ fn edge_blending_folds_away_and_suggests_nothing_for_one_projector() {
     assert_eq!(h.state().editor.selection, Selection::Output(only.clone()));
 
     // Edge blending is there, folded, and nothing offers to suggest blends with no neighbour.
-    assert!(h.query_by_label("Toggle Edge blending").is_some());
+    assert!(h.query_by_label("Edge blending").is_some());
     assert!(h.query_by_label("Not used").is_some());
     assert_eq!(h.query_all_by_label("Suggest blends").count(), 0);
     assert_eq!(h.query_all_by_label("Blend gamma").count(), 0);
     assert!(h.query_by_label("This projector, fading out").is_none());
 
     // Unfolded by hand it still has its widths, and says why there is nothing to suggest.
-    click(&mut h, "Toggle Edge blending");
+    click(&mut h, "Edge blending");
     assert!(h.query_all_by_label("Blend gamma").count() >= 1);
     assert_eq!(h.query_all_by_label("Suggest blends").count(), 0);
     assert!(h

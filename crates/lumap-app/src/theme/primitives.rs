@@ -1,7 +1,8 @@
 //! Shared studio UI primitives: status pills, action buttons, frames, keycaps, list rows,
 //! property rows, and collapsible section cards.
 
-use super::icons::{icon_button, paint_icon, Icon};
+use super::icons::{paint_icon, Icon};
+use super::switches::section_line;
 use super::{
     mono_small, strong_family, DANGER, DANGER_FG, INFO, INK, LINE, LIVE, MUTED, PANEL, RAISED,
     SIGNAL, TEXT, TOKENS, WARNING,
@@ -285,7 +286,9 @@ impl<'a> ListItem<'a> {
             egui::vec2(desired_w, TOKENS.row_height),
             egui::Sense::click(),
         );
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, self.label));
+        resp.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::Button, true, self.selected, self.label)
+        });
         if ui.is_rect_visible(rect) {
             let bg = if resp.hovered() && !self.selected {
                 RAISED
@@ -413,7 +416,8 @@ impl<'a, S: std::hash::Hash + std::fmt::Debug> SectionCollapsingHeader<'a, S> {
         self
     }
 
-    /// Renders the card and reveals `body` when expanded. Returns the toggle button [`Response`].
+    /// Renders the card and reveals `body` when open. The whole title opens and folds it, goes by
+    /// the title's name and says which it is now. Returns its [`Response`].
     pub fn show(self, ui: &mut Ui, body: impl FnOnce(&mut Ui)) -> Response {
         let id = ui.make_persistent_id(self.id_salt);
         let mut open = ui
@@ -424,47 +428,26 @@ impl<'a, S: std::hash::Hash + std::fmt::Debug> SectionCollapsingHeader<'a, S> {
                 ui.set_width(ui.available_width());
                 let resp = ui
                     .horizontal(|ui| {
-                        let toggle_label = format!("Toggle {}", self.title);
-                        let toggle = icon_button(
-                            ui,
-                            if open {
-                                Icon::ChevronDown
-                            } else {
-                                Icon::ChevronRight
-                            },
-                            16.0,
-                            MUTED,
-                            &toggle_label,
-                        )
-                        .on_hover_text(if open {
-                            "Collapse"
-                        } else {
-                            "Expand"
-                        });
-                        if toggle.clicked() {
-                            open = !open;
-                            ui.data_mut(|d| d.insert_temp(id, open));
-                        }
-                        let title =
-                            egui::Label::new(RichText::new(self.title).family(strong_family()))
-                                .truncate();
-                        if let Some((status_txt, tone)) = self.status {
-                            // The pill first, then the title in the room that is left.
-                            let half = ui.available_width() / 2.0;
-                            let from_the_right = egui::Layout::right_to_left(egui::Align::Center);
-                            ui.with_layout(from_the_right, |ui| {
-                                let cut = egui::TextWrapMode::Truncate;
-                                sized_pill(ui, status_txt, tone, half, cut);
-                                let from_the_left =
-                                    egui::Layout::left_to_right(egui::Align::Center);
-                                ui.with_layout(from_the_left, |ui| ui.add(title));
-                            });
-                        } else {
-                            ui.add(title);
-                        }
-                        toggle
+                        let Some((status_txt, tone)) = self.status else {
+                            return section_line(ui, self.title, open);
+                        };
+                        // The pill first, then the title in the room that is left.
+                        let half = ui.available_width() / 2.0;
+                        let from_the_right = egui::Layout::right_to_left(egui::Align::Center);
+                        ui.with_layout(from_the_right, |ui| {
+                            let cut = egui::TextWrapMode::Truncate;
+                            sized_pill(ui, status_txt, tone, half, cut);
+                            let from_the_left = egui::Layout::left_to_right(egui::Align::Center);
+                            ui.with_layout(from_the_left, |ui| section_line(ui, self.title, open))
+                                .inner
+                        })
+                        .inner
                     })
                     .inner;
+                if resp.clicked() {
+                    open = !open;
+                    ui.data_mut(|d| d.insert_temp(id, open));
+                }
                 if open {
                     ui.add_space(4.0);
                     body(ui);
@@ -498,6 +481,11 @@ pub fn workspace_tab(ui: &mut Ui, label: &str, current: bool, done: bool) -> Res
             )
         })
         .inner;
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, current, label));
+    if done {
+        r.ctx
+            .accesskit_node_builder(r.id, |node| node.set_description("Set up"));
+    }
     if done && !current {
         // Painted inside the pill's fixed right padding so switching tabs never shifts widths.
         let c = egui::pos2(r.rect.right() - 6.5, r.rect.center().y);

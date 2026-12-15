@@ -37,7 +37,7 @@ pub(super) fn studio_tabs(ui: &mut egui::Ui, state: &mut PanelState) {
             (StudioTab::Verify, CHECKLIST),
         ] {
             let active = state.scan_ui.tab == tab;
-            if ui.selectable_label(active, label).clicked() {
+            if crate::theme::choice(ui, active, label).clicked() {
                 state.scan_ui.tab = tab;
             }
         }
@@ -150,7 +150,7 @@ pub(super) fn verify_tab(
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("Projector:").weak().small());
             for id in &ready {
-                if ui.selectable_label(chosen == *id, id).clicked() {
+                if crate::theme::choice(ui, chosen == *id, id).clicked() {
                     state.scan_ui.chosen = Some(id.clone());
                 }
             }

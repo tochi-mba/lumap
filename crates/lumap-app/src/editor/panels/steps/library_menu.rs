@@ -331,7 +331,7 @@ impl LibraryMenu {
 fn whole_room(editor: &mut Editor, canvas: &CanvasState, tile: &Tile) {
     let preferred = super::map::current_projector(editor, canvas);
     let Some(proj) = super::room::target_projector(editor, preferred.as_deref()) else {
-        editor.status = NO_PROJECTOR.into();
+        editor.problem(NO_PROJECTOR);
         return;
     };
     let done = match tile {
@@ -340,7 +340,7 @@ fn whole_room(editor: &mut Editor, canvas: &CanvasState, tile: &Tile) {
         _ => return,
     };
     if let Err(e) = done {
-        editor.status = e;
+        editor.problem(e);
     }
 }
 
@@ -370,7 +370,7 @@ fn add_to_ambient(editor: &mut Editor, tile: &Tile, projector: Option<&str>) {
         sound: None,
     };
     if let Err(why) = editor.ambient_put(put) {
-        editor.status = why;
+        editor.problem(why);
     }
 }
 
@@ -409,7 +409,7 @@ pub fn make_unique(editor: &mut Editor, id: &str) -> Option<String> {
 /// Takes content `id` out of the show (refused while a surface or a room view shows it).
 fn remove(editor: &mut Editor, id: &str) {
     if editor.project.source_in_use(id) {
-        editor.status = format!("{id} is still used by a surface or a room view");
+        editor.problem(format!("{id} is still used by a surface or a room view"));
         return;
     }
     let gone = id.to_string();

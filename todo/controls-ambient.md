@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-app/src/editor/panels/steps/ambient.rs, crates/lumap-app/src/editor/panels/steps/ambient_sections.rs, crates/lumap-app/src/editor/panels/steps/ambient_inspectors.rs, crates/lumap-app/src/editor/panels/steps/ambient_widget_inspector.rs, crates/lumap-app/src/editor/panels/steps/ambient_widgets.rs, crates/lumap-app/src/editor/panels/steps/now_playing.rs, crates/lumap-app/src/editor/panels/steps/ambient/studio.rs, crates/lumap-app/src/editor/panels/steps/ambient/pieces.rs, crates/lumap-app/src/editor/panels/steps/ambient/piece_menu.rs, crates/lumap-app/src/editor/panels/steps/ambient/inspector.rs, crates/lumap-app/src/editor/panels/steps/ambient/room_canvas.rs, crates/lumap-session/src/state/ambient.rs]
-depends: [controls-shared-pieces]
+depends: []
 added: 2026-12-15
 ---
 | Where | Now | Should be |

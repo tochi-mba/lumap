@@ -10,6 +10,7 @@
 
 pub mod icons;
 pub mod primitives;
+mod switches;
 
 #[cfg(test)]
 mod tests;
@@ -20,6 +21,7 @@ pub use primitives::{
     primary_button_enabled, primary_button_wide, section_header, toast_frame, workspace_tab,
     PillTone, SectionCollapsingHeader,
 };
+pub use switches::{choice, expands, named, says_on, toggle, Switch};
 
 use eframe::egui::{
     self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, RichText, Stroke,

@@ -129,7 +129,7 @@ pub fn tools(
                         lumap_vision::wand::trim_outline(&o, state.wand_trim_px, size.0, size.1)
                     });
                 if state.picked.is_none() {
-                    editor.status = "Nothing to pick there: click inside an object.".into();
+                    editor.problem("Nothing to pick there: click inside an object.");
                 }
                 consumed = true;
             } else if state.show_found {
@@ -155,7 +155,7 @@ pub fn tools(
 /// Puts a pin where the wall photo was clicked, on the selected surface. True when it did.
 fn put_pin(editor: &mut Editor, at: Vec2) -> bool {
     let Selection::Surface { id, .. } = &editor.selection else {
-        editor.status = "Select a surface to pin a point of it.".into();
+        editor.problem("Select a surface to pin a point of it.");
         return false;
     };
     let id = id.clone();
@@ -166,7 +166,7 @@ fn put_pin(editor: &mut Editor, at: Vec2) -> bool {
             true
         }
         Err(e) => {
-            editor.status = e;
+            editor.problem(e);
             false
         }
     }

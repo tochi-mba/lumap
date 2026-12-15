@@ -79,8 +79,7 @@ pub(super) fn bottom_micro_bar(
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
         for mode in MODES {
-            if ui
-                .selectable_label(cfg.mode == mode, mode_label(mode))
+            if crate::theme::choice(ui, cfg.mode == mode, mode_label(mode))
                 .on_hover_text(mode_help(mode))
                 .clicked()
             {
@@ -94,7 +93,7 @@ pub(super) fn bottom_micro_bar(
     ui.horizontal_wrapped(|ui| {
         viewpoint_combo(ui, editor, canvas, state);
         if ui
-            .selectable_label(cfg.optics_sim, BLUR_LABEL)
+            .add(crate::theme::Switch::toggle(cfg.optics_sim, BLUR_LABEL))
             .on_hover_text(BLUR_HELP)
             .clicked()
         {
@@ -102,7 +101,10 @@ pub(super) fn bottom_micro_bar(
             changed = true;
         }
         if ui
-            .selectable_label(cfg.show_controller_glow, GLOW_LABEL)
+            .add(crate::theme::Switch::toggle(
+                cfg.show_controller_glow,
+                GLOW_LABEL,
+            ))
             .on_hover_text(GLOW_HELP)
             .clicked()
         {
@@ -170,7 +172,7 @@ fn room_light_controls(ui: &mut egui::Ui, cfg: &mut WallSimSettings) -> bool {
     ui.label(RichText::new("Light").weak().small());
     let scan_on = cfg.ambient_source == AmbientLightMode::MeasuredFromScan;
     if ui
-        .selectable_label(scan_on, "Scan")
+        .add(crate::theme::Switch::toggle(scan_on, "Scan"))
         .on_hover_text("Use the room light that was measured during the scan.")
         .clicked()
     {

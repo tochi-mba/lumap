@@ -70,10 +70,7 @@ pub fn surface_panel(
             (SurfaceTab::Transform, "Transform"),
             (SurfaceTab::MasksPins, "Masks & Pins"),
         ] {
-            if ui
-                .selectable_label(state.surface_tab == tab, label)
-                .clicked()
-            {
+            if crate::theme::choice(ui, state.surface_tab == tab, label).clicked() {
                 state.surface_tab = tab;
                 if tab != SurfaceTab::MasksPins && mask.is_some() {
                     editor.selection = Selection::Surface {
@@ -472,7 +469,7 @@ fn nicknames_box(ui: &mut egui::Ui, editor: &mut Editor, surface: &Surface) {
         if edit.lost_focus() && text != saved {
             let names: Vec<String> = text.split(',').map(str::to_string).collect();
             if let Err(e) = editor.set_surface_nicknames(&surface.id, &names) {
-                editor.status = e;
+                editor.problem(e);
             }
             ui.data_mut(|d| d.remove::<String>(key));
         } else if edit.has_focus() {

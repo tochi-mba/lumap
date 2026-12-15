@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: game
 files: [crates/lumap-app/src/editor/panels/steps/game.rs, crates/lumap-app/src/editor/panels/steps/arcade_banner.rs, crates/lumap-app/src/editor/panels/steps/game_dev_ui.rs, crates/lumap-app/src/editor/panels/steps/game_kit.rs]
-depends: [controls-shared-pieces]
+depends: []
 added: 2026-12-15
 ---
 | Where | Now | Should be |

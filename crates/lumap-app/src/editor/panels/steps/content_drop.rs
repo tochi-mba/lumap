@@ -306,12 +306,12 @@ fn drop_whole_room_effect(
                 match *tile {
                     Tile::Room(effect) => {
                         if let Err(e) = super::room::apply_room_effect(editor, &proj, effect) {
-                            editor.status = e;
+                            editor.problem(e);
                         }
                     }
                     Tile::Paint(input) => {
                         if let Err(e) = super::room::apply_paint_effect(editor, &proj, input) {
-                            editor.status = e;
+                            editor.problem(e);
                         }
                     }
                     _ => {}

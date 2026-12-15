@@ -54,7 +54,7 @@ pub fn lay(editor: &mut Editor, pick: &str) {
     };
     match lay_over_room(editor, &content) {
         Ok(_) => editor.yield_stage_for_content("room view"),
-        Err(e) => editor.status = e,
+        Err(e) => editor.problem(e),
     }
 }
 
@@ -153,7 +153,7 @@ pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceK
             if ui.button("Lay over every scanned projector").clicked() {
                 let content = content.clone();
                 if let Err(e) = lay_over_room(editor, &content) {
-                    editor.status = e;
+                    editor.problem(e);
                 }
             }
         }

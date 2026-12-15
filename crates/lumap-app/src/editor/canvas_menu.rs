@@ -579,7 +579,7 @@ fn here_items(
         .clicked()
     {
         if let Err(e) = editor.add_surface_named(output, None, Some(corners_around(at)), false) {
-            editor.status = e;
+            editor.problem(e);
         }
         ui.close();
     }
@@ -597,7 +597,7 @@ fn here_items(
             state.picked = lumap_vision::wand::pick(&scan.photo, px, state.wand_tolerance)
                 .map(|o| lumap_vision::wand::trim_outline(&o, state.wand_trim_px, size.0, size.1));
             if state.picked.is_none() {
-                editor.status = "Nothing to pick there: right-click inside an object.".into();
+                editor.problem("Nothing to pick there: right-click inside an object.");
             }
         }
         ui.close();
@@ -613,7 +613,7 @@ fn here_items(
     {
         if let Some(clip) = state.menu.clipboard.clone() {
             if paste(editor, &clip, output, at).is_none() {
-                editor.status = "The surface could not be pasted here.".into();
+                editor.problem("The surface could not be pasted here.");
             }
         }
         ui.close();

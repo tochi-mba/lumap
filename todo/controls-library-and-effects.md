@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: library
 files: [crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-app/src/editor/panels/steps/content_drop.rs, crates/lumap-app/src/editor/panels/steps/content_features.rs, crates/lumap-app/src/editor/panels/steps/library_menu.rs, crates/lumap-app/src/editor/panels/steps/room.rs, crates/lumap-app/src/editor/panels/steps/roomview.rs, crates/lumap-app/src/editor/panels/scan/done.rs, crates/lumap-app/src/editor/panels/scan/done_menu.rs, crates/lumap-session/src/room/whole.rs, crates/lumap-session/src/room_view.rs]
-depends: [controls-shared-pieces]
+depends: []
 added: 2026-12-15
 ---
 This is the owner's complaint about "Put light here", in the rest of the library. The worker on

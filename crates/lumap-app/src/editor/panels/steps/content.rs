@@ -784,20 +784,20 @@ pub fn library_contents(
                 let preferred = super::map::current_projector(editor, canvas);
                 if let Some(proj) = super::room::target_projector(editor, preferred.as_deref()) {
                     if let Err(e) = super::room::apply_room_effect(editor, &proj, effect) {
-                        editor.status = e;
+                        editor.problem(e);
                     }
                 } else {
-                    editor.status = "Add a projector in Rig first.".into();
+                    editor.problem("Add a projector in Rig first.");
                 }
             }
             Tile::Paint(input) => {
                 let preferred = super::map::current_projector(editor, canvas);
                 if let Some(proj) = super::room::target_projector(editor, preferred.as_deref()) {
                     if let Err(e) = super::room::apply_paint_effect(editor, &proj, input) {
-                        editor.status = e;
+                        editor.problem(e);
                     }
                 } else {
-                    editor.status = "Add a projector in Rig first.".into();
+                    editor.problem("Add a projector in Rig first.");
                 }
             }
             other => {
@@ -810,7 +810,7 @@ pub fn library_contents(
                     }
                 }
                 if surfaces.is_empty() {
-                    editor.status = "Add a projector in Rig first.".into();
+                    editor.problem("Add a projector in Rig first.");
                 } else {
                     apply_tile_to_surfaces(editor, &other, &surfaces);
                 }

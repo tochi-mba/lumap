@@ -240,9 +240,22 @@ pub struct Toast {
 /// How long an information toast stays.
 pub const TOAST_LIFE: Duration = Duration::from_secs(4);
 
+/// Puts what the editor could not do where it stays until it is closed. The same words in the
+/// status line do not come up a second time as news.
+fn take_problem(editor: &mut Editor, state: &mut PanelState) {
+    if let Some(problem) = editor.problem.take() {
+        if editor.status == problem {
+            state.last_status.clone_from(&problem);
+            state.status_seen = true;
+        }
+        state.error = Some(problem);
+    }
+}
+
 /// Turns status changes into toasts, drops expired ones, and draws them with the error (which
 /// stays until dismissed) at the bottom.
-pub fn toasts(ctx: &egui::Context, editor: &Editor, state: &mut PanelState, now: Instant) {
+pub fn toasts(ctx: &egui::Context, editor: &mut Editor, state: &mut PanelState, now: Instant) {
+    take_problem(editor, state);
     if !state.status_seen {
         state.last_status.clone_from(&editor.status);
         state.status_seen = true;
@@ -300,7 +313,8 @@ fn error_toast(ui: &mut egui::Ui, state: &mut PanelState) {
 }
 
 /// The error over a live show's console. Its status line says everything else.
-pub fn live_error(ctx: &egui::Context, state: &mut PanelState) {
+pub fn live_error(ctx: &egui::Context, editor: &mut Editor, state: &mut PanelState) {
+    take_problem(editor, state);
     if state.error.is_none() {
         return;
     }

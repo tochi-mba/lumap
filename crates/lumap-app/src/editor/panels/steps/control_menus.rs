@@ -179,7 +179,7 @@ fn rename_zone_row(ui: &mut egui::Ui, editor: &mut Editor, id: &str) -> bool {
             if (press || enter) && !name.trim().is_empty() {
                 match editor.rename_camera_zone(id, &name) {
                     Ok(()) => renamed = true,
-                    Err(e) => editor.status = format!("could not rename zone {id}: {e}"),
+                    Err(e) => editor.problem(format!("Zone {id} keeps its name: {e}")),
                 }
             }
         });

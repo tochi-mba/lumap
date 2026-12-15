@@ -296,10 +296,7 @@ fn remote_role_picker(ui: &mut egui::Ui) -> lumap_control::web::RemoteRole {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         for choice in RemoteRole::ALL {
-            if ui
-                .selectable_label(role == choice, choice.label())
-                .clicked()
-            {
+            if crate::theme::choice(ui, role == choice, choice.label()).clicked() {
                 role = choice;
             }
         }

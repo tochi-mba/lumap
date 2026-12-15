@@ -33,7 +33,7 @@ fn layers_list_one_projector_top_first_and_tabs_switch_it() {
     assert!(h.query_by_label("On right, top first").is_some());
     assert!(h.query_by_label("logo").is_some());
     // Hide and show from the eye.
-    h.get_by_label("Show or hide logo").click();
+    h.get_by_label("Show logo").click();
     settle(&mut h);
     let hidden = h
         .state()
@@ -434,18 +434,18 @@ fn long_surface_name_never_clips_eye_or_lock_controls() {
     h.state_mut().editor.rename("wall-left", long_id).unwrap();
     settle(&mut h);
 
-    let eye = h.get_by_label(&format!("Show or hide {long_id}")).rect();
-    let lock = h.get_by_label(&format!("Lock or unlock {long_id}")).rect();
+    let eye = h.get_by_label(&format!("Show {long_id}")).rect();
+    let lock = h.get_by_label(&format!("Lock {long_id}")).rect();
     assert!(
         lock.right() <= 300.0 && lock.width() >= 18.0 && eye.right() <= lock.left(),
         "pinned icons clipped or crowded by long name: eye={eye:?} lock={lock:?}"
     );
 
-    h.get_by_label(&format!("Show or hide {long_id}")).click();
+    h.get_by_label(&format!("Show {long_id}")).click();
     settle(&mut h);
     assert!(!h.state().editor.project.surface(long_id).unwrap().visible);
 
-    h.get_by_label(&format!("Lock or unlock {long_id}")).click();
+    h.get_by_label(&format!("Lock {long_id}")).click();
     settle(&mut h);
     assert!(h.state().editor.project.surface(long_id).unwrap().locked);
 }
@@ -473,8 +473,7 @@ fn group_hide_lock_and_reorder_each_commit_one_undo_step() {
     assert_eq!(h.state().editor.project.groups.len(), 1);
     let gname = h.state().editor.project.groups[0].name.clone();
 
-    h.get_by_label(&format!("Show or hide group {gname}"))
-        .click();
+    h.get_by_label(&format!("Show group {gname}")).click();
     settle(&mut h);
     assert!(!h.state().editor.project.surface("logo").unwrap().visible);
     assert!(!h.state().editor.project.surface(&extra).unwrap().visible);
@@ -483,8 +482,7 @@ fn group_hide_lock_and_reorder_each_commit_one_undo_step() {
     assert!(h.state().editor.project.surface("logo").unwrap().visible);
     assert!(h.state().editor.project.surface(&extra).unwrap().visible);
 
-    h.get_by_label(&format!("Lock or unlock group {gname}"))
-        .click();
+    h.get_by_label(&format!("Lock group {gname}")).click();
     settle(&mut h);
     assert!(h.state().editor.project.surface("logo").unwrap().locked);
     assert!(h.state().editor.project.surface(&extra).unwrap().locked);
@@ -505,9 +503,7 @@ fn group_hide_lock_and_reorder_each_commit_one_undo_step() {
     workspace(&mut h, "Perform");
     click(&mut h, "Layers");
     assert!(h.query_by_label("On right, top first").is_some());
-    assert!(h
-        .query_by_label(&format!("Show or hide group {gname}"))
-        .is_some());
+    assert!(h.query_by_label(&format!("Show group {gname}")).is_some());
 }
 
 #[test]

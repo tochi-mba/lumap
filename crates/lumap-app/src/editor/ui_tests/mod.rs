@@ -272,6 +272,7 @@ mod start_page_tests;
 mod startup_tests;
 mod status_tests;
 mod surface_inspector_tests;
+mod switch_tests;
 mod text_size_tests;
 mod turn_tests;
 mod update_tests;
