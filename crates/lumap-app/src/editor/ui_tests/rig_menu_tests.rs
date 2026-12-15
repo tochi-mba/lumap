@@ -90,7 +90,13 @@ fn corner_menu(h: &mut Harness<'static, LumapApp>, label: &str, inset: egui::Vec
         h.get_by_label(label).scroll_to_me();
         h.run_steps(steps);
     }
-    let at = h.get_by_label(label).rect().left_top() + inset;
+    let card = h.get_by_label(label).rect();
+    let mut at = card.left_top() + inset;
+    // A card taller than its panel has its top out of sight: its left margin is free all the
+    // way down, and its middle is in view.
+    if card.height() > 500.0 {
+        at.y = card.center().y;
+    }
     right_click_at(h, at);
 }
 

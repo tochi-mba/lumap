@@ -145,10 +145,6 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 info_hint.map_or_else(|| default_info_hint(workspace, selection), str::to_string);
             if vp_w >= 860.0 {
                 ui.separator();
-                ui.add(
-                    egui::Label::new(RichText::new(info_text).small().color(crate::theme::MUTED))
-                        .truncate(),
-                );
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 fps_readout(ui, editor, pace);
@@ -212,6 +208,13 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 }
                 if vp_w >= 960.0 {
                     keymap_hints(ui, workspace, selection);
+                }
+                // Last, so it is cut to the room the rest leaves and never runs under it.
+                if vp_w >= 860.0 {
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        let hint = RichText::new(info_text).small().color(crate::theme::MUTED);
+                        ui.add(egui::Label::new(hint).truncate());
+                    });
                 }
             });
         });
