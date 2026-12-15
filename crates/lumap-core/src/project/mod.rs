@@ -340,9 +340,10 @@ impl Project {
         let mut doc: toml::Table =
             toml::from_str(&text).map_err(|e| ProjectError::Parse(e.to_string()))?;
         migrate(&mut doc)?;
-        let project: Self = doc
+        let mut project: Self = doc
             .try_into()
             .map_err(|e: toml::de::Error| ProjectError::Parse(e.to_string()))?;
+        project.game.adopt_lamps();
         Ok(project)
     }
 
