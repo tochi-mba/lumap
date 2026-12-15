@@ -1,15 +1,18 @@
 //! Guided 1-camera walkaround controls and live interactive 3D room preview UI (`one-camera-walkaround`).
 
 use super::super::super::camera::CameraHub;
+use super::super::super::scan::room3d::{self, Room3d, RoomJob};
 use super::super::super::scan::walkaround::{
     check_spot_before_scan, detect_spot_change, SpotChange, WalkaroundSpot, WalkaroundState,
 };
-use super::super::super::scan::{self, walkaround_store, Kind};
+use super::super::super::scan::{self, walkaround_store, Kind, ScanData};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, Color32, RichText, Stroke};
+use lumap_vision::stereo_pose::StereoRoom;
 use lumap_vision::walkaround_sample::{self, ScanView, SpotSample, Unplaced};
 use lumap_vision::Gray;
+use std::sync::Arc;
 
 /// What the camera sees from where it stands now, and the wall's map from there when its
 /// picture matches a scan's own photo (see [`walkaround_sample`]). A spot is never handed
@@ -88,9 +91,58 @@ pub fn section(
             }
             next_step(ui, wk);
             seat_row(ui, editor, wk);
+            let depth = room_depth(editor, wk, &mut state.walk_depth);
+            if depth == Room3d::Working {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(250));
+            }
             draw_3d_preview(ui, wk);
+            ui.add(egui::Label::new(RichText::new(depth.says()).weak().small()).wrap());
             legend(ui);
         });
+}
+
+/// The room's depth as two walkaround spots saw it.
+#[derive(Default)]
+pub struct WalkDepth {
+    /// The spots it is of, and how much of the wall each read: a spot scanned again is another.
+    of: Option<[(String, u64); 2]>,
+    job: RoomJob,
+    /// The room the map is drawn from now.
+    drawn: Option<Arc<StereoRoom>>,
+}
+
+/// Gives the room map its depth: from two cameras that scanned together, or else from the two
+/// mapped spots furthest apart. Says what is known of it.
+fn room_depth(editor: &Editor, wk: &mut WalkaroundState, kept: &mut WalkDepth) -> Room3d {
+    let mut said = Room3d::OneView;
+    for room in editor.scans.ready().iter().map(ScanData::room3d) {
+        if said == Room3d::OneView || matches!(room, Room3d::Known(_)) {
+            said = room;
+        }
+    }
+    if !matches!(said, Room3d::Known(_) | Room3d::Working) {
+        if let Some((a, b)) = wk.widest_pair() {
+            let of = [a, b].map(|s| (s.id.clone(), s.coverage.to_bits()));
+            if kept.of.as_ref() != Some(&of) {
+                let (a, b) = (a.corr.clone(), b.corr.clone());
+                kept.of = Some(of);
+                kept.job = RoomJob::start(move || room3d::from_maps(&a, &b));
+            }
+            said = kept.job.answer();
+        }
+    }
+    let room = match &said {
+        Room3d::Known(room) => Some(room),
+        _ => None,
+    };
+    if room.map(Arc::as_ptr) != kept.drawn.as_ref().map(Arc::as_ptr) {
+        let relief = room.and_then(|r| r.relief());
+        let across = room.map_or(0, |r| r.cloud.width as usize);
+        wk.set_depth(relief.as_deref(), across);
+        kept.drawn = room.cloned();
+    }
+    said
 }
 
 /// Progress line, then the two capture buttons.

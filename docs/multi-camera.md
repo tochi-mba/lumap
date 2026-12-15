@@ -52,8 +52,17 @@ several spots. *Take photo from here* keeps what the camera sees; a photo from w
 one was taken is refused (*carry it to the next spot first*). A spot that matches the room's
 scan takes its map of the wall; a spot somewhere new offers *Scan from this spot*, which scans
 from there and gives the spot its own map. The spots with a map are fused into one view (lines
-under the card say what each spot adds), and the room map shows the wall flat, each part
-counted by how many spots saw it. A saved show keeps its spots with its scans, in
+under the card say what each spot adds), and the room map counts for each part of the wall how
+many spots saw it.
+
+Once two spots have a map (or two cameras scanned together), lumap works out where the two
+cameras stood and draws the room map with its depth: what stands off the wall stands off it. The
+line under the map says what is known. It stays flat, with the reason, when both saw one flat
+wall only, stood in nearly the same spot, or share too little of the picture. Depth is to scale
+with the picture's width and never in metres: a scan measures angles, so a small room seen from
+close and a large one from far look the same to it.
+
+A saved show keeps its spots with its scans, in
 `<show>.scan/walkaround/<spot>/` (`white.png`, `black.png`, `cam2proj.png`, `spot.toml`), and
 loads them when it opens again.
 

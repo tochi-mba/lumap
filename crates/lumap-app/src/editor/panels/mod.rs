@@ -470,6 +470,8 @@ pub struct PanelState {
     pub cameras_ui: steps::camera::CamerasUiState,
     /// Guided 1-camera walkaround mode state & 3D orbit room preview.
     pub walkaround: super::scan::walkaround::WalkaroundState,
+    /// The room's depth, worked out from two walkaround spots.
+    pub walk_depth: scan::WalkDepth,
     /// Guided 2nd-camera placement-by-light wizard state.
     pub place_by_light: scan::place_by_light::PlaceByLightState,
     /// Mirror of `wall_sim.open` for Top Bar pill, Show Mode deck, and popover labels.
@@ -578,6 +580,7 @@ impl Default for PanelState {
             moved_alert: None,
             cameras_ui: steps::camera::CamerasUiState::default(),
             walkaround: super::scan::walkaround::WalkaroundState::default(),
+            walk_depth: scan::WalkDepth::default(),
             place_by_light: scan::place_by_light::PlaceByLightState::default(),
             wall_sim_open: false,
             wall_sim_prompt: false,
