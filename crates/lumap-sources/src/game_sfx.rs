@@ -37,6 +37,27 @@ struct ToneSeg {
     amp: f32,
 }
 
+/// One of Echo the Room's notes: a steady tone, long enough to hear its pitch.
+const fn note(hz: f32) -> [ToneSeg; 1] {
+    [ToneSeg {
+        f0: hz,
+        f1: hz,
+        dur_ms: 240,
+        shape: WaveShape::Triangle,
+        amp: 0.6,
+    }]
+}
+
+/// Echo the Room's six notes: C, D, E, G, A and C, which sound well in any order.
+static NOTES: [[ToneSeg; 1]; 6] = [
+    note(261.63),
+    note(293.66),
+    note(329.63),
+    note(392.0),
+    note(440.0),
+    note(523.25),
+];
+
 #[allow(clippy::too_many_lines)]
 fn recipe(sfx: ArcadeSfx) -> &'static [ToneSeg] {
     match sfx {
@@ -173,6 +194,19 @@ fn recipe(sfx: ArcadeSfx) -> &'static [ToneSeg] {
                 amp: 0.50,
             },
         ],
+        ArcadeSfx::Tick => &[ToneSeg {
+            f0: 1400.0,
+            f1: 1000.0,
+            dur_ms: 28,
+            shape: WaveShape::Triangle,
+            amp: 0.3,
+        }],
+        ArcadeSfx::Echo1 => &NOTES[0],
+        ArcadeSfx::Echo2 => &NOTES[1],
+        ArcadeSfx::Echo3 => &NOTES[2],
+        ArcadeSfx::Echo4 => &NOTES[3],
+        ArcadeSfx::Echo5 => &NOTES[4],
+        ArcadeSfx::Echo6 => &NOTES[5],
     }
 }
 
@@ -191,6 +225,13 @@ fn clip_filename(sfx: ArcadeSfx) -> &'static str {
         ArcadeSfx::WaveClear => "wave_clear.wav",
         ArcadeSfx::LifeLost => "life_lost.wav",
         ArcadeSfx::PowerUp => "power_up.wav",
+        ArcadeSfx::Tick => "tick.wav",
+        ArcadeSfx::Echo1 => "echo_1.wav",
+        ArcadeSfx::Echo2 => "echo_2.wav",
+        ArcadeSfx::Echo3 => "echo_3.wav",
+        ArcadeSfx::Echo4 => "echo_4.wav",
+        ArcadeSfx::Echo5 => "echo_5.wav",
+        ArcadeSfx::Echo6 => "echo_6.wav",
     }
 }
 

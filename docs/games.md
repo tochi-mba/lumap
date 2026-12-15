@@ -1,0 +1,99 @@
+# The built-in room games
+
+Every game here is played on the room's own mapped surfaces, drawn as light on black, with its
+own sounds and controller rumble. Start one from **Interactive -> Game Mode**, from the command
+palette, or by its name.
+
+## Where they are played
+
+A surface that covers the whole stage is the backdrop and is left out. When the room has too few
+surfaces for a game, lumap splits the biggest. When it has more than the game can use, the
+biggest are taken. The status line and the Game Mode card say so when either happens. With
+nothing mapped yet, a game lays panels of its own.
+
+## How they are played
+
+| To | Controller | Keyboard | Also |
+|---|---|---|---|
+| Move | Left stick, D-pad, touchpad | Arrows or WASD | Drag on the canvas, the phone remote's Game page |
+| Press | Cross / A | Space or Enter | A click on the canvas, *Launch* on the phone |
+| Start again | Options / Start | R | *Restart game* |
+
+A controller in the Player 2 seat plays from its first press, not from being switched on.
+
+Tick *Steer with the camera* on the Game Mode card to play with a hand or a small bright light the
+camera sees. The camera only opens for a game when this is ticked. It moves your cursor once nothing
+else has for four seconds, and stops a second after it loses sight of you.
+
+*Game difficulty* (Chill, Normal, Arcade) sets how fast every game is and how forgiving; changing it
+starts the game again.
+
+## The games
+
+| Game | Name | Players | Ends |
+|---|---|---|---|
+| Room Breaker | `room_breaker` | 1 | Out of lives |
+| Light Chase | `light_chase` | 1 or 2 | After a minute |
+| Echo the Room | `echo_the_room` | 1 | At the first wrong surface |
+| Cool Wall | `cool_wall` | 1 or 2 | Out of lives, or one is left |
+| Paint the Room | `paint_the_room` | 1 against the computer, or 2 | After a minute |
+| Beat Catch | `beat_catch` | 1 or 2 | After a minute |
+| Mote Fetch | `mote_fetch` | 1 or 2, in turns | When you stop |
+
+### Room Breaker
+
+Bricks on your walls, linked warp portals, and a door to unlock and break through. See
+[Controllers](controllers.md) for what each difficulty changes.
+
+### Light Chase
+
+A light runs from surface to surface. Touch it with your ring to catch it, as often as you can.
+The controller buzzes harder the nearer you are. A controller in the Player 2 seat races you.
+
+### Echo the Room
+
+Three to six surfaces flash one after another, each with its own colour, note and rumble. When it
+says it is your turn, go to each in the same order and press. With the camera there is no button: hold a hand still on
+the surface for a second, then move off it. Every round adds one more step. One wrong surface
+ends the run, and the right one blinks.
+
+### Cool Wall
+
+Surge after surge, your surfaces heat up one after another, from amber to red. Be on one that
+stayed cool when the surge strikes: a hot surface, or the bare wall, costs a life. The surface
+you stand on always heats, so you have to move, and there is always time to reach a cool one.
+The controller throbs and its light bar turns red with the heat under you. With a controller in
+the Player 2 seat, the last one standing wins.
+
+### Paint the Room
+
+Your brush floods the surface it is on with your colour, and the paint spreads for as long as you
+stay. You can paint over the other colour. After a minute whoever holds the most wall wins: the
+score is how much of the mapped wall you hold, in per cent, so a big surface counts for more than
+a small one. Alone, you play against a computer painter that is slower the easier the difficulty.
+A controller in the Player 2 seat takes its brush.
+
+### Beat Catch
+
+Notes fall down your surfaces and reach the gold bar near the bottom of each on the beat. Be under
+a note when it lands to catch it. Press at that moment and it counts double. Wide surfaces have
+several lanes. The first note of each bar is bigger and gold.
+
+The beat is the song's while one from the soundtrack plays that lumap has listened to (making a
+show, or finding its tempo, listens to it). With no such song the game keeps a steady beat of its
+own, ticks it, and says so on the wall before you start. A controller in the
+Player 2 seat catches for its own score.
+
+### Mote Fetch
+
+A calm one. Aim, then press to throw a ball of light. It comes down through your aim, bounces on
+the tops of your surfaces, and Mote runs along the ledges and brings it back. The score is
+fetches in a row: a ball that leaves the stage starts the count again. The longer the row, the
+more your aim sways (not at Chill). With the camera, a hand throws by holding still for a little over a second.
+With a controller in the Player 2 seat you take turns at throwing, for one score. Flat tops work
+best: a surface whose top is steep is not used while there is a flatter one.
+
+## Related
+
+- [Controllers](controllers.md): seats, the deadzone, rumble, and the controls over the canvas.
+- [Game development kit](game-dev-kit.md): your own game from Unity or another engine.

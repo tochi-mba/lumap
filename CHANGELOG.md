@@ -8,18 +8,28 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A new room game, Echo the Room: three to six of your surfaces flash in a growing sequence, each with its own note and rumble, and you play it back. It runs from its own tile in the Game Mode card, from the command palette and by name (`echo_the_room`).
+- A new room game, Cool Wall (`cool_wall`): your surfaces heat up from amber to red, and you get to a cool one before the surge strikes. The light bar and the rumble tell how hot it is under you. With two controllers the last one standing wins.
+- A new room game, Paint the Room (`paint_the_room`): your brush floods the surface it is on, and whoever holds the most wall after a minute wins, against the computer or a second controller.
+- A new room game, Beat Catch (`beat_catch`): notes fall down your surfaces and land on the beat of the song that plays. Be there to catch them, press on the beat for double. With no listened song it ticks a beat of its own.
+- A new room game, Mote Fetch (`mote_fetch`): throw a ball of light onto the tops of your surfaces, and Mote runs along the ledges and brings it back. The score is fetches in a row.
+- *Steer with the camera*, a switch on the Game Mode card: a hand or a small bright light the camera sees plays the built-in games. Before, the camera opened for every game without asking, and a hand never steered one.
+- The camera's hand or light, the preview wall and the phone remote (*Up and down*, **Up**, **Down**) move a game's cursor up and down too, not only across. The phone shows each game's own name and score.
+- A game says when your room has too few surfaces for it (it splits the biggest) or more than it can use.
 - The phone remote's QR code opens an `https` page, so *Hold to talk* and the light sensor can work on a phone. The phone warns once about the certificate lumap made itself; the plain link stands under the QR code for a phone that will not go past that, and is what the QR code shows when the secure address cannot open.
 - *Mix in linear light*, a switch in a projector's *Colour & white balance* (`/output/<id>/linear_light`): layers add up the way light does, so a crossfade does not dip and soft edges and added layers keep their colour. It is off until you switch it on, because see-through layers come out brighter. Not yet judged on a real wall.
 
 ### Changed
 
 - lumap is now free for personal and other non-commercial use, under the PolyForm Noncommercial License 1.0.0; making money with it needs a commercial licence from REX Technologies. Versions up to 0.14.0 were released under MIT OR Apache-2.0 and stay so. The installer shows the licence.
+- The command that stops a built-in game is called *Stop the room game*: it said *Stop Room Breaker* whichever game ran.
 - The whole-room view and the companion's view of the wall take the projectors' pictures from the graphics card instead of drawing them again on the processor.
 - A projector's picture is drawn once however many places show it: the canvas, the stage and the monitors use what its window already drew, and a still scene is not drawn or blurred again at all.
 - Pictures, masks and effects nothing shows any more leave the graphics card after about twenty seconds, so a long session no longer fills its memory.
 
 ### Fixed
 
+- A second controller that is only switched on no longer joins a game: it plays from its first press. A light the camera saw once no longer steers a game for ever.
 - Words the companion speaks can no longer run as a command on the computer. They were pasted into a script in which curly quotes count as real ones, and a phone link, a program on the network or an AI's answer could send them; a sentence with a curly apostrophe also went unspoken. They are now handed over as data only.
 - A guest's link to the phone remote can no longer be used to guess the PIN of the full remote without limit.
 - With *Keep the room running (start with Windows)* the room's clock runs: the scenes, sunset and timed automations stayed at the hour the computer started.

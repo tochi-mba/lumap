@@ -234,9 +234,9 @@ impl Command {
             },
             Self::StopRoomBreaker => CommandMeta {
                 id: "game.stop_room_breaker",
-                title: "Stop Room Breaker",
+                title: "Stop the room game",
                 shortcut: Some("Esc"),
-                says: "stop Room Breaker".into(),
+                says: "stop the room game".into(),
                 place: Some("Show"),
                 live_policy: LivePolicy::Allowed,
                 live_refusal: None,

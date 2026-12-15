@@ -161,8 +161,16 @@ pub struct GameRuntime {
     pub arcade: Option<SharedGame>,
     /// Last pointer X (0..=1) from camera spot/hand tracking.
     pub pointer_x: Option<f32>,
-    /// Previous camera bright-spot X (0..=1) to ignore stationary wall glare.
-    pub last_camera_pointer_x: Option<f32>,
+    /// Last pointer Y (0..=1, down the stage) from the same, for games whose cursor goes
+    /// anywhere on the wall.
+    pub pointer_y: Option<f32>,
+    /// When the camera last saw what points there: an old place is forgotten.
+    pub camera_pointed: Option<Instant>,
+    /// The player chose to steer with the camera: a hand or a light it sees points. Off until
+    /// asked for, so a game never opens the camera by itself.
+    pub camera_plays: bool,
+    /// Player 2's pad has been pressed since the game opened, so somebody plays with it.
+    pub player2_in: bool,
     /// Last timestamp manual input (keyboard, gamepad, or phone) controlled the paddle.
     pub last_manual_input: Option<Instant>,
     /// Timestamp of the last built-in game simulation step.
@@ -214,6 +222,8 @@ pub struct GameRuntime {
     pub phone_steer: f32,
     /// Phone remote touch pad horizontal target (`0.0..=1.0`).
     pub phone_pointer_x: Option<f32>,
+    /// The phone's up and down: its stick (positive up) and its pointer (down the stage).
+    pub phone_height: super::game_input::PhoneHeight,
     /// Expiry instant for active phone gamepad steer/pointer input.
     pub phone_input_until: Option<Instant>,
     /// Pending one-shot launch press from the phone remote gamepad.
@@ -257,7 +267,10 @@ impl Default for GameRuntime {
             osc_sent: 0,
             arcade: None,
             pointer_x: None,
-            last_camera_pointer_x: None,
+            pointer_y: None,
+            camera_pointed: None,
+            camera_plays: false,
+            player2_in: false,
             last_manual_input: None,
             last_tick: None,
             ticks: 0,
@@ -283,6 +296,7 @@ impl Default for GameRuntime {
             beacon_view: None,
             phone_steer: 0.0,
             phone_pointer_x: None,
+            phone_height: super::game_input::PhoneHeight::default(),
             phone_input_until: None,
             phone_launch: false,
             phone_restart: false,
@@ -362,7 +376,8 @@ impl Editor {
         self.game.queued_input = None;
         self.game.paused = false;
         self.game.pointer_x = None;
-        self.game.last_camera_pointer_x = None;
+        self.game.pointer_y = None;
+        self.game.camera_pointed = None;
         self.game.last_manual_input = None;
         self.game.bound_sender = None;
         self.game.game_reactive_rgb = None;
@@ -418,7 +433,7 @@ impl Editor {
         self.request_stage_owner(super::stage::StageTarget::Show, label);
     }
 
-    /// Restarts the built-in game cleanly (Room Breaker at Wave 1, Light Chase's round).
+    /// Restarts the built-in game cleanly (Room Breaker at Wave 1, the others' round).
     pub fn restart_builtin_game(&mut self) {
         let title = self.builtin_game_title();
         if let Some(arcade) = &self.game.arcade {
@@ -511,18 +526,7 @@ impl Editor {
             Some(queued) => super::game_input::merged(queued, input),
             None => input,
         };
-        if self.game.phone_input_until.is_none_or(|until| now > until) {
-            self.game.phone_steer = 0.0;
-            self.game.phone_pointer_x = None;
-            self.game.phone_input_until = None;
-        } else {
-            if input.axis_x.abs() < f32::EPSILON {
-                input.axis_x = self.game.phone_steer;
-            }
-            if input.pointer_x.is_none() {
-                input.pointer_x = self.game.phone_pointer_x;
-            }
-        }
+        self.phone_steers(now, &mut input);
         if std::mem::take(&mut self.game.phone_launch) {
             input.launch = true;
         }
@@ -532,24 +536,9 @@ impl Editor {
         if input.player2.is_none() {
             input.player2 = self.player2_aim();
         }
-        if input.left
-            || input.right
-            || input.axis_x.abs() > 0.05
-            || input.launch
-            || input.restart
-            || input.pointer_x.is_some()
-        {
-            self.game.last_manual_input = Some(now);
-        }
-        if input.pointer_x.is_none()
-            && self
-                .game
-                .last_manual_input
-                .is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs(4))
-        {
-            input.pointer_x = self.game.pointer_x;
-        }
-        let (pulse, second, hud, mut sfx) = {
+        self.camera_steers(now, &mut input);
+        input.beat = input.beat.or_else(|| self.beat_for_game());
+        let (pulse, second, hud, light, mut sfx) = {
             let mut guard = arcade.lock().unwrap_or_else(PoisonError::into_inner);
             // A difficulty changed while it plays (the picker, OSC, undo) starts it again.
             guard.set_difficulty(self.project.game.difficulty);
@@ -558,6 +547,7 @@ impl Editor {
                 guard.take_rumble(),
                 guard.take_second_rumble(),
                 guard.hud(),
+                guard.light(0),
                 guard.take_sfx(),
             )
         };
@@ -569,13 +559,33 @@ impl Editor {
             sfx.truncate(space);
             self.game.pending_sfx.extend(sfx);
         }
-        self.game_feedback(now, pulse, hud);
+        self.game_feedback(now, pulse, hud, light);
         self.poll_game_source();
     }
 
     /// What a step of the built-in game is felt and seen as on the controller: the rumble it
-    /// asked for, and the lightbar's colour for it or for the state the game is in.
-    fn game_feedback(&mut self, now: Instant, pulse: Option<RumblePulse>, hud: ArcadeHud) {
+    /// asked for, and the lightbar's colour: the one the game gives (`light`), else one for the
+    /// rumble or for the state the game is in.
+    fn game_feedback(
+        &mut self,
+        now: Instant,
+        pulse: Option<RumblePulse>,
+        hud: ArcadeHud,
+        light: Option<[u8; 3]>,
+    ) {
+        if let Some(rgb) = light {
+            if let Some(pulse) = pulse {
+                self.trigger_rumble(pulse);
+            }
+            if self.project.game.lightbar.reactive && !self.project.blackout {
+                self.game.game_reactive_rgb = Some((rgb, now + Duration::from_millis(250)));
+                self.game.lamp_owner = "Game";
+                if self.game.active_lightbar != rgb {
+                    self.set_lightbar(rgb, 0, 0);
+                }
+            }
+            return;
+        }
         if let Some(pulse) = pulse {
             self.trigger_rumble(pulse);
             if self.project.game.lightbar.reactive && !self.project.blackout {

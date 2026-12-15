@@ -91,30 +91,21 @@ impl LumapApp {
     }
 
     /// Streams camera zones, light spots, and hand tips over UDP OSC to the active game,
-    /// and feeds pointer X to the built-in Room Breaker game when active.
+    /// and points the built-in game's paddle or cursor when one runs.
     pub(super) fn stream_game_vision(&mut self, seen: &vision::Seen) {
         let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
-        if self.editor.builtin_game_active() && w > 0.0 {
+        if self.editor.camera_plays_game() && w > 0.0 {
             // Where the hand or the light is along the stage, through the scan: the camera
             // seldom looks square at the wall, and its picture is not the stage.
             let cam = self.vision.as_ref().map(|v| v.camera().to_string());
-            let cam = cam.as_deref();
-            if let Some(hand) = seen.hands.first() {
-                let tip = lumap_vision::gestures::pinch_point(hand);
-                self.editor.game.pointer_x = Some(self.editor.game_pointer_x(tip, seen.size, cam));
-            } else if self.editor.project.game.stream_vision {
-                if let Some((pos, _)) = seen.spot {
-                    let nx = self.editor.game_pointer_x(pos, seen.size, cam);
-                    let moved = self
-                        .editor
-                        .game
-                        .last_camera_pointer_x
-                        .is_none_or(|prev| (nx - prev).abs() > 0.015);
-                    if moved {
-                        self.editor.game.last_camera_pointer_x = Some(nx);
-                        self.editor.game.pointer_x = Some(nx);
-                    }
-                }
+            let hand = seen.hands.first();
+            let at = hand
+                .map(lumap_vision::gestures::pinch_point)
+                .or(seen.spot.map(|(pos, _)| pos));
+            if let Some(at) = at {
+                let at = self.editor.game_pointer_at(at, seen.size, cam.as_deref());
+                let when = seen.at.unwrap_or_else(Instant::now);
+                self.editor.camera_points(at, when);
             }
         }
         if !self.ensure_game_osc(true) {
@@ -744,6 +735,9 @@ mod tests {
             ..vision::Seen::default()
         };
         app.stream_game_vision(&seen);
+        assert_eq!(app.editor.game.pointer_x, None, "nobody chose the camera");
+        app.editor.game.camera_plays = true;
+        app.stream_game_vision(&seen);
         assert!((app.editor.game.pointer_x.unwrap() - 0.875).abs() < 1e-6);
 
         // The scan knows the camera sees that place near the right edge of the left
@@ -755,17 +749,13 @@ mod tests {
         let by_hand = app.editor.game.pointer_x.unwrap();
         assert!((by_hand - 0.48).abs() < 0.02, "{by_hand}");
 
-        // A light is placed the same way, when the camera's light is wanted.
+        // A light is placed the same way.
         seen.hands.clear();
         seen.spot = Some((Vec2::new(30.0, 40.0), 1.0));
-        app.editor.project.game.stream_vision = false;
-        app.stream_game_vision(&seen);
-        assert!((app.editor.game.pointer_x.unwrap() - by_hand).abs() < 1e-6);
-        app.editor.project.game.stream_vision = true;
         app.stream_game_vision(&seen);
         let by_light = app.editor.game.pointer_x.unwrap();
         assert!((by_light - 0.065).abs() < 0.02, "{by_light}");
-        assert!(app.editor.game.last_camera_pointer_x.is_some());
+        assert!(app.editor.game.camera_pointed.is_some());
     }
 
     #[test]
