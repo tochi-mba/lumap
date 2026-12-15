@@ -7,7 +7,8 @@ struct PostUniforms {
     params: vec4<f32>,   // blend gamma, brightness, contrast, output gamma
     params2: vec4<f32>,  // master, blackout, sharpen, 1: the composite is light
     gain: vec4<f32>,     // R, G, B channel gains, 1.0
-    tile: vec4<f32>,     // cells across and down the output, strength (0: no tile), swing
+    tile: vec4<f32>,     // cells across and down the output
+    tile_by: vec4<f32>,  // strength (0: no tile), swing, step
 };
 
 @group(0) @binding(0) var<uniform> u: PostUniforms;
@@ -63,6 +64,13 @@ fn from_light(c_in: vec3<f32>) -> vec3<f32> {
     return select(high, low, c <= vec3<f32>(0.0031308));
 }
 
+// 1 where a cell of the tile scales up, -1 where it scales down. The tile repeats, and the cell
+// left of the first one is the last.
+fn tile_side(cell: vec2<i32>) -> f32 {
+    let size = vec2<i32>(textureDimensions(tile));
+    return select(-1.0, 1.0, textureLoad(tile, (cell + size) % size, 0).r > 0.5);
+}
+
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     if u.params2.y > 0.5 {
@@ -101,13 +109,19 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let through = 1.0 - textureLoad(beam, bp, 0).r;
     c = clamp(c * through, vec3<f32>(0.0), vec3<f32>(1.0));
     // As FinishTile::over.
-    if u.tile.z > 0.0 {
-        let cell = vec2<i32>(floor(in.uv * u.tile.xy)) % vec2<i32>(textureDimensions(tile));
-        let side = select(-1.0, 1.0, textureLoad(tile, cell, 0).r > 0.5);
+    if u.tile_by.x > 0.0 {
+        let at = in.uv * u.tile.xy - 0.5;
+        let cell = vec2<i32>(floor(at));
+        let soft = smoothstep(vec2<f32>(0.25), vec2<f32>(0.75), fract(at));
+        let side = mix(
+            mix(tile_side(cell), tile_side(cell + vec2<i32>(1, 0)), soft.x),
+            mix(tile_side(cell + vec2<i32>(0, 1)), tile_side(cell + vec2<i32>(1, 1)), soft.x),
+            soft.y,
+        );
         let light = c * c * vec3<f32>(0.2126, 0.7152, 0.0722);
         let share = light.b / max(light.r + light.g + light.b, 1e-6);
-        let by = min(u.tile.z, u.tile.w / max(share, 1e-6));
-        c.b = clamp(c.b * (1.0 + side * by), 0.0, 1.0);
+        let by = min(u.tile_by.x, u.tile_by.y / max(share, 1e-6));
+        c.b = clamp(c.b + side * min(c.b * by, u.tile_by.z), 0.0, 1.0);
     }
     return vec4<f32>(c, 1.0);
 }

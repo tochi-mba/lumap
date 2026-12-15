@@ -52,6 +52,7 @@ struct PostUniforms {
     params2: [f32; 4],
     gain: [f32; 4],
     tile: [f32; 4],
+    tile_by: [f32; 4],
 }
 
 impl PostUniforms {
@@ -102,6 +103,7 @@ impl PostUniforms {
                 1.0,
             ],
             tile: [0.0; 4],
+            tile_by: [0.0; 4],
         }
     }
 
@@ -109,12 +111,8 @@ impl PostUniforms {
     fn with_tile(mut self, scene: &Scene) -> Self {
         if let Some(t) = &scene.tile {
             let across = |size: u32| (f64::from(size) / t.pitch) as f32;
-            self.tile = [
-                across(scene.width),
-                across(scene.height),
-                t.strength as f32,
-                t.swing as f32,
-            ];
+            self.tile = [across(scene.width), across(scene.height), 0.0, 0.0];
+            self.tile_by = [t.strength as f32, t.swing as f32, t.step as f32, 0.0];
         }
         self
     }

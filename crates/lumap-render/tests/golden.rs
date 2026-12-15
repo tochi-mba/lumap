@@ -156,7 +156,7 @@ fn a_finishing_tile_lies_the_same_way_in_both_renderers() {
         let plain = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
         // Coarse and strong, so that one cell out of place is far outside the tolerance.
         let pitch = f64::from(scene.width) / 16.0;
-        let text = format!("1;4;{pitch};0.5;0.5;00;8d27");
+        let text = format!("1;4;{pitch};0.5;0.5;0.5;00;8d27");
         scene.tile = Some(Arc::new(FinishTile::from_text(&text).unwrap()));
         let oracle = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
         let laid = diff(&plain, &oracle, Thresholds::GPU.tolerance).unwrap();

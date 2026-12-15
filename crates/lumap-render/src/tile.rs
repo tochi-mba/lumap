@@ -21,6 +21,8 @@ pub struct FinishTile {
     pub strength: f64,
     /// The most a cell may change a pixel's brightness by, as blue's share times its scale.
     pub swing: f64,
+    /// The most a cell moves blue by, of its whole range: what shows on a bright plain wall.
+    pub step: f64,
     /// `cells * cells` bytes, row by row: 255 scales up, 0 down.
     pub data: Vec<u8>,
     /// The SHA-256, in hex, of the key that sets this tile aside.
@@ -28,7 +30,7 @@ pub struct FinishTile {
 }
 
 impl FinishTile {
-    /// Reads `1;cells;pitch;strength;swing;key;bits`, the bits in hex, four cells to a digit.
+    /// Reads `1;cells;pitch;strength;swing;step;key;bits`, the bits in hex, four cells to a digit.
     /// `None` for anything else.
     #[must_use]
     pub fn from_text(text: &str) -> Option<Self> {
@@ -41,7 +43,7 @@ impl FinishTile {
             let v: f64 = parts.next()?.parse().ok()?;
             (v.is_finite() && v > 0.0).then_some(v)
         };
-        let (pitch, strength, swing) = (number()?, number()?, number()?);
+        let (pitch, strength, swing, step) = (number()?, number()?, number()?, number()?);
         let key = parts.next()?.to_ascii_lowercase();
         let digits = parts.next()?;
         let wanted = cells as usize * cells as usize;
@@ -63,6 +65,7 @@ impl FinishTile {
             pitch,
             strength,
             swing,
+            step,
             data,
             key,
         })
@@ -71,18 +74,33 @@ impl FinishTile {
     /// `rgb` at output pixel `(px, py)` with the tile laid over it. The shader does the same.
     #[must_use]
     pub fn over(&self, rgb: [f64; 3], px: f64, py: f64) -> [f64; 3] {
-        let cell = |v: f64| ((v / self.pitch).floor() as i64).rem_euclid(i64::from(self.cells));
-        let at = cell(py) as usize * self.cells as usize + cell(px) as usize;
-        let side = if self.data.get(at).copied().unwrap_or(0) > 127 {
-            1.0
-        } else {
-            -1.0
+        // Between the middles of four cells, with a soft step from one to the next.
+        let (x, y) = (px / self.pitch - 0.5, py / self.pitch - 0.5);
+        let soft = |v: f64| {
+            let t = ((v - v.floor() - 0.25) / 0.5).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
         };
+        let (sx, sy) = (soft(x), soft(y));
+        let row =
+            |y: f64| self.side(x.floor(), y) * (1.0 - sx) + self.side(x.floor() + 1.0, y) * sx;
+        let side = row(y.floor()) * (1.0 - sy) + row(y.floor() + 1.0) * sy;
         // Blue hardly adds to the brightness of most colours. Where it does, scale it less.
         let light = [0, 1, 2].map(|i| rgb[i] * rgb[i] * SHARE[i]);
         let share = light[2] / light.iter().sum::<f64>().max(1e-6);
         let by = self.strength.min(self.swing / share.max(1e-6));
-        [rgb[0], rgb[1], (rgb[2] * (1.0 + side * by)).clamp(0.0, 1.0)]
+        let step = (rgb[2] * by).min(self.step);
+        [rgb[0], rgb[1], (rgb[2] + side * step).clamp(0.0, 1.0)]
+    }
+
+    /// 1 where the cell in this column and row scales up, -1 where it scales down.
+    fn side(&self, column: f64, row: f64) -> f64 {
+        let wrap = |v: f64| (v as i64).rem_euclid(i64::from(self.cells)) as usize;
+        let at = wrap(row) * self.cells as usize + wrap(column);
+        if self.data.get(at).copied().unwrap_or(0) > 127 {
+            1.0
+        } else {
+            -1.0
+        }
     }
 }
 
@@ -120,13 +138,13 @@ mod tests {
     use super::*;
 
     fn tile(bits: &str) -> Option<FinishTile> {
-        FinishTile::from_text(&format!("1;4;8;0.02;0.0027;AB12;{bits}"))
+        FinishTile::from_text(&format!("1;4;8;0.02;0.0027;0.02;AB12;{bits}"))
     }
 
     #[test]
     fn a_tile_is_read_whole_or_not_at_all() {
         let t = tile("8421").unwrap();
-        assert_eq!((t.cells, t.pitch, t.strength), (4, 8.0, 0.02));
+        assert_eq!((t.cells, t.pitch, t.strength, t.step), (4, 8.0, 0.02, 0.02));
         assert_eq!(t.data[..4], [255, 0, 0, 0]);
         assert_eq!(t.data[12..], [0, 0, 0, 255]);
         assert_eq!(t.key, "ab12");
@@ -135,11 +153,11 @@ mod tests {
         }
         for bad in [
             "",
-            "2;4;8;0.02;0.0027;ab;8421",
-            "1;3;8;0.02;0.0027;ab;842",
-            "1;4;0;0.02;0.0027;ab;8421",
-            "1;4;8;0.9;0.0027;ab;8421",
-            "1;4;8;NaN;0.0027;ab;8421",
+            "2;4;8;0.02;0.0027;1;ab;8421",
+            "1;3;8;0.02;0.0027;1;ab;842",
+            "1;4;0;0.02;0.0027;1;ab;8421",
+            "1;4;8;0.9;0.0027;1;ab;8421",
+            "1;4;8;NaN;0.0027;1;ab;8421",
             "1;4;8;0.02",
         ] {
             assert!(FinishTile::from_text(bad).is_none(), "{bad}");
@@ -150,16 +168,25 @@ mod tests {
     fn a_cell_scales_blue_and_leaves_the_rest() {
         let t = tile("8421").unwrap();
         let grey = [0.5, 0.5, 0.5];
-        assert_eq!(t.over(grey, 0.5, 0.5), [0.5, 0.5, 0.5 * 1.02]);
-        assert_eq!(t.over(grey, 8.5, 0.5), [0.5, 0.5, 0.5 * 0.98]);
+        let near = |got: [f64; 3], blue: f64| {
+            assert_eq!(got[..2], grey[..2]);
+            assert!((got[2] - blue).abs() < 1e-12, "{got:?}, wanted {blue}");
+        };
+        near(t.over(grey, 4.0, 4.0), 0.51);
+        near(t.over(grey, 12.0, 4.0), 0.49);
+        // Half way from one cell to the next, neither.
+        near(t.over(grey, 8.0, 4.0), 0.5);
         // It repeats, to the left of the first cell too.
-        assert_eq!(t.over(grey, 32.5, 33.0), t.over(grey, 0.5, 1.0));
-        assert_eq!(t.over(grey, -0.5, 0.5), t.over(grey, 31.5, 0.5));
-        assert_eq!(t.over([0.0; 3], 0.5, 0.5), [0.0; 3], "black stays black");
-        assert_eq!(t.over([1.0; 3], 0.5, 0.5), [1.0; 3], "white stays in range");
+        assert_eq!(t.over(grey, 35.0, 36.0), t.over(grey, 3.0, 4.0));
+        assert_eq!(t.over(grey, -1.0, 4.0), t.over(grey, 31.0, 4.0));
+        assert_eq!(t.over([0.0; 3], 4.0, 4.0), [0.0; 3], "black stays black");
+        assert_eq!(t.over([1.0; 3], 4.0, 4.0), [1.0; 3], "white stays in range");
         // Blue alone is all of the light, so it moves by the swing and no more.
-        let blue = t.over([0.0, 0.0, 0.5], 0.5, 0.5);
+        let blue = t.over([0.0, 0.0, 0.5], 4.0, 4.0);
         assert!((blue[2] - 0.5 * 1.0027).abs() < 1e-12, "{blue:?}");
+        // Nor by more than the step, however bright it is.
+        let small = FinishTile { step: 0.004, ..t };
+        near(small.over(grey, 4.0, 4.0), 0.504);
     }
 
     #[test]
