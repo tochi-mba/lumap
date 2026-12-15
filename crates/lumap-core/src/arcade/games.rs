@@ -32,7 +32,15 @@ pub trait RoomGame: Send + std::fmt::Debug {
     fn take_rumble(&mut self) -> Option<RumblePulse>;
     /// Takes the rumble Player 2's controller is to feel (none in a one-player game).
     fn take_second_rumble(&mut self) -> Option<RumblePulse> {
-        None
+        self.take_player_rumble(1)
+    }
+    /// Takes the rumble the controller of `player` is to feel (0 is Player 1).
+    fn take_player_rumble(&mut self, player: usize) -> Option<RumblePulse> {
+        if player == 0 {
+            self.take_rumble()
+        } else {
+            None
+        }
     }
     /// Takes the sound effects to play.
     fn take_sfx(&mut self) -> Vec<ArcadeSfx>;
@@ -123,19 +131,19 @@ impl GameKind {
         match self {
             Self::RoomBreaker => "Bricks on your walls, warp portals, a door to unlock.",
             Self::LightChase => {
-                "A light runs across your surfaces: catch it. The pad buzzes as you close in; two \
-                 pads race."
+                "A light runs across your surfaces: catch it. The pad buzzes as you close in; \
+                 others race you with a pad each."
             }
             Self::EchoTheRoom => {
                 "Your surfaces flash in a growing sequence, each with its own note: play it back."
             }
             Self::CoolWall => {
                 "Your surfaces heat up from amber to red: stand on a cool one when the surge \
-                 strikes. Two pads: last one standing."
+                 strikes. With others, the last one standing wins."
             }
             Self::PaintTheRoom => {
                 "Your brush floods the surface it is on: hold the most wall after a minute, \
-                 against the computer or a second pad."
+                 against the computer or the others."
             }
             Self::BeatCatch => {
                 "Notes fall down your surfaces in time with the song: be under them when they \
@@ -269,6 +277,7 @@ mod tests {
             assert!(!kind.blurb().is_empty() && !kind.how_to_play().is_empty());
             assert_eq!(kind.play_label(), format!("Play {}", kind.title()));
             assert!(!kind.launch_label().is_empty());
+            assert!(kind.players().starts_with('1'));
         }
         assert_eq!(GameKind::parse(" LIGHT-chase "), Some(GameKind::LightChase));
         assert_eq!(GameKind::parse("pong"), None);

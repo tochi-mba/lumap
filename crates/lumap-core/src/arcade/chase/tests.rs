@@ -217,7 +217,7 @@ fn a_catch_scores_and_the_light_escapes_to_the_farthest_surface() {
     let at = game.cursor(0);
     let mut game = running_with_light_at(game, at);
     game.step(0.01, ArcadeInput::default());
-    assert_eq!(game.scores, [1, 0]);
+    assert_eq!(game.scores[..2], [1, 0]);
     assert_eq!(game.hud().score, 1);
     assert_eq!(game.hud().high_score, 1);
     assert!(game.take_sfx().contains(&ArcadeSfx::PowerUp));
@@ -247,7 +247,7 @@ fn nothing_is_caught_before_the_round_starts() {
     game.cursors[0].at = game.light;
     game.dwell = 1000.0;
     game.step(0.01, ArcadeInput::default());
-    assert_eq!(game.scores, [0, 0]);
+    assert_eq!(game.scores, [0; MAX_PLAYERS]);
     assert_eq!(game.phase(), Phase::Ready);
 }
 
@@ -290,7 +290,7 @@ fn the_pad_buzzes_harder_the_closer_it_gets() {
 #[test]
 fn time_up_ends_the_round_and_launch_plays_another() {
     let mut game = running_with_light_at(panels(), [0.5, 0.2]);
-    game.scores = [4, 0];
+    game.scores[0] = 4;
     game.time_left = 0.03;
     game.step(0.05, ArcadeInput::default());
     assert_eq!(game.phase(), Phase::Over);
@@ -309,7 +309,7 @@ fn time_up_ends_the_round_and_launch_plays_another() {
 
     game.step(0.05, keys(|i| i.launch = true));
     assert_eq!(game.phase(), Phase::Ready);
-    assert_eq!(game.scores, [0, 0]);
+    assert_eq!(game.scores, [0; MAX_PLAYERS]);
     assert_eq!(game.hud().wave, 2, "the second round");
     assert_eq!(
         game.best, 0,
@@ -320,10 +320,10 @@ fn time_up_ends_the_round_and_launch_plays_another() {
 #[test]
 fn restart_starts_the_round_again_at_any_time() {
     let mut game = running_with_light_at(panels(), [0.5, 0.2]);
-    game.scores = [3, 0];
+    game.scores[0] = 3;
     game.step(0.05, keys(|i| i.restart = true));
     assert_eq!(game.phase(), Phase::Ready);
-    assert_eq!(game.scores, [0, 0]);
+    assert_eq!(game.scores, [0; MAX_PLAYERS]);
     assert_eq!(game.time_left, ROUND_SECONDS);
     assert_eq!(game.cursor(0), [0.5, 0.8], "home again");
     let revision = game.revision();
@@ -355,15 +355,16 @@ fn two_pads_race_for_the_light() {
     game.step(0.05, p2(0.0, true));
     assert_eq!(game.phase(), Phase::Running, "Player 2 can start it too");
     assert_eq!(game.take_rumble(), Some(RumblePulse::TAP));
-    assert_eq!(game.take_second_rumble(), Some(RumblePulse::TAP));
-    assert_eq!(game.score_line(), "P1 0   P2 0   1:00");
+    assert_eq!(game.take_player_rumble(1), Some(RumblePulse::TAP));
+    let says: Vec<String> = game.score_line().into_iter().map(|(_, s)| s).collect();
+    assert_eq!(says, ["P1 0", "P2 0", "1:00"]);
 
     // Player 2 gets there first.
     let at = game.cursor(1);
     let mut game = running_with_light_at(game, at);
     game.step(0.01, p2(0.0, false));
-    assert_eq!(game.scores, [0, 1]);
-    assert!(game.take_second_rumble().unwrap().right >= RumblePulse::BRICK.right);
+    assert_eq!(game.scores[..2], [0, 1]);
+    assert!(game.take_player_rumble(1).unwrap().right >= RumblePulse::BRICK.right);
     assert_eq!(game.hud().rival_score, Some(1));
 
     // The nearer of two cursors on the light takes it.
@@ -371,8 +372,8 @@ fn two_pads_race_for_the_light() {
     both.escape = 0.0;
     both.cursors[0].at = [0.41, 0.4];
     both.cursors[1].at = [0.4, 0.4];
-    both.step(0.001, ArcadeInput::default());
-    assert_eq!(both.scores, [0, 2], "Player 2 sat right on it");
+    both.step(0.001, p2(0.0, false));
+    assert_eq!(both.scores[..2], [0, 2], "Player 2 sat right on it");
 
     // Who won.
     for (scores, says, winner) in [
@@ -383,12 +384,12 @@ fn two_pads_race_for_the_light() {
         let mut end = running_with_light_at(game.clone(), [0.5, 0.2]);
         end.cursors[0].at = [0.1, 0.95];
         end.cursors[1].at = [0.9, 0.95];
-        end.scores = scores;
+        end.scores[..2].copy_from_slice(&scores);
         end.time_left = 0.01;
-        end.step(0.05, ArcadeInput::default());
+        end.step(0.05, p2(0.0, false));
         assert_eq!(end.winner(), winner);
         assert_eq!(end.result_line(), says);
-        let felt = (end.take_rumble(), end.take_second_rumble());
+        let felt = (end.take_rumble(), end.take_player_rumble(1));
         match winner {
             Some(0) => assert_eq!(felt, (Some(RumblePulse::DOOR_BREACH), None)),
             Some(_) => assert_eq!(felt, (None, Some(RumblePulse::DOOR_BREACH))),
@@ -406,6 +407,40 @@ fn two_pads_race_for_the_light() {
     // A restart keeps Player 2 in.
     game.restart();
     assert!(game.cursors[1].joined);
+}
+
+#[test]
+fn eight_race_and_two_who_are_as_near_both_have_it() {
+    let mut game = panels();
+    let mut all = keys(|i| {
+        i.player2 = Some(PadAim::default());
+        i.more = [Some(PadAim::default()); MAX_PLAYERS - 2];
+    });
+    game.step(0.05, all);
+    assert!(game.cursors.iter().all(|c| c.joined));
+    for (i, a) in game.cursors.iter().enumerate() {
+        assert!(game.cursors[..i].iter().all(|b| a.at != b.at), "apart");
+    }
+    let mut game = running_with_light_at(game, [0.5, 0.2]);
+    game.cursors[4].at = [0.49, 0.2];
+    game.cursors[6].at = [0.51, 0.2];
+    game.step(0.001, all);
+    assert_eq!(game.scores, [0, 0, 0, 0, 1, 0, 1, 0]);
+    assert_eq!(game.hud().scores[6], Some(1));
+    assert!(game.take_player_rumble(4).is_some() && game.take_player_rumble(6).is_some());
+    // One whose controller is gone is in nobody's way, and the line has no score of theirs.
+    all.more[2] = None;
+    game.step(0.001, all);
+    assert!(!game.cursors[4].joined);
+    let says: Vec<String> = game.score_line().into_iter().map(|(_, s)| s).collect();
+    assert_eq!(says.len(), 8);
+    assert_eq!(says[5], "P7 1");
+    let mut buf = vec![0u8; 480 * 270 * 4];
+    game.render_rgba(480, 270, &mut buf);
+    game.time_left = 0.01;
+    game.cursors[6].at = [0.02, 0.98];
+    game.step(0.05, all);
+    assert_eq!(game.result_line(), "P7 WINS - PRESS R");
 }
 
 #[test]

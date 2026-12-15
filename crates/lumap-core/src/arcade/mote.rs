@@ -2,13 +2,15 @@
 //! down through the aim; it bounces on the tops of the room's surfaces, and Mote runs along
 //! those ledges, hopping from one to the next, and brings it back. The score is fetches in a
 //! row: a ball that leaves the stage starts the count again. The longer the row, the more the
-//! aim sways. With a second pad the two take turns at throwing, for one score.
+//! aim sways. Several, each with a pad, take turns at throwing, for one
+//! score.
 //!
 //! A camera player has no button, so a pointer held still for [`HOLD`] seconds throws.
 
 use super::geom;
+use super::players::{colour, seated};
 use super::render::Canvas;
-use super::table::{table_game, Table, EDGE, GOLD, P1, P2, WHITE};
+use super::table::{table_game, Table, EDGE, GOLD, WHITE};
 use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind};
 use crate::game::{RumblePulse, StageKit};
 
@@ -112,7 +114,6 @@ pub struct MoteFetch {
     ball: Ball,
     /// Where the ball is brought back to.
     home: (usize, f32),
-    two: bool,
     /// How many balls were thrown, the next thrower's turn with it.
     throws: u32,
     streak: u32,
@@ -174,7 +175,6 @@ impl MoteFetch {
                 on: None,
             },
             home: (ledge, at[0]),
-            two: false,
             throws: 0,
             streak: 0,
             best: 0,
@@ -201,7 +201,6 @@ impl MoteFetch {
             running: false,
         };
         self.phase = Phase::Aim;
-        self.two = false;
         self.throws = 0;
         self.streak = 0;
         self.rested = 0.0;
@@ -218,23 +217,20 @@ impl MoteFetch {
         };
     }
 
-    /// Whose throw it is.
+    /// Whose throw it is: everybody who plays, one after another.
     fn thrower(&self) -> usize {
-        usize::from(self.two && self.throws % 2 == 1)
+        let turn = self.throws as usize % self.table.crowd().max(1);
+        seated(self.table.here).nth(turn).unwrap_or(0)
     }
 
     fn play(&mut self, dt: f32, input: &ArcadeInput) {
-        self.table.steer(input, dt);
-        self.two = input.player2.is_some();
+        self.table.steer_in_turn(input, dt);
+        self.table.seat(input);
         self.mote.running = false;
         match self.phase {
             Phase::Aim => {
                 let who = self.thrower();
-                let pressed = if who == 0 {
-                    input.launch
-                } else {
-                    input.player2.is_some_and(|aim| aim.launch)
-                };
+                let pressed = input.pressed(who);
                 // Mote looks where the throw will go.
                 self.mote.facing = (self.aim()[0] - self.mote.at[0]).signum();
                 if pressed || self.held_still(dt, who, input) {
@@ -372,7 +368,7 @@ impl MoteFetch {
             self.phase = Phase::Lost(LOST);
             self.streak = 0;
             self.table.play_sfx(ArcadeSfx::LifeLost);
-            self.table.buzz(0, RumblePulse::LIFE_LOST);
+            self.table.buzz_all(RumblePulse::LIFE_LOST);
         }
     }
 
@@ -467,10 +463,7 @@ impl MoteFetch {
         } else {
             ArcadeSfx::PowerUp
         });
-        self.table.buzz(0, RumblePulse::BRICK);
-        if self.two {
-            self.table.buzz(1, RumblePulse::BRICK);
-        }
+        self.table.buzz_all(RumblePulse::BRICK);
     }
 
     fn score(&self) -> ArcadeHud {
@@ -514,7 +507,7 @@ impl MoteFetch {
             canvas.disc(at, r, GOLD, 1.0);
         }
         let mut top = format!("FETCHED {}   BEST {}", self.streak, self.best);
-        if self.two && self.phase == Phase::Aim {
+        if self.table.crowd() > 1 && self.phase == Phase::Aim {
             top = format!("P{} THROWS   {top}", self.thrower() + 1);
         }
         let middle = match self.phase {
@@ -528,7 +521,7 @@ impl MoteFetch {
     /// The way the ball will fly, in dots, and the aim at the end of it.
     fn draw_aim(&self, canvas: &mut Canvas<'_>) {
         let aim = self.aim();
-        let rgb = [P1, P2][self.thrower()];
+        let rgb = colour(self.thrower());
         let ([vx, vy], time) = self.lob(aim);
         let dot = self.table.round(canvas, 0.004);
         for k in 1..24_u8 {
@@ -787,6 +780,44 @@ mod tests {
         throw_at(&mut g, [0.15, 0.3], both(false, true));
         assert_eq!((g.thrower(), g.hud().score), (0, 2));
         assert!(g.take_second_rumble().is_some());
+    }
+
+    #[test]
+    fn a_group_throws_in_the_order_of_its_seats_and_a_leaver_is_passed_over() {
+        let mut g = game();
+        g.set_difficulty(Difficulty::Chill);
+        let mut input = ArcadeInput::default();
+        input.more[1] = Some(PadAim::default());
+        input.more[4] = Some(PadAim::default());
+        let mut order = Vec::new();
+        for _ in 0..4 {
+            g.step(DT, input);
+            assert_eq!(g.phase, Phase::Aim);
+            let who = g.thrower();
+            order.push(who);
+            let mut press = input;
+            if who == 0 {
+                press.launch = true;
+            } else {
+                press.more[who - 2] = Some(PadAim {
+                    launch: true,
+                    ..PadAim::default()
+                });
+            }
+            g.table.hands[who] = [0.5, 0.7];
+            g.step(DT, press);
+            for _ in 0..60 * 40 {
+                if g.phase == Phase::Aim {
+                    break;
+                }
+                g.step(DT, input);
+            }
+        }
+        assert_eq!(order, [0, 3, 6, 0]);
+        // Player 4 goes: the turn is somebody's who is here.
+        input.more[1] = None;
+        g.step(DT, input);
+        assert!([0, 6].contains(&g.thrower()));
     }
 
     #[test]

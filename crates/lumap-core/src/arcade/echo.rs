@@ -1,12 +1,14 @@
 //! **Echo the Room**: the surfaces flash one after another, each with its own note and its own
 //! shake of the controller, and the player plays the flashes back by going to each surface and
-//! pressing. Every round adds one more step; a wrong surface ends the run.
+//! pressing. Every round adds one more step; a wrong surface ends the run. Several play it as a
+//! relay: each step is the next player's.
 //!
 //! A camera player has no button, so a pointer held on a surface for [`HOLD`] seconds presses
 //! it, once, until it has been moved off.
 
+use super::players::{colour, seated};
 use super::render::Canvas;
-use super::table::{table_game, Table, GOLD, P1, WHITE};
+use super::table::{table_game, Table, GOLD, WHITE};
 use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind};
 use crate::game::{RumblePulse, StageKit};
 
@@ -108,10 +110,13 @@ impl EchoTheRoom {
     }
 
     fn play(&mut self, dt: f32, input: &ArcadeInput) {
-        self.table.steer(input, dt);
+        self.table.steer_in_turn(input, dt);
+        if !matches!(self.phase, Phase::Over { .. }) {
+            self.table.seat(input);
+        }
         match self.phase {
             Phase::Ready => {
-                if input.launch {
+                if input.somebody_pressed() {
                     self.grow();
                 }
             }
@@ -120,11 +125,18 @@ impl EchoTheRoom {
             Phase::Showing { step, left } => self.keep_showing(step, left - dt),
             Phase::Turn { next } => self.listen(next, dt, input),
             Phase::Over { .. } => {
-                if input.launch {
+                if input.somebody_pressed() {
                     self.begin_again();
                 }
             }
         }
+    }
+
+    /// Whose step `next` is: the players take them one after another, and another begins each
+    /// round.
+    fn up(&self, next: usize) -> usize {
+        let turn = (self.repeated as usize + next) % self.table.crowd().max(1);
+        seated(self.table.here).nth(turn).unwrap_or(0)
     }
 
     /// One more step, on another surface than the last, and a breath before it is shown.
@@ -156,7 +168,7 @@ impl EchoTheRoom {
             self.phase = Phase::Turn { next: 0 };
             // A hand already resting on a surface has not chosen it.
             self.hold = Hold {
-                on: self.table.under(self.table.hands[0]),
+                on: self.table.under(self.table.hands[self.up(0)]),
                 time: 0.0,
                 spent: true,
             };
@@ -169,12 +181,13 @@ impl EchoTheRoom {
         self.table.play_sfx(ArcadeSfx::ECHO[place]);
         let [heavy, light, rate] = SHAKES[place];
         self.table
-            .buzz(0, RumblePulse::with_rate(heavy, light, 240, rate));
+            .buzz_all(RumblePulse::with_rate(heavy, light, 240, rate));
     }
 
     fn listen(&mut self, next: usize, dt: f32, input: &ArcadeInput) {
-        let here = self.table.under(self.table.hands[0]);
-        let pointing = input.pointer_x.is_some() || input.pointer_y.is_some();
+        let who = self.up(next);
+        let here = self.table.under(self.table.hands[who]);
+        let pointing = who == 0 && (input.pointer_x.is_some() || input.pointer_y.is_some());
         if here != self.hold.on {
             self.hold = Hold {
                 on: here,
@@ -187,7 +200,7 @@ impl EchoTheRoom {
             self.hold.time += dt;
         }
         let held = self.hold.time >= HOLD;
-        let Some(place) = here.filter(|_| input.launch || held) else {
+        let Some(place) = here.filter(|_| input.pressed(who) || held) else {
             return;
         };
         self.hold.spent = true;
@@ -196,12 +209,17 @@ impl EchoTheRoom {
         if place != wanted {
             self.phase = Phase::Over { wanted };
             self.table.play_sfx(ArcadeSfx::LifeLost);
-            self.table.buzz(0, RumblePulse::LIFE_LOST);
+            self.table.buzz_all(RumblePulse::LIFE_LOST);
             return;
         }
         self.sound(place);
         if next + 1 < self.order.len() {
             self.phase = Phase::Turn { next: next + 1 };
+            let after = self.up(next + 1);
+            if after != who {
+                // The next one's hand may rest on a surface already: it has not chosen it.
+                self.hold.on = self.table.under(self.table.hands[after]);
+            }
             return;
         }
         self.repeated += 1;
@@ -235,9 +253,11 @@ impl EchoTheRoom {
 
     fn draw(&self, canvas: &mut Canvas<'_>) {
         let unit = canvas.unit();
-        let mine = matches!(self.phase, Phase::Turn { .. })
-            .then(|| self.table.under(self.table.hands[0]))
-            .flatten();
+        let up = match self.phase {
+            Phase::Turn { next } => Some(self.up(next)),
+            _ => None,
+        };
+        let mine = up.and_then(|p| self.table.under(self.table.hands[p]));
         for (i, (zone, rgb)) in self.table.zones.iter().zip(COLOURS).enumerate() {
             let quad = zone.corners.map(|c| canvas.at(c));
             canvas.keep_to(quad);
@@ -250,7 +270,12 @@ impl EchoTheRoom {
             let shine = (0.35 + 0.65 * lit).max(if near { 0.8 } else { 0.0 });
             canvas.outline(quad, (wide * unit).max(1.0), rgb, shine);
         }
-        self.table.draw_hand(canvas, 0, 0.03, P1);
+        for p in seated(self.table.here) {
+            // The one whose step it is has the wider ring.
+            let wide = self.table.crowd() > 1 && up == Some(p);
+            let radius = if wide { 0.042 } else { 0.03 };
+            self.table.draw_hand(canvas, p, radius, colour(p));
+        }
         if self.hold.time > 0.0 {
             // How long the hand has been held there: a ring closing in on it.
             let left = 1.0 - self.hold.time / HOLD;
@@ -263,10 +288,17 @@ impl EchoTheRoom {
         let (top, middle) = match self.phase {
             Phase::Ready => ("ECHO THE ROOM".to_string(), Some("SPACE TO START")),
             Phase::Breath(_) | Phase::Showing { .. } => ("WATCH".to_string(), None),
-            Phase::Turn { next } => (
-                format!("YOUR TURN   {} OF {}", next + 1, self.order.len()),
-                None,
-            ),
+            Phase::Turn { next } => {
+                let whose = if self.table.crowd() > 1 {
+                    format!("P{} NOW", self.up(next) + 1)
+                } else {
+                    "YOUR TURN".to_string()
+                };
+                (
+                    format!("{whose}   {} OF {}", next + 1, self.order.len()),
+                    None,
+                )
+            }
             Phase::Over { .. } => ("NOT THAT ONE".to_string(), Some(over.as_str())),
         };
         self.table.draw_words(canvas, &top, middle);
@@ -305,7 +337,7 @@ table_game!(EchoTheRoom, GameKind::EchoTheRoom);
 mod tests {
     use super::super::table::tests::{room, rooms};
     use super::*;
-    use crate::arcade::RoomGame;
+    use crate::arcade::{PadAim, RoomGame};
 
     const DT: f32 = 0.05;
 
@@ -381,6 +413,54 @@ mod tests {
         }
         assert_eq!(g.hud().wave, 9);
         assert_eq!(g.hud().high_score, 8);
+    }
+
+    #[test]
+    fn several_play_it_as_a_relay() {
+        let mut g = game();
+        let pad = |launch| {
+            Some(PadAim {
+                launch,
+                ..PadAim::default()
+            })
+        };
+        let mut input = ArcadeInput {
+            player2: pad(false),
+            ..ArcadeInput::default()
+        };
+        input.more[0] = pad(false);
+        let mut start = input;
+        start.more[0] = pad(true);
+        g.step(DT, start);
+        while !matches!(g.phase, Phase::Turn { .. }) {
+            g.step(DT, input);
+        }
+        g.order = vec![2, 0, 1, 0];
+        let mut buf = vec![0u8; 320 * 180 * 4];
+        for (k, place) in g.order.clone().into_iter().enumerate() {
+            let who = k % 3;
+            assert_eq!(g.up(k), who);
+            let centre = g.table.zones[place].centre();
+            // Somebody whose step it is not presses on a wrong surface: that is nothing.
+            let other = (who + 1) % 3;
+            g.table.hands[other] = g.table.zones[(place + 1) % 3].centre();
+            for (p, press) in [(other, false), (who, true)] {
+                let mut now = input;
+                match p {
+                    0 => now.launch = true,
+                    1 => now.player2 = pad(true),
+                    _ => now.more[0] = pad(true),
+                }
+                g.table.hands[who] = centre;
+                g.step(DT, now);
+                assert!(press || g.phase == Phase::Turn { next: k });
+            }
+            g.render_rgba(320, 180, &mut buf);
+        }
+        assert_eq!(g.hud().score, 1);
+        assert!(!g.hud().game_over);
+        assert_eq!(g.up(0), 1, "the next one begins the next round");
+        assert!((0..3).all(|p| g.take_player_rumble(p).is_some()));
     }
 
     #[test]

@@ -3,8 +3,9 @@
 //! cursor as wide as its reach that brightens as it closes in, and the score and clock in
 //! front of the player.
 
+use super::super::players::{colour, draw_mark, seated};
 use super::super::render::{hud_scale, Canvas};
-use super::super::table::{GOLD, P1, P2, WHITE};
+use super::super::table::{draw_line, GOLD, LETTERS, P1, WHITE};
 use super::{LightChase, Phase, LIGHT_RADIUS};
 
 const OUTLINE: [u8; 3] = [70, 110, 160];
@@ -63,10 +64,8 @@ impl LightChase {
     fn draw_cursors(&self, canvas: &mut Canvas<'_>) {
         let unit = canvas.unit();
         let reach = self.round(canvas, self.pace.catch_radius);
-        for (cursor, col) in self.cursors.iter().zip([P1, P2]) {
-            if !cursor.joined {
-                continue;
-            }
+        for p in seated(self.here()) {
+            let (cursor, col) = (&self.cursors[p], colour(p));
             let at = canvas.at(cursor.at);
             let lit = 0.55 + 0.45 * cursor.closeness;
             canvas.glow(
@@ -76,8 +75,7 @@ impl LightChase {
                 0.25 * cursor.closeness,
             );
             canvas.ring(at, reach, (1.2 + 1.6 * cursor.closeness) * unit, col, lit);
-            let dot = self.round(canvas, 0.008);
-            canvas.disc(at, dot, col, 1.0);
+            draw_mark(canvas, p, at, self.round(canvas, 0.008));
         }
     }
 
@@ -85,8 +83,7 @@ impl LightChase {
     fn draw_hud(&self, canvas: &mut Canvas<'_>) {
         let scale = hud_scale(canvas.h);
         let cx = self.home_x() * canvas.w as f32;
-        let top = 0.03 * canvas.h as f32;
-        canvas.text(cx, top, scale, &self.score_line(), [236, 240, 245]);
+        draw_line(canvas, self.home_x(), &self.score_line());
         let middle = 0.5 * canvas.h as f32 - 3.5 * scale as f32;
         match self.phase {
             Phase::Ready => canvas.text(cx, middle, scale, "SPACE TO START", GOLD),
@@ -95,25 +92,27 @@ impl LightChase {
         }
     }
 
-    /// The line along the top: the scores and the time left.
-    pub(super) fn score_line(&self) -> String {
+    /// The line along the top: the scores, each in its player's colour, and the time left.
+    pub(super) fn score_line(&self) -> Vec<([u8; 3], String)> {
         let secs = self.time_left.max(0.0).ceil() as u32;
         let clock = format!("{}:{:02}", secs / 60, secs % 60);
-        if self.cursors[1].joined {
-            format!("P1 {}   P2 {}   {clock}", self.scores[0], self.scores[1])
-        } else {
-            format!("CAUGHT {}   {clock}", self.scores[0])
+        let here = self.here();
+        if seated(here).count() < 2 {
+            return vec![(LETTERS, format!("CAUGHT {}   {clock}", self.scores[0]))];
         }
+        seated(here)
+            .map(|p| (colour(p), format!("P{} {}", p + 1, self.scores[p])))
+            .chain([(LETTERS, clock)])
+            .collect()
     }
 
     /// What is written when time is up.
     pub(super) fn result_line(&self) -> String {
-        if !self.cursors[1].joined {
+        if seated(self.here()).count() < 2 {
             return format!("TIME! {} CAUGHT - PRESS R", self.scores[0]);
         }
         match self.winner() {
-            Some(0) => "P1 WINS - PRESS R".to_string(),
-            Some(_) => "P2 WINS - PRESS R".to_string(),
+            Some(p) => format!("P{} WINS - PRESS R", p + 1),
             None => "TIE - PRESS R".to_string(),
         }
     }

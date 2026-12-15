@@ -96,6 +96,8 @@ pub struct ArcadeInput {
     /// Player 2's controller, when one sits in that seat and has been pressed since the game
     /// opened: one that is only switched on is not playing.
     pub player2: Option<PadAim>,
+    /// The same for Player 3 to Player 8, each in the place of their seat.
+    pub more: [Option<PadAim>; super::MAX_PLAYERS - 2],
     /// Where the beat of the song that is heard is, when lumap knows it.
     pub beat: Option<HeardBeat>,
 }
@@ -150,6 +152,9 @@ pub struct ArcadeHud {
     pub game: super::GameKind,
     /// Player 2's score, when a second player is in the game.
     pub rival_score: Option<u32>,
+    /// Everybody's score (for Cool Wall their lives), each in the place of their seat, when two
+    /// or more play against each other.
+    pub scores: [Option<u32>; super::MAX_PLAYERS],
     /// The rival is the computer, not a second player (Paint the Room played alone).
     pub against_computer: bool,
     /// Whole seconds left in a timed round (`None` for a game without a clock).
@@ -172,6 +177,7 @@ impl ArcadeHud {
             waiting_launch: false,
             game,
             rival_score: None,
+            scores: [None; super::MAX_PLAYERS],
             against_computer: false,
             seconds_left: None,
         }

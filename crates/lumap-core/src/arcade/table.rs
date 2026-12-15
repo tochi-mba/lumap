@@ -4,6 +4,7 @@
 //! its own rules; [`table_game`] gives it the rest of [`super::RoomGame`].
 
 use super::geom;
+use super::players::{colour, draw_mark, seated, MAX_PLAYERS};
 use super::render::{depth_in, hud_scale, turn_of, Canvas};
 use super::types::SurfaceZone;
 use super::{picture_shape, ArcadeInput, ArcadeSfx, Difficulty, FRAME_HEIGHT, SURE_OF_PLAYER};
@@ -35,11 +36,12 @@ const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 pub(super) const WHITE: [u8; 3] = [255, 255, 255];
 pub(super) const GOLD: [u8; 3] = [250, 204, 21];
 /// Player 1's colour.
-pub(super) const P1: [u8; 3] = [232, 111, 44];
+pub(super) const P1: [u8; 3] = super::PLAYER_COLOURS[0];
 /// Player 2's colour.
-pub(super) const P2: [u8; 3] = [56, 189, 248];
+#[cfg(test)]
+pub(super) const P2: [u8; 3] = super::PLAYER_COLOURS[1];
 /// The score's letters.
-const LETTERS: [u8; 3] = [236, 240, 245];
+pub(super) const LETTERS: [u8; 3] = [236, 240, 245];
 
 /// The point at `u` across and `v` down the quad `corners`.
 pub(super) fn point_in(corners: &[[f32; 2]; 4], u: f32, v: f32) -> [f32; 2] {
@@ -194,8 +196,25 @@ pub(super) fn push_cursor(at: &mut [f32; 2], stick: [f32; 2], reach: f32, aspect
     *at = held_in(*at);
 }
 
-/// Moves Player 1's cursor `at`: by keys, else the stick, else towards a pointer.
-pub(super) fn steer_cursor(at: &mut [f32; 2], input: &ArcadeInput, dt: f32, aspect: f32) {
+/// How fast Player 1's cursor follows a pointer: faster than a stick alone, as fast as one in a
+/// race, so nobody has the better controller.
+pub(super) fn pointer_speed(input: &ArcadeInput) -> f32 {
+    if input.alone() {
+        POINTER_SPEED
+    } else {
+        CURSOR_SPEED
+    }
+}
+
+/// Moves Player 1's cursor `at`: by keys, else the stick, else towards a pointer at
+/// `pointing` stage heights a second.
+pub(super) fn steer_cursor(
+    at: &mut [f32; 2],
+    input: &ArcadeInput,
+    dt: f32,
+    aspect: f32,
+    pointing: f32,
+) {
     let reach = CURSOR_SPEED * dt;
     let held = |on: bool| f32::from(u8::from(on));
     let keys = [
@@ -209,7 +228,7 @@ pub(super) fn steer_cursor(at: &mut [f32; 2], input: &ArcadeInput, dt: f32, aspe
         push_cursor(at, [input.axis_x, input.axis_y], reach, aspect);
     } else if let Some(want) = pointed(input, *at) {
         let far = geom::apart(*at, want, aspect);
-        let most = POINTER_SPEED * dt;
+        let most = pointing * dt;
         let k = if far > most { most / far } else { 1.0 };
         *at = held_in([at[0] + (want[0] - at[0]) * k, at[1] + (want[1] - at[1]) * k]);
     }
@@ -223,6 +242,44 @@ pub(super) fn pointed(input: &ArcadeInput, at: [f32; 2]) -> Option<[f32; 2]> {
     (x.is_some() || y.is_some()).then(|| held_in([x.unwrap_or(at[0]), y.unwrap_or(at[1])]))
 }
 
+/// Where everybody's cursor begins, with Player 1's at `home` across: Player 2 beside them, the
+/// others in a row below.
+pub(super) fn starts(home: f32) -> [[f32; 2]; MAX_PLAYERS] {
+    let beside = if home <= 0.5 { home + 0.2 } else { home - 0.2 };
+    let row = 0.84 / (MAX_PLAYERS - 3) as f32;
+    std::array::from_fn(|p| match p {
+        0 => [home, 0.8],
+        1 => [beside, 0.8],
+        _ => [0.08 + row * (p - 2) as f32, 0.9],
+    })
+}
+
+/// A line of `parts` along the top, in front of the player at `home` across, each in its own
+/// colour. The letters are smaller when there are too many to fit.
+pub(super) fn draw_line(canvas: &mut Canvas<'_>, home: f32, parts: &[([u8; 3], String)]) {
+    /// Between two parts, in cells.
+    const GAP: i32 = 9;
+    let wide = |words: &str| super::hud_font::layout(words).1;
+    let total: i32 = parts
+        .iter()
+        .map(|(_, words)| wide(words) + GAP)
+        .sum::<i32>()
+        - GAP;
+    let fits = canvas.w as i32 / (total + 8).max(1);
+    let scale = hud_scale(canvas.h).min(fits).max(1);
+    let half = 0.5 * (total * scale) as f32;
+    let margin = half + 4.0 * scale as f32;
+    let w = canvas.w as f32;
+    let middle = (home * w).clamp(margin.min(0.5 * w), (w - margin).max(0.5 * w));
+    let mut x = middle - half;
+    canvas.clip = None;
+    for (rgb, words) in parts {
+        let long = (wide(words) * scale) as f32;
+        canvas.text(x + 0.5 * long, 0.03 * canvas.h as f32, scale, words, *rgb);
+        x += long + (GAP * scale) as f32;
+    }
+}
+
 /// What a game played over the room's surfaces carries besides its own rules.
 #[derive(Debug, Clone)]
 pub(super) struct Table {
@@ -231,13 +288,15 @@ pub(super) struct Table {
     pub home: f32,
     pub zones: Vec<SurfaceZone>,
     pub notice: Option<String>,
-    /// The two players' cursors.
-    pub hands: [[f32; 2]; 2],
+    /// The players' cursors.
+    pub hands: [[f32; 2]; MAX_PLAYERS],
+    /// Who plays.
+    pub here: [bool; MAX_PLAYERS],
     pub clock: f32,
     pub difficulty: Difficulty,
     pub steps: u64,
     pub revision: u64,
-    pub rumble: [Option<RumblePulse>; 2],
+    pub rumble: [Option<RumblePulse>; MAX_PLAYERS],
     pub sfx: Vec<ArcadeSfx>,
     rng: u64,
 }
@@ -252,12 +311,13 @@ impl Table {
             home: home_of(kit),
             zones,
             notice,
-            hands: [[0.5, 0.8]; 2],
+            hands: starts(0.5),
+            here: std::array::from_fn(|p| p == 0),
             clock: 0.0,
             difficulty: Difficulty::Normal,
             steps: 0,
             revision: 0,
-            rumble: [None, None],
+            rumble: [None; MAX_PLAYERS],
             sfx: Vec::new(),
             rng: SEED,
         };
@@ -268,10 +328,9 @@ impl Table {
     /// Begins again: the cursors home and nothing left to hear or feel.
     pub fn clear(&mut self) {
         self.revision += 1;
-        self.rumble = [None, None];
+        self.rumble = [None; MAX_PLAYERS];
         self.sfx.clear();
-        let rival = if self.home <= 0.5 { 0.2 } else { -0.2 };
-        self.hands = [[self.home, 0.8], [self.home + rival, 0.8]];
+        self.hands = starts(self.home);
         for z in &mut self.zones {
             z.flash = 0.0;
         }
@@ -293,21 +352,50 @@ impl Table {
         dt
     }
 
-    /// Moves both cursors. Pressing while pointing puts Player 1's where it points first, so a
-    /// click lands on what was clicked.
-    pub fn steer(&mut self, input: &ArcadeInput, dt: f32) {
-        let at = &mut self.hands[0];
-        match pointed(input, *at).filter(|_| input.launch) {
-            Some(want) => *at = want,
-            None => steer_cursor(at, input, dt, self.aspect),
+    /// Seats everybody who plays now.
+    pub fn seat(&mut self, input: &ArcadeInput) {
+        self.here = std::array::from_fn(|p| input.plays(p));
+    }
+
+    /// Whoever plays no longer is out of the game; nobody comes in.
+    pub fn leave(&mut self, input: &ArcadeInput) {
+        for p in 0..MAX_PLAYERS {
+            self.here[p] &= input.plays(p);
         }
-        if let Some(aim) = input.player2 {
-            push_cursor(
-                &mut self.hands[1],
-                [aim.axis_x, aim.axis_y],
-                CURSOR_SPEED * dt,
-                self.aspect,
-            );
+    }
+
+    /// How many play.
+    pub fn crowd(&self) -> usize {
+        seated(self.here).count()
+    }
+
+    /// Moves the cursors of a game that is a race. Alone, pressing while pointing puts Player
+    /// 1's where it points first, so a click lands on what was clicked; against others nobody
+    /// jumps.
+    pub fn steer(&mut self, input: &ArcadeInput, dt: f32) {
+        self.steer_at(input, dt, input.alone());
+    }
+
+    /// Moves the cursors of a game played in turns: a pointer is quick and a click lands,
+    /// however many play.
+    pub fn steer_in_turn(&mut self, input: &ArcadeInput, dt: f32) {
+        self.steer_at(input, dt, true);
+    }
+
+    fn steer_at(&mut self, input: &ArcadeInput, dt: f32, jumps: bool) {
+        let at = &mut self.hands[0];
+        match pointed(input, *at).filter(|_| input.launch && jumps) {
+            Some(want) => *at = want,
+            None => {
+                let pointing = if jumps { POINTER_SPEED } else { CURSOR_SPEED };
+                steer_cursor(at, input, dt, self.aspect, pointing);
+            }
+        }
+        for p in 1..MAX_PLAYERS {
+            if let Some(aim) = input.aim(p) {
+                let stick = [aim.axis_x, aim.axis_y];
+                push_cursor(&mut self.hands[p], stick, CURSOR_SPEED * dt, self.aspect);
+            }
         }
     }
 
@@ -351,8 +439,16 @@ impl Table {
     }
 
     pub fn buzz(&mut self, player: usize, pulse: RumblePulse) {
-        let slot = &mut self.rumble[player.min(1)];
-        *slot = Some(slot.map_or(pulse, |prev| prev.merge(pulse)));
+        if let Some(slot) = self.rumble.get_mut(player) {
+            *slot = Some(slot.map_or(pulse, |prev| prev.merge(pulse)));
+        }
+    }
+
+    /// The same for everybody who plays.
+    pub fn buzz_all(&mut self, pulse: RumblePulse) {
+        for p in seated(self.here) {
+            self.buzz(p, pulse);
+        }
     }
 
     /// How strongly place `i` may be filled with light: a small one well, a big one faintly, so
@@ -373,23 +469,40 @@ impl Table {
         ]
     }
 
-    /// A ring with a dot in it where player `n` is, in `rgb`.
+    /// A ring in `rgb` with player `n`'s own mark in it, where they are.
     pub fn draw_hand(&self, canvas: &mut Canvas<'_>, n: usize, radius: f32, rgb: [u8; 3]) {
         canvas.clip = None;
-        let at = canvas.at(self.hands[n.min(1)]);
+        let at = canvas.at(self.hands[n]);
         let ring = self.round(canvas, radius);
-        let dot = self.round(canvas, 0.009);
         let half = 1.8 * canvas.unit();
         canvas.ring(at, ring, half, rgb, 0.9);
-        canvas.disc(at, dot, rgb, 1.0);
+        draw_mark(canvas, n, at, self.round(canvas, 0.009));
+    }
+
+    /// Along the top: what `says` gives for everybody who plays, each in their colour, and
+    /// then `last`.
+    pub fn draw_everybody(
+        &self,
+        canvas: &mut Canvas<'_>,
+        says: impl Fn(usize) -> String,
+        last: Option<String>,
+    ) {
+        let mut parts: Vec<_> = seated(self.here).map(|p| (colour(p), says(p))).collect();
+        parts.extend(last.map(|words| (LETTERS, words)));
+        draw_line(canvas, self.home, &parts);
     }
 
     /// The line along the top in front of the player, and (if any) the one in the middle.
     pub fn draw_words(&self, canvas: &mut Canvas<'_>, top: &str, middle: Option<&str>) {
+        draw_line(canvas, self.home, &[(LETTERS, top.to_string())]);
+        self.draw_middle(canvas, middle);
+    }
+
+    /// The line in the middle, if any.
+    pub fn draw_middle(&self, canvas: &mut Canvas<'_>, middle: Option<&str>) {
         canvas.clip = None;
         let scale = hud_scale(canvas.h);
         let cx = self.home * canvas.w as f32;
-        canvas.text(cx, 0.03 * canvas.h as f32, scale, top, LETTERS);
         if let Some(words) = middle {
             let y = 0.5 * canvas.h as f32 - 3.5 * scale as f32;
             canvas.text(cx, y, scale, words, GOLD);
@@ -439,8 +552,8 @@ macro_rules! table_game {
             fn take_rumble(&mut self) -> Option<$crate::game::RumblePulse> {
                 self.table.rumble[0].take()
             }
-            fn take_second_rumble(&mut self) -> Option<$crate::game::RumblePulse> {
-                self.table.rumble[1].take()
+            fn take_player_rumble(&mut self, player: usize) -> Option<$crate::game::RumblePulse> {
+                self.table.rumble.get_mut(player)?.take()
             }
             fn take_sfx(&mut self) -> Vec<$crate::arcade::ArcadeSfx> {
                 std::mem::take(&mut self.table.sfx)

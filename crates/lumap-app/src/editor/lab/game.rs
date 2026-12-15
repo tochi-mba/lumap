@@ -238,6 +238,7 @@ pub fn state(app: &LumapApp) -> Value {
             "notice": e.builtin_game_notice(),
             "seconds_left": h.seconds_left,
             "rival_score": h.rival_score,
+            "scores": h.scores,
             "against_computer": h.against_computer,
             "score": h.score,
             "high_score": h.high_score,

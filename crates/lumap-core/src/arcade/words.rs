@@ -19,6 +19,17 @@ impl GameKind {
         }
     }
 
+    /// How many can play it, for the launcher's tile.
+    #[must_use]
+    pub const fn players(self) -> &'static str {
+        match self {
+            Self::RoomBreaker => "1 player",
+            Self::EchoTheRoom => "1 to 8 players, as a relay",
+            Self::MoteFetch => "1 to 8 players, in turn",
+            _ => "1 to 8 players",
+        }
+    }
+
     /// The button shown while the game waits for Launch.
     #[must_use]
     pub const fn launch_label(self) -> &'static str {
@@ -62,6 +73,22 @@ impl ArcadeHud {
     /// The score, as the game counts it.
     #[must_use]
     pub fn headline(&self) -> String {
+        if self.scores.iter().flatten().count() > 1 {
+            let unit = if self.game == GameKind::PaintTheRoom {
+                "%"
+            } else {
+                ""
+            };
+            let each = self.scores.iter().enumerate();
+            let each = each.filter_map(|(p, s)| s.map(|s| format!("P{} {s}{unit}", p + 1)));
+            let all = each.collect::<Vec<_>>().join("  ");
+            // The last one standing wins it, so the lives are what count.
+            return if self.game == GameKind::CoolWall {
+                format!("Lives {all}")
+            } else {
+                all
+            };
+        }
         match (self.game, self.rival_score) {
             (GameKind::RoomBreaker, _) | (GameKind::BeatCatch, None) => {
                 format!("Score {}", self.score)
@@ -92,6 +119,9 @@ impl ArcadeHud {
         }
         match self.game {
             GameKind::EchoTheRoom => vec![format!("Steps {}", self.wave)],
+            GameKind::CoolWall if self.scores[0].is_some() => {
+                vec![format!("Surge {}", self.wave)]
+            }
             GameKind::CoolWall => vec![
                 format!("Surge {}", self.wave),
                 format!("Lives {}", self.lives),
@@ -118,7 +148,7 @@ impl ArcadeHud {
                 "Time! Press R or Restart game for another round"
             }
             GameKind::LightChase if self.waiting_launch => {
-                "Press Space to start: a pad in the Player 2 seat joins the race"
+                "Press Space to start: any button on another pad joins the race, up to 8"
             }
             GameKind::LightChase => {
                 "Arrows, WASD, the stick or the canvas move your ring · the pad buzzes as you \
@@ -135,15 +165,15 @@ impl ArcadeHud {
                 "Out of lives! Press R or Restart game for another go"
             }
             GameKind::CoolWall if self.waiting_launch => {
-                "Press Space to start: a pad in the Player 2 seat plays too"
+                "Press Space to start: any button on another pad joins, up to 8"
             }
             GameKind::CoolWall => {
                 "Get onto a surface that stays cool before the surge strikes: the bare wall is \
                  no refuge"
             }
             GameKind::PaintTheRoom if self.waiting_launch => {
-                "Press Space to start: a pad in the Player 2 seat paints against you, else the \
-                 computer does"
+                "Press Space to start: any button on another pad paints against you, up to 8, \
+                 else the computer does"
             }
             GameKind::PaintTheRoom => {
                 "Stay on a surface and your paint spreads over it, on top of theirs too: big \

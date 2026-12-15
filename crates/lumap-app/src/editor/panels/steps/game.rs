@@ -171,9 +171,12 @@ fn launcher(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         ui.horizontal_top(|ui| {
             for game in row {
                 match *game {
-                    Some(kind) => tile(ui, width, kind.blurb(), |ui| {
-                        play_button(ui, editor, actions, kind);
-                    }),
+                    Some(kind) => {
+                        let about = format!("{}. {}", kind.players(), kind.blurb());
+                        tile(ui, width, &about, |ui| {
+                            play_button(ui, editor, actions, kind)
+                        });
+                    }
                     None => tile(
                         ui,
                         width,

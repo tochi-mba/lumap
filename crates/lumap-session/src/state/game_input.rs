@@ -52,6 +52,7 @@ pub(super) fn merged(first: ArcadeInput, second: ArcadeInput) -> ArcadeInput {
         },
         pointer_y: second.pointer_y.or(first.pointer_y),
         player2: second.player2.or(first.player2),
+        more: std::array::from_fn(|p| second.more[p].or(first.more[p])),
         beat: second.beat.or(first.beat),
     }
 }
