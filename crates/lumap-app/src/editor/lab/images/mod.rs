@@ -126,7 +126,7 @@ pub fn state(app: &mut LumapApp) -> Value {
         .cues
         .iter()
         .enumerate()
-        .map(|(i, c)| json!({ "id": c.id, "name": c.name, "fade": c.fade_seconds, "follow": c.follow_seconds, "running": e.cues.current == Some(i) }))
+        .map(|(i, c)| json!({ "id": c.id, "name": c.name, "fade": c.fade_seconds, "follow": c.follow_seconds, "waits_for_go": !e.cue_goes_on(i), "running": e.cues.current == Some(i) }))
         .collect();
     let run = e.transport(e.sources.time());
     let songs: Vec<Value> = e
@@ -142,10 +142,13 @@ pub fn state(app: &mut LumapApp) -> Value {
         "crossfade": e.project.soundtrack.crossfade,
         "playing": e.jukebox.playing(),
         "making": e.maker.doing,
+        "ready_and_waiting": e.new_show_note(),
         "made": e.has_made_show(),
     });
     let step = app.panels.workspace;
-    json!({
+    let counting = e.countdown_remaining(e.sources.time());
+    let counting_down = counting.map(|(left, _, _)| left);
+    let mut state = json!({
         "version": env!("CARGO_PKG_VERSION"),
         "home": app.panels.home,
         "step": { "number": step.number(), "label": step.label() },
@@ -201,7 +204,11 @@ pub fn state(app: &mut LumapApp) -> Value {
         "client": app.panels.lab.client_name,
         "scheduled_previews": app.lab.core.scheduled_previews.list_json(),
         "activity": app.panels.lab.entries.iter().rev().take(20).rev().collect::<Vec<_>>(),
-    })
+    });
+    // Seconds until the countdown before the show fires its first cue. Put in here because one
+    // key more in the `json!` above passes the macro's recursion limit.
+    state["counting_down"] = json!(counting_down);
+    state
 }
 
 /// Where the frames of the last two seconds went, in milliseconds a frame.

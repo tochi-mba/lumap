@@ -103,6 +103,7 @@ impl Editor {
     /// (on undo, redo, structural edit, recovery, or ambient undo).
     pub fn reconcile_after_project_change(&mut self, prev: &Project) {
         self.prune_selection();
+        self.keep_cue_places(prev);
         self.prune_cue_state();
         self.open_outputs
             .retain(|id| self.project.output(id).is_some());

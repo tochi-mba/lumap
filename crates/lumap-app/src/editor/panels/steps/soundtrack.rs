@@ -436,6 +436,9 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
             } else if !can {
                 ui.label(RichText::new(disabled_reason).weak().small());
             }
+            if let Some(note) = editor.new_show_note() {
+                ui.label(RichText::new(note).color(crate::theme::SIGNAL).small());
+            }
         },
     );
 }

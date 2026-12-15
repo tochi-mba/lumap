@@ -3,7 +3,9 @@
 use super::super::scan::beacon::BeaconView;
 use super::super::state::game::GamePhase;
 use super::super::{Editor, LumapApp};
-use lumap_control::lab::Action;
+use super::act::ask;
+use lumap_control::lab::{Action, BuiltinGame};
+use lumap_core::command::Command;
 use lumap_core::game::{eval_light_bridge, AmbientLampMode, LampEffect, LampMode};
 use lumap_core::params::ParamValue;
 use lumap_core::rules::{Notification, Rule};
@@ -27,18 +29,16 @@ pub fn act(app: &mut LumapApp, action: &Action) -> Result<Option<Value>, String>
                 let name = sender.clone();
                 e.game_settings(|g| g.spout_sender = name);
             }
-            match builtin {
-                Some(true) => e.start_builtin_game(),
-                Some(false) => {
-                    if e.builtin_game_active() {
-                        e.stop_builtin_game();
-                    }
+            match (builtin, enabled) {
+                // Nothing runs: there is nothing to stop.
+                (Some(BuiltinGame::On(false)), _) if !e.builtin_game_active() => {}
+                (Some(game), _) => {
+                    ask(e, game.command())?;
                 }
-                None => {
-                    if let Some(on) = enabled {
-                        e.toggle_game_mode(*on);
-                    }
+                (None, Some(enabled)) => {
+                    ask(e, Command::ToggleGameMode { enabled: *enabled })?;
                 }
+                (None, None) => {}
             }
             if *restart == Some(true) {
                 if !e.builtin_game_active() {
@@ -327,6 +327,7 @@ pub fn state(app: &LumapApp) -> Value {
         "sender": standing.sender,
         "spout_available": standing.spout_available,
         "builtin": standing.builtin_active,
+        "name": e.builtin_game_kind().map(lumap_core::arcade::GameKind::title),
         "waiting_for": e.waiting_for_players().map(|away| away.name.clone()),
         "hud": hud,
         "last_export": standing.last_export.map(|p| p.display().to_string()),
@@ -377,7 +378,7 @@ mod tests {
             &mut a,
             &Action::Game {
                 enabled: None,
-                builtin: Some(true),
+                builtin: Some(BuiltinGame::On(true)),
                 restart: None,
                 sender: None,
                 export: Some(dir.path().display().to_string()),
@@ -413,7 +414,7 @@ mod tests {
             &mut a,
             &Action::Game {
                 enabled: Some(false),
-                builtin: Some(false),
+                builtin: Some(BuiltinGame::On(false)),
                 restart: None,
                 sender: Some("unity-stage".into()),
                 export: None,
@@ -425,6 +426,27 @@ mod tests {
         assert_eq!(stopped["enabled"], false);
         assert_eq!(stopped["builtin"], false);
         assert_eq!(stopped["sender"], "unity-stage");
+    }
+
+    #[test]
+    fn game_action_starts_any_built_in_game_by_its_name() {
+        let mut a = app();
+        let game = |builtin: &str| Action::Game {
+            enabled: None,
+            builtin: Some(BuiltinGame::Named(builtin.into())),
+            restart: None,
+            sender: None,
+            export: None,
+            rumble: None,
+        };
+        let started = act(&mut a, &game("light_chase")).unwrap().unwrap();
+        assert_eq!(started["builtin"], true);
+        assert_eq!(started["name"], "Light Chase");
+        // Another one takes its place, and a name that is no game changes nothing.
+        let next = act(&mut a, &game("Cool Wall")).unwrap().unwrap();
+        assert_eq!(next["name"], "Cool Wall");
+        assert!(act(&mut a, &game("pong")).unwrap_err().contains("pong"));
+        assert_eq!(state(&a)["name"], "Cool Wall");
     }
 
     #[test]

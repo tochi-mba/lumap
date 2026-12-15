@@ -10,6 +10,7 @@ use super::super::{draft_field, Actions, PanelState, PerformTab};
 use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::cues::{start_times, Cue};
 use lumap_core::soundtrack::clock;
+use lumap_core::timeline::reach;
 use std::collections::BTreeSet;
 
 /// What a dragged cue card carries: its index.
@@ -99,6 +100,9 @@ fn rows(cues: &[Cue], all_hits: bool, open: &BTreeSet<String>, live: Option<usiz
     }
     out
 }
+
+/// The longest one cue can wait for the next, in seconds.
+const LONGEST_WAIT: f64 = 3600.0;
 
 /// The height kept for the running order under the recording card, in points.
 const RUNNING_ORDER: f32 = 200.0;
@@ -298,7 +302,11 @@ fn store_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     });
     if ui
         .button("Store this look")
-        .on_hover_text("Keep every live setting as a new cue after the selected one")
+        .on_hover_text(
+            "Keep every live setting as a new cue: where the show is while it plays or is paused, \
+             else after the selected cue. In a show that runs itself every other cue keeps its \
+             time.",
+        )
         .clicked()
     {
         editor.store_cue(&state.cue_name.clone(), state.cue_fade);
@@ -319,17 +327,15 @@ fn card(
     now: f64,
 ) {
     let Row { i, current, at, .. } = row;
-    let Some((cue_id, name, fade_seconds, follow_seconds, lamp_rgb)) =
-        editor.project.cues.get(i).map(|cue| {
-            (
-                cue.id.clone(),
-                title(cue).to_string(),
-                cue.fade_seconds,
-                cue.follow_seconds,
-                cue_lamp_rgb(cue),
-            )
-        })
-    else {
+    let wait = editor.cue_wait(i).filter(|_| editor.cue_goes_on(i));
+    let Some((cue_id, name, fade_seconds, lamp_rgb)) = editor.project.cues.get(i).map(|cue| {
+        (
+            cue.id.clone(),
+            title(cue).to_string(),
+            cue.fade_seconds,
+            cue_lamp_rgb(cue),
+        )
+    }) else {
         return;
     };
     let selected = editor.selected_cue == Some(i);
@@ -442,10 +448,10 @@ fn card(
                         crate::theme::pill_tone(ui, "live", crate::theme::PillTone::Signal);
                     }
                     let fade = format!("Fades in over {fade_seconds:.1} s");
-                    let (text, hover) = match (at, follow_seconds) {
+                    let (text, hover) = match (at, wait) {
                         (Some(at), Some(wait)) => (
                             clock(at),
-                            format!("{fade}; the next cue goes {wait:.1} s after this one"),
+                            format!("{fade}; the show goes on {wait:.1} s after this one"),
                         ),
                         (Some(at), None) => (clock(at), format!("{fade}; then waits for GO")),
                         (None, _) => (format!("{fade_seconds:.1} s"), fade),
@@ -550,16 +556,17 @@ fn cue_lamp_rgb(cue: &Cue) -> Option<[u8; 3]> {
     (rgb != [0, 0, 0]).then_some(rgb)
 }
 
-/// Name, fade and the buttons of the selected cue.
+/// The name of the time a selected cue goes at, which can be dragged.
+const GOES_AT: &str = "Goes at";
+
+/// Name, fade, time and the buttons of the selected cue.
 fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: usize) {
-    let Some((cue_id, cue_name, cue_fade, cue_follow)) = editor.project.cues.get(i).map(|c| {
-        (
-            c.id.clone(),
-            c.name.clone(),
-            c.fade_seconds,
-            c.follow_seconds,
-        )
-    }) else {
+    let Some((cue_id, cue_name, cue_fade)) = editor
+        .project
+        .cues
+        .get(i)
+        .map(|c| (c.id.clone(), c.name.clone(), c.fade_seconds))
+    else {
         return;
     };
     ui.add_space(4.0);
@@ -583,47 +590,14 @@ fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
             .labelled_by(label.id)
             .changed()
         {
-            editor.edit_named("Edit cue fade", move |p| {
-                if let Some(c) = p.cues.get_mut(i) {
-                    c.fade_seconds = fade;
-                }
-            });
+            editor.set_cue_fade(i, fade);
         }
     });
-    ui.horizontal(|ui| {
-        let mut follows = cue_follow.is_some();
-        let wait = cue_follow.unwrap_or(cue_fade.max(1.0));
-        if ui
-            .checkbox(&mut follows, "Then go on by itself")
-            .on_hover_text("The next cue goes without GO, this long after this one")
-            .changed()
-        {
-            editor.edit_named("Toggle cue follow", move |p| {
-                if let Some(c) = p.cues.get_mut(i) {
-                    c.follow_seconds = follows.then_some(wait);
-                }
-            });
-        }
-        if follows {
-            let mut wait = wait;
-            let label = ui.label("Follow after");
-            if ui
-                .add(
-                    egui::DragValue::new(&mut wait)
-                        .range(0.0..=3600.0)
-                        .speed(0.1)
-                        .suffix(" s"),
-                )
-                .labelled_by(label.id)
-                .changed()
-            {
-                editor.edit_named("Edit cue follow", move |p| {
-                    if let Some(c) = p.cues.get_mut(i) {
-                        c.follow_seconds = Some(wait);
-                    }
-                });
-            }
-        }
+    // Dragged past a hit the cue changes places with it: its field has to stay the same one.
+    let same =
+        egui::UiBuilder::new().scope_id(egui::Id::unique(("lumap-cue-time", cue_id.as_str())));
+    ui.scope_builder(same, |ui| {
+        when_row(ui, editor, &cue_id, i);
     });
     ui.horizontal(|ui| {
         if ui
@@ -639,6 +613,65 @@ fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
     });
 }
 
+/// When the selected cue goes, and what comes after it. On a timeline both move one cue and
+/// leave the others where they are in the music.
+fn when_row(ui: &mut egui::Ui, editor: &mut Editor, cue_id: &str, i: usize) {
+    if let Some((from, to)) = reach(&editor.project.cues, i) {
+        let mut at = start_times(&editor.project.cues)[i];
+        ui.horizontal(|ui| {
+            let label = ui.label(GOES_AT);
+            let field = egui::DragValue::new(&mut at)
+                .range(from..=to.min(from + LONGEST_WAIT))
+                .speed(0.1)
+                .suffix(" s");
+            if ui
+                .add(field)
+                .labelled_by(label.id)
+                .on_hover_text(
+                    "Seconds from the start of the show. Only this cue moves, as far as the \
+                     scenes before and after it: the rest stays in time",
+                )
+                .changed()
+            {
+                editor.set_cue_time(i, at);
+            }
+        });
+    }
+    // Its place in the list may have changed with its time.
+    let Some(i) = editor.project.cues.iter().position(|c| c.id == cue_id) else {
+        return;
+    };
+    ui.horizontal(|ui| {
+        let mut follows = editor.cue_goes_on(i);
+        if ui
+            .checkbox(&mut follows, "Then go on by itself")
+            .on_hover_text(
+                "The next cue goes without GO. Unticked, the show waits for GO here, and its \
+                 music with it",
+            )
+            .changed()
+        {
+            editor.set_cue_goes_on(i, follows);
+        }
+        if let (true, Some(mut wait)) = (follows, editor.cue_wait(i)) {
+            let label = ui.label("Follow after");
+            if ui
+                .add(
+                    egui::DragValue::new(&mut wait)
+                        .range(0.0..=LONGEST_WAIT)
+                        .speed(0.1)
+                        .suffix(" s"),
+                )
+                .labelled_by(label.id)
+                .on_hover_text("How long after this one the show goes on")
+                .changed()
+            {
+                editor.set_cue_wait(i, wait);
+            }
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -646,6 +679,7 @@ mod tests {
     fn cue(id: &str, name: &str) -> Cue {
         Cue {
             role: None,
+            wait_for_go: false,
             id: id.into(),
             name: name.into(),
             fade_seconds: 0.0,

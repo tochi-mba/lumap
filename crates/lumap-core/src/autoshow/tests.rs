@@ -96,6 +96,7 @@ fn making_the_show_again_replaces_it_and_keeps_what_was_yours() {
     let mut p = scanned_demo();
     p.cues.push(Cue {
         role: None,
+        wait_for_go: false,
         id: "mine".into(),
         name: "Mine".into(),
         fade_seconds: 1.0,

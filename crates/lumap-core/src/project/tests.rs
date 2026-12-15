@@ -331,6 +331,7 @@ fn validate_flags_non_finite_values() {
     p.surfaces[0].opacity = f64::INFINITY;
     let mut cue = crate::cues::Cue {
         role: None,
+        wait_for_go: false,
         id: "bad".into(),
         name: "Bad".into(),
         fade_seconds: 0.0,
