@@ -4,6 +4,9 @@ use super::{canvas, outputs, pace, panels, stage, LumapApp, Pending};
 use eframe::egui;
 use std::time::{Duration, Instant};
 
+/// A part of one frame that takes this long is written to the log once it is over.
+const SLOW_PART: Duration = Duration::from_secs(2);
+
 impl LumapApp {
     /// Advances the clock, the sources and every controller. Returns the show clock.
     fn tick(&mut self, ctx: &egui::Context, now: Instant) -> f64 {
@@ -12,12 +15,14 @@ impl LumapApp {
             .set_time(now.duration_since(self.started).as_secs_f64());
         self.editor.sources.sync(&self.editor.project);
         let optical = self.optical_scan_active();
+        self.part("drawing the content");
         if !optical {
             self.sync_ambient_room_light(now);
         }
         if !optical || self.lab.photographing_live_show() {
             self.editor.poll_sources(false);
         }
+        self.part("the battery and the rules");
         let sources = &self.editor.project.sources;
         self.panels
             .thumbs
@@ -43,8 +48,10 @@ impl LumapApp {
         );
         self.feed_rules(now);
         let clock = self.editor.sources.time();
+        self.part("OSC, games and MIDI");
         self.poll_osc_and_game_dev(ctx, now);
         self.editor.poll_midi(clock);
+        self.part("the companion's microphone and the phone remote");
         self.editor.poll_companion_mic(&mut self.live.companion_mic);
         let live_ro = !self.editor.wall_can_be_borrowed();
         let can_undo = self.live.assistant.can_undo(&self.editor);
@@ -58,6 +65,7 @@ impl LumapApp {
             self.editor.remote_dirty = true;
         }
         self.editor.poll_remote(clock);
+        self.part("notifications and the phone's questions");
         let feed = lumap_sources::live_input::notices::SystemFeed;
         if self.editor.pump_system_notices(&feed, clock) > 0 {
             ctx.request_repaint();
@@ -93,6 +101,7 @@ impl LumapApp {
                 _ => {}
             }
         }
+        self.part("the cues, the music and the ambient scene");
         if self.editor.tick_show(clock) > 0 || self.editor.show_busy() {
             let ms = if self.editor.power.cap_30fps && !self.editor.show_mode {
                 33
@@ -101,8 +110,35 @@ impl LumapApp {
             };
             ctx.request_repaint_after(Duration::from_millis(ms));
         }
+        self.part("writing live changes to the show's file");
         self.editor.write_kept(clock);
         clock
+    }
+
+    /// Says what the frame does from here on (for the freeze log), and logs the part this ends
+    /// when it held everything up: a freeze that ends leaves how long it was, and which
+    /// content has been slowest to draw.
+    fn part(&self, next: &'static str) {
+        let (ended, took) = self.heartbeat.doing(next);
+        if ended.is_empty() || took < SLOW_PART {
+            return;
+        }
+        let slowest: Vec<String> = self
+            .editor
+            .sources
+            .heaviest_sources(3)
+            .into_iter()
+            .map(|(id, ms)| format!("{id} {ms:.0} ms"))
+            .collect();
+        log::warn!(
+            "lumap held still for {:.1} s in {ended}; slowest content lately: {}",
+            took.as_secs_f32(),
+            if slowest.is_empty() {
+                "none".to_string()
+            } else {
+                slowest.join(", ")
+            }
+        );
     }
 
     /// Applies what came in over OSC, then the game-developer upkeep (the game feed's meter,
@@ -524,21 +560,18 @@ impl LumapApp {
         let ctx = ui.ctx().clone();
         self.ensure_themed(&ctx);
         self.heartbeat.beat();
-        self.heartbeat
-            .doing("the show (sources, controllers, cues, music)");
+        self.part("the show's settings reaching its content");
         let now = Instant::now();
         if let Some((level, line)) = self.pace.begin(now, self.editor.show_mode) {
             log::log!(level, "{line}");
         }
         let clock = self.tick(&ctx, now);
         self.pace.done(pace::Part::Show, Instant::now());
-        self.heartbeat.doing("the updater");
+        self.part("the updater");
         self.update_tick(now);
-        self.heartbeat
-            .doing("the camera, scans, vision and the companion");
+        self.part("the camera, scans, vision and the companion");
         self.tick_camera(&ctx, now);
-        self.heartbeat
-            .doing("the simulator and what the panels are told");
+        self.part("the simulator and what the panels are told");
         self.panels.camera_hold = self.live.camera_hold;
         self.panels.camera_busy = self.live.camera_busy;
         self.panels.room_light = self.editor.room_light;
@@ -550,10 +583,9 @@ impl LumapApp {
                 super::setlist::LastSetlist::of(self.settings.last_setlist.as_deref());
         }
         self.sync_wall_sim_runtime(now);
-        self.heartbeat.doing("the Co-Pilot's steps");
+        self.part("the Co-Pilot's steps");
         self.tick_copilot(now, clock);
-        self.heartbeat
-            .doing("the playlist, the journal and autosave");
+        self.part("the playlist, the journal and autosave");
         self.tick_playlist(now);
         self.pace.done(pace::Part::Camera, Instant::now());
         self.keep_awake();
@@ -570,7 +602,7 @@ impl LumapApp {
         }
         self.pace.done(pace::Part::Upkeep, Instant::now());
 
-        self.heartbeat.doing("the panels");
+        self.part("the panels");
         self.editor.frame_scenes = Some(std::collections::HashMap::new());
         if self.editor.show_mode {
             self.live_frame(ui, &ctx, now, clock);
@@ -580,7 +612,7 @@ impl LumapApp {
             self.editor_frame(ui, &ctx, now, clock);
         }
         self.pace.done(pace::Part::Panels, Instant::now());
-        self.heartbeat.doing("the projector windows");
+        self.part("the projector windows");
         outputs::show_output_windows(
             &ctx,
             &mut self.editor,
@@ -596,7 +628,7 @@ impl LumapApp {
         );
         self.editor.frame_scenes = None;
         self.pace.done(pace::Part::Windows, Instant::now());
-        self.heartbeat.doing("saving the settings");
+        self.part("saving the settings");
         self.persist_settings();
         self.run_start_up();
         if self.close_confirmed {
@@ -604,7 +636,7 @@ impl LumapApp {
         }
 
         self.ask_for_the_next_frame(&ctx, now);
-        self.heartbeat.doing("");
+        self.part("");
     }
 
     /// Says when the next frame is wanted.
