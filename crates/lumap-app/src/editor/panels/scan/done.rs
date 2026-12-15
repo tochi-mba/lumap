@@ -136,7 +136,7 @@ fn action_buttons(
             && ui
                 .button("Show it on the wall")
                 .on_hover_text(
-                    "Draws the room's edges and found surfaces on the real wall — and sweeps \
+                    "Draws the room's edges and found surfaces on the real wall - and sweeps \
                      any located controller lightbar in sync. If outlines sit beside real edges, \
                      scan again.",
                 )
@@ -668,7 +668,7 @@ fn facts(
     if scan.found.len() > MOST {
         ui.label(
             RichText::new(format!(
-                "+ {} more found — see all in Design",
+                "+ {} more found - see all in Design",
                 scan.found.len() - MOST
             ))
             .weak()

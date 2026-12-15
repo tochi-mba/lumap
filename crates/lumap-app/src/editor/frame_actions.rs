@@ -390,7 +390,7 @@ impl LumapApp {
                 self.wall_sim.open = true;
                 self.panels.wall_sim_open = true;
                 self.editor.status =
-                    "No projector plugged in — playing Room Breaker in Simulated Wall Mini-Window."
+                    "No projector plugged in - playing Room Breaker in Simulated Wall Mini-Window."
                         .into();
             }
         }

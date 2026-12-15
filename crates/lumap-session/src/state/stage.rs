@@ -266,7 +266,7 @@ impl Editor {
                 }
             }
             self.stage.wall_held = true;
-            self.status = "Wall held — canvas edits stay private until Push to wall".into();
+            self.status = "Wall held - canvas edits stay private until Push to wall".into();
         } else {
             self.stage.wall_held = false;
             self.stage.held_scenes.clear();

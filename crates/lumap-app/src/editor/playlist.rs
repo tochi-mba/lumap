@@ -277,7 +277,7 @@ impl LumapApp {
                     self.editor.ambient_show(true);
                 }
                 self.editor.status = if missed.is_empty() {
-                    "Playlist finished — returned to ambient.".into()
+                    "Playlist finished - returned to ambient.".into()
                 } else {
                     format!("Playlist finished{missed}")
                 };

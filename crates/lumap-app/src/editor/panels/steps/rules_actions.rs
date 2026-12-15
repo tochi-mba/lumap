@@ -360,7 +360,7 @@ pub(super) fn recent_activity(ui: &mut egui::Ui, editor: &Editor) {
             let line = if rec.body.is_empty() {
                 rec.title.clone()
             } else {
-                format!("{} — {}", rec.title, rec.body)
+                format!("{} - {}", rec.title, rec.body)
             };
             ui.label(RichText::new(line).small());
             crate::theme::pill_tone(

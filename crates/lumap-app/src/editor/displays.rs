@@ -147,11 +147,11 @@ impl LumapApp {
                 projectors = count(n, "projector")
             )
         } else if self.monitors.len() <= 1 {
-            "Opened floating preview — only 1 display detected. Plug in your projector and set \
+            "Opened floating preview - only 1 display detected. Plug in your projector and set \
              Windows to Extend (Win+P)."
                 .into()
         } else {
-            "Opened floating preview — pick a display for it in Rig.".into()
+            "Opened floating preview - pick a display for it in Rig.".into()
         };
     }
 
