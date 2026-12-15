@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: render
 files: [crates/lumap-sources/src/generator/mod.rs, crates/lumap-sources/src/overlay.rs, crates/lumap-sources/src/room_edges.rs, crates/lumap-sources/src/video/mod.rs, crates/lumap-sources/src/sequence.rs, crates/lumap-render/src/gpu.rs]
-depends: [overhaul-p8-linear-gpu-render-graph]
+depends: []
 added: 2026-12-12
 ---
 Move CPU per-pixel rendering off to WGSL shaders and cut video/sequence memory bandwidth by >60%.

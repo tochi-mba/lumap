@@ -725,10 +725,29 @@ impl eframe::App for LumapApp {
         }
         self.frame(ui);
         self.prune_gpu_caches(frame);
+        self.serve_pictures(frame);
     }
 }
 
 impl LumapApp {
+    /// Starts the pictures workers asked for this frame, and waits for none: the room view's
+    /// and the companion's. The projector windows have been drawn by now, so a scene on a wall
+    /// is read from what its window already composited.
+    fn serve_pictures(&self, frame: &eframe::Frame) {
+        let Some(render_state) = frame.wgpu_render_state() else {
+            return;
+        };
+        // Every frame, since opening a show brings a new editor with a new reader.
+        self.editor.reader.open();
+        if !self.editor.reader.is_waiting() {
+            return;
+        }
+        let mut renderer = render_state.renderer.write();
+        if let Some(gpu) = renderer.callback_resources.get_mut::<GpuRenderer>() {
+            gpu.serve(&self.editor.reader);
+        }
+    }
+
     fn prune_gpu_caches(&mut self, frame: &mut eframe::Frame) {
         let prune_key = (
             self.editor.sources_epoch,
