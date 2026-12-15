@@ -75,6 +75,7 @@ pub fn generator_menu(ui: &mut egui::Ui, editor: &mut Editor) {
                         speed: 1.0,
                         color: [1.0; 4],
                         audio_reactive: false,
+                        beats_per_cycle: None,
                     });
                     ui.close();
                 }

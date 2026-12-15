@@ -150,6 +150,7 @@ fn new_kinds_open_and_playback_syncs() {
             speed: 1.0,
             color: [1.0; 4],
             audio_reactive: false,
+            beats_per_cycle: None,
         },
     });
     p.sources.push(Source {
@@ -281,6 +282,7 @@ fn a_look_nobody_shows_rests_and_one_with_no_picture_is_polled_once() {
                 speed: 1.0,
                 color: [1.0; 4],
                 audio_reactive: false,
+                beats_per_cycle: None,
             },
         });
     }
@@ -457,6 +459,7 @@ fn the_set_tells_every_source_what_the_music_does_and_only_a_reactive_one_answer
             speed: 1.0,
             color: [1.0; 4],
             audio_reactive,
+            beats_per_cycle: None,
         },
     };
     let mut p = Project::default();

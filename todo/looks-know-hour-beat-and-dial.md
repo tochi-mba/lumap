@@ -37,3 +37,5 @@ runs (a changed speed is a jump); right with no music and no scan.
 
 Done when: the four values have addresses and tests, one existing look uses each, and the ignored
 generator_costs test lists the new numbers.
+
+Note (2026-12-15, games): The beat count is in: FrameSource::set_song_place(SongPlace { beats, bpm }) gives every source the beats since the song began, next to set_audio_pulse. Dial, hour and Start again are left.

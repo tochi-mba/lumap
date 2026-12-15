@@ -131,6 +131,11 @@ pub enum SourceKind {
         /// off unless asked for, and nothing changes while nothing plays.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         audio_reactive: bool,
+        /// For a look with a pulse ([`GeneratorKind::cycle`]): how many beats of the song that
+        /// plays one cycle lasts, on the song's own beats. `None` runs at its speed, and so does
+        /// everything while no song with known beats is heard.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        beats_per_cycle: Option<f64>,
     },
     /// The time of day, drawn as a clock. Clear where nothing is drawn.
     Clock {

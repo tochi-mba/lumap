@@ -3,7 +3,7 @@
 use crate::live_input::camera::CameraBackend;
 use crate::{
     ambient_post, instep, live_input, open_source_with, room_light, AudioPulse, Frame, FrameSource,
-    SourceError, Standby, StaticSource,
+    SongPlace, SourceError, Standby, StaticSource,
 };
 use lumap_core::project::{Project, SourceKind};
 use std::collections::HashMap;
@@ -34,6 +34,8 @@ pub struct SourceSet {
     source_style_overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
     /// What the music is doing this frame (see [`SourceSet::set_audio_pulse`]).
     pulse: AudioPulse,
+    /// Where the song that is heard is (see [`SourceSet::set_song_place`]).
+    song_place: Option<SongPlace>,
     /// How loud each band of the music is this frame (see [`SourceSet::set_audio_bands`]).
     bands: Option<crate::bands::Bands>,
     /// The last restyle of each ambient widget, so an unchanged frame keeps its `Arc`.
@@ -118,6 +120,7 @@ impl SourceSet {
                 style_pack: None,
                 source_style_overrides: HashMap::new(),
                 pulse: AudioPulse::QUIET,
+                song_place: None,
                 bands: None,
                 post_memo: HashMap::new(),
                 outside: crate::now_playing::OutsideMeter::default(),
@@ -473,6 +476,7 @@ impl SourceSet {
         self.source_ms.remove(&id);
         source.set_room_light(self.room_light);
         source.set_audio_pulse(self.pulse);
+        source.set_song_place(self.song_place);
         source.set_audio_bands(self.bands);
         self.sources.insert(id, source);
     }
@@ -487,6 +491,22 @@ impl SourceSet {
         for src in self.sources.values_mut() {
             src.set_audio_pulse(pulse);
         }
+    }
+
+    /// Tells every source where the song that is heard is, in beats, before it is polled:
+    /// `None` while no song with known beats is heard. The looks that keep the song's beat
+    /// take their place from it.
+    pub fn set_song_place(&mut self, place: Option<SongPlace>) {
+        self.song_place = place;
+        for src in self.sources.values_mut() {
+            src.set_song_place(place);
+        }
+    }
+
+    /// Where the song was at the last [`SourceSet::set_song_place`].
+    #[must_use]
+    pub fn song_place(&self) -> Option<SongPlace> {
+        self.song_place
     }
 
     /// Tells every source how loud each frequency band of the music is this frame: `None`

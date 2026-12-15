@@ -203,6 +203,7 @@ fn look_source(name: &str, speed: f32) -> SourceKind {
             speed,
             color: [0.5, 0.8, 1.0, 1.0],
             audio_reactive: false,
+            beats_per_cycle: None,
         },
         Look::source_kind,
     )
@@ -479,6 +480,7 @@ pub fn design_from_prompt(editor: &mut Editor, prompt: &str) -> Result<DesignSum
         {
             p.master = *master;
             p.cues.push(Cue {
+                role: None,
                 id: p.fresh_id(cname),
                 name: (*cname).into(),
                 fade_seconds: *fade_s,
