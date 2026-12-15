@@ -467,6 +467,7 @@ impl RoomBreaker {
         );
         canvas.text(cx, top, scale, &hud, [236, 240, 245]);
         if self.game_over {
+            canvas.span = super::table::middle_span(&self.kit);
             let middle = 0.5 * canvas.h as f32 - 3.5 * scale as f32;
             canvas.text(cx, middle, scale, "GAME OVER - PRESS R", SIGNAL);
         } else if self.balls.iter().any(|b| b.stuck) {

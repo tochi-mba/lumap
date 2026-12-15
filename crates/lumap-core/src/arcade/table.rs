@@ -199,6 +199,38 @@ pub(super) fn words_span(kit: &StageKit) -> [f32; 2] {
         .map_or([0.0, 1.0], |r| [r[0].max(0.0), (r[0] + r[2]).min(1.0)])
 }
 
+/// The widest part of `span` without clutter between `top` and `bottom` down the stage: nothing
+/// is lit there, so words would have a hole.
+pub(super) fn clear_span(kit: &StageKit, span: [f32; 2], top: f32, bottom: f32) -> [f32; 2] {
+    let dark = kit.room_features.iter().filter(|f| f.keep_dark);
+    let mut gaps = vec![span];
+    for feature in dark {
+        let ends = |k: usize| {
+            let along = feature.outline_flat.iter().skip(k).step_by(2);
+            along.fold([1.0_f32, 0.0_f32], |[lo, hi], &v| [lo.min(v), hi.max(v)])
+        };
+        let ([x0, x1], [y0, y1]) = (ends(0), ends(1));
+        if y0 < bottom && y1 > top {
+            gaps = gaps
+                .iter()
+                .flat_map(|&[lo, hi]| [[lo, hi.min(x0)], [lo.max(x1), hi]])
+                .filter(|[lo, hi]| hi > lo)
+                .collect();
+        }
+    }
+    let wide = |g: &[f32; 2]| g[1] - g[0];
+    let widest = gaps.into_iter().max_by(|a, b| wide(a).total_cmp(&wide(b)));
+    // With next to nothing left, words with a hole are better than words nobody can read.
+    widest
+        .filter(|g| wide(g) >= 0.25 * wide(&span))
+        .unwrap_or(span)
+}
+
+/// Where a line in the middle of the picture goes.
+pub(super) fn middle_span(kit: &StageKit) -> [f32; 2] {
+    clear_span(kit, words_span(kit), 0.44, 0.56)
+}
+
 /// `home`, moved so that `half` to either side of it is inside `span`; its middle when that is
 /// too narrow.
 fn kept_in(span: [f32; 2], home: f32, half: f32) -> f32 {
@@ -217,13 +249,13 @@ const ELBOW_ROOM: f32 = 0.22;
 /// two, who need not be in one place at once.
 #[must_use]
 pub fn room_for(kit: &StageKit) -> u8 {
-    let aspect = super::picture_shape(kit);
+    let aspect = picture_shape(kit);
     let zones = places(kit, aspect, 1, 12).zones;
     let each = zones.iter().map(|z| {
         let [w, h] = sides(&z.corners, aspect).map(|s| (s / ELBOW_ROOM).floor().max(1.0));
         (w * h) as usize
     });
-    each.sum::<usize>().clamp(2, super::MAX_PLAYERS) as u8
+    each.sum::<usize>().clamp(2, MAX_PLAYERS) as u8
 }
 
 /// The size in pixels to draw a picture of this shape at: 540 tall, square pixels.
@@ -340,6 +372,8 @@ pub(super) struct Table {
     pub home: f32,
     /// What part of the stage's width the words keep to ([`words_span`]).
     pub span: [f32; 2],
+    /// The same for the line in the middle, beside the clutter there.
+    pub middle: [f32; 2],
     pub zones: Vec<SurfaceZone>,
     pub notice: Option<String>,
     /// The players' cursors.
@@ -364,6 +398,7 @@ impl Table {
             aspect,
             home: home_of(kit),
             span: words_span(kit),
+            middle: middle_span(kit),
             zones,
             notice,
             hands: starts(0.5),
@@ -573,7 +608,7 @@ impl Table {
     /// The line in the middle, if any.
     pub fn draw_middle(&self, canvas: &mut Canvas<'_>, middle: Option<&str>) {
         canvas.clip = None;
-        canvas.span = self.span;
+        canvas.span = self.middle;
         let scale = hud_scale(canvas.h);
         let cx = self.home * canvas.w as f32;
         if let Some(words) = middle {

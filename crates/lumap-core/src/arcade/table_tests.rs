@@ -238,3 +238,21 @@ fn words_keep_to_the_projector_in_front_of_the_player() {
     two.projectors[1][1] = 0.3;
     assert_eq!(words_span(&two), [0.0, 0.45]);
 }
+
+#[test]
+fn words_are_written_beside_the_clutter() {
+    let mut kit = room(&[]);
+    let [x0, x1, y0, y1] = [0.4, 0.5, 0.2, 0.6];
+    kit.room_features = vec![crate::game::StageFeature {
+        id: "clutter-1".to_string(),
+        kind: "clutter".to_string(),
+        output_id: "left".to_string(),
+        outline_flat: vec![x0, y0, x1, y0, x1, y1, x0, y1],
+        keep_dark: true,
+        score: 0.5,
+    }];
+    assert_eq!(middle_span(&kit), [0.5, 1.0], "the wider side");
+    assert_eq!(clear_span(&kit, [0.0, 1.0], 0.7, 0.9), [0.0, 1.0], "above");
+    kit.room_features[0].outline_flat = vec![0.1, 0.0, 0.9, 0.0, 0.9, 1.0, 0.1, 1.0];
+    assert_eq!(middle_span(&kit), [0.0, 1.0], "no room beside it");
+}

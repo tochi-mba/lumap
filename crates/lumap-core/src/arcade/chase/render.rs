@@ -5,7 +5,7 @@
 
 use super::super::players::{colour, draw_mark, seated};
 use super::super::render::{hud_scale, Canvas};
-use super::super::table::{draw_line, words_span, GOLD, LETTERS, P1, WHITE};
+use super::super::table::{draw_line, middle_span, words_span, GOLD, LETTERS, P1, WHITE};
 use super::{LightChase, Phase, LIGHT_RADIUS};
 
 const OUTLINE: [u8; 3] = [70, 110, 160];
@@ -91,6 +91,7 @@ impl LightChase {
         let scale = hud_scale(canvas.h);
         let cx = self.home_x() * canvas.w as f32;
         draw_line(canvas, self.home_x(), &self.score_line());
+        canvas.span = middle_span(&self.kit);
         let middle = 0.5 * canvas.h as f32 - 3.5 * scale as f32;
         match self.phase {
             Phase::Ready => canvas.text(cx, middle, scale, "SPACE TO START", GOLD),

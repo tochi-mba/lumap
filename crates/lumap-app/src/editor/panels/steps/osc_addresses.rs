@@ -364,6 +364,12 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/game/rumble heartbeat",
     ),
     command(
+        "/game/hello",
+        "A game's answer to `/lumap/hello`: it hears lumap",
+        "1",
+        "/game/hello 1",
+    ),
+    command(
         "/game/lightbar",
         "The controller's light while a game runs; release hands it back",
         "a colour name, #RRGGBB, r,g,b, r,g,b,on,off, or release",
@@ -469,6 +475,48 @@ pub const VISION_OSC: &[Osc] = &[
         "Movement or presence in a camera zone",
         "0 to 1",
         "/lumap/zone/door 0.8",
+    ),
+    command(
+        "/lumap/stage/point/0",
+        "A light the camera sees, where it is on the stage, as in `stage.json`",
+        "across and down the stage, strength, each 0 to 1, and 1 while it is seen (0 once when it is gone)",
+        "/lumap/stage/point/0 0.42 0.61 0.9 1",
+    ),
+    command(
+        "/lumap/stage/hand/0",
+        "The first hand, where it is on the stage",
+        "across and down the stage, 1 while it pinches, 1 while it is seen",
+        "/lumap/stage/hand/0 0.42 0.61 0 1",
+    ),
+    command(
+        "/lumap/player/<seat>/here",
+        "A controller took that player's seat, or left it",
+        "1 or 0",
+        "/lumap/player/2/here 1",
+    ),
+    command(
+        "/lumap/player/<seat>/colour",
+        "That player's colour",
+        "red, green, blue, each 0 to 1",
+        "/lumap/player/1/colour 0.91 0.44 0.17",
+    ),
+    command(
+        "/lumap/player/<seat>/move",
+        "Their left stick, when it changes",
+        "across and up, each -1 to 1",
+        "/lumap/player/2/move 0.5 -1",
+    ),
+    command(
+        "/lumap/player/<seat>/press",
+        "Their Cross (A)",
+        "1 or 0",
+        "/lumap/player/2/press 1",
+    ),
+    command(
+        "/lumap/hello",
+        "Once a second; answer with `/game/hello` on lumap's own port",
+        "1",
+        "/lumap/hello 1",
     ),
     command(
         "/lumap/point/0",

@@ -228,8 +228,8 @@ fn osc_page() -> anyhow::Result<String> {
         "then goes out as the same address and value, so the faders on your controller follow ",
         "the app.\n\n",
         "## What lumap sends to a game\n\n",
-        "While Game Mode is on, lumap sends what the camera and the phone game pad see to the ",
-        "game, on port 9001 unless Game Mode names another.\n\n",
+        "While Game Mode is on, lumap sends what the camera sees, the players and the phone game ",
+        "pad to the game, on port 9001 unless Game Mode names another.\n\n",
         "| Address | What it says | Values | Example |\n|---|---|---|---|\n",
     ));
     for osc in VISION_OSC {
