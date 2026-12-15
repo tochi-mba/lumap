@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-app/src/editor/lab/placed.rs, crates/lumap-app/src/editor/frame_actions.rs, crates/lumap-app/src/editor/live.rs, crates/lumap-app/src/editor/panels/start.rs]
-depends: [scan-moves-in-with-the-show, wall-says-what-and-why]
+depends: []
 added: 2026-12-15
 ---
 The plan: First light.

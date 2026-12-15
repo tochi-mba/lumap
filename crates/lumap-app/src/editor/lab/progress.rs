@@ -78,7 +78,10 @@ pub(super) fn sync_and_maybe_stop(waits: &mut Vec<Wait>, app: &mut LumapApp, now
             let rem = until.saturating_duration_since(now).as_secs_f64().ceil() as u32;
             Some(TaskProgress {
                 title: "Lab: recording camera frames".into(),
-                step_label: format!("{count} frame(s) captured"),
+                step_label: format!(
+                    "{frames} captured",
+                    frames = lumap_core::words::count(*count as usize, "frame")
+                ),
                 eta_seconds: Some(rem),
             })
         }

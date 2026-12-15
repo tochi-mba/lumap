@@ -11,6 +11,7 @@ use super::super::scan::ScanData;
 use super::super::Editor;
 use lumap_core::geom::Vec2;
 use lumap_core::warp::WarpKind;
+use lumap_core::words::count;
 
 /// What a picture is laid across.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,7 +121,10 @@ pub fn lay(
         }
     });
     editor.status = match frame {
-        Frame::Room => format!("One picture across the room on {} surface(s).", laid.len()),
+        Frame::Room => format!(
+            "One picture across the room on {surfaces}.",
+            surfaces = count(laid.len(), "surface")
+        ),
         Frame::Together => format!("{} surfaces share one picture.", laid.len()),
     };
     Ok(Laid {

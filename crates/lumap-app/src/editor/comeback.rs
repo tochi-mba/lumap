@@ -1,0 +1,50 @@
+//! Coming back when a live show is stuck: the guard, and what it would come back with.
+
+use super::LumapApp;
+use crate::watchdog::Watchdog;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Duration;
+
+impl LumapApp {
+    /// Has lumap start again when a frame is stuck for `seconds`, or during a live show for
+    /// [`crate::watchdog::LIVE_LIMIT`] when nothing else was asked for.
+    pub(super) fn guard(&mut self, seconds: Option<f64>) {
+        let seconds = seconds.filter(|s| s.is_finite() && *s > 0.0);
+        self.guard_always = seconds.is_some();
+        let limit = seconds.map_or(crate::watchdog::LIVE_LIMIT, Duration::from_secs_f64);
+        self.stuck_guard = Some(Watchdog::guard(
+            self.heartbeat.clone(),
+            limit,
+            Arc::clone(&self.guard_armed),
+            crate::recover::after_stuck,
+        ));
+    }
+
+    /// Notes what is open, for lumap to come back with when it has to start itself again.
+    pub(super) fn note_what_is_open(&mut self) {
+        let show = self.editor.show_mode;
+        self.guard_armed.store(
+            self.stuck_guard.is_some() && (show || self.guard_always),
+            Ordering::Relaxed,
+        );
+        let cue = self.editor.cue_on_the_wall();
+        let same = self.last_resume.as_ref().is_some_and(|last| {
+            last.project == self.editor.path
+                && last.windows == self.editor.open_outputs
+                && last.show == show
+                && last.cue.as_deref() == cue
+        });
+        if !same {
+            let resume = crate::recover::Resume {
+                project: self.editor.path.clone(),
+                windows: self.editor.open_outputs.clone(),
+                show,
+                cue: cue.map(str::to_string),
+                stuck: None,
+            };
+            self.last_resume = Some(resume.clone());
+            crate::recover::note(resume);
+        }
+    }
+}

@@ -8,6 +8,7 @@ use super::super::scan::CAREFULLY;
 use super::super::{Actions, PanelState};
 use super::camera_light;
 use eframe::egui::{self, RichText, Stroke};
+use lumap_core::words::count;
 use lumap_sources::camera_hub::Reason;
 use std::time::Instant;
 
@@ -203,13 +204,16 @@ fn card_body(
                 .to_string()
         } else {
             format!(
-                "{scanned} of {} projector(s) scanned. Scan again after moving anything.",
-                editor.project.outputs.len()
+                "{scanned} of {projectors} scanned. Scan again after moving anything.",
+                projectors = count(editor.project.outputs.len(), "projector")
             )
         })
         .weak()
         .small(),
     );
+    if let Some(missing) = editor.scan_missing() {
+        ui.colored_label(crate::theme::LIVE, missing);
+    }
     ui.horizontal_wrapped(|ui| {
         if crate::theme::primary_button(ui, "Scan the room")
             .on_hover_text("Keep the camera and projectors still while it runs")

@@ -178,6 +178,16 @@ fn ctrl_k_opens_command_palette_on_home_and_shows_disabled_reasons() {
     settle(&mut h);
     assert!(!h.state().panels.palette.open);
     assert!(h.state().panels.home);
+
+    // What the start page cannot draw opens the editor, so it is seen.
+    h.key_press_modifiers(Modifiers::COMMAND, Key::K);
+    settle(&mut h);
+    h.state_mut().panels.palette.query = "Go live (Show Mode)".into();
+    settle(&mut h);
+    h.key_press(Key::Enter);
+    settle(&mut h);
+    assert!(h.state().panels.golive);
+    assert!(!h.state().panels.home);
 }
 
 #[test]

@@ -7,6 +7,7 @@ use super::super::{Actions, PanelState};
 use super::{done, preflight, CAREFULLY};
 use crate::theme::{INFO, LIVE, RAISED, SIGNAL};
 use eframe::egui::{self, RichText, Stroke};
+use lumap_core::words::count;
 
 /// The Calibration Studio's tab of checks, and the camera card's way into it says the same.
 pub const CHECKLIST: &str = "Check & fine-tune";
@@ -77,8 +78,9 @@ fn quick_scan_idle(
                 .to_string()
         } else {
             format!(
-                "{ready_count} projector scan(s) ready. Start a fresh Quick Scan, or open \
-                 {CHECKLIST} to check drift, edges, position and glare."
+                "{scans} ready. Start a fresh Quick Scan, or open \
+                 {CHECKLIST} to check drift, edges, position and glare.",
+                scans = count(ready_count, "projector scan")
             )
         })
         .weak()
@@ -215,12 +217,12 @@ fn verify_checks_grid(ui: &mut egui::Ui, projector: &str, actions: &mut Actions)
                                 actions.scan = Some((Kind::Drift, None));
                             }
                         },
-                        "Use this when the picture slid off its surfaces (someone bumped a                          projector or the camera).",
+                        "Use this when the picture slid off its surfaces (someone bumped a projector or the camera).",
                     );
                     check_row(
                         ui,
                         |ui| align::sheet::start_button(ui, actions, None),
-                        "Use this when edges look a little off: it measures each surface's                          outline against the real edge.",
+                        "Use this when edges look a little off: it measures each surface's outline against the real edge.",
                     );
                     check_row(
                         ui,
@@ -228,7 +230,7 @@ fn verify_checks_grid(ui: &mut egui::Ui, projector: &str, actions: &mut Actions)
                             if ui
                                 .button("Check position")
                                 .on_hover_text(
-                                    "Project white/black on this projector and verify its                                      placement",
+                                    "Project white/black on this projector and verify its placement",
                                 )
                                 .clicked()
                             {
@@ -243,7 +245,7 @@ fn verify_checks_grid(ui: &mut egui::Ui, projector: &str, actions: &mut Actions)
                             if ui
                                 .button("Check glare")
                                 .on_hover_text(
-                                    "Photograph dark vs. live show frames to flag glare & stray                                      light",
+                                    "Photograph dark vs. live show frames to flag glare & stray light",
                                 )
                                 .clicked()
                             {
@@ -258,14 +260,14 @@ fn verify_checks_grid(ui: &mut egui::Ui, projector: &str, actions: &mut Actions)
                             if ui
                                 .button(SHARPEN)
                                 .on_hover_text(
-                                    "Run an opt-in fine close-up pass on low-confidence scan                                      areas",
+                                    "Run an opt-in fine close-up pass on low-confidence scan areas",
                                 )
                                 .clicked()
                             {
                                 actions.closer_unsure = true;
                             }
                         },
-                        "Use this when small or fiddly areas were not mapped precisely                          (close-ups).",
+                        "Use this when small or fiddly areas were not mapped precisely (close-ups).",
                     );
                 });
         });

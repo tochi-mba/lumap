@@ -24,6 +24,12 @@ start-up apps (see [Keep the room running](../ambient/after-a-restart.md)).
 *Show the start page when lumap opens* decides whether you see the welcome screen first or go straight
 to the editor.
 
+## Larger text and screen readers
+
+*Text size* in *Menu ▸ Settings…*, also at the bottom of the welcome page, is *Normal*, *Large* or
+*Larger*. It changes lumap's own windows; the picture on the wall stays as it is. Every control has
+a name that a screen reader (Narrator on Windows) can read.
+
 ## Where ffmpeg comes from
 
 Video needs `ffmpeg` and `ffprobe`. lumap looks, in order, at the ffmpeg path in the settings

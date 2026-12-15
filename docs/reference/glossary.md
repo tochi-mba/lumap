@@ -208,7 +208,7 @@ lumap saving your show by itself every so often, so a crash or a power cut loses
 
 More about it: [Files, settings and updates](../get-started/files.md).
 
-Used on: [Go live](../perform/go-live.md), [When something fails in a show](../perform/when-something-fails.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md).
+Used on: [When something fails in a show](../perform/when-something-fails.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md).
 
 ### ffmpeg
 
@@ -1094,12 +1094,12 @@ A Windows way for one program to hand its live picture to another, with no file 
 
 More about it: [Images, video and other content](../design/media.md).
 
-Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md).
+Used on: [The window](../get-started/window.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [The game kit](../developers/game-kit.md).
 
 <details>
-<summary>and 3 more</summary>
+<summary>and 2 more</summary>
 
-[The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
+[Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2431,12 +2431,12 @@ Plays a game on your wall: one of lumap's own, or one you made in Unity, Godot o
 
 More about it: [Game Mode and Room Breaker](../interactive/game-mode.md).
 
-Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [The built-in room games](../interactive/room-games.md), [OSC addresses](osc.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md).
+Used on: [The window](../get-started/window.md), [The built-in room games](../interactive/room-games.md), [OSC addresses](osc.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md), [The game kit](../developers/game-kit.md).
 
 <details>
-<summary>and 3 more</summary>
+<summary>and 2 more</summary>
 
-[The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
+[Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2655,9 +2655,9 @@ More about it: [Cues and GO](../perform/cues.md).
 Used on: [The top bar and the command palette](../get-started/top-bar.md), [The ambient scene](../ambient/room-switch.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [The Perform console](../perform/console.md).
 
 <details>
-<summary>and 12 more</summary>
+<summary>and 11 more</summary>
 
-[A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [The show maker](../perform/show-maker.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.13](whats-new/0-13.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
+[A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [The show maker](../perform/show-maker.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.13](whats-new/0-13.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2737,7 +2737,7 @@ The bar across the top of the screen in show mode.
 
 More about it: [Go live](../perform/go-live.md).
 
-Used on: [Style packs](../design/style-packs.md), [Atmospheres](../ambient/atmospheres.md), [Setlists](../perform/setlists.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [Style packs](../design/style-packs.md), [Atmospheres](../ambient/atmospheres.md), [Setlists](../perform/setlists.md).
 
 ### setlist
 

@@ -9,6 +9,7 @@ use super::super::{Actions, PanelState};
 use super::{caption, fit, inked, pane, spots, texture, uv, ScanUi};
 use crate::theme::{INFO, LIVE, OVERLAY_CLUTTER, OVERLAY_SHADOW, SIGNAL};
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
+use lumap_core::words::count;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -654,12 +655,15 @@ fn facts(
              inside the frame, then scan again.",
         );
     }
-    ui.label(format!("{} surface(s) found", scan.found.len()))
-        .on_hover_text(
-            "Flat areas lumap found on the wall, named by shape and where they sit. Point at a \
+    ui.label(format!(
+        "{surfaces} found",
+        surfaces = count(scan.found.len(), "surface")
+    ))
+    .on_hover_text(
+        "Flat areas lumap found on the wall, named by shape and where they sit. Point at a \
              name to find it on the picture; double-click to rename it. Open Design to turn any of \
              them into a surface.",
-        );
+    );
     let renamed = spots::found_rows(ui, about.labels, pointing, hovered, menu);
     if scan.found.len() > MOST {
         ui.label(

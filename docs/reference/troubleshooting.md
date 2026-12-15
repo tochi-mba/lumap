@@ -23,7 +23,7 @@ is on, or the master is at 0.
 
 1. Look at the output pill on the right of the top bar. `Output: Off` means no projector window
    is open: click it and choose **Show on wall**.
-2. If the bar above the canvas says *BLACKOUT*, press `B` (or **Exit blackout**).
+2. If the line above the canvas says *The wall is black. Blackout is on.*, press `B` (or **Exit blackout**).
 3. Press `F10`. If it says *Blackout is on: the wall stays dark until it is lifted* or *The
    master is at 0: nothing will be seen*, press **Lift the blackout** or **Master to full**.
 4. Press `I` (**Identify**): each projector flashes its name on its wall. A name on the wrong
@@ -104,7 +104,7 @@ See [The camera](../rig/camera.md).
 ### A surface is magenta and black
 
 That is lumap's sign for content that failed to open: a file that moved, a video with no
-ffmpeg, a camera that is not there. The status bar says *2 piece(s) of content failed to open*.
+ffmpeg, a camera that is not there. The status bar says *2 pieces of content failed to open*.
 
 1. Select the surface and look at its content in the inspector.
 2. If the file moved, press **Relink file…** and pick it again (in the Library, right-click the
@@ -285,7 +285,7 @@ supports* means the show was saved by a newer lumap: update lumap.
 
 ### Recover after a crash
 
-When an autosave is newer than the show, lumap asks *Recover autosave?* with when it was saved.
+When an autosave holds edits the show does not, lumap asks *Recover autosave?* with when it was saved.
 **Recover** opens it (save to keep it), **Discard** keeps the show as it was. Autosaves sit
 beside the show as `<name>.autosave`; a show that was never saved has its own in the settings
 folder. lumap only asks after it ended with edits nobody saved or gave up: *Quit without saving*
@@ -332,7 +332,7 @@ The lines are advice: **Go live anyway** is always there.
 | *No surfaces yet* | **Open Design**: add a surface in Design |
 | *1 surface still shows a test pattern* | **Choose content** |
 | *Video needs ffmpeg, and lumap cannot find it* | **Open Settings**, see [A video will not play](#a-video-will-not-play) |
-| *Not saved yet: autosave needs a file* / *Unsaved changes* | **Save the show** |
+| *Not saved yet: lumap keeps a draft until you save* / *Unsaved changes* | **Save the show** |
 | *No cues: GO has nothing to fade to* | **Store the first cue** |
 | *The music has lost a file: ...* | **Open the music** |
 | *The music needs ffplay beside ffmpeg, and lumap cannot find it* | See [No sound](#no-sound) |

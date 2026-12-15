@@ -266,7 +266,7 @@ fn group_row(ui: &mut egui::Ui, editor: &mut Editor, group: &SurfaceGroup) {
                 Icon::ChevronDown
             },
             14.0,
-            crate::theme::INK,
+            crate::theme::TEXT,
             &format!("Toggle group {}", group.name),
         )
     });
@@ -309,7 +309,7 @@ fn group_pinned_controls(
             },
             15.0,
             if group.visible {
-                crate::theme::INK
+                crate::theme::TEXT
             } else {
                 crate::theme::MUTED
             },
@@ -519,7 +519,7 @@ fn surface_row(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, depth: usize) 
             let name_color = if selected {
                 crate::theme::SIGNAL
             } else if visible {
-                crate::theme::INK
+                crate::theme::TEXT
             } else {
                 crate::theme::MUTED
             };
@@ -563,7 +563,7 @@ fn surface_pinned_controls(
             if visible { Icon::Eye } else { Icon::EyeOff },
             15.0,
             if visible {
-                crate::theme::INK
+                crate::theme::TEXT
             } else {
                 crate::theme::MUTED
             },

@@ -266,6 +266,16 @@ impl ScanStore {
         self.coarse.get(projector).cloned()
     }
 
+    /// The loaded scan of `projector` is kept in `folder` from now on: it need not load again.
+    /// One that is in use this very moment does.
+    pub fn relocate(&mut self, projector: &str, folder: &Path) {
+        if let Some(Slot::Ready(scan)) = self.slots.get_mut(projector) {
+            if let Some(scan) = Arc::get_mut(scan) {
+                scan.folder = folder.to_path_buf();
+            }
+        }
+    }
+
     /// Adopts a scan just taken. Names given to the old scan's found surfaces go with it.
     pub fn put(&mut self, data: ScanData) {
         self.names.retain(|(p, _), _| *p != data.projector);

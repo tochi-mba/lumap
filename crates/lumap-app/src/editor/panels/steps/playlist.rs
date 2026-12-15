@@ -80,7 +80,7 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
     let may_record = state.record_policy != RecordPolicy::Off;
     let runner = &mut state.playlist;
     let pill_text = match &runner.phase {
-        PlaylistPhase::Idle => format!("{} shows", runner.playlist.entries.len()),
+        PlaylistPhase::Idle => lumap_core::words::count(runner.playlist.entries.len(), "show"),
         PlaylistPhase::Countdown { index, remaining } => {
             format!("{} in {:.0}s", index + 1, remaining.ceil().max(0.0))
         }
