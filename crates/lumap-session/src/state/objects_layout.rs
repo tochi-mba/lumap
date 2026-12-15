@@ -210,6 +210,7 @@ impl Editor {
                     locked: false,
                     face_anchor: None,
                     nicknames: Vec::new(),
+                    room_edge: None,
                 });
                 ids.push(id);
             }
@@ -302,6 +303,7 @@ impl Editor {
                         locked: false,
                         face_anchor: None,
                         nicknames: Vec::new(),
+                        room_edge: None,
                     });
                     p.normalize_surface_order(output);
                     last_sid = Some(sid);

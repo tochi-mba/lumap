@@ -355,6 +355,7 @@ pub fn lay_over_room(editor: &mut Editor, content: &str) -> Result<String, Strin
                 locked: false,
                 face_anchor: None,
                 nicknames: Vec::new(),
+                room_edge: None,
             });
         }
     });

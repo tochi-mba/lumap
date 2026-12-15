@@ -618,8 +618,11 @@ pub fn library_contents(
                 }
             }
             if matches!(filter, Filter::All | Filter::RoomEffects) {
-                let (s, c) = super::room::library_section(ui, editor, canvas, &query, &mut menu);
+                let (s, c) = super::room::library_section(ui, editor, &query, &mut menu);
                 shown_any |= s;
+                shown_any |= super::content_features::section(
+                    ui, editor, canvas, state, &query, actions,
+                );
                 if c.is_some() {
                     clicked = c;
                 }

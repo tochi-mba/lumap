@@ -57,7 +57,7 @@ pub struct ScanData {
     /// The box the projector lights in the camera's picture (left, top, right, bottom, camera
     /// pixels), from the white and black photos; `None` when it lit nothing the camera saw.
     pub lit: Option<[u32; 4]>,
-    /// Physical room features (ledges, lips, corners, clutter) extracted in projector space.
+    /// The room's edges worth lighting, its corners and its clutter, in the projector's picture.
     pub features: Vec<room_features::RoomFeature>,
     /// Camera pixels inside the projector beam that received no light, plus occluding edges.
     pub unreached: unreached::UnreachedReport,
@@ -323,11 +323,10 @@ impl ScanData {
         let steps = lumap_vision::depth::steps(&corr);
         let stretch = stretches(&map, &found, wall.as_ref(), &corr, lens.as_ref());
         let lit = lumap_vision::framing::check(&white, &black).bounds;
-        let features = room_features::extract(&white, &black, &edges, &map);
         let unreached = unreached::compute(&white, &black, lit);
         let camera_preview =
             (color.width > 0 && color.height > 0).then(|| Arc::new(downscale_rgba(color, 960)));
-        Self {
+        let mut data = Self {
             projector: projector.to_string(),
             folder,
             corr,
@@ -344,13 +343,15 @@ impl ScanData {
             stats,
             sharp: Rgba::new(0, 0),
             lit,
-            features,
+            features: Vec::new(),
             unreached,
             views: HashMap::new(),
             camera_preview,
             optics_cache: std::sync::OnceLock::new(),
             merged_cache: std::sync::Mutex::new(None),
-        }
+        };
+        data.find_room_edges();
+        data
     }
 
     /// Every camera that scanned this projector, merged in its pixels: what the second view
@@ -672,10 +673,12 @@ impl ScanData {
             stats,
         });
         // Older scans have none: their surfaces' focus is not known.
-        data.sharp = load_rgba(&folder.join("sharp.png"))
+        if let Some(sharp) = load_rgba(&folder.join("sharp.png"))
             .ok()
             .filter(|s| (s.width, s.height) == (data.corr.cam_w, data.corr.cam_h))
-            .unwrap_or_else(|| Rgba::new(0, 0));
+        {
+            data.set_sharp(sharp);
+        }
         data.views = super::multicam::load_aux_views(folder);
         Ok(data)
     }
@@ -703,7 +706,7 @@ impl ScanData {
             color: &color,
             stats,
         });
-        data.sharp = self.sharp.clone();
+        data.set_sharp(self.sharp.clone());
         data.views.clone_from(&self.views);
         data.save(&color)?;
         Ok((data, put))
@@ -746,16 +749,17 @@ impl ScanData {
             color: &color,
             stats,
         });
-        data.sharp = self.sharp.clone();
+        let mut seen = self.sharp.clone();
         data.views.clone_from(&self.views);
-        let (w, h) = (data.sharp.width, data.sharp.height);
+        let (w, h) = (seen.width, seen.height);
         if !merged.moved && (w, h) == (data.corr.cam_w, data.corr.cam_h) {
             for ((x, y), px) in sharp {
                 if *x < w && *y < h {
-                    data.sharp.set(*x, *y, *px);
+                    seen.set(*x, *y, *px);
                 }
             }
         }
+        data.set_sharp(seen);
         data.save(&color)?;
         Ok((data, note))
     }
@@ -819,7 +823,7 @@ impl ScanData {
         // The other cameras did not move with this one: their views stay as they were.
         data.views.clone_from(&self.views);
         if self.sharp.width == w && self.sharp.height == h {
-            data.sharp = Rgba::from_fn(w, h, |x, y| {
+            data.set_sharp(Rgba::from_fn(w, h, |x, y| {
                 from(x, y).map_or([lumap_vision::focus::UNKNOWN; 4], |j| {
                     let k = j * 4;
                     [
@@ -829,7 +833,7 @@ impl ScanData {
                         self.sharp.data[k + 3],
                     ]
                 })
-            });
+            }));
         }
         data.save(&color)?;
         Ok(data)
@@ -846,7 +850,7 @@ impl ScanData {
         color: &Rgba,
     ) -> Result<Self, String> {
         let mut data = Self::derive(raw);
-        data.sharp = sharp;
+        data.set_sharp(sharp);
         if !data.folder.as_os_str().is_empty() && data.folder.exists() {
             data.save(color)?;
         }

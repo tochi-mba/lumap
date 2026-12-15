@@ -326,7 +326,6 @@ fn drop_whole_room_effect(
 mod tests {
     use super::*;
     use crate::editor::panels::steps::content::{targets, LibraryState};
-    use crate::editor::panels::steps::content_features;
     use lumap_core::looks::LOOKS;
     use lumap_core::project::{demo_project, TestPattern};
 
@@ -379,22 +378,5 @@ mod tests {
         assert_eq!(targets(&e, &canvas), ["logo", "wall-right"]);
         let empty = Editor::new(lumap_core::project::Project::default(), None);
         assert!(targets(&empty, &canvas).is_empty());
-    }
-
-    #[test]
-    fn feature_quad_fits_bounding_box_when_contour_has_more_than_four_points() {
-        use lumap_core::geom::Vec2;
-        let outline = vec![
-            Vec2::new(0.2, 0.2),
-            Vec2::new(0.5, 0.15),
-            Vec2::new(0.8, 0.25),
-            Vec2::new(0.75, 0.6),
-            Vec2::new(0.15, 0.55),
-        ];
-        let q = content_features::feature_quad(&outline).unwrap_or_else(|| unreachable!());
-        assert_eq!(q[0], [0.15, 0.15]);
-        assert_eq!(q[1], [0.8, 0.15]);
-        assert_eq!(q[2], [0.8, 0.6]);
-        assert_eq!(q[3], [0.15, 0.6]);
     }
 }

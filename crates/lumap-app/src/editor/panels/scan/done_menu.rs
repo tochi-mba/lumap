@@ -25,7 +25,7 @@ pub const UNREACHED: &str = "Show the unreached shadows";
 /// Shows the trouble spots.
 pub const TROUBLES: &str = "Show the trouble spots";
 /// Outlines ledges, corners and clutter.
-pub const FEATURES: &str = "Show the room features";
+pub const FEATURES: &str = "Show the room's edges";
 /// A found surface's row: rename it.
 pub const RENAME_FOUND: &str = "Rename this surface";
 

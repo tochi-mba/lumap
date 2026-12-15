@@ -43,6 +43,9 @@ pub enum ProjectError {
     BadValue(String, ParamValue),
 }
 
+mod room_edge;
+pub use room_edge::{EdgeLook, RoomEdge, TakenOff};
+
 mod source_def;
 pub use source_def::{Source, SourceKind};
 
@@ -146,6 +149,10 @@ pub struct Surface {
     /// AI and the Co-Pilot can be told a place by name with no camera.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub nicknames: Vec<String>,
+    /// The edge of the room it was made to light, when lumap made it for one: what a list of
+    /// the room's edges tells from that the light is on (see [`RoomEdge`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room_edge: Option<RoomEdge>,
 }
 
 /// Physical room face anchor captured in camera space when an ambient piece is placed.
@@ -681,6 +688,7 @@ impl Project {
             pins: Vec::new(),
             face_anchor: None,
             nicknames: Vec::new(),
+            room_edge: None,
         });
         Self {
             schema_version: self.schema_version,

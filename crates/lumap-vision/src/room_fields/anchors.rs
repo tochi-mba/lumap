@@ -4,7 +4,8 @@
 //! effects draw in, so an effect never has to read a scan's outlines itself.
 
 use super::Field;
-use crate::room_features::{FeatureKind, RoomFeature};
+use crate::room_features::{FeatureKind, RoomFeature, Why};
+use lumap_core::geom::Vec2;
 
 /// The least relief (see `RoomFields::relief`) that counts as a peak.
 const PEAK_LEAST: f32 = 0.15;
@@ -79,8 +80,8 @@ pub struct Peak {
 /// be kept dark is never among it.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RoomAnchors {
-    /// The ledges, as the line each runs along: the scan's own order, longest level ones
-    /// first, then the upright ones (door jambs, the sides of a frame).
+    /// The level and the upright edges, as the line each runs along, at the angle it leans:
+    /// in the scan's order, the ones it is sure of first.
     pub ledges: Vec<Rail>,
     /// The lips, as their top edge.
     pub lips: Vec<Rail>,
@@ -100,19 +101,15 @@ fn unit(v: [f64; 2]) -> [f32; 2] {
     }
 }
 
-/// The box round a feature's outline in source pixels, kept inside the frame: left, top,
-/// right, bottom. `None` for an outline with no point that is a number.
-fn bounds(feature: &RoomFeature, size: (u32, u32)) -> Option<[f32; 4]> {
+/// A place in source pixels, kept inside the frame. `None` when it is no number.
+fn inside(p: Vec2, size: (u32, u32)) -> Option<[f32; 2]> {
     let (w, h) = (f64::from(size.0), f64::from(size.1));
-    let mut found: Option<[f64; 4]> = None;
-    for p in feature.outline.iter().filter(|p| p.is_finite()) {
-        let (x, y) = ((p.x * w).clamp(0.0, w), (p.y * h).clamp(0.0, h));
-        found = Some(match found {
-            None => [x, y, x, y],
-            Some([l, t, r, b]) => [l.min(x), t.min(y), r.max(x), b.max(y)],
-        });
-    }
-    found.map(|b| b.map(|v| v as f32))
+    p.is_finite().then(|| {
+        [
+            (p.x * w).clamp(0.0, w) as f32,
+            (p.y * h).clamp(0.0, h) as f32,
+        ]
+    })
 }
 
 impl RoomAnchors {
@@ -122,40 +119,28 @@ impl RoomAnchors {
     pub fn from_features(features: &[RoomFeature], size: (u32, u32)) -> Self {
         let mut out = Self::default();
         for f in features {
-            if f.keep_dark || f.kind == FeatureKind::Clutter {
+            // A shadow is nothing to hold on to: it goes when the light does.
+            if f.keep_dark || f.why == Why::MaybeShadow || f.outline.is_empty() {
                 continue;
             }
-            let Some([l, t, r, b]) = bounds(f, size) else {
+            let (normal, score) = (unit(f.normal), f.score.clamp(0.0, 1.0) as f32);
+            let (Some(a), Some(b)) = (inside(f.ends[0], size), inside(f.ends[1], size)) else {
                 continue;
             };
-            let (normal, score) = (unit(f.normal), f.score.clamp(0.0, 1.0) as f32);
-            let (mx, my) = (f32::midpoint(l, r), f32::midpoint(t, b));
+            let rail = Rail {
+                a,
+                b,
+                normal,
+                score,
+            };
             match f.kind {
-                FeatureKind::Ledge => {
-                    // The scan boxes a ledge a few pixels either side of its line.
-                    let (from, to) = if r - l >= b - t {
-                        ([l, my], [r, my])
-                    } else {
-                        ([mx, t], [mx, b])
-                    };
-                    out.ledges.push(Rail {
-                        a: from,
-                        b: to,
-                        normal,
-                        score,
-                    });
+                FeatureKind::Ledge | FeatureKind::Upright => out.ledges.push(rail),
+                FeatureKind::Lip => out.lips.push(rail),
+                FeatureKind::Corner => {
+                    if let Some(at) = inside(f.middle(), size) {
+                        out.corners.push(Anchor { at, normal, score });
+                    }
                 }
-                FeatureKind::Lip => out.lips.push(Rail {
-                    a: [l, t],
-                    b: [r, t],
-                    normal,
-                    score,
-                }),
-                FeatureKind::Corner => out.corners.push(Anchor {
-                    at: [mx, my],
-                    normal,
-                    score,
-                }),
                 FeatureKind::Clutter => {}
             }
         }

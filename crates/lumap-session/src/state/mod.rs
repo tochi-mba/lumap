@@ -277,6 +277,8 @@ pub struct Editor {
     pub scan_pattern: Option<(String, Arc<lumap_sources::Frame>)>,
     /// After a scan lands: the reveal playing on the scanned projectors.
     pub reveal: Option<super::scan::reveal::Reveal>,
+    /// Where the wall glows for the edge of the room that is pointed at in a list.
+    pub edge_glow: edge_glow::EdgeGlow,
     /// Counts the patterns a scan has put up, so a projector window can say which one it drew.
     pub scan_generation: u64,
     /// What the scanned projector's window has drawn on its display: the pattern's generation
@@ -488,6 +490,7 @@ impl Editor {
             scans: super::scan::ScanStore::default(),
             scan_pattern: None,
             reveal: None,
+            edge_glow: edge_glow::EdgeGlow::default(),
             scan_generation: 0,
             scan_shown: None,
             hand_cursor: std::collections::HashMap::new(),
@@ -586,6 +589,7 @@ pub mod companion_mic;
 pub mod companion_tell;
 pub mod companion_view;
 pub mod control;
+pub mod edge_glow;
 pub mod game;
 pub mod game_dev;
 mod game_input;
@@ -607,6 +611,7 @@ pub mod pads;
 mod readiness;
 mod rebuild_song;
 pub mod reconcile;
+pub mod room_edges;
 pub mod room_games;
 pub mod rules;
 mod rules_watch;
@@ -640,6 +645,9 @@ mod music_transport_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod perform_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod room_edges_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests;

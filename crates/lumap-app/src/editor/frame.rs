@@ -230,7 +230,7 @@ impl LumapApp {
     #[allow(clippy::too_many_lines)]
     fn editor_frame(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, now: Instant, clock: f64) {
         self.arrange_for_workspace();
-        self.canvas.hovered_feature = None;
+        self.canvas.pointed_edge = None;
         let post_hint = self.panels.info_hint.take();
         let mut actions = panels::Actions::default();
         let readiness = self.editor.readiness();
@@ -611,6 +611,7 @@ impl LumapApp {
 
         self.part("the panels");
         self.editor.frame_scenes = Some(std::collections::HashMap::new());
+        self.editor.begin_edge_glow();
         if self.editor.show_mode {
             self.live_frame(ui, &ctx, now, clock);
         } else if self.panels.home {
@@ -620,6 +621,11 @@ impl LumapApp {
         }
         self.pace.done(pace::Part::Panels, Instant::now());
         self.part("the projector windows");
+        // The edge pointed at in the library glows on the wall, unless the wall is needed.
+        let needed = self.editor.open_outputs.is_empty() || self.optical_scan_active();
+        if let Some(soon) = self.editor.settle_edge_glow(now, needed) {
+            ctx.request_repaint_after(soon);
+        }
         if !self.editor.open_outputs.is_empty() {
             self.textures.hold(&ctx);
         }

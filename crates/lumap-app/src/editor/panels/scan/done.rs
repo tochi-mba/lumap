@@ -348,8 +348,8 @@ fn result(
                 .on_hover_text("Highlight clipped, washed-out, or blurred trouble regions");
         }
         if !scan.features.is_empty() {
-            ui.toggle_value(&mut show_features, "Room features")
-                .on_hover_text("Outline detected ledges, lips, corners, and clutter");
+            ui.toggle_value(&mut show_features, "Room edges")
+                .on_hover_text("Edges that look good lit, and clutter better left dark");
         }
     });
     ui.add_space(4.0);
@@ -437,7 +437,7 @@ fn result(
             }
         }
         if show_features {
-            for feat in &scan.features {
+            for feat in scan.features.iter().filter(|f| f.sure || f.keep_dark) {
                 if feat.outline.len() < 3 {
                     continue;
                 }

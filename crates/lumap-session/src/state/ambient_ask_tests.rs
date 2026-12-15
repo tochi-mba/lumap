@@ -473,17 +473,18 @@ fn feature(
 ) -> lumap_vision::room_features::RoomFeature {
     use lumap_core::geom::Vec2;
     lumap_vision::room_features::RoomFeature {
-        id: id.into(),
-        kind,
-        outline: vec![
-            Vec2::new(x - 0.1, y - 0.02),
-            Vec2::new(x + 0.1, y - 0.02),
-            Vec2::new(x + 0.1, y + 0.02),
-            Vec2::new(x - 0.1, y + 0.02),
-        ],
         normal: [0.0, -1.0],
-        keep_dark: kind == lumap_vision::room_features::FeatureKind::Clutter,
         score: 0.9,
+        ..lumap_vision::room_features::RoomFeature::from_outline(
+            id,
+            kind,
+            vec![
+                Vec2::new(x - 0.1, y - 0.02),
+                Vec2::new(x + 0.1, y - 0.02),
+                Vec2::new(x + 0.1, y + 0.02),
+                Vec2::new(x - 0.1, y + 0.02),
+            ],
+        )
     }
 }
 
@@ -506,11 +507,11 @@ fn a_scanned_ledge_names_the_wall_it_is_on() {
     e.scans.put(scan);
     let places = e.scanned_places();
     assert_eq!(places.len(), 1, "keep-dark clutter is no place");
-    assert_eq!(places[0].name, "ledge 1");
+    assert_eq!(places[0].name, "ledge");
     assert_eq!(places[0].projector, "left");
     assert!((places[0].center[0] - 0.5).abs() < 1e-9 && (places[0].center[1] - 0.3).abs() < 1e-9);
     let listing = e.ambient_listing(true);
-    assert_eq!(listing.surfaces[0].features, ["ledge 1"]);
+    assert_eq!(listing.surfaces[0].features, ["ledge"]);
     let said = e
         .ambient_request(&put(globe(), "the ledge"), "Companion", true)
         .unwrap();

@@ -16,6 +16,7 @@ pub mod placement;
 pub mod preview;
 pub mod reorient;
 pub mod reveal;
+mod room_edges;
 pub mod session;
 mod store;
 pub mod surface;

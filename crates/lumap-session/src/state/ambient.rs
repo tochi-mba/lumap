@@ -152,7 +152,7 @@ impl Editor {
         !self.show_mode || !self.show_has_the_room()
     }
 
-    fn show_has_the_room(&self) -> bool {
+    pub(super) fn show_has_the_room(&self) -> bool {
         let part_way = self.cues.since.is_some()
             && self
                 .cues
@@ -163,7 +163,7 @@ impl Editor {
 
     /// True while the wall is needed for something that is not a picture: a scan's stripes, a
     /// pattern, the reveal after a scan, a calibration overlay.
-    fn wall_is_needed(&self) -> bool {
+    pub(super) fn wall_is_needed(&self) -> bool {
         self.scan_pattern.is_some()
             || self.reveal.is_some()
             || self.project.outputs.iter().any(|o| o.overlay.is_some())

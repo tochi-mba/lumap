@@ -134,17 +134,18 @@ mod tests {
         scan.edges = edges;
         // Clutter over the right quarter of the picture.
         scan.features = vec![RoomFeature {
-            id: "clutter-1".into(),
-            kind: FeatureKind::Clutter,
-            outline: vec![
-                Vec2::new(0.75, 0.0),
-                Vec2::new(1.0, 0.0),
-                Vec2::new(1.0, 1.0),
-                Vec2::new(0.75, 1.0),
-            ],
             normal: [0.0, 0.0],
-            keep_dark: true,
             score: 1.0,
+            ..RoomFeature::from_outline(
+                "clutter-1",
+                FeatureKind::Clutter,
+                vec![
+                    Vec2::new(0.75, 0.0),
+                    Vec2::new(1.0, 0.0),
+                    Vec2::new(1.0, 1.0),
+                    Vec2::new(0.75, 1.0),
+                ],
+            )
         }];
         let scan = Arc::new(scan);
         let size = super::super::source_size(Some(&scan));

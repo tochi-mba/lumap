@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 pub use super::outputs_paint::paint_scene;
 /// Paints a scene into the current egui render pass through the shared [`GpuRenderer`].
 use super::outputs_paint::{
-    draw_countdown, draw_hand_cursor, draw_wall_toast, paint_pattern, paint_reveal,
+    draw_countdown, draw_hand_cursor, draw_wall_toast, paint_edge_glow, paint_pattern, paint_reveal,
 };
 
 /// Where and how big an output window should be, in egui points.
@@ -444,6 +444,9 @@ pub fn show_output_windows(
                 } else if let Some((msg, accent, alpha)) = editor.active_wall_toast(now) {
                     draw_wall_toast(ui.painter(), rect, msg, accent, alpha);
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
+                }
+                for (quad, level) in editor.edge_glow_on(&id) {
+                    paint_edge_glow(ui.painter(), rect, &quad, level);
                 }
                 // A rule's surface flash is in the scene; keep frames coming while it pulses.
                 if !editor.rules.flashes.is_empty() {

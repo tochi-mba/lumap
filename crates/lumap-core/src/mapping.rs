@@ -205,6 +205,7 @@ impl MappedSurface {
             pins: self.pins.clone(),
             face_anchor: None,
             nicknames: Vec::new(),
+            room_edge: None,
         }
     }
 }

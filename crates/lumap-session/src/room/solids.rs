@@ -9,7 +9,7 @@
 
 use crate::scan::ScanData;
 use lumap_core::geom::Vec2;
-use lumap_vision::room_features::FeatureKind;
+use lumap_vision::room_features::{FeatureKind, RoomFeature};
 use lumap_vision::Gray;
 
 /// A scan with fewer vouched-for edge pixels than this share of the frame's shorter side has
@@ -57,8 +57,10 @@ pub(super) fn seal(g: &Gray) -> Gray {
     out
 }
 
-/// Marks the box round `outline` (normalised projector coordinates), a pixel wider all round.
-fn mark(mask: &mut Gray, outline: &[Vec2]) {
+/// Marks where the scan found `f`, a pixel wider all round: the strip along an edge, however
+/// it leans, and the box round anything else.
+fn mark(mask: &mut Gray, f: &RoomFeature) {
+    let outline = &f.outline;
     if outline.is_empty() || mask.width == 0 || mask.height == 0 {
         return;
     }
@@ -75,9 +77,15 @@ fn mark(mask: &mut Gray, outline: &[Vec2]) {
     let x1 = ((hi.x * w).ceil() + 1.0).clamp(0.0, w - 1.0) as u32;
     let y0 = ((lo.y * h).floor() - 1.0).clamp(0.0, h - 1.0) as u32;
     let y1 = ((hi.y * h).ceil() + 1.0).clamp(0.0, h - 1.0) as u32;
+    let [a, b] = f.middle_line().map(|p| Vec2::new(p.x * w, p.y * h));
+    let along = (b - a).scale(1.0 / a.distance(b).max(1e-9));
+    let reach = f.thickness((w, h)) / 2.0 + 1.5;
     for y in y0..=y1 {
         for x in x0..=x1 {
-            mask.set(x, y, 255);
+            let p = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+            if !f.kind.is_edge() || along.cross(p - a).abs() <= reach {
+                mask.set(x, y, 255);
+            }
         }
     }
 }
@@ -135,9 +143,10 @@ pub(super) fn structure(scan: &ScanData, size: (u32, u32)) -> Gray {
     let mut clutter = Gray::new(w, h);
     for f in &scan.features {
         if f.kind == FeatureKind::Clutter || f.keep_dark {
-            mark(&mut clutter, &f.outline);
-        } else {
-            mark(&mut named, &f.outline);
+            mark(&mut clutter, f);
+        } else if f.sure || f.kind == FeatureKind::Corner {
+            // What may be paint is no thing to land on.
+            mark(&mut named, f);
         }
     }
     let (sx, sy) = (
@@ -174,7 +183,6 @@ pub(super) fn structure(scan: &ScanData, size: (u32, u32)) -> Gray {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use lumap_vision::room_features::RoomFeature;
 
     fn lit(g: &Gray) -> usize {
         g.data.iter().filter(|&&v| v > 0).count()
@@ -190,17 +198,18 @@ mod tests {
     fn named(kind: FeatureKind, lo: (f64, f64), hi: (f64, f64)) -> RoomFeature {
         let at = |x: f64, y: f64| Vec2::new(x / 320.0, y / 180.0);
         RoomFeature {
-            id: "test".into(),
-            kind,
-            outline: vec![
-                at(lo.0, lo.1),
-                at(hi.0, lo.1),
-                at(hi.0, hi.1),
-                at(lo.0, hi.1),
-            ],
             normal: [0.0, -1.0],
-            keep_dark: kind == FeatureKind::Clutter,
             score: 0.5,
+            ..RoomFeature::from_outline(
+                "test",
+                kind,
+                vec![
+                    at(lo.0, lo.1),
+                    at(hi.0, lo.1),
+                    at(hi.0, hi.1),
+                    at(lo.0, hi.1),
+                ],
+            )
         }
     }
 

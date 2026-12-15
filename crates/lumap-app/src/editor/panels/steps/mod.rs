@@ -23,6 +23,7 @@ pub mod companion_ui;
 mod companion_vision;
 pub mod content;
 mod content_drop;
+mod content_edges_photo;
 mod content_features;
 mod content_previews;
 mod content_widgets;

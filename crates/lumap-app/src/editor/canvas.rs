@@ -59,10 +59,11 @@ pub struct CanvasState {
     pub show_found: bool,
     /// Show the unreached-shadow overlay from the scan.
     pub show_unreached: bool,
-    /// Show detected physical room features (ledges, lips, corners, clutter).
+    /// Show the room's edges the scan found, and its clutter.
     pub show_features: bool,
-    /// Room feature id currently hovered in the Content library, highlighted on the canvas.
-    pub hovered_feature: Option<String>,
+    /// The edge of the room pointed at in the library: its projector, and where it is in shares
+    /// of that projector's picture.
+    pub pointed_edge: Option<(String, [lumap_core::geom::Vec2; 4])>,
     /// Cached unreached-shadow overlay texture, keyed by scan instance pointer.
     pub unreached_tex: Option<(usize, egui::TextureHandle)>,
     /// What a click on the canvas does.
@@ -168,7 +169,7 @@ impl Default for CanvasState {
             show_found: false,
             show_unreached: false,
             show_features: false,
-            hovered_feature: None,
+            pointed_edge: None,
             unreached_tex: None,
             tool: Tool::Edit,
             wand_tolerance: 24.0,
@@ -576,49 +577,44 @@ fn draw_unreached(
     }
 }
 
+/// The edges the scan found, when asked for, each with its name, and over them the one a list
+/// is pointing at.
 fn draw_features(
     painter: &egui::Painter,
     rect: Rect,
     scan: &Arc<super::scan::ScanData>,
     state: &CanvasState,
 ) {
-    for feat in &scan.features {
-        if feat.outline.len() < 3 {
-            continue;
-        }
-        let hovered = state.hovered_feature.as_deref() == Some(feat.id.as_str());
-        if !state.show_features && !hovered {
-            continue;
-        }
-        let col = if hovered {
-            crate::theme::SIGNAL
-        } else if feat.keep_dark {
+    let on_screen = |points: &[lumap_core::geom::Vec2]| -> Vec<egui::Pos2> {
+        points
+            .iter()
+            .map(|p| rect.min + EVec2::new(p.x as f32, p.y as f32) * rect.size())
+            .collect()
+    };
+    let shown = scan
+        .features
+        .iter()
+        .filter(|f| state.show_features && f.outline.len() >= 3 && (f.sure || f.keep_dark));
+    for feat in shown {
+        let col = if feat.keep_dark {
             crate::theme::OVERLAY_CLUTTER
         } else {
             crate::theme::INFO
         };
-        let pts: Vec<egui::Pos2> = feat
-            .outline
-            .iter()
-            .map(|p| {
-                egui::Pos2::new(
-                    rect.min.x + p.x as f32 * rect.width(),
-                    rect.min.y + p.y as f32 * rect.height(),
-                )
-            })
-            .collect();
-        painter.add(egui::Shape::closed_line(
-            pts.clone(),
-            Stroke::new(if hovered { 2.5 } else { 1.5 }, col),
-        ));
-        if let Some(first) = pts.first() {
-            painter.text(
-                *first + EVec2::new(3.0, 2.0),
-                egui::Align2::LEFT_TOP,
-                &feat.id,
-                egui::FontId::proportional(if hovered { 11.5 } else { 10.0 }),
-                col,
-            );
+        let pts = on_screen(&feat.outline);
+        let at = pts[0] + EVec2::new(3.0, 2.0);
+        painter.add(egui::Shape::closed_line(pts, Stroke::new(1.5, col)));
+        let font = egui::FontId::proportional(10.0);
+        painter.text(at, egui::Align2::LEFT_TOP, &feat.name, font, col);
+    }
+    if let Some((projector, quad)) = &state.pointed_edge {
+        if *projector == scan.projector {
+            let pts = on_screen(quad);
+            let fill = crate::theme::SIGNAL.gamma_multiply(0.35);
+            let dark = Stroke::new(4.5, crate::theme::INK.gamma_multiply(0.7));
+            painter.add(egui::Shape::closed_line(pts.clone(), dark));
+            let line = Stroke::new(2.5, crate::theme::SIGNAL);
+            painter.add(egui::Shape::convex_polygon(pts, fill, line));
         }
     }
 }
@@ -649,7 +645,7 @@ fn draw_status_legend(
         tags.push(("Shadows", crate::theme::OVERLAY_SHADOW));
     }
     if scan.is_some() && state.show_features {
-        tags.push(("Room features", crate::theme::INFO));
+        tags.push(("Room edges", crate::theme::INFO));
     }
     if scan.is_some() && state.show_found {
         tags.push(("Found surfaces", crate::theme::SIGNAL));

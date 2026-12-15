@@ -356,17 +356,18 @@ fn pet_path_snaps_to_a_scanned_ledge_in_one_click_and_one_undo_step() {
     let left = h.state().editor.project.outputs[0].id.clone();
     let mut scan = crate::editor::wall::tests::leaning_scan(&left);
     scan.features.push(RoomFeature {
-        id: "shelf-1".into(),
-        kind: FeatureKind::Ledge,
-        outline: vec![
-            Vec2::new(0.2, 0.5),
-            Vec2::new(0.7, 0.5),
-            Vec2::new(0.7, 0.55),
-            Vec2::new(0.2, 0.55),
-        ],
         normal: [0.0, -1.0],
-        keep_dark: false,
         score: 0.9,
+        ..RoomFeature::from_outline(
+            "shelf-1",
+            FeatureKind::Ledge,
+            vec![
+                Vec2::new(0.2, 0.5),
+                Vec2::new(0.7, 0.5),
+                Vec2::new(0.7, 0.55),
+                Vec2::new(0.2, 0.55),
+            ],
+        )
     });
     h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
     h.state_mut().editor.scans.put(scan);
