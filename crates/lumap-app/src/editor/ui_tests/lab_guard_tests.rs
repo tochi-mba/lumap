@@ -6,7 +6,6 @@
 
 use super::{app, harness, workspace};
 use crate::editor::lab::plugin;
-use crate::editor::live::ADVICE_WAIT;
 use crate::editor::scan::Kind;
 use crate::editor::{Editor, LumapApp};
 use eframe::egui::accesskit::Role;
@@ -17,6 +16,7 @@ use lumap_control::lab::{LabRequest, Reply, UiEvent};
 use lumap_core::command::Actor;
 use lumap_core::cues::ShowCountdown;
 use lumap_core::project::demo_project;
+use lumap_session::lab::guard::ADVICE_WAIT;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 

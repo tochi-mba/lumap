@@ -10,6 +10,7 @@ use lumap_core::cammap::{CamEvent, CamKey};
 use lumap_core::geom::Vec2;
 use lumap_core::project::CameraKind;
 use lumap_core::style_pack::{PackStyle, RoomColour};
+use lumap_session::lab::guard::ADVICE_WAIT;
 use lumap_sources::live_input::awake::Awake;
 use lumap_sources::live_input::camera::actioncam;
 use std::collections::HashMap;
@@ -18,10 +19,6 @@ use std::time::{Duration, Instant};
 /// What a use of the camera hears while it is held off.
 pub const BUSY: &str =
     "The camera is busy until it is released with {\"do\": \"camera\", \"busy\": false}.";
-
-/// How long a scan the lab started waits when the camera sees nothing of the projector. It holds
-/// the wall and the camera meanwhile, so with nobody to answer it stops by itself.
-pub(crate) const ADVICE_WAIT: Duration = Duration::from_mins(2);
 
 /// Camera state the app keeps between frames.
 #[derive(Default)]

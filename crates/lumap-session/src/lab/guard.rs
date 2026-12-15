@@ -15,3 +15,7 @@ pub const TYPING_WINDOW: Duration = Duration::from_secs(10);
 /// How long without a key, a click or a move until nobody is at the editor: what they left open
 /// or half done then holds nothing up any more, so the lab can always be reached again.
 pub const AWAY: Duration = Duration::from_mins(2);
+
+/// How long a scan the lab started waits when the camera sees nothing of the projector. It holds
+/// the wall and the camera meanwhile, so with nobody to answer it stops by itself.
+pub const ADVICE_WAIT: Duration = Duration::from_mins(2);
