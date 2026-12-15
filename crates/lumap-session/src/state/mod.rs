@@ -449,13 +449,7 @@ impl Editor {
             .to_path_buf();
         // Where a controller lay when the show was saved says nothing of where it is now.
         project.game.controller_location = None;
-        let (mut sources, errors) = SourceSet::open_with(&project, &base, &cameras);
-        sources.poll();
-        let status = if errors.is_empty() {
-            String::from("ready")
-        } else {
-            format!("{} piece(s) of content failed to open", errors.len())
-        };
+        let (sources, status) = Self::open_content(&project, &base, &cameras);
         Self {
             project,
             path,
@@ -545,6 +539,22 @@ impl Editor {
             master_fade: master_fade::MasterRamp::default(),
         }
         .with_sources(sources)
+    }
+
+    /// Opens a project's content, and says for the status bar how that went.
+    fn open_content(
+        project: &Project,
+        base: &Path,
+        cameras: &Arc<dyn CameraBackend>,
+    ) -> (SourceSet, String) {
+        let (mut sources, errors) = SourceSet::open_with(project, base, cameras);
+        sources.poll();
+        let status = if errors.is_empty() {
+            String::from("ready")
+        } else {
+            format!("{} piece(s) of content failed to open", errors.len())
+        };
+        (sources, status)
     }
 
     fn with_sources(mut self, sources: SourceSet) -> Self {
