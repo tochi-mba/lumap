@@ -37,7 +37,7 @@ with a test:
    and the movement. The same seed gives the same show; *Try another* changes the seed.
 **Files.** new `autoshow/plan.rs`, `autoshow/mod.rs`, `autoshow/looks.rs` (tint, density),
 `cues.rs` (an `ease` field, default straight), `soundtrack.rs`.
-**Needs.** `looks-on-the-beat` and `the-parts-of-a-song`; better with `better-ears-for-songs`.
+**Needs.** `the-parts-of-a-song`; better with `better-ears-for-songs`.
 **Risk and fallback.** Taste. Ship with the old maker behind *Show maker style* for one version
 and compare on the wall. With no parts known, today's groups of bars feed the same plan.
 **Done when.** For a made song: same group, same scene; the last beat before the last big part is

@@ -27,7 +27,7 @@ controller.
   `sound-delay-that-measures-itself`.
 **Files.** `cues.rs`, `music.rs`, `jukebox.rs`, `bus.rs`, `show_mode.rs`, `routes.rs` and
 `remote.js`, pad mapping.
-**Needs.** `go-and-back-move-by-part`; *Calmer* and *Bigger* need `a-show-with-a-story`.
+**Needs.** Nothing; *Calmer* and *Bigger* need `a-show-with-a-story`.
 **Risk and fallback.** Too many buttons: in a narrow window they fold into *More*, with *Plain
 light* and black always out.
 **Done when.** Fake player: *Hold here* for three rounds then release keeps every later cue on its
