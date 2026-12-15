@@ -182,15 +182,18 @@
 <h1 id="files-settings-and-updates">Files, settings and updates</h1>
 <p>Where lumap keeps your shows and your settings, and how it keeps itself current.</p>
 <h2 id="show-files">Show files <a class="heading-link" href="#show-files" aria-label="Link to: Show files"><span aria-hidden="true">#</span></a></h2>
-<p>Projects are TOML with a <code>schema_version</code>; older files are migrated on load and
-<code>lumap migrate</code> rewrites them. Media paths are stored relative to the project file when
-possible. <code>lumap validate</code> reports every broken reference or degenerate warp.</p>
+<p>A show is one file whose name ends in <code>.lumap.toml</code>. It is plain text you can read: see
+<a href="../reference/project-file.html">The show file</a>. Films and pictures stay beside it, and the show file
+only says where they are. A show made with an older lumap is brought up to date when you open it;
+<code>lumap migrate</code> writes the new form back to the file. <code>lumap validate</code> reports every broken reference or degenerate <a class="term" data-term="warp" href="../design/surfaces.html">warp</a>.</p>
 <h2 id="settings">Settings <a class="heading-link" href="#settings" aria-label="Link to: Settings"><span aria-hidden="true">#</span></a></h2>
 <p>Preferences live in <code>settings.toml</code> in the OS config directory (<code>%APPDATA%\lumap</code> on
-Windows; <code>LUMAP_CONFIG_DIR</code> overrides): recent files, OSC port, MIDI port, OSC feedback
+Windows; <code>LUMAP_CONFIG_DIR</code> overrides): recent files, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> port, <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> port, OSC feedback
 target, remote port, grid, snap, edit-on-wall, autosave interval, ffmpeg path and whether to
 skip the welcome screen. <em>Start with Windows</em> is not kept there but in Windows' own list of
-start-up apps (see <a href="../ambient/after-a-restart.html">Keep the room running</a>).</p>
+start-up apps (see <a class="term" data-term="keep-the-room-running" href="../ambient/after-a-restart.html">Keep the room running</a>).</p>
+<p><em>Show the start page when lumap opens</em> decides whether you see the welcome screen first or go straight
+to the editor.</p>
 <h2 id="larger-text-and-screen-readers">Larger text and screen readers <a class="heading-link" href="#larger-text-and-screen-readers" aria-label="Link to: Larger text and screen readers"><span aria-hidden="true">#</span></a></h2>
 <p><em>Text size</em> in <em>Menu ▸ Settings…</em>, also at the bottom of the welcome page, is <em>Normal</em>, <em>Large</em> or
 <em>Larger</em>. It changes lumap's own windows; the picture on the wall stays as it is. Every control has
@@ -199,15 +202,17 @@ a name that a screen reader (Narrator on Windows) can read.</p>
 <p>Video needs <code>ffmpeg</code> and <code>ffprobe</code>. lumap looks, in order, at the ffmpeg path in the settings
 (the <code>LUMAP_FFMPEG</code> environment variable; <code>LUMAP_FFPROBE</code> names ffprobe separately), then at
 <code>ffmpeg\ffmpeg.exe</code> or <code>ffmpeg.exe</code> beside its own executable (the copy the Windows installer
-ships), then at the PATH. The show inspector says which one is in use. The bundled copy is an
+ships), then at the PATH. The show <a class="term" data-term="inspector" href="window.html#design">inspector</a> says which one is in use. The bundled copy is an
 LGPL build; its licence and origin are in <code>ffmpeg\LICENSE.txt</code> and <code>ffmpeg\VERSION.txt</code> next
 to it.</p>
+<p>To use a copy of your own, open <em>Menu ▸ Settings…</em> and type its place in <em>ffmpeg path</em>, or press <em>Browse…</em>
+beside it (a screen reader says <em>Browse ffmpeg path</em>).</p>
 <h2 id="updates">Updates <a class="heading-link" href="#updates" aria-label="Link to: Updates"><span aria-hidden="true">#</span></a></h2>
-<p>Once a day, and never while show mode is on or an output window is open, lumap asks GitHub
+<p>Once a day, and never while <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> is on or an output window is open, lumap asks GitHub
 whether a newer release exists. <em>Updates</em> under <em>Menu ▸ Settings… ▸ Keeping lumap current</em>
 decides what happens next: <em>Download automatically</em> (the default) fetches the installer in the
-background and offers <em>Install and restart</em> once it has been checked against the release's
-SHA-256; <em>Notify only</em> shows a line in the status bar and downloads only when asked; <em>Off
+background and offers <em>Install and restart</em> once lumap has checked that the download is complete and
+is ours; <em>Notify only</em> shows a line in the status bar and downloads only when asked; <em>Off
 (manual only)</em> never looks by itself. <em>Check for updates</em> asks at once. Installing always asks: lumap saves, closes, the installer replaces it and opens it
 again. Later keeps the offer quiet for a day; Skip never offers that version again. Developer
 builds (any version that is not <code>x.y.z</code>) do not update. Downloads live in
@@ -238,5 +243,6 @@ builds (any version that is not <code>x.y.z</code>) do not update. Downloads liv
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

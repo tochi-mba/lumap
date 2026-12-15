@@ -82,6 +82,35 @@ html{scroll-padding-top:88px}
 .docs-page li + li{margin-top:.5em}
 .docs-page a{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 .docs-page a:hover{text-decoration-thickness:2px}
+/* A word with an explanation behind it: quieter than a link that takes you somewhere. */
+.docs-page .term{color:inherit;text-decoration:underline dotted var(--muted) 1px}
+.docs-page .term:hover,.docs-page .term:focus-visible{text-decoration:underline solid var(--signal) 2px}
+/* In the glossary: the pages that use a word, quieter than what it means. */
+.docs-page .used-on,.docs-page .used-on + details{margin-top:.6em;font-size:14px;line-height:1.6;color:var(--muted)}
+.docs-page .used-on a,.docs-page .used-on + details a{color:var(--muted)}
+.docs-page .used-on a:hover,.docs-page .used-on + details a:hover{color:var(--signal)}
+.docs-page .used-on + details{margin-top:0}
+.docs-page .used-on + details summary{font-weight:400}
+.docs-page .term-back{margin-top:.6em;font-size:15px}
+.docs-page .term-back a{display:inline-flex;align-items:center;min-height:44px}
+.docs-page .term-back a::before{content:"<";margin-right:8px;color:var(--muted)}
+/* What a term means: a box beside it, or a sheet from the foot of a touch screen. */
+.term-box{position:absolute;z-index:60;width:max-content;max-width:min(340px,calc(100vw - 16px));padding:12px 14px;border:1px solid var(--muted);border-radius:var(--radius-m);background:var(--raised);color:var(--text);font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.term-box[hidden]{display:none}
+.term-box > *{display:block}
+.term-says{margin-top:4px}
+.term-more{margin-top:8px;font-size:13px;color:var(--muted)}
+.term-sheet{width:100%;max-width:640px;margin:auto auto 0;padding:22px 20px calc(20px + env(safe-area-inset-bottom));border:1px solid var(--muted);border-bottom:0;border-radius:var(--radius-l) var(--radius-l) 0 0;background:var(--raised);color:var(--text);font-size:17px;line-height:1.6}
+.term-sheet::backdrop{background:rgba(0,0,0,.6)}
+.term-sheet h2{font-size:22px}
+.term-buttons{display:flex;gap:12px;margin-top:18px}
+.term-buttons > *{flex:1;justify-content:center}
+@media(prefers-reduced-motion:no-preference){
+  .term-box{animation:term-in .12s ease-out}
+  .term-sheet[open]{animation:term-up .18s ease-out}
+  @keyframes term-in{from{opacity:0}}
+  @keyframes term-up{from{transform:translateY(40px);opacity:0}}
+}
 .docs-page code{font-size:.86em;overflow-wrap:anywhere}
 .docs-page pre code{overflow-wrap:normal}
 .docs-page kbd{font-size:.82em;white-space:nowrap}
@@ -157,7 +186,7 @@ html{scroll-padding-top:88px}
 /* On paper: the text in black on white, with the addresses of links, and nothing to press. */
 @media print{
   html,body.docs{background:#fff;color:#000;font-size:11pt}
-  .site-header,.site-footer,.docs-sidebar,.page-toc,.docs-foot,.docs-find,.heading-link,.copy-button,.skip-link{display:none!important}
+  .site-header,.site-footer,.docs-sidebar,.page-toc,.docs-foot,.docs-find,.heading-link,.copy-button,.skip-link,.term-box,.term-sheet,.term-back{display:none!important}
   .docs .container{width:auto;margin:0}
   .docs-layout,.docs-cards{display:block;padding:0}
   .docs-page{max-width:none;font-size:11pt;line-height:1.5}
@@ -165,7 +194,8 @@ html{scroll-padding-top:88px}
   .docs-page :is(h2,h3,h4){break-after:avoid;border-color:#999}
   .docs-page a{color:#000}
   .docs-page p a[href]:not([href^="#"])::after,.docs-page li a[href]:not([href^="#"])::after{content:" (" attr(href) ")";font-size:.85em;overflow-wrap:anywhere}
-  .breadcrumbs a[href]::after{content:none!important}
+  .breadcrumbs a[href]::after,.docs-page .term::after{content:none!important}
+  .docs-page .term{text-decoration:none}
   .docs-page code,.docs-page kbd,.code-block pre{background:#fff;color:#000;border-color:#999}
   .code-block,.callout,.table-wrap,.studio-tag,.docs-card,.api-table :is(th,td){background:#fff!important;color:#000;border-color:#999}
   .callout-warning > p:first-child > strong:first-child{color:#000}

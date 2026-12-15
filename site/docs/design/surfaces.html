@@ -172,12 +172,28 @@
 <p>Add a surface and set how strong, how bright and how much of its content shows.</p>
 <p>A <strong>surface</strong> puts a source on an output. Add one with <em>+ surface</em> (an output must be
 selected or exist).</p>
-<p><strong>Opacity</strong> and <strong>Level</strong> (both in percent; Level is the brightness trim that <em>Balance
-levels</em> sets), <strong>blend mode</strong> (normal, add, multiply, screen) and <strong>crop</strong> are in the
-inspector's <em>Transform</em> tab. Drag the crop rectangle on the preview: what it leaves out is
+<p><strong>Opacity</strong> and <strong>Level</strong> (both in percent; Level is the brightness trim that <em><a class="term" data-term="balance-levels" href="picking-surfaces.html">Balance
+levels</a></em> sets), <strong><a class="term" data-term="blend-mode" href="#blend-modes">blend mode</a></strong> and <strong>crop</strong> are in the inspector's <em>Transform</em> tab. Drag the crop rectangle on the preview: what it leaves out is
 dimmed, the crop reads in percent, and <em>Reset crop</em> goes back to the whole picture.
 <em>Precise</em> has each corner by name (<em>Top left</em>, <em>Top right</em>, ...) with its X and Y in
 projector pixels.</p>
+<p><em>Crop preview</em> is that picture with the rectangle on it. Under <em>Arrange</em> are the buttons that line a
+surface up, turn it and move it in front or behind.</p>
+<p><strong>Also called</strong> takes the names people use for a surface, with commas between them, such as &quot;the
+shelf, the big wall&quot;. The <a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a> and the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> then know which
+one you mean.</p>
+<p>Surfaces can share one picture, so that it runs across all of them. <em>A picture of its own</em> takes a
+surface out again: it then shows the whole picture by itself.</p>
+<h2 id="blend-modes">Blend modes <a class="heading-link" href="#blend-modes" aria-label="Link to: Blend modes"><span aria-hidden="true">#</span></a></h2>
+<p>The <strong>blend mode</strong> says how a surface mixes with what lies under it:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Blend modes"><table class="api-table">
+<thead><tr><th scope="col">Blend mode</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td><em>Normal</em></td><td>Covers what is under it.</td></tr>
+<tr><td><em>Brighten (add)</em></td><td>Adds its light to what is under it. Two bright pictures burn out to white.</td></tr>
+<tr><td><em>Light (screen)</em></td><td>Adds its light more gently, and never goes past white.</td></tr>
+<tr><td><em>Darken (multiply)</em></td><td>Only takes light away: white leaves what is under it as it is, black hides it.</td></tr>
+</tbody></table></div>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -205,5 +221,6 @@ projector pixels.</p>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

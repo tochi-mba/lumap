@@ -7,8 +7,9 @@ related: [beat-cut.md, ../rig/camera.md]
 Film the wall through the camera, with the music, and cut the film to the beat.
 
 *Record the show* on the **Recording** card in Perform (or `R`, `/record/start`, the phone remote's button) films
-the wall through the show's camera into a video file: H.264, 30 pictures a second, the camera's
-own size up to 1920x1080, **with the show's music** (AAC) when music played. *Record shows*, there and in Settings, chooses
+the wall through the show's camera into a video file that every phone and computer plays: 30
+pictures a second, the camera's own size up to 1920x1080, **with the show's music** when music
+played. *Record shows*, there and in Settings, chooses
 which shows are recorded without being asked: *Never*, *Ticked in the playlist* (the shows
 with *Record this show* ticked in the **Show playlist**) or *Every live show* (from going live
 until the show ends, a whole playlist as one film; the check before going live then holds the
@@ -48,6 +49,11 @@ the running time is in the top bar and on the show-mode screen.
   full disk), the silent video is kept and the result says why. A recording made while no
   music played is left exactly as it was filmed. Only the show's own music is recorded, not
   the room.
+- **Films from several cameras can be lined up.** The **sync flash** is half a second of light from
+  the projectors at the start of each take. lumap looks for it in every film and lines them up by
+  it. Once the show has more than one camera, tick *Flash the projectors to line the cameras up* on
+  the Recording card. It never flashes while a show runs. Choose the cameras under *Other cameras that
+  film each take:* before you start; while a recording runs the choice is fixed.
 - **It cannot hurt the show.** The film is written by a thread of its own. When the computer is
   too busy to keep up, pictures are left out of the film and the result says how much is
   missing; the show is not slowed.
@@ -62,5 +68,4 @@ the running time is in the top bar and on the show-mode screen.
 - A recording started by hand runs until you stop it, also after the show ends. Opening or
   starting another show ends it. Updates never install while one is being written.
 - It needs ffmpeg (the Windows installer brings it; see *Where ffmpeg comes from*). lumap uses
-  the first H.264 encoder that ffmpeg has and that works on this computer, and MPEG-4 when
-  there is none.
+  the fastest way of writing the film that works on this computer.

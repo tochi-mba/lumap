@@ -166,28 +166,89 @@
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#what-the-controller-light-does">What the controller light does</a></li>
+          <li class="level-2"><a href="#light-bridge">Light Bridge</a></li>
+          <li class="level-2"><a href="#who-gets-the-light">Who gets the light</a></li>
+          <li class="level-2"><a href="#breathing-and-flashes">Breathing and flashes</a></li>
+          <li class="level-2"><a href="#try-the-light-and-the-motors-by-hand">Try the light and the motors by hand</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#ambient">Ambient</a></li><li aria-current="page">The room lamp</li></ol></nav>
 <h1 id="the-room-lamp">The room lamp</h1>
-<p>Let a controller's light bar glow with the room.</p>
-<p>The <strong>Room Lamp</strong> panel is in the right rail of the Ambient workspace. It lights every
+<p>Let the light on your game controller glow with the room.</p>
+<p>The <strong>Room Lamp</strong> panel is in the right rail of the <a class="term" data-term="ambient" href="room-switch.html">Ambient</a> <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>. It lights every
 controller you use as a lamp in the colours of the room, so some PlayStation controllers can stand
 on shelves as lamps while others are for playing. To make a controller a lamp and tell lumap where
 it stands, see <a href="controller-lamps.html">Controllers as lamps</a>. With no lamp chosen, Player 1's
 controller is the lamp.</p>
-<p>When several things want the light at once, the first of these wins: a blackout, a notification, a
-game, <em>Lamp Off</em>, a shade you hold by hand, the ambient scene, then the show's cue.</p>
+<h2 id="what-the-controller-light-does">What the controller light does <a class="heading-link" href="#what-the-controller-light-does" aria-label="Link to: What the controller light does"><span aria-hidden="true">#</span></a></h2>
+<p>Under <strong>Controller Lamp</strong> in the panel, choose one of four:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What the controller light does"><table class="api-table">
+<thead><tr><th scope="col">Choice</th><th scope="col">What the light does</th></tr></thead>
+<tbody>
+<tr><td><em>Follow Show</em></td><td>It takes the colour of the show: what the cues, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> or the <em>Shade</em> buttons give it. Tick <em>Hold my shade</em> to keep the shade you picked between shows as well.</td></tr>
+<tr><td><em>Ambient Glow</em></td><td>It glows one calm shade while the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> is up. A show's cues still take it over.</td></tr>
+<tr><td><em>Light Bridge</em></td><td>Light travels between the wall and the controller. See <a href="#light-bridge">Light Bridge</a>.</td></tr>
+<tr><td><em>Lamp Off</em></td><td>It stays dark, except for a flash from a game or a notification.</td></tr>
+</tbody></table></div>
+<p>Ambient Glow has two kinds. <em>Fixed shade</em> keeps one colour, which you choose beside it (<em>Amber shade</em>
+and <em>Cool mist</em> are ready-made). <em>Solar Sun</em>
+lets the colour walk through the day, from dawn to night, with today's real sunrise and sunset when
+the scene <a href="day-parts.html#follow-the-real-sun">follows the real sun</a>.</p>
+<p>Tick <em>Glow through shows</em> to keep the glow, or the Light Bridge, going while a show runs, instead of
+giving the light to the <a class="term" data-term="cue" href="../perform/cues.html">cues</a>.</p>
+<p><em>Lamp glow</em> sets how bright the light is, whatever gives it its colour. If you pick a shade while
+something else has the lamp, lumap switches to Follow Show and holds that shade, so you see it at
+once. The right-click menu of the choices calls that <em>Hold this shade (Follow Show, holding it)</em>.</p>
+<h2 id="light-bridge">Light Bridge <a class="heading-link" href="#light-bridge" aria-label="Link to: Light Bridge"><span aria-hidden="true">#</span></a></h2>
+<p>Light leaves your wall, slides into your game controller, and comes back out onto the wall. A ball
+of light crosses the wall to where the controller stands. The controller's own light takes over and
+slowly changes colour. Then the light bursts back out and flies to another part of the wall. One
+round takes 12 seconds, and it goes on for as long as the ambient scene is up. The room and the
+thing on your shelf then feel like one piece.</p>
+<p><strong>Before you start:</strong> you need a controller with a light (the ones for a PlayStation 5 or a
+PlayStation 4 have one), a <a href="../rig/scan.html">scan</a> of the room, and an
+<a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> that is up.</p>
+<ol>
+<li>Stand the controller where a projector shines on it and the camera sees its light.</li>
+<li>In the <a class="term" data-term="ambient" href="room-switch.html">Ambient</a> workspace, open <strong>Room Lamp</strong> and choose <em>Light Bridge</em>.</li>
+<li>Press <em>Locate controller</em>. Its light turns white for about a second while the camera finds it.</li>
+</ol>
+<p>You should see the two steps in the panel read <em>Controller OK</em> and <em>In the beam</em>, and the first ball
+of light on the wall. If the first step says <em>Turn the controller on</em>, lumap sees no controller. If
+the second says <em>Locate in beam</em>, it does not know yet where the controller stands.</p>
+<p>The panel names each part of the round as it happens: <em>Approaching controller</em>, <em>Entering
+controller</em>, <em>Inside controller</em> and <em>Launching to room</em>.
+Until lumap knows where the controller stands, the controller glows one steady
+shade and nothing crosses the wall. If you move it, locate it again. With several controllers as
+lamps, all of them go in step.</p>
+<h2 id="who-gets-the-light">Who gets the light <a class="heading-link" href="#who-gets-the-light" aria-label="Link to: Who gets the light"><span aria-hidden="true">#</span></a></h2>
+<p>When several things want the light at once, the first of these wins: a <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>, a notification, a
+game, <em><a class="term" data-term="lamp-off" href="#what-the-controller-light-does">Lamp Off</a></em>, a shade you hold by hand, the ambient scene, then the show's cue. Point at
+<em>Priority</em> in the panel to read this order there. <em>Active owner</em> names the one that has the light
+now.</p>
 <h2 id="breathing-and-flashes">Breathing and flashes <a class="heading-link" href="#breathing-and-flashes" aria-label="Link to: Breathing and flashes"><span aria-hidden="true">#</span></a></h2>
-<p>An atmosphere sets the room lamp's ambient shade, how it follows the day and its effect
+<p>An <a class="term" data-term="atmosphere" href="atmospheres.html">atmosphere</a> sets the room lamp's ambient shade, how it follows the day and its effect
 (the first four hold their shade steady), so choosing one after another leaves no effect of
-the last behind. The controller can also be sent the gentle rumbles by name over OSC:
+the last behind. The controller can also be sent the gentle rumbles by name over <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>:
 <code>/game/rumble breath_in</code>, <code>breath_out</code> and <code>milestone</code> (two soft taps).</p>
 <p>The lamp's <em>Paced breath</em> follows the <em>Breath pacer</em> on the wall when there is one (in an
-ambient piece or on a surface): its rhythm (box, 4-7-8 or coherent) and its clock, so the
-petal, the lamp and the breath rumble turn together; with no pacer on the wall it keeps its
-own 5.5 s in and 5.5 s out. A <em>Status tiles</em> badge that turns to something that needs eyes
-(open, alert, leak, offline and the like) flashes the room lamp once, briefly, never during
-a blackout and never over a notification already flashing.</p>
+ambient piece or on a surface): its rhythm (box, <a class="term" data-term="breathing-pattern" href="../design/widgets.html">4-7-8</a> or coherent) and its clock, so the
+petal, the lamp and the breath <a class="term" data-term="rumble" href="../rig/sticks-and-rumble.html">rumble</a> turn together; with no pacer on the wall it keeps its
+own 5.5 s in and 5.5 s out. A <em><a class="term" data-term="status-tiles" href="../design/room-widgets.html">Status tiles</a></em> badge that turns to something that needs eyes
+(open, alert, leak, offline and the like) flashes the room lamp once when <em>Flash on tile alerts</em> is ticked, briefly, never during
+a <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> and never over a notification already flashing.</p>
+<h2 id="try-the-light-and-the-motors-by-hand">Try the light and the motors by hand <a class="heading-link" href="#try-the-light-and-the-motors-by-hand" aria-label="Link to: Try the light and the motors by hand"><span aria-hidden="true">#</span></a></h2>
+<p><em>Granular motor, speed &amp; lightbar lab</em> is folded away at the end of the panel. It is for trying
+things out: how strong each of the controller's two motors shakes, how fast, for how long, and how
+the light flashes. The ready-made <a class="term" data-term="rumble" href="../rig/sticks-and-rumble.html">rumbles</a> go up to <em>Max 100%</em>, both motors at full strength.</p>
+<p><em>React to game events</em> lets what happens in a game colour the light. Untick it and a game leaves the
+light alone.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -215,5 +276,6 @@ a blackout and never over a notification already flashing.</p>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

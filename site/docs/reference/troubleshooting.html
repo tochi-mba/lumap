@@ -219,10 +219,10 @@ most lines have a button that fixes them. Its lines are explained in
 <a href="#the-go-live-check">The go-live check</a> below.</p>
 <h2 id="projectors">Projectors <a class="heading-link" href="#projectors" aria-label="Link to: Projectors"><span aria-hidden="true">#</span></a></h2>
 <h3 id="nothing-on-the-wall">Nothing on the wall <a class="heading-link" href="#nothing-on-the-wall" aria-label="Link to: Nothing on the wall"><span aria-hidden="true">#</span></a></h3>
-<p>Likely causes: the projector window is not open, the projector is on another display, blackout
+<p>Likely causes: the projector window is not open, the projector is on another display, <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>
 is on, or the master is at 0.</p>
 <ol>
-<li>Look at the output pill on the right of the top bar. <code>Output: Off</code> means no projector window
+<li>Look at the <a class="term" data-term="output-pill" href="../get-started/top-bar.html">output pill</a> on the right of the top bar. <code>Output: Off</code> means no projector window
 is open: click it and choose <strong>Show on wall</strong>.</li>
 <li>If the line above the canvas says <em>The wall is black. Blackout is on.</em>, press <kbd>B</kbd> (or <strong>Exit blackout</strong>).</li>
 <li>Press <kbd>F10</kbd>. If it says <em>Blackout is on: the wall stays dark until it is lifted</em> or <em>The
@@ -238,12 +238,12 @@ projector display is unplugged. Reconnect or pick another monitor.</em>). The go
 <ol>
 <li>Check the cable and that the projector is on, then click the output pill and <strong>Rescan
 displays</strong>.</li>
-<li>In Rig, select the projector and pick its display under <strong>Display</strong>. A display that is not
+<li>In <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, select the projector and pick its display under <strong>Display</strong>. A display that is not
 plugged in shows as <em>(not connected)</em>.</li>
 <li>With several projectors, <strong>One projector per display</strong> in Rig puts one on each display.</li>
 </ol>
 <p>If the projector is missing on show day, <strong>Open Wall Sim</strong> in the <em>Projector unplugged</em> bar
-lets you rehearse on the photo of the scanned room. See <a href="../get-started/wall-sim.html">Wall Sim</a>.</p>
+lets you rehearse on the photo of the scanned room. See <a class="term" data-term="wall-sim" href="../get-started/wall-sim.html">Wall Sim</a>.</p>
 <h3 id="the-wall-shows-the-windows-desktop">The wall shows the Windows desktop <a class="heading-link" href="#the-wall-shows-the-windows-desktop" aria-label="Link to: The wall shows the Windows desktop"><span aria-hidden="true">#</span></a></h3>
 <p>The projector window is not open, or Windows put its desktop on the projector.</p>
 <ol>
@@ -260,9 +260,9 @@ see <a href="#the-cameras-picture-is-on-its-side">The camera's picture is on its
 <li>In Rig, with no projector selected, press <strong>Suggest blends</strong> (from where the projectors are
 placed; it is greyed out until two projectors are placed) or, once two projectors are scanned, <strong>Use measured blends</strong> (from where their light
 really overlaps).</li>
-<li>Put the <strong>Blend check (white)</strong> test pattern on both projectors: the overlap should be as
+<li>Put the <strong>Blend check (white)</strong> <a class="term" data-term="test-pattern" href="../rig/test-patterns.html">test pattern</a> on both projectors: the overlap should be as
 bright as the rest.</li>
-<li>If it is brighter or darker, put <strong>Grey steps</strong> on and change the blend gamma of the shown
+<li>If it is brighter or darker, put <strong>Grey steps</strong> on and change the <a class="term" data-term="blend-gamma" href="../rig/edge-blending.html">blend gamma</a> of the shown
 projector with <kbd>Alt+[</kbd> and <kbd>Alt+]</kbd> until the steps match across the seam.</li>
 </ol>
 <p>See <a href="../rig/edge-blending.html">Blending</a>.</p>
@@ -295,8 +295,8 @@ curtains or check after dark.</li>
 <p>That is lumap's sign for content that failed to open: a file that moved, a video with no
 ffmpeg, a camera that is not there. The status bar says <em>2 pieces of content failed to open</em>.</p>
 <ol>
-<li>Select the surface and look at its content in the inspector.</li>
-<li>If the file moved, press <strong>Relink file…</strong> and pick it again (in the Library, right-click the
+<li>Select the surface and look at its content in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>.</li>
+<li>If the file moved, press <strong>Relink file…</strong> and pick it again (in the <a class="term" data-term="library" href="../design/library.html">Library</a>, right-click the
 tile for <strong>Relink file...</strong>).</li>
 <li>If it is a video, see the next entry.</li>
 </ol>
@@ -314,7 +314,7 @@ or reinstall lumap, which brings its own.</li>
 </ol>
 <p>See <a href="../get-started/files.html#where-ffmpeg-comes-from">Where ffmpeg comes from</a>.</p>
 <h3 id="no-sound">No sound <a class="heading-link" href="#no-sound" aria-label="Link to: No sound"><span aria-hidden="true">#</span></a></h3>
-<p>Songs and ambient sounds need <code>ffplay</code>, which comes with ffmpeg. The go-live check says <em>The
+<p>Songs and <a class="term" data-term="soundscape" href="../ambient/sound.html">ambient sounds</a> need <code>ffplay</code>, which comes with ffmpeg. The go-live check says <em>The
 music needs ffplay beside ffmpeg, and lumap cannot find it</em>; the health pill says <em>Sound: no
 player</em>.</p>
 <ol>
@@ -333,15 +333,15 @@ heaviest content.</p>
 <li>Close other heavy apps (browsers with video, games, screen recorders).</li>
 <li>Hover the frame-rate readout in the status bar: <em>Heaviest sources</em> names what costs the most.
 Use a lighter look there, or a smaller video.</li>
-<li>Plug a laptop in: on battery, Windows slows the graphics card.</li>
+<li>Plug a laptop in: on battery, Windows slows the <a class="term" data-term="gpu" href="requirements.html#graphics">graphics card</a>.</li>
 </ol>
 <h3 id="a-spout-sender-is-not-found">A Spout sender is not found <a class="heading-link" href="#a-spout-sender-is-not-found" aria-label="Link to: A Spout sender is not found"><span aria-hidden="true">#</span></a></h3>
-<p>The Game Mode card says <em>Waiting for Spout sender &quot;lumap-game&quot;…</em>.</p>
+<p>The <a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> card says <em>Waiting for Spout sender &quot;lumap-game&quot;…</em>.</p>
 <ol>
-<li>Start the game or app first, and check its Spout sender name matches (leave the name blank
+<li>Start the game or app first, and check its <a class="term" data-term="spout" href="../design/media.html">Spout</a> sender name matches (leave the name blank
 to take the active sender).</li>
-<li>If it says <em>Waiting for &quot;lumap-game&quot;: Ambient Mode is covering the wall.</em>, hide the ambient
-scene (<kbd>A</kbd>).</li>
+<li>If it says <em>Waiting for &quot;lumap-game&quot;: Ambient Mode is covering the wall.</em>, hide the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient
+scene</a> (<kbd>A</kbd>).</li>
 </ol>
 <p>See <a href="../developers/game-kit.html">The game kit</a>.</p>
 <h2 id="camera-and-scan">Camera and scan <a class="heading-link" href="#camera-and-scan" aria-label="Link to: Camera and scan"><span aria-hidden="true">#</span></a></h2>
@@ -384,7 +384,7 @@ camera's view</em>.</p>
 surfaces: close the curtains or scan after dark.</em></p>
 <ol>
 <li>Close the curtains, or scan after dark.</li>
-<li>Or tick <strong>Scan carefully (slower, for daylight)</strong> on Rig's <strong>Camera</strong> card, or press <strong>Try
+<li>Or tick <strong>Scan carefully (slower, for daylight)</strong> on <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>'s <strong>Camera</strong> card, or press <strong>Try
 again carefully (slower, for daylight)</strong>. It takes two or three times as long.</li>
 </ol>
 <h3 id="outlines-land-beside-the-real-edges">Outlines land beside the real edges <a class="heading-link" href="#outlines-land-beside-the-real-edges" aria-label="Link to: Outlines land beside the real edges"><span aria-hidden="true">#</span></a></h3>
@@ -399,34 +399,34 @@ place the surface.</li>
 or <strong>Rotate right</strong> (and <strong>Mirror</strong> if needed). See <a href="../rig/camera.html">The camera</a>.</p>
 <h2 id="control">Control <a class="heading-link" href="#control" aria-label="Link to: Control"><span aria-hidden="true">#</span></a></h2>
 <h3 id="a-midi-controller-is-not-listed-or-stops-answering">A MIDI controller is not listed or stops answering <a class="heading-link" href="#a-midi-controller-is-not-listed-or-stops-answering" aria-label="Link to: A MIDI controller is not listed or stops answering"><span aria-hidden="true">#</span></a></h3>
-<p>The MIDI card says <em>No MIDI controller found. Plug one in: it shows here by itself.</em> or <em>X is no
+<p>The <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> card says <em>No MIDI controller found. Plug one in: it shows here by itself.</em> or <em>X is no
 longer connected. Plug it in again: lumap connects it by itself.</em></p>
 <ol>
 <li>Plug it in (directly, not through a hub if you can) and wait a few seconds, or press
 <strong>Refresh MIDI ports</strong>.</li>
-<li>Close other apps that may hold it (a DAW, the maker's editor).</li>
+<li>Close other apps that may hold it (a program for making music, the maker's own editor).</li>
 <li>If it says <em>The MIDI port did not open</em>, choose it again under <strong>MIDI port</strong> and press
 <strong>Open MIDI port</strong>.</li>
 </ol>
-<p>See <a href="../perform/control.html#midi-learn">MIDI learn</a>.</p>
+<p>See <a class="term" data-term="midi-learn" href="../perform/control.html#midi-learn">MIDI learn</a>.</p>
 <h3 id="osc-messages-do-not-arrive">OSC messages do not arrive <a class="heading-link" href="#osc-messages-do-not-arrive" aria-label="Link to: OSC messages do not arrive"><span aria-hidden="true">#</span></a></h3>
 <ol>
 <li>In Perform, <strong>Control</strong> tab, open <strong>Control from other apps (OSC)</strong>. <em>Not listening</em> means
 press <strong>Start listening</strong>.</li>
 <li><em>OSC port 9000 is already in use by another app</em> means another program took the port.
-DS4Windows' own OSC server often uses 9000 or 9001: turn it off, or give lumap another port
+<a class="term" data-term="ds4windows" href="../rig/controllers.html#setting-up-ds4windows">DS4Windows</a>' own OSC server often uses 9000 or 9001: turn it off, or give lumap another port
 (<code>lumap show --osc-port 9100</code>).</li>
 <li>Messages from another computer need <strong>Accept messages from other devices on this network</strong>
-ticked, and Windows Firewall must let lumap receive on that port.</li>
+ticked, and Windows <a class="term" data-term="firewall" href="../interactive/phone-remote.html">Firewall</a> must let lumap receive on that port.</li>
 <li>The card counts what arrives (<em>Listening on port 9000: 3 messages received</em>). If the count
 does not move, the messages are not reaching lumap.</li>
 </ol>
-<p>See <a href="../perform/control.html#osc">OSC</a>.</p>
+<p>See <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>.</p>
 <h3 id="the-phone-remotes-page-will-not-open">The phone remote's page will not open <a class="heading-link" href="#the-phone-remotes-page-will-not-open" aria-label="Link to: The phone remote's page will not open"><span aria-hidden="true">#</span></a></h3>
 <ol>
-<li>The phone must be on the same network as the computer. Turn off a VPN on either.</li>
+<li>The phone must be on the same network as the computer. Turn off a <a class="term" data-term="vpn" href="../interactive/phone-remote.html">VPN</a> on either.</li>
 <li>Under <strong>Remote network</strong>, pick the network the phone is on (or <strong>Rescan networks</strong> after
-joining another Wi-Fi). <em>Automatic</em> may pick a virtual network on a machine with WSL,
+joining another Wi-Fi). <em>Automatic</em> may pick a virtual network on a machine with <a class="term" data-term="wsl" href="../interactive/phone-remote.html">WSL</a>,
 Hyper-V or Docker.</li>
 <li>Windows Firewall must let lumap accept connections (allow it when Windows asks, on private
 networks).</li>
@@ -434,10 +434,10 @@ networks).</li>
 by itself.</li>
 </ol>
 <h3 id="the-phone-remote-asks-for-a-pin">The phone remote asks for a PIN <a class="heading-link" href="#the-phone-remote-asks-for-a-pin" aria-label="Link to: The phone remote asks for a PIN"><span aria-hidden="true">#</span></a></h3>
-<p>Type the six digits shown as <em>Pairing PIN</em> under <strong>Phone remote</strong> in lumap, or scan the QR code
+<p>Type the six digits shown as <em><a class="term" data-term="pin-1" href="../interactive/phone-remote.html">Pairing PIN</a></em> under <strong>Phone remote</strong> in lumap, or scan the QR code
 again. After several wrong PINs it says <em>too many pairing attempts; wait 30 seconds</em>.</p>
 <h3 id="the-phones-screen-goes-to-sleep">The phone's screen goes to sleep <a class="heading-link" href="#the-phones-screen-goes-to-sleep" aria-label="Link to: The phone's screen goes to sleep"><span aria-hidden="true">#</span></a></h3>
-<p>Tap the page once (<em>Tap once to keep the screen on</em>); it then says <em>Screen stays on</em>.</p>
+<p>Tap the page once (<em>Tap once to keep the screen on</em>); it then says <em><a class="term" data-term="screen-stays-on" href="../interactive/phone-remote.html">Screen stays on</a></em>.</p>
 <h2 id="files-and-updates">Files and updates <a class="heading-link" href="#files-and-updates" aria-label="Link to: Files and updates"><span aria-hidden="true">#</span></a></h2>
 <h3 id="a-show-will-not-open">A show will not open <a class="heading-link" href="#a-show-will-not-open" aria-label="Link to: A show will not open"><span aria-hidden="true">#</span></a></h3>
 <p>The editor shows the file's name and the reason. <em>project schema 5 is newer than this build
@@ -448,14 +448,14 @@ supports</em> means the show was saved by a newer lumap: update lumap.</p>
 rewrites the file in the current format.</li>
 </ol>
 <h3 id="recover-after-a-crash">Recover after a crash <a class="heading-link" href="#recover-after-a-crash" aria-label="Link to: Recover after a crash"><span aria-hidden="true">#</span></a></h3>
-<p>When an autosave holds edits the show does not, lumap asks <em>Recover autosave?</em> with when it was saved.
+<p>When an <a class="term" data-term="autosave" href="../get-started/files.html">autosave</a> holds edits the show does not, lumap asks <em>Recover autosave?</em> with when it was saved.
 <strong>Recover</strong> opens it (save to keep it), <strong>Discard</strong> keeps the show as it was. Autosaves sit
 beside the show as <code>&lt;name&gt;.autosave</code>; a show that was never saved has its own in the settings
 folder. lumap only asks after it ended with edits nobody saved or gave up: <em>Quit without saving</em>
 deletes the autosave.</p>
 <h3 id="media-moved">Media moved <a class="heading-link" href="#media-moved" aria-label="Link to: Media moved"><span aria-hidden="true">#</span></a></h3>
 <p>The go-live check says <em>Missing on the disk: ...</em> with the path. Press <strong>Choose content</strong>, then
-<strong>Relink file…</strong> in the inspector.</p>
+<strong>Relink file…</strong> in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>.</p>
 <h3 id="an-update-will-not-install">An update will not install <a class="heading-link" href="#an-update-will-not-install" aria-label="Link to: An update will not install"><span aria-hidden="true">#</span></a></h3>
 <p>Updates never install during a show or with a projector window open (<em>Close projector windows
 and leave show mode to check for updates.</em>). If a download fails it is offered again
@@ -465,7 +465,7 @@ run it.</p>
 <h2 id="after-a-restart-the-room-did-not-come-back">After a restart the room did not come back <a class="heading-link" href="#after-a-restart-the-room-did-not-come-back" aria-label="Link to: After a restart the room did not come back"><span aria-hidden="true">#</span></a></h2>
 <p>lumap starts with Windows only when the open show has <strong>Settings &gt; Keep the room running &gt; Keep
 the room running (start with Windows)</strong> ticked, and the show is saved. The status bar then shows
-<em>Keeping room</em>.</p>
+<em><a class="term" data-term="keeping-room" href="../ambient/after-a-restart.html">Keeping room</a></em>.</p>
 <ol>
 <li>Open the show, save it, tick the setting.</li>
 <li>If it says <em>Windows starts lumap with another show (or the last one opened)</em>, tick it again
@@ -482,7 +482,7 @@ The lines are advice: <strong>Go live anyway</strong> is always there.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: The go-live check"><table class="api-table">
 <thead><tr><th scope="col">Line you may see</th><th scope="col">What to do</th></tr></thead>
 <tbody>
-<tr><td><em>No projectors yet</em> / <em>Every projector is off in show mode</em></td><td><strong>Open Rig</strong>: add a projector in Rig, or turn one on in show</td></tr>
+<tr><td><em>No projectors yet</em> / <em>Every projector is off in show mode</em></td><td><strong>Open Rig</strong>: add a projector in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, or turn one on in show</td></tr>
 <tr><td><em>P1 has no display yet</em></td><td><strong>Place on free displays</strong>, or pick a display in Rig</td></tr>
 <tr><td><em>No surfaces yet</em></td><td><strong>Open Design</strong>: add a surface in Design</td></tr>
 <tr><td><em>1 surface still shows a test pattern</em></td><td><strong>Choose content</strong></td></tr>
@@ -492,10 +492,10 @@ The lines are advice: <strong>Go live anyway</strong> is always there.</p>
 <tr><td><em>The music has lost a file: ...</em></td><td><strong>Open the music</strong></td></tr>
 <tr><td><em>The music needs ffplay beside ffmpeg, and lumap cannot find it</em></td><td>See <a href="#no-sound">No sound</a></td></tr>
 <tr><td><em>Not checked with the camera since the scan</em></td><td><strong>Check with the camera</strong></td></tr>
-<tr><td><em>Moved since the scan: P1 (12 px)</em></td><td><strong>Re-align</strong></td></tr>
+<tr><td><em>Moved since the scan: P1 (12 px)</em></td><td><strong><a class="term" data-term="re-align" href="../rig/alignment.html#before-going-live">Re-align</a></strong></td></tr>
 <tr><td><em>The camera moved since the scan</em></td><td><strong>Scan again</strong></td></tr>
-<tr><td><em>Projector position not checked since opening</em></td><td><strong>Check position</strong></td></tr>
-<tr><td><em>The show will not be recorded: ...</em></td><td><strong>Open Settings</strong> (ffmpeg) or <strong>Open Rig</strong> (camera)</td></tr>
+<tr><td><em>Projector position not checked since opening</em></td><td><strong><a class="term" data-term="check-position" href="../rig/calibration-studio.html">Check position</a></strong></td></tr>
+<tr><td><em>The show will not be recorded: ...</em></td><td><strong>Open Settings</strong> (<a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a>) or <strong>Open Rig</strong> (camera)</td></tr>
 <tr><td><em>Blackout is on: the wall stays dark until it is lifted</em></td><td><strong>Lift the blackout</strong></td></tr>
 <tr><td><em>The master is at 0: nothing will be seen</em></td><td><strong>Master to full</strong></td></tr>
 <tr><td><em>Missing on the disk: ...</em></td><td><strong>Choose content</strong>, then relink</td></tr>
@@ -548,5 +548,6 @@ line under <code>[camera]</code> (and any under <code>[[camera.views]]</code>) c
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

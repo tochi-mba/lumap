@@ -458,7 +458,8 @@
         {
           "file": "reference/glossary.md",
           "title": "Glossary",
-          "description": "What each word in the app and in these docs means."
+          "description": "What each word in the app and in these docs means.",
+          "made_from": "docs/terms.json"
         },
         {
           "file": "reference/requirements.md",

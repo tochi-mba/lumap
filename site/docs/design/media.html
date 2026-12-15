@@ -170,7 +170,7 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Images, video and other content</li></ol></nav>
 <h1 id="images-video-and-other-content">Images, video and other content</h1>
 <p>Add your own files, and know every kind of content lumap has.</p>
-<p><em>Add media…</em> opens a file dialog; <em>Add frame folder…</em> (also in the Library's <em>+ Add</em> ▸
+<p><em>Add media…</em> opens a file dialog; <em>Add frame folder…</em> (also in the <a class="term" data-term="library" href="library.html">Library</a>'s <em>+ Add</em> ▸
 <em>Advanced</em>, beside <em>Spout receiver</em>) adds a numbered image sequence; or drop files anywhere on
 the window. What <em>+ Add</em> makes goes on the selected surfaces; with none selected the status
 line says to drag it onto one. The Library's <em>All</em> view opens on its first category of looks:
@@ -179,23 +179,23 @@ files) is not content: it joins the show's music, and lumap opens Perform on the
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Images, video and other content"><table class="api-table">
 <thead><tr><th scope="col">Kind</th><th scope="col">Notes</th></tr></thead>
 <tbody>
-<tr><td>Test pattern</td><td>Grid, bars, checker, ramp. The grid has a crosshair and a circle to reveal aspect errors: it is drawn at the shape of the surface that shows it, so the circle is round on the wall when the surface is mapped true</td></tr>
+<tr><td><a class="term" data-term="test-pattern" href="../rig/test-patterns.html">Test pattern</a></td><td>Grid, bars, checker, ramp. The grid has a crosshair and a circle to reveal aspect errors: it is drawn at the shape of the surface that shows it, so the circle is round on the wall when the surface is mapped true</td></tr>
 <tr><td>Solid</td><td>Colour with alpha</td></tr>
 <tr><td>Image</td><td>PNG, JPEG</td></tr>
 <tr><td>Video</td><td>Any format <code>ffmpeg</code> decodes. The installer bundles ffmpeg; see <a href="../get-started/files.html#where-ffmpeg-comes-from">Where ffmpeg comes from</a></td></tr>
 <tr><td>Sequence</td><td>Folder of numbered PNG/JPEG frames, or a GIF, with a frame rate</td></tr>
-<tr><td>Generator</td><td>61 patterns in nine groups, speed and tint: <strong>Scenes</strong> (painted rooms, windows and alcoves), <strong>Illusions</strong> (optical illusions tuned for a wall), <strong>Edges</strong> (edge chase, outline, scan), <strong>Facade</strong> (bricks, windows, blocks, wireframe, topographic contours, Bauhaus grid, sun shafts, CRT phosphor, kinetic moire), <strong>Nature</strong> (water, fire, aurora, stars, hearth embers, solar nebula, ink flow), <strong>Party</strong> (disco, kaleidoscope, Lissajous laser), <strong>Romance</strong> (hearts, candle), <strong>Seasonal</strong> (cherry blossom drift, autumn lanterns, frost crystal), <strong>Classic</strong> (plasma, noise, colour cycle, strobe, radar, grid pulse). With <code>audio_reactive = true</code> (<code>/source/&lt;id&gt;/audio_reactive</code>, off when not given) a generator moves with the songs and ambient sounds that play: the Lissajous laser's rays, the embers' sparks and the seasonal and architectural looks answer each beat in their own way, every other pattern dims a little between beats and comes back to full on each one; nothing changes while nothing plays, and the looks answer at most three beats a second. What a pattern does not light is true black, so the projector throws nothing there. A pattern is drawn at the shape of the surface that shows it; a scene painted from a tall photograph keeps the photograph's shape. The strobe flashes 2.5 times a second at speed 1; above 3 flashes a second (speed over 1.2) the inspector and <code>lumap validate</code> warn, because that can trigger seizures in people with photosensitive epilepsy</td></tr>
+<tr><td>Generator</td><td>61 patterns in nine groups, speed and tint: <strong>Scenes</strong> (painted rooms, windows and alcoves), <strong>Illusions</strong> (optical illusions tuned for a wall), <strong>Edges</strong> (edge chase, outline, scan), <strong>Facade</strong> (bricks, windows, blocks, wireframe, topographic contours, <a class="term" data-term="bauhaus-grid" href="looks.html#edges-walls-nature-and-the-rest">Bauhaus grid</a>, sun shafts, <a class="term" data-term="crt-phosphor" href="looks.html#edges-walls-nature-and-the-rest">CRT phosphor</a>, kinetic moire), <strong>Nature</strong> (water, fire, aurora, stars, hearth embers, solar nebula, ink flow), <strong>Party</strong> (disco, kaleidoscope, Lissajous laser), <strong>Romance</strong> (hearts, candle), <strong>Seasonal</strong> (cherry blossom drift, autumn lanterns, frost crystal), <strong>Classic</strong> (plasma, noise, colour cycle, strobe, radar, grid pulse). With <code>audio_reactive = true</code> (<code>/source/&lt;id&gt;/audio_reactive</code>, off when not given) a generator moves with the songs and <a class="term" data-term="soundscape" href="../ambient/sound.html">ambient sounds</a> that play: the Lissajous laser's rays, the embers' sparks and the seasonal and architectural looks answer each beat in their own way, every other pattern dims a little between beats and comes back to full on each one; nothing changes while nothing plays, and the looks answer at most three beats a second. What a pattern does not light is true black, so the projector throws nothing there. A pattern is drawn at the shape of the surface that shows it; a scene painted from a tall photograph keeps the photograph's shape. The strobe flashes 2.5 times a second at speed 1; above 3 flashes a second (speed over 1.2) the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> and <code>lumap validate</code> warn, because that can trigger seizures in people with photosensitive epilepsy</td></tr>
 <tr><td>Spout</td><td>Windows builds: any Spout sender by name (empty = the active sender)</td></tr>
-<tr><td>Room view</td><td>Other content laid over the camera's picture of the room, each scanned projector showing its share; see <a href="design-on-the-room.html">Design on the room</a></td></tr>
+<tr><td>Room view</td><td>Other content laid over the camera's picture of the room, each scanned projector showing its share; see <a class="term" data-term="room-view" href="design-on-the-room.html">Design on the room</a></td></tr>
 <tr><td>Room edges</td><td>The room's edges from a projector's scan, in camera space, as content for a room view</td></tr>
 <tr><td>Camera</td><td>The live picture of the show's camera; see <a href="camera-as-content.html">The camera as content</a></td></tr>
-<tr><td>Room, Paint</td><td>Room effects and painting with light or a hand; see <a href="room-effects.html">Room effects</a></td></tr>
-<tr><td>Clock, Notifications, Notice glow, Device status, Now playing, Widget</td><td>Live panels; see <a href="widgets.html">Widgets</a></td></tr>
-<tr><td>Pet, Illusion</td><td>A creature that walks the room and 3D illusions; see <a href="creatures-and-illusions.html">Mote and 3D illusions</a></td></tr>
+<tr><td>Room, Paint</td><td>Room effects and painting with light or a hand; see <a class="term" data-term="room-effect" href="room-effects.html">Room effects</a></td></tr>
+<tr><td>Clock, Notifications, Notice glow, <a class="term" data-term="device-status" href="status-and-now-playing.html">Device status</a>, Now playing, Widget</td><td>Live panels; see <a class="term" data-term="widget" href="widgets.html">Widgets</a></td></tr>
+<tr><td>Pet, Illusion</td><td>A <a class="term" data-term="creature" href="creatures-and-illusions.html">creature</a> that walks the room and 3D illusions; see <a href="creatures-and-illusions.html">Mote and 3D illusions</a></td></tr>
 </tbody></table></div>
 <h2 id="play-loop-and-speed">Play, loop and speed <a class="heading-link" href="#play-loop-and-speed" aria-label="Link to: Play, loop and speed"><span aria-hidden="true">#</span></a></h2>
 <p>Video, sequences and generators share a <strong>transport</strong>: play/pause, loop, speed, restart. They
-are also parameters (<code>/source/&lt;id&gt;/play</code>, <code>/loop</code>, <code>/speed</code>, <code>/restart</code>) so cues, OSC and MIDI
+are also parameters (<code>/source/&lt;id&gt;/play</code>, <code>/loop</code>, <code>/speed</code>, <code>/restart</code>) so cues, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> and MIDI
 drive them.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
@@ -223,5 +223,6 @@ drive them.</p>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

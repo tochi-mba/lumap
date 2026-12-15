@@ -37,6 +37,7 @@ so none covers another. *Hands* appears beside *Edit on the wall* while that is 
 corner on the wall to grab it. A quad surface's inspector also offers the *Fit to scan* menu:
 *Snap to edges* (pulls each side onto the strongest edge in the white scan photo), *Make level*
 (squares a tilted rectangle to real horizontal and vertical on the scanned wall) and *Square to
-the object* (a rectangle on the object as the camera sees it). The inspector warns whenever an
+the object* (a rectangle on the object as the camera sees it), also as *Square, with a checkerboard*:
+the same, with squares on it so you can see on the wall that they come out square. The inspector warns whenever an
 unreached shadow sits right beside one of the surface's edges
 (`/lab/scan/<id>/unreached.png`).

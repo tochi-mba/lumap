@@ -18,7 +18,8 @@ in red ("box is out of focus: no text or thin lines"), and also name a surface t
 badly over (clipped, washed out by daylight, or soft); hover for the whole story.
 
 With songs in the Music card the show is a choreography. lumap listens to each song for its
-tempo, its bars and how loud each stretch is. Scenes change on the first beat of a phrase;
+**tempo** (how fast it is, in beats per minute or **BPM**), its **bars** (groups of beats, four in
+most songs) and how loud each stretch is. Scenes change on the first beat of a phrase;
 quiet passages get slow fades and calm looks (stars, aurora, rain, candlelight), loud ones get
 fast cuts, busy looks and a hit of light on every bar; looks with a pulse (the disco floor, the
 edge chase) keep the song's own beat: the floor changes on the kick, after a GO, a scrub and a
@@ -50,3 +51,18 @@ taps along with the beat. *Keep my surface content* makes the show put its looks
 what your own surfaces show instead of turning them off. When the music, a tempo or that
 choice has changed since the show was made, the card says *Out of date*: **Rebuild show**
 makes it again from what is kept, *Listen again* listens afresh.
+
+## The scenes it picks from
+
+Each part of the music gets a scene, named in the running order. The show opens with *First light*, a
+soft line of light round the edges of your room.
+
+| How loud the music is | Scenes |
+|---|---|
+| Quiet | *Night sky*, *Northern lights*, *Rain on glass*, *Snowfall*, *Candlelight*, *Solar nebula* |
+| In between | *Night windows*, *Deep water*, *Breathing bricks*, *Marble run*, *Wire cube*, *Tetris*, *Contour map*, *Bauhaus*, *Laser lines* |
+| Loud | *Disco floor*, *Kaleidoscope*, *Plasma storm*, *Wildfire*, *Everything at once* |
+
+The names say what you see: *Deep water* is rain with slow waves of light, *Contour map* the lines of a hiking map,
+*Laser lines* thin beams, *Plasma storm* and *Wildfire* fast colour and flames, and *Everything at once*
+the peak of the show.

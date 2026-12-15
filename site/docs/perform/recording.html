@@ -170,11 +170,12 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">Record the show</li></ol></nav>
 <h1 id="record-the-show">Record the show</h1>
 <p>Film the wall through the camera, with the music, and cut the film to the beat.</p>
-<p><em>Record the show</em> on the <strong>Recording</strong> card in Perform (or <kbd>R</kbd>, <code>/record/start</code>, the phone remote's button) films
-the wall through the show's camera into a video file: H.264, 30 pictures a second, the camera's
-own size up to 1920x1080, <strong>with the show's music</strong> (AAC) when music played. <em>Record shows</em>, there and in Settings, chooses
+<p><em>Record the show</em> on the <strong>Recording</strong> card in Perform (or <kbd>R</kbd>, <code>/record/start</code>, the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>'s button) films
+the wall through the show's camera into a video file that every phone and computer plays: 30
+pictures a second, the camera's own size up to 1920x1080, <strong>with the show's music</strong> when music
+played. <em>Record shows</em>, there and in Settings, chooses
 which shows are recorded without being asked: <em>Never</em>, <em>Ticked in the playlist</em> (the shows
-with <em>Record this show</em> ticked in the <strong>Show playlist</strong>) or <em>Every live show</em> (from going live
+with <em>Record this show</em> ticked in the <strong><a class="term" data-term="setlist" href="setlists.html">Show playlist</a></strong>) or <em>Every live show</em> (from going live
 until the show ends, a whole playlist as one film; the check before going live then holds the
 camera open and says whether it is ready). While it records, a <strong>REC</strong> pill with
 the running time is in the top bar and on the show-mode screen.</p>
@@ -198,13 +199,13 @@ If the camera drops out or a phone locks itself, the film runs on with the last 
 the phone's own sign) until the camera is back, and the result says for how long there was no
 picture.</li>
 <li><strong>A camera that runs behind.</strong> What a phone shows is what the wall showed a moment ago, so
-after you stop, the recording goes on for the lag the last scan measured and a second more
+after you stop, the recording goes on for the <a class="term" data-term="lag" href="../rig/several-cameras.html">lag</a> the last scan measured and a second more
 (two and a half seconds when it was never measured, ten at most). The end of the show is in
 the film.</li>
 <li><strong>The music is added when the recording stops.</strong> The camera films without sound. While it
 records, lumap notes when the show's music starts, stops and moves, and when the film is
 written it lays the same songs under the pictures from their own files, in the order and
-with the crossfades the show played, silent where nothing played. The pictures are not
+with the <a class="term" data-term="crossfade" href="music.html">crossfades</a> the show played, silent where nothing played. The pictures are not
 encoded again. Sound and picture agree: the music sits as late in the film as the camera's
 pictures are (the lag the last scan measured). The pill says <em>adding the music</em> meanwhile;
 for a long show that takes some seconds. The file gets its sound under the same name only
@@ -212,6 +213,11 @@ once the new file is complete. If the music cannot be added (a song file that ha
 full disk), the silent video is kept and the result says why. A recording made while no
 music played is left exactly as it was filmed. Only the show's own music is recorded, not
 the room.</li>
+<li><strong>Films from several cameras can be lined up.</strong> The <strong>sync flash</strong> is half a second of light from
+the projectors at the start of each take. lumap looks for it in every film and lines them up by
+it. Once the show has more than one camera, tick <em>Flash the projectors to line the cameras up</em> on
+the Recording card. It never flashes while a show runs. Choose the cameras under <em>Other cameras that
+film each take:</em> before you start; while a recording runs the choice is fixed.</li>
 <li><strong>It cannot hurt the show.</strong> The film is written by a thread of its own. When the computer is
 too busy to keep up, pictures are left out of the film and the result says how much is
 missing; the show is not slowed.</li>
@@ -225,9 +231,8 @@ Closing lumap while it records waits for the file, for up to fifteen seconds, an
 music to be added, for up to two minutes; after that the video stays silent.</li>
 <li>A recording started by hand runs until you stop it, also after the show ends. Opening or
 starting another show ends it. Updates never install while one is being written.</li>
-<li>It needs ffmpeg (the Windows installer brings it; see <em>Where ffmpeg comes from</em>). lumap uses
-the first H.264 encoder that ffmpeg has and that works on this computer, and MPEG-4 when
-there is none.</li>
+<li>It needs <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> (the Windows installer brings it; see <em>Where ffmpeg comes from</em>). lumap uses
+the fastest way of writing the film that works on this computer.</li>
 </ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
@@ -255,5 +260,6 @@ there is none.</li>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

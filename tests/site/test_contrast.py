@@ -14,7 +14,7 @@ from pathlib import Path
 STYLES = Path(__file__).resolve().parents[2] / "site" / "styles.css"
 
 BACKGROUNDS = ("ink", "panel", "raised")
-"""The surfaces text is set on: the page, cards and panels, and raised controls and code."""
+"""The surfaces text is set on: the page, cards and panels, and raised controls, code and the box over a term."""
 
 PAIRS = [(text, ground) for text in ("text", "muted", "signal", "live") for ground in BACKGROUNDS] + [
     ("ink", "signal"),  # the label on the signal-coloured button, the skip link and GitHub
