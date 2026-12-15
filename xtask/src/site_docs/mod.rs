@@ -4,11 +4,12 @@
 //! `docs/nav.json`, run `cargo xtask docs`, and commit what it wrote under `site/`. The glossary is
 //! made too, from `docs/terms.json`.
 //! `cargo xtask check-site-docs` (part of `cargo xtask ci`) makes the same files in memory and
-//! fails when one on disk differs, when a guide is missing from the manifest, and when a link or
-//! a heading a page points at does not exist.
+//! fails when one on disk differs, when a guide is missing from the manifest, when a link or
+//! a heading a page points at does not exist, and when a name is explained nowhere (`names.rs`).
 
 mod links;
 mod markdown;
+mod names;
 mod nav;
 mod picture;
 mod search;
@@ -284,6 +285,29 @@ struct Made {
     glossary: String,
     /// Every problem found on the way.
     problems: Vec<String>,
+    /// The terms and the pages, for [`name_problems`].
+    terms: Vec<terms::Term>,
+    sources: BTreeMap<String, Source>,
+}
+
+/// Every name that has no explanation and is not marked ordinary, and the rest that keeps the
+/// list of terms true.
+fn name_problems(root: &Path, made: &Made) -> anyhow::Result<Vec<String>> {
+    let mut found = names::of_the_app(root)?;
+    let mut out = Vec::new();
+    let mut pages = Vec::new();
+    for (file, source) in &made.sources {
+        if file != terms::PAGE {
+            names::on_page(&mut found, &format!("docs/{file}"), &source.text);
+            out.extend(names::astray(file, &source.text, &made.terms));
+            pages.push(source.text.as_str());
+        }
+    }
+    let ordinary = read(&root.join(names::ORDINARY)).unwrap_or_default();
+    out.extend(names::problems(&found, &ordinary, &made.terms));
+    out.extend(names::unused(&made.terms, &pages));
+    out.extend(names::em_dashes_under(root)?);
+    Ok(out)
 }
 
 /// Every page of the manifest, read and split. The glossary is the one just made.
@@ -423,6 +447,8 @@ fn build(root: &Path) -> anyhow::Result<Made> {
         site: out,
         glossary,
         problems,
+        terms,
+        sources,
     })
 }
 
@@ -520,11 +546,17 @@ fn same(path: &str, on_disk: &[u8], made: &[u8]) -> bool {
 /// when checking, the committed site is not what the Markdown makes.
 pub fn run(root: &Path, write: bool) -> anyhow::Result<()> {
     println!("==> the website's docs");
+    let mut made = build(root)?;
+    if !write {
+        let names = name_problems(root, &made)?;
+        made.problems.extend(names);
+    }
     let Made {
         site: files,
         glossary,
         problems,
-    } = build(root)?;
+        ..
+    } = made;
     if !problems.is_empty() {
         anyhow::bail!(
             "{} problem(s) in the docs:\n  {}",
@@ -586,6 +618,9 @@ pub fn run(root: &Path, write: bool) -> anyhow::Result<()> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod links_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod names_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod terms_tests;

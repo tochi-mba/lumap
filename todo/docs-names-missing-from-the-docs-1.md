@@ -56,5 +56,8 @@ docs-links-4-check-every-name-has-a-state with that reason.
 - docs/get-started/top-bar.md: Let the wall go live again; Pushed changes to wall (fade)
 - docs/get-started/files.md: Show the start page when lumap opens; Browse ffmpeg path
 
+Their lines in docs/ordinary-names.txt (under "on no page yet") move to the first heading, or go when
+the name becomes a term.
+
 Done when: each name above is found by the docs search on its page, and `cargo xtask check-docs` and
 `check-site-docs` pass.

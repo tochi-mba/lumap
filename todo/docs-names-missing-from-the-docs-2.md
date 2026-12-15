@@ -56,5 +56,8 @@ docs-links-4-check-every-name-has-a-state with that reason.
 - docs/perform/show-maker.md: First light; Deep water; Laser lines; Plasma storm; Wildfire;
   Everything at once; Snowfall; Contour map
 
+Their lines in docs/ordinary-names.txt (under "on no page yet") move to the first heading, or go when
+the name becomes a term.
+
 Done when: each name above is found by the docs search on its page, and `cargo xtask check-docs` and
 `check-site-docs` pass.

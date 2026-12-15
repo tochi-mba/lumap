@@ -1411,175 +1411,175 @@ More about it: [Looks](../design/looks.md#scenes-and-illusions).
 
 A look. A light running round the edge of a box, a door or a screen.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Neon outline
 
 A look. A breathing neon border. Map one surface per object.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Scanner
 
 A look. A light bar sweeping across, then down. Good on a building front.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Breathing bricks
 
 A look. A brick wall that breathes in waves. Line the courses up with real ones.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Night windows
 
 A look. Windows lighting up and going dark, like a building at night.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Tetris
 
 A look. Blocks falling and stacking up a wall.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Wire cube
 
 A look. A rotating wireframe cube. Best on a flat, square surface.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Topo contours
 
 A look. Contour lines of a drifting relief map on black, a bright line every fourth. Calm on a wall or a floor.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Bauhaus grid
 
 A look. Primary-coloured circles, quarter discs and frames turning in a grid. Line the cells up with tiles or panels.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Sun shafts
 
 A look. Warm shafts of light fanning down from above, dust drifting in them. For a tall wall or a stairwell.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### CRT phosphor
 
 A look. An old green screen with scanlines and a rolling band. Put it on a box, a frame or a monitor-sized panel.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Kinetic moire
 
 A look. Two sets of fine rings drifting past each other in a slow moire. Best on a flat, sharp surface.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Rain on glass
 
 A look. Ripples spreading across the surface.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Campfire
 
 A look. Flames rising up a wall or a column.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Northern lights
 
 A look. Slow curtains of light. Calm, for a ceiling or a dome.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Starfield
 
 A look. Twinkling stars drifting slowly. Works on any dark surface.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Hearth embers
 
 A look. A low bed of smouldering coals with sparks curling up on black. For a fireplace, a hearth or a low wall.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Solar nebula
 
 A look. A swirling magenta-and-gold gas cloud round a bright star. For a ceiling, a dome or a round surface.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Ink flow
 
 A look. Luminous tendrils of ink unfurling and sinking slowly through black water.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Disco floor
 
 A look. Tiles flashing on the beat, two per second.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Kaleido
 
 A look. A turning kaleidoscope. Centre it on a round surface.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Laser lissajous
 
 A look. Laser ribbons tracing turning Lissajous figures over a fan of rays that flares on the beat when it moves with the music.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Anniversary
 
 A look. Soft hearts drifting up the wall, beating together. For an anniversary or a first dance.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Candlelight
 
 A look. One tapered candle flame in a soft warm halo, flickering slowly. For a dinner table or an alcove.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Cherry blossoms
 
 A look. Cherry blossom petals tumbling across the dark. For spring, a garden party or a wedding.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Sky lanterns
 
 A look. Sky lanterns rising at three depths, their flames flickering. For an autumn evening or a festival.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Frost crystal
 
 A look. A six-fold frost crystal growing its branches and melting back. For winter, on a window or a round surface.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Plasma
 
 A look. Classic flowing plasma.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Radar
 
 A look. A radar sweep, green on black.
 
-More about it: [Looks](../design/looks.md#scenes-and-illusions).
+More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ## Between shows
 

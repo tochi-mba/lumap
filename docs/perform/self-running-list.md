@@ -7,7 +7,7 @@ related: [cues.md, music.md, show-maker.md]
 Let the cues follow one another with nobody at the keyboard.
 
 Tick **Then go on by itself** on a selected cue and set *Follow after*: the next cue goes that
-many seconds after this one, with nobody pressing GO. A run of such cues is a show on a
+many seconds after this one, with nobody pressing GO (a follow-on). A run of such cues is a show on a
 timeline: each card shows the time its cue goes instead of its fade, and while the list runs a
 clock beside GO says how far in it is, how long it lasts, what plays and when the next cue goes.
 **Stop all** (or `/cue/stop`) stops the fade, the cues that would follow and the music; the
