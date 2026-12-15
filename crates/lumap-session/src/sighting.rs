@@ -458,7 +458,9 @@ impl Check {
             camera.look(hub, at, now);
         }
         let all_said = self.watching.iter().all(|c| c.said.is_some());
-        if !all_said && at < ENOUGH {
+        // A slow computer may still be working out an answer: it is heard before the end.
+        let thinking = self.watching.iter().any(|c| c.thinking.is_some());
+        if !all_said && (at < ENOUGH || thinking) {
             return false;
         }
         let doubtful = |s: &Option<Sighting>| {
@@ -585,7 +587,8 @@ impl Watching {
             Some(Err(TryRecvError::Disconnected)) => self.thinking = None,
             None => {}
         }
-        if self.said.is_some() || at < sighting::ROUND || at - self.asked < ASK_EVERY {
+        let due = (sighting::ROUND..ENOUGH).contains(&at) && at - self.asked >= ASK_EVERY;
+        if self.said.is_some() || !due {
             return;
         }
         // Working it out takes longer than a frame may.

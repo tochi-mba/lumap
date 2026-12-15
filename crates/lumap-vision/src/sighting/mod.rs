@@ -17,6 +17,7 @@ use crate::framing::Side;
 use crate::image::Gray;
 use follow::Series;
 use lumap_core::geom::Vec2;
+use place::Found;
 use std::collections::VecDeque;
 
 pub use still::Still;
@@ -273,16 +274,20 @@ impl Judge {
             if now < ROUND + best.delay {
                 return None;
             }
-            if let Some(found) = place::lay(&best, &self.patchwork, self.aspect) {
-                return Some(Sighting {
-                    answer: found.answer(),
-                    delay: Some(best.delay),
-                    squares: Some(found.squares),
-                    off: found.off,
-                    turn: found.turn,
-                    corners: Some(found.corners),
-                    floor,
-                });
+            match place::lay(&best, &self.patchwork, self.aspect) {
+                Found::Laid(found) => {
+                    return Some(Sighting {
+                        answer: found.answer(),
+                        delay: Some(best.delay),
+                        squares: Some(found.squares),
+                        off: found.off,
+                        turn: found.turn,
+                        corners: Some(found.corners),
+                        floor,
+                    })
+                }
+                Found::Unclear => return unsure(Doubt::Unclear, floor),
+                Found::Nothing => {}
             }
             if best.patches() >= 4 && best.strength() > FLOOR {
                 return unsure(Doubt::Unclear, floor);

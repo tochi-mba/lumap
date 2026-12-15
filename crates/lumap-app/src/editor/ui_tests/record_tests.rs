@@ -283,7 +283,13 @@ fn two_ticked_shows_with_no_gap_get_a_film_each() {
     // The second follows at once, while the first one's film is still being finished.
     play(&mut h, PlaylistAction::PlayFrom(1));
     h.run_steps(1);
-    assert_eq!(h.state().panels.record.phase, Phase::Finishing);
+    // The first film ends a second after its stop: on a slow machine that is within this step,
+    // and the second is then waiting for the camera already.
+    let phase = h.state().panels.record.phase;
+    assert!(
+        matches!(phase, Phase::Finishing | Phase::Waiting),
+        "{phase:?}"
+    );
     until(&mut h, Phase::Recording);
     let starts = fake.starts();
     assert_eq!(starts.len(), 2);

@@ -86,11 +86,18 @@ fn checked(editor: &mut Editor, names: [&str; 2]) -> [Arc<Frame>; 2] {
         if over {
             break;
         }
-        now += Duration::from_millis(66);
-        if check.progress(now) >= 0.6 {
-            // The answers are worked out on threads of their own, in real time.
-            std::thread::sleep(Duration::from_millis(20));
+        // The answers are worked out on threads of their own, in real time: the check's clock
+        // stands still until they are in, however slow the machine is.
+        let asked = Instant::now();
+        while !over && check.watching.iter().any(|c| c.thinking.is_some()) {
+            assert!(asked.elapsed() < Duration::from_mins(1), "an answer");
+            std::thread::sleep(Duration::from_millis(2));
+            over = check.tick(editor, &mut hub, now);
         }
+        if over {
+            break;
+        }
+        now += Duration::from_millis(66);
     }
     assert!(over, "the check ends");
     assert_eq!(check.found().len(), 2);

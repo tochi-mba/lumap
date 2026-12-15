@@ -12,6 +12,12 @@ const FITS: f64 = 0.6;
 const CLEARLY: f64 = 0.06;
 /// Squares in view under which a view gives neither direction nor place for sure.
 const ENOUGH: usize = 9;
+/// How much light a spot beside the edge of a square must have next to one in the middle. In
+/// 150 made-up rooms light thrown back had 0.62 at the most; projected light had less than this
+/// in 4 of 150, all with the projection blurred, which is why that reads as doubt.
+const SHARP: f64 = 0.65;
+/// Spots beside an edge, and spots in the middle of a square, that a measure of it takes.
+const MEASURED: usize = 4;
 /// Spots the projection may stick out of the picture and still count as inside.
 const SLACK: f64 = 0.6;
 /// Squares wider for their height than they are, and narrower: a wall seen from the side.
@@ -57,9 +63,19 @@ struct Fit {
     score: f64,
 }
 
-/// Lays `patchwork` over `follow`, or gives `None` when the spots do not lie as its squares do.
-/// `aspect` is the picture's width over its height.
-pub(super) fn lay(follow: &Follow, patchwork: &Patchwork, aspect: f64) -> Option<Laid> {
+/// What laying the squares over the spots gave.
+pub(super) enum Found {
+    /// The spots lie as the squares do.
+    Laid(Laid),
+    /// They lie some other way.
+    Nothing,
+    /// They could be the squares, or light thrown back by the room: it fades from one side to
+    /// the other, or too little of it is in view to say.
+    Unclear,
+}
+
+/// Lays `patchwork` over `follow`. `aspect` is the picture's width over its height.
+pub(super) fn lay(follow: &Follow, patchwork: &Patchwork, aspect: f64) -> Found {
     let spots = Spots::new(&follow.how);
     // One spot is this much wider than it is high.
     let wide = aspect * DOWN as f64 / ACROSS as f64;
@@ -67,18 +83,21 @@ pub(super) fn lay(follow: &Follow, patchwork: &Patchwork, aspect: f64) -> Option
         .map(|turn| refine(roughly(&spots, patchwork, turn, wide), &spots, patchwork))
         .collect();
     fits.sort_by(|a, b| b.score.total_cmp(&a.score));
-    let (best, next) = (*fits.first()?, *fits.get(1)?);
+    let (best, next) = (fits[0], fits[1]);
     if best.score < FITS {
-        return None;
+        return Found::Nothing;
     }
     let squares = squares(&best, &spots, patchwork);
     let in_view = squares.iter().filter(|s| **s != Square::OutOfView).count();
-    // So little of it could be anything that is light on one side and dark on the other.
-    if in_view < ENOUGH && !sharp(&best, follow) {
-        return None;
+    // Large squares fit anything that is light on one side and dark on the other, so the edges
+    // between them decide. Squares too small for that are many, and nothing else lies like them.
+    match sharp(&best, follow, patchwork, &squares) {
+        Some(true) => {}
+        None if squares.iter().filter(|s| **s == Square::Seen).count() >= ENOUGH => {}
+        _ => return Found::Unclear,
     }
     let sure = in_view >= ENOUGH && best.score - next.score >= CLEARLY;
-    Some(Laid {
+    Found::Laid(Laid {
         squares,
         off: off(&best.quad),
         turn: sure.then_some(best.turn),
@@ -314,39 +333,52 @@ fn off(quad: &[Vec2; 4]) -> Vec<Side> {
     .collect()
 }
 
-/// True when the light changes sides at once where two squares meet, as projected light does,
-/// and not little by little, as light thrown back by a room does.
-fn sharp(fit: &Fit, follow: &Follow) -> bool {
-    let Ok(map) = Homography::unit_square_to(fit.quad) else {
-        return false;
-    };
+/// Whether the light changes sides at once where a light square meets a dark one, as projected
+/// light does, and not little by little, as light thrown back by a room does. `None` when too
+/// few such edges are in view, or the squares are too small, to say.
+fn sharp(
+    fit: &Fit,
+    follow: &Follow,
+    patchwork: &Patchwork,
+    squares: &[Square; SQUARES],
+) -> Option<bool> {
+    let map = Homography::unit_square_to(fit.quad).ok()?;
     let at: Vec<Option<usize>> = (0..SPOTS).map(|s| square_at(&map, s)).collect();
-    let (mut near, mut near_n, mut far, mut far_n) = (0.0, 0.0, 0.0, 0.0);
+    let at = &at;
+    let (mut near, mut middle) = (Vec::new(), Vec::new());
     for spot in (0..SPOTS).filter(|s| {
         (2..ACROSS - 2).contains(&(s % ACROSS)) && (2..DOWN - 2).contains(&(s / ACROSS))
     }) {
-        let Some(own) = at[spot] else { continue };
-        let other = |step: usize| {
-            let beside = [
+        let Some(own) = at[spot].filter(|s| squares[*s] == Square::Seen) else {
+            continue;
+        };
+        let others = |step: usize| {
+            [
                 spot - step,
                 spot + step,
                 spot - step * ACROSS,
                 spot + step * ACROSS,
-            ];
-            beside.iter().any(|n| at[*n].is_some_and(|o| o != own))
+            ]
+            .into_iter()
+            .filter_map(move |n| at[n])
+            .filter(move |o| *o != own)
         };
-        let light = follow.light[spot].abs();
         // A spot right at the edge is shared by both squares and says nothing.
-        if other(1) {
+        if others(1).next().is_some() {
             continue;
         }
-        if other(2) {
-            near += light;
-            near_n += 1.0;
-        } else {
-            far += light;
-            far_n += 1.0;
+        let light = follow.light[spot].abs();
+        if others(2)
+            .any(|o| squares[o] == Square::Seen && patchwork.sign(o) * patchwork.sign(own) < 0.0)
+        {
+            near.push(light);
+        } else if others(2).next().is_none() {
+            middle.push(light);
         }
     }
-    near_n >= 4.0 && far_n >= 4.0 && near / near_n >= 0.6 * far / far_n
+    if near.len() < MEASURED || middle.len() < MEASURED {
+        return None;
+    }
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    Some(mean(&near) >= SHARP * mean(&middle))
 }
