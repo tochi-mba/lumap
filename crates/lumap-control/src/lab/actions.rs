@@ -101,6 +101,21 @@ pub enum Action {
         #[serde(default)]
         checker: bool,
     },
+    /// Light an edge of the room a scan found (`GET /lab/scan/<id>/features.json` lists them),
+    /// or take its light off; the same as its switch in the library. One undo step.
+    RoomEdge {
+        /// Its name as the list has it, or its id; every edge the scans vouch for when left out.
+        #[serde(default)]
+        edge: Option<String>,
+        /// The projector whose scan found it, when more than one has an edge of that name.
+        #[serde(default)]
+        projector: Option<String>,
+        /// On or off.
+        on: bool,
+        /// How a lit one looks: `warm`, `white`, `line` or `colours`.
+        #[serde(default)]
+        look: Option<String>,
+    },
     /// Put a moment of a film on the wall: its playhead to `seconds`.
     /// Pause it first (`/source/<id>/play` false) to hold that frame.
     Seek {

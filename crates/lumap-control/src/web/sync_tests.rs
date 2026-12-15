@@ -327,6 +327,10 @@ fn a_role_link_sets_its_cookie_and_the_server_holds_it_to_the_role() {
         ("/api/cue/stop", "{}"),
         ("/api/notify", r#"{"topic":"alert","title":"Hi"}"#),
         ("/api/ambient/style_pack", r#"{"pack":"neon"}"#),
+        (
+            "/api/room/edge",
+            r#"{"projector":"left","id":"ledge-1","on":true}"#,
+        ),
         ("/api/companion/say", r#"{"text":"hello"}"#),
         (
             "/api/companion/mcp",

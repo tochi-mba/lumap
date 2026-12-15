@@ -6,6 +6,7 @@
 //! and never draws on projector windows.
 
 use super::super::panels::shell::Workspace;
+use super::super::panels::steps::content_features::TITLE;
 use super::super::panels::steps::map::{ADD_MENU, TOOLS_MENU};
 use super::super::{LumapApp, Selection};
 use super::{guard, plugin};
@@ -272,6 +273,13 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
         // "Balance levels" and "Pin a point" are items of the toolbar's "Tools" menu.
         Action::BalanceLevels => simple(Some(Workspace::Design), TOOLS_MENU, Some("Design")),
         Action::FollowCamera { .. } => simple(None, "Re-align", None),
+        Action::RoomEdge { projector, .. } => Place {
+            step: Some(Workspace::Design),
+            output: projector.clone(),
+            control: Some(TITLE.into()),
+            fallback: Some("Design".into()),
+            ..Default::default()
+        },
         Action::SquareSurface { surface, .. }
         | Action::SnapEdges { surface, .. }
         | Action::MakeLevel { surface } => Place {

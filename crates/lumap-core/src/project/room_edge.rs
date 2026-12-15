@@ -286,7 +286,7 @@ impl Project {
                 edge.added_source = added || (had_added && source == old);
                 edge.look = look;
             }
-            s.source = source.clone();
+            s.source.clone_from(&source);
             s.masks = look.masks();
             s.crop = look.crop();
             s.source_quad = None;

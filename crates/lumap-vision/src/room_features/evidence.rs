@@ -58,7 +58,7 @@ impl Face {
     }
 
     /// How the projector's picture moves from the edge into this side.
-    fn into(&self) -> Vec2 {
+    fn inward(&self) -> Vec2 {
         Vec2::new(self.x[3], self.y[3])
     }
 
@@ -207,7 +207,7 @@ pub(super) fn look(scan: &Scanned<'_>, segment: &Segment, room: [f64; 2]) -> Opt
                 / 9.0;
             // Into the two sides the picture runs opposite ways: what is left of their sum is
             // how differently it stretches.
-            let (u, v) = (f.into(), g.into());
+            let (u, v) = (f.inward(), g.inward());
             let fold = (u + v).length() / (0.5 * (u.length() + v.length())).max(1e-6);
             let off = |s: &Side| s.off_wall.unwrap_or(0.0);
             let near = if (off(&sides[0]) - off(&sides[1])).abs() > 1.0 {
@@ -261,7 +261,7 @@ pub(super) fn look(scan: &Scanned<'_>, segment: &Segment, room: [f64; 2]) -> Opt
         return None;
     }
     let side_px = Vec2::new(-d.y / l, d.x / l);
-    let into = if side_px.dot(face.into()) >= 0.0 {
+    let into = if side_px.dot(face.inward()) >= 0.0 {
         side_px
     } else {
         side_px.scale(-1.0)

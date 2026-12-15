@@ -125,6 +125,8 @@ pub fn refused_lab_action_live(action: &Action, wall_free: bool) -> Option<&'sta
         | Action::AmbientKeepWall
         | Action::AddSource { .. }
         | Action::SetContent { .. }
+        // Refuses by itself, with the reason, while a show runs.
+        | Action::RoomEdge { .. }
         | Action::SaveMapping { .. }
         | Action::ExportMapping { .. }
         | Action::DeleteMapping { .. }

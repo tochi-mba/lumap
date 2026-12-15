@@ -771,6 +771,14 @@ impl Editor {
                         Some(lumap_sources::room_light::RoomLightReading::from_lux(lux));
                     true
                 }
+                RemoteCommand::RoomEdge { projector, id, on } => {
+                    let did = self.switch_room_edge(&projector, &id, on);
+                    if let Err(why) = &did {
+                        self.status.clone_from(why);
+                    }
+                    self.remote_dirty = true;
+                    did.is_ok()
+                }
                 RemoteCommand::AmbientStylePack(pack) => {
                     self.ambient_settings(|a| a.style_pack = pack);
                     true
@@ -893,6 +901,7 @@ impl Editor {
                     recording: self.recording,
                     transport: self.remote_transport(now),
                     ambient: self.remote_ambient(),
+                    room_edges: self.remote_room_edges(),
                     companion,
                     companion_zones,
                     companion_events,

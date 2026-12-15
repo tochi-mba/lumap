@@ -6,7 +6,7 @@ use super::roles::RemoteRole;
 use super::wire::wire_state;
 use super::{
     static_asset, CueBody, GameInputBody, LightBody, NotifyBody, ParamBody, RemoteCommand,
-    RemoteState, StylePackBody, FORBIDDEN,
+    RemoteState, RoomEdgeBody, StylePackBody, FORBIDDEN,
 };
 use lumap_core::params::{ParamAddress, ParamPatch};
 /// Combined single-parse HTTP outcome and produced commands for a Phone Remote request.
@@ -236,6 +236,18 @@ fn parse_routes(
                 "application/json",
                 r#"{"error":"lux must be a finite number >= 0"}"#.into(),
             ),
+            Err(e) => reply(
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
+        ("POST", "/api/room/edge") => match serde_json::from_str::<RoomEdgeBody>(body) {
+            Ok(b) => ok(vec![RemoteCommand::RoomEdge {
+                projector: b.projector,
+                id: b.id,
+                on: b.on,
+            }]),
             Err(e) => reply(
                 400,
                 "application/json",

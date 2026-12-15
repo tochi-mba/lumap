@@ -395,6 +395,75 @@ impl Editor {
         Ok(said)
     }
 
+    /// Lights the edge `edge` (its name as the list has it, or its id), or takes its light
+    /// off, and gives a lit one `look`: for whoever asks in words, the lab and the phone. No
+    /// edge means every one. `projector` may be left out while one edge is meant.
+    pub fn light_room_edge(
+        &mut self,
+        projector: Option<&str>,
+        edge: Option<&str>,
+        on: bool,
+        look: Option<&str>,
+    ) -> Result<String, String> {
+        let look = match look {
+            None => None,
+            Some(name) => Some(EdgeLook::from_name(name).ok_or_else(|| {
+                let all: Vec<&str> = EdgeLook::ALL.into_iter().map(EdgeLook::name).collect();
+                format!("No look called {name}. The looks are {}.", all.join(", "))
+            })?),
+        };
+        let Some(edge) = edge else {
+            return self.switch_all_room_edges(on);
+        };
+        let rows: Vec<EdgeRow> = self
+            .room_edges()
+            .into_iter()
+            .filter(|r| projector.is_none_or(|p| r.projector == p))
+            .collect();
+        let found: Vec<&EdgeRow> = rows
+            .iter()
+            .filter(|r| r.id == edge || r.name.eq_ignore_ascii_case(edge))
+            .collect();
+        let row = match found.as_slice() {
+            [one] => *one,
+            [] if rows.is_empty() => {
+                return Err("No scan has found an edge there: scan the room first.".into())
+            }
+            [] => {
+                let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
+                return Err(format!(
+                    "No edge called {edge}. There are: {}.",
+                    names.join("; ")
+                ));
+            }
+            many => {
+                let names: Vec<&str> = many.iter().map(|r| r.name.as_str()).collect();
+                return Err(format!("Which one: {}?", names.join("; ")));
+            }
+        };
+        let said = self.switch_room_edge(&row.projector, &row.id, on)?;
+        match look {
+            Some(look) if on => self.set_room_edge_look(&row.projector, &row.id, look),
+            _ => Ok(said),
+        }
+    }
+
+    /// The list as the phone remote shows it: what each is called and whether it is lit.
+    #[must_use]
+    pub fn remote_room_edges(&self) -> Vec<lumap_control::web::RemoteEdge> {
+        self.room_edges()
+            .into_iter()
+            .filter(|r| r.light.is_on() || (r.sure && !r.keep_dark))
+            .map(|r| lumap_control::web::RemoteEdge {
+                on: r.light.is_on(),
+                yours: matches!(r.light, EdgeLight::Covered { .. }),
+                projector: r.projector,
+                id: r.id,
+                name: r.name,
+            })
+            .collect()
+    }
+
     /// Switches every edge the scan vouches for on, or every lit edge off, in one undo step.
     pub fn switch_all_room_edges(&mut self, on: bool) -> Result<String, String> {
         self.free_to_light()?;

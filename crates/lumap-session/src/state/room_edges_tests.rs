@@ -311,6 +311,42 @@ fn two_projectors_are_told_apart_and_no_two_rows_share_a_name() {
 }
 
 #[test]
+fn an_edge_is_lit_by_its_name_and_a_wrong_name_is_answered_with_the_right_ones() {
+    let mut e = room();
+    let before = e.project.clone();
+    let said = e
+        .light_room_edge(None, Some("long ledge, upper left"), true, Some("line"))
+        .unwrap();
+    assert_eq!(said, "Bright white line on Long ledge, upper left.");
+    assert_eq!(lit(&e), ["ledge-1"]);
+    let phone = e.remote_room_edges();
+    assert_eq!(phone.len(), 3);
+    assert!(phone[0].on && !phone[0].yours && !phone[1].on);
+    e.light_room_edge(Some("left"), Some("ledge-1"), false, None)
+        .unwrap();
+    assert_eq!(e.project, before);
+    let why = e
+        .light_room_edge(None, Some("shelf"), true, None)
+        .unwrap_err();
+    assert!(why.contains("Ledge, lower right"), "{why}");
+    let why = e
+        .light_room_edge(None, Some("ledge-1"), true, Some("neon"))
+        .unwrap_err();
+    assert!(why.contains("warm, white, line, colours"), "{why}");
+    let why = e
+        .light_room_edge(Some("right"), Some("ledge-1"), true, None)
+        .unwrap_err();
+    assert!(why.contains("scan the room first"), "{why}");
+    scanned(&mut e, "right", found());
+    let why = e
+        .light_room_edge(None, Some("ledge-1"), true, None)
+        .unwrap_err();
+    assert!(why.starts_with("Which one"), "{why}");
+    e.light_room_edge(None, None, true, None).unwrap();
+    assert_eq!(lit(&e).len(), 6);
+}
+
+#[test]
 fn a_game_on_the_wall_is_not_ended_by_a_switch() {
     let mut e = room();
     e.project.game.enabled = true;

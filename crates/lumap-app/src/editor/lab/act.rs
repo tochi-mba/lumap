@@ -114,6 +114,16 @@ fn apply(
             let done = crate::editor::square::square_surface(e, surface, *checker)?;
             return Ok(Some(serde_json::to_value(done).map_err(|e| e.to_string())?));
         }
+        Action::RoomEdge {
+            edge,
+            projector,
+            on,
+            look,
+        } => {
+            let said =
+                e.light_room_edge(projector.as_deref(), edge.as_deref(), *on, look.as_deref())?;
+            return Ok(Some(json!({ "said": said })));
+        }
         Action::Seek { source, seconds } => {
             if e.project.source(source).is_none() {
                 return Err(format!("No source {source}."));

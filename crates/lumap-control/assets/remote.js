@@ -26,7 +26,7 @@ const STREAMS = typeof EventSource === 'function';
 
 const state = {
   role: 'full', name: '', params: {}, cues: [], current: null, recording: false,
-  transport: null, ambient: null, companion: null, game: null, assistant: null, style_packs: null,
+  transport: null, ambient: null, companion: null, game: null, assistant: null, style_packs: null, room_edges: null,
   secure_port: null,
 };
 const sync = {
@@ -337,6 +337,7 @@ function applyState(s) {
   state.game = s.game || null;
   state.assistant = s.assistant || null;
   state.style_packs = s.style_packs || null;
+  state.room_edges = s.room_edges || null;
   state.secure_port = s.secure_port || null;
   applyRole(s.role);
   watchRoomLight();
@@ -631,6 +632,26 @@ function renderAmbient() {
   }
 }
 
+// The edges of the room the scans found, each a switch: pressed means lit. One lit by a surface
+// somebody made themselves is shown and left alone.
+let edgesShown = '[]';
+function renderEdges() {
+  const edges = Array.isArray(state.room_edges) ? state.room_edges : [];
+  if (JSON.stringify(edges) === edgesShown) return; // a button under a finger stays
+  edgesShown = JSON.stringify(edges);
+  $('edges').replaceChildren(...edges.map(e => {
+    const b = Object.assign(document.createElement('button'), { textContent: `${e.name}: ${e.on ? 'on' : 'off'}`, disabled: !!e.yours });
+    b.classList.add('chip');
+    b.classList.toggle('lit', !!e.on);
+    b.setAttribute('aria-pressed', String(!!e.on));
+    onTap(b, () => post('/api/room/edge', { projector: e.projector, id: e.id, on: !e.on }));
+    return b;
+  }));
+  const on = edges.filter(e => e.on).length;
+  $('edges-state').textContent = on ? `${on} lit` : '';
+  $('edges-card').hidden = !edges.length;
+}
+
 // The lamp's colour as #rrggbb: the one value lumap publishes, or its three channels.
 function lampHex(p) {
   const rgb = p['/lightbar/rgb'];
@@ -677,6 +698,7 @@ function render() {
   renderTransport();
   renderBoards();
   renderAmbient();
+  renderEdges();
   renderLamp();
   renderCompanion();
   renderGame();
