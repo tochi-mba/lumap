@@ -395,6 +395,8 @@ pub enum Pending {
     New,
     /// Start a new project while keeping the existing outputs, scans, and open windows.
     NewKeepOutputs,
+    /// Start a new project with one projector on each display besides the editor's.
+    NewForDisplays,
     /// Open this project.
     Open(PathBuf),
 }

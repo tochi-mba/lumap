@@ -149,6 +149,7 @@ impl LumapApp {
             ui,
             &panels::StartPageCtx {
                 monitors: &self.monitors,
+                editor_monitor: self.editor_monitor.as_deref(),
                 settings: &self.settings,
                 current_show: current_show.as_deref(),
                 check: &check,

@@ -237,7 +237,7 @@ fn a_first_timer_goes_from_the_start_page_to_a_live_show() {
     settle(&mut h);
 
     // Start page: one projector per spare display, each with a full-size surface.
-    click(&mut h, "Create 1 projector(s)");
+    click(&mut h, "Create 1 projector");
     assert_eq!(h.state().panels.workspace, Workspace::Rig);
     // The projector window is a separate OS window in the app; the harness embeds it.
     h.state_mut().editor.open_outputs.clear();

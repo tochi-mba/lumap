@@ -561,6 +561,7 @@ impl LumapApp {
                 self.reset_placed_check();
                 let _ = lab::rig::new(self, Some(lumap_control::lab::Keep::Outputs));
             }
+            Pending::NewForDisplays => self.new_show_for_displays(),
             Pending::Open(path) => match Editor::open_with(&path, self.editor.cameras.clone()) {
                 Ok(mut e) => {
                     self.record_ends_with_its_show();
@@ -586,6 +587,31 @@ impl LumapApp {
         if self.editor.request(action.clone()) {
             self.perform(action);
         }
+    }
+
+    /// A new show with one projector on each display besides the editor's, and nothing else of
+    /// the show that was open.
+    fn new_show_for_displays(&mut self) {
+        self.record_ends_with_its_show();
+        self.reset_placed_check();
+        let cameras = self.editor.cameras.clone();
+        let mut fresh = Editor::with_cameras(Project::default(), None, cameras);
+        // The projectors first: the room's ambient scene then goes onto them, where a show with
+        // none would take in the projectors it was made on.
+        let made = fresh.create_outputs_for_monitors_excluding(
+            &self.monitors,
+            self.editor_monitor.as_deref(),
+            true,
+        );
+        let count = panels::start::projectors(made.len());
+        fresh.project.name = format!("Room with {count}");
+        fresh.status = format!("New show with {count}. Next: scan the room with a camera.");
+        let mut old = std::mem::replace(&mut self.editor, fresh);
+        self.editor.adopt_services(&mut old);
+        self.editor.preserve_room_ambient_from(&old);
+        self.canvas.reset_view();
+        self.panels.home = false;
+        self.panels.workspace = panels::shell::Workspace::Rig;
     }
 
     /// [`Self::perform`] for a person who chose not to save: once the show has gone, so does

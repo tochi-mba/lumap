@@ -106,7 +106,7 @@ pub fn dialogs(
                 "Save and install",
                 "Install without saving",
             ),
-            Pending::New | Pending::NewKeepOutputs => (
+            Pending::New | Pending::NewKeepOutputs | Pending::NewForDisplays => (
                 "Save your current show before starting a new one?",
                 "Save and create",
                 "Create without saving",

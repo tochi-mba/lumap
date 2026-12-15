@@ -30,6 +30,9 @@ impl LumapApp {
         if actions.new_keep_outputs {
             self.request(Pending::NewKeepOutputs);
         }
+        if actions.new_for_displays {
+            self.request(Pending::NewForDisplays);
+        }
         if let Some(path) = actions.open_path {
             self.request(Pending::Open(path));
         }

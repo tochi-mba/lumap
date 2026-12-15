@@ -62,6 +62,8 @@ pub struct Actions {
     pub add_songs: bool,
     /// Create outputs for the detected monitors.
     pub create_outputs: bool,
+    /// Start a new show with one projector on each display besides the editor's.
+    pub new_for_displays: bool,
     /// The unsaved-changes prompt response.
     pub resolve_pending: Option<PendingChoice>,
     /// Show (true) or skip (false) the start page when lumap opens.
@@ -774,7 +776,7 @@ mod settings;
 pub mod shell;
 mod shell_chrome;
 mod source_settings;
-mod start;
+pub(crate) mod start;
 pub mod steps;
 
 pub use dialogs::dialogs;

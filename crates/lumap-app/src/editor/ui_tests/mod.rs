@@ -257,6 +257,7 @@ mod show_tests;
 mod slider_tests;
 mod soundtrack_tests;
 mod stage_tests;
+mod start_page_tests;
 mod startup_tests;
 mod status_tests;
 mod surface_inspector_tests;

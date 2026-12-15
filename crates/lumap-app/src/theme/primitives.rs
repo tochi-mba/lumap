@@ -57,10 +57,16 @@ fn pill_colors(tone: PillTone) -> (Color32, Color32, Color32) {
 
 /// The one button in a group that does the main thing: signal fill, ink text.
 pub fn primary_button(ui: &mut Ui, text: &str) -> Response {
+    primary_button_wide(ui, text, 0.0)
+}
+
+/// A [`primary_button`] at least `width` points wide, to line up with the buttons below it.
+pub fn primary_button_wide(ui: &mut Ui, text: &str, width: f32) -> Response {
     ui.add(
         egui::Button::new(RichText::new(text).color(INK).family(strong_family()))
             .fill(SIGNAL)
-            .stroke(Stroke::NONE),
+            .stroke(Stroke::NONE)
+            .min_size(egui::vec2(width, 0.0)),
     )
 }
 
