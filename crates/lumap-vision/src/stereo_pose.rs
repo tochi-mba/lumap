@@ -1,10 +1,12 @@
 //! Where two cameras stood, worked out from the scan each made of the same projector.
 //!
 //! Both scans say which camera pixel sees a projector pixel, so each projector pixel is a pair
-//! of matched points, and the projector itself is a third eye that sees the same point. What
-//! fits all three views at once is the cameras' turn, the direction between them and their
-//! focal lengths (an eight-point fit with outliers left out, then a robust refinement of
-//! everything together, the bend of each lens included: [`crate::stereo_fit`]).
+//! of matched points. The two cameras are solved first, by themselves: their turn, the direction
+//! between them, their focal lengths and the bend of each lens (an eight-point fit with outliers
+//! left out, then a robust refinement: [`crate::stereo_fit`]). The projector follows from where
+//! they see its pixels in the room, as a third eye about which nothing is assumed: keystone and
+//! "screen fit" squash its picture and make it lean, and a fit that takes it for a plain lens
+//! agrees with such scans and is wrong. Then all three are refined together.
 //!
 //! **What cannot be known.** The scan measures angles only, so a small room seen from close and
 //! a large one seen from far give the same scan: everything here is in units of the distance
@@ -20,7 +22,8 @@ use crate::depth::{
 use crate::lens::LensDistortion;
 use crate::outline::local_map;
 use crate::stereo_fit::{
-    median, mul_v, ray, refine, transpose, turn, Dice, Pair, Refine, Step, UNKNOWNS,
+    median, mul_v, refine, transpose, turn, Dice, Fit, Pair, Refine, Step, Views, CAMERAS,
+    PROJECTOR,
 };
 use lumap_core::geom::Vec2;
 
@@ -32,13 +35,20 @@ const MIN_AGREE: f64 = 0.5;
 const FLAT: f64 = 0.85;
 /// The fit's own uncertainty (one sigma) over which it is not an answer: the focal lengths as
 /// a share of themselves, the turn and the direction between the cameras in radians.
-const UNSURE_FOCAL: f64 = 0.03;
-const UNSURE_TURN: f64 = 0.02;
+const UNSURE_FOCAL: f64 = 0.015;
+const UNSURE_TURN: f64 = 0.01;
 const UNSURE_WAY: f64 = 0.03;
 /// How far the views may disagree, in pixels.
 const MAX_ERROR: f64 = 2.0;
 /// The most points the refinement uses: it costs time, and more hardly improve it.
-const FIT_POINTS: usize = 400;
+const FIT_POINTS: usize = 1500;
+/// The most points the cameras are first solved with, by themselves.
+const FIRST_POINTS: usize = 400;
+/// When the room is further off than this many times the distance between the cameras, the
+/// angles between their rays are too small to tell depth.
+const TOO_FAR: f64 = 30.0;
+/// The share of the points that must lie in front of both cameras.
+const IN_FRONT: f64 = 0.98;
 /// Radius, in camera pixels, of the readings a matched position is averaged over.
 const SMOOTH: f64 = 4.0;
 /// Two rays that pass further apart than this (camera distances) do not see the same point.
@@ -231,15 +241,13 @@ fn main_plane(points: &[[f64; 3]]) -> Option<([f64; 3], [f64; 3])> {
     (best.0 >= 3).then_some((best.1, best.2))
 }
 
-/// The focal lengths tried for a camera, as shares of its picture's width, and for a projector.
+/// The focal lengths tried for a camera, as shares of its picture's width.
 const FOCAL: [f64; 8] = [0.45, 0.55, 0.67, 0.82, 1.0, 1.22, 1.5, 1.85];
-const FOCAL_P: [f64; 7] = [0.6, 0.8, 1.0, 1.3, 1.7, 2.2, 3.0];
 
 /// Straightened positions, pair by pair: both cameras, and the first camera and the projector.
 type Pairs = (Vec<(Vec2, Vec2)>, Vec<(Vec2, Vec2)>);
 
 /// Works out where two cameras stood from what they both see of a projector's picture.
-#[allow(clippy::too_many_lines)]
 pub fn pose(
     a: &Eye,
     b: &Eye,
@@ -294,10 +302,9 @@ pub fn pose(
     if (kept.len() as f64) < MIN_AGREE * some.len() as f64 || kept.len() < MIN_POINTS / 2 {
         return Err(NotKnown::Disagree);
     }
-    let (ab, ap) = straight(&kept);
+    let (ab, _) = straight(&kept);
     let focal_a = FOCAL.map(|s| s * a.width());
     let focal_b = FOCAL.map(|s| s * b.width());
-    let focal_p = FOCAL_P.map(|s| s * size_p.0);
     // The best guess and two that are not like it: the first focal lengths are only a grid.
     let mut seeds: Vec<((f64, f64), Step)> = Vec::new();
     for (_, f, step) in cameras.guesses(&tie_ab.f, &ab, &focal_a, &focal_b) {
@@ -309,75 +316,82 @@ pub fn pose(
             seeds.push((f, step));
         }
     }
+    let few: Vec<Match> = kept
+        .iter()
+        .step_by(kept.len().div_ceil(FIRST_POINTS))
+        .copied()
+        .collect();
+    let mut found: Vec<(f64, f64)> = Vec::new();
     let mut best: Option<(f64, Result<StereoPose, NotKnown>)> = None;
     for (f, first) in seeds {
-        let found = beam.guesses(&tie_ap.f, &ap, &[f.0], &focal_p);
-        let Some((_, (_, fp), step_p)) = found.into_iter().next() else {
-            continue;
-        };
-        // Both steps are of length one; the depths they give the same points say how the
-        // projector's compares with the second camera's.
-        let mut ratios: Vec<f64> = ab
-            .iter()
-            .zip(&ap)
-            .filter_map(|((pa, pb), (_, pp))| {
-                let ra = ray(*pa, f.0, a.middle());
-                let (za, _) = first.depths(ra, ray(*pb, f.1, b.middle()))?;
-                let (zp, _) = step_p.depths(ra, ray(*pp, fp, middle_p))?;
-                (za > 0.0 && zp > 0.0).then_some(za / zp)
-            })
-            .collect();
-        let Some(ratio) = median(&mut ratios) else {
-            continue;
-        };
-        let problem = Refine::new(
-            (*a, *b),
-            size_p,
-            &kept,
-            first,
-            Step {
-                turn: step_p.turn,
-                way: scale3(step_p.way, ratio),
-            },
-        );
-        let mut x = [0.0; UNKNOWNS];
-        (x[0], x[1], x[9]) = (f.0.ln(), f.1.ln(), fp.ln());
+        let alone = Refine::new((*a, *b), beam.b, &few, first);
+        let mut x = vec![0.0; CAMERAS];
+        (x[0], x[1]) = (f.0.ln(), f.1.ln());
         (x[7], x[8]) = (a.lens.k1, b.lens.k1);
-        let Some(fit) = refine(&problem, x) else {
+        let Some(Fit { mut x, .. }) = refine(&alone, x) else {
+            continue;
+        };
+        // Most seeds end in one place: once is enough.
+        if found
+            .iter()
+            .any(|was| (was.0 - x[0]).abs() + (was.1 - x[1]).abs() < 0.02)
+        {
+            continue;
+        }
+        found.push((x[0], x[1]));
+        let projector = alone.views(&x).and_then(|v| alone.projector_of(&v));
+        let Some(together) = projector.and_then(|p| alone.with_projector(&kept, &p)) else {
+            continue;
+        };
+        x.extend([0.0; PROJECTOR]);
+        let Some(fit) = refine(&together, x) else {
             continue;
         };
         if best.as_ref().is_some_and(|b| b.0 <= fit.sigma) {
             continue;
         }
-        let Some(v) = problem.views(&fit.x) else {
-            continue;
-        };
-        let front = kept.iter().filter(|m| {
-            v.b.in_front(
-                ray(v.lens.0.undistort(m.a), v.fa, a.middle()),
-                ray(v.lens.1.undistort(m.b), v.fb, b.middle()),
-            )
-        });
-        let sure = fit.sigma < MAX_ERROR
-            && front.count() as f64 > 0.95 * kept.len() as f64
-            && (0..2).all(|k| fit.unsure(k) < UNSURE_FOCAL)
-            && (2..5).all(|k| fit.unsure(k) < UNSURE_TURN)
-            && (5..7).all(|k| fit.unsure(k) < UNSURE_WAY);
-        let pose = StereoPose {
-            a: camera(&v.lens.0, v.fa, a, None),
-            b: camera(&v.lens.1, v.fb, b, Some(&v.b)),
-            error_px: fit.sigma,
-        };
-        best = Some((
-            fit.sigma,
-            if sure {
-                Ok(pose)
-            } else {
-                Err(NotKnown::Unsure)
-            },
-        ));
+        if let Some(v) = together.views(&fit.x) {
+            best = Some((fit.sigma, judge(&together, &fit, &v, &kept, (a, b))));
+        }
     }
     best.map_or(Err(NotKnown::Unsure), |b| b.1)
+}
+
+/// Whether a fit is an answer. How well it agrees with the scans does not say: wrong ones have
+/// agreed to a pixel. How sure it is of each number, and where it puts the points, does.
+fn judge(
+    of: &Refine<'_>,
+    fit: &Fit,
+    v: &Views,
+    points: &[Match],
+    (a, b): (&Eye, &Eye),
+) -> Result<StereoPose, NotKnown> {
+    let mut far: Vec<f64> = Vec::with_capacity(points.len());
+    let mut front = 0usize;
+    for m in points {
+        let (ra, rb) = of.rays(v, m);
+        if let Some((za, zb)) = v.b.depths(ra, rb) {
+            far.push(za.abs());
+            front += usize::from(za > 0.0 && zb > 0.0);
+        }
+    }
+    // The cameras stand one apart.
+    if median(&mut far).is_none_or(|far| far > TOO_FAR) {
+        return Err(NotKnown::SameSpot);
+    }
+    let sure = fit.sigma < MAX_ERROR
+        && front as f64 > IN_FRONT * points.len() as f64
+        && (0..2).all(|k| fit.unsure(k) < UNSURE_FOCAL)
+        && (2..5).all(|k| fit.unsure(k) < UNSURE_TURN)
+        && (5..7).all(|k| fit.unsure(k) < UNSURE_WAY);
+    if !sure {
+        return Err(NotKnown::Unsure);
+    }
+    Ok(StereoPose {
+        a: camera(&v.lens.0, v.fa, a, None),
+        b: camera(&v.lens.1, v.fb, b, Some(&v.b)),
+        error_px: fit.sigma,
+    })
 }
 
 /// A camera as a [`CameraPose`], `step` away from the first camera.

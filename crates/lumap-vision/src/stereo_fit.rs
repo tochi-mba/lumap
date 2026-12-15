@@ -97,23 +97,21 @@ pub(crate) fn ray(p: Vec2, focal: f64, middle: Vec2) -> [f64; 3] {
     [(p.x - middle.x) / focal, (p.y - middle.y) / focal, 1.0]
 }
 
-/// The matrix `f` with `b . f a = 0` for every pair of rays, by least squares.
-fn eight_point(pairs: &[([f64; 3], [f64; 3])]) -> Option<M3> {
-    let mut m = vec![vec![0.0f64; 9]; 9];
-    for (a, b) in pairs {
-        let row: [f64; 9] = std::array::from_fn(|i| b[i / 3] * a[i % 3]);
+/// The direction `rows` do least to, of length one, by least squares (inverse iteration).
+fn least<const N: usize>(rows: &[[f64; N]]) -> Option<Vec<f64>> {
+    let mut m = vec![vec![0.0f64; N]; N];
+    for row in rows {
         for (line, x) in m.iter_mut().zip(row) {
             for (v, y) in line.iter_mut().zip(row) {
                 *v += x * y;
             }
         }
     }
-    let trace: f64 = (0..9).map(|i| m[i][i]).sum();
+    let trace: f64 = (0..N).map(|i| m[i][i]).sum();
     for (i, row) in m.iter_mut().enumerate() {
         row[i] += trace * 1e-12;
     }
-    // The direction the matrix does least to, by inverse iteration.
-    let mut v: Vec<f64> = (0..9).map(|i| 1.0 + 0.1 * f64::from(i)).collect();
+    let mut v: Vec<f64> = (0..N).map(|i| 1.0 + 0.1 * i as f64).collect();
     for _ in 0..8 {
         v = solve(&m, &v)?;
         let len = v.iter().map(|x| x * x).sum::<f64>().sqrt();
@@ -121,6 +119,16 @@ fn eight_point(pairs: &[([f64; 3], [f64; 3])]) -> Option<M3> {
             *x /= len;
         }
     }
+    Some(v)
+}
+
+/// The matrix `f` with `b . f a = 0` for every pair of rays, by least squares.
+fn eight_point(pairs: &[([f64; 3], [f64; 3])]) -> Option<M3> {
+    let rows: Vec<[f64; 9]> = pairs
+        .iter()
+        .map(|(a, b)| std::array::from_fn(|i| b[i / 3] * a[i % 3]))
+        .collect();
+    let v = least(&rows)?;
     Some([0, 1, 2].map(|i| [0, 1, 2].map(|j| v[i * 3 + j])))
 }
 
@@ -133,7 +141,8 @@ fn off_line(e: &M3, ra: [f64; 3], rb: [f64; 3], fa: f64, fb: f64) -> f64 {
     dot3(rb, l) / slope.sqrt()
 }
 
-/// A turn and a move from one view to another: `x2 = turn x1 + way`.
+/// A turn and a move from one view to another: `x2 = turn x1 + way`. A projector's `turn` is any
+/// matrix: its turn and whatever its lens and settings do to the picture, in one.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Step {
     pub turn: M3,
@@ -301,21 +310,28 @@ impl Pair {
     }
 }
 
-/// How many numbers the refinement finds, in this order: the cameras' focal lengths (as
-/// logarithms), the second camera's turn (three) and way (two), both lenses' bends, and the
-/// projector's focal length, the height of its axis, its turn (three) and its place (three).
-pub(crate) const UNKNOWNS: usize = 17;
+/// How many numbers are found for the two cameras, in this order: their focal lengths (as
+/// logarithms), the second camera's turn (three) and way (two), and both lenses' bends.
+pub(crate) const CAMERAS: usize = 9;
 
-pub(crate) type Unknowns = [f64; UNKNOWNS];
+/// How many more a projector of any kind has: a three by four matrix, up to its size.
+pub(crate) const PROJECTOR: usize = 11;
 
-/// The three views while they are refined together.
+/// The views while they are refined together: the two cameras alone, then with the projector.
+///
+/// The projector is not taken for a plain lens. Keystone, "screen fit" and a 16:9 picture on a
+/// 16:10 chip squash the picture and make it lean, and a fit that does not know of them agrees
+/// with the scans to a pixel and puts walls tens of degrees off. Whatever they do is a flat
+/// map of the picture, so a free matrix holds all of it.
 pub(crate) struct Refine<'a> {
     eyes: (Eye, Eye),
-    projector: (f64, f64),
+    /// Half the projector's picture width, and its middle.
+    projector: (f64, Vec2),
     points: &'a [Match],
-    /// What the turns and ways are measured from: the second camera's and the projector's.
+    /// What the second camera's turn and way are measured from.
     first: Step,
-    first_p: Step,
+    /// The projector they are refined with, and which entry of its matrix is held at one.
+    first_p: Option<(Step, usize)>,
     /// The two directions the second camera's way can change in.
     across: ([f64; 3], [f64; 3]),
 }
@@ -327,18 +343,15 @@ pub(crate) struct Views {
     pub lens: (LensDistortion, LensDistortion),
     /// From the first camera to the second.
     pub b: Step,
-    fp: f64,
-    middle_p: Vec2,
-    p: Step,
+    p: Option<Step>,
 }
 
 impl<'a> Refine<'a> {
     pub(crate) fn new(
         eyes: (Eye, Eye),
-        projector: (f64, f64),
+        projector: (f64, Vec2),
         points: &'a [Match],
         first: Step,
-        first_p: Step,
     ) -> Self {
         let aside = if first.way[0].abs() < 0.7 {
             [1.0, 0.0, 0.0]
@@ -348,28 +361,62 @@ impl<'a> Refine<'a> {
         let across = norm3(cross3(first.way, aside));
         Self {
             eyes,
-            projector,
+            projector: (projector.0 / 2.0, projector.1),
             points,
             first,
-            first_p,
+            first_p: None,
             across: (across, cross3(first.way, across)),
         }
     }
 
-    /// `None` for lenses no camera or projector has.
-    pub(crate) fn views(&self, x: &Unknowns) -> Option<Views> {
+    /// The same cameras over `points`, refined together with a projector near `p`.
+    pub(crate) fn with_projector<'b>(&self, points: &'b [Match], p: &Step) -> Option<Refine<'b>> {
+        let all = p.turn.concat();
+        let held = (0..9).max_by(|&i, &j| all[i].abs().total_cmp(&all[j].abs()))?;
+        let k = 1.0 / all[held];
+        k.is_finite().then(|| Refine {
+            eyes: self.eyes,
+            projector: self.projector,
+            points,
+            first: self.first,
+            first_p: Some((
+                Step {
+                    turn: p.turn.map(|row| scale3(row, k)),
+                    way: scale3(p.way, k),
+                },
+                held,
+            )),
+            across: self.across,
+        })
+    }
+
+    /// Both cameras' rays to a point.
+    pub(crate) fn rays(&self, v: &Views, m: &Match) -> ([f64; 3], [f64; 3]) {
+        (
+            ray(v.lens.0.undistort(m.a), v.fa, self.eyes.0.middle()),
+            ray(v.lens.1.undistort(m.b), v.fb, self.eyes.1.middle()),
+        )
+    }
+
+    /// `None` for lenses no camera has.
+    pub(crate) fn views(&self, x: &[f64]) -> Option<Views> {
         let (a, b) = &self.eyes;
-        let (fa, fb, fp) = (x[0].exp(), x[1].exp(), x[9].exp());
+        let (fa, fb) = (x[0].exp(), x[1].exp());
         let usual = |f: f64, w: f64| f > 0.35 * w && f < 3.5 * w;
-        if !usual(fa, a.width())
-            || !usual(fb, b.width())
-            || !usual(fp, self.projector.0)
-            || x[7].abs() > 0.7
-            || x[8].abs() > 0.7
-        {
+        if !usual(fa, a.width()) || !usual(fb, b.width()) || x[7].abs() > 0.7 || x[8].abs() > 0.7 {
             return None;
         }
         let bend = add3(scale3(self.across.0, x[5]), scale3(self.across.1, x[6]));
+        let p = self.first_p.map(|(mut p, held)| {
+            let free = (0..9).filter(|i| *i != held);
+            for (i, change) in free.zip(&x[CAMERAS..]) {
+                p.turn[i / 3][i % 3] += change;
+            }
+            for (way, change) in p.way.iter_mut().zip(&x[CAMERAS + 8..]) {
+                *way += change;
+            }
+            p
+        });
         Some(Views {
             fa,
             fb,
@@ -381,43 +428,97 @@ impl<'a> Refine<'a> {
                 turn: mul(&turn([x[2], x[3], x[4]]), &self.first.turn),
                 way: norm3(add3(self.first.way, bend)),
             },
-            fp,
-            middle_p: Vec2::new(self.projector.0 / 2.0, self.projector.1 * (0.5 + x[10])),
-            p: Step {
-                turn: mul(&turn([x[11], x[12], x[13]]), &self.first_p.turn),
-                way: add3(self.first_p.way, [x[14], x[15], x[16]]),
-            },
+            p,
         })
     }
 
     /// How far every point is off, pair of views by pair of views, in pixels.
-    fn errors(&self, x: &Unknowns) -> Option<Vec<f64>> {
+    fn errors(&self, x: &[f64]) -> Option<Vec<f64>> {
         let v = self.views(x)?;
-        let back = mul(&v.p.turn, &transpose(&v.b.turn));
+        let ab = v.b.essential();
+        let Some(p) = v.p else {
+            let off = |m: &Match| {
+                let (ra, rb) = self.rays(&v, m);
+                off_line(&ab, ra, rb, v.fa, v.fb)
+            };
+            return Some(self.points.iter().map(off).collect());
+        };
+        let back = mul(&p.turn, &transpose(&v.b.turn));
         let from_b = Step {
             turn: back,
-            way: sub3(v.p.way, mul_v(&back, v.b.way)),
+            way: sub3(p.way, mul_v(&back, v.b.way)),
         };
-        let (ab, ap, bp) = (v.b.essential(), v.p.essential(), from_b.essential());
-        let (ma, mb) = (self.eyes.0.middle(), self.eyes.1.middle());
-        let mut out = Vec::with_capacity(self.points.len() * 3 + 1);
+        let (ap, bp) = (p.essential(), from_b.essential());
+        let (half, middle) = self.projector;
+        let mut out = Vec::with_capacity(self.points.len() * 3);
         for m in self.points {
-            let ra = ray(v.lens.0.undistort(m.a), v.fa, ma);
-            let rb = ray(v.lens.1.undistort(m.b), v.fb, mb);
-            let rp = ray(m.p, v.fp, v.middle_p);
+            let (ra, rb) = self.rays(&v, m);
+            let rp = ray(m.p, half, middle);
             out.push(off_line(&ab, ra, rb, v.fa, v.fb));
-            out.push(off_line(&ap, ra, rp, v.fa, v.fp));
-            out.push(off_line(&bp, rb, rp, v.fb, v.fp));
+            out.push(off_line(&ap, ra, rp, v.fa, half));
+            out.push(off_line(&bp, rb, rp, v.fb, half));
         }
-        // A projector's axis is somewhere near its picture unless the points say otherwise.
-        out.push(x[10]);
         Some(out)
+    }
+
+    /// The projector from where the two cameras see the points in the room: the matrix that
+    /// takes them to their projector pixels, nothing assumed about it.
+    pub(crate) fn projector_of(&self, v: &Views) -> Option<Step> {
+        let (half, middle) = self.projector;
+        let seen: Vec<([f64; 3], [f64; 3])> = self
+            .points
+            .iter()
+            .filter_map(|m| {
+                let (ra, rb) = self.rays(v, m);
+                let (za, zb) = v.b.depths(ra, rb)?;
+                (za > 0.0 && zb > 0.0).then(|| (scale3(ra, za), ray(m.p, half, middle)))
+            })
+            .collect();
+        // Counted in the middle distance, so that all twelve numbers are of one size.
+        let mut far: Vec<f64> = seen.iter().map(|(at, _)| len3(*at)).collect();
+        let size = 1.0 / median(&mut far)?;
+        let mut weights = vec![1.0; seen.len()];
+        let mut found = None;
+        for _ in 0..4 {
+            let mut rows: Vec<[f64; 12]> = Vec::with_capacity(seen.len() * 2);
+            for ((at, q), w) in seen.iter().zip(&weights) {
+                let at = scale3(*at, size * w);
+                let at = [at[0], at[1], at[2], *w];
+                for side in 0..2 {
+                    rows.push(std::array::from_fn(|i| match i / 4 {
+                        2 => -q[side] * at[i % 4],
+                        k if k == side => at[i % 4],
+                        _ => 0.0,
+                    }));
+                }
+            }
+            let x = least(&rows)?;
+            let p = Step {
+                turn: [0, 1, 2].map(|i| [0, 1, 2].map(|j| x[i * 4 + j] * size)),
+                way: [x[3], x[7], x[11]],
+            };
+            let off: Vec<(f64, f64)> = seen
+                .iter()
+                .map(|(at, q)| {
+                    let y = add3(mul_v(&p.turn, *at), p.way);
+                    let off = (y[0] / y[2] - q[0]).hypot(y[1] / y[2] - q[1]) * half;
+                    (off, y[2].abs().max(1e-9))
+                })
+                .collect();
+            let mut sizes: Vec<f64> = off.iter().map(|(off, _)| *off).collect();
+            let usual = (1.5 * median(&mut sizes)?).max(0.05);
+            for (w, (off, z)) in weights.iter_mut().zip(off) {
+                *w = (usual / off.max(1e-9)).min(1.0) / z;
+            }
+            found = Some(p);
+        }
+        found
     }
 }
 
 /// A refined fit: the unknowns, how far off it is, and the normal equations at it.
 pub(crate) struct Fit {
-    pub x: Unknowns,
+    pub x: Vec<f64>,
     pub sigma: f64,
     normal: Vec<Vec<f64>>,
 }
@@ -425,9 +526,8 @@ pub(crate) struct Fit {
 impl Fit {
     /// One sigma of unknown `k`.
     pub(crate) fn unsure(&self, k: usize) -> f64 {
-        let d: Vec<f64> = (0..UNKNOWNS)
-            .map(|i| self.normal[i][i].sqrt() + 1e-30)
-            .collect();
+        let n = self.x.len();
+        let d: Vec<f64> = (0..n).map(|i| self.normal[i][i].sqrt() + 1e-30).collect();
         let mut m = self.normal.clone();
         for (i, row) in m.iter_mut().enumerate() {
             for (j, v) in row.iter_mut().enumerate() {
@@ -435,7 +535,7 @@ impl Fit {
             }
             row[i] += 1e-12;
         }
-        let mut unit = vec![0.0; UNKNOWNS];
+        let mut unit = vec![0.0; n];
         unit[k] = 1.0;
         solve(&m, &unit).map_or(f64::INFINITY, |v| self.sigma * v[k].max(0.0).sqrt() / d[k])
     }
@@ -461,17 +561,17 @@ fn cost(r: &[f64], sigma: f64) -> f64 {
 }
 
 /// Levenberg and Marquardt's descent from `x`, outliers weighed down.
-pub(crate) fn refine(of: &Refine<'_>, mut x: Unknowns) -> Option<Fit> {
+pub(crate) fn refine(of: &Refine<'_>, mut x: Vec<f64>) -> Option<Fit> {
     let mut r = of.errors(&x)?;
     let mut damping = 1e-3_f64;
     let mut fit = None;
     for _ in 0..40 {
         let sigma = spread(&r)?;
         let was = cost(&r, sigma);
-        let slopes: Vec<Vec<f64>> = (0..UNKNOWNS)
+        let slopes: Vec<Vec<f64>> = (0..x.len())
             .map(|k| {
                 let nudged = |h: f64| {
-                    let mut y = x;
+                    let mut y = x.clone();
                     y[k] += h;
                     of.errors(&y).unwrap_or_else(|| r.clone())
                 };
@@ -499,8 +599,9 @@ pub(crate) fn refine(of: &Refine<'_>, mut x: Unknowns) -> Option<Fit> {
                 row[i] += damping * row[i] + 1e-9;
             }
             let next = solve(&damped, &pull).and_then(|d| {
-                let y: Unknowns = std::array::from_fn(|i| x[i] - d[i]);
-                Some((y, of.errors(&y)?))
+                let y: Vec<f64> = x.iter().zip(&d).map(|(x, d)| x - d).collect();
+                let errors = of.errors(&y)?;
+                Some((y, errors))
             });
             if let Some((y, errors)) = next {
                 let now = cost(&errors, sigma);
@@ -513,7 +614,11 @@ pub(crate) fn refine(of: &Refine<'_>, mut x: Unknowns) -> Option<Fit> {
             }
             damping *= 6.0;
         }
-        fit = Some(Fit { x, sigma, normal });
+        fit = Some(Fit {
+            x: x.clone(),
+            sigma,
+            normal,
+        });
         if gained < 1e-6 {
             break;
         }
