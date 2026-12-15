@@ -5,8 +5,9 @@
 //! from id to [`ControllerRole`]; [`assign_roles`] gives every connected pad its role for this
 //! frame and [`RoleLookup`] says which pad plays which part:
 //!
-//! - **Players** drive games, one pad to a seat, and there is a seat for every pad (Room
-//!   Breaker reads Players 1 and 2; an external game reads as many as it likes).
+//! - **Players** drive games, one pad to a seat, and there is a seat for every pad. A built-in
+//!   game takes as many of the first ones as it has places for
+//!   ([`crate::arcade::most_players`]); the others wait for a free place.
 //! - **Room lamps** stand in the room, as many as there are pads: their light bars glow, their
 //!   triggers pulse the room effects, and a Tesla arc that strikes one buzzes it.
 //! - **Show remotes** feed the controller rules (their buttons fire rule actions such as GO).
@@ -58,7 +59,7 @@ impl ControllerRole {
     /// The first seat, which drives the built-in game.
     #[allow(non_upper_case_globals)]
     pub const Player1: Self = Self::Player(1);
-    /// The second seat: the other paddle of a built-in game.
+    /// The second seat: the other cursor in a built-in game for two.
     #[allow(non_upper_case_globals)]
     pub const Player2: Self = Self::Player(2);
 

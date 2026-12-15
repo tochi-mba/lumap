@@ -17,6 +17,7 @@ mod chase;
 mod games;
 mod geom;
 mod hud_font;
+mod players;
 mod render;
 
 mod tuning;
@@ -24,6 +25,7 @@ mod types;
 use crate::game::{RumblePulse, StageKit};
 pub use chase::LightChase;
 pub use games::{GameKind, RoomGame};
+pub use players::{most_players, player_rgb, PLAYER_COLOURS};
 pub use tuning::Difficulty;
 use tuning::Tuning;
 pub use types::{ArcadeHud, ArcadeInput, ArcadeSfx, PadAim};
