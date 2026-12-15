@@ -113,8 +113,8 @@ jobs:
         run: |
           PYTHONPATH=python/lumap-assistant python3 -m unittest discover -s python/lumap-assistant/tests -p "test_*.py"
           PYTHONPATH=python/lumap-assistant python3 -m lumap_assistant --version
-      - name: Test the page script (100% lines, branches, functions)
-        run: node --test --experimental-test-coverage --test-coverage-include='site/**' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/site/app.test.mjs
+      - name: Test the page scripts (100% lines, branches, functions)
+        run: node --test --experimental-test-coverage --test-coverage-include='site/**' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/site/*.test.mjs
       - name: Test the phone remote's page script on its fake DOM
         run: node --test tests/remote/*.test.mjs
 

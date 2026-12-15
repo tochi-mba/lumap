@@ -312,6 +312,7 @@ fn document(path: &str, title: &str, description: &str, main: &str) -> String {
     </div>
   </footer>
   <script type="module" src="{script}"></script>
+  <script type="module" src="{docs_script}"></script>
 </body>
 </html>
 "##,
@@ -319,6 +320,7 @@ fn document(path: &str, title: &str, description: &str, main: &str) -> String {
         styles = at("styles.css"),
         docs_styles = at("docs.css"),
         script = at("app.js"),
+        docs_script = at("docs.js"),
         home = at("index.html"),
         docs = at("docs.html"),
     )

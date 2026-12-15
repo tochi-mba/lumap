@@ -3,56 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RELEASE_API, RELEASES_PAGE, SUPPORTED, detectPlatform, applyPlatform, findInstaller, formatSize,
-  describeRelease, fetchRelease, decorateDownload, wireMenu, wireCopyButtons, wireDocsToc,
+  describeRelease, fetchRelease, decorateDownload, wireMenu, wireCopyButtons,
   wireDocsSearch, start,
 } from '../../site/app.js';
-
-class FakeElement {
-  constructor(attributes = {}) {
-    this.attributes = { ...attributes };
-    this.id = attributes.id ?? '';
-    this.listeners = {};
-    this.textContent = attributes.text ?? '';
-    this.value = attributes.value ?? '';
-    this.hidden = Boolean(attributes.hidden);
-    this.dataset = attributes.dataset ?? {};
-    this.classes = new Set();
-    this.children = [];
-    this.focused = false;
-    this.classList = {
-      toggle: (name, on) => (on ? this.classes.add(name) : this.classes.delete(name)),
-      add: name => this.classes.add(name),
-    };
-  }
-
-  getAttribute(name) { return this.attributes[name] ?? null; }
-
-  setAttribute(name, value) { this.attributes[name] = value; }
-
-  removeAttribute(name) { delete this.attributes[name]; }
-
-  addEventListener(type, handler) { (this.listeners[type] ??= []).push(handler); }
-
-  async fire(type, event = {}) { for (const handler of this.listeners[type] ?? []) await handler(event); }
-
-  focus() { this.focused = true; }
-
-  querySelectorAll() { return this.children; }
-}
-
-class FakeDocument extends FakeElement {
-  constructor() {
-    super();
-    this.byId = {};
-    this.bySelector = {};
-  }
-
-  getElementById(id) { return this.byId[id] ?? null; }
-
-  querySelector(selector) { return (this.bySelector[selector] ?? [])[0] ?? null; }
-
-  querySelectorAll(selector) { return this.bySelector[selector] ?? []; }
-}
+import { FakeDocument, FakeElement } from './fake-dom.mjs';
 
 /** A document with the download button, its meta line and the unsupported note. */
 function downloadDocument() {
@@ -256,34 +210,6 @@ test('without a clipboard a copy reports failure', async () => {
   start(doc, {});
   await button.fire('click');
   assert.equal(button.textContent, 'Copy failed');
-});
-
-test('the docs TOC drawer toggles on click, closes on Escape or link click, and skips missing panels', async () => {
-  wireDocsToc(new FakeDocument());
-
-  const doc = new FakeDocument();
-  const toggle = new FakeElement({ 'aria-expanded': 'false' });
-  const toc = new FakeElement();
-  const link = new FakeElement();
-  toc.children = [link];
-  doc.bySelector['.docs-toc-toggle'] = [toggle];
-  doc.byId['docs-toc'] = toc;
-  wireDocsToc(doc);
-
-  await doc.fire('keydown', { key: 'Escape' });
-  assert.equal(toggle.focused, false);
-  await toggle.fire('click');
-  assert.ok(toc.classes.has('open'));
-  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
-  await doc.fire('keydown', { key: 'Enter' });
-  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
-  await doc.fire('keydown', { key: 'Escape' });
-  assert.ok(!toc.classes.has('open'));
-  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
-  assert.equal(toggle.focused, true);
-  await toggle.fire('click');
-  await link.fire('click');
-  assert.ok(!toc.classes.has('open'));
 });
 
 test('docs search filters guides and TOC links, and clears cleanly', async () => {

@@ -228,7 +228,8 @@ fn site() -> anyhow::Result<()> {
                 "--test-coverage-lines=100",
                 "--test-coverage-branches=100",
                 "--test-coverage-functions=100",
-                "tests/site/app.test.mjs",
+                // Node reads the pattern itself, on every system.
+                "tests/site/*.test.mjs",
             ])
             .current_dir(root());
         run("site script tests", script)?;

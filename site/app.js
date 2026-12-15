@@ -126,23 +126,6 @@ export function wireCopyButtons(doc, clipboard, schedule) {
   }));
 }
 
-export function wireDocsToc(doc) {
-  const button = doc.querySelector('.docs-toc-toggle');
-  const toc = doc.getElementById('docs-toc');
-  if (!button || !toc) return;
-  const isOpen = () => button.getAttribute('aria-expanded') === 'true';
-  const setOpen = (open, returnFocus = false) => {
-    toc.classList.toggle('open', open);
-    button.setAttribute('aria-expanded', String(open));
-    if (!open && returnFocus) button.focus();
-  };
-  button.addEventListener('click', () => setOpen(!isOpen()));
-  toc.querySelectorAll('a').forEach(link => link.addEventListener('click', () => setOpen(false)));
-  doc.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && isOpen()) setOpen(false, true);
-  });
-}
-
 export function wireDocsSearch(doc) {
   const input = doc.getElementById('docs-search');
   if (!input) return;
@@ -185,7 +168,6 @@ export function wireDocsSearch(doc) {
 export function start(doc = globalThis.document, win = globalThis) {
   if (!doc) return;
   wireMenu(doc);
-  wireDocsToc(doc);
   wireDocsSearch(doc);
   wireCopyButtons(doc, win.navigator?.clipboard ?? { writeText: () => Promise.reject(new Error('no clipboard')) }, win.setTimeout?.bind(win) ?? (() => {}));
   const year = doc.getElementById('year');

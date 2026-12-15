@@ -247,6 +247,12 @@ fn build(root: &Path) -> anyhow::Result<(BTreeMap<String, Vec<u8>>, Vec<String>)
         });
         let headings = markdown::headings(&text);
         problems.extend(heading_problems(entry, &headings));
+        if front.updated.is_none() {
+            problems.push(format!(
+                "docs/{}: the front matter has no `updated: 2026-12-15`",
+                entry.file
+            ));
+        }
         sources.insert(
             entry.file.clone(),
             Source {

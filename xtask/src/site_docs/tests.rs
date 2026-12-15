@@ -313,6 +313,23 @@ fn what_is_wrong_with_a_page_is_named_with_its_file_and_line() {
 }
 
 #[test]
+fn every_page_says_when_it_last_changed() {
+    let repo = Repo::new("undated");
+    repo.write("docs/rig/b.md", "# B\n\n## Two\n");
+    let why = repo.problems();
+    assert!(
+        why.contains("docs/rig/b.md: the front matter has no `updated:"),
+        "{why}"
+    );
+    let page = {
+        repo.write("docs/rig/b.md", "---\nupdated: 2026-12-15\n---\n# B\n\n## Two\n");
+        run(&repo.0, true).unwrap();
+        std::fs::read_to_string(repo.0.join("site/docs/rig/b.html")).unwrap()
+    };
+    assert!(page.contains("src=\"../../docs.js\""), "{page}");
+}
+
+#[test]
 fn the_committed_site_is_current() {
     run(&crate::root(), false).unwrap();
 }
