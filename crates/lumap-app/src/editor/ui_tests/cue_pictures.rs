@@ -21,10 +21,10 @@ fn made_show() -> Harness<'static, LumapApp> {
 /// Where the card of the cue called `name` is, brought into view.
 fn card(h: &mut Harness<'static, LumapApp>, name: &str) -> egui::Pos2 {
     for _ in 0..2 {
-        h.get_all_by_label(name).next().unwrap().scroll_to_me();
+        h.get_all_by_label(name).last().unwrap().scroll_to_me();
         h.run_steps(20);
     }
-    let rect = h.get_all_by_label(name).next().unwrap().rect();
+    let rect = h.get_all_by_label(name).last().unwrap().rect();
     rect.center()
 }
 
@@ -46,6 +46,7 @@ fn pictures_of_working_on_a_show_that_runs_itself() {
     h.state_mut().editor.cue_go(0, now - 10.2);
     h.run_steps(3);
     h.state_mut().editor.store_cue("My own look", 1.0);
+    h.run_steps(3);
     card(&mut h, "My own look");
     save(&mut h, "01 a look stored while the show plays");
 
