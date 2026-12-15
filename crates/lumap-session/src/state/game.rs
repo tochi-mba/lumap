@@ -204,10 +204,6 @@ pub struct GameRuntime {
     pub lamp_owner: &'static str,
     /// Temporary reactive game-hit colour override `(rgb, expiry)` that yields when finished.
     pub game_reactive_rgb: Option<([u8; 3], Instant)>,
-    /// Last HID lightbar `(rgb, flash_on, flash_off)` pushed to the live gamepad hub.
-    pub last_sent_lightbar: Option<([u8; 3], u8, u8)>,
-    /// Timestamp of the last HID lightbar write (for 20 Hz Bluetooth rate limiting).
-    pub last_lightbar_sent_at: Option<Instant>,
     /// Live snapshot of a running/failed optical controller location scan.
     pub beacon_view: Option<crate::scan::beacon::BeaconView>,
     /// Phone remote touch gamepad steer (`-1.0..=1.0`).
@@ -278,8 +274,6 @@ impl Default for GameRuntime {
             custom_hz: 0.0,
             lamp_owner: "Show Cue",
             game_reactive_rgb: None,
-            last_sent_lightbar: None,
-            last_lightbar_sent_at: None,
             beacon_view: None,
             phone_steer: 0.0,
             phone_pointer_x: None,
@@ -632,13 +626,22 @@ impl Editor {
         lumap_core::haptics::solar_lamp_hour(self.local_hour(), self.today_sun())
     }
 
-    /// How far the Light Bridge is from running: controller on, then located in a beam.
+    /// How far the Light Bridge is from running: a lamp on, then located in a beam. With
+    /// several lamps, the one that is furthest along counts.
     #[must_use]
     pub fn light_bridge_readiness(&self) -> lumap_core::game::BridgeReadiness {
-        lumap_core::game::BridgeReadiness::of(
-            self.room_pad().connected,
-            self.project.game.controller_location.as_ref(),
-        )
+        use lumap_core::game::BridgeReadiness;
+        let lamps = self.room_lamps();
+        let each = || {
+            lamps
+                .iter()
+                .map(|l| BridgeReadiness::of(l.here, l.place.as_ref()))
+        };
+        each()
+            .find(BridgeReadiness::is_ready)
+            .or_else(|| each().find(|r| *r == BridgeReadiness::OutsideBeam))
+            .or_else(|| each().find(|r| *r == BridgeReadiness::NotLocated))
+            .unwrap_or(BridgeReadiness::ControllerOff)
     }
 
     /// Resolves the live Room Lamp colour, blink state, and owner for this frame.
@@ -692,7 +695,7 @@ impl Editor {
             motion,
             &lamp,
         );
-        let eval = lumap_core::haptics::apply_power_dim(raw_eval, self.power.controller_dim);
+        let eval = lumap_core::haptics::apply_power_dim(raw_eval, self.room_dim());
         self.game.active_lightbar = eval.rgb;
         self.game.active_flash = (eval.flash_on, eval.flash_off);
         self.game.lamp_owner = eval.owner;

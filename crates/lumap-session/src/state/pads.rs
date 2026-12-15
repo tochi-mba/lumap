@@ -2,27 +2,28 @@
 //! and the haptic clip being played.
 //!
 //! Each frame the app hands [`Editor::set_pads`] the hub's controller list. Every pad gets its
-//! role ([`lumap_core::haptics::assign_roles`], from the show's `controller_roles`) and:
+//! role (from the show's `controller_roles`, else the seat it took, [`super::pad_seats`]), its
+//! name ([`super::pad_book`]) and its memory ([`super::pad_live`]), and:
 //!
 //! - **Player 1** is [`super::game::GameRuntime::gamepad_state`], the pad games and the
 //!   controller card read; game rumble ([`Editor::trigger_rumble`]) goes to it.
-//! - **The room pad** ([`Editor::room_pad`]: the room-lamp pad, else Player 1) feeds the room
-//!   effects' trigger pulse, and room rumble ([`Editor::trigger_room_rumble`], a Tesla arc's
-//!   strike) goes to it. The light bar, the controller's location and the Light Bridge belong
-//!   to the room pad too: a Sony pad read straight over HID lights its own bar; for any other
-//!   room pad the hub lights the first Sony pad it holds.
-//! - **The show remote** ([`Editor::remote_pad`]: the show-remote pad, else Player 1) feeds the
-//!   controller rules.
+//! - **The lamps** ([`super::lamps`]: every room-lamp pad, else Player 1) feed the room effects'
+//!   trigger pulse, and room rumble goes to them. Each has its own light bar, its own place in
+//!   the room and its own buzz.
+//! - **The show remotes** ([`Editor::remote_pad`]: every show-remote pad, else Player 1) feed
+//!   the controller rules.
 //!
-//! One controller on its own is Player 1, the room pad and the show remote at once, so a
+//! One controller on its own is Player 1, the lamp and the show remote at once, so a
 //! single-controller rig behaves exactly as before.
 
+use super::pad_book::PadBook;
+use super::pad_live::{PadMemory, Teller};
+use super::pad_seats::SeatKeeper;
 use super::Editor;
 use lumap_core::game::RumblePulse;
-use lumap_core::haptics::{
-    assign_roles, bind_role, ControllerRole, HapticClip, RoleLookup, CLIP_PRESETS,
-};
-use lumap_sources::live_input::gamepad::{ControllerDevice, GamepadState};
+use lumap_core::haptics::{ControllerRole, HapticClip, RoleLookup, CLIP_PRESETS};
+use lumap_sources::live_input::gamepad::{ControllerDevice, GamepadButtons, GamepadState};
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 /// One connected controller as the device cards show it.
@@ -30,16 +31,20 @@ use std::time::{Duration, Instant};
 pub struct PadView {
     /// Stable id (`mac:...` or `slot:N`), the key of its role binding.
     pub id: String,
-    /// Short name (`Pad 1 (DS4Windows UDP)`).
+    /// What it is called everywhere: the name its owner gave it, else "Pad 2".
     pub label: String,
+    /// How it reaches lumap (`DS4Windows UDP`, `Sony direct`).
+    pub via: &'static str,
     /// Its role this frame.
     pub role: ControllerRole,
     /// True when the role was chosen for it (no binding: it took a free seat).
     pub auto: bool,
     /// Its state (sticks centred on their measured rest, before the deadzone).
     pub state: GamepadState,
-    /// The `XInput` slot its rumble goes to.
+    /// Where its rumble goes (see [`ControllerDevice::rumble_slot`]).
     pub rumble_slot: Option<u8>,
+    /// Its light bar's link (see [`ControllerDevice::light`]).
+    pub light: Option<u8>,
 }
 
 /// Which pad a rumble or clip goes to.
@@ -47,9 +52,9 @@ pub struct PadView {
 pub enum PadTarget {
     /// Player 1 (game rumble).
     Player,
-    /// The room pad.
+    /// Every lamp that may buzz (with no lamp chosen, Player 1).
     Room,
-    /// One pad by id (Identify).
+    /// One pad by id.
     Id(String),
 }
 
@@ -75,8 +80,29 @@ pub struct PadRoster {
     pub lookup: RoleLookup,
     /// Hints about the setup from the hub (`DS4Windows` settings), for the controller card.
     pub hints: Vec<&'static str>,
-    /// A room rumble waiting to go to the room pad (when that is not Player 1).
-    pub pending_room_rumble: Option<RumblePulse>,
+    /// What each controller has been doing, and the buzz waiting for it.
+    pub live: PadMemory,
+    /// The numbers and names of the controllers; copied from and saved to the settings file by
+    /// the app.
+    pub book: PadBook,
+    /// Who sits where among the pads nobody chose a role for.
+    seats: SeatKeeper,
+    /// A light bar lumap can reach without knowing whose it is (see
+    /// [`lumap_sources::live_input::gamepad::GamepadHub::spare_light`]).
+    pub spare_light: Option<u8>,
+    /// The pad asked to identify itself shows it on its light bar until then.
+    pub identifying: Option<(String, Instant)>,
+    /// Pads known only by the place Windows gave them that somebody has looked at since they
+    /// came: the others with a part are in doubt ([`Editor::pad_in_doubt`]).
+    pub(super) vouched: BTreeSet<String>,
+    /// The lamp being put in its place by hand: the next click on the wall is its place.
+    pub placing: Option<String>,
+    /// Lamps that were here since the app started and went away.
+    pub(super) away: BTreeSet<String>,
+    /// The show has lamps, here or not.
+    lamps_chosen: bool,
+    /// What [`Self::spare_light`] was last told.
+    pub(super) spare_told: Teller,
     /// A pad asked to identify itself (buzz), by id, waiting to be sent.
     pub pending_identify: Option<String>,
     /// The clip being played.
@@ -113,21 +139,56 @@ impl PadRoster {
         index.and_then(|i| self.pads.get(i))
     }
 
-    /// The `XInput` slot a target's rumble goes to (`None`: the hub's first pad).
+    /// Where a target's rumble goes, for a target that is one pad (`None`: the hub's first
+    /// pad). The lamps' is the first lamp's.
     #[must_use]
     pub fn rumble_slot(&self, target: &PadTarget) -> Option<u8> {
         match target {
             PadTarget::Player => self.pad(self.lookup.player1()),
+            PadTarget::Room if self.lamps_chosen => self.lamps().next(),
             PadTarget::Room => self.pad(self.lookup.room),
-            PadTarget::Id(id) => self.pads.iter().find(|p| &p.id == id),
+            PadTarget::Id(id) => self.find(id),
         }
         .and_then(|p| p.rumble_slot)
     }
 
-    /// True when the room pad is another pad than Player 1 (two separate rumbles).
+    /// The connected pad `id`.
+    #[must_use]
+    pub fn find(&self, id: &str) -> Option<&PadView> {
+        self.pads.iter().find(|p| p.id == id)
+    }
+
+    /// True when the show has lamps, here or not: the room has pads of its own and Player 1 is
+    /// not one of them, even while the lamps are all away.
     #[must_use]
     pub fn room_is_separate(&self) -> bool {
-        self.lookup.room.is_some() && self.lookup.room != self.lookup.player1()
+        self.lamps_chosen
+    }
+
+    /// The buzzes waiting for single pads, with where each goes. One for a pad that cannot
+    /// rumble is dropped.
+    pub fn take_buzzes(&mut self, now: Instant) -> Vec<(u8, RumblePulse)> {
+        let mut out = Vec::new();
+        for pad in &self.pads {
+            let Some(live) = self.live.get_mut(&pad.id) else {
+                continue;
+            };
+            if let (Some(pulse), Some(slot)) = (live.take_buzz(now), pad.rumble_slot) {
+                out.push((slot, pulse));
+            }
+        }
+        out
+    }
+
+    /// No light bar is taken to show what it was last told: the links were opened again.
+    pub fn forget_lights(&mut self) {
+        self.live.forget_lights();
+        self.spare_told = Teller::default();
+    }
+
+    /// The lamps here now, in the hub's order.
+    pub fn lamps(&self) -> impl Iterator<Item = &PadView> {
+        self.lookup.lamps.iter().filter_map(|i| self.pads.get(*i))
     }
 
     /// The clip's motor strengths at `now`, already scaled; `None` once it has ended (and
@@ -148,6 +209,8 @@ impl PadRoster {
 
 /// How long a pad's Identify buzz lasts.
 pub const IDENTIFY_MS: u32 = 400;
+/// How long a pad asked to identify itself shows it on its light bar.
+const IDENTIFY_LIGHT: Duration = Duration::from_millis(1800);
 
 impl Editor {
     /// Takes the hub's controllers for this frame: gives each its role, makes Player 1 the
@@ -164,23 +227,28 @@ impl Editor {
         let ids: Vec<String> = devices.iter().map(ControllerDevice::id).collect();
         let id_refs: Vec<&str> = ids.iter().map(String::as_str).collect();
         let bindings = &self.project.game.controller_roles;
-        let roles = assign_roles(&id_refs, bindings);
-        let pads: Vec<PadView> = devices
+        let roster = &mut self.game.pads;
+        roster.book.meet(&ids);
+        let roles = roster.seats.assign(&id_refs, bindings, now);
+        roster.lookup = RoleLookup::of(&roles);
+        roster.lamps_chosen = self.project.game.has_lamps();
+        roster.pads = devices
             .iter()
-            .zip(ids)
+            .zip(&ids)
             .zip(&roles)
             .map(|((d, id), role)| PadView {
-                auto: !bindings.iter().any(|b| b.id == id),
-                id,
-                label: d.label(),
+                auto: !bindings.iter().any(|b| b.id == *id),
+                id: id.clone(),
+                label: roster.book.name(id).unwrap_or_else(|| d.label()),
+                via: d.state.source.label(),
                 role: *role,
                 state: d.state,
                 rumble_slot: d.rumble_slot,
+                light: d.light,
             })
             .collect();
-        let roster = &mut self.game.pads;
-        roster.lookup = RoleLookup::of(&roles);
-        roster.pads = pads;
+        let wanted = |id: &str| bindings.iter().any(|b| b.id == id);
+        let (came, went) = roster.live.follow(&roster.pads, wanted, now);
         let player = roster.pad(roster.lookup.player1()).map_or_else(
             || GamepadState {
                 // No pad plays: still say whether the light link is open.
@@ -190,94 +258,243 @@ impl Editor {
             |p| p.state,
         );
         self.game.gamepad_state = player;
+        self.note_pads_moving(&came, &went);
         self.watch_drift(now);
         self.watch_shake(now);
         player
     }
 
-    /// The pad feeding the room: the room-lamp pad, else Player 1.
+    /// What the controller `id` is called, here or not.
+    #[must_use]
+    pub fn pad_name(&self, id: &str) -> String {
+        self.game.pads.book.name(id).unwrap_or_else(|| {
+            // Chosen on another computer and never seen on this one.
+            let number = self.project.game.lamp_number(id);
+            number.map_or_else(|| "Controller".into(), |n| format!("Lamp {n}"))
+        })
+    }
+
+    /// Gives the controller `id` a name (empty for none). Kept on this computer, with the
+    /// controller. `false`, and why on the status line, when the name is taken.
+    pub fn rename_pad(&mut self, id: &str, name: &str) -> bool {
+        let was = self.pad_name(id);
+        match self.game.pads.book.rename(id, name) {
+            Ok(now) if now == was => true,
+            Ok(now) => {
+                if let Some(p) = self.game.pads.pads.iter_mut().find(|p| p.id == id) {
+                    p.label.clone_from(&now);
+                }
+                self.status = format!("{was} is called {now} now.");
+                true
+            }
+            Err(why) => {
+                self.status = why;
+                false
+            }
+        }
+    }
+
+    /// The first pad feeding the room: the first lamp, else Player 1.
     #[must_use]
     pub fn room_pad(&self) -> GamepadState {
         let r = &self.game.pads;
         if r.room_is_separate() {
-            r.pad(r.lookup.room).map(|p| p.state).unwrap_or_default()
+            r.lamps().next().map(|p| p.state).unwrap_or_default()
         } else {
             self.game.gamepad_state
         }
     }
 
-    /// The pad feeding the controller rules: the show-remote pad, else Player 1.
+    /// The pad feeding the controller rules: the show remote, else Player 1. With several show
+    /// remotes, a button pressed on any of them is pressed.
     #[must_use]
     pub fn remote_pad(&self) -> GamepadState {
         let r = &self.game.pads;
-        match r.lookup.remote {
-            Some(i) if r.lookup.remote != r.lookup.player1() => {
-                r.pads.get(i).map(|p| p.state).unwrap_or_default()
-            }
-            _ => self.game.gamepad_state,
+        let Some((first, others)) = r.lookup.remotes.split_first() else {
+            return self.game.gamepad_state;
+        };
+        if Some(*first) == r.lookup.player1() {
+            return self.game.gamepad_state;
         }
+        let state = |i: &usize| r.pads.get(*i).map(|p| p.state).unwrap_or_default();
+        others
+            .iter()
+            .map(state)
+            .fold(state(first), |all, one| GamepadState {
+                buttons: GamepadButtons(all.buttons.0 | one.buttons.0),
+                lt: all.lt.max(one.lt),
+                rt: all.rt.max(one.rt),
+                ..all
+            })
     }
 
-    /// Binds a controller to a role, in one undoable edit kept with the show. Another pad
-    /// holding that seat or part gives it up (see [`lumap_core::haptics::bind_role`]).
+    /// Gives a controller a role, in one undoable edit kept with the show. Another pad in the
+    /// same player seat gives it up and takes the next free one; any number can be lamps or
+    /// show remotes. Refused, saying so, while a show runs.
     pub fn bind_pad_role(&mut self, id: &str, role: ControllerRole) -> bool {
-        let changed = self.game_settings(|g| bind_role(&mut g.controller_roles, id, role));
-        if changed {
-            self.status = format!("Controller {id} is now {}", role.label());
+        let pads = &self.game.pads;
+        let room = pads.pad(pads.lookup.room).map(|p| p.id.clone());
+        let seated = role
+            .player()
+            .and_then(|_| pads.pads.iter().find(|p| p.role == role && p.id != id))
+            .map(|p| p.label.clone());
+        let name = self.pad_name(id);
+        if !self.game_settings(|g| g.set_pad_role(id, role, room.as_deref())) {
+            if self.show_mode {
+                self.status = format!("{name} keeps its part while the show runs.");
+            }
+            return false;
         }
-        changed
+        self.game.pads.vouched.insert(id.to_string());
+        self.status = match (role, seated) {
+            (ControllerRole::RoomLamp, _) if self.project.game.place_of(id).is_some() => {
+                format!("{name} is a lamp now, where it stood before.")
+            }
+            (ControllerRole::RoomLamp, _) => {
+                format!("{name} is a lamp now. Stand it in the room, then press Locate.")
+            }
+            (_, Some(other)) => {
+                format!(
+                    "{name} is {} now, and {other} takes the next free seat.",
+                    role.label()
+                )
+            }
+            _ => format!("{name} is {} now.", role.label()),
+        };
+        true
     }
 
-    /// The rumble `pulse` scaled by the vibration percent and the power saver, or `None` when
-    /// vibration is off, blacked out, or scaled to nothing.
-    fn scaled_rumble(&self, pulse: RumblePulse) -> Option<RumblePulse> {
-        if self.project.blackout || !self.project.game.vibration || self.power.rumble_scale <= 0.01
-        {
+    /// Gives a controller no part of its own: it takes the next free player seat. A lamp keeps
+    /// its place, colour and buzz for when it is put back.
+    pub fn play_with_pad(&mut self, id: &str) -> bool {
+        let name = self.pad_name(id);
+        let game = &self.project.game;
+        let was_lamp = game.is_lamp(id) && game.place_of(id).is_some();
+        if !self.game_settings(|g| g.controller_roles.retain(|b| b.id != id)) {
+            if self.show_mode {
+                self.status = format!("{name} keeps its part while the show runs.");
+            }
+            return false;
+        }
+        self.game.pads.vouched.insert(id.to_string());
+        self.status = if was_lamp {
+            format!("{name} is to play with now. Its place as a lamp is kept.")
+        } else {
+            format!("{name} is to play with now.")
+        };
+        true
+    }
+
+    /// The rumble `pulse` scaled by the vibration percent and `saver` (the power saver's
+    /// share), or `None` when vibration is off, blacked out, or scaled to nothing.
+    fn scaled_rumble(&self, pulse: RumblePulse, saver: f32) -> Option<RumblePulse> {
+        if self.project.blackout || !self.project.game.vibration || saver <= 0.01 {
             return None;
         }
-        Some(pulse.scaled(self.rumble_percent())).filter(|p| !p.is_stop())
+        Some(pulse.scaled(self.rumble_percent(saver))).filter(|p| !p.is_stop())
     }
 
     /// The vibration percent after the power saver (`0..=100`).
-    fn rumble_percent(&self) -> u8 {
+    fn rumble_percent(&self, saver: f32) -> u8 {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let pct = (f32::from(self.project.game.vibration_percent) * self.power.rumble_scale)
+        let pct = (f32::from(self.project.game.vibration_percent) * saver)
             .round()
             .clamp(0.0, 100.0) as u8;
         pct
     }
 
-    /// Queues a rumble for the room pad (a Tesla arc striking the controller). With no
-    /// separate room pad this is [`Editor::trigger_rumble`], as it always was.
+    /// The power saver's share for what goes to `target`: each pad's own battery counts.
+    fn saver_for(&self, target: &PadTarget) -> f32 {
+        let pads = &self.game.pads;
+        match target {
+            PadTarget::Player => self.power.rumble_scale,
+            PadTarget::Room if !pads.room_is_separate() => self.power.rumble_scale,
+            PadTarget::Room => self.power.for_pad(&GamepadState::default()).1,
+            PadTarget::Id(id) => pads
+                .find(id)
+                .map_or(1.0, |p| self.power.for_pad(&p.state).1),
+        }
+    }
+
+    /// Queues a rumble for every lamp that may buzz. With no lamp chosen this is
+    /// [`Editor::trigger_rumble`], as it always was.
     pub fn trigger_room_rumble(&mut self, pulse: RumblePulse) {
         if !self.game.pads.room_is_separate() {
             self.trigger_rumble(pulse);
             return;
         }
-        if pulse.is_stop() {
-            self.game.pads.pending_room_rumble = Some(RumblePulse::STOP);
-            return;
+        for id in self.buzzing_lamps() {
+            self.trigger_pad_rumble(&id, pulse);
         }
-        let Some(scaled) = self.scaled_rumble(pulse) else {
+    }
+
+    /// Queues a rumble for the pad `id` alone, scaled and gated like every rumble.
+    pub fn trigger_pad_rumble(&mut self, id: &str, pulse: RumblePulse) {
+        let pulse = if pulse.is_stop() {
+            RumblePulse::STOP
+        } else {
+            let saver = self.saver_for(&PadTarget::Id(id.to_string()));
+            match self.scaled_rumble(pulse, saver) {
+                Some(scaled) => scaled,
+                None => return,
+            }
+        };
+        let Some(live) = self.game.pads.live.get_mut(id).filter(|l| l.here) else {
             return;
         };
-        let pads = &mut self.game.pads;
-        pads.pending_room_rumble = Some(match pads.pending_room_rumble {
-            Some(prev) if !prev.is_stop() => prev.merge(scaled),
-            _ => scaled,
-        });
-        self.game.active_rumble_motors = (scaled.left, scaled.right);
-        let flash = Duration::from_millis(u64::from(scaled.duration_ms.max(80)));
+        live.buzz(pulse);
+        if pulse.is_stop() {
+            return;
+        }
+        self.game.active_rumble_motors = (pulse.left, pulse.right);
+        let flash = Duration::from_millis(u64::from(pulse.duration_ms.max(80)));
         self.game.rumble_flash_until = Some(Instant::now() + flash);
+    }
+
+    /// Every lamp here that the show lets buzz, by id.
+    fn buzzing_lamps(&self) -> Vec<String> {
+        self.game
+            .pads
+            .lamps()
+            .filter(|p| self.project.game.lamp(&p.id).is_none_or(|l| l.rumble))
+            .map(|p| p.id.clone())
+            .collect()
+    }
+
+    /// Where a target's rumble goes: one slot for a pad, one each for the lamps. Pads that
+    /// cannot rumble are left out; `[None]` is the hub's first pad, while none is known.
+    #[must_use]
+    pub fn rumble_slots(&self, target: &PadTarget) -> Vec<Option<u8>> {
+        let pads = &self.game.pads;
+        if *target == PadTarget::Room && pads.room_is_separate() {
+            return self
+                .buzzing_lamps()
+                .iter()
+                .filter_map(|id| pads.find(id)?.rumble_slot)
+                .map(Some)
+                .collect();
+        }
+        let only = match target {
+            PadTarget::Id(id) => pads.find(id),
+            _ => pads.pad(pads.lookup.player1()),
+        };
+        match (only, target) {
+            (Some(p), _) => p.rumble_slot.into_iter().map(Some).collect(),
+            (None, PadTarget::Id(_)) => Vec::new(),
+            // Nobody plays: a lamp on a shelf is not buzzed in a player's place.
+            (None, _) if !pads.pads.is_empty() => Vec::new(),
+            (None, _) => vec![None],
+        }
     }
 
     /// Plays a haptic clip on `target`, scaled like every rumble. `false` (nothing plays)
     /// when vibration is off, blacked out, or the clip is empty.
     pub fn play_haptic_clip(&mut self, clip: HapticClip, target: PadTarget) -> bool {
-        if clip.length_ms() == 0 || self.scaled_rumble(RumblePulse::MAX).is_none() {
+        let saver = self.saver_for(&target);
+        if clip.length_ms() == 0 || self.scaled_rumble(RumblePulse::MAX, saver).is_none() {
             return false;
         }
-        let scale = f32::from(self.rumble_percent()) / 100.0;
+        let scale = f32::from(self.rumble_percent(saver)) / 100.0;
         let len = clip.length_ms();
         self.game.pads.clip = Some(ClipPlay {
             clip,
@@ -300,19 +517,16 @@ impl Editor {
         }
     }
 
-    /// Asks one controller to buzz so it can be told apart from the others (and flashes the
-    /// room pad's light bar). Allowed with vibration off,
-    /// not in a blackout.
+    /// Asks one controller to show which it is: it buzzes, and its light bar blinks white
+    /// while every other goes dark. Allowed with vibration off, not in a blackout.
     pub fn identify_pad(&mut self, id: &str) -> bool {
-        if self.project.blackout || !self.game.pads.pads.iter().any(|p| p.id == id) {
+        if self.project.blackout || self.game.pads.find(id).is_none() {
             return false;
         }
         self.game.pads.pending_identify = Some(id.to_string());
-        self.rules.notice_lightbar = Some((
-            [255, 255, 255],
-            true,
-            Instant::now() + Duration::from_millis(1500),
-        ));
+        self.game.pads.identifying = Some((id.to_string(), Instant::now() + IDENTIFY_LIGHT));
+        let name = self.pad_name(id);
+        self.status = format!("{name} is buzzing and blinking now.");
         true
     }
 }

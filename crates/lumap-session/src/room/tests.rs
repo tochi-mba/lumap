@@ -554,8 +554,10 @@ fn every_room_source_is_handed_the_room_s_live_signals() {
     runtime.set_sim_pointer(Some(("left".into(), [0.5, 0.5], true)));
     runtime.sync(&mut editor, None);
     let signals = handed(&runtime, "snow").signals;
-    assert_eq!(signals.controller_pos, Some([0.25, 0.75]));
-    assert_eq!(signals.controller_rgb, [1.0, 0.0, 0.2]);
+    assert_eq!(signals.lamps.len(), 1);
+    assert_eq!(signals.lamps[0].pos, [0.25, 0.75]);
+    assert_eq!(signals.lamps[0].rgb, [1.0, 0.0, 0.2]);
+    assert_eq!(signals.room_rgb, [1.0, 0.0, 0.2]);
     assert_eq!(signals.sim_pointer, Some(([0.5, 0.5], true)));
     // No controller connected and no beat heard yet: no pulses.
     assert_eq!(signals.trigger_pulse, 0.0);
@@ -568,8 +570,28 @@ fn every_room_source_is_handed_the_room_s_live_signals() {
     runtime.set_sim_pointer(None);
     runtime.sync(&mut editor, None);
     let signals = handed(&runtime, "snow").signals;
-    assert_eq!(signals.controller_pos, None);
+    assert!(signals.lamps.is_empty());
     assert_eq!(signals.sim_pointer, None);
+    // Several lamps: each in its own place and colour, on the projector it stands in.
+    let place = editor.project.game.controller_location.take();
+    for (id, on, rgb) in [
+        ("mac:a", "left", None),
+        ("mac:b", "right", None),
+        ("mac:c", "left", Some([0, 255, 0])),
+    ] {
+        let role = lumap_core::haptics::ControllerRole::RoomLamp;
+        editor.project.game.set_pad_role(id, role, None);
+        let lamp = editor.project.game.lamp_mut(id);
+        lamp.rgb = rgb;
+        lamp.location.clone_from(&place);
+        if let Some(l) = lamp.location.as_mut() {
+            l.projector = Some(on.into());
+        }
+    }
+    runtime.sync(&mut editor, None);
+    let lamps = handed(&runtime, "snow").signals.lamps;
+    let seen: Vec<(u8, [f32; 3])> = lamps.iter().map(|l| (l.number, l.rgb)).collect();
+    assert_eq!(seen, [(0, [1.0, 0.0, 0.2]), (2, [0.0, 1.0, 0.0])]);
 }
 
 #[test]

@@ -22,9 +22,9 @@ impl Editor {
     pub fn start_room_game(&mut self, kind: GameKind) {
         self.request_stage_owner(super::stage::StageTarget::Arcade, kind.title());
         let mut kit = build_stage_kit(&self.project);
-        if self.project.game_surface().is_some() {
+        if self.project.game_surface().is_some() || self.project.game.has_lamps() {
             // The game is the whole of one surface: where the controller is along the stage
-            // is not where it is along the picture.
+            // is not where it is along the picture. And a lamp is not where a player stands.
             kit.controller_location = None;
         }
         let arcade: SharedGame =
@@ -134,6 +134,7 @@ mod tests {
             key: ControllerKey::Mac([mac, 0, 0, 0, 0, 1]),
             slot,
             rumble_slot: Some(slot),
+            light: None,
             state: GamepadState {
                 connected: true,
                 source: GamepadSource::Ds4Udp,
