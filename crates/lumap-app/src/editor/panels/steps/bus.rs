@@ -1,16 +1,18 @@
 //! The Perform console's safety bus: the strip across the top of Perform that stays exactly
 //! where it is when the show goes live. GO (with the GO guard), Back, Stop all, the countdown,
-//! the running fade, Panic blackout, the master and music faders with the VU meter, a live
+//! the running fade, a live show's Blackout, the master and music faders with the VU meter, a live
 //! monitor of every projector, and the health of what the show depends on.
 
-use super::super::super::outputs::paint_scene;
-use super::super::super::{scene_for, Editor};
+use super::super::super::outputs::{paint_scene, waiting_for_monitor};
+use super::super::super::{scene_for, Editor, MonitorInfo};
 use super::super::{finish_drag, param_slider, Actions, PanelState};
+use super::camera_light;
 use crate::theme::PillTone;
 use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::cues::start_times;
 use lumap_core::params::ParamValue;
-use lumap_sources::camera_hub::{CameraHub, CameraStatus};
+use lumap_core::project::CameraRole;
+use lumap_sources::camera_hub::CameraHub;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -20,6 +22,8 @@ pub struct BusCtx<'a> {
     pub hub: &'a CameraHub,
     /// The texture format the monitors paint in.
     pub format: wgpu::TextureFormat,
+    /// The displays that are plugged in.
+    pub monitors: &'a [MonitorInfo],
 }
 
 /// The bus, as a panel across the top of Perform (and of the live console).
@@ -45,9 +49,9 @@ pub fn safety_bus(
         ui.horizontal_wrapped(|ui| {
             // A live show has its monitors large, in the middle.
             if tall && !editor.show_mode {
-                monitors(ui, editor, ctx.format, 56.0);
+                monitors(ui, editor, ctx.format, ctx.monitors, 56.0);
             }
-            health(ui, editor, state, ctx.hub, actions);
+            health(ui, editor, state, ctx, actions);
         });
         ui.add_space(4.0);
     });
@@ -58,9 +62,19 @@ pub fn safety_bus(
 fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
     let (next, next_text) = {
         let cues = &editor.project.cues;
-        let next = editor.cues.next_index(cues.len());
+        let next = editor.cues.next_stop(cues);
         let text = match next {
-            Some(i) => format!("Next: {} · {}", i + 1, super::show::title(&cues[i])),
+            Some(i) => {
+                // A list that runs itself says when it gets there.
+                let at = editor
+                    .show_running()
+                    .then(|| start_times(cues).get(i).copied())
+                    .flatten()
+                    .map_or_else(String::new, |at| {
+                        format!(" at {}", lumap_core::soundtrack::clock(at))
+                    });
+                format!("Next: {} · {}{at}", i + 1, super::show::title(&cues[i]))
+            }
             None if cues.is_empty() => "Store a cue first".to_string(),
             None => "End of the list: GO a cue below to go back".to_string(),
         };
@@ -74,14 +88,20 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
         Some((rem, _)) => format!("GO NOW ({:.0} s)", rem.ceil().max(1.0)),
         None => "GO".to_string(),
     };
+    // Bright in a live show. Before it "Go live" is the next step, and one button is bright.
+    let (words, fill) = if editor.show_mode {
+        (crate::theme::INK, crate::theme::SIGNAL)
+    } else {
+        (crate::theme::TEXT, crate::theme::RAISED)
+    };
     let go = egui::Button::new(
         RichText::new(go_label)
             .size(22.0)
             .family(crate::theme::strong_family())
-            .color(crate::theme::INK),
+            .color(words),
     )
-    .fill(crate::theme::SIGNAL)
-    .stroke(Stroke::NONE)
+    .fill(fill)
+    .stroke(Stroke::new(1.0, crate::theme::LINE))
     .corner_radius(egui::CornerRadius::same(8))
     .min_size(egui::vec2(120.0, 36.0));
     let can_go = (next.is_some() || countdown.is_some()) && !held;
@@ -97,10 +117,10 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
     {
         editor.cue_go_with_countdown(None, now);
     }
-    let can_back = editor.cues.current.is_some_and(|c| c > 0);
+    let can_back = editor.cues.back_stop(&editor.project.cues, now).is_some();
     if ui
         .add_enabled(can_back, egui::Button::new("Back"))
-        .on_hover_text("Fade back to the cue before this one")
+        .on_hover_text("Back to the start of this part of the show, or to the one before when it has just begun")
         .on_disabled_hover_text("There is no cue before this one")
         .clicked()
     {
@@ -167,12 +187,12 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
     }
 }
 
-/// Panic blackout, the master and music faders, the VU meter and the GO guard.
-fn safety(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
+/// Every projector black at once, and back, from one place.
+fn blackout_button(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
     let blackout = if editor.project.blackout {
         ui.add(
             egui::Button::new(
-                RichText::new("Lift blackout")
+                RichText::new(super::super::shell::END_BLACKOUT)
                     .family(crate::theme::strong_family())
                     .color(crate::theme::INK),
             )
@@ -180,13 +200,21 @@ fn safety(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
             .stroke(Stroke::NONE),
         )
     } else {
-        crate::theme::danger_button(ui, "Panic blackout")
+        crate::theme::danger_button(ui, "Blackout")
     };
     if blackout
         .on_hover_text("Every projector goes black at once, and comes back as it was (B)")
         .clicked()
     {
         editor.toggle_blackout(now);
+    }
+}
+
+/// A live show's blackout, the master and music faders, the VU meter and the GO guard.
+fn safety(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
+    // Before the show it is in the top bar, which a live show does not have.
+    if editor.show_mode {
+        blackout_button(ui, editor, now);
     }
     ui.spacing_mut().slider_width = 90.0;
     param_slider(ui, editor, "Master", "/show/master", 0.0..=1.0);
@@ -286,8 +314,36 @@ fn vu(ui: &mut egui::Ui, editor: &Editor) {
     }
 }
 
+/// What an unplugged projector's picture says.
+const UNPLUGGED: &str = "Unplugged. The show goes on and returns here when it is back.";
+
+/// Says over a monitor's picture, dimmed, that it is not on the wall.
+fn unplugged_words(ui: &egui::Ui, rect: egui::Rect) {
+    let (words, size) = if rect.height() < 120.0 {
+        ("Unplugged", 11.0)
+    } else {
+        (UNPLUGGED, 14.0)
+    };
+    let dim = egui::Color32::from_black_alpha(190);
+    ui.painter().rect_filled(rect.shrink(1.0), 3.0, dim);
+    let galley = ui.painter().layout(
+        words.into(),
+        egui::FontId::proportional(size),
+        crate::theme::TEXT,
+        rect.width() - 12.0,
+    );
+    let at = rect.center() - galley.size() / 2.0;
+    ui.painter().galley(at, galley, crate::theme::TEXT);
+}
+
 /// A small live picture of every projector that is on, `height` points high.
-pub fn monitors(ui: &mut egui::Ui, editor: &mut Editor, format: wgpu::TextureFormat, height: f32) {
+pub fn monitors(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    format: wgpu::TextureFormat,
+    displays: &[MonitorInfo],
+    height: f32,
+) {
     let outputs: Vec<(String, f32)> = editor
         .project
         .outputs
@@ -309,7 +365,14 @@ pub fn monitors(ui: &mut egui::Ui, editor: &mut Editor, format: wgpu::TextureFor
             );
         }
         let open = editor.open_outputs.contains(&id);
-        let line = if open {
+        let unplugged = open
+            && editor
+                .project
+                .output(&id)
+                .is_some_and(|o| waiting_for_monitor(o, displays));
+        let line = if unplugged {
+            crate::theme::LIVE
+        } else if open {
             crate::theme::SIGNAL
         } else {
             crate::theme::LINE
@@ -323,9 +386,18 @@ pub fn monitors(ui: &mut egui::Ui, editor: &mut Editor, format: wgpu::TextureFor
             egui::FontId::proportional(10.0),
             crate::theme::TEXT,
         );
-        let label = format!("Monitor {id}");
+        if unplugged {
+            unplugged_words(ui, rect);
+        }
+        let label = if unplugged {
+            format!("Monitor {id}: unplugged")
+        } else {
+            format!("Monitor {id}")
+        };
         response
-            .on_hover_text(if open {
+            .on_hover_text(if unplugged {
+                format!("The display of projector {id} is gone. {UNPLUGGED}")
+            } else if open {
                 format!("What projector {id} shows now. Its window is open.")
             } else {
                 format!("What projector {id} would show. Its window is closed.")
@@ -355,34 +427,88 @@ impl Health {
     }
 }
 
-/// The camera's pill. `None` when the show has no camera.
-fn camera_health(editor: &Editor, hub: &CameraHub) -> Option<Health> {
-    if editor.project.camera.all_slots().is_empty() {
-        return None;
-    }
-    Some(match hub.status() {
-        CameraStatus::Off => Health::new(
-            "Camera: idle",
-            PillTone::Neutral,
-            "Nothing is using the camera now",
-        ),
-        CameraStatus::Starting => Health::new(
-            "Camera: starting",
-            PillTone::Warning,
-            "Waiting for a picture",
-        ),
-        CameraStatus::On { name, size } => Health::new(
-            "Camera: on",
-            PillTone::Signal,
-            format!("{name}, {} x {}", size.0, size.1),
-        ),
-        CameraStatus::Frozen { name, same_frames } => Health::new(
-            "Camera: frozen",
+/// The projectors' pill. `None` when the show has none.
+pub fn projector_health(editor: &Editor, displays: &[MonitorInfo]) -> Option<Health> {
+    let project = &editor.project;
+    project.outputs.iter().find(|o| o.enabled)?;
+    let open: Vec<_> = editor
+        .open_outputs
+        .iter()
+        .filter_map(|id| project.output(id))
+        .collect();
+    let gone: Vec<&str> = open
+        .iter()
+        .filter(|o| waiting_for_monitor(o, displays))
+        .map(|o| o.id.as_str())
+        .collect();
+    let small = editor.small_windows();
+    let floating = open
+        .iter()
+        .any(|o| crate::editor::displays::placed_on(o, displays).is_none());
+    Some(if open.is_empty() {
+        Health::new(
+            "Projector: off",
             PillTone::Danger,
-            format!("{name} has sent {same_frames} identical frames in a row"),
-        ),
-        CameraStatus::Failed(why) => Health::new("Camera: no picture", PillTone::Danger, why),
+            "No projector window is open, so nothing is on the wall",
+        )
+    } else if !gone.is_empty() {
+        Health::new(
+            if open.len() == 1 {
+                "Projector: unplugged".to_string()
+            } else {
+                format!("Projector: {} unplugged", gone.join(", "))
+            },
+            PillTone::Danger,
+            "Plug it back in: the picture returns by itself",
+        )
+    } else if !small.is_empty() {
+        Health::new(
+            "Projector: not full screen",
+            PillTone::Warning,
+            format!("{} does not fill its display", small.join(", ")),
+        )
+    } else if floating {
+        Health::new(
+            "Projector: in a window",
+            PillTone::Warning,
+            "It is not on a display of its own: choose one in Rig",
+        )
+    } else {
+        Health::new(
+            "Projector: on",
+            PillTone::Signal,
+            "Its window fills its display",
+        )
     })
+}
+
+/// The cameras' pills: the main camera's own, then every other camera that is in trouble, by
+/// its name. None when the show has no camera.
+fn camera_health(editor: &Editor, hub: &CameraHub) -> Vec<Health> {
+    let slots = editor.project.camera.all_slots();
+    if slots.is_empty() {
+        return Vec::new();
+    }
+    let main = slots
+        .iter()
+        .find(|s| s.role == CameraRole::Main)
+        .map(lumap_core::project::CameraSlot::hub_key)
+        .or_else(|| hub.usual());
+    let pill = |name: &str, health: &lumap_sources::camera_hub::Health| {
+        Health::new(
+            format!("{name}: {}", health.reason.pill()),
+            camera_light::tone(health.reason),
+            camera_light::more(health),
+        )
+    };
+    let first = main.iter().map(|key| pill("Camera", &hub.health(key)));
+    let others = slots
+        .iter()
+        .filter(|s| main.as_ref() != Some(&s.hub_key()))
+        .map(|s| (s, hub.health(&s.hub_key())))
+        .filter(|(_, health)| health.reason.is_trouble())
+        .map(|(s, health)| pill(&s.name, &health));
+    first.chain(others).collect()
 }
 
 /// The MIDI pill: the port that is open, and whether the controller is still there. `ports`
@@ -487,7 +613,13 @@ pub fn activity(editor: &Editor) -> Option<String> {
     let change = editor
         .last_patch
         .as_ref()
-        .map(|p| format!("Last change: {p}"));
+        .map(|p| match p.split_once(" = ") {
+            Some((address, value)) => {
+                let what = lumap_session::plain_words::address(address);
+                format!("Last change: {what} = {value}")
+            }
+            None => format!("Last change: {p}"),
+        });
     match (midi, change) {
         (Some(midi), Some(change)) => Some(format!("{midi} · {change}")),
         (midi, change) => midi.or(change),
@@ -495,15 +627,23 @@ pub fn activity(editor: &Editor) -> Option<String> {
 }
 
 /// Camera, MIDI, OSC, remote, sound and power, each as a pill, then what a controller last
-/// did. Outside a live show a pill opens the controllers.
+/// did. Outside a live show a pill opens the controllers, and the top bar speaks for the
+/// projectors; live, theirs comes first.
 fn health(
     ui: &mut egui::Ui,
     editor: &Editor,
     state: &PanelState,
-    hub: &CameraHub,
+    ctx: &BusCtx<'_>,
     actions: &mut Actions,
 ) {
-    let mut all: Vec<Health> = camera_health(editor, hub).into_iter().collect();
+    let projector = editor
+        .show_mode
+        .then(|| projector_health(editor, ctx.monitors))
+        .flatten();
+    let mut all: Vec<Health> = projector
+        .into_iter()
+        .chain(camera_health(editor, ctx.hub))
+        .collect();
     all.push(midi_health(editor, state.known_midi_ports()));
     all.push(osc_health(editor));
     all.extend(other_health(editor));
@@ -541,6 +681,50 @@ mod tests {
             "VU left 100 %, right 0 %",
             "out of range is clamped"
         );
+    }
+
+    #[test]
+    fn the_projectors_pill_tells_the_truth() {
+        let display = |name: &str, x: i32| MonitorInfo {
+            name: name.into(),
+            x,
+            y: 0,
+            width: 1920,
+            height: 1080,
+            scale: 1.0,
+        };
+        let laptop = vec![display("D1", 0)];
+        let both = vec![display("D1", 0), display("D2", 1920)];
+        let mut e = Editor::new(demo_project(), None);
+        let says = |e: &Editor, on: &[MonitorInfo]| {
+            let h = projector_health(e, on).unwrap();
+            (h.text, h.tone)
+        };
+        assert_eq!(says(&e, &both).0, "Projector: off");
+        e.project.output_mut("left").unwrap().placement = Some(lumap_core::project::Placement {
+            monitor: "D2".into(),
+            x: 1920,
+            y: 0,
+        });
+        e.open_outputs = vec!["left".into()];
+        assert_eq!(
+            says(&e, &both),
+            ("Projector: on".to_string(), PillTone::Signal)
+        );
+        assert_eq!(
+            says(&e, &laptop),
+            ("Projector: unplugged".to_string(), PillTone::Danger)
+        );
+        e.windows_not_fullscreen.insert("left".into());
+        assert_eq!(says(&e, &both).0, "Projector: not full screen");
+        e.windows_not_fullscreen.clear();
+        // One of two: it is named. One without a display is only a window.
+        e.project.output_mut("right").unwrap().placement = None;
+        e.open_outputs.push("right".into());
+        assert_eq!(says(&e, &laptop).0, "Projector: left unplugged");
+        assert_eq!(says(&e, &both).0, "Projector: in a window");
+        e.project.outputs.clear();
+        assert_eq!(projector_health(&e, &both), None);
     }
 
     #[test]
@@ -610,14 +794,11 @@ mod tests {
         e.handle_midi_event(lumap_core::midimap::MidiEvent { key, value: 0 }, 0.0);
         assert_eq!(
             activity(&e).as_deref(),
-            Some("MIDI in: CC 7 · channel 1 = 0 · Last change: /show/master = 0.00")
+            Some("MIDI in: CC 7 · channel 1 = 0 · Last change: Master = 0.00")
         );
         // A change with no MIDI behind it stands alone.
         e.last_midi = None;
-        assert_eq!(
-            activity(&e).as_deref(),
-            Some("Last change: /show/master = 0.00")
-        );
+        assert_eq!(activity(&e).as_deref(), Some("Last change: Master = 0.00"));
     }
 
     #[test]

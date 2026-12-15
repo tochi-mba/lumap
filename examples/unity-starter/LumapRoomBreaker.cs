@@ -71,8 +71,8 @@ namespace Lumap.GameMode
 
             if (_osc != null)
             {
-                _osc.onPointMoved.AddListener((pt, _) => _visionPointerX = pt.x);
-                _osc.onHandMoved.AddListener((pt, _) => _visionPointerX = pt.x);
+                _osc.onStagePoint.AddListener((pt, seen) => _visionPointerX = seen ? pt.x : (float?)null);
+                _osc.onStageHand.AddListener((pt, seen) => _visionPointerX = seen ? pt.x : (float?)null);
             }
 
             BuildArenaFromStageKit();
@@ -167,7 +167,7 @@ namespace Lumap.GameMode
         {
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             float halfW = _stageWidth * 0.5f - paddleWidth * 0.5f;
-            float move = Input.GetAxisRaw("Horizontal");
+            float move = LumapInput.Horizontal();
             Vector3 pPos = _paddle.position;
             if (Mathf.Abs(move) > 0.01f)
             {
@@ -180,7 +180,7 @@ namespace Lumap.GameMode
             }
             _paddle.position = pPos;
 
-            if (Input.GetKeyDown(KeyCode.JoystickButton7) || Input.GetKeyDown(KeyCode.R))
+            if (LumapInput.Restart())
             {
                 foreach (var b in _bricks) { b.alive = true; b.go.SetActive(true); }
                 ResetBall();
@@ -191,7 +191,7 @@ namespace Lumap.GameMode
             if (_ballStuck)
             {
                 _ball.position = pPos + Vector3.up * (paddleHeight * 0.5f + ballRadius + 0.05f);
-                if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.JoystickButton0))
+                if (LumapInput.Launch())
                 {
                     _ballStuck = false;
                     LumapHaptics.Tap();

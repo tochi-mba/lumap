@@ -273,6 +273,36 @@ impl RoomViews {
     }
 }
 
+/// The room view that shows `content` over the room now, if one does.
+pub fn laid_over_room(editor: &Editor, content: &str) -> Option<String> {
+    let view = editor
+        .project
+        .sources
+        .iter()
+        .find(|s| matches!(&s.kind, SourceKind::RoomView { content: c } if c == content))?;
+    let shown = editor.project.surfaces.iter().any(|s| s.source == view.id);
+    shown.then(|| view.id.clone())
+}
+
+/// Takes the room view of `content` off every projector, as one undo step. False when none was
+/// on, and while the show runs.
+pub fn take_off_room(editor: &mut Editor, content: &str) -> bool {
+    let Some(view) = laid_over_room(editor, content) else {
+        return false;
+    };
+    let done = editor.edit_named(format!("Take {content} off the room"), |p| {
+        p.surfaces.retain(|s| s.source != view);
+        if !p.source_in_use(&view) {
+            p.sources.retain(|s| s.id != view);
+        }
+        p.prune_groups();
+    });
+    if done {
+        editor.status = format!("{content} is off the room. Undo brings it back.");
+    }
+    done
+}
+
 /// Lays `content` over the whole room: a room view of it (the one the show has, or a new one)
 /// and a surface showing it on every projector with a scan that has none yet. One undo step.
 /// Returns the room view's id.
@@ -292,9 +322,7 @@ pub fn lay_over_room(editor: &mut Editor, content: &str) -> Result<String, Strin
         .map(|o| o.id.clone())
         .collect();
     if scanned.is_empty() {
-        return Err(
-            "Scan the room in step 1, Setup, first: a room view draws through the scans.".into(),
-        );
+        return Err("Scan the room in Rig first: a room view draws through the scans.".into());
     }
     let existing = editor
         .project
@@ -357,6 +385,7 @@ pub fn lay_over_room(editor: &mut Editor, content: &str) -> Result<String, Strin
                 locked: false,
                 face_anchor: None,
                 nicknames: Vec::new(),
+                room_edge: None,
             });
         }
     });

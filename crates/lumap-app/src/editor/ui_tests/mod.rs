@@ -97,6 +97,11 @@ pub(crate) fn app(editor: Editor) -> LumapApp {
     app.settings.record_folder = config_dir().join("recordings").display().to_string();
     // Keep headless UI tests deterministic regardless of host laptop battery / Energy Saver state.
     app.settings.power.mode = crate::settings::PowerMode::Off;
+    // A scan starts at once: the tests of the check before it turn this on.
+    app.settings.prove_camera = false;
+    // No controller another test met is remembered: each test numbers its own from 1.
+    app.settings.pads = lumap_session::state::pad_book::PadBook::default();
+    app.editor.game.pads.book = lumap_session::state::pad_book::PadBook::default();
     // A start-up list in memory: no test reads or writes the machine's own.
     app.start_up =
         super::startup::StartUp::new(std::sync::Arc::new(super::startup::FakeList::default()));
@@ -211,11 +216,15 @@ mod align_tests;
 mod ambient_rule_menu_tests;
 mod ambient_tests;
 mod ambient_widget_tests;
+mod ask_first_tests;
+mod autosave_tests;
 mod batch4_tests;
 mod batch5_tests;
+mod beam_tests;
 mod beat_cut_tests;
 mod bus_tests;
 mod camera_tests;
+mod camera_use_tests;
 mod canvas_tests;
 mod companion_studio_tests;
 mod companion_tests;
@@ -223,15 +232,19 @@ mod content_tests;
 mod context_menu_tests;
 mod control_tests;
 mod core_tests;
+mod cue_pictures;
 mod disabled_reason_tests;
+mod game_pictures;
 mod game_tests;
 mod golive_tests;
 mod journey_tests;
 mod lab_batch3_tests;
+mod lab_guard_tests;
 mod lab_pill_tests;
 mod lamp_tests;
 mod layout_tests;
 mod library_menu_tests;
+mod live_safety_tests;
 mod looks_tests;
 mod map_tests;
 mod map_toolbar_tests;
@@ -240,15 +253,21 @@ mod multicam_map_tests;
 mod multicam_setup_tests;
 mod music_tests;
 mod now_playing_tests;
+mod pad_cards_tests;
+mod pad_pictures;
 mod pads_tests;
 mod param_menu_tests;
 mod perform_menu_tests;
+mod picture_tests;
 mod preflight_tests;
 mod record_tests;
 mod residents_tests;
 mod rig_menu_tests;
+mod room_edges_tests;
 mod room_fx_tests;
+mod room_safe_tests;
 mod scroll_bar_tests;
+mod sees_tests;
 mod setlist_recent_tests;
 mod setup_tests;
 mod shortcut_tests;
@@ -256,9 +275,12 @@ mod show_tests;
 mod slider_tests;
 mod soundtrack_tests;
 mod stage_tests;
+mod start_page_tests;
 mod startup_tests;
 mod status_tests;
 mod surface_inspector_tests;
+mod switch_tests;
+mod text_size_tests;
 mod turn_tests;
 mod update_tests;
 mod wall_sim_tests;
@@ -362,9 +384,9 @@ fn setup_cards_list_projectors_and_add_or_create_them() {
         super::panels::shell::Workspace::Rig
     );
     assert!(h.query_by_label("No projectors yet").is_some());
-    click(&mut h, "+ projector");
+    click(&mut h, "Add a projector");
     assert_eq!(h.state().editor.project.outputs.len(), 1);
-    click(&mut h, "One projector per display");
+    click(&mut h, "Use every display");
     assert!(h.state().editor.project.outputs.len() >= 2);
     // The new projectors' windows are separate OS windows in the app; the harness embeds them
     // over the panels, so close them before clicking around.

@@ -524,6 +524,8 @@ mod tests {
         // A cue is offered by its name, or by its id when it has none.
         let mut project = project;
         let cue = |id: &str, name: &str| crate::cues::Cue {
+            role: None,
+            wait_for_go: false,
             id: id.into(),
             name: name.into(),
             fade_seconds: 0.0,

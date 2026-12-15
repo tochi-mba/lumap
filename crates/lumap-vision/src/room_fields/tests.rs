@@ -14,17 +14,18 @@ fn mask(w: u32, h: u32, marked: impl Fn(u32, u32) -> bool) -> Gray {
 /// A feature boxed by normalised corners `(l, t)` and `(r, b)`.
 fn feature(kind: FeatureKind, l: f64, t: f64, r: f64, b: f64) -> RoomFeature {
     RoomFeature {
-        id: format!("{}-1", kind.name()),
-        kind,
-        outline: vec![
-            Vec2::new(l, t),
-            Vec2::new(r, t),
-            Vec2::new(r, b),
-            Vec2::new(l, b),
-        ],
         normal: [0.0, -2.0],
-        keep_dark: kind == FeatureKind::Clutter,
         score: 0.8,
+        ..RoomFeature::from_outline(
+            &format!("{}-1", kind.name()),
+            kind,
+            vec![
+                Vec2::new(l, t),
+                Vec2::new(r, t),
+                Vec2::new(r, b),
+                Vec2::new(l, b),
+            ],
+        )
     }
 }
 

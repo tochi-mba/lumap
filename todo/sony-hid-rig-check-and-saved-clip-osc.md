@@ -1,6 +1,6 @@
 ---
 id: sony-hid-rig-check-and-saved-clip-osc
-title: Rig-check direct Sony HID pads, and play saved haptic clips by name over OSC
+title: Check direct Sony HID pads on real controllers
 status: open
 priority: 3
 area: game
@@ -8,6 +8,18 @@ files: []
 depends: []
 added: 2026-12-14
 ---
-Follow-up to controllers-raw-hid-and-clip-keyframes. (1) The helper now holds up to four Sony HID handles, reads each one's input on a thread (S lines) and writes reports lumap builds (sony.rs HidPads). Not yet proven on hardware: check with two Sony pads (one DualSense, one DS4; USB and Bluetooth) and no DS4Windows that each gets its own card with sticks, buttons and battery, rumbles on its own (Identify), and takes its own light bar (room lamp pad). Check that a Bluetooth pad switches to full reports after the calibration feature read, and that a pad DS4Windows also exposes is not listed twice. (2) Clips saved with the show (game.haptic_clips) play from the studio, but /game/rumble clip:<name> in state/game.rs only looks up presets: make it try GameConfig::saved_clip first. (3) state/pads.rs module doc still says the hub holds one Sony light link.
+With real Sony pads (one DualSense and one DualShock 4, each on USB and on Bluetooth) and no
+DS4Windows running, check that:
 
-Note (2026-12-14, todos-batch-10): The helper's embedded C# was compiled with Add-Type under Windows PowerShell 5.1 on 2026-12-14 and compiles. Reading a real pad, rumble, the Bluetooth feature report and the tilt direction are still unproven.
+- each pad gets its own card in the Game Mode card, with sticks, buttons and battery;
+- *Identify* rumbles that pad alone;
+- the room lamp's colour shows on the pad in the Room lamp role, and on no other;
+- a Bluetooth pad switches to its full reports after the calibration feature read;
+- tilting the pad steers the right way when "Tilt the controller to steer" is on;
+- a pad that DS4Windows also exposes is listed once, not twice.
+
+The code is crates/lumap-sources/src/live_input/gamepad/sony.rs (HidPads) and
+helper.rs beside it. The helper's embedded C# was compiled with Add-Type under Windows
+PowerShell 5.1 on 2026-12-14; nothing here has been tried on a pad yet.
+
+Note (2026-12-15, controllers): Do it together with several-controllers-rig-check: the same evening, the same controllers. lumap keeps up to 16 PlayStation controllers now and joins one that is on USB and Bluetooth at once.

@@ -6,9 +6,7 @@ mod bar;
 
 use super::canvas::{CanvasState, CanvasView};
 use super::outputs::waiting_for_monitor;
-use super::panels::steps::map_views::{
-    projector_norm_to_view_norm_with, view_norm_to_projector_norm_with, SeenFrom,
-};
+use super::panels::steps::map_views::{view_norm_to_projector_norm_with, SeenFrom};
 use super::panels::Actions;
 use super::wall_sim_paint::{
     paint_contents, resolve_aspect, view_uv_to_projector_uv, CachedStaticScan,
@@ -219,6 +217,10 @@ impl LumapApp {
             return;
         }
         self.wall_sim.sync_from_settings(&self.settings.wall_sim);
+        // Let go of after the projector windows (see `texture_hold`).
+        if self.settings.wall_sim.host == WallSimHost::DetachedViewport {
+            self.textures.hold(ctx);
+        }
         let settings_changed = match self.settings.wall_sim.host {
             WallSimHost::EmbeddedPip => show_embedded_pip(
                 ctx,
@@ -428,7 +430,7 @@ fn show_detached_viewport(
 ) -> bool {
     let mut changed = false;
     let mut builder = egui::ViewportBuilder::default()
-        .with_title("lumap — Simulated Wall")
+        .with_title("lumap - Simulated Wall")
         .with_decorations(true)
         .with_resizable(true)
         .with_taskbar(true)
@@ -602,13 +604,18 @@ fn render_and_interact(
         let u = ((pos.x - view_rect.min.x) / view_rect.width().max(1.0)).clamp(0.0, 1.0);
         let v = ((pos.y - view_rect.min.y) / view_rect.height().max(1.0)).clamp(0.0, 1.0);
 
-        if editor.builtin_game_active() {
-            editor.game.pointer_x = Some(u);
+        if let Some(id) = editor.game.pads.placing.clone() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+            if resp.clicked() {
+                pin_virtual_controller(editor, &eff, [u, v], &id);
+            }
+        } else if editor.builtin_game_active() {
             editor.game.last_manual_input = Some(now);
             // For the frame's one step of the game, not a second step of its own.
             editor.queue_game_input(lumap_core::arcade::ArcadeInput {
                 launch: resp.clicked(),
                 pointer_x: Some(u),
+                pointer_y: Some(v),
                 ..Default::default()
             });
         } else if cfg.mode == WallSimModeSetting::SplitWipeCompare && resp.dragged() {
@@ -654,66 +661,47 @@ fn render_and_interact(
     changed
 }
 
-pub(super) fn pin_virtual_controller(editor: &mut Editor, view: &WallSimView, uv: [f32; 2]) {
+/// Puts the lamp `id` (empty: the controller that does everything) where `uv` of the picture
+/// is.
+pub(super) fn pin_virtual_controller(
+    editor: &mut Editor,
+    view: &WallSimView,
+    uv: [f32; 2],
+    id: &str,
+) {
     let pt = lumap_core::geom::Vec2::new(f64::from(uv[0]), f64::from(uv[1]));
     let loc = match view {
         WallSimView::AllProjectors(seen) => {
-            let uv_pt = [f64::from(uv[0]), f64::from(uv[1])];
-            let mut found = ControllerLocation {
-                camera_pos: uv_pt,
-                projector: None,
-                projector_pos: None,
-                stage_pos: uv_pt,
-                surface_id: None,
-                confidence: 1.0,
-            };
-            for o in editor.project.outputs.iter().filter(|o| o.enabled) {
-                if let Some(scan) = editor.scans.get(&o.id) {
-                    if let Some(p) = view_norm_to_projector_norm_with(
-                        &scan,
-                        seen,
-                        pt,
-                        &editor.project.viewpoints,
-                    ) {
-                        found.projector = Some(o.id.clone());
-                        found.projector_pos = Some([p.x, p.y]);
-                        if !matches!(seen, SeenFrom::MainCamera) {
-                            if let Some(cam_pt) = projector_norm_to_view_norm_with(
-                                &scan,
-                                &SeenFrom::MainCamera,
-                                p,
-                                &editor.project.viewpoints,
-                            ) {
-                                found.camera_pos = [cam_pt.x, cam_pt.y];
-                            }
-                        }
-                        break;
-                    }
-                }
-            }
-            found
+            let viewpoints = &editor.project.viewpoints;
+            let on = editor
+                .project
+                .outputs
+                .iter()
+                .filter(|o| o.enabled)
+                .find_map(|o| {
+                    let scan = editor.scans.get(&o.id)?;
+                    let p = view_norm_to_projector_norm_with(&scan, seen, pt, viewpoints)?;
+                    Some((o.id.clone(), p))
+                });
+            on.map_or_else(
+                || ControllerLocation {
+                    camera_pos: [pt.x, pt.y],
+                    projector: None,
+                    projector_pos: None,
+                    stage_pos: [pt.x, pt.y],
+                    surface_id: None,
+                    confidence: 1.0,
+                },
+                |(output, p)| super::lamp_marks::place_on(editor, &output, p),
+            )
         }
-        WallSimView::SingleProjector(id) => {
-            let cam_pos = editor.scans.get(id).and_then(|s| {
-                projector_norm_to_view_norm_with(
-                    &s,
-                    &SeenFrom::MainCamera,
-                    pt,
-                    &editor.project.viewpoints,
-                )
-                .map(|c| [c.x, c.y])
-            });
-            let uv_pt = [f64::from(uv[0]), f64::from(uv[1])];
-            ControllerLocation {
-                camera_pos: cam_pos.unwrap_or(uv_pt),
-                projector: Some(id.clone()),
-                projector_pos: Some(uv_pt),
-                stage_pos: uv_pt,
-                surface_id: None,
-                confidence: 1.0,
-            }
-        }
+        WallSimView::SingleProjector(output) => super::lamp_marks::place_on(editor, output, pt),
         WallSimView::FollowCanvas => return,
     };
-    editor.edit(|p| p.game.controller_location = Some(loc));
+    let name = if id.is_empty() {
+        "The controller".into()
+    } else {
+        editor.pad_name(id)
+    };
+    super::lamp_marks::put(editor, id, &name, loc);
 }

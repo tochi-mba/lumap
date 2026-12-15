@@ -3,11 +3,14 @@
 use super::{Actions, PanelState};
 use crate::settings::Settings;
 use crate::update::flow::{Mode, Stage};
+use crate::update::offer::Version;
 use crate::update::{CheckUi, Request};
 use eframe::egui::{self, RichText};
 
 /// The setting that reads a scan's unsure places again close up.
 pub const CLOSEUPS: &str = "Check unsure places close up after a scan";
+/// The checkbox that has the camera checked before a scan.
+pub const PROVE_CAMERA: &str = "Check that the camera sees the wall before a scan";
 
 /// Why "Keep the room running" is greyed out for a show with no file.
 pub const START_UP_NEEDS_A_FILE: &str =
@@ -74,6 +77,23 @@ pub fn settings_window(
     }
 }
 
+/// How large the editor's text is: a choice of three, in the settings and on the start page.
+pub(super) fn text_size(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
+    egui::ComboBox::from_label("Text size")
+        .width(84.0)
+        .selected_text(settings.text_size.label())
+        .show_ui(ui, |ui| {
+            for size in crate::settings::TextSize::ALL {
+                if ui
+                    .selectable_label(settings.text_size == size, size.label())
+                    .clicked()
+                {
+                    actions.set_text_size = Some(size);
+                }
+            }
+        });
+}
+
 #[allow(clippy::too_many_lines)]
 fn settings_body(
     ui: &mut egui::Ui,
@@ -92,6 +112,14 @@ fn settings_body(
     }
 
     start_with_the_computer(ui, state);
+
+    crate::theme::section_header(ui, "Reading");
+    text_size(ui, settings, actions);
+    ui.label(
+        RichText::new("For lumap's own windows. The picture on the wall stays as it is.")
+            .weak()
+            .small(),
+    );
 
     crate::theme::section_header(ui, "Video");
     ui.label(if state.ffmpeg_ok {
@@ -121,14 +149,7 @@ fn settings_body(
     });
 
     crate::theme::section_header(ui, "Recording");
-    let mut every = state.record.every_show;
-    if ui
-        .checkbox(&mut every, "Record every show through the camera")
-        .on_hover_text("Starts when the show goes live and stops when it ends")
-        .changed()
-    {
-        state.record_every = Some(every);
-    }
+    super::steps::record::policy(ui, state, "Record shows through the camera");
     ui.horizontal(|ui| {
         let label = ui.label("Recordings folder");
         let field_w = (ui.available_width() - 72.0).clamp(110.0, 220.0);
@@ -165,11 +186,28 @@ fn settings_body(
                         actions.scan_closeups = Some(closeups);
                     }
 
+    let mut prove = settings.prove_camera;
+    if ui
+        .checkbox(&mut prove, PROVE_CAMERA)
+        .on_hover_text(
+            "The projector shows large squares that swap for about 7 seconds, and the scan starts \
+             when lumap has found them in the camera's picture. A camera that saw all of it and \
+             has not moved is not checked again.",
+        )
+        .changed()
+    {
+        actions.prove_camera = Some(prove);
+    }
+
     crate::theme::section_header(ui, "Keeping lumap current");
     ui.horizontal(|ui| {
         ui.strong(format!("lumap {}", env!("CARGO_PKG_VERSION")));
         ui.separator();
         ui.hyperlink_to("Latest releases", crate::update::offer::RELEASES_PAGE);
+        if let Some(running) = Version::running() {
+            ui.separator();
+            ui.hyperlink_to("What's new in this version", running.whats_new());
+        }
     });
     ui.add_space(4.0);
     ui.horizontal(|ui| {
@@ -205,7 +243,7 @@ fn settings_body(
     assistant_section(ui, settings, actions);
     if let Some(p) = &settings.update.pending {
         ui.add_space(6.0);
-        ui.label(RichText::new(format!("lumap {} — update", p.version)).strong());
+        ui.label(RichText::new(format!("lumap {} - update", p.version)).strong());
         ui.horizontal_wrapped(|ui| {
             match p.stage {
                 Stage::Available => {
@@ -230,14 +268,10 @@ fn settings_body(
                     ui.label("Starting installer…");
                 }
             }
-            let page = if p
-                .page_url
-                .starts_with("https://github.com/tochi-mba/lumap/releases/")
-            {
-                p.page_url.as_str()
-            } else {
-                crate::update::offer::RELEASES_PAGE
-            };
+            let page = Version::parse(&p.version).map_or_else(
+                || crate::update::offer::RELEASES_PAGE.to_string(),
+                Version::whats_new,
+            );
             ui.hyperlink_to("What's new", page);
         });
         if !p.notes.is_empty() {

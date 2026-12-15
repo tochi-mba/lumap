@@ -17,6 +17,8 @@ fn cue(id: &str, fade: f64, follow: Option<f64>, logo: f64) -> Cue {
         ParamValue::Number(logo),
     );
     Cue {
+        role: None,
+        wait_for_go: false,
         id: id.into(),
         name: id.into(),
         fade_seconds: fade,
@@ -172,6 +174,72 @@ fn the_scrub_moves_the_cues_and_the_music_together_playing_or_paused() {
         !e.seek_show(2.0, 166.0),
         "the show is over: nothing to move"
     );
+}
+
+#[test]
+fn back_and_go_move_the_playing_song_by_part_and_never_open_it_again() {
+    let (mut e, out) = show(30.0);
+    let hit = |id: &str, follow| Cue {
+        role: Some(lumap_core::cues::CueRole::Hit),
+        ..cue(id, 0.0, Some(follow), 1.0)
+    };
+    e.project.cues = vec![
+        cue("dawn", 0.0, Some(5.0), 0.2),
+        cue("drop", 0.0, Some(3.0), 0.8),
+        hit("flash", 0.0),
+        hit("fall", 4.0),
+        cue("end", 0.0, None, 0.4),
+    ];
+    e.cue_go(0, 100.0);
+    tick(&mut e, &out, 100.0);
+    tick(&mut e, &out, 105.0);
+    tick(&mut e, &out, 109.0);
+    assert_eq!(e.cues.current, Some(3), "in the fall of a hit");
+    // Once to the start of this part, once more to the one before.
+    assert!(e.cue_back(109.0));
+    assert_eq!(e.cues.current, Some(1));
+    tick(&mut e, &out, 110.0);
+    assert!(e.cue_back(110.0));
+    assert_eq!(e.cues.current, Some(0));
+    tick(&mut e, &out, 110.5);
+    // GO goes by part as well.
+    assert_eq!(e.cue_go_next(111.0), Some(1));
+    tick(&mut e, &out, 114.5);
+    assert_eq!(e.cues.current, Some(3));
+    assert_eq!(e.cue_go_next(114.5), Some(4));
+    tick(&mut e, &out, 114.5);
+    assert_eq!(out.seeks(), [5.0, 0.0, 5.0, 12.0]);
+    assert_eq!(out.started().len(), 1, "the song was never opened again");
+    assert!(near(e.jukebox.position(115.5).unwrap(), 13.0));
+}
+
+#[test]
+fn a_scrub_to_after_a_hit_shows_the_look_of_its_part() {
+    let (mut e, out) = show(30.0);
+    let light = |id: &str, follow, level| Cue {
+        role: Some(lumap_core::cues::CueRole::Hit),
+        values: [("/show/master".to_string(), ParamValue::Number(level))].into(),
+        ..cue(id, 0.0, Some(follow), 0.0)
+    };
+    e.project.cues = vec![
+        cue("dawn", 0.0, Some(5.0), 0.2),
+        cue("drop", 2.0, Some(3.0), 0.8),
+        light("flash", 0.0, 0.5),
+        light("fall", 4.0, 1.0),
+        cue("end", 0.0, None, 0.4),
+    ];
+    e.cue_go(1, 100.0);
+    tick(&mut e, &out, 100.0);
+    tick(&mut e, &out, 101.0);
+    assert!(e.cues.is_fading());
+    assert!(e.seek_show(1.0, 101.0));
+    tick(&mut e, &out, 101.0);
+    assert!(near(logo(&e), 0.2));
+    assert!(e.seek_show(9.0, 102.0));
+    tick(&mut e, &out, 102.0);
+    assert_eq!(e.cues.current, Some(3));
+    assert!(near(logo(&e), 0.8), "{}", logo(&e));
+    assert!(near(e.project.master, 1.0));
 }
 
 #[test]

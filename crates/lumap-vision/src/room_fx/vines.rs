@@ -1,13 +1,14 @@
 //! Bioluminescent overgrowth: glowing vines sprout from the rims of the patches the
 //! projector's light never reached (the shadows the room's objects cast) and from its corners,
 //! creep along the room's real edges, turn away from the clutter the show keeps dark, lean
-//! toward a located game controller like a plant toward the sun, bloom on the beat, and shed
+//! toward the nearest lamp like a plant toward the sun, bloom on the beat, and shed
 //! pollen where a hand or a shadow brushes them.
 //!
 //! The plant is a bounded graph: at most [`TIPS`] growing tips and [`SEGMENTS`] segments, the
 //! oldest withering away as new ones grow (a ring), and at most [`SPORES`] spores of pollen.
 
 use super::nature::{share, Drive};
+use super::Lamp;
 use crate::image::Rgba;
 use crate::paint::light;
 use crate::physics::rng::Rng;
@@ -198,7 +199,7 @@ impl ShadowVines {
         }
     }
 
-    /// Which way tip `t` turns: along a nearby edge, toward the controller, a little at
+    /// Which way tip `t` turns: along a nearby edge, toward the nearest lamp, a little at
     /// random, and away from clutter ahead.
     fn steer(&mut self, t: &Tip, drive: &Drive<'_>) -> [f32; 2] {
         let f = drive.fields;
@@ -217,7 +218,7 @@ impl ShadowVines {
                 d[1] + along[1] * 0.6 - g[1] * pull,
             ];
         }
-        if let Some(c) = drive.controller {
+        if let Some(Lamp { pos: c, .. }) = drive.lamps.nearest(t.p) {
             let to = unit([c[0] - t.p[0], c[1] - t.p[1]], [0.0; 2]);
             d = [d[0] + to[0] * 0.4, d[1] + to[1] * 0.4];
         }

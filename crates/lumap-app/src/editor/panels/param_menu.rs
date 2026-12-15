@@ -13,6 +13,7 @@ use lumap_core::blend::EdgeBlend;
 use lumap_core::midimap::MidiMode;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{ColorAdjust, Project, RoomTuning, SourceKind};
+use lumap_session::plain_words;
 use std::time::Instant;
 
 pub mod colour;
@@ -206,6 +207,7 @@ fn source_default(kind: &SourceKind, rest: &[&str]) -> Option<ParamValue> {
         ) => Some(ParamValue::Number(1.0)),
         (["speed"], k) if k.playback().is_some() => Some(ParamValue::Number(1.0)),
         (["audio_reactive"], SourceKind::Generator { .. }) => Some(ParamValue::Bool(false)),
+        (["beats_per_cycle"], SourceKind::Generator { .. }) => Some(ParamValue::Number(0.0)),
         ([name], SourceKind::Room { .. }) => RoomTuning::default().param(name),
         _ => None,
     }
@@ -412,7 +414,10 @@ fn midi_items(
     {
         let a = address.to_string();
         editor.edit_named("Clear MIDI binding", move |p| p.midi.forget(&a));
-        editor.status = format!("forgot the MIDI controls for {address}");
+        editor.status = format!(
+            "{} is no longer on a MIDI control. Undo brings it back.",
+            plain_words::address(address)
+        );
         ui.close();
     }
 }
@@ -458,7 +463,10 @@ fn camera_items(ui: &mut egui::Ui, editor: &mut Editor, address: &str, mode: Mid
     {
         let a = address.to_string();
         editor.edit_named("Clear Camera binding", move |p| p.camera.map.forget(&a));
-        editor.status = format!("forgot the camera ties for {address}");
+        editor.status = format!(
+            "{} is no longer tied to the camera. Undo brings it back.",
+            plain_words::address(address)
+        );
         ui.close();
     }
 }
@@ -640,6 +648,7 @@ mod tests {
                 speed: 3.0,
                 color: [0.2, 0.3, 0.4, 1.0],
                 audio_reactive: true,
+                beats_per_cycle: None,
             },
         });
         assert!((num(param_default(&p, "/source/gen/speed")) - 1.0).abs() < 1e-9);

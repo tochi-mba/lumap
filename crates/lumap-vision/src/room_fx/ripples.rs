@@ -1,5 +1,5 @@
 //! Room wave tank: the wall becomes the surface of a tank of water. Waves spread from drops,
-//! from the beat (at the room's corners, rail ends and peaks), from a located game controller
+//! from the beat (at the room's corners, rail ends and peaks), from every lamp located
 //! humming like a subwoofer and from people moving through the light; they bounce off the
 //! room's real edges and ledges, slow down over what stands proud of the wall (and so bend
 //! round it), and die away in the patches the projector's light never reached. Only the crests
@@ -193,14 +193,11 @@ impl AcousticRipples {
         self.sources(drive, dt);
         self.people(drive);
         let steps = ((dt * STEPS_PER_SECOND).round() as usize).clamp(1, MAX_STEPS);
-        let hum = drive.controller.map(|c| {
-            let amp = 0.75 * (0.15 + 0.6 * share(drive.trigger) + 0.3 * share(drive.audio));
-            (c, amp)
-        });
+        let loud = 0.3 * share(drive.audio);
         for _ in 0..steps {
             self.time += 1.0 / STEPS_PER_SECOND;
-            if let Some((c, amp)) = hum {
-                self.hum(c, amp);
+            for lamp in drive.lamps.iter() {
+                self.hum(lamp.pos, 0.75 * (0.15 + 0.6 * share(lamp.trigger) + loud));
             }
             self.leapfrog();
         }
@@ -254,7 +251,7 @@ impl AcousticRipples {
         }
     }
 
-    /// The controller hums at two beats a second: the cells round it are held to a swell
+    /// A lamp hums at two beats a second: the cells round it are held to a swell
     /// `amp` high (a driven source, so it never builds up past that).
     fn hum(&mut self, c: [f32; 2], amp: f32) {
         let (x0, y0) = ((c[0] / self.scale) as i64, (c[1] / self.scale) as i64);

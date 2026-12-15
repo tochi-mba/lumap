@@ -10,9 +10,9 @@ use lumap_core::params::ParamValue;
 pub const OPACITY_HINT: &str =
     "How solid this surface is: 100% covers what is behind it, 0% cannot be seen.";
 
-/// What Level is, for its tooltip: the brightness trim that Balance levels sets.
+/// What Level is, for its tooltip: the brightness trim that Even out bright and pale sets.
 pub const LEVEL_HINT: &str = "Brightness trim for this surface: 100% is full brightness. \
-     Balance levels (in Tools, above the canvas) sets it from the scan so a pale surface does \
+     Even out bright and pale (in Tools, above the canvas) sets it from the scan so a pale surface does \
      not glare beside a dark one. Change it here by hand.";
 
 /// What Feather is, for its tooltip.
@@ -100,7 +100,7 @@ mod tests {
 
     #[test]
     fn the_tooltips_say_what_each_value_is() {
-        assert!(LEVEL_HINT.contains("Balance levels"));
+        assert!(LEVEL_HINT.contains("Even out bright and pale"));
         assert!(LEVEL_HINT.contains("Brightness"));
         assert!(OPACITY_HINT.contains("100%"));
         for hint in [OPACITY_HINT, LEVEL_HINT, FEATHER_HINT] {

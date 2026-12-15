@@ -1,7 +1,7 @@
 use super::*;
 use crate::editor::panels::steps::arcade_banner::{EXIT, MUTE_SFX, PAUSE, PAUSED_PILL, RESUME};
 use crate::editor::panels::steps::game::{
-    CONNECT_OWN_GAME, DEV_SECTION, PLAY_ROOM_BREAKER, SPOUT_TOGGLE, STREAM_VISION,
+    CONNECT_OWN_GAME, DEV_SECTION, SPOUT_TOGGLE, STREAM_VISION,
 };
 use crate::editor::panels::steps::game_dev_ui::{AUTO_SYNC, CLEAR_MONITOR, OSC_MONITOR};
 use crate::editor::panels::steps::game_kit::{
@@ -11,6 +11,8 @@ use crate::editor::panels::steps::locate_ui::{Status, LOCATE};
 use lumap_core::game::GAME_SOURCE_ID;
 use lumap_sources::{Frame, StaticSource};
 use std::sync::Arc;
+
+const PLAY_ROOM_BREAKER: &str = lumap_core::arcade::GameKind::RoomBreaker.play_label();
 
 #[test]
 fn the_game_card_toggles_mode_tracks_live_spout_and_exports_the_complete_game_kit() {
@@ -130,33 +132,84 @@ fn the_game_card_plays_restarts_and_stops_room_breaker() {
 
 #[test]
 fn the_game_card_plays_light_chase_from_its_own_tile() {
-    use crate::editor::panels::steps::game::{PLAY_LIGHT_CHASE, START_ROUND};
     use lumap_core::arcade::GameKind;
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Interactive");
 
-    click(&mut h, PLAY_LIGHT_CHASE);
+    click(&mut h, GameKind::LightChase.play_label());
     assert_eq!(
         h.state().editor.builtin_game_kind(),
         Some(GameKind::LightChase)
     );
     assert!(h.query_by_label("Live").is_some());
-    assert!(h.query_by_label_contains("Caught 0").is_some());
+    assert!(h.query_all_by_label_contains("Caught 0").next().is_some());
     // The card and the Active Play banner both show the round's clock.
     assert!(h.query_all_by_label_contains("1:00 left").next().is_some());
 
-    click(&mut h, START_ROUND);
+    click(&mut h, GameKind::LightChase.launch_label());
     for _ in 0..3 {
         h.step();
     }
     assert!(!h.state().editor.builtin_game_hud().unwrap().waiting_launch);
-    assert!(h.query_by_label(START_ROUND).is_none(), "the round runs");
+    assert!(
+        h.query_by_label(GameKind::LightChase.launch_label())
+            .is_none(),
+        "the round runs"
+    );
 
     click(&mut h, "Stop game");
     assert!(!h.state().editor.builtin_game_active());
-    assert!(h.query_by_label(PLAY_LIGHT_CHASE).is_some());
+    assert!(h
+        .query_by_label(GameKind::LightChase.play_label())
+        .is_some());
     assert!(h.query_by_label(PLAY_ROOM_BREAKER).is_some());
+}
+
+#[test]
+fn a_game_leaves_the_camera_alone_until_it_is_chosen() {
+    use crate::editor::panels::steps::game::CAMERA_PLAYS;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    h.state_mut()
+        .editor
+        .start_room_game(lumap_core::arcade::GameKind::EchoTheRoom);
+    h.step();
+    assert!(!h.state().editor.camera_plays_game());
+    click(&mut h, CAMERA_PLAYS);
+    assert!(h.state().editor.camera_plays_game());
+    h.state_mut().editor.stop_builtin_game();
+    assert!(!h.state().editor.camera_plays_game(), "no game, no camera");
+}
+
+#[test]
+fn every_built_in_game_has_a_tile_that_plays_it() {
+    use lumap_core::arcade::GameKind;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    for kind in GameKind::ALL {
+        assert!(h.query_by_label(kind.play_label()).is_some(), "{kind:?}");
+    }
+    for kind in GameKind::ALL {
+        h.state_mut().editor.start_room_game(kind);
+        for _ in 0..3 {
+            h.step();
+        }
+        assert!(
+            h.query_by_label(kind.launch_label()).is_some(),
+            "{kind:?} can be started from the card"
+        );
+        let hud = h.state().editor.builtin_game_hud().unwrap();
+        assert!(
+            h.query_all_by_label_contains(&hud.headline())
+                .next()
+                .is_some(),
+            "{kind:?} shows its score"
+        );
+        assert!(h.query_by_label(hud.prompt()).is_some(), "{kind:?}");
+    }
 }
 
 #[test]
@@ -186,8 +239,6 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
         h.state_mut().editor.game.pending_lightbar.take(),
         Some(([56, 189, 248], 0, 0))
     );
-    click(&mut h, "LED Off");
-    assert_eq!(h.state().editor.project.game.lightbar.rgb, [0, 0, 0]);
     click(&mut h, "Warm");
     assert_eq!(h.state().editor.project.game.lightbar.rgb, [255, 188, 110]);
 
@@ -208,8 +259,8 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
     assert!(h.query_by_label("Room lamp (ambient)").is_none());
 
     // Opening the Granular lab exposes independent motors, Hz speed & flash controls.
-    click(&mut h, "Granular motor, speed & lightbar lab");
-    assert!(h.query_by_label("Fire custom").is_some());
+    click(&mut h, "Fine tuning");
+    assert!(h.query_by_label("Feel it").is_some());
     assert!(h.query_by_label("Stop rumble").is_some());
     assert!(h.query_by_label("Heartbeat").is_some());
     assert!(h.query_all_by_label("Pulse speed").next().is_some());
@@ -233,7 +284,10 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
     assert!(h.query_by_label("Controller connected").is_some());
     assert!(h.query_by_label("DS4Windows UDP").is_some());
     assert!(h.query_by_label("HID").is_some());
-    assert!(h.query_by_label("Bat High").is_some());
+    assert!(
+        h.query_by_label("Battery low").is_none() && h.query_by_label("Charging").is_none(),
+        "a full battery is no news"
+    );
     // The controller card shows the same locate row as every other card.
     assert!(h.query_by_label(LOCATE).is_some());
     assert!(h.query_by_label(Status::NotLocated.label()).is_some());
@@ -390,6 +444,7 @@ fn a_resting_stick_lights_nothing_after_centre_sticks() {
         key: ControllerKey::Slot(0),
         slot: 0,
         rumble_slot: Some(0),
+        light: None,
         state: GamepadState {
             connected: true,
             source: GamepadSource::XInput,
@@ -422,6 +477,38 @@ fn a_resting_stick_lights_nothing_after_centre_sticks() {
 }
 
 #[test]
+fn the_rounds_picker_starts_a_night_and_the_best_scores_can_be_cleared() {
+    use crate::editor::panels::steps::game::{BEST_SCORES, CLEAR_SCORES, ROUNDS};
+    use crate::editor::state::game_scores::BestScore;
+    use lumap_core::arcade::{Difficulty, GameKind, NightMode};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    assert!(h.query_by_label(BEST_SCORES).is_none(), "none yet");
+    h.state_mut().editor.game.scores.best = vec![BestScore {
+        game: GameKind::LightChase.name().into(),
+        difficulty: Difficulty::Chill,
+        score: 41,
+    }];
+    h.step();
+    click(&mut h, BEST_SCORES);
+    // The fold opens over a few frames.
+    for _ in 0..20 {
+        h.step();
+    }
+    assert!(h.query_by_label("Light Chase: 41").is_some());
+    click(&mut h, CLEAR_SCORES);
+    assert!(h.state().editor.game.scores.best.is_empty());
+
+    click(&mut h, ROUNDS);
+    click(&mut h, "Party");
+    assert_eq!(h.state().editor.game.night, NightMode::Party);
+    click(&mut h, GameKind::LightChase.play_label());
+    let night = h.state().editor.builtin_game_hud().unwrap().night;
+    assert_eq!(night.unwrap().round, 1);
+}
+
+#[test]
 fn the_difficulty_picker_sets_how_hard_room_breaker_plays() {
     use crate::editor::panels::steps::game::DIFFICULTY;
     use lumap_core::arcade::Difficulty;
@@ -448,4 +535,40 @@ fn the_difficulty_picker_sets_how_hard_room_breaker_plays() {
     // Undo gives Chill back.
     h.state_mut().editor.undo();
     assert_eq!(h.state().editor.project.game.difficulty, Difficulty::Chill);
+}
+
+#[test]
+fn a_game_is_written_as_a_sentence_and_played() {
+    use crate::editor::panels::steps::own_game::{
+        MAKE_YOUR_OWN, PLAY_THIS, REMOVE_THIS, START_FROM,
+    };
+    use lumap_core::arcade::Goal;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    click(&mut h, MAKE_YOUR_OWN);
+    click(&mut h, START_FROM);
+    click(&mut h, "Keep away");
+    assert_eq!(h.state().editor.project.game.own[0].name, "Keep away");
+    for gap in [
+        "Everyone must",
+        "A new one lights",
+        "It can be",
+        "What hurts:",
+        "It costs",
+        "The winner is",
+    ] {
+        assert!(
+            h.query_by_role_and_label(Role::ComboBox, gap).is_some(),
+            "{gap}"
+        );
+    }
+    click(&mut h, PLAY_THIS);
+    assert!(h.state().editor.builtin_game_active());
+    h.state_mut()
+        .editor
+        .change_own_game(0, |g| g.goal = Goal::Touch);
+    assert!(h.state().editor.status.contains("touch"));
+    click(&mut h, REMOVE_THIS);
+    assert!(h.state().editor.project.game.own.is_empty());
 }

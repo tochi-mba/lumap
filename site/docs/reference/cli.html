@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Everything lumap does without its window, and the options for starting it.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="Command line - lumap docs - REX Technologies">
+  <meta property="og:description" content="Everything lumap does without its window, and the options for starting it.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/reference/cli.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/reference/cli.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>Command line - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="glossary.html">glossary</a>, or see <a href="troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
+            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../interactive/game-night.html">A game night</a></li>
+            <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details open><summary>Reference</summary><ul>
+            <li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="osc.html">OSC addresses</a></li>
+            <li><a href="cli.html" aria-current="page">Command line</a></li>
+            <li><a href="project-file.html">The project file</a></li>
+            <li><a href="platforms.html">Platforms</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+            <li><a href="requirements.html">System requirements</a></li>
+            <li><a href="troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="whats-new/0-15.html">What's new in lumap 0.15</a></li>
+            <li><a href="whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details><summary>Developers</summary><ul>
+            <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/companion.html">The companion API</a></li>
+            <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="../developers/mcp.html">MCP</a></li>
+            <li><a href="../developers/lab.html">The lab</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#lumap">lumap</a></li>
+          <li class="level-2"><a href="#lumap-show">lumap show</a></li>
+          <li class="level-2"><a href="#lumap-render">lumap render</a></li>
+          <li class="level-2"><a href="#lumap-validate">lumap validate</a></li>
+          <li class="level-2"><a href="#lumap-migrate">lumap migrate</a></li>
+          <li class="level-2"><a href="#lumap-new">lumap new</a></li>
+          <li class="level-2"><a href="#lumap-looks">lumap looks</a></li>
+          <li class="level-2"><a href="#lumap-icon">lumap icon</a></li>
+          <li class="level-2"><a href="#lumap-crop-recording">lumap crop-recording</a></li>
+          <li class="level-2"><a href="#lumap-export-mapping">lumap export-mapping</a></li>
+          <li class="level-2"><a href="#lumap-import-mapping">lumap import-mapping</a></li>
+          <li class="level-2"><a href="#lumap-mappings">lumap mappings</a></li>
+          <li class="level-2"><a href="#lumap-export-stage">lumap export-stage</a></li>
+          <li class="level-2"><a href="#lumap-mcp-companion">lumap mcp-companion</a></li>
+          <li class="level-2"><a href="#lumap-assistant-fix-scan">lumap assistant fix-scan</a></li>
+          <li class="level-2"><a href="#lumap-assistant-chat">lumap assistant chat</a></li>
+          <li class="level-2"><a href="#lumap-assistant-eval">lumap assistant eval</a></li>
+          <li class="level-2"><a href="#lumap-assistant-prompts">lumap assistant prompts</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#reference">Reference</a></li><li aria-current="page">Command line</li></ol></nav>
+<h1 id="command-line">Command line</h1>
+<p>Everything lumap does without its window, and the options for starting it. Type <code>lumap --help</code>, or <code>lumap &lt;command&gt; --help</code>, for the same text. On Windows, open a terminal in the folder lumap is installed in, or type the whole path to <code>lumap.exe</code>.</p>
+<h2 id="lumap">lumap <a class="heading-link" href="#lumap" aria-label="Link to: lumap"><span aria-hidden="true">#</span></a></h2>
+<p>lumap: projection mapping editor, show player and headless CLI.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap [OPTIONS] [PROJECT] [COMMAND]">Copy</button><pre tabindex="0"><code class="language-text">lumap [OPTIONS] [PROJECT] [COMMAND]</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;PROJECT&gt;</code></td><td>Project file to open in the editor</td><td>-</td></tr>
+<tr><td><code>--new-show</code></td><td>Start with a blank show (Start menu action)</td><td>-</td></tr>
+<tr><td><code>--open-show</code></td><td>Show the native Open dialog at launch</td><td>-</td></tr>
+<tr><td><code>--check-updates</code></td><td>Open updates and look for new releases at launch</td><td>-</td></tr>
+<tr><td><code>--osc-port &lt;OSC_PORT&gt;</code></td><td><a class="term" data-term="udp" href="../rig/controllers.html#where-controllers-come-from">UDP</a> port for OSC control (0 disables; omit to use the saved setting, 9000 by default)</td><td>-</td></tr>
+<tr><td><code>--lab</code></td><td>Serve the lab: a local automation <a class="term" data-term="api" href="../interactive/co-pilot.html">API</a> for driving lumap from scripts (see docs/developers/lab.md)</td><td>-</td></tr>
+<tr><td><code>--lab-port &lt;LAB_PORT&gt;</code></td><td>Port for the lab (with --lab)</td><td><code>7414</code></td></tr>
+</tbody></table></div>
+<p>Example: Open a show in the editor.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap show.lumap.toml">Copy</button><pre tabindex="0"><code class="language-text">lumap show.lumap.toml</code></pre></div>
+<h2 id="lumap-show">lumap show <a class="heading-link" href="#lumap-show" aria-label="Link to: lumap show"><span aria-hidden="true">#</span></a></h2>
+<p>Open a project straight into locked <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> with every output window up.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap show [OPTIONS] [PROJECT]">Copy</button><pre tabindex="0"><code class="language-text">lumap show [OPTIONS] [PROJECT]</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap show"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;PROJECT&gt;</code></td><td>Project file; omit it for the show opened last</td><td>-</td></tr>
+<tr><td><code>--start-up</code></td><td>Started with the computer: the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> goes up at once (see Settings, Start with Windows, which writes this command)</td><td>-</td></tr>
+<tr><td><code>--osc-port &lt;OSC_PORT&gt;</code></td><td><a class="term" data-term="udp" href="../rig/controllers.html#where-controllers-come-from">UDP</a> port for OSC control (0 disables; omit to use the saved setting, 9000 by default)</td><td>-</td></tr>
+<tr><td><code>--restart-on-stall &lt;RESTART_ON_STALL&gt;</code></td><td>Seconds a frame may be stuck before lumap starts again with the show as it was. A live show does that after 20 seconds without this</td><td>-</td></tr>
+<tr><td><code>--remote-port &lt;REMOTE_PORT&gt;</code></td><td>Serve the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> on this port (0 disables; omit to use the saved setting)</td><td>-</td></tr>
+</tbody></table></div>
+<p>Example: Start the show locked, with the phone remote on, and start again if the picture stops for 30 seconds.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap show show.lumap.toml --remote-port 8080 --restart-on-stall 30">Copy</button><pre tabindex="0"><code class="language-text">lumap show show.lumap.toml --remote-port 8080 --restart-on-stall 30</code></pre></div>
+<h2 id="lumap-render">lumap render <a class="heading-link" href="#lumap-render" aria-label="Link to: lumap render"><span aria-hidden="true">#</span></a></h2>
+<p>Render outputs to PNG files without opening a window.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap render [OPTIONS] &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap render [OPTIONS] &lt;PROJECT&gt;</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap render"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;PROJECT&gt;</code></td><td>Project file</td><td>you must give it</td></tr>
+<tr><td><code>-o, --output &lt;OUTPUTS&gt;</code></td><td>Output ids to render; defaults to every output</td><td>-</td></tr>
+<tr><td><code>--out &lt;OUT&gt;</code></td><td>Destination: a <code>.png</code> file for a single output, otherwise a directory that receives <code>&lt;output&gt;.png</code> per output. Defaults to the current directory</td><td>-</td></tr>
+<tr><td><code>--size &lt;SIZE&gt;</code></td><td>Render size as <code>WxH</code>; defaults to the output's own size</td><td>-</td></tr>
+<tr><td><code>--software</code></td><td>Use the CPU reference renderer instead of the <a class="term" data-term="gpu" href="requirements.html#graphics">GPU</a></td><td>-</td></tr>
+<tr><td><code>--ambient</code></td><td>Render the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> (what the room shows between shows) instead of the show. Set <code>LUMAP_CLOCK_TIME=10:10:30</code> for a clock that does not move</td><td>-</td></tr>
+</tbody></table></div>
+<p>Example: Write one picture per projector into the folder frames.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap render show.lumap.toml --out frames">Copy</button><pre tabindex="0"><code class="language-text">lumap render show.lumap.toml --out frames</code></pre></div>
+<h2 id="lumap-validate">lumap validate <a class="heading-link" href="#lumap-validate" aria-label="Link to: lumap validate"><span aria-hidden="true">#</span></a></h2>
+<p>Check a project file and report problems. Exit code 1 when there are errors.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap validate &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap validate &lt;PROJECT&gt;</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap validate"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;PROJECT&gt;</code></td><td>Project file</td><td>you must give it</td></tr>
+</tbody></table></div>
+<p>Example: Say what is wrong with a show, before the audience does.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap validate show.lumap.toml">Copy</button><pre tabindex="0"><code class="language-text">lumap validate show.lumap.toml</code></pre></div>
+<h2 id="lumap-migrate">lumap migrate <a class="heading-link" href="#lumap-migrate" aria-label="Link to: lumap migrate"><span aria-hidden="true">#</span></a></h2>
+<p>Rewrite a project file in the current schema.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap migrate [OPTIONS] &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap migrate [OPTIONS] &lt;PROJECT&gt;</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap migrate"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;PROJECT&gt;</code></td><td>Project file</td><td>you must give it</td></tr>
+<tr><td><code>--out &lt;OUT&gt;</code></td><td>Write here instead of in place</td><td>-</td></tr>
+</tbody></table></div>
+<p>Example: Bring a show from an older lumap up to date, in a new file.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap migrate old.lumap.toml --out new.lumap.toml">Copy</button><pre tabindex="0"><code class="language-text">lumap migrate old.lumap.toml --out new.lumap.toml</code></pre></div>
+<h2 id="lumap-new">lumap new <a class="heading-link" href="#lumap-new" aria-label="Link to: lumap new"><span aria-hidden="true">#</span></a></h2>
+<p>Write the two-projector demo project.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap new [OPTIONS] &lt;PATH&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap new [OPTIONS] &lt;PATH&gt;</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap new"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;PATH&gt;</code></td><td>Destination <code>.lumap.toml</code></td><td>you must give it</td></tr>
+<tr><td><code>--force</code></td><td>Overwrite an existing file</td><td>-</td></tr>
+<tr><td><code>--look &lt;LOOK&gt;</code></td><td>Put a built-in look (for example &quot;Campfire&quot;) on every surface</td><td>-</td></tr>
+</tbody></table></div>
+<p>Example: Start a show with the Campfire look on every surface.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap new party.lumap.toml --look Campfire">Copy</button><pre tabindex="0"><code class="language-text">lumap new party.lumap.toml --look Campfire</code></pre></div>
+<h2 id="lumap-looks">lumap looks <a class="heading-link" href="#lumap-looks" aria-label="Link to: lumap looks"><span aria-hidden="true">#</span></a></h2>
+<p>List the built-in looks.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap looks">Copy</button><pre tabindex="0"><code class="language-text">lumap looks</code></pre></div>
+<p>Example: List the names --look takes.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap looks">Copy</button><pre tabindex="0"><code class="language-text">lumap looks</code></pre></div>
+<h2 id="lumap-icon">lumap icon <a class="heading-link" href="#lumap-icon" aria-label="Link to: lumap icon"><span aria-hidden="true">#</span></a></h2>
+<p>Write the app icon as a Windows <code>.ico</code> (the installer and the executable use it).</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap icon &lt;OUT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap icon &lt;OUT&gt;</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap icon"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;OUT&gt;</code></td><td>Destination <code>.ico</code></td><td>you must give it</td></tr>
+</tbody></table></div>
+<p>Example: Draw the app's icon again (for people building lumap).</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap icon assets/lumap.ico">Copy</button><pre tabindex="0"><code class="language-text">lumap icon assets/lumap.ico</code></pre></div>
+<h2 id="lumap-crop-recording">lumap crop-recording <a class="heading-link" href="#lumap-crop-recording" aria-label="Link to: lumap crop-recording"><span aria-hidden="true">#</span></a></h2>
+<p>Copy a recording of a show cut to where its projectors show, at the video's own shape.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap crop-recording [OPTIONS] &lt;VIDEO&gt; &lt;SHOW&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap crop-recording [OPTIONS] &lt;VIDEO&gt; &lt;SHOW&gt;</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap crop-recording"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;VIDEO&gt;</code></td><td>The recording</td><td>you must give it</td></tr>
+<tr><td><code>&lt;SHOW&gt;</code></td><td>The show it is a recording of (its scans say where the projectors show)</td><td>you must give it</td></tr>
+<tr><td><code>--force</code></td><td>Write the cropped copy again when it is there already</td><td>-</td></tr>
+</tbody></table></div>
+<p>Example: Cut a recording of the wall down to where the projectors shine.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap crop-recording take.mp4 show.lumap.toml">Copy</button><pre tabindex="0"><code class="language-text">lumap crop-recording take.mp4 show.lumap.toml</code></pre></div>
+<h2 id="lumap-export-mapping">lumap export-mapping <a class="heading-link" href="#lumap-export-mapping" aria-label="Link to: lumap export-mapping"><span aria-hidden="true">#</span></a></h2>
+<p>Export a show's projector &amp; surface <a class="term" data-term="calibration" href="../rig/calibration-studio.html">calibration</a> (plus optional scans) as <code>.lumap-map.toml</code>.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap export-mapping [OPTIONS] --out &lt;OUT&gt; &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap export-mapping [OPTIONS] --out &lt;OUT&gt; &lt;PROJECT&gt;</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap export-mapping"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;PROJECT&gt;</code></td><td>Source show <code>.lumap.toml</code></td><td>you must give it</td></tr>
+<tr><td><code>-o, --out &lt;OUT&gt;</code></td><td>Destination <code>.lumap-map.toml</code> path</td><td>you must give it</td></tr>
+<tr><td><code>--name &lt;NAME&gt;</code></td><td>Spot name stored inside the exported mapping</td><td>-</td></tr>
+<tr><td><code>--note &lt;NOTE&gt;</code></td><td>Placement note stored inside the exported mapping</td><td>-</td></tr>
+<tr><td><code>--no-scans</code></td><td>Omit camera scans when exporting</td><td>-</td></tr>
+</tbody></table></div>
+<p>Example: Keep how the projectors fit this room, without what they show.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap export-mapping show.lumap.toml -o hall.lumap-map.toml --name Hall">Copy</button><pre tabindex="0"><code class="language-text">lumap export-mapping show.lumap.toml -o hall.lumap-map.toml --name Hall</code></pre></div>
+<h2 id="lumap-import-mapping">lumap import-mapping <a class="heading-link" href="#lumap-import-mapping" aria-label="Link to: lumap import-mapping"><span aria-hidden="true">#</span></a></h2>
+<p>Import a <code>.lumap-map.toml</code> room mapping onto a show file while keeping existing content.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap import-mapping [OPTIONS] &lt;PROJECT&gt; &lt;MAPPING&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap import-mapping [OPTIONS] &lt;PROJECT&gt; &lt;MAPPING&gt;</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap import-mapping"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;PROJECT&gt;</code></td><td>Target show <code>.lumap.toml</code></td><td>you must give it</td></tr>
+<tr><td><code>&lt;MAPPING&gt;</code></td><td><code>.lumap-map.toml</code> mapping to apply</td><td>you must give it</td></tr>
+<tr><td><code>-o, --out &lt;OUT&gt;</code></td><td>Write to this show path instead of updating <code>project</code> in place</td><td>-</td></tr>
+</tbody></table></div>
+<p>Example: Put another show on the same walls.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap import-mapping party.lumap.toml hall.lumap-map.toml">Copy</button><pre tabindex="0"><code class="language-text">lumap import-mapping party.lumap.toml hall.lumap-map.toml</code></pre></div>
+<h2 id="lumap-mappings">lumap mappings <a class="heading-link" href="#lumap-mappings" aria-label="Link to: lumap mappings"><span aria-hidden="true">#</span></a></h2>
+<p>List saved room spots in the user library.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap mappings">Copy</button><pre tabindex="0"><code class="language-text">lumap mappings</code></pre></div>
+<p>Example: List the rooms you saved.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap mappings">Copy</button><pre tabindex="0"><code class="language-text">lumap mappings</code></pre></div>
+<h2 id="lumap-export-stage">lumap export-stage <a class="heading-link" href="#lumap-export-stage" aria-label="Link to: lumap export-stage"><span aria-hidden="true">#</span></a></h2>
+<p>Export a <a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> Stage Kit (<code>stage.json</code> and <code>stage_template.png</code>) for Unity or other engines.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap export-stage [OPTIONS] &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap export-stage [OPTIONS] &lt;PROJECT&gt;</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap export-stage"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;PROJECT&gt;</code></td><td>Project file</td><td>you must give it</td></tr>
+<tr><td><code>--out &lt;OUT&gt;</code></td><td>Output directory for <code>stage.json</code> and <code>stage_template.png</code></td><td><code>stage-kit</code></td></tr>
+<tr><td><code>--baked-warp</code></td><td>Also export baked 16-bit UV <a class="term" data-term="warp" href="../design/surfaces.html">warp</a> maps, L8 edge-blend masks, and <code>LumapBakedWarp.shader</code></td><td>-</td></tr>
+<tr><td><code>--complete</code></td><td>Export the Complete Game Kit: the baked warps plus the <a class="term" data-term="unity" href="../developers/unity.html">Unity</a> (Built-in, URP, HDRP) and Godot 4 starter packs</td><td>-</td></tr>
+</tbody></table></div>
+<p>Example: Write everything a Unity or Godot game needs to know about the room.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap export-stage show.lumap.toml --out stage-kit --complete">Copy</button><pre tabindex="0"><code class="language-text">lumap export-stage show.lumap.toml --out stage-kit --complete</code></pre></div>
+<h2 id="lumap-mcp-companion">lumap mcp-companion <a class="heading-link" href="#lumap-mcp-companion" aria-label="Link to: lumap mcp-companion"><span aria-hidden="true">#</span></a></h2>
+<p>Run a stdio <a class="term" data-term="mcp" href="../developers/mcp.html">MCP</a> server forwarding Companion tool calls to a running lumap Remote server.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap mcp-companion [OPTIONS]">Copy</button><pre tabindex="0"><code class="language-text">lumap mcp-companion [OPTIONS]</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap mcp-companion"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>--remote &lt;REMOTE&gt;</code></td><td>Host:port (or http:// URL) of the running lumap <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">Phone Remote</a> server</td><td><code>127.0.0.1:8080</code></td></tr>
+<tr><td><code>--token &lt;TOKEN&gt;</code></td><td>Optional bearer <a class="term" data-term="token" href="../developers/lab.html">token</a> (defaults to <code>LUMAP_REMOTE_TOKEN</code> or <code>?token=</code> in URL)</td><td>-</td></tr>
+<tr><td><code>--profile &lt;PROFILE&gt;</code></td><td>Tools offered: <code>companion</code> (the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a> only), <code>show</code> (plus live-safe commands and queries) or <code>studio</code> (every command the MCP client may run)</td><td><code>companion</code></td></tr>
+</tbody></table></div>
+<p>Example: Let an AI app on this computer use lumap's tools, through a running phone remote.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap mcp-companion --remote 127.0.0.1:8080 --profile show">Copy</button><pre tabindex="0"><code class="language-text">lumap mcp-companion --remote 127.0.0.1:8080 --profile show</code></pre></div>
+<h2 id="lumap-assistant-fix-scan">lumap assistant fix-scan <a class="heading-link" href="#lumap-assistant-fix-scan" aria-label="Link to: lumap assistant fix-scan"><span aria-hidden="true">#</span></a></h2>
+<p>Diagnose and tighten a room scan using the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a>.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap assistant fix-scan [OPTIONS]">Copy</button><pre tabindex="0"><code class="language-text">lumap assistant fix-scan [OPTIONS]</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap assistant fix-scan"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>--project &lt;PROJECT&gt;</code></td><td>Show <code>.lumap.toml</code> file to work on (loads <code>&lt;show&gt;.assistant/notes.md</code>; saved after approved changes). Without it the Co-Pilot works on the demo show and saves nothing</td><td>-</td></tr>
+<tr><td><code>--model &lt;MODEL&gt;</code></td><td>Claude model</td><td><code>claude-opus-5-5</code></td></tr>
+<tr><td><code>--effort &lt;EFFORT&gt;</code></td><td>Reasoning effort (<code>low</code>, <code>high</code>, or <code>xhigh</code>)</td><td><code>high</code></td></tr>
+<tr><td><code>--max-budget-usd &lt;MAX_BUDGET_USD&gt;</code></td><td>Hard USD budget ceiling</td><td><code>0.5</code></td></tr>
+<tr><td><code>--allow-photos</code></td><td>Allow attaching room photos to model messages</td><td>-</td></tr>
+<tr><td><code>--yes</code></td><td>Approve every change without asking (each is still dry-run and checked by the bus)</td><td>-</td></tr>
+<tr><td><code>--read-only</code></td><td>Only look: refuse every change</td><td>-</td></tr>
+</tbody></table></div>
+<p>Example: Ask the Co-Pilot what is wrong with a scan, without letting it change anything.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap assistant fix-scan --project show.lumap.toml --read-only">Copy</button><pre tabindex="0"><code class="language-text">lumap assistant fix-scan --project show.lumap.toml --read-only</code></pre></div>
+<h2 id="lumap-assistant-chat">lumap assistant chat <a class="heading-link" href="#lumap-assistant-chat" aria-label="Link to: lumap assistant chat"><span aria-hidden="true">#</span></a></h2>
+<p>Ask the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> something about, or to change, the show.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap assistant chat [OPTIONS] &lt;PROMPT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap assistant chat [OPTIONS] &lt;PROMPT&gt;</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap assistant chat"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;PROMPT&gt;</code></td><td>Question or instruction</td><td>you must give it</td></tr>
+<tr><td><code>--project &lt;PROJECT&gt;</code></td><td>Show <code>.lumap.toml</code> file to work on (loads <code>&lt;show&gt;.assistant/notes.md</code>; saved after approved changes). Without it the Co-Pilot works on the demo show and saves nothing</td><td>-</td></tr>
+<tr><td><code>--model &lt;MODEL&gt;</code></td><td>Claude model</td><td><code>claude-opus-5-5</code></td></tr>
+<tr><td><code>--effort &lt;EFFORT&gt;</code></td><td>Reasoning effort (<code>low</code>, <code>high</code>, or <code>xhigh</code>)</td><td><code>high</code></td></tr>
+<tr><td><code>--max-budget-usd &lt;MAX_BUDGET_USD&gt;</code></td><td>Hard USD budget ceiling</td><td><code>0.5</code></td></tr>
+<tr><td><code>--allow-photos</code></td><td>Allow attaching room photos to model messages</td><td>-</td></tr>
+<tr><td><code>--yes</code></td><td>Approve every change without asking (each is still dry-run and checked by the bus)</td><td>-</td></tr>
+<tr><td><code>--read-only</code></td><td>Only look: refuse every change</td><td>-</td></tr>
+</tbody></table></div>
+<p>Example: Ask for a change; the Co-Pilot asks before it makes it.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap assistant chat &quot;dim the logo&quot; --project show.lumap.toml">Copy</button><pre tabindex="0"><code class="language-text">lumap assistant chat &quot;dim the logo&quot; --project show.lumap.toml</code></pre></div>
+<h2 id="lumap-assistant-eval">lumap assistant eval <a class="heading-link" href="#lumap-assistant-eval" aria-label="Link to: lumap assistant eval"><span aria-hidden="true">#</span></a></h2>
+<p>Run deterministic offline fake-client assistant evaluations.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap assistant eval">Copy</button><pre tabindex="0"><code class="language-text">lumap assistant eval</code></pre></div>
+<p>Example: Run the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a>'s built-in tests, without the internet (for people building lumap).</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap assistant eval">Copy</button><pre tabindex="0"><code class="language-text">lumap assistant eval</code></pre></div>
+<h2 id="lumap-assistant-prompts">lumap assistant prompts <a class="heading-link" href="#lumap-assistant-prompts" aria-label="Link to: lumap assistant prompts"><span aria-hidden="true">#</span></a></h2>
+<p>Generate or verify the system prompt derived from <code>.claude/skills/lumap-show/SKILL.md</code>.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap assistant prompts [OPTIONS]">Copy</button><pre tabindex="0"><code class="language-text">lumap assistant prompts [OPTIONS]</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap assistant prompts"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>--check</code></td><td>Verify the generated prompt matches <code>SKILL.md</code> without drift (exit 1 on drift)</td><td>-</td></tr>
+<tr><td><code>--mode &lt;MODE&gt;</code></td><td>Prompt specialization (<code>fix-scan</code>, <code>chat</code>, or <code>eval</code>)</td><td><code>fix-scan</code></td></tr>
+</tbody></table></div>
+<p>Example: Check that the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a>'s instructions are current (for people building lumap).</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap assistant prompts --check">Copy</button><pre tabindex="0"><code class="language-text">lumap assistant prompts --check</code></pre></div>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="project-file.html">The project file</a><span>What is in a .lumap.toml file, and the smallest one that works.</span></li>
+            <li><a href="../developers/lab.html">The lab</a><span>Drive the whole editor from a script on the same computer.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="osc.html"><span>Previous</span>OSC addresses</a>
+            <a class="next" rel="next" href="project-file.html"><span>Next</span>The project file</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/crates/lumap-app/src/main.rs">Made from crates/lumap-app/src/main.rs</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Command%20line&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fcli.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
+</body>
+</html>

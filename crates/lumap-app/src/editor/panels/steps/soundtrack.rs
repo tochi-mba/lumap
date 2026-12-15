@@ -253,13 +253,20 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
         }
         if let Some(i) = state.song.filter(|i| *i < count && !locked) {
             ui.horizontal(|ui| {
-                if ui.small_button("Move song up").clicked() && editor.move_song(i, -1) {
+                let title = &tracks[i].label;
+                let up =
+                    crate::theme::named(ui.small_button("\u{2191}"), &format!("Move {title} up"));
+                if up.on_hover_text("Earlier").clicked() && editor.move_song(i, -1) {
                     state.song = Some(i - 1);
                 }
-                if ui.small_button("Move song down").clicked() && editor.move_song(i, 1) {
+                let down =
+                    crate::theme::named(ui.small_button("\u{2193}"), &format!("Move {title} down"));
+                if down.on_hover_text("Later").clicked() && editor.move_song(i, 1) {
                     state.song = Some(i + 1);
                 }
-                if ui.small_button("Remove song").clicked() && editor.remove_song(i) {
+                let remove =
+                    crate::theme::named(ui.small_button("Remove"), &format!("Remove {title}"));
+                if remove.clicked() && editor.remove_song(i) {
                     state.song = None;
                 }
             });
@@ -267,7 +274,7 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.add_enabled_ui(!locked, |ui| {
-                let add = if is_empty {
+                let add = if next_step(editor) == NextStep::AddSongs {
                     crate::theme::primary_button(ui, "Add songs")
                 } else {
                     ui.button("Add songs")
@@ -410,7 +417,12 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                     } else {
                         "Make the show"
                     };
-                    if crate::theme::primary_button(ui, text)
+                    let make = if next_step(editor) == NextStep::MakeTheShow {
+                        crate::theme::primary_button(ui, text)
+                    } else {
+                        ui.button(text)
+                    };
+                    if make
                         .on_hover_text("Replaces the last made show, in one undo step")
                         .on_disabled_hover_text(disabled_reason)
                         .clicked()
@@ -436,6 +448,30 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
             } else if !can {
                 ui.label(RichText::new(disabled_reason).weak().small());
             }
+            if let Some(note) = editor.new_show_note() {
+                ui.label(RichText::new(note).color(crate::theme::SIGNAL).small());
+            }
         },
     );
+}
+/// What a new show waits for: the one button of Perform and the top bar that is bright.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NextStep {
+    /// There is no song and no cue.
+    AddSongs,
+    /// There are songs, and no cue yet.
+    MakeTheShow,
+    /// There are cues to play.
+    GoLive,
+}
+
+/// The [`NextStep`] of the show that is open.
+pub fn next_step(editor: &Editor) -> NextStep {
+    if !editor.project.cues.is_empty() {
+        NextStep::GoLive
+    } else if editor.project.soundtrack.is_empty() {
+        NextStep::AddSongs
+    } else {
+        NextStep::MakeTheShow
+    }
 }

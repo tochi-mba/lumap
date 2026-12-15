@@ -14,6 +14,7 @@ use lumap_core::geom::Vec2;
 use lumap_core::looks::{self, Look};
 use lumap_core::project::{GeneratorKind, RoomEffect, Source, SourceKind};
 use lumap_core::warp::{Quad, WarpKind};
+use lumap_core::words::count;
 use std::path::{Path, PathBuf};
 
 /// Pre-flight photo & scan quality verdict for a projector before calling Claude vision.
@@ -70,9 +71,9 @@ pub fn preflight_check(editor: &Editor, projector: &str) -> PreflightVerdict {
     }
     if !scan.stats.troubles.is_empty() {
         issues.push(format!(
-            "{} trouble zone(s) detected in scan ({})",
-            scan.stats.troubles.len(),
-            scan.stats.troubles[0].kind
+            "{zones} detected in scan ({})",
+            scan.stats.troubles[0].kind,
+            zones = count(scan.stats.troubles.len(), "trouble zone")
         ));
     }
     let ok = issues.is_empty();
@@ -203,6 +204,7 @@ fn look_source(name: &str, speed: f32) -> SourceKind {
             speed,
             color: [0.5, 0.8, 1.0, 1.0],
             audio_reactive: false,
+            beats_per_cycle: None,
         },
         Look::source_kind,
     )
@@ -479,6 +481,8 @@ pub fn design_from_prompt(editor: &mut Editor, prompt: &str) -> Result<DesignSum
         {
             p.master = *master;
             p.cues.push(Cue {
+                role: None,
+                wait_for_go: false,
                 id: p.fresh_id(cname),
                 name: (*cname).into(),
                 fade_seconds: *fade_s,

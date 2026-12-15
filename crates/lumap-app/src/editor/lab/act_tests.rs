@@ -34,6 +34,7 @@ fn samples(save_path: &std::path::Path) -> Vec<Action> {
         Action::BalanceLevels,
         Action::FollowCamera { dx: 2.0, dy: 1.0 },
         s(json!({"do": "square_surface", "surface": "wall-left"})),
+        s(json!({"do": "room_edge", "edge": "Long ledge, upper left", "on": true})),
         Action::Seek {
             source: "bars".into(),
             seconds: 1.0,
@@ -216,14 +217,17 @@ fn every_action_has_a_sample() {
 
 #[test]
 fn every_lab_action_is_documented() {
-    let docs = include_str!("../../../../../docs/lab.md");
+    let docs = include_str!("../../../../../docs/developers/lab.md");
     let missing: Vec<String> = every_name()
         .into_iter()
         .filter(|n| {
             !docs.contains(&format!("\"do\": \"{n}\"")) && !docs.contains(&format!("`{n}`"))
         })
         .collect();
-    assert!(missing.is_empty(), "docs/lab.md does not name: {missing:?}");
+    assert!(
+        missing.is_empty(),
+        "docs/developers/lab.md does not name: {missing:?}"
+    );
 }
 
 #[test]
@@ -411,6 +415,12 @@ fn live_a_pattern_borrows_the_wall_only_while_no_show_runs() {
         crate::editor::state::command_bus::refused_lab_action_live(&identify, false).unwrap(),
         "{reply}"
     );
+    // So does a game, whoever starts it and whichever it is.
+    let game = serde_json::from_value(json!({"do": "game", "builtin": "Light Chase"})).unwrap();
+    let reply = run(&mut app, &game);
+    assert_eq!(reply["ok"], false, "{reply}");
+    assert!(!app.editor.builtin_game_active());
+    assert_eq!(app.editor.cues.current, Some(0), "the show goes on");
 }
 
 #[test]

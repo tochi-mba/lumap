@@ -1,24 +1,57 @@
 //! Stall detection for show mode.
 //!
 //! The render loop beats a heartbeat every frame. A watchdog thread checks it; if the loop has
-//! not beaten for longer than the stall limit the configured action runs (log, or relaunch the
-//! show). This cannot fix a hung GPU driver, but it does turn a silent frozen projector into a
-//! logged event and, when asked, a restarted show.
+//! not beaten for longer than the stall limit it writes that to the log. During a live show a
+//! second one ([`Watchdog::guard`]) starts lumap again when a frame is stuck (see
+//! `crate::recover`). This cannot fix a hung GPU driver, but it does turn a silent frozen
+//! projector into a logged event and a show that comes back.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-/// Maximum number of consecutive stall relaunches before giving up to prevent reboot loops.
-pub const MAX_STALL_RELAUNCHES: u32 = 3;
-/// Environment variable tracking consecutive stall relaunches across child processes.
-pub const RELAUNCH_COUNT_ENV: &str = "LUMAP_STALL_RELAUNCHES";
+/// How long a live show may stand still in one part of a frame before lumap starts again.
+pub const LIVE_LIMIT: Duration = Duration::from_secs(20);
+/// Checks in a row that must find the app stuck, so a computer that slept in the middle of a
+/// frame is not taken for one that hangs.
+const IN_A_ROW: u32 = 2;
 
-/// Whether another stall relaunch is allowed given `count` previous relaunches.
-#[must_use]
-pub const fn can_relaunch(count: u32) -> bool {
-    count < MAX_STALL_RELAUNCHES
+/// File boxes that are open, and when the last one closed.
+static WAITING: Mutex<(u32, Option<Instant>)> = Mutex::new((0, None));
+
+fn waiting() -> std::sync::MutexGuard<'static, (u32, Option<Instant>)> {
+    WAITING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Held while the app waits for a person in a box of the system's own: standing still then is
+/// not a freeze.
+#[derive(Debug)]
+pub struct ForAPerson(());
+
+impl ForAPerson {
+    /// The box opens.
+    #[must_use]
+    pub fn wait() -> Self {
+        waiting().0 += 1;
+        Self(())
+    }
+}
+
+impl Drop for ForAPerson {
+    fn drop(&mut self) {
+        let mut waiting = waiting();
+        waiting.0 = waiting.0.saturating_sub(1);
+        waiting.1 = Some(Instant::now());
+    }
+}
+
+/// True while a box is open, and for `after` once it has closed.
+fn for_a_person(after: Duration) -> bool {
+    let waiting = waiting();
+    waiting.0 > 0 || waiting.1.is_some_and(|closed| closed.elapsed() < after)
 }
 
 /// Shared "last frame" timestamp in milliseconds since the heartbeat was created.
@@ -26,7 +59,8 @@ pub const fn can_relaunch(count: u32) -> bool {
 pub struct Heartbeat {
     start: Instant,
     last_ms: Arc<AtomicU64>,
-    doing: Arc<Mutex<&'static str>>,
+    /// The part of the frame under way, and since when.
+    doing: Arc<Mutex<(&'static str, Instant)>>,
 }
 
 impl Default for Heartbeat {
@@ -41,23 +75,27 @@ impl Heartbeat {
         Self {
             start: Instant::now(),
             last_ms: Arc::new(AtomicU64::new(0)),
-            doing: Arc::new(Mutex::new("")),
+            doing: Arc::new(Mutex::new(("", Instant::now()))),
         }
     }
 
     /// Says what the frame is doing from here on; empty between frames, when an editor with
-    /// nothing to draw rests for as long as it likes.
-    pub fn doing(&self, what: &'static str) {
-        *self
+    /// nothing to draw rests for as long as it likes. Returns the part this ends and how long
+    /// it took.
+    pub fn doing(&self, what: &'static str) -> (&'static str, Duration) {
+        let now = Instant::now();
+        let mut doing = self
             .doing
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = what;
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (ended, since) = std::mem::replace(&mut *doing, (what, now));
+        (ended, now.saturating_duration_since(since))
     }
 
     /// What a frame that has gone on for longer than `limit` is stuck in.
     #[must_use]
     pub fn stuck_in(&self, limit: Duration) -> Option<&'static str> {
-        let what = *self
+        let (what, _) = *self
             .doing
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -96,13 +134,50 @@ impl Watchdog {
         limit: Duration,
         on_stall: impl Fn(Duration) + Send + 'static,
     ) -> Self {
+        let mut reported = false;
+        Self::every(limit / 4, move || {
+            let since = heartbeat.since_last();
+            let stall = stalled(since, limit);
+            if stall && !reported {
+                on_stall(since);
+            }
+            reported = stall;
+        })
+    }
+
+    /// Calls `on_stuck` once with the part a frame has been stuck in for longer than `limit`,
+    /// while `armed`. An app that rests between frames, or waits for a person in a file box,
+    /// is not stuck.
+    pub fn guard(
+        heartbeat: Heartbeat,
+        limit: Duration,
+        armed: Arc<AtomicBool>,
+        on_stuck: impl Fn(&'static str) + Send + 'static,
+    ) -> Self {
+        let mut seen = 0_u32;
+        Self::every(limit / 4, move || {
+            let stuck = heartbeat
+                .stuck_in(limit)
+                .filter(|_| armed.load(Ordering::Relaxed) && !for_a_person(limit));
+            let Some(part) = stuck else {
+                seen = 0;
+                return;
+            };
+            seen = seen.saturating_add(1);
+            if seen == IN_A_ROW {
+                on_stuck(part);
+            }
+        })
+    }
+
+    /// Calls `check` every `tick` on a thread of its own.
+    fn every(tick: Duration, mut check: impl FnMut() + Send + 'static) -> Self {
         let stop = Arc::new((Mutex::new(false), Condvar::new()));
         let stop_pair = Arc::clone(&stop);
         let thread = std::thread::Builder::new()
             .name("lumap-watchdog".into())
             .spawn(move || {
-                let tick = (limit / 4).max(Duration::from_millis(10));
-                let mut reported = false;
+                let tick = tick.max(Duration::from_millis(10));
                 let (lock, cvar) = &*stop_pair;
                 let mut stopped = lock
                     .lock()
@@ -116,15 +191,7 @@ impl Watchdog {
                         break;
                     }
                     drop(stopped);
-                    let since = heartbeat.since_last();
-                    if stalled(since, limit) {
-                        if !reported {
-                            on_stall(since);
-                            reported = true;
-                        }
-                    } else {
-                        reported = false;
-                    }
+                    check();
                     stopped = lock
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -148,33 +215,6 @@ impl Drop for Watchdog {
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
-    }
-}
-
-/// Relaunches the current executable with the same arguments and exits this process.
-///
-/// Used by `lumap show --restart-on-stall`. Returns only if the relaunch failed or the retry
-/// cap (`MAX_STALL_RELAUNCHES`) was reached.
-pub fn relaunch_self() -> std::io::Error {
-    let count: u32 = std::env::var(RELAUNCH_COUNT_ENV)
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(0);
-    if !can_relaunch(count) {
-        return std::io::Error::other("maximum stall relaunches reached");
-    }
-    let exe = match std::env::current_exe() {
-        Ok(e) => e,
-        Err(e) => return e,
-    };
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
-    match std::process::Command::new(exe)
-        .args(args)
-        .env(RELAUNCH_COUNT_ENV, (count + 1).to_string())
-        .spawn()
-    {
-        Ok(_) => std::process::exit(3),
-        Err(e) => e,
     }
 }
 
@@ -217,6 +257,12 @@ mod tests {
         hb.doing("the panels");
         assert_eq!(hb.stuck_in(limit), Some("the panels"));
         assert_eq!(hb.stuck_in(Duration::from_mins(1)), None);
+        std::thread::sleep(Duration::from_millis(30));
+        let (part, took) = hb.doing("the projector windows");
+        assert_eq!(part, "the panels");
+        assert!(took >= Duration::from_millis(25), "took {took:?}");
+        assert_eq!(hb.doing("").0, "the projector windows");
+        assert_eq!(hb.stuck_in(limit), None, "between frames again");
     }
 
     #[test]
@@ -250,12 +296,36 @@ mod tests {
     }
 
     #[test]
-    fn watchdog_drops_immediately_even_on_long_limits_and_caps_relaunch() {
-        assert!(can_relaunch(0));
-        assert!(can_relaunch(MAX_STALL_RELAUNCHES - 1));
-        assert!(!can_relaunch(MAX_STALL_RELAUNCHES));
-        assert!(!can_relaunch(MAX_STALL_RELAUNCHES + 1));
+    fn the_guard_acts_once_on_a_stuck_live_frame_and_on_nothing_else() {
+        let limit = Duration::from_millis(200);
+        let wait = Duration::from_millis(1200);
+        let hb = Heartbeat::new();
+        hb.beat();
+        let armed = Arc::new(AtomicBool::new(true));
+        let fired = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&fired);
+        let _dog = Watchdog::guard(hb.clone(), limit, Arc::clone(&armed), move |part| {
+            sink.lock().unwrap().push(part);
+        });
+        std::thread::sleep(wait);
+        assert!(fired.lock().unwrap().is_empty(), "resting between frames");
+        // Stuck while nothing is live: only the log hears of it.
+        armed.store(false, Ordering::Relaxed);
+        hb.doing("the panels");
+        std::thread::sleep(wait);
+        assert!(fired.lock().unwrap().is_empty(), "not live");
+        // A file box is open: it waits for a person.
+        let open = ForAPerson::wait();
+        armed.store(true, Ordering::Relaxed);
+        std::thread::sleep(wait);
+        assert!(fired.lock().unwrap().is_empty(), "a file box");
+        drop(open);
+        std::thread::sleep(wait);
+        assert_eq!(*fired.lock().unwrap(), ["the panels"], "once");
+    }
 
+    #[test]
+    fn watchdog_drops_immediately_even_on_long_limits() {
         let hb = Heartbeat::new();
         let dog = Watchdog::spawn(hb, Duration::from_secs(30), |_| {});
         let start = Instant::now();

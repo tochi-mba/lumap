@@ -38,15 +38,13 @@ pub fn thresholds(
     });
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
-        if ui
-            .selectable_label(!comp_ui.studio_thresholds, SIMPLE)
+        if crate::theme::choice(ui, !comp_ui.studio_thresholds, SIMPLE)
             .on_hover_text("One slider from relaxed to strict")
             .clicked()
         {
             comp_ui.studio_thresholds = false;
         }
-        if ui
-            .selectable_label(comp_ui.studio_thresholds, STUDIO)
+        if crate::theme::choice(ui, comp_ui.studio_thresholds, STUDIO)
             .on_hover_text("Set the blur limit and the light floor yourself")
             .clicked()
         {

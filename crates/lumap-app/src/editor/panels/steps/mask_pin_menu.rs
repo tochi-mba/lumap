@@ -212,7 +212,7 @@ fn rename_row(ui: &mut egui::Ui, editor: &mut Editor, id: &str, name: &str) -> b
         if (ui.small_button(RENAME_PIN).clicked() || enter) && !clean.is_empty() && clean != name {
             match crate::editor::square::pins::rename(editor, id, name, clean) {
                 Ok(()) => renamed = true,
-                Err(e) => editor.status = e,
+                Err(e) => editor.problem(e),
             }
         }
     });

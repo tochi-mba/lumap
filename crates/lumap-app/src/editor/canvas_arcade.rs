@@ -5,10 +5,11 @@
 use super::handles::Mapping;
 use super::Editor;
 use eframe::egui::{self, Color32, Rect};
+use lumap_session::state::game_players::AwayPlayers;
 
 /// What the canvas says over a paused game.
 pub const PAUSED_NOTE: &str =
-    "Room Breaker is paused. Resume game in the bar above, or Exit to wall to edit surfaces.";
+    "The game is paused. Resume game in the bar above, or Exit to wall to edit surfaces.";
 
 /// Runs the canvas's part of the game for one frame.
 pub fn play(
@@ -19,7 +20,8 @@ pub fn play(
     output_id: &str,
 ) {
     if editor.builtin_game_paused() {
-        paused_note(ui, rect);
+        let waits = editor.waiting_for_players().map(AwayPlayers::words);
+        paused_note(ui, rect, waits.as_deref().unwrap_or(PAUSED_NOTE));
         return;
     }
     let pressed = response.is_pointer_button_down_on() || response.dragged();
@@ -30,7 +32,10 @@ pub fn play(
         return;
     };
     let at = Mapping { rect }.to_norm(pos);
-    let launch = response.clicked() && editor.builtin_game_hud().is_some_and(|h| h.waiting_launch);
+    let launch = response.clicked()
+        && editor
+            .builtin_game_hud()
+            .is_some_and(|h| h.waiting_launch || h.game.press_plays());
     let steered = editor.steer_builtin_game_from_canvas(
         output_id,
         [at.x, at.y],
@@ -46,11 +51,11 @@ pub fn play(
     }
 }
 
-fn paused_note(ui: &egui::Ui, rect: Rect) {
+fn paused_note(ui: &egui::Ui, rect: Rect, words: &str) {
     let painter = ui.painter_at(rect);
     let font = egui::FontId::proportional(14.0);
     let galley = painter.layout(
-        PAUSED_NOTE.to_string(),
+        words.to_string(),
         font,
         crate::theme::TEXT,
         (rect.width() - 48.0).max(120.0),

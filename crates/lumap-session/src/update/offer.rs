@@ -30,6 +30,15 @@ impl Version {
         parts.next().is_none().then_some(v)
     }
 
+    /// The website's page on what this version brought: one page for each `major.minor`.
+    #[must_use]
+    pub fn whats_new(self) -> String {
+        format!(
+            "https://tochi-mba.github.io/lumap/docs/reference/whats-new/{}-{}.html",
+            self.0, self.1
+        )
+    }
+
     /// The version this binary was built as, when it is a release version.
     pub fn running() -> Option<Self> {
         Self::parse(env!("CARGO_PKG_VERSION"))
@@ -420,7 +429,7 @@ impl Sha256 {
 }
 
 /// SHA-256 of `data` as lowercase hex.
-#[cfg(test)]
+#[must_use]
 pub fn sha256_hex(data: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(data);
@@ -613,6 +622,14 @@ mod tests {
         assert!(
             check_due(Some(now + Duration::from_hours(2)), now, day),
             "far ahead means the clock was put back"
+        );
+    }
+
+    #[test]
+    fn every_version_has_its_page_on_what_is_new() {
+        assert_eq!(
+            Version(0, 14, 2).whats_new(),
+            "https://tochi-mba.github.io/lumap/docs/reference/whats-new/0-14.html"
         );
     }
 

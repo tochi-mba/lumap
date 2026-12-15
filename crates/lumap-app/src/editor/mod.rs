@@ -1,24 +1,31 @@
 //! The egui editor and show player.
 
+mod beams;
+mod camera_use;
 mod canvas;
 mod canvas_arcade;
 mod canvas_dock;
 mod canvas_menu;
+mod comeback;
 mod copilot;
 mod displays;
+pub mod docs_reference;
 #[cfg(test)]
 mod e2e_tests;
+mod event_loop;
 mod focus_view;
 mod follow_run;
 mod frame;
 mod frame_actions;
 mod ghost_overlay;
+mod gpu_caches;
 mod handles;
 mod handles_draw;
 mod idle;
 mod journal;
 mod lab;
-pub(crate) mod light_bridge;
+pub(crate) mod lamp_marks;
+mod light_bridge;
 mod live;
 mod live_camera;
 mod live_gamepad;
@@ -34,16 +41,20 @@ mod record;
 pub(crate) mod room_canvas;
 mod rule_feeds;
 pub(crate) mod scan;
+mod sees;
 mod setlist;
 mod shortcuts;
 mod stage;
 mod startup;
+mod texture_hold;
 mod thumbs;
 #[cfg(test)]
 mod ui_tests;
 mod wall;
 mod wall_sim;
 mod wall_sim_paint;
+mod watching;
+mod window_size;
 
 pub use lumap_session::resume::{resume, Resumed};
 pub use lumap_session::{
@@ -54,13 +65,18 @@ pub use lumap_session::{
 use crate::watchdog::{Heartbeat, Watchdog};
 use eframe::egui;
 use lumap_core::project::{demo_project, Project};
+use lumap_core::words::count;
 use lumap_render::gpu::GpuRenderer;
-use std::path::PathBuf;
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::rc::Rc;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub use displays::MonitorInfo;
-pub use helpers::{apply_ffmpeg_path, monitor_at, physical_to_points, scene_for};
+pub use helpers::{apply_ffmpeg_path, monitor_at, physical_to_points, scene_for, screen_scene_for};
 pub use state::{AlignOp, Editor, Pending, Selection};
 
 use crate::settings::Settings;
@@ -101,35 +117,73 @@ fn with_room_file(mut editor: Editor) -> Editor {
     editor
 }
 
-/// Runs the editor until the window closes.
-pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
-    let settings = Settings::load();
+/// What lumap starts with when no show is named: the demo, and the draft of a show that was
+/// never saved, on offer, when the last run ended with one.
+fn untitled_show() -> Editor {
+    let mut editor = Editor::new(demo_project(), None);
+    if let Some(draft) = crate::autosave::recoverable_draft() {
+        editor.status = format!("autosave found: {}", draft.display());
+        editor.recovery = Some(draft);
+    }
+    editor
+}
+
+/// The show lumap starts with, with an autosave of it on offer, or with what was open put back
+/// after lumap started itself again.
+fn first_show(launch: &Launch, settings: &Settings) -> anyhow::Result<Editor> {
     // `lumap show` with no file: the show opened last.
     let last = launch
         .show
         .then(|| settings.existing_recent().into_iter().next());
-    let editor = with_room_file(match launch.project.as_ref().or(last.flatten().as_ref()) {
-        Some(path) => {
-            let mut editor = Editor::open(path)?;
-            if let Some(auto) = crate::autosave::recoverable(path) {
-                editor.status = format!("autosave found: {}", auto.display());
-                editor.recovery = Some(auto);
+    Ok(with_room_file(
+        match launch.project.as_ref().or(last.flatten().as_ref()) {
+            Some(path) => {
+                let mut editor = Editor::open(path)?;
+                if let Some(auto) = crate::autosave::recoverable(path) {
+                    editor.status = format!("autosave found: {}", auto.display());
+                    editor.recovery = Some(auto);
+                }
+                if let Some(resumed) = &launch.resumed {
+                    resume(&mut editor, resumed);
+                }
+                editor
             }
-            if let Some(resumed) = &launch.resumed {
-                resume(&mut editor, resumed);
+            None if launch.new_show && launch.resumed.is_none() => {
+                Editor::new(Project::default(), None)
             }
-            editor
-        }
-        None if launch.new_show => Editor::new(Project::default(), None),
-        None => {
-            let mut editor = Editor::new(demo_project(), None);
-            if let Some(draft) = crate::autosave::recoverable_draft() {
-                editor.status = format!("autosave found: {}", draft.display());
-                editor.recovery = Some(draft);
+            None => {
+                let mut editor = untitled_show();
+                if let Some(resumed) = &launch.resumed {
+                    resume(&mut editor, resumed);
+                }
+                editor
             }
-            editor
-        }
+        },
+    ))
+}
+
+/// Removes, on a thread, the scans of shows that were never saved and that nobody needs now.
+fn clean_unsaved_scans(settings: &Settings) {
+    let mut shows = settings.existing_recent();
+    let kept: Vec<PathBuf> = shows
+        .iter()
+        .map(|p| crate::autosave::autosave_path(p))
+        .collect();
+    shows.extend(kept);
+    shows.extend(crate::autosave::draft_autosave_path());
+    std::thread::spawn(move || {
+        let dir = scan::home::unsaved_dir();
+        scan::home::clean_unsaved(&dir, &shows, std::time::SystemTime::now());
     });
+}
+
+/// Runs the editor until the window closes.
+pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
+    let (settings, settings_trouble) = Settings::load_saying();
+    let editor = first_show(launch, &settings)?;
+    let told = Rc::new(RefCell::new(None));
+    let tell = Rc::clone(&told);
+    clean_unsaved_scans(&settings);
     let mut launch_for_app = launch.clone();
     // With no show to go live with, the editor opens instead of the demo going live.
     launch_for_app.show &= editor.path.is_some();
@@ -140,8 +194,8 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             .with_title("lumap")
             .with_app_id("lumap")
             .with_icon(crate::theme::icon_data(64))
-            .with_inner_size([1280.0, 760.0])
-            .with_min_inner_size([800.0, 500.0]),
+            .with_inner_size(window_size::FIRST)
+            .with_min_inner_size(window_size::SMALLEST),
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
             wgpu_setup: eframe::egui_wgpu::WgpuSetup::CreateNew(
@@ -154,9 +208,9 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
         },
         ..Default::default()
     };
-    eframe::run_native(
-        "lumap",
+    event_loop::run(
         options,
+        &told,
         Box::new(move |cc| {
             crate::theme::apply(&cc.egui_ctx);
             let Some(render_state) = cc.wgpu_render_state.as_ref() else {
@@ -181,7 +235,18 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
                 render_state.target_format,
             );
             app.editor_monitor = editor_monitor;
+            app.guard(launch_for_app.restart_on_stall);
+            *tell.borrow_mut() = Some(event_loop::Told {
+                heartbeat: app.heartbeat.clone(),
+                closing: Rc::clone(&app.closing),
+            });
             app.apply_settings(Settings::load());
+            if let Some(settings) = crate::settings::settings_path() {
+                let times = settings.with_file_name(scan::times::FILE);
+                app.editor.scans.keep_times(&times);
+            }
+            window_size::fit(cc, app.settings.window);
+            app.panels.error = settings_trouble;
             app.live.keep_awake = true;
             app.panels.home = !launch_for_app.new_show
                 && !launch_for_app.open_show
@@ -202,8 +267,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             }
             Ok(Box::new(app))
         }),
-    )
-    .map_err(|e| anyhow::anyhow!("{e}"))?;
+    )?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -219,7 +283,14 @@ pub struct LumapApp {
     editor_monitor: Option<String>,
     surface_format: wgpu::TextureFormat,
     heartbeat: Heartbeat,
-    _watchdog: Option<Watchdog>,
+    /// Starts lumap again when a live show is stuck (only in the real app).
+    stuck_guard: Option<Watchdog>,
+    /// Whether the guard may act: a live show is on, or the start asked for it.
+    guard_armed: Arc<AtomicBool>,
+    /// The guard is wanted outside show mode too.
+    guard_always: bool,
+    /// This frame leaves lumap to be closed, as somebody asked.
+    closing: Rc<Cell<bool>>,
     /// Writes to the log which part of a frame the app froze in.
     _freeze_log: Watchdog,
     canvas: canvas::CanvasState,
@@ -228,6 +299,10 @@ pub struct LumapApp {
     last_title: String,
     /// Per-output-window interaction state.
     wall: HashMap<String, outputs::OutputUiState>,
+    /// The main window's textures, while the windows inside its frame are painted.
+    textures: texture_hold::TextureHold,
+    /// The main window's size, watched to open with it the next time.
+    window_size: window_size::SizeWatch,
     /// User preferences.
     settings: Settings,
     /// Set once the user confirmed quitting with unsaved changes.
@@ -275,10 +350,12 @@ pub struct LumapApp {
     /// The device status and media session read for the automation rules.
     rule_feeds: rule_feeds::RuleFeeds,
     /// Last recovery signature written via `recover::note` to avoid per-frame clones/locks.
-    last_resume: Option<(Option<PathBuf>, Vec<String>, bool)>,
+    last_resume: Option<crate::recover::Resume>,
     /// Last `(sources_epoch, surfaces.len(), outputs.len(), open_outputs.len(), wall_sim_open)`
     /// used to prune GPU caches.
     last_prune_key: (u64, usize, usize, usize, bool),
+    /// The settings file has been read, so what this run learns may be written to it.
+    settings_applied: bool,
     /// Offline Simulated Wall Mini-Window runtime state.
     pub(crate) wall_sim: wall_sim::WallSimState,
 }
@@ -301,24 +378,17 @@ impl LumapApp {
         }
         if launch.start_up {
             if let Some(p) = editor.path.clone() {
-                let hour = editor.local_hour();
-                let plan = startup::RestorePlan::from_saved(&p, &editor.project, hour);
+                let plan = startup::RestorePlan::from_saved(&p, &editor.project);
                 startup::apply_restore_plan(&mut editor, &plan);
             } else {
                 editor.start_up();
             }
-        } else if launch.show || launch.resumed.as_ref().is_some_and(|r| r.show) {
+        } else if let Some(resumed) = launch.resumed.as_ref().filter(|r| r.show) {
+            resumed.go_live(&mut editor);
+        } else if launch.show {
             editor.enter_show_mode();
         }
         let heartbeat = Heartbeat::new();
-        let watchdog = launch.restart_on_stall.filter(|s| *s > 0.0).map(|secs| {
-            let limit = Duration::from_secs_f64(secs);
-            Watchdog::spawn(heartbeat.clone(), limit, move |since| {
-                log::error!("render loop stalled for {since:?}; relaunching");
-                let err = crate::watchdog::relaunch_self();
-                log::error!("relaunch failed: {err}");
-            })
-        });
         let frozen = heartbeat.clone();
         let freeze_log = Watchdog::spawn(heartbeat.clone(), FREEZE, move |since| {
             if let Some(part) = frozen.stuck_in(FREEZE) {
@@ -331,13 +401,18 @@ impl LumapApp {
             editor_monitor: None,
             surface_format,
             heartbeat,
-            _watchdog: watchdog,
+            stuck_guard: None,
+            guard_armed: Arc::default(),
+            guard_always: false,
+            closing: Rc::default(),
             _freeze_log: freeze_log,
             canvas: canvas::CanvasState::default(),
             panels: panels::PanelState::default(),
             pace: pace::Pace::default(),
             last_title: String::new(),
             wall: HashMap::new(),
+            textures: texture_hold::TextureHold::default(),
+            window_size: window_size::SizeWatch::default(),
             settings: Settings::default(),
             close_confirmed: false,
             drop_hover: false,
@@ -363,6 +438,7 @@ impl LumapApp {
             rule_feeds: rule_feeds::RuleFeeds::default(),
             last_resume: None,
             last_prune_key: (0, 0, 0, 0, false),
+            settings_applied: false,
             wall_sim: wall_sim::WallSimState::default(),
         }
         .on_initial_workspace()
@@ -431,6 +507,10 @@ impl LumapApp {
 
     /// Applies loaded preferences to the live state.
     pub fn apply_settings(&mut self, settings: Settings) {
+        self.settings_applied = true;
+        if let Some(offset) = settings.utc_offset {
+            lumap_sources::live_input::localtime::remember(offset);
+        }
         if !settings.ffmpeg_path.is_empty() {
             apply_ffmpeg_path(&settings.ffmpeg_path);
             self.refresh_ffmpeg();
@@ -484,6 +564,8 @@ impl LumapApp {
             .sticks
             .rests
             .clone_from(&settings.stick_rests);
+        self.editor.restore_game_settings(&settings.games);
+        self.editor.game.pads.book.clone_from(&settings.pads);
         self.settings = settings;
         if let Some(news) = self.updater.startup(&mut self.settings.update) {
             self.editor.status = news;
@@ -493,17 +575,41 @@ impl LumapApp {
 
     /// Copies live toggles back into the preferences and saves them.
     fn persist_settings(&mut self) {
+        self.keep_time_zone();
         let changed = self.settings.show_grid != self.canvas.show_grid
             || self.settings.snap != self.canvas.handles.snap
             || self.settings.edit_on_wall != self.editor.edit_on_wall
-            || self.settings.stick_rests != self.editor.game.sticks.rests;
+            || self.settings.stick_rests != self.editor.game.sticks.rests
+            || self.settings.pads != self.editor.game.pads.book;
         if changed {
             self.settings
                 .stick_rests
                 .clone_from(&self.editor.game.sticks.rests);
+            self.settings.pads.clone_from(&self.editor.game.pads.book);
             self.settings.show_grid = self.canvas.show_grid;
             self.settings.snap = self.canvas.handles.snap;
             self.settings.edit_on_wall = self.editor.edit_on_wall;
+            self.settings.save();
+        }
+        let now = Instant::now();
+        if let Some(games) = self.editor.game_settings_to_keep(&self.settings.games, now) {
+            self.settings.games = games;
+            self.settings.save();
+        }
+    }
+
+    /// Keeps the offset from UTC the system last said, to go by when it does not say it.
+    fn keep_time_zone(&mut self) {
+        use lumap_sources::live_input::localtime;
+        if !self.settings_applied || localtime::unknown() {
+            return;
+        }
+        if localtime::zone().is_none() {
+            return;
+        }
+        let offset = localtime::utc_offset();
+        if self.settings.utc_offset != Some(offset) {
+            self.settings.utc_offset = Some(offset);
             self.settings.save();
         }
     }
@@ -518,12 +624,15 @@ impl LumapApp {
         }
     }
 
-    /// Carries out an action the user confirmed (or that needed no confirmation).
-    pub fn perform(&mut self, action: Pending) {
+    /// Carries out an action the user confirmed (or that needed no confirmation). False when it
+    /// could not be done and the open show is still there.
+    pub fn perform(&mut self, action: Pending) -> bool {
         match action {
             Pending::Close => {
+                self.leave_lights_on();
                 self.close_confirmed = true;
                 self.editor.osc = None;
+                true
             }
             Pending::InstallUpdate => {
                 if let Some(message) = self.updater.request(
@@ -537,6 +646,7 @@ impl LumapApp {
                 if self.updater.closing {
                     self.close_confirmed = true;
                 }
+                self.close_confirmed
             }
             Pending::New => {
                 self.record_ends_with_its_show();
@@ -549,11 +659,23 @@ impl LumapApp {
                 self.editor.preserve_room_ambient_from(&old);
                 self.canvas.reset_view();
                 self.panels.home = true;
+                true
             }
             Pending::NewKeepOutputs => {
                 self.reset_placed_check();
                 let _ = lab::rig::new(self, Some(lumap_control::lab::Keep::Outputs));
+                true
             }
+            Pending::NewForDisplays => {
+                self.new_show_for_displays();
+                true
+            }
+            Pending::StartFromSpot(path) => self.start_from_spot(&path),
+            Pending::Demo(count) => {
+                self.load_demo_show(count);
+                true
+            }
+            Pending::Playlist(entry) => self.play_playlist_from(entry, Instant::now()),
             Pending::Open(path) => match Editor::open_with(&path, self.editor.cameras.clone()) {
                 Ok(mut e) => {
                     self.record_ends_with_its_show();
@@ -568,8 +690,12 @@ impl LumapApp {
                     self.panels.home = false;
                     self.set_initial_workspace();
                     self.note_recent();
+                    true
                 }
-                Err(e) => self.panels.error = Some(format!("{}: {e}", path.display())),
+                Err(e) => {
+                    self.panels.error = Some(format!("{}: {e}", path.display()));
+                    false
+                }
             },
         }
     }
@@ -581,6 +707,70 @@ impl LumapApp {
         }
     }
 
+    /// A new show with one projector on each display besides the editor's, and nothing else of
+    /// the show that was open.
+    fn new_show_for_displays(&mut self) {
+        self.record_ends_with_its_show();
+        self.reset_placed_check();
+        let cameras = self.editor.cameras.clone();
+        let mut fresh = Editor::with_cameras(Project::default(), None, cameras);
+        // The projectors first: the room's ambient scene then goes onto them, where a show with
+        // none would take in the projectors it was made on.
+        let made = fresh.create_outputs_for_monitors_excluding(
+            &self.monitors,
+            self.editor_monitor.as_deref(),
+            true,
+        );
+        let count = panels::start::projectors(made.len());
+        fresh.project.name = format!("Room with {count}");
+        fresh.status = format!("New show with {count}. Next: scan the room with a camera.");
+        let mut old = std::mem::replace(&mut self.editor, fresh);
+        self.editor.adopt_services(&mut old);
+        self.editor.preserve_room_ambient_from(&old);
+        self.canvas.reset_view();
+        self.panels.home = false;
+        self.panels.workspace = panels::shell::Workspace::Rig;
+    }
+
+    /// [`Self::perform`] for a person who chose not to save: once the show has gone, so does
+    /// its autosave, or the next start would offer what they just gave up. If it has not gone
+    /// after all (the other show would not open), the autosave stays with it.
+    pub fn perform_without_saving(&mut self, action: Pending) {
+        let given_up = self.editor.autosaved.take();
+        if !self.perform(action) {
+            self.editor.autosaved = given_up;
+        } else if let Some(auto) = given_up.filter(|a| self.editor.recovery.as_ref() != Some(a)) {
+            crate::autosave::remove(&auto);
+        }
+    }
+
+    /// Closing a live show takes two presses, as leaving it with Escape does: the first is
+    /// held and says so. True while this frame's close is held.
+    fn hold_close_of_a_live_show(&mut self, ctx: &egui::Context, now: Instant) -> bool {
+        if !self.editor.show_mode {
+            self.live.close_of_show = live::CloseOfShow::Running;
+            return false;
+        }
+        if !ctx.input(|i| i.viewport().close_requested()) || self.close_confirmed {
+            return false;
+        }
+        match self.live.close_of_show {
+            live::CloseOfShow::Agreed => false,
+            live::CloseOfShow::Asked(at)
+                if now.saturating_duration_since(at) <= live::CLOSE_AGAIN =>
+            {
+                self.live.close_of_show = live::CloseOfShow::Agreed;
+                false
+            }
+            _ => {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.live.close_of_show = live::CloseOfShow::Asked(now);
+                self.editor.status = "The show is running. Close again to stop it.".into();
+                true
+            }
+        }
+    }
+
     /// Handles the window's close button: with unsaved changes the close is cancelled and
     /// the prompt opens instead.
     fn handle_close_request(&mut self, ctx: &egui::Context) {
@@ -588,11 +778,18 @@ impl LumapApp {
             return;
         }
         self.editor.write_kept(f64::INFINITY);
+        if !self.editor.dirty {
+            self.leave_lights_on();
+        }
+        self.remember_window_size(ctx, Instant::now(), true);
         if self.editor.dirty && self.editor.pending.is_none() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.editor.pending = Some(Pending::Close);
         } else if self.editor.dirty {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        } else {
+            // All of it is in the show's own file: nothing is left to recover.
+            self.editor.drop_autosave();
         }
     }
 
@@ -646,8 +843,33 @@ impl LumapApp {
                 Ok(()) => self.note_recent(),
                 Err(e) => self.panels.error = Some(e),
             }
+        } else if self.editor.show_mode {
+            self.save_live();
         } else {
             self.save_as();
+        }
+    }
+
+    /// Saves a live show that has no file yet under its own name, beside the show opened last
+    /// or among the user's documents: a box that asks where would hold the wall still.
+    fn save_live(&mut self) {
+        let recent = self.settings.existing_recent();
+        let beside = recent
+            .first()
+            .and_then(|p| p.parent())
+            .map(Path::to_path_buf);
+        let Some(folder) = beside.or_else(|| dirs::document_dir().map(|d| d.join("lumap"))) else {
+            self.panels.error =
+                Some("There is no folder to save to. Leave the show, then press Ctrl+S.".into());
+            return;
+        };
+        let name = record::files::clean_name(&self.editor.project.name);
+        let first = folder.join(format!("{name}.lumap.toml"));
+        let free = std::iter::once(first)
+            .chain((2..1000).map(|n| folder.join(format!("{name} {n}.lumap.toml"))))
+            .find(|p| !p.exists());
+        if let Some(path) = free {
+            self.save_to(&path);
         }
     }
 
@@ -655,10 +877,22 @@ impl LumapApp {
     pub fn save_as(&mut self) {
         let suggested = self.editor.path.clone();
         if let Some(path) = self.panels.dialogs.save_project(suggested.as_deref()) {
-            match self.editor.save_as(&path) {
-                Ok(()) => self.note_recent(),
-                Err(e) => self.panels.error = Some(e),
+            self.save_to(&path);
+        }
+    }
+
+    /// Saves the show to `path` and goes on with that file.
+    fn save_to(&mut self, path: &Path) {
+        let first = self.editor.path.is_none();
+        match self.editor.save_as(path) {
+            Ok(()) => {
+                if first && !self.panels.walkaround.spots.is_empty() {
+                    let spots = &mut self.panels.walkaround;
+                    panels::scan::walkaround_ui::save_spots(&self.editor, spots);
+                }
+                self.note_recent();
             }
+            Err(e) => self.panels.error = Some(e),
         }
     }
 
@@ -704,93 +938,17 @@ impl eframe::App for LumapApp {
                             self.wall.clear();
                         }
                     }
-                    self.editor.status = format!("{} display(s) detected.", self.monitors.len());
+                    self.editor.status = format!(
+                        "{displays} detected.",
+                        displays = count(self.monitors.len(), "display")
+                    );
                 }
             }
         }
         self.look_for_displays(frame, Instant::now());
-        let resume_changed = self.last_resume.as_ref().is_none_or(|prev| {
-            prev.0 != self.editor.path
-                || prev.1 != self.editor.open_outputs
-                || prev.2 != self.editor.show_mode
-        });
-        if resume_changed {
-            let resume = crate::recover::Resume {
-                project: self.editor.path.clone(),
-                windows: self.editor.open_outputs.clone(),
-                show: self.editor.show_mode,
-            };
-            self.last_resume = Some((resume.project.clone(), resume.windows.clone(), resume.show));
-            crate::recover::note(resume);
-        }
+        self.note_what_is_open();
         self.frame(ui);
         self.prune_gpu_caches(frame);
-    }
-}
-
-impl LumapApp {
-    fn prune_gpu_caches(&mut self, frame: &mut eframe::Frame) {
-        let prune_key = (
-            self.editor.sources_epoch,
-            self.editor.project.surfaces.len(),
-            self.editor.project.outputs.len(),
-            self.editor.open_outputs.len(),
-            self.wall_sim.open,
-        );
-        if prune_key == self.last_prune_key {
-            return;
-        }
-        self.last_prune_key = prune_key;
-        let Some(render_state) = frame.wgpu_render_state() else {
-            return;
-        };
-        let mut renderer = render_state.renderer.write();
-        if let Some(gpu) = renderer.callback_resources.get_mut::<GpuRenderer>() {
-            gpu.retain_sources(|id| {
-                self.editor.project.sources.iter().any(|s| s.id == id)
-                    || id.starts_with(lumap_core::project::OWN_SOURCE)
-                    || id == lumap_core::game::GAME_SOURCE_ID
-                    || id == lumap_core::companion::COMPANION_SOURCE_ID
-            });
-            gpu.retain_surfaces(|id| {
-                self.editor.project.surfaces.iter().any(|s| s.id == id) || id.starts_with("__")
-            });
-            gpu.retain_targets(|k| {
-                if let Some(o) = k.strip_prefix("output:") {
-                    self.editor.open_outputs.iter().any(|id| id == o)
-                } else if let Some(o) = k.strip_prefix("wallsim:") {
-                    self.wall_sim.open && self.editor.project.outputs.iter().any(|out| out.id == o)
-                } else if let Some(o) = k.strip_prefix("focus:").or(Some(k)).and_then(|rest| {
-                    rest.strip_prefix("preview:")
-                        .or_else(|| rest.strip_prefix("stage:"))
-                }) {
-                    self.editor.project.outputs.iter().any(|out| out.id == o)
-                } else {
-                    true
-                }
-            });
-        }
-        if let Some(blur) = renderer
-            .callback_resources
-            .get_mut::<lumap_render::focus::gpu::FocusBlur>()
-        {
-            blur.retain_targets(|k| {
-                if let Some(o) = k.strip_prefix("wallsim:") {
-                    self.wall_sim.open && self.editor.project.outputs.iter().any(|out| out.id == o)
-                } else {
-                    self.editor
-                        .project
-                        .outputs
-                        .iter()
-                        .any(|o| k.ends_with(&format!(":{}", o.id)))
-                }
-            });
-        }
-        if let Some(sim_gpu) = renderer
-            .callback_resources
-            .get_mut::<lumap_render::wall_sim::WallSimGpu>()
-        {
-            sim_gpu.retain_targets(|k| self.wall_sim.open && k == "wallsim:main");
-        }
+        self.serve_pictures(frame);
     }
 }

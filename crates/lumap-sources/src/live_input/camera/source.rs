@@ -41,14 +41,21 @@ impl CameraSource {
             self.shown = frame;
         }
         let problem = self.camera.problem();
+        if problem
+            .as_ref()
+            .is_some_and(|p| p.contains(super::TURNED_OFF))
+        {
+            // Turned off for the people in the room: no picture of them stays up.
+            self.shown = Arc::new(Frame::solid(16, 16, [0, 0, 0, 255]));
+        }
         if problem != self.logged {
-            let name = match self.camera.device() {
-                "" => "the first camera",
-                device => device,
-            };
+            // Without its name, which on a phone is often its owner's.
             match &problem {
-                Some(why) => log::warn!("camera content ({name}): {why}; trying again"),
-                None => log::info!("camera content ({name}): the camera is back"),
+                Some(why) => log::warn!(
+                    "camera content: {}; trying again",
+                    super::without_names(why)
+                ),
+                None => log::info!("camera content: the camera is back"),
             }
             self.logged = problem;
         }

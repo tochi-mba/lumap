@@ -17,7 +17,7 @@ pub const RENAME: &str = "Rename it";
 /// The submenu of test patterns.
 pub const PATTERN: &str = "Test pattern on it";
 /// Checks the projector against its scan, as "Check its position" does.
-pub const CHECK_POSITION: &str = "Check where it lands";
+pub const CHECK_POSITION: &str = "Did it move?";
 /// Looks for glare, as "Check glare" does.
 pub const CHECK_GLARE: &str = "Check it for glare";
 /// Deletes the projector, as "Delete projector" does.
@@ -195,11 +195,11 @@ fn rename_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, id
 
 /// The camera the card shows: the one chosen, else the first listed.
 fn main_device(editor: &Editor, hub: &mut CameraHub) -> Option<String> {
-    let chosen = &editor.project.camera.device;
+    let chosen = editor.project.camera.main_camera();
     if chosen.is_empty() {
         hub.devices().first().map(|d| d.name.clone())
     } else {
-        Some(chosen.clone())
+        Some(chosen)
     }
 }
 
@@ -358,8 +358,7 @@ pub fn camera_slot(
             .on_hover_text("Take this camera off the list (undo brings it back)")
             .clicked()
         {
-            let sid = slot.id.clone();
-            editor.edit(move |p| p.camera.views.retain(|v| v.id != sid));
+            super::camera_slots::remove(editor, slot);
             ui.close();
         }
         ui.separator();
@@ -383,7 +382,6 @@ mod tests {
         // Not the inspector's and the cards' own labels, which can be on screen at once.
         for (mine, theirs) in [
             (DELETE, "Delete projector"),
-            (CHECK_POSITION, "Check its position"),
             (CHECK_GLARE, "Check glare"),
             (TURN_LEFT, "Rotate left"),
             (MIRROR, "Mirror"),

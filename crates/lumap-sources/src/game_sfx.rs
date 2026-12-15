@@ -9,7 +9,7 @@
 
 use crate::audio::mixer::MixedAudioOut;
 use crate::audio::player::{controller_speaker, AudioOut, Ffplay, Play, Voice};
-use lumap_core::arcade::ArcadeSfx;
+use lumap_core::arcade::{ArcadeSfx, GameSound};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -18,7 +18,10 @@ use std::time::{Duration, Instant};
 
 const SAMPLE_RATE: u32 = 22_050;
 const DEBOUNCE: Duration = Duration::from_millis(35);
-const MAX_VOICES: usize = 4;
+const MAX_VOICES: usize = 12;
+/// How much higher each player's effects are: steps of the scale Echo the Room's notes are in,
+/// so any two sound well together.
+const VOICES: [f32; 8] = [1.0, 1.125, 1.25, 1.5, 5.0 / 3.0, 0.75, 5.0 / 6.0, 2.0];
 /// How loud the sound effects play when nobody has set a volume.
 pub const DEFAULT_SFX_VOLUME: f64 = 0.72;
 
@@ -36,6 +39,27 @@ struct ToneSeg {
     shape: WaveShape,
     amp: f32,
 }
+
+/// One of Echo the Room's notes: a steady tone, long enough to hear its pitch.
+const fn note(hz: f32) -> [ToneSeg; 1] {
+    [ToneSeg {
+        f0: hz,
+        f1: hz,
+        dur_ms: 240,
+        shape: WaveShape::Triangle,
+        amp: 0.6,
+    }]
+}
+
+/// Echo the Room's six notes: C, D, E, G, A and C, which sound well in any order.
+static NOTES: [[ToneSeg; 1]; 6] = [
+    note(261.63),
+    note(293.66),
+    note(329.63),
+    note(392.0),
+    note(440.0),
+    note(523.25),
+];
 
 #[allow(clippy::too_many_lines)]
 fn recipe(sfx: ArcadeSfx) -> &'static [ToneSeg] {
@@ -173,12 +197,103 @@ fn recipe(sfx: ArcadeSfx) -> &'static [ToneSeg] {
                 amp: 0.50,
             },
         ],
+        ArcadeSfx::Tick => &[ToneSeg {
+            f0: 1400.0,
+            f1: 1000.0,
+            dur_ms: 28,
+            shape: WaveShape::Triangle,
+            amp: 0.3,
+        }],
+        ArcadeSfx::Pulse => &[ToneSeg {
+            f0: 130.81,
+            f1: 98.0,
+            dur_ms: 90,
+            shape: WaveShape::Triangle,
+            amp: 0.7,
+        }],
+        ArcadeSfx::Start => &[
+            ToneSeg {
+                f0: 392.0,
+                f1: 392.0,
+                dur_ms: 110,
+                shape: WaveShape::Triangle,
+                amp: 0.5,
+            },
+            ToneSeg {
+                f0: 392.0,
+                f1: 392.0,
+                dur_ms: 110,
+                shape: WaveShape::Triangle,
+                amp: 0.5,
+            },
+            ToneSeg {
+                f0: 783.99,
+                f1: 783.99,
+                dur_ms: 200,
+                shape: WaveShape::Triangle,
+                amp: 0.55,
+            },
+        ],
+        // It begins with a rest, so it follows the sound of the end.
+        ArcadeSfx::Winner => &[
+            ToneSeg {
+                f0: 523.25,
+                f1: 523.25,
+                dur_ms: 300,
+                shape: WaveShape::Triangle,
+                amp: 0.0,
+            },
+            ToneSeg {
+                f0: 523.25,
+                f1: 523.25,
+                dur_ms: 100,
+                shape: WaveShape::Triangle,
+                amp: 0.5,
+            },
+            ToneSeg {
+                f0: 659.25,
+                f1: 659.25,
+                dur_ms: 100,
+                shape: WaveShape::Triangle,
+                amp: 0.5,
+            },
+            ToneSeg {
+                f0: 783.99,
+                f1: 783.99,
+                dur_ms: 100,
+                shape: WaveShape::Triangle,
+                amp: 0.5,
+            },
+            ToneSeg {
+                f0: 1046.5,
+                f1: 1046.5,
+                dur_ms: 300,
+                shape: WaveShape::Triangle,
+                amp: 0.5,
+            },
+        ],
+        ArcadeSfx::Echo1 => &NOTES[0],
+        ArcadeSfx::Echo2 => &NOTES[1],
+        ArcadeSfx::Echo3 => &NOTES[2],
+        ArcadeSfx::Echo4 => &NOTES[3],
+        ArcadeSfx::Echo5 => &NOTES[4],
+        ArcadeSfx::Echo6 => &NOTES[5],
     }
 }
 
 fn clip_duration_secs(sfx: ArcadeSfx) -> f64 {
     let ms: u32 = recipe(sfx).iter().map(|s| s.dur_ms).sum();
     f64::from(ms) / 1000.0
+}
+
+/// The voice a sound is played in: its player's, when it is an effect of the play. A note, a
+/// beat and a tune are the same for everybody.
+fn voice_of(sound: &GameSound) -> usize {
+    let own = matches!(
+        sound.sfx,
+        ArcadeSfx::PaddleBounce | ArcadeSfx::BrickBreak | ArcadeSfx::LifeLost | ArcadeSfx::PowerUp
+    );
+    sound.player.filter(|_| own).map_or(0, |p| p % VOICES.len())
 }
 
 fn clip_filename(sfx: ArcadeSfx) -> &'static str {
@@ -191,13 +306,29 @@ fn clip_filename(sfx: ArcadeSfx) -> &'static str {
         ArcadeSfx::WaveClear => "wave_clear.wav",
         ArcadeSfx::LifeLost => "life_lost.wav",
         ArcadeSfx::PowerUp => "power_up.wav",
+        ArcadeSfx::Tick => "tick.wav",
+        ArcadeSfx::Pulse => "pulse.wav",
+        ArcadeSfx::Start => "start.wav",
+        ArcadeSfx::Winner => "winner.wav",
+        ArcadeSfx::Echo1 => "echo_1.wav",
+        ArcadeSfx::Echo2 => "echo_2.wav",
+        ArcadeSfx::Echo3 => "echo_3.wav",
+        ArcadeSfx::Echo4 => "echo_4.wav",
+        ArcadeSfx::Echo5 => "echo_5.wav",
+        ArcadeSfx::Echo6 => "echo_6.wav",
     }
 }
 
 /// Synthesizes a mono 16-bit PCM WAV clip (`22_050` Hz) for `sfx`.
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn synth_wav(sfx: ArcadeSfx) -> Vec<u8> {
+    synth_in_voice(sfx, 0)
+}
+
+/// As [`synth_wav`], in the voice of a player: `voice` is a place in [`VOICES`].
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn synth_in_voice(sfx: ArcadeSfx, voice: usize) -> Vec<u8> {
+    let higher = VOICES[voice % VOICES.len()];
     let segs = recipe(sfx);
     let mut samples: Vec<i16> = Vec::new();
     let mut phase = 0.0_f32;
@@ -206,7 +337,7 @@ pub fn synth_wav(sfx: ArcadeSfx) -> Vec<u8> {
         let count = ((u64::from(seg.dur_ms) * u64::from(SAMPLE_RATE)) / 1000).max(1) as usize;
         for i in 0..count {
             let t = i as f32 / count as f32;
-            let freq = seg.f0 + (seg.f1 - seg.f0) * t;
+            let freq = (seg.f0 + (seg.f1 - seg.f0) * t) * higher;
             phase = (phase + freq / SAMPLE_RATE as f32).fract();
             let raw = match seg.shape {
                 WaveShape::Square => {
@@ -285,8 +416,10 @@ pub struct GameSfxPlayer {
     /// The outputs a lookup on its thread is listing, while it does.
     lookup: Option<Receiver<Vec<String>>>,
     cache_dir: PathBuf,
-    clips: HashMap<ArcadeSfx, PathBuf>,
-    last_played: HashMap<ArcadeSfx, Instant>,
+    /// The clips written so far, by effect and voice.
+    clips: HashMap<(ArcadeSfx, usize), PathBuf>,
+    /// When each player's effect last played.
+    last_played: HashMap<(ArcadeSfx, Option<usize>), Instant>,
     voices: Vec<Box<dyn Voice>>,
     /// How loud a new effect starts, 0 to 1.
     volume: f64,
@@ -467,8 +600,12 @@ impl GameSfxPlayer {
     }
 
     /// Plays `events` through the audio backend, honouring `muted` (the blackout), the player's
-    /// own mute, a volume of nothing, 35 ms per-variant debounce, and max 4 concurrent voices.
-    pub fn play_all(&mut self, events: &[ArcadeSfx], muted: bool, now: Instant) {
+    /// own mute and a volume of nothing. The same effect of the same player within 35 ms plays
+    /// once, and no more than 12 sound together.
+    pub fn play_all<S>(&mut self, events: &[S], muted: bool, now: Instant)
+    where
+        S: Copy + Into<GameSound>,
+    {
         self.poll_outputs();
         if muted || self.muted || self.volume <= 0.0 {
             self.voices.clear();
@@ -482,15 +619,17 @@ impl GameSfxPlayer {
         if events.is_empty() || !out.available() {
             return;
         }
-        for &sfx in events {
+        for &event in events {
+            let sound: GameSound = event.into();
+            let (sfx, whose) = (sound.sfx, (sound.sfx, sound.player));
             if self
                 .last_played
-                .get(&sfx)
+                .get(&whose)
                 .is_some_and(|prev| now.saturating_duration_since(*prev) < DEBOUNCE)
             {
                 continue;
             }
-            let Some(path) = self.ensure_clip(sfx) else {
+            let Some(path) = self.ensure_clip(sfx, voice_of(&sound)) else {
                 continue;
             };
             while self.voices.len() >= MAX_VOICES {
@@ -502,27 +641,31 @@ impl GameSfxPlayer {
                 fade_in: 0.0,
                 fade_out: 0.0,
                 looping: false,
-                volume: self.volume,
+                volume: self.volume * f64::from(sound.loud.clamp(0.0, 1.0)),
             };
             if let Ok(voice) = out.start(&path, &play) {
                 self.voices.push(voice);
-                self.last_played.insert(sfx, now);
+                self.last_played.insert(whose, now);
             }
         }
     }
 
-    fn ensure_clip(&mut self, sfx: ArcadeSfx) -> Option<PathBuf> {
-        if let Some(p) = self.clips.get(&sfx) {
+    fn ensure_clip(&mut self, sfx: ArcadeSfx, voice: usize) -> Option<PathBuf> {
+        if let Some(p) = self.clips.get(&(sfx, voice)) {
             if p.exists() {
                 return Some(p.clone());
             }
         }
         std::fs::create_dir_all(&self.cache_dir).ok()?;
-        let path = self.cache_dir.join(clip_filename(sfx));
+        let path = self.cache_dir.join(if voice == 0 {
+            clip_filename(sfx).to_string()
+        } else {
+            format!("voice_{voice}_{}", clip_filename(sfx))
+        });
         if !path.exists() {
-            std::fs::write(&path, synth_wav(sfx)).ok()?;
+            std::fs::write(&path, synth_in_voice(sfx, voice)).ok()?;
         }
-        self.clips.insert(sfx, path.clone());
+        self.clips.insert((sfx, voice), path.clone());
         Some(path)
     }
 }
@@ -572,26 +715,48 @@ mod tests {
 
         // Advancing past DEBOUNCE lets the variant trigger again; capping voices at MAX_VOICES drops old ones.
         let t1 = t0 + Duration::from_millis(50);
-        player.play_all(
-            &[
-                ArcadeSfx::BrickBreak,
-                ArcadeSfx::PortalWarp,
-                ArcadeSfx::DoorUnlock,
-                ArcadeSfx::PowerUp,
-                ArcadeSfx::WaveClear,
-            ],
-            false,
-            t1,
-        );
-        assert_eq!(fake.started().len(), 6);
+        player.play_all(&ArcadeSfx::ALL, false, t1);
+        let all = 1 + ArcadeSfx::ALL.len();
+        assert_eq!(fake.started().len(), all);
         assert_eq!(player.voices.len(), MAX_VOICES);
-        assert_eq!(fake.stopped(), 2);
+        assert_eq!(fake.stopped(), all - MAX_VOICES);
 
         // Muting / blackout stops playing voices immediately and starts nothing new.
         player.play_all(&[ArcadeSfx::LifeLost], true, t1 + Duration::from_millis(50));
-        assert_eq!(fake.started().len(), 6);
+        assert_eq!(fake.started().len(), all);
         assert_eq!(player.voices.len(), 0);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn two_catches_at_once_are_two_sounds_each_in_its_players_voice() {
+        let dir = std::env::temp_dir().join(format!("lumap-sfx-voices-{}", std::process::id()));
+        let fake = Arc::new(FakeOut::new(0.0));
+        let mut player = GameSfxPlayer::new(fake.clone(), dir);
+        let quiet = GameSound {
+            loud: 0.5,
+            ..ArcadeSfx::Pulse.into()
+        };
+        player.play_all(
+            &[
+                ArcadeSfx::PowerUp.by(0),
+                ArcadeSfx::PowerUp.by(1),
+                ArcadeSfx::PowerUp.by(1),
+                quiet,
+            ],
+            false,
+            Instant::now(),
+        );
+        let started = fake.started();
+        assert_eq!(started.len(), 3, "the same one twice is one");
+        assert_ne!(started[0].path, started[1].path);
+        assert!((started[2].play.volume - DEFAULT_SFX_VOLUME * 0.5).abs() < 1e-6);
+        assert_ne!(
+            synth_in_voice(ArcadeSfx::PowerUp, 0),
+            synth_in_voice(ArcadeSfx::PowerUp, 1)
+        );
+        // A note is the same note for everybody.
+        assert_eq!(voice_of(&ArcadeSfx::Echo3.by(4)), 0);
     }
 
     #[test]

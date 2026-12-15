@@ -36,7 +36,7 @@ namespace Lumap.GameMode
         public float gizmoWorldWidth = 16f;
 
         [Header("Standalone Baked Warp (Optional)")]
-        [Tooltip("Assign a Material using Custom/LumapBakedWarp to fullscreen directly without lumap running.")]
+        [Tooltip("A Material using Custom/LumapBakedWarp, for LumapWarpOutput on the projector's camera.")]
         public Material bakedWarpMaterial;
         public Texture2D warpMap;
         public Texture2D blendMask;
@@ -184,6 +184,7 @@ namespace Lumap.GameMode
             {
                 Debug.LogWarning("[LumapStage] stage.json is version 1: export it again from lumap for corners, masks and room features.");
             }
+            EnsureRenderTexture();
             KitLoaded?.Invoke(Kit);
             Debug.Log($"[LumapStage] Loaded '{Kit.project_name}' ({Kit.canvas_width}x{Kit.canvas_height}, {Kit.surfaces.Count} surfaces, Spout='{Kit.spout_sender}').");
         }
@@ -199,12 +200,15 @@ namespace Lumap.GameMode
             if (File.Exists(resolved) && File.GetLastWriteTimeUtc(resolved) != _loadedWriteTime)
             {
                 LoadStageKit();
-                EnsureRenderTexture();
             }
         }
 
         void EnsureRenderTexture()
         {
+            if (!Application.isPlaying)
+            {
+                return; // the Scene view's outlines read stage.json too
+            }
             if (stageCamera == null)
             {
                 stageCamera = Camera.main;
@@ -217,12 +221,16 @@ namespace Lumap.GameMode
             int w = Mathf.Max(64, Kit.canvas_width);
             int h = Mathf.Max(64, Kit.canvas_height);
 
-            if (stageTexture == null || stageTexture.width != w || stageTexture.height != h)
+            if (stageTexture != null && (stageTexture.width != w || stageTexture.height != h))
             {
-                if (stageTexture != null)
-                {
-                    stageTexture.Release();
-                }
+                // The same texture in another size: whoever holds it (the Spout sender) keeps it.
+                stageTexture.Release();
+                stageTexture.width = w;
+                stageTexture.height = h;
+                stageTexture.Create();
+            }
+            else if (stageTexture == null)
+            {
                 stageTexture = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
                 stageTexture.name = string.IsNullOrEmpty(Kit.spout_sender) ? "lumap-game" : Kit.spout_sender;
                 stageTexture.Create();
@@ -288,23 +296,6 @@ namespace Lumap.GameMode
             }
             string streaming = Path.Combine(Application.streamingAssetsPath, path);
             return File.Exists(streaming) ? streaming : Path.Combine(Application.dataPath, path);
-        }
-
-        void OnRenderImage(RenderTexture src, RenderTexture dst)
-        {
-            if (bakedWarpMaterial != null && warpMap != null)
-            {
-                bakedWarpMaterial.SetTexture("_WarpMap", warpMap);
-                if (blendMask != null)
-                {
-                    bakedWarpMaterial.SetTexture("_BlendMask", blendMask);
-                }
-                Graphics.Blit(src, dst, bakedWarpMaterial);
-            }
-            else
-            {
-                Graphics.Blit(src, dst);
-            }
         }
 
         void OnDrawGizmos()

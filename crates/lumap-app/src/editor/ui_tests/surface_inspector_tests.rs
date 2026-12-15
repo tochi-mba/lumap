@@ -1,5 +1,5 @@
 //! The Surface inspector through the real UI: Opacity and Level in percent, the one alignment
-//! check, the Fit to scan menu, the curve grid beside Make it curved, the Precise rows named by
+//! check, the Fit to scan menu, the curve grid beside Bend it, the Precise rows named by
 //! corner, Reset crop, the Cut-out / Window switch, the Pins empty state and the short action
 //! bar with its More menu.
 
@@ -59,7 +59,7 @@ fn opacity_and_level_read_as_percentages_while_the_show_keeps_fractions() {
     let mut h = on_transform();
     assert_eq!(field(&h, "Opacity").as_deref(), Some("100%"));
     assert_eq!(field(&h, "Level").as_deref(), Some("100%"));
-    // Each says what it is: Level is the brightness trim that Balance levels sets.
+    // Each says what it is: Level is the brightness trim that Even out bright and pale sets.
     for (label, hint) in [("Opacity", OPACITY_HINT), ("Level", LEVEL_HINT)] {
         let slider = h.get_by_role_and_label(Role::Slider, label);
         assert_eq!(
@@ -185,20 +185,20 @@ fn the_curve_grid_is_set_beside_make_it_curved_and_not_under_precise() {
     let mut h = on_transform();
     // Precise is still folded away: the grid is in Shape, with the button that uses it,
     // above the next row.
-    let make = h.get_by_label("Make it curved").rect();
+    let make = h.get_by_label("Bend it").rect();
     let next_row = h.get_by_label(FIT_MENU).rect();
     for name in grid {
         let r = h.get_by_role_and_label(Role::SpinButton, name).rect();
         assert!(
             r.top() >= make.top() - 2.0 && r.bottom() <= next_row.top() + 2.0,
-            "{name} sits with Make it curved: {r:?}, {make:?}, {next_row:?}"
+            "{name} sits with Bend it: {r:?}, {make:?}, {next_row:?}"
         );
     }
 
     // The button makes a curve of the size the steppers say.
     h.state_mut().panels.mesh_cols = 3;
     settle(&mut h);
-    click(&mut h, "Make it curved");
+    click(&mut h, "Bend it");
     let WarpKind::Bezier(b) = surface_warp(&h, "wall-left") else {
         panic!("curved")
     };
@@ -275,7 +275,7 @@ fn the_precise_rows_are_named_by_corner_and_axis() {
     assert!(h.query_by_label("MIDI learn opacity").is_some());
 
     // A curved surface's rows have the same names.
-    click(&mut h, "Make it curved");
+    click(&mut h, "Bend it");
     for name in ["Top left X", "Bottom right Y"] {
         assert!(
             h.query_by_role_and_label(Role::SpinButton, name).is_some(),
@@ -401,8 +401,8 @@ fn a_surface_without_pins_says_what_a_pin_is_and_lists_them_once_it_has_some() {
 }
 
 #[test]
-fn the_action_bar_has_five_buttons_and_the_rest_are_under_more() {
-    let more = ["Flip", "Rotate", "Fit", "Front", "Back"];
+fn the_action_bar_has_three_buttons_and_nothing_is_on_the_screen_twice() {
+    let more = ["Flip", "Rotate", "Fill the whole picture", "Front", "Back"];
     let order = |h: &Harness<'static, LumapApp>| -> Vec<String> {
         h.state()
             .editor
@@ -415,8 +415,8 @@ fn the_action_bar_has_five_buttons_and_the_rest_are_under_more() {
     let mut h = on_map();
     click(&mut h, "right");
     click(&mut h, "logo");
-    for label in ["Lock", "Duplicate", "Curve", MORE_MENU, "Delete"] {
-        assert!(h.query_by_label(label).is_some(), "{label} is on the bar");
+    for label in ["Lock", "Duplicate", MORE_MENU, "Delete logo"] {
+        assert!(h.query_by_label(label).is_some(), "{label} is there, once");
     }
     for label in more {
         assert!(h.query_by_label(label).is_none(), "{label} waits in More");
@@ -435,4 +435,82 @@ fn the_action_bar_has_five_buttons_and_the_rest_are_under_more() {
     );
     menu(&mut h, MORE_MENU, "Front");
     assert_eq!(order(&h), ["wall-right", "logo"]);
+}
+
+/// What does not fit the scanned wall is said in the inspector of a surface on that projector,
+/// worked out on a thread while the interface goes on drawing.
+#[test]
+fn the_inspector_says_what_does_not_fit_the_wall() {
+    const SPILL: &str = "light spills into a blend's soft edge";
+    let mut h = on_transform();
+    assert!(h.query_by_label_contains(SPILL).is_none(), "no scan");
+    let left = h.state().editor.project.outputs[0].id.clone();
+    h.state_mut().editor.edit(|p| {
+        p.outputs[0].blend.left.width = 0.2;
+        p.sources.push(lumap_core::project::Source {
+            id: "white".into(),
+            kind: lumap_core::project::SourceKind::Solid { color: [1.0; 4] },
+        });
+        let s = p.surfaces.iter_mut().find(|s| s.id == "wall-left").unwrap();
+        s.source = "white".into();
+        s.warp = WarpKind::Quad(Quad::full_frame());
+        s.crop = Crop::default();
+        s.masks.clear();
+    });
+    h.state_mut().editor.reload_sources();
+    scan_left(&mut h);
+    let line = format!("On {left}, {SPILL}.");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while h.query_by_label(&line).is_none() {
+        assert!(std::time::Instant::now() < until, "never said");
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.get_by_label(&line).scroll_to_me();
+    h.run_steps(20);
+    picture_tests::picture(&mut h, "map inspector what does not fit the wall", &[]);
+}
+
+/// A wall widget placed by hand has words to read too: its settings offer the crisp bands a
+/// clock's do, and one click puts its surface there.
+#[test]
+fn a_widgets_settings_offer_crisp_bands_of_wall() {
+    use lumap_core::project::{Source, SourceKind, WidgetConfig, WidgetKind};
+    let mut h = on_transform();
+    let left = h.state().editor.project.outputs[0].id.clone();
+    h.state_mut().editor.edit(|p| {
+        p.sources.push(Source {
+            id: "quote".into(),
+            kind: SourceKind::Widget(WidgetConfig::preset(WidgetKind::QuoteOfDay)),
+        });
+        let s = p.surfaces.iter_mut().find(|s| s.id == "wall-left").unwrap();
+        s.source = "quote".into();
+    });
+    h.state_mut().editor.reload_sources();
+    scan_left(&mut h);
+    h.state_mut().editor.selection = Selection::Source("quote".into());
+    settle(&mut h);
+    let band = format!("Use {left} ");
+    let before = h
+        .state()
+        .editor
+        .project
+        .surface("wall-left")
+        .cloned()
+        .unwrap();
+    let button = h.query_all_by_label_contains(&band).next().unwrap();
+    button.scroll_to_me();
+    h.run_steps(20);
+    picture_tests::picture(&mut h, "widget settings crisp bands of wall", &[]);
+    h.query_all_by_label_contains(&band).next().unwrap().click();
+    settle(&mut h);
+    let after = h
+        .state()
+        .editor
+        .project
+        .surface("wall-left")
+        .cloned()
+        .unwrap();
+    assert_eq!(after.output, left);
+    assert_ne!(after.warp, before.warp, "it moved to the band");
 }

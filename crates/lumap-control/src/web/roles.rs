@@ -115,6 +115,7 @@ impl RemoteRole {
             | RemoteCommand::Companion(_)
             | RemoteCommand::CompanionAmbient(_)
             | RemoteCommand::RoomLightLux(_)
+            | RemoteCommand::RoomEdge { .. }
             | RemoteCommand::AmbientStylePack(_) => self.runs_the_room(),
             RemoteCommand::GameInput { .. } => self.plays(),
             RemoteCommand::AssistantAsk(_)
@@ -238,6 +239,8 @@ mod tests {
             pointer_x: None,
             launch: false,
             restart: false,
+            steer_y: None,
+            pointer_y: None,
         };
         let notify = RemoteCommand::Notify {
             topic: "alert".into(),
@@ -245,12 +248,20 @@ mod tests {
             body: String::new(),
             color: None,
         };
-        let table: [(RemoteCommand, &[RemoteRole]); 11] = [
+        let table: [(RemoteCommand, &[RemoteRole]); 12] = [
             (RemoteCommand::CueGo(None), &[Full, Show]),
             (RemoteCommand::CueStop, &[Full, Show]),
             (notify, &[Full, Room]),
             (RemoteCommand::RoomLightLux(300.0), &[Full, Room]),
             (RemoteCommand::AmbientStylePack(None), &[Full, Room]),
+            (
+                RemoteCommand::RoomEdge {
+                    projector: "left".into(),
+                    id: "ledge-1".into(),
+                    on: true,
+                },
+                &[Full, Room],
+            ),
             (
                 RemoteCommand::Companion(lumap_core::companion::CompanionCommand::ClearDeadZones),
                 &[Full, Room],

@@ -1,4 +1,4 @@
-//! Wall checks inside Setup -> Projector inspector: `"Check its position"`,
+//! Wall checks inside Setup -> Projector inspector: `"Did it move?"`,
 //! `"Scan this projector"`, `"Check glare"`, and what the glare check found, in plain words.
 //! Test patterns are not here: the one picker for them is in the inspector's Calibration
 //! section.
@@ -49,8 +49,8 @@ fn glare_spot_words(kind: GlareKind, surface: Option<&str>, peak: f32) -> String
     }
 }
 
-/// Renders `"Check its position"`, `"Scan this projector"`, `"Check glare"`, and anything the
-/// glare check found with one-click `"Dim"` / `"Mask"` fixes.
+/// Renders `"Did it move?"`, `"Scan this projector"`, `"Check glare"`, and anything the
+/// glare check found with one-click fixes.
 pub(super) fn section(
     ui: &mut egui::Ui,
     state: &PanelState,
@@ -61,7 +61,7 @@ pub(super) fn section(
     crate::theme::section_header(ui, "Wall checks");
     ui.horizontal_wrapped(|ui| {
         if ui
-            .add_enabled(scanned, egui::Button::new("Check its position"))
+            .add_enabled(scanned, egui::Button::new("Did it move?"))
             .on_hover_text("Project white and black and check this projector against its scan")
             .on_disabled_hover_text("Scan this projector first to check its position")
             .clicked()
@@ -114,7 +114,7 @@ pub(super) fn section(
                 );
                 if let Some(sid) = &spot.surface_id {
                     if ui
-                        .small_button("Dim")
+                        .small_button(super::super::scan::studio::dim_words(sid))
                         .on_hover_text(format!("Turn the brightness of {sid} down by a quarter"))
                         .clicked()
                     {
@@ -126,7 +126,8 @@ pub(super) fn section(
                         || "Black out just this patch on every surface of this projector".into(),
                         |sid| format!("Black out just this patch with a mask on {sid}"),
                     );
-                    if ui.small_button("Mask").on_hover_text(hint).clicked() {
+                    let words = super::super::scan::studio::cut_words(spot.surface_id.as_deref());
+                    if ui.small_button(words).on_hover_text(hint).clicked() {
                         actions.glare_mask = Some((id.to_string(), spot.surface_id.clone(), norm));
                     }
                 }

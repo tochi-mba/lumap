@@ -66,6 +66,9 @@ pub struct RemoteState {
     /// The show is being recorded through the camera.
     #[serde(default)]
     pub recording: bool,
+    /// What is on the wall and why, in the words the app itself shows.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub wall: String,
     /// The ambient scene, when the show has one.
     #[serde(default)]
     pub ambient: Option<RemoteAmbient>,
@@ -86,6 +89,9 @@ pub struct RemoteState {
     /// [`lumap_core::companion::ambient::AmbientListing`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companion_ambient: Option<serde_json::Value>,
+    /// The room's edges the scans found and whether each is lit, as the library lists them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub room_edges: Vec<RemoteEdge>,
     /// Live Game Mode snapshot for the phone gamepad view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<RemoteGame>,
@@ -112,6 +118,21 @@ pub struct RemoteTransport {
     /// How long the show lasts, when it ends by itself (the bar's end).
     #[serde(default)]
     pub length: Option<f64>,
+}
+
+/// An edge of the room as the phone remote's Room tab shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteEdge {
+    /// The projector whose scan found it.
+    pub projector: String,
+    /// What to switch it by.
+    pub id: String,
+    /// What it is called in the library.
+    pub name: String,
+    /// Whether it is lit.
+    pub on: bool,
+    /// Lit by a surface a person made: not switched here.
+    pub yours: bool,
 }
 
 /// The ambient scene (what the room shows between shows) as the page sees it.
@@ -180,6 +201,15 @@ pub struct RemoteGame {
     /// How hard Room Breaker plays (`/game/difficulty`), so every phone shows the same choice.
     #[serde(default)]
     pub difficulty: lumap_core::arcade::Difficulty,
+    /// The built-in game's name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    /// Its score, clock or lives and where it is, in one line.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub line: String,
+    /// Its cursor goes up and down as well as across.
+    #[serde(default)]
+    pub up_and_down: bool,
 }
 
 /// A cue as the page sees it.
@@ -228,11 +258,24 @@ pub enum RemoteCommand {
         launch: bool,
         /// Restart wave / game button press.
         restart: bool,
+        /// Vertical steer (`-1.0..=1.0`, positive up), for a cursor that goes anywhere.
+        steer_y: Option<f32>,
+        /// Normalised vertical touch position (`0.0..=1.0`, down the stage).
+        pointer_y: Option<f32>,
     },
     /// Ambient room illuminance reading from the phone remote light sensor (lux).
     RoomLightLux(f32),
     /// Set or clear the ambient style pack from the phone remote.
     AmbientStylePack(Option<lumap_core::style_pack::StylePack>),
+    /// Light an edge of the room a scan found, or take its light off (`POST /api/room/edge`).
+    RoomEdge {
+        /// The projector whose scan found it.
+        projector: String,
+        /// Its id in the list ([`RemoteEdge::id`]).
+        id: String,
+        /// On or off.
+        on: bool,
+    },
     /// Ask the Claude room assistant from the Phone Remote (`POST /remote/ask`).
     AssistantAsk(String),
     /// Approve (`true`) or Skip/Deny (`false`) a pending assistant approval from the Phone Remote.
@@ -259,6 +302,14 @@ pub(super) struct LightBody {
     lux: f32,
 }
 
+/// The body of `POST /api/room/edge`.
+#[derive(Debug, Deserialize)]
+pub(super) struct RoomEdgeBody {
+    projector: String,
+    id: String,
+    on: bool,
+}
+
 #[derive(Debug, Deserialize)]
 struct StylePackBody {
     pack: Option<String>,
@@ -282,6 +333,8 @@ struct GameInputBody {
     pointer_x: Option<f32>,
     launch: bool,
     restart: bool,
+    steer_y: Option<f32>,
+    pointer_y: Option<f32>,
 }
 
 impl GameInputBody {
@@ -291,6 +344,12 @@ impl GameInputBody {
         }
         if self.pointer_x.is_some_and(|p| !p.is_finite()) {
             return Err("pointer_x must be a finite number".into());
+        }
+        if self.steer_y.is_some_and(|s| !s.is_finite()) {
+            return Err("steer_y must be a finite number".into());
+        }
+        if self.pointer_y.is_some_and(|p| !p.is_finite()) {
+            return Err("pointer_y must be a finite number".into());
         }
         Ok(())
     }
@@ -366,14 +425,6 @@ fn handle_pair(
         return (403, "text/plain", "forbidden".into(), None);
     }
     let now = Instant::now();
-    if auth.is_rate_limited(now) {
-        return (
-            429,
-            "application/json",
-            "{\"error\":\"too many pairing attempts; wait 30 seconds\"}".into(),
-            None,
-        );
-    }
     let Ok(parsed) = serde_json::from_str::<PairBody>(body) else {
         return (
             400,
@@ -382,14 +433,28 @@ fn handle_pair(
             None,
         );
     };
-    // The PIN is read off the desktop, so it gives everything; a token gives its own role.
-    let role = if parsed.pin.as_deref().is_some_and(|p| auth.verify_pin(p)) {
-        Some(RemoteRole::Full)
-    } else {
-        parsed.token.as_deref().and_then(|t| auth.role_of_token(t))
+    // Only a PIN is short enough to guess. A phone that holds a link is not kept out because
+    // somebody else is trying PINs.
+    if parsed.pin.is_some() && auth.is_rate_limited(now) {
+        return (
+            429,
+            "application/json",
+            "{\"error\":\"too many pairing attempts; wait 30 seconds\"}".into(),
+            None,
+        );
+    }
+    // The PIN is read off the desktop, so it gives everything; a token gives its own role. A PIN
+    // is judged alone: a guest's token beside a wrong one must not make the try a success, or
+    // whoever holds a guest link could guess for as long as they like.
+    let role = match parsed.pin.as_deref() {
+        Some(pin) => auth.verify_pin(pin).then_some(RemoteRole::Full),
+        None => parsed.token.as_deref().and_then(|t| auth.role_of_token(t)),
     };
     if let Some(role) = role {
-        auth.reset_failures();
+        // Nor does a token's success wipe out the wrong PINs before it.
+        if parsed.pin.is_some() {
+            auth.reset_failures();
+        }
         (
             200,
             "application/json",
@@ -397,7 +462,9 @@ fn handle_pair(
             Some(auth.session_cookie_for(role)),
         )
     } else {
-        auth.record_failure(now);
+        if parsed.pin.is_some() {
+            auth.record_failure(now);
+        }
         (
             401,
             "application/json",
@@ -460,6 +527,8 @@ pub struct RemoteServer {
     thread: Option<JoinHandle<()>>,
     /// The same server over https, once [`RemoteServer::serve_secure`] opened it.
     secure: Option<tls::SecureDoor>,
+    /// Keeps that door open, once asked to ([`RemoteServer::keep_secure`]).
+    keeper: Option<tls::keeper::DoorKeeper>,
 }
 
 impl std::fmt::Debug for RemoteServer {
@@ -639,7 +708,7 @@ fn handle_remote_request(mut request: tiny_http::Request, served: &Served<'_>) {
     } else {
         log::warn!(
             "phone remote: refused a {method} {} from another page",
-            meta.url
+            meta.path()
         );
         (403, "text/plain", "forbidden".into())
     };
@@ -699,6 +768,7 @@ impl RemoteServer {
             stop,
             thread: Some(thread),
             secure: None,
+            keeper: None,
         })
     }
 
@@ -744,7 +814,38 @@ impl RemoteServer {
     /// Where the secure door listens, while it is open.
     #[must_use]
     pub fn secure_addr(&self) -> Option<SocketAddr> {
-        self.secure.as_ref().map(tls::SecureDoor::addr)
+        self.secure
+            .as_ref()
+            .filter(|door| door.is_open())
+            .map(tls::SecureDoor::addr)
+    }
+
+    /// Keeps a secure door open from now on, on `port` or a free one when that is taken, with
+    /// the certificate kept in `dir`. Nothing opens here: [`Self::poll_secure`] does it.
+    pub fn keep_secure(&mut self, dir: std::path::PathBuf, port: u16) {
+        self.keeper = Some(tls::keeper::DoorKeeper::new(dir, port));
+    }
+
+    /// Opens the door of [`Self::keep_secure`] once its certificate is ready, and has one made
+    /// again when `picked` or an address this machine is now known to have is not in it. The
+    /// door then keeps its port. Never waits, so it can be called every frame. True when the
+    /// door has just opened.
+    pub fn poll_secure(&mut self, picked: Option<std::net::IpAddr>) -> bool {
+        let Some(keeper) = &mut self.keeper else {
+            return false;
+        };
+        let names: Vec<String> = lan_interfaces()
+            .iter()
+            .map(|n| std::net::IpAddr::V4(n.ip))
+            .chain(lan_ip())
+            .chain(picked)
+            .map(|ip| ip.to_string())
+            .collect();
+        let opened = keeper.poll(&names, &mut self.secure, self.addr.port());
+        if opened {
+            self.publish((*self.hub.snapshot()).clone());
+        }
+        opened
     }
 
     /// Bound address.

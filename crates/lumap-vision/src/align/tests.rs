@@ -3,6 +3,7 @@
 use super::measure::{end_offsets, fill_line, running_median};
 use super::*;
 use crate::image::{Gray, Rgba};
+use crate::lens::LensDistortion;
 use lumap_core::mask::Mask;
 use lumap_core::project::{BlendMode, Crop, Surface};
 use lumap_core::warp::{BezierMesh, Quad, WarpKind};
@@ -89,6 +90,7 @@ fn surface(warp: WarpKind, masks: Vec<Mask>) -> Surface {
         locked: false,
         face_anchor: None,
         nicknames: Vec::new(),
+        room_edge: None,
     }
 }
 
@@ -116,6 +118,7 @@ fn a_line_drawn_off_its_edge_is_measured_within_a_fifth_of_a_pixel() {
     let photos = Photos {
         plain: &plain,
         line: &line,
+        lens: None,
     };
     let checks = measure(
         &quad_sides(drawn),
@@ -135,6 +138,76 @@ fn a_line_drawn_off_its_edge_is_measured_within_a_fifth_of_a_pixel() {
         assert!(r.samples.len() >= 12, "{}", r.samples.len());
         assert_eq!(check.within(1.0), Some(want.abs() <= 1.0));
     }
+}
+
+/// A wide action camera bends a straight edge by several pixels. With the lens known the line
+/// that landed right on the edge measures as right on it, all along.
+#[test]
+fn a_bent_lens_does_not_make_a_straight_edge_look_off() {
+    let lens = LensDistortion {
+        k1: -0.2,
+        k2: 0.03,
+        ..LensDistortion::identity(CAMERA.0, CAMERA.1)
+    };
+    let object = [
+        Vec2::new(30.0, 25.0),
+        Vec2::new(290.0, 25.0),
+        Vec2::new(290.0, 215.0),
+        Vec2::new(30.0, 215.0),
+    ];
+    // Two pixels above the object's top, level with its other sides.
+    let drawn = [
+        Vec2::new(30.0, 23.0),
+        Vec2::new(290.0, 23.0),
+        Vec2::new(290.0, 215.0),
+        Vec2::new(30.0, 215.0),
+    ];
+    let flat_plain = Gray::from_rgba(&plain_polygon(CAMERA, &object));
+    let flat_line = lines(CAMERA, &drawn);
+    let seen = |x: u32, y: u32| {
+        let p = lens.undistort(Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5));
+        Vec2::new(p.x - 0.5, p.y - 0.5)
+    };
+    let plain = Rgba::from_fn(CAMERA.0, CAMERA.1, |x, y| {
+        let p = seen(x, y);
+        let v = flat_plain.sample(p.x, p.y) as u8;
+        [v, v, v, 255]
+    });
+    let line = Gray::from_fn(CAMERA.0, CAMERA.1, |x, y| {
+        let p = seen(x, y);
+        flat_line.sample(p.x, p.y) as u8
+    });
+    let to_cam = |p: Vec2| Some(lens.distort(p));
+    let worst = |lens: Option<LensDistortion>| -> f64 {
+        let photos = Photos {
+            plain: &plain,
+            line: &line,
+            lens,
+        };
+        let checks = measure(
+            &quad_sides(drawn),
+            FRAME,
+            &photos,
+            &to_cam,
+            &Settings::default(),
+        );
+        // The top is two pixels off, the others on their edges.
+        checks
+            .iter()
+            .zip([2.0, 0.0, 0.0, 0.0])
+            .map(|(c, want)| {
+                let r = c.reading().unwrap_or_else(|| panic!("{c:?}"));
+                let off = |x: &Sample| (x.offset - want).abs();
+                r.samples.iter().map(off).fold(0.0, f64::max)
+            })
+            .fold(0.0, f64::max)
+    };
+    let (known, ignored) = (worst(Some(lens)), worst(None));
+    assert!(known < 0.6, "{known} px with the lens known");
+    assert!(
+        ignored > 2.0 * known,
+        "{ignored} px without it, {known} with"
+    );
 }
 
 #[test]
@@ -157,6 +230,7 @@ fn a_slanted_landing_gives_the_right_end_offsets() {
     let photos = Photos {
         plain: &plain,
         line: &line,
+        lens: None,
     };
     let checks = measure(
         &quad_sides(drawn),
@@ -221,6 +295,7 @@ fn the_nudge_converges_onto_the_object() {
         let photos = Photos {
             plain: &plain,
             line: &line,
+            lens: None,
         };
         let checks = measure(
             &outline.sides,
@@ -277,6 +352,7 @@ fn a_curved_outline_is_measured_point_by_point() {
     let photos = Photos {
         plain: &plain,
         line: &line,
+        lens: None,
     };
     let checks = measure(&outline.sides, FRAME, &photos, &same, &Settings::default());
     for check in &checks {
@@ -307,6 +383,7 @@ fn sides_that_cannot_be_measured_say_why() {
     let photos = Photos {
         plain: &plain,
         line: &dark,
+        lens: None,
     };
     let settings = Settings::default();
     let why = |checks: Vec<Check>| checks.iter().map(Check::why).collect::<Vec<_>>();
@@ -331,6 +408,7 @@ fn sides_that_cannot_be_measured_say_why() {
     let photos = Photos {
         plain: &blank,
         line: &line,
+        lens: None,
     };
     let checks = measure(&quad_sides(object), FRAME, &photos, &same, &settings);
     assert_eq!(why(checks), vec![Some(Why::NoEdge); 4]);
@@ -353,6 +431,7 @@ fn sides_that_cannot_be_measured_say_why() {
     let photos = Photos {
         plain: &white,
         line: &line,
+        lens: None,
     };
     let checks = measure(&quad_sides(object), FRAME, &photos, &same, &settings);
     assert_eq!(why(checks), vec![Some(Why::OverExposed); 4]);

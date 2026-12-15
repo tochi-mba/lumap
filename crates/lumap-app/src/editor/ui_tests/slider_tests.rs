@@ -24,6 +24,7 @@ fn generator_speed_slider_retains_dragged_value_with_one_undo_step() {
         speed: 1.0,
         color: [1.0; 4],
         audio_reactive: false,
+        beats_per_cycle: None,
     });
     h.state_mut().editor.selection = Selection::Source(id.clone());
     settle(&mut h);
@@ -348,24 +349,25 @@ fn pet_path_snaps_to_a_scanned_ledge_in_one_click_and_one_undo_step() {
     h.state_mut().editor.commit();
     settle(&mut h);
     assert!(h
-        .query_by_label_contains("Scan this projector in Setup first")
+        .query_by_label_contains("Scan this projector in Rig first")
         .is_some());
 
     // The scan found a shelf under the left wall.
     let left = h.state().editor.project.outputs[0].id.clone();
     let mut scan = crate::editor::wall::tests::leaning_scan(&left);
     scan.features.push(RoomFeature {
-        id: "shelf-1".into(),
-        kind: FeatureKind::Ledge,
-        outline: vec![
-            Vec2::new(0.2, 0.5),
-            Vec2::new(0.7, 0.5),
-            Vec2::new(0.7, 0.55),
-            Vec2::new(0.2, 0.55),
-        ],
         normal: [0.0, -1.0],
-        keep_dark: false,
         score: 0.9,
+        ..RoomFeature::from_outline(
+            "shelf-1",
+            FeatureKind::Ledge,
+            vec![
+                Vec2::new(0.2, 0.5),
+                Vec2::new(0.7, 0.5),
+                Vec2::new(0.7, 0.55),
+                Vec2::new(0.2, 0.55),
+            ],
+        )
     });
     h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
     h.state_mut().editor.scans.put(scan);
@@ -502,6 +504,44 @@ fn surface_inspector_content_tab_shows_inline_transport_and_new_params() {
 }
 
 #[test]
+fn a_look_with_a_pulse_can_keep_the_songs_beat_and_one_without_is_not_asked() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let add = |h: &mut Harness<'static, LumapApp>, pattern| {
+        let id = h.state_mut().editor.add_source(SourceKind::Generator {
+            pattern,
+            speed: 1.0,
+            color: [1.0; 4],
+            audio_reactive: false,
+            beats_per_cycle: None,
+        });
+        h.state_mut().editor.selection = Selection::Source(id.clone());
+        settle(h);
+        id
+    };
+    add(&mut h, GeneratorKind::Plasma);
+    assert!(h.query_by_label("Keep the song's beat").is_none());
+    let id = add(&mut h, GeneratorKind::EdgeChase);
+    let beats = |h: &Harness<'static, LumapApp>| match &h
+        .state()
+        .editor
+        .project
+        .source(&id)
+        .unwrap()
+        .kind
+    {
+        SourceKind::Generator {
+            beats_per_cycle, ..
+        } => *beats_per_cycle,
+        other => panic!("unexpected source kind: {other:?}"),
+    };
+    click(&mut h, "Keep the song's beat");
+    assert_eq!(beats(&h), Some(4.0), "one lap a bar");
+    click(&mut h, "Keep the song's beat");
+    assert_eq!(beats(&h), None);
+}
+
+#[test]
 fn a_generators_move_with_the_music_box_flips_its_flag_in_one_undo_step() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
@@ -510,6 +550,7 @@ fn a_generators_move_with_the_music_box_flips_its_flag_in_one_undo_step() {
         speed: 1.0,
         color: [1.0; 4],
         audio_reactive: false,
+        beats_per_cycle: None,
     });
     h.state_mut().editor.selection = Selection::Source(id.clone());
     settle(&mut h);

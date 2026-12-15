@@ -15,6 +15,7 @@ mod spots;
 mod stage;
 pub mod studio;
 pub mod walkaround_ui;
+pub use walkaround_ui::WalkDepth;
 
 pub use studio::StudioTab;
 
@@ -51,7 +52,7 @@ pub struct ScanUi {
     done_unreached: bool,
     /// Hide trouble overlay boxes on the Scan Done preview.
     done_hide_troubles: bool,
-    /// Show detected room features on the Scan Done preview.
+    /// Show the room's edges on the Scan Done preview.
     done_features: bool,
     /// The found surface or trouble spot pointed at in the results, and a rename under way.
     spots: spots::Pointing,
@@ -180,13 +181,10 @@ fn sheet_body(
         Phase::Failed(why) => {
             let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
             let in_use = hub
-                .resolve_kept(&editor.project.camera.device)
+                .resolve_kept(&editor.project.camera.main_camera())
                 .unwrap_or_default();
-            let status = hub.status();
-            let problem = Some(why.as_str());
-            if let Some(rec) =
-                preflight::classify_camera_problem(&status, problem, !names.is_empty())
-            {
+            let health = hub.health(&in_use);
+            if let Some(rec) = preflight::after_scan(&health, why, !names.is_empty()) {
                 preflight::recovery_card(ui, &rec, &names, &in_use, editor, hub, actions);
             } else {
                 ui.label(RichText::new(why).color(crate::theme::LIVE));

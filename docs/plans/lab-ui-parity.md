@@ -2,7 +2,7 @@
 
 Status: built, kept as the design record. The presenter, the activity list, the Lab pill and
 the show-mode guard are in `crates/lumap-app/src/editor/lab/` (`presenter.rs`, `activity.rs`,
-`guard.rs`, `plugin.rs`); [docs/lab.md](../lab.md) is the reference for what the lab does today.
+`guard.rs`, `plugin.rs`); [docs/lab.md](../developers/lab.md) is the reference for what the lab does today.
 The inventories below describe the tree as it was when the plan was written (PR 29).
 
 ## Why
@@ -354,12 +354,12 @@ they're watching.
   raising. Injected events need no OS focus because they enter through the plugin's input hook in
   this process.
 - **`live()` is the one live policy**:
-  - *Allowed* — transport and live control, which keep no undo, exactly as OSC does today: `go`,
+  - *Allowed* - transport and live control, which keep no undo, exactly as OSC does today: `go`,
     `stop_show`, `param` through `handle_control`, `recording`, camera `hold`/`busy`, `seek`,
     `identify`.
-  - *Allowed* **[ambient]** — the ambient path: `ambient*`.
-  - *Wall free* (only ambient live) — the checks, close-ups and `show_pattern`.
-  - *Refused* — everything else, with the reason, never as a silent `ok`.
+  - *Allowed* **[ambient]** - the ambient path: `ambient*`.
+  - *Wall free* (only ambient live) - the checks, close-ups and `show_pattern`.
+  - *Refused* - everything else, with the reason, never as a silent `ok`.
 
   This keeps the rule that nothing changes the project during a show except the ambient path.
 

@@ -31,7 +31,7 @@ pub fn apply_look_everywhere(editor: &mut Editor, look: &Look) {
         .map(|s| s.id.clone())
         .collect();
     if surfaces.is_empty() {
-        editor.status = "Add a projector and a surface first, then pick a look.".into();
+        editor.problem("Add a projector and a surface first, then pick a look.");
         return;
     }
     if editor.edit(|p| {
@@ -75,6 +75,7 @@ pub fn generator_menu(ui: &mut egui::Ui, editor: &mut Editor) {
                         speed: 1.0,
                         color: [1.0; 4],
                         audio_reactive: false,
+                        beats_per_cycle: None,
                     });
                     ui.close();
                 }

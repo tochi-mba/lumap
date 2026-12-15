@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Run the show from a phone: scan a code, and choose what that phone may do.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="Phone remote - lumap docs - REX Technologies">
+  <meta property="og:description" content="Run the show from a phone: scan a code, and choose what that phone may do.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/interactive/phone-remote.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/interactive/phone-remote.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>Phone remote - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
+            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details open><summary>Interactive</summary><ul>
+            <li><a href="phone-remote.html" aria-current="page">Phone remote</a></li>
+            <li><a href="game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="players.html">Players and their controllers</a></li>
+            <li><a href="room-games.html">The built-in room games</a></li>
+            <li><a href="each-game.html">The room games, one by one</a></li>
+            <li><a href="game-night.html">A game night</a></li>
+            <li><a href="own-game.html">Make your own game</a></li>
+            <li><a href="companion.html">AI Companion</a></li>
+            <li><a href="co-pilot.html">Co-Pilot</a></li>
+            <li><a href="zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="hands.html">Paint and grab with your hand</a></li>
+            <li><a href="audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details><summary>Developers</summary><ul>
+            <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/companion.html">The companion API</a></li>
+            <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="../developers/mcp.html">MCP</a></li>
+            <li><a href="../developers/lab.html">The lab</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#interactive">Interactive</a></li><li aria-current="page">Phone remote</li></ol></nav>
+<h1 id="phone-remote">Phone remote</h1>
+<p>Run the show from a phone: scan a code, and choose what that phone may do.</p>
+<p><em>Start remote</em> in Perform (<em>Control</em> tab, <em>Phone remote</em> card, or <code>lumap show … --remote-port 8080</code>) serves the REX-themed web remote on the LAN; scan the QR code with a phone (also collapsible directly inside <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>).</p>
+<p><strong>Who the link is for.</strong> Under <em>Who is this link for?</em> pick what the QR code and the address open. Each choice has a <a class="term" data-term="token" href="../developers/lab.html">token</a> of its own, and lumap holds whoever opens the link to it: a refused request is refused by lumap, not only hidden on the page.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Phone remote"><table class="api-table">
+<thead><tr><th scope="col">Link</th><th scope="col">Opens</th><th scope="col">Cannot</th></tr></thead>
+<tbody>
+<tr><td><em>Full remote</em></td><td>everything, including <strong>Ask</strong></td><td></td></tr>
+<tr><td><em>Show operator</em> (<code>?role=show</code>)</td><td>cues, <strong><a class="term" data-term="go" href="../perform/cues.html">GO</a></strong>, blackout, master, outputs, surfaces, recording</td><td>room, companion, game, Ask</td></tr>
+<tr><td><em>Room remote</em> (<code>?role=room</code>)</td><td>ambient, <a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">room lamp</a>, notices, companion, blackout</td><td>cues, master, Ask</td></tr>
+<tr><td><em>Guest remote</em> (<code>?role=guest</code>)</td><td>the room lamp, the game pad and its difficulty</td><td>everything else</td></tr>
+<tr><td><em>Game pad</em> (<code>?role=game</code>)</td><td>the game pad and its difficulty</td><td>everything else</td></tr>
+</tbody></table></div>
+<p><em>Copy remote URL</em> puts the link on the clipboard for a message. The pairing PIN, typed into the page instead of scanning, always pairs the full remote. Stopping the remote makes new tokens, so every old link stops working.</p>
+<p><strong>Which network.</strong> <em>Remote network</em> chooses the address the links point at. <em>Automatic</em> takes the network a phone is most likely on. It leaves out, unless there is nothing else, a <strong>VPN</strong> (a private tunnel over the internet, such as Tailscale) and the networks that programmers' tools make inside the computer (WSL, Hyper-V, Docker), because a phone cannot reach lumap through them. Pick another when the phone is on a different one, and <em>Rescan networks</em> after plugging in a cable or joining another Wi-Fi. The choice is remembered.</p>
+<p><strong>If the phone finds nothing.</strong> The <strong>firewall</strong> is the part of Windows that decides which devices may reach a program. It asks once, the first time you start the remote: allow lumap on private networks. More in <a href="../reference/troubleshooting.html#the-phone-remotes-page-will-not-open">Troubleshooting</a>.</p>
+<p><strong>The page.</strong> It stays in step with lumap over one live connection (no polling), so a change made anywhere shows on every phone at once. When the connection drops a slim <em>Reconnecting...</em> pill appears at the top, the controls stay where they are, and the page tries again by itself, waiting longer each time; nothing is connected while the phone's screen is off. A request that did not work says so in a line above the thumb bar. Sliders send while they are dragged, at most every 60 ms, and always their last value. Five tabs, each with its own thumb bar:</p>
+<ul>
+<li><strong>Show</strong> (thumb bar: <strong>GO</strong>, <strong>Stop fade</strong>): master level, while a show runs <strong>Pause show</strong> / <strong>Resume show</strong> and a position bar to scrub it (<code>/cue/pause</code>, <code>/cue/resume</code>, <code>/cue/seek</code>), <a class="term" data-term="cue" href="../perform/cues.html">cue</a> list with per-cue <strong>GO</strong>, plus enable toggles and level sliders for every projector output and mapped surface.</li>
+<li><strong>Room</strong> (thumb bar: ambient on or off, lamp on or off): <strong>Keep the scene off</strong>, <strong>Auto between shows</strong>, what presence sees (Active, Greeting, Resting, Dark), the <a class="term" data-term="manual-override" href="../ambient/presence.html#the-manual-override">manual override</a>'s line with <strong>Resume Auto</strong> (<code>/ambient/resume</code>), ambient level, sound volume and <a class="term" data-term="style-pack" href="../design/style-packs.html">style pack</a>, <strong>Room lamp</strong> mode, effect, level and colour (the colour is sent as one value, <code>/lightbar/rgb</code>), and a quick <strong>Automations</strong> notice (<code>POST /api/notify</code>).</li>
+<li><strong><a class="term" data-term="companion" href="companion.html">Companion</a></strong> (thumb bar: Companion on or off, <em>Clear card</em>): moods, quick speech (<code>Say</code>), cards, the wall pad to move it (dead zones shown), and a live view of what it sees.</li>
+<li><strong>Game</strong> (thumb bar: <strong>Left</strong>, <strong>Launch</strong>, <strong>Right</strong>): the running game's score, the difficulty (<strong><a class="term" data-term="game-difficulty" href="game-mode.html">Chill</a></strong>, <strong>Normal</strong>, <strong>Arcade</strong>; <code>/game/difficulty</code>, the same on every phone), a slider across, for games whose cursor goes anywhere also <em>Up and down</em>, <strong>Up</strong> and <strong>Down</strong>, and <em>Restart game</em> (<code>POST /api/game/input</code>, forwarded over <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> for external games).</li>
+<li><strong>Ask</strong> (thumb bar: <strong>Stop</strong>, <strong>Undo</strong>): the Claude room assistant. Type and press Enter, or tap a ready-made question. A spinner shows while it works, a bar shows the session's cost against its budget, and a notice says when the show is live and Claude can only look. A step that needs your approval says what it is and warns when it would send a camera photo; with photos turned off in lumap it can only be skipped. <strong>Stop</strong> ends the run, <strong>Undo</strong> takes back everything the last run changed (never during a show).</li>
+</ul>
+<p><strong>Hold to Blackout</strong> sits at the right of the thumb bar on every tab but Game: hold it for a little over half a second to black out, and again to release. A brush does nothing, so the show cannot be blacked out from a pocket.</p>
+<p><strong>The warning on the first visit.</strong> A phone's browser only gives <em>Hold to talk</em>, the light sensor and a screen that stays awake to pages served over <a class="term" data-term="http" href="../developers/lab.html">HTTPS</a>, so the QR code opens an <code>https</code> address on the port after the remote's own (or a free one when that is taken). lumap makes the certificate itself, on this computer and for its own addresses, so each phone warns about it once. In Chrome tap &quot;Advanced&quot;, then &quot;Proceed&quot;; in Safari tap &quot;Show Details&quot;, then &quot;visit this website&quot;. It warns again when lumap makes a new certificate: about once a year, or on a network this computer has not been on before. Its key stays on this computer, beside the settings file.</p>
+<p><strong>The plain link.</strong> When a phone will not go past the warning, use the plain <code>http</code> link under the QR code (<em>Copy plain link</em>). It opens the same page with the same token. There <em>Hold to talk</em> does not appear on the Ask tab, the light sensor is not read, and the page keeps the screen on by looping a silent clip from your first tap (the top bar says <em>Screen stays on</em>, or <em>Tap once to keep the screen on</em> until you tap). For the first moment after the remote starts, and whenever the secure address cannot open, the QR code itself is the plain link. <a class="term" data-term="webhook" href="../ambient/automations.html#let-another-service-start-a-rule">Webhooks</a> and the companion's AI clients always use the plain address, because programs refuse a certificate nobody vouches for.</p>
+<p>A short vibration answers taps on Android; iPhones have none. The page can be added to the phone's home screen; opened from there it may ask for the pairing PIN once.</p>
+<p><a class="term" data-term="api" href="co-pilot.html">API</a> requests use <a class="term" data-term="json" href="../developers/lab.html">JSON</a> (<code>GET /api/state</code>, <code>POST /api/param {address, value}</code>, <code>POST /api/cue/go {id?}</code>, <code>POST /api/cue/stop {}</code>); POSTs must send <code>Content-Type: application/json</code> from the same origin, blocking cross-site tabs. <code>GET /api/v1/events</code> is the live connection: a <code>text/event-stream</code> that sends <code>state</code> once, then <code>patch</code> with only what changed, <code>ask</code> with the assistant's new steps, and <code>ping</code> every three seconds. Every request carries the link's token (the page keeps it in a cookie; scripts send <code>Authorization: Bearer &lt;token&gt;</code>), and each token is held to its role.</p>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="../perform/control.html">OSC and MIDI</a><span>Run the show from a fader box or from another program.</span></li>
+            <li><a href="../perform/go-live.html">Go live</a><span>Check the show, lock the editor and open the projectors.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="../ambient/power.html"><span>Previous</span>Power and battery</a>
+            <a class="next" rel="next" href="game-mode.html"><span>Next</span>Game Mode and Room Breaker</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/phone-remote.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Phone%20remote&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fphone-remote.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
+</body>
+</html>

@@ -1,5 +1,8 @@
 //! The built-in room games, each played on the mapped surfaces behind one [`RoomGame`] trait
-//! and picked by [`GameKind`]: **Room Breaker** (this module) and **Light Chase** (`chase`).
+//! and picked by [`GameKind`]: **Room Breaker** (this module), **Light Chase** (`chase`),
+//! **Echo the Room** (`echo`), **Cool Wall** (`cool`), **Paint the Room** (`paint`), **Beat
+//! Catch** (`beat`) and **Mote Fetch** (`mote`). Those after Light Chase share `table`: which
+//! surfaces they are played on, the cursors, the sound and rumble queues.
 //!
 //! Room Breaker:
 //! Turns calibrated room surfaces from a [`StageKit`] into playable game geometry:
@@ -13,20 +16,43 @@
 //! at most a 120th of a second whatever the frame's length, so a long frame cannot carry one
 //! through a brick.
 
+mod beat;
 mod chase;
+mod cool;
+mod echo;
 mod games;
 mod geom;
 mod hud_font;
+mod mote;
+mod night;
+mod own;
+mod paint;
+mod players;
 mod render;
-
+mod room;
+mod sound;
+mod table;
 mod tuning;
 mod types;
+mod words;
+
 use crate::game::{RumblePulse, StageKit};
+pub use beat::BeatCatch;
 pub use chase::LightChase;
+pub use cool::CoolWall;
+pub use echo::EchoTheRoom;
 pub use games::{GameKind, RoomGame};
+pub use mote::MoteFetch;
+pub use night::{Night, NightHud, NightMode};
+pub use own::{Cost, Ends, Every, Goal, Hurts, OwnGame, OwnPlay};
+pub use paint::PaintTheRoom;
+pub use players::{most_players, player_rgb, MAX_PLAYERS, PLAYER_COLOURS};
+pub use room::Dark;
+pub use sound::GameSound;
+pub use table::room_for;
 pub use tuning::Difficulty;
 use tuning::Tuning;
-pub use types::{ArcadeHud, ArcadeInput, ArcadeSfx, PadAim};
+pub use types::{ArcadeHud, ArcadeInput, ArcadeSfx, HeardBeat, Held, PadAim};
 use types::{Ball, Brick, Particle, PowerCapsule, PowerKind, SurfaceZone};
 
 /// Base ball speed in stage heights per second (Normal; see [`Difficulty`]).
@@ -39,6 +65,8 @@ const BALL_RADIUS: f32 = 0.0196;
 const PADDLE_Y: f32 = 0.91;
 /// Paddle half-height in normalised stage coordinates.
 const PADDLE_HALF_H: f32 = 0.012;
+/// A ball bounces this often on the room's ledges before the paddle has to have it again.
+const LEDGE_HITS: u8 = 3;
 /// Default paddle width, as a share of the stage's width.
 const BASE_PADDLE_W: f32 = 0.16;
 /// Widened paddle width during a `WidePaddle` power-up.
@@ -88,11 +116,15 @@ fn picture_shape(kit: &StageKit) -> f32 {
 #[derive(Debug, Clone)]
 pub struct RoomBreaker {
     pub(super) kit: StageKit,
+    /// What somebody last pressed something on.
+    pub(super) held: Held,
     /// The picture's width over its height, on the wall.
     pub(super) aspect: f32,
     pub(super) banks: Vec<SurfaceZone>,
     pub(super) portals: Vec<SurfaceZone>,
     pub(super) doors: Vec<SurfaceZone>,
+    /// The room's real ledges above the paddle: a falling ball bounces on them.
+    pub(super) ledges: Vec<[[f32; 2]; 2]>,
     pub(super) bricks: Vec<Brick>,
     pub(super) balls: Vec<Ball>,
     pub(super) capsules: Vec<PowerCapsule>,
@@ -109,7 +141,7 @@ pub struct RoomBreaker {
     pub(super) clock: f32,
     pub(super) game_over: bool,
     pub(super) pending_rumble: Option<RumblePulse>,
-    pub(super) pending_sfx: Vec<ArcadeSfx>,
+    pub(super) pending_sfx: Vec<GameSound>,
     /// How many times [`Self::step`] has run.
     pub(super) steps: u64,
     /// How many times the game may have changed what it shows: its steps and its restarts.
@@ -152,9 +184,19 @@ impl RoomBreaker {
             banks.push(SurfaceZone::upright(OWN_BANK));
         }
 
+        if portals.is_empty() {
+            // A scanned room has its own: two corners clear of the surfaces.
+            let taken: Vec<[f32; 4]> = banks.iter().chain(&doors).map(|z| z.bounds).collect();
+            let floor = PADDLE_Y - PADDLE_CLEARANCE;
+            let corners = room::corner_pair(kit, picture_shape(kit), &taken, floor);
+            portals.extend(corners.into_iter().map(SurfaceZone::upright));
+        }
+
         let mut game = Self {
             kit: kit.clone(),
+            held: Held::Keys,
             aspect: picture_shape(kit),
+            ledges: Vec::new(),
             banks,
             portals,
             doors,
@@ -181,6 +223,9 @@ impl RoomBreaker {
             tuning: Difficulty::Normal.tuning(),
             stick_vel: 0.0,
         };
+        game.ledges = room::ledges(kit, game.aspect);
+        game.ledges
+            .retain(|l| l.iter().all(|end| end[1] < PADDLE_Y - PADDLE_CLEARANCE));
         game.paddle_x = game.home_x();
         game.populate_bricks();
         game.reset_ball();
@@ -281,14 +326,14 @@ impl RoomBreaker {
         self.pending_rumble.take()
     }
 
-    /// Takes and clears any queued [`ArcadeSfx`] events emitted during simulation steps.
-    pub fn take_sfx(&mut self) -> Vec<ArcadeSfx> {
+    /// Takes and clears any queued [`GameSound`]s emitted during simulation steps.
+    pub fn take_sounds(&mut self) -> Vec<GameSound> {
         std::mem::take(&mut self.pending_sfx)
     }
 
-    fn queue_sfx(&mut self, sfx: ArcadeSfx) {
+    fn queue_sfx(&mut self, sfx: impl Into<GameSound>) {
         if self.pending_sfx.len() < 32 {
-            self.pending_sfx.push(sfx);
+            self.pending_sfx.push(sfx.into());
         }
     }
 
@@ -313,9 +358,7 @@ impl RoomBreaker {
             door_unlocked: bricks_left == 0 && !self.doors.is_empty(),
             game_over: self.game_over,
             waiting_launch: self.balls.iter().any(|b| b.stuck),
-            game: GameKind::RoomBreaker,
-            rival_score: None,
-            seconds_left: None,
+            ..ArcadeHud::of(GameKind::RoomBreaker)
         }
     }
 
@@ -330,10 +373,11 @@ impl RoomBreaker {
         self.steps += 1;
         self.revision += 1;
         self.clock += dt;
+        self.held = input.held;
         self.decay_effects(dt);
 
         if self.game_over {
-            if input.restart {
+            if input.restart || input.launch {
                 self.restart();
             }
             return;
@@ -419,6 +463,7 @@ impl RoomBreaker {
             trail: [(self.paddle_x, PADDLE_Y); 6],
             trail_len: 0,
             trail_clock: 0.0,
+            ledge_hits: 0,
         });
     }
 
@@ -507,6 +552,7 @@ impl RoomBreaker {
             }
             self.fly(idx, piece);
             self.bounce_off_paddle(idx);
+            self.bounce_off_ledges(idx);
             self.collide_ball_bricks(idx);
             self.collide_ball_portals(idx);
             breached |= self.collide_ball_door(idx);
@@ -591,10 +637,41 @@ impl RoomBreaker {
         b.vx = speed * angle.sin();
         b.vy = -(speed * angle.cos()).abs().max(0.28);
         b.y = PADDLE_Y - PADDLE_HALF_H - BALL_RADIUS - 0.002;
+        b.ledge_hits = 0;
         self.combo = 0;
         self.spawn_sparks(bx, PADDLE_Y - PADDLE_HALF_H, [232, 111, 44], 6);
         self.queue_rumble(RumblePulse::TAP);
-        self.queue_sfx(ArcadeSfx::PaddleBounce);
+        self.queue_sfx(ArcadeSfx::PaddleBounce.at([bx, PADDLE_Y]));
+    }
+
+    /// Lets ball `idx` bounce on the room's real ledges. Only a falling ball meets one, so what
+    /// is above it can always be reached from below; and after [`LEDGE_HITS`] bounces it falls
+    /// through until the paddle has had it, so it is never stuck up there.
+    fn bounce_off_ledges(&mut self, idx: usize) {
+        let b = &self.balls[idx];
+        if b.vy <= 0.0 || b.ledge_hits >= LEDGE_HITS {
+            return;
+        }
+        let reach = BALL_RADIUS / self.aspect;
+        let under = |l: &[[f32; 2]; 2]| {
+            let [left, right] = *l;
+            let along = (b.x - left[0]) / (right[0] - left[0]).max(1e-6);
+            let top = left[1] + (right[1] - left[1]) * along.clamp(0.0, 1.0);
+            // Its middle is still above the ledge and its edge is at it.
+            b.x >= left[0] - reach
+                && b.x <= right[0] + reach
+                && b.y < top
+                && b.y + BALL_RADIUS >= top
+        };
+        if !self.ledges.iter().any(under) {
+            return;
+        }
+        let at = [b.x, b.y + BALL_RADIUS];
+        let b = &mut self.balls[idx];
+        b.vy = -b.vy;
+        b.ledge_hits += 1;
+        self.spawn_sparks(at[0], at[1], [94, 214, 196], 5);
+        self.queue_sfx(ArcadeSfx::PaddleBounce.at(at));
     }
 
     /// Turns ball `idx` back from what it has run into and sets it down just clear of it.
@@ -651,7 +728,7 @@ impl RoomBreaker {
         self.spawn_sparks(at[0], at[1], [56, 189, 248], 10);
         self.spawn_sparks(nx, ny, [244, 114, 182], 12);
         self.queue_rumble(RumblePulse::PORTAL);
-        self.queue_sfx(ArcadeSfx::PortalWarp);
+        self.queue_sfx(ArcadeSfx::PortalWarp.at([nx, ny]));
     }
 
     /// Lets ball `idx` meet a door. True when the door was unlocked and the ball went through.
@@ -671,7 +748,7 @@ impl RoomBreaker {
         }
         self.spawn_sparks(at[0], at[1], [250, 204, 21], 18);
         self.queue_rumble(RumblePulse::DOOR_BREACH);
-        self.queue_sfx(ArcadeSfx::DoorBreach);
+        self.queue_sfx(ArcadeSfx::DoorBreach.at(at));
         true
     }
 
@@ -698,7 +775,7 @@ impl RoomBreaker {
             self.combo += 1;
             self.add_score(50 * self.combo.min(5));
             self.queue_rumble(RumblePulse::BRICK);
-            self.queue_sfx(ArcadeSfx::BrickBreak);
+            self.queue_sfx(ArcadeSfx::BrickBreak.at([cx, cy]));
             if self.bricks.iter().all(|b| !b.alive) && !self.doors.is_empty() {
                 self.queue_sfx(ArcadeSfx::DoorUnlock);
             }
@@ -722,7 +799,7 @@ impl RoomBreaker {
         } else {
             self.add_score(20);
             self.queue_rumble(RumblePulse::TAP);
-            self.queue_sfx(ArcadeSfx::PaddleBounce);
+            self.queue_sfx(ArcadeSfx::PaddleBounce.at(at));
             self.spawn_sparks(at[0], at[1], [255, 255, 255], 4);
         }
     }
@@ -745,7 +822,7 @@ impl RoomBreaker {
         self.capsules.retain(|c| c.y <= 1.03 && !on_paddle(c));
         for c in caught {
             self.add_score(75);
-            self.queue_sfx(ArcadeSfx::PowerUp);
+            self.queue_sfx(ArcadeSfx::PowerUp.at([c.x, c.y]));
             match c.kind {
                 PowerKind::Wide => {
                     self.paddle_w = self.tuning.wide_w;

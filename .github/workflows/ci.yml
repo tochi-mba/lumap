@@ -1,10 +1,14 @@
 # Build, lint and test lumap.
 # The Linux test job installs Mesa's lavapipe so the wgpu renderer is compared against the
 # software oracle headlessly; the Windows jobs prove the app and the Spout feature build there.
+# A branch named todos/... is one piece of a bigger pull request: it gets the lint, the site and
+# the Linux tests only, and the pull request it is merged into gets everything. Any other branch
+# is checked through its pull request, once: not a second time for the push.
 name: Build lumap
 
 on:
   push:
+    branches: [main, "todos/**"]
   pull_request:
   workflow_dispatch:
 
@@ -32,7 +36,7 @@ jobs:
           toolchain: 1.97.0
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends libasound2-dev
       - run: cargo run -p xtask -- file-lengths
       - run: cargo run -p xtask -- check-platforms
       - run: cargo run -p xtask -- check-docs
@@ -45,6 +49,7 @@ jobs:
 
   default-features:
     name: Default features (no optional features)
+    if: ${{ !startsWith(github.ref, 'refs/heads/todos/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -57,16 +62,42 @@ jobs:
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: nextest
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends libasound2-dev
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo nextest run --workspace --no-fail-fast
 
   site:
     name: Website
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.97.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: The docs pages are what docs/ makes
+        id: pages
+        run: cargo run -p xtask -- check-site-docs
+      - name: Make the pages that are out of date
+        if: failure() && steps.pages.outcome == 'failure'
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends libasound2-dev
+          cargo run -p xtask -- reference
+          cargo run -p xtask -- platforms
+          cargo run -p xtask -- docs
+      - name: Offer them, ready to commit
+        if: failure() && steps.pages.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: docs-pages
+          if-no-files-found: ignore
+          path: |
+            docs/reference/
+            site/docs.html
+            site/docs/
+            site/images/
+            site/sitemap.xml
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
@@ -84,8 +115,8 @@ jobs:
         run: |
           PYTHONPATH=python/lumap-assistant python3 -m unittest discover -s python/lumap-assistant/tests -p "test_*.py"
           PYTHONPATH=python/lumap-assistant python3 -m lumap_assistant --version
-      - name: Test the page script (100% lines, branches, functions)
-        run: node --test --experimental-test-coverage --test-coverage-include='site/**' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/site/app.test.mjs
+      - name: Test the page scripts (100% lines, branches, functions)
+        run: node --test --experimental-test-coverage --test-coverage-include='site/**' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/site/*.test.mjs
       - name: Test the phone remote's page script on its fake DOM
         run: node --test tests/remote/*.test.mjs
 
@@ -107,7 +138,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(startsWith(github.ref, 'refs/heads/todos/') && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -142,12 +173,36 @@ jobs:
         # Linux must prove the GPU path. Windows runners have no GPU driver, so there the GPU
         # tests skip themselves (wgpu may still find a DX12 WARP adapter, in which case they run).
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libegl1 libasound2-dev ffmpeg
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libegl1 libasound2-dev ffmpeg
           echo "LUMAP_REQUIRE_GPU=1" >> "$GITHUB_ENV"
           echo "LUMAP_REQUIRE_FFMPEG=1" >> "$GITHUB_ENV"
           echo "WGPU_BACKEND=vulkan" >> "$GITHUB_ENV"
+      - name: The hand models the installer ships, for the test that runs them
+        if: runner.os == 'Linux'
+        # Not LUMAP_MODELS: that would switch hand tracking on in every test of the app.
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "models"
+          foreach ($try in 1..4) {
+            try { ./installer/fetch-models.ps1 -Destination $dir; break }
+            catch { if ($try -eq 4) { throw }; Start-Sleep -Seconds (10 * $try) }
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "LUMAP_TEST_MODELS=$dir"
+          Add-Content -Path $env:GITHUB_ENV -Value "LUMAP_REQUIRE_MODELS=1"
+      - name: A folder for the pictures tests draw for people
+        if: runner.os == 'Linux' && startsWith(github.ref, 'refs/heads/todos/')
+        # Any test may leave a PNG in the folder LUMAP_PICTURES names; without it none is drawn.
+        run: echo "LUMAP_PICTURES=$RUNNER_TEMP/pictures" >> "$GITHUB_ENV"
       - name: Unit, integration and golden tests
         run: cargo nextest run --workspace --all-features --no-fail-fast
+      - name: Upload the pictures
+        if: ${{ !cancelled() && runner.os == 'Linux' && startsWith(github.ref, 'refs/heads/todos/') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pictures
+          if-no-files-found: ignore
+          retention-days: 7
+          path: ${{ runner.temp }}/pictures/*.png
       - name: Doc tests
         run: cargo test --workspace --all-features --doc
       - name: Upload golden diffs
@@ -162,6 +217,7 @@ jobs:
 
   coverage:
     name: Coverage gate
+    if: ${{ !startsWith(github.ref, 'refs/heads/todos/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -174,7 +230,7 @@ jobs:
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-llvm-cov,nextest
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libegl1 libasound2-dev ffmpeg
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libegl1 libasound2-dev ffmpeg
       - name: Measure
         run: cargo llvm-cov nextest --workspace --all-features --json --summary-only --output-path coverage.json
         env:
@@ -189,6 +245,7 @@ jobs:
 
   msrv:
     name: Minimum supported Rust
+    if: ${{ !startsWith(github.ref, 'refs/heads/todos/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -200,13 +257,14 @@ jobs:
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends libasound2-dev
       - run: cargo check --workspace --all-features --locked
         env:
           RUSTUP_TOOLCHAIN: ${{ steps.msrv.outputs.version }}
 
   build-windows:
     name: Windows installer
+    if: ${{ !startsWith(github.ref, 'refs/heads/todos/') }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -222,6 +280,8 @@ jobs:
       - name: Build the installer and the portable zip
         shell: pwsh
         run: ./installer/build.ps1 -Version "${{ steps.version.outputs.version }}"
+        env:
+          LUMAP_FINISH_TILE: ${{ secrets.LUMAP_FINISH_TILE }}
       - name: Install silently, run the installed app, uninstall
         shell: pwsh
         timeout-minutes: 10
@@ -251,6 +311,7 @@ jobs:
 
   build-macos:
     name: macOS build (universal, macOS 12 floor)
+    if: ${{ !startsWith(github.ref, 'refs/heads/todos/') }}
     runs-on: macos-latest
     timeout-minutes: 45
     env:

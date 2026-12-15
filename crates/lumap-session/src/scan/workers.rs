@@ -4,6 +4,7 @@
 
 use super::{DriftReport, Finished, Kind, Phase, ScanSession};
 use crate::scan::multicam::MultiCamCapture;
+use crate::scan::times::How;
 use crate::scan::ScanData;
 use crate::state::Editor;
 use lumap_vision::graycode::DecodeSettings;
@@ -77,7 +78,7 @@ impl ScanSession {
                         data.stats.troubles = troubles.iter().map(Into::into).collect();
                         data.stats.careful = careful;
                         data.stats.merged = merged;
-                        data.sharp = scan.sharp;
+                        data.set_sharp(scan.sharp);
                         if let Some(mc) = multicam {
                             data.views = mc.finish();
                         }
@@ -133,10 +134,10 @@ impl ScanSession {
     /// Keeps each camera's measured lag for Camera Setup's lag readouts.
     fn note_lags(&self, editor: &mut Editor) {
         if let Some(lag) = self.lag {
-            editor.scans.note_lag(&self.camera, lag);
+            editor.scans.note_lag(&self.camera, lag, How::Scan);
         }
         for (key, lag) in self.extras.lags() {
-            editor.scans.note_lag(&key, lag);
+            editor.scans.note_lag(&key, lag, How::Scan);
         }
     }
 }

@@ -28,6 +28,7 @@
   </div>
   <button id="record" data-roles="full show">Record</button>
 </header>
+<p id="wall-line" class="wall-line" role="status" hidden></p>
 
 <section id="pin-overlay" class="card pin-card" hidden>
   <h2>Enter pairing PIN</h2>
@@ -108,7 +109,7 @@
         <button id="ambient-resume" class="chip">Resume Auto</button>
       </div>
       <div class="chips">
-        <button id="ambient-hold" class="chip" hidden>Hold on wall</button>
+        <button id="ambient-hold" class="chip" hidden>Keep the scene off</button>
         <button id="ambient-enabled" class="chip" hidden>Auto between shows</button>
         <button id="ambient-sound" class="chip" hidden>Ambient sound</button>
       </div>
@@ -129,6 +130,10 @@
         </select>
       </div>
       <div id="ambient-empty" class="empty">No ambient pieces in this show yet.</div>
+    </div>
+    <div class="card" id="edges-card" data-roles="full room" hidden>
+      <h2>Light on the room's edges <span id="edges-state"></span></h2>
+      <div class="chips" id="edges"></div>
     </div>
     <div class="card" id="lamp-card" data-roles="full room guest">
       <h2>Room lamp <span id="lamp-state"></span></h2>
@@ -212,7 +217,7 @@
 
   <section id="tab-game" class="tab-panel" hidden>
     <div class="card">
-      <h2>Room Breaker: gamepad</h2>
+      <h2 id="game-title">Game pad</h2>
       <div id="game-hud" class="hud">Start Game Mode in lumap to steer from your phone.</div>
       <div id="game-difficulty-row" hidden>
         <div class="row-name" id="game-difficulty-name">Difficulty</div>
@@ -223,8 +228,18 @@
         </div>
       </div>
       <div class="row">
-        <label for="game-pad">Paddle</label>
+        <label for="game-pad">Across</label>
         <input type="range" id="game-pad" min="0" max="1" step="0.01" value="0.5">
+      </div>
+      <div id="game-height" hidden>
+        <div class="row">
+          <label for="game-pad-y">Up and down</label>
+          <input type="range" id="game-pad-y" min="0" max="1" step="0.01" value="0.2">
+        </div>
+        <div class="row">
+          <button id="game-up" class="wide">Up</button>
+          <button id="game-down" class="wide">Down</button>
+        </div>
       </div>
       <div class="row">
         <button id="game-restart" class="wide">Restart game</button>

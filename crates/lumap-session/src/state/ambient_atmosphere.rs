@@ -236,6 +236,7 @@ fn ensure_a_surface(p: &mut Project) {
         locked: false,
         face_anchor: None,
         nicknames: Vec::new(),
+        room_edge: None,
     });
 }
 

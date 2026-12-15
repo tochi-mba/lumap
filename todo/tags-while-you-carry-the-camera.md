@@ -1,0 +1,55 @@
+---
+id: tags-while-you-carry-the-camera
+title: lumap learns the room while you carry the camera into place
+status: open
+priority: 2
+area: scan
+files: [crates/lumap-session/src/scan/session.rs, crates/lumap-session/src/scan/session_tick.rs]
+depends: [walkaround-stops-the-harm]
+added: 2026-12-15
+---
+The plan: The walk you already make.
+
+**What:** while you carry the camera to its place, the projector shows one still picture made of
+tags. lumap reads them in the live picture and keeps a few good views from along the way. You do
+nothing extra.
+**Why you would notice:** you don't notice the walk; boxes simply come out right, with true
+proportions, after one scan.
+**How:**
+1. *The picture.* A grid of tags, black and white only, each 100 projector px with a quiet edge,
+   10 px a dot: 19 x 10 tags on a 1920x1080 picture, up to 760 corners. Each tag's number says
+   which projector pixels it covers. There is no timing in it, so a late or stuttering phone does
+   no harm.
+2. *Reading.* Our own reader in Rust: local threshold, four-sided outlines, straighten, read the
+   dots, check the number, then place the corners to a fraction of a pixel by fitting the four
+   sides.
+3. *Choosing.* Read four live pictures a second on a worker. Keep one when the tags moved less
+   than 1 px since the picture before (so it is neither blurred nor bent), at least 12 tags are
+   read, and it teaches something: after the best flat fit to a kept view, its corners still
+   differ, or the flat fit itself says the camera turned by more than 5 degrees. Keep at most 8,
+   spread as widely as possible.
+4. *When.* During aiming, after the proof that the camera sees the projector (the patchwork of
+   `camera-proves-it-sees-the-wall`). When the camera has stood still for 2 seconds, the scan
+   starts.
+5. *Use.* The last place gets the full map. Each kept view gives tag corners in projector px. Feed
+   both to `stereo_pose`, widened from two views to many: one lens for all pictures of one camera,
+   six numbers a view, one set for the projector, strays dropped, at most 500 points a view.
+
+**Files:** new `lumap-vision/src/tags/{mod,draw,read}.rs`, `lumap-session/src/scan/walk_views.rs`;
+`lumap-vision/src/{stereo_pose,stereo_fit}.rs`,
+`lumap-session/src/scan/{session,session_tick,room3d}.rs`.
+**Needs:** the pose solver on the branch.
+**Risk and fallback:** a camera that never moves, or a blurred walk, gives no views: the scan goes
+on exactly as today, and `one-more-look-only-when-it-helps` decides whether to ask. Tags that lie
+across the edge of a box cannot be read; those beside it can. The tag size for a 640x360 camera
+must be tried: use 160 px tags when fewer than 12 are read.
+**Done when:** on the synthetic room, a walk of 60 pictures with blur, video compression and 0.3
+to 3 s of random delay gives the camera's lens within 2 % and the box's distance off the wall
+within 5 mm (one length given); with the camera standing still, the scan's result is the same as
+today. On the wall: carry the phone in, scan, and the box's sides have their true proportions.
+**Size:** large. **Value** 5. **Sure** 4.
+
+Paths are under crates/ unless they start with docs/ or todo/. Read from the code of 0.14.0 and 11
+saved scans of one room on 2026-12-15. Proved: the code can only do that. Measured: a script over
+saved scans. Worked out: a made-up room, best case. Stages 1 to 8, their order and who owns what
+are in docs/plans/one-scan.md.

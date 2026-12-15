@@ -84,19 +84,24 @@ fn a_cue_is_duplicated_after_itself_and_its_fade_and_follow_change_in_one_step_e
     assert!(!e.set_cue_fade(9, 1.0));
     assert!((e.project.cues[0].fade_seconds - 2.0).abs() < 1e-9);
 
-    // Follow-on: on waits as long as the fade (a second at least), and off again.
-    assert!(e.toggle_cue_follow(0));
+    // Follow-on: on waits as long as the fade (a second at least). Off, the list waits there
+    // for GO and the cue keeps its time, so on again is as it was.
+    assert!(e.toggle_cue_follow(0) && e.cue_goes_on(0));
     assert!((e.project.cues[0].follow_seconds.unwrap() - 2.0).abs() < 1e-9);
-    assert!(e.toggle_cue_follow(0));
-    assert_eq!(e.project.cues[0].follow_seconds, None);
-    assert!(e.set_cue_fade(0, 0.0));
-    assert!(e.toggle_cue_follow(0));
-    assert!((e.project.cues[0].follow_seconds.unwrap() - 1.0).abs() < 1e-9);
+    assert!(e.toggle_cue_follow(0) && !e.cue_goes_on(0));
+    assert!(e.project.cues[0].wait_for_go);
+    assert!((e.project.cues[0].follow_seconds.unwrap() - 2.0).abs() < 1e-9);
+    assert!(e.toggle_cue_follow(0) && e.cue_goes_on(0));
+    assert!(!e.project.cues[0].wait_for_go);
+    assert!(e.toggle_cue_follow(3), "a cut, off the timeline");
+    assert!((e.project.cues[3].follow_seconds.unwrap() - 1.0).abs() < 1e-9);
     assert!(!e.toggle_cue_follow(9));
 
     // Each was one undo step.
     assert!(e.undo());
-    assert_eq!(e.project.cues[0].follow_seconds, None);
+    assert_eq!(e.project.cues[3].follow_seconds, None);
+    assert!(e.undo());
+    assert!(e.project.cues[0].wait_for_go);
 }
 
 #[test]
@@ -138,7 +143,10 @@ fn midi_learn_and_translation() {
     let mut e = editor();
     assert_eq!(e.poll_midi(0.0), 0, "no port");
     e.arm_midi_learn("/show/master", MidiMode::Fader);
-    assert!(e.status.contains("/show/master"));
+    assert_eq!(
+        e.status,
+        "Move a slider or press a button on your controller: it will do Master."
+    );
     let ev = MidiEvent {
         key: MidiKey::Cc {
             channel: 0,
@@ -555,4 +563,104 @@ fn every_role_has_a_link_of_its_own_and_is_held_to_it() {
     assert_eq!(e.remote_base_url().unwrap(), format!("http://[::1]:{port}"));
     e.remote_host = None;
     assert!(e.remote_base_url().unwrap().starts_with("http://"));
+}
+
+/// Polls as the frame loop does until `done` says so.
+fn poll_until(e: &mut Editor, done: impl Fn(&Editor) -> bool) -> bool {
+    for _ in 0..500 {
+        e.poll_remote(0.0);
+        if done(e) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    false
+}
+
+fn free_port() -> u16 {
+    let l = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
+    l.local_addr().unwrap().port()
+}
+
+#[test]
+fn the_link_is_https_while_the_secure_door_is_open_and_the_plain_one_stands_by() {
+    use lumap_control::web::tls::cert;
+    use lumap_control::web::RemoteRole;
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = editor();
+    e.remote_host = Some("127.0.0.1".parse().unwrap());
+    let plain = free_port();
+    e.set_remote_port_in(plain, Some(dir.path().to_path_buf()))
+        .unwrap();
+    // Nothing is waited for: until the certificate is made the link is the plain one.
+    assert_eq!(
+        e.remote_base_url().unwrap(),
+        format!("http://127.0.0.1:{plain}")
+    );
+    assert_eq!(e.remote_plain_role_url(RemoteRole::Full), None);
+
+    let secure = |e: &Editor| e.remote.as_ref().and_then(RemoteServer::secure_addr);
+    assert!(poll_until(&mut e, |e| secure(e).is_some()), "no door");
+    let door = secure(&e).unwrap().port();
+    assert_ne!(door, plain);
+    for role in RemoteRole::ALL {
+        let token = e.remote.as_ref().unwrap().role_token(role).to_string();
+        let main = e.remote_role_url(role).unwrap();
+        let spare = e.remote_plain_role_url(role).unwrap();
+        assert!(main.starts_with(&format!("https://127.0.0.1:{door}/?token={token}")));
+        assert!(spare.starts_with(&format!("http://127.0.0.1:{plain}/?token={token}")));
+    }
+    assert_eq!(
+        e.remote_plain_base_url().unwrap(),
+        format!("http://127.0.0.1:{plain}"),
+        "a program is given the plain address"
+    );
+
+    // An address it was not made for: a new certificate, on the same port.
+    e.remote_host = Some("192.0.2.77".parse().unwrap());
+    let names_it = |_: &Editor| {
+        cert::load(dir.path()).is_some_and(|c| c.info.names.iter().any(|n| n == "192.0.2.77"))
+    };
+    assert!(poll_until(&mut e, names_it), "not made again");
+    assert_eq!(secure(&e).map(|a| a.port()), Some(door));
+}
+
+#[test]
+fn a_taken_secure_port_moves_over_and_a_failed_door_leaves_the_plain_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let secure = |e: &Editor| e.remote.as_ref().and_then(RemoteServer::secure_addr);
+
+    // The next port up is taken: a free one is used.
+    let (plain, _blocker) = (0..50)
+        .find_map(|_| {
+            let plain = free_port();
+            let blocker = std::net::TcpListener::bind(("0.0.0.0", plain.checked_add(1)?)).ok()?;
+            Some((plain, blocker))
+        })
+        .unwrap();
+    let mut e = editor();
+    e.remote_host = Some("127.0.0.1".parse().unwrap());
+    e.set_remote_port_in(plain, Some(dir.path().to_path_buf()))
+        .unwrap();
+    assert!(poll_until(&mut e, |e| secure(e).is_some()), "no door");
+    assert_ne!(secure(&e).unwrap().port(), plain + 1);
+
+    // The certificate cannot be kept (its folder is a file): no door, and the link still opens.
+    let file = dir.path().join("a-file");
+    std::fs::write(&file, "x").unwrap();
+    let plain = free_port();
+    e.set_remote_port_in(plain, Some(file)).unwrap();
+    for _ in 0..30 {
+        e.poll_remote(0.0);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(secure(&e), None);
+    assert!(e
+        .remote_url()
+        .unwrap()
+        .starts_with(&format!("http://127.0.0.1:{plain}/?token=")));
+    assert_eq!(
+        e.remote_plain_role_url(lumap_control::web::RemoteRole::Full),
+        None
+    );
 }

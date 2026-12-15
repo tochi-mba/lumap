@@ -15,9 +15,6 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="canonical" href="https://tochi-mba.github.io/lumap/">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&amp;display=swap">
   <link rel="stylesheet" href="styles.css">
   <script>document.documentElement.classList.replace("no-js","js");</script>
   <noscript><style>@media(max-width:920px){.site-nav{display:flex!important;position:static!important;flex-direction:column}.menu-button{display:none!important}}</style></noscript>
@@ -53,7 +50,7 @@
   <main id="main">
     <section class="hero container" id="top">
       <div class="hero-copy">
-        <p class="eyebrow signal">Projection mapping · v0.14.0 · Windows</p>
+        <p class="eyebrow signal">Projection mapping · v0.15.0 · Windows</p>
         <h1>Map the room. <span>Bring walls alive.</span></h1>
         <p class="hero-lede">lumap maps video, 57 built-in looks, beat-synced shows, interactive Spout games, and room-aware AI companions across one or many projectors. Drag corners on the wall or let a webcam scan the room for you. Geometry is verified against a CPU reference renderer on every push.</p>
         <div class="hero-actions">
@@ -61,12 +58,12 @@
           <a class="button button-secondary" href="docs.html">Read the Docs</a>
           <a class="button button-secondary" href="https://github.com/tochi-mba/lumap">Source on GitHub</a>
         </div>
-        <p class="hero-meta" id="download-meta"><span>Windows 10 and 11, 64-bit</span><span>ffmpeg included</span><span>No account</span><span>MIT OR Apache-2.0</span></p>
+        <p class="hero-meta" id="download-meta"><span>Windows 10 and 11, 64-bit</span><span>ffmpeg included</span><span>No account</span><span>Free for non-commercial use</span></p>
         <p class="unsupported" id="unsupported">lumap runs on Windows today. macOS and Linux builds are on the way; star the repository to hear when they land. The Windows installer and the portable zip are on the releases page.</p>
       </div>
       <figure class="frame">
         <img src="images/editor.png" width="1400" height="860" alt="The lumap editor on the two-projector demo: outputs and surfaces on the left, the canvas in the middle, the show inspector on the right and the cue list along the bottom." loading="eager">
-        <figcaption>The editor's workspaces: Rig, Design, Ambient, Interactive and Perform — plus the <kbd>Ctrl+K</kbd> command palette to jump anywhere while editing.</figcaption>
+        <figcaption>The editor's workspaces: Rig, Design, Ambient, Interactive and Perform - plus the <kbd>Ctrl+K</kbd> command palette to jump anywhere while editing.</figcaption>
       </figure>
     </section>
 
@@ -83,7 +80,7 @@
       <div class="section-heading">
         <p class="eyebrow signal">Workflow</p>
         <h2>From a cable to a living room.</h2>
-        <p>Five workspaces: Rig, Design, Ambient, Interactive and Perform — or press <kbd>Ctrl+K</kbd> while editing to jump to a surface, cue, overlay, or action.</p>
+        <p>Five workspaces: Rig, Design, Ambient, Interactive and Perform - or press <kbd>Ctrl+K</kbd> while editing to jump to a surface, cue, overlay, or action.</p>
       </div>
       <div class="steps-showcase">
         <article class="step">
@@ -122,7 +119,7 @@
         <div class="feature-card"><h3>Outputs &amp; calibration</h3><p>Full colour grading (brightness, contrast, gamma), four-edge linear-light blending, calibration overlays, live show-mode save, and bumped-projector drift check.</p></div>
         <div class="feature-card"><h3>Homography &amp; Bezier warps</h3><p>Perspective-correct corner-pin quads and bicubic Bezier curve meshes with z-order, blend modes, crop, feathered masks, and a CPU reference oracle verified in CI.</p></div>
         <div class="feature-card"><h3>Whole-room camera mapping</h3><p>Scan with a webcam to unlock the <em>Whole room</em> canvas, <em>Design on the room</em> (<code>room_view</code>), edge tracers (<code>room_edges</code>), focus/shadow maps, and cropped recordings.</p></div>
-        <div class="feature-card"><h3>Always-on Ambient &amp; boot</h3><p>Rooms gently fade into Ambient looks, widgets, and music between shows — and wake automatically on startup via <em>Start with Windows</em>.</p></div>
+        <div class="feature-card"><h3>Always-on Ambient &amp; boot</h3><p>Rooms gently fade into Ambient looks, widgets, and music between shows - and wake automatically on startup via <em>Start with Windows</em>.</p></div>
         <div class="feature-card"><h3>Beat-synced Show Maker</h3><p>Drop a soundtrack and press <em>Make the show</em>: analyses tempo, phrases, and loudness to generate cue lists and crossfading audio tracks.</p></div>
         <div class="feature-card"><h3>Show mode &amp; power saver</h3><p>Double-Escape booth lock, crash-safe atomic <code>.lumap.toml</code> writes, render watchdog, touch Booth Deck, and Eco battery dimming for connected controllers.</p></div>
         <div class="feature-card"><h3>Game Mode &amp; Stage Kit</h3><p>Play built-in <strong>Room Breaker</strong> across mapped walls, portals, and doors, or export <code>stage.json</code> + <code>stage_template.png</code> for Unity/Spout games.</p></div>
@@ -137,7 +134,7 @@
     <section class="section container" id="looks">
       <div class="section-heading">
         <p class="eyebrow signal">Looks &amp; Widgets</p>
-        <h2>57 built-in looks — zero media required.</h2>
+        <h2>57 built-in looks - zero media required.</h2>
         <p>Architectural spatial scenes, optical illusions, procedural shaders, and live ambient widgets (clocks, Now Playing, Device Status, Notifications). Drop them onto any surface or run <code>lumap new show.lumap.toml --look "Astrolabe vault"</code>.</p>
       </div>
       <div class="looks-grid">
@@ -240,12 +237,12 @@
         <h2>Fair questions.</h2>
       </div>
       <div class="faq">
-        <details open><summary>What do I need?</summary><p>A Windows 10 or 11 PC (64-bit) with a DirectX 12 graphics card, and a projector on each display output you want to use. A camera is optional. The full list is on the <a href="https://github.com/tochi-mba/lumap/blob/main/docs/requirements.md">system requirements</a> page.</p></details>
+        <details open><summary>What do I need?</summary><p>A Windows 10 or 11 PC (64-bit) with a DirectX 12 graphics card, and a projector on each display output you want to use. A camera is optional. The full list is on the <a href="docs/reference/requirements.html">system requirements</a> page.</p></details>
         <details><summary>Do I need a camera?</summary><p>No: everything maps by hand with corner handles and grids. Any webcam, or a phone that shows up as a camera, adds one-click room scans, focus warnings, the check that a projector was bumped, recordings of the show, and hand and torch input for games.</p></details>
         <details><summary>Which projectors work?</summary><p>Any projector the computer sees as a display. lumap opens one borderless window per projector, so a projector needs its own display output (or a splitter the computer sees as separate displays).</p></details>
-        <details><summary>Is it free?</summary><p>Yes. Dual-licensed MIT OR Apache-2.0, single executable, no watermark, no subscription.</p></details>
+        <details><summary>Is it free?</summary><p>Yes, for personal and other non-commercial use: one program, no account, no subscription. Making money with it needs a commercial licence from REX Technologies. <a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Read the licence</a>.</p></details>
         <details><summary>Where does my show live and does it phone home?</summary><p>No telemetry, no account. A show is one diffable <code>.lumap.toml</code> file beside your media, safe for git. lumap goes online only to check for updates (you can turn that off) and for a weather widget you allowed to fetch.</p></details>
-        <details><summary>Something is not working. Where do I look?</summary><p>The <a href="https://github.com/tochi-mba/lumap/blob/main/docs/troubleshooting.md">troubleshooting page</a> is organised by what you see on the wall or on screen, and says what to send when you ask for help.</p></details>
+        <details><summary>Something is not working. Where do I look?</summary><p>The <a href="docs/reference/troubleshooting.html">troubleshooting page</a> is organised by what you see on the wall or on screen, and says what to send when you ask for help.</p></details>
       </div>
     </section>
 
@@ -255,12 +252,12 @@
         <h2>Go deep on every workflow.</h2>
       </div>
       <div class="feature-grid">
-        <a class="feature-card link" href="docs.html"><span class="meta">site/docs.html</span><h3>Complete Documentation Hub</h3><p>Searchable web guide covering quickstart, camera scanning, Ambient &amp; Show Maker, game development, controllers, AI Companion, automations, and CLI.</p></a>
-        <a class="feature-card link" href="docs.html#games"><span class="meta">docs.html#games</span><h3>Game Dev &amp; Stage Kit Guide</h3><p>Surface roles (<code>wall</code>, <code>portal</code>, <code>door</code>), KlakSpout setup, pure-black rules, Vision OSC events, and DS4Windows/HID haptics.</p></a>
-        <a class="feature-card link" href="docs.html#companion"><span class="meta">docs.html#companion</span><h3>AI Companion &amp; Vision API</h3><p><code>lumap.companion.v1</code> Python &amp; Node clients, <code>SafeMap</code> legibility, simulated wall previews, and <code>/lab/companion/*</code> automation.</p></a>
-        <a class="feature-card link" href="https://github.com/tochi-mba/lumap/blob/main/docs/manual.md"><span class="meta">docs/manual.md</span><h3>Editor Reference Manual</h3><p>Outputs, warps, blending, cues, show mode, settings, and every shortcut in GitHub markdown.</p></a>
-        <a class="feature-card link" href="https://github.com/tochi-mba/lumap/blob/main/docs/workspaces.md"><span class="meta">docs/workspaces.md</span><h3>Workspaces &amp; Perform</h3><p>Where everything is: Rig, Design, Ambient, Interactive, Perform, the top bar, Wall Sim and the live console.</p></a>
-        <a class="feature-card link" href="https://github.com/tochi-mba/lumap/blob/main/CHANGELOG.md"><span class="meta">CHANGELOG.md</span><h3>Release Notes (v0.14.0)</h3><p>Every feature, optimization, and fix across every lumap release.</p></a>
+        <a class="feature-card link" href="docs.html"><span class="meta">Start here</span><h3>All the docs</h3><p>Every guide, in order: set up, design, run a show, leave a room on, and build on lumap.</p></a>
+        <a class="feature-card link" href="docs.html#games"><span class="meta">Games</span><h3>Game Dev &amp; Stage Kit Guide</h3><p>Surface roles (<code>wall</code>, <code>portal</code>, <code>door</code>), KlakSpout setup, pure-black rules, Vision OSC events, and DS4Windows/HID haptics.</p></a>
+        <a class="feature-card link" href="docs.html#companion"><span class="meta">Companion</span><h3>AI Companion &amp; Vision API</h3><p><code>lumap.companion.v1</code> Python &amp; Node clients, <code>SafeMap</code> legibility, simulated wall previews, and <code>/lab/companion/*</code> automation.</p></a>
+        <a class="feature-card link" href="docs/rig/scan.html"><span class="meta">Rig</span><h3>Scan the room</h3><p>Let the camera find the wall, the doors and the boxes your projectors light.</p></a>
+        <a class="feature-card link" href="docs/get-started/window.html"><span class="meta">Get started</span><h3>The window</h3><p>What each part of lumap is for: Rig, Design, Ambient, Interactive and Perform.</p></a>
+        <a class="feature-card link" href="docs/reference/whats-new/0-15.html"><span class="meta">Newest release</span><h3>What's new in v0.15.0</h3><p>The changes that matter most, and where to read about each.</p></a>
         <a class="feature-card link" href="https://github.com/tochi-mba/lumap/issues"><span class="meta">GitHub issues</span><h3>Report &amp; Contribute</h3><p>Share a <code>.lumap.toml</code> and <code>lumap render</code> frame, or pick up open tasks from the shared repository task list.</p></a>
       </div>
     </section>
@@ -269,7 +266,7 @@
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>MIT OR Apache-2.0</span>
+      <span>Free for non-commercial use</span>
       <span class="footer-links"><a href="docs.html">Documentation <span aria-hidden="true">↗</span></a><a href="https://github.com/tochi-mba/lumap/releases">Releases <span aria-hidden="true">↗</span></a><a href="https://tochi-mba.github.io/">More from REX <span aria-hidden="true">↗</span></a><a href="#top">Back to top <span aria-hidden="true">↑</span></a></span>
     </div>
   </footer>

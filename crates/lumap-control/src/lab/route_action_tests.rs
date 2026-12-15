@@ -2,7 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 
 use super::routes::check;
-use super::{Action, Hold, Keep};
+use super::{Action, BuiltinGame, Hold, Keep};
+use lumap_core::command::Command;
 use serde_json::json;
 
 /// The actions that make, lay and align pictures from the scan (a second list: one `json!`
@@ -18,6 +19,8 @@ fn the_wire_format_of_the_scan_actions() {
         {"do": "square_surface", "surface": "box"},
         {"do": "square_surface", "surface": "box", "checker": true},
         {"do": "follow_camera", "dx": 6.5, "dy": -3},
+        {"do": "room_edge", "edge": "Long ledge, upper left", "on": true, "look": "line"},
+        {"do": "room_edge", "on": false},
         {"do": "pin", "surface": "face", "name": "nose", "at": [0.4, 0.3]},
         {"do": "unpin", "surface": "face", "name": "nose"},
         {"do": "camera", "hold": true},
@@ -53,6 +56,18 @@ fn the_wire_format_of_the_scan_actions() {
             checker: true,
         },
         Action::FollowCamera { dx: 6.5, dy: -3.0 },
+        Action::RoomEdge {
+            edge: Some("Long ledge, upper left".into()),
+            projector: None,
+            on: true,
+            look: Some("line".into()),
+        },
+        Action::RoomEdge {
+            edge: None,
+            projector: None,
+            on: false,
+            look: None,
+        },
         Action::Pin {
             surface: "face".into(),
             name: "nose".into(),
@@ -218,14 +233,33 @@ fn the_wire_format_of_game_and_lamp_actions() {
         {"do": "game", "builtin": true, "rumble": "portal"},
         {"do": "game", "restart": true, "export": "C:/tmp/kit"},
         {"do": "game", "enabled": false, "sender": "my-game"},
+        {"do": "game", "builtin": "Light Chase"},
+        {"do": "game", "builtin": false},
         {"do": "lamp", "mode": "ambient", "ambient": "light_bridge", "effect": "solid", "brightness": 85, "rgb": [255, 160, 72]}
     ]);
     let actions: Vec<Action> = serde_json::from_value(wire).unwrap();
-    assert_eq!(actions.len(), 4);
+    assert_eq!(actions.len(), 6);
     assert!(check(&actions).is_ok());
+    let commands: Vec<Option<Command>> = actions
+        .iter()
+        .map(|a| match a {
+            Action::Game { builtin, .. } => builtin.as_ref().map(BuiltinGame::command),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(commands[0], Some(Command::PlayRoomBreaker));
+    assert_eq!(commands[1], None);
+    assert_eq!(
+        commands[3],
+        Some(Command::PlayRoomGame {
+            game: "Light Chase".into()
+        })
+    );
+    assert_eq!(commands[4], Some(Command::StopRoomBreaker));
 
     for bad in [
         json!([{"do": "game", "rumble": "nope"}]),
+        json!([{"do": "game", "builtin": "pong"}]),
         json!([{"do": "lamp", "mode": "laser"}]),
         json!([{"do": "lamp", "effect": "strobe_fast"}]),
         json!([{"do": "lamp", "ambient": "lava"}]),

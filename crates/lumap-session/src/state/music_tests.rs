@@ -28,6 +28,8 @@ fn cue(id: &str, fade: f64, follow: Option<f64>, logo: f64) -> Cue {
         ParamValue::Number(logo),
     );
     Cue {
+        role: None,
+        wait_for_go: false,
         id: id.into(),
         name: id.into(),
         fade_seconds: fade,
@@ -332,7 +334,7 @@ fn making_a_show_listens_to_the_music_first_and_is_one_undo_step() {
         "{}",
         e.status
     );
-    assert_eq!(e.selected_cue, Some(0));
+    assert_eq!(e.selected_cue, None, "nothing is stored into second place");
     assert_eq!(e.project.soundtrack.length, Some(90.0));
     assert!((lumap_core::cues::run_seconds(&e.project.cues).unwrap() - 90.0).abs() < 1e-6);
     assert!(
@@ -347,11 +349,15 @@ fn making_a_show_listens_to_the_music_first_and_is_one_undo_step() {
     let second = lumap_core::cues::start_times(&e.project.cues)[1];
     tick(&mut e, &out, 10.0 + second + 0.01);
     assert!(e.cues.current.unwrap() >= 1);
-    // As long as the music: no cut. Making it again replaces it and stops what ran, at once:
+    // As long as the music: no cut. Making it again replaces it once what runs is stopped:
     // what was heard is kept with the project, so nothing is listened to again.
     assert_eq!(e.project.beatmap.songs.len(), 2);
     e.make_show(116.0);
     assert!(!e.maker.busy(), "no listening the second time");
+    assert!(e.show_running(), "the one that runs is left alone");
+    assert_eq!(e.project.soundtrack.length, Some(90.0));
+    e.cue_stop();
+    e.poll_maker();
     assert_eq!(e.project.soundtrack.length, None);
     assert_eq!(e.cues.current, None);
     assert!(!e.show_running());
@@ -611,4 +617,92 @@ fn time_a_real_show() {
             lit.join(" ")
         );
     }
+}
+
+#[test]
+fn a_room_game_is_told_the_beat_of_a_listened_song_where_it_is_heard() {
+    let (mut e, out) = editor(0.25);
+    e.project.soundtrack = Soundtrack {
+        crossfade: 2.0,
+        length: None,
+        tracks: vec![track("a.flac", 60.0)],
+    };
+    assert_eq!(e.beat_for_game(), None, "nothing plays");
+    e.project.cues = vec![cue("open", 1.0, None, 0.0)];
+    e.cue_go_next(100.0);
+    tick(&mut e, &out, 100.0);
+    tick(&mut e, &out, 100.5);
+    tick(&mut e, &out, 103.0);
+    assert_eq!(e.beat_for_game(), None, "no beat is known for it");
+    // A bar every two seconds: 2.75 s in is a quarter second past the second bar's second beat.
+    e.project.beatmap.set(lumap_core::beatmap::SongBeat {
+        path: "a.flac".into(),
+        bpm: 120.0,
+        bars: (0..30_u8).map(|i| f64::from(i) * 2.0).collect(),
+        energy: Vec::new(),
+    });
+    let beat = e.beat_for_game().unwrap();
+    assert!((beat.since - 0.25).abs() < 1e-4, "{beat:?}");
+    assert!((beat.bpm - 120.0).abs() < 1e-3);
+    assert_eq!(beat.in_bar, 1);
+}
+
+#[test]
+fn the_looks_are_told_the_place_of_the_song_in_beats_through_songs_scrubs_and_pauses() {
+    let (mut e, out) = editor(0.4);
+    e.project.soundtrack = Soundtrack {
+        crossfade: 0.0,
+        length: None,
+        tracks: vec![track("a.flac", 60.0), track("b.flac", 300.0)],
+    };
+    for (path, bpm) in [("a.flac", 119.6), ("b.flac", 120.4)] {
+        e.project.beatmap.set(lumap_core::beatmap::SongBeat {
+            path: path.into(),
+            bpm,
+            bars: (0..149_u8).map(|i| f64::from(i) * 240.0 / bpm).collect(),
+            energy: Vec::new(),
+        });
+    }
+    e.project.cues = vec![
+        cue("open", 1.0, Some(360.0), 0.0),
+        cue("end", 1.0, None, 0.0),
+    ];
+    let beats = |e: &mut Editor| {
+        e.hear_music(Instant::now());
+        e.sources.song_place().map(|p| p.beats)
+    };
+    e.cue_go(0, 100.0);
+    tick(&mut e, &out, 100.0);
+    assert_eq!(beats(&mut e), None, "not heard yet");
+    let mut now = 100.0;
+    let mut compared = 0;
+    while now < 358.0 {
+        now += 0.05;
+        tick(&mut e, &out, now);
+        let at = e.jukebox.position(now).unwrap();
+        let (into, bpm) = if at < 60.0 {
+            (at, 119.6)
+        } else {
+            (at - 60.0, 120.4)
+        };
+        if let Some(beats) = beats(&mut e) {
+            assert!((beats - into * bpm / 60.0).abs() < 1e-6, "{at}: {beats}");
+            compared += 1;
+        }
+    }
+    assert!(compared > 5000, "{compared}");
+    // Scrubbed, then held: the place is the song's, and stands still with it.
+    assert!(e.seek_show(90.0, now));
+    for _ in 0..20 {
+        now += 0.05;
+        tick(&mut e, &out, now);
+    }
+    let at = e.jukebox.position(now).unwrap();
+    let there = beats(&mut e).unwrap();
+    assert!((there - (at - 60.0) * 120.4 / 60.0).abs() < 1e-6);
+    assert!(e.pause_show(now));
+    tick(&mut e, &out, now + 5.0);
+    assert!((beats(&mut e).unwrap() - there).abs() < 1e-6);
+    e.cue_stop();
+    assert_eq!(beats(&mut e), None);
 }

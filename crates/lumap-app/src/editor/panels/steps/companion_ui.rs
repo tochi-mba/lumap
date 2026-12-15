@@ -465,7 +465,7 @@ pub(super) fn boundaries_section(
         }
         ui.checkbox(&mut comp_ui.show_dead_zones, "Show dead zones on canvas")
             .on_hover_text("Shade the places it keeps out of, on the canvas");
-        ui.toggle_value(&mut comp_ui.draw_dead_zone, "Draw dead zone on canvas")
+        crate::theme::toggle(ui, &mut comp_ui.draw_dead_zone, "Draw dead zone on canvas")
             .on_hover_text("Click and drag on the canvas to mark a keep-out rectangle");
     });
 
@@ -670,7 +670,7 @@ pub(super) fn sdk_footer_section(ui: &mut egui::Ui, editor: &Editor, actions: &m
         {
             actions.export_companion_sdk = true;
         }
-        if let Some(url) = editor.remote_base_url() {
+        if let Some(url) = editor.remote_plain_base_url() {
             if ui.button("Copy Companion API URL").clicked() {
                 ui.ctx().copy_text(format!("{url}/api/companion"));
             }

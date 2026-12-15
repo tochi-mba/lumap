@@ -1,6 +1,7 @@
 //! What the lab reports: the show as JSON, PNGs of camera photos, scans and what the camera's
 //! vision sees, drawn so a person (or an AI looking at the picture) can judge them at a glance.
 
+use super::super::state::room_edges::EdgeRow;
 use super::super::LumapApp;
 use eframe::egui;
 use lumap_control::lab::{Reply, ScanImage};
@@ -51,7 +52,11 @@ pub fn state(app: &mut LumapApp) -> Value {
     let e = &app.editor;
     let r = e.readiness();
     let checks: Vec<Value> = e
-        .preflight(&app.monitors, app.panels.ffmpeg_ok)
+        .preflight_beside(
+            &app.monitors,
+            app.editor_monitor.as_deref(),
+            app.panels.ffmpeg_ok,
+        )
         .into_iter()
         .map(|c| json!({ "ok": c.ok, "text": c.text, "fix": c.fix.map(lumap_session::state::Fix::label) }))
         .collect();
@@ -126,7 +131,7 @@ pub fn state(app: &mut LumapApp) -> Value {
         .cues
         .iter()
         .enumerate()
-        .map(|(i, c)| json!({ "id": c.id, "name": c.name, "fade": c.fade_seconds, "follow": c.follow_seconds, "running": e.cues.current == Some(i) }))
+        .map(|(i, c)| json!({ "id": c.id, "name": c.name, "fade": c.fade_seconds, "follow": c.follow_seconds, "waits_for_go": !e.cue_goes_on(i), "running": e.cues.current == Some(i) }))
         .collect();
     let run = e.transport(e.sources.time());
     let songs: Vec<Value> = e
@@ -142,10 +147,13 @@ pub fn state(app: &mut LumapApp) -> Value {
         "crossfade": e.project.soundtrack.crossfade,
         "playing": e.jukebox.playing(),
         "making": e.maker.doing,
+        "ready_and_waiting": e.new_show_note(),
         "made": e.has_made_show(),
     });
     let step = app.panels.workspace;
-    json!({
+    let counting = e.countdown_remaining(e.sources.time());
+    let counting_down = counting.map(|(left, _, _)| left);
+    let mut state = json!({
         "version": env!("CARGO_PKG_VERSION"),
         "home": app.panels.home,
         "step": { "number": step.number(), "label": step.label() },
@@ -201,7 +209,11 @@ pub fn state(app: &mut LumapApp) -> Value {
         "client": app.panels.lab.client_name,
         "scheduled_previews": app.lab.core.scheduled_previews.list_json(),
         "activity": app.panels.lab.entries.iter().rev().take(20).rev().collect::<Vec<_>>(),
-    })
+    });
+    // Seconds until the countdown before the show fires its first cue. Put in here because one
+    // key more in the `json!` above passes the macro's recursion limit.
+    state["counting_down"] = json!(counting_down);
+    state
 }
 
 /// Where the frames of the last two seconds went, in milliseconds a frame.
@@ -351,9 +363,12 @@ pub fn camera_info(app: &mut LumapApp) -> Value {
             json!({ "state": "frozen", "name": name, "same_frames": same_frames })
         }
         super::super::camera::CameraStatus::Failed(e) => json!({ "state": "failed", "error": e }),
+        super::super::camera::CameraStatus::NeedsRestart(e) => {
+            json!({ "state": "needs_restart", "error": e })
+        }
     };
     json!({
-        "chosen": app.editor.project.camera.device,
+        "chosen": app.editor.project.camera.main_camera(),
         "devices": devices,
         "looking": app.camera.looking(),
         "status": status,
@@ -366,8 +381,8 @@ pub fn camera_info(app: &mut LumapApp) -> Value {
 pub fn cameras_json(app: &mut LumapApp) -> Value {
     let mut rows = Vec::new();
     for slot in app.editor.project.camera.all_slots() {
-        let dev = slot.kind.device_name().to_string();
-        let st = match app.camera.status_for(&dev) {
+        let key = slot.hub_key();
+        let st = match app.camera.status_for(&key) {
             super::super::camera::CameraStatus::Off => json!({ "state": "off" }),
             super::super::camera::CameraStatus::Starting => json!({ "state": "starting" }),
             super::super::camera::CameraStatus::On { name, size } => {
@@ -379,20 +394,23 @@ pub fn cameras_json(app: &mut LumapApp) -> Value {
             super::super::camera::CameraStatus::Failed(e) => {
                 json!({ "state": "failed", "error": e })
             }
+            super::super::camera::CameraStatus::NeedsRestart(e) => {
+                json!({ "state": "needs_restart", "error": e })
+            }
         };
-        let busy = app.camera_is_busy(&slot.id) || app.camera_is_busy(&dev);
+        let busy = app.camera_is_busy(&slot.id) || app.camera_is_busy(&key);
         rows.push(json!({
             "id": slot.id,
             "name": slot.name,
             "role": slot.role,
             "role_label": slot.role.label(),
-            "device": dev,
+            "device": slot.kind.device_name(),
             "busy": busy,
             "status": st,
         }));
     }
     json!({
-        "chosen": app.editor.project.camera.device,
+        "chosen": app.editor.project.camera.main_camera(),
         "cameras": rows,
         "available": app.camera.devices().iter().map(|d| json!({ "name": d.name, "id": d.id })).collect::<Vec<_>>(),
     })
@@ -446,6 +464,7 @@ pub fn rig_status(app: &mut LumapApp, now: Instant) -> Value {
         super::super::camera::CameraStatus::On { .. } => "on",
         super::super::camera::CameraStatus::Frozen { .. } => "frozen",
         super::super::camera::CameraStatus::Failed(_) => "failed",
+        super::super::camera::CameraStatus::NeedsRestart(_) => "needs_restart",
     };
 
     json!({
@@ -513,25 +532,17 @@ pub fn scan_image(app: &LumapApp, projector: &str, which: ScanImage) -> Reply {
     }
 }
 
-/// Physical room features (ledges, lips, corners, clutter) extracted from a projector's scan.
+/// The room's edges a projector's scan found, with the light on each, as the library lists them.
 pub fn features(app: &LumapApp, projector: &str) -> Reply {
-    let Some(scan) = app.editor.scans.get(projector) else {
+    if app.editor.scans.get(projector).is_none() {
         return Reply::Error(404, format!("{projector} has no scan."));
-    };
-    let list: Vec<Value> = scan
-        .features
+    }
+    let list: Vec<Value> = app
+        .editor
+        .room_edges()
         .iter()
-        .map(|f| {
-            json!({
-                "id": f.id,
-                "kind": f.kind.name(),
-                "label": f.kind.label(),
-                "outline": f.outline.iter().map(|p| [p.x, p.y]).collect::<Vec<_>>(),
-                "normal": f.normal,
-                "keep_dark": f.keep_dark,
-                "score": f.score,
-            })
-        })
+        .filter(|r| r.projector == projector)
+        .map(EdgeRow::json)
         .collect();
     Reply::Json(json!({ "projector": projector, "features": list }))
 }

@@ -37,7 +37,8 @@ pub fn row(ui: &mut egui::Ui, editor: &mut Editor, hub: &mut CameraHub, device: 
         {
             set = Some(CameraView { mirror, ..view });
         }
-        ui.label(RichText::new(said(&view)).weak().small());
+        // Whole on the next line when this one has no room for it.
+        ui.add(egui::Label::new(RichText::new(said(&view)).weak().small()).extend());
     });
     let ready = editor.scans.ready();
     if let Some(next) = upright::suggestion(ready.iter().map(|s| &s.map), view) {

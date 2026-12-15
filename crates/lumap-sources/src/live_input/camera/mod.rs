@@ -18,10 +18,16 @@
 //! content source ([`open_source`]) is built on one.
 
 pub mod actioncam;
+mod actioncam_connect;
+mod actioncam_exposure;
+pub mod actioncam_fake;
 mod actioncam_rtp;
+mod actioncam_tally;
 mod actioncam_wire;
 mod fake;
 mod ffmpeg;
+mod jpeg_facts;
+mod names;
 mod parse;
 mod reopen;
 mod source;
@@ -35,12 +41,15 @@ pub use actioncam::{
 };
 pub use fake::{FakeCamera, FakeRig, FrameFn};
 pub use ffmpeg::FfmpegCamera;
+pub use names::without_names;
+#[cfg(test)]
+pub(crate) use parse::explain;
 pub use parse::{parse_avfoundation, parse_dshow, parse_v4l2};
 pub use reopen::{Reopener, FIRST_RETRY, LOOK, SLOWEST_RETRY};
 pub use view::{apply as apply_view, bars, set_view, view_of, Bars};
 
 use crate::{Frame, FrameSource, SourceError};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
@@ -158,7 +167,11 @@ impl CameraBackend for CompositeCameraBackend {
     }
 
     fn list(&self) -> Vec<CameraInfo> {
-        self.devices.list()
+        let cameras = self.devices.list();
+        for camera in &cameras {
+            names::remember(&camera.name);
+        }
+        cameras
     }
 
     fn open(
@@ -247,6 +260,49 @@ fn registry() -> &'static Registry {
     REGISTRY.get_or_init(Registry::default)
 }
 
+/// What a camera that is turned off says to whoever asks for it.
+pub const TURNED_OFF: &str = "cameras are turned off in lumap";
+
+fn turned_off() -> &'static Mutex<HashSet<u64>> {
+    static OFF: OnceLock<Mutex<HashSet<u64>>> = OnceLock::new();
+    OFF.get_or_init(Mutex::default)
+}
+
+/// Turns every camera of the backends of `scope` off or on. While they are off nothing opens
+/// one, and a stream that runs is stopped. Never waits.
+pub fn turn_off(scope: u64, off: bool) {
+    if !off {
+        lock(turned_off()).remove(&scope);
+        return;
+    }
+    lock(turned_off()).insert(scope);
+    for (_, stream) in running_in(scope) {
+        stream.stop(TURNED_OFF);
+    }
+}
+
+/// The cameras of the backends of `scope` that send pictures now, by the key each was opened
+/// by. Never waits: a camera being opened sends none yet.
+pub fn sending(scope: u64) -> Vec<String> {
+    let mut names: Vec<String> = running_in(scope)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    names.sort();
+    names
+}
+
+fn running_in(scope: u64) -> Vec<(String, Arc<dyn CameraStream>)> {
+    lock(registry())
+        .iter()
+        .filter(|((of, _), _)| *of == scope)
+        .filter_map(|((_, name), running)| {
+            let stream = running.try_lock().ok()?.as_ref()?.upgrade()?;
+            stream.error().is_none().then(|| (name.clone(), stream))
+        })
+        .collect()
+}
+
 /// The running stream for `device`, starting it through `backend` when nothing has it open.
 ///
 /// One device runs one capture however many callers share it; the settings apply only when
@@ -262,17 +318,25 @@ pub fn shared(
     device: &str,
     settings: &CaptureSettings,
 ) -> Result<Arc<dyn CameraStream>, SourceError> {
+    let refused = || {
+        let off = lock(turned_off()).contains(&backend.scope());
+        off.then(|| camera_error(device, TURNED_OFF))
+    };
+    if let Some(off) = refused() {
+        return Err(off);
+    }
     let first;
     let device = if device.is_empty() {
         first = backend
             .list()
             .into_iter()
             .next()
-            .ok_or_else(|| camera_error(device, "no camera is connected"))?;
+            .ok_or_else(|| camera_error(device, crate::camera_hub::health::NONE_AT_ALL))?;
         first.name.as_str()
     } else {
         device
     };
+    names::remember(device);
     let running = {
         let mut cameras = lock(registry());
         // Forget every camera nothing has open and nothing is opening. A camera being opened
@@ -296,6 +360,10 @@ pub fn shared(
         return Ok(live);
     }
     let opened = view::Viewed::wrap(backend.open(device, settings)?, device);
+    // Turned off while it was being opened, which can take half a minute.
+    if let Some(off) = refused() {
+        return Err(off);
+    }
     *stream = Some(Arc::downgrade(&opened));
     Ok(opened)
 }

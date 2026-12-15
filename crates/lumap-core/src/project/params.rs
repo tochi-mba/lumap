@@ -99,6 +99,12 @@ impl Project {
                     (["audio_reactive"], SourceKind::Generator { audio_reactive, .. }) => {
                         Some(Bool(*audio_reactive))
                     }
+                    (
+                        ["beats_per_cycle"],
+                        SourceKind::Generator {
+                            beats_per_cycle, ..
+                        },
+                    ) => Some(Number(beats_per_cycle.unwrap_or(0.0))),
                     (["text"], SourceKind::Room { text, .. }) => {
                         Some(ParamValue::Text(text.clone()))
                     }
@@ -160,6 +166,7 @@ impl Project {
                     ["contrast"] => Some(Number(o.color.contrast)),
                     ["gamma"] => Some(Number(o.color.gamma)),
                     ["sharpen"] => Some(Number(o.color.sharpen)),
+                    ["linear_light"] => Some(Bool(o.color.linear_light)),
                     ["gain", "r"] => Some(Number(o.color.gain[0])),
                     ["gain", "g"] => Some(Number(o.color.gain[1])),
                     ["gain", "b"] => Some(Number(o.color.gain[2])),
@@ -334,6 +341,17 @@ impl Project {
                     *audio_reactive = boolean()?;
                     return Ok(());
                 }
+                if let (
+                    ["beats_per_cycle"],
+                    SourceKind::Generator {
+                        beats_per_cycle, ..
+                    },
+                ) = (rest, &mut s.kind)
+                {
+                    let beats = num()?;
+                    *beats_per_cycle = (beats > 0.0).then(|| beats.clamp(0.25, 64.0));
+                    return Ok(());
+                }
                 if let (["text"], SourceKind::Room { text, .. }) = (rest, &mut s.kind) {
                     let ParamValue::Text(t) = &patch.value else {
                         return Err(bad());
@@ -435,6 +453,7 @@ impl Project {
                     ["contrast"] => o.color.contrast = num()?.clamp(0.0, 4.0),
                     ["gamma"] => o.color.gamma = num()?.clamp(0.2, 5.0),
                     ["sharpen"] => o.color.sharpen = num()?.clamp(0.0, 2.0),
+                    ["linear_light"] => o.color.linear_light = boolean()?,
                     ["gain", "r"] => o.color.gain[0] = num()?.clamp(0.0, 2.0),
                     ["gain", "g"] => o.color.gain[1] = num()?.clamp(0.0, 2.0),
                     ["gain", "b"] => o.color.gain[2] = num()?.clamp(0.0, 2.0),

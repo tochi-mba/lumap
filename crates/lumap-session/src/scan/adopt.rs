@@ -55,7 +55,7 @@ impl ScanSession {
             for (_, surfaces) in &moves {
                 for (sid, warp, masks) in surfaces {
                     if let Some(s) = p.surface_mut(sid) {
-                        s.warp = warp.clone();
+                        s.follow(warp.clone());
                         for (m, pts) in s.masks.iter_mut().zip(masks) {
                             m.points.clone_from(pts);
                         }

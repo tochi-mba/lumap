@@ -5,6 +5,7 @@ use crate::image::Gray;
 use crate::room_features::FeatureKind;
 use crate::room_fx::nature::fixture::{clear_is_black, feature, fields, lit};
 use crate::room_fx::nature::person_at;
+use crate::room_fx::Lamps;
 
 const DT: f32 = 1.0 / 30.0;
 
@@ -79,8 +80,7 @@ fn half_the_swarm_circles_the_lantern() {
     let f = ledge_wall();
     let people = Gray::new(160, 90);
     let drive = Drive {
-        controller: Some([80.0, 30.0]),
-        controller_rgb: [1.0, 0.2, 0.2],
+        lamps: Lamps::one([80.0, 30.0], [1.0, 0.2, 0.2]),
         ..Drive::quiet(&f, &people, 1.0)
     };
     let mut swarm = Fireflies::new(&f, 23);
@@ -97,6 +97,33 @@ fn half_the_swarm_circles_the_lantern() {
 }
 
 #[test]
+fn two_lanterns_share_the_half_that_circles() {
+    let f = ledge_wall();
+    let people = Gray::new(160, 90);
+    let at = |x: f32| Lamp {
+        pos: [x, 30.0],
+        ..Lamp::default()
+    };
+    let drive = Drive {
+        lamps: [at(40.0), at(120.0)].into_iter().collect(),
+        ..Drive::quiet(&f, &people, 1.0)
+    };
+    let mut swarm = Fireflies::new(&f, 23);
+    for _ in 0..150 {
+        swarm.step(&drive, DT);
+    }
+    let near = |x: f32| {
+        swarm
+            .positions()
+            .step_by(2)
+            .filter(|(p, _)| (p[0] - x).hypot(p[1] - 30.0) < 45.0)
+            .count()
+    };
+    let (left, right) = (near(40.0), near(120.0));
+    assert!(left > FLIES / 8 && right > FLIES / 8, "{left} and {right}");
+}
+
+#[test]
 fn the_hash_keeps_work_small_and_nothing_grows_once_it_is_running() {
     let f = fields((640, 360), None, None, None, &[]);
     // No ledge, corner or edge: they perch on a line across the lower wall.
@@ -104,7 +131,7 @@ fn the_hash_keeps_work_small_and_nothing_grows_once_it_is_running() {
     assert!(swarm.perches().iter().all(|p| p[1] == 270.0));
     let people = Gray::from_fn(640, 360, |x, _| if x < 100 { 255 } else { 0 });
     let drive = Drive {
-        controller: Some([320.0, 120.0]),
+        lamps: Lamps::one([320.0, 120.0], [0.0; 3]),
         beat: 1.0,
         audio: 1.0,
         ..Drive::quiet(&f, &people, 1.0)

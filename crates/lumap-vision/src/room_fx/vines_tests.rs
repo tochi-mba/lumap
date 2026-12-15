@@ -4,6 +4,7 @@ use super::*;
 use crate::image::Gray;
 use crate::room_features::FeatureKind;
 use crate::room_fx::nature::fixture::{clear_is_black, feature, fields, lit};
+use crate::room_fx::Lamps;
 
 const DT: f32 = 1.0 / 30.0;
 
@@ -112,7 +113,7 @@ fn people_shed_pollen_and_nothing_grows_once_it_is_running() {
     let (fr, pr) = (&f, &people);
     let drive_at = move |i: i32| Drive {
         beat: if i % 10 < 2 { 1.0 } else { 0.0 },
-        controller: Some([20.0, 20.0]),
+        lamps: Lamps::one([20.0, 20.0], [0.0; 3]),
         ..Drive::quiet(fr, pr, 1.0)
     };
     for i in 0..100 {

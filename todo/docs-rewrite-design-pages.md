@@ -4,8 +4,8 @@ title: Rewrite the Design pages as tasks: surfaces, warps, masks, the library an
 status: open
 priority: 3
 area: docs
-files: [docs/manual.md, docs/room-effects.md, docs/audience-view.md, crates/lumap-core/src/looks.rs]
-depends: [docs-manual-split-by-workspace, docs-screenshots-five-workspaces]
+files: [docs/design/surfaces.md, docs/design/room-effects.md, docs/interactive/audience-view.md, crates/lumap-core/src/looks.rs]
+depends: [docs-screenshots-five-workspaces]
 added: 2026-12-14
 ---
 From the docs review of 2026-12-14. One of four rewrite tasks (Rig, Design, Ambient and
@@ -53,3 +53,5 @@ Done looks like:
 - No table cell over about 40 words and no bullet over about 60.
 - The seizure warning is a callout a reader cannot miss.
 - Every menu item named exists in the code under that menu (listed in the PR).
+
+Note (2026-12-15, doc-links): 2026-12-15, every Design page read in full. More faults: looks.md says the same thing three times; clocks.md, status-and-now-playing.md, style-packs.md and room-widgets.md repeat their table in prose under 'More on ...'; room-effects.md 'Four more' and 'Eight more' are hard to follow and use inside names; widgets.md is over the 1200 words STYLE allows; blend modes are never explained (surfaces.md); corner-pin.md never says keystone, the word people search for.

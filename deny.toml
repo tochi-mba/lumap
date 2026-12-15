@@ -14,7 +14,7 @@ ignore = []
 [licenses]
 version = 2
 # Permissive licences only. GPL/AGPL/LGPL code must not enter the dependency graph because
-# the application ships under MIT OR Apache-2.0. (The Windows installer ships an LGPL ffmpeg as
+# lumap ships under PolyForm-Noncommercial-1.0.0, which copyleft terms do not allow. (The Windows installer ships an LGPL ffmpeg as
 # separate executables that lumap runs as a child process; nothing here links against it, and
 # installer/fetch-ffmpeg.ps1 keeps its licence and origin beside it.)
 allow = [
@@ -35,6 +35,8 @@ allow = [
   "CDLA-Permissive-2.0",
   "Unlicense",
 ]
+# lumap's own crates are never published and carry lumap's own licence.
+private = { ignore = true }
 confidence-threshold = 0.9
 
 [bans]

@@ -1,0 +1,50 @@
+---
+updated: 2026-12-15
+related: [scan.md, calibration-studio.md]
+---
+# How a scan works
+
+What the scan sheet shows while it runs, and how the scan checks its own result.
+
+## Watching a scan
+
+The scan sheet shows what lumap learns as it learns it, in two pictures.
+*On the wall* is the camera's live picture with the projector's own pixel grid drawn over the
+real wall: every stripe pair the camera reads adds the lines between its stripes, which are
+exactly where projector columns and rows land, so the grid doubles (1 line, then 3, 7, 15, 31)
+and bends over corners and around objects. The middle and quarter lines carry their pixel
+number. The room outside the projection is dimmed; a hatch in the warning colour marks parts of
+the projection the camera could not read. *Through the projector* is the same wall from the
+projector's point of view, developing like a photograph out of the camera's colours: bars
+while the stripes across are read, then tiles that sharpen into the picture. Parts the camera
+cannot see stay dark and dotted, so a cut-off edge shows early. Point at a spot in either
+picture and the other shows where that spot is, as a box that shrinks pair by pair.
+Under the pictures: how exactly every pixel is placed so far (*Every pixel placed to within
+±60 px across, ±540 px down*, halving as the scan goes and stopping where the camera's eyes
+stop); a ladder with one rung per pattern, filled by how clearly the camera read that size of
+stripe (hollow: too fine for this camera, lumap fills in from the wider ones; a dot: the pair
+was photographed twice); what the camera is doing with the pattern that is up (*Projected*,
+*Seen*, *Steady*, *Photographed*) with its measured delay; and what the white and black photos
+said about the room's light and how much of the view the projection fills.
+
+## How the scan checks itself
+
+When a scan ends, lumap looks over what it read before it says
+it is done. It cuts the projector's picture into squares of about 64 pixels and scores each for
+doubt: places it read nothing or only guessed, places that read only the coarse stripes,
+readings that disagree with their neighbours, glare (places **clipped** in the photo: so bright that
+they are plain white, with nothing left to read), places the daylight washed out, places too dark to read, and the edges of things standing in front of
+others, with a little more weight where a surface's outline runs. Doubtful squares of the same
+kind join into boxes, and the worst are checked again close up, one by one, each with settings
+of its own: glare is lit dimmer (a glossy white box at 110 of 255, or lower where it still
+clips) on a black surround, dark and washed-out places at full brightness photographed slowly,
+an edge with finer stripes. Before any stripe, the box is lit and then dark: where the projector
+brightens it by less than three grey levels (pale paint far off in daylight) the place is left,
+"too bright here to read". At most six places and about four minutes. The sheet says *Checking
+3 unsure places close up: the white box (glare), ...* with the time left; *Skip the close-up
+checks* stops them. A close-up is merged only where it agrees with the map around it: a finer
+reading replaces a coarse one, a hole is filled, and where it disagrees (a camera knocked
+between the two) it is flagged and the scan is left as it was. `scan.toml` lists each place
+checked, why, with what settings and what it changed (`[[closeups]]`). Untick *Check unsure
+places close up after a scan* in Settings to turn it off. *Scan closer* in a surface's
+inspector checks that one surface close up whenever the room is not showing.

@@ -10,6 +10,7 @@
 //! - [`mask`]: feathered polygon masks.
 //! - [`params`]: typed parameter addresses shared by the editor, OSC and tests.
 //! - [`cues`]: stored looks, the crossfade engine between them and lists that run themselves.
+//! - [`timeline`]: changing one cue of such a list while the others keep their times.
 //! - [`soundtrack`]: the songs a show plays along its cue list, and when each one sounds.
 //! - [`autoshow`]: a whole show made from the surfaces and, when there is music, its bars.
 //! - [`beatmap`]: what was heard in the songs, kept so the show can be made again.
@@ -17,6 +18,7 @@
 //! - [`midimap`]: MIDI messages mapped onto parameter addresses.
 //! - [`mapping`]: reusable projector placements, surface warps, masks and scans ("room spots").
 //! - [`project`]: the versioned, plain-text project file.
+//! - [`room_clock`]: what time it is in the room, and every minute that has passed, once.
 //! - [`undo`]: command history with drag coalescing.
 
 #![forbid(unsafe_code)]
@@ -51,12 +53,15 @@ pub mod pet;
 pub mod playlist;
 pub mod presence;
 pub mod project;
+pub mod room_clock;
 pub mod rules;
 pub mod soundtrack;
 pub mod style_pack;
 pub mod sun;
+pub mod timeline;
 pub mod undo;
 pub mod warp;
+pub mod words;
 
 pub use geom::{Homography, Mat3, Vec2};
 pub use mapping::Mapping;

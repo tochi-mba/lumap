@@ -1,0 +1,273 @@
+//! Asking the cameras whether they see the projectors: when a check runs, what it stands in
+//! for, and what comes after it. The check itself is `lumap_session::sighting`'s.
+
+use super::panels::steps::sees::{SeesAnswer, SeesAsk, SeesNow};
+use super::scan::Kind;
+use super::{panels, LumapApp};
+use lumap_core::project::{CameraSlot, LooksAt};
+use lumap_session::sighting::{Check, Sees};
+use lumap_sources::camera_hub::CameraStatus;
+use lumap_sources::live_input::camera::actioncam::{self, Life};
+use std::time::Instant;
+
+/// A scan that waits for the cameras to be checked.
+#[derive(Debug, Clone)]
+pub struct Waiting {
+    kind: Kind,
+    projector: Option<String>,
+    careful: bool,
+}
+
+/// The check under way and what waits for it.
+#[derive(Default)]
+pub struct Sight {
+    check: Option<Check>,
+    then: Option<Waiting>,
+}
+
+impl Sight {
+    /// True while a check has the projectors.
+    pub fn busy(&self) -> bool {
+        self.check.is_some()
+    }
+}
+
+impl LumapApp {
+    /// The cameras that should see the wall and can be asked: the main one and the extra ones a
+    /// scan uses. An action camera that has not been asked for its one picture is left alone.
+    fn cameras_to_ask(&mut self) -> Vec<String> {
+        let main = self.camera_device();
+        let setup = &self.editor.project.camera;
+        let extra = setup.view_cameras().into_iter().map(CameraSlot::hub_key);
+        let mut keys: Vec<String> = Vec::new();
+        for key in main.into_iter().chain(extra) {
+            let unasked = key.starts_with("actioncam://")
+                && self.camera.status_for(&key) == CameraStatus::Off
+                && actioncam::life(&key) != Life::Running;
+            let wall = setup.looks_at(&key) == LooksAt::Wall;
+            if wall && !unasked && !self.camera.is_lent(&key) && !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        keys
+    }
+
+    /// The projectors a check can light: those that are on and on a display.
+    fn projectors_to_ask(&self, only: Option<&str>) -> Vec<String> {
+        let unplaced = self.editor.unplaced_projectors(&self.monitors);
+        self.editor
+            .project
+            .outputs
+            .iter()
+            .filter(|o| only.map_or(o.enabled && !unplaced.contains(&o.id), |id| id == o.id))
+            .map(|o| o.id.clone())
+            .collect()
+    }
+
+    /// Checks what `cameras` see, or every camera that should see the wall.
+    pub(crate) fn check_sight(&mut self, camera: Option<&str>) -> Result<(), String> {
+        if self.editor.show_mode {
+            return Err("Leave show mode to check the cameras.".into());
+        }
+        if self.editor.project.blackout {
+            return Err("Blackout is on: the projectors cannot show anything to look for.".into());
+        }
+        if self.optical_scan_active() {
+            return Err("The projectors are busy: check the camera when that is done.".into());
+        }
+        let cameras = match camera {
+            Some(key) => vec![key.to_string()],
+            None => self.cameras_to_ask(),
+        };
+        if cameras.is_empty() {
+            return Err(self.no_camera());
+        }
+        let projectors = self.projectors_to_ask(None);
+        if projectors.is_empty() {
+            return Err(
+                "No projector is on a display yet. In Rig, pick each projector's Display.".into(),
+            );
+        }
+        self.start_check(cameras, &projectors);
+        Ok(())
+    }
+
+    fn start_check(&mut self, cameras: Vec<String>, projectors: &[String]) {
+        self.panels.sees.ask = None;
+        self.live.sight.check = Some(Check::start(&self.editor, cameras, projectors));
+    }
+
+    /// A scan was asked for. `true` when it has to wait: the camera is checked first, or is not
+    /// meant to see the wall at all.
+    pub(crate) fn scan_waits(&mut self, kind: Kind, projector: Option<&str>) -> bool {
+        let scanning = self.scan.as_ref().is_some_and(|s| !s.finished());
+        if kind == Kind::Drift || !self.settings.prove_camera || scanning || self.editor.show_mode {
+            return false;
+        }
+        let Some(main) = self.camera_device() else {
+            return false;
+        };
+        let wait = Waiting {
+            kind,
+            projector: projector.map(str::to_string),
+            careful: self.live.careful,
+        };
+        let looks_at = self.editor.project.camera.looks_at(&main);
+        if looks_at != LooksAt::Wall {
+            self.panels.sees.ask = Some(SeesAsk::NotMeant(looks_at));
+            self.live.sight.then = Some(wait);
+            return true;
+        }
+        let projectors = self.projectors_to_ask(projector);
+        let proved = |id: &String| self.editor.sees(&main, id) == Sees::All;
+        if projectors.is_empty() || projectors.iter().all(proved) || self.optical_scan_active() {
+            return false;
+        }
+        let cameras = self.cameras_to_ask();
+        if cameras.is_empty() {
+            return false;
+        }
+        self.live.sight.then = Some(wait);
+        self.start_check(cameras, &projectors);
+        true
+    }
+
+    /// Ends a check under way: something else needs the projectors.
+    pub(crate) fn stop_sight(&mut self) {
+        if let Some(check) = self.live.sight.check.take() {
+            check.stop(&mut self.editor);
+        }
+    }
+
+    /// Starts the scan that waited.
+    fn go_on(&mut self, now: Instant) {
+        let Some(wait) = self.live.sight.then.take() else {
+            return;
+        };
+        self.live.careful = wait.careful;
+        if let Err(e) = self.start_scan(wait.kind, wait.projector.as_deref(), now) {
+            self.panels.error = Some(e);
+        }
+    }
+
+    /// What was asked of the check on screen.
+    pub(crate) fn run_sees_actions(&mut self, actions: &panels::Actions, now: Instant) {
+        if let Some(on) = actions.prove_camera {
+            self.settings.prove_camera = on;
+            self.settings.save();
+        }
+        if let Some((key, looks_at)) = actions.looks_at.clone() {
+            self.editor
+                .edit(move |p| p.camera.set_looks_at(&key, looks_at));
+        }
+        if let Some(key) = &actions.check_sees {
+            self.live.sight.then = None;
+            if let Err(e) = self.check_sight(Some(key)) {
+                self.panels.error = Some(e);
+            }
+        }
+        let Some(answer) = actions.sees_answer else {
+            return;
+        };
+        self.panels.sees.ask = None;
+        match answer {
+            SeesAnswer::Stop => {
+                self.stop_sight();
+                self.live.sight.then = None;
+            }
+            SeesAnswer::Anyway => {
+                self.stop_sight();
+                self.go_on(now);
+            }
+            SeesAnswer::Again => {
+                let only = self.live.sight.then.as_ref();
+                let only = only.and_then(|w| w.projector.clone());
+                let projectors = self.projectors_to_ask(only.as_deref());
+                let cameras = self.cameras_to_ask();
+                self.start_check(cameras, &projectors);
+            }
+            SeesAnswer::Wall => {
+                if let Some(main) = self.camera_device() {
+                    self.editor
+                        .edit(move |p| p.camera.set_looks_at(&main, LooksAt::Wall));
+                }
+                if let Some(wait) = self.live.sight.then.take() {
+                    self.live.careful = wait.careful;
+                    if !self.scan_waits(wait.kind, wait.projector.as_deref()) {
+                        self.live.sight.then = Some(wait);
+                        self.go_on(now);
+                    }
+                }
+            }
+            SeesAnswer::NotMeant => {
+                if let Some(main) = self.camera_device() {
+                    self.editor
+                        .edit(move |p| p.camera.set_looks_at(&main, LooksAt::People));
+                }
+                self.live.sight.then = None;
+            }
+        }
+    }
+
+    /// Goes on with the check, and between checks notices a camera that was moved.
+    pub(crate) fn tick_sight(&mut self, now: Instant) {
+        let root = self.editor.scan_root();
+        self.editor.sightings.sync(&root);
+        let Some(mut check) = self.live.sight.check.take() else {
+            self.panels.sees.now = None;
+            self.compare_views(now);
+            return;
+        };
+        if !check.tick(&mut self.editor, &mut self.camera, now) {
+            self.panels.sees.now = check.projector().map(|(id, after)| SeesNow {
+                projector: id.to_string(),
+                after,
+                progress: check.progress(now),
+                before_scan: self.live.sight.then.is_some(),
+            });
+            self.live.sight.check = Some(check);
+            return;
+        }
+        self.panels.sees.now = None;
+        let main = self.camera_device().unwrap_or_default();
+        let unseen: Vec<String> = check
+            .found()
+            .iter()
+            .filter(|(key, _, said)| {
+                *key == main && said.answer == lumap_vision::sighting::Answer::No
+            })
+            .map(|(_, id, _)| id.clone())
+            .collect();
+        if self.live.sight.then.is_none() {
+            let (pill, name) = match check.found() {
+                [(key, _, _), ..] => (self.editor.sees_wall(key).pill(), key.clone()),
+                [] => return,
+            };
+            let slots = &self.editor.project.camera.views;
+            let slot = slots.iter().find(|s| s.hub_key() == name);
+            let name = slot.map_or(name.clone(), |s| s.name.clone());
+            self.editor.status = format!("{name}: {}.", pill.to_lowercase());
+        } else if unseen.is_empty() {
+            self.go_on(now);
+        } else {
+            self.panels.sees.ask = Some(SeesAsk::Unseen(unseen));
+        }
+    }
+
+    /// Compares what the cameras that are on anyway show with where they were checked.
+    fn compare_views(&mut self, now: Instant) {
+        if self.editor.scan_pattern.is_some() || !self.editor.sightings.due(now) {
+            return;
+        }
+        let mut keys: Vec<String> = (self.editor.project.camera.views.iter())
+            .map(CameraSlot::hub_key)
+            .collect();
+        keys.extend(self.camera_device());
+        for key in keys {
+            let picture = self.camera.stream(&key).and_then(|s| s.latest());
+            if let Some(picture) = picture.filter(|_| self.camera.seeing(&key)) {
+                self.editor.sightings.compare(&key, &picture, now);
+            }
+        }
+    }
+}

@@ -40,7 +40,7 @@ pub fn connect_tab(
         actions.remote_port = Some(if on { state.remote_port } else { 0 });
     }
     let (Some(base), Some(token)) = (
-        editor.remote_base_url(),
+        editor.remote_plain_base_url(),
         editor.remote.as_ref().map(|r| r.token().to_string()),
     ) else {
         ui.label(
@@ -134,8 +134,7 @@ fn profile_picker(ui: &mut egui::Ui) -> McpProfile {
                 "Every command an AI may run, editing included",
             ),
         ] {
-            if ui
-                .selectable_label(profile == p, label)
+            if crate::theme::choice(ui, profile == p, label)
                 .on_hover_text(says)
                 .clicked()
             {

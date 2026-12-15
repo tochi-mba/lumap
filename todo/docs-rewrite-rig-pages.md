@@ -4,8 +4,8 @@ title: Rewrite the Rig pages as tasks: projectors, blending, the camera and the 
 status: open
 priority: 3
 area: docs
-files: [docs/manual.md, docs/controllers.md, docs/platforms.json]
-depends: [docs-manual-split-by-workspace, docs-screenshots-five-workspaces]
+files: [docs/rig/projectors.md, docs/rig/controllers.md, docs/platforms.json]
+depends: [docs-screenshots-five-workspaces]
 added: 2026-12-14
 ---
 From the docs review of 2026-12-14. One of four rewrite tasks (Rig, Design, Ambient and
@@ -55,3 +55,5 @@ Done looks like:
 - Every interface name on these pages exists in the app (a grep of the label in
   `crates/lumap-app/src/editor/panels/` for each, listed in the PR).
 - The banned-word check from `docs-style-guide-glossary` passes.
+
+Note (2026-12-15, doc-links): 2026-12-15, every Rig page read in full. More faults: rig/several-cameras.md contradicts itself (each camera photographs 'only once its own lag has passed', then 'no wait of its own'; 'A saved show keeps its spots', then walkaround photos 'are kept only while lumap is open'), says nothing uses Film only although What's new 0.14, perform/beat-cut.md and the app film with it, and links to a plan that is not on the site. projectors.md, corner-pin.md, bezier-mesh.md and surfaces.md are a few lines with no steps. projectors.md, stage-view.md and surfaces.md say output and source in prose against STYLE. Old place names: 'the Camera step' (camera.md), 'Moving between steps' (controllers.md). phone-camera.md is one paragraph of about 600 words. controllers.md ends in a test list for the makers ('What only a real controller shows'): move it to the developers. calibration-studio.md sends users to read glare_hotspot. 'The reveal' is used in calibration-studio.md and design/canvas.md and never named where it is explained (scan.md, What it found). Nothing tells what to do when the app offers Re-fit, Redesign or Hand to lab after a projector moved.

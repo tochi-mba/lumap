@@ -5,7 +5,9 @@ use crate::cammap::CamMap;
 use crate::geom::Vec2;
 use serde::{Deserialize, Serialize};
 
-pub use super::camera_slot::{CameraKind, CameraRole, CameraSlot, ACTIONCAM_ADDRESS};
+pub use super::camera_slot::{
+    CameraKind, CameraRole, CameraSlot, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
+};
 
 /// The camera a show uses and what it watches for.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -19,6 +21,9 @@ pub struct CameraSetup {
     /// How the camera's picture is set upright: turned, flipped and its black bars cut off.
     #[serde(default, skip_serializing_if = "crate::camview::CameraView::is_plain")]
     pub view: crate::camview::CameraView,
+    /// What the main camera looks at, when it is not the wall.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looks_at: Option<super::LooksAt>,
     /// Configured multi-camera slots (`Main`, `SecondView`, `AudienceView`, `Drawing`, `FilmOnly`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub views: Vec<CameraSlot>,
@@ -35,18 +40,20 @@ impl CameraSetup {
         self.device.is_empty()
             && self.draw_device.is_empty()
             && self.view.is_plain()
+            && self.looks_at.is_none()
             && self.views.is_empty()
             && self.zones.is_empty()
             && self.map.mappings.is_empty()
     }
 
-    /// Resolves the active device/address for `role`, checking `views` before legacy fields.
+    /// The key the camera hub opens `role`'s camera by ([`CameraSlot::hub_key`]), checking
+    /// `views` before the older fields.
     #[must_use]
     pub fn camera_for(&self, role: CameraRole) -> Option<String> {
         if let Some(slot) = self.views.iter().find(|v| v.role == role) {
-            let name = slot.kind.device_name();
-            if !name.is_empty() {
-                return Some(name.to_string());
+            let key = slot.hub_key();
+            if !key.is_empty() {
+                return Some(key);
             }
         }
         match role {
@@ -81,6 +88,8 @@ impl CameraSetup {
                     },
                     role: CameraRole::Main,
                     view: self.view,
+                    beam_dimming: false,
+                    looks_at: self.looks_at,
                 },
             );
         }
@@ -93,6 +102,8 @@ impl CameraSetup {
                 },
                 role: CameraRole::Drawing,
                 view: crate::camview::CameraView::default(),
+                beam_dimming: false,
+                looks_at: None,
             });
         }
         out
@@ -733,22 +744,26 @@ mod tests {
             kind: CameraKind::ActionCam {
                 address: "192.168.100.1".into(),
                 adapter: Some("Wi-Fi 2".into()),
+                exposure: None,
             },
             role: CameraRole::AudienceView,
             view: crate::camview::CameraView::default(),
+            beam_dimming: false,
+            looks_at: None,
         });
         assert_eq!(multi.view_cameras().len(), 1);
         assert_eq!(
             multi.camera_for(CameraRole::AudienceView).as_deref(),
-            Some("192.168.100.1")
+            Some("actioncam://192.168.100.1:8080?adapter=Wi-Fi 2")
         );
         assert_eq!(
             multi.views[0].kind.stream_key(),
-            "actioncam://192.168.100.1:8080"
+            "actioncam://192.168.100.1:8080?adapter=Wi-Fi 2"
         );
         let bound = CameraKind::ActionCam {
             address: "192.168.100.1".into(),
             adapter: Some("192.168.100.20".into()),
+            exposure: None,
         };
         assert_eq!(
             bound.stream_key(),

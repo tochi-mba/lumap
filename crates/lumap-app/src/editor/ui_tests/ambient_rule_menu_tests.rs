@@ -59,8 +59,11 @@ fn menu_on(h: &mut Harness<'static, LumapApp>, label: &str) {
             names
         }
     }
-    h.get_all_by_label(label).next().unwrap().scroll_to_me();
-    h.run_steps(20);
+    // Twice, as `click` does: a long panel may lay itself out again once it has scrolled.
+    for steps in [20, 6] {
+        h.get_all_by_label(label).next().unwrap().scroll_to_me();
+        h.run_steps(steps);
+    }
     for centre in centres(h, label) {
         context_menu_tests::right_click_at(h, centre);
         if h.query_all_by_label(PREVIEW).next().is_some() {
@@ -120,6 +123,33 @@ fn a_pieces_menu_opens_duplicates_switches_previews_and_removes_it() {
 }
 
 #[test]
+fn a_rule_is_tried_and_put_back_from_the_same_place_and_not_in_a_show() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let id = h.state_mut().editor.add_rule(lumap_core::rules::Rule {
+        id: "dark".into(),
+        name: "Dark".into(),
+        enabled: true,
+        trigger: lumap_core::rules::RuleTrigger::Notification { topic: "*".into() },
+        conditions: Vec::new(),
+        run_during_show: false,
+        actions: vec![lumap_core::rules::RuleAction::Blackout { on: true }],
+        cooldown_seconds: 0.0,
+    });
+    workspace(&mut h, "Ambient");
+    for _ in 0..2 {
+        click(&mut h, "Try it: Dark");
+        assert!(h.state().editor.project.blackout);
+        click(&mut h, "Put it back: Dark");
+        assert!(!h.state().editor.project.blackout);
+    }
+    h.state_mut().editor.enter_show_mode();
+    rule_menu::apply(&mut h.state_mut().editor, &id, rule_menu::Pick::Try);
+    assert!(!h.state().editor.project.blackout);
+    assert!(h.state().editor.problem.is_some(), "it says why not");
+}
+
+#[test]
 fn a_rules_menu_duplicates_switches_tries_and_deletes_it() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
@@ -172,22 +202,22 @@ fn the_lamps_menu_holds_a_preset_puts_it_out_and_hands_it_back() {
         LampChoice::from_config(&h.state().editor.project.game.lightbar)
     };
 
-    menu_on(&mut h, "Lamp Off");
+    menu_on(&mut h, "Lamp off");
     item(&mut h, PRESETS[2].0);
     assert_eq!(h.state().editor.project.game.lightbar.rgb, PRESETS[2].1);
     assert_eq!(choice(&h).tile, LampTile::FollowShow);
     assert!(choice(&h).hold_shade);
 
-    menu_on(&mut h, "Lamp Off");
+    menu_on(&mut h, "Lamp off");
     item(&mut h, EXTINGUISH);
     assert_eq!(choice(&h).tile, LampTile::Off);
 
-    menu_on(&mut h, "Lamp Off");
+    menu_on(&mut h, "Lamp off");
     item(&mut h, SYNC);
     assert_eq!(choice(&h).tile, LampTile::FollowShow);
     assert!(!choice(&h).hold_shade);
 
-    menu_on(&mut h, "Lamp Off");
+    menu_on(&mut h, "Lamp off");
     item(&mut h, TEST);
     assert!(h.state().editor.rules.notice_lightbar.is_some());
 }

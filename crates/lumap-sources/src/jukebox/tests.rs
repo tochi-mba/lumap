@@ -224,6 +224,29 @@ fn a_song_that_did_not_sound_is_not_noted_as_heard() {
 }
 
 #[test]
+fn the_music_makes_room_and_comes_back_to_its_level() {
+    let out = FakeOut::new(0.0);
+    let mut j = Jukebox::new(Arc::new(out.clone()));
+    let s = two_songs();
+    j.set_volume(0.8);
+    j.dip();
+    j.play(0.0, 0.0);
+    tick(&mut j, &out, &s, 0.0);
+    assert_eq!(out.started()[0].play.volume, 0.8, "no music, no dip");
+    j.dip();
+    j.dip();
+    assert_eq!(out.volume_changes(), [0.4], "once");
+    // A level set meanwhile is heard in full after it.
+    j.set_volume(0.6);
+    assert_eq!(out.volume_changes(), [0.4, 0.3]);
+    tick(&mut j, &out, &s, 0.5);
+    assert_eq!(out.volume_changes().len(), 2);
+    tick(&mut j, &out, &s, 1.6);
+    assert_eq!(out.volume_changes(), [0.4, 0.3, 0.6]);
+    assert_eq!(j.volume(), 0.6);
+}
+
+#[test]
 fn the_level_reaches_a_sounding_song_and_every_song_after_it() {
     let out = FakeOut::new(0.0);
     let mut j = Jukebox::new(Arc::new(out.clone()));

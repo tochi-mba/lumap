@@ -1,4 +1,5 @@
 use super::{told, Hold, Keep, Pace, Pattern};
+use lumap_core::command::Command;
 use serde::{Deserialize, Serialize};
 
 /// One step of `POST /lab/act`, mirroring an editor command. On the wire it is an object named
@@ -100,6 +101,21 @@ pub enum Action {
         /// Put a checkerboard on it too, in the same step.
         #[serde(default)]
         checker: bool,
+    },
+    /// Light an edge of the room a scan found (`GET /lab/scan/<id>/features.json` lists them),
+    /// or take its light off; the same as its switch in the library. One undo step.
+    RoomEdge {
+        /// Its name as the list has it, or its id; every edge the scans vouch for when left out.
+        #[serde(default)]
+        edge: Option<String>,
+        /// The projector whose scan found it, when more than one has an edge of that name.
+        #[serde(default)]
+        projector: Option<String>,
+        /// On or off.
+        on: bool,
+        /// How a lit one looks: `warm`, `white`, `line` or `colours`.
+        #[serde(default)]
+        look: Option<String>,
     },
     /// Put a moment of a film on the wall: its playhead to `seconds`.
     /// Pause it first (`/source/<id>/play` false) to hold that frame.
@@ -336,8 +352,9 @@ pub enum Action {
         /// Its own brightness, 0 to 1.
         #[serde(default)]
         level: Option<f64>,
-        /// Hold an hour of the day (0 to 24) in place of the clock's, to look at the pieces
-        /// of that part of the day now; `null` follows the clock again.
+        /// Hold an hour of the day (0 to 24) on the wall in place of the clock's, to look at
+        /// the pieces of that part of the day; `null` follows the clock again, as it does by
+        /// itself after ten minutes. Automations and the lamp keep the real time.
         #[serde(default, deserialize_with = "told")]
         hour: Option<Option<f64>>,
         /// Hear its pieces' sounds (true) or mute them (false).
@@ -472,16 +489,17 @@ pub enum Action {
         /// Saved spot name or slug.
         spot: String,
     },
-    /// Game Mode controls: built-in Room Breaker arcade game, Spout sender, Stage Kit export,
-    /// and controller rumble trigger. Every field is optional; only given fields change.
+    /// Game Mode controls: the built-in games, Spout sender, Stage Kit export, and controller
+    /// rumble trigger. Every field is optional; only given fields change.
     Game {
         /// Enable (`true`) or disable (`false`) external Spout Game Mode.
         #[serde(default)]
         enabled: Option<bool>,
-        /// Start (`true`) or stop (`false`) the built-in Room Breaker arcade game.
+        /// The built-in game to start, by name (`"Light Chase"`, `"light_chase"`), `true` for
+        /// Room Breaker, or `false` to stop whichever runs.
         #[serde(default)]
-        builtin: Option<bool>,
-        /// Restart the running Room Breaker wave (`true`).
+        builtin: Option<BuiltinGame>,
+        /// Restart the running game's wave (`true`).
         #[serde(default)]
         restart: Option<bool>,
         /// Spout sender name expected by Game Mode.
@@ -754,6 +772,28 @@ pub enum Action {
         #[serde(default)]
         black_ref: Option<String>,
     },
+}
+
+/// What [`Action::Game`] does with the built-in games.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum BuiltinGame {
+    /// `true` starts Room Breaker, `false` stops whichever game runs.
+    On(bool),
+    /// Starts the game of this name: `"Light Chase"`, `"light_chase"`.
+    Named(String),
+}
+
+impl BuiltinGame {
+    /// The command that does it, for whoever asks.
+    #[must_use]
+    pub fn command(&self) -> Command {
+        match self {
+            Self::On(true) => Command::PlayRoomBreaker,
+            Self::On(false) => Command::StopRoomBreaker,
+            Self::Named(game) => Command::PlayRoomGame { game: game.clone() },
+        }
+    }
 }
 
 /// Input payload for adding a dead zone via [`Action::Companion`].

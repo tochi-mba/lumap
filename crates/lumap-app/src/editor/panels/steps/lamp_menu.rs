@@ -8,8 +8,8 @@ use lumap_core::game::RumblePulse;
 use lumap_core::haptics::{LampChoice, LampTile};
 use std::time::{Duration, Instant};
 
-/// Puts the lamp out (the Lamp Off tile).
-pub const EXTINGUISH: &str = "Extinguish";
+/// Puts the lamp out (the Lamp off tile).
+pub const EXTINGUISH: &str = "Turn the lamp off";
 /// Hands the lamp back to the show (the Follow Show tile, not holding a shade).
 pub const SYNC: &str = "Sync with scene";
 /// A short rumble and a flash of the lamp.
@@ -68,7 +68,9 @@ pub fn attach(r: &egui::Response, editor: &mut Editor) {
         }
         if ui
             .button(RichText::new(EXTINGUISH).color(crate::theme::LIVE))
-            .on_hover_text("The lamp stays dark (Lamp Off). Undo brings it back.")
+            .on_hover_text(
+                "The lamp stays dark. Press another tile, or undo, and it brings it back.",
+            )
             .clicked()
         {
             pick = Some(Pick::Out);

@@ -109,7 +109,7 @@ fn adding_and_tools_are_two_menus_and_the_scan_tools_wait_for_a_scan() {
         "Straight screen",
         "Pick Surface",
         "Pin a point",
-        "Balance levels",
+        "Even out bright and pale",
         "Mappings",
     ] {
         assert!(
@@ -150,7 +150,7 @@ fn adding_and_tools_are_two_menus_and_the_scan_tools_wait_for_a_scan() {
         "Find surfaces",
         "Pick Surface",
         "Pin a point",
-        "Balance levels",
+        "Even out bright and pale",
     ] {
         assert!(
             h.get_by_label(item).accesskit_node().is_disabled(),

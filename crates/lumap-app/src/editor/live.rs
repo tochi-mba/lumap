@@ -2,14 +2,17 @@
 //! worker runs only while something wants it; zones and gestures drive parameters through
 //! Camera learn; hands move a cursor on the wall, paint and grab corners; the lab is answered.
 
+use super::camera::Lent;
 use super::scan::{self, Kind, Phase, ScanSession};
-use super::vision::{self, ShadowInput, Vision, Wants};
+use super::vision::{ShadowInput, Vision};
 use super::{panels, Editor, LumapApp};
 use eframe::egui;
-use lumap_core::cammap::{CamEvent, CamKey};
-use lumap_core::geom::Vec2;
+use lumap_core::cammap::{CamEvent, Presses};
+use lumap_core::project::CameraKind;
 use lumap_core::style_pack::{PackStyle, RoomColour};
+use lumap_core::words::count;
 use lumap_sources::live_input::awake::Awake;
+use lumap_sources::live_input::camera::actioncam;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -17,13 +20,36 @@ use std::time::{Duration, Instant};
 pub const BUSY: &str =
     "The camera is busy until it is released with {\"do\": \"camera\", \"busy\": false}.";
 
+/// How long after a scan or a check gave the wall back the camera's readings are the room's
+/// again; a camera that shows things late is given its lag on top.
+const LOOK_AGAIN: Duration = Duration::from_secs(3);
+/// How long the camera may take to send readings again after one before it counts as gone.
+const CAMERA_BACK: Duration = Duration::from_secs(20);
+
+/// How soon the second press on the window's X must follow the first to end a live show.
+pub const CLOSE_AGAIN: Duration = Duration::from_secs(3);
+
+/// Closing lumap while a show is live.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CloseOfShow {
+    /// Nobody asked.
+    #[default]
+    Running,
+    /// Pressed once, at this time.
+    Asked(Instant),
+    /// Pressed twice: the show may end (a recording may still hold the close a while).
+    Agreed,
+}
+
 /// Camera state the app keeps between frames.
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct LiveState {
     /// Last camera readings, for Camera learn edges.
     pub(super) previous: Vec<CamEvent>,
-    /// Shadow inputs per projector and when they were made.
+    /// Which zones and gestures are pressed, told once a visit.
+    pub(super) presses: Presses,
+    /// Shadow inputs per projector and camera, and when they were made.
     pub(super) shadows: HashMap<String, (Instant, ShadowInput)>,
     /// What each projector somebody paints on with a light shows, and when that was worked out.
     pub(super) lit: HashMap<String, (Instant, ShadowInput)>,
@@ -33,6 +59,8 @@ pub struct LiveState {
     pub outcome: Option<Result<serde_json::Value, String>>,
     /// The lab started the scan that is running: nobody is at the screen to answer it.
     pub lab_scan: bool,
+    /// Since when a scan the lab started has waited for an answer (see `ADVICE_WAIT`).
+    pub advice_at: Option<Instant>,
     /// The next scan is careful (slower, for daylight) whatever the room; taken by it.
     pub careful: bool,
     /// Advice the running scan was given about the camera's aim and went on in spite of.
@@ -50,12 +78,24 @@ pub struct LiveState {
     awake: Option<Awake>,
     /// Holding them was tried for the windows now open, and this system has no way to.
     cannot_hold: bool,
-    /// The show was live last frame: "record every show" starts and stops on the change.
+    /// The show was live last frame: recording every live show starts and stops on the change.
     pub was_live: bool,
     /// When the recording key was last pressed in show mode (it stops on the second press).
     pub record_armed: Option<Instant>,
+    /// The show whose recording waits for the one before it to be finished, and who asked.
+    pub record_next: Option<(String, super::record::By)>,
     /// Since when closing lumap has waited for a recording's file.
     pub closing: Option<Instant>,
+    /// How far closing lumap during a live show has got.
+    pub close_of_show: CloseOfShow,
+    /// Side cameras dimming projectors where somebody stands in the beam.
+    pub(super) beams: super::beams::Beams,
+    /// The check of what the cameras see.
+    pub(super) sight: super::sees::Sight,
+    /// Watches the hands at a desk that has a camera of its own.
+    pub(super) desk: Option<Vision>,
+    /// Watches the room through a camera that is there for the people in it.
+    pub(super) people: Option<Vision>,
     /// How far behind the wall the camera's picture ran in the last scan.
     pub camera_lag: Option<Duration>,
     /// Whether the camera has moved since the scans.
@@ -68,8 +108,8 @@ pub struct LiveState {
     pub camera_warm_until: Option<Instant>,
     /// The camera is held off (`{"do": "camera", "busy": true}`): nothing opens it.
     pub camera_busy: bool,
-    /// Per-camera busy locks keyed by camera slot id or device name.
-    pub busy_cameras: std::collections::HashSet<String>,
+    /// The cameras lent to another app one by one, by the key the hub opens each by.
+    pub busy_cameras: std::collections::BTreeSet<String>,
     /// What the next recording's file is called, in place of the show's name.
     pub record_name: Option<String>,
     /// The alignment check: running, or what it found.
@@ -83,22 +123,24 @@ pub struct LiveState {
     /// Since when nothing has needed the controller hub: it is kept a while (no helper restart
     /// on every step change) and dropped after `live_gamepad::HUB_LINGER`.
     pub(crate) gamepad_idle_since: Option<Instant>,
-    /// Optical controller lightbar beacon locator when running.
+    /// The dropped hub's helper closing, on a thread of its own.
+    pub(crate) gamepad_closing: Option<std::thread::JoinHandle<()>>,
+    /// The lamps being located by their light bars, one after another, when running.
     pub(crate) beacon: Option<scan::beacon::BeaconScan>,
     /// Start controller beacon localisation automatically once the current room scan lands.
     pub(crate) pending_controller_scan: bool,
-    /// Keeps the controller lightbar dark after an optical beacon scan until leaving Setup/Scan
-    /// or changing the lamp explicitly, so it cannot spoil a following projector scan.
+    /// Keeps the light bars dark after locating while the scan sheet is up (or until the lamp
+    /// is changed), so they cannot spoil a following projector scan.
     pub(crate) beacon_dark_hold: bool,
     /// Defer post-scan reveal playback until the automatic controller beacon finishes.
     pub(crate) reveal_after_beacon: bool,
-    /// Running automatic projector white/black position check on open/go-live.
+    /// The position check under way for the go-live sheet or *Check position*.
     pub(crate) auto_placed: Option<super::lab::placed::Run>,
-    /// Scanned projector ids queued for the automatic position check.
+    /// Scanned projector ids queued for that check.
     pub(crate) auto_placed_queue: std::collections::VecDeque<String>,
     /// Cached projector position verdicts for the go-live preflight checklist.
     pub(crate) placed_reports: Vec<super::state::PlacedReport>,
-    /// True once the current scanned show has triggered its automatic open/go-live position check.
+    /// True once the current scanned show's go-live sheet has started its position check.
     pub(crate) placed_checked_for_show: bool,
     /// Multi-show playlist coordinator state.
     pub(crate) playlist: super::playlist::PlaylistState,
@@ -106,6 +148,10 @@ pub struct LiveState {
     pub(crate) glare_reports: HashMap<String, lumap_vision::glare::GlareReport>,
     /// Moved-projector alert and redesign proposals when an anchored piece fell off.
     pub(crate) moved_alert: Option<super::follow::MovedAlert>,
+    /// Something stays in a projector's light, or it was zoomed: scan again, or leave it?
+    pub(crate) light_notice: Option<super::follow::LightNotice>,
+    /// When a scan or a check last had the camera, until it looks at the room again.
+    pub(crate) camera_was_busy: Option<Instant>,
     /// When the next quiet Projector Follow check is due while the ambient scene is up, and
     /// what earlier checks already followed.
     pub(crate) follow_watch: super::follow::FollowWatch,
@@ -164,7 +210,32 @@ impl LumapApp {
     /// Returns true when all cameras are busy or the specific `id_or_device` is marked busy.
     #[must_use]
     pub(crate) fn camera_is_busy(&self, id_or_device: &str) -> bool {
-        self.live.camera_busy || self.live.busy_cameras.contains(id_or_device)
+        self.live.camera_busy
+            || self.live.busy_cameras.contains(id_or_device)
+            || self
+                .live
+                .busy_cameras
+                .contains(&self.camera_key(id_or_device))
+    }
+
+    /// The key the hub opens the camera by that `named` means: a slot's id, its role or its
+    /// address, or a device by its name.
+    fn camera_key(&self, named: &str) -> String {
+        let slots = self.editor.project.camera.all_slots();
+        match super::lab::rig::slot_named(&slots, named) {
+            Some(slot) => slot.hub_key(),
+            // The main camera of a show that has not chosen one.
+            None if named == "main" => self.camera.usual().unwrap_or_default(),
+            None => named.to_string(),
+        }
+    }
+
+    /// Tells the hub which cameras are lent to another app, so that nothing opens them.
+    pub(crate) fn lend_cameras(&mut self) {
+        self.camera.lend(Lent {
+            all: self.live.camera_busy,
+            keys: self.live.busy_cameras.clone(),
+        });
     }
 
     /// Updates global or per-camera busy state and closes any matching open stream.
@@ -174,20 +245,20 @@ impl LumapApp {
                 self.live.camera_busy = busy;
                 if busy {
                     self.live.camera_hold = None;
-                    self.camera.close();
                 } else {
                     self.live.busy_cameras.clear();
                 }
             }
-            Some(key) => {
+            Some(named) => {
+                let key = self.camera_key(named);
                 if busy {
-                    self.live.busy_cameras.insert(key.to_string());
-                    self.camera.close_device(key);
+                    self.live.busy_cameras.insert(key);
                 } else {
-                    self.live.busy_cameras.remove(key);
+                    self.live.busy_cameras.remove(&key);
                 }
             }
         }
+        self.lend_cameras();
     }
 
     /// The show's camera (its choice, or the first one), if there is a camera at all. `None`
@@ -212,11 +283,13 @@ impl LumapApp {
             }
             return self.camera.resolve_kept(&key);
         }
-        let chosen = self.editor.project.camera.device.clone();
+        let chosen = self.editor.project.camera.main_camera();
         if !chosen.is_empty() && self.camera_is_busy(&chosen) {
             return None;
         }
-        self.camera.resolve_kept(&chosen)
+        self.camera
+            .resolve_kept(&chosen)
+            .filter(|device| !self.camera.is_lent(device))
     }
 
     /// What to say when [`LumapApp::camera_device`] has no camera: that there is none, or that
@@ -247,6 +320,7 @@ impl LumapApp {
         now: Instant,
     ) -> Result<(), String> {
         let careful = std::mem::take(&mut self.live.careful);
+        self.stop_sight();
         if self.editor.show_mode {
             return Err("Leave show mode to scan.".into());
         }
@@ -259,7 +333,7 @@ impl LumapApp {
         if let Some(why) = self.pace.slow_for_scan(&self.editor.sources) {
             log::warn!("starting scan while editor is slow (pausing live previews): {why}");
             self.editor.status =
-                "lumap was busy drawing your looks, so it paused them for the scan. They come                  back when it ends."
+                "lumap was busy drawing your looks, so it paused them for the scan. They come back when it ends."
                     .into();
         }
         if let Some(s) = &mut self.scan {
@@ -276,7 +350,7 @@ impl LumapApp {
             return Err(if self.live.camera_busy || self.camera.looking() {
                 self.no_camera()
             } else {
-                "There is no camera. Plug one in, or pick one in Setup.".into()
+                "There is no camera. Plug one in, or pick one in Rig.".into()
             });
         };
         // A projector that is not on a display shows its stripes in a window on this screen,
@@ -312,7 +386,7 @@ impl LumapApp {
         if ids.is_empty() {
             return Err(match kind {
                 Kind::Full if !unplaced.is_empty() => {
-                    "No projector is on a display yet. In Setup, pick each projector's Display, \
+                    "No projector is on a display yet. In Rig, pick each projector's Display, \
                      then scan."
                         .into()
                 }
@@ -333,10 +407,12 @@ impl LumapApp {
         self.editor.game.beacon_view = None;
         self.live.reveal_after_beacon = false;
         self.extinguish_controller_lightbar();
-        let root = scan::scan_root(self.editor.path.as_deref());
+        let root = self.editor.scan_root();
         self.panels.scan_ui = panels::scan::ScanUi::default();
         self.scan = Some(
-            ScanSession::start(kind, &self.editor, &ids, &device, root, now).carefully(careful),
+            ScanSession::start(kind, &self.editor, &ids, &device, root, now)
+                .carefully(careful)
+                .behind(self.editor.seen_delay(&device)),
         );
         self.live.outcome = None;
         self.live.settled = false;
@@ -386,13 +462,28 @@ impl LumapApp {
                     "adjust": advice,
                     "bounds": session.framing().and_then(|f| f.bounds),
                     "coverage": session.framing().map(|f| f.coverage),
+                    "next": "Once the camera sees the wall: {\"do\": \"scan_control\", \"verb\": \
+                             \"retry\"}. To give the wall back now: \"cancel\". With no answer the \
+                             scan stops by itself in two minutes.",
                 })));
             }
             if self.live.lab_scan {
-                self.panels.scan_sheet = false;
+                // Its sheet stays up, so whoever is at the screen can answer it too, and takes
+                // the time they need.
+                let shared = self.lab.plugin_handle();
+                let person = shared.lock().ok().and_then(|s| s.person_at);
+                let since = *self.live.advice_at.get_or_insert(now);
+                let last = person.map_or(since, |at| at.max(since));
+                if now.saturating_duration_since(last) >= lumap_session::lab::guard::ADVICE_WAIT {
+                    log::info!("the lab's scan waited for an answer in vain: it stopped");
+                    session.cancel(&mut self.editor);
+                    self.editor.status =
+                        "The scan stopped: the camera does not see the projector's light.".into();
+                }
             }
             return;
         }
+        self.live.advice_at = None;
         if !session.finished() || self.live.settled {
             return;
         }
@@ -421,8 +512,14 @@ impl LumapApp {
                     })
                     .collect();
                 self.editor.status = match kind {
-                    Kind::Full => format!("Scanned {adopted} projector(s)."),
-                    Kind::Realign => format!("Re-aligned {adopted} projector(s)."),
+                    Kind::Full => format!(
+                        "Scanned {projectors}.",
+                        projectors = count(adopted, "projector")
+                    ),
+                    Kind::Realign => format!(
+                        "Re-aligned {projectors}.",
+                        projectors = count(adopted, "projector")
+                    ),
                     Kind::Drift => "Checked the projectors with the camera.".into(),
                 };
                 Ok(serde_json::json!({
@@ -447,22 +544,24 @@ impl LumapApp {
         if self.live.lab_scan {
             self.panels.scan_sheet = false;
         }
-        // If a previous controller beacon was recorded in camera view, re-project it onto the
-        // newly scanned projector coordinates now.
+        // Lamps located in the camera's view before are placed on the projectors that were
+        // scanned now.
         if landed {
             self.reset_placed_check();
             self.live.placed_checked_for_show = true;
             let scans = self.editor.scans.ready();
-            if let Some(updated) = self
-                .editor
-                .project
-                .game
-                .controller_location
-                .as_ref()
-                .and_then(|loc| scan::beacon::remap_location(&self.editor.project, &scans, loc))
-            {
-                self.editor
-                    .edit(|p| p.game.controller_location = Some(updated));
+            let project = &self.editor.project;
+            let remap = |loc: &_| scan::beacon::remap_location(project, &scans, loc);
+            let mut game = project.game.clone();
+            let mut moved = false;
+            for place in game.places_mut() {
+                if let Some(updated) = remap(place) {
+                    *place = updated;
+                    moved = true;
+                }
+            }
+            if moved {
+                self.editor.edit(|p| p.game = game);
             }
         } else {
             self.live.pending_controller_scan = false;
@@ -476,11 +575,12 @@ impl LumapApp {
     /// controller beacon first if requested and connected, otherwise starts the reveal now.
     pub(crate) fn finish_scan_pipeline(&mut self, now: Instant) {
         if std::mem::take(&mut self.live.pending_controller_scan)
-            && self.editor.game.gamepad_state.connected
+            && self.editor.lamps_to_look_for()
             && !self.editor.show_mode
         {
             self.live.reveal_after_beacon = true;
-            self.live.beacon = Some(scan::beacon::BeaconScan::start(now));
+            let lamps = self.editor.lamps_to_locate();
+            self.live.beacon = Some(scan::beacon::BeaconScan::start(lamps, now));
         } else if !self.editor.show_mode {
             self.start_reveal(now);
         }
@@ -551,16 +651,25 @@ impl LumapApp {
             scan::closer::sheet::window(ctx, &p, &self.editor.scans, actions);
         }
         scan::align::sheet::sheet(ctx, &mut self.live.align, actions);
+        panels::steps::sees::window(ctx, &self.panels, actions);
     }
 
     /// The camera features' part of a frame: the lab, scans, the vision worker, live room
     /// content, and the camera picture panels asked for.
     pub(crate) fn tick_camera(&mut self, ctx: &egui::Context, now: Instant) {
+        // Before anything opens a camera: one lent to another app stays closed.
+        self.lend_cameras();
         // Before anything looks through the camera: its pictures come out upright.
         let setup = &self.editor.project.camera;
         self.camera.show_view(&setup.device, setup.view);
+        for slot in &setup.views {
+            if let CameraKind::ActionCam { exposure, .. } = slot.kind {
+                actioncam::want_exposure(&slot.hub_key(), exposure);
+            }
+        }
         self.tick_lab(ctx, now);
         self.tick_scan(now);
+        self.tick_sight(now);
         self.tick_closer(now);
         self.tick_align(now);
         self.tick_placed_check(now);
@@ -571,11 +680,12 @@ impl LumapApp {
             &mut self.editor,
             &mut self.camera,
             cam_dev.as_deref(),
+            self.live.camera_lag,
             now,
         );
         if beacon_done {
-            self.live.beacon_dark_hold = true;
-            self.extinguish_controller_lightbar();
+            // Dark only for a scan that may follow: anywhere else the lamps light up again.
+            self.live.beacon_dark_hold = self.panels.scan_sheet;
             if std::mem::take(&mut self.live.reveal_after_beacon) && !self.editor.show_mode {
                 self.start_reveal(now);
             }
@@ -583,14 +693,18 @@ impl LumapApp {
         self.watch_camera(now);
         self.followed_camera();
         self.tick_vision(now);
+        self.tick_beams(now);
         self.room.set_sim_pointer(self.wall_sim.sim_pointer.clone());
         let shared = self.vision.as_ref().map(Vision::shared);
+        self.room
+            .set_desk(self.live.desk.as_ref().map(Vision::shared));
         self.room.sync(&mut self.editor, shared.as_ref());
-        // A Tesla arc that struck the controller taps it: the room pad (see `state::pads`).
-        if let Some(tap) = lumap_session::room::light_fx::take_rumble() {
-            self.editor.trigger_room_rumble(tap);
-        }
+        // A Tesla arc that struck a lamp taps that one.
+        let strikes = lumap_session::room::light_fx::take_strikes();
+        self.editor
+            .feel_strikes(strikes, lumap_session::room::light_fx::ARC_TAP);
         self.panels.seen = self.vision.as_ref().map(Vision::seen);
+        self.panels.desk_seen = self.live.desk.as_ref().map(Vision::seen);
         let now_secs = self.editor.sources.time();
         self.editor
             .tick_companion(now, now_secs, self.panels.seen.as_ref());
@@ -635,6 +749,7 @@ impl LumapApp {
         self.tick_record(now);
         self.tick_cut();
         self.keep_camera_held(now);
+        self.name_camera_users(now);
         self.camera.tick();
     }
 
@@ -650,100 +765,26 @@ impl LumapApp {
         }
     }
 
-    /// Runs the vision worker while something wants it and feeds its reports to Camera learn,
-    /// gestures, paint clearing, the hand cursor and room presence. Presence reads the same
-    /// worker on the hub's one camera stream; with no fresh picture it gets nothing and the
-    /// room is run by hand.
-    pub(crate) fn tick_vision(&mut self, now: Instant) {
-        let presence = self.editor.presence_wants_camera();
-        let reading = self.watch_vision(now, presence);
-        let clock = self.editor.sources.time();
-        self.editor.feed_presence(clock, reading);
-    }
-
-    fn watch_vision(
-        &mut self,
-        now: Instant,
-        presence: bool,
-    ) -> Option<crate::editor::state::ambient_presence::PresenceReading> {
-        self.flush_phone_gamepad_osc();
-        let (spot, hand_paint, shadows) = self.room.needs_camera();
-        let setup = &self.editor.project.camera;
-        let vision_device = if hand_paint && !setup.draw_device.is_empty() {
-            setup.draw_device.clone()
-        } else {
-            setup.device.clone()
-        };
-        let zones: Vec<(String, Vec<Vec2>, f64)> = setup
-            .zones
-            .iter()
-            .filter(|z| z.is_valid())
-            .map(|z| (z.id.clone(), z.points.clone(), z.sensitivity))
-            .collect();
-        let gesture_mapped = setup
-            .map
-            .mappings
-            .iter()
-            .any(|m| matches!(m.key, CamKey::Gesture { .. }));
-        let learning = self.editor.cam_learn.is_some();
-        let hands = hand_paint || gesture_mapped || self.canvas.hands_map || learning;
-        // Zones are watched while they drive something, or while their meters are on screen.
-        let meters = std::mem::take(&mut self.panels.camera_meters);
-        let game_vision = (self.editor.project.game.enabled
-            && self.editor.project.game.stream_vision)
-            || self.editor.builtin_game_active();
-        let companion_vision = self.editor.project.companion.enabled
-            && self.editor.project.companion.follow_camera
-                != lumap_core::companion::FollowCameraMode::Off;
-        let spot = spot || game_vision || companion_vision;
-        let wanted = spot
-            || hands
-            || shadows
-            || game_vision
-            || companion_vision
-            || presence
-            || (!zones.is_empty() && (!setup.map.mappings.is_empty() || learning || meters));
-        if !wanted || self.optical_scan_active() {
-            self.vision = None;
-            self.editor.hand_cursor.clear();
-            return None;
+    /// True while a scan or a check has the camera, and until it sees the room as it is again
+    /// (`fresh`: it sends readings): the check's white is not somebody moving.
+    pub(super) fn camera_is_busy_elsewhere(&mut self, fresh: bool, now: Instant) -> bool {
+        if self.optical_scan_active() {
+            self.live.camera_was_busy = Some(now);
+            return true;
         }
-        let hands = hands || companion_vision;
-        let Some(device) = self.camera.resolve(&vision_device) else {
-            self.vision = None;
-            return None;
+        let Some(at) = self.live.camera_was_busy else {
+            return false;
         };
-        let Some(stream) = self.camera.ensure(&device, now) else {
-            self.vision = None;
-            return None;
-        };
-        if self
-            .vision
-            .as_ref()
-            .is_none_or(|v| v.camera() != device || !v.watches(&stream))
-        {
-            self.vision = Some(Vision::start(&device, stream, vision::models_dir()));
-        }
-        let shadow_inputs = if shadows {
-            self.shadow_inputs(now)
+        let wait = if fresh {
+            super::lab::photo::settle_for(LOOK_AGAIN, self.live.camera_lag)
         } else {
-            Vec::new()
+            CAMERA_BACK
         };
-        let lit = self.spot_inputs(now);
-        let v = self.vision.as_ref()?;
-        v.want(Wants {
-            spot,
-            zones,
-            shadows: shadow_inputs,
-            hands,
-            lit,
-            presence,
-        });
-        let seen = v.seen();
-        self.camera_events(&seen);
-        self.hand_cursor(&seen);
-        self.stream_game_vision(&seen);
-        super::live_camera::presence_reading(&seen, presence, now)
+        if now.saturating_duration_since(at) < wait {
+            return true;
+        }
+        self.live.camera_was_busy = None;
+        false
     }
 
     /// Updates `editor.room_light` from dark camera photos or scan black frames and syncs

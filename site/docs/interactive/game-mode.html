@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Start a built-in game on your wall, pause it, and set how hard it is.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="Game Mode and Room Breaker - lumap docs - REX Technologies">
+  <meta property="og:description" content="Start a built-in game on your wall, pause it, and set how hard it is.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/interactive/game-mode.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/interactive/game-mode.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>Game Mode and Room Breaker - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
+            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details open><summary>Interactive</summary><ul>
+            <li><a href="phone-remote.html">Phone remote</a></li>
+            <li><a href="game-mode.html" aria-current="page">Game Mode and Room Breaker</a></li>
+            <li><a href="players.html">Players and their controllers</a></li>
+            <li><a href="room-games.html">The built-in room games</a></li>
+            <li><a href="each-game.html">The room games, one by one</a></li>
+            <li><a href="game-night.html">A game night</a></li>
+            <li><a href="own-game.html">Make your own game</a></li>
+            <li><a href="companion.html">AI Companion</a></li>
+            <li><a href="co-pilot.html">Co-Pilot</a></li>
+            <li><a href="zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="hands.html">Paint and grab with your hand</a></li>
+            <li><a href="audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details><summary>Developers</summary><ul>
+            <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/companion.html">The companion API</a></li>
+            <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="../developers/mcp.html">MCP</a></li>
+            <li><a href="../developers/lab.html">The lab</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#playing-the-built-in-games-from-the-editor">Playing the built-in games from the editor</a></li>
+          <li class="level-2"><a href="#sound-and-steering">Sound and steering</a></li>
+          <li class="level-2"><a href="#your-own-game">Your own game</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#interactive">Interactive</a></li><li aria-current="page">Game Mode and Room Breaker</li></ol></nav>
+<h1 id="game-mode-and-room-breaker">Game Mode and Room Breaker</h1>
+<p>Play a built-in game on your wall.</p>
+<h2 id="playing-the-built-in-games-from-the-editor">Playing the built-in games from the editor <a class="heading-link" href="#playing-the-built-in-games-from-the-editor" aria-label="Link to: Playing the built-in games from the editor"><span aria-hidden="true">#</span></a></h2>
+<p>What each game is and how to move and press in it: <a href="room-games.html">the built-in room games</a>.</p>
+<p><strong>Interactive -&gt; Game Mode</strong> opens with the Arcade launcher: a tile for each game (<em>Play Room
+Breaker</em>, <em>Play Light Chase</em> and so on, and <em>Connect your own game</em> for a <a class="term" data-term="unity" href="../developers/unity.html">Unity</a> or other engine
+over <a class="term" data-term="spout" href="../design/media.html">Spout</a>), and <em>Game sound volume</em> for the game's sound effects. While a game has the wall a
+banner sits over the canvas: its score and what else it counts, <em>Launch</em>, <em>Pause game</em> / <em>Resume game</em>, <em>Restart</em>, <em>Mute SFX</em>
+(its own mute, apart from the show's sound; a <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> mutes it too) and <em>Exit to wall</em>, which
+ends the game and gives the wall back to your surfaces through the stage's one owner.</p>
+<ul>
+<li><em>Game difficulty</em> (<code>/game/difficulty</code>, kept with the show), in <a class="term" data-term="room-breaker" href="each-game.html#room-breaker">Room Breaker</a>: <strong>Chill</strong> (the default,
+for anyone) starts the ball slow (0.38 of the wall's height a second, never past 0.7), speeds
+it up only per wave, gives the wide paddle and five lives, draws a faint line where the ball
+will land, and eases the paddle along from the stick (a light push is fine control).
+<strong>Normal</strong> plays as Room Breaker always did; <strong>Arcade</strong> is faster with a narrower paddle.
+The other games are slower and more forgiving in Chill and faster in Arcade. Changing it while
+a game plays starts it again.</li>
+<li>Starting, restarting or resuming the game lets go of the editor's keyboard focus, whichever
+button, menu or palette entry did it, so Space and the arrows reach the game.</li>
+<li>Pressing or dragging on the canvas steers the paddle or the cursor to the pointer; a click
+launches a waiting ball, starts a round, or presses where the game has something to press. With the game on one surface, the pointer is placed through that surface's
+perspective, and the other projector steers nothing.</li>
+<li>Going to the <strong>Design</strong> <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a> pauses the game, and the canvas says so instead of
+quietly taking your clicks; <em>Resume game</em> plays on there.</li>
+<li>The <em><a class="term" data-term="edit-on-the-wall" href="../design/canvas.html">Edit on the wall</a></em> handles leave the projector windows while the game plays and come
+back when it ends.</li>
+<li>A <em>Game surface</em> that no longer exists, or sits on a projector that is switched off, plays
+the game across the whole stage instead of on nothing.</li>
+</ul>
+<h2 id="sound-and-steering">Sound and steering <a class="heading-link" href="#sound-and-steering" aria-label="Link to: Sound and steering"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><em>Game sounds</em> chooses where the effects play: <em>Room speakers</em>, or <em>Controller (USB only)</em> for the
+small speaker in the controller. That works only with the cable in; without it they stay in the room.</li>
+<li><em>Tilt the controller to steer</em> moves the paddle when you tilt a PlayStation controller sideways.</li>
+</ul>
+<h2 id="your-own-game">Your own game <a class="heading-link" href="#your-own-game" aria-label="Link to: Your own game"><span aria-hidden="true">#</span></a></h2>
+<p>With a game of your own on the wall, <em>Game surface</em> says where its picture goes: <em>All surfaces
+(stage)</em> spreads it over everything you mapped, or pick one surface. <em>Fallback to Ambient when game
+closes</em> shows the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> when the game stops, and not a black wall.</p>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="room-games.html">The built-in room games</a><span>Which games there are, where they are played, and how to move and press in them.</span></li>
+            <li><a href="players.html">Players and their controllers</a><span>Who plays with which controller, and what happens when one goes away.</span></li>
+            <li><a href="../rig/controllers.html">Controllers</a><span>Connect game controllers, give each one a job, and find them in the room.</span></li>
+            <li><a href="../developers/game-kit.html">The game kit</a><span>Make a game in Unity, Godot or another engine that plays on the room.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="phone-remote.html"><span>Previous</span>Phone remote</a>
+            <a class="next" rel="next" href="players.html"><span>Next</span>Players and their controllers</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/game-mode.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Game%20Mode%20and%20Room%20Breaker&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fgame-mode.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
+</body>
+</html>

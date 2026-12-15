@@ -4,7 +4,7 @@
 
 use super::super::state::Readiness;
 use super::super::{Editor, MonitorInfo};
-pub use super::shell_chrome::{canvas_toolbar, coach, toasts, Toast};
+pub use super::shell_chrome::{canvas_toolbar, coach, live_error, toasts, wall_line, Toast};
 use super::{hint_on_hover, param_slider, Actions, PanelState};
 use crate::settings::{Settings, UiMode};
 use eframe::egui::{self, Color32, RichText};
@@ -25,7 +25,7 @@ pub enum Workspace {
     /// Surfaces, warping/masks, looks, media, and room-aware presets.
     #[default]
     Design,
-    /// Room lighting, smart plugs/bulbs, solar cycle, IFTTT rules, and controller lamp.
+    /// What the room shows between shows: the ambient scene, its rules and the controller lamp.
     Ambient,
     /// Companion app / phone remote, built-in gameplay triggers, and reactive rules.
     Interactive,
@@ -75,7 +75,7 @@ impl Workspace {
                 "Design (2): Draw surfaces, assign looks/media/effects, and refine corners."
             }
             Self::Ambient => {
-                "Ambient (3): Smart lights, controller lamp, solar timing, and IFTTT rules."
+                "Ambient (3): What the wall shows between shows, rules by time and sun, and the controller lamp."
             }
             Self::Interactive => {
                 "Interactive (4): Built-in room games, phone remote companion, and triggers."
@@ -100,7 +100,7 @@ impl Workspace {
     /// Whether the foundational state for this workspace is ready.
     pub fn done(self, r: &Readiness) -> bool {
         match self {
-            Self::Rig => r.setup_done(),
+            Self::Rig => r.rig_done(),
             Self::Design => r.map_done() && r.content_done(),
             Self::Ambient | Self::Interactive => false,
             Self::Perform => r.show_done(),
@@ -123,10 +123,10 @@ impl Workspace {
             (Self::Rig, true) => "Projectors are ready. Arrange your stage or run a room scan, then switch to Design.",
             (Self::Design, false) if !r.map_done() => "Add a surface for each thing you want to light, then drag its corners onto it here or on the wall.",
             (Self::Design, false) => "Switch the left rail to Library to drop looks, media, clocks, or room effects onto any surface.",
-            (Self::Design, true) => "Surfaces and content ready. Fine-tune corners (G grid, S snap, arrows nudge) or jump to Perform.",
-            (Self::Ambient, _) => "Tune ambient room presets, smart lights, controller lamp colors, and quiet time rules.",
-            (Self::Interactive, _) => "Run built-in room games, QR phone remote triggers, and reactive automation rules.",
-            (Self::Perform, false) => "Store cues (`C`), bind controllers/MIDI/OSC, and press Space to crossfade or Go live when ready.",
+            (Self::Design, true) => "Surfaces and content ready. Fine-tune corners (G grid, S snap, arrows nudge), or go on.",
+            (Self::Ambient, _) => "Choose what the wall shows between shows, the controller lamp's colors, and quiet times. All of it is optional.",
+            (Self::Interactive, _) => "Play built-in room games, or let phones and creatures join in. All of it is optional.",
+            (Self::Perform, false) => "Store cues (C), bind controllers/MIDI/OSC, and press Space to crossfade or Go live when ready.",
             (Self::Perform, true) => "Space fades to the next cue. Go live locks editing onto all projectors; press Escape twice to exit.",
         }
     }
@@ -227,6 +227,11 @@ fn slider_fits(ui: &egui::Ui, label: &str) -> bool {
     ui.available_width() >= need
 }
 
+/// What the Blackout button says while the wall is black.
+pub const END_BLACKOUT: &str = "End blackout";
+/// What the line above the canvas calls its End blackout, beside the one in the top bar.
+pub const LIGHT_AGAIN: &str = "End blackout and light the wall";
+
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn top_controls_items(
     ui: &mut egui::Ui,
@@ -239,7 +244,15 @@ fn top_controls_items(
     actions: &mut Actions,
 ) {
     menu(ui, editor, state, settings, actions);
-    let go = crate::theme::primary_button(ui, "Go live").on_hover_text(
+    let next = super::steps::soundtrack::next_step(editor);
+    let go = if state.workspace == Workspace::Perform
+        && next != super::steps::soundtrack::NextStep::GoLive
+    {
+        ui.button("Go live")
+    } else {
+        crate::theme::primary_button(ui, "Go live")
+    };
+    let go = go.on_hover_text(
         "Check the show, then lock editing and open every projector. F10 opens the same check; F10 again goes live.",
     );
     hint_on_hover(
@@ -260,6 +273,7 @@ fn top_controls_items(
         editor_monitor,
         actions,
     );
+    super::camera_pill::pill_and_popover(ui, state, actions, false);
 
     let sim_btn = ui
         .add(
@@ -292,6 +306,7 @@ fn top_controls_items(
         &sim_btn,
         "Toggle Offline Simulated Wall Mini-Window to preview your show without a projector.",
     );
+    crate::theme::says_on(&sim_btn, state.wall_sim_open);
     if sim_btn.clicked() {
         actions.toggle_wall_sim = true;
     }
@@ -318,23 +333,23 @@ fn top_controls_items(
 
     let push_to_wall = !editor.open_outputs.is_empty() && editor.stage.wall_held;
     let safety: &[&str] = if push_to_wall {
-        &["Push to wall", "Blackout"]
+        &["Push to wall", END_BLACKOUT]
     } else {
-        &["Blackout"]
+        &[END_BLACKOUT]
     };
-    if vp_w >= 1120.0 && fits(ui, safety) {
+    if fits(ui, safety) {
         if push_to_wall
             && crate::theme::primary_button(ui, "Push to wall")
                 .on_hover_text("Publish live canvas edits onto held projector outputs")
                 .clicked()
         {
-            editor.push_to_wall_fade();
+            editor.push_to_wall();
         }
         let blackout = editor.project.blackout;
         let bo_r = ui
             .add(
                 egui::Button::new(if blackout {
-                    RichText::new("Blackout")
+                    RichText::new(END_BLACKOUT)
                         .strong()
                         .color(crate::theme::DANGER_FG)
                 } else {
@@ -346,7 +361,11 @@ fn top_controls_items(
                     Color32::TRANSPARENT
                 }),
             )
-            .on_hover_text("Every projector black (B)");
+            .on_hover_text(if blackout {
+                "The picture comes back on every projector (B)"
+            } else {
+                "Every projector black (B)"
+            });
         hint_on_hover(
             &mut state.info_hint,
             &bo_r,
@@ -419,6 +438,14 @@ fn top_controls_items(
     }
 }
 
+/// What the one button of a narrow window does when pressed, for whoever is in mode `now`.
+fn tools_words(now: UiMode) -> &'static str {
+    match now {
+        UiMode::Starter => "Show more tools",
+        UiMode::Studio => "Show fewer tools",
+    }
+}
+
 fn ui_mode_switch(ui: &mut egui::Ui, vp_w: f32, state: &mut PanelState, actions: &mut Actions) {
     if vp_w < 900.0 {
         let current = state.ui_mode;
@@ -438,11 +465,11 @@ fn ui_mode_switch(ui: &mut egui::Ui, vp_w: f32, state: &mut PanelState, actions:
         };
         let r = ui
             .add(
-                egui::Button::new(RichText::new(current.label()).small().color(fg))
+                egui::Button::new(RichText::new(tools_words(current)).small().color(fg))
                     .fill(crate::theme::RAISED)
                     .stroke(stroke),
             )
-            .on_hover_text("Switch between Starter essentials and Studio full controls");
+            .on_hover_text("Starter shows what a first show needs; Studio shows every setting");
         hint_on_hover(
             &mut state.info_hint,
             &r,
@@ -484,6 +511,7 @@ fn ui_mode_switch(ui: &mut egui::Ui, vp_w: f32, state: &mut PanelState, actions:
                     "Studio mode: expose advanced calibration, OSC, and tuning inline"
                 }
             });
+        crate::theme::says_on(&r, active);
         hint_on_hover(
             &mut state.info_hint,
             &r,
@@ -702,14 +730,7 @@ pub(in crate::editor::panels) fn room_spots_menu_items(
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.push_id(("rm-spot", &m.slug), |ui| {
-                    let del = ui
-                        .small_button("×")
-                        .on_hover_text(format!("Remove saved spot {}", m.name));
-                    let lbl = format!("Remove saved spot {}", m.name);
-                    del.widget_info(move || {
-                        egui::WidgetInfo::labeled(egui::Role::Button, true, lbl.clone())
-                    });
-                    if del.clicked() {
+                    if super::delete_room::button(ui, m) {
                         actions.delete_mapping = Some(m.slug.clone());
                         if close_on_pick {
                             ui.close();

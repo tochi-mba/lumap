@@ -54,8 +54,9 @@ fn a_cue_cards_menu_sets_a_quick_fade_follows_on_duplicates_and_deletes() {
     assert!(h.state().editor.project.cues[0].fade_seconds.abs() < 1e-9);
 
     menu_on(&mut h, "opening");
-    item(&mut h, cue_menu::FOLLOW);
+    item(&mut h, cue_menu::WAIT);
     assert!(h.state().editor.project.cues[0].follow_seconds.is_some());
+    assert!(h.state().editor.cue_goes_on(0), "it waited, and no longer");
 
     menu_on(&mut h, "opening");
     item(&mut h, cue_menu::DUPLICATE);
@@ -275,6 +276,12 @@ fn a_setlist_shows_menu_moves_records_and_removes_it() {
     item(&mut h, music_menus::RECORD_IT);
     assert!(h.state().panels.playlist.playlist.entries[0].record);
 
+    // With recording set to Never a tick would do nothing: the card says why it cannot be set.
+    assert!(h.query_by_label(music_menus::RECORDING_OFF).is_none());
+    h.state_mut().settings.record_policy = crate::settings::RecordPolicy::Off;
+    settle(&mut h);
+    assert!(h.query_by_label(music_menus::RECORDING_OFF).is_some());
+
     menu_on(&mut h, "2. first");
     item(&mut h, music_menus::REMOVE_SHOW);
     assert_eq!(paths(&h), ["second.lumap.toml"]);
@@ -307,7 +314,7 @@ fn a_mapped_midi_controls_menu_presses_it_and_forgets_it() {
         format!(
             "{} → {} ({})",
             crate::editor::panels::steps::midi::key_label(mapped[i].key),
-            mapped[i].address,
+            lumap_session::plain_words::address(&mapped[i].address),
             if mapped[i].mode == MidiMode::Fader {
                 "fader"
             } else {
@@ -367,6 +374,7 @@ fn fake_pad(slot: u8, mac: u8) -> ControllerDevice {
         key: ControllerKey::Mac([mac, 0, 0, 0, 0, 1]),
         slot,
         rumble_slot: Some(slot),
+        light: None,
         state: GamepadState {
             connected: true,
             source: GamepadSource::Ds4Udp,
@@ -386,9 +394,9 @@ fn the_controller_cards_menu_sets_the_role_of_the_pad_it_was_opened_on() {
     settle(&mut h);
 
     // Opened on the second pad's card: its role, Player 2 (the free seat it took), is ticked.
-    menu_on(&mut h, "Identify Pad 2 (DS4Windows UDP)");
+    menu_on(&mut h, "Identify Pad 2");
     item(&mut h, controller_menu::ROLE);
-    assert!(h.query_by_label("For Pad 2 (DS4Windows UDP)").is_some());
+    assert!(h.query_by_label("For Pad 2").is_some());
     let ticked = |h: &Harness<'static, LumapApp>, role: ControllerRole| {
         h.get_all_by_label(&controller_menu::role_item(role))
             .last()
@@ -418,9 +426,9 @@ fn the_controller_cards_menu_sets_the_role_of_the_pad_it_was_opened_on() {
         h.state().editor.game.pads.pads[0].role,
         ControllerRole::Player1
     );
-    menu_on(&mut h, "Identify Pad 1 (DS4Windows UDP)");
+    menu_on(&mut h, "Identify Pad 1");
     item(&mut h, controller_menu::ROLE);
-    assert!(h.query_by_label("For Pad 1 (DS4Windows UDP)").is_some());
+    assert!(h.query_by_label("For Pad 1").is_some());
     assert_eq!(ticked(&h, ControllerRole::Player1), Some(Toggled::True));
 }
 

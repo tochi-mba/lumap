@@ -38,7 +38,7 @@ impl LampTile {
             Self::FollowShow => "Follow Show",
             Self::AmbientGlow => "Ambient Glow",
             Self::LightBridge => "Light Bridge",
-            Self::Off => "Lamp Off",
+            Self::Off => "Lamp off",
         }
     }
 
@@ -131,7 +131,7 @@ impl LampChoice {
         }
     }
 
-    /// Writes the card's state into the stored lamp fields. `Lamp Off` keeps the ambient field,
+    /// Writes the card's state into the stored lamp fields. `Lamp off` keeps the ambient field,
     /// so turning the lamp back on (the phone remote's toggle) restores what it glowed.
     pub fn apply(self, cfg: &mut LightbarConfig) {
         let ambient_mode = if self.through_shows {

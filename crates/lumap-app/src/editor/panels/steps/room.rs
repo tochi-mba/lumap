@@ -51,6 +51,18 @@ pub fn open_placed_window(editor: &mut Editor, projector: &str) {
     }
 }
 
+/// Room effect `effect` as it starts, drawn for `projector`.
+pub fn effect_kind(projector: &str, effect: RoomEffect) -> SourceKind {
+    SourceKind::Room {
+        projector: projector.to_string(),
+        effect,
+        color: [1.0, 1.0, 1.0, 1.0],
+        speed: 1.0,
+        text: String::new(),
+        tuning: lumap_core::project::RoomTuning::default(),
+    }
+}
+
 /// Puts a room effect (such as `Snow that settles`) live across the entire `projector` frame so
 /// scanned ledges and shadows align 1:1 with the real wall, and across every other scanned
 /// projector's frame with it: the whole room.
@@ -59,20 +71,13 @@ pub fn apply_room_effect(
     projector: &str,
     effect: RoomEffect,
 ) -> Result<String, String> {
-    let kind = SourceKind::Room {
-        projector: projector.to_string(),
-        effect,
-        color: [1.0, 1.0, 1.0, 1.0],
-        speed: 1.0,
-        text: String::new(),
-        tuning: lumap_core::project::RoomTuning::default(),
-    };
+    let kind = effect_kind(projector, effect);
     let status = if editor.scans.get(projector).is_some() {
         if effect == RoomEffect::Snow {
-            format!("Snow that settles is live on {projector} — settling on scanned ledges")
+            format!("Snow that settles is live on {projector} - settling on scanned ledges")
         } else {
             format!(
-                "{} is live on {projector} — reacting to your scanned room",
+                "{} is live on {projector} - reacting to your scanned room",
                 effect.label()
             )
         }
@@ -114,7 +119,7 @@ pub fn apply_paint_effect(
 
 /// Why hands cannot be followed on this computer, when they cannot (see
 /// `vision::hands_missing`): without this, paint with a hand shows nothing and says nothing.
-fn hands_missing() -> Option<String> {
+pub(super) fn hands_missing() -> Option<String> {
     use crate::editor::vision;
     vision::hands_missing(vision::models_dir().as_deref())
 }
@@ -216,7 +221,7 @@ fn show_on_row(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
         return;
     }
     if !whole::show_on(editor, id, &chosen) {
-        editor.status = "Leave show mode to move a room effect.".into();
+        editor.problem("Leave show mode to move a room effect.");
     } else if whole::shown_on(editor, id).as_ref() != Some(&chosen) {
         editor.status =
             "No other projector is scanned yet: scan one and it joins the whole room.".into();
@@ -369,7 +374,7 @@ pub fn controls(
                 .clicked()
                 && !super::super::super::room::clear_paint(id)
             {
-                editor.status = "The paint is not running yet.".into();
+                editor.problem("The paint is not running yet.");
             }
             ui.label(
                 RichText::new(match i {
@@ -476,7 +481,7 @@ fn drawing_camera(
         ui.colored_label(crate::theme::LIVE, "No webcam found.");
         return;
     }
-    let wall = editor.project.camera.device.clone();
+    let wall = editor.project.camera.main_camera();
     let chosen = editor.project.camera.draw_device.clone();
     let device = if chosen.is_empty() {
         if wall.is_empty() {
@@ -554,7 +559,7 @@ fn drawing_camera(
         egui::Rect::from_min_max(egui::pos2(1.0, 0.0), egui::pos2(0.0, 1.0)),
         egui::Color32::WHITE,
     );
-    if let Some(seen) = &state.seen {
+    if let Some(seen) = state.desk_seen.as_ref().or(state.seen.as_ref()) {
         let (cw, ch) = (f64::from(seen.size.0.max(1)), f64::from(seen.size.1.max(1)));
         for hand in &seen.hands {
             let p = lumap_vision::gestures::pinch_point(hand);
@@ -594,7 +599,7 @@ fn scan_note(
         ui.horizontal_wrapped(|ui| {
             ui.colored_label(
                 crate::theme::LIVE,
-                format!("{projector} has no scan yet — falling without ledges."),
+                format!("{projector} has no scan yet - falling without ledges."),
             );
             if ui.small_button("Scan the room").clicked() {
                 actions.scan = Some((crate::editor::scan::Kind::Full, Some(projector.to_string())));
@@ -615,11 +620,10 @@ fn scan_note(
 pub const FULL_WALL: &str = "FULL WALL";
 
 /// Renders the `Room-aware effects` section (Snow, Trace, Shadow fill, Bouncing light, Paint,
-/// Camera, Design on the room, and Room features) inside the Content library.
+/// Camera and Design on the room) inside the Content library.
 pub fn library_section(
     ui: &mut egui::Ui,
     editor: &mut Editor,
-    canvas: &mut crate::editor::canvas::CanvasState,
     query: &str,
     menu: &mut super::library_menu::LibraryMenu,
 ) -> (bool, Option<super::content::Tile>) {
@@ -681,22 +685,19 @@ pub fn library_section(
                 if r.clicked() {
                     clicked = Some(Tile::Room(e));
                 }
-                menu.attach(&r, editor, &Tile::Room(e));
+                menu.attach(ui, &r, editor, &Tile::Room(e), e.label());
             }
             for (input, name) in paint_fx {
                 let (r, _) = tile_response(ui, &Tile::Paint(input), name, input.label(), |_| None);
                 if r.clicked() {
                     clicked = Some(Tile::Paint(input));
                 }
-                menu.attach(&r, editor, &Tile::Paint(input));
+                menu.attach(ui, &r, editor, &Tile::Paint(input), name);
             }
         });
         if query.is_empty() {
             super::roomview::library_section(ui, editor);
         }
-    }
-    if super::content_features::section(ui, editor, canvas, query) {
-        shown_any = true;
     }
     (shown_any, clicked)
 }

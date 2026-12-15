@@ -89,8 +89,7 @@ fn kind_switch(ui: &mut egui::Ui, subtract: &mut bool) -> bool {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 for kind in [true, false] {
-                    if ui
-                        .selectable_label(*subtract == kind, kind_name(kind))
+                    if crate::theme::choice(ui, *subtract == kind, kind_name(kind))
                         .on_hover_text(kind_hint(kind))
                         .clicked()
                         && *subtract != kind

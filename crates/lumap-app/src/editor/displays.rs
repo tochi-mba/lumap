@@ -8,6 +8,7 @@
 use super::outputs::OutputUiState;
 use super::LumapApp;
 use lumap_core::project::Project;
+use lumap_core::words::count;
 pub use lumap_session::displays::{missing, placed_on, placed_on_index, MonitorInfo, LOOK_EVERY};
 use std::collections::HashMap;
 use std::time::Instant;
@@ -141,13 +142,16 @@ impl LumapApp {
                 );
             format!("Projector live fullscreen on {display_desc}")
         } else if placed > 1 {
-            format!("Showing live fullscreen on {n} projector(s).")
+            format!(
+                "Showing live fullscreen on {projectors}.",
+                projectors = count(n, "projector")
+            )
         } else if self.monitors.len() <= 1 {
-            "Opened floating preview — only 1 display detected. Plug in your projector and set \
+            "Opened floating preview - only 1 display detected. Plug in your projector and set \
              Windows to Extend (Win+P)."
                 .into()
         } else {
-            "Opened floating preview — pick a display in Step 1 → Setup → Display.".into()
+            "Opened floating preview - pick a display for it in Rig.".into()
         };
     }
 
@@ -165,6 +169,12 @@ impl LumapApp {
         if editor_mon.is_some() {
             self.editor_monitor = editor_mon;
         }
+        self.take_displays(listed);
+    }
+
+    /// Takes a new list of displays: windows move onto a display that came, and the status
+    /// says when an open projector's display went or came back.
+    pub(crate) fn take_displays(&mut self, listed: Vec<MonitorInfo>) {
         if listed.is_empty() || listed == self.monitors {
             return;
         }
@@ -176,11 +186,22 @@ impl LumapApp {
         if !waiting.is_empty() {
             let came = arrived(&self.editor.project, &waiting, &listed, &mut self.wall);
             if !came.is_empty() {
-                log::info!(
-                    "the display of {} is here: moving its window",
-                    came.join(", ")
-                );
+                let came = came.join(", ");
+                log::info!("the display of {came} is here: moving its window");
+                self.editor.status =
+                    format!("The display of projector {came} is back, and its picture with it.");
             }
+        }
+        let gone: Vec<String> = missing(&self.editor.project, &self.editor.open_outputs, &listed)
+            .into_iter()
+            .filter(|id| !waiting.contains(id))
+            .collect();
+        if !gone.is_empty() {
+            self.editor.status = format!(
+                "The display of projector {} is unplugged. Plug it back in: the picture returns \
+                 by itself.",
+                gone.join(", ")
+            );
         }
         for id in &self.editor.open_outputs {
             if let Some(o) = self.editor.project.output(id) {

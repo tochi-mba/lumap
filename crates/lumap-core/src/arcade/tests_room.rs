@@ -14,6 +14,7 @@ fn upright(x: f32, y: f32, w: f32, h: f32) -> [[f32; 2]; 4] {
 /// A stage of `width` by `height` pixels with one surface for each role and corners given.
 fn kit(width: u32, height: u32, surfaces: &[(&str, [[f32; 2]; 4])]) -> StageKit {
     let mut kit = build_stage_kit(&demo_project());
+    kit.projectors.clear();
     kit.canvas_width = width;
     kit.canvas_height = height;
     kit.surfaces = surfaces

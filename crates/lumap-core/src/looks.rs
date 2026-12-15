@@ -41,6 +41,7 @@ impl Look {
             speed: self.speed,
             color: self.color,
             audio_reactive: self.audio_reactive,
+            beats_per_cycle: None,
         }
     }
 

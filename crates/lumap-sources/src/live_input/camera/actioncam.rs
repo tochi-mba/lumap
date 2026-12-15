@@ -16,16 +16,24 @@
 //! whoever watches. [`ActionCamBackend::open`] hands out watchers of the one stream; a watcher
 //! that is stopped or dropped leaves the stream running; and a stream that has ended is not
 //! asked for again until the camera has been away and come back, because asking a camera in
-//! that state does nothing but hang.
+//! that state does nothing but hang. Only reading the camera's card ([`open_card`]) ends it on
+//! purpose, because the camera does.
 
+#[path = "actioncam_card.rs"]
+mod card;
+
+use super::actioncam_exposure::Exposure;
 use super::actioncam_rtp::BareRtpSplitter;
-use super::actioncam_wire::{AskError, Control, RtspConn, GP_RESTART_STREAMING};
+use super::actioncam_tally::Tally;
+use super::actioncam_wire::{AskError, Control, RtspConn};
+use super::jpeg_facts;
 use super::{camera_error, lock, CameraBackend, CameraInfo, CameraStream, CaptureSettings, Slot};
 use crate::{Frame, SourceError};
 use std::collections::HashMap;
 use std::io::{ErrorKind, Read};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -49,6 +57,29 @@ pub const ACTIONCAM_AWAY_MSG: &str = "This computer is not on the action camera'
 pub const ACTIONCAM_SPENT_ADVICE: &str = "This camera gives its live picture once each time it \
     is switched on: take its battery out, put it back, switch it on and join its Wi-Fi again.";
 
+/// Said of an action camera before its picture is first asked for: what asking costs.
+pub const ACTIONCAM_COST: &str = "This camera gives its live picture once each time it is \
+    switched on, and its own buttons stop working once that picture ends. Switch it on and look \
+    through it when you are ready to use it.";
+/// Said while its picture runs: what ends it.
+pub const ACTIONCAM_KEEP: &str = "Stay on this camera's Wi-Fi: leaving it ends the picture \
+    until its battery has been out. If this computer goes back to another network by itself, \
+    turn off \"Connect automatically\" for that network while you use the camera.";
+
+/// True for a camera's problem that only taking its battery out mends: it has given its one
+/// picture, and that has ended.
+#[must_use]
+pub fn needs_restart(why: &str) -> bool {
+    why.contains(ACTIONCAM_SPENT_ADVICE)
+}
+
+/// True for the problem of an action camera nothing answers for: this computer is not on its
+/// Wi-Fi, or the camera has switched that off.
+#[must_use]
+pub fn out_of_reach(why: &str) -> bool {
+    why.contains(ACTIONCAM_AWAY_MSG)
+}
+
 /// How long the camera is given to start its picture ([`ActionCamConfig::start_timeout`]).
 const START: Duration = Duration::from_secs(10);
 /// How long the control channel is given to answer.
@@ -57,19 +88,32 @@ const CONTROL: Duration = Duration::from_secs(4);
 const CONNECT: Duration = Duration::from_secs(3);
 /// How long the picture may go quiet ([`ActionCamConfig::stall_timeout`]).
 const STALL: Duration = Duration::from_secs(8);
-/// How often the camera is asked for its status. Nothing reads the answer: the asking keeps
-/// the control channel, and with it the camera's access point, in use.
+/// How often the camera is asked for its status. The asking keeps the control channel, and with
+/// it the camera's access point, in use; the answers are only kept for the log ([`Tally`]).
 const STATUS_EVERY: Duration = Duration::from_secs(3);
+/// How long after asking for its status the camera is asked anything else.
+const STATUS_ANSWER: Duration = Duration::from_millis(500);
+/// How long a picture that the card ended is still read, for the camera to hang it up itself.
+const HANG_UP: Duration = Duration::from_secs(5);
 /// How long the picture's connection waits for bytes before the worker looks at the clock.
 const READ_WAIT: Duration = Duration::from_millis(250);
 
+pub(crate) use card::CARD_IN_USE;
+pub use card::{
+    open_card, parse_file_page, Card, CardFile, GP_FILE_COUNT, GP_FILE_DATA, GP_FILE_LIST,
+    GP_SET_MODE,
+};
+
+pub use super::actioncam_exposure::{
+    exposure_state, want_exposure, ExposureState, GP_MENU_GET, GP_MENU_SET,
+};
 pub use super::actioncam_rtp::{
     split_jfif_to_rtp_packets, split_jpeg_to_rfc2435_packets, RtpJpegReassembler,
 };
 pub use super::actioncam_wire::{
     build_gpsocket_frame, build_gpsocket_request, build_rtsp_request, build_rtsp_request_with,
     gp_refusal, parse_gpsocket_frame, parse_gpsocket_reply, parse_rtsp_response, GpAnswer, GpReply,
-    RtspResponse, GP_GET_DEVICE_STATUS,
+    RtspResponse, GP_GET_DEVICE_STATUS, GP_RESTART_STREAMING,
 };
 
 /// Where an action camera is and how to reach it.
@@ -81,9 +125,13 @@ pub struct ActionCamConfig {
     pub rtsp_port: u16,
     /// Control channel port (default `8081`).
     pub gpsocket_port: u16,
-    /// The address of the Wi-Fi adapter that is on the camera's network. Not used to connect
-    /// yet: the route to the camera's own subnet picks the adapter.
+    /// The address of the Wi-Fi adapter that is on the camera's network. Every connection to
+    /// the camera leaves from it, while this computer has that address; `None` lets the route
+    /// to the camera's network pick the adapter.
     pub bind_addr: Option<Ipv4Addr>,
+    /// The name of that adapter. Its address can be another one each time it joins, so it is
+    /// looked up when the camera is opened.
+    pub adapter: Option<String>,
     /// User-facing camera name.
     pub name: String,
     /// RTSP stream path (`/?action=stream`).
@@ -103,6 +151,7 @@ impl Default for ActionCamConfig {
             rtsp_port: ACTIONCAM_RTSP_PORT,
             gpsocket_port: ACTIONCAM_GPSOCKET_PORT,
             bind_addr: None,
+            adapter: None,
             name: "Action camera".to_string(),
             stream_path: ACTIONCAM_STREAM_PATH.to_string(),
             start_timeout: START,
@@ -117,6 +166,9 @@ struct Session {
     slot: Slot,
     /// How many [`ActionCamStream`]s watch it. Pictures are only decoded while one does.
     watchers: AtomicUsize,
+    /// Set by whoever wants the control channel for the camera's card: the stream ends and the
+    /// channel is sent here.
+    hand_over: Mutex<Option<SyncSender<Control>>>,
 }
 
 /// What is known of one camera since lumap started.
@@ -128,6 +180,9 @@ struct Known {
     spent: Option<String>,
     /// It has stopped answering since its picture ended: it may be restarting.
     away: bool,
+    /// Its card is being read. The camera answers one client, so nothing else may ask it
+    /// anything until that is done.
+    card: Arc<AtomicBool>,
     /// The last failure written to the log. A camera that is not there is tried again every
     /// few seconds, and the log says so once, not every time.
     logged: Option<String>,
@@ -135,10 +190,58 @@ struct Known {
 
 type Cameras = Mutex<HashMap<String, Arc<Mutex<Known>>>>;
 
-/// Every action camera asked for since lumap started, by address.
+/// Every action camera asked for since lumap started, by [`camera_key`].
 fn cameras() -> &'static Cameras {
     static CAMERAS: OnceLock<Cameras> = OnceLock::new();
     CAMERAS.get_or_init(Cameras::default)
+}
+
+/// What has become of the one picture a camera gives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Life {
+    /// lumap has not had it since the camera was switched on, or is asking for it now.
+    NotAsked,
+    /// It runs, whether anybody watches it or not.
+    Running,
+    /// It has ended (why, and what to do).
+    Ended(String),
+}
+
+/// What has become of the picture of the camera `device` names (its `actioncam://` key).
+/// Never waits, so a panel can ask every frame.
+#[must_use]
+pub fn life(device: &str) -> Life {
+    let Some(camera) = camera_of(device).and_then(|key| lock(cameras()).get(&key).map(Arc::clone))
+    else {
+        return Life::NotAsked;
+    };
+    // Held for as long as the camera takes to start, which is a camera being asked.
+    let Ok(known) = camera.try_lock() else {
+        return Life::NotAsked;
+    };
+    match known.session.as_ref().map(|s| s.slot.error()) {
+        Some(None) => Life::Running,
+        Some(Some(why)) => Life::Ended(why),
+        None => known.spent.clone().map_or(Life::NotAsked, Life::Ended),
+    }
+}
+
+/// [`camera_key`] of the camera `device` names, or `None` when its address is no address.
+pub(super) fn camera_of(device: &str) -> Option<String> {
+    let cfg = ActionCamBackend::default().resolve_target(device);
+    let host = cfg.host.parse().ok()?;
+    Some(camera_key(&cfg, host))
+}
+
+/// What tells one camera from another in [`cameras`]. Two action cameras are both at the same
+/// address, each on its own adapter's network, so the adapter is part of it.
+fn camera_key(cfg: &ActionCamConfig, host: Ipv4Addr) -> String {
+    let adapter = cfg
+        .adapter
+        .clone()
+        .or_else(|| cfg.bind_addr.map(|a| a.to_string()))
+        .unwrap_or_default();
+    format!("{host}:{}:{}@{adapter}", cfg.rtsp_port, cfg.gpsocket_port)
 }
 
 /// One watcher of an action camera's stream. Stopping or dropping it leaves the stream
@@ -240,6 +343,9 @@ impl ActionCamBackend {
                                 cfg.bind_addr = Some(ip);
                             }
                         }
+                        "adapter" if !v.is_empty() => {
+                            cfg.adapter = Some(v.replace("%26", "&").replace("%25", "%"));
+                        }
                         "gpsocket" => {
                             if let Ok(p) = v.parse::<u16>() {
                                 cfg.gpsocket_port = p;
@@ -251,6 +357,17 @@ impl ActionCamBackend {
             }
         }
         cfg
+    }
+}
+
+impl ActionCamConfig {
+    /// Looks up the address of the adapter this names, for connections to leave from. An error
+    /// when that address would not say which camera is meant. For a thread.
+    fn find_adapter(&mut self) -> Result<(), String> {
+        if let Some(name) = &self.adapter {
+            self.bind_addr = crate::live_input::actioncam_wifi::address_of(name)?;
+        }
+        Ok(())
     }
 }
 
@@ -270,6 +387,38 @@ impl Failed {
     }
 }
 
+/// How a stream ended: why, and whoever took its control channel, with the channel and the
+/// picture's connection, which the camera hangs up by itself.
+struct Ended {
+    why: String,
+    handed: Option<(SyncSender<Control>, Control, TcpStream)>,
+}
+
+impl From<String> for Ended {
+    fn from(why: String) -> Self {
+        Self { why, handed: None }
+    }
+}
+
+/// Reads `picture` to its end and throws it away, for a little while: the camera hangs it up
+/// when it turns to its card, and is never left blocked writing to it meanwhile.
+fn drain(mut picture: TcpStream) {
+    let until = Instant::now() + HANG_UP;
+    let mut chunk = vec![0u8; 16 * 1024];
+    while Instant::now() < until {
+        match picture.read(&mut chunk) {
+            Ok(0) => return,
+            Ok(_) => {}
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
+                ) => {}
+            Err(_) => return,
+        }
+    }
+}
+
 /// A started stream: the control channel to keep, the connection the picture comes down, the
 /// bytes of picture that came with the answer to `PLAY`, and how long it may go quiet.
 struct Started {
@@ -279,8 +428,8 @@ struct Started {
     stall: Duration,
 }
 
-fn connect(addr: SocketAddr) -> std::io::Result<TcpStream> {
-    let stream = TcpStream::connect_timeout(&addr, CONNECT)?;
+fn connect(addr: SocketAddr, adapter: Option<Ipv4Addr>) -> std::io::Result<TcpStream> {
+    let stream = super::actioncam_connect::connect(addr, adapter, CONNECT)?;
     let _ = stream.set_nodelay(true);
     let _ = stream.set_write_timeout(Some(CONNECT));
     Ok(stream)
@@ -338,7 +487,7 @@ fn rtsp_step(
 fn start(cfg: &ActionCamConfig, host: Ipv4Addr) -> Result<Started, Failed> {
     let deadline = Instant::now() + cfg.start_timeout;
     let control_addr = SocketAddr::V4(SocketAddrV4::new(host, cfg.gpsocket_port));
-    let control = connect(control_addr).map_err(|e| {
+    let control = connect(control_addr, cfg.bind_addr).map_err(|e| {
         Failed::retry(format!(
             "{ACTIONCAM_AWAY_MSG}. Nothing answered at {control_addr}: {e}"
         ))
@@ -366,7 +515,7 @@ fn start(cfg: &ActionCamConfig, host: Ipv4Addr) -> Result<Started, Failed> {
     log::info!("action camera: control channel open at {control_addr}, streaming asked for");
 
     let picture_addr = SocketAddr::V4(SocketAddrV4::new(host, cfg.rtsp_port));
-    let picture = connect(picture_addr).map_err(|e| {
+    let picture = connect(picture_addr, cfg.bind_addr).map_err(|e| {
         Failed::retry(format!(
             "The camera's picture port {picture_addr} did not open: {e}"
         ))
@@ -408,11 +557,19 @@ fn start(cfg: &ActionCamConfig, host: Ipv4Addr) -> Result<Started, Failed> {
 impl Session {
     /// Takes bytes of the stream: cuts them into packets, joins the packets into pictures and
     /// shows each whole one, while anybody watches.
-    fn take(&self, splitter: &mut BareRtpSplitter, joiner: &mut RtpJpegReassembler, bytes: &[u8]) {
+    fn take(
+        &self,
+        splitter: &mut BareRtpSplitter,
+        joiner: &mut RtpJpegReassembler,
+        tally: &mut Tally,
+        bytes: &[u8],
+    ) {
+        tally.read(bytes.len());
         for packet in splitter.push(bytes) {
             let Ok(Some(jpeg)) = joiner.push_packet_jpeg(&packet) else {
                 continue;
             };
+            tally.picture();
             if self.watchers.load(Ordering::Acquire) == 0 {
                 continue;
             }
@@ -421,7 +578,11 @@ impl Session {
                     let picture = picture.to_rgba8();
                     let (width, height) = picture.dimensions();
                     if self.slot.seen() == 0 {
-                        log::info!("action camera: first picture, {width}x{height}");
+                        // What it is made of too: a band of grey along its foot is either data
+                        // the camera did not send or lumap's own doing, and only this says.
+                        let facts = jpeg_facts::read(&jpeg)
+                            .map_or_else(|| "not a baseline JPEG".into(), |f| f.to_string());
+                        log::info!("action camera: first picture, {width}x{height}: {facts}");
                     }
                     self.slot.publish(Arc::new(Frame {
                         width,
@@ -434,11 +595,20 @@ impl Session {
         }
     }
 
-    /// Reads the stream until it ends, and returns why it did. Reads without pause even with
+    /// Reads the stream until it ends, or until its control channel is wanted for the camera's
+    /// card, and returns why it did. Reads without pause even with
     /// nobody watching, so the camera is never left blocked writing to a connection nobody
     /// drains, and asks for the camera's status now and then so its control channel stays in
     /// use.
-    fn run(&self, started: Started) -> String {
+    fn run(&self, started: Started, exposure: Exposure) -> Ended {
+        let mut tally = Tally::new(Instant::now());
+        let ended = self.read(started, exposure, &mut tally);
+        // The next time a camera ends its picture by itself, this is all there is to go by.
+        log::info!("action camera: {}", tally.line(Instant::now()));
+        ended
+    }
+
+    fn read(&self, started: Started, mut exposure: Exposure, tally: &mut Tally) -> Ended {
         let Started {
             mut control,
             mut picture,
@@ -453,20 +623,48 @@ impl Session {
         let mut control_up = true;
         let mut asked = Instant::now();
         let mut heard = Instant::now();
-        self.take(&mut splitter, &mut joiner, &carried);
+        self.take(&mut splitter, &mut joiner, tally, &carried);
         loop {
-            if control_up && asked.elapsed() >= STATUS_EVERY {
-                asked = Instant::now();
-                control_up = control.heard().is_ok() && control.poke();
+            if let Some(give) = lock(&self.hand_over).take() {
+                // A channel that is gone is not handed over: dropping `give` says so.
+                return Ended {
+                    why: card::CARD_ENDED_IT.to_string(),
+                    handed: control_up.then(|| {
+                        control.wait_again();
+                        (give, control, picture)
+                    }),
+                };
+            }
+            if control_up {
+                let now = Instant::now();
+                control_up = match control.heard() {
+                    Ok(replies) => {
+                        tally.heard(&replies, now);
+                        exposure.heard(&replies, &mut control, now);
+                        // One request at a time: a status is not asked for over another.
+                        if asked.elapsed() >= STATUS_EVERY && !exposure.waiting() {
+                            asked = now;
+                            control.poke()
+                        } else {
+                            // Nor is a setting before the status has had time to be answered.
+                            if asked.elapsed() >= STATUS_ANSWER {
+                                exposure.tick(&mut control, now);
+                            }
+                            true
+                        }
+                    }
+                    Err(()) => false,
+                };
                 if !control_up {
+                    tally.control_closed(Instant::now());
                     log::warn!("action camera: its control channel closed; the picture may follow");
                 }
             }
             match picture.read(&mut chunk) {
-                Ok(0) => return "The camera ended its live picture.".to_string(),
+                Ok(0) => return "The camera ended its live picture.".to_string().into(),
                 Ok(n) => {
                     heard = Instant::now();
-                    self.take(&mut splitter, &mut joiner, &chunk[..n]);
+                    self.take(&mut splitter, &mut joiner, tally, &chunk[..n]);
                 }
                 Err(e)
                     if matches!(
@@ -478,10 +676,13 @@ impl Session {
                         return format!(
                             "The camera has sent no picture for {} seconds.",
                             stall.as_secs()
-                        );
+                        )
+                        .into();
                     }
                 }
-                Err(e) => return format!("The connection to the camera's picture was lost ({e})."),
+                Err(e) => {
+                    return format!("The connection to the camera's picture was lost ({e}).").into()
+                }
             }
         }
     }
@@ -500,7 +701,7 @@ impl CameraBackend for ActionCamBackend {
         device: &str,
         _settings: &CaptureSettings,
     ) -> Result<Arc<dyn CameraStream>, SourceError> {
-        let cfg = self.resolve_target(device);
+        let mut cfg = self.resolve_target(device);
         let host: Ipv4Addr = cfg.host.parse().map_err(|_| {
             camera_error(device, format!("invalid action camera host {:?}", cfg.host))
         })?;
@@ -509,10 +710,7 @@ impl CameraBackend for ActionCamBackend {
         } else {
             device.to_string()
         };
-        let camera = {
-            let key = format!("{host}:{}:{}", cfg.rtsp_port, cfg.gpsocket_port);
-            Arc::clone(lock(cameras()).entry(key).or_default())
-        };
+        let camera = { Arc::clone(lock(cameras()).entry(camera_key(&cfg, host)).or_default()) };
         // Held while the camera starts, so two askers never make two connections.
         let mut known = lock(&camera);
         if let Some(session) = known.session.take() {
@@ -525,12 +723,21 @@ impl CameraBackend for ActionCamBackend {
                 Some(why) => (known.spent, known.away) = (Some(why), false),
             }
         }
+        if known.card.load(Ordering::Acquire) {
+            let why = known.spent.clone();
+            return Err(camera_error(
+                device,
+                why.unwrap_or_else(|| CARD_IN_USE.into()),
+            ));
+        }
+        cfg.find_adapter()
+            .map_err(|why| camera_error(device, why))?;
         if let Some(why) = known.spent.clone() {
             // Its one picture has ended. A camera in that state hangs on every further request
             // for it, so none is made until the camera has been away and come back, which is
             // what restarting it looks like from here. Opening its control port costs nothing.
             let control_addr = SocketAddr::V4(SocketAddrV4::new(host, cfg.gpsocket_port));
-            let here = connect(control_addr).is_ok();
+            let here = connect(control_addr, cfg.bind_addr).is_ok();
             if !(here && known.away) {
                 known.away |= !here;
                 return Err(camera_error(device, why));
@@ -555,14 +762,22 @@ impl CameraBackend for ActionCamBackend {
         let session = Arc::new(Session {
             slot: Slot::default(),
             watchers: AtomicUsize::new(0),
+            hand_over: Mutex::new(None),
         });
         let running = Arc::clone(&session);
+        let exposure = Exposure::new(&camera_key(&cfg, host));
         let spawned = std::thread::Builder::new()
             .name("lumap-actioncam".into())
             .spawn(move || {
-                let why = running.run(started);
+                let Ended { why, handed } = running.run(started, exposure);
                 log::warn!("action camera: {why}");
                 running.slot.fail(format!("{why} {ACTIONCAM_SPENT_ADVICE}"));
+                // Whoever asked for the channel too late to get it hears so at once.
+                drop(lock(&running.hand_over).take());
+                if let Some((give, control, picture)) = handed {
+                    let _ = give.send(control);
+                    drain(picture);
+                }
             });
         if let Err(e) = spawned {
             // The connection closed with the thread that never ran, and that was the one.

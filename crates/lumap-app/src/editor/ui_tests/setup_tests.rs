@@ -89,7 +89,7 @@ fn a_pattern_with_no_window_offers_to_show_it_on_the_wall() {
     let mut h = left_inspector();
     assert!(h.state().editor.open_outputs.is_empty());
     assert!(
-        h.query_by_label("Show it on the wall").is_none(),
+        h.query_by_label("Open its window").is_none(),
         "there is no pattern to show yet"
     );
 
@@ -100,16 +100,34 @@ fn a_pattern_with_no_window_offers_to_show_it_on_the_wall() {
     assert!(h
         .query_by_label_contains("so the pattern is not on the wall yet")
         .is_some());
-    click(&mut h, "Show it on the wall");
+    click(&mut h, "Open its window");
     assert_eq!(h.state().editor.open_outputs, ["left"]);
     assert!(
-        h.query_by_label("Show it on the wall").is_none(),
+        h.query_by_label("Open its window").is_none(),
         "the window is open, so there is nothing left to offer"
     );
     // The projector's window is a separate OS window in the app; the harness draws it over the
     // panels, so close it again.
     h.state_mut().editor.open_outputs.clear();
     settle(&mut h);
+}
+
+#[test]
+fn a_projector_is_switched_to_mix_in_linear_light_and_back() {
+    let mut h = left_inspector();
+    settle(&mut h);
+    if h.query_by_label("Mix in linear light").is_none() {
+        click(&mut h, "Colour & white balance");
+    }
+    let on = |h: &Harness<'_, LumapApp>| {
+        let project = &h.state().editor.project;
+        project.output("left").unwrap().color.linear_light
+    };
+    assert!(!on(&h), "off until asked for");
+    click(&mut h, "Mix in linear light");
+    assert!(on(&h));
+    assert!(h.state_mut().editor.undo());
+    assert!(!on(&h));
 }
 
 #[test]
@@ -123,7 +141,7 @@ fn reset_white_balance_resets_the_gains_and_nothing_else() {
     settle(&mut h);
     // The section is folded until asked for, outside studio mode.
     if h.query_by_label("Reset white balance").is_none() {
-        click(&mut h, "Toggle Colour & white balance");
+        click(&mut h, "Colour & white balance");
     }
     assert!(
         h.query_by_label("Reset colour").is_none(),
@@ -150,20 +168,20 @@ fn reset_white_balance_resets_the_gains_and_nothing_else() {
 #[test]
 fn edge_blending_folds_away_and_suggests_nothing_for_one_projector() {
     let mut h = harness(Editor::new(Project::default(), None));
-    click(&mut h, "+ projector");
+    click(&mut h, "Add a projector");
     let only = h.state().editor.project.outputs[0].id.clone();
     assert_eq!(h.state().editor.project.outputs.len(), 1);
     assert_eq!(h.state().editor.selection, Selection::Output(only.clone()));
 
     // Edge blending is there, folded, and nothing offers to suggest blends with no neighbour.
-    assert!(h.query_by_label("Toggle Edge blending").is_some());
+    assert!(h.query_by_label("Edge blending").is_some());
     assert!(h.query_by_label("Not used").is_some());
     assert_eq!(h.query_all_by_label("Suggest blends").count(), 0);
     assert_eq!(h.query_all_by_label("Blend gamma").count(), 0);
     assert!(h.query_by_label("This projector, fading out").is_none());
 
     // Unfolded by hand it still has its widths, and says why there is nothing to suggest.
-    click(&mut h, "Toggle Edge blending");
+    click(&mut h, "Edge blending");
     assert!(h.query_all_by_label("Blend gamma").count() >= 1);
     assert_eq!(h.query_all_by_label("Suggest blends").count(), 0);
     assert!(h
@@ -244,8 +262,8 @@ fn glare_results_read_in_plain_words() {
         h.query_by_label_contains("glare_hotspot").is_none(),
         "the detector's own name for it stays off the screen"
     );
-    assert!(h.query_by_label("Dim").is_some());
-    assert!(h.query_by_label("Mask").is_some());
+    assert!(h.query_by_label("Dim wall-left a little").is_some());
+    assert!(h.query_by_label("Cut this spot out of wall-left").is_some());
 
     // A check that found nothing says so, and offers no fixes.
     h.state_mut()
@@ -262,6 +280,34 @@ fn glare_results_read_in_plain_words() {
              what the camera sees is lit outside your surfaces."
         )
         .is_some());
-    assert!(h.query_by_label("Dim").is_none());
-    assert!(h.query_by_label("Mask").is_none());
+    assert!(h.query_by_label("Dim wall-left a little").is_none());
+    assert!(h.query_by_label("Cut this spot out of wall-left").is_none());
+}
+
+#[test]
+fn close_window_closes_a_projector_window_on_one_click() {
+    // The laptop at 125 % with the projector at 100 %, and both at 100 %.
+    for scale in [1.25, 1.0] {
+        let mut h = harness(Editor::new(demo_project(), None));
+        h.state_mut().monitors[0].scale = scale;
+        let projector = h.state().monitors[1].clone();
+        h.state_mut().editor.place_output("left", Some(&projector));
+        workspace(&mut h, "Rig");
+        click(&mut h, "left");
+        click(&mut h, "Open window");
+        assert_eq!(h.state().editor.open_outputs, ["left"]);
+        // Long enough for the window to have settled into full screen.
+        h.run_steps(20);
+        // The harness draws the projector's window over the panel, where the app has it on the
+        // projector: the button is pressed by name, not through the window.
+        h.get_by_label("Close window").click_accesskit();
+        settle(&mut h);
+        assert!(h.state().editor.open_outputs.is_empty(), "at {scale}");
+        h.run_steps(10);
+        assert!(
+            h.state().editor.open_outputs.is_empty() && h.state().wall.is_empty(),
+            "nothing opens it again"
+        );
+        assert!(h.query_by_label("Open window").is_some());
+    }
 }

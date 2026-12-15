@@ -63,21 +63,15 @@ impl Editor {
     ) {
         self.companion.camera_person = None;
         if let (Some(seen), Some(scan)) = (seen, scan) {
-            let (cw, ch) = (f64::from(seen.size.0), f64::from(seen.size.1));
-            if cw > 0.0 && ch > 0.0 {
-                let cam_pt = seen
-                    .hands
-                    .first()
-                    .map(lumap_vision::gestures::pinch_point)
-                    .or_else(|| seen.spot.map(|(p, _)| p));
-                if let Some(pt) = cam_pt {
-                    if let Some(proj_px) = scan.corr.sample(pt) {
-                        let u = (proj_px.x / f64::from(scan.corr.proj_w.max(1))) as f32;
-                        let v = (proj_px.y / f64::from(scan.corr.proj_h.max(1))) as f32;
-                        if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) {
-                            self.companion.camera_person = Some([u, v]);
-                        }
-                    }
+            let at = seen
+                .hands
+                .first()
+                .map(lumap_vision::gestures::pinch_point)
+                .or_else(|| seen.spot.map(|(p, _)| p));
+            let eye = scan.eye(&seen.camera);
+            if let Some(n) = at.and_then(|at| eye?.see(at, seen.size)) {
+                if (0.0..=1.0).contains(&n.x) && (0.0..=1.0).contains(&n.y) {
+                    self.companion.camera_person = Some([n.x as f32, n.y as f32]);
                 }
             }
         }
@@ -294,7 +288,7 @@ impl Editor {
             })
             .unwrap_or_default();
         let api_base = self
-            .remote_url()
+            .remote_plain_base_url()
             .unwrap_or_else(|| "http://127.0.0.1:8080".into());
         let osc_port = self.osc.as_ref().map_or(9000, |s| s.local_addr().port());
         let files = build_companion_sdk(

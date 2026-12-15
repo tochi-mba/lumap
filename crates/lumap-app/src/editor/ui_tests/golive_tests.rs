@@ -26,7 +26,7 @@ fn go_live_checks_the_show_and_fixes_what_it_can() {
     assert!(h
         .query_by_label("left and right have no display yet")
         .is_some());
-    click(&mut h, "Open Setup");
+    click(&mut h, "Open Rig");
     assert_eq!(h.state().panels.workspace, Workspace::Rig);
     assert!(!h.state().panels.golive);
 
@@ -237,7 +237,7 @@ fn a_first_timer_goes_from_the_start_page_to_a_live_show() {
     settle(&mut h);
 
     // Start page: one projector per spare display, each with a full-size surface.
-    click(&mut h, "Create 1 projector(s)");
+    click(&mut h, "Create 1 projector");
     assert_eq!(h.state().panels.workspace, Workspace::Rig);
     // The projector window is a separate OS window in the app; the harness embeds it.
     h.state_mut().editor.open_outputs.clear();
@@ -267,7 +267,7 @@ fn a_first_timer_goes_from_the_start_page_to_a_live_show() {
     // Perform: store the look as the first cue.
     workspace(&mut h, "Perform");
     assert_eq!(h.state().panels.workspace, Workspace::Perform);
-    click(&mut h, "Store this look");
+    click(&mut h, "Keep this look as a new cue");
     assert_eq!(h.state().editor.project.cues.len(), 1);
 
     // Go live: only saving is left, and the check does it.

@@ -139,7 +139,7 @@ fn arcade_frame_source_draws_once_for_each_change_and_never_into_a_frame_still_h
     let mut e = Editor::new(demo_project(), None);
     e.start_builtin_game();
     let arcade = Arc::clone(e.game.arcade.as_ref().unwrap());
-    let mut src = ArcadeFrameSource::new(Arc::clone(&arcade));
+    let mut src = ArcadeFrameSource::new(Arc::clone(&arcade), lumap_core::arcade::Dark::default());
     let launch = ArcadeInput {
         launch: true,
         ..ArcadeInput::default()
@@ -248,7 +248,7 @@ fn poll_sources_false_updates_room_breaker_frames_with_new_arc_and_pixels() {
     let frame_after = Arc::clone(e.sources.frame(GAME_SOURCE_ID).unwrap());
     assert!(
         !Arc::ptr_eq(&frame0, &frame_after),
-        "GPU texture cache checks Arc::ptr_eq — must advance across poll_sources(false)"
+        "GPU texture cache checks Arc::ptr_eq - must advance across poll_sources(false)"
     );
     assert_ne!(
         frame0.rgba, frame_after.rgba,
@@ -261,7 +261,7 @@ fn camera_glare_does_not_hijack_paddle_after_manual_steering() {
     let mut e = Editor::new(demo_project(), None);
     e.start_builtin_game();
     let t0 = Instant::now();
-    e.game.pointer_x = Some(0.05);
+    e.camera_points([0.05, 0.5], t0);
     for i in 0..15 {
         e.tick_builtin_game(
             t0 + Duration::from_millis(i * 16),

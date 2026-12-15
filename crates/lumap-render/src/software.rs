@@ -2,7 +2,10 @@
 //!
 //! Everything is computed in `f64` per pixel with no shortcuts: perspective-correct texture
 //! lookup, bilinear sampling, straight-alpha compositing with the four blend modes, then the
-//! same post pass as the GPU. It is the oracle: if the GPU disagrees with it, the GPU is wrong.
+//! same post pass as the GPU. An output that mixes in linear light
+//! ([`ColorAdjust::linear_light`](lumap_core::project::ColorAdjust::linear_light)) has every
+//! source colour decoded to light before it is blended, is added up without a ceiling, and is
+//! encoded again after the sharpening, so the colour controls mean the same either way. It is the oracle: if the GPU disagrees with it, the GPU is wrong.
 
 use crate::scene::{Scene, SurfaceDraw};
 use image::RgbaImage;
@@ -18,12 +21,18 @@ pub fn render(scene: &Scene) -> RgbaImage {
 pub fn render_at(scene: &Scene, width: u32, height: u32) -> RgbaImage {
     let (w, h) = (width.max(1), height.max(1));
     let mut buf = vec![[0.0f64; 3]; (w * h) as usize];
+    let linear = scene.post.color.linear_light;
     for draw in &scene.draws {
-        draw_surface(draw, &mut buf, w, h);
+        draw_surface(draw, &mut buf, w, h, linear);
     }
     let amount = scene.post.color.sharpen;
     if amount > 0.0 {
         buf = sharpen(&buf, w, h, amount);
+    }
+    if linear {
+        for px in &mut buf {
+            *px = px.map(from_light);
+        }
     }
     let mut out = RgbaImage::new(w, h);
     for (i, px) in out.pixels_mut().enumerate() {
@@ -63,8 +72,34 @@ fn to_u8(v: f64) -> u8 {
     (v.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
+/// The light of an sRGB-encoded channel, both `0..=1`.
+#[must_use]
+pub fn to_light(v: f64) -> f64 {
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// An amount of light as an sRGB-encoded channel, held to `0..=1`.
+#[must_use]
+pub fn from_light(v: f64) -> f64 {
+    let v = v.clamp(0.0, 1.0);
+    if v <= 0.003_130_8 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    }
+}
+
 /// Composites one premultiplied source colour onto a destination.
 pub fn blend_pixel(mode: BlendMode, dst: [f64; 3], src_premul: [f64; 3], alpha: f64) -> [f64; 3] {
+    blend_light(mode, dst, src_premul, alpha).map(|v| v.clamp(0.0, 1.0))
+}
+
+/// [`blend_pixel`] with no ceiling, as a composite of light adds up.
+fn blend_light(mode: BlendMode, dst: [f64; 3], src_premul: [f64; 3], alpha: f64) -> [f64; 3] {
     let mut out = [0.0; 3];
     for c in 0..3 {
         let (d, s) = (dst[c], src_premul[c]);
@@ -73,13 +108,12 @@ pub fn blend_pixel(mode: BlendMode, dst: [f64; 3], src_premul: [f64; 3], alpha: 
             BlendMode::Add => s + d,
             BlendMode::Multiply => d * (1.0 - alpha) + d * s,
             BlendMode::Screen => s + d * (1.0 - s),
-        }
-        .clamp(0.0, 1.0);
+        };
     }
     out
 }
 
-fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32) {
+fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear: bool) {
     let m = &draw.mesh;
     let to_px = |p: Vec2| Vec2::new(p.x * f64::from(w), p.y * f64::from(h));
     for tri in m.indices.chunks_exact(3) {
@@ -126,9 +160,14 @@ fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32) {
                     continue;
                 }
                 let lit = alpha * draw.level;
-                let premul = [src[0] * lit, src[1] * lit, src[2] * lit];
                 let idx = (py * w + px) as usize;
-                buf[idx] = blend_pixel(draw.blend_mode, buf[idx], premul, alpha);
+                buf[idx] = if linear {
+                    let premul = [0, 1, 2].map(|k| to_light(src[k]) * lit);
+                    blend_light(draw.blend_mode, buf[idx], premul, alpha)
+                } else {
+                    let premul = [src[0] * lit, src[1] * lit, src[2] * lit];
+                    blend_pixel(draw.blend_mode, buf[idx], premul, alpha)
+                };
             }
         }
     }
@@ -203,6 +242,7 @@ mod tests {
                 blackout: false,
             },
             beam: None,
+            tile: None,
         }
     }
 
@@ -281,6 +321,37 @@ mod tests {
         // No raster dims nothing.
         scene.beam = None;
         assert!(render(&scene).pixels().all(|p| p.0 == [255, 255, 255, 255]));
+    }
+
+    #[test]
+    fn linear_light_adds_up_as_light_does() {
+        for v in [0.0, 0.02, 0.2, 0.5, 1.0] {
+            assert!((from_light(to_light(v)) - v).abs() < 1e-9, "{v}");
+        }
+        assert!((from_light(3.0) - 1.0).abs() < 1e-9);
+        let flat = |v: u8, mode, opacity| {
+            draw(
+                Frame::solid(1, 1, [v, v, v, 255]),
+                Quad::full_frame(),
+                mode,
+                opacity,
+            )
+        };
+        let shown = |draws| {
+            let mut scene = scene_with(draws);
+            scene.post.color.linear_light = true;
+            render(&scene).get_pixel(3, 3).0[0]
+        };
+        // One opaque layer is untouched; half of white is half its light, not half its code.
+        assert_eq!(shown(vec![flat(90, BlendMode::Normal, 1.0)]), 90);
+        assert_eq!(shown(vec![flat(255, BlendMode::Normal, 0.5)]), 188);
+        // Two halves of the same picture are the picture: a crossfade does not dip.
+        let half = |v| flat(v, BlendMode::Add, 0.5);
+        assert_eq!(shown(vec![half(140), half(140)]), 140);
+        // Added layers have no ceiling until the end: a half cover over two whites is white.
+        let over = flat(0, BlendMode::Normal, 0.5);
+        let white = || flat(255, BlendMode::Add, 1.0);
+        assert_eq!(shown(vec![white(), white(), over]), 255);
     }
 
     #[test]

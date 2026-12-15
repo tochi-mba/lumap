@@ -182,6 +182,7 @@ mod tests {
                 speed: 1.0,
                 color: [1.0; 4],
                 audio_reactive: false,
+                beats_per_cycle: None,
             },
         });
         let mut dish = p.surfaces[0].clone();

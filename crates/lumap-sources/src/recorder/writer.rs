@@ -14,6 +14,7 @@ use super::sound::{Sound, Take};
 use crate::live_input::camera::CameraStream;
 use crate::record::{fit, plain, Encoders, Killer, Sink, FPS};
 use crate::Frame;
+use lumap_core::words::count;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -71,6 +72,9 @@ pub struct Outcome {
     pub sound: Sound,
     /// The other cameras' films of the take, each lined up with the show's camera's.
     pub angles: Vec<super::angles::AngleFilm>,
+    /// How far a camera ran behind the projectors, where the sync flash showed it: by the name
+    /// its film carries, `None` for the show's own.
+    pub lags: Vec<(Option<String>, Duration)>,
 }
 
 impl Outcome {
@@ -88,7 +92,11 @@ impl Outcome {
         );
         let mut line = format!("Recorded {} to {name}", clock(self.seconds));
         if self.files.len() > 1 {
-            let _ = write!(line, " and {} more file(s)", self.files.len() - 1);
+            let _ = write!(
+                line,
+                " and {files}",
+                files = count(self.files.len() - 1, "more file")
+            );
         }
         line.push('.');
         match self.angles.len() {
@@ -475,6 +483,7 @@ impl Writer {
         }
         report.takes.push(Take {
             file: file.clone(),
+            camera: None,
             t0: roll.t0,
             seconds: roll.slots.saturating_sub(given_up) as f64 / per,
             gaps: roll
@@ -531,6 +540,7 @@ impl Writer {
             notes: std::mem::take(&mut self.notes),
             sound: Sound::None,
             angles: Vec::new(),
+            lags: Vec::new(),
         };
         log::info!("{}", outcome.summary());
         let mut report = lock(&self.shared.report);

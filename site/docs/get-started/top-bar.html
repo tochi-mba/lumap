@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="What every button along the top does, and how to jump to anything by typing its name.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="The top bar and the command palette - lumap docs - REX Technologies">
+  <meta property="og:description" content="What every button along the top does, and how to jump to anything by typing its name.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/get-started/top-bar.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/get-started/top-bar.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>The top bar and the command palette - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details open><summary>Get started</summary><ul>
+            <li><a href="window.html">The window</a></li>
+            <li><a href="top-bar.html" aria-current="page">The top bar and the command palette</a></li>
+            <li><a href="wall-sim.html">Wall Sim</a></li>
+            <li><a href="files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
+            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../interactive/game-night.html">A game night</a></li>
+            <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details><summary>Developers</summary><ul>
+            <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/companion.html">The companion API</a></li>
+            <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="../developers/mcp.html">MCP</a></li>
+            <li><a href="../developers/lab.html">The lab</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#the-top-bar">The top bar</a></li>
+          <li class="level-2"><a href="#hold-wall">Hold Wall</a></li>
+          <li class="level-2"><a href="#test-card">Test Card</a></li>
+          <li class="level-2"><a href="#command-palette">Command palette</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#quickstart">Get started</a></li><li aria-current="page">The top bar and the command palette</li></ol></nav>
+<h1 id="the-top-bar-and-the-command-palette">The top bar and the command palette</h1>
+<p>What every button along the top does, and how to jump to anything by typing its name.</p>
+<h2 id="the-top-bar">The top bar <a class="heading-link" href="#the-top-bar" aria-label="Link to: The top bar"><span aria-hidden="true">#</span></a></h2>
+<p>The bar across the top always has the <a class="term" data-term="workspace" href="window.html#the-workspaces">workspace</a> tabs on the left: <strong><a class="term" data-term="rig" href="window.html#rig">Rig</a></strong>, <strong>Design</strong>,
+<strong><a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a></strong>, <strong>Interactive</strong> and <strong>Perform</strong>. Press <code>1</code> to <code>5</code> (or <kbd>Ctrl+1</kbd> to <kbd>Ctrl+5</kbd>) to
+open one. A tab you are not on gets a small tick when its
+groundwork is done: Rig when a projector is on a display, scanned or open, Design when it has a surface and every
+surface shows content, Perform when a cue is stored. Ambient and Interactive never tick. Hover a
+tab and the status bar at the bottom says what it is for.</p>
+<p>On the right, from the edge inwards:</p>
+<ul>
+<li><strong>Menu</strong>: the show's name, <em>Home</em> (the welcome screen), <em>New show</em>, <em>New show, keep the
+projectors</em>, <em>Open…</em>, <em>Recent shows</em> (greyed out until you have opened or saved a show),
+<em>Save</em>, <em>Save as…</em>, <em>Room mappings</em>, <em>Add media…</em>, <em>Settings…</em>, <em>Lumap Co-Pilot</em>, <em>Command
+palette…</em>, <em>Hide coach bar</em> / <em>Show coach bar</em>, <em>Keyboard shortcuts</em> and <em>Check for updates</em>.</li>
+<li><strong>Go live</strong>: opens the check before going live (see <a href="../perform/go-live.html#in-short">Going live</a>). <kbd>F10</kbd> does the
+same.</li>
+<li>The <strong>output pill</strong>: <code>Output: Off</code>, <code>PREVIEW WINDOW</code> (projector windows open but not
+full screen on a display), <code>LIVE: Disp 2</code>, <code>HOLDING WALL</code>, <code>DISCONNECTED</code> (a projector's display
+is unplugged) or <code>BLACKOUT</code>. Click it for <em>Output &amp; Wall Routing</em>: <em>Show on wall</em> / <em>Close
+projectors</em>, <em>Rescan displays</em>, <em>Flash the names</em>, <em>Test picture</em>, <em><a class="term" data-term="hold-wall" href="#hold-wall">Hold Wall</a></em> (press it
+again to let the wall follow you), <em>Push changes to wall</em> (greyed out until you hold the wall), <em>Blackout wall</em>, <em>Simulated wall</em>,
+the list of displays to put a projector on, and <em>Open Stage view</em>.</li>
+<li><strong>Wall Sim</strong>: the simulated wall (<kbd>Ctrl+Shift+M</kbd>), see <a class="term" data-term="wall-sim" href="wall-sim.html">Wall Sim</a>.</li>
+<li><strong>Studio</strong> and <strong>Starter</strong>: how much of each panel opens by itself, see
+<a href="window.html#starter-and-studio">Starter and Studio</a>.</li>
+<li>Then, only when the window is wide enough: <strong><a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a></strong>, <strong>Blackout</strong> (<em>End blackout</em> while the wall is black, <kbd>B</kbd>), <strong><a class="term" data-term="push-to-wall" href="#hold-wall">Push to wall</a></strong>
+(while the wall is held), <strong><a class="term" data-term="identify" href="../rig/projectors.html">Identify</a></strong> (<kbd>I</kbd>), <strong>Undo</strong> and <strong>Redo</strong>, <strong>Ctrl+K</strong>, and the
+<strong>Master</strong> fader and <strong>Ambient sound</strong> switch (when an ambient piece has a sound). Perform has
+no Master here: it is on the console under the bar. <em>Undo</em> says <em>Nothing to undo yet.</em> on
+hover when it is greyed out.</li>
+</ul>
+<p>As the window narrows these last items go, the last-listed first. The <a class="term" data-term="command-palette" href="#command-palette">command palette</a>, Settings
+and the Co-Pilot stay in <strong>Menu</strong>; Undo (<kbd>Ctrl+Z</kbd>), Redo (<kbd>Ctrl+Y</kbd>) and Blackout (<kbd>B</kbd>) keep
+their keys.</p>
+<p>Under the bar is the <strong>coach bar</strong>: <em>Rig guide</em>, <em>Design guide</em> and so on, one sentence on what to
+do next and one button to do it (<em>Add projector</em> or <em>Use every display</em> in Rig, <em>Add your
+first surface</em> or <em>Add your media…</em> in Design, <em>Open Design</em> and so on once a workspace is done).
+The <em>×</em> hides it; <em>Menu &gt; Show coach bar</em> brings it back.</p>
+<p>Above the canvas, in every workspace, one line says <strong>what is on the wall and why</strong>: <em>On the wall:
+cue Opening, on 3 surfaces.</em>, <em>The wall is black. Blackout is on.</em>,
+<em>The wall is dark: no piece is set for this hour.</em>, <em>Nothing is on the wall. No
+projector window is open.</em> Beside it are the buttons that change it: <em>End blackout</em>, <em>Turn up
+Master</em>, <em>Take the pattern off</em>, <em>Hide ambient</em>, <em>Stop game mode</em>, or <em>Push to wall</em> and <em><a class="term" data-term="resume-live" href="#hold-wall">Resume
+live</a></em> while the wall is held. When several things are in the way it names the first and says how
+many more there are. A live show has the same line under <strong><a class="term" data-term="live-lock" href="../perform/go-live.html">LIVE LOCK</a></strong>, and the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> at the
+top of its page. If you are editing and the wall does not change, look here first.</p>
+<h2 id="hold-wall">Hold Wall <a class="heading-link" href="#hold-wall" aria-label="Link to: Hold Wall"><span aria-hidden="true">#</span></a></h2>
+<p>Change the show without anybody seeing you work. <em>Hold Wall</em>, in the output pill, freezes what every
+projector shows. Your changes then stay on the canvas. When you like them, <em>Push changes to wall</em>
+puts them on the wall, and the wall stays held for the next change. <em>Resume Live</em> ends the hold:
+from then on every change shows on the wall at once. While the wall is held, the output pill says
+<code>HOLDING WALL</code> and the bar above the canvas says <em>Wall held</em>. A <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> still works.</p>
+<p>Right-click menus call it <em>Hold wall snapshot</em>, and <em>Let the wall go live again</em> to end it. After a push
+the status bar says <em>Pushed changes to wall (fade)</em>. The change arrives at once today; the fade is not built yet.</p>
+<h2 id="test-card">Test Card <a class="heading-link" href="#test-card" aria-label="Link to: Test Card"><span aria-hidden="true">#</span></a></h2>
+<p><em>Test Card</em>, in the output pill, puts an alignment grid on every projector at once, so you can
+focus them and see where they reach. Choose it again to take the grid away. It never changes your
+show.</p>
+<h2 id="command-palette">Command palette <a class="heading-link" href="#command-palette" aria-label="Link to: Command palette"><span aria-hidden="true">#</span></a></h2>
+<p><kbd>Ctrl+K</kbd>, the <em>Ctrl+K</em> button, or <em>Menu &gt; Command palette…</em> opens it. Type part of a name: it finds
+<a class="term" data-term="workspace" href="window.html#the-workspaces">workspaces</a>, the Design tabs (<em>Surfaces &amp; layers</em>, <em>Content library</em>), panels (<em>Music &amp;
+Soundtrack</em>, <em><a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">Room Lamp</a></em>, <em>Keyboard &amp; Phone Remote &amp; OSC &amp; MIDI &amp; Camera</em>, <em>Switch Starter /
+Studio mode</em> ...), canvas <a class="term" data-term="overlay" href="../design/canvas.html">overlays</a>, actions (<em>Go live (Show Mode)</em>, <em>Blackout</em>, <em>Save
+show</em>, the <a class="term" data-term="wall-sim" href="wall-sim.html">Wall Sim</a> views, ambient presets, room effects), every surface (<em>Select surface S1</em>),
+every cue (<em>GO cue ...</em>) and every saved room spot. Arrow keys move, <kbd>Enter</kbd> runs, <kbd>Esc</kbd> closes.</p>
+<p>A greyed-out line says why on the right: <em>Add a projector first</em>, <em>Add a surface first</em>, <em>Select a
+surface first</em>, <em>Engage Hold Wall first</em>, <em>Scan a projector first</em>. Picking a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> opens Perform
+and GOes that cue; picking a surface opens Design. The palette does not open while the
+show is live.</p>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="window.html">The window</a><span>The welcome screen, the five workspaces, and what each side of the window is for.</span></li>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a><span>Every key lumap knows, grouped by where it works.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="window.html"><span>Previous</span>The window</a>
+            <a class="next" rel="next" href="wall-sim.html"><span>Next</span>Wall Sim</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/top-bar.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20top%20bar%20and%20the%20command%20palette&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Ftop-bar.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
+</body>
+</html>

@@ -205,6 +205,7 @@ impl MappedSurface {
             pins: self.pins.clone(),
             face_anchor: None,
             nicknames: Vec::new(),
+            room_edge: None,
         }
     }
 }
@@ -422,6 +423,7 @@ mod tests {
                 speed: 1.0,
                 color: [1.0, 1.0, 1.0, 1.0],
                 audio_reactive: false,
+                beats_per_cycle: None,
             },
         });
         target.surface_mut(&first_id).unwrap().source = "custom-look".into();

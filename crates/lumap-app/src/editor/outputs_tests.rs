@@ -69,6 +69,7 @@ fn placed_outputs_are_locked_full_size_windows() {
             y: 0,
         })),
         &monitors,
+        1.0,
     );
     // On a connected display: fullscreen there, opened a quarter of the way in.
     assert_eq!(
@@ -88,6 +89,7 @@ fn placed_outputs_are_locked_full_size_windows() {
             y: 0,
         })),
         &monitors,
+        1.0,
     );
     assert!(renamed.fullscreen, "{renamed:?}");
     // A display that is not connected: the window keeps the saved place and size.
@@ -98,6 +100,7 @@ fn placed_outputs_are_locked_full_size_windows() {
             y: 0,
         })),
         &monitors,
+        1.0,
     );
     assert!(spec.locked && !spec.fullscreen);
     // Placed by the first display's scale (2.0), as no display holds the point.
@@ -109,14 +112,45 @@ fn placed_outputs_are_locked_full_size_windows() {
             y: 10,
         })),
         &[],
+        1.0,
     );
     assert_eq!(spec.pos, Some([10.0, 10.0]));
     assert!(spec.locked);
 }
 
 #[test]
+fn larger_text_leaves_a_projector_window_its_size_on_the_wall() {
+    let beside = Placement {
+        monitor: "D2".into(),
+        x: 1920,
+        y: 0,
+    };
+    let monitors = [MonitorInfo {
+        name: "D2".into(),
+        x: 1920,
+        y: 0,
+        width: 1920,
+        height: 1080,
+        scale: 1.25,
+    }];
+    let there = output(Some(beside));
+    let normal = window_spec(&there, &monitors, 1.0);
+    for size in crate::settings::TextSize::ALL {
+        let zoom = size.zoom();
+        let spec = window_spec(&there, &monitors, zoom);
+        // The toolkit multiplies points by the zoom and the display's scale.
+        for (points, was) in spec.size.iter().zip(normal.size) {
+            assert!((points * zoom - was).abs() < 0.01, "{size:?}");
+        }
+        for (points, was) in spec.pos.unwrap().iter().zip(normal.pos.unwrap()) {
+            assert!((points * zoom - was).abs() < 0.01, "{size:?}");
+        }
+    }
+}
+
+#[test]
 fn unplaced_outputs_are_small_previews() {
-    let spec = window_spec(&output(None), &[]);
+    let spec = window_spec(&output(None), &[], 1.0);
     assert_eq!(
         spec,
         WindowSpec {
@@ -129,7 +163,7 @@ fn unplaced_outputs_are_small_previews() {
     let mut tall = output(None);
     tall.width = 100;
     tall.height = 1000;
-    assert_eq!(window_spec(&tall, &[]).size[1], 4800.0);
+    assert_eq!(window_spec(&tall, &[], 1.0).size[1], 4800.0);
 }
 
 fn mon(name: &str, x: i32, y: i32, width: u32, height: u32, scale: f64) -> MonitorInfo {
@@ -199,4 +233,26 @@ fn a_window_that_did_not_go_fullscreen_is_asked_again_a_few_times() {
     s.is_fullscreen = Some(false);
     s.asked_again = FULLSCREEN_TRIES;
     assert!(!s.lost_fullscreen(), "left as it is");
+}
+
+#[test]
+fn the_editor_says_so_when_a_window_stays_short_of_fullscreen() {
+    let mut s = OutputUiState {
+        is_fullscreen: Some(false),
+        frames: 10,
+        ..OutputUiState::default()
+    };
+    assert!(!s.falls_short(), "still opening");
+    s.asked_again = 1;
+    assert!(s.falls_short());
+    s.is_fullscreen = Some(true);
+    assert!(!s.falls_short());
+    s.is_fullscreen = None;
+    assert!(!s.falls_short(), "a backend that does not tell");
+    s = OutputUiState {
+        is_fullscreen: Some(false),
+        frames: 2 * FULLSCREEN_WITHIN + 1,
+        ..OutputUiState::default()
+    };
+    assert!(s.falls_short(), "never asked for at all");
 }

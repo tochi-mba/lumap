@@ -2,7 +2,7 @@
 
 use super::super::canvas::CanvasState;
 use super::super::Editor;
-use super::shell::Workspace;
+use super::shell::{Workspace, END_BLACKOUT, LIGHT_AGAIN};
 use super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
 use std::time::{Duration, Instant};
@@ -56,8 +56,10 @@ pub fn coach(
                         return;
                     }
                     match ws {
+                        // The projectors' own card has the buttons once there is one.
+                        Workspace::Rig if r.setup_done() => {}
                         Workspace::Rig if monitors > 1 => {
-                            if ui.button("One projector per display").clicked() {
+                            if ui.button("Use every display").clicked() {
                                 actions.create_outputs = true;
                             }
                         }
@@ -82,7 +84,15 @@ pub fn coach(
                                 actions.add_media = true;
                             }
                         }
-                        Workspace::Ambient | Workspace::Interactive | Workspace::Perform => {}
+                        // Nothing here has to be done first, so the way on is always open.
+                        Workspace::Ambient | Workspace::Interactive => {
+                            if let Some(next) = ws.next() {
+                                if ui.button(format!("Open {}", next.label())).clicked() {
+                                    state.workspace = next;
+                                }
+                            }
+                        }
+                        Workspace::Perform => {}
                     }
                 });
             });
@@ -90,7 +100,7 @@ pub fn coach(
 }
 
 /// The toolbar above the canvas: unified projector/room/stage view bar across every workspace,
-/// plus a high-contrast Active Wall Mode Bar whenever Game Mode, Ambient, or Blackout owns the wall.
+/// plus the bar that says what is on the wall.
 pub fn canvas_toolbar(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -104,18 +114,34 @@ pub fn canvas_toolbar(
     wall_sim_prompt_bar(ui, state, actions);
 }
 
+/// What is on the wall and why, with the button for what stands in its way.
+pub fn wall_line(ui: &mut egui::Ui, editor: &mut Editor) {
+    use crate::editor::state::wall_says::WallTone;
+    let says = editor.stage.says.clone();
+    if says.line.is_empty() {
+        return;
+    }
+    let color = match says.tone {
+        WallTone::Fine => crate::theme::TEXT,
+        WallTone::Notice => crate::theme::WARNING,
+        WallTone::Trouble => crate::theme::LIVE,
+    };
+    ui.label(RichText::new(&says.line).color(color));
+    if !says.why.is_empty() {
+        ui.label(RichText::new(&says.why).color(crate::theme::MUTED));
+    }
+    if let Some(fix) = says.fix {
+        if ui.small_button(fix.label()).clicked() {
+            editor.fix_wall(fix);
+        }
+    }
+}
+
+/// One line, always here: what is on the wall and why, then the buttons that change it.
 #[allow(clippy::too_many_lines)]
 fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     use crate::editor::state::stage::WallOwner;
     let stage = editor.stage_state();
-    let show_bar = matches!(
-        stage.owner,
-        WallOwner::Arcade | WallOwner::SpoutGame | WallOwner::Ambient
-    ) || stage.wall_held
-        || stage.blackout;
-    if !show_bar {
-        return;
-    }
     egui::Frame::new()
         .fill(crate::theme::RAISED)
         .stroke(egui::Stroke::new(1.0, crate::theme::LINE))
@@ -124,34 +150,26 @@ fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
+                wall_line(ui, editor);
                 if stage.owner == WallOwner::Arcade {
                     super::steps::arcade_banner::show(ui, editor, ws);
-                } else if stage.owner == WallOwner::SpoutGame || editor.project.game.enabled {
-                    crate::theme::pill_tone(
-                        ui,
-                        "Game Mode (Spout)",
-                        crate::theme::PillTone::Signal,
-                    );
-                    if ui
+                } else if (stage.owner == WallOwner::SpoutGame || editor.project.game.enabled)
+                    && ui
                         .small_button("Stop game mode")
                         .on_hover_text("Leave external Spout Game Mode and show normal surfaces")
                         .clicked()
-                    {
-                        editor.toggle_game_mode(false);
-                    }
+                {
+                    editor.toggle_game_mode(false);
                 }
-                if stage.owner == WallOwner::Ambient {
-                    crate::theme::pill_tone(ui, "Ambient on wall", crate::theme::PillTone::Signal);
-                    if ui
+                if stage.owner == WallOwner::Ambient
+                    && ui
                         .small_button("Hide ambient")
                         .on_hover_text("Dismiss the ambient preview so edited surfaces show (A)")
                         .clicked()
-                    {
-                        editor.ambient_show(false);
-                    }
+                {
+                    editor.ambient_show(false);
                 }
                 if stage.wall_held {
-                    crate::theme::pill_tone(ui, "Wall held", crate::theme::PillTone::Live);
                     if crate::theme::primary_button(ui, "Push to wall")
                         .on_hover_text("Publish your latest canvas edits onto the projector")
                         .clicked()
@@ -166,16 +184,16 @@ fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
                         editor.set_wall_held(false);
                     }
                 }
-                if stage.blackout {
-                    crate::theme::pill_tone(ui, "BLACKOUT", crate::theme::PillTone::Live);
-                    if ui
-                        .small_button("Exit blackout")
-                        .on_hover_text("Restore projector output (B)")
-                        .clicked()
-                    {
-                        let now = editor.sources.time();
-                        editor.toggle_blackout(now);
-                    }
+                if stage.blackout
+                    && crate::theme::named(
+                        ui.small_button(END_BLACKOUT)
+                            .on_hover_text("The picture comes back on every projector (B)"),
+                        LIGHT_AGAIN,
+                    )
+                    .clicked()
+                {
+                    let now = editor.sources.time();
+                    editor.toggle_blackout(now);
                 }
             });
         });
@@ -224,9 +242,22 @@ pub struct Toast {
 /// How long an information toast stays.
 pub const TOAST_LIFE: Duration = Duration::from_secs(4);
 
+/// Puts what the editor could not do where it stays until it is closed. The same words in the
+/// status line do not come up a second time as news.
+fn take_problem(editor: &mut Editor, state: &mut PanelState) {
+    if let Some(problem) = editor.problem.take() {
+        if editor.status == problem {
+            state.last_status.clone_from(&problem);
+            state.status_seen = true;
+        }
+        state.error = Some(problem);
+    }
+}
+
 /// Turns status changes into toasts, drops expired ones, and draws them with the error (which
 /// stays until dismissed) at the bottom.
-pub fn toasts(ctx: &egui::Context, editor: &Editor, state: &mut PanelState, now: Instant) {
+pub fn toasts(ctx: &egui::Context, editor: &mut Editor, state: &mut PanelState, now: Instant) {
+    take_problem(editor, state);
     if !state.status_seen {
         state.last_status.clone_from(&editor.status);
         state.status_seen = true;
@@ -253,20 +284,7 @@ pub fn toasts(ctx: &egui::Context, editor: &Editor, state: &mut PanelState, now:
         .interactable(state.error.is_some())
         .show(ctx, |ui| {
             ui.set_max_width(max_toast_w);
-            if let Some(e) = state.error.clone() {
-                crate::theme::toast_frame(true).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        crate::theme::pill_tone(ui, "Error", crate::theme::PillTone::Danger);
-                        if ui.small_button("Dismiss").clicked() {
-                            state.error = None;
-                        }
-                    });
-                    ui.add(
-                        egui::Label::new(RichText::new(&e).color(crate::theme::DANGER_FG)).wrap(),
-                    );
-                });
-                ui.add_space(6.0);
-            }
+            error_toast(ui, state);
             for t in &state.toasts {
                 crate::theme::toast_frame(false).show(ui, |ui| {
                     ui.add(egui::Label::new(&t.text).wrap());
@@ -277,6 +295,38 @@ pub fn toasts(ctx: &egui::Context, editor: &Editor, state: &mut PanelState, now:
     if !state.toasts.is_empty() {
         ctx.request_repaint_after(Duration::from_millis(500));
     }
+}
+
+/// The error, when there is one, until it is dismissed.
+fn error_toast(ui: &mut egui::Ui, state: &mut PanelState) {
+    let Some(e) = state.error.clone() else {
+        return;
+    };
+    crate::theme::toast_frame(true).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            crate::theme::pill_tone(ui, "Error", crate::theme::PillTone::Danger);
+            if ui.small_button("Dismiss").clicked() {
+                state.error = None;
+            }
+        });
+        ui.add(egui::Label::new(RichText::new(&e).color(crate::theme::DANGER_FG)).wrap());
+    });
+    ui.add_space(6.0);
+}
+
+/// The error over a live show's console. Its status line says everything else.
+pub fn live_error(ctx: &egui::Context, editor: &mut Editor, state: &mut PanelState) {
+    take_problem(editor, state);
+    if state.error.is_none() {
+        return;
+    }
+    let most = (ctx.content_rect().width() - 32.0).clamp(220.0, 400.0);
+    egui::Area::new(egui::Id::unique("lumap-live-error"))
+        .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -40.0))
+        .show(ctx, |ui| {
+            ui.set_max_width(most);
+            error_toast(ui, state);
+        });
 }
 
 #[cfg(test)]
@@ -306,8 +356,11 @@ mod tests {
             ..Readiness::default()
         };
         assert_eq!(Workspace::initial(&with_proj), Workspace::Design);
+        // Starting with a show's own projectors is no reason to tick the rig: the demo has two.
+        assert!(!Workspace::Rig.done(&with_proj));
         let all = Readiness {
             projectors: 1,
+            projectors_placed: 1,
             projectors_open: 1,
             surfaces: 1,
             surfaces_with_content: 1,

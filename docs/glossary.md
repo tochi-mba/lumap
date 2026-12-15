@@ -1,328 +1,279 @@
 # Glossary
 
-The words lumap's pages use, one meaning each. Where the app, the project file or an OSC address
-uses another word for the same thing, it is given after "also". How to write with these words is
-in [How to write a lumap docs page](STYLE.md).
+This page moved to [Glossary](reference/glossary.md).
 
 ## The rig
 
+Now in [Glossary](reference/glossary.md#the-rig).
+
 ### projector
 
-One window of lumap that fills one projector. Also "output", in OSC addresses
-(`/output/<id>/...`) and the project file (`[[outputs]]`). Set up in Rig.
-See [Outputs and projectors](manual.md#1-outputs-and-projectors).
+Now in [Glossary](reference/glossary.md#projector).
 
 ### display
 
-A screen or projector as the computer sees it (Display 1, Display 2). A projector is placed on
-a display; **One projector per display** makes one for each. See [Workspaces](workspaces.md#rig).
+Now in [Glossary](reference/glossary.md#display).
 
 ### workspace
 
-One of the five parts of the editor, switched in the top bar or with `1`-`5`: Rig, Design,
-Ambient, Interactive and Perform. See [Workspaces and Perform](workspaces.md).
+Now in [Glossary](reference/glossary.md#workspace).
 
 ### Rig
 
-The workspace for projectors and the camera: placing projectors, scans, blends and calibration.
+Now in [Glossary](reference/glossary.md#rig).
 
 ### Design
 
-The workspace for surfaces and what they show: the **Surfaces** list, the **Library** and the
-surface inspector.
+Now in [Glossary](reference/glossary.md#design).
 
 ### Ambient
 
-The workspace for what the room shows between shows: the ambient scene, automations and the
-room lamp. See [Ambient](ambient.md).
+Now in [Glossary](reference/glossary.md#ambient).
 
 ### Interactive
 
-The workspace for games and things that answer people: Game Mode, creatures and the AI
-Companion.
+Now in [Glossary](reference/glossary.md#interactive).
 
 ### Perform
 
-The workspace you run the show from: cues, GO, music and the controllers. It stays on screen,
-locked, in show mode. See [Perform](workspaces.md#perform).
+Now in [Glossary](reference/glossary.md#perform).
 
 ### Starter and Studio
 
-The two interface modes, switched in the top bar and remembered between runs. Neither hides
-a workspace or a card: Studio opens a few advanced sections by itself (OSC addresses, a
-projector's precise and colour settings, the game developer tools) that Starter leaves folded.
-See [Starter and Studio](workspaces.md#starter-and-studio).
+Now in [Glossary](reference/glossary.md#starter-and-studio).
 
 ### Stage view
 
-The canvas showing every placed projector where it sits on the desktop (`T`). See
-[Keyboard](manual.md#10-keyboard).
+Now in [Glossary](reference/glossary.md#stage-view).
 
 ### Wall Sim
 
-A small window showing the show on the photo of your scanned room, so you can rehearse with
-no projector plugged in (`Ctrl+Shift+M`). See [Wall Sim](workspaces.md#wall-sim).
+Now in [Glossary](reference/glossary.md#wall-sim).
 
 ## Surfaces and masks
 
+Now in [Glossary](reference/glossary.md#surfaces-and-masks).
+
 ### surface
 
-One shape on a projector that shows content. You drag its corners (or points) onto the real
-wall. See [Surfaces and warps](manual.md#2-surfaces-and-warps).
+Now in [Glossary](reference/glossary.md#surface).
 
 ### warp
 
-How a surface bends the content to fit the wall: a corner pin or a Bezier mesh.
+Now in [Glossary](reference/glossary.md#warp).
 
 ### corner pin
 
-A warp with four corners. The content is stretched in true perspective (a homography), so a
-rectangle on a slanted wall still looks like a rectangle from the front.
+Now in [Glossary](reference/glossary.md#corner-pin).
 
 ### Bezier mesh
 
-A warp with a grid of curved control points, for a surface that is round or bent (a column, a
-curved screen).
+Now in [Glossary](reference/glossary.md#bezier-mesh).
 
 ### mask
 
-A shape on a surface that hides part of it. Every mask is a cut-out or a window. Masks are on
-the surface's **Masks & Pins** tab.
+Now in [Glossary](reference/glossary.md#mask).
 
 ### cut-out
 
-A mask that hides what is inside it, for a door or a picture frame on the wall.
+Now in [Glossary](reference/glossary.md#cut-out).
 
 ### window
 
-A mask that shows only what is inside it.
+Now in [Glossary](reference/glossary.md#window).
 
 ### feather
 
-How soft a mask's edge is, in percent. 0 is a hard edge.
+Now in [Glossary](reference/glossary.md#feather).
 
 ### pin
 
-A named spot of the real wall (a light switch, a frame corner) marked on a surface, so content
-can be aimed at it. See [Camera vision](vision.md).
+Now in [Glossary](reference/glossary.md#pin).
 
 ## Content
 
+Now in [Glossary](reference/glossary.md#content).
+
 ### content
 
-What a surface shows: a look, a picture, a film, a widget, the camera, a game. Also "source",
-in the project file (`[[sources]]`) and OSC addresses (`/source/<id>/...`). See
-[Sources](manual.md#3-sources).
+Now in [Glossary](reference/glossary.md#content-1).
 
 ### Library
 
-Design's tab of everything you can put on a surface, filtered by *Looks*, *Widgets*, *Room FX*,
-*Creatures & 3D*, *Project Media* and *Patterns & Solids*. Click a tile to put it on the
-selected surface.
+Now in [Glossary](reference/glossary.md#library).
 
 ### look
 
-A ready-made animated picture that needs no files, chosen from the Library or with
-`lumap new --look`. `lumap looks` lists them.
+Now in [Glossary](reference/glossary.md#look).
 
 ### generator
 
-The kind of content a look is made from: a pattern drawn by lumap, with a speed and a tint.
-Looks are grouped by what their generator draws (scenes, illusions, edges and more).
+Now in [Glossary](reference/glossary.md#generator).
 
 ### widget
 
-Live information drawn on the wall: a clock face, the weather, an agenda, the computer's
-status. See [Widgets, clocks and looks](widgets.md).
+Now in [Glossary](reference/glossary.md#widget).
 
 ### room effect
 
-Content that reads the scanned room, such as snow that settles on the ledges the scan found.
-It covers the whole wall. See [Room effects](room-effects.md).
+Now in [Glossary](reference/glossary.md#room-effect).
 
 ### test pattern
 
-A still picture for lining projectors up: grid, crosshair, colour bars, grey steps, blend
-check. It does not show in show mode.
+Now in [Glossary](reference/glossary.md#test-pattern).
 
 ## Blending
 
+Now in [Glossary](reference/glossary.md#blending).
+
 ### edge blending
 
-Where two projectors overlap, each fades out across the overlap so the seam disappears. lumap
-fades in linear light, the way light adds up on the wall. See
-[Blending](manual.md#4-blending-and-calibration-overlays).
+Now in [Glossary](reference/glossary.md#edge-blending).
 
 ### blend gamma
 
-A number that matches the fade to how a projector turns numbers into light, so the overlap is
-as bright as the rest. `Alt+[` and `Alt+]` change it for the shown projector.
+Now in [Glossary](reference/glossary.md#blend-gamma).
 
 ## The camera and the room
 
+Now in [Glossary](reference/glossary.md#the-camera-and-the-room).
+
 ### scan
 
-Calibrating projectors through the camera: each projector shows stripes, the camera
-photographs them, and lumap learns where every projector pixel lands in the room. Started with
-**Scan the room** on Rig's **Camera** card. See [The camera](manual.md#8-the-camera).
+Now in [Glossary](reference/glossary.md#scan).
 
 ### careful scan
 
-A slower scan that photographs each stripe slowly and reads fainter ones, for a room in
-daylight (**Scan carefully (slower, for daylight)**).
+Now in [Glossary](reference/glossary.md#careful-scan).
 
 ### Whole room
 
-A choice of Design's view that shows every scanned projector's surfaces over the camera's
-photo of the room.
+Now in [Glossary](reference/glossary.md#whole-room).
 
 ### room view
 
-Content that spans every scanned projector as one picture of the room, so a look runs on
-across projectors. Made with **Design on the room** in the Library. Also `room_view` in the
-project file.
+Now in [Glossary](reference/glossary.md#room-view).
 
 ### focus map
 
-A canvas overlay that shows where each projector is sharp and where it is soft, from the scan
-(**Focus map**). Text and thin lines belong where it is sharp.
+Now in [Glossary](reference/glossary.md#focus-map).
 
 ### room spot
 
-A saved room calibration (projector placement and scans) that you can bring back, export and
-import (**Saved room spots** under the Surfaces list). Also "mapping", in
-`lumap export-mapping` and the `.lumap-map.toml` file.
+Now in [Glossary](reference/glossary.md#room-spot).
 
 ## Running the show
 
+Now in [Glossary](reference/glossary.md#running-the-show).
+
 ### cue
 
-A stored state of the whole show (every surface's level, the master, the room lamp). **Store
-this look** makes one. See [Cues and show control](manual.md#5-cues-and-show-control).
+Now in [Glossary](reference/glossary.md#cue).
 
 ### fade
 
-The seconds a cue takes to arrive from the one before.
+Now in [Glossary](reference/glossary.md#fade).
 
 ### GO
 
-The button (and `Space`) that fades to the next cue.
+Now in [Glossary](reference/glossary.md#go).
 
 ### follow-on
 
-A cue that starts by itself when the one before has finished, so the cue list runs itself.
-See [A list that runs itself](manual.md#a-list-that-runs-itself).
+Now in [Glossary](reference/glossary.md#follow-on).
 
 ### GO guard
 
-The seconds after a GO during which another GO is ignored, so a doubled press does not skip a
-cue.
+Now in [Glossary](reference/glossary.md#go-guard).
 
 ### master
 
-One fader over the brightness of the whole show (`/show/master`).
+Now in [Glossary](reference/glossary.md#master).
 
 ### blackout
 
-Everything dark at once (`B`, `/show/blackout`), until it is lifted.
+Now in [Glossary](reference/glossary.md#blackout).
 
 ### show mode
 
-The locked state you run a show in: every projector open, editing locked, the controllers
-live. **Go live** (`F10`) enters it after a check; pressing `Escape` twice leaves it. See
-[Show mode](manual.md#6-show-mode).
+Now in [Glossary](reference/glossary.md#show-mode).
 
 ### LIVE LOCK
 
-The bar across the top of the screen in show mode, with the show's name, **Record show** and
-**Wall Sim**.
+Now in [Glossary](reference/glossary.md#live-lock).
 
 ### setlist
 
-A saved list of shows that play one after another, from the **Show playlist** card in
-Perform. Saved as a `.lumap-setlist.toml` file.
+Now in [Glossary](reference/glossary.md#setlist).
 
 ## Between shows
 
+Now in [Glossary](reference/glossary.md#between-shows).
+
 ### ambient scene
 
-What the room shows when no show runs: pieces on the mapped surfaces, a sound, the room lamp.
-See [Ambient](ambient.md).
+Now in [Glossary](reference/glossary.md#ambient-scene).
 
 ### piece
 
-One thing in the ambient scene, sitting on one surface (a clock, a look, a widget).
+Now in [Glossary](reference/glossary.md#piece).
 
 ### day part
 
-A time of day an ambient piece shows in: dawn, morning, midday, afternoon, golden hour, dusk,
-evening, night, or all day.
+Now in [Glossary](reference/glossary.md#day-part).
 
 ### automation
 
-A "when this, then that" rule, such as a doorbell notification showing a banner. Set up in the
-Ambient workspace. See [Automations](automations.md).
+Now in [Glossary](reference/glossary.md#automation).
 
 ### presence
 
-lumap watching the camera for movement, to wake or dim the ambient scene when people come and
-go. See [Presence](presence.md).
+Now in [Glossary](reference/glossary.md#presence).
 
 ### zone
 
-An area of the camera's picture that lumap watches for movement; it can press a cue or move a
-fader. See [Camera vision](vision.md#zones-and-gestures).
+Now in [Glossary](reference/glossary.md#zone).
 
 ### companion
 
-The AI Companion: a character on the wall that an AI or a script moves and speaks through. See
-[the Companion guide](companion.md).
+Now in [Glossary](reference/glossary.md#companion).
 
 ### SafeMap
 
-The AI Companion's map of where on the wall it can be read: sharp, lit, uncluttered places,
-away from the zones you blocked.
+Now in [Glossary](reference/glossary.md#safemap).
 
 ## Control and connections
 
+Now in [Glossary](reference/glossary.md#control-and-connections).
+
 ### phone remote
 
-The web page a phone opens from the QR code in Perform's **Control** tab, with five tabs
-(*Show*, *Room*, *Companion*, *Game*, *Ask*). Each link is for one role (a show operator, the
-room, a guest or a game pad) and can do only what that role may. See
-[Phone remote](manual.md#phone-remote).
+Now in [Glossary](reference/glossary.md#phone-remote).
 
 ### OSC
 
-Open Sound Control, the network messages show control software (QLab, TouchOSC, Companion)
-sends. lumap listens on a port (9000 by default) for addresses such as `/cue/go`. See
-[OSC](manual.md#osc).
+Now in [Glossary](reference/glossary.md#osc).
 
 ### OSC feedback
 
-lumap sending every change back to a control surface, so its faders follow the show.
+Now in [Glossary](reference/glossary.md#osc-feedback).
 
 ### MIDI learn
 
-Linking a fader or button on a MIDI controller to a control in lumap by moving it. See
-[MIDI learn](manual.md#midi-learn).
+Now in [Glossary](reference/glossary.md#midi-learn).
 
 ### Spout
 
-A Windows way for programs to share pictures on the graphics card. lumap shows a Spout
-sender (a game, TouchDesigner) on a surface.
+Now in [Glossary](reference/glossary.md#spout).
 
 ### Stage Kit
 
-The files lumap exports for a game developer: `stage.json` (every surface's place and role)
-and `stage_template.png`. See [The Complete Game Kit](game-dev-kit.md).
+Now in [Glossary](reference/glossary.md#stage-kit).
 
 ### the lab
 
-A local automation interface (`lumap --lab`) for driving lumap from scripts on real hardware.
-See [the lab](lab.md).
+Now in [Glossary](reference/glossary.md#the-lab).
 
 ### `.lumap.toml`
 
-The show file: one plain-text file holding projectors, surfaces, content, cues and settings.
-`lumap validate` checks it.
+Now in [Glossary](reference/glossary.md#lumaptoml).

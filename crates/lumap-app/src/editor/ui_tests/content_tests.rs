@@ -66,6 +66,40 @@ fn a_tile_goes_on_the_selected_surface_or_on_the_whole_projector() {
 }
 
 #[test]
+fn the_second_press_of_a_tile_takes_it_off_on_one_surface_on_all_and_for_an_effect() {
+    let mut h = on_content();
+    let show = |h: &Harness<'static, LumapApp>| h.state().editor.project.clone();
+    // On every surface of the projector, as nothing is selected.
+    let before = show(&h);
+    click(&mut h, "White");
+    assert_ne!(show(&h), before);
+    click(&mut h, "White");
+    assert_eq!(show(&h), before);
+    // On one.
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "logo".into(),
+        mask: None,
+    };
+    settle(&mut h);
+    click(&mut h, "Campfire");
+    assert_ne!(show(&h), before);
+    click(&mut h, "Campfire");
+    assert_eq!(show(&h), before);
+    // An effect over the whole wall, which selects its own surface.
+    click(&mut h, "Snow that settles");
+    assert_ne!(show(&h), before);
+    click(&mut h, "Snow that settles");
+    assert_eq!(show(&h), before);
+    assert!(matches!(&h.state().editor.selection, Selection::Surface { id, .. } if id == "logo"));
+    // After another change it is put on again, and takes nothing else away.
+    click(&mut h, "White");
+    h.state_mut().editor.edit(|p| p.master = 0.5);
+    settle(&mut h);
+    click(&mut h, "White");
+    assert!((show(&h).master - 0.5).abs() < 1e-9);
+}
+
+#[test]
 fn filters_narrow_the_library() {
     let mut h = on_content();
     assert!(h.query_by_label("Anniversary").is_some());
@@ -188,29 +222,34 @@ fn search_empty_state_clears_and_filters_own_sources_out() {
 }
 
 #[test]
-fn room_features_search_matches_ledges_without_room_effect_match() {
+fn search_finds_an_edge_of_the_room_by_its_name() {
     let mut h = on_content();
     let left = h.state().editor.project.outputs[0].id.clone();
     let mut scan = crate::editor::wall::tests::leaning_scan(&left);
     scan.features
         .push(lumap_vision::room_features::RoomFeature {
-            id: "bookshelf-lip".into(),
-            kind: lumap_vision::room_features::FeatureKind::Ledge,
-            outline: vec![
-                Vec2::new(0.1, 0.2),
-                Vec2::new(0.5, 0.2),
-                Vec2::new(0.5, 0.25),
-                Vec2::new(0.1, 0.25),
-            ],
             normal: [0.0, -1.0],
-            keep_dark: false,
             score: 0.9,
+            name: "Bookshelf ledge, upper left".into(),
+            sure: true,
+            ..lumap_vision::room_features::RoomFeature::from_outline(
+                "bookshelf-lip",
+                lumap_vision::room_features::FeatureKind::Ledge,
+                vec![
+                    Vec2::new(0.1, 0.2),
+                    Vec2::new(0.5, 0.2),
+                    Vec2::new(0.5, 0.25),
+                    Vec2::new(0.1, 0.25),
+                ],
+            )
         });
     h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
     h.state_mut().editor.scans.put(scan);
     h.state_mut().panels.library.search = "bookshelf".into();
     settle(&mut h);
-    assert!(h.query_by_label("Put light here").is_some());
+    assert!(h
+        .query_by_label("Light on Bookshelf ledge, upper left")
+        .is_some());
 }
 
 #[test]
@@ -455,6 +494,7 @@ fn source_settings_show_the_file_name_keep_addresses_in_tooltips_and_open_settin
             speed: 1.0,
             color: [1.0; 4],
             audio_reactive: false,
+            beats_per_cycle: None,
         },
     });
     h.state_mut().editor.selection = Selection::Source("plasma".into());

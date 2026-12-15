@@ -6,6 +6,7 @@ use super::Editor;
 use crate::stage_kit::{GameKitReport, KitPacks};
 use lumap_core::game::{build_stage_kit, stage_feature, StageKit, StageSafeMap, GAME_SOURCE_ID};
 use lumap_core::params::ParamValue;
+use lumap_core::words::count;
 use lumap_sources::Frame;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -217,11 +218,11 @@ impl Editor {
         let json = crate::stage_kit::write_stage_files(&kit, dir)?;
         self.exported_to(dir, json);
         self.status = format!(
-            "Exported Stage Kit ({}x{}, {} surface(s)) to {}",
+            "Exported Stage Kit ({}x{}, {surfaces}) to {}",
             kit.canvas_width,
             kit.canvas_height,
-            kit.surfaces.len(),
-            dir.display()
+            dir.display(),
+            surfaces = count(kit.surfaces.len(), "surface")
         );
         Ok(dir.to_path_buf())
     }
@@ -237,10 +238,10 @@ impl Editor {
         let report = crate::stage_kit::write_game_kit(&self.project, &kit, dir, packs)?;
         self.exported_to(dir, report.json.clone());
         self.status = format!(
-            "Exported the Complete Game Kit ({} file(s), {} projector warp(s)) to {}",
-            report.files.len(),
-            report.baked_outputs,
-            dir.display()
+            "Exported the Complete Game Kit ({files}, {warps}) to {}",
+            dir.display(),
+            files = count(report.files.len(), "file"),
+            warps = count(report.baked_outputs, "projector warp")
         );
         Ok(report)
     }
@@ -307,6 +308,7 @@ impl Editor {
 
     /// Notes an OSC message for the monitor.
     pub fn note_osc(&mut self, dir: OscDir, address: &str, args: String) {
+        self.heard_game(dir, address, Instant::now());
         self.game.dev.monitor.note(dir, address, args);
     }
 
@@ -345,6 +347,7 @@ impl Editor {
             self.game.dev.feed.observe(frame, now);
         }
         self.auto_sync_stage(now);
+        self.tell_game(now);
     }
 }
 

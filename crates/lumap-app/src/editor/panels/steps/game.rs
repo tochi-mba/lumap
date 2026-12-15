@@ -1,4 +1,4 @@
-//! Step 4, Show: the Game Mode card. Play a built-in room game (Room Breaker, Light Chase)
+//! Step 4, Show: the Game Mode card. Play a built-in room game ([`GameKind`])
 //! right on your mapped surfaces, or export the Complete Game Kit for Unity, Godot and other engines
 //! over Spout + OSC.
 
@@ -6,7 +6,7 @@ use super::super::super::state::game::GamePhase;
 use super::super::super::Editor;
 use super::super::{draft_field, Actions, PanelState};
 use eframe::egui::{self, RichText};
-use lumap_core::arcade::{ArcadeHud, GameKind};
+use lumap_core::arcade::{most_players, ArcadeHud, GameKind, NightMode};
 use lumap_sources::game_sfx::SfxRoute;
 
 /// What the pill on the Game Mode card says, and whether it is lit.
@@ -32,6 +32,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
 
     // Starting or restarting the game lets go of the focus so Space/Arrows drive it cleanly.
     builtin_section(ui, editor, actions);
+    super::own_game::section(ui, editor, state, actions);
     ui.add_space(6.0);
     super::gamepad_ui::widget(ui, editor, actions);
     ui.add_space(6.0);
@@ -49,13 +50,8 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
         let title = hud.game.title();
         ui.horizontal_wrapped(|ui| {
             if hud.waiting_launch {
-                let (label, hover) = match hud.game {
-                    GameKind::RoomBreaker => (
-                        "Launch ball",
-                        "Launch the ball from the paddle (Space or Enter)",
-                    ),
-                    GameKind::LightChase => (START_ROUND, "Start the clock (Space or Enter)"),
-                };
+                let label = hud.game.launch_label();
+                let hover = format!("{label} (Space or Enter)");
                 if crate::theme::primary_button(ui, label)
                     .on_hover_text(hover)
                     .clicked()
@@ -84,32 +80,59 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
             .fill(crate::theme::RAISED)
             .corner_radius(egui::CornerRadius::same(6))
             .inner_margin(egui::Margin::same(8))
-            .show(ui, |ui| score_card(ui, &hud));
+            .show(ui, |ui| {
+                score_card(ui, &hud);
+                if let Some(notice) = editor.builtin_game_notice() {
+                    ui.label(RichText::new(format!("{title}: {notice}")).weak().small());
+                }
+            });
     } else {
+        rounds_row(ui, editor);
         launcher(ui, editor, actions);
+        best_scores(ui, editor);
     }
     sfx_volume(ui, editor);
     difficulty_row(ui, editor);
+    ui.checkbox(&mut editor.game.camera_plays, CAMERA_PLAYS)
+        .on_hover_text(
+            "The camera opens while a built-in game runs, and a hand or a small bright light it \
+             sees moves your cursor when nothing else has for four seconds",
+        );
+    if editor.game.camera_plays {
+        if let Some(why) = super::room::hands_missing() {
+            ui.label(
+                RichText::new(format!(
+                    "A light can play, a hand cannot: hands cannot be followed here. {why}"
+                ))
+                .small(),
+            );
+        }
+        if let Some(late) = editor.camera_play_warning() {
+            ui.label(RichText::new(late).small());
+        }
+    }
+    ui.checkbox(&mut editor.game.only_surfaces, ONLY_SURFACES)
+        .on_hover_text(
+            "Leaves out what the room scan found: the real ledges a ball lands on and the \
+             clutter that stays dark. From the next game you start",
+        );
 }
+
+/// Leaves the room scan's ledges and clutter out of the built-in games.
+pub const ONLY_SURFACES: &str = "Use only my surfaces";
+/// Lets a hand or a light the camera sees play the built-in games. Off until ticked.
+pub const CAMERA_PLAYS: &str = "Steer with the camera";
 
 /// The running game's score and what the player is to do next.
 fn score_card(ui: &mut egui::Ui, hud: &ArcadeHud) {
     ui.horizontal_wrapped(|ui| {
-        let lead = match (hud.game, hud.rival_score) {
-            (GameKind::LightChase, Some(p2)) => format!("P1 {}  P2 {p2}", hud.score),
-            (GameKind::LightChase, None) => format!("Caught {}", hud.score),
-            (GameKind::RoomBreaker, _) => format!("Score {}", hud.score),
-        };
         ui.label(
-            RichText::new(lead)
+            RichText::new(hud.headline())
                 .family(crate::theme::strong_family())
                 .color(crate::theme::SIGNAL),
         );
-        if let Some(secs) = hud.seconds_left {
-            ui.label(RichText::new(format!("{}:{:02} left", secs / 60, secs % 60)).small());
-        } else {
-            ui.label(RichText::new(format!("Wave {}", hud.wave)).small());
-            ui.label(RichText::new(format!("Lives {}", hud.lives)).small());
+        for detail in hud.details() {
+            ui.label(RichText::new(detail).small());
         }
         ui.label(
             RichText::new(format!("Best {}", hud.high_score))
@@ -117,24 +140,60 @@ fn score_card(ui: &mut egui::Ui, hud: &ArcadeHud) {
                 .small(),
         );
     });
-    let prompt = match hud.game {
-        GameKind::LightChase if hud.game_over => "Time! Press R or Restart game for another round",
-        GameKind::RoomBreaker if hud.game_over => "Game over — press R or Restart game",
-        GameKind::RoomBreaker if hud.waiting_launch => "Press Space to launch ball",
-        GameKind::LightChase if hud.waiting_launch => {
-            "Press Space to start: a pad in the Player 2 seat joins the race"
-        }
-        GameKind::RoomBreaker if hud.door_unlocked => "Door unlocked! Hit the door to advance",
-        GameKind::RoomBreaker => "A/D or Arrows to steer · Camera hand/light supported",
-        GameKind::LightChase => {
-            "Arrows, WASD, the stick or the canvas move your ring · the pad buzzes as you close in"
-        }
-    };
-    ui.label(RichText::new(prompt).weak().small());
+    ui.label(RichText::new(hud.prompt()).weak().small());
 }
 
-/// How hard Room Breaker plays.
-pub const DIFFICULTY: &str = "Room Breaker difficulty";
+/// How the rounds of the next game count.
+pub const ROUNDS: &str = "Rounds";
+/// The fold with the best scores of this computer.
+pub const BEST_SCORES: &str = "Best scores";
+/// Forgets them.
+pub const CLEAR_SCORES: &str = "Clear the best scores";
+
+/// One game, best of three, teams or a party of several games.
+fn rounds_row(ui: &mut egui::Ui, editor: &mut Editor) {
+    let mode = &mut editor.game.night;
+    egui::ComboBox::from_label(ROUNDS)
+        .selected_text(mode.label())
+        .show_ui(ui, |ui| {
+            for m in NightMode::ALL {
+                ui.selectable_value(mode, m, m.label())
+                    .on_hover_text(m.about());
+            }
+        })
+        .response
+        .on_hover_text(
+            "Points that add up over several rounds, on a table on the wall where the next game \
+             is chosen with a controller",
+        );
+}
+
+/// The best scores of each game at the chosen difficulty, when there are any.
+fn best_scores(ui: &mut egui::Ui, editor: &mut Editor) {
+    if editor.game.scores.best.is_empty() {
+        return;
+    }
+    let mut clear = false;
+    ui.collapsing(BEST_SCORES, |ui| {
+        let difficulty = editor.project.game.difficulty;
+        for kind in GameKind::ALL {
+            let scores = editor.game.scores.of(kind, difficulty);
+            let scores: Vec<String> = scores.map(|s| s.to_string()).collect();
+            if !scores.is_empty() {
+                let words = format!("{}: {}", kind.title(), scores.join(", "));
+                ui.label(RichText::new(words).small());
+            }
+        }
+        let hint = "For every game and every difficulty, on this computer";
+        clear = ui.small_button(CLEAR_SCORES).on_hover_text(hint).clicked();
+    });
+    if clear {
+        editor.clear_best_scores();
+    }
+}
+
+/// How hard the built-in games play.
+pub const DIFFICULTY: &str = "Game difficulty";
 
 /// The difficulty picker (`/game/difficulty`), kept with the show. Changing it while the game
 /// plays starts it again at wave 1.
@@ -153,77 +212,122 @@ fn difficulty_row(ui: &mut egui::Ui, editor: &mut Editor) {
         .on_hover_text(
             "Chill: a slow ball, a wide paddle, five lives and a faint line where the ball will \
              land. Normal: as Room Breaker always played. Arcade: faster, a narrower paddle. \
-             In Light Chase: how fast the light runs and how near you must get to catch it.",
+             In the other games: how fast they are, how long you have and how near is near enough.",
         );
     if chosen != current {
         editor.game_settings(|g| g.difficulty = chosen);
     }
 }
 
-/// Starts Room Breaker.
-pub const PLAY_ROOM_BREAKER: &str = "Play Room Breaker";
-/// Starts Light Chase.
-pub const PLAY_LIGHT_CHASE: &str = "Play Light Chase";
-/// Starts a Light Chase round's clock.
-pub const START_ROUND: &str = "Start round";
 /// Switches Game Mode (Spout) on from the launcher.
 pub const CONNECT_OWN_GAME: &str = "Connect your own game";
 /// The game sound effects' loudness.
 pub const SFX_VOLUME: &str = "Game sound volume";
 
+/// The narrowest a game's tile is drawn.
+const TILE: f32 = 200.0;
+
 /// The Arcade launcher: a tile for each built-in game with its Play button, then one for your
-/// own game over Spout.
+/// own game over Spout, in as many columns as the panel has room for.
 fn launcher(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
-    ui.horizontal_wrapped(|ui| {
-        for kind in GameKind::ALL {
-            tile(ui, kind.title(), kind.blurb(), |ui| {
-                play_button(ui, editor, actions, kind);
-            });
-        }
-        tile(
-            ui,
-            "Your own game",
-            "Unity or another engine, drawn on your walls over Spout.",
-            |ui| connect_button(ui, editor),
-        );
-    });
+    let tiles: Vec<Option<GameKind>> = GameKind::ALL
+        .into_iter()
+        .map(Some)
+        .chain(std::iter::once(None))
+        .collect();
+    let held = editor.game.pads.pads.iter();
+    let held = held.filter(|p| p.role.player().is_some()).count();
+    // One button stands out: the first game that everybody with a controller can play.
+    let suits = |kind: &GameKind| held <= usize::from(most_players(*kind));
+    let first = GameKind::ALL.into_iter().find(suits);
+    if held > 1 {
+        let room = editor.room_for_players();
+        ui.label(RichText::new(format!("Room for {room} on this wall")).small())
+            .on_hover_text(
+                "How many can play on your mapped surfaces without standing on each other. \
+                 More may join: it is only a little crowded",
+            );
+    }
+    let gap = ui.spacing().item_spacing.x;
+    let room = ui.available_width();
+    let columns = ((room + gap) / (TILE + gap)).floor().max(1.0);
+    let width = (room - gap * (columns - 1.0)) / columns;
+    for row in tiles.chunks(columns as usize) {
+        ui.horizontal_top(|ui| {
+            for game in row {
+                match *game {
+                    Some(kind) => {
+                        let players = Some(for_whom(kind, held));
+                        tile(ui, width, players, kind.blurb(), |ui| {
+                            play_button(ui, editor, actions, kind, first == Some(kind));
+                        });
+                    }
+                    None => tile(
+                        ui,
+                        width,
+                        None,
+                        "Unity or another engine, drawn on your walls over Spout.",
+                        |ui| connect_button(ui, editor),
+                    ),
+                }
+            }
+        });
+    }
 }
 
-/// One game in the launcher: its name, a line about it, and its button.
-fn tile(ui: &mut egui::Ui, name: &str, blurb: &str, button: impl FnOnce(&mut egui::Ui)) {
+/// How many can play `kind`, and how many of the `held` controllers that are on that means.
+fn for_whom(kind: GameKind, held: usize) -> String {
+    let most = usize::from(most_players(kind));
+    let players = kind.players();
+    match held {
+        0 => players.to_string(),
+        1 => format!("{players}. Your controller plays"),
+        n if n <= most => format!("{players}. All {n} of your controllers play"),
+        n => format!("{players}. {most} of your {n} controllers at a time"),
+    }
+}
+
+/// One game in the launcher, `width` across: the button that names it, who can play it and a
+/// line about it.
+fn tile(
+    ui: &mut egui::Ui,
+    width: f32,
+    players: Option<String>,
+    blurb: &str,
+    button: impl FnOnce(&mut egui::Ui),
+) {
+    const MARGIN: i8 = 8;
     egui::Frame::new()
         .fill(crate::theme::RAISED)
         .stroke(egui::Stroke::new(1.0, crate::theme::LINE))
         .corner_radius(egui::CornerRadius::same(6))
-        .inner_margin(egui::Margin::same(8))
+        .inner_margin(egui::Margin::same(MARGIN))
         .show(ui, |ui| {
-            ui.set_width(190.0);
+            // The frame's margins and its line are part of the tile.
+            ui.set_width((width - 2.0 * f32::from(MARGIN) - 2.0).max(40.0));
             ui.vertical(|ui| {
-                ui.label(RichText::new(name).family(crate::theme::strong_family()));
-                ui.label(RichText::new(blurb).weak().small());
-                ui.add_space(4.0);
                 button(ui);
+                if let Some(players) = players {
+                    ui.label(RichText::new(players).small());
+                }
+                ui.label(RichText::new(blurb).weak().small());
             });
         });
 }
 
-fn play_button(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions, kind: GameKind) {
-    let (label, hover) = match kind {
-        GameKind::RoomBreaker => (
-            PLAY_ROOM_BREAKER,
-            "Launch the built-in room-aware breakout game across your mapped walls, portals, \
-             and doors",
-        ),
-        GameKind::LightChase => (
-            PLAY_LIGHT_CHASE,
-            "Chase a light across your mapped surfaces; the controller buzzes as you close in, \
-             and a second pad races you",
-        ),
+fn play_button(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    actions: &mut Actions,
+    kind: GameKind,
+    stands_out: bool,
+) {
+    let button = if stands_out {
+        crate::theme::primary_button(ui, kind.play_label())
+    } else {
+        ui.button(kind.play_label())
     };
-    if crate::theme::primary_button(ui, label)
-        .on_hover_text(hover)
-        .clicked()
-    {
+    if button.on_hover_text(kind.blurb()).clicked() {
         // Starting it lets go of the keyboard focus, so Space and the arrows reach the game.
         editor.start_room_game(kind);
         if editor.open_outputs.is_empty() {
@@ -266,6 +370,10 @@ fn sfx_volume(ui: &mut egui::Ui, editor: &mut Editor) {
             editor.set_game_sfx_volume(volume);
         }
     });
+    ui.checkbox(&mut editor.game.pulse, PULSE).on_hover_text(
+        "A soft beat under Room Breaker, Light Chase, Cool Wall and Paint the Room that quickens \
+         towards the end. It stays out while your music plays.",
+    );
     ui.horizontal_wrapped(|ui| {
         let current = editor.game.sfx_route;
         let mut chosen = current;
@@ -291,6 +399,8 @@ fn sfx_volume(ui: &mut egui::Ui, editor: &mut Editor) {
     }
 }
 
+/// Switches the games' own quiet beat.
+pub const PULSE: &str = "Pulse under the games";
 /// Chooses where the game's sound effects play.
 pub const SFX_ROUTE: &str = "Game sounds";
 
@@ -348,8 +458,9 @@ fn external_body(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState)
                 ui.colored_label(
                     crate::theme::SIGNAL,
                     format!(
-                        "Receiving Spout \"{}\" across {count} surface(s).",
-                        standing.sender
+                        "Receiving Spout \"{}\" across {surfaces}.",
+                        standing.sender,
+                        surfaces = lumap_core::words::count(count, "surface")
                     ),
                 );
             }
@@ -384,6 +495,7 @@ fn external_body(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState)
         );
     }
     super::game_dev_ui::auto_sync(ui, editor);
+    super::game_dev_ui::check_my_game(ui, editor);
 
     ui.add_space(4.0);
     egui::Grid::new("lumap-game-settings")

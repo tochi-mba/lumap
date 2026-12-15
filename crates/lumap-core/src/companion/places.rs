@@ -17,7 +17,7 @@ pub struct RoomSurface {
     /// What the people in the room call it.
     #[serde(default)]
     pub nicknames: Vec<String>,
-    /// The scanned room features on it, as they are named ("ledge 2"): another way to name it.
+    /// The scanned room features on it, as they are named ("long ledge, upper left"): another way to name it.
     /// Empty with no scan.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<String>,
@@ -150,11 +150,11 @@ pub fn room_surfaces(project: &Project) -> Vec<RoomSurface> {
         .collect()
 }
 
-/// A named thing a projector's scan found in the room ("ledge 2"), where it sits in that
+/// A named thing a projector's scan found in the room ("long ledge, upper left"), where it sits in that
 /// projector's picture.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScannedPlace {
-    /// What it is called ("ledge 2", "the door").
+    /// What it is called ("long ledge, upper left", "the door").
     pub name: String,
     /// The projector whose scan found it.
     pub projector: String,
@@ -198,7 +198,7 @@ fn round(v: f64) -> f64 {
 }
 
 /// How a surface is offered as a candidate: `wall-left (surface 1, "the shelf", with
-/// ledge 2)`.
+/// long ledge, upper left)`.
 #[must_use]
 pub fn describe(s: &RoomSurface) -> String {
     let mut out = format!("{} (surface {}", s.id, s.number);
@@ -341,7 +341,7 @@ fn all_words(s: &RoomSurface) -> Vec<String> {
 }
 
 /// The surface `phrase` names: its id, its name in words, a nickname, "surface N" (the number
-/// listed), a scanned feature on it ("the door", "ledge 2", see [`attach_features`]), or a
+/// listed), a scanned feature on it ("the door", "long ledge, upper left", see [`attach_features`]), or a
 /// position on the projectors ("left", "top", "in front" is the largest, most central). An
 /// unclear phrase is answered with the candidates.
 pub fn resolve_place(surfaces: &[RoomSurface], phrase: &str) -> Result<String, Unclear> {

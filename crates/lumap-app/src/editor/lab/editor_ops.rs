@@ -196,6 +196,8 @@ pub(crate) fn run(
         Action::ScanControl { verb } => match verb.as_str() {
             "start" => {
                 app.start_scan(crate::editor::scan::Kind::Full, None, now)?;
+                // As for `/lab/scan`: nobody is at the screen to press "Scan anyway".
+                app.live.lab_scan = true;
                 Ok(Some(
                     json!({ "verb": "start", "running": app.scan_running() }),
                 ))
@@ -213,19 +215,11 @@ pub(crate) fn run(
                 ))
             }
             "retry" | "check_again" => {
-                let s = app
-                    .scan
-                    .as_mut()
-                    .ok_or_else(|| "No active scan.".to_string())?;
-                s.retry();
+                waiting_scan(app)?.retry();
                 Ok(Some(json!({ "verb": "retry" })))
             }
             "accept" | "scan_anyway" => {
-                let s = app
-                    .scan
-                    .as_mut()
-                    .ok_or_else(|| "No active scan.".to_string())?;
-                s.accept();
+                waiting_scan(app)?.accept();
                 Ok(Some(json!({ "verb": "accept" })))
             }
             _ => Err(format!(
@@ -276,6 +270,20 @@ pub(crate) fn run(
         }
         _ => Ok(None),
     }
+}
+
+/// The scan that waits for its camera to be put right, which the lab now answers for: from here
+/// on it is the lab's, and goes on with advice nobody at the screen would see.
+fn waiting_scan(app: &mut LumapApp) -> Result<&mut crate::editor::scan::ScanSession, String> {
+    use crate::editor::scan::Phase;
+    let scan = app
+        .scan
+        .as_mut()
+        .filter(|s| matches!(s.phase(), Phase::Adjust(_)))
+        .ok_or("No scan is waiting for an answer.")?;
+    app.live.lab_scan = true;
+    app.live.outcome = None;
+    Ok(scan)
 }
 
 fn parse_align_op(op: &str) -> Result<AlignOp, String> {

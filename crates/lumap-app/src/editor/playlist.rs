@@ -1,14 +1,16 @@
 //! In-app multi-show playlist coordinator: steps through `self.panels.playlist`, opens each
 //! show in sequence without losing live projector windows or services, starts cue 0, records
-//! ONLY entries that opted in (`entry.record`), and returns to Ambient at the end.
+//! the entries that opted in (`entry.record`) unless the recording policy is off, and returns
+//! to Ambient at the end.
 
-use super::record::Ask;
-use super::{Editor, LumapApp};
+use super::record::{Ask, Phase};
+use super::{Editor, LumapApp, Pending};
+use crate::settings::RecordPolicy;
 use lumap_core::playlist::{PlaylistCommand, PlaylistEntry};
 use std::path::PathBuf;
 use std::time::Instant;
 
-/// Actions triggered by the Show playlist UI card.
+/// Actions triggered by the Setlist card.
 #[derive(Debug, Clone, Copy)]
 pub enum PlaylistAction {
     /// Add the currently open saved show file to the playlist.
@@ -77,10 +79,10 @@ impl LumapApp {
                 self.panels.playlist.playlist.move_down(i);
             }
             PlaylistAction::PlayFrom(i) => {
-                self.live.playlist.last_tick = Some(now);
-                self.live.playlist.show_started = false;
-                if let Some(cmd) = self.panels.playlist.start_from(i) {
-                    self.apply_playlist_command(cmd, now);
+                // Asked once, when a person starts it: between its shows nobody may be there.
+                let first = !self.panels.playlist.phase.is_active() && !self.editor.show_mode;
+                if !first || self.editor.request(Pending::Playlist(i)) {
+                    self.play_playlist_from(i, now);
                 }
             }
             PlaylistAction::SkipNext => {
@@ -90,19 +92,37 @@ impl LumapApp {
                 }
             }
             PlaylistAction::Stop => {
+                let playing = self.live.playlist.active_recording;
+                let missed = playing.then(|| self.forget_next_recording()).flatten();
                 if self.live.playlist.active_recording && self.record.active() {
                     self.record_ask(Ask::Stop, super::record::By::Hand, now);
                 }
                 self.live.playlist.active_recording = false;
                 self.live.playlist.show_started = false;
                 self.panels.playlist.stop();
-                self.editor.status = "Playlist stopped.".into();
+                self.editor.status = missed.map_or_else(
+                    || "Playlist stopped.".into(),
+                    |missed| format!("Playlist stopped. {missed}"),
+                );
             }
             PlaylistAction::SaveSetlist => self.save_setlist(),
             PlaylistAction::OpenSetlist => self.open_setlist(),
             PlaylistAction::OpenLastSetlist => self.open_last_setlist(),
         }
         self.sync_setlist_countdown();
+    }
+
+    /// Plays the playlist from entry `i`. False when its show could not be opened.
+    pub(crate) fn play_playlist_from(&mut self, i: usize, now: Instant) -> bool {
+        self.live.playlist.last_tick = Some(now);
+        self.live.playlist.show_started = false;
+        let started = self
+            .panels
+            .playlist
+            .start_from(i)
+            .is_some_and(|cmd| self.apply_playlist_command(cmd, now));
+        self.sync_setlist_countdown();
+        started
     }
 
     /// Saves the playlist as a setlist file, where the save dialog says.
@@ -124,7 +144,8 @@ impl LumapApp {
     /// Opens a setlist file in place of the playlist. Not while the playlist runs.
     fn open_setlist(&mut self) {
         if self.panels.playlist.phase.is_active() {
-            self.editor.status = "Stop the playlist before opening another setlist.".into();
+            self.editor
+                .problem("Stop the playlist before opening another setlist.");
             return;
         }
         let Some(path) = self.panels.dialogs.pick_setlist() else {
@@ -136,16 +157,19 @@ impl LumapApp {
     /// Opens the setlist saved or opened last. Not while the playlist runs.
     fn open_last_setlist(&mut self) {
         if self.panels.playlist.phase.is_active() {
-            self.editor.status = "Stop the playlist before opening another setlist.".into();
+            self.editor
+                .problem("Stop the playlist before opening another setlist.");
             return;
         }
         let Some(path) = self.settings.last_setlist.clone() else {
-            self.editor.status = "No setlist has been saved or opened yet.".into();
+            self.editor
+                .problem("No setlist has been saved or opened yet.");
             return;
         };
         self.panels.last_setlist = super::setlist::LastSetlist::of(Some(&path));
         if !self.panels.last_setlist.there {
-            self.editor.status = format!("The last setlist is gone: {}", path.display());
+            self.editor
+                .problem(format!("The last setlist is gone: {}", path.display()));
             return;
         }
         self.open_setlist_at(&path);
@@ -199,9 +223,20 @@ impl LumapApp {
         self.sync_setlist_countdown();
     }
 
-    fn apply_playlist_command(&mut self, cmd: PlaylistCommand, now: Instant) {
+    /// Carries out what the playlist asks for. False when a show could not be opened.
+    fn apply_playlist_command(&mut self, cmd: PlaylistCommand, now: Instant) -> bool {
+        // A show over before its recording could begin: said beside what comes next.
+        let missed = self
+            .live
+            .playlist
+            .active_recording
+            .then(|| self.forget_next_recording())
+            .flatten()
+            .map_or_else(String::new, |missed| format!(". {missed}"));
         if self.live.playlist.active_recording && self.record.active() {
-            self.record_ask(Ask::Stop, super::record::By::Hand, now);
+            if self.record.phase() != Phase::Finishing {
+                self.record_ask(Ask::Stop, super::record::By::Hand, now);
+            }
             self.live.playlist.active_recording = false;
         }
         match cmd {
@@ -210,6 +245,7 @@ impl LumapApp {
                 match Editor::open_with(&p, self.editor.cameras.clone()) {
                     Ok(mut next) => {
                         self.reset_placed_check();
+                        self.editor.keep_unsaved();
                         next.adopt_services(&mut self.editor);
                         next.show_mode = self.editor.show_mode;
                         next.open_outputs.clone_from(&self.editor.open_outputs);
@@ -220,25 +256,36 @@ impl LumapApp {
                         let clock = self.editor.sources.time();
                         self.live.playlist.show_started = self.editor.cue_go(0, clock);
                         self.editor.tick_show(clock);
-                        // Nothing recorded unless the playlist entry explicitly asks for it.
-                        if record {
+                        // A film of the whole evening goes on: it is not this show's to stop.
+                        let off = self.settings.record_policy == RecordPolicy::Off;
+                        // One that is being finished is followed by this show's own.
+                        let free = !self.record.active() || self.record.phase() == Phase::Finishing;
+                        if record && !off && free {
                             self.record_ask(Ask::Start, super::record::By::Hand, now);
                             self.live.playlist.active_recording = self.record.active();
                         }
-                        self.editor.status = format!("Playlist: playing {}", self.editor.title());
+                        self.editor.status =
+                            format!("Playlist: playing {}{missed}", self.editor.project.name);
+                        true
                     }
                     Err(e) => {
                         self.panels.error = Some(format!("Playlist could not open {path}: {e}"));
                         self.panels.playlist.stop();
+                        false
                     }
                 }
             }
             PlaylistCommand::ReturnToAmbient => {
                 self.live.playlist.show_started = false;
-                if self.editor.current_ambient_drawable() {
+                if self.editor.project.ambient_has_pieces() {
                     self.editor.ambient_show(true);
                 }
-                self.editor.status = "Playlist finished — returned to ambient.".into();
+                self.editor.status = if missed.is_empty() {
+                    "Playlist finished - returned to ambient.".into()
+                } else {
+                    format!("Playlist finished{missed}")
+                };
+                true
             }
         }
     }
@@ -262,6 +309,8 @@ mod tests {
                 .put(lumap_core::project::Piece::new("bg", &surf, &src));
         }
         p.cues.push(Cue {
+            role: None,
+            wait_for_go: false,
             id: "c1".into(),
             name: "First".into(),
             fade_seconds: 0.0,
@@ -280,7 +329,7 @@ mod tests {
         let show_b = write_show(dir.path(), "b.lumap.toml", "Show B", true);
 
         let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
-        app.settings.record_shows = true;
+        app.settings.record_policy = RecordPolicy::PlaylistOptIn;
 
         let mut e0 = PlaylistEntry::new(show_a.display().to_string());
         e0.gap_seconds = 0.5;

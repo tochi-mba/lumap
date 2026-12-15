@@ -172,6 +172,9 @@ mod tests {
             "unity/README.md",
             "unity/LumapStage.cs",
             "unity/LumapVisionOsc.cs",
+            "unity/LumapSpout.cs",
+            "unity/LumapInput.cs",
+            "unity/LumapWarpOutput.cs",
             "unity/LumapHaptics.cs",
             "unity/LumapBakedWarpBinder.cs",
             "unity/builtin/LumapBakedWarp.shader",
@@ -198,7 +201,19 @@ mod tests {
         assert!(read("unity/urp/LumapBakedWarpURP.shader").contains("UniversalPipeline"));
         assert!(read("unity/hdrp/LumapBakedWarpHDRP.shader").contains("HDRenderPipeline"));
         assert!(read("unity/LumapStage.cs").contains("corners_flat"));
-        assert!(read("unity/LumapVisionOsc.cs").contains("/lumap/gamepad/steer"));
+        // What the scripts listen for is what lumap sends.
+        for script in ["unity/LumapVisionOsc.cs", "godot/lumap_osc.gd"] {
+            let text = read(script);
+            for address in [
+                "/lumap/gamepad/steer",
+                "/lumap/stage/point/0",
+                "/lumap/stage/hand/0",
+                "/lumap/player/",
+                "/lumap/hello",
+            ] {
+                assert!(text.contains(address), "{script}: {address}");
+            }
+        }
         assert!(read("unity/LumapHaptics.cs").contains("\"release\""));
         let readme = read("README.md");
         assert!(readme.contains("`logo`: portal (chosen)"), "{readme}");

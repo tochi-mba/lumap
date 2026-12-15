@@ -1,4 +1,4 @@
-//! Presenter: shows the lab's work in the editor window the way a person clicking would look —
+//! Presenter: shows the lab's work in the editor window the way a person clicking would look -
 //! switches to the step, selects the target, scrolls the control into view through AccessKit, and
 //! draws a fading `SIGNAL` ring round it for ~700 ms.
 //!
@@ -6,6 +6,7 @@
 //! and never draws on projector windows.
 
 use super::super::panels::shell::Workspace;
+use super::super::panels::steps::content_features::TITLE;
 use super::super::panels::steps::map::{ADD_MENU, TOOLS_MENU};
 use super::super::{LumapApp, Selection};
 use super::{guard, plugin};
@@ -148,6 +149,7 @@ pub fn place_for_address(addr: &ParamAddress, project: &Project) -> Place {
                 ["contrast"] => (Some("Contrast".into()), Some(oid.clone())),
                 ["gamma"] => (Some("Gamma".into()), Some(oid.clone())),
                 ["sharpen"] => (Some("Sharpness".into()), Some(oid.clone())),
+                ["linear_light"] => (Some("Mix in linear light".into()), Some(oid.clone())),
                 ["gain", "r"] => (Some("Red gain".into()), Some(oid.clone())),
                 ["gain", "g"] => (Some("Green gain".into()), Some(oid.clone())),
                 ["gain", "b"] => (Some("Blue gain".into()), Some(oid.clone())),
@@ -268,9 +270,16 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
             fallback: Some("Design".into()),
             ..Default::default()
         },
-        // "Balance levels" and "Pin a point" are items of the toolbar's "Tools" menu.
+        // "Even out bright and pale" and "Pin a point" are items of the toolbar's "Tools" menu.
         Action::BalanceLevels => simple(Some(Workspace::Design), TOOLS_MENU, Some("Design")),
         Action::FollowCamera { .. } => simple(None, "Re-align", None),
+        Action::RoomEdge { projector, .. } => Place {
+            step: Some(Workspace::Design),
+            output: projector.clone(),
+            control: Some(TITLE.into()),
+            fallback: Some("Design".into()),
+            ..Default::default()
+        },
         Action::SquareSurface { surface, .. }
         | Action::SnapEdges { surface, .. }
         | Action::MakeLevel { surface } => Place {
@@ -391,7 +400,7 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
         Action::StoreCue { .. } => Place {
             step: Some(Workspace::Perform),
             select: Some(Selection::None),
-            control: Some("Store this look".into()),
+            control: Some("Keep this look as a new cue".into()),
             fallback: Some("Perform".into()),
             ..Default::default()
         },
@@ -411,7 +420,7 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
             step: Some(Workspace::Rig),
             select: Some(Selection::Output(projector.clone())),
             output: Some(projector.clone()),
-            control: Some("Gamma match".into()),
+            control: Some("Match the greys".into()),
             fallback: Some("Rig".into()),
             ..Default::default()
         },
@@ -453,9 +462,7 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
             simple(Some(Workspace::Rig), ctl, Some("Rig"))
         }
         Action::CameraRotation { .. } => simple(Some(Workspace::Rig), "Rotate right", Some("Rig")),
-        Action::Recording { .. } => {
-            simple(Some(Workspace::Perform), "Record the show", Some("Perform"))
-        }
+        Action::Recording { .. } => simple(Some(Workspace::Perform), "Record now", Some("Perform")),
         Action::Ambient { .. } => simple(Some(Workspace::Ambient), "Room: On Now", Some("Ambient")),
         Action::AmbientPut { .. } => {
             simple(Some(Workspace::Ambient), "Add to ambient", Some("Ambient"))
@@ -686,6 +693,7 @@ mod tests {
                 "contrast",
                 "gamma",
                 "sharpen",
+                "linear_light",
                 "gain/r",
                 "blend/left/width",
                 "blend/gamma",

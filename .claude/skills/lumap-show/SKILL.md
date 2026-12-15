@@ -5,7 +5,7 @@ description: Make a projection-mapping show or interactive room game with lumap 
 
 # Making a show with lumap
 
-You drive the real editor through its lab service (`lumap --lab`, see `docs/lab.md`), write the
+You drive the real editor through its lab service (`lumap --lab`, see `docs/developers/lab.md`), write the
 show file yourself, and judge everything through the camera. The work has two halves that must
 not be mixed up:
 
@@ -78,9 +78,13 @@ $LQ scan                           # scan, wait, save
 $LQ logs
 ```
 
-It replaces every camera's device name in what it prints. `lab.py get /lab/state`,
-`/lab/camera.json` and `/lab/logs` print the name raw: do not use them. Where a section below
-shows `python scripts/lab/lab.py act ...` or `snap`, `$LQ act ...` and `$LQ snap` do the same.
+The lab never tells a camera's device name: every answer says `camera 1`, `camera 2`, and an
+action may name a camera that way. Where a section below shows `python scripts/lab/lab.py act ...`
+or `snap`, `$LQ act ...` and `$LQ snap` do the same.
+
+A `409` that says "The person at the editor is ..." is the owner at work in the window (dragging,
+typing, Settings open): wait and ask again, never click round it. Your own caret, dialogs and
+scans never cause one.
 
 ## 0. Brief
 
@@ -124,7 +128,7 @@ profile takes half an hour). Then:
 - The projector needs an output whose `placement` is the projector's display (the user's rig:
   Display 2, 1920x1080, `[outputs.placement]` with `monitor = "\\\\.\\DISPLAY2"`, `x = 1920`,
   `y = 0`, `fullscreen = true`). Open its window with `{"do":"open_window","projector":"<id>"}`.
-  **Never send `open` and `open_window` in the same `act` batch from the Home screen** — send
+  **Never send `open` and `open_window` in the same `act` batch from the Home screen** - send
   `open`, wait ~1 s, then `open_window` (batching them panics `egui-0.37.0`).
 - On Windows, launching `lumap.exe` from a non-interactive/hidden background shell can spawn it
   with `MainWindowHandle = 0` (no visible editor or projector window on the user's desktop). If
@@ -176,7 +180,7 @@ frame, so change `picture_scale` or `frame` only where no glow keeps time with t
 
 ### A Wi-Fi action camera (`ActionCam_*`)
 
-It is not a webcam, and treating it like one costs its picture (`docs/multi-camera.md`, "What
+It is not a webcam, and treating it like one costs its picture (`docs/rig/action-camera.md`, "What
 this camera is like"; the measurements are Sightline's `docs/PROTOCOL.md` in `../sightline`).
 
 - It gives its live picture to ONE connection each time it is switched on. Never point
@@ -264,13 +268,16 @@ make that file yourself (and remove it) around close-up scans and wall checks to
 another session makes the camera's frames arrive late, and a photo then shows the previous
 stripe pattern without any error.
 
-Before a scan starts, lumap checks the framing. It can answer `{"ok": false, "adjust": ["Something
-is blocking the right side of the projection..."], "coverage": 0.27}` and wait (the state's
-`scan` then says `Adjust`). That is not a failed scan. An open doorway or a dark gap inside the
-projector's picture trips it. `lq.py scan` waits 20 s and clicks "Scan anyway" for you; by hand
-it is `$LQ click "Scan anyway"` (the body of `POST /lab/ui` is ONE object, `{"kind": "click",
-"label": "Scan anyway"}`, never a list). Only ask the user to move something when a photo shows
-a thing really standing in the beam. The `coverage` in that answer (the lit share of the
+Before a scan starts, lumap checks the framing. A scan you start goes on in spite of advice (an
+open doorway or a dark gap inside the projector's picture trips the check) and gives it back as
+`warnings`: only ask the user to move something when a photo shows a thing really standing in the
+beam. It stops only when the camera sees nothing of the projector's light: the answer is then
+`{"ok": false, "adjust": ["The camera can't see the projector's light..."], "coverage": 0}` and the
+state's `scan` says `Adjust`. `lq.py scan` prints the advice, gives the wall back and exits 1. By
+hand, point the camera at the wall and send `{"do": "scan_control", "verb": "retry"}`, or
+`"cancel"` to stop; with no answer the scan stops by itself after two minutes, and everything else
+in the lab works meanwhile. (The body of `POST /lab/ui` is ONE object, `{"kind": "click",
+"label": "Close"}`, never a list.) The `coverage` in that answer (the lit share of the
 camera's picture) is not the `coverage` of a finished scan (the share of the projector that was
 read, 0.98 on the rig).
 
@@ -342,7 +349,11 @@ running (the ambient scene steps aside for them); during a show they refuse. Old
 refuse whenever live: `leave_live`, check, `go_live`, `{"do":"ambient","on":true}`. By day an
 older build's `moved: true` with a `size` far under 1 is false (pale surfaces barely brighten,
 so the footprint shrinks to the dark things: 0.34 on an unmoved projector here); newer builds
-say `moved: null`, "cannot tell in this light". Believe a photo of a fitted outline.
+say `moved: null`, "cannot tell in this light". Believe a photo of a fitted outline. Newest
+builds add `answer`: `in_the_way` means a person, a cat or a chair is in the light (ask them to
+step out and check again; nothing is wrong), and only `moved` is a projector that moved. The
+check refuses while the wall is blacked out. lumap starts it by itself only with
+`/ambient/check_position` on (off in every show until asked), never at night or in a resting room.
 
 ## 5. Find each object precisely
 
@@ -401,7 +412,8 @@ Two ways, and the brief decides:
   ```
 
   Both finish in the background: wait until `music.songs` lists the songs and `music.making` is
-  `null` in `GET /lab/state`. `"minutes": N` sets a length (it runs as long as the music, or ten
+  `null` in `GET /lab/state`. While a show is on, a new one waits for its end
+  (`music.ready_and_waiting` says until when): send `stop_show` first. `"minutes": N` sets a length (it runs as long as the music, or ten
   minutes without any). `clear_show` takes it out again; making it again replaces it and leaves
   your own surfaces, content and cues alone.
 - **A designed piece**: follow `references/content.md`: a film drawn in projector space with the
@@ -526,6 +538,8 @@ camera the one you chose. `GET /lab/projector/<id>.png` is the exact frame sent 
 Cues hold live parameters only (opacity, visibility, master, blackout, levels, playback). The
 pattern that works: `ready` (film paused, surfaces dark) → `roll` (play, `/source/<id>/restart`) →
 scenes → `dark`. Store them in the file or with `store_cue` after setting values with `param`.
+In a show that runs itself `store_cue` goes in at the playhead (or a bar after the selected cue,
+`{"do":"select","cue":"..."}`), and every other cue keeps its time: read `show.status` for where.
 
 A cue with `follow_seconds` sends the next one by itself that long after its own GO, so a run
 of them is a timeline, and the show's `[soundtrack]` plays along it from GO on the first cue
@@ -606,7 +620,7 @@ $LQ act '[{"do":"save"}]'
   ones as "In daylight" in section 4 says), put them all on the same surface with
   `"when":"dawn"` and so on (or `"from":6.5,"until":9`), and leave the clock without `when` so
   it shows all day. To look at one now: `{"do":"ambient","hour":23.5}`; `"hour":null` gives it
-  back to the clock. Check with `$LQ state ambient`: `hour` is the hour it is at, and exactly
+  back to the clock (it goes back by itself after ten minutes). Check with `$LQ state ambient`: `hour` is the hour it is at, and exactly
   one film's `drawn` must be true.
 - Sound: a piece carries one with `"sound":{"path":"birds.ogg","level":0.6,"depth":0.3}`
   on `ambient_put` (`depth` 0 is the near wall, 1 far down the hallway; `"at":[x,y]` in 0 to 1
@@ -671,7 +685,7 @@ A calibrated room can run games across its mapped surfaces in two ways (`referen
    with `A`/`D` or `ArrowLeft`/`ArrowRight`, `Space` to launch, `R` to restart, `Esc` to stop,
    drag on the editor canvas, or point a hand / flashlight in view of the camera. The banner
    over the canvas has *Pause game*, *Mute SFX* and *Exit to wall* (gives the wall back);
-   the Design workspace pauses the game (`docs/controllers.md`).
+   the Design workspace pauses the game (`docs/rig/controllers.md`).
 2. **External engines (Unity / Spout + OSC).** Export the calibrated layout with
    `lumap export-stage <show.lumap.toml> --out <dir>` (writes `stage.json` + `stage_template.png`),
    copy `examples/unity-starter/` scripts into Unity, enable **Game Mode** in lumap, and keep

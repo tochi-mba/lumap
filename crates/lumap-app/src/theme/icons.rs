@@ -317,7 +317,7 @@ pub fn icon_button(
     tint: Color32,
     accessible_label: &str,
 ) -> Response {
-    let hit = size.max(20.0);
+    let hit = size.max(super::switches::TARGET);
     let (rect, resp) = ui.allocate_exact_size(vec2(hit, hit), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, accessible_label));
     if ui.is_rect_visible(rect) {

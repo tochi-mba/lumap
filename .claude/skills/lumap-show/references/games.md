@@ -17,6 +17,11 @@ physical wall using `source_quad` perspective warps.
 - Every surface includes `bounds` (`[x, y, w, h]` normalised 0..1), `corners` (4 normalised quad
   points), and `aspect_ratio` (rectified physical ratio so sprites/UI never stretch).
 
+- Built-in games besides Room Breaker (`lumap-core::arcade`, each in its own file behind
+  `RoomGame`): `light_chase`, `echo_the_room`, `cool_wall`, `paint_the_room`, `beat_catch`,
+  `mote_fetch`. All but Light Chase share `table.rs`
+  (which surfaces, cursors, queues) and `words.rs` (labels, score lines, prompts). Start one by
+  name with the command `play_room_game`; `GET /v1/state` game `hud.game` says which one runs.
 - Room Breaker's difficulty is `/game/difficulty` (`chill` default, `normal`, `arcade`;
   `lumap-core::arcade::Difficulty`). Most people at a show want Chill: leave it there unless the
   user asks for a harder game. `RoomBreaker::from_stage_kit` alone plays Normal (the arcade
@@ -64,12 +69,12 @@ non-blocking UDP OSC to `osc_host:osc_port`:
   shared mode while **4 Show** or Game Mode is open. Headless tests skip spawning the child helper
   whenever `live.keep_awake == false`.
 - **Several controllers and roles** (`gamepad/devices.rs`, `lumap-core::haptics::roles`,
-  `lumap-session::state::pads`, user page `docs/controllers.md`): every XInput slot and every
+  `lumap-session::state::pads`, user page `docs/rig/controllers.md`): every XInput slot and every
   DSU slot (told apart by slot `pkt[20]` and MAC `pkt[24..30]`) is one card with a role (Player
   1..4, Room lamp, Show remote, Off), kept by id in `[[game.controller_roles]]`. Room effects,
   the light bar, locating and Tesla-arc rumble follow the room pad (room lamp, else Player 1);
   rules follow the show remote (else Player 1). Shaped rumble: `/game/rumble "clip:heartbeat"`
-  (`HapticClip` presets). Sticks arrive raw; each pad's rest measured by *Centre sticks* (settings file, by pad id) is taken off in `set_pads` (`gamepad/rest.rs`), then `/game/deadzone` is the only deadzone. DualSense
+  (clips saved with the show, then `HapticClip` presets). Sticks arrive raw; each pad's rest measured by *Centre sticks* (settings file, by pad id) is taken off in `set_pads` (`gamepad/rest.rs`), then `/game/deadzone` is the only deadzone. DualSense
   (`PID_0CE6`/`0DF2`) light bar reports are built in Rust (`gamepad/dualsense.rs`).
 - **Granular dual-motor vibration, Hz pulse rate & lightbar control:**
   - `RumblePulse` (`crates/lumap-core/src/haptics.rs`) supports independent `left`/`right` motors
@@ -106,13 +111,13 @@ non-blocking UDP OSC to `osc_host:osc_port`:
     two stored enums (`LampChoice` in `crates/lumap-core/src/haptics/choice.rs`): *Follow Show*
     (*Hold my shade* = `LampMode::Manual`), *Ambient Glow* (*Fixed shade* = `Fixed`, *Solar Sun*
     = `DayCycle`, which follows today's sunrise and sunset when the Ambient schedule follows the
-    real sun), *Light Bridge*, *Lamp Off*; *Glow through shows* = `LampMode::Ambient`. OSC, the
+    real sun), *Light Bridge*, *Lamp off*; *Glow through shows* = `LampMode::Ambient`. OSC, the
     phone and `/lab/act` still send `mode` and `ambient`. A shade chip that another owner would
     cover switches the lamp to Follow Show holding it, so the colour is seen.
   - **`/lab` rig automation:** `GET /lab/state` exposes `game.*` (Game Mode, HUD, controller
     status + location, lamp, Light Bridge phase) and `automations.*`, `POST /lab/locate_controller`
     runs the dark->white optical beacon scan, and `POST /lab/act` accepts `{"do": "game", ...}`,
-    `{"do": "lamp", ...}`, `{"do": "rule", ...}`, and `{"do": "notify", ...}` (see `docs/lab.md`).
+    `{"do": "lamp", ...}`, `{"do": "rule", ...}`, and `{"do": "notify", ...}` (see `docs/developers/lab.md`).
   - **Automations (`When -> Then` IFTTT & notifications, on the Ambient workspace):**
     `crates/lumap-core/src/rules/` + `crates/lumap-session/src/state/rules.rs` (and
     `rules_watch.rs`, which turns the clock, sun, battery, Wi-Fi, room, music and rig into
@@ -121,13 +126,19 @@ non-blocking UDP OSC to `osc_host:osc_port`:
     `{"do": "notify", ...}`, or the card's tester), cues, Ambient transitions, camera zones/gestures,
     controller buttons, and time-of-day shifts to controller rumble, `"Notification"` priority
     lightbar flashes, projector wall toasts, cues, and parameters with per-rule cooldowns.
-  - **Controller Location Beacon Scan (`crates/lumap-app/src/editor/scan/beacon.rs`):** When a
-    controller is connected during a room scan, lumap offers `"Also locate controller light"`
-    before scanning (or a prompt card when the scan lands, plus a standalone 1-second locate
-    button in Setup and Step 4). `lumap_vision::spots::locate_beacon` turns the controller lightbar
-    dark -> bright white `[255, 255, 255]`, subtracts baseline frames, projects the centroid
-    through `Correspondence` onto mapped surfaces and `stage.json` (`controller_location`), and
-    marks the Map canvas with a `"DS4"` pin.
+  - **Any number of controllers, any number of them lamps** (`docs/controllers.md`): roles per
+    controller in `[[game.controller_roles]]`, each lamp's place, colour, brightness and buzz in
+    `[[game.lamps]]` (`lumap-core/src/game/lamps.rs`), what each light bar shows in
+    `lumap-session/src/state/lamps.rs`. To choose a lamp press *Use as a lamp* on its card.
+  - **A player who drops out** (`lumap-session/src/state/game_players.rs`): a built-in game holds
+    still and `GET /lab/state` says who in `game.waiting_for`. How many a game takes is
+    `lumap_core::arcade::most_players`, the players' colours `arcade::player_rgb`: a new game
+    gives its number there and draws with those colours.
+  - **Locating lamps (`crates/lumap-session/src/scan/beacon.rs`):** every light bar goes dark, one
+    lamp at a time turns white, `lumap_vision::spots::locate_beacon` finds it, and it is put on
+    the mapped surfaces and in `stage.json` (`lamps`; `controller_location` is the first).
+    `POST /lab/locate_controller` does all of them, `{"pad": "<name>"}` one. One that has no
+    light bar, or that the camera does not see, says so on its card and is placed by hand.
   - **DS4Windows 3.9.9 notes:** set DS4Windows Lightbar Mode to `Passthru` if DS4Windows' `DS4Win`
     mode resets custom colours; keep DS4Windows' optional `UseOSCServer`/`UseOSCSender` off (or
     off ports `9000`/`9001`) so lumap OSC (`9000`) and Vision OSC (`9001`) can bind cleanly.

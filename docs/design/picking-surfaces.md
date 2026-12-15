@@ -1,0 +1,33 @@
+---
+updated: 2026-12-15
+related: [../rig/scan.md, masks-and-pins.md]
+---
+# Pick surfaces from the scan
+
+Make a surface by clicking a real thing in the photo of the room.
+
+## Picking surfaces from the scan
+
+All of these are in Design, the toolbar's *Tools* menu, and need a scan of the projector you are on.
+
+**Find surfaces.** The scan looks for flat areas in the room. *Find surfaces* (with the count in
+brackets) shows them as dashed outlines, and a strip in the canvas corner says how many areas
+were found. Click one for *Combine all into one*, *Use only this*, *Keep all ... separate* or
+*Cancel*; the strip itself has *Combine into one surface*, *Add as separate surfaces* and
+*Hide*. *Keep light off depth edges* (on by default) pulls in the sides that run along a step
+back in the room, so light meant for an object does not spill onto the wall behind it.
+*Found surfaces* in *Overlays* shows the same outlines.
+
+**Pick Surface.** Click any object in the wall photo and lumap outlines the patch of similar
+colour around the click. *Tolerance* sets how alike the colours must be; *Edge trim* pulls the
+outline in or pushes it out by a few pixels. Then *Make a surface*, or, with a surface selected,
+*Cut it out of* that surface (light stays off the object). *Done* or Esc leaves the tool.
+
+**Pin a point** and **Even out bright and pale** are in the same menu: a pin marks a spot of the real
+wall (a light switch, a frame corner) on the selected surface and gives it a name, so content can
+be aimed at it; *Even out bright and pale* brings pale surfaces down so they do not glare
+beside dark ones, from how much light each sent back in the scan.
+
+**What can go wrong.** Pick Surface works on colour, not depth: a white box on a white wall
+leaks into the wall. Lower *Tolerance*, click nearer the middle of the object, or draw the
+surface by hand. Find surfaces finds flat areas only; a bowl or a curtain will not appear.

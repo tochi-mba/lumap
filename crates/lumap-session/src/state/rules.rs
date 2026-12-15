@@ -87,6 +87,8 @@ pub struct RuleRuntime {
     pub flashes: Vec<SurfaceFlash>,
     /// Re-entrancy guard preventing rule actions from triggering recursive rule storms.
     dispatching: bool,
+    /// What the rule tried last found, to put back.
+    pub(super) tried: Option<super::rule_tries::RuleTry>,
     /// Edge detector for Ambient mode visibility transitions.
     prev_ambient_showing: Option<bool>,
     /// Previous controller button mask for rising-edge button triggers.
@@ -283,7 +285,8 @@ impl Editor {
         true
     }
 
-    /// Dispatches camera zone & gesture rising edges into the IFTTT engine.
+    /// Tells the rules which camera zones and gestures were just pressed, whether or not they
+    /// are also tied to something with Camera learn.
     pub fn dispatch_camera_rules(&mut self, edges: &[CamEvent], now_s: f64) {
         for e in edges {
             if e.value < 0.5 {

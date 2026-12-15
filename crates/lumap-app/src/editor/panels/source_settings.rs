@@ -131,13 +131,17 @@ pub(in crate::editor::panels) fn source_settings(
             speed,
             color,
             audio_reactive,
-        } => generator_controls(
-            ui,
-            editor,
-            id,
-            (*pattern, *speed, *color, *audio_reactive),
-            state.ui_mode.is_studio(),
-        ),
+            beats_per_cycle,
+        } => {
+            generator_controls(
+                ui,
+                editor,
+                id,
+                (*pattern, *speed, *color, *audio_reactive),
+                state.ui_mode.is_studio(),
+            );
+            beat_toggle(ui, editor, id, *pattern, *beats_per_cycle);
+        }
         SourceKind::Sequence { fps, path, .. } => {
             sequence_controls(ui, editor, id, actions, *fps, path);
         }
@@ -260,6 +264,41 @@ fn generator_controls(
         colour_menu(&cr, editor, id);
     });
     music_toggle(ui, editor, id, reactive, studio);
+}
+
+/// The label of the switch that holds a look with a pulse on the song's beats.
+pub const KEEP_THE_BEAT: &str = "Keep the song's beat";
+
+/// The switch that holds a look with a pulse on the beats of the song that plays; nothing for
+/// a look without one.
+fn beat_toggle(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    pattern: GeneratorKind,
+    beats: Option<f64>,
+) {
+    let Some((_, suits)) = pattern.cycle() else {
+        return;
+    };
+    let address = format!("/source/{id}/beats_per_cycle");
+    let mut on = beats.is_some();
+    let r = ui.checkbox(&mut on, KEEP_THE_BEAT).on_hover_text(format!(
+        "One round of the look lasts {:.0} beats of the song that plays, on its own beats. It \
+         runs at its speed while no song the show maker listened to is heard. OSC: {address}",
+        beats.unwrap_or(suits)
+    ));
+    if r.changed() {
+        editor.edit_source(id, |k| {
+            if let SourceKind::Generator {
+                beats_per_cycle, ..
+            } = k
+            {
+                *beats_per_cycle = on.then_some(suits);
+            }
+        });
+    }
+    param_menu(&r, editor, &address, None, plain);
 }
 
 /// The label of a generator's `audio_reactive` switch.

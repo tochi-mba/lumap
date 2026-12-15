@@ -1,6 +1,6 @@
 //! Plan beat-aligned multi-camera edits without re-rendering video frames.
 //!
-//! Reads per-bar musical energy and switches angles on bar lines—holding a wide shot on quiet
+//! Reads per-bar musical energy and switches angles on bar lines - holding a wide shot on quiet
 //! passages, stepping through available angles on energetic bars, and emitting stream-copy
 //! `ffmpeg` arguments (`-c copy`) plus a concat manifest targeting `<show> - take NN - cut.mp4`.
 

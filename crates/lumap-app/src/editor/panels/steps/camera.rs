@@ -1,12 +1,15 @@
 //! The camera in Setup: pick it, look through it to aim it, and start a scan of the room (the
 //! scan itself plays in the scan sheet, `panels::scan`).
 
-use super::super::super::camera::{CameraHub, CameraStatus};
+use super::super::super::camera::CameraHub;
 use super::super::super::scan::Kind;
 use super::super::super::Editor;
 use super::super::scan::CAREFULLY;
 use super::super::{Actions, PanelState};
+use super::camera_light;
 use eframe::egui::{self, RichText, Stroke};
+use lumap_core::words::count;
+use lumap_sources::camera_hub::Reason;
 use std::time::Instant;
 
 /// The camera card's one way into the Calibration Studio's checks, beside "Scan the room".
@@ -25,6 +28,9 @@ pub struct CamerasUiState {
     pub draft_role: lumap_core::project::CameraRole,
     /// Active inline rename `(slot_id, draft_text)`.
     pub renaming: Option<(String, String)>,
+    /// The main camera's picture is to be scrolled into view when it next shows: it has only
+    /// just been asked for.
+    pub bring_picture: bool,
     /// Extra cameras being looked through, by slot id.
     pub looking: std::collections::BTreeSet<String>,
     /// Action camera Wi-Fi: the adapters and networks found, and a join waiting for its yes.
@@ -83,26 +89,42 @@ fn card_body(
         }
         return;
     }
-    let chosen = editor.project.camera.device.clone();
+    let chosen = editor.project.camera.main_camera();
     let shown = if chosen.is_empty() {
         format!("{} (first camera)", names[0])
     } else {
-        chosen.clone()
+        editor.project.camera.main_camera_name()
     };
     ui.horizontal_wrapped(|ui| {
-        let cb_w = (ui.available_width() - 96.0).clamp(90.0, 175.0);
-        egui::ComboBox::from_label("Camera")
-            .width(cb_w)
-            .truncate()
-            .selected_text(shown)
-            .show_ui(ui, |ui| {
-                for n in &names {
-                    if ui.selectable_label(*n == chosen, n).clicked() {
-                        let n = n.clone();
-                        editor.edit(move |p| p.camera.device = n);
-                    }
-                }
-            });
+        // The box gets what the label leaves: a long camera name would otherwise take the whole
+        // row and leave the label a letter's width.
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let label_w = ui
+            .painter()
+            .layout_no_wrap("Camera".into(), font, crate::theme::TEXT)
+            .size()
+            .x;
+        let gap = ui.spacing().item_spacing.x;
+        let width = (ui.available_width() - label_w - gap).clamp(90.0, 175.0);
+        let combo = ui
+            .allocate_ui(egui::vec2(width, ui.spacing().interact_size.y), |ui| {
+                egui::ComboBox::from_id_salt("lumap-main-camera")
+                    .width(width)
+                    .truncate()
+                    .selected_text(shown)
+                    .show_ui(ui, |ui| {
+                        for n in &names {
+                            if ui.selectable_label(*n == chosen, n).clicked() {
+                                let n = n.clone();
+                                editor.edit(move |p| p.camera.choose_main_camera(n));
+                            }
+                        }
+                    })
+                    .response
+            })
+            .inner;
+        let label = ui.add(egui::Label::new("Camera").extend());
+        combo.labelled_by(label.id);
         if ui
             .small_button("Refresh")
             .on_hover_text("Look for cameras again")
@@ -119,43 +141,28 @@ fn card_body(
     } else {
         chosen
     };
-    let status = hub.status();
+    let health = hub.health(&device);
     ui.horizontal_wrapped(|ui| {
-        ui.toggle_value(&mut state.camera_preview, "Look through it")
-            .on_hover_text("Shows the camera's picture here, to aim it at the wall");
-        match &status {
-            CameraStatus::On { .. } => {
-                crate::theme::pill_tone(ui, "on", crate::theme::PillTone::Signal);
-            }
-            CameraStatus::Starting => {
-                crate::theme::pill_tone(ui, "starting", crate::theme::PillTone::Warning);
-            }
-            CameraStatus::Failed(e) => {
-                crate::theme::pill_tone(ui, "problem", crate::theme::PillTone::Live)
-                    .on_hover_text(e);
-            }
-            CameraStatus::Frozen { same_frames, .. } => {
-                crate::theme::pill_tone(ui, "frozen", crate::theme::PillTone::Live).on_hover_text(
-                    format!("Camera has sent {same_frames} identical frames in a row"),
-                );
-            }
-            CameraStatus::Off => {}
+        if camera_light::look_button(ui, state.camera_preview, camera_light::LOOK).clicked() {
+            state.camera_preview = !state.camera_preview;
+        }
+        if health.reason != Reason::Idle {
+            camera_light::pill(ui, &health);
         }
     });
-    if matches!(
-        status,
-        CameraStatus::Failed(_) | CameraStatus::Frozen { .. }
-    ) {
-        let problem = hub.problem(&device);
-        if let Some(rec) = super::super::scan::preflight::classify_camera_problem(
-            &status,
-            problem.as_deref(),
-            !names.is_empty(),
-        ) {
+    if health.reason.is_trouble() {
+        if let Some(rec) = super::super::scan::preflight::recovery(&health, !names.is_empty()) {
             super::super::scan::preflight::recovery_card(
                 ui, &rec, &names, &device, editor, hub, actions,
             );
         }
+    }
+    // Right under its button: further down it opened below the fold, where nobody saw it. The
+    // menu turns it on too, so what counts is that it has come on, not which control did it.
+    if !state.camera_preview {
+        state.cameras_ui.bring_picture = true;
+    } else if !state.scan_sheet {
+        preview(ui, editor, hub, state, &device);
     }
     ui.horizontal_wrapped(|ui| {
         let mut hold = state.camera_hold.is_some();
@@ -182,11 +189,9 @@ fn card_body(
             actions.camera_busy_toggle = true;
         }
     });
+    super::sees::row(ui, editor, actions, (&device, "the camera"));
     super::turn::row(ui, editor, hub, &device);
     super::camera_slots::lag_readout(ui, editor, &device);
-    if state.camera_preview && !state.scan_sheet {
-        preview(ui, editor, hub, state, &device);
-    }
     let scanned = editor
         .project
         .outputs
@@ -200,13 +205,16 @@ fn card_body(
                 .to_string()
         } else {
             format!(
-                "{scanned} of {} projector(s) scanned. Scan again after moving anything.",
-                editor.project.outputs.len()
+                "{scanned} of {projectors} scanned. Scan again after moving anything.",
+                projectors = count(editor.project.outputs.len(), "projector")
             )
         })
         .weak()
         .small(),
     );
+    if let Some(missing) = editor.scan_missing() {
+        ui.colored_label(crate::theme::LIVE, missing);
+    }
     ui.horizontal_wrapped(|ui| {
         if crate::theme::primary_button(ui, "Scan the room")
             .on_hover_text("Keep the camera and projectors still while it runs")
@@ -255,7 +263,7 @@ fn card_body(
     super::camera_slots::list_and_add_sheet(ui, editor, hub, state, actions, &names);
     if !state.scan_sheet {
         // The Calibration Studio shows the same section over this card: one on screen at a time.
-        super::camera_wifi::section(ui, editor, &mut state.cameras_ui, "Setup");
+        super::camera_wifi::section(ui, editor, &mut state.cameras_ui, "Rig");
     }
     super::super::scan::place_by_light::row(ui, editor, hub, state, actions);
     super::super::scan::walkaround_ui::section(ui, editor, hub, state, actions);
@@ -272,7 +280,7 @@ fn controller_scan_controls(
         return;
     }
     ui.add_space(4.0);
-    if editor.game.gamepad_state.connected {
+    if editor.lamps_to_look_for() {
         ui.checkbox(&mut state.locate_after_scan, "Also locate controller light")
             .on_hover_text(
                 "Turns the controller lightbar off then white right after scanning to pin its \
@@ -295,12 +303,10 @@ pub fn looking(ui: &mut egui::Ui) {
         .request_repaint_after(std::time::Duration::from_millis(50));
 }
 
-/// Under a camera that is not running: why, and that it comes back without being asked. The
-/// hub only tries again when a frame asks it to, so this keeps frames coming.
-fn still_trying(ui: &mut egui::Ui, hub: &CameraHub, device: &str) {
-    if let Some(why) = hub.problem(device) {
-        ui.label(RichText::new(why).weak().small());
-    }
+/// Under a camera that is not running: that it comes back without being asked. Why it is away
+/// stands in the box above. The hub only tries again when a frame asks it to, so this keeps
+/// frames coming.
+fn still_trying(ui: &mut egui::Ui) {
     ui.label(
         RichText::new("lumap keeps trying: the picture comes back by itself when the camera does.")
             .weak()
@@ -308,6 +314,19 @@ fn still_trying(ui: &mut egui::Ui, hub: &CameraHub, device: &str) {
     );
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_secs(1));
+}
+
+/// In place of the picture of a camera that has none to show.
+fn no_picture(ui: &mut egui::Ui, hub: &CameraHub, device: &str) {
+    if hub.is_lent(device) {
+        ui.label(RichText::new(super::camera_slots::LENT).weak());
+    } else if hub.starting(device) {
+        // The camera opens on a thread of its own: the picture is a few frames away.
+        ui.label(RichText::new("Starting the camera…").weak());
+    } else {
+        ui.label(RichText::new("The camera did not start.").color(crate::theme::LIVE));
+        still_trying(ui);
+    }
 }
 
 /// The camera's picture, with each scanned projector's footprint outlined in its colour.
@@ -320,20 +339,16 @@ fn preview(
 ) {
     let now = Instant::now();
     let Some(stream) = hub.ensure(device, now) else {
-        // The camera opens on a thread of its own: the picture is a few frames away.
-        if hub.starting(device) {
-            ui.label(RichText::new("Starting the camera…").weak());
-            return;
-        }
-        ui.label(RichText::new("The camera did not start.").color(crate::theme::LIVE));
-        still_trying(ui, hub, device);
+        no_picture(ui, hub, device);
         return;
     };
     if hub.problem(device).is_some() {
         ui.label(RichText::new("The camera stopped.").color(crate::theme::LIVE));
-        still_trying(ui, hub, device);
+        still_trying(ui);
     }
     let t = ui.input(|i| i.time);
+    let id = egui::Id::NULL.with(("lumap-camera-preview", device));
+    let last = camera_light::not_live(ui, id, &*stream, hub.health(device).reason, t);
     let stale = state
         .camera_tex
         .as_ref()
@@ -362,13 +377,21 @@ fn preview(
     let w = ui.available_width().min(320.0);
     let h = w * size.y / size.x.max(1.0);
     let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
-    ui.painter().image(
-        tex.id(),
-        rect,
-        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-        egui::Color32::WHITE,
+    if std::mem::take(&mut state.cameras_ui.bring_picture) {
+        response.scroll_to_me(None);
+    }
+    let name = "Camera picture";
+    camera_light::paint(ui, (rect, &response), tex.id(), last.as_deref(), name);
+    footprints(ui, editor, rect);
+    ui.label(
+        RichText::new("Aim it so every projector's picture is inside the frame.")
+            .weak()
+            .small(),
     );
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "Camera picture"));
+}
+
+/// Where the scans found each projector's picture, outlined over the camera's in `rect`.
+fn footprints(ui: &egui::Ui, editor: &Editor, rect: egui::Rect) {
     for (index, o) in editor.project.outputs.iter().enumerate() {
         let Some(scan) = editor.scans.get(&o.id) else {
             continue;
@@ -410,9 +433,4 @@ fn preview(
             ));
         }
     }
-    ui.label(
-        RichText::new("Aim it so every projector's picture is inside the frame.")
-            .weak()
-            .small(),
-    );
 }

@@ -6,7 +6,8 @@
 //! windows and all. Now the app notes what it has open as it runs, and a panic that comes out
 //! of the graphics library starts lumap again with the same show, the same projector windows
 //! and show mode if it was on. Edits come back from the autosave. One restart a minute at
-//! most, so a card that is truly gone does not become a loop.
+//! most, so a card that is truly gone does not become a loop. A live show whose frame is stuck
+//! comes back by the same road (see `crate::watchdog`), once in ten minutes at most.
 
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
@@ -15,6 +16,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Seconds that must pass before lumap restarts itself again.
 pub const QUIET: u64 = 60;
+/// Seconds that must pass before it restarts itself again because a live show was stuck.
+pub const QUIET_STUCK: u64 = 600;
 
 /// When lumap was last restarted (seconds since 1970).
 pub const AT: &str = "--resumed-at";
@@ -24,10 +27,24 @@ pub const PROJECT: &str = "--resume-project";
 pub const WINDOW: &str = "--resume-window";
 /// Show mode was on.
 pub const SHOW: &str = "--resume-show";
+/// The cue that was on the wall, by its id.
+pub const CUE: &str = "--resume-cue";
+/// The part of the frame a live show was stuck in.
+pub const STUCK: &str = "--resume-stuck";
 
-/// What was said after coming back.
-pub const SAID: &str = "The graphics card stopped answering, so lumap started again. The \
-    show and its projector windows are back; press GO to run it again.";
+/// What is said after coming back: why, and whether the show runs on by itself.
+pub fn said(stuck: Option<&str>, runs_on: bool) -> String {
+    let why = match stuck {
+        Some(part) => format!("lumap stopped answering (in {part}), so it started again."),
+        None => "The graphics card stopped answering, so lumap started again.".into(),
+    };
+    let now = if runs_on {
+        "The last cue runs again from its start."
+    } else {
+        "Press GO to run it again."
+    };
+    format!("{why} The show and its projector windows are back. {now}")
+}
 
 /// What the app had open.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -38,6 +55,10 @@ pub struct Resume {
     pub windows: Vec<String>,
     /// Show mode was on.
     pub show: bool,
+    /// The cue on the wall during a live show.
+    pub cue: Option<String>,
+    /// The part of the frame it was stuck in, when that is why lumap starts again.
+    pub stuck: Option<String>,
 }
 
 static OPEN: Mutex<Option<Resume>> = Mutex::new(None);
@@ -70,7 +91,11 @@ pub fn last(args: &[OsString]) -> Option<u64> {
 
 /// True when a restart is allowed at `now`: none before, or long enough ago.
 pub fn may(last: Option<u64>, now: u64) -> bool {
-    last.is_none_or(|then| now.saturating_sub(then) >= QUIET)
+    quiet_for(last, now, QUIET)
+}
+
+fn quiet_for(last: Option<u64>, now: u64, quiet: u64) -> bool {
+    last.is_none_or(|then| now.saturating_sub(then) >= quiet)
 }
 
 /// The arguments to start again with: the ones lumap was started with, less what an earlier
@@ -81,7 +106,7 @@ pub fn args(original: &[OsString], resume: &Resume, now: u64) -> Vec<OsString> {
     for arg in original {
         if skip {
             skip = false;
-        } else if [AT, PROJECT, WINDOW]
+        } else if [AT, PROJECT, WINDOW, CUE, STUCK]
             .iter()
             .any(|flag| arg == OsStr::new(flag))
         {
@@ -103,6 +128,12 @@ pub fn args(original: &[OsString], resume: &Resume, now: u64) -> Vec<OsString> {
     if resume.show {
         out.push(SHOW.into());
     }
+    for (flag, value) in [(CUE, &resume.cue), (STUCK, &resume.stuck)] {
+        if let Some(value) = value {
+            out.push(flag.into());
+            out.push(value.into());
+        }
+    }
     out
 }
 
@@ -112,29 +143,51 @@ pub fn after_panic(file: Option<&str>) {
     if !file.is_some_and(graphics) {
         return;
     }
+    if let Some(resume) = open() {
+        start_again(&resume, QUIET, "the graphics card stopped answering");
+    }
+}
+
+/// Called by the guard of a live show that has been stuck in `part` of a frame: starts lumap
+/// again with the same show, and ends this process. Returns when that is not to be done: it
+/// was done a short while ago, or the app is not running.
+pub fn after_stuck(part: &str) {
+    if let Some(resume) = open() {
+        let resume = Resume {
+            stuck: Some(part.into()),
+            ..resume
+        };
+        start_again(&resume, QUIET_STUCK, "a live show is stuck");
+    }
+}
+
+/// What the running app last said it has open.
+fn open() -> Option<Resume> {
     // A poisoned lock still holds what was open.
-    let open = match OPEN.lock() {
+    match OPEN.lock() {
         Ok(open) => open.clone(),
         Err(poisoned) => poisoned.into_inner().clone(),
-    };
-    let Some(resume) = open else {
-        return;
-    };
+    }
+}
+
+/// Starts lumap again with `resume` and ends this process, unless it was started again less
+/// than `quiet` seconds ago.
+fn start_again(resume: &Resume, quiet: u64, why: &str) {
     let original: Vec<OsString> = std::env::args_os().skip(1).collect();
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    if !may(last(&original), now) {
-        log::error!("the graphics card stopped answering again within a minute; not restarting");
+    if !quiet_for(last(&original), now, quiet) {
+        log::error!("{why} again within {quiet} s; not starting again");
         return;
     }
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
-    log::error!("the graphics card stopped answering; starting lumap again");
+    log::error!("{why}; starting lumap again");
     log::logger().flush();
     match std::process::Command::new(exe)
-        .args(args(&original, &resume, now))
+        .args(args(&original, resume, now))
         .spawn()
     {
         Ok(_) => std::process::exit(3),
@@ -170,6 +223,9 @@ mod tests {
         assert!(may(Some(940), 1000));
         // A clock that went back does not unlock a loop.
         assert!(!may(Some(2000), 1000));
+        // A stuck show waits longer.
+        assert!(!quiet_for(Some(400), 999, QUIET_STUCK));
+        assert!(quiet_for(Some(400), 1000, QUIET_STUCK));
         assert_eq!(last(&os(&["a.toml", AT, "940"])), Some(940));
         assert_eq!(last(&os(&["a.toml"])), None);
         assert_eq!(last(&os(&[AT])), None);
@@ -182,6 +238,8 @@ mod tests {
             project: Some(PathBuf::from("shows/room.lumap.toml")),
             windows: vec!["wall".into(), "floor".into()],
             show: true,
+            cue: Some("c2".into()),
+            stuck: Some("the panels".into()),
         };
         let first = args(
             &os(&["--lab", "--lab-port", "7414", "old.toml"]),
@@ -204,6 +262,10 @@ mod tests {
                 WINDOW,
                 "floor",
                 SHOW,
+                CUE,
+                "c2",
+                STUCK,
+                "the panels",
             ])
         );
         // A second restart replaces what the first one added.
@@ -220,6 +282,10 @@ mod tests {
         // outside the graphics library is never acted on.
         after_panic(None);
         after_panic(Some("crates/lumap-app/src/editor/mod.rs"));
-        assert!(SAID.contains("started again"));
+        after_stuck("the panels");
+        assert!(said(None, false).ends_with("Press GO to run it again."));
+        let stuck = said(Some("the panels"), true);
+        assert!(stuck.starts_with("lumap stopped answering (in the panels)"));
+        assert!(stuck.ends_with("The last cue runs again from its start."));
     }
 }

@@ -10,6 +10,7 @@ fn post_uniforms_mirror_post() {
             gamma: 2.0,
             sharpen: 0.5,
             gain: [1.0, 0.76, 0.79],
+            linear_light: false,
         },
         master: 0.7,
         blackout: true,
@@ -18,7 +19,7 @@ fn post_uniforms_mirror_post() {
     post.blend.right.curve = BlendCurve::Cosine;
     post.blend.top.curve = BlendCurve::Linear;
     post.blend.gamma = 99.0;
-    let u = PostUniforms::from_post(&post);
+    let u = PostUniforms::from_post(&post, false);
     assert_eq!(u.widths, [0.0, 0.3, 0.0, 0.0]);
     assert_eq!(u.curves, [1, 2, 0, 1]);
     assert_eq!(
@@ -27,6 +28,7 @@ fn post_uniforms_mirror_post() {
         "gamma sanitised to the 4.0 ceiling"
     );
     assert_eq!(u.params2, [0.7, 1.0, 0.5, 0.0]);
+    assert_eq!(PostUniforms::from_post(&post, true).params2[3], 1.0);
     assert_eq!(u.gain, [1.0, 0.76, 0.79, 1.0]);
 }
 

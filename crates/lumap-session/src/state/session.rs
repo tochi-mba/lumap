@@ -2,8 +2,10 @@
 
 use super::{Editor, Pending, Selection};
 use crate::autosave::{self};
+use crate::scan::home;
 use lumap_core::project::Project;
-use std::path::Path;
+use lumap_core::words::count;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 impl Editor {
@@ -37,18 +39,68 @@ impl Editor {
         self.save_as(&path)
     }
 
-    /// Saves to `path` and adopts it.
-    pub fn save_as(&mut self, path: &Path) -> Result<(), String> {
-        self.project.save(path).map_err(|e| e.to_string())?;
-        if self.path.as_deref() != Some(path) {
-            self.path = Some(path.to_path_buf());
-            self.reload_sources();
+    /// Where this show's scans are kept: beside its file, or in a waiting folder of its own
+    /// until it has one.
+    pub fn scan_root(&self) -> PathBuf {
+        if let Some(path) = &self.path {
+            return crate::scan::scan_root(path);
         }
-        autosave::discard(path);
-        autosave::discard_draft();
+        // A show brought back from its draft goes on in the folder it had.
+        self.project
+            .outputs
+            .iter()
+            .filter_map(|o| Path::new(o.scan.as_deref()?).parent())
+            .find(|root| home::is_unsaved(root))
+            .map_or_else(|| self.homes.unsaved.clone(), Path::to_path_buf)
+    }
+
+    /// Saves to `path` and adopts it. The show's scans and the names of its media come along
+    /// (see `scan::home`).
+    pub fn save_as(&mut self, path: &Path) -> Result<(), String> {
+        self.stop_trying();
+        let mut project = self.project.clone();
+        let left_behind = home::bring_home(&mut project, self.path.as_deref(), path);
+        project.save(path).map_err(|e| e.to_string())?;
+        let moved = self.path.as_deref() != Some(path);
+        let before = self.base_dir();
+        if moved {
+            if self.path.is_some() {
+                self.homes.before.push(self.base_dir());
+            }
+            self.path = Some(path.to_path_buf());
+        }
+        if moved || project != self.project {
+            let base = self.base_dir();
+            for output in &project.outputs {
+                if let Some(scan) = &output.scan {
+                    let folder = lumap_sources::resolve(scan, &base);
+                    self.scans.relocate(&output.id, &folder);
+                }
+            }
+            // What is opened again stops for a moment, on the wall and in the speakers: only
+            // when a file is named otherwise, or from another folder.
+            let names = home::media_names(&project);
+            let relative = |name: &String| !name.is_empty() && Path::new(name).is_relative();
+            let again = names != home::media_names(&self.project)
+                || (base != before && names.iter().any(relative));
+            self.project = project;
+            if again {
+                self.reload_sources();
+            }
+        }
+        if self.recovery.as_deref() != Some(autosave::autosave_path(path).as_path()) {
+            autosave::discard(path);
+        }
+        // A draft that is not this show's may be the only copy of another: it stays.
+        self.drop_autosave();
         self.dirty = false;
         self.autosave.mark_saved(Instant::now());
         self.status = format!("saved {}", path.display());
+        if !left_behind.is_empty() {
+            let what = left_behind.join(", ");
+            log::warn!("not brought beside the show: {what}");
+            self.status = format!("saved {}. Still in its old place: {what}", path.display());
+        }
         Ok(())
     }
 
@@ -59,33 +111,61 @@ impl Editor {
 
     /// Writes the autosave file if one is due. Returns true when it wrote.
     pub fn maybe_autosave(&mut self, now: Instant) -> bool {
-        if self.show_mode || !self.autosave.due(self.dirty, now) {
+        if self.show_mode || self.trying().is_some() || !self.autosave.due(self.dirty, now) {
             return false;
         }
-        let auto = if let Some(path) = &self.path {
-            autosave::autosave_path(path)
-        } else {
-            let Some(draft) = autosave::draft_autosave_path() else {
-                return false;
-            };
-            draft
-        };
-        match self.project.save(&auto) {
-            Ok(()) => {
-                self.autosave.mark_saved(now);
-                true
-            }
+        match self.write_autosave(now) {
+            Ok(wrote) => wrote,
             Err(e) => {
-                self.status = format!("autosave failed: {e}");
+                self.problem(format!("autosave failed: {e}"));
                 false
             }
         }
     }
 
-    /// Enters show mode: edits locked, every enabled output window opened.
+    /// Puts edits nobody saved into the autosave before this show is replaced without a
+    /// question, as a playlist does between its shows. They are offered when it is opened again.
+    pub fn keep_unsaved(&mut self) {
+        if self.dirty {
+            if let Err(e) = self.write_autosave(Instant::now()) {
+                log::warn!("autosave before the next show: {e}");
+            }
+        }
+    }
+
+    /// Writes the autosave now. `Ok(false)` when there is nowhere to write it, or the file is
+    /// one still on offer.
+    fn write_autosave(&mut self, now: Instant) -> Result<bool, String> {
+        let auto = if let Some(path) = &self.path {
+            autosave::autosave_path(path)
+        } else {
+            let Some(draft) = autosave::draft_autosave_path() else {
+                return Ok(false);
+            };
+            draft
+        };
+        // One still on offer is somebody's unsaved work until they have said what to do with it.
+        if self.recovery.as_ref() == Some(&auto) {
+            return Ok(false);
+        }
+        self.project.save(&auto).map_err(|e| e.to_string())?;
+        self.autosaved = Some(auto);
+        self.autosave.mark_saved(now);
+        Ok(true)
+    }
+
+    /// Enters show mode: edits locked, every enabled output window opened. Edits nobody has
+    /// saved are written to the autosave first, as nothing writes it during the show.
     pub fn enter_show_mode(&mut self) {
+        self.stop_trying();
         self.history.commit();
+        let not_kept = if self.dirty && !self.show_mode {
+            self.write_autosave(Instant::now()).err()
+        } else {
+            None
+        };
         self.show_mode = true;
+        self.preview_hour = None;
         self.escape_armed = None;
         self.open_outputs = self
             .project
@@ -96,7 +176,13 @@ impl Editor {
             .collect();
         self.ambient
             .arrive(self.sources.time(), self.project.ambient.after_seconds);
-        self.status = "show mode: press Escape twice to leave".into();
+        self.status = match not_kept {
+            Some(e) => {
+                log::warn!("autosave before the show: {e}");
+                format!("Live, but your unsaved edits could not be kept in case lumap stops: {e}")
+            }
+            None => "show mode: press Escape twice to leave".into(),
+        };
     }
 
     /// Leaves show mode.
@@ -155,14 +241,16 @@ impl Editor {
         self.history.name_top(format!("Apply mapping {label}"));
         self.status = if out_report.scans > 0 {
             format!(
-                "Loaded spot \"{label}\" ({} projector(s), {} surface(s) + scan). \
+                "Loaded spot \"{label}\" ({projectors}, {surfaces} + scan). \
                  Moved the projector slightly? Run Check alignment.",
-                out_report.outputs, out_report.surfaces
+                projectors = count(out_report.outputs, "projector"),
+                surfaces = count(out_report.surfaces, "surface")
             )
         } else {
             format!(
-                "Loaded spot \"{label}\" ({} projector(s), {} surface(s)).",
-                out_report.outputs, out_report.surfaces
+                "Loaded spot \"{label}\" ({projectors}, {surfaces}).",
+                projectors = count(out_report.outputs, "projector"),
+                surfaces = count(out_report.surfaces, "surface")
             )
         };
         Ok(out_report)
@@ -200,11 +288,13 @@ impl Editor {
                 self.dirty = true;
                 self.reconcile_after_project_change(&prev);
                 self.reload_sources();
+                // Still the only copy until it is saved.
+                self.autosaved = Some(auto);
                 self.status = "recovered autosave; save to keep it".into();
                 true
             }
             Err(e) => {
-                self.status = format!("cannot recover: {e}");
+                self.problem(format!("cannot recover: {e}"));
                 false
             }
         }
@@ -212,9 +302,19 @@ impl Editor {
 
     /// Declines the autosave on offer and deletes it.
     pub fn discard_recovery(&mut self) {
-        if self.recovery.take().is_some() {
-            if let Some(p) = &self.path {
-                autosave::discard(p);
+        // The file itself, not the one beside the open show: a show never saved has its draft
+        // in the settings folder.
+        if let Some(auto) = self.recovery.take() {
+            autosave::remove(&auto);
+        }
+    }
+
+    /// Deletes the autosave holding this editor's edits, now that they are saved or were given
+    /// up on purpose. One that is on offer again stays.
+    pub fn drop_autosave(&mut self) {
+        if let Some(auto) = self.autosaved.take() {
+            if self.recovery.as_ref() != Some(&auto) {
+                autosave::remove(&auto);
             }
         }
     }

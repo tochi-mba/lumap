@@ -2,7 +2,9 @@
 //! what closing lumap does to a recording under way.
 
 use super::{angles, files, tail, takes, Ask, Blocked, By, CardTarget, Music, Phase, Sound};
+use crate::editor::scan::times::How;
 use crate::editor::LumapApp;
+use crate::settings::RecordPolicy;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use std::time::{Duration, Instant};
 
@@ -11,31 +13,42 @@ const CLOSE_WAIT: Duration = Duration::from_secs(15);
 /// How long it waits when the show's music is being laid under the film: that reads every
 /// song that was heard, which a long show needs longer for.
 const CLOSE_WAIT_SOUND: Duration = Duration::from_mins(2);
+/// Said of a film with music from a camera whose delay nobody has measured.
+const UNMEASURED: &str = "The music may be out of step: this camera's delay is not measured yet. \
+                          A scan measures it, and so does the flash at the start of a recording.";
 /// In show mode the recording stops on the second press of its key within this long.
 const TWICE: Duration = Duration::from_secs(2);
+/// What is said when a recording is asked for while the one before it is being finished.
+pub(crate) const RECORD_NEXT: &str =
+    "The last recording is still being finished. This one starts right after it.";
 
 impl LumapApp {
-    /// The recorder's part of a frame: what controllers and buttons asked for, "record every
-    /// show", the camera kept on and handed over, and how a recording that ended went. Runs
-    /// before the camera hub's own tick, which lets go of a camera nobody asked for.
+    /// The recorder's part of a frame: what controllers and buttons asked for, recording
+    /// shows that go live, the camera kept on and handed over, and how a recording that ended
+    /// went. Runs before the camera hub's own tick, which lets go of a camera nobody asked for.
     pub(crate) fn tick_record(&mut self, now: Instant) {
         if let Some(ask) = self.editor.record_ask.take() {
             self.record_ask(ask, By::Hand, now);
         }
-        // A recording that starts with the show ends with the show (except under a playlist,
-        // where nothing is recorded unless that playlist entry opted in).
+        // A recording that starts with the show ends with the show; under a playlist it is one
+        // film of them all.
+        let every_show = self.settings.record_policy == RecordPolicy::EveryLiveShow;
         let live = self.editor.show_mode;
         if live != self.live.was_live {
             self.live.was_live = live;
-            if live && self.settings.record_shows && !self.panels.playlist.phase.is_active() {
+            if live && every_show {
                 self.record_ask(Ask::Start, By::Show, now);
             } else if !live && self.record.by() == Some(By::Show) {
                 self.record_ask(Ask::Stop, By::Show, now);
+            } else if !live && matches!(self.live.record_next, Some((_, By::Show))) {
+                if let Some(missed) = self.forget_next_recording() {
+                    self.editor.status = missed;
+                }
             }
         }
-        // While the go-live check is up with "record every show" on, the camera is already
+        // While the go-live check is up with every live show recorded, the camera is already
         // started: a phone needs up to half a minute, and the check can say how it stands.
-        let warming = self.panels.golive && self.settings.record_shows;
+        let warming = self.panels.golive && every_show;
         let mut camera_ready = false;
         if self.record.wants_camera() || warming {
             let device = self.camera_device();
@@ -68,30 +81,89 @@ impl LumapApp {
         }
         // The film has no sound of its own: what the jukebox played while it was filmed is
         // laid under it when it is written, as late in the film as the camera's pictures are.
+        let (main, angles) = self.filming();
+        let lag = self.lag_of(main.as_deref());
+        let lags: Vec<(String, Duration)> = angles
+            .iter()
+            .filter_map(|(name, key)| Some((name.clone(), self.editor.scans.lag(key)?)))
+            .collect();
         let (jukebox, clock) = (&self.editor.jukebox, self.editor.sources.time());
-        let lag = self.live.camera_lag.unwrap_or_default();
         let music = || Music {
             heard: jukebox.heard(clock),
             clock,
-            lag,
+            lag: lag.unwrap_or_default(),
+            lags,
         };
         if let Some(outcome) = self.record.poll_with(now, music) {
-            self.editor.status = outcome.summary();
+            self.take_ended(&outcome, main.as_deref(), &angles, lag);
             self.record_feedback(false);
         }
+        self.start_next_recording(now);
         self.editor.jukebox.note(self.record.wants_camera());
         self.record_preferences();
         let mut view = self.record.view();
-        view.every_show = self.settings.record_shows;
+        view.every_show = every_show;
         view.blocked = self.record_blocked();
         view.camera_ready = camera_ready;
         self.editor.recording = view.active();
         self.panels.record = view;
     }
 
+    /// The cameras that film the take under way: the show's own, and the others by the name
+    /// their films carry, each with the key the hub opens it by. Nothing is asked of the
+    /// cameras while nothing records.
+    fn filming(&mut self) -> (Option<String>, Vec<(String, String)>) {
+        if self.record.phase() == Phase::Off {
+            return (None, Vec::new());
+        }
+        let main = self.camera_device();
+        let (names, keys): (Vec<_>, Vec<_>) =
+            self.record_angles(main.as_deref()).into_iter().unzip();
+        let angles = angles::unique(&names).into_iter().zip(keys).collect();
+        (main, angles)
+    }
+
+    /// Says how a recording went, and keeps the delays its sync flash measured for the films to
+    /// come. `lag` is the show's camera's as it was known before.
+    fn take_ended(
+        &mut self,
+        outcome: &super::Outcome,
+        main: Option<&str>,
+        angles: &[(String, String)],
+        lag: Option<Duration>,
+    ) {
+        for (camera, lag) in &outcome.lags {
+            let key = match camera {
+                None => main,
+                Some(name) => angles
+                    .iter()
+                    .find(|(n, _)| n == name)
+                    .map(|(_, key)| key.as_str()),
+            };
+            if let Some(key) = key {
+                self.editor.scans.note_lag(key, *lag, How::Flash);
+            }
+        }
+        let mut said = outcome.summary();
+        let measured = lag.is_some() || outcome.lags.iter().any(|(camera, _)| camera.is_none());
+        if outcome.sound == Sound::Added && !measured {
+            said.push(' ');
+            said.push_str(UNMEASURED);
+        }
+        self.editor.status = said;
+    }
+
+    /// How far `camera` runs behind the projectors: as it was last measured, kept from one day
+    /// to the next, else what the last scan here found.
+    pub(in crate::editor) fn lag_of(&self, camera: Option<&str>) -> Option<Duration> {
+        camera
+            .and_then(|key| self.editor.scans.lag(key))
+            .or(self.live.camera_lag)
+    }
+
     /// The other cameras chosen to film each take, by the name their films carry and the name
     /// the camera hub opens them by: never the show's own camera (`main`).
-    fn record_angles(&self, main: Option<&str>) -> Vec<(String, String)> {
+    pub(in crate::editor) fn record_angles(&self, main: Option<&str>) -> Vec<(String, String)> {
         let chosen = &self.settings.record_cameras;
         crate::editor::panels::steps::record::others(&self.editor.project.camera.views)
             .into_iter()
@@ -124,7 +196,7 @@ impl LumapApp {
         let Some((slot, name)) = others.into_iter().find(|(s, _)| s.id == id) else {
             return;
         };
-        let address = slot.kind.device_name().to_string();
+        let address = slot.hub_key();
         let show = self.editor.project.name.clone();
         let take = self.record.last().and_then(|last| {
             let film = last.files.first()?;
@@ -146,7 +218,8 @@ impl LumapApp {
         };
         self.editor.status = match self.record.pull_card(target) {
             Ok(()) => format!(
-                "Pulling the clip off {name}'s card: its live picture stops until it is done."
+                "Pulling the clip off {name}'s card. That ends its live picture: take its battery \
+                 out and back in to have it again."
             ),
             Err(why) => format!("Cannot pull the card: {why}."),
         };
@@ -171,10 +244,11 @@ impl LumapApp {
         }
         card.chosen.clone_from(&self.settings.record_cameras);
         card.flash = self.settings.record_flash;
-        if let Some(every) = self.panels.record_every.take() {
-            changed |= self.settings.record_shows != every;
-            self.settings.record_shows = every;
+        if let Some(policy) = self.panels.record_policy_set.take() {
+            changed |= self.settings.record_policy != policy;
+            self.settings.record_policy = policy;
         }
+        self.panels.record_policy = self.settings.record_policy;
         if let Some(folder) = self.panels.record_folder_set.take() {
             changed |= self.settings.record_folder != folder;
             self.settings.record_folder = folder;
@@ -206,8 +280,43 @@ impl LumapApp {
         self.editor.show_mode || self.record.active()
     }
 
-    /// Starts or stops the recording, as asked.
+    /// Starts the recording that waited for the one before it, once that one is finished.
+    fn start_next_recording(&mut self, now: Instant) {
+        if self.record.active() || self.live.closing.is_some() {
+            return;
+        }
+        if let Some((_, by)) = self.live.record_next.take() {
+            self.record_ask(Ask::Start, by, now);
+            if !self.record.active() {
+                // Nothing of the playlist's to stop when its show ends.
+                self.live.playlist.active_recording = false;
+            }
+        }
+    }
+
+    /// Lets go of a recording that still waits for the one before it. Returns what to tell the
+    /// user: that show is not recorded.
+    pub(crate) fn forget_next_recording(&mut self) -> Option<String> {
+        let (show, _) = self.live.record_next.take()?;
+        Some(format!(
+            "{show} was not recorded: the recording before it was still being finished."
+        ))
+    }
+
+    /// Starts or stops the recording, as asked. One asked for while the last is being finished
+    /// starts when that is done.
     pub(crate) fn record_ask(&mut self, ask: Ask, by: By, now: Instant) {
+        if self.record.phase() == Phase::Finishing {
+            if ask == Ask::Start {
+                self.live.record_next = Some((self.editor.project.name.clone(), by));
+                self.editor.status = RECORD_NEXT.into();
+                return;
+            }
+            if let Some(missed) = self.forget_next_recording() {
+                self.editor.status = missed;
+                return;
+            }
+        }
         let active = self.record.active();
         let start = matches!(ask, Ask::Start | Ask::Toggle) && !active;
         let stop = matches!(ask, Ask::Stop | Ask::Toggle) && active;
@@ -237,7 +346,9 @@ impl LumapApp {
         } else if stop && self.record.sounding() {
             self.editor.status = "Adding the show's music to the recording.".into();
         } else if stop && self.record.phase() != Phase::Finishing {
-            self.record.stop(tail(self.live.camera_lag), now);
+            let camera = self.camera_device();
+            let lag = self.lag_of(camera.as_deref());
+            self.record.stop(tail(lag), now);
             self.editor.status = "Finishing the recording.".into();
         }
         self.live.record_armed = None;
@@ -344,6 +455,7 @@ impl LumapApp {
             None if asked && self.record.active() => {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.record.stop(Duration::ZERO, now);
+                self.live.record_next = None;
                 self.live.closing = Some(now);
                 self.editor.status = "Finishing the recording, then closing.".into();
             }

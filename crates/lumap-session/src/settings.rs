@@ -3,6 +3,7 @@
 //! Stored as TOML under the platform config directory (`LUMAP_CONFIG_DIR` overrides it, which
 //! the tests use). Missing or unreadable settings fall back to defaults; saving is best effort.
 
+use crate::state::pad_book::PadBook;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -47,8 +48,10 @@ pub struct Settings {
     pub osc_feedback: String,
     /// How newer releases are treated, and the one lumap knows about.
     pub update: crate::update::flow::UpdateSettings,
-    /// Record every show through the camera: from going live until the show ends.
-    pub record_shows: bool,
+    /// Which shows are recorded through the camera without being asked to. Files from before
+    /// 2026-12-15 have `record_shows = true` (every live show) or `false`.
+    #[serde(alias = "record_shows", deserialize_with = "record_policy")]
+    pub record_policy: RecordPolicy,
     /// The other cameras that film each take beside the show's camera, by camera slot id
     /// (empty: the show's camera only).
     #[serde(default)]
@@ -57,10 +60,15 @@ pub struct Settings {
     /// running), so the cameras' films can be lined up by it.
     #[serde(default)]
     pub record_flash: bool,
+    /// A small dot on every projector while lumap uses a camera.
+    #[serde(default)]
+    pub camera_dot: bool,
     /// Folder for recordings; empty means `recordings` beside the show.
     pub record_folder: String,
     /// After a scan, read the places it is unsure of again close up.
     pub scan_closeups: bool,
+    /// Before a scan, check that the camera sees the projectors' light.
+    pub prove_camera: bool,
     /// Power, battery, and OS Energy Saver efficiency preferences.
     pub power: PowerSettings,
     /// AI Assistant panel, budget, model, and photo-sending consent preferences.
@@ -68,6 +76,9 @@ pub struct Settings {
     /// Studio disclosure complexity preference (`Starter` hides low-frequency tuning cleanly).
     #[serde(default)]
     pub ui_mode: UiMode,
+    /// How large the editor's text and controls are.
+    #[serde(default)]
+    pub text_size: TextSize,
     /// Offline Simulated Wall Mini-Window defaults (`EmbeddedPip` vs detached viewport, lighting).
     #[serde(default)]
     pub wall_sim: WallSimSettings,
@@ -78,6 +89,90 @@ pub struct Settings {
     /// (`mac:...` or `slot:N`), measured by "Centre sticks" and taken off before the deadzone.
     #[serde(default)]
     pub stick_rests: std::collections::BTreeMap<String, [f32; 4]>,
+    /// The built-in games' best scores, sound and rounds.
+    #[serde(default)]
+    pub games: crate::state::game_scores::RoomGameSettings,
+    /// The numbers and names of the controllers this computer has met.
+    #[serde(default, skip_serializing_if = "PadBook::is_empty")]
+    pub pads: PadBook,
+    /// Seconds local time was east of UTC when the system last said it: what the room goes by
+    /// when a start finds the system not saying.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub utc_offset: Option<i32>,
+    /// The size the editor's window was last given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<WindowSize>,
+}
+
+/// Which shows are recorded without anyone pressing *Record now*.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecordPolicy {
+    /// None.
+    Off,
+    /// Every show, from going live until it ends; a whole playlist is one film.
+    EveryLiveShow,
+    /// Those ticked in the playlist.
+    #[default]
+    PlaylistOptIn,
+}
+
+impl RecordPolicy {
+    /// All of them, in the order they are offered.
+    pub const ALL: [Self; 3] = [Self::Off, Self::PlaylistOptIn, Self::EveryLiveShow];
+
+    /// The choice, in a few words.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Never",
+            Self::EveryLiveShow => "Every live show",
+            Self::PlaylistOptIn => "Ticked in the setlist",
+        }
+    }
+
+    /// What it does, in a sentence.
+    #[must_use]
+    pub const fn says(self) -> &'static str {
+        match self {
+            Self::Off => "lumap records only when you press Record now.",
+            Self::EveryLiveShow => {
+                "Recording starts when a show goes live and stops when it ends. A playlist is one \
+                 film."
+            }
+            Self::PlaylistOptIn => {
+                "Only shows with Record this show ticked in the Setlist are recorded."
+            }
+        }
+    }
+}
+
+/// Reads a [`RecordPolicy`], or the yes or no it was before.
+fn record_policy<'de, D: serde::Deserializer<'de>>(from: D) -> Result<RecordPolicy, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Either {
+        EveryShow(bool),
+        Policy(RecordPolicy),
+    }
+    Ok(match Either::deserialize(from)? {
+        Either::EveryShow(true) => RecordPolicy::EveryLiveShow,
+        // What "no" meant: a show ticked in the playlist was recorded all the same.
+        Either::EveryShow(false) => RecordPolicy::PlaylistOptIn,
+        Either::Policy(policy) => policy,
+    })
+}
+
+/// The size the editor's window was last given, in points of the display it was on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowSize {
+    /// Width of its inside.
+    pub width: u32,
+    /// Height of its inside.
+    pub height: u32,
+    /// It filled its display; the size is the one it goes back to.
+    #[serde(default)]
+    pub maximised: bool,
 }
 
 /// Host mode for the Offline Simulated Wall Mini-Window.
@@ -193,6 +288,44 @@ impl UiMode {
     #[must_use]
     pub const fn is_studio(self) -> bool {
         matches!(self, Self::Studio)
+    }
+}
+
+/// How large the editor's text and controls are. The picture on the wall does not change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextSize {
+    /// As designed.
+    #[default]
+    Normal,
+    /// A little larger.
+    Large,
+    /// Larger still, for a small or far screen.
+    Larger,
+}
+
+impl TextSize {
+    /// Every size, smallest first.
+    pub const ALL: [Self; 3] = [Self::Normal, Self::Large, Self::Larger];
+
+    /// Short human label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Normal => "Normal",
+            Self::Large => "Large",
+            Self::Larger => "Larger",
+        }
+    }
+
+    /// What everything in the editor's windows is multiplied by.
+    #[must_use]
+    pub const fn zoom(self) -> f32 {
+        match self {
+            Self::Normal => 1.0,
+            Self::Large => 1.15,
+            Self::Larger => 1.3,
+        }
     }
 }
 
@@ -317,6 +450,12 @@ pub struct PowerStatus {
     pub controller_dim: Option<lumap_core::haptics::PowerDimConfig>,
     /// Rumble scale multiplier (`0.0..=1.0`).
     pub rumble_scale: f32,
+    /// The computer is saving power, so every controller's light bar is dimmed.
+    pub dims_all_pads: bool,
+    /// A controller whose own battery is low is dimmed.
+    pub dims_low_pads: bool,
+    /// How far a dimmed light bar is dimmed (`0.0..=1.0`).
+    pub dim_factor: f32,
     /// Ambient wall mix scale (`0.0..=1.0`).
     pub ambient_scale: f64,
     /// Throttle editor UI previews to ~30 FPS outside live Show Mode.
@@ -339,11 +478,43 @@ impl Default for PowerStatus {
             pad_critical: false,
             controller_dim: None,
             rumble_scale: 1.0,
+            dims_all_pads: false,
+            dims_low_pads: false,
+            dim_factor: 1.0,
             ambient_scale: 1.0,
             cap_30fps: false,
             pause_previews: false,
             reason: "Normal power",
         }
+    }
+}
+
+impl PowerStatus {
+    /// What saving power does to the controller reading `pad`: how its light bar is dimmed, and
+    /// the share its rumble is cut to. Its own battery counts, not another controller's.
+    #[must_use]
+    pub fn for_pad(
+        &self,
+        pad: &lumap_sources::live_input::gamepad::GamepadState,
+    ) -> (Option<lumap_core::haptics::PowerDimConfig>, f32) {
+        let low = self.dims_low_pads && pad.is_low_battery();
+        let critical = self.dims_low_pads && pad.is_critical_battery();
+        let dim = (self.dims_all_pads || low).then(|| lumap_core::haptics::PowerDimConfig {
+            factor: if critical {
+                self.dim_factor.min(0.15)
+            } else {
+                self.dim_factor
+            },
+            steady: true,
+        });
+        let rumble = if critical {
+            0.0
+        } else if dim.is_some() {
+            0.5
+        } else {
+            1.0
+        };
+        (dim, rumble)
     }
 }
 
@@ -373,22 +544,13 @@ pub fn evaluate_power(
     let pad_critical =
         pad.is_some_and(lumap_sources::live_input::gamepad::GamepadState::is_critical_battery);
 
-    let dim_for_laptop = eco_active && cfg.dim_controller_on_energy_saver;
-    let dim_for_pad = pad_low && cfg.dim_controller_on_pad_low_battery;
-    let controller_dim = (dim_for_laptop || dim_for_pad).then(|| {
-        let base = f32::from(cfg.controller_dim_percent.min(100)) / 100.0;
-        lumap_core::haptics::PowerDimConfig {
-            factor: if pad_critical { base.min(0.15) } else { base },
-            steady: true,
-        }
-    });
-    let rumble_scale = if pad_critical && cfg.dim_controller_on_pad_low_battery {
-        0.0
-    } else if dim_for_laptop || dim_for_pad {
-        0.5
-    } else {
-        1.0
+    let saving = PowerStatus {
+        dims_all_pads: eco_active && cfg.dim_controller_on_energy_saver,
+        dims_low_pads: cfg.dim_controller_on_pad_low_battery,
+        dim_factor: f32::from(cfg.controller_dim_percent.min(100)) / 100.0,
+        ..PowerStatus::default()
     };
+    let (controller_dim, rumble_scale) = saving.for_pad(&pad.copied().unwrap_or_default());
     let ambient_scale = if eco_active && cfg.dim_ambient_on_energy_saver {
         f64::from(cfg.ambient_dim_percent.clamp(10, 100)) / 100.0
     } else {
@@ -422,6 +584,7 @@ pub fn evaluate_power(
         cap_30fps: eco_active && cfg.cap_fps_in_energy_saver,
         pause_previews: eco_active && cfg.pause_heavy_previews,
         reason,
+        ..saving
     }
 }
 
@@ -443,17 +606,24 @@ impl Default for Settings {
             midi_port: String::new(),
             osc_feedback: String::new(),
             update: crate::update::flow::UpdateSettings::default(),
-            record_shows: false,
+            record_policy: RecordPolicy::default(),
             record_cameras: Vec::new(),
             record_flash: false,
+            camera_dot: false,
             record_folder: String::new(),
             scan_closeups: false,
+            prove_camera: true,
             power: PowerSettings::default(),
             assistant: AssistantSettings::default(),
             ui_mode: UiMode::Starter,
+            text_size: TextSize::Normal,
             wall_sim: WallSimSettings::default(),
             last_setlist: None,
             stick_rests: std::collections::BTreeMap::new(),
+            games: crate::state::game_scores::RoomGameSettings::default(),
+            pads: PadBook::default(),
+            utc_offset: None,
+            window: None,
         }
     }
 }
@@ -473,12 +643,84 @@ pub fn settings_path_in(override_dir: Option<std::ffi::OsString>) -> Option<Path
     Some(dir.join("settings.toml"))
 }
 
+/// Writes `text` to `path` whole or not at all (`temp -> sync_all -> rename`), creating its
+/// folder.
+pub fn write_whole(path: &Path, text: &str) -> Result<(), String> {
+    use std::io::Write;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("settings.toml");
+    let tmp = path.with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&tmp)
+        .map_err(|e| e.to_string())?;
+    if let Err(e) = f.write_all(text.as_bytes()).and_then(|()| f.sync_all()) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    drop(f);
+    if let Err(err) = std::fs::rename(&tmp, path) {
+        if err.kind() == std::io::ErrorKind::AlreadyExists
+            || err.kind() == std::io::ErrorKind::PermissionDenied
+        {
+            let _ = std::fs::remove_file(path);
+            if let Err(err2) = std::fs::rename(&tmp, path) {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(err2.to_string());
+            }
+        } else {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(err.to_string());
+        }
+    }
+    Ok(())
+}
+
 impl Settings {
-    /// Loads settings, falling back to defaults on any problem.
+    /// Loads settings, falling back to defaults on any problem (see [`Self::load_saying`]).
     pub fn load() -> Self {
-        settings_path()
-            .and_then(|p| Self::load_from(&p).ok())
-            .unwrap_or_default()
+        Self::load_saying().0
+    }
+
+    /// Loads settings, with a sentence for the user when there were some that cannot be read.
+    /// That file is set aside, or the next change would be saved over it.
+    pub fn load_saying() -> (Self, Option<String>) {
+        settings_path().map_or_else(|| (Self::default(), None), |p| Self::load_or_set_aside(&p))
+    }
+
+    /// [`Self::load_saying`] for the file at `path`. Only a file that was read and makes no
+    /// sense is moved; one that is missing is a first start.
+    pub fn load_or_set_aside(path: &Path) -> (Self, Option<String>) {
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Self::default(), None),
+            Err(e) => {
+                log::warn!("cannot read the settings {}: {e}", path.display());
+                let said = format!("Your settings could not be read, so lumap uses its own: {e}");
+                return (Self::default(), Some(said));
+            }
+        };
+        match toml::from_str(&text) {
+            Ok(settings) => (settings, None),
+            Err(e) => {
+                let aside = path.with_file_name("settings.bad.toml");
+                let moved = std::fs::rename(path, &aside);
+                log::warn!(
+                    "the settings make no sense and are set aside in {} ({moved:?}): {e}",
+                    aside.display()
+                );
+                let said = "Your settings file is damaged, so lumap starts with its own settings. \
+                            The old file is kept beside it as settings.bad.toml.";
+                (Self::default(), Some(said.into()))
+            }
+        }
     }
 
     /// Loads from a specific file.
@@ -498,42 +740,8 @@ impl Settings {
 
     /// Saves to a specific file atomically (`temp -> sync_all -> rename`), creating its folder.
     pub fn save_to(&self, path: &Path) -> Result<(), String> {
-        use std::io::Write;
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        }
         let text = toml::to_string_pretty(self).map_err(|e| e.to_string())?;
-        let file_name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("settings.toml");
-        let tmp = path.with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .open(&tmp)
-            .map_err(|e| e.to_string())?;
-        if let Err(e) = f.write_all(text.as_bytes()).and_then(|()| f.sync_all()) {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(e.to_string());
-        }
-        drop(f);
-        if let Err(err) = std::fs::rename(&tmp, path) {
-            if err.kind() == std::io::ErrorKind::AlreadyExists
-                || err.kind() == std::io::ErrorKind::PermissionDenied
-            {
-                let _ = std::fs::remove_file(path);
-                if let Err(err2) = std::fs::rename(&tmp, path) {
-                    let _ = std::fs::remove_file(&tmp);
-                    return Err(err2.to_string());
-                }
-            } else {
-                let _ = std::fs::remove_file(&tmp);
-                return Err(err.to_string());
-            }
-        }
-        Ok(())
+        write_whole(path, &text)
     }
 
     /// Moves `path` to the front of the recent list, dropping duplicates and the overflow.
@@ -558,6 +766,20 @@ impl Settings {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_that_make_no_sense_are_set_aside_and_said_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        assert_eq!(Settings::load_or_set_aside(&path).1, None, "a first start");
+        std::fs::write(&path, "recent = [").unwrap();
+        let (settings, said) = Settings::load_or_set_aside(&path);
+        assert_eq!(settings.recent, Settings::default().recent);
+        assert!(said.unwrap().contains("settings.bad.toml"));
+        let aside = std::fs::read_to_string(dir.path().join("settings.bad.toml")).unwrap();
+        assert_eq!(aside, "recent = [", "the old file can still be looked at");
+        assert_eq!(Settings::load_or_set_aside(&path).1, None);
+    }
 
     #[test]
     fn round_trip_and_recent_rules() {
@@ -617,6 +839,47 @@ mod tests {
     }
 
     #[test]
+    fn the_windows_size_is_kept_and_an_old_file_has_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        let size = WindowSize {
+            width: 1400,
+            height: 700,
+            maximised: true,
+        };
+        let s = Settings {
+            window: Some(size),
+            ..Settings::default()
+        };
+        s.save_to(&path).unwrap();
+        assert_eq!(Settings::load_from(&path).unwrap().window, Some(size));
+        std::fs::write(&path, "osc_port = 9001\n").unwrap();
+        assert_eq!(Settings::load_from(&path).unwrap().window, None);
+    }
+
+    #[test]
+    fn the_recording_policy_is_kept_and_an_old_files_yes_or_no_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        for policy in RecordPolicy::ALL {
+            let s = Settings {
+                record_policy: policy,
+                ..Settings::default()
+            };
+            s.save_to(&path).unwrap();
+            assert_eq!(Settings::load_from(&path).unwrap().record_policy, policy);
+        }
+        for (old, policy) in [
+            ("record_shows = true\n", RecordPolicy::EveryLiveShow),
+            ("record_shows = false\n", RecordPolicy::PlaylistOptIn),
+            ("osc_port = 9001\n", RecordPolicy::PlaylistOptIn),
+        ] {
+            std::fs::write(&path, old).unwrap();
+            assert_eq!(Settings::load_from(&path).unwrap().record_policy, policy);
+        }
+    }
+
+    #[test]
     fn partial_files_fill_defaults() {
         let s: Settings = toml::from_str("osc_port = 1").unwrap();
         assert_eq!(s.osc_port, 1);
@@ -627,8 +890,13 @@ mod tests {
         assert_eq!(studio.ui_mode, UiMode::Studio);
         assert!(studio.ui_mode.is_studio());
         assert_eq!(studio.ui_mode.label(), "Studio");
+        assert_eq!(s.text_size, TextSize::Normal);
+        let larger: Settings = toml::from_str("text_size = \"larger\"").unwrap();
+        assert_eq!(larger.text_size, TextSize::Larger);
+        assert!(TextSize::ALL.windows(2).all(|w| w[0].zoom() < w[1].zoom()));
         assert_eq!(UiMode::Starter.label(), "Starter");
         assert!(s.stick_rests.is_empty(), "an old file has no stick rests");
+        assert!(s.pads.is_empty(), "nor any controller's name");
     }
 
     #[test]
@@ -636,6 +904,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.toml");
         let mut s = Settings::default();
+        s.pads.meet(&["mac:01".into()]);
+        assert!(s.pads.rename("mac:01", "Shelf").is_ok());
         s.stick_rests
             .insert("slot:0".into(), [0.0, 0.15, -0.02, 0.0]);
         s.stick_rests
@@ -643,6 +913,7 @@ mod tests {
         s.save_to(&path).unwrap();
         let back = Settings::load_from(&path).unwrap();
         assert_eq!(back.stick_rests, s.stick_rests);
+        assert_eq!(back.pads.name("mac:01").as_deref(), Some("Shelf"));
     }
 
     #[test]

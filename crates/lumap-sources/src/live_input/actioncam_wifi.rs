@@ -327,7 +327,121 @@ pub fn plan_join(adapters: &[WifiAdapter], claimed: &[String]) -> JoinPlan {
     }
 }
 
-/// Lists local Wi-Fi adapters via `netsh wlan show interfaces` on Windows.
+/// Parses `netsh interface ipv4 show addresses` output into each adapter's name and its first
+/// address. The words are in the computer's own language, so only the shape is read: a heading
+/// with the name in quotes, and an address with its subnet (`.../24`) on the next line, which
+/// is what tells it from a gateway or a name server.
+#[must_use]
+pub fn parse_netsh_addresses(output: &str) -> Vec<(String, Ipv4Addr)> {
+    let mut found: Vec<(String, Ipv4Addr)> = Vec::new();
+    let mut name: Option<String> = None;
+    let mut candidate = None;
+    for line in output.lines().map(str::trim) {
+        if let Some((_, rest)) = line.split_once('"') {
+            name = rest.rsplit_once('"').map(|(inner, _)| inner.to_string());
+            candidate = None;
+            continue;
+        }
+        let Some((_, value)) = line.split_once(':') else {
+            candidate = None;
+            continue;
+        };
+        if let Some(address) = candidate.take().filter(|_| value.contains('/')) {
+            if let Some(name) = name.take() {
+                found.push((name, address));
+            }
+        }
+        candidate = value.trim().parse().ok();
+    }
+    found
+}
+
+/// The address connections to a camera on the adapter called `name` leave from, out of every
+/// adapter's. Action cameras all hand out addresses on the same network, so two adapters can be
+/// given the same one; nothing then says which camera a connection reaches, and that is said
+/// instead of showing the wrong camera.
+pub fn pick_address(name: &str, all: &[(String, Ipv4Addr)]) -> Result<Option<Ipv4Addr>, String> {
+    let Some(address) = all.iter().find(|(n, _)| n == name).map(|(_, a)| *a) else {
+        return Ok(None);
+    };
+    match all.iter().find(|(n, a)| n != name && *a == address) {
+        Some((other, _)) => Err(same_address(name, other, address)),
+        None => Ok(Some(address)),
+    }
+}
+
+/// What to say of two adapters that have one address between them.
+fn same_address(one: &str, other: &str, address: Ipv4Addr) -> String {
+    format!(
+        "The Wi-Fi adapters {one:?} and {other:?} both have the address {address}, so lumap \
+         cannot tell their cameras apart. Disconnect one of them in Windows and connect it \
+         again, or give it an address of its own there."
+    )
+}
+
+/// Every network adapter's name and address. Runs a system tool, so it is for a thread.
+fn list_addresses() -> Result<Vec<(String, Ipv4Addr)>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let out = super::background("netsh")
+            .args(["interface", "ipv4", "show", "addresses"])
+            .output()
+            .map_err(|e| format!("running netsh interface ipv4 show addresses: {e}"))?;
+        Ok(parse_netsh_addresses(&String::from_utf8_lossy(&out.stdout)))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("Looking up a Wi-Fi adapter's address is Windows-only".into())
+    }
+}
+
+/// The address of the adapter called `name` now ([`pick_address`]). `None` when this computer
+/// has no such adapter, the adapter is on no network or the system does not say: the route to
+/// the camera then picks the adapter. Runs a system tool, so it is for a thread.
+pub fn address_of(name: &str) -> Result<Option<Ipv4Addr>, String> {
+    match list_addresses() {
+        Ok(all) => pick_address(name, &all),
+        Err(why) => {
+            log::debug!("a Wi-Fi adapter's address is not known: {why}");
+            Ok(None)
+        }
+    }
+}
+
+/// An action camera's network this computer is on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JoinedCamera {
+    /// Its network, which is the camera's name.
+    pub ssid: String,
+    /// The adapter that is on it.
+    pub adapter: String,
+    /// Why it cannot be added as a camera, when it cannot: its adapter shares its address with
+    /// another action camera's.
+    pub refused: Option<String>,
+}
+
+/// Every action camera's network an adapter is on.
+#[must_use]
+pub fn joined_cameras(adapters: &[WifiAdapter]) -> Vec<JoinedCamera> {
+    let on: Vec<(&WifiAdapter, &str)> = adapters
+        .iter()
+        .filter(|a| a.state.starts_with("connected"))
+        .filter_map(|a| Some((a, a.ssid.as_deref().filter(|s| is_actioncam_ssid(s))?)))
+        .collect();
+    on.iter()
+        .map(|(a, ssid)| JoinedCamera {
+            ssid: (*ssid).to_string(),
+            adapter: a.name.clone(),
+            refused: a.ipv4.and_then(|address| {
+                on.iter()
+                    .find(|(b, _)| b.name != a.name && b.ipv4 == Some(address))
+                    .map(|(b, _)| same_address(&a.name, &b.name, address))
+            }),
+        })
+        .collect()
+}
+
+/// Lists local Wi-Fi adapters via `netsh wlan show interfaces` on Windows, each with its address.
 pub fn list_adapters() -> Result<Vec<WifiAdapter>, String> {
     #[cfg(target_os = "windows")]
     {
@@ -340,9 +454,13 @@ pub fn list_adapters() -> Result<Vec<WifiAdapter>, String> {
         if !out.status.success() {
             return Err(format!("netsh failed; {MANUAL_JOIN_FALLBACK}"));
         }
-        Ok(parse_netsh_interfaces(&String::from_utf8_lossy(
-            &out.stdout,
-        )))
+        let mut adapters = parse_netsh_interfaces(&String::from_utf8_lossy(&out.stdout));
+        let addresses = list_addresses().unwrap_or_default();
+        for adapter in &mut adapters {
+            let own = addresses.iter().find(|(name, _)| *name == adapter.name);
+            adapter.ipv4 = own.map(|(_, address)| *address);
+        }
+        Ok(adapters)
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -553,6 +671,69 @@ SSID 3 : Sightline_02
             "{}",
             plan.advice
         );
+    }
+
+    const ADDRESSES: &str = "
+Configuration for interface \"Ethernet\"
+    DHCP enabled:                         Yes
+    Default Gateway:                      10.0.0.1
+    InterfaceMetric:                      25
+
+Konfiguration der Schnittstelle \"Wi-Fi\"
+    DHCP aktiviert:                       Ja
+    IP-Adresse:                           192.168.100.20
+    Subnetzpraefix:                       192.168.100.0/24 (Maske 255.255.255.0)
+    Standardgateway:                      192.168.100.1
+
+Configuration for interface \"Wi-Fi 2\"
+    DHCP enabled:                         Yes
+    IP Address:                           192.168.100.21
+    Subnet Prefix:                        192.168.100.0/24 (mask 255.255.255.0)
+    InterfaceMetric:                      35
+";
+
+    #[test]
+    fn two_joined_adapters_give_two_cameras_and_one_address_between_them_is_refused() {
+        let addresses = parse_netsh_addresses(ADDRESSES);
+        let (first, second) = (
+            Ipv4Addr::new(192, 168, 100, 20),
+            Ipv4Addr::new(192, 168, 100, 21),
+        );
+        assert_eq!(
+            addresses,
+            [("Wi-Fi".to_string(), first), ("Wi-Fi 2".into(), second)],
+            "an adapter with only a gateway has no address"
+        );
+        assert_eq!(pick_address("Wi-Fi 2", &addresses), Ok(Some(second)));
+        assert_eq!(pick_address("Wi-Fi 9", &addresses), Ok(None));
+
+        let mut adapters = parse_netsh_interfaces(
+            "    Name                   : Wi-Fi\n    State                  : connected\n    SSID                   : ActionCam_7B12\n\n    Name                   : Wi-Fi 2\n    State                  : connected\n    SSID                   : Sightline_02\n",
+        );
+        (adapters[0].ipv4, adapters[1].ipv4) = (Some(first), Some(second));
+        let joined = joined_cameras(&adapters);
+        assert_eq!(joined.len(), 2);
+        assert_eq!(
+            (joined[1].ssid.as_str(), joined[1].adapter.as_str()),
+            ("Sightline_02", "Wi-Fi 2")
+        );
+        assert!(joined.iter().all(|j| j.refused.is_none()));
+        let key = |adapter: &str| {
+            lumap_core::project::CameraKind::ActionCam {
+                address: lumap_core::project::ACTIONCAM_ADDRESS.into(),
+                adapter: Some(adapter.into()),
+                exposure: None,
+            }
+            .stream_key()
+        };
+        assert_ne!(key(&joined[0].adapter), key(&joined[1].adapter));
+
+        // Both cameras handed out the same address.
+        adapters[1].ipv4 = Some(first);
+        let why = joined_cameras(&adapters)[0].refused.clone().unwrap();
+        assert!(why.contains("\"Wi-Fi 2\"") && why.contains("192.168.100.20"));
+        let same = [("Wi-Fi".to_string(), first), ("Wi-Fi 2".into(), first)];
+        assert!(pick_address("Wi-Fi", &same).is_err());
     }
 
     #[test]

@@ -33,6 +33,7 @@ VersionInfoCompany=REX Technologies
 ; A second installer would fight the first over the same files.
 SetupMutex=LumapSetup
 DefaultDirName={localappdata}\Programs\{#AppName}
+LicenseFile=..\LICENSE.md
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DefaultGroupName={#AppName}
@@ -79,8 +80,9 @@ Source: "{#Source}\lumap\examples\*"; DestDir: "{app}\examples"; Flags: ignoreve
 Source: "{#Source}\lumap\docs\*"; DestDir: "{app}\docs"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Source}\lumap\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\lumap\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Source}\lumap\LICENSE-MIT"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Source}\lumap\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\assets\fonts\LICENSE-Inter.txt"; DestDir: "{app}\assets\fonts"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\{#AppExe}"
@@ -213,9 +215,10 @@ begin
   if UninstallSilent then
     exit;
 
-  if MsgBox('Also delete your lumap settings and recent-file list?' + #13#10 + #13#10 +
-      SettingsDirectory + #13#10 + #13#10 +
-      'Keep them if you plan to install {#AppName} again. Projects are never touched.',
+  if MsgBox('Also delete your saved rooms, your unsaved show and your settings?' + #13#10 + #13#10 +
+      'This cannot be undone. A deleted room has to be scanned again.' + #13#10 + #13#10 +
+      'Choose No to keep them for the next time you install {#AppName}. Shows you saved yourself stay where they are.' + #13#10 + #13#10 +
+      SettingsDirectory,
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     DelTree(SettingsDirectory, True, True, True);
 end;

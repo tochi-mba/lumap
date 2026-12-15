@@ -2,8 +2,10 @@
 
 use super::super::scan::beacon::BeaconView;
 use super::super::state::game::GamePhase;
-use super::super::LumapApp;
-use lumap_control::lab::Action;
+use super::super::{Editor, LumapApp};
+use super::act::ask;
+use lumap_control::lab::{Action, BuiltinGame};
+use lumap_core::command::Command;
 use lumap_core::game::{eval_light_bridge, AmbientLampMode, LampEffect, LampMode};
 use lumap_core::params::ParamValue;
 use lumap_core::rules::{Notification, Rule};
@@ -27,22 +29,20 @@ pub fn act(app: &mut LumapApp, action: &Action) -> Result<Option<Value>, String>
                 let name = sender.clone();
                 e.game_settings(|g| g.spout_sender = name);
             }
-            match builtin {
-                Some(true) => e.start_builtin_game(),
-                Some(false) => {
-                    if e.builtin_game_active() {
-                        e.stop_builtin_game();
-                    }
+            match (builtin, enabled) {
+                // Nothing runs: there is nothing to stop.
+                (Some(BuiltinGame::On(false)), _) if !e.builtin_game_active() => {}
+                (Some(game), _) => {
+                    ask(e, game.command())?;
                 }
-                None => {
-                    if let Some(on) = enabled {
-                        e.toggle_game_mode(*on);
-                    }
+                (None, Some(enabled)) => {
+                    ask(e, Command::ToggleGameMode { enabled: *enabled })?;
                 }
+                (None, None) => {}
             }
             if *restart == Some(true) {
                 if !e.builtin_game_active() {
-                    return Err("Start the built-in Room Breaker game before restarting it.".into());
+                    return Err("Start a built-in game before restarting it.".into());
                 }
                 e.restart_builtin_game();
             }
@@ -168,9 +168,10 @@ pub fn act(app: &mut LumapApp, action: &Action) -> Result<Option<Value>, String>
             }
             if let Some(id) = test {
                 let t = e.sources.time();
-                if !e.test_rule(id, t) {
+                if !e.project.rules.iter().any(|r| r.id == *id) {
                     return Err(format!("No automation rule {id}."));
                 }
+                e.try_rule(id, t, std::time::Instant::now())?;
             }
             Ok(Some(automations_state(app)))
         }
@@ -220,6 +221,46 @@ pub fn automations_state(app: &LumapApp) -> Value {
     })
 }
 
+/// Every controller here, for `GET /lab/state`.
+fn controllers_json(e: &Editor) -> Value {
+    let now = std::time::Instant::now();
+    let pads = e.game.pads.pads.iter().map(|p| {
+        let live = e.game.pads.live.get(&p.id);
+        json!({
+            "id": p.id,
+            "name": p.label,
+            "role": p.role.slug(),
+            "chosen": !p.auto,
+            "source": p.state.source.label(),
+            "battery": p.state.battery,
+            "colour": e.place_in_game(&p.id).or(p.role.player()).map(lumap_core::arcade::player_rgb),
+            "pressed": live.is_some_and(|l| l.is_pressed(now)),
+            "light": live.and_then(|l| l.light).map(|(rgb, _, _)| rgb),
+            "has_light": e.light_link(&p.id).is_some(),
+            "has_rumble": p.rumble_slot.is_some(),
+            "in_doubt": e.pad_in_doubt(&p.id),
+        })
+    });
+    Value::Array(pads.collect())
+}
+
+/// Every lamp, here or away, with where it stands.
+pub(super) fn lamps_json(e: &Editor) -> Value {
+    let lamps = e.room_lamps().into_iter().map(|l| {
+        json!({
+            "moved": e.lamp_moved(&l.id),
+            "trouble": e.game.pads.live.get(&l.id).and_then(|p| p.trouble.clone()),
+            "number": l.number,
+            "id": l.id,
+            "name": l.name,
+            "here": l.here,
+            "rgb": l.rgb,
+            "location": l.place,
+        })
+    });
+    Value::Array(lamps.collect())
+}
+
 /// Game Mode, controller, Room Lamp, and Light Bridge snapshot for `GET /lab/state`.
 #[must_use]
 pub fn state(app: &LumapApp) -> Value {
@@ -233,6 +274,13 @@ pub fn state(app: &LumapApp) -> Value {
     };
     let hud = e.builtin_game_hud().map(|h| {
         json!({
+            "game": h.game.name(),
+            "line": h.line(),
+            "notice": e.builtin_game_notice(),
+            "seconds_left": h.seconds_left,
+            "rival_score": h.rival_score,
+            "scores": h.scores,
+            "against_computer": h.against_computer,
             "score": h.score,
             "high_score": h.high_score,
             "wave": h.wave,
@@ -256,8 +304,7 @@ pub fn state(app: &LumapApp) -> Value {
         let pad_pos = e
             .project
             .game
-            .controller_location
-            .as_ref()
+            .first_place()
             .and_then(|l| l.projector_pos)
             .map_or([0.5, 0.5], |[x, y]| [x as f32, y as f32]);
         let eval = eval_light_bridge(e.sources.time(), pad_pos, &[]);
@@ -281,6 +328,8 @@ pub fn state(app: &LumapApp) -> Value {
         "sender": standing.sender,
         "spout_available": standing.spout_available,
         "builtin": standing.builtin_active,
+        "name": e.builtin_game_kind().map(lumap_core::arcade::GameKind::title),
+        "waiting_for": e.waiting_for_players().map(|away| away.name.clone()),
         "hud": hud,
         "last_export": standing.last_export.map(|p| p.display().to_string()),
         "controller": {
@@ -288,8 +337,10 @@ pub fn state(app: &LumapApp) -> Value {
             "source": pad.source.label(),
             "hid_connected": pad.hid_connected,
             "battery": pad.battery,
-            "location": e.project.game.controller_location,
+            "location": e.project.game.first_place(),
         },
+        "controllers": controllers_json(e),
+        "lamps": lamps_json(e),
         "beacon": beacon,
         "lamp": {
             "mode": lb.lamp_mode.label(),
@@ -328,7 +379,7 @@ mod tests {
             &mut a,
             &Action::Game {
                 enabled: None,
-                builtin: Some(true),
+                builtin: Some(BuiltinGame::On(true)),
                 restart: None,
                 sender: None,
                 export: Some(dir.path().display().to_string()),
@@ -364,7 +415,7 @@ mod tests {
             &mut a,
             &Action::Game {
                 enabled: Some(false),
-                builtin: Some(false),
+                builtin: Some(BuiltinGame::On(false)),
                 restart: None,
                 sender: Some("unity-stage".into()),
                 export: None,
@@ -376,6 +427,27 @@ mod tests {
         assert_eq!(stopped["enabled"], false);
         assert_eq!(stopped["builtin"], false);
         assert_eq!(stopped["sender"], "unity-stage");
+    }
+
+    #[test]
+    fn game_action_starts_any_built_in_game_by_its_name() {
+        let mut a = app();
+        let game = |builtin: &str| Action::Game {
+            enabled: None,
+            builtin: Some(BuiltinGame::Named(builtin.into())),
+            restart: None,
+            sender: None,
+            export: None,
+            rumble: None,
+        };
+        let started = act(&mut a, &game("light_chase")).unwrap().unwrap();
+        assert_eq!(started["builtin"], true);
+        assert_eq!(started["name"], "Light Chase");
+        // Another one takes its place, and a name that is no game changes nothing.
+        let next = act(&mut a, &game("Cool Wall")).unwrap().unwrap();
+        assert_eq!(next["name"], "Cool Wall");
+        assert!(act(&mut a, &game("pong")).unwrap_err().contains("pong"));
+        assert_eq!(state(&a)["name"], "Cool Wall");
     }
 
     #[test]

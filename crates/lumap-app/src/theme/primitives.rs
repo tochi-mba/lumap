@@ -1,7 +1,8 @@
 //! Shared studio UI primitives: status pills, action buttons, frames, keycaps, list rows,
 //! property rows, and collapsible section cards.
 
-use super::icons::{icon_button, paint_icon, Icon};
+use super::icons::{paint_icon, Icon};
+use super::switches::section_line;
 use super::{
     mono_small, strong_family, DANGER, DANGER_FG, INFO, INK, LINE, LIVE, MUTED, PANEL, RAISED,
     SIGNAL, TEXT, TOKENS, WARNING,
@@ -57,10 +58,18 @@ fn pill_colors(tone: PillTone) -> (Color32, Color32, Color32) {
 
 /// The one button in a group that does the main thing: signal fill, ink text.
 pub fn primary_button(ui: &mut Ui, text: &str) -> Response {
+    primary_button_wide(ui, text, 0.0)
+}
+
+/// A [`primary_button`] at least `width` points wide, to line up with the buttons below it.
+pub fn primary_button_wide(ui: &mut Ui, text: &str, width: f32) -> Response {
+    // Its own edge, as the buttons below it have one: without, it is two points lower.
+    let edge = if width > 0.0 { 1.0 } else { 0.0 };
     ui.add(
         egui::Button::new(RichText::new(text).color(INK).family(strong_family()))
             .fill(SIGNAL)
-            .stroke(Stroke::NONE),
+            .stroke(Stroke::new(edge, SIGNAL))
+            .min_size(egui::vec2(width, 0.0)),
     )
 }
 
@@ -108,14 +117,46 @@ pub fn modal_frame() -> egui::Frame {
 
 /// A small status chip styled by [`PillTone`].
 pub fn pill_tone(ui: &mut Ui, text: &str, tone: PillTone) -> Response {
+    // Where little of the row is left it still takes the room its words need: squeezed, it
+    // would stand a letter to a line. Only one longer than a whole row goes on to the next.
+    let most = ui.max_rect().width().max(PILL_ROOM);
+    sized_pill(ui, text, tone, most, egui::TextWrapMode::Wrap)
+}
+
+/// Points a pill may always take, however little of its row is left.
+const PILL_ROOM: f32 = 160.0;
+
+/// A pill at most `most` points wide, whose text wraps or is cut short when it needs more.
+fn sized_pill(
+    ui: &mut Ui,
+    text: &str,
+    tone: PillTone,
+    most: f32,
+    longer: egui::TextWrapMode,
+) -> Response {
+    const ROUND: egui::Vec2 = egui::Vec2::new(9.0, 3.0);
     let (fg, bg, line) = pill_colors(tone);
-    egui::Frame::new()
-        .fill(bg)
-        .stroke(Stroke::new(1.0, line))
-        .corner_radius(CornerRadius::same(TOKENS.radius_pill))
-        .inner_margin(egui::Margin::symmetric(8, 2))
-        .show(ui, |ui| ui.label(RichText::new(text).small().color(fg)))
-        .inner
+    let words = egui::WidgetText::from(RichText::new(text).small().color(fg));
+    let room = (most - 2.0 * ROUND.x).max(0.0);
+    let galley = words.into_galley(ui, Some(longer), room, egui::TextStyle::Small);
+    let (rect, response) =
+        ui.allocate_exact_size(galley.size() + 2.0 * ROUND, egui::Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    if ui.is_rect_visible(rect) {
+        ui.painter().rect(
+            rect,
+            CornerRadius::same(TOKENS.radius_pill),
+            bg,
+            Stroke::new(1.0, line),
+            egui::StrokeKind::Inside,
+        );
+        let elided = galley.elided;
+        ui.painter().galley(rect.min + ROUND, galley, fg);
+        if elided {
+            return response.on_hover_text(text);
+        }
+    }
+    response
 }
 
 /// A small status chip. `live` paints it in the live colour (show mode, blackout, learning).
@@ -245,7 +286,9 @@ impl<'a> ListItem<'a> {
             egui::vec2(desired_w, TOKENS.row_height),
             egui::Sense::click(),
         );
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, self.label));
+        resp.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::Button, true, self.selected, self.label)
+        });
         if ui.is_rect_visible(rect) {
             let bg = if resp.hovered() && !self.selected {
                 RAISED
@@ -373,7 +416,8 @@ impl<'a, S: std::hash::Hash + std::fmt::Debug> SectionCollapsingHeader<'a, S> {
         self
     }
 
-    /// Renders the card and reveals `body` when expanded. Returns the toggle button [`Response`].
+    /// Renders the card and reveals `body` when open. The whole title opens and folds it, goes by
+    /// the title's name and says which it is now. Returns its [`Response`].
     pub fn show(self, ui: &mut Ui, body: impl FnOnce(&mut Ui)) -> Response {
         let id = ui.make_persistent_id(self.id_salt);
         let mut open = ui
@@ -384,37 +428,26 @@ impl<'a, S: std::hash::Hash + std::fmt::Debug> SectionCollapsingHeader<'a, S> {
                 ui.set_width(ui.available_width());
                 let resp = ui
                     .horizontal(|ui| {
-                        let toggle_label = format!("Toggle {}", self.title);
-                        let toggle = icon_button(
-                            ui,
-                            if open {
-                                Icon::ChevronDown
-                            } else {
-                                Icon::ChevronRight
-                            },
-                            16.0,
-                            MUTED,
-                            &toggle_label,
-                        )
-                        .on_hover_text(if open {
-                            "Collapse"
-                        } else {
-                            "Expand"
-                        });
-                        if toggle.clicked() {
-                            open = !open;
-                            ui.data_mut(|d| d.insert_temp(id, open));
-                        }
-                        ui.label(RichText::new(self.title).family(strong_family()));
-                        if let Some((status_txt, tone)) = self.status {
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| pill_tone(ui, status_txt, tone),
-                            );
-                        }
-                        toggle
+                        let Some((status_txt, tone)) = self.status else {
+                            return section_line(ui, self.title, open);
+                        };
+                        // The pill first, then the title in the room that is left.
+                        let half = ui.available_width() / 2.0;
+                        let from_the_right = egui::Layout::right_to_left(egui::Align::Center);
+                        ui.with_layout(from_the_right, |ui| {
+                            let cut = egui::TextWrapMode::Truncate;
+                            sized_pill(ui, status_txt, tone, half, cut);
+                            let from_the_left = egui::Layout::left_to_right(egui::Align::Center);
+                            ui.with_layout(from_the_left, |ui| section_line(ui, self.title, open))
+                                .inner
+                        })
+                        .inner
                     })
                     .inner;
+                if resp.clicked() {
+                    open = !open;
+                    ui.data_mut(|d| d.insert_temp(id, open));
+                }
                 if open {
                     ui.add_space(4.0);
                     body(ui);
@@ -448,6 +481,11 @@ pub fn workspace_tab(ui: &mut Ui, label: &str, current: bool, done: bool) -> Res
             )
         })
         .inner;
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, current, label));
+    if done {
+        r.ctx
+            .accesskit_node_builder(r.id, |node| node.set_description("Set up"));
+    }
     if done && !current {
         // Painted inside the pill's fixed right padding so switching tabs never shifts widths.
         let c = egui::pos2(r.rect.right() - 6.5, r.rect.center().y);

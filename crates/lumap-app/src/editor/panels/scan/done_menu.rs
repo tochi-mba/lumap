@@ -6,12 +6,14 @@ use super::super::Actions;
 use eframe::egui;
 use lumap_core::project::RoomEffect;
 
-/// Goes to Map with the wall photo and the found surfaces, as "See them in Map" does.
-pub const REVIEW: &str = "Review them in Map";
+/// Goes to Design with the wall photo and the found surfaces, as "See them in Design" does.
+pub const REVIEW: &str = "Review them in Design";
 /// Plays the reveal on the real wall, as "Show it on the wall" does.
 pub const REVEAL: &str = "Play the reveal on the wall";
 /// The submenu of room effects to try on the wall.
 pub const TRY: &str = "Try an effect on the wall";
+/// Puts the effect that is being tried in the show.
+pub const KEEP: &str = "Keep it in my show";
 /// A close-up pass over the scan's unsure places.
 pub const SHARPEN: &str = "Sharpen the unsure spots";
 /// Asks Claude to fix the scan.
@@ -25,7 +27,7 @@ pub const UNREACHED: &str = "Show the unreached shadows";
 /// Shows the trouble spots.
 pub const TROUBLES: &str = "Show the trouble spots";
 /// Outlines ledges, corners and clutter.
-pub const FEATURES: &str = "Show the room features";
+pub const FEATURES: &str = "Show the room's edges";
 /// A found surface's row: rename it.
 pub const RENAME_FOUND: &str = "Rename this surface";
 
@@ -89,7 +91,7 @@ impl Layers {
 pub fn show(ui: &mut egui::Ui, projector: &str, layers: &mut Layers, actions: &mut Actions) {
     if ui
         .button(REVIEW)
-        .on_hover_text("Go to Map with the wall photo and the found surfaces showing")
+        .on_hover_text("Go to Design with the wall photo and the found surfaces showing")
         .clicked()
     {
         actions.review_found = true;
@@ -106,7 +108,7 @@ pub fn show(ui: &mut egui::Ui, projector: &str, layers: &mut Layers, actions: &m
     ui.menu_button(TRY, |ui| {
         for (label, effect) in EFFECTS {
             if ui.button(label).clicked() {
-                actions.quick_room_effect = Some(effect);
+                actions.try_effect = Some(effect);
                 ui.close();
             }
         }

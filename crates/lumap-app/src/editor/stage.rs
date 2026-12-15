@@ -165,7 +165,7 @@ pub fn show(
         painter.text(
             avail.center(),
             egui::Align2::CENTER_CENTER,
-            "No displays or placed projectors yet. Plug in a projector or click + projector.",
+            "No displays or placed projectors yet. Plug in a projector or click Add a projector.",
             egui::FontId::proportional(13.0),
             crate::theme::MUTED,
         );
@@ -531,7 +531,9 @@ fn draw_output_chrome(
         let mode_note = match o.and_then(|out| out.placement.as_ref().map(|p| (out, p))) {
             Some((out, p)) => match displays::placed_on(out, monitors) {
                 Some(m) if (p.x, p.y) == (m.x, m.y) => {
-                    if is_live {
+                    if is_live && editor.windows_not_fullscreen.contains(id) {
+                        "LIVE, not full screen".into()
+                    } else if is_live {
                         "LIVE Fullscreen".into()
                     } else {
                         "Fullscreen".into()

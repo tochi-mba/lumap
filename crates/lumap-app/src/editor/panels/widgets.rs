@@ -192,6 +192,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         &[
             ("I", "Identify: flash each projector's name on its wall"),
             ("T", "Stage view: every placed projector on the desktop"),
+            ("Ctrl+Shift+D", "Close every projector window"),
             (
                 "Alt+[ / Alt+]",
                 "Blend gamma of the shown projector down / up (gamma match)",
@@ -227,14 +228,14 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ),
             (
                 "Ctrl+A",
-                "Select all visible unlocked surfaces on the output",
+                "Select all visible unlocked surfaces on the projector",
             ),
             ("L", "Lock or unlock the selected surface"),
             (
                 "Ctrl+[ / Ctrl+]",
                 "Send surface backward / bring forward (Shift: back / front)",
             ),
-            ("Ctrl+D", "Duplicate the selected surface(s)"),
+            ("Ctrl+D", "Duplicate the selected surfaces"),
             (
                 "Delete / Backspace",
                 "Delete the selection (or active mask vertex)",
@@ -246,7 +247,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         &[
             ("Space", "GO: fade to the next cue"),
             ("F10", "Check the show and go live (again: go live)"),
-            ("Ctrl+Shift+M", "Toggle Simulated Wall Mini-Window"),
+            ("Ctrl+Shift+M", "Open or close Wall Sim, the simulated wall"),
             ("Escape twice", "Leave show mode"),
         ],
     ),
@@ -259,6 +260,19 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("Escape", "Stop game"),
         ],
     ),
+];
+
+/// The keys that still act while a text field has the keyboard; every other one goes to the
+/// field. `read_keys` in `shortcuts.rs` decides it, and a test holds this list to it.
+pub const KEYS_WHILE_TYPING: &[&str] = &[
+    "Ctrl+S",
+    "Ctrl+Shift+S",
+    "Ctrl+O",
+    "Ctrl+N",
+    "Ctrl+K",
+    "Ctrl+1–5",
+    "Ctrl+Shift+D",
+    "Ctrl+Shift+M",
 ];
 
 /// Overlay while files hover over the window.

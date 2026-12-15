@@ -1,47 +1,43 @@
 //! **Light Chase**: a light runs from one mapped surface to the next, resting on each for a
 //! moment, and the players chase it with a cursor each. Touch it and it is caught: a point, a
 //! thump in the hand, and it escapes to the surface farthest from whoever caught it. The pad
-//! buzzes harder the closer its cursor gets, so the light can be found by feel. A second pad in
-//! the Player 2 seat joins and the two race; the round lasts a minute.
+//! buzzes harder the closer its cursor gets, so the light can be found by feel. In a scanned
+//! room it also runs along the real edges and hides behind the clutter (see `hide`). Up to eight
+//! race for it, each with a pad; the round lasts a minute.
 //!
 //! Places are normalised stage coordinates and distances are in stage heights (see `geom`),
 //! as in Room Breaker. Everything that looks random comes from a seeded generator, so a game
 //! given the same steps plays the same way.
 
+mod hide;
 mod render;
 
 use super::geom;
+use super::players::{leader, seated, tally, MAX_PLAYERS};
+use super::room::{ledges, Dark};
+use super::table::{
+    dark_boxes, frame_of, home_of, point_in, pointer_speed, push_cursor, starts, steer_cursor,
+    CURSOR_SPEED, MAX_STEP, OWN_PANELS,
+};
 use super::types::SurfaceZone;
 use super::{
-    picture_shape, ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind, FRAME_HEIGHT,
-    SURE_OF_PLAYER,
+    picture_shape, ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind, GameSound, Held,
 };
 use crate::game::{RumblePulse, StageKit};
 
 /// How long a round lasts, in seconds.
 pub const ROUND_SECONDS: f32 = 60.0;
-/// The longest stretch of time one step plays.
-const MAX_STEP: f32 = 0.05;
-/// How fast keys or a full stick move a cursor, in stage heights a second.
-const CURSOR_SPEED: f32 = 0.75;
-/// How fast a cursor follows a pointer, at most, in stage heights a second.
-const POINTER_SPEED: f32 = 2.4;
 /// How far from the light a pad starts to buzz, in stage heights.
 pub const BUZZ_RANGE: f32 = 0.45;
 /// The time between two buzzes right at the edge of the range; closer, they come faster.
 const BUZZ_EVERY: f32 = 0.3;
 /// How long the light cannot be caught after a catch, in seconds.
 const ESCAPE_TIME: f32 = 0.4;
-/// How far a cursor stays from the picture's edges.
-const EDGE: f32 = 0.01;
+/// Two cursors whose distances from the light differ by less than this both catch it, in stage
+/// heights.
+const AS_NEAR: f32 = 0.002;
 /// The light's radius, in stage heights.
 pub(super) const LIGHT_RADIUS: f32 = 0.022;
-/// The surfaces the game lays for itself when the room offers none: three panels across.
-const OWN_PANELS: [[f32; 4]; 3] = [
-    [0.08, 0.18, 0.24, 0.46],
-    [0.38, 0.12, 0.24, 0.46],
-    [0.68, 0.18, 0.24, 0.46],
-];
 /// Where the generator starts.
 const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 
@@ -94,7 +90,7 @@ impl Pace {
 pub(super) struct Cursor {
     /// Where it is.
     pub at: [f32; 2],
-    /// True once the player is in the game (Player 1 always is).
+    /// True while the player is in the game (Player 1 always is).
     pub joined: bool,
     /// Seconds until it may buzz again.
     pub buzz_in: f32,
@@ -106,6 +102,10 @@ pub(super) struct Cursor {
 #[derive(Debug, Clone)]
 pub struct LightChase {
     pub(super) kit: StageKit,
+    /// What somebody last pressed something on.
+    pub(super) held: Held,
+    /// Where nothing is lit, `[left, top, right, bottom]`.
+    pub(super) unlit: Vec<[f32; 4]>,
     /// The picture's width over its height, on the wall.
     pub(super) aspect: f32,
     /// The surfaces the light runs on.
@@ -116,35 +116,36 @@ pub struct LightChase {
     pub(super) target: [f32; 2],
     /// The surface it runs to or rests on.
     pub(super) zone: usize,
+    /// Where it goes after that, the last first.
+    way: Vec<hide::Stop>,
+    /// How long it rests when it gets to `target`.
+    rest: f32,
+    /// What it can hide behind.
+    dark: Dark,
+    /// The ledges it can run along.
+    ledges: Vec<[[f32; 2]; 2]>,
+    /// Whether the room was scanned.
+    scanned: bool,
     /// Seconds it still rests where it is.
     pub(super) dwell: f32,
     /// Seconds it still cannot be caught.
     pub(super) escape: f32,
     /// Where it was, newest first.
     pub(super) trail: Vec<[f32; 2]>,
-    pub(super) cursors: [Cursor; 2],
-    pub(super) scores: [u32; 2],
+    pub(super) cursors: [Cursor; MAX_PLAYERS],
+    pub(super) scores: [u32; MAX_PLAYERS],
     pub(super) best: u32,
     pub(super) round: u32,
     pub(super) time_left: f32,
     pub(super) phase: Phase,
     rng: u64,
     pub(super) clock: f32,
-    pending_rumble: [Option<RumblePulse>; 2],
-    pending_sfx: Vec<ArcadeSfx>,
+    pending_rumble: [Option<RumblePulse>; MAX_PLAYERS],
+    pending_sfx: Vec<GameSound>,
     steps: u64,
     revision: u64,
     difficulty: Difficulty,
     pub(super) pace: Pace,
-}
-
-/// The point at `u` across and `v` down the quad `corners`.
-fn point_in(corners: &[[f32; 2]; 4], u: f32, v: f32) -> [f32; 2] {
-    let lerp =
-        |a: [f32; 2], b: [f32; 2], t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    let top = lerp(corners[0], corners[1], u);
-    let bottom = lerp(corners[3], corners[2], u);
-    lerp(top, bottom, v)
 }
 
 impl LightChase {
@@ -163,6 +164,12 @@ impl LightChase {
             })
             .collect();
         if zones.is_empty() {
+            zones = super::room::good_places(kit)
+                .into_iter()
+                .map(SurfaceZone::upright)
+                .collect();
+        }
+        if zones.is_empty() {
             zones = OWN_PANELS
                 .iter()
                 .map(|&b| SurfaceZone::upright(b))
@@ -171,35 +178,42 @@ impl LightChase {
         let pace = Pace::of(Difficulty::Normal);
         let mut game = Self {
             kit: kit.clone(),
+            held: Held::Keys,
+            unlit: dark_boxes(kit),
             aspect: picture_shape(kit),
             zones,
             light: [0.5, 0.5],
             target: [0.5, 0.5],
             zone: 0,
+            way: Vec::new(),
+            rest: 0.0,
+            dark: Dark::of(kit),
+            ledges: ledges(kit, picture_shape(kit)),
+            scanned: !kit.room_features.is_empty(),
             dwell: 0.0,
             escape: 0.0,
             trail: Vec::new(),
             cursors: [Cursor {
                 at: [0.5, 0.8],
-                joined: true,
+                joined: false,
                 buzz_in: 0.0,
                 closeness: 0.0,
-            }; 2],
-            scores: [0, 0],
+            }; MAX_PLAYERS],
+            scores: [0; MAX_PLAYERS],
             best: 0,
             round: 0,
             time_left: ROUND_SECONDS,
             phase: Phase::Ready,
             rng: SEED,
             clock: 0.0,
-            pending_rumble: [None, None],
+            pending_rumble: [None; MAX_PLAYERS],
             pending_sfx: Vec::new(),
             steps: 0,
             revision: 0,
             difficulty: Difficulty::Normal,
             pace,
         };
-        game.cursors[1].joined = false;
+        game.cursors[0].joined = true;
         game.restart();
         game.revision = 0;
         game
@@ -230,21 +244,21 @@ impl LightChase {
     }
 
     /// A new round: scores to nothing, the clock full, the cursors home and the light on its
-    /// first surface, waiting for Launch. A second player who joined stays in.
+    /// first surface, waiting for Launch. Whoever joined stays in.
     pub fn restart(&mut self) {
         self.revision += 1;
         self.round += 1;
-        self.scores = [0, 0];
+        self.scores = [0; MAX_PLAYERS];
         self.time_left = ROUND_SECONDS;
         self.phase = Phase::Ready;
         self.escape = 0.0;
-        self.pending_rumble = [None, None];
+        self.pending_rumble = [None; MAX_PLAYERS];
         self.pending_sfx.clear();
         self.trail.clear();
-        let home = self.home_x();
-        let rival = if home <= 0.5 { home + 0.2 } else { home - 0.2 };
-        for (cursor, x) in self.cursors.iter_mut().zip([home, rival]) {
-            cursor.at = [x, 0.8];
+        self.way.clear();
+        let starts = starts(self.home_x());
+        for (cursor, at) in self.cursors.iter_mut().zip(starts) {
+            cursor.at = at;
             cursor.buzz_in = 0.0;
             cursor.closeness = 0.0;
         }
@@ -258,22 +272,13 @@ impl LightChase {
     /// room, or the middle. Player 1's cursor starts there and the score is written there.
     #[must_use]
     pub fn home_x(&self) -> f32 {
-        self.kit
-            .controller_location
-            .as_ref()
-            .filter(|at| at.confidence >= SURE_OF_PLAYER && at.stage_pos[0].is_finite())
-            .map_or(0.5, |at| at.stage_pos[0] as f32)
-            .clamp(0.1, 0.9)
+        home_of(&self.kit)
     }
 
     /// The size in pixels to draw the game at: 540 tall and as wide as the picture's shape.
     #[must_use]
     pub fn frame_size(&self) -> (u32, u32) {
-        let width = (FRAME_HEIGHT as f32 * self.aspect).round() as u32;
-        (
-            width.clamp(FRAME_HEIGHT / 2, FRAME_HEIGHT * 4) & !1,
-            FRAME_HEIGHT,
-        )
+        frame_of(self.aspect)
     }
 
     /// Where the round is.
@@ -288,24 +293,22 @@ impl LightChase {
         self.light
     }
 
-    /// Where player `n` (0 or 1)'s cursor is.
+    /// Where the cursor of player `n` (0 is Player 1) is.
     #[must_use]
     pub fn cursor(&self, n: usize) -> [f32; 2] {
-        self.cursors[n.min(1)].at
+        self.cursors[n.min(MAX_PLAYERS - 1)].at
     }
 
-    /// The player who won the round that is over (0 or 1), or `None`: a tie, a one-player
-    /// round, or a round not over.
+    /// Who is in the game.
+    pub(super) fn here(&self) -> [bool; MAX_PLAYERS] {
+        self.cursors.map(|c| c.joined)
+    }
+
+    /// The player who won the round that is over (0 is Player 1), or `None`: a tie, a
+    /// one-player round, or a round not over.
     #[must_use]
     pub fn winner(&self) -> Option<usize> {
-        if self.phase != Phase::Over || !self.cursors[1].joined {
-            return None;
-        }
-        match self.scores[0].cmp(&self.scores[1]) {
-            std::cmp::Ordering::Greater => Some(0),
-            std::cmp::Ordering::Less => Some(1),
-            std::cmp::Ordering::Equal => None,
-        }
+        leader(&self.scores, self.here()).filter(|_| self.phase == Phase::Over)
     }
 
     /// How many times [`Self::step`] has run.
@@ -325,13 +328,13 @@ impl LightChase {
         self.pending_rumble[0].take()
     }
 
-    /// Takes the rumble queued for Player 2.
-    pub fn take_second_rumble(&mut self) -> Option<RumblePulse> {
-        self.pending_rumble[1].take()
+    /// Takes the rumble queued for `player` (0 is Player 1).
+    pub fn take_player_rumble(&mut self, player: usize) -> Option<RumblePulse> {
+        self.pending_rumble.get_mut(player)?.take()
     }
 
     /// Takes the queued sound effects.
-    pub fn take_sfx(&mut self) -> Vec<ArcadeSfx> {
+    pub fn take_sounds(&mut self) -> Vec<GameSound> {
         std::mem::take(&mut self.pending_sfx)
     }
 
@@ -342,15 +345,12 @@ impl LightChase {
             score: self.scores[0],
             high_score: self.best,
             wave: self.round,
-            lives: 0,
-            combo: 0,
-            bricks_left: 0,
-            door_unlocked: false,
             game_over: self.phase == Phase::Over,
             waiting_launch: self.phase == Phase::Ready,
-            game: GameKind::LightChase,
             rival_score: self.cursors[1].joined.then_some(self.scores[1]),
+            scores: tally(&self.scores, self.here()),
             seconds_left: Some(self.time_left.max(0.0).ceil() as u32),
+            ..ArcadeHud::of(GameKind::LightChase)
         }
     }
 
@@ -364,6 +364,7 @@ impl LightChase {
         self.steps += 1;
         self.revision += 1;
         self.clock += dt;
+        self.held = input.held;
         for z in &mut self.zones {
             z.flash = (z.flash - dt * 3.0).max(0.0);
         }
@@ -371,11 +372,15 @@ impl LightChase {
             self.restart();
             return;
         }
-        if input.player2.is_some() && !self.cursors[1].joined {
-            self.cursors[1].joined = true;
-            self.queue_sfx(ArcadeSfx::PowerUp);
+        if self.phase != Phase::Over {
+            for p in 1..MAX_PLAYERS {
+                let before = std::mem::replace(&mut self.cursors[p].joined, input.plays(p));
+                if self.cursors[p].joined && !before {
+                    self.queue_sfx(ArcadeSfx::PowerUp.by(p));
+                }
+            }
         }
-        let start = input.launch || input.player2.is_some_and(|aim| aim.launch);
+        let start = input.somebody_pressed();
         match self.phase {
             Phase::Over => {
                 if start {
@@ -388,10 +393,8 @@ impl LightChase {
                 if start {
                     self.phase = Phase::Running;
                     self.queue_sfx(ArcadeSfx::PaddleBounce);
-                    for p in 0..2 {
-                        if self.cursors[p].joined {
-                            self.queue_rumble(p, RumblePulse::TAP);
-                        }
+                    for p in seated(self.here()) {
+                        self.queue_rumble(p, RumblePulse::TAP);
                     }
                 }
             }
@@ -409,47 +412,20 @@ impl LightChase {
         }
     }
 
-    /// Moves the cursors: Player 1 by keys, then the stick, then a pointer; Player 2 by its
-    /// stick.
+    /// Moves the cursors: Player 1 by keys, then the stick, then a pointer; the others by their
+    /// sticks.
     fn steer(&mut self, dt: f32, input: ArcadeInput) {
-        let aspect = self.aspect;
-        let reach = CURSOR_SPEED * dt;
-        let keys = [
-            f32::from(u8::from(input.right)) - f32::from(u8::from(input.left)),
-            f32::from(u8::from(input.down)) - f32::from(u8::from(input.up)),
-        ];
-        let p1 = &mut self.cursors[0].at;
-        if keys != [0.0, 0.0] {
-            let len = keys[0].hypot(keys[1]);
-            p1[0] += keys[0] / len * reach / aspect;
-            p1[1] += keys[1] / len * reach;
-        } else if input.axis_x.abs() > 0.01 || input.axis_y.abs() > 0.01 {
-            p1[0] += input.axis_x.clamp(-1.0, 1.0) * reach / aspect;
-            p1[1] -= input.axis_y.clamp(-1.0, 1.0) * reach;
-        } else if input.pointer_x.is_some() || input.pointer_y.is_some() {
-            let want = [
-                input.pointer_x.unwrap_or(p1[0]),
-                input.pointer_y.unwrap_or(p1[1]),
-            ];
-            let far = geom::apart(*p1, want, aspect);
-            let k = if far > POINTER_SPEED * dt {
-                POINTER_SPEED * dt / far
-            } else {
-                1.0
-            };
-            p1[0] += (want[0] - p1[0]) * k;
-            p1[1] += (want[1] - p1[1]) * k;
-        }
-        if let Some(aim) = input.player2 {
-            let p2 = &mut self.cursors[1].at;
-            p2[0] += aim.axis_x.clamp(-1.0, 1.0) * reach / aspect;
-            p2[1] -= aim.axis_y.clamp(-1.0, 1.0) * reach;
-        }
-        for c in &mut self.cursors {
-            c.at = [
-                c.at[0].clamp(EDGE, 1.0 - EDGE),
-                c.at[1].clamp(EDGE, 1.0 - EDGE),
-            ];
+        let pointing = pointer_speed(&input);
+        steer_cursor(&mut self.cursors[0].at, &input, dt, self.aspect, pointing);
+        for p in 1..MAX_PLAYERS {
+            if let Some(aim) = input.aim(p) {
+                push_cursor(
+                    &mut self.cursors[p].at,
+                    [aim.axis_x, aim.axis_y],
+                    CURSOR_SPEED * dt,
+                    self.aspect,
+                );
+            }
         }
     }
 
@@ -460,12 +436,16 @@ impl LightChase {
             self.dwell -= dt;
             if self.dwell <= 0.0 {
                 self.dwell = 0.0;
+                if self.next_stop() {
+                    return;
+                }
+                let from = self.zone;
                 self.zone = if self.zones.len() > 1 {
                     (self.zone + 1 + self.random_below(self.zones.len() - 1)) % self.zones.len()
                 } else {
                     0
                 };
-                self.target = self.spot_in(self.zone);
+                self.set_out(from);
             }
             return;
         }
@@ -473,7 +453,10 @@ impl LightChase {
         let reach = self.pace.light_speed * dt;
         if far <= reach {
             self.light = self.target;
-            self.dwell = self.pace.dwell;
+            self.dwell = self.rest;
+            if self.dwell <= 0.0 && !self.next_stop() {
+                self.dwell = self.pace.dwell;
+            }
         } else {
             let k = reach / far;
             self.light[0] += (self.target[0] - self.light[0]) * k;
@@ -483,30 +466,31 @@ impl LightChase {
         self.trail.truncate(8);
     }
 
-    /// Gives the light to the nearest joined cursor within reach of it, if any.
+    /// Gives the light to the nearest joined cursor within reach of it, if any: to both, when
+    /// two are as near.
     fn try_catch(&mut self) {
-        if self.escape > 0.0 {
+        if self.escape > 0.0 || self.hidden() {
             return;
         }
-        let catcher = (0..2)
-            .filter(|&p| self.cursors[p].joined)
+        let far: Vec<(usize, f32)> = seated(self.here())
             .map(|p| (p, geom::apart(self.cursors[p].at, self.light, self.aspect)))
             .filter(|&(_, d)| d <= self.pace.catch_radius)
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(p, _)| p);
-        let Some(p) = catcher else {
+            .collect();
+        let Some(&(nearest, least)) = far.iter().min_by(|a, b| a.1.total_cmp(&b.1)) else {
             return;
         };
-        self.scores[p] += 1;
-        self.best = self.best.max(self.scores[p]);
+        for (p, _) in far.into_iter().filter(|&(_, d)| d - least < AS_NEAR) {
+            self.scores[p] += 1;
+            self.best = self.best.max(self.scores[p]);
+            self.queue_rumble(p, RumblePulse::BRICK);
+            self.queue_sfx(ArcadeSfx::PowerUp.by(p).at(self.light));
+        }
         self.escape = ESCAPE_TIME;
-        self.queue_sfx(ArcadeSfx::PowerUp);
-        self.queue_rumble(p, RumblePulse::BRICK);
         if let Some(z) = self.zones.get_mut(self.zone) {
             z.flash = 1.0;
         }
         // It escapes to the surface farthest from whoever caught it.
-        let from = self.cursors[p].at;
+        let from = self.cursors[nearest].at;
         let aspect = self.aspect;
         self.zone = (0..self.zones.len())
             .max_by(|&a, &b| {
@@ -518,6 +502,7 @@ impl LightChase {
         self.light = self.spot_in(self.zone);
         self.target = self.light;
         self.dwell = self.pace.dwell;
+        self.way.clear();
         self.trail.clear();
         self.zones[self.zone].flash = 1.0;
     }
@@ -525,12 +510,14 @@ impl LightChase {
     /// Each joined pad buzzes when its cursor is near the light: harder and more often the
     /// nearer it is.
     fn buzz(&mut self, dt: f32) {
-        for p in 0..2 {
-            if !self.cursors[p].joined {
-                continue;
-            }
+        let hidden = self.hidden();
+        for p in seated(self.here()) {
             let far = geom::apart(self.cursors[p].at, self.light, self.aspect);
-            let close = (1.0 - far / BUZZ_RANGE).clamp(0.0, 1.0);
+            let close = if hidden {
+                0.0
+            } else {
+                (1.0 - far / BUZZ_RANGE).clamp(0.0, 1.0)
+            };
             self.cursors[p].closeness = close;
             self.cursors[p].buzz_in -= dt;
             if close > 0.0 && self.cursors[p].buzz_in <= 0.0 {
@@ -547,17 +534,27 @@ impl LightChase {
         match self.winner() {
             Some(p) => self.queue_rumble(p, RumblePulse::DOOR_BREACH),
             None => {
-                for p in 0..2 {
-                    if self.cursors[p].joined {
-                        self.queue_rumble(p, RumblePulse::DOOR_BREACH);
-                    }
+                for p in seated(self.here()) {
+                    self.queue_rumble(p, RumblePulse::DOOR_BREACH);
                 }
             }
         }
     }
 
-    /// A place well inside surface `zone`, picked by the generator.
+    /// A place well inside surface `zone`, picked by the generator, and not behind clutter when
+    /// a few tries find one.
     fn spot_in(&mut self, zone: usize) -> [f32; 2] {
+        let mut spot = self.any_spot_in(zone);
+        for _ in 0..8 {
+            if !self.dark.covers(spot) {
+                break;
+            }
+            spot = self.any_spot_in(zone);
+        }
+        spot
+    }
+
+    fn any_spot_in(&mut self, zone: usize) -> [f32; 2] {
         let u = 0.2 + 0.6 * self.random();
         let v = 0.2 + 0.6 * self.random();
         self.zones
@@ -583,14 +580,14 @@ impl LightChase {
         ((self.random() * n as f32) as usize).min(n - 1)
     }
 
-    fn queue_sfx(&mut self, sfx: ArcadeSfx) {
+    fn queue_sfx(&mut self, sfx: impl Into<GameSound>) {
         if self.pending_sfx.len() < 32 {
-            self.pending_sfx.push(sfx);
+            self.pending_sfx.push(sfx.into());
         }
     }
 
     fn queue_rumble(&mut self, player: usize, pulse: RumblePulse) {
-        let slot = &mut self.pending_rumble[player.min(1)];
+        let slot = &mut self.pending_rumble[player];
         *slot = Some(match *slot {
             Some(prev) => prev.merge(pulse),
             None => pulse,
@@ -635,11 +632,11 @@ impl super::RoomGame for LightChase {
     fn take_rumble(&mut self) -> Option<RumblePulse> {
         LightChase::take_rumble(self)
     }
-    fn take_second_rumble(&mut self) -> Option<RumblePulse> {
-        LightChase::take_second_rumble(self)
+    fn take_player_rumble(&mut self, player: usize) -> Option<RumblePulse> {
+        LightChase::take_player_rumble(self, player)
     }
-    fn take_sfx(&mut self) -> Vec<ArcadeSfx> {
-        LightChase::take_sfx(self)
+    fn take_sounds(&mut self) -> Vec<GameSound> {
+        LightChase::take_sounds(self)
     }
     fn set_difficulty(&mut self, difficulty: Difficulty) {
         LightChase::set_difficulty(self, difficulty);

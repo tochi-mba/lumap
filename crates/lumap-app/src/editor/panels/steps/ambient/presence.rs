@@ -79,7 +79,7 @@ pub(super) fn card(ui: &mut egui::Ui, editor: &mut Editor) {
             egui::Label::new(
                 RichText::new(
                     "No camera picture: presence decides nothing and the room is run by hand. \
-                     Pick a camera in Setup.",
+                     Pick a camera in Rig.",
                 )
                 .weak()
                 .small(),

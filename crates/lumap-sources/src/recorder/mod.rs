@@ -109,7 +109,7 @@ impl Blocked {
     pub fn text(self) -> &'static str {
         match self {
             Self::Looking => "Still looking for cameras.",
-            Self::NoCamera => "There is no camera. Connect one and choose it in Setup.",
+            Self::NoCamera => "There is no camera. Connect one and choose it in Rig.",
             Self::NoFfmpeg => "lumap cannot find ffmpeg, which writes the video (Settings).",
         }
     }
@@ -422,7 +422,7 @@ impl Recorder {
             let thread = match writer::spawn(writer) {
                 Ok(thread) => Some(thread),
                 Err(e) => {
-                    log::warn!("cannot start the recorder's thread for {camera}: {e}");
+                    log::warn!("cannot start the recorder's thread for an extra camera: {e}");
                     lock(&shared.report).outcome = Some(Outcome {
                         problem: Some(format!("lumap could not start a thread for it ({e})")),
                         ..Outcome::default()
@@ -558,7 +558,17 @@ impl Recorder {
         // The film is written, and the other cameras' films beside it, lined up with it.
         let takes = line_up(job, &mut outcome);
         // Music that sounded meanwhile goes under every film, on a thread.
-        let music = music();
+        let mut music = music();
+        // What this take's own flash measured is the best there is for its films.
+        for (camera, lag) in &outcome.lags {
+            match camera {
+                None => music.lag = *lag,
+                Some(name) => {
+                    music.lags.retain(|(known, _)| known != name);
+                    music.lags.push((name.clone(), *lag));
+                }
+            }
+        }
         let work = sound::plan(&takes, &music, now);
         job.beats = sound::beat_maps(&takes, &music, &work, now);
         if work.is_empty() {
@@ -641,9 +651,18 @@ fn line_up(job: &mut Job, outcome: &mut Outcome) -> Vec<sound::Take> {
         Flash::Shown(at) => Some(at),
         _ => None,
     };
+    let own = main.as_ref().and_then(|film| angles::lag_of(film, shown));
+    outcome.lags.extend(own.map(|lag| (None, lag)));
     for angle in &mut job.angles {
         let (film, theirs) = angle.collect();
-        takes.extend(std::mem::take(&mut lock(&angle.shared.report).takes));
+        let films = std::mem::take(&mut lock(&angle.shared.report).takes);
+        takes.extend(films.into_iter().map(|film| sound::Take {
+            camera: Some(angle.camera.clone()),
+            ..film
+        }));
+        if let Some(lag) = film.as_ref().and_then(|(_, f)| angles::lag_of(f, shown)) {
+            outcome.lags.push((Some(angle.camera.clone()), lag));
+        }
         match film {
             Some((file, first)) => outcome.angles.push(angles::AngleFilm {
                 camera: angle.camera.clone(),

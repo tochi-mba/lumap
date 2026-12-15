@@ -110,12 +110,11 @@ pub fn tools(
         dashed(&painter, &pts, crate::theme::SIGNAL);
     }
     draw_pins(&painter, editor, map);
-    if let Some((bridge, mix)) = super::light_bridge::active_for_output(editor, output) {
+    for (bridge, mix) in super::light_bridge::active_for_output(editor, output) {
         super::light_bridge::paint(&painter, map.rect, &bridge, mix);
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(16));
     }
-    draw_controller_pin(&painter, editor, map, output);
     let mut consumed = false;
     if response.clicked() {
         if let Some(pos) = response.interact_pointer_pos() {
@@ -130,7 +129,7 @@ pub fn tools(
                         lumap_vision::wand::trim_outline(&o, state.wand_trim_px, size.0, size.1)
                     });
                 if state.picked.is_none() {
-                    editor.status = "Nothing to pick there: click inside an object.".into();
+                    editor.problem("Nothing to pick there: click inside an object.");
                 }
                 consumed = true;
             } else if state.show_found {
@@ -156,7 +155,7 @@ pub fn tools(
 /// Puts a pin where the wall photo was clicked, on the selected surface. True when it did.
 fn put_pin(editor: &mut Editor, at: Vec2) -> bool {
     let Selection::Surface { id, .. } = &editor.selection else {
-        editor.status = "Select a surface to pin a point of it.".into();
+        editor.problem("Select a surface to pin a point of it.");
         return false;
     };
     let id = id.clone();
@@ -167,36 +166,13 @@ fn put_pin(editor: &mut Editor, at: Vec2) -> bool {
             true
         }
         Err(e) => {
-            editor.status = e;
+            editor.problem(e);
             false
         }
     }
 }
 
 /// The pins of the selected surface, as dots with their names.
-fn draw_controller_pin(painter: &egui::Painter, editor: &Editor, map: &Mapping, output: &str) {
-    let Some(loc) = &editor.project.game.controller_location else {
-        return;
-    };
-    if loc.projector.as_deref() != Some(output) {
-        return;
-    }
-    let Some(pos) = loc.projector_pos else {
-        return;
-    };
-    let screen = map.to_screen(Vec2::new(pos[0], pos[1]));
-    let col = crate::theme::INFO;
-    painter.circle_stroke(screen, 9.0, Stroke::new(1.8, col));
-    painter.circle_filled(screen, 3.0, col);
-    painter.text(
-        screen + egui::vec2(11.0, -7.0),
-        egui::Align2::LEFT_TOP,
-        "DS4",
-        egui::FontId::proportional(11.0),
-        col,
-    );
-}
-
 fn draw_pins(painter: &egui::Painter, editor: &Editor, map: &Mapping) {
     let Selection::Surface { id, .. } = &editor.selection else {
         return;

@@ -300,6 +300,7 @@ mod tests {
             fy: 90.0,
             cx: 40.0,
             cy: 30.0,
+            lens: None,
         };
         let cam_b = CameraPose {
             origin: [0.35, 0.0, 0.0],
@@ -310,6 +311,7 @@ mod tests {
             fy: 90.0,
             cx: 40.0,
             cy: 30.0,
+            lens: None,
         };
 
         let project = |pose: &CameraPose, world: [f64; 3]| -> [f32; 2] {
@@ -396,11 +398,14 @@ pub struct CameraPose {
     pub cx: f64,
     /// Principal point Y coordinate in pixels.
     pub cy: f64,
+    /// How the lens bends the picture; `None` for a straight one.
+    pub lens: Option<crate::lens::LensDistortion>,
 }
 
 impl CameraPose {
     /// Compute the unit world-space ray direction through camera pixel `px`.
     pub fn ray(&self, px: Vec2) -> [f64; 3] {
+        let px = self.lens.map_or(px, |l| l.undistort(px));
         let nx = (px.x - self.cx) / self.fx.max(1e-6);
         let ny = (px.y - self.cy) / self.fy.max(1e-6);
         norm3([
@@ -416,7 +421,7 @@ impl CameraPose {
 pub struct StereoRoomPoint {
     /// Projector pixel `(x, y)` corresponding to this 3D sample.
     pub projector_px: (u32, u32),
-    /// Triangulated 3D world position in meters.
+    /// Triangulated 3D world position, in the cameras' units.
     pub pos: [f64; 3],
     /// Closest-approach skew distance between the two camera rays in meters.
     pub residual: f64,
@@ -457,23 +462,23 @@ impl StereoRoomCloud {
     }
 }
 
-fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(crate) fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+pub(crate) fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
-fn add3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+pub(crate) fn add3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
-fn scale3(a: [f64; 3], s: f64) -> [f64; 3] {
+pub(crate) fn scale3(a: [f64; 3], s: f64) -> [f64; 3] {
     [a[0] * s, a[1] * s, a[2] * s]
 }
 
-fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+pub(crate) fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
@@ -481,11 +486,11 @@ fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     ]
 }
 
-fn len3(a: [f64; 3]) -> f64 {
+pub(crate) fn len3(a: [f64; 3]) -> f64 {
     dot3(a, a).sqrt()
 }
 
-fn norm3(a: [f64; 3]) -> [f64; 3] {
+pub(crate) fn norm3(a: [f64; 3]) -> [f64; 3] {
     let l = len3(a);
     if l <= 1e-12 {
         [0.0, 0.0, 1.0]

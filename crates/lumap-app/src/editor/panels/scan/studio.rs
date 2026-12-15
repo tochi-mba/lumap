@@ -7,6 +7,7 @@ use super::super::{Actions, PanelState};
 use super::{done, preflight, CAREFULLY};
 use crate::theme::{INFO, LIVE, RAISED, SIGNAL};
 use eframe::egui::{self, RichText, Stroke};
+use lumap_core::words::count;
 
 /// The Calibration Studio's tab of checks, and the camera card's way into it says the same.
 pub const CHECKLIST: &str = "Check & fine-tune";
@@ -36,7 +37,7 @@ pub(super) fn studio_tabs(ui: &mut egui::Ui, state: &mut PanelState) {
             (StudioTab::Verify, CHECKLIST),
         ] {
             let active = state.scan_ui.tab == tab;
-            if ui.selectable_label(active, label).clicked() {
+            if crate::theme::choice(ui, active, label).clicked() {
                 state.scan_ui.tab = tab;
             }
         }
@@ -77,8 +78,9 @@ fn quick_scan_idle(
                 .to_string()
         } else {
             format!(
-                "{ready_count} projector scan(s) ready. Start a fresh Quick Scan, or open \
-                 {CHECKLIST} to check drift, edges, position and glare."
+                "{scans} ready. Start a fresh Quick Scan, or open \
+                 {CHECKLIST} to check drift, edges, position and glare.",
+                scans = count(ready_count, "projector scan")
             )
         })
         .weak()
@@ -92,7 +94,7 @@ fn quick_scan_idle(
         {
             actions.scan = Some((Kind::Full, None));
         }
-        if editor.game.gamepad_state.connected {
+        if editor.lamps_to_look_for() {
             ui.checkbox(&mut state.locate_after_scan, "Also locate controller light");
         }
         if ui.button("Close").clicked() {
@@ -148,7 +150,7 @@ pub(super) fn verify_tab(
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("Projector:").weak().small());
             for id in &ready {
-                if ui.selectable_label(chosen == *id, id).clicked() {
+                if crate::theme::choice(ui, chosen == *id, id).clicked() {
                     state.scan_ui.chosen = Some(id.clone());
                 }
             }
@@ -160,7 +162,7 @@ pub(super) fn verify_tab(
     glare_report_box(ui, state, &chosen, actions);
     ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {
-        if ui.button("See them in Map").clicked() {
+        if ui.button("See them in Design").clicked() {
             actions.review_found = true;
         }
         if ui.button("Show it on the wall").clicked() {
@@ -193,7 +195,7 @@ fn verify_checks_grid(ui: &mut egui::Ui, projector: &str, actions: &mut Actions)
                     .color(INFO),
             );
             ui.label(
-                RichText::new("Each one takes seconds and changes nothing until you say so.")
+                RichText::new("The first four take seconds and change nothing. The last one takes minutes and makes the scan finer.")
                     .weak()
                     .small(),
             );
@@ -215,20 +217,20 @@ fn verify_checks_grid(ui: &mut egui::Ui, projector: &str, actions: &mut Actions)
                                 actions.scan = Some((Kind::Drift, None));
                             }
                         },
-                        "Use this when the picture slid off its surfaces (someone bumped a                          projector or the camera).",
+                        "Use this when the picture slid off its surfaces (someone bumped a projector or the camera).",
                     );
                     check_row(
                         ui,
                         |ui| align::sheet::start_button(ui, actions, None),
-                        "Use this when edges look a little off: it measures each surface's                          outline against the real edge.",
+                        "Use this when edges look a little off: it measures each surface's outline against the real edge.",
                     );
                     check_row(
                         ui,
                         |ui| {
                             if ui
-                                .button("Check position")
+                                .button("Did it move?")
                                 .on_hover_text(
-                                    "Project white/black on this projector and verify its                                      placement",
+                                    "Project white/black on this projector and verify its placement",
                                 )
                                 .clicked()
                             {
@@ -243,7 +245,7 @@ fn verify_checks_grid(ui: &mut egui::Ui, projector: &str, actions: &mut Actions)
                             if ui
                                 .button("Check glare")
                                 .on_hover_text(
-                                    "Photograph dark vs. live show frames to flag glare & stray                                      light",
+                                    "Photograph dark vs. live show frames to flag glare & stray light",
                                 )
                                 .clicked()
                             {
@@ -258,14 +260,14 @@ fn verify_checks_grid(ui: &mut egui::Ui, projector: &str, actions: &mut Actions)
                             if ui
                                 .button(SHARPEN)
                                 .on_hover_text(
-                                    "Run an opt-in fine close-up pass on low-confidence scan                                      areas",
+                                    "Takes some minutes and adds to the scan. You can stop it at any time",
                                 )
                                 .clicked()
                             {
                                 actions.closer_unsure = true;
                             }
                         },
-                        "Use this when small or fiddly areas were not mapped precisely                          (close-ups).",
+                        "Use this when small or fiddly areas were not mapped precisely (close-ups).",
                     );
                 });
         });
@@ -301,17 +303,38 @@ fn glare_report_box(ui: &mut egui::Ui, state: &PanelState, projector: &str, acti
                 .small(),
             );
             if let Some(sid) = &spot.surface_id {
-                if ui.small_button("Dim").clicked() {
+                if ui
+                    .small_button(dim_words(sid))
+                    .on_hover_text("Its brightness goes down by a quarter. Undo brings it back")
+                    .clicked()
+                {
                     actions.glare_dim = Some(sid.clone());
                 }
             }
             if let Some(norm) = spot.projector_norm_rect {
-                if ui.small_button("Mask").clicked() {
+                if ui
+                    .small_button(cut_words(spot.surface_id.as_deref()))
+                    .on_hover_text("Blacks out just this patch. Undo brings it back")
+                    .clicked()
+                {
                     actions.glare_mask =
                         Some((projector.to_string(), spot.surface_id.clone(), norm));
                 }
             }
         });
+    }
+}
+
+/// What the button that turns surface `id` down for glare says.
+pub fn dim_words(id: &str) -> String {
+    format!("Dim {id} a little")
+}
+
+/// What the button that blacks out a glare spot says, on surface `id` or on every one.
+pub fn cut_words(id: Option<&str>) -> String {
+    match id {
+        Some(id) => format!("Cut this spot out of {id}"),
+        None => "Cut this spot out of every surface here".into(),
     }
 }
 

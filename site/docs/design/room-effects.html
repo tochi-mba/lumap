@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Light, snow, water and shadows that follow the real shape of the room.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="Room effects - lumap docs - REX Technologies">
+  <meta property="og:description" content="Light, snow, water and shadows that follow the real shape of the room.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/design/room-effects.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/design/room-effects.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>Room effects - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
+            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details open><summary>Design</summary><ul>
+            <li><a href="surfaces.html">Surfaces</a></li>
+            <li><a href="corner-pin.html">Corner pin</a></li>
+            <li><a href="bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="canvas.html">The canvas</a></li>
+            <li><a href="whole-room.html">The whole room</a></li>
+            <li><a href="picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="focus-map.html">Focus map and room realism</a></li>
+            <li><a href="library.html">The content library</a></li>
+            <li><a href="media.html">Images, video and other content</a></li>
+            <li><a href="looks.html">Looks</a></li>
+            <li><a href="widgets.html">Widgets</a></li>
+            <li><a href="room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="clocks.html">Clocks</a></li>
+            <li><a href="status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="style-packs.html">Style packs</a></li>
+            <li><a href="creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="room-effects.html" aria-current="page">Room effects</a></li>
+            <li><a href="design-on-the-room.html">Design on the room</a></li>
+            <li><a href="camera-as-content.html">The camera as content</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../interactive/game-night.html">A game night</a></li>
+            <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details><summary>Developers</summary><ul>
+            <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/companion.html">The companion API</a></li>
+            <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="../developers/mcp.html">MCP</a></li>
+            <li><a href="../developers/lab.html">The lab</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#paint-on-the-wall">Paint on the wall</a></li>
+          <li class="level-2"><a href="#what-an-effect-reads-from-the-scan">What an effect reads from the scan</a></li>
+          <li class="level-2"><a href="#light-on-the-rooms-edges">Light on the room's edges</a></li>
+          <li class="level-2"><a href="#light-and-relief">Light and relief</a></li>
+          <li class="level-2"><a href="#settings-and-the-physics-effects">Settings and the physics effects</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Room effects</li></ol></nav>
+<h1 id="room-effects">Room effects</h1>
+<p>Light, snow, water and shadows that follow the real shape of the room.</p>
+<p>These effects need a <a href="../rig/scan.html">scan</a>, and use the room features it found:</p>
+<ul>
+<li>a <strong>ledge</strong> is the top edge of something that stands out from the wall, such as a shelf or a door
+frame. Snow settles on it. A thin one is called a <strong>lip</strong>;</li>
+<li>a <strong>depth step</strong> is a place where the wall suddenly goes back or comes forward, such as the side of
+a cupboard;</li>
+<li><strong>keep-dark clutter</strong> is a busy place, such as cables or a full shelf, that looks bad with light on
+it. The effects stay off it.</li>
+</ul>
+<p><strong>Room content</strong> (Design ▸ <em><a class="term" data-term="library" href="library.html">Library</a></em>, filter <em>Room FX</em>). Trace the room, Letters, Shadow fill, Shadow
+monsters, Snow that settles, Bouncing light, Marble run, <a class="term" data-term="cascade-and-pool" href="#settings-and-the-physics-effects">Cascade and pool</a>, <a class="term" data-term="bioluminescent-overgrowth" href="#settings-and-the-physics-effects">Bioluminescent
+overgrowth</a>, <a class="term" data-term="room-wave-tank" href="#settings-and-the-physics-effects">Room wave tank</a>, <a class="term" data-term="perching-fireflies" href="#settings-and-the-physics-effects">Perching fireflies</a>; Paint with light (a phone torch, laser
+or glow stick), <a class="term" data-term="paint-with-your-hand" href="../interactive/hands.html">Paint with your hand</a> (pinch to draw, open hand to stop, fist to
+clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
+width and fade; <em>Clear the paint</em> (or <code>/paint/&lt;id&gt;/clear</code>).
+A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described below.
+The panel's <em>Show on</em> list puts a room or paint source on one projector or the <em><a class="term" data-term="whole-room" href="whole-room.html">Whole room</a></em>
+(every scanned projector, edited as one). Shadow fill and Shadow monsters lay a soft
+backlight where the wall is dark, so a shadow has light to stand in. Paint with your hand
+needs the hand tracking models (a <code>models</code> folder beside lumap, or <code>LUMAP_MODELS</code>).</p>
+<p><em>Letters</em> lets words fall and settle on the ledges. Type your own in <em>Letters text</em>; left empty, it
+uses the one it comes with (<em>Default falling poem</em>).</p>
+<h2 id="paint-on-the-wall">Paint on the wall <a class="heading-link" href="#paint-on-the-wall" aria-label="Link to: Paint on the wall"><span aria-hidden="true">#</span></a></h2>
+<p><em>Draw with</em> chooses the brush in your hand: <em>Torch or laser</em> (a point of light the camera follows) or
+<em>Webcam hand (pinch to draw)</em>. <em>Width (px)</em> is how thick the line is. <em>Fade after (s, 0 keeps)</em> is how
+many seconds a line stays; 0 keeps it until you clear it.</p>
+<h2 id="what-an-effect-reads-from-the-scan">What an effect reads from the scan <a class="heading-link" href="#what-an-effect-reads-from-the-scan" aria-label="Link to: What an effect reads from the scan"><span aria-hidden="true">#</span></a></h2>
+<p>The badges over an effect's settings say which parts of the scan it uses, so you know what a better
+scan would improve. <em>Ledges and corners</em> are the tops and corners that stand out, <em>Depth</em> and <em>Depth
+steps</em> how far things stand off the wall, <em><a class="term" data-term="blind-spot" href="../rig/several-cameras.html">Blind spots</a></em> what the projector cannot reach, <em>Light and
+dark</em> how pale the wall is, and <em>Focus</em> where the picture is sharp.</p>
+<h2 id="light-on-the-rooms-edges">Light on the room's edges <a class="heading-link" href="#light-on-the-rooms-edges" aria-label="Link to: Light on the room's edges"><span aria-hidden="true">#</span></a></h2>
+<p>After a scan, the <strong><a class="term" data-term="library" href="library.html">Library</a></strong> lists the shelves, frames and upright edges that look good lit,
+under <strong>Light on the room's edges</strong>. Each is named by what it is and where it is: &quot;Long ledge,
+upper left&quot;.</p>
+<ol>
+<li>Point at a row, or move to it with <kbd>Tab</kbd>. Its outline lights up on the photo of your room and
+on the canvas. With the projector window open, the same place glows softly on the wall. The
+glow goes when you point elsewhere.</li>
+<li>Click the row, or its outline on the photo, to light the edge. Click again to turn it off.
+Each click is one undo step.</li>
+<li>Choose how a lit edge looks in its second line: <strong>Soft warm light</strong>,
+<strong>Soft white light</strong>, <strong>Bright white line</strong> or <strong>Drifting colours</strong>.</li>
+</ol>
+<p><strong>All on</strong> and <strong>All off</strong> switch the whole list. The glow never shows while a show runs, a game
+plays or a scan is going. While the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> is on the wall, it waits for
+<strong>Show on the wall</strong>.</p>
+<ul>
+<li><strong>Edges lumap is less sure of</strong> stand behind their own button: paint, a shadow, or a place that
+is out of focus. Each says why.</li>
+<li><strong>Places better left dark</strong> are cables and clutter. You can light them anyway.</li>
+<li><strong>Yours</strong> on a row means a surface you made already lights that edge. A click selects it.</li>
+<li><strong>A light you changed</strong> is hidden in <strong>Layers</strong> when you turn it off, not deleted.</li>
+<li><strong>After a new scan</strong> a lit edge stays lit and keeps its row, also when the new scan misses it.</li>
+</ul>
+<h2 id="light-and-relief">Light and relief <a class="heading-link" href="#light-and-relief" aria-label="Link to: Light and relief"><span aria-hidden="true">#</span></a></h2>
+<p>Four more draw light on the room's shape from the scan alone,
+no camera needed: <em>Relief contours</em> (contour lines over whatever stands off the wall, lit by a
+lamp that drifts, or by the controller once it is located), <em>Tesla arcs</em> (lightning between the
+room's corners, ledge ends and peaks, reaching for the controller, which feels a light tap when
+one strikes it), <em>Kintsugi</em> (waves of molten gold along the room's edges and depth steps, from
+the controller or one anchor after another; a trigger starts a new wave) and <em>Shadow portals</em>
+(the rims of the projector's cast shadows burn and shed embers; with none, the depth steps or
+edges stand in). Each moves with the music, keeps off keep-dark clutter, and, with <em>Live camera
+reaction</em> on, answers to people's shadows too.</p>
+<h2 id="settings-and-the-physics-effects">Settings and the physics effects <a class="heading-link" href="#settings-and-the-physics-effects" aria-label="Link to: Settings and the physics effects"><span aria-hidden="true">#</span></a></h2>
+<p>A room effect's source also carries four settings, in the project file and live as
+<code>/source/&lt;id&gt;/intensity</code> (0 to 1, 0.75 when not given), <code>/source/&lt;id&gt;/audio_react</code> (how far
+the music moves it, 0 to 1, 0.5 when not given), <code>/source/&lt;id&gt;/respect_clutter</code> (stay off the
+scan's keep-dark clutter, on when not given) and <code>/source/&lt;id&gt;/camera_react</code> (let the live
+camera add to an effect that works without it, off when not given). They are there for the
+effects that read them (the eight newest effects, whose content panel shows them as <em>Intensity</em>,
+<em>Audio reactivity</em>, <em>Respect keep-dark clutter</em> and <em>Live camera reaction</em>, each with a <a class="term" data-term="midi-learn" href="../perform/control.html#midi-learn">MIDI
+learn</a> button, under badges for the scan layers the effect reads); the first seven draw the
+same whatever they say.</p>
+<p>Four more room effects are simulations that run from the scan alone and answer to the room:
+<em>Cascade and pool</em> (<code>waterfall</code>) rains water down the wall that pools on the scan's level
+ledges and lips, runs along them and pours off their ends (faster the deeper the pool) and
+over their fronts when full; <em>Bioluminescent overgrowth</em> (<code>shadow_vines</code>) grows glowing vines
+out of the rims of the patches the projector's light never reached (and the room's corners)
+that creep along its real edges; <em>Room wave tank</em> (<code>acoustic_ripples</code>) turns the wall into
+water whose waves bounce off the room's edges and ledges, slow over what stands off the wall
+and die in its <a class="term" data-term="blind-spot" href="../rig/several-cameras.html">blind spots</a>, only the crests lit; <em>Perching fireflies</em> (<code>fireflies</code>) settle on
+the tops of the ledges and in the corners, the darker the wall the better, and come to flash
+together. For all four, <em>intensity</em> sets how much there is and how bright, the beat (by
+<code>audio_react</code>) sends a surge of foam, a bloom of flowers, a wave or tighter flashing, a
+controller located on the projector is a fountain, a sun the vines lean toward, a humming
+subwoofer or a lantern half the fireflies circle (the <a class="term" data-term="wall-sim" href="../get-started/wall-sim.html">Simulated Wall</a>'s light pointer stands
+in for it), and with <code>camera_react</code> on people's shadows and hands deflect the water, shed
+pollen from the vines, push waves and scatter the fireflies. With <code>respect_clutter</code> on
+(the default) nothing of them lights the scan's keep-dark clutter. A controller's value
+for one projector's share of a whole-room effect (its speed, its words or any of these) moves
+every projector's share.</p>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="../rig/scan.html">Scan the room</a><span>Let the camera find the wall, the doors and the boxes your projectors light.</span></li>
+            <li><a href="design-on-the-room.html">Design on the room</a><span>Lay one picture over the whole room, across every projector.</span></li>
+            <li><a href="looks.html">Looks</a><span>Ready-made moving pictures you put on a surface with one click.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="creatures-and-illusions.html"><span>Previous</span>Mote and 3D illusions</a>
+            <a class="next" rel="next" href="design-on-the-room.html"><span>Next</span>Design on the room</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/room-effects.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20effects&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Froom-effects.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
+</body>
+</html>

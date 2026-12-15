@@ -1,0 +1,135 @@
+---
+id: one-room-many-eyes
+title: Your hand is followed wherever any camera sees it
+status: open
+priority: 1
+area: vision
+files: [crates/lumap-session/src/state/companion_runtime.rs, crates/lumap-vision/src/gestures.rs, crates/lumap-session/src/vision.rs, crates/lumap-session/src/room.rs, crates/lumap-app/src/editor/live.rs, crates/lumap-app/src/editor/live_camera.rs, crates/lumap-session/src/state/game_input.rs]
+depends: [every-camera-earns-its-say, one-clock-for-all-cameras, drawn-room-with-people]
+added: 2026-12-15
+---
+The owner's words: if one camera can see my hand and one cannot, the one that sees it must still
+track it; the same with a person. Three steps, each a change of its own: the world with one
+camera; the second camera; the readers, one at a time. Split it when you start.
+
+What is wrong: **One person is several, and several are one.** Seen in the code. The companion
+says "somebody came" for a hand or a bright dot and "left" the moment the single camera misses one
+picture (`state/companion_runtime.rs:58-104`). Hands are read as "the surest one in this picture",
+so two people swap. *Fix:* this task; colours are `a-colour-for-everyone`.
+
+One tracked world.
+
+Every camera that knows the wall gives **sights**; one place turns them into **tracks**;
+everything in lumap reads the tracks and never a camera.
+
+```
+ camera A --> what changed --> sights --+
+ camera B --> what changed --> sights --+--> one clock --> the world: people, hands, torches
+ projector's memory of what it showed --+         (who, where, how high, how sure, seen by whom, how old)
+                                                          |
+        paint, touch, zones, presence, companion, games, dimming, clock that steps aside, room map
+```
+
+- **Sight**: camera, *when it was taken*, kind (person, hand, shadow, torch, "something"), box,
+  points, how sure, the place on the wall with its error in cm, and the direction it was seen in.
+- **Track**: a number for this visit (no face, nothing kept), place on the wall, height over the
+  wall and its error when known, speed, how sure, which cameras see it now, who it belongs to (a
+  hand belongs to a person), and one of three states: **seen**, **guessed** (for 0.5 s at most),
+  **gone**.
+
+**How two sights are known to be the same thing**, first rule that can decide:
+1. Two sights from the *same* camera at the same moment are always two things.
+2. Both are joined to the same shadow: same person.
+3. With two cameras' places known (`room3d()`): the two directions pass within 15 cm of each
+   other.
+4. On or near the wall: the two wall places lie within each other's error, where the error is a
+   *line* towards the shadow, not a circle, because only the height is unknown.
+5. Otherwise: one entered as the other did, and they move together for a second. One person in the
+   room needs no rule.
+
+When no rule decides, the newcomer waits half a second as "perhaps" and triggers nothing.
+
+**The echo.** The slow phone sees you where you were 1.5 s ago. Compared with where you are *now*,
+you would become two people. So each sight is compared with where each track *was* at the moment
+the sight was taken. This is the most likely bug in any such system and gets its own test.
+
+**Handing over.** In a drawn test one person walks to and fro between a quick camera (0.12 s late)
+and a slow one (0.95 s late) that overlap a little, with 8 % of sights missing:
+
+| Way | Middle error | Worst twentieth | Biggest jump between two drawn pictures |
+|---|---|---|---|
+| Newest report wins (two streams simply joined) | 20 cm | 106 cm | 97 cm |
+| Average of both | 39 cm | 97 cm | 36 cm |
+| **One clock**: sorted by when taken, carried on for 0.4 s at most | **7 cm** | 65 cm | 33 cm |
+| The same, gliding to the new place instead of jumping | 15 cm | 74 cm | **13 cm** |
+
+The 65 cm is where only the slow camera sees: about a second old, and nothing repairs that. So the
+two quick answers are kept apart: **pointing and dimming use the sharp one, drawings use the
+gliding one.**
+
+**Which camera to believe at a spot.** `trust = how well it sees that spot (merged()) x size of
+the thing in its picture (a hand under 40 px counts less) x how fresh x well lit, not burnt out x
+its proof`. The best one steers. Others join only when they are at least half as good. A similar
+rule is used in large systems: another camera's reading is taken only if it sees the target better
+and from nearer ([MV3DT](https://arxiv.org/html/2606.13127)).
+
+**When cameras disagree** by more than their errors, for longer than a second:
+1. Does one camera's picture of the still room no longer match its scan photo? Then that one
+   moved; it loses its proof.
+2. Does the shadow agree with one? Believe that one.
+3. Three or more: the odd one out waits.
+4. Else keep the one that was already steering and say: "Two cameras disagree by 12 cm near the
+   door. Check them." Never average two answers that disagree: the middle is wrong for both.
+
+**Not seen is not "not there".** A missing sight only counts against a track at spots that camera
+can really see: inside its proven part, lit, not behind somebody. When no camera can judge a spot,
+the track is "guessed", then "gone", and nothing says "left".
+
+**Left and right.** A place on the wall never depends on mirroring, because the scan's map already
+holds it. Which *hand* it is does (`gestures.rs:62-64` assumes a selfie picture). The map also
+gives the answer for free: if going right in the picture means going left on the wall, the camera
+is mirrored, so left and right are swapped back. The same sign turned round in *one patch* of the
+picture means a mirror on the wall: that patch is left out.
+
+**Three people, six hands.** Six numbers, matched to the nearest guess, and each wrist to the
+person whose box holds it. More than two hands on one person is a mistake: the least sure waits.
+Hands that touch may swap; nothing may break when they do.
+
+The plan: One room, many eyes.
+
+**What:** All proven cameras feed one list of people, hands and torches, with a place, a height
+and how sure. Everything reads that list.
+**Why the user would notice:** It follows your hand wherever *any* camera sees it, and does not
+let go when you turn.
+**How:** as in "One tracked world".
+1. New pure module `vision/world/`: `sight.rs`, `track.rs` (steady-speed filter, errors in cm,
+   states seen, guessed, gone), `join.rs` (the five rules, nearest first; a dozen tracks need
+   nothing cleverer), `mod.rs` with `World::take(Sight)` and `World::at(time) -> Vec<Track>`. No
+   clock inside: every call gets the time.
+2. `session/eyes.rs` owns one worker per camera in use (the worker split of `one-camera-desk` and
+   `one-camera-desk`), turns their reports into sights through **that camera's own** map
+   (`scan.corr` or `scan.views[id].corr`) and keeps the `World`. The choice of best camera reads
+   `ScanData::merged()`.
+3. The readers move one at a time behind `Editor::people()` and `Editor::hands()`: paint, hand
+   cursor, companion, games, zones, presence. `map_hand_to_projector`'s guess for strange cameras
+   goes; a desk camera is one the user called a desk camera.
+4. Addresses for shows: `/people/count`, `/people/<n>/x`, `/y`, `/off_wall_cm`, and events *came*,
+   *moved on*, *left*.
+**Files:** the new ones; `session/vision.rs`, `session/room.rs`, `app/editor/live.rs`,
+`live_camera.rs`, `session/state/companion_runtime.rs`, `state/game_input.rs`.
+**Needs:** `every-camera-earns-its-say` and `one-clock-for-all-cameras`; audit-people
+`look-before-you-move-the-scene` (hands that point at the right place) and
+`one-clock-for-all-cameras` (finding people).
+**Risk and fallback:** With one camera the world has one eye and must behave as today, only
+steadier: build it with one camera first, then add the second. If joining is unsure, show two
+"perhaps" and trigger nothing.
+**Done when:** in the drawn room with a 0.1 s and a 1.5 s camera: one person walking for two
+minutes keeps one number, never two, no jump over 15 cm in what is drawn; a hand hidden from
+camera A for 5 s goes on from camera B; three people crossing keep their numbers in 9 of 10
+crossings. Visible: cover one camera with your hand while somebody paints, and the line goes on.
+**Size:** large (three steps: one camera; a second; the readers). **Value** 5. **Sure** 4.
+
+Paths: `app/`, `session/`, `vision/`, `core/`, `sources/` stand for crates/lumap-app/src/ and so
+on. Read from the code on 2026-12-15. The numbers come from a drawn room in a script (a flat wall,
+a projector 3 m away, people made of ellipsoids), not from the rig. The table of every situation
+and the sums behind this are in docs/plans/people-and-cameras.md.

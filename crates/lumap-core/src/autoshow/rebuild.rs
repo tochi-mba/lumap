@@ -11,14 +11,12 @@ use super::{build_keeping, is_made, opacity, Made, Score};
 use crate::cues::{start_times, Cue};
 use crate::params::ParamValue;
 use crate::project::Project;
+use crate::timeline::{set_wait, EPS};
 use std::collections::BTreeSet;
-
-/// Two times on the timeline closer than this are the same moment.
-const EPS: f64 = 1e-6;
 
 /// True for a made cue that sets a whole scene (not a hit of light or its fall).
 fn is_scene(cue: &Cue) -> bool {
-    is_made(&cue.id) && !matches!(cue.name.as_str(), "Hit" | "Fall")
+    is_made(&cue.id) && !cue.is_hit()
 }
 
 /// Makes the cues inside song `song` of `score` again (its stretch from its start to its end on
@@ -174,9 +172,7 @@ fn chain(picked: &mut [(f64, Cue, bool)], t1: Option<f64>) {
             continue;
         }
         let wait = (next - *at).max(0.0);
-        if cue.follow_seconds.is_none_or(|f| (f - wait).abs() > EPS) {
-            cue.follow_seconds = Some(wait);
-        }
+        set_wait(cue, wait);
         if !*mine && cue.fade_seconds > wait + EPS {
             cue.fade_seconds = wait;
         }

@@ -14,9 +14,16 @@ use std::process::Command;
 mod coverage;
 mod docs;
 mod scripts;
+mod site_docs;
 
 /// Longest a source file may be; longer ones get split into modules.
 pub const MAX_FILE_LINES: usize = 1000;
+
+/// Made from `docs/terms.json`: nobody edits them, and a glossary is one page.
+const MADE_LONG: &[&str] = &[
+    "docs/reference/glossary.md",
+    "site/docs/reference/glossary.html",
+];
 
 /// Source files (Rust, WGSL, HTML, TOML, Markdown, YAML, JS, CSS, Python, PowerShell, Inno,
 /// JSON) under `dir` that exceed [`MAX_FILE_LINES`], as `path: lines`.
@@ -52,7 +59,8 @@ pub fn long_files(dir: &Path) -> anyhow::Result<Vec<String>> {
                         | "iss"
                         | "json"
                 )
-            ) && name != "Cargo.lock";
+            ) && name != "Cargo.lock"
+                && !MADE_LONG.iter().any(|made| path.ends_with(made));
             if counted {
                 let lines = std::fs::read_to_string(&path)
                     .with_context(|| format!("reading {}", path.display()))?
@@ -114,6 +122,7 @@ fn ci() -> anyhow::Result<()> {
     check_file_lengths()?;
     platforms(false)?;
     docs::run(&root())?;
+    site_docs::run(&root(), false)?;
     run_platforms_isolation()?;
     run("fmt", cargo(&["fmt", "--all", "--check"]))?;
     run(
@@ -226,7 +235,8 @@ fn site() -> anyhow::Result<()> {
                 "--test-coverage-lines=100",
                 "--test-coverage-branches=100",
                 "--test-coverage-functions=100",
-                "tests/site/app.test.mjs",
+                // Node reads the pattern itself, on every system.
+                "tests/site/*.test.mjs",
             ])
             .current_dir(root());
         run("site script tests", script)?;
@@ -434,7 +444,7 @@ fn fn_in_tree(name: &str) -> bool {
     false
 }
 
-/// `cargo xtask platforms`: writes docs/platforms.md. `check-platforms`: verifies the json and
+/// `cargo xtask platforms`: writes docs/reference/platforms.md. `check-platforms`: verifies the json and
 /// that the Markdown is current.
 fn platforms(write: bool) -> anyhow::Result<()> {
     let p = load_platforms()?;
@@ -443,14 +453,22 @@ fn platforms(write: bool) -> anyhow::Result<()> {
         bail!("docs/platforms.json: {}", problems.join("; "));
     }
     let md = render_platforms(&p);
-    let path = root().join("docs/platforms.md");
+    let path = root().join("docs/reference/platforms.md");
+    let current = std::fs::read_to_string(&path)
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
+    // The front matter (the date, the related pages) is a person's to set.
+    let front = current
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.find("\n---\n"))
+        .map_or("", |end| &current[..end + "---\n\n---\n".len()]);
+    let md = format!("{front}{md}");
     if write {
         std::fs::write(&path, &md).with_context(|| format!("writing {}", path.display()))?;
         println!("wrote {}", path.display());
     } else {
-        let current = std::fs::read_to_string(&path).unwrap_or_default();
-        if current.replace("\r\n", "\n") != md {
-            bail!("docs/platforms.md is stale; run `cargo xtask platforms`");
+        if current != md {
+            bail!("docs/reference/platforms.md is stale; run `cargo xtask platforms`");
         }
         println!("==> platforms table is current ({} rows)", p.rows.len());
     }
@@ -578,6 +596,20 @@ fn main() -> anyhow::Result<()> {
         "platforms" => platforms(true),
         "check-platforms" => platforms(false),
         "check-docs" => docs::run(&root()),
+        "reference" => run(
+            "reference pages from the code",
+            cargo(&[
+                "run",
+                "-q",
+                "-p",
+                "lumap-app",
+                "--",
+                "reference",
+                "docs/reference",
+            ]),
+        ),
+        "docs" => site_docs::run(&root(), true),
+        "check-site-docs" => site_docs::run(&root(), false),
         "check-platforms-isolation" => run_platforms_isolation(),
         "icon" => run(
             "icon",
@@ -599,7 +631,7 @@ fn main() -> anyhow::Result<()> {
             let json = std::fs::read_to_string(&path).with_context(|| format!("reading {path}"))?;
             coverage::check(&json)
         }
-        _ => bail!("usage: cargo xtask <ci|file-lengths|site|platforms|check-platforms|check-platforms-isolation|icon|coverage|check-coverage FILE>"),
+        _ => bail!("usage: cargo xtask <ci|file-lengths|site|docs|reference|check-docs|check-site-docs|platforms|check-platforms|check-platforms-isolation|icon|coverage|check-coverage FILE>"),
     }
 }
 

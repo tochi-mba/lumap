@@ -3,7 +3,7 @@
 use super::icons::{icon_button, paint_icon, Icon};
 use super::primitives::{ListItem, PropertyContent};
 use super::*;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use egui_kittest::Harness;
 
 /// WCAG relative luminance of a colour, in sRGB.
@@ -213,10 +213,16 @@ fn branded_widgets_and_studio_primitives_keep_accessible_names_and_toggle() {
     h.get_by_label("No cues yet");
     h.get_by_label("Store a cue to keep this look.");
 
-    // Collapse SectionCollapsingHeader via its accessible toggle name.
-    h.get_by_label("Toggle MIDI").click();
+    // A card folds and opens again from its title, and says which it is.
+    let open = |h: &Harness<'_>| h.get_by_label("MIDI").accesskit_node().data().is_expanded();
+    assert_eq!(open(&h), Some(true));
+    h.get_by_label("MIDI").click();
     h.run();
     assert!(h.query_by_label("MIDI body").is_none());
+    assert_eq!(open(&h), Some(false));
+    h.get_by_label("MIDI").click();
+    h.run();
+    assert!(h.query_by_label("MIDI body").is_some());
 
     h.get_by_label("GO").click();
     h.run();
@@ -229,6 +235,50 @@ fn branded_widgets_and_studio_primitives_keep_accessible_names_and_toggle() {
     drop(h);
     assert_eq!(clicks, ["GO", "Discard", "snap on"]);
     assert!(row_clicked);
+}
+
+#[test]
+fn a_card_headers_pill_stays_on_one_line_beside_a_long_title() {
+    const OSC: &str = "Control from other apps (OSC)";
+    const PORT: &str = "A controller with a very long port name, number 2";
+    for width in [170.0, 230.0, 272.0, 400.0] {
+        let mut h = Harness::builder()
+            .with_size(egui::Vec2::new(width, 300.0))
+            .build_ui(|ui| {
+                // Applied before the first frame lays anything out: the fonts come with it.
+                if ui.ctx().cumulative_frame_nr() == 0 {
+                    apply(ui.ctx());
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                SectionCollapsingHeader::new("osc", OSC)
+                    .status_pill("Off", PillTone::Neutral)
+                    .show(ui, |_| {});
+                SectionCollapsingHeader::new("midi", "MIDI")
+                    .status_pill(PORT, PillTone::Signal)
+                    .show(ui, |_| {});
+                // A row with next to nothing left.
+                ui.horizontal(|ui| {
+                    ui.add_space(ui.available_width() - 20.0);
+                    pill_tone(ui, "Ready", PillTone::Signal);
+                });
+            });
+        h.run_steps(3);
+        for pill in ["Off", PORT, "Ready"] {
+            let rect = h.get_by_label(pill).rect();
+            assert!(rect.height() < 24.0, "{pill} at {width}: {rect:?}");
+            assert!(rect.width() > rect.height(), "{pill} at {width}: {rect:?}");
+        }
+        for (title, pill) in [(OSC, "Off"), ("MIDI", PORT)] {
+            let (title, pill) = (h.get_by_label(title).rect(), h.get_by_label(pill).rect());
+            assert!(title.width() > 25.0, "at {width}: {title:?}");
+            assert!(
+                title.right() <= pill.left(),
+                "at {width}: {title:?} {pill:?}"
+            );
+            assert!(pill.right() <= width, "at {width}: {pill:?}");
+        }
+    }
 }
 
 /// Asks the clipboard rasterizer for `cluster` at 14 px.

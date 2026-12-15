@@ -7,6 +7,7 @@ use lumap_control::web::RemoteServer;
 use lumap_control::OscServer;
 use lumap_core::project::{Crop, Playback, Project, SourceKind};
 use lumap_core::undo::{Command, History};
+use lumap_core::words::count;
 use lumap_core::{
     cues::CueRunner,
     mask::Mask,
@@ -219,6 +220,10 @@ pub struct Editor {
     pub osc: Option<OscServer>,
     /// Last status line.
     pub status: String,
+    /// What could not be done, until the window that shows it takes it ([`Editor::problem`]).
+    pub problem: Option<String>,
+    /// An effect on the wall that is not in the show: see [`Editor::try_on_wall`].
+    try_out: Option<try_out::TryOut>,
     /// Opened sources.
     pub sources: SourceSet,
     /// Where camera content finds its cameras: the platform's, or stand-ins in tests.
@@ -234,8 +239,17 @@ pub struct Editor {
     pub last_patch: Option<String>,
     /// An autosave newer than the project, offered for recovery.
     pub recovery: Option<PathBuf>,
+    /// The autosave file that holds this editor's unsaved edits: the one it wrote, or was
+    /// recovered from. Only this one may be deleted when the edits are saved or given up.
+    pub autosaved: Option<PathBuf>,
     /// Last known outer position (points) of each open output window.
     pub window_positions: std::collections::HashMap<String, (f32, f32)>,
+    /// Open projector windows that should fill their display and say they do not.
+    pub windows_not_fullscreen: std::collections::HashSet<String>,
+    /// Every projector shows a small dot: a camera is on, and the dot is asked for.
+    pub camera_dot: bool,
+    /// Which cameras see which projectors, as far as it was checked.
+    pub sightings: crate::sighting::Sightings,
     /// Outputs flash their id and colour until this instant.
     pub identify_until: Option<Instant>,
     /// Additional surfaces selected with Shift-click (the primary is in `selection`).
@@ -272,6 +286,8 @@ pub struct Editor {
     pub scan_pattern: Option<(String, Arc<lumap_sources::Frame>)>,
     /// After a scan lands: the reveal playing on the scanned projectors.
     pub reveal: Option<super::scan::reveal::Reveal>,
+    /// Where the wall glows for the edge of the room that is pointed at in a list.
+    pub edge_glow: edge_glow::EdgeGlow,
     /// Counts the patterns a scan has put up, so a projector window can say which one it drew.
     pub scan_generation: u64,
     /// What the scanned projector's window has drawn on its display: the pattern's generation
@@ -293,6 +309,8 @@ pub struct Editor {
     pub pulse: super::pulse::PulseFollower,
     /// Reads picked songs and listens to the music for a show, in the background.
     pub maker: super::showmaker::ShowMaker,
+    /// What it has finished that waits for a show to be over ([`Editor::new_show_note`]).
+    waiting: new_show::Waiting,
     /// When the ambient scene plays (the scene itself is in the project).
     pub ambient: lumap_core::ambient::Flow,
     /// Since when the ambient scene has been fully on and nobody has touched anything.
@@ -300,8 +318,14 @@ pub struct Editor {
     /// The hour of the day (0 to 24) the ambient scene is at: `None` while no piece has hours
     /// of its own.
     pub ambient_time: Option<f64>,
-    /// An hour held in place of the clock's ("show me the night scene"), until let go.
-    pub ambient_hour: Option<f64>,
+    /// The last hour that had a piece to draw: what fades to dark when its part of the day ends
+    /// ([`Editor::ambient_drawn_hour`]).
+    pub ambient_last_drawn: Option<f64>,
+    /// An hour being looked at (*Preview an hour*): the editor's own picture shows the ambient
+    /// scene as it is then. The wall, the automations and the lamp never read it.
+    pub preview_hour: Option<f64>,
+    /// An hour held on the wall for a photograph ([`Editor::hold_hour`]).
+    pub held_hour: Option<room_time::HeldHour>,
     /// The ambient piece picked in the Ambient workspace (its inspector shows it), by id.
     pub ambient_selected: Option<String>,
     /// Room presence from the camera, and the manual override.
@@ -309,6 +333,8 @@ pub struct Editor {
     /// Where the room's ambient scene is kept between shows and restarts (`ambient-room.toml`);
     /// `None` keeps it nowhere (tests, the CLI).
     pub room_file: Option<PathBuf>,
+    /// Where the show lived before it was where it is now.
+    homes: super::scan::home::Homes,
     /// Projector settings changed while live, on their way to the show file.
     pub kept: keep::Kept,
     /// Game Mode runtime state.
@@ -327,6 +353,8 @@ pub struct Editor {
     pub power: crate::settings::PowerStatus,
     /// Per-frame rendered scene cache keyed by output id (active during UI render pass only).
     pub frame_scenes: Option<std::collections::HashMap<String, Arc<lumap_render::Scene>>>,
+    /// Where workers ask the app's renderer for a scene as pixels.
+    pub reader: lumap_render::gpu_read::SceneReader,
     /// Show time (`sources.time()`) of the last HTTP remote snapshot publish.
     remote_published_at: Option<f64>,
     /// Bound port of the `RemoteServer` on the last publish (resets throttle if replaced).
@@ -337,8 +365,15 @@ pub struct Editor {
     /// network. `None` lets lumap pick: the default route's, unless that is a VPN's or a
     /// virtual switch's.
     pub remote_host: Option<std::net::IpAddr>,
+    /// Where each projector's light is off now, by projector: somebody stands in its beam, or
+    /// nobody can say (see [`crate::beam`]). The app works it out each frame.
+    pub beams: std::collections::HashMap<String, Arc<lumap_render::scene::BeamRaster>>,
+    /// What the Map inspector says of the wall ([`Editor::wall_advice()`]).
+    pub wall_advice: wall_check::WallAdvice,
+    /// What beam dimming does now, a line per projector, by camera slot.
+    pub beam_notes: std::collections::HashMap<String, Vec<String>>,
     /// Fixed wall-clock seconds read once from `LUMAP_CLOCK_TIME`, avoiding per-frame env lookups.
-    pub(super) fixed_clock_secs: Option<f64>,
+    pub fixed_clock_secs: Option<f64>,
     /// Cache of last solar ephemeris lookup.
     pub(super) sun_cache:
         std::sync::Mutex<Option<(SunCacheKey, Option<lumap_core::sun::SunTimes>)>>,
@@ -390,8 +425,16 @@ pub enum Pending {
     New,
     /// Start a new project while keeping the existing outputs, scans, and open windows.
     NewKeepOutputs,
+    /// Start a new project with one projector on each display besides the editor's.
+    NewForDisplays,
     /// Open this project.
     Open(PathBuf),
+    /// Start a new show from this saved room.
+    StartFromSpot(PathBuf),
+    /// Start from the demo with this many projectors.
+    Demo(usize),
+    /// Play the playlist from this entry.
+    Playlist(usize),
 }
 
 /// Geometry operations offered by the Align menu.
@@ -411,7 +454,23 @@ pub enum AlignOp {
     MatchSourceAspect,
 }
 
+/// The folder the file at `path` is in, which its content is looked for in.
+fn folder_of(path: Option<&Path>) -> PathBuf {
+    path.and_then(Path::parent)
+        .unwrap_or(Path::new("."))
+        .to_path_buf()
+}
+
 impl Editor {
+    /// Says that something could not be done and what to do about it. It stays on the screen
+    /// until somebody closes it, where [`Editor::status`] goes by itself after a few seconds
+    /// and is for good news.
+    pub fn problem(&mut self, text: impl Into<String>) {
+        let text = text.into();
+        self.status.clone_from(&text);
+        self.problem = Some(text);
+    }
+
     /// Creates an editor around a project.
     pub fn new(project: Project, path: Option<PathBuf>) -> Self {
         Self::with_cameras(project, path, camera::backend())
@@ -421,23 +480,18 @@ impl Editor {
     ///
     /// No camera is opened here, however slow: camera content starts its camera on a thread of
     /// its own and is black until the first picture arrives.
+    #[allow(clippy::too_many_lines)]
     pub fn with_cameras(
-        project: Project,
+        mut project: Project,
         path: Option<PathBuf>,
         cameras: Arc<dyn CameraBackend>,
     ) -> Self {
-        let base = path
-            .as_deref()
-            .and_then(Path::parent)
-            .unwrap_or(Path::new("."))
-            .to_path_buf();
-        let (mut sources, errors) = SourceSet::open_with(&project, &base, &cameras);
-        sources.poll();
-        let status = if errors.is_empty() {
-            String::from("ready")
-        } else {
-            format!("{} piece(s) of content failed to open", errors.len())
-        };
+        let base = folder_of(path.as_deref());
+        // Where a controller lay when the show was saved says nothing of where it is now. One
+        // that was made a lamp stands where it stood.
+        project.game.controller_location = None;
+        crate::scan::beacon::forget_lost(None, &mut project);
+        let (sources, status) = Self::open_content(&project, &base, &cameras);
         Self {
             project,
             path,
@@ -448,6 +502,8 @@ impl Editor {
             autosave: Autosave::new(autosave::DEFAULT_INTERVAL),
             osc: None,
             status,
+            problem: None,
+            try_out: None,
             sources: SourceSet::open(&Project::default(), &base).0,
             cameras,
             mask_cache: MaskCache::default(),
@@ -455,7 +511,11 @@ impl Editor {
             escape_armed: None,
             last_patch: None,
             recovery: None,
+            autosaved: None,
             window_positions: std::collections::HashMap::new(),
+            windows_not_fullscreen: std::collections::HashSet::new(),
+            camera_dot: false,
+            sightings: crate::sighting::Sightings::default(),
             identify_until: None,
             extra_selected: Vec::new(),
             pending: None,
@@ -473,6 +533,7 @@ impl Editor {
             scans: super::scan::ScanStore::default(),
             scan_pattern: None,
             reveal: None,
+            edge_glow: edge_glow::EdgeGlow::default(),
             scan_generation: 0,
             scan_shown: None,
             hand_cursor: std::collections::HashMap::new(),
@@ -483,13 +544,17 @@ impl Editor {
             ambient_sound: super::ambient_sound::AmbientSound::default(),
             pulse: super::pulse::PulseFollower::default(),
             maker: super::showmaker::ShowMaker::default(),
+            waiting: new_show::Waiting::default(),
             ambient: lumap_core::ambient::Flow::new(),
             ambient_on_since: None,
             ambient_time: None,
-            ambient_hour: None,
+            ambient_last_drawn: None,
+            preview_hour: None,
+            held_hour: None,
             ambient_selected: None,
             presence: ambient_presence::PresenceRoom::default(),
             room_file: None,
+            homes: super::scan::home::Homes::default(),
             kept: keep::Kept::default(),
             game: game::GameRuntime::default(),
             stage: stage::StageArbiter::default(),
@@ -499,14 +564,15 @@ impl Editor {
             companion: companion::CompanionRuntime::default(),
             power: crate::settings::PowerStatus::default(),
             frame_scenes: None,
+            reader: lumap_render::gpu_read::SceneReader::default(),
             remote_published_at: None,
             remote_published_port: None,
             remote_dirty: true,
             remote_host: None,
-            fixed_clock_secs: std::env::var(lumap_sources::timepiece::FIXED_TIME_VAR)
-                .ok()
-                .as_deref()
-                .and_then(lumap_sources::timepiece::parse_time),
+            beams: std::collections::HashMap::new(),
+            beam_notes: std::collections::HashMap::new(),
+            wall_advice: wall_check::WallAdvice::default(),
+            fixed_clock_secs: room_time::fixed_clock(),
             sun_cache: std::sync::Mutex::new(None),
             room_light: None,
             ambient_lint: std::collections::HashMap::new(),
@@ -521,6 +587,25 @@ impl Editor {
             master_fade: master_fade::MasterRamp::default(),
         }
         .with_sources(sources)
+    }
+
+    /// Opens a project's content, and says for the status bar how that went.
+    fn open_content(
+        project: &Project,
+        base: &Path,
+        cameras: &Arc<dyn CameraBackend>,
+    ) -> (SourceSet, String) {
+        let (mut sources, errors) = SourceSet::open_with(project, base, cameras);
+        sources.poll();
+        let status = if errors.is_empty() {
+            String::from("ready")
+        } else {
+            format!(
+                "{pieces} of content failed to open",
+                pieces = count(errors.len(), "piece")
+            )
+        };
+        (sources, status)
     }
 
     fn with_sources(mut self, sources: SourceSet) -> Self {
@@ -541,11 +626,12 @@ impl Editor {
         cameras: Arc<dyn CameraBackend>,
     ) -> Result<Self, lumap_core::project::ProjectError> {
         let project = Project::load(path)?;
-        Ok(Self::with_cameras(
-            project,
-            Some(path.to_path_buf()),
-            cameras,
-        ))
+        let mut editor = Self::with_cameras(project, Some(path.to_path_buf()), cameras);
+        // Opening a show never changes its file: the next save brings the scan along.
+        if super::scan::home::waits(&editor.project) {
+            editor.status = super::scan::home::WAITS.into();
+        }
+        Ok(editor)
     }
 }
 
@@ -570,23 +656,37 @@ pub mod companion_mic;
 pub mod companion_tell;
 pub mod companion_view;
 pub mod control;
+mod cue_edits;
+pub mod edge_glow;
 pub mod game;
 pub mod game_dev;
 mod game_input;
+pub mod game_osc;
+pub mod game_players;
+pub mod game_scores;
 pub mod groups;
 pub mod keep;
 pub mod lamp_glow;
+pub mod lamps;
 mod live_checks;
 pub mod master_fade;
 mod music;
+mod new_show;
 pub mod notify;
 mod objects;
+pub mod own_games;
+pub mod pad_book;
+pub mod pad_live;
 pub mod pad_motion;
+pub mod pad_seats;
 pub mod pads;
 mod readiness;
 mod rebuild_song;
 pub mod reconcile;
+pub mod room_edges;
 pub mod room_games;
+mod room_time;
+pub mod rule_tries;
 pub mod rules;
 mod rules_watch;
 pub mod selection;
@@ -594,6 +694,9 @@ mod session;
 mod source_group;
 pub mod stage;
 pub mod stick_rest;
+pub mod try_out;
+mod wall_check;
+pub mod wall_says;
 pub mod widget_publish;
 pub use music::{Transport, CROSSFADE};
 pub use readiness::{Check, Fix, PlacedReport, Readiness};
@@ -609,6 +712,9 @@ mod beat_tests;
 mod control_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod cue_edits_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod keep_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
@@ -618,7 +724,13 @@ mod music_tests;
 mod music_transport_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod new_show_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod perform_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod room_edges_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests;

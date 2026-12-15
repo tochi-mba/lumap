@@ -9,6 +9,9 @@ use super::super::{Actions, PanelState};
 use super::{caption, fit, inked, pane, spots, texture, uv, ScanUi};
 use crate::theme::{INFO, LIVE, OVERLAY_CLUTTER, OVERLAY_SHADOW, SIGNAL};
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
+use lumap_core::project::{RoomEffect, SourceKind};
+use lumap_core::words::count;
+use lumap_session::state::try_out::STOP_FIRST;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -99,6 +102,49 @@ pub(super) fn show(
     action_buttons(ui, editor, &scanned, chosen, actions);
 }
 
+/// The effects to try on the wall. One that is on says so, and the same press takes it off.
+fn try_on_wall(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
+    let on = editor.trying().and_then(|t| match t.kind {
+        SourceKind::Room { effect, .. } => Some(effect),
+        _ => None,
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.label(
+            RichText::new("Try on your wall now:")
+                .family(crate::theme::strong_family())
+                .small()
+                .color(SIGNAL),
+        );
+        for (label, effect) in [
+            ("Snow that settles", RoomEffect::Snow),
+            ("Trace the room", RoomEffect::Trace),
+            ("Bouncing light", RoomEffect::Bounce),
+        ] {
+            let tile = crate::theme::Switch::toggle(on == Some(effect), label);
+            if ui
+                .add_enabled(!editor.show_mode, tile)
+                .on_hover_text("Lights the whole wall. Press again to take it off.")
+                .on_disabled_hover_text(STOP_FIRST)
+                .clicked()
+            {
+                actions.try_effect = Some(effect);
+            }
+        }
+    });
+    if let Some(effect) = on {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("On your wall now, not in your show.").small());
+            if ui
+                .button(super::done_menu::KEEP)
+                .on_hover_text("Adds it to your show and opens it in Design. Undo takes it out.")
+                .clicked()
+            {
+                actions.quick_room_effect = Some(effect);
+            }
+        });
+    }
+}
+
 fn action_buttons(
     ui: &mut egui::Ui,
     editor: &Editor,
@@ -108,34 +154,18 @@ fn action_buttons(
 ) {
     if !scanned.is_empty() {
         ui.add_space(6.0);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(
-                RichText::new("Try on your wall now:")
-                    .family(crate::theme::strong_family())
-                    .small()
-                    .color(SIGNAL),
-            );
-            for (label, effect) in [
-                ("Snow that settles", lumap_core::project::RoomEffect::Snow),
-                ("Trace the room", lumap_core::project::RoomEffect::Trace),
-                ("Bouncing light", lumap_core::project::RoomEffect::Bounce),
-            ] {
-                if ui.small_button(label).clicked() {
-                    actions.quick_room_effect = Some(effect);
-                }
-            }
-        });
+        try_on_wall(ui, editor, actions);
     }
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
-        if crate::theme::primary_button(ui, "See them in Map").clicked() {
+        if crate::theme::primary_button(ui, "See them in Design").clicked() {
             actions.review_found = true;
         }
         if !scanned.is_empty()
             && ui
                 .button("Show it on the wall")
                 .on_hover_text(
-                    "Draws the room's edges and found surfaces on the real wall — and sweeps \
+                    "Draws the room's edges and found surfaces on the real wall - and sweeps \
                      any located controller lightbar in sync. If outlines sit beside real edges, \
                      scan again.",
                 )
@@ -150,7 +180,8 @@ fn action_buttons(
             && ui
                 .button(super::studio::SHARPEN)
                 .on_hover_text(
-                    "Use this when small or fiddly areas were not mapped precisely: a close-up                      pass over the scan's unsure places",
+                    "Use this when small or fiddly areas were not mapped precisely: a close-up \
+                     pass over the scan's unsure places",
                 )
                 .clicked()
         {
@@ -196,12 +227,15 @@ fn controller_beacon_banner(
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             if offer {
-                ui.label(
-                    RichText::new(
-                        "A controller is on: lumap can also find where it sits in the room,                          from its light.",
-                    )
-                    .small(),
-                );
+                let several = editor.project.game.active_lamps().count() > 1;
+                let words = if several {
+                    "Your lamps are on: lumap can also find where each one stands, from its \
+                     light."
+                } else {
+                    "A controller is on: lumap can also find where it sits in the room, from \
+                     its light."
+                };
+                ui.label(RichText::new(words).small());
             }
             locate_ui::row(
                 ui,
@@ -344,8 +378,8 @@ fn result(
                 .on_hover_text("Highlight clipped, washed-out, or blurred trouble regions");
         }
         if !scan.features.is_empty() {
-            ui.toggle_value(&mut show_features, "Room features")
-                .on_hover_text("Outline detected ledges, lips, corners, and clutter");
+            ui.toggle_value(&mut show_features, "Room edges")
+                .on_hover_text("Edges that look good lit, and clutter better left dark");
         }
     });
     ui.add_space(4.0);
@@ -384,12 +418,7 @@ fn result(
                 painter.image(unreached_tex.id(), picture, uv(), Color32::WHITE);
             }
         }
-        let controller = editor
-            .project
-            .game
-            .controller_location
-            .as_ref()
-            .and_then(|loc| reveal::controller_on_projector(loc, &scan.projector));
+        let lamps = reveal::lamps_on_projector(editor, &scan.projector);
         let playing = editor
             .reveal
             .as_ref()
@@ -406,7 +435,7 @@ fn result(
                 &scan.found,
                 (pw, ph),
                 0.75,
-                controller,
+                &lamps,
             );
             ui.ctx().request_repaint();
         } else {
@@ -417,7 +446,10 @@ fn result(
                 ui.ctx().request_repaint();
             }
             spots::paint_found(&painter, picture, scan, pointed);
-            if let Some([px, py]) = controller {
+            for lamp in editor.room_lamps() {
+                let place = lamp.place.as_ref();
+                let on = place.and_then(|p| reveal::controller_on_projector(p, &scan.projector));
+                let Some([px, py]) = on else { continue };
                 let at = egui::pos2(
                     picture.min.x + px * picture.width(),
                     picture.min.y + py * picture.height(),
@@ -428,14 +460,14 @@ fn result(
                     &painter,
                     at + egui::vec2(10.0, -6.0),
                     egui::Align2::LEFT_TOP,
-                    "Controller",
+                    &lamp.name,
                     11.0,
                     INFO,
                 );
             }
         }
         if show_features {
-            for feat in &scan.features {
+            for feat in scan.features.iter().filter(|f| f.sure || f.keep_dark) {
                 if feat.outline.len() < 3 {
                     continue;
                 }
@@ -652,17 +684,20 @@ fn facts(
              inside the frame, then scan again.",
         );
     }
-    ui.label(format!("{} surface(s) found", scan.found.len()))
-        .on_hover_text(
-            "Flat areas lumap found on the wall, named by shape and where they sit. Point at a \
-             name to find it on the picture; double-click to rename it. Open Map to turn any of \
+    ui.label(format!(
+        "{surfaces} found",
+        surfaces = count(scan.found.len(), "surface")
+    ))
+    .on_hover_text(
+        "Flat areas lumap found on the wall, named by shape and where they sit. Point at a \
+             name to find it on the picture; double-click to rename it. Open Design to turn any of \
              them into a surface.",
-        );
+    );
     let renamed = spots::found_rows(ui, about.labels, pointing, hovered, menu);
     if scan.found.len() > MOST {
         ui.label(
             RichText::new(format!(
-                "+ {} more found — see all in Map",
+                "+ {} more found - see all in Design",
                 scan.found.len() - MOST
             ))
             .weak()

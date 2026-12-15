@@ -1,0 +1,36 @@
+---
+updated: 2026-12-15
+related: [library.md, ../get-started/files.md]
+---
+# Images, video and other content
+
+Add your own files, and know every kind of content lumap has.
+
+*Add media…* opens a file dialog; *Add frame folder…* (also in the Library's *+ Add* ▸
+*Advanced*, beside *Spout receiver*) adds a numbered image sequence; or drop files anywhere on
+the window. What *+ Add* makes goes on the selected surfaces; with none selected the status
+line says to drag it onto one. The Library's *All* view opens on its first category of looks:
+*Show every look* unfolds the rest, and a search shows every match. A dropped song (mp3, wav, flac, m4a, ogg and the other audio
+files) is not content: it joins the show's music, and lumap opens Perform on the Music card.
+
+| Kind | Notes |
+|---|---|
+| Test pattern | Grid, bars, checker, ramp. The grid has a crosshair and a circle to reveal aspect errors: it is drawn at the shape of the surface that shows it, so the circle is round on the wall when the surface is mapped true |
+| Solid | Colour with alpha |
+| Image | PNG, JPEG |
+| Video | Any format `ffmpeg` decodes. The installer bundles ffmpeg; see [Where ffmpeg comes from](../get-started/files.md#where-ffmpeg-comes-from) |
+| Sequence | Folder of numbered PNG/JPEG frames, or a GIF, with a frame rate |
+| Generator | 61 patterns in nine groups, speed and tint: **Scenes** (painted rooms, windows and alcoves), **Illusions** (optical illusions tuned for a wall), **Edges** (edge chase, outline, scan), **Facade** (bricks, windows, blocks, wireframe, topographic contours, Bauhaus grid, sun shafts, CRT phosphor, kinetic moire), **Nature** (water, fire, aurora, stars, hearth embers, solar nebula, ink flow), **Party** (disco, kaleidoscope, Lissajous laser), **Romance** (hearts, candle), **Seasonal** (cherry blossom drift, autumn lanterns, frost crystal), **Classic** (plasma, noise, colour cycle, strobe, radar, grid pulse). With `audio_reactive = true` (`/source/<id>/audio_reactive`, off when not given) a generator moves with the songs and ambient sounds that play: the Lissajous laser's rays, the embers' sparks and the seasonal and architectural looks answer each beat in their own way, every other pattern dims a little between beats and comes back to full on each one; nothing changes while nothing plays, and the looks answer at most three beats a second. What a pattern does not light is true black, so the projector throws nothing there. A pattern is drawn at the shape of the surface that shows it; a scene painted from a tall photograph keeps the photograph's shape. The strobe flashes 2.5 times a second at speed 1; above 3 flashes a second (speed over 1.2) the inspector and `lumap validate` warn, because that can trigger seizures in people with photosensitive epilepsy |
+| Spout | Windows builds: any Spout sender by name (empty = the active sender) |
+| Room view | Other content laid over the camera's picture of the room, each scanned projector showing its share; see [Design on the room](design-on-the-room.md) |
+| Room edges | The room's edges from a projector's scan, in camera space, as content for a room view |
+| Camera | The live picture of the show's camera; see [The camera as content](camera-as-content.md) |
+| Room, Paint | Room effects and painting with light or a hand; see [Room effects](room-effects.md) |
+| Clock, Notifications, Notice glow, Device status, Now playing, Widget | Live panels; see [Widgets](widgets.md) |
+| Pet, Illusion | A creature that walks the room and 3D illusions; see [Mote and 3D illusions](creatures-and-illusions.md) |
+
+## Play, loop and speed
+
+Video, sequences and generators share a **transport**: play/pause, loop, speed, restart. They
+are also parameters (`/source/<id>/play`, `/loop`, `/speed`, `/restart`) so cues, OSC and MIDI
+drive them.

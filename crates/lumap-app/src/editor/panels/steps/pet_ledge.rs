@@ -13,7 +13,7 @@ use lumap_vision::room_features::FeatureKind;
 /// A scanned ledge Mote can walk: what to call it, and its path in the pet's own picture.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LedgePath {
-    /// The ledge's kind and id, as the Content library names it.
+    /// The ledge's name, as the library lists it.
     pub label: String,
     /// Waypoints in the pet source's `[0, 1]^2`, left to right.
     pub path: Vec<[f64; 2]>,
@@ -107,12 +107,12 @@ pub fn ledge_paths(editor: &Editor, id: &str) -> Result<Vec<LedgePath>, &'static
         return Err("Put Mote on a surface first: its path is drawn in that surface's picture.");
     };
     let Some(scan) = editor.scans.get(&surface.output) else {
-        return Err("Scan this projector in Setup first, so lumap knows where the ledges are.");
+        return Err("Scan this projector in Rig first, so lumap knows where the ledges are.");
     };
     let mut found: Vec<(f64, LedgePath)> = scan
         .features
         .iter()
-        .filter(|f| matches!(f.kind, FeatureKind::Ledge | FeatureKind::Lip) && !f.keep_dark)
+        .filter(|f| f.sure && matches!(f.kind, FeatureKind::Ledge | FeatureKind::Lip))
         .filter_map(|f| {
             let outline: Vec<[f64; 2]> = f.outline.iter().map(|p| [p.x, p.y]).collect();
             let path = lumap_core::pet::path_along_ledge(&outline, |p| {
@@ -123,7 +123,7 @@ pub fn ledge_paths(editor: &Editor, id: &str) -> Result<Vec<LedgePath>, &'static
                 ..PetConfig::default()
             }
             .path_length();
-            let label = format!("{} {}", f.kind.label(), f.id);
+            let label = f.name.clone();
             Some((walk, LedgePath { label, path }))
         })
         .collect();
@@ -218,7 +218,10 @@ pub fn controls(
     }
     if roam {
         (cfg.path, cfg.gaps) = roam_path(&ledges);
-        editor.status = format!("Mote roams {} ledges", ledges.len());
+        editor.status = format!(
+            "Mote roams {}",
+            lumap_core::words::count(ledges.len(), "ledge")
+        );
         return (true, patrol);
     }
     if ledges.len() > 1 {

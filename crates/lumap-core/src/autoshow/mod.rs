@@ -13,7 +13,7 @@ mod rebuild;
 
 pub use rebuild::rebuild_song;
 
-use crate::cues::Cue;
+use crate::cues::{Cue, CueRole};
 use crate::params::ParamValue;
 use crate::project::{BlendMode, Crop, Project, RoomEffect, Source, SourceKind, Surface};
 use crate::warp::{Quad, WarpKind};
@@ -463,6 +463,7 @@ impl Stage<'_> {
             locked: true,
             face_anchor: None,
             nicknames: Vec::new(),
+            room_edge: None,
         };
         self.add_source(source);
         self.add_layer(surface)
@@ -576,7 +577,7 @@ pub fn build_keeping(
     let canvases = canvases(&draft, soft);
     if canvases.is_empty() {
         return Err(
-            "There is nothing to put a show on yet. Add a surface in Map first: after a scan, \
+            "There is nothing to put a show on yet. Add a surface in Design first: after a scan, \
              Straight screen makes one in a click."
                 .into(),
         );
@@ -692,6 +693,8 @@ fn cue_list(
                 values.insert(opacity(id), ParamValue::Number(*level));
             }
             cues.push(Cue {
+                role: Some(CueRole::Hit),
+                wait_for_go: false,
                 id: number(&cues, "hit"),
                 name: "Hit".into(),
                 fade_seconds: 0.0,
@@ -699,6 +702,8 @@ fn cue_list(
                 values,
             });
             cues.push(Cue {
+                role: Some(CueRole::Hit),
+                wait_for_go: false,
                 id: number(&cues, "fall"),
                 name: "Fall".into(),
                 fade_seconds: m.fade.min(until_next.unwrap_or(m.fade)),
@@ -716,6 +721,8 @@ fn cue_list(
             values.insert(opacity(id), ParamValue::Number(level));
         }
         cues.push(Cue {
+            role: None,
+            wait_for_go: false,
             id: number(&cues, name),
             name: name.clone(),
             fade_seconds: m.fade.min(until_next.unwrap_or(m.fade)).max(0.0),

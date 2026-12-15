@@ -489,6 +489,9 @@ fn gamepad_endpoints_parse_and_validate() {
             waiting_launch: true,
             game_over: false,
             difficulty: lumap_core::arcade::Difficulty::Normal,
+            title: "Echo the Room".into(),
+            line: "Repeated 2 - Steps 3".into(),
+            up_and_down: true,
         }),
         ..Default::default()
     };
@@ -518,6 +521,23 @@ fn gamepad_endpoints_parse_and_validate() {
             pointer_x: Some(0.4),
             launch: true,
             restart: false,
+            steer_y: None,
+            pointer_y: None,
+        }]
+    );
+    assert_eq!(
+        commands(
+            "POST",
+            "/api/game/input",
+            r#"{"steer_y":-7,"pointer_y":0.3}"#
+        ),
+        vec![RemoteCommand::GameInput {
+            steer: None,
+            pointer_x: None,
+            launch: false,
+            restart: false,
+            steer_y: Some(-1.0),
+            pointer_y: Some(0.3),
         }]
     );
 }
@@ -535,6 +555,23 @@ fn room_light_sensor_endpoint_validates_and_parses() {
         commands("POST", "/api/light", r#"{"lux":600}"#),
         vec![RemoteCommand::RoomLightLux(600.0)]
     );
+}
+
+#[test]
+fn an_edge_of_the_room_is_switched_by_its_id() {
+    assert_eq!(
+        commands(
+            "POST",
+            "/api/room/edge",
+            r#"{"projector":"left","id":"ledge-1","on":true}"#
+        ),
+        vec![RemoteCommand::RoomEdge {
+            projector: "left".into(),
+            id: "ledge-1".into(),
+            on: true,
+        }]
+    );
+    assert!(commands("POST", "/api/room/edge", r#"{"id":"ledge-1"}"#).is_empty());
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! The preview canvas: the selected output rendered live, with zoom, pan, grid and handles.
 
 use super::handles::{self, HandleState, Mapping};
-use super::{scene_for, Editor, Selection};
+use super::{screen_scene_for, Editor, Selection};
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, Vec2 as EVec2};
 use std::sync::Arc;
 
@@ -20,6 +20,17 @@ pub enum CanvasView {
     WholeRoom,
     /// Virtual desktop stage view with every placed projector window.
     Stage,
+}
+
+/// The place a press would change, drawn on the canvas before anything is pressed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PressPreview {
+    /// The projector whose picture it is in.
+    pub output: String,
+    /// The place, in shares of that picture.
+    pub outline: Vec<lumap_core::geom::Vec2>,
+    /// What to write beside it; nothing when empty.
+    pub words: String,
 }
 
 /// Canvas state.
@@ -59,10 +70,11 @@ pub struct CanvasState {
     pub show_found: bool,
     /// Show the unreached-shadow overlay from the scan.
     pub show_unreached: bool,
-    /// Show detected physical room features (ledges, lips, corners, clutter).
+    /// Show the room's edges the scan found, and its clutter.
     pub show_features: bool,
-    /// Room feature id currently hovered in the Content library, highlighted on the canvas.
-    pub hovered_feature: Option<String>,
+    /// What a press on the control pointed at would do, shown before it is pressed. Set anew
+    /// every frame by whatever control is hovered or has the keyboard's focus.
+    pub preview: Option<PressPreview>,
     /// Cached unreached-shadow overlay texture, keyed by scan instance pointer.
     pub unreached_tex: Option<(usize, egui::TextureHandle)>,
     /// What a click on the canvas does.
@@ -168,7 +180,7 @@ impl Default for CanvasState {
             show_found: false,
             show_unreached: false,
             show_features: false,
-            hovered_feature: None,
+            preview: None,
             unreached_tex: None,
             tool: Tool::Edit,
             wand_tolerance: 24.0,
@@ -190,6 +202,12 @@ impl Default for CanvasState {
 }
 
 impl CanvasState {
+    /// Shows one projector's own picture.
+    pub fn show_projector(&mut self) {
+        self.view = CanvasView::Projector;
+        self.seen_from = super::panels::steps::map_views::SeenFrom::Projector;
+    }
+
     /// True when the Stage view is active.
     #[must_use]
     pub fn is_stage(&self) -> bool {
@@ -363,8 +381,7 @@ pub fn show(
         // The room is drawn from a scan and there is none (any more). Say so, and put the view
         // switcher back on what the canvas really shows, instead of quietly showing the
         // projector under a switcher that still says the room.
-        state.view = CanvasView::Projector;
-        state.seen_from = super::panels::steps::map_views::SeenFrom::Projector;
+        state.show_projector();
         editor.status = NO_ROOM_YET.into();
     }
     let Some(output_id) = state.output.clone() else {
@@ -400,7 +417,7 @@ pub fn show(
     let painter = ui.painter_at(avail);
     painter.rect_filled(rect, 0.0, Color32::BLACK);
     let scan = editor.scans.get(&output_id);
-    if let Some(scene) = scene_for(editor, &output_id) {
+    if let Some(scene) = screen_scene_for(editor, &output_id) {
         ui.set_clip_rect(avail);
         super::focus_view::paint_scene(
             ui,
@@ -417,6 +434,9 @@ pub fn show(
         super::focus_view::overlay(ui, rect, avail, &mut state.focus, scan);
         draw_unreached(ui, rect, avail, scan, state);
         draw_features(&painter, rect, scan, state);
+    }
+    if let Some(preview) = &state.preview {
+        draw_preview(&painter, rect, &output_id, preview);
     }
     let companion_consumed =
         super::panels::steps::companion_ui::canvas_overlay(
@@ -438,10 +458,12 @@ pub fn show(
 
     let pan_active = handle_canvas_pan_zoom(ui, editor, state, &response, base);
     if !pan_active {
-        if editor.builtin_game_active() {
+        let map = Mapping { rect };
+        if super::lamp_marks::on_canvas(ui, editor, &response, &map, &output_id) {
+            // The click is the lamp's place.
+        } else if editor.builtin_game_active() {
             super::canvas_arcade::play(ui, editor, &response, rect, &output_id);
         } else if !companion_consumed {
-            let map = Mapping { rect };
             let consumed = super::wall::tools(
                 ui,
                 editor,
@@ -569,50 +591,62 @@ fn draw_unreached(
     }
 }
 
+/// The edges the scan found, when asked for, each with its name.
 fn draw_features(
     painter: &egui::Painter,
     rect: Rect,
     scan: &Arc<super::scan::ScanData>,
     state: &CanvasState,
 ) {
-    for feat in &scan.features {
-        if feat.outline.len() < 3 {
-            continue;
-        }
-        let hovered = state.hovered_feature.as_deref() == Some(feat.id.as_str());
-        if !state.show_features && !hovered {
-            continue;
-        }
-        let col = if hovered {
-            crate::theme::SIGNAL
-        } else if feat.keep_dark {
+    let on_screen = |points: &[lumap_core::geom::Vec2]| -> Vec<egui::Pos2> {
+        points
+            .iter()
+            .map(|p| rect.min + EVec2::new(p.x as f32, p.y as f32) * rect.size())
+            .collect()
+    };
+    let shown = scan
+        .features
+        .iter()
+        .filter(|f| state.show_features && f.outline.len() >= 3 && (f.sure || f.keep_dark));
+    for feat in shown {
+        let col = if feat.keep_dark {
             crate::theme::OVERLAY_CLUTTER
         } else {
             crate::theme::INFO
         };
-        let pts: Vec<egui::Pos2> = feat
-            .outline
-            .iter()
-            .map(|p| {
-                egui::Pos2::new(
-                    rect.min.x + p.x as f32 * rect.width(),
-                    rect.min.y + p.y as f32 * rect.height(),
-                )
-            })
-            .collect();
-        painter.add(egui::Shape::closed_line(
-            pts.clone(),
-            Stroke::new(if hovered { 2.5 } else { 1.5 }, col),
-        ));
-        if let Some(first) = pts.first() {
-            painter.text(
-                *first + EVec2::new(3.0, 2.0),
-                egui::Align2::LEFT_TOP,
-                &feat.id,
-                egui::FontId::proportional(if hovered { 11.5 } else { 10.0 }),
-                col,
-            );
-        }
+        let pts = on_screen(&feat.outline);
+        let at = pts[0] + EVec2::new(3.0, 2.0);
+        painter.add(egui::Shape::closed_line(pts, Stroke::new(1.5, col)));
+        let font = egui::FontId::proportional(10.0);
+        painter.text(at, egui::Align2::LEFT_TOP, &feat.name, font, col);
+    }
+}
+
+/// Draws what a press would change, when it is in the picture of `output`.
+fn draw_preview(painter: &egui::Painter, rect: Rect, output: &str, preview: &PressPreview) {
+    if preview.output != output || preview.outline.len() < 3 {
+        return;
+    }
+    let pts: Vec<egui::Pos2> = preview
+        .outline
+        .iter()
+        .map(|p| rect.min + EVec2::new(p.x as f32, p.y as f32) * rect.size())
+        .collect();
+    let dark = Stroke::new(4.5, crate::theme::INK.gamma_multiply(0.7));
+    painter.add(egui::Shape::closed_line(pts.clone(), dark));
+    let at = pts[0] - EVec2::new(0.0, 6.0);
+    let fill = crate::theme::SIGNAL.gamma_multiply(0.35);
+    let line = Stroke::new(2.5, crate::theme::SIGNAL);
+    painter.add(egui::Shape::convex_polygon(pts, fill, line));
+    if !preview.words.is_empty() {
+        let text = painter.layout_no_wrap(
+            preview.words.clone(),
+            egui::FontId::proportional(12.0),
+            crate::theme::TEXT,
+        );
+        let tag = Rect::from_min_size(at - EVec2::new(0.0, text.size().y), text.size());
+        painter.rect_filled(tag.expand(3.0), 4.0, crate::theme::INK.gamma_multiply(0.88));
+        painter.galley(tag.min, text, crate::theme::TEXT);
     }
 }
 
@@ -642,7 +676,7 @@ fn draw_status_legend(
         tags.push(("Shadows", crate::theme::OVERLAY_SHADOW));
     }
     if scan.is_some() && state.show_features {
-        tags.push(("Room features", crate::theme::INFO));
+        tags.push(("Room edges", crate::theme::INFO));
     }
     if scan.is_some() && state.show_found {
         tags.push(("Found surfaces", crate::theme::SIGNAL));

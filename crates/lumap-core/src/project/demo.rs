@@ -95,6 +95,7 @@ pub fn demo_project() -> Project {
                 locked: false,
                 face_anchor: None,
                 nicknames: Vec::new(),
+                room_edge: None,
             },
             Surface {
                 id: "wall-right".into(),
@@ -118,6 +119,7 @@ pub fn demo_project() -> Project {
                 locked: false,
                 face_anchor: None,
                 nicknames: Vec::new(),
+                room_edge: None,
             },
             Surface {
                 id: "logo".into(),
@@ -151,6 +153,7 @@ pub fn demo_project() -> Project {
                 locked: false,
                 face_anchor: None,
                 nicknames: Vec::new(),
+                room_edge: None,
             },
         ],
         ..Project::default()

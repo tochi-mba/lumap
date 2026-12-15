@@ -1,5 +1,5 @@
 //! The lab, app side: `lumap --lab` serves a local automation API (see `lumap_control::lab` and
-//! docs/lab.md) and this module answers it. Each frame it takes the requests that arrived and
+//! docs/developers/lab.md) and this module answers it. Each frame it takes the requests that arrived and
 //! either answers at once (state, actions, scan images) or keeps them waiting for something to
 //! happen: a settled camera photo, a screenshot, a fresh widget tree, input to finish, a scan.
 
@@ -127,7 +127,6 @@ pub(super) enum Wait {
     Busy {
         pending: Pending,
         since: Instant,
-        reason: String,
     },
     Record {
         pending: Pending,
@@ -249,6 +248,8 @@ impl LabCore {
 
     /// Answers new requests and finishes waiting ones; call once per frame.
     pub fn tick(&mut self, app: &mut LumapApp, ctx: &egui::Context, now: Instant) {
+        // Every frame, or a dialog the lab opened would be seen too late to know it by.
+        self.plugin_state(|s| guard::watch_dialogs(app, s, now));
         let has_http = self.core.server.is_some();
         if has_http {
             app.panels.lab.active = true;
@@ -270,7 +271,7 @@ impl LabCore {
             .iter()
             .map(|d| (d.name.clone(), d.id.clone()))
             .collect();
-        let chosen = app.editor.project.camera.device.clone();
+        let chosen = app.editor.project.camera.main_camera();
         if !chosen.is_empty() && !cameras.iter().any(|(name, _)| *name == chosen) {
             cameras.push((chosen.clone(), chosen));
         }
@@ -319,16 +320,13 @@ impl LabCore {
             pending.reply(Reply::Error(423, "Paused at the editor".into()));
             return;
         }
-        if pending.request.is_mutating() {
-            let reason = self.plugin_state(|s| guard::person_busy_reason(app, s));
-            if let Some(why) = reason {
-                self.waits.push(Wait::Busy {
-                    pending,
-                    since: now,
-                    reason: why.into(),
-                });
-                return;
-            }
+        let busy = self.plugin_state(|s| guard::holds_up(app, s, &pending.request, now));
+        if busy.is_some() {
+            self.waits.push(Wait::Busy {
+                pending,
+                since: now,
+            });
+            return;
         }
         if !activity::before_handle(app, &pending, now) {
             pending.reply(Reply::Error(423, "Paused at the editor".into()));
@@ -497,7 +495,7 @@ impl LabCore {
             }
             LabRequest::Scan { .. }
             | LabRequest::Realign
-            | LabRequest::LocateController
+            | LabRequest::LocateController { .. }
             | LabRequest::Closeup { .. }
             | LabRequest::ProjectorCheck { .. }
             | LabRequest::OutlineCheck { .. }
@@ -562,8 +560,8 @@ impl LabCore {
                 }
                 Err(e) => pending.reply(Reply::Error(409, e)),
             },
-            LabRequest::LocateController => {
-                if let Some(w) = progress::start_beacon(app, ctx, pending, now) {
+            LabRequest::LocateController { pad } => {
+                if let Some(w) = progress::start_beacon(app, ctx, pad.as_deref(), pending, now) {
                     self.waits.push(w);
                 }
             }
@@ -748,12 +746,9 @@ impl LabCore {
                 now,
                 checking,
             ),
-            Wait::Busy {
-                pending,
-                since,
-                reason,
-            } => {
-                if let Some(why) = self.plugin_state(|s| guard::person_busy_reason(app, s)) {
+            Wait::Busy { pending, since } => {
+                let busy = self.plugin_state(|s| guard::holds_up(app, s, &pending.request, now));
+                if let Some(why) = busy {
                     if now.saturating_duration_since(since) >= self.core.busy_timeout {
                         pending.reply(Reply::Error(
                             409,
@@ -761,15 +756,10 @@ impl LabCore {
                         ));
                         None
                     } else {
-                        Some(Wait::Busy {
-                            pending,
-                            since,
-                            reason: why.into(),
-                        })
+                        Some(Wait::Busy { pending, since })
                     }
                 } else {
                     self.core.inbox.push(pending);
-                    let _ = reason;
                     None
                 }
             }

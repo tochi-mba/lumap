@@ -120,7 +120,7 @@ impl Editor {
             return None;
         }
         if !self.project.companion.enabled {
-            self.status = "Turn on the AI Companion to tell it things.".into();
+            self.problem("Turn on the AI Companion to tell it things.");
             return None;
         }
         let who = self.companion_listener();

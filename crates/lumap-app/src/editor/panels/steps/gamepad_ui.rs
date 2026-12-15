@@ -25,8 +25,9 @@ pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     let bar_rgb = if editor.project.blackout || !blink_on {
         [0, 0, 0]
     } else {
-        editor.game.active_lightbar
+        player_light(editor)
     };
+    let several = super::pads_ui::several(editor);
 
     let card = egui::Frame::new()
         .fill(crate::theme::RAISED)
@@ -34,7 +35,7 @@ pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             1.0,
             if rumbling {
                 crate::theme::SIGNAL
-            } else if conn {
+            } else if conn || !editor.game.pads.pads.is_empty() {
                 crate::theme::SIGNAL.linear_multiply(0.45)
             } else {
                 crate::theme::LINE
@@ -44,15 +45,22 @@ pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            header_row(ui, &pad, rumbling, editor.game.lamp_owner);
+            let pills = header_pills(&pad, rumbling, editor.game.lamp_owner, several);
+            let any = conn || !editor.game.pads.pads.is_empty();
+            header_row(ui, any, &header_words(editor, several), &pills);
             ui.add_space(4.0);
+            if several {
+                // Several controllers: which is which comes first, Player 1's picture after.
+                super::pads_ui::section(ui, editor, actions);
+                ui.add_space(4.0);
+            }
             let diagram_key = ui.make_persistent_id("lumap-gamepad-diagram-open");
-            let show_diagram = if conn {
+            let show_diagram = if conn && !several {
                 true
             } else {
                 ui.data_mut(|d| d.get_temp::<bool>(diagram_key).unwrap_or(false))
             };
-            if !conn {
+            if !conn || several {
                 let mut open = show_diagram;
                 if ui
                     .small_button(if open {
@@ -94,9 +102,9 @@ pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                     });
             }
             ui.add_space(4.0);
-            if conn {
+            if conn && show_diagram {
                 telemetry_row(ui, &pad, &editor.player_raw_pad(), dz);
-            } else {
+            } else if !conn && !several {
                 ui.label(
                     RichText::new("Connect via DS4Windows (XInput or UDP port 26760 for touchpad)")
                         .weak()
@@ -104,15 +112,19 @@ pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                 );
             }
             ui.add_space(4.0);
-            super::pads_ui::section(ui, editor);
-            ui.add_space(4.0);
+            if !several {
+                super::pads_ui::section(ui, editor, actions);
+                ui.add_space(4.0);
+            }
             vibration_row(ui, editor);
             super::haptic_studio::section(ui, editor);
             ui.add_space(4.0);
             deadzone_row(ui, editor);
             sticks_row(ui, editor);
-            ui.add_space(4.0);
-            location_row(ui, editor, actions);
+            if !several {
+                ui.add_space(4.0);
+                location_row(ui, editor, actions);
+            }
         });
     super::controller_menu::card(&card.response, editor, actions);
 }
@@ -178,10 +190,20 @@ fn sticks_row(ui: &mut egui::Ui, editor: &mut Editor) {
     }
 }
 
+/// Shortens the slider that comes next to what is left of the row, its value included: too wide
+/// a row pushes the whole card out of a narrow panel.
+fn fit_slider(ui: &mut egui::Ui) {
+    let value = ui.spacing().interact_size.x + 24.0;
+    let left = ui.available_size_before_wrap().x - value;
+    let spacing = ui.spacing_mut();
+    spacing.slider_width = spacing.slider_width.min(left.max(40.0));
+}
+
 fn deadzone_row(ui: &mut egui::Ui, editor: &mut Editor) {
     let mut dz = editor.project.game.stick_deadzone;
     ui.horizontal_wrapped(|ui| {
         let dz_lbl = ui.label(RichText::new("Stick deadzone").small());
+        fit_slider(ui);
         let dz_r = ui
             .add(egui::Slider::new(&mut dz, 0..=MAX_DEADZONE_PERCENT).suffix("%"))
             .labelled_by(dz_lbl.id);
@@ -228,6 +250,7 @@ fn vibration_row(ui: &mut egui::Ui, editor: &mut Editor) {
             }
         }
         let lbl = ui.label(RichText::new("Strength").weak().small());
+        fit_slider(ui);
         let slider = ui
             .add_enabled(vib, egui::Slider::new(&mut pct, 0..=100).suffix("%"))
             .labelled_by(lbl.id)
@@ -257,11 +280,24 @@ fn vibration_row(ui: &mut egui::Ui, editor: &mut Editor) {
     });
 }
 
+/// What Player 1's light bar shows: the room's light while one controller does everything,
+/// its own once lamps do that.
+fn player_light(editor: &Editor) -> [u8; 3] {
+    let pads = &editor.game.pads;
+    let player = pads.lookup.player1().and_then(|i| pads.pads.get(i));
+    player
+        .filter(|_| pads.room_is_separate())
+        .and_then(|p| pads.live.get(&p.id)?.light)
+        .map_or(editor.game.active_lightbar, |(rgb, _, _)| rgb)
+}
+
 /// The header's pills, right to left as they are drawn: the lamp owner first, the source last.
+/// With `several` controllers, what is about one of them is on its own card instead.
 fn header_pills(
     pad: &GamepadState,
     rumbling: bool,
     lamp_owner: &str,
+    several: bool,
 ) -> Vec<(String, crate::theme::PillTone)> {
     use crate::theme::PillTone;
     let mut pills = vec![(
@@ -275,11 +311,14 @@ fn header_pills(
     if rumbling {
         pills.push(("Rumble".into(), PillTone::Signal));
     }
+    if several {
+        return pills;
+    }
     if pad.hid_connected {
         pills.push(("HID".into(), PillTone::Neutral));
     }
-    if let Some(bat) = pad.battery {
-        pills.push((format!("Bat {bat}"), PillTone::Neutral));
+    if let Some((words, tone)) = super::pad_card::battery_pill(pad) {
+        pills.push((words.into(), tone));
     }
     let proto = match pad.source {
         GamepadSource::None => "Off",
@@ -298,6 +337,15 @@ fn header_pills(
     pills
 }
 
+/// Whether a controller is connected, or how many are.
+fn header_words(editor: &Editor, several: bool) -> String {
+    match editor.game.pads.pads.len() {
+        n if several && n > 1 => format!("{n} controllers connected"),
+        0 if !editor.game.gamepad_state.connected => "No controller detected".into(),
+        _ => "Controller connected".into(),
+    }
+}
+
 /// A generous guess at how wide the header needs to be to hold the words and every pill on one
 /// line (small text, the pills' margins and the spacing between them).
 #[must_use]
@@ -311,17 +359,16 @@ pub fn header_width(words: &str, pills: &[String]) -> f32 {
 /// The status dot, "Controller connected" and the pills. On one line when there is room; at the
 /// card's narrow width the pills go on a line of their own under the words, so nothing is drawn
 /// over anything.
-fn header_row(ui: &mut egui::Ui, pad: &GamepadState, rumbling: bool, lamp_owner: &str) {
-    let words = if pad.connected {
-        "Controller connected"
-    } else {
-        "No controller detected"
-    };
-    let pills = header_pills(pad, rumbling, lamp_owner);
+fn header_row(
+    ui: &mut egui::Ui,
+    connected: bool,
+    words: &str,
+    pills: &[(String, crate::theme::PillTone)],
+) {
     let names: Vec<String> = pills.iter().map(|(t, _)| t.clone()).collect();
     let one_line = ui.available_width() >= header_width(words, &names);
     ui.horizontal(|ui| {
-        let dot_col = if pad.connected {
+        let dot_col = if connected {
             crate::theme::SIGNAL
         } else {
             crate::theme::MUTED
@@ -331,7 +378,7 @@ fn header_row(ui: &mut egui::Ui, pad: &GamepadState, rumbling: bool, lamp_owner:
         ui.label(RichText::new(words).small().strong());
         if one_line {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                for (text, tone) in &pills {
+                for (text, tone) in pills {
                     crate::theme::pill_tone(ui, text, *tone);
                 }
             });

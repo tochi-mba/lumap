@@ -43,6 +43,9 @@ pub enum ProjectError {
     BadValue(String, ParamValue),
 }
 
+mod room_edge;
+pub use room_edge::{EdgeLook, RoomEdge, TakenOff};
+
 mod source_def;
 pub use source_def::{Source, SourceKind};
 
@@ -112,7 +115,7 @@ pub struct Surface {
     pub opacity: f64,
     /// How bright its content is drawn, 0 to 1: its colour is scaled by this. A pale object
     /// reflects far more of the projector's light than dark furniture beside it and glares
-    /// flat white at the same level; "Balance levels" sets this from the scan.
+    /// flat white at the same level; "Even out bright and pale" sets this from the scan.
     #[serde(default = "default_one", skip_serializing_if = "is_one")]
     pub level: f64,
     /// Where its corners (top-left, top-right, bottom-right, bottom-left) fall in its source,
@@ -146,6 +149,10 @@ pub struct Surface {
     /// AI and the Co-Pilot can be told a place by name with no camera.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub nicknames: Vec<String>,
+    /// The edge of the room it was made to light, when lumap made it for one: what a list of
+    /// the room's edges tells from that the light is on (see [`RoomEdge`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room_edge: Option<RoomEdge>,
 }
 
 /// Physical room face anchor captured in camera space when an ambient piece is placed.
@@ -340,9 +347,10 @@ impl Project {
         let mut doc: toml::Table =
             toml::from_str(&text).map_err(|e| ProjectError::Parse(e.to_string()))?;
         migrate(&mut doc)?;
-        let project: Self = doc
+        let mut project: Self = doc
             .try_into()
             .map_err(|e: toml::de::Error| ProjectError::Parse(e.to_string()))?;
+        project.game.adopt_lamps();
         Ok(project)
     }
 
@@ -680,6 +688,7 @@ impl Project {
             pins: Vec::new(),
             face_anchor: None,
             nicknames: Vec::new(),
+            room_edge: None,
         });
         Self {
             schema_version: self.schema_version,
@@ -725,6 +734,7 @@ mod ambient;
 mod ambient_ops;
 pub mod ambient_sound;
 mod camera;
+mod camera_looks;
 mod camera_slot;
 mod clockface;
 mod colour_params;
@@ -748,8 +758,9 @@ pub use ambient::{
 };
 pub use camera::{
     Brush, CameraKind, CameraRole, CameraSetup, CameraSlot, PaintInput, RoomEffect, ScanLayer,
-    Zone, ACTIONCAM_ADDRESS,
+    Zone, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
 };
+pub use camera_looks::LooksAt;
 pub use clockface::ClockFace;
 pub use colour_params::{colour_paths, SourceColour, COLOUR_PARTS};
 pub use demo::demo_project;

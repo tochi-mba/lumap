@@ -1,5 +1,6 @@
 //! A render-ready description of one output.
 
+use crate::tile::FinishTile;
 use lumap_core::blend::EdgeBlend;
 use lumap_core::geom::Vec2;
 use lumap_core::mask::combined_coverage;
@@ -333,19 +334,71 @@ pub struct Scene {
     /// Where a side camera sees somebody in the beam, dimmed after the post pass; `None`
     /// dims nothing.
     pub beam: Option<Arc<BeamRaster>>,
+    /// The finishing tile, when this build was given one; `None` changes nothing.
+    pub tile: Option<Arc<FinishTile>>,
+}
+
+/// Whether two optional pictures are the same one, by identity.
+pub(crate) fn same_arc<T>(a: Option<&Arc<T>>, b: Option<&Arc<T>>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+        _ => false,
+    }
+}
+
+impl SurfaceDraw {
+    /// True when drawing `self` and `other` gives the same pixels. Frames and masks are
+    /// compared by identity: the same `Arc` is the same picture, and a new one is taken to be
+    /// new.
+    #[must_use]
+    pub fn same_picture(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.frame, &other.frame)
+            && self.opacity.to_bits() == other.opacity.to_bits()
+            && self.level.to_bits() == other.level.to_bits()
+            && self.blend_mode == other.blend_mode
+            && self.crop == other.crop
+            && self.source_map == other.source_map
+            && (Arc::ptr_eq(&self.mask, &other.mask) || self.mask == other.mask)
+            && self.id == other.id
+            && self.source_id == other.source_id
+            && (Arc::ptr_eq(&self.mesh, &other.mesh) || *self.mesh == *other.mesh)
+    }
 }
 
 impl Scene {
+    /// True when the surfaces of `self` and `other` composite to the same picture, whatever
+    /// the post pass then does to it.
+    #[must_use]
+    pub fn same_draws(&self, other: &Self) -> bool {
+        self.post.color.linear_light == other.post.color.linear_light
+            && self.draws.len() == other.draws.len()
+            && self
+                .draws
+                .iter()
+                .zip(&other.draws)
+                .all(|(a, b)| a.same_picture(b))
+    }
+
+    /// True when the post pass, the beam dimming and the tile of `self` and `other` are the same.
+    #[must_use]
+    pub fn same_finish(&self, other: &Self) -> bool {
+        self.post == other.post
+            && same_arc(self.beam.as_ref(), other.beam.as_ref())
+            && same_arc(self.tile.as_ref(), other.tile.as_ref())
+    }
+
     /// The final colour at normalised `(x, y)` of a composited `rgb`: the post pass, then the
-    /// beam dimming. Both renderers implement exactly this.
+    /// beam dimming, then the tile. Both renderers implement exactly this.
     #[must_use]
     pub fn finish(&self, rgb: [f64; 3], x: f64, y: f64) -> [f64; 3] {
-        let c = self.post.apply(rgb, x, y);
-        match &self.beam {
-            Some(beam) => {
-                let k = beam.pass(x, y);
-                c.map(|v| (v * k).clamp(0.0, 1.0))
-            }
+        let mut c = self.post.apply(rgb, x, y);
+        if let Some(beam) = &self.beam {
+            let k = beam.pass(x, y);
+            c = c.map(|v| (v * k).clamp(0.0, 1.0));
+        }
+        match &self.tile {
+            Some(tile) => tile.over(c, x * f64::from(self.width), y * f64::from(self.height)),
             None => c,
         }
     }
@@ -459,11 +512,53 @@ impl Scene {
                 blackout: project.blackout,
             },
             beam: None,
+            tile: crate::tile::current(),
         })
     }
 }
 
 impl Scene {
+    /// Puts a small dot in the bottom right corner, over everything else: the mark on the wall
+    /// that a camera is on.
+    pub fn add_dot(&mut self, cache: &mut MaskCache) {
+        static DOT: OnceLock<Arc<Frame>> = OnceLock::new();
+        let dot = DOT.get_or_init(|| {
+            Arc::new(Frame::from_fn(32, 32, |x, y| {
+                let off = (f64::from(x) - 15.5).hypot(f64::from(y) - 15.5);
+                let alpha = ((15.5 - off).clamp(0.0, 1.0) * 255.0) as u8;
+                [215, 255, 63, alpha]
+            }))
+        });
+        // As round on any shape of picture: a fiftieth of its height, twice that from the edge.
+        let tall = 0.02;
+        let wide = tall * f64::from(self.height) / f64::from(self.width);
+        let (right, bottom) = (1.0 - 2.0 * wide, 1.0 - 2.0 * tall);
+        let quad = Quad {
+            corners: [
+                Vec2::new(right - wide, bottom - tall),
+                Vec2::new(right, bottom - tall),
+                Vec2::new(right, bottom),
+                Vec2::new(right - wide, bottom),
+            ],
+        };
+        let id = format!("camera-dot:{}x{}", self.width, self.height);
+        let Ok(mesh) = cache.warp(&id, &WarpKind::Quad(quad), 1) else {
+            return;
+        };
+        self.draws.push(SurfaceDraw {
+            id: "camera-dot".into(),
+            mesh,
+            frame: Arc::clone(dot),
+            source_id: "camera-dot".into(),
+            opacity: 1.0,
+            level: 1.0,
+            blend_mode: BlendMode::Normal,
+            crop: Crop::default(),
+            source_map: None,
+            mask: MaskRaster::shared_unit_full(),
+        });
+    }
+
     /// Lays a timed glow over surface `surface_id` (a rule's flash): `rgb` added over what the
     /// surface shows at `strength` (`0..=1`), inside the surface's own warp and masks, below
     /// any calibration overlay. It needs nothing from the surface's source, so a surface whose

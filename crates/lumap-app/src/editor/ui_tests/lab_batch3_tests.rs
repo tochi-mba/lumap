@@ -292,7 +292,7 @@ fn lab_check_buttons_and_adapt_to_room_light_controls_exist() {
     workspace(&mut h, "Rig");
     click(&mut h, "left");
     for label in [
-        "Check its position",
+        "Did it move?",
         "Scan this projector",
         "Test pattern",
         "Keep the camera open",

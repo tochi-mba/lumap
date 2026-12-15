@@ -9,6 +9,7 @@
 //! beat and follows the song's bars instead of guessing from the level meter.
 
 use lumap_core::beatmap::SongBeat;
+use lumap_vision::room_fx::{Lamp, Lamps};
 
 /// How long a beat's pulse takes to fall to a third of itself, in seconds.
 const BEAT_TAU: f64 = 0.15;
@@ -44,16 +45,16 @@ const PRESSED: f32 = 0.5;
 const RELEASED: f32 = 0.35;
 
 /// What is happening in the room this frame, for a room effect: plain data, copied with the
-/// source's inputs. Every value is 0 or `None` when nothing feeds it (no controller located,
+/// source's inputs. Every value is 0 or `None` when nothing feeds it (no lamp located,
 /// silence, no Simulated Wall).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct LiveSignals {
-    /// Where the game controller sits on this source's projector, across and down its
-    /// picture (0 to 1); `None` when it was not located there.
-    pub controller_pos: Option<[f32; 2]>,
-    /// The colour of the controller's light bar, red, green and blue, 0 to 1.
-    pub controller_rgb: [f32; 3],
-    /// A trigger was pulled: 1 the moment either is pressed, dying away after.
+    /// The lamps located on this source's projector: each one's place is across and down its
+    /// picture (0 to 1).
+    pub lamps: Lamps,
+    /// The colour the room's lamps follow, red, green and blue, 0 to 1.
+    pub room_rgb: [f32; 3],
+    /// A trigger was pulled on any lamp: 1 the moment either is pressed, dying away after.
     pub trigger_pulse: f32,
     /// How far the harder-pressed trigger is held down, 0 to 1.
     pub trigger_held: f32,
@@ -73,11 +74,27 @@ pub struct LiveSignals {
 }
 
 impl LiveSignals {
-    /// Where the controller sits in a frame of `size` pixels.
+    /// The lamps in a frame of `size` pixels. With none located there, the Simulated Wall's
+    /// light stands in for one.
     #[must_use]
-    pub fn controller_px(&self, size: (u32, u32)) -> Option<[f32; 2]> {
-        self.controller_pos
-            .map(|[u, v]| [u * size.0 as f32, v * size.1 as f32])
+    pub fn lamps_px(&self, size: (u32, u32)) -> Lamps {
+        let px = |[u, v]: [f32; 2]| [u * size.0 as f32, v * size.1 as f32];
+        if !self.lamps.is_empty() {
+            let placed = self.lamps.iter().map(|l| Lamp {
+                pos: px(l.pos),
+                ..*l
+            });
+            return placed.collect();
+        }
+        let pointer = self.sim_pointer.filter(|(_, light)| *light);
+        let stands_in = pointer.map(|(at, _)| Lamp {
+            pos: px(at),
+            rgb: self.room_rgb,
+            trigger: self.trigger_pulse,
+            held: self.trigger_held,
+            ..Lamp::default()
+        });
+        stands_in.into_iter().collect()
     }
 
     /// How hard the sound drives an effect set to react by `audio_react` (0 to 1): the beat's
@@ -117,6 +134,10 @@ pub struct KnownBeat {
     pub beat_at: f64,
     /// The tempo there, in beats a minute.
     pub bpm: f32,
+    /// Which beat of its bar it was, 0 to 3.
+    pub in_bar: u8,
+    /// Beats since the song's first bar, with the part of the beat that has passed.
+    pub beats: f64,
     /// How loud the bar that plays is, 0 to 1; `None` when the song's bars carry no loudness.
     pub bar_energy: Option<f32>,
 }
@@ -147,6 +168,8 @@ pub fn known_beat(song: &SongBeat, into: f64, now: f64) -> Option<KnownBeat> {
     Some(KnownBeat {
         beat_at: now - since,
         bpm: (60.0 / period) as f32,
+        in_bar: (beats % 4.0) as u8,
+        beats: (i - 1) as f64 * 4.0 + (into - bar) / period,
         bar_energy: (!song.energy.is_empty())
             .then(|| (song.energy_at(into) as f32).clamp(0.0, 1.0)),
     })
@@ -324,10 +347,14 @@ impl Trigger {
         self.pressure = pressure;
     }
 
-    /// Writes the trigger into `signals` for clock time `now`.
-    pub fn fill(&self, signals: &mut LiveSignals, now: f64) {
-        signals.trigger_held = self.pressure;
-        signals.trigger_pulse = self.at.map_or(0.0, |a| decay(now - a, TRIGGER_TAU));
+    /// How hard it was just pulled (1 at the moment, dying away) and how far it is held, at
+    /// clock time `now`.
+    #[must_use]
+    pub fn now(&self, now: f64) -> (f32, f32) {
+        (
+            self.at.map_or(0.0, |a| decay(now - a, TRIGGER_TAU)),
+            self.pressure,
+        )
     }
 }
 
@@ -409,26 +436,19 @@ mod tests {
     #[test]
     fn a_trigger_fires_once_a_press_and_dies_away() {
         let mut trigger = Trigger::default();
-        let mut s = LiveSignals::default();
-        trigger.fill(&mut s, 0.0);
-        assert_eq!((s.trigger_pulse, s.trigger_held), (0.0, 0.0));
+        assert_eq!(trigger.now(0.0), (0.0, 0.0));
         trigger.feel(0.9, 1.0);
-        trigger.fill(&mut s, 1.0);
-        assert_eq!((s.trigger_pulse, s.trigger_held), (1.0, 0.9));
+        assert_eq!(trigger.now(1.0), (1.0, 0.9));
         // Still held, eased a little: no new press.
         trigger.feel(0.4, 1.5);
-        trigger.fill(&mut s, 1.5);
-        assert!(s.trigger_pulse < 0.2);
+        assert!(trigger.now(1.5).0 < 0.2);
         trigger.feel(0.6, 1.6);
-        trigger.fill(&mut s, 1.6);
-        assert!(s.trigger_pulse < 0.2, "never let go, so no second press");
+        assert!(trigger.now(1.6).0 < 0.2, "never let go, so no second press");
         trigger.feel(0.0, 2.0);
         trigger.feel(1.0, 2.1);
-        trigger.fill(&mut s, 2.1);
-        assert_eq!(s.trigger_pulse, 1.0);
+        assert_eq!(trigger.now(2.1).0, 1.0);
         trigger.feel(f32::INFINITY, 2.2);
-        trigger.fill(&mut s, 2.2);
-        assert_eq!(s.trigger_held, 0.0);
+        assert_eq!(trigger.now(2.2).1, 0.0);
     }
 
     #[test]
@@ -447,12 +467,18 @@ mod tests {
             controller_on(Some("left"), Some([f64::NAN, 0.5]), "left"),
             None
         );
-        let s = LiveSignals {
-            controller_pos: Some([0.25, 0.5]),
+        let mut s = LiveSignals {
+            sim_pointer: Some(([0.5, 0.5], true)),
+            room_rgb: [1.0, 0.5, 0.0],
             ..LiveSignals::default()
         };
-        assert_eq!(s.controller_px((200, 100)), Some([50.0, 50.0]));
-        assert_eq!(LiveSignals::default().controller_px((200, 100)), None);
+        let stands_in = s.lamps_px((200, 100));
+        assert_eq!((stands_in.len(), stands_in[0].pos), (1, [100.0, 50.0]));
+        assert_eq!(stands_in[0].rgb, [1.0, 0.5, 0.0]);
+        s.lamps = Lamps::one([0.25, 0.5], [0.0; 3]);
+        assert_eq!(s.lamps_px((200, 100)).len(), 1, "a real lamp is enough");
+        assert_eq!(s.lamps_px((200, 100))[0].pos, [50.0, 50.0]);
+        assert!(LiveSignals::default().lamps_px((200, 100)).is_empty());
     }
 
     /// `FakeEar`'s song, listened to: a steady 120 beats a minute, a bar every two seconds,
@@ -524,6 +550,8 @@ mod tests {
         let last = *song.bars.last().unwrap();
         let k = known_beat(&song, last + 0.75, 50.0).unwrap();
         assert!((k.beat_at - (50.0 - 0.25)).abs() < 1e-9, "{k:?}");
+        assert_eq!(k.in_bar, 1, "half a second to a beat");
+        assert_eq!(known_beat(&song, last + 2.1, 50.0).unwrap().in_bar, 0);
         let quiet = SongBeat {
             energy: Vec::new(),
             ..song

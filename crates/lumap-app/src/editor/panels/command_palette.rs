@@ -328,7 +328,7 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             None,
         ),
         (
-            "Toggle room features overlay",
+            "Toggle room edges overlay",
             CommandOp::ToggleFeatures,
             None,
             None,
@@ -370,7 +370,11 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             no_outputs.then(|| "Add a projector first".into()),
         ),
         (
-            "Toggle Blackout",
+            if editor.project.blackout {
+                "End blackout"
+            } else {
+                "Blackout"
+            },
             CommandOp::Bus(lumap_core::command::Command::ToggleBlackout),
             Some("B"),
             None,
@@ -443,18 +447,10 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         ),
         ("Play Room Breaker", CommandOp::PlayRoomBreaker, None, None),
         (
-            "Play Light Chase",
-            CommandOp::Bus(lumap_core::command::Command::PlayRoomGame {
-                game: lumap_core::arcade::GameKind::LightChase.name().into(),
-            }),
-            None,
-            None,
-        ),
-        (
-            "Stop Room Breaker",
+            "Stop the room game",
             CommandOp::Bus(lumap_core::command::Command::StopRoomBreaker),
             None,
-            (!editor.builtin_game_active()).then(|| "Room Breaker is not running".into()),
+            (!editor.builtin_game_active()).then(|| "No room game is running".into()),
         ),
         (
             "Toggle ambient on wall",
@@ -470,6 +466,28 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             item = item.with_shortcut(key);
         }
         items.push(item);
+    }
+    // Every other built-in game, by its name and what it is.
+    for game in lumap_core::arcade::GameKind::ALL.into_iter().skip(1) {
+        items.push(CommandItem::new(
+            "Action",
+            game.play_label(),
+            format!("{} {}", game.play_label(), game.blurb()),
+            CommandOp::Bus(lumap_core::command::Command::PlayRoomGame {
+                game: game.name().into(),
+            }),
+        ));
+    }
+    // And those somebody made.
+    for own in &editor.project.game.own {
+        items.push(CommandItem::new(
+            "Action",
+            format!("Play {}", own.name),
+            format!("game {} {}", own.name, own.sentence()),
+            CommandOp::Bus(lumap_core::command::Command::PlayRoomGame {
+                game: own.name.clone(),
+            }),
+        ));
     }
     // Every atmosphere, by its name and what it brings, so "breath" or "vinyl" finds it.
     for preset in crate::editor::state::ambient::AmbientPreset::ALL {
@@ -606,6 +624,20 @@ fn execute_bus(cmd: lumap_core::command::Command, editor: &mut Editor, state: &m
     }
 }
 
+/// Whether the start page shows what `op` does; anything else would seem to do nothing there.
+fn stays_on_the_start_page(op: &CommandOp) -> bool {
+    matches!(
+        op,
+        CommandOp::OpenSettings
+            | CommandOp::OpenHelp
+            | CommandOp::OpenSaveSpot
+            | CommandOp::Save
+            | CommandOp::ApplySpot(_)
+            | CommandOp::ToggleUiMode
+            | CommandOp::ToggleLabPause
+    )
+}
+
 fn execute(
     op: CommandOp,
     editor: &mut Editor,
@@ -613,37 +645,34 @@ fn execute(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
+    if !stays_on_the_start_page(&op) {
+        state.home = false;
+    }
     match op {
         CommandOp::Bus(cmd) => execute_bus(cmd, editor, state),
         CommandOp::GoWorkspace(ws) => {
-            state.home = false;
             state.workspace = ws;
         }
         CommandOp::GoDesignTab(tab) => {
-            state.home = false;
             state.workspace = Workspace::Design;
             state.design_tab = tab;
         }
         CommandOp::GoShowTab(tab) => {
-            state.home = false;
             state.workspace = Workspace::Perform;
             state.show_tab = tab;
             editor.selection = Selection::None;
             editor.extra_selected.clear();
         }
         CommandOp::ToggleCopilot => {
-            state.home = false;
             actions.assistant_toggle = true;
         }
         CommandOp::ReviewScanWithCopilot(proj) => {
             if let Some(id) = proj {
-                state.home = false;
                 actions.fix_scan_with_claude = Some(id);
             }
         }
         CommandOp::ToggleLabPause => state.lab.paused = !state.lab.paused,
         CommandOp::OpenLabActivity => {
-            state.home = false;
             state.lab.popover_open = true;
         }
         CommandOp::ToggleUiMode => {

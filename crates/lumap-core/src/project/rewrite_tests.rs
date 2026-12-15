@@ -99,6 +99,8 @@ fn rich_cross_referenced_project() -> Project {
     values.insert("/surface/wall-left/opacity".into(), ParamValue::Number(0.5));
     values.insert("/output/right/brightness".into(), ParamValue::Number(0.9));
     p.cues.push(Cue {
+        role: None,
+        wait_for_go: false,
         id: "intro".into(),
         name: "Intro".into(),
         fade_seconds: 1.5,
@@ -141,6 +143,7 @@ fn rich_cross_referenced_project() -> Project {
         surface_id: Some("wall-left".into()),
         confidence: 0.9,
     });
+    p.game.lamp_mut("mac:01").location = p.game.controller_location.clone();
 
     p.companion.projector = "right".into();
     p.companion.allowed_surfaces = vec!["wall-left".into()];
@@ -409,5 +412,7 @@ proptest! {
             p.game.controller_location.as_ref().and_then(|l| l.projector.as_deref()),
             Some(new_out.as_str())
         );
+        // Every lamp's place follows too.
+        prop_assert_eq!(&p.game.lamps[0].location, &p.game.controller_location);
     }
 }

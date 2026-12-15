@@ -10,6 +10,7 @@
 
 pub mod icons;
 pub mod primitives;
+mod switches;
 
 #[cfg(test)]
 mod tests;
@@ -17,9 +18,10 @@ mod tests;
 pub use primitives::{
     card_frame, danger_button, empty_state, interactive_pill, interactive_pill_mono,
     interactive_pill_solid, keycap, modal_frame, pill, pill_tone, primary_button,
-    primary_button_enabled, section_header, toast_frame, workspace_tab, PillTone,
-    SectionCollapsingHeader,
+    primary_button_enabled, primary_button_wide, section_header, toast_frame, workspace_tab,
+    PillTone, SectionCollapsingHeader,
 };
+pub use switches::{choice, expands, more, named, says_on, section_line, toggle, Switch, TARGET};
 
 use eframe::egui::{
     self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, RichText, Stroke,
@@ -96,7 +98,7 @@ impl DesignTokens {
             hover: Color32::from_rgb(34, 42, 36),
             line: Color32::from_rgb(41, 48, 42),
             text: Color32::from_rgb(242, 245, 238),
-            muted: Color32::from_rgb(133, 141, 131),
+            muted: Color32::from_rgb(150, 158, 148),
             signal: Color32::from_rgb(215, 255, 63),
             warning: Color32::from_rgb(240, 180, 41),
             live: Color32::from_rgb(255, 119, 77),
@@ -348,14 +350,14 @@ pub fn apply(ctx: &egui::Context) {
         style.spacing.item_spacing = egui::vec2(8.0, TOKENS.item_gap);
         style.spacing.button_padding = egui::vec2(10.0, 4.0);
         style.spacing.slider_width = 160.0;
-        style.spacing.interact_size.y = 22.0;
+        style.spacing.interact_size.y = 24.0;
         style.spacing.window_margin = egui::Margin::same(14);
         style.spacing.menu_margin = egui::Margin::same(8);
         style.spacing.scroll = scroll_style();
         style.text_styles = [
             (
                 TextStyle::Small,
-                FontId::new(11.0, FontFamily::Proportional),
+                FontId::new(12.0, FontFamily::Proportional),
             ),
             (TextStyle::Body, FontId::new(13.0, FontFamily::Proportional)),
             (TextStyle::Button, FontId::new(13.0, strong_family())),

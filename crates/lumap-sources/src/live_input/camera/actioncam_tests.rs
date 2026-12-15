@@ -74,7 +74,8 @@ fn a_control_request_carries_no_length_and_its_answers_are_told_apart() {
     assert_eq!(reply.command, 0x0302);
     assert_eq!(reply.answer, GpAnswer::Nak(-1));
     assert!(gp_refusal(-1).contains("busy"));
-    assert!(gp_refusal(-9).contains("-9"));
+    assert!(gp_refusal(-9).contains("full"));
+    assert!(gp_refusal(-42).contains("-42"));
 
     assert!(parse_gpsocket_reply(b"HTTP/1.1 200 OK\r\n").is_err());
 }
@@ -677,4 +678,178 @@ fn a_camera_that_gave_its_picture_away_is_left_alone_until_it_has_been_away() {
     assert_eq!(cam.connections(), 2);
     drop(stream);
     cam.switch_off();
+}
+
+#[test]
+fn the_card_is_read_down_the_stream_s_own_channel_and_ends_its_picture() {
+    use super::super::actioncam_fake::{FakeControl, FakeFile};
+    let asked = Asked::default();
+    let pictures = stream_server(vec![Rtsp::Plays], &asked);
+    let control = FakeControl::start(vec![FakeFile::film(9, b"a film")]).unwrap();
+    let backend = ActionCamBackend::default();
+    let key = format!(
+        "actioncam://127.0.0.1:{}?gpsocket={}",
+        pictures.port, control.port
+    );
+    let stream = backend.open(&key, &CaptureSettings::default()).unwrap();
+    first_frame(&stream);
+    assert_eq!(life(&key), Life::Running);
+
+    // The camera answers one client: a second connection would wait in silence for ever.
+    let patience = Duration::from_secs(5);
+    let mut card = open_card(&key, control.port, patience).unwrap();
+    let why = stream.error().unwrap();
+    assert!(why.contains("Reading the camera's card"), "{why}");
+    assert!(needs_restart(&why), "{why}");
+    let files = card.files().unwrap();
+    assert_eq!(files.len(), 1);
+    assert_eq!((files[0].index, files[0].name()), (9, "MOVI0009".into()));
+    let mut film = Vec::new();
+    card.copy(9, &mut |bytes| {
+        film.extend_from_slice(bytes);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(film, b"a film");
+    // A number the card does not have is refused in words.
+    let told = card.copy(77, &mut |_| Ok(())).unwrap_err();
+    assert_eq!(told, gp_refusal(-2));
+
+    // Meanwhile nobody else asks the camera anything, for its card or its picture.
+    let again = open_card(&key, control.port, patience).err().unwrap();
+    assert!(again.contains("being read already"), "{again}");
+    let told = refusal(&backend, &key);
+    assert!(told.contains("Reading the camera's card"), "{told}");
+    drop(card);
+    let commands: Vec<u16> = control
+        .asked()
+        .iter()
+        .map(|(command, _)| *command)
+        .collect();
+    assert_eq!(
+        commands,
+        [
+            GP_RESTART_STREAMING,
+            GP_SET_MODE,
+            GP_FILE_COUNT,
+            GP_FILE_LIST,
+            GP_FILE_DATA,
+            GP_FILE_DATA,
+            GP_SET_MODE,
+        ]
+    );
+    drop(control);
+    pictures.stop();
+}
+
+#[test]
+fn a_page_of_the_card_s_list_is_read_by_its_count() {
+    let entry = |code: u8, index: u16| {
+        let mut e = vec![code];
+        e.extend_from_slice(&index.to_le_bytes());
+        e.extend_from_slice(&[26, 10, 6, 12, 30, 0]);
+        e.extend_from_slice(&1300u32.to_le_bytes());
+        e
+    };
+    let page = [vec![2], entry(b'A', 1), entry(b'J', 258)].concat();
+    let files = parse_file_page(&page).unwrap();
+    assert_eq!((files[0].index, files[0].kilobytes), (1, 1300));
+    assert!(files[0].is_film() && !files[1].is_film());
+    assert_eq!(files[1].name(), "PICT0258");
+    // Longer entries than the known ones are read by their start.
+    let longer = [vec![1], entry(b'L', 3), vec![0; 4]].concat();
+    assert_eq!(parse_file_page(&longer).unwrap()[0].name(), "LOCK0003");
+    assert!(parse_file_page(&[]).unwrap().is_empty());
+    assert!(parse_file_page(&[0]).unwrap().is_empty());
+    assert!(parse_file_page(&page[..20]).is_err());
+}
+
+#[test]
+fn two_cameras_at_one_address_are_told_apart_by_their_adapters() {
+    // Both at the same address and ports, as two real ones are; only the adapter differs.
+    let cam = MockCam::new(vec![Rtsp::Plays]);
+    let key = |adapter: &str| {
+        format!(
+            "actioncam://127.0.0.1:{}?gpsocket={}{adapter}",
+            cam.stream.port, cam.control.port
+        )
+    };
+    let backend = ActionCamBackend::default();
+    let first = key("&bind=127.0.0.1");
+    let stream = backend.open(&first, &CaptureSettings::default()).unwrap();
+    first_frame(&stream);
+    assert_eq!(life(&first), Life::Running);
+    // The other adapter's camera has not been asked for its picture.
+    assert_eq!(life(&key("&bind=127.0.0.2")), Life::NotAsked);
+    assert_eq!(life(&key("")), Life::NotAsked);
+    assert_eq!(life(&key("&adapter=Wi-Fi 2")), Life::NotAsked);
+    let named = ActionCamBackend::default().resolve_target(&key("&adapter=Attic %26 50%25"));
+    assert_eq!(named.adapter.as_deref(), Some("Attic & 50%"));
+    drop(stream);
+    cam.switch_off();
+}
+
+#[test]
+fn a_picture_cut_short_is_plain_below_the_cut_and_not_a_made_up_pattern() {
+    // The camera ends a picture early: its last packet has the marker bit and no end marker.
+    let jpeg = encode_test_jpeg_640x360();
+    let cut = &jpeg[..jpeg.len() * 3 / 4];
+    let mut joiner = RtpJpegReassembler::new();
+    let mut whole = Vec::new();
+    for packet in split_jfif_to_rtp_packets(cut, 0x2222_2222, 0, 0, 1400, ACTIONCAM_SIZE) {
+        whole.extend(joiner.push_packet_jpeg(&packet).unwrap());
+    }
+    assert_eq!(whole, [cut.to_vec()], "nothing is added to what it sent");
+    let mut joiner = RtpJpegReassembler::new();
+    let frame = split_jfif_to_rtp_packets(cut, 0x2222_2222, 0, 0, 1400, ACTIONCAM_SIZE)
+        .iter()
+        .find_map(|p| joiner.push_packet(p).unwrap())
+        .unwrap();
+    let last_rows = &frame.rgba[(640 * 344 * 4) as usize..];
+    let first = &last_rows[..4];
+    assert!(
+        last_rows.chunks_exact(4).all(|px| px == first),
+        "the foot of the picture is one plain colour"
+    );
+}
+
+#[test]
+fn an_exposure_is_asked_for_down_the_stream_s_channel_and_read_back() {
+    use super::super::actioncam_fake::FakeControl;
+    let asked = Asked::default();
+    let pictures = stream_server(vec![Rtsp::Plays], &asked);
+    let control = FakeControl::start(Vec::new()).unwrap();
+    let key = format!(
+        "actioncam://127.0.0.1:{}?gpsocket={}",
+        pictures.port, control.port
+    );
+    // Wanted before there is a picture: nothing is asked of the camera for it.
+    want_exposure(&key, Some(-4));
+    assert_eq!(exposure_state(&key), ExposureState::Idle);
+    let backend = ActionCamBackend::default();
+    let stream = backend.open(&key, &CaptureSettings::default()).unwrap();
+    wait_for("the exposure to be read back", || {
+        exposure_state(&key) == ExposureState::Reads(-4)
+    });
+    let settings = || {
+        let mut asked = control.asked();
+        asked.retain(|(command, _)| [GP_MENU_SET, GP_MENU_GET].contains(command));
+        asked
+    };
+    let set = |value: u8| (GP_MENU_SET, vec![1, 0, 0, 0, 1, value]);
+    let get = (GP_MENU_GET, vec![1, 0, 0, 0]);
+    assert_eq!(settings(), [set(10), get.clone()]);
+    // Said again every frame, it is asked for once; and left alone, the camera is.
+    want_exposure(&key, Some(-4));
+    want_exposure(&key, None);
+    assert_eq!(exposure_state(&key), ExposureState::Idle);
+    want_exposure(&key, Some(2));
+    wait_for("the next one", || {
+        exposure_state(&key) == ExposureState::Reads(2)
+    });
+    assert_eq!(settings(), [set(10), get.clone(), set(4), get]);
+    assert!(stream.error().is_none());
+    drop(stream);
+    drop(control);
+    pictures.stop();
 }

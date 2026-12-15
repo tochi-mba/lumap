@@ -1,0 +1,38 @@
+---
+updated: 2026-12-15
+related: [hands.md, ../perform/control.md]
+---
+# Zones and gestures
+
+Start something when a person moves or makes a sign with a hand.
+
+**Zones and gestures** (Perform, *Control* tab, *Camera* card). Drag across the camera picture to draw a zone;
+its meter shows motion or presence. Under *Do something when somebody moves here* pick *What it
+does* (or type an address such as `/cue/go` under *Details: any camera address*), press *Learn as button* (or fader, or switch) and move in the zone or make a
+gesture (pinch, open hand, fist, swipe left or right, thumbs up, point). Forget a mapping from
+the list. The card's picture and meters run the camera only while they are in view: scrolled
+away, or on another step, they cost nothing. A zone or gesture that is mapped to something is
+watched all the time, in show mode too.
+
+## In detail
+
+### Zones and gestures
+
+**Where.** Perform, the **Control** tab, the *Camera* card. *Add a zone*, or drag across the camera picture.
+Each zone has a meter and a *Sensitivity* value; *Delete zone* removes it. While a hand is seen,
+*Gestures* lists what it is doing: Pinch, Open hand, Fist, Swipe left, Swipe right, Thumbs up,
+Point.
+
+**Tie one to something.** Under *Do something when somebody moves here*, pick *What it does*, or type
+an address such as `/cue/go` under *Details: any camera address*. Press *Learn as fader*, *Learn as button* or *Learn as switch*, then move in a zone or
+make a gesture. *Cancel camera learn* stops waiting. Any parameter's right-click menu has *Camera
+Learn (zone / gesture)* for the same thing. Each mapping is listed with *Forget*.
+
+**What can go wrong.** Zones need only the camera; gestures need the hand models above. A zone
+that fires too easily wants a lower *Sensitivity*, one that never fires a higher one. A zone or
+gesture that is mapped, or that an [automation](../ambient/automations.md) waits for, keeps the
+camera running, in show mode too.
+
+**When the camera stops.** When it stops, freezes or falls silent for about a second and a half more
+than its usual delay, whatever a hand or a zone held is let go: a held blackout ends, a fader goes to
+its low end, a brush lifts and a grabbed corner is dropped.

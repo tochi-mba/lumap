@@ -50,70 +50,6 @@ pub fn osc_status(port: Option<u16>, applied: usize) -> String {
     }
 }
 
-/// Every OSC address lumap answers, for the Addresses list.
-const OSC_ADDRESSES: &[(&str, &str)] = &[
-    ("/cue/go", "GO the next cue"),
-    ("/cue/<id>/go", "GO one cue"),
-    ("/cue/back", "Back to the cue before"),
-    ("/cue/stop", "Stop the fade, the list and the music"),
-    ("/cue/pause", "Hold the show: fade, next cue, music"),
-    ("/cue/resume", "Let a paused show run on"),
-    ("/cue/seek", "Move the show and its music to N s"),
-    ("/record/start", "Record the show through the camera"),
-    ("/record/stop", "Stop recording"),
-    ("/record/toggle", "Start or stop recording"),
-    ("/record/active", "0 or 1; sent back when it changes"),
-    ("/ambient/on", "Show the ambient scene, 0 or 1"),
-    ("/ambient/toggle", "Show it or send it away"),
-    ("/ambient/hold", "Hold it off, 0 or 1"),
-    ("/ambient/enabled", "Between shows by itself, 0 or 1"),
-    ("/ambient/level", "Its brightness, 0 to 1"),
-    ("/ambient/sound", "Its sounds heard, 0 mutes"),
-    ("/ambient/sound_level", "How loud its sounds are, 0 to 1"),
-    ("/ambient/piece/<id>/opacity", "Also visible"),
-    ("/ambient/active", "Sent back: 1 while it is on the wall"),
-    ("/show/blackout", "0 or 1"),
-    ("/show/master", "0 to 1"),
-    ("/show/go_guard", "Seconds a doubled GO is ignored"),
-    ("/music/volume", "How loud the songs are, 0 to 1"),
-    (
-        "/game/rumble",
-        "Vibrate controller: 0..1, preset, or l,r,ms,hz",
-    ),
-    (
-        "/game/lightbar",
-        "DS4 lightbar: preset, #RRGGBB, or r,g,b,on,off",
-    ),
-    (
-        "/lightbar/r",
-        "Room lamp red, 0 to 1 (also /g, /b, stored in cues)",
-    ),
-    ("/lightbar/rgb", "Room lamp colour in one message, #RRGGBB"),
-    ("/lightbar/brightness", "Room lamp brightness, 0 to 1"),
-    ("/lightbar/mode", "show, ambient, manual, or off"),
-    ("/lightbar/effect", "solid, breathe, candle, or pulse"),
-    ("/notify", "Send notification to IFTTT rules"),
-    ("/notify/<topic>", "Topic notification (e.g. /notify/alert)"),
-    ("/companion/enabled", "Turn AI Companion on or off, 0 or 1"),
-    ("/companion/x", "AI Companion desired X (also /y, /surface)"),
-    ("/companion/say", "Show speech bubble (and TTS) from text"),
-    (
-        "/companion/mood",
-        "Set mood: happy, thinking, listening, ...",
-    ),
-    ("/surface/<id>/opacity", "0 to 1"),
-    ("/surface/<id>/visible", "0 or 1"),
-    ("/surface/<id>/z", "Order"),
-    (
-        "/surface/<id>/corner/<n>/x",
-        "Corner position, px (also /y)",
-    ),
-    ("/output/<id>/enabled", "On in show, 0 or 1"),
-    ("/output/<id>/brightness", "Also contrast, gamma"),
-    ("/output/<id>/blend/<edge>/width", "Edge blend, px"),
-    ("/source/<id>/play", "Also loop, speed, restart"),
-];
-
 /// The keys that work while the show runs.
 const KEYS: &[(&str, &str)] = &[
     ("Space", "GO the next cue"),
@@ -322,6 +258,31 @@ fn phone(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, actions: &m
             .small(),
     );
     qr_code(ui, &url);
+    plain_link(ui, editor, role);
+}
+
+/// Under an https link: what its one warning is, and the plain link for a phone that will not
+/// go past it. Nothing while the main link is the plain one.
+pub(in crate::editor::panels) fn plain_link(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    role: lumap_control::web::RemoteRole,
+) {
+    let Some(plain) = editor.remote_plain_role_url(role) else {
+        return;
+    };
+    ui.label(
+        RichText::new(
+            "The phone warns once, because lumap made the certificate itself: go on to the \
+             page. If the phone will not, use the plain link (no Hold to talk there):",
+        )
+        .weak()
+        .small(),
+    );
+    ui.label(RichText::new(&plain).monospace().small());
+    if ui.button("Copy plain link").clicked() {
+        ui.ctx().copy_text(plain);
+    }
 }
 
 /// Who the link on screen is for: everything, or only the show, the room, a guest's lamp and
@@ -335,10 +296,7 @@ fn remote_role_picker(ui: &mut egui::Ui) -> lumap_control::web::RemoteRole {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         for choice in RemoteRole::ALL {
-            if ui
-                .selectable_label(role == choice, choice.label())
-                .clicked()
-            {
+            if crate::theme::choice(ui, role == choice, choice.label()).clicked() {
                 role = choice;
             }
         }
@@ -503,7 +461,7 @@ fn osc_card(
         }
     }
     ui.horizontal_wrapped(|ui| {
-        let label = ui.label("Feedback host:port");
+        let label = ui.label("Send changes to (address:port)");
         let w = (ui.available_width() - 12.0).clamp(90.0, 150.0);
         ui.add(
             egui::TextEdit::singleline(&mut state.feedback_target)
@@ -533,9 +491,9 @@ fn osc_card(
             .num_columns(2)
             .spacing(egui::vec2(10.0, 3.0))
             .show(ui, |ui| {
-                for (address, what) in OSC_ADDRESSES {
-                    ui.label(RichText::new(*address).monospace().small());
-                    ui.label(RichText::new(*what).weak().small());
+                for osc in super::osc_addresses::OSC_ADDRESSES {
+                    ui.label(RichText::new(osc.address).monospace().small());
+                    ui.label(RichText::new(osc.what).weak().small());
                     ui.end_row();
                 }
             });

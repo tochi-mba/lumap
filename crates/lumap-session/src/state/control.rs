@@ -6,7 +6,7 @@ use lumap_control::midi::MidiListener;
 use lumap_control::web::{
     RemoteAmbient, RemoteCommand, RemoteCue, RemoteGame, RemoteServer, RemoteState, RemoteTransport,
 };
-use lumap_core::cues::{capture, Cue};
+use lumap_core::cues::capture;
 use lumap_core::midimap::{MidiEvent, MidiMode};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 
@@ -57,6 +57,8 @@ impl Editor {
             ["ambient", verb @ ("on" | "toggle" | "hold" | "resume" | "override")] => {
                 self.ambient_control(verb, &patch.value, now)
             }
+            // A game's answer to lumap's hello: hearing it was all.
+            ["game", "hello"] => true,
             ["game", "rumble"] => self.game_rumble_control(&patch.value),
             ["game", "lightbar"] => self.game_lightbar_control(&patch.value),
             ["companion", rest @ ..] => self.companion_osc_control(rest, &patch.value),
@@ -181,12 +183,20 @@ impl Editor {
     /// Takes over the running controllers and session preferences of the editor this one
     /// replaces (New, Open). They keep their sockets and ports: rebinding would fail while the
     /// old editor still holds them, and the operator's OSC, remote and MIDI would silently stop.
+    /// The file the room's ambient scene is kept in comes along too, whichever show is next.
     pub fn adopt_services(&mut self, old: &mut Editor) {
         self.osc = old.osc.take();
         self.remote = old.remote.take();
         self.midi = old.midi.take();
         self.feedback = old.feedback.take();
         self.edit_on_wall = old.edit_on_wall;
+        if self.room_file.is_none() {
+            self.room_file.clone_from(&old.room_file);
+        }
+        // The controllers are the same ones whatever show is open: their names, where their
+        // sticks rest and what their lights show are theirs.
+        self.game.sticks.rests = std::mem::take(&mut old.game.sticks.rests);
+        self.game.pads.adopt(&mut old.game.pads);
         self.autosave = old.autosave.clone();
         self.autosave.mark_saved(std::time::Instant::now());
     }
@@ -208,170 +218,6 @@ impl Editor {
         self.sync_music_mute();
         self.commit();
         ok
-    }
-
-    /// Stores the live look as a new cue after the selected one and selects it.
-    pub fn store_cue(&mut self, name: &str, fade_seconds: f64) -> String {
-        let id = self.fresh_id(if name.trim().is_empty() {
-            "cue"
-        } else {
-            name.trim()
-        });
-        let cue = Cue {
-            id: id.clone(),
-            name: name.trim().to_string(),
-            fade_seconds: fade_seconds.max(0.0),
-            follow_seconds: None,
-            values: capture(&self.project),
-        };
-        let at = self.selected_cue.map_or(self.project.cues.len(), |i| {
-            (i + 1).min(self.project.cues.len())
-        });
-        self.edit_named(format!("Store cue {id}"), move |p| p.cues.insert(at, cue));
-        self.selected_cue = Some(at);
-        id
-    }
-
-    /// Overwrites a cue's values with the live look.
-    pub fn update_cue(&mut self, index: usize) -> bool {
-        if index >= self.project.cues.len() {
-            return false;
-        }
-        let values = capture(&self.project);
-        self.edit_named("Update cue", move |p| {
-            if let Some(c) = p.cues.get_mut(index) {
-                c.values = values;
-            }
-        })
-    }
-
-    /// Deletes a cue.
-    pub fn delete_cue(&mut self, index: usize) -> bool {
-        if index >= self.project.cues.len() {
-            return false;
-        }
-        self.edit_named("Delete cue", move |p| {
-            p.cues.remove(index);
-        });
-        self.selected_cue = if self.project.cues.is_empty() {
-            None
-        } else {
-            Some(index.min(self.project.cues.len() - 1))
-        };
-        if self.cues.current == Some(index) {
-            self.cues.current = None;
-        }
-        true
-    }
-
-    /// Moves a cue up (`-1`) or down (`+1`) in the list.
-    pub fn move_cue(&mut self, index: usize, delta: i32) -> bool {
-        let to = index as i32 + delta;
-        to >= 0 && self.move_cue_to(index, to as usize)
-    }
-
-    /// Moves the cue at `from` to `to`. The running cue stays the running cue, wherever it
-    /// ends up, so GO still goes to the one after it; the moved cue is selected.
-    pub fn move_cue_to(&mut self, from: usize, to: usize) -> bool {
-        let len = self.project.cues.len();
-        if from >= len || to >= len || from == to {
-            return false;
-        }
-        self.edit_named("Reorder cue", move |p| {
-            let cue = p.cues.remove(from);
-            p.cues.insert(to, cue);
-        });
-        let follow = |i: usize| {
-            if i == from {
-                to
-            } else if from < i && i <= to {
-                i - 1
-            } else if to <= i && i < from {
-                i + 1
-            } else {
-                i
-            }
-        };
-        self.cues.current = self.cues.current.map(follow);
-        self.selected_cue = Some(to);
-        true
-    }
-
-    /// Renames a cue (its id, used by OSC, stays).
-    pub fn rename_cue(&mut self, index: usize, name: &str) -> bool {
-        let name = name.trim().to_string();
-        if self.project.cues.get(index).is_none_or(|c| c.name == name) {
-            return false;
-        }
-        self.edit_named("Rename cue", move |p| {
-            if let Some(c) = p.cues.get_mut(index) {
-                c.name = name;
-            }
-        })
-    }
-
-    /// Copies cue `index` (its look, fade and follow) to just after it, under a fresh id, and
-    /// selects the copy. Returns the copy's id.
-    pub fn duplicate_cue(&mut self, index: usize) -> Option<String> {
-        let source = self.project.cues.get(index)?.clone();
-        let taken =
-            |id: &str| self.project.id_in_use(id) || self.project.cues.iter().any(|c| c.id == id);
-        let id = (2..self.project.cues.len() + 3)
-            .map(|n| format!("{}-{n}", source.id))
-            .find(|id| !taken(id))?;
-        let copy = Cue {
-            id: id.clone(),
-            name: if source.name.is_empty() {
-                String::new()
-            } else {
-                format!("{} copy", source.name)
-            },
-            ..source
-        };
-        let at = index + 1;
-        self.edit_named(format!("Duplicate cue {id}"), move |p| {
-            p.cues.insert(at, copy);
-        })
-        .then(|| {
-            self.selected_cue = Some(at);
-            id
-        })
-    }
-
-    /// Sets how long GO takes to fade into cue `index` (`0` cuts). False when nothing changes.
-    pub fn set_cue_fade(&mut self, index: usize, seconds: f64) -> bool {
-        if !seconds.is_finite()
-            || self
-                .project
-                .cues
-                .get(index)
-                .is_none_or(|c| (c.fade_seconds - seconds.max(0.0)).abs() < 1e-9)
-        {
-            return false;
-        }
-        let seconds = seconds.max(0.0);
-        self.edit_named("Edit cue fade", move |p| {
-            if let Some(c) = p.cues.get_mut(index) {
-                c.fade_seconds = seconds;
-            }
-        })
-    }
-
-    /// Turns cue `index`'s follow-on on (the next cue goes by itself, after its fade or a
-    /// second, whichever is longer) or off again.
-    pub fn toggle_cue_follow(&mut self, index: usize) -> bool {
-        let Some(cue) = self.project.cues.get(index) else {
-            return false;
-        };
-        let next = match cue.follow_seconds {
-            Some(_) => None,
-            None => Some(cue.fade_seconds.max(1.0)),
-        };
-        self.edit_named("Toggle cue follow", move |p| {
-            if let Some(c) = p.cues.get_mut(index) {
-                c.follow_seconds = next;
-            }
-        })
     }
 
     /// Opens (or closes, with an empty name) the MIDI input port.
@@ -397,7 +243,10 @@ impl Editor {
     pub fn arm_midi_learn(&mut self, address: &str, mode: MidiMode) {
         self.midi_learn = Some((address.to_string(), mode));
         self.midi_learn_range = None;
-        self.status = format!("move a control to map it to {address}");
+        self.status = format!(
+            "Move a slider or press a button on your controller: it will do {}.",
+            crate::plain_words::address(address)
+        );
     }
 
     /// Arms learn mode with a fader range: the control at its lowest gives `min`, at its
@@ -423,7 +272,10 @@ impl Editor {
             p.midi.forget_index(index);
         });
         if done {
-            self.status = format!("forgot the control for {}", mapping.address);
+            self.status = format!(
+                "{} is no longer on that control. Undo brings it back.",
+                crate::plain_words::address(&mapping.address)
+            );
         }
         done
     }
@@ -506,7 +358,7 @@ impl Editor {
                 );
                 let msg = if in_use {
                     format!(
-                        "OSC port {port} is already in use by another app. Change it in Step 4 → Control."
+                        "OSC port {port} is already in use by another app. Change it in Perform > Control."
                     )
                 } else {
                     e.to_string()
@@ -531,11 +383,27 @@ impl Editor {
 
     /// Starts (or stops with `0`) the phone remote on `port`.
     pub fn set_remote_port(&mut self, port: u16) -> Result<(), String> {
+        let certificates = crate::settings::settings_path()
+            .and_then(|p| p.parent().map(std::path::Path::to_path_buf));
+        self.set_remote_port_in(port, certificates)
+    }
+
+    /// [`Self::set_remote_port`], with the folder the https certificate is kept in (none: plain
+    /// http only). The secure door opens on the next port up, or a free one when that is taken,
+    /// a moment later ([`Self::poll_remote`]); until then, and if it cannot, links are http.
+    pub fn set_remote_port_in(
+        &mut self,
+        port: u16,
+        certificates: Option<std::path::PathBuf>,
+    ) -> Result<(), String> {
         self.remote = None;
         if port == 0 {
             return Ok(());
         }
-        let server = RemoteServer::bind(port)?;
+        let mut server = RemoteServer::bind(port)?;
+        if let Some(dir) = certificates {
+            server.keep_secure(dir, port.checked_add(1).unwrap_or(0));
+        }
         self.remote = Some(server);
         self.remote_published_port = None;
         self.remote_dirty = true;
@@ -564,11 +432,28 @@ impl Editor {
         port
     }
 
-    /// Base URL (`http://<ip>:<port>`) of the phone remote server without query token. The
-    /// address is the one the person picked (`remote_host`), or else the one lumap picks: the
-    /// default route's, unless that is a VPN's or a virtual switch's.
+    /// Base URL of the phone remote without query token: `https://<ip>:<port>` while the secure
+    /// door is open, else [`Self::remote_plain_base_url`]. For a phone's browser.
     pub fn remote_base_url(&self) -> Option<String> {
         let r = self.remote.as_ref()?;
+        Some(match r.secure_addr() {
+            Some(door) => format!("https://{}", self.remote_link_addr(door.port())),
+            None => format!("http://{}", self.remote_link_addr(r.addr().port())),
+        })
+    }
+
+    /// The `http://<ip>:<port>` of the phone remote, which is always there. What a program is
+    /// given (a webhook, the companion SDK, an AI's MCP client): those refuse a certificate
+    /// nobody vouches for, and nobody is there to tap past the warning.
+    pub fn remote_plain_base_url(&self) -> Option<String> {
+        let r = self.remote.as_ref()?;
+        Some(format!("http://{}", self.remote_link_addr(r.addr().port())))
+    }
+
+    /// Where a link to `port` on this machine points. The
+    /// address is the one the person picked (`remote_host`), or else the one lumap picks: the
+    /// default route's, unless that is a VPN's or a virtual switch's.
+    fn remote_link_addr(&self, port: u16) -> std::net::SocketAddr {
         // A network picked at home is not there at the venue: then lumap picks again.
         let ip = self
             .remote_host
@@ -577,10 +462,7 @@ impl Editor {
             })
             .or_else(lumap_control::web::lan_ip)
             .unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
-        Some(format!(
-            "http://{}",
-            std::net::SocketAddr::new(ip, r.addr().port())
-        ))
+        std::net::SocketAddr::new(ip, port)
     }
 
     /// URL a phone on the same network can open, including its one-tap session token.
@@ -593,8 +475,18 @@ impl Editor {
     /// link is that role's own, and the server holds whoever opens it to the role; the
     /// `role=` word only tells the page what to draw before it has asked.
     pub fn remote_role_url(&self, role: lumap_control::web::RemoteRole) -> Option<String> {
+        self.role_url_on(&self.remote_base_url()?, role)
+    }
+
+    /// [`Self::remote_role_url`] over plain http, while the main link is https: for a phone that
+    /// will not go past the certificate warning. `None` when the main link is the plain one.
+    pub fn remote_plain_role_url(&self, role: lumap_control::web::RemoteRole) -> Option<String> {
+        self.remote.as_ref()?.secure_addr()?;
+        self.role_url_on(&self.remote_plain_base_url()?, role)
+    }
+
+    fn role_url_on(&self, base: &str, role: lumap_control::web::RemoteRole) -> Option<String> {
         let r = self.remote.as_ref()?;
-        let base = self.remote_base_url()?;
         let token = r.role_token(role);
         Some(if role == lumap_control::web::RemoteRole::Full {
             format!("{base}/?token={token}")
@@ -623,8 +515,12 @@ impl Editor {
     /// Drains remote commands and publishes the current state to the page.
     #[allow(clippy::too_many_lines)]
     pub fn poll_remote(&mut self, now: f64) -> usize {
-        let port = match &self.remote {
-            Some(r) => r.addr().port(),
+        let picked = self.remote_host;
+        let port = match &mut self.remote {
+            Some(r) => {
+                r.poll_secure(picked);
+                r.addr().port()
+            }
             None => return 0,
         };
         let commands = match &self.remote {
@@ -710,17 +606,25 @@ impl Editor {
                     pointer_x,
                     launch,
                     restart,
-                } => self.apply_phone_gamepad(
-                    steer,
-                    pointer_x,
-                    launch,
-                    restart,
-                    std::time::Instant::now(),
-                ),
+                    steer_y,
+                    pointer_y,
+                } => {
+                    let now = std::time::Instant::now();
+                    let high = self.apply_phone_height(steer_y, pointer_y, now);
+                    self.apply_phone_gamepad(steer, pointer_x, launch, restart, now) || high
+                }
                 RemoteCommand::RoomLightLux(lux) => {
                     self.room_light =
                         Some(lumap_sources::room_light::RoomLightReading::from_lux(lux));
                     true
+                }
+                RemoteCommand::RoomEdge { projector, id, on } => {
+                    let did = self.switch_room_edge(&projector, &id, on);
+                    if let Err(why) = &did {
+                        self.status.clone_from(why);
+                    }
+                    self.remote_dirty = true;
+                    did.is_ok()
                 }
                 RemoteCommand::AmbientStylePack(pack) => {
                     self.ambient_settings(|a| a.style_pack = pack);
@@ -775,6 +679,9 @@ impl Editor {
                             waiting_launch: hud.waiting_launch,
                             game_over: hud.game_over,
                             difficulty: self.project.game.difficulty,
+                            title: hud.game.title().into(),
+                            line: hud.line(),
+                            up_and_down: hud.game.goes_up_and_down(),
                         }
                     } else {
                         RemoteGame {
@@ -839,8 +746,10 @@ impl Editor {
                         .collect(),
                     current: self.cues.current,
                     recording: self.recording,
+                    wall: self.stage.says.whole(),
                     transport: self.remote_transport(now),
                     ambient: self.remote_ambient(),
+                    room_edges: self.remote_room_edges(),
                     companion,
                     companion_zones,
                     companion_events,

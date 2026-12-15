@@ -36,10 +36,12 @@ impl Editor {
         if self.show_mode && (!allow_live || !self.wall_can_be_borrowed()) {
             return false;
         }
+        self.stop_trying();
         let mut after = self.project.clone();
         f(&mut after);
         // A surface or source that went takes its ambient pieces with it, in the same step.
         after.tidy_ambient();
+        crate::scan::beacon::forget_lost(Some(&self.project), &mut after);
         if after == self.project {
             return true;
         }
@@ -69,9 +71,11 @@ impl Editor {
         if self.show_mode {
             return false;
         }
+        self.stop_trying();
         let prev = self.project.clone();
         let did = self.history.undo(&mut self.project);
         if did {
+            self.find_moved_files();
             self.dirty = true;
             self.reconcile_after_project_change(&prev);
             if prev.ambient != self.project.ambient {
@@ -81,14 +85,25 @@ impl Editor {
         did
     }
 
+    /// Files an earlier step of the history names from a folder the show was in before are named
+    /// from where it is now.
+    fn find_moved_files(&mut self) {
+        if !self.homes.before.is_empty() {
+            let base = self.base_dir();
+            crate::scan::home::find_again(&mut self.project, &base, &self.homes.before);
+        }
+    }
+
     /// Redo the last undone edit and reconcile all derived runtime state with the restored project.
     pub fn redo(&mut self) -> bool {
         if self.show_mode {
             return false;
         }
+        self.stop_trying();
         let prev = self.project.clone();
         let did = self.history.redo(&mut self.project);
         if did {
+            self.find_moved_files();
             self.dirty = true;
             self.reconcile_after_project_change(&prev);
             if prev.ambient != self.project.ambient {
@@ -102,6 +117,7 @@ impl Editor {
     /// (on undo, redo, structural edit, recovery, or ambient undo).
     pub fn reconcile_after_project_change(&mut self, prev: &Project) {
         self.prune_selection();
+        self.keep_cue_places(prev);
         self.prune_cue_state();
         self.open_outputs
             .retain(|id| self.project.output(id).is_some());

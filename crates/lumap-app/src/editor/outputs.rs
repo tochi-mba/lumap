@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 pub use super::outputs_paint::paint_scene;
 /// Paints a scene into the current egui render pass through the shared [`GpuRenderer`].
 use super::outputs_paint::{
-    draw_countdown, draw_hand_cursor, draw_wall_toast, paint_pattern, paint_reveal,
+    draw_countdown, draw_hand_cursor, draw_wall_toast, paint_edge_glow, paint_pattern, paint_reveal,
 };
 
 /// Where and how big an output window should be, in egui points.
@@ -54,7 +54,21 @@ pub fn initial_pos_for_root_scale(m: &MonitorInfo, root_ppp: f32) -> [f32; 2] {
     [px as f32 / ppp, py as f32 / ppp]
 }
 
-pub fn window_spec(output: &lumap_core::project::Output, monitors: &[MonitorInfo]) -> WindowSpec {
+/// `zoom` is how much larger the editor's text was made. It is one setting for every window of
+/// the toolkit, so it is taken out again here: a projector window keeps its size on the wall.
+pub fn window_spec(
+    output: &lumap_core::project::Output,
+    monitors: &[MonitorInfo],
+    zoom: f32,
+) -> WindowSpec {
+    let mut spec = unzoomed_spec(output, monitors);
+    spec.pos = spec.pos.map(|pos| pos.map(|v| v / zoom));
+    spec.size = spec.size.map(|v| v / zoom);
+    spec
+}
+
+/// [`window_spec`] with the text at its normal size.
+fn unzoomed_spec(output: &lumap_core::project::Output, monitors: &[MonitorInfo]) -> WindowSpec {
     if let Some(m) = super::displays::placed_on(output, monitors) {
         // Open well inside the display, so fullscreen takes the right one.
         let inset = |origin: i32, extent: u32| origin + (extent / 4) as i32;
@@ -130,6 +144,8 @@ pub struct OutputUiState {
     pub focus_restored: bool,
     /// Rendered inside an embedded egui window rather than an OS viewport (`egui_kittest`).
     pub embedded: bool,
+    /// The window of its own it was last drawn in; `None` before that and while embedded.
+    pub window: Option<egui::ViewportId>,
 }
 
 impl Default for OutputUiState {
@@ -149,6 +165,7 @@ impl Default for OutputUiState {
             applied_locked: false,
             focus_restored: false,
             embedded: false,
+            window: None,
         }
     }
 }
@@ -166,6 +183,13 @@ impl OutputUiState {
             && self.is_fullscreen == Some(false)
             && self.frames.saturating_sub(self.fullscreen_at) > FULLSCREEN_WITHIN
             && self.asked_again < FULLSCREEN_TRIES
+    }
+
+    /// True when the editor should say that a window meant to be fullscreen is not: it has
+    /// been asked for again already, or has been open for long without being asked at all.
+    pub fn falls_short(&self) -> bool {
+        self.is_fullscreen == Some(false)
+            && (self.asked_again > 0 || self.frames > 2 * FULLSCREEN_WITHIN)
     }
 }
 
@@ -223,6 +247,7 @@ pub fn show_output_windows(
 ) {
     let ids = editor.open_outputs.clone();
     ui_state.retain(|k, _| ids.contains(k));
+    editor.windows_not_fullscreen.retain(|k| ids.contains(k));
     let now = Instant::now();
     let identify = editor.identify_active(now);
     // A recording's sync flash lights every projector, over everything, bit by bit.
@@ -240,7 +265,7 @@ pub fn show_output_windows(
             ui_state.remove(&id);
             continue;
         }
-        let spec = window_spec(&output, monitors);
+        let spec = window_spec(&output, monitors, ctx.zoom_factor());
         let target_mon = super::displays::placed_on_index(&output, monitors);
         let root_ppp = ctx.pixels_per_point();
         let state_snapshot = ui_state.get(&id);
@@ -331,12 +356,11 @@ pub fn show_output_windows(
             .filter(|r| !editor.project.blackout && scan.is_none() && r.covers(&id))
             .and_then(|r| r.at(now))
             .zip(editor.scans.get(&id));
-        let reveal_controller = editor
-            .project
-            .game
-            .controller_location
-            .as_ref()
-            .and_then(|loc| reveal::controller_on_projector(loc, &id));
+        let reveal_lamps: Vec<[f32; 2]> = if revealed.is_some() {
+            reveal::lamps_on_projector(editor, &id)
+        } else {
+            Vec::new()
+        };
         let hand = editor.hand_cursor.get(&id).copied();
         let vp_tag = if spec.fullscreen && !was_embedded {
             "lumap-output-fs"
@@ -413,7 +437,7 @@ pub fn show_output_windows(
                     &id,
                     *moment,
                     found,
-                    reveal_controller,
+                    &reveal_lamps,
                     &mut state.reveal,
                 );
                 ui.ctx().request_repaint_after(Duration::from_millis(16));
@@ -424,7 +448,7 @@ pub fn show_output_windows(
                 }
             }
             if !editor.project.blackout && scan.is_none() && !beacon_running && revealed.is_none() {
-                if let Some((bridge, mix)) = super::light_bridge::active_for_output(editor, &id) {
+                for (bridge, mix) in super::light_bridge::active_for_output(editor, &id) {
                     super::light_bridge::paint(ui.painter(), rect, &bridge, mix);
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
                 }
@@ -434,6 +458,9 @@ pub fn show_output_windows(
                 } else if let Some((msg, accent, alpha)) = editor.active_wall_toast(now) {
                     draw_wall_toast(ui.painter(), rect, msg, accent, alpha);
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
+                }
+                for (quad, level) in editor.edge_glow_on(&id) {
+                    paint_edge_glow(ui.painter(), rect, &quad, level);
                 }
                 // A rule's surface flash is in the scene; keep frames coming while it pulses.
                 if !editor.rules.flashes.is_empty() {
@@ -458,6 +485,11 @@ pub fn show_output_windows(
                 ui.painter().rect_filled(rect, 0.0, colour);
                 ui.ctx().request_repaint();
             }
+            // Over everything the window draws on top of the scene (a reveal, a countdown, a
+            // notice, a flash): none of it may light somebody in the beam either.
+            if let Some(beam) = editor.beams.get(&id).filter(|_| scan.is_none()) {
+                super::outputs_paint::paint_beam(ui.painter(), rect, beam);
+            }
             let pos = ui.input(|i| i.pointer.hover_pos());
             if cursor_idle(state, pos, now) || editor.show_mode {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::None);
@@ -466,6 +498,7 @@ pub fn show_output_windows(
             close = info.close_requested();
             state.is_fullscreen = info.fullscreen;
             state.embedded = class != egui::ViewportClass::Immediate;
+            state.window = (!state.embedded).then_some(viewport_id);
             child_ppp = if state.embedded {
                 1.0
             } else {
@@ -482,11 +515,13 @@ pub fn show_output_windows(
                 if i.consume_key(egui::Modifiers::NONE, egui::Key::B) {
                     child_blackout = true;
                 }
-                if editor.builtin_game_active() {
+                if let Some(game) = editor.builtin_game_kind() {
+                    let up_launches = game.up_launches();
                     let launch = i.consume_key(egui::Modifiers::NONE, egui::Key::Space)
                         || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
-                        || i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
-                        || i.consume_key(egui::Modifiers::NONE, egui::Key::W);
+                        || (up_launches
+                            && (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
+                                || i.consume_key(egui::Modifiers::NONE, egui::Key::W)));
                     let restart = i.consume_key(egui::Modifiers::NONE, egui::Key::R);
                     let left = i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A);
                     let right = i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D);
@@ -579,6 +614,11 @@ pub fn show_output_windows(
         }
         if need_fill_repaint {
             ctx.request_repaint();
+        }
+        if spec.fullscreen && state.falls_short() {
+            editor.windows_not_fullscreen.insert(id.clone());
+        } else {
+            editor.windows_not_fullscreen.remove(&id);
         }
         if let Some(r) = outer {
             editor

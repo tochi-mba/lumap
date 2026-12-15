@@ -4,10 +4,10 @@ members = ["crates/*", "xtask"]
 default-members = ["crates/*"]
 
 [workspace.package]
-version = "0.14.0"
+version = "0.15.0"
 edition = "2021"
 rust-version = "1.95"
-license = "MIT OR Apache-2.0"
+license = "PolyForm-Noncommercial-1.0.0"
 repository = "https://github.com/tochi-mba/lumap"
 authors = ["REX Technologies"]
 publish = false
@@ -46,7 +46,7 @@ tract-linalg = { version = "=0.23.9", default-features = false }
 # Windowing and UI
 winit = "0.30"
 egui = "0.37"
-eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu", "x11", "wayland"] }
+eframe = { version = "0.37", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "x11", "wayland"] }
 
 # Control
 rosc = "0.11"
@@ -67,6 +67,12 @@ rfd = "0.16"
 dirs = "7.0"
 # Free disk space, for the recorder (std has no way to read it).
 fs4 = "0.13"
+# An action camera's connection bound to one network adapter (std cannot bind a TCP connection
+# before making it). Already in the tree through the windowing crates.
+rustix = { version = "1.1", default-features = false, features = ["std", "net", "event"] }
+
+# The website's docs, read by xtask only: Markdown to events, no HTML writer.
+pulldown-cmark = { version = "0.13", default-features = false }
 
 # Testing
 proptest = "1.7"

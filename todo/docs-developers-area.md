@@ -4,8 +4,8 @@ title: A Developers area apart from the user docs: games, the companion SDK, con
 status: open
 priority: 3
 area: docs
-files: [site/docs.html, site/index.html, docs/companion.md, docs/game-dev-kit.md, docs/controllers.md, docs/lab.md, docs/audience-view.md, README.md, examples/unity-starter/README.md, examples/atelier-room-game.lumap.toml]
-depends: [docs-site-generator, docs-manual-split-by-workspace]
+files: [site/docs.html, site/index.html, docs/developers/companion.md, docs/developers/game-kit.md, docs/rig/controllers.md, docs/developers/lab.md, docs/interactive/audience-view.md, README.md, examples/unity-starter/README.md, examples/atelier-room-game.lumap.toml]
+depends: []
 added: 2026-12-14
 ---
 From the docs review of 2026-12-14.
@@ -67,3 +67,5 @@ Done looks like:
   the PR).
 - The snippet check runs in `cargo xtask ci` and fails on a snippet that does not parse or
   validate; the example on the old page is fixed or gone.
+
+Note (2026-12-15, doc-links): 2026-12-15, pages read in full: reference/platforms.md is a developers' page in the users' reference (a Proof column of test names); developers/lab.md still says Setup's, 'Map:' and Show's for the workspaces; 'Vision OSC' is a name on the game pages while reference/osc.md explains the same messages under 'What lumap sends to a game'; companion.md lists routes with no word on what they are for. Developers' words that no page explains (JSON, HTTP, SDK, URP, HDRP, webhook, token) have their sentences in docs-links-1-explain-every-name.

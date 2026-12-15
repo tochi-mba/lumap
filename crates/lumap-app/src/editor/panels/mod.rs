@@ -62,6 +62,8 @@ pub struct Actions {
     pub add_songs: bool,
     /// Create outputs for the detected monitors.
     pub create_outputs: bool,
+    /// Start a new show with one projector on each display besides the editor's.
+    pub new_for_displays: bool,
     /// The unsaved-changes prompt response.
     pub resolve_pending: Option<PendingChoice>,
     /// Show (true) or skip (false) the start page when lumap opens.
@@ -119,14 +121,26 @@ pub struct Actions {
     pub closer_skip: bool,
     /// Check unsure places close up after each scan, or not (the setting).
     pub scan_closeups: Option<bool>,
+    /// Check the camera before each scan, or not (the setting).
+    pub prove_camera: Option<bool>,
+    /// Check whether the camera opened by this key sees the projectors.
+    pub check_sees: Option<String>,
+    /// What the camera opened by this key is meant to look at.
+    pub looks_at: Option<(String, lumap_core::project::LooksAt)>,
+    /// The answer to the window about what the camera sees.
+    pub sees_answer: Option<steps::sees::SeesAnswer>,
     /// Save current projector/surface calibration as a named room spot `(name, note, include_scans)`.
     pub save_mapping: Option<(String, String, bool)>,
     /// Apply a saved or imported `.lumap-map.toml` onto the current show.
     pub apply_mapping: Option<PathBuf>,
     /// Start a new show pre-mapped from a saved `.lumap-map.toml` spot.
     pub start_from_mapping: Option<PathBuf>,
-    /// Delete a saved spot from the user library by slug.
+    /// Ask whether to delete a saved spot from the user library, by slug.
     pub delete_mapping: Option<String>,
+    /// Delete this saved spot: the person said so.
+    pub delete_room: Option<crate::mappings::SavedMapping>,
+    /// Bring back the saved spot deleted last.
+    pub bring_back_room: bool,
     /// Export current mapping via a file dialog.
     pub export_mapping: bool,
     /// Import a mapping file via a file dialog onto the current show.
@@ -143,6 +157,8 @@ pub struct Actions {
     pub companion_push_to_talk: Option<bool>,
     /// Start (`Some(true)`) or cancel (`Some(false)`) controller lightbar location scan.
     pub locate_controller: Option<bool>,
+    /// Locate one lamp alone, by the controller's id.
+    pub locate_lamp: Option<String>,
     /// Pick an audio file for this ambient piece id.
     pub ambient_sound_pick: Option<String>,
     /// Pick an optional JSON track file for this ambient piece id.
@@ -175,9 +191,11 @@ pub struct Actions {
     pub toggle_projectors: bool,
     /// Close the scan sheet (if open) and put a full-wall room effect live immediately.
     pub quick_room_effect: Option<lumap_core::project::RoomEffect>,
+    /// Show this room effect on the wall without putting it in the show, or take it off again.
+    pub try_effect: Option<lumap_core::project::RoomEffect>,
     /// Run the white/black projector footprint check against saved scans.
     pub check_placed: bool,
-    /// Show playlist action (add/remove/reorder/play/skip/stop).
+    /// Setlist action (add/remove/reorder/play/skip/stop).
     pub playlist: Option<crate::editor::playlist::PlaylistAction>,
     /// Updated power & energy-saver preferences from Settings.
     pub power_settings: Option<crate::settings::PowerSettings>,
@@ -189,6 +207,10 @@ pub struct Actions {
     pub glare_mask: Option<(String, Option<String>, [f64; 4])>,
     /// Re-run ambient frame linter across all ambient pieces.
     pub ambient_lint_all: bool,
+    /// The light notice was answered: its projector is being scanned again.
+    pub light_scan_again: bool,
+    /// The light notice was answered: what is in the light stays there.
+    pub light_stays: bool,
     /// Moved-projector actions from `follow_wizard`: re-fit anchored pieces.
     pub follow_refit: bool,
     /// Open Redesign wizard dialog from the moved-projector banner.
@@ -221,6 +243,8 @@ pub struct Actions {
     pub ambient_preset: Option<crate::editor::state::ambient::AmbientPreset>,
     /// Switch Starter vs Studio disclosure mode (persists to settings).
     pub set_ui_mode: Option<crate::settings::UiMode>,
+    /// How large the editor's text is from now on.
+    pub set_text_size: Option<crate::settings::TextSize>,
     /// Start a blank room from the Welcome screen (leaving Home once pending resolves).
     pub new_blank: bool,
     /// Load the 1-projector or 2-projector demo project from the Welcome screen.
@@ -389,6 +413,8 @@ pub struct PanelState {
     pub camera_frame: Option<std::sync::Arc<lumap_sources::Frame>>,
     /// The camera's latest live report (zones, gestures), for meters.
     pub seen: Option<crate::editor::vision::Seen>,
+    /// The same from the desk's own camera, while somebody draws there.
+    pub desk_seen: Option<crate::editor::vision::Seen>,
     /// A zone's meter was on screen this frame, so the camera should watch the zones.
     pub camera_meters: bool,
     /// Where a zone being drawn on the camera picture started.
@@ -410,8 +436,10 @@ pub struct PanelState {
     pub cue_scrolled: Option<usize>,
     /// The recorder, as the panels show it.
     pub record: crate::editor::record::View,
-    /// "Record every show" was just switched on or off.
-    pub record_every: Option<bool>,
+    /// Which shows are recorded without being asked to.
+    pub record_policy: crate::settings::RecordPolicy,
+    /// Another policy was just chosen.
+    pub record_policy_set: Option<crate::settings::RecordPolicy>,
     /// The recording card's other cameras, sync flash and card pulls.
     pub record_card: steps::record::Card,
     /// The takes browser and the beat cut.
@@ -448,6 +476,10 @@ pub struct PanelState {
     pub lab: crate::editor::lab::activity::LabUiState,
     /// Whether the top-bar Output Status Pill & Monitor Picker popover is open.
     pub output_popover_open: bool,
+    /// The saved room the person is asked about before it is deleted.
+    pub ask_delete_room: Option<crate::mappings::SavedMapping>,
+    /// The saved room deleted last in this session, which can be brought back.
+    pub deleted_room: Option<crate::mappings::SavedMapping>,
     /// Leave the Welcome screen after the current Unsaved Changes prompt resolves.
     pub leave_home_after_pending: bool,
     /// Multi-show playlist configuration and live playback state.
@@ -458,18 +490,26 @@ pub struct PanelState {
     pub camera_hold: Option<Instant>,
     /// Mirror of `live.camera_busy` for floating pill / camera card.
     pub camera_busy: bool,
+    /// Which cameras are on and what for: what the mark "Camera on" says.
+    pub camera_use: crate::editor::camera_use::CameraUse,
+    /// The check of what the cameras see.
+    pub sees: steps::sees::SeesUi,
     /// Daylight slow close-up checkbox toggle next to `"Look closer"`.
     pub closeup_slow: bool,
     /// Mirror of `editor.room_light` for Ambient room-light status display.
     pub room_light: Option<lumap_sources::room_light::RoomLightReading>,
     /// Latest glare / stray-light reports per projector id.
     pub glare_reports: std::collections::HashMap<String, lumap_vision::glare::GlareReport>,
+    /// Mirror of `live.light_notice`: something stays in a projector's light.
+    pub light_notice: Option<crate::editor::follow::LightNotice>,
     /// Mirror of `live.moved_alert` for the moved-projector banner and Redesign wizard.
     pub moved_alert: Option<crate::editor::follow::MovedAlert>,
     /// Multi-camera Add/Rename card UI state on Setup's Camera card.
     pub cameras_ui: steps::camera::CamerasUiState,
     /// Guided 1-camera walkaround mode state & 3D orbit room preview.
     pub walkaround: super::scan::walkaround::WalkaroundState,
+    /// The room's depth, worked out from two walkaround spots.
+    pub walk_depth: scan::WalkDepth,
     /// Guided 2nd-camera placement-by-light wizard state.
     pub place_by_light: scan::place_by_light::PlaceByLightState,
     /// Mirror of `wall_sim.open` for Top Bar pill, Show Mode deck, and popover labels.
@@ -538,6 +578,7 @@ impl Default for PanelState {
             want_camera: false,
             camera_frame: None,
             seen: None,
+            desk_seen: None,
             camera_meters: false,
             zone_drag: None,
             scan_ui: scan::ScanUi::default(),
@@ -548,7 +589,8 @@ impl Default for PanelState {
             show_made: false,
             cue_scrolled: None,
             record: crate::editor::record::View::default(),
-            record_every: None,
+            record_policy: crate::settings::RecordPolicy::default(),
+            record_policy_set: None,
             record_card: steps::record::Card::default(),
             cut: steps::record_cut::CutPanel::default(),
             record_folder: String::new(),
@@ -567,17 +609,23 @@ impl Default for PanelState {
             show_unlock_armed: None,
             lab: crate::editor::lab::activity::LabUiState::default(),
             output_popover_open: false,
+            ask_delete_room: None,
+            deleted_room: None,
             leave_home_after_pending: false,
             playlist: lumap_core::playlist::PlaylistRunner::default(),
             last_setlist: crate::editor::setlist::LastSetlist::default(),
             camera_hold: None,
             camera_busy: false,
+            camera_use: crate::editor::camera_use::CameraUse::default(),
+            sees: steps::sees::SeesUi::default(),
             closeup_slow: false,
             room_light: None,
             glare_reports: std::collections::HashMap::new(),
+            light_notice: None,
             moved_alert: None,
             cameras_ui: steps::camera::CamerasUiState::default(),
             walkaround: super::scan::walkaround::WalkaroundState::default(),
+            walk_depth: scan::WalkDepth::default(),
             place_by_light: scan::place_by_light::PlaceByLightState::default(),
             wall_sim_open: false,
             wall_sim_prompt: false,
@@ -698,7 +746,7 @@ pub use status_bar::{status_bar, StatusBarCtx};
 
 mod widgets;
 pub(in crate::editor::panels) use widgets::{describe, draft_area, draft_field, rename_box};
-pub use widgets::{drop_overlay, SHORTCUTS};
+pub use widgets::{drop_overlay, KEYS_WHILE_TYPING, SHORTCUTS};
 
 /// Render a collapsible Studio-only tuning section (`Starter` hides or collapses low-frequency controls,
 /// `Studio` opens it inline by default). Users can still toggle the section manually in either mode.
@@ -760,6 +808,7 @@ pub(in crate::editor::panels) fn midi_learn_button(
 }
 
 pub mod assistant;
+pub mod camera_pill;
 pub mod command_palette;
 pub mod follow_wizard;
 pub mod golive;
@@ -774,7 +823,7 @@ mod settings;
 pub mod shell;
 mod shell_chrome;
 mod source_settings;
-mod start;
+pub(crate) mod start;
 pub mod steps;
 
 pub use dialogs::dialogs;
@@ -783,6 +832,7 @@ pub use settings::settings_window;
 pub use start::{start_page, StartPageCtx};
 
 pub mod confirm_delete;
+pub mod delete_room;
 pub mod dialogs;
 mod show_mode;
 mod status_bar;

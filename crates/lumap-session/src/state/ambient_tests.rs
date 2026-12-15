@@ -211,9 +211,14 @@ fn it_comes_when_the_room_is_quiet_and_leaves_on_go() {
     e.cue_stop();
     run(&mut e, 72.0, 80.0);
     assert_eq!(e.ambient.phase(), Phase::On);
-    // the wall is needed: gone at once, back at once
+    // an overlay is not drawn live, so it does not take the wall there; while editing it does,
+    // at once
     e.set_overlay_for_test();
     e.tick_show(80.1);
+    assert_eq!(e.ambient_mix(), 1.0);
+    e.show_mode = false;
+    e.ambient_show(true);
+    e.tick_show(80.2);
     assert_eq!(e.ambient_mix(), 0.0);
 }
 
@@ -291,6 +296,128 @@ fn the_wall_shows_the_scene_mixed_in_and_the_show_is_not_changed() {
     assert_eq!(after.draws.len(), plain.draws.len());
 }
 
+/// The brightest thing on the wall `output` draws this frame, 0 to 255.
+fn brightest(e: &mut Editor, output: &str) -> u8 {
+    e.poll_sources(false);
+    let scene = super::super::helpers::scene_for(e, output).unwrap();
+    lumap_render::software::render_at(&scene, 64, 36)
+        .pixels()
+        .flat_map(|p| [p.0[0], p.0[1], p.0[2]])
+        .max()
+        .unwrap()
+}
+
+/// A live room with one piece, white bars on `wall-left`, for the evening only, at `hour`.
+fn evening_room(hour: f64) -> (Editor, String) {
+    let mut e = editor();
+    e.ambient_put(Put {
+        id: "evening".into(),
+        hours: Some(Some(day_part("evening").unwrap().hours)),
+        ..put("wall-left", Content::Source("bars".into()))
+    })
+    .unwrap();
+    e.ambient_settings(|a| {
+        a.enabled = true;
+        a.fade_seconds = 1.0;
+    });
+    let output = e.project.surface("wall-left").unwrap().output.clone();
+    e.fixed_clock_secs = Some(hour * 3600.0);
+    e.enter_show_mode();
+    (e, output)
+}
+
+#[test]
+fn when_the_evening_ends_the_wall_fades_to_black_and_the_show_stays_away() {
+    let (mut e, output) = evening_room(22.9);
+    run(&mut e, 0.0, 3.0);
+    assert_eq!(e.ambient.phase(), Phase::On);
+    let lit = brightest(&mut e, &output);
+    assert!(lit > 150, "{lit}");
+    assert_eq!(e.ambient_dark_because(), None);
+    // Eleven at night: the piece's hours are over. It fades rather than cuts.
+    e.fixed_clock_secs = Some(23.0 * 3600.0);
+    run(&mut e, 3.1, 3.5);
+    let fading = brightest(&mut e, &output);
+    assert!(fading > 0 && fading < lit, "{fading} of {lit}");
+    assert!(e.show_busy(), "a fade needs every frame");
+    run(&mut e, 3.6, 10.0);
+    assert_eq!(brightest(&mut e, &output), 0, "black until the evening");
+    assert_eq!(e.ambient_mix(), 0.0, "the lamp goes out with it");
+    assert!(!e.show_busy());
+    assert_eq!(
+        e.ambient_dark_because(),
+        Some("The wall is dark: no piece is set for this hour.")
+    );
+    // Off brings the show's picture back.
+    e.ambient_show(false);
+    e.ambient_settings(|a| a.enabled = false);
+    run(&mut e, 10.1, 12.0);
+    assert!(brightest(&mut e, &output) > 0);
+    assert_eq!(e.ambient_dark_because(), None);
+}
+
+#[test]
+fn going_live_at_night_never_flashes_the_show() {
+    let (mut e, output) = evening_room(23.5);
+    for t in [0.0, 0.1, 0.5, 2.0] {
+        e.tick_show(t);
+        assert_eq!(brightest(&mut e, &output), 0, "at {t} s");
+    }
+    // With no piece to its name the scene has no room: going live shows the show.
+    e.exit_show_mode();
+    e.ambient_remove("evening");
+    e.enter_show_mode();
+    e.tick_show(3.0);
+    assert!(brightest(&mut e, &output) > 0);
+}
+
+#[test]
+fn no_brightness_is_black_and_saving_energy_is_only_dimmer() {
+    let (mut e, output) = evening_room(21.0);
+    run(&mut e, 0.0, 3.0);
+    let full = brightest(&mut e, &output);
+    // Saving energy at 60 %: darker, and the show is as far away as before.
+    e.power.ambient_scale = 0.6;
+    let look = e.ambient_look();
+    assert_eq!((look.mix, look.show), (1.0, 0.0));
+    assert!((look.light - 0.6).abs() < 1e-9 && (e.ambient_mix() - 0.6).abs() < 1e-9);
+    let saving = brightest(&mut e, &output);
+    assert!(saving > 0 && saving < full, "{saving} of {full}");
+    // Ambient brightness pulled to 0 is a dark wall.
+    e.power.ambient_scale = 1.0;
+    e.ambient_settings(|a| a.level = 0.0);
+    e.tick_show(3.1);
+    assert_eq!(brightest(&mut e, &output), 0);
+    assert_eq!(
+        e.ambient_dark_because(),
+        Some("The wall is dark: Ambient brightness is at 0.")
+    );
+    // So is hiding the last piece.
+    e.ambient_settings(|a| a.level = 1.0);
+    e.edit_ambient(|p| p.ambient.pieces[0].visible = false);
+    run(&mut e, 3.2, 6.0);
+    assert_eq!(brightest(&mut e, &output), 0);
+    assert_eq!(
+        e.ambient_dark_because(),
+        Some("The wall is dark: every piece is hidden.")
+    );
+}
+
+#[test]
+fn a_wall_borrowed_for_a_check_comes_back_as_it_was() {
+    let (mut e, _) = evening_room(21.0);
+    run(&mut e, 0.0, 3.0);
+    assert_eq!(e.ambient.phase(), Phase::On);
+    let white = Arc::new(lumap_sources::Frame::solid(4, 4, [255, 255, 255, 255]));
+    e.scan_pattern = Some(("output".into(), white));
+    run(&mut e, 3.1, 8.0);
+    assert!(e.ambient.showing(), "nobody is told that it went");
+    assert_eq!(e.ambient_look(), lumap_core::ambient::Look::SCENE);
+    e.scan_pattern = None;
+    e.tick_show(8.1);
+    assert_eq!(e.ambient_look(), lumap_core::ambient::Look::SCENE);
+}
+
 #[test]
 fn what_is_on_the_wall_becomes_the_scene() {
     let mut e = editor();
@@ -335,19 +462,25 @@ fn the_hour_swaps_one_part_of_the_day_for_the_next() {
             .map(|s| s.id.clone())
             .collect()
     };
-    e.ambient_hour = Some(12.0);
+    e.fixed_clock_secs = Some(12.0 * 3600.0);
     e.tick_ambient(0.0);
     assert_eq!(e.ambient_time, Some(12.0));
     assert_eq!(drawn(&e), ["ambient-piece-midday"]);
-    e.ambient_hour = Some(23.5);
+    e.fixed_clock_secs = Some(23.5 * 3600.0);
     e.tick_ambient(1.0);
     assert_eq!(drawn(&e), ["ambient-piece-night"]);
-    e.ambient_hour = Some(18.0);
+    e.fixed_clock_secs = Some(18.0 * 3600.0);
     e.tick_ambient(1.5);
     assert!(drawn(&e).is_empty(), "nothing has dusk for its hours");
-    // With no hour held the computer's clock is asked, and it is some hour of the day.
-    e.ambient_hour = None;
+    // With no clock held still the computer's is asked, and it is some hour of the day as soon
+    // as the system has said the time zone.
+    e.fixed_clock_secs = None;
     e.tick_ambient(1.6);
+    let until = Instant::now() + std::time::Duration::from_secs(30);
+    while e.ambient_time.is_none() && Instant::now() < until {
+        e.tick_ambient(1.6);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
     assert!(e.ambient_time.is_some_and(|h| (0.0..24.0).contains(&h)));
     // Replacing a piece without saying when keeps its hours; saying "all day" clears them;
     // with no timed piece the hour is not asked about at all.

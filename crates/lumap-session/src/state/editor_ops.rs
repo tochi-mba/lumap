@@ -1,12 +1,12 @@
 //! Source lifecycle, OSC polling, live parameter/warp/crop/mask edits, and color-gain measurement.
 
 use super::{Editor, Geometry, GeometryKind, Selection, SetGeometry, SetSourceKind};
-use lumap_core::ambient::Phase;
 use lumap_core::mask::Mask;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{Crop, SourceKind};
 use lumap_core::undo::SetValue;
 use lumap_core::warp::WarpKind;
+use lumap_core::words::count;
 use std::path::{Path, PathBuf};
 
 impl Editor {
@@ -40,7 +40,10 @@ impl Editor {
         self.sync_game_source();
         self.jukebox.forget();
         if !errors.is_empty() {
-            self.status = format!("{} piece(s) of content failed to open", errors.len());
+            self.status = format!(
+                "{pieces} of content failed to open",
+                pieces = count(errors.len(), "piece")
+            );
         }
     }
 
@@ -63,7 +66,13 @@ impl Editor {
         if self.ambient.showing() {
             let pieces = self
                 .project
-                .ambient_pieces_at_with_sun(self.ambient_time, sun);
+                .ambient_pieces_at_with_sun(self.ambient_drawn_hour(), sun);
+            shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
+        }
+        if self.preview_hour.is_some() {
+            let pieces = self
+                .project
+                .ambient_pieces_at_with_sun(self.preview_hour, sun);
             shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
         }
         if self.project.companion.enabled {
@@ -109,6 +118,7 @@ impl Editor {
         let known = self.heard_song_beat(secs);
         let pulse = self.pulse.follow(levels, outside, known, now);
         self.sources.set_audio_pulse(pulse);
+        self.sources.set_song_place(self.song_place());
         let bands = [self.jukebox.bands(), self.ambient_sound.bands()];
         self.sources
             .set_audio_bands(crate::pulse::bands_heard(levels, bands));
@@ -131,6 +141,29 @@ impl Editor {
         crate::room::signals::known_beat(song, into, now)
     }
 
+    /// Where the song is in beats, playing, held or muted, when the show maker listened to it:
+    /// what the looks that keep the beat are drawn for.
+    fn song_place(&self) -> Option<lumap_sources::SongPlace> {
+        let (track, into) = self.jukebox.song_place()?;
+        let path = &self.project.soundtrack.tracks.get(track)?.path;
+        let song = self.project.beatmap.song(path)?;
+        let known = crate::room::signals::known_beat(song, into, 0.0)?;
+        Some(lumap_sources::SongPlace {
+            beats: known.beats,
+            bpm: song.bpm,
+        })
+    }
+
+    /// The same beat for the built-in game, counted from this moment.
+    pub(super) fn beat_for_game(&self) -> Option<lumap_core::arcade::HeardBeat> {
+        let known = self.heard_song_beat(0.0)?;
+        Some(lumap_core::arcade::HeardBeat {
+            since: -known.beat_at as f32,
+            bpm: known.bpm,
+            in_bar: known.in_bar,
+        })
+    }
+
     /// True while something moves by itself and needs every frame: a fade, a list that runs
     /// itself, music, or the show maker at work.
     pub fn show_busy(&self) -> bool {
@@ -144,9 +177,10 @@ impl Editor {
             || self.countdown.is_some()
             || self.master_fading()
             || self.maker.busy()
+            || self.new_show_due()
             || companion_moving
             || self.builtin_game_active()
-            || matches!(self.ambient.phase(), Phase::FadingIn | Phase::FadingOut)
+            || self.ambient.moving()
     }
 
     /// Starts (or restarts) the OSC server on `port` (`127.0.0.1`); `0` disables.

@@ -4,15 +4,24 @@
 //! adds a system camera or a Wi-Fi action camera.
 
 use super::super::super::camera::{CameraHub, CameraStatus};
+use super::super::super::scan::times::{How, Timing};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
+use super::camera_light;
 use eframe::egui::{self, RichText};
 use lumap_core::camview::CameraView;
-use lumap_core::project::{CameraKind, CameraRole, CameraSlot, ACTIONCAM_ADDRESS};
-use std::time::Instant;
+use lumap_core::project::{CameraKind, CameraRole, CameraSlot, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT};
+use lumap_sources::camera_hub::Health;
+use lumap_sources::live_input::camera::actioncam::{
+    self, ExposureState, Life, ACTIONCAM_AWAY_MSG, ACTIONCAM_COST, ACTIONCAM_KEEP,
+};
+use std::time::{Duration, Instant, SystemTime};
 
 /// The "+ Add camera" sheet's choice of a Wi-Fi action camera instead of a system camera.
 pub const ACTION_CAMERA: &str = "Action camera (Wi-Fi)";
+
+/// What stands in place of the picture of a camera lent to another app.
+pub const LENT: &str = "Lent to another app.";
 
 /// Renders configured camera role rows, each with its right-click menu, and the
 /// `"+ Add camera"` inline sheet.
@@ -35,7 +44,7 @@ pub fn list_and_add_sheet(
             egui::UiBuilder::new()
                 .id_salt(("lumap-camera-slot", &slot.id))
                 .sense(egui::Sense::click()),
-            |ui| slot_row(ui, editor, hub, state, slot, &st),
+            |ui| slot_row(ui, editor, hub, state, actions, (slot, &st)),
         );
         super::rig_menus::camera_slot(&row.response, editor, hub, state, actions, slot);
     }
@@ -45,33 +54,31 @@ pub fn list_and_add_sheet(
 /// Under a camera: its lag behind the projectors as the last scan measured it.
 pub fn lag_readout(ui: &mut egui::Ui, editor: &Editor, key: &str) {
     ui.label(
-        RichText::new(lag_words(editor.scans.lag(key)))
+        RichText::new(lag_words(editor.scans.timing(key)))
             .weak()
             .small(),
     );
 }
 
 /// The lag readout in words.
-pub fn lag_words(lag: Option<std::time::Duration>) -> String {
-    match lag {
-        Some(l) => format!(
-            "Runs {} ms behind the projectors (measured by the last scan).",
-            l.as_millis()
-        ),
-        None => "Lag not measured yet: each scan measures it as it starts.".into(),
-    }
+pub fn lag_words(timing: Option<&Timing>) -> String {
+    timing.map_or_else(
+        || "Lag not measured yet: each scan measures it as it starts.".into(),
+        |t| t.words(SystemTime::now()),
+    )
 }
 
-/// The slot's lag: this session's last scan, else what its saved view recorded.
-fn slot_lag(editor: &Editor, slot: &CameraSlot) -> Option<std::time::Duration> {
-    editor.scans.lag(&slot.hub_key()).or_else(|| {
+/// The slot's lag: as it was last measured, else what its saved view recorded.
+fn slot_lag(editor: &Editor, slot: &CameraSlot) -> Option<Timing> {
+    let kept = editor.scans.timing(&slot.hub_key()).copied();
+    kept.or_else(|| {
         editor
             .scans
             .ready()
             .iter()
             .find_map(|s| s.views.get(&slot.id).map(|v| v.lag_ms))
             .filter(|ms| *ms > 0)
-            .map(std::time::Duration::from_millis)
+            .map(|ms| Timing::new(Duration::from_millis(ms), How::Scan, SystemTime::now()))
     })
 }
 
@@ -82,20 +89,23 @@ fn slot_row(
     editor: &mut Editor,
     hub: &mut CameraHub,
     state: &mut PanelState,
-    slot: &CameraSlot,
-    st: &CameraStatus,
+    actions: &mut Actions,
+    (slot, st): (&CameraSlot, &CameraStatus),
 ) {
+    let health = hub.health(&slot.hub_key());
     ui.group(|ui| {
-        ui.horizontal_wrapped(|ui| name_and_status(ui, editor, state, slot, st));
+        ui.horizontal_wrapped(|ui| name_and_status(ui, editor, state, slot, &health));
         ui.horizontal_wrapped(|ui| {
             let mut role = slot.role;
-            egui::ComboBox::from_label(format!("Role for {}", slot.id))
+            let combo = egui::ComboBox::from_id_salt(("lumap-camera-role", &slot.id))
                 .selected_text(role.label())
                 .show_ui(ui, |ui| {
                     for r in CameraRole::ALL {
                         ui.selectable_value(&mut role, r, r.purpose());
                     }
                 });
+            name_combo(&combo.response, &format!("Role for {}", slot.id));
+            ui.label("Role");
             if role != slot.role {
                 let sid = slot.id.clone();
                 editor.edit(move |p| {
@@ -104,33 +114,185 @@ fn slot_row(
                     }
                 });
             }
-            if ui.small_button(format!("Remove {}", slot.id)).clicked() {
-                let sid = slot.id.clone();
-                editor.edit(move |p| p.camera.views.retain(|v| v.id != sid));
-            }
         });
+        super::sees::row(ui, editor, actions, (&slot.hub_key(), &slot.name));
         view_row(ui, editor, slot);
+        super::beam_ui::beam_row(ui, editor, slot);
         ui.label(
-            RichText::new(lag_words(slot_lag(editor, slot)))
+            RichText::new(lag_words(slot_lag(editor, slot).as_ref()))
                 .weak()
                 .small(),
         );
-        let mut look = state.cameras_ui.looking.contains(&slot.id);
-        if ui
-            .toggle_value(&mut look, format!("Look through {}", slot.id))
-            .on_hover_text("Shows this camera's picture here, to aim it")
-            .changed()
-        {
-            if look {
-                state.cameras_ui.looking.insert(slot.id.clone());
-            } else {
-                state.cameras_ui.looking.remove(&slot.id);
-            }
+        let look = look_row(ui, hub, state, slot);
+        if slot.is_actioncam() {
+            actioncam_line(ui, slot, st);
+            exposure_row(ui, editor, slot);
+        } else {
+            camera_light::trouble(ui, hub, &slot.hub_key(), &slot.name);
         }
         if look {
             tile(ui, hub, slot);
         }
+        ui.separator();
+        if camera_light::named_button(ui, "Remove", &format!("Remove {}", slot.id))
+            .on_hover_text("Takes this camera off the list. Undo brings it back")
+            .clicked()
+        {
+            remove(editor, slot);
+        }
     });
+}
+
+/// Takes `slot` off the show's cameras, and says how to have it back.
+pub fn remove(editor: &mut Editor, slot: &CameraSlot) {
+    let sid = slot.id.clone();
+    editor.edit(move |p| p.camera.views.retain(|v| v.id != sid));
+    editor.status = format!("{} is off the list. Undo brings it back.", slot.name);
+}
+
+/// The button that shows this camera's picture, with the question an action camera's first
+/// press asks. True while the picture is shown.
+fn look_row(ui: &mut egui::Ui, hub: &CameraHub, state: &mut PanelState, slot: &CameraSlot) -> bool {
+    let looking = &mut state.cameras_ui.looking;
+    let on = looking.contains(&slot.id);
+    let names = [
+        format!("Look through {}", slot.id),
+        format!("Stop looking through {}", slot.id),
+    ];
+    let pressed = camera_light::look_button(ui, on, [&names[0], &names[1]]).clicked();
+    if on {
+        if pressed {
+            looking.remove(&slot.id);
+        }
+        return !pressed;
+    }
+    let key = slot.hub_key();
+    let ask = ("card", key.as_str(), slot.name.as_str());
+    let start = ui
+        .horizontal_wrapped(|ui| camera_light::may_start(ui, hub, ask, pressed))
+        .inner;
+    if start {
+        looking.insert(slot.id.clone());
+    }
+    start
+}
+
+/// What a screen reader calls a menu whose card says whose it is.
+fn name_combo(response: &egui::Response, name: &str) {
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, name));
+}
+
+/// What an action camera's card says of its one picture: what it costs before it is asked for,
+/// what would end it while it runs, and what to do once it has ended or cannot be had.
+fn actioncam_line(ui: &mut egui::Ui, slot: &CameraSlot, st: &CameraStatus) {
+    let key = slot.hub_key();
+    let (text, colour) = match (st, actioncam::life(&key)) {
+        (CameraStatus::NeedsRestart(why), _) => {
+            (plain_reason(why, &key).to_string(), crate::theme::LIVE)
+        }
+        (_, Life::Ended(why)) => (why, crate::theme::LIVE),
+        (CameraStatus::Failed(why), _) if actioncam::out_of_reach(why) => (
+            format!("{ACTIONCAM_AWAY_MSG}. lumap keeps trying."),
+            crate::theme::WARNING,
+        ),
+        (CameraStatus::Failed(why), _) => (
+            format!("{} lumap keeps trying.", sentence(plain_reason(why, &key))),
+            crate::theme::LIVE,
+        ),
+        (CameraStatus::On { .. } | CameraStatus::Frozen { .. }, _) | (_, Life::Running) => {
+            (ACTIONCAM_KEEP.to_string(), crate::theme::MUTED)
+        }
+        (CameraStatus::Off | CameraStatus::Starting, Life::NotAsked) => {
+            (ACTIONCAM_COST.to_string(), crate::theme::WARNING)
+        }
+    };
+    ui.add(egui::Label::new(RichText::new(text).color(colour).small()).wrap());
+}
+
+/// An exposure in stops, as the camera's own menu writes it: `+1 1/3`, `0`, `-2`.
+pub fn exposure_words(thirds: i8) -> String {
+    let sign = match thirds {
+        1.. => "+",
+        0 => "",
+        _ => "-",
+    };
+    let whole = thirds.unsigned_abs() / 3;
+    match (whole, thirds.unsigned_abs() % 3) {
+        (whole, 0) => format!("{sign}{whole}"),
+        (0, part) => format!("{sign}{part}/3"),
+        (whole, part) => format!("{sign}{whole} {part}/3"),
+    }
+}
+
+/// How an action camera is asked to expose, and what it says it uses: a projector's light on a
+/// dark wall is easily too much for a camera that decides by the whole picture.
+fn exposure_row(ui: &mut egui::Ui, editor: &mut Editor, slot: &CameraSlot) {
+    let CameraKind::ActionCam { exposure, .. } = slot.kind else {
+        return;
+    };
+    let words = |exposure: Option<i8>| {
+        exposure.map_or_else(
+            || "As the camera has it".to_string(),
+            |thirds| {
+                let s = if thirds.abs() == 3 { "" } else { "s" };
+                format!("{} stop{s}", exposure_words(thirds))
+            },
+        )
+    };
+    let mut next = exposure;
+    ui.horizontal_wrapped(|ui| {
+        let combo = egui::ComboBox::from_id_salt(("lumap-camera-exposure", &slot.id))
+            .selected_text(words(exposure))
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut next, None, words(None));
+                for thirds in (-EXPOSURE_LIMIT..=EXPOSURE_LIMIT).rev() {
+                    ui.selectable_value(&mut next, Some(thirds), words(Some(thirds)));
+                }
+            })
+            .response
+            .on_hover_text(
+                "Asks the camera to film darker or brighter than it chooses by itself. Go down \
+                 when the projected picture is burnt out in its picture.",
+            );
+        name_combo(&combo, &format!("Exposure of {}", slot.id));
+        ui.label("Exposure");
+    });
+    let said = match actioncam::exposure_state(&slot.hub_key()) {
+        _ if exposure.is_none() => None,
+        ExposureState::Idle => Some("Asked of the camera when its picture starts.".to_string()),
+        ExposureState::Asking => Some("Asking the camera.".to_string()),
+        ExposureState::Reads(thirds) if Some(thirds) == exposure => Some(format!(
+            "The camera says it uses {} stops. Look through it to see what that changes.",
+            exposure_words(thirds)
+        )),
+        ExposureState::Reads(thirds) => Some(format!(
+            "The camera did not take it: it still uses {} stops.",
+            exposure_words(thirds)
+        )),
+        ExposureState::Refused(why) => Some(format!("The camera would not: {why}.")),
+    };
+    if let Some(said) = said {
+        ui.add(egui::Label::new(RichText::new(said).weak().small()).wrap());
+    }
+    if next != exposure {
+        let sid = slot.id.clone();
+        editor.edit(move |p| {
+            let slot = p.camera.views.iter_mut().find(|v| v.id == sid);
+            if let Some(CameraKind::ActionCam { exposure, .. }) = slot.map(|v| &mut v.kind) {
+                *exposure = next;
+            }
+        });
+    }
+}
+
+/// `why` ended with a full stop.
+fn sentence(why: &str) -> String {
+    let why = why.trim_end();
+    if why.ends_with('.') {
+        why.to_string()
+    } else {
+        format!("{why}.")
+    }
 }
 
 /// The camera's name and how it is, or the rename field.
@@ -139,7 +301,7 @@ fn name_and_status(
     editor: &mut Editor,
     state: &mut PanelState,
     slot: &CameraSlot,
-    st: &CameraStatus,
+    health: &Health,
 ) {
     let is_renaming = state
         .cameras_ui
@@ -170,25 +332,8 @@ fn name_and_status(
     if slot.is_actioncam() {
         ui.label(RichText::new("Wi-Fi action camera").weak().small());
     }
-    match st {
-        CameraStatus::On { .. } => {
-            crate::theme::pill_tone(ui, "on", crate::theme::PillTone::Signal);
-        }
-        CameraStatus::Starting => {
-            crate::theme::pill_tone(ui, "starting", crate::theme::PillTone::Warning);
-        }
-        CameraStatus::Frozen { .. } => {
-            crate::theme::pill_tone(ui, "frozen", crate::theme::PillTone::Live);
-        }
-        CameraStatus::Failed(why) => {
-            crate::theme::pill_tone(ui, "problem", crate::theme::PillTone::Live).on_hover_text(why);
-        }
-        CameraStatus::Off => {
-            ui.label(RichText::new("idle").weak().small());
-        }
-    }
-    if ui
-        .small_button(format!("Rename {}", slot.name))
+    camera_light::pill(ui, health);
+    if camera_light::named_button(ui, "Rename", &format!("Rename {}", slot.name))
         .on_hover_text("Rename this camera")
         .clicked()
     {
@@ -201,23 +346,25 @@ fn view_row(ui: &mut egui::Ui, editor: &mut Editor, slot: &CameraSlot) {
     let view = slot.view;
     let mut next = None;
     ui.horizontal_wrapped(|ui| {
-        if ui
-            .small_button(format!("Rotate {} left", slot.id))
+        if camera_light::named_button(ui, "Rotate left", &format!("Rotate {} left", slot.id))
             .on_hover_text("Turns this camera's picture a quarter anticlockwise")
             .clicked()
         {
             next = Some(view.turned(-90));
         }
-        if ui
-            .small_button(format!("Rotate {} right", slot.id))
+        if camera_light::named_button(ui, "Rotate right", &format!("Rotate {} right", slot.id))
             .on_hover_text("Turns this camera's picture a quarter clockwise")
             .clicked()
         {
             next = Some(view.turned(90));
         }
         let mut mirror = view.mirror;
-        if ui
-            .checkbox(&mut mirror, format!("Mirror {}", slot.id))
+        let tick = ui.checkbox(&mut mirror, "Mirror");
+        tick.widget_info(|| {
+            let name = format!("Mirror {}", slot.id);
+            egui::WidgetInfo::selected(egui::Role::CheckBox, true, mirror, name)
+        });
+        if tick
             .on_hover_text("Flips this camera's picture left to right")
             .changed()
         {
@@ -231,9 +378,25 @@ fn view_row(ui: &mut egui::Ui, editor: &mut Editor, slot: &CameraSlot) {
             );
         }
     });
+    if turned_since_scan(editor, slot) {
+        ui.label(RichText::new(TURNED_SINCE_SCAN).color(crate::theme::WARNING));
+    }
     if let Some(v) = next {
         set_slot_view(editor, slot, v);
     }
+}
+
+/// What a camera's card says when its picture was turned or mirrored after the scan.
+pub const TURNED_SINCE_SCAN: &str =
+    "Turned since the scan. Scan again before it can follow anything on the wall.";
+
+/// Whether a scan holds a map of `slot`'s picture as it was before it was turned.
+fn turned_since_scan(editor: &Editor, slot: &CameraSlot) -> bool {
+    editor.scans.ready().iter().any(|scan| {
+        scan.views
+            .get(&slot.id)
+            .is_some_and(|v| v.stats.view != slot.view)
+    })
 }
 
 /// Sets `slot`'s turn and mirror, and its live picture with it.
@@ -257,24 +420,26 @@ pub fn plain_reason<'a>(why: &'a str, key: &str) -> &'a str {
 fn tile(ui: &mut egui::Ui, hub: &mut CameraHub, slot: &CameraSlot) {
     let key = slot.hub_key();
     let stream = hub.ensure(&key, Instant::now());
-    if let Some(why) = hub.problem(&key) {
-        // The reason itself, not only that there is one: an action camera's says what to do
-        // (join its Wi-Fi, or take its battery out and put it back).
-        ui.add(egui::Label::new(RichText::new(plain_reason(&why, &key)).small()).wrap());
-    }
     let Some(stream) = stream else {
-        let text = if hub.starting(&key) {
-            "Starting the camera..."
-        } else {
-            "The camera did not start: lumap keeps trying."
-        };
-        ui.label(RichText::new(text).weak().small());
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(250));
+        if hub.is_lent(&key) {
+            ui.label(RichText::new(LENT).weak().small());
+            return;
+        }
+        if hub.starting(&key) {
+            ui.label(RichText::new("Starting the camera...").weak().small());
+        } else if !slot.is_actioncam() {
+            ui.label(
+                RichText::new("The camera did not start: lumap keeps trying.")
+                    .weak()
+                    .small(),
+            );
+        }
+        ui.ctx().request_repaint_after(Duration::from_millis(250));
         return;
     };
     let id = egui::Id::NULL.with(("lumap-camera-tile", &slot.id));
     let t = ui.input(|i| i.time);
+    let last = camera_light::not_live(ui, id, &*stream, hub.health(&key).reason, t);
     let cached = ui
         .ctx()
         .data(|d| d.get_temp::<(f64, egui::TextureHandle)>(id));
@@ -301,9 +466,7 @@ fn tile(ui: &mut egui::Ui, hub: &mut CameraHub, slot: &CameraSlot) {
         }
     }
     ui.ctx()
-        .request_repaint_after(std::time::Duration::from_secs_f64(
-            super::camera::PREVIEW_EVERY,
-        ));
+        .request_repaint_after(Duration::from_secs_f64(super::camera::PREVIEW_EVERY));
     let Some(tex) = tex else {
         ui.label(RichText::new("Waiting for the camera...").weak().small());
         return;
@@ -312,14 +475,8 @@ fn tile(ui: &mut egui::Ui, hub: &mut CameraHub, slot: &CameraSlot) {
     let w = ui.available_width().min(200.0);
     let h = w * size.y / size.x.max(1.0);
     let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
-    ui.painter().image(
-        tex.id(),
-        rect,
-        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-        egui::Color32::WHITE,
-    );
     let name = format!("{} picture", slot.name);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &name));
+    camera_light::paint(ui, (rect, &response), tex.id(), last.as_deref(), &name);
 }
 
 /// The `"+ Add camera"` button, or the inline sheet it opens.
@@ -389,6 +546,7 @@ fn add_camera(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, na
                     CameraKind::ActionCam {
                         address: ACTIONCAM_ADDRESS.into(),
                         adapter: None,
+                        exposure: None,
                     }
                 } else {
                     CameraKind::Device {
@@ -440,6 +598,8 @@ pub fn add_slot(editor: &mut Editor, name: &str, kind: CameraKind, role: CameraR
             kind,
             role,
             view: CameraView::default(),
+            beam_dimming: false,
+            looks_at: None,
         });
     });
 }
@@ -451,7 +611,11 @@ mod tests {
     #[test]
     fn the_lag_is_said_in_words() {
         assert_eq!(
-            lag_words(Some(std::time::Duration::from_millis(1040))),
+            lag_words(Some(&Timing::new(
+                Duration::from_millis(1040),
+                How::Scan,
+                SystemTime::now()
+            ))),
             "Runs 1040 ms behind the projectors (measured by the last scan)."
         );
         assert!(lag_words(None).starts_with("Lag not measured yet"));

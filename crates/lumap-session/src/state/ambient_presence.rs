@@ -47,6 +47,9 @@ pub struct Takeover {
 pub struct PresenceRoom {
     /// The camera sent a fresh reading this frame; `false`: presence is manual only.
     pub seeing: bool,
+    /// The camera is busy with a scan or a check: everything stays as it was until it looks at
+    /// the room again.
+    pub paused: bool,
     /// The manual override, while it holds.
     pub takeover: Option<Takeover>,
     /// The last whole minute of an empty spell sent to the rules.
@@ -71,7 +74,7 @@ pub fn takes_over(address: &str) -> bool {
     let first = rest.split('/').next().unwrap_or_default();
     !matches!(
         first,
-        "presence" | "resume" | "override" | "sound" | "sound_level" | "active"
+        "presence" | "resume" | "override" | "sound" | "sound_level" | "active" | "check_position"
     )
 }
 
@@ -122,6 +125,7 @@ impl Editor {
         let cfg = self.project.ambient.presence.clone();
         let reading = reading.filter(|_| cfg.enabled);
         self.presence.seeing = reading.is_some();
+        self.presence.paused = false;
         let before = self.presence_look().shown_level();
         // No picture: ticked switched off, so the room is full and the quiet spell restarts.
         let used = PresenceConfig {
@@ -154,6 +158,14 @@ impl Editor {
                     "Nobody in the room: manual override ended, automation resumed.".into();
             }
         }
+    }
+
+    /// The camera is there and busy with something else at `now` (a scan, a position check):
+    /// presence, the empty minutes and an override's wait stand still. Only a camera that is
+    /// gone starts them again ([`Self::feed_presence`] with nothing).
+    pub fn pause_presence(&mut self, now: f64) {
+        self.presence.paused = true;
+        self.ambient.pause_presence(now);
     }
 
     /// True once since the last call when presence changed how bright the scene is drawn.

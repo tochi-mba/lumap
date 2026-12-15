@@ -1,7 +1,7 @@
 //! Simulated room view, granular zone masking, and zone analytics for the AI Companion.
 //!
-//! Renders what an external AI agent sees on the target projector — either clean, blurred/shadowed
-//! through scanned room optics, split side-by-side, or raw live camera (when permitted) — with
+//! Renders what an external AI agent sees on the target projector - either clean, blurred/shadowed
+//! through scanned room optics, split side-by-side, or raw live camera (when permitted) - with
 //! optional exclusion masks for blurry zones, shadows, user dead zones, and unmapped areas.
 
 use super::Editor;
@@ -14,6 +14,7 @@ use lumap_core::companion::{
 use lumap_core::project::Project;
 use lumap_core::undo::Command;
 use lumap_render::focus;
+use lumap_render::gpu_read::{PendingPicture, SceneReader};
 use lumap_render::software;
 use serde_json::{json, Value};
 
@@ -54,13 +55,7 @@ pub(super) fn speak_text_async(text: &str) {
     }
     let clean: String = text
         .chars()
-        .map(|c| {
-            if c.is_control() || matches!(c, '\'' | '"' | '`' | '$' | ';') {
-                ' '
-            } else {
-                c
-            }
-        })
+        .map(|c| if c.is_control() { ' ' } else { c })
         .take(240)
         .collect();
     if clean.trim().is_empty() {
@@ -80,7 +75,9 @@ pub(crate) const OPTICS_CELLS: u32 = 48;
 pub struct CompanionViewSnapshot {
     cfg: CompanionVisionConfig,
     out_w: u32,
-    scene: Option<lumap_render::Scene>,
+    scene: Option<std::sync::Arc<lumap_render::Scene>>,
+    /// The scene's picture, asked of the graphics card.
+    asked: Option<PendingPicture>,
     scan: Option<std::sync::Arc<crate::scan::ScanData>>,
     safe_map: Option<SafeMap>,
     safe_spots: Vec<lumap_core::companion::SafeSpot>,
@@ -118,6 +115,7 @@ pub fn snapshot_for_companion_view(
         None
     } else {
         crate::helpers::scene_for_companion(editor, &out_id, cfg.include_self)
+            .map(std::sync::Arc::new)
     };
     let out_w = editor
         .project
@@ -134,11 +132,27 @@ pub fn snapshot_for_companion_view(
         cfg,
         out_w,
         scene,
+        asked: None,
     })
 }
 
+impl CompanionViewSnapshot {
+    /// Asks the app's renderer for the projector's picture, so the worker only lays the room
+    /// over it. Only for a snapshot rendered off the frame loop: [`render_snapshot`] then
+    /// waits for a frame to be drawn.
+    pub fn ask(&mut self, reader: &SceneReader) {
+        let (w, h) = (self.cfg.width, self.cfg.height);
+        self.asked = self
+            .scene
+            .as_ref()
+            .map(|scene| reader.ask(std::sync::Arc::clone(scene), w, h));
+    }
+}
+
 /// Renders a previously captured [`CompanionViewSnapshot`] into an RGBA image.
-pub fn render_snapshot(snap: &CompanionViewSnapshot) -> Result<RgbaImage, String> {
+pub fn render_snapshot(mut snap: CompanionViewSnapshot) -> Result<RgbaImage, String> {
+    let asked = snap.asked.take();
+    let snap = &snap;
     let cfg = &snap.cfg;
     let (w, h) = (cfg.width, cfg.height);
     let mut img = if cfg.mode == CompanionViewMode::LiveCamera {
@@ -148,9 +162,10 @@ pub fn render_snapshot(snap: &CompanionViewSnapshot) -> Result<RgbaImage, String
             .ok_or_else(|| "No live camera frame available right now.".to_string())?;
         resample_vision_rgba(cam, w, h)
     } else {
-        let clean = match snap.scene {
-            Some(ref scene) => software::render_at(scene, w, h),
-            None => RgbaImage::from_pixel(w, h, Rgba([0, 0, 0, 255])),
+        let clean = match (asked, &snap.scene) {
+            (Some(asked), _) => asked.wait(),
+            (None, Some(scene)) => software::render_at(scene, w, h),
+            (None, None) => RgbaImage::from_pixel(w, h, Rgba([0, 0, 0, 255])),
         };
         if matches!(
             cfg.mode,
@@ -176,7 +191,7 @@ pub fn render_companion_view(
     cfg: &CompanionVisionConfig,
 ) -> Result<RgbaImage, String> {
     let snap = snapshot_for_companion_view(editor, camera_rgba, cfg)?;
-    render_snapshot(&snap)
+    render_snapshot(snap)
 }
 
 fn apply_room_simulation(
@@ -474,7 +489,7 @@ pub fn maybe_publish_companion_view(
         return;
     }
     let cfg = editor.project.companion.vision.clone();
-    let Ok(snap) = snapshot_for_companion_view(editor, camera_rgba, &cfg) else {
+    let Ok(mut snap) = snapshot_for_companion_view(editor, camera_rgba, &cfg) else {
         return;
     };
     let Some(target) = editor
@@ -497,11 +512,12 @@ pub fn maybe_publish_companion_view(
         return;
     }
     editor.companion.last_view_png_at = Some(now);
+    snap.ask(&editor.reader);
     let spawn = std::thread::Builder::new()
         .name("lumap-companion-view".into())
         .spawn(move || {
             let _guard = BusyGuard(busy);
-            if let Ok(img) = render_snapshot(&snap) {
+            if let Ok(img) = render_snapshot(snap) {
                 if let Ok(png) = encode_png(&img) {
                     if let Ok(mut slot) = target.lock() {
                         *slot = Some(png);
@@ -546,26 +562,16 @@ pub fn companion_zones_json(editor: &Editor) -> Value {
                 Vec::new(),
             ),
         };
-    let room_features: Vec<Value> = out_id
-        .as_deref()
-        .and_then(|id| editor.scans.get(id))
-        .map(|scan| {
-            scan.features
-                .iter()
-                .map(|f| {
-                    let rect = super::companion::norm_outline_rect(&f.outline)
-                        .unwrap_or([0.0, 0.0, 0.0, 0.0]);
-                    json!({
-                        "id": f.id,
-                        "kind": f.kind.name(),
-                        "keep_dark": f.keep_dark,
-                        "score": f.score,
-                        "rect": rect,
-                    })
-                })
-                .collect()
+    let room_features: Vec<Value> = editor
+        .room_edges()
+        .iter()
+        .filter(|r| Some(&r.projector) == out_id.as_ref())
+        .map(|r| {
+            let mut v = r.json();
+            v["rect"] = json!(super::companion::norm_outline_rect(&r.quad));
+            v
         })
-        .unwrap_or_default();
+        .collect();
     json!({
         "protocol": PROTOCOL_VERSION,
         "projector": out_id,

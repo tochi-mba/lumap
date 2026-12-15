@@ -9,9 +9,10 @@
 
 use super::ambient_presets::clean;
 use super::Editor;
-use lumap_core::ambient::{Moment, Phase};
+use lumap_core::ambient::{Look, Moment, Phase};
 use lumap_core::params::{ParamPatch, ParamValue};
 use lumap_core::project::{BlendMode, Hours, Piece, Project, Source, SourceKind, OWN_SOURCE};
+use lumap_core::words::count;
 
 /// What a piece shows.
 #[derive(Debug, Clone, PartialEq)]
@@ -111,16 +112,55 @@ impl Command<Project> for SetAmbient {
 
 impl Editor {
     /// How much ambient light is in the room, 0 to 1: how much of the scene is on the wall,
-    /// times how bright presence draws it (the room lamp follows this).
+    /// times how bright it is drawn (the room lamp follows this).
     pub fn ambient_mix(&self) -> f64 {
-        (self.ambient_wall_mix() * self.presence_look().shown_level()).clamp(0.0, 1.0)
+        let look = self.ambient_look();
+        (look.mix * look.light * self.presence_look().shown_level()).clamp(0.0, 1.0)
     }
 
-    /// How far the wall has crossed from the show to the ambient scene, 0 to 1. Presence
-    /// dims the scene's pieces instead ([`lumap_core::project::Project::with_ambient_present`]):
-    /// an empty room goes dark rather than getting the show back.
+    /// How far the wall has crossed from the show to the ambient scene, 0 to 1. Presence, the
+    /// hour and saving energy dim the scene's pieces instead
+    /// ([`lumap_core::project::Project::with_ambient_look`]): the room goes dark rather than
+    /// getting the show back.
     pub fn ambient_wall_mix(&self) -> f64 {
-        (self.ambient.mix() * self.power.ambient_scale).clamp(0.0, 1.0)
+        self.ambient.mix()
+    }
+
+    /// What is on the wall this frame: how much of the scene, how much of the show, and how
+    /// bright the scene is drawn. Saving energy takes light, never lets the show in.
+    #[must_use]
+    pub fn ambient_look(&self) -> Look {
+        let look = self.ambient.look();
+        Look {
+            light: look.light * self.power.ambient_scale,
+            ..look
+        }
+        .clamped()
+    }
+
+    /// The hour the scene's pieces are drawn for: the hour it is, or, while a part of the day
+    /// with nothing to draw fades to dark, the last one that had something.
+    #[must_use]
+    pub fn ambient_drawn_hour(&self) -> Option<f64> {
+        self.ambient_last_drawn
+            .filter(|_| self.ambient.showing() && self.ambient.look().light > 0.0)
+            .or(self.ambient_time)
+    }
+
+    /// Why the wall is dark while it is the scene's, in words for the card; `None` while there
+    /// is something to see, or the wall is not the scene's.
+    #[must_use]
+    pub fn ambient_dark_because(&self) -> Option<&'static str> {
+        if !self.ambient.showing() || self.current_ambient_drawable() {
+            return None;
+        }
+        Some(if self.project.ambient_pieces().is_empty() {
+            "The wall is dark: every piece is hidden."
+        } else if self.project.ambient.level <= 0.0 {
+            "The wall is dark: Ambient brightness is at 0."
+        } else {
+            "The wall is dark: no piece is set for this hour."
+        })
     }
 
     /// Seconds the ambient scene has been fully on the wall with nobody touching anything
@@ -152,7 +192,7 @@ impl Editor {
         !self.show_mode || !self.show_has_the_room()
     }
 
-    fn show_has_the_room(&self) -> bool {
+    pub(super) fn show_has_the_room(&self) -> bool {
         let part_way = self.cues.since.is_some()
             && self
                 .cues
@@ -161,12 +201,15 @@ impl Editor {
         self.show_running() || self.cues.is_fading() || part_way
     }
 
-    /// True while the wall is needed for something that is not a picture: a scan's stripes, a
-    /// pattern, the reveal after a scan, a calibration overlay.
-    fn wall_is_needed(&self) -> bool {
-        self.scan_pattern.is_some()
-            || self.reveal.is_some()
-            || self.project.outputs.iter().any(|o| o.overlay.is_some())
+    /// True while a calibration overlay is drawn over the show (it is not, live).
+    pub(super) fn wall_is_needed(&self) -> bool {
+        !self.show_mode && self.project.outputs.iter().any(|o| o.overlay.is_some())
+    }
+
+    /// True while something covers the wall and gives it back: a scan's stripes, a check's
+    /// white, a pattern, the reveal after a scan.
+    pub(super) fn wall_is_borrowed(&self) -> bool {
+        self.scan_pattern.is_some() || self.reveal.is_some()
     }
 
     /// The cues, the music, any background-loaded scans, and then the ambient scene, moved to `now`.
@@ -177,10 +220,10 @@ impl Editor {
             self.invalidate_frame_scenes();
         }
         let moved = self.tick_cues(now) + usize::from(self.tick_master_fade(now));
-        let before = self.ambient.mix();
-        let after = self.tick_ambient(now);
+        let before = self.ambient.look();
+        self.tick_ambient(now);
         let presence = usize::from(self.presence_moved());
-        moved + usize::from((after - before).abs() > 0.0) + scan_landed + presence
+        moved + usize::from(self.ambient.look() != before) + scan_landed + presence
     }
 
     /// Today's local sunrise and sunset when the ambient schedule is set to follow the sun.
@@ -236,28 +279,35 @@ impl Editor {
     /// Moves the ambient scene to `now` and returns how much of it is on the wall.
     pub fn tick_ambient(&mut self, now: f64) -> f64 {
         let sun = self.today_sun();
+        let hour = self
+            .hour_held_at(now)
+            .or_else(|| self.presence.takeover.as_ref().and_then(|t| t.hour))
+            .or_else(|| self.scene_hour());
         let a = &self.project.ambient;
-        // The hour only matters to a scene whose pieces have hours; the swap is at once. A
-        // room taken over by hand stays at the hour it was taken over at.
-        let held = self.presence.takeover.as_ref().and_then(|t| t.hour);
-        self.ambient_time = a.follows_the_clock().then(|| {
-            use lumap_sources::timepiece::WallClock as _;
-            self.ambient_hour.or(held).unwrap_or_else(|| {
-                let secs = self
-                    .fixed_clock_secs
-                    .unwrap_or_else(|| lumap_sources::timepiece::SystemClock.seconds_of_day());
-                secs / 3600.0
-            })
-        });
+        // The hour only matters to a scene whose pieces have hours; the swap is at once. An hour
+        // held for a photograph comes first, and a room taken over by hand stays at the hour it
+        // was taken over at. Until the hour is known there is nothing to draw: the wall is dark.
+        let follows = a.follows_the_clock();
+        self.ambient_time = follows.then_some(hour).flatten();
+        let waiting = follows && hour.is_none();
+        // Ambient brightness is not asked: at 0 the pieces are there, and dark.
+        let drawable = !waiting
+            && !self
+                .project
+                .ambient_pieces_at_with_sun(self.ambient_time, sun)
+                .is_empty();
+        if drawable {
+            self.ambient_last_drawn = self.ambient_time;
+        }
         let moment = Moment {
             now,
             enabled: a.enabled,
             live: self.show_mode,
             running: self.show_has_the_room(),
             busy: self.wall_is_needed(),
-            drawable: self
-                .project
-                .ambient_drawable_at_with_sun(self.ambient_time, sun),
+            borrowed: self.wall_is_borrowed(),
+            pieces: self.project.ambient_has_pieces(),
+            drawable,
             after: a.after_seconds,
             fade_in: a.fade_seconds,
             fade_out: a.leave_seconds(),
@@ -270,6 +320,8 @@ impl Editor {
             self.ambient_on_since = None;
         }
         let presence_out = self.presence_look();
+        let drawn_hour = self.ambient_drawn_hour();
+        let heard = mix * self.ambient.look().light;
         if was != self.ambient.showing() {
             self.ambient_feedback();
         }
@@ -281,10 +333,10 @@ impl Editor {
         self.ambient_sound.tick_mix(
             &self.project,
             &base,
-            mix,
+            heard,
             self.project.blackout,
             a.leave_seconds(),
-            self.ambient_time,
+            drawn_hour,
             sun,
         );
         if let Some(why) = self.ambient_sound.trouble.take() {
@@ -499,8 +551,14 @@ impl Editor {
     pub(super) fn autosave_now(&mut self) {
         let Some(path) = &self.path else { return };
         let auto = crate::autosave::autosave_path(path);
+        if self.recovery.as_ref() == Some(&auto) {
+            return;
+        }
         match self.project.save(&auto) {
-            Ok(()) => self.autosave.mark_saved(std::time::Instant::now()),
+            Ok(()) => {
+                self.autosaved = Some(auto);
+                self.autosave.mark_saved(std::time::Instant::now());
+            }
             Err(e) => self.status = format!("autosave failed: {e}"),
         }
     }
@@ -665,7 +723,10 @@ impl Editor {
         let n = pieces.len();
         if n > 0 {
             self.edit_ambient(|p| p.ambient.pieces = pieces);
-            self.status = format!("ambient: kept {n} surface(s) as they are on the wall");
+            self.status = format!(
+                "ambient: kept {surfaces} as they are on the wall",
+                surfaces = count(n, "surface")
+            );
         }
         n
     }

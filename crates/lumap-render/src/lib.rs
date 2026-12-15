@@ -13,11 +13,14 @@
 pub mod compare;
 pub mod focus;
 pub mod gpu;
+mod gpu_cache;
 mod gpu_context;
 mod gpu_draw;
+pub mod gpu_read;
 pub mod room;
 pub mod scene;
 pub mod software;
+pub mod tile;
 pub mod wall_sim;
 
 pub use image::RgbaImage;

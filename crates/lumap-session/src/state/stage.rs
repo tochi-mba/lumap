@@ -125,8 +125,8 @@ pub struct StageArbiter {
     pub wall_held: bool,
     /// Frozen scene snapshots per output id captured at Hold Wall or [`Editor::push_to_wall`].
     pub held_scenes: HashMap<String, Arc<lumap_render::Scene>>,
-    /// Timestamp of the most recent fade-triggered Push to Wall.
-    pub last_push_fade_at: Option<std::time::Instant>,
+    /// What is on the wall, in words, as of this frame.
+    pub says: super::wall_says::WallSays,
     /// Most recent mode switch for status feedback.
     pub last_switch: Option<ModeSwitch>,
 }
@@ -264,7 +264,7 @@ impl Editor {
                 }
             }
             self.stage.wall_held = true;
-            self.status = "Wall held — canvas edits stay private until Push to wall".into();
+            self.status = "Wall held - canvas edits stay private until Push to wall".into();
         } else {
             self.stage.wall_held = false;
             self.stage.held_scenes.clear();
@@ -293,16 +293,20 @@ impl Editor {
         self.status = "Pushed changes to wall".into();
     }
 
-    /// Publishes current editor edits onto held projector outputs with a fade marker.
-    pub fn push_to_wall_fade(&mut self) {
-        self.push_to_wall();
-        self.stage.last_push_fade_at = Some(std::time::Instant::now());
-        self.status = "Pushed changes to wall (fade)".into();
+    /// Returns the scene to display on projector window `output`, honoring Hold Wall snapshots
+    /// unless Blackout is engaged (safety override), with the light off where a side camera sees
+    /// somebody in the beam.
+    pub fn output_scene(&mut self, output: &str) -> Option<Arc<lumap_render::Scene>> {
+        let scene = self.undimmed_scene(output)?;
+        let Some(beam) = self.beams.get(output) else {
+            return Some(scene);
+        };
+        let mut dimmed = (*scene).clone();
+        dimmed.beam = Some(Arc::clone(beam));
+        Some(Arc::new(dimmed))
     }
 
-    /// Returns the scene to display on projector window `output`, honoring Hold Wall snapshots
-    /// unless Blackout is engaged (safety override).
-    pub fn output_scene(&mut self, output: &str) -> Option<Arc<lumap_render::Scene>> {
+    fn undimmed_scene(&mut self, output: &str) -> Option<Arc<lumap_render::Scene>> {
         if self.project.blackout || !self.stage.wall_held {
             return crate::helpers::scene_for(self, output);
         }

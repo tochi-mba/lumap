@@ -9,13 +9,14 @@
 
 mod cli;
 mod cli_assistant;
+mod cli_help;
 mod editor;
 mod logging;
 mod theme;
 pub use lumap_session::mappings;
 pub(crate) use lumap_session::{autosave, recover, settings, update, watchdog};
 
-use clap::{Parser, Subcommand};
+use clap::{FromArgMatches, Parser, Subcommand};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -43,7 +44,7 @@ struct Args {
     #[arg(long)]
     osc_port: Option<u16>,
 
-    /// Serve the lab: a local automation API for driving lumap from scripts (see docs/lab.md).
+    /// Serve the lab: a local automation API for driving lumap from scripts (see docs/developers/lab.md).
     #[arg(long)]
     lab: bool,
 
@@ -67,6 +68,14 @@ struct Args {
     #[arg(long, hide = true, global = true)]
     resume_show: bool,
 
+    /// The cue that was on the wall then.
+    #[arg(long, hide = true, global = true)]
+    resume_cue: Option<String>,
+
+    /// What lumap was stuck in, when that is why it started again.
+    #[arg(long, hide = true, global = true)]
+    resume_stuck: Option<String>,
+
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -84,7 +93,8 @@ enum Command {
         /// UDP port for OSC control (0 disables; omit to use the saved setting, 9000 by default).
         #[arg(long)]
         osc_port: Option<u16>,
-        /// Relaunch the show if the render loop stalls for more than this many seconds.
+        /// Seconds a frame may be stuck before lumap starts again with the show as it was. A
+        /// live show does that after 20 seconds without this.
         #[arg(long)]
         restart_on_stall: Option<f64>,
         /// Serve the phone remote on this port (0 disables; omit to use the saved setting).
@@ -123,6 +133,12 @@ enum Command {
     Icon {
         /// Destination `.ico`.
         out: PathBuf,
+    },
+    /// Write the docs pages made from the app's own tables (`cargo xtask reference`).
+    #[command(hide = true)]
+    Reference {
+        /// Folder to write `shortcuts.md`, `osc.md` and `cli.md` into.
+        dir: PathBuf,
     },
     /// Copy a recording of a show cut to where its projectors show, at the video's own shape.
     CropRecording {
@@ -195,25 +211,41 @@ enum Command {
     Assistant(cli::AssistantArgs),
 }
 
-fn main() -> ExitCode {
-    let log_file = logging::init();
-    let args = Args::parse();
+/// Sets this build's finishing tile aside when its key lies beside the settings file.
+fn set_tile_aside() {
+    let key = settings::settings_path()
+        .and_then(|p| std::fs::read_to_string(p.with_file_name("finish.key")).ok());
+    if let Some(key) = key {
+        lumap_render::tile::set_aside(&update::offer::sha256_hex(key.trim().as_bytes()));
+    }
+}
+
+/// The log's first lines: which lumap this is, where it runs and how it was started.
+fn log_start(log_file: Option<&std::path::Path>) {
     log::info!(
         "lumap {} on {} {}, log file {}",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
         std::env::consts::ARCH,
-        log_file
-            .as_deref()
-            .map_or_else(|| "none".into(), |p| p.display().to_string())
+        log_file.map_or_else(|| "none".into(), |p| p.display().to_string())
     );
     log::debug!(
         "arguments: {:?}",
         std::env::args().skip(1).collect::<Vec<_>>()
     );
+}
+
+fn main() -> ExitCode {
+    let log_file = logging::init();
+    set_tile_aside();
+    let args = Args::from_arg_matches(&cli_help::command::<Args>().get_matches())
+        .unwrap_or_else(|e| e.exit());
+    log_start(log_file.as_deref());
     let resumed = args.resumed_at.map(|_| editor::Resumed {
         windows: args.resume_window.clone(),
         show: args.resume_show,
+        cue: args.resume_cue.clone(),
+        stuck: args.resume_stuck.clone(),
     });
     let came_back = resumed.is_some();
     let result = match args.command {
@@ -237,7 +269,7 @@ fn main() -> ExitCode {
             restart_on_stall,
             remote_port,
         }) => editor::run(&editor::Launch {
-            project,
+            project: args.resume_project.clone().or(project),
             new_show: false,
             open_show: false,
             check_updates: false,
@@ -255,6 +287,7 @@ fn main() -> ExitCode {
         Some(Command::New { path, force, look }) => cli::new_project(&path, force, look.as_deref()),
         Some(Command::Looks) => cli::list_looks(),
         Some(Command::Icon { out }) => cli::icon(&out),
+        Some(Command::Reference { dir }) => editor::docs_reference::write(&dir),
         Some(Command::CropRecording { video, show, force }) => {
             cli::crop_recording(&video, &show, force)
         }
@@ -284,16 +317,14 @@ fn main() -> ExitCode {
         }) => cli::mcp_companion(&remote, token.as_deref(), &profile),
         Some(Command::Assistant(assistant)) => cli::assistant(&assistant),
     };
-    match result {
-        Ok(code) => code,
-        Err(e) => {
-            #[allow(clippy::print_stderr)]
-            {
-                eprintln!("error: {e:#}");
-            }
-            ExitCode::from(2)
-        }
-    }
+    result.unwrap_or_else(|e| failed(&e))
+}
+
+/// Says on the console what went wrong, and what that means to whoever started lumap.
+#[allow(clippy::print_stderr)]
+fn failed(e: &anyhow::Error) -> ExitCode {
+    eprintln!("error: {e:#}");
+    ExitCode::from(2)
 }
 
 #[cfg(test)]
@@ -324,6 +355,10 @@ mod launch_tests {
             recover::WINDOW,
             "floor",
             recover::SHOW,
+            recover::CUE,
+            "c2",
+            recover::STUCK,
+            "the panels",
         ];
         let editor =
             Args::try_parse_from(["lumap", "--new-show"].into_iter().chain(again)).unwrap();
@@ -331,6 +366,8 @@ mod launch_tests {
         assert_eq!(editor.resume_project, Some(PathBuf::from("room.toml")));
         assert_eq!(editor.resume_window, ["wall", "floor"]);
         assert!(editor.resume_show);
+        assert_eq!(editor.resume_cue.as_deref(), Some("c2"));
+        assert_eq!(editor.resume_stuck.as_deref(), Some("the panels"));
         let show =
             Args::try_parse_from(["lumap", "show", "room.toml"].into_iter().chain(again)).unwrap();
         assert_eq!(show.resumed_at, Some(50));

@@ -12,6 +12,7 @@ pub mod assistant_native;
 pub mod assistant_tools;
 pub mod assistant_undo;
 pub mod autosave;
+pub mod beam;
 pub mod camera;
 pub mod displays;
 pub mod follow;
@@ -21,6 +22,7 @@ pub mod levels;
 pub mod mappings;
 pub mod outline_surface;
 pub mod pace;
+pub mod plain_words;
 pub mod pulse;
 pub mod recover;
 pub mod resume;
@@ -29,6 +31,7 @@ pub mod room_scan;
 pub mod room_view;
 pub mod scan;
 pub mod settings;
+pub mod sighting;
 pub mod square;
 pub mod stage_kit;
 pub mod startup_plan;
@@ -40,6 +43,7 @@ pub mod watchdog;
 pub use displays::MonitorInfo;
 pub use helpers::{
     apply_ffmpeg_path, monitor_at, physical_to_points, scene_for, scene_for_companion,
+    screen_scene_for,
 };
 pub use lumap_sources::{ambient_sound, game_sfx, jukebox, recorder as record, showmaker};
 pub use lumap_vision::walkaround;

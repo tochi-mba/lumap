@@ -4,7 +4,7 @@
 use super::game_dev::at_brightness;
 use super::room_games::SharedGame;
 use super::Editor;
-use lumap_core::arcade::{ArcadeHud, ArcadeInput, ArcadeSfx, GameKind};
+use lumap_core::arcade::{ArcadeHud, ArcadeInput, GameKind, GameSound, MAX_PLAYERS};
 use lumap_core::game::{GameConfig, LightbarConfig, RumblePulse, GAME_SOURCE_ID};
 use lumap_core::haptics::resolve_lamp_moving;
 use lumap_core::haptics::DEFAULT_LIGHTBAR_RGB;
@@ -92,12 +92,15 @@ pub(super) struct ArcadeFrameSource {
     slot: usize,
     /// The game's revision the newest frame was drawn at.
     drawn: Option<u64>,
+    /// The room's clutter, where nothing is lit.
+    dark: lumap_core::arcade::Dark,
 }
 
 impl ArcadeFrameSource {
-    pub(super) fn new(game: SharedGame) -> Self {
+    pub(super) fn new(game: SharedGame, dark: lumap_core::arcade::Dark) -> Self {
         Self {
             game,
+            dark,
             pool: [None, None, None],
             slot: 0,
             drawn: None,
@@ -122,12 +125,14 @@ impl FrameSource for ArcadeFrameSource {
         if let Some(arc) = self.pool[idx].as_mut().and_then(Arc::get_mut) {
             if (arc.width, arc.height) == (width, height) && arc.rgba.len() == needed {
                 guard.render_rgba(width, height, &mut arc.rgba);
+                self.dark.put_out(width, height, &mut arc.rgba);
                 drop(guard);
                 return self.pool[idx].clone();
             }
         }
         let mut rgba = vec![0u8; needed];
         guard.render_rgba(width, height, &mut rgba);
+        self.dark.put_out(width, height, &mut rgba);
         drop(guard);
         let built = Arc::new(Frame {
             width,
@@ -161,8 +166,27 @@ pub struct GameRuntime {
     pub arcade: Option<SharedGame>,
     /// Last pointer X (0..=1) from camera spot/hand tracking.
     pub pointer_x: Option<f32>,
-    /// Previous camera bright-spot X (0..=1) to ignore stationary wall glare.
-    pub last_camera_pointer_x: Option<f32>,
+    /// Last pointer Y (0..=1, down the stage) from the same, for games whose cursor goes
+    /// anywhere on the wall.
+    pub pointer_y: Option<f32>,
+    /// When the camera last saw what points there: an old place is forgotten.
+    pub camera_pointed: Option<Instant>,
+    /// Whether the light the camera sees plays, or is only a lamp in the room.
+    pub(super) camera_lamp: super::game_input::SeenLight,
+    /// How late the camera's picture is, when that has been measured.
+    pub camera_lag: Option<Duration>,
+    /// The player chose to steer with the camera: a hand or a light it sees points. Off until
+    /// asked for, so a game never opens the camera by itself.
+    pub camera_plays: bool,
+    /// Built-in games use the mapped surfaces only, not the ledges and the clutter the room
+    /// scan found.
+    pub only_surfaces: bool,
+    /// How the rounds count from the next game that is started.
+    pub night: lumap_core::arcade::NightMode,
+    /// Which of the show's own games plays, when one does.
+    pub own_running: Option<usize>,
+    /// The best scores of this computer.
+    pub scores: super::game_scores::GameScores,
     /// Last timestamp manual input (keyboard, gamepad, or phone) controlled the paddle.
     pub last_manual_input: Option<Instant>,
     /// Timestamp of the last built-in game simulation step.
@@ -178,8 +202,6 @@ pub struct GameRuntime {
     pub prev_south: bool,
     /// Previous frame's Options (Start) state for rising-edge Restart detection.
     pub prev_start: bool,
-    /// Previous frame's South (Cross / A) state of the Player 2 pad, for its rising edge.
-    pub prev_south_p2: bool,
     /// Queued controller rumble pulse waiting to be flushed to the live gamepad hub.
     pub pending_rumble: Option<RumblePulse>,
     /// UI indicator expiry while controller rumble motors are active.
@@ -204,16 +226,14 @@ pub struct GameRuntime {
     pub lamp_owner: &'static str,
     /// Temporary reactive game-hit colour override `(rgb, expiry)` that yields when finished.
     pub game_reactive_rgb: Option<([u8; 3], Instant)>,
-    /// Last HID lightbar `(rgb, flash_on, flash_off)` pushed to the live gamepad hub.
-    pub last_sent_lightbar: Option<([u8; 3], u8, u8)>,
-    /// Timestamp of the last HID lightbar write (for 20 Hz Bluetooth rate limiting).
-    pub last_lightbar_sent_at: Option<Instant>,
     /// Live snapshot of a running/failed optical controller location scan.
     pub beacon_view: Option<crate::scan::beacon::BeaconView>,
     /// Phone remote touch gamepad steer (`-1.0..=1.0`).
     pub phone_steer: f32,
     /// Phone remote touch pad horizontal target (`0.0..=1.0`).
     pub phone_pointer_x: Option<f32>,
+    /// The phone's up and down: its stick (positive up) and its pointer (down the stage).
+    pub phone_height: super::game_input::PhoneHeight,
     /// Expiry instant for active phone gamepad steer/pointer input.
     pub phone_input_until: Option<Instant>,
     /// Pending one-shot launch press from the phone remote gamepad.
@@ -222,16 +242,22 @@ pub struct GameRuntime {
     pub phone_restart: bool,
     /// Queued OSC `(address, floats)` messages from phone gamepad inputs.
     pub pending_game_osc: Vec<(String, Vec<f32>)>,
+    /// What a game in an engine was last told, and when it last answered.
+    pub osc_told: super::game_osc::GameOsc,
     /// Queued retro sound events emitted by the running game for [`super::super::game_sfx::GameSfxPlayer`].
-    pub pending_sfx: Vec<ArcadeSfx>,
+    pub pending_sfx: Vec<GameSound>,
     /// Every connected controller, its role, and the rumble and clip queued for each.
     pub pads: super::pads::PadRoster,
     /// Where each pad's sticks rest, the centring under way and the drift watch.
     pub sticks: super::stick_rest::StickCare,
     /// The running built-in game is held still (switching to the map tools pauses it).
     pub paused: bool,
+    /// Who plays the running built-in game, and the one it waits for.
+    pub players: super::game_players::GamePlayers,
     /// The built-in game's sound effects are switched off (apart from the blackout's mute).
     pub sfx_muted: bool,
+    /// The games have a quiet pulse of their own while no music plays.
+    pub pulse: bool,
     /// How loud the built-in game's sound effects play, 0 to 1.
     pub sfx_volume: f32,
     /// Where the built-in game's sound effects play: the room's speakers or the controller's.
@@ -257,7 +283,15 @@ impl Default for GameRuntime {
             osc_sent: 0,
             arcade: None,
             pointer_x: None,
-            last_camera_pointer_x: None,
+            pointer_y: None,
+            camera_pointed: None,
+            camera_lamp: super::game_input::SeenLight::default(),
+            camera_lag: None,
+            camera_plays: false,
+            only_surfaces: false,
+            night: lumap_core::arcade::NightMode::Single,
+            own_running: None,
+            scores: super::game_scores::GameScores::default(),
             last_manual_input: None,
             last_tick: None,
             ticks: 0,
@@ -265,7 +299,6 @@ impl Default for GameRuntime {
             gamepad_state: GamepadState::default(),
             prev_south: false,
             prev_start: false,
-            prev_south_p2: false,
             pending_rumble: None,
             rumble_flash_until: None,
             active_rumble_motors: (0.0, 0.0),
@@ -278,20 +311,22 @@ impl Default for GameRuntime {
             custom_hz: 0.0,
             lamp_owner: "Show Cue",
             game_reactive_rgb: None,
-            last_sent_lightbar: None,
-            last_lightbar_sent_at: None,
             beacon_view: None,
             phone_steer: 0.0,
             phone_pointer_x: None,
+            phone_height: super::game_input::PhoneHeight::default(),
             phone_input_until: None,
             phone_launch: false,
             phone_restart: false,
             pending_game_osc: Vec::new(),
+            osc_told: super::game_osc::GameOsc::default(),
             pending_sfx: Vec::new(),
             pads: super::pads::PadRoster::default(),
             sticks: super::stick_rest::StickCare::default(),
             paused: false,
+            players: super::game_players::GamePlayers::default(),
             sfx_muted: false,
+            pulse: true,
             #[allow(clippy::cast_possible_truncation)]
             sfx_volume: lumap_sources::game_sfx::DEFAULT_SFX_VOLUME as f32,
             sfx_route: lumap_sources::game_sfx::SfxRoute::default(),
@@ -358,11 +393,14 @@ impl Editor {
 
     pub(super) fn stop_builtin_game_runtime(&mut self) {
         self.game.arcade = None;
+        self.new_players();
         self.game.last_tick = None;
         self.game.queued_input = None;
         self.game.paused = false;
         self.game.pointer_x = None;
-        self.game.last_camera_pointer_x = None;
+        self.game.pointer_y = None;
+        self.game.camera_pointed = None;
+        self.game.camera_lamp = super::game_input::SeenLight::default();
         self.game.last_manual_input = None;
         self.game.bound_sender = None;
         self.game.game_reactive_rgb = None;
@@ -418,7 +456,7 @@ impl Editor {
         self.request_stage_owner(super::stage::StageTarget::Show, label);
     }
 
-    /// Restarts the built-in game cleanly (Room Breaker at Wave 1, Light Chase's round).
+    /// Restarts the built-in game cleanly (Room Breaker at Wave 1, the others' round).
     pub fn restart_builtin_game(&mut self) {
         let title = self.builtin_game_title();
         if let Some(arcade) = &self.game.arcade {
@@ -493,6 +531,7 @@ impl Editor {
         let Some(arcade) = self.game.arcade.clone() else {
             return;
         };
+        self.mind_the_players(now, input.launch || self.game.phone_launch);
         let dt = self
             .game
             .last_tick
@@ -511,71 +550,78 @@ impl Editor {
             Some(queued) => super::game_input::merged(queued, input),
             None => input,
         };
-        if self.game.phone_input_until.is_none_or(|until| now > until) {
-            self.game.phone_steer = 0.0;
-            self.game.phone_pointer_x = None;
-            self.game.phone_input_until = None;
-        } else {
-            if input.axis_x.abs() < f32::EPSILON {
-                input.axis_x = self.game.phone_steer;
-            }
-            if input.pointer_x.is_none() {
-                input.pointer_x = self.game.phone_pointer_x;
-            }
-        }
+        self.phone_steers(now, &mut input);
+        input.held = self.who_holds(&input);
         if std::mem::take(&mut self.game.phone_launch) {
             input.launch = true;
         }
         if std::mem::take(&mut self.game.phone_restart) {
             input.restart = true;
         }
-        if input.player2.is_none() {
-            input.player2 = self.player2_aim();
-        }
-        if input.left
-            || input.right
-            || input.axis_x.abs() > 0.05
-            || input.launch
-            || input.restart
-            || input.pointer_x.is_some()
-        {
-            self.game.last_manual_input = Some(now);
-        }
-        if input.pointer_x.is_none()
-            && self
-                .game
-                .last_manual_input
-                .is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs(4))
-        {
-            input.pointer_x = self.game.pointer_x;
-        }
-        let (pulse, second, hud, mut sfx) = {
+        let aims = self.player_aims();
+        input.player2 = input.player2.or(aims[0]);
+        input.more.copy_from_slice(&aims[1..]);
+        self.camera_steers(now, &mut input);
+        input.beat = input.beat.or_else(|| self.beat_for_game());
+        input.quiet = !self.game.pulse || self.jukebox.playing();
+        let (pulse, others, hud, light, mut sfx, lights) = {
             let mut guard = arcade.lock().unwrap_or_else(PoisonError::into_inner);
             // A difficulty changed while it plays (the picker, OSC, undo) starts it again.
             guard.set_difficulty(self.project.game.difficulty);
             guard.step(dt, input);
             (
                 guard.take_rumble(),
-                guard.take_second_rumble(),
+                std::array::from_fn::<_, { MAX_PLAYERS - 1 }, _>(|p| {
+                    guard.take_player_rumble(p + 1)
+                }),
                 guard.hud(),
-                guard.take_sfx(),
+                guard.light(0),
+                guard.take_sounds(),
+                std::array::from_fn(|p| guard.light(p + 1)),
             )
         };
-        if let Some(pulse) = second {
-            self.second_player_rumble(pulse);
+        self.game.players.lights = lights;
+        for (p, pulse) in others.into_iter().enumerate() {
+            if let Some(pulse) = pulse {
+                self.player_rumble(p + 1, pulse);
+            }
+        }
+        if sfx.iter().any(|s| s.sfx.is_big()) && !self.game.sfx_muted {
+            self.jukebox.dip();
         }
         if !sfx.is_empty() {
             let space = 32usize.saturating_sub(self.game.pending_sfx.len());
             sfx.truncate(space);
             self.game.pending_sfx.extend(sfx);
         }
-        self.game_feedback(now, pulse, hud);
+        self.game.scores.watch(&hud, self.project.game.difficulty);
+        self.game_feedback(now, pulse, hud, light);
         self.poll_game_source();
     }
 
     /// What a step of the built-in game is felt and seen as on the controller: the rumble it
-    /// asked for, and the lightbar's colour for it or for the state the game is in.
-    fn game_feedback(&mut self, now: Instant, pulse: Option<RumblePulse>, hud: ArcadeHud) {
+    /// asked for, and the lightbar's colour: the one the game gives (`light`), else one for the
+    /// rumble or for the state the game is in.
+    fn game_feedback(
+        &mut self,
+        now: Instant,
+        pulse: Option<RumblePulse>,
+        hud: ArcadeHud,
+        light: Option<[u8; 3]>,
+    ) {
+        if let Some(rgb) = light {
+            if let Some(pulse) = pulse {
+                self.trigger_rumble(pulse);
+            }
+            if self.project.game.lightbar.reactive && !self.project.blackout {
+                self.game.game_reactive_rgb = Some((rgb, now + Duration::from_millis(250)));
+                self.game.lamp_owner = "Game";
+                if self.game.active_lightbar != rgb {
+                    self.set_lightbar(rgb, 0, 0);
+                }
+            }
+            return;
+        }
         if let Some(pulse) = pulse {
             self.trigger_rumble(pulse);
             if self.project.game.lightbar.reactive && !self.project.blackout {
@@ -614,15 +660,8 @@ impl Editor {
     }
 
     /// Drains queued retro sound events emitted by [`Self::tick_builtin_game`].
-    pub fn take_game_sfx(&mut self) -> Vec<ArcadeSfx> {
+    pub fn take_game_sfx(&mut self) -> Vec<GameSound> {
         std::mem::take(&mut self.game.pending_sfx)
-    }
-
-    /// Current local clock hour (`0.0..24.0`), honouring test overrides (`ambient_hour`).
-    #[must_use]
-    pub fn local_hour(&self) -> f64 {
-        self.ambient_hour
-            .unwrap_or_else(|| lumap_sources::timepiece::wall_clock().seconds_of_day() / 3600.0)
     }
 
     /// The hour the controller lamp's Solar Sun glow reads: the local hour, moved so the glow's
@@ -632,13 +671,22 @@ impl Editor {
         lumap_core::haptics::solar_lamp_hour(self.local_hour(), self.today_sun())
     }
 
-    /// How far the Light Bridge is from running: controller on, then located in a beam.
+    /// How far the Light Bridge is from running: a lamp on, then located in a beam. With
+    /// several lamps, the one that is furthest along counts.
     #[must_use]
     pub fn light_bridge_readiness(&self) -> lumap_core::game::BridgeReadiness {
-        lumap_core::game::BridgeReadiness::of(
-            self.room_pad().connected,
-            self.project.game.controller_location.as_ref(),
-        )
+        use lumap_core::game::BridgeReadiness;
+        let lamps = self.room_lamps();
+        let each = || {
+            lamps
+                .iter()
+                .map(|l| BridgeReadiness::of(l.here, l.place.as_ref()))
+        };
+        each()
+            .find(BridgeReadiness::is_ready)
+            .or_else(|| each().find(|r| *r == BridgeReadiness::OutsideBeam))
+            .or_else(|| each().find(|r| *r == BridgeReadiness::NotLocated))
+            .unwrap_or(BridgeReadiness::ControllerOff)
     }
 
     /// Resolves the live Room Lamp colour, blink state, and owner for this frame.
@@ -692,7 +740,7 @@ impl Editor {
             motion,
             &lamp,
         );
-        let eval = lumap_core::haptics::apply_power_dim(raw_eval, self.power.controller_dim);
+        let eval = lumap_core::haptics::apply_power_dim(raw_eval, self.room_dim());
         self.game.active_lightbar = eval.rgb;
         self.game.active_flash = (eval.flash_on, eval.flash_off);
         self.game.lamp_owner = eval.owner;
@@ -767,7 +815,8 @@ impl Editor {
     /// Handles `/game/rumble` from OSC, the phone remote, or Unity (`LumapHaptics.cs`).
     /// Accepts `Bool(false)` / `0` to stop, `Number(0..=1)` for symmetric pulse,
     /// or `Text("tap" | "brick" | "portal" | "door" | "heavy" | "heartbeat" | "max" | "stop" | "l,r,ms[,hz]")`,
-    /// or `Text("clip:<name>")` to play a haptic clip ([`lumap_core::haptics::CLIP_PRESETS`]) on Player 1.
+    /// or `Text("clip:<name>")` to play a haptic clip on Player 1: one
+    /// saved with the show, else a preset ([`lumap_core::haptics::CLIP_PRESETS`]).
     #[allow(clippy::cast_possible_truncation)]
     pub fn game_rumble_control(&mut self, value: &ParamValue) -> bool {
         let pulse = match value {
@@ -783,7 +832,14 @@ impl Editor {
             }
             ParamValue::Text(spec) => {
                 if let Some(name) = spec.trim().strip_prefix("clip:") {
-                    return lumap_core::haptics::HapticClip::preset(name).is_some_and(|clip| {
+                    // The show's own clips first: one saved under a preset's name replaces it.
+                    let clip = self
+                        .project
+                        .game
+                        .saved_clip(name)
+                        .cloned()
+                        .or_else(|| lumap_core::haptics::HapticClip::preset(name.trim()));
+                    return clip.is_some_and(|clip| {
                         self.play_haptic_clip(clip, super::pads::PadTarget::Player);
                         true
                     });

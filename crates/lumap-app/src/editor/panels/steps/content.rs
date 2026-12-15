@@ -109,6 +109,32 @@ pub struct LibraryState {
     pub(super) paused: bool,
     /// A visible look tile had no picture yet this frame (the budget ran out before it).
     pub(super) missing: bool,
+    /// The tile that was pressed last, while its press is the last thing that changed the show.
+    pressed: Option<Pressed>,
+}
+
+/// A press of a tile, to take back with the next press of the same tile.
+#[derive(Debug, Clone, PartialEq)]
+struct Pressed {
+    tile: Tile,
+    /// What was selected before the press.
+    was: (Selection, Vec<String>),
+    /// What has been since: with another surface selected the tile goes on there too.
+    now: (Selection, Vec<String>),
+    /// How many undo steps the show had before and after it.
+    steps: (usize, usize),
+}
+
+impl Pressed {
+    /// Whether the next press takes it off: nothing has changed since, the selection included.
+    fn holds(&self, editor: &Editor) -> bool {
+        !editor.show_mode
+            && self.steps.0 < self.steps.1
+            && editor.history.undo_len() == self.steps.1
+            && !editor.history.can_redo()
+            && editor.selection == self.now.0
+            && editor.extra_selected == self.now.1
+    }
 }
 
 impl std::fmt::Debug for LibraryState {
@@ -463,7 +489,16 @@ pub fn library_contents(
     state.library.missing = false;
     let query = state.library.search.trim().to_ascii_lowercase();
     let mut clicked: Option<Tile> = None;
-    let mut menu = LibraryMenu::new(super::map::current_projector(editor, canvas));
+    if state
+        .library
+        .pressed
+        .as_ref()
+        .is_some_and(|p| !p.holds(editor))
+    {
+        state.library.pressed = None;
+    }
+    let on = state.library.pressed.as_ref().map(|p| p.tile.clone());
+    let mut menu = LibraryMenu::new(super::map::current_projector(editor, canvas), on);
     let mut animated_visible = false;
     let mut shown_any = false;
     egui::ScrollArea::vertical()
@@ -531,7 +566,7 @@ pub fn library_contents(
                                     if r.clicked() {
                                         clicked = Some(Tile::Look(i));
                                     }
-                                    menu.attach(&r, editor, &Tile::Look(i));
+                                    menu.attach(ui, &r, editor, &Tile::Look(i), LOOKS[i].name);
                                 }
                             });
                         });
@@ -570,7 +605,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Widget(preset));
                             }
-                            menu.attach(&r, editor, &Tile::Widget(preset));
+                            menu.attach(ui, &r, editor, &Tile::Widget(preset), preset.label());
                         }
                     });
                 }
@@ -599,7 +634,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Pet);
                             }
-                            menu.attach(&r, editor, &Tile::Pet);
+                            menu.attach(ui, &r, editor, &Tile::Pet, "Mote Pet");
                         }
                         for shape in shapes {
                             let (r, _) = tile_response(
@@ -612,14 +647,17 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Illusion(shape));
                             }
-                            menu.attach(&r, editor, &Tile::Illusion(shape));
+                            menu.attach(ui, &r, editor, &Tile::Illusion(shape), shape.label());
                         }
                     });
                 }
             }
             if matches!(filter, Filter::All | Filter::RoomEffects) {
-                let (s, c) = super::room::library_section(ui, editor, canvas, &query, &mut menu);
+                let (s, c) = super::room::library_section(ui, editor, &query, &mut menu);
                 shown_any |= s;
+                shown_any |= super::content_features::section(
+                    ui, editor, canvas, state, &query, actions,
+                );
                 if c.is_some() {
                     clicked = c;
                 }
@@ -675,7 +713,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Source(id.clone()));
                             }
-                            menu.attach(&r, editor, &Tile::Source(id.clone()));
+                            menu.attach(ui, &r, editor, &Tile::Source(id.clone()), id);
                         }
                     });
                 }
@@ -701,7 +739,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Camera);
                             }
-                            menu.attach(&r, editor, &Tile::Camera);
+                            menu.attach(ui, &r, editor, &Tile::Camera, "Camera");
                         });
                     }
                     content_drop::spout_fold(ui, editor, &mut state.spout_sender);
@@ -735,7 +773,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Pattern(p));
                             }
-                            menu.attach(&r, editor, &Tile::Pattern(p));
+                            menu.attach(ui, &r, editor, &Tile::Pattern(p), name);
                         }
                         if show_white {
                             let (r, _) = tile_response(
@@ -748,7 +786,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::White);
                             }
-                            menu.attach(&r, editor, &Tile::White);
+                            menu.attach(ui, &r, editor, &Tile::White, "White");
                         }
                     });
                 }
@@ -779,43 +817,7 @@ pub fn library_contents(
         });
     menu.apply(editor, canvas, actions);
     if let Some(t) = clicked {
-        match t {
-            Tile::Room(effect) => {
-                let preferred = super::map::current_projector(editor, canvas);
-                if let Some(proj) = super::room::target_projector(editor, preferred.as_deref()) {
-                    if let Err(e) = super::room::apply_room_effect(editor, &proj, effect) {
-                        editor.status = e;
-                    }
-                } else {
-                    editor.status = "Add a projector in Rig first.".into();
-                }
-            }
-            Tile::Paint(input) => {
-                let preferred = super::map::current_projector(editor, canvas);
-                if let Some(proj) = super::room::target_projector(editor, preferred.as_deref()) {
-                    if let Err(e) = super::room::apply_paint_effect(editor, &proj, input) {
-                        editor.status = e;
-                    }
-                } else {
-                    editor.status = "Add a projector in Rig first.".into();
-                }
-            }
-            other => {
-                let mut surfaces = targets(editor, canvas);
-                if surfaces.is_empty() {
-                    if let Some(proj) = super::map::current_projector(editor, canvas) {
-                        if let Some(sid) = super::room::ensure_surface_for_tile(editor, &proj) {
-                            surfaces.push(sid);
-                        }
-                    }
-                }
-                if surfaces.is_empty() {
-                    editor.status = "Add a projector in Rig first.".into();
-                } else {
-                    apply_tile_to_surfaces(editor, &other, &surfaces);
-                }
-            }
-        }
+        press_tile(editor, canvas, &mut state.library, t);
     }
     if state.library.missing {
         // Tiles still without a picture get theirs a few a frame until every visible one has
@@ -825,5 +827,69 @@ pub fn library_contents(
         // Moving previews only move while visible animated tiles are on screen and Eco isn't pausing them.
         ui.ctx()
             .request_repaint_after(Duration::from_secs_f64(PREVIEW_EVERY));
+    }
+}
+
+/// Puts tile `t` where the line at the top says, or takes it off again when the press before
+/// this one put it there.
+fn press_tile(editor: &mut Editor, canvas: &CanvasState, library: &mut LibraryState, t: Tile) {
+    if let Some(last) = library.pressed.take() {
+        if last.tile == t && last.holds(editor) {
+            while editor.history.undo_len() > last.steps.0 && editor.undo() {}
+            (editor.selection, editor.extra_selected) = last.was;
+            editor.status = "Taken off: it is as it was before.".into();
+            return;
+        }
+    }
+    let was = (editor.selection.clone(), editor.extra_selected.clone());
+    editor.commit();
+    let before = editor.history.undo_len();
+    put_tile(editor, canvas, t.clone());
+    editor.commit();
+    library.pressed = Some(Pressed {
+        tile: t,
+        was,
+        now: (editor.selection.clone(), editor.extra_selected.clone()),
+        steps: (before, editor.history.undo_len()),
+    });
+}
+
+fn put_tile(editor: &mut Editor, canvas: &CanvasState, t: Tile) {
+    match t {
+        Tile::Room(effect) => {
+            let preferred = super::map::current_projector(editor, canvas);
+            if let Some(proj) = super::room::target_projector(editor, preferred.as_deref()) {
+                if let Err(e) = super::room::apply_room_effect(editor, &proj, effect) {
+                    editor.problem(e);
+                }
+            } else {
+                editor.problem("Add a projector in Rig first.");
+            }
+        }
+        Tile::Paint(input) => {
+            let preferred = super::map::current_projector(editor, canvas);
+            if let Some(proj) = super::room::target_projector(editor, preferred.as_deref()) {
+                if let Err(e) = super::room::apply_paint_effect(editor, &proj, input) {
+                    editor.problem(e);
+                }
+            } else {
+                editor.problem("Add a projector in Rig first.");
+            }
+        }
+        other => {
+            let mut surfaces = targets(editor, canvas);
+            if surfaces.is_empty() {
+                if let Some(proj) = super::map::current_projector(editor, canvas) {
+                    if let Some(sid) = super::room::ensure_surface_for_tile(editor, &proj) {
+                        surfaces.push(sid);
+                    }
+                }
+            }
+            if surfaces.is_empty() {
+                editor.problem("Add a projector in Rig first.");
+            } else {
+                apply_tile_to_surfaces(editor, &other, &surfaces);
+            }
+        }
     }
 }

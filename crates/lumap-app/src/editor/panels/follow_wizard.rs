@@ -1,5 +1,6 @@
 //! GUI alert banner (`"The projector moved: Re-fit, Redesign or Ignore"`) and modal
-//! `"Redesign ambient layout"` wizard for `ambient-follows-projector`.
+//! `"Redesign ambient layout"` wizard for `ambient-follows-projector`, and the question about
+//! something that stays in a projector's light (*Scan again* / *It stays there*).
 
 use super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
@@ -7,6 +8,9 @@ use eframe::egui::{self, RichText};
 /// Renders the moved-projector floating notice banner and optional Redesign wizard dialog.
 pub fn overlay(ctx: &egui::Context, state: &mut PanelState, actions: &mut Actions) {
     let Some(alert) = &mut state.moved_alert else {
+        if let Some(notice) = &state.light_notice {
+            light_notice_banner(ctx, notice, actions);
+        }
         return;
     };
 
@@ -16,6 +20,58 @@ pub fn overlay(ctx: &egui::Context, state: &mut PanelState, actions: &mut Action
     }
 
     moved_alert_banner(ctx, alert, actions);
+}
+
+/// Asks about a light that no longer lands as it was scanned, which lumap cannot put right.
+/// What *Scan again* does.
+pub(crate) const LIGHT_SCAN: &str = "Scan again: about half a minute of patterns on the wall, \
+     longer in daylight. Your pieces then fit the room as it is now.";
+/// What *It stays there* does.
+pub(crate) const LIGHT_STAYS: &str = "It stays there: nothing moves, and lumap stops asking until \
+     this projector is scanned again.";
+
+fn light_notice_banner(
+    ctx: &egui::Context,
+    notice: &crate::editor::follow::LightNotice,
+    actions: &mut Actions,
+) {
+    egui::Area::new(egui::Id::unique("lumap-light-notice"))
+        .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 54.0))
+        .show(ctx, |ui| {
+            crate::theme::toast_frame(true).show(ui, |ui| {
+                ui.set_max_width(560.0);
+                ui.add(egui::Label::new(&notice.say).wrap());
+                for what in [LIGHT_SCAN, LIGHT_STAYS] {
+                    let what = RichText::new(what).small().color(crate::theme::MUTED);
+                    ui.add(egui::Label::new(what).wrap());
+                }
+                ui.horizontal(|ui| {
+                    if crate::theme::primary_button(ui, "Scan again")
+                        .on_hover_text(format!(
+                            "Scan {} now, so that your pieces fit the room as it is",
+                            notice.projector
+                        ))
+                        .clicked()
+                    {
+                        actions.light_scan_again = true;
+                        actions.scan = Some((
+                            crate::editor::scan::Kind::Full,
+                            Some(notice.projector.clone()),
+                        ));
+                    }
+                    if ui
+                        .button("It stays there")
+                        .on_hover_text(
+                            "Leave everything where it is. lumap stops checking this projector \
+                             by itself until you scan it again.",
+                        )
+                        .clicked()
+                    {
+                        actions.light_stays = true;
+                    }
+                });
+            });
+        });
 }
 
 fn redesign_wizard_dialog(
@@ -43,7 +99,7 @@ fn redesign_wizard_dialog(
                 .show(ui, |ui| {
                     if alert.proposals.is_empty() {
                         ui.label(
-                            RichText::new("No candidate wall faces were found yet — hand off to lab to re-scan and redesign.")
+                            RichText::new("No candidate wall faces were found yet - hand off to lab to re-scan and redesign.")
                                 .weak()
                                 .small(),
                         );

@@ -1,8 +1,12 @@
-//! Gamepad HID/DS4 lightbar & rumble runtime and lab check actions for [`LumapApp`].
+//! Gamepad HID/DS4 lightbar & rumble runtime (every controller's own light and buzz) and lab
+//! check actions for [`LumapApp`].
 
 use super::live_camera::surface_projector_box;
 use super::panels::shell::Workspace;
+use super::scan::beacon::BeaconScan;
 use super::{panels, scan, LumapApp};
+use lumap_core::haptics::RumblePulse;
+use lumap_session::state::lamps::Lighting;
 use lumap_session::state::pads::{PadTarget, IDENTIFY_MS};
 use std::time::{Duration, Instant};
 
@@ -20,95 +24,115 @@ impl LumapApp {
     pub(crate) fn optical_scan_active(&self) -> bool {
         self.scan_running()
             || self.live.align.busy()
+            || self.live.sight.busy()
             || self.live.beacon.is_some()
             || self.live.auto_placed.is_some()
+            || self.live.follow_run.is_some()
             || self.editor.scan_pattern.is_some()
             || self.lab.checking_the_wall()
     }
 
-    /// Immediately extinguishes the controller lightbar so no controller glow can pollute a scan.
+    /// Immediately puts every controller's light bar out so no glow can pollute a scan.
     pub(crate) fn extinguish_controller_lightbar(&mut self) {
-        self.editor.game.active_lightbar = [0, 0, 0];
-        self.editor.game.active_flash = (0, 0);
-        self.editor.game.lamp_owner = "Scan dark";
-        self.editor.game.pending_lightbar = None;
+        self.hold_lamp([0, 0, 0], "Scan dark");
+        self.light_pads(&Lighting::Dark, true, Instant::now());
+    }
+
+    /// The room's lamp shows `rgb` because of `owner`, whatever the show says.
+    fn hold_lamp(&mut self, rgb: [u8; 3], owner: &'static str) {
+        let game = &mut self.editor.game;
+        game.active_lightbar = rgb;
+        game.active_flash = (0, 0);
+        game.lamp_owner = owner;
+    }
+
+    /// Tells every light bar that is to change what to show.
+    fn light_pads(&mut self, lighting: &Lighting, urgent: bool, now: Instant) {
+        // Worked out even with no hub: the wall, the simulator and the cards show it too.
+        let told = self.editor.pad_lights(lighting, urgent, now);
         if let Some(hub) = &self.live.gamepad {
-            if self.editor.game.last_sent_lightbar != Some(([0, 0, 0], 0, 0)) {
-                hub.set_lightbar([0, 0, 0], 0, 0);
-                self.editor.game.last_sent_lightbar = Some(([0, 0, 0], 0, 0));
-                self.editor.game.last_lightbar_sent_at = Some(Instant::now());
+            for (link, (rgb, on, off)) in told {
+                hub.set_lightbar_on(Some(link), rgb, on, off);
             }
         }
     }
 
-    /// Resolves `(target_rgb, flash_on, flash_off)` and whether to push immediately over HID,
-    /// enforcing the optical-scan dark lock, post-beacon dark hold, and scan reveal sweep sync.
-    pub(crate) fn resolve_lightbar_target(&mut self, now: Instant) -> (([u8; 3], u8, u8), bool) {
-        if let Some(over) = self
-            .live
-            .beacon
-            .as_ref()
-            .and_then(scan::beacon::BeaconScan::lightbar_override)
-        {
-            self.editor.game.active_lightbar = over.0;
-            self.editor.game.active_flash = (over.1, over.2);
-            self.editor.game.lamp_owner = "Locating controller";
+    /// Gives the light bars back before lumap closes: a lamp being located, or put out for a
+    /// scan, would otherwise stay as it is until it is switched off and on.
+    pub(crate) fn leave_lights_on(&mut self) {
+        if self.live.gamepad.is_none() || self.editor.project.blackout {
+            return;
+        }
+        self.live.beacon = None;
+        let light = self.editor.eval_lamp(self.editor.sources.time());
+        self.light_pads(&Lighting::Room(light), true, Instant::now());
+    }
+
+    /// Resolves what every controller's light bar is for now and whether it must be told
+    /// without delay, enforcing the lamp being located, the blackout, the optical-scan dark
+    /// lock, the hold after locating and the scan reveal's sweep.
+    pub(crate) fn resolve_lighting(&mut self, now: Instant) -> (Lighting, bool) {
+        if let Some(over) = self.live.beacon.as_ref().map(BeaconScan::lighting) {
+            let lit = matches!(&over, Lighting::Only(_, (rgb, _, _)) if *rgb != [0, 0, 0]);
+            let rgb = if lit { [255, 255, 255] } else { [0, 0, 0] };
+            self.hold_lamp(rgb, "Locating controller");
             self.editor.game.pending_lightbar = None;
             return (over, true);
         }
         if self.editor.project.blackout {
-            self.editor.game.active_lightbar = [0, 0, 0];
-            self.editor.game.active_flash = (0, 0);
-            self.editor.game.lamp_owner = "Blackout";
+            self.hold_lamp([0, 0, 0], "Blackout");
             self.editor.game.pending_lightbar = None;
-            return (([0, 0, 0], 0, 0), true);
+            return (Lighting::Dark, true);
         }
         if self.optical_scan_active() {
-            self.editor.game.active_lightbar = [0, 0, 0];
-            self.editor.game.active_flash = (0, 0);
-            self.editor.game.lamp_owner = "Scan dark";
+            self.hold_lamp([0, 0, 0], "Scan dark");
             self.editor.game.pending_lightbar = None;
-            return (([0, 0, 0], 0, 0), true);
+            return (Lighting::Dark, true);
         }
-        let reveal_rgb = self.editor.reveal.as_ref().and_then(|r| {
-            let moment = r.at(now)?;
-            let cx = self
-                .editor
-                .project
-                .game
-                .controller_location
-                .as_ref()
-                .and_then(|loc| scan::reveal::controller_reveal_x(loc, r, &self.editor.scans))?;
-            Some(scan::reveal::controller_lightbar(moment, cx))
-        });
-        if let Some(rgb) = reveal_rgb {
-            self.editor.game.active_lightbar = rgb;
-            self.editor.game.active_flash = (0, 0);
-            self.editor.game.lamp_owner = "Scan reveal";
+        let sweep = self.sweep_lights(now);
+        if let Some(first) = sweep.first() {
+            let rgb = first.1;
+            self.hold_lamp(rgb, "Scan reveal");
             self.editor.game.pending_lightbar = None;
-            let was_dark =
-                self.editor.game.last_sent_lightbar.map(|(c, _, _)| c) == Some([0, 0, 0]);
-            let is_dark = rgb == [0, 0, 0];
-            return ((rgb, 0, 0), was_dark != is_dark);
+            return (Lighting::Sweep(sweep.into_iter().collect()), false);
         }
         if self.live.beacon_dark_hold {
             if self.editor.show_mode
                 || self.editor.project.game.enabled
                 || self.editor.builtin_game_active()
                 || self.editor.game.pending_lightbar.is_some()
-                || (self.panels.workspace != Workspace::Rig && !self.panels.scan_sheet)
+                || !self.panels.scan_sheet
             {
                 self.live.beacon_dark_hold = false;
             } else {
-                self.editor.game.active_lightbar = [0, 0, 0];
-                self.editor.game.active_flash = (0, 0);
-                self.editor.game.lamp_owner = "Scan dark";
-                return (([0, 0, 0], 0, 0), true);
+                self.hold_lamp([0, 0, 0], "Scan dark");
+                return (Lighting::Dark, true);
             }
         }
         let explicit = self.editor.game.pending_lightbar.take().is_some();
         let target = self.editor.eval_lamp(self.editor.sources.time());
-        (target, explicit)
+        (Lighting::Room(target), explicit)
+    }
+
+    /// The colour a playing reveal's sweep gives each lamp it passes, by controller id.
+    fn sweep_lights(&self, now: Instant) -> Vec<(String, [u8; 3])> {
+        let Some((reveal, moment)) = self
+            .editor
+            .reveal
+            .as_ref()
+            .and_then(|r| Some((r, r.at(now)?)))
+        else {
+            return Vec::new();
+        };
+        self.editor
+            .room_lamps()
+            .into_iter()
+            .filter_map(|lamp| {
+                let place = lamp.place.as_ref()?;
+                let x = scan::reveal::controller_reveal_x(place, reveal, &self.editor.scans)?;
+                Some((lamp.id, scan::reveal::controller_lightbar(moment, x)))
+            })
+            .collect()
     }
 
     /// Keeps the `DS4Windows` / `XInput` controller hub running whenever Game Mode, Ambient/Interactive/Perform,
@@ -125,9 +149,11 @@ impl LumapApp {
             || self.live.beacon.is_some()
             || self.live.beacon_dark_hold
             || self.editor.reveal.is_some();
+        // A running game is played from any page, Design and Home too.
+        let playing = cfg.enabled || self.editor.builtin_game_active();
         let want = self.live.keep_awake
-            && (!self.panels.home || cfg.enabled || lamp_active || optical_or_reveal)
-            && (cfg.enabled
+            && (!self.panels.home || playing || lamp_active || optical_or_reveal)
+            && (playing
                 || matches!(
                     self.panels.workspace,
                     Workspace::Rig
@@ -150,6 +176,16 @@ impl LumapApp {
             return self.editor.game.gamepad_state;
         }
         self.live.gamepad_idle_since = None;
+        if self
+            .live
+            .gamepad_closing
+            .as_ref()
+            .is_some_and(|t| !t.is_finished())
+        {
+            // The last helper is still saying goodbye to the controllers: not two at once.
+            return self.editor.game.gamepad_state;
+        }
+        self.live.gamepad_closing = None;
         let freshly_started = self.live.gamepad.is_none();
         let hub = self
             .live
@@ -157,8 +193,9 @@ impl LumapApp {
             .get_or_insert_with(lumap_sources::live_input::gamepad::GamepadHub::start);
         let devices = hub.devices();
         let hints = hub.hints(&devices);
+        self.editor.game.pads.spare_light = hub.spare_light(&devices);
         if freshly_started {
-            self.editor.game.last_sent_lightbar = None;
+            self.editor.game.pads.forget_lights();
         }
         let pad = self.editor.set_pads(&devices);
         self.editor.game.pads.hints = hints;
@@ -183,43 +220,59 @@ impl LumapApp {
             since
         } else {
             hub.stop_rumble();
+            self.editor.let_go_of_pads();
             self.editor.game.pending_rumble = None;
-            self.editor.game.pads.pending_room_rumble = None;
+            self.editor.game.pads.live.hush();
             self.editor.game.pads.clip = None;
             self.live.gamepad_idle_since = Some(now);
             now
         };
         if now.saturating_duration_since(since) >= HUB_LINGER {
-            self.live.gamepad = None;
+            // Its helper is given a moment to stop the motors: not on this thread.
+            let hub = self.live.gamepad.take();
+            self.live.gamepad_closing = std::thread::Builder::new()
+                .name("lumap-pads-rest".into())
+                .spawn(move || drop(hub))
+                .ok();
             self.live.gamepad_idle_since = None;
-            self.editor.game.last_sent_lightbar = None;
-            self.editor.game.last_lightbar_sent_at = None;
+            self.editor.game.pads.forget_lights();
         }
     }
 
-    /// Sends pending rumble pulses immediately and throttles Room Lamp HID writes to 20 Hz.
+    /// Sends pending rumble pulses immediately and throttles light bar writes to 20 Hz.
     pub(crate) fn flush_gamepad_rumble(&mut self) {
         self.flush_gamepad_rumble_at(Instant::now());
     }
 
-    /// Sends pending rumble pulses immediately and throttles Room Lamp HID writes to 20 Hz at `now`.
+    /// Sends pending rumble pulses immediately and throttles light bar writes to 20 Hz, each
+    /// controller's on its own, at `now`.
     pub(crate) fn flush_gamepad_rumble_at(&mut self, now: Instant) {
         if self.live.gamepad.is_none() {
             return;
         }
         let suppressing_rumble = (self.editor.project.blackout || self.optical_scan_active())
             && self.live.beacon.is_none();
-        let (target, immediate) = self.resolve_lightbar_target(now);
+        let (lighting, immediate) = self.resolve_lighting(now);
+        self.light_pads(&lighting, immediate, now);
         let Some(hub) = &self.live.gamepad else {
             return;
         };
+        let player = self.editor.rumble_slots(&PadTarget::Player);
+        let clip_to = self
+            .editor
+            .game
+            .pads
+            .clip
+            .as_ref()
+            .map(|c| c.target.clone());
+        let clip_slots = clip_to.map_or_else(Vec::new, |to| self.editor.rumble_slots(&to));
         let pads = &mut self.editor.game.pads;
         if suppressing_rumble {
             hub.stop_rumble();
             self.editor.game.pending_rumble = None;
             self.editor.game.rumble_flash_until = None;
             self.editor.game.active_rumble_motors = (0.0, 0.0);
-            pads.pending_room_rumble = None;
+            pads.live.hush();
             pads.pending_identify = None;
             pads.clip = None;
         } else {
@@ -227,37 +280,20 @@ impl LumapApp {
                 if pulse.is_stop() {
                     hub.stop_rumble();
                 } else {
-                    hub.rumble_on(
-                        pads.rumble_slot(&PadTarget::Player),
-                        pulse.left,
-                        pulse.right,
-                        pulse.duration_ms,
-                        pulse.rate_hz,
-                    );
+                    for slot in player {
+                        send(hub, slot, pulse);
+                    }
                 }
             }
-            if let Some(p) = pads.pending_room_rumble.take() {
-                let slot = pads.rumble_slot(&PadTarget::Room);
-                hub.rumble_on(slot, p.left, p.right, p.duration_ms, p.rate_hz);
+            for (slot, pulse) in pads.take_buzzes(now) {
+                send(hub, Some(slot), pulse);
             }
             if let Some(id) = pads.pending_identify.take() {
-                let slot = pads.rumble_slot(&PadTarget::Id(id));
-                hub.rumble_on(slot, 0.8, 0.8, IDENTIFY_MS, 0.0);
+                if let Some(slot) = pads.rumble_slot(&PadTarget::Id(id)) {
+                    send(hub, Some(slot), RumblePulse::new(0.8, 0.8, IDENTIFY_MS));
+                }
             }
-            stream_clip(hub, pads, now);
-        }
-        if self.editor.game.last_sent_lightbar != Some(target) {
-            let due =
-                self.editor.game.last_lightbar_sent_at.is_none_or(|at| {
-                    now.saturating_duration_since(at) >= Duration::from_millis(50)
-                });
-            if immediate || due {
-                // The room pad's own light bar, when it is a Sony pad lumap reads directly.
-                let room = self.editor.game.pads.rumble_slot(&PadTarget::Room);
-                hub.set_lightbar_on(room, target.0, target.1, target.2);
-                self.editor.game.last_sent_lightbar = Some(target);
-                self.editor.game.last_lightbar_sent_at = Some(now);
-            }
+            stream_clip(hub, pads, &clip_slots, now);
         }
     }
 
@@ -288,8 +324,12 @@ impl LumapApp {
             if self.live.camera_busy {
                 self.live.camera_hold = None;
                 self.live.camera_warm_until = None;
-                self.camera.close();
+                if self.record.wants_camera() {
+                    // A film of a camera that is off would only go on with its last picture.
+                    self.editor.record_ask = Some(super::record::Ask::Stop);
+                }
             }
+            self.lend_cameras();
         }
         if let Some((sid, slow)) = &actions.closeup_surface {
             if let Some((proj, area)) = surface_projector_box(&self.editor, sid) {
@@ -316,6 +356,9 @@ impl LumapApp {
         }
         if actions.ambient_lint_all {
             super::lab::lint::refresh_all_ambient(&mut self.editor);
+        }
+        if actions.light_scan_again || actions.light_stays {
+            self.answer_light_notice(actions.light_stays);
         }
         if actions.follow_open_wizard {
             if let Some(a) = &mut self.live.moved_alert {
@@ -352,18 +395,23 @@ impl LumapApp {
     }
 }
 
-/// Sends this frame's level of the clip being played to its pad: when it changed, or every
+/// Sends one rumble to the pad on `slot` (`None`: the hub's first).
+fn send(hub: &lumap_sources::live_input::gamepad::GamepadHub, slot: Option<u8>, p: RumblePulse) {
+    hub.rumble_on(slot, p.left, p.right, p.duration_ms, p.rate_hz);
+}
+
+/// Sends this frame's level of the clip being played to its pads (`slots`): when it changed, or every
 /// [`CLIP_REFRESH`] (each command keeps the motors going for [`CLIP_STEP_MS`]); a stop once
 /// the clip has ended.
 fn stream_clip(
     hub: &lumap_sources::live_input::gamepad::GamepadHub,
     pads: &mut lumap_session::state::pads::PadRoster,
+    slots: &[Option<u8>],
     now: Instant,
 ) {
-    let Some(target) = pads.clip.as_ref().map(|c| c.target.clone()) else {
+    if pads.clip.is_none() {
         return;
-    };
-    let slot = pads.rumble_slot(&target);
+    }
     if let Some((l, r)) = pads.clip_motors(now) {
         let due = pads.clip_sent.is_none_or(|(at, pl, pr)| {
             now.saturating_duration_since(at) >= CLIP_REFRESH
@@ -371,11 +419,15 @@ fn stream_clip(
                 || (pr - r).abs() > 0.02
         });
         if due {
-            hub.rumble_on(slot, l, r, CLIP_STEP_MS, 0.0);
+            for slot in slots {
+                hub.rumble_on(*slot, l, r, CLIP_STEP_MS, 0.0);
+            }
             pads.clip_sent = Some((now, l, r));
         }
     } else {
-        hub.rumble_on(slot, 0.0, 0.0, 0, 0.0);
+        for slot in slots {
+            hub.rumble_on(*slot, 0.0, 0.0, 0, 0.0);
+        }
         pads.clip_sent = None;
     }
 }

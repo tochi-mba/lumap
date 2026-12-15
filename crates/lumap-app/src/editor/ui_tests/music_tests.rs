@@ -4,6 +4,7 @@
 
 use super::super::LumapApp;
 use super::*;
+use crate::editor::panels::steps::scrub::WAITS_LABEL;
 use crate::editor::Editor;
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
@@ -82,18 +83,18 @@ fn songs_are_added_listed_reordered_and_removed_on_show() {
         "each song's length beside it"
     );
     // A song is moved and removed through the row that is selected.
-    assert!(h.query_by_label("Remove song").is_none());
+    assert!(h.query_by_label("Remove sunrise").is_none());
     click(&mut h, "sunrise");
-    click(&mut h, "Move song down");
+    click(&mut h, "Move sunrise down");
     assert_eq!(labels(&h), vec!["midnight", "sunrise"]);
     assert_eq!(
         h.state().panels.song,
         Some(1),
         "the selection follows the song"
     );
-    click(&mut h, "Move song down");
+    click(&mut h, "Move sunrise down");
     assert_eq!(labels(&h), vec!["midnight", "sunrise"], "already last");
-    click(&mut h, "Move song up");
+    click(&mut h, "Move sunrise up");
     assert_eq!(labels(&h), vec!["sunrise", "midnight"]);
     // The music can be heard without the cues.
     click(&mut h, "Play music");
@@ -105,7 +106,7 @@ fn songs_are_added_listed_reordered_and_removed_on_show() {
     );
     click(&mut h, "Stop music");
     assert!(!h.state().editor.jukebox.playing());
-    click(&mut h, "Remove song");
+    click(&mut h, "Remove sunrise");
     assert_eq!(labels(&h), vec!["midnight"]);
     assert_eq!(h.state().panels.song, None);
     assert!(h.query_by_label("1 song · 1:00").is_some());
@@ -226,6 +227,33 @@ fn the_show_maker_makes_a_show_that_runs_from_go() {
 }
 
 #[test]
+fn the_bus_says_when_the_show_waits_for_go() {
+    let (mut h, _out) = on_show();
+    {
+        let e = &mut h.state_mut().editor;
+        for name in ["Opening", "Closing"] {
+            e.store_cue(name, 0.0);
+        }
+        assert!(e.set_cue_goes_on(0, true));
+        assert!(e.set_cue_goes_on(0, false));
+        // Its second was up a while ago.
+        let now = e.sources.time();
+        assert!(e.cue_go(0, now - 5.0));
+    }
+    settle(&mut h);
+    assert!(h.state().editor.cues.waiting.is_some());
+    assert!(h.query_by_label(WAITS_LABEL).is_some());
+    assert!(
+        h.query_by_label("Resume show").is_none(),
+        "GO is the button"
+    );
+    assert!(h.query_by_label("Pause show").is_none());
+    click(&mut h, "GO");
+    assert_eq!(h.state().editor.cues.current, Some(1));
+    assert!(h.query_by_label(WAITS_LABEL).is_none());
+}
+
+#[test]
 fn the_beat_strip_shows_what_was_heard_and_puts_the_tempo_right() {
     let (mut h, _out) = on_show();
     add_songs(&mut h, &["sunrise.flac"]);
@@ -308,7 +336,17 @@ fn a_cue_is_told_to_go_on_by_itself_and_the_check_names_missing_songs() {
         "a cue on the timeline shows when it goes"
     );
     click(&mut h, "Then go on by itself");
-    assert_eq!(h.state().editor.project.cues[0].follow_seconds, None);
+    let opening = h.state().editor.project.cues[0].clone();
+    assert!(opening.wait_for_go && !h.state().editor.cue_goes_on(0));
+    assert_eq!(
+        opening.follow_seconds,
+        Some(2.0),
+        "it waits for GO and keeps its time"
+    );
+    assert!(h.query_by_label("Follow after").is_none());
+    // The one after it says when it goes, and can be given another time.
+    click(&mut h, "Closing");
+    assert!(h.query_by_label("Goes at").is_some());
     // Songs whose files are gone are named before going live, with the way to the music.
     add_songs(&mut h, &["sunrise.flac"]);
     workspace(&mut h, "Rig");

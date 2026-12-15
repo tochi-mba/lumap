@@ -26,8 +26,8 @@ const STREAMS = typeof EventSource === 'function';
 
 const state = {
   role: 'full', name: '', params: {}, cues: [], current: null, recording: false,
-  transport: null, ambient: null, companion: null, game: null, assistant: null, style_packs: null,
-  secure_port: null,
+  transport: null, ambient: null, companion: null, game: null, assistant: null, style_packs: null, room_edges: null,
+  secure_port: null, wall: '',
 };
 const sync = {
   es: null, online: false, locked: false, retry: 0, retryTimer: null, watchdog: null,
@@ -337,7 +337,9 @@ function applyState(s) {
   state.game = s.game || null;
   state.assistant = s.assistant || null;
   state.style_packs = s.style_packs || null;
+  state.room_edges = s.room_edges || null;
   state.secure_port = s.secure_port || null;
+  state.wall = s.wall || '';
   applyRole(s.role);
   watchRoomLight();
   render();
@@ -512,6 +514,8 @@ function renderChrome() {
   rec.classList.toggle('live', state.recording);
   rec.textContent = state.recording ? 'REC - Stop' : 'Record';
   if (sync.online) setStatus(state.name || 'connected');
+  $('wall-line').hidden = !state.wall;
+  $('wall-line').textContent = state.wall;
   $('room-dot').hidden = !(state.ambient && state.ambient.showing);
   $('game-dot').hidden = !(state.game && state.game.active);
 }
@@ -619,7 +623,8 @@ function renderAmbient() {
   ambient.textContent = a.showing
     ? 'Ambient on - dismiss'
     : a.next_in != null ? `Ambient back in ${Math.ceil(a.next_in)}s` : 'Show ambient';
-  $('ambient-hold').classList.toggle('lit', !!a.held);
+  // Held means held off the wall, so the words say what the next press does.
+  $('ambient-hold').textContent = a.held ? 'Let the scene come back' : 'Keep the scene off';
   $('ambient-enabled').classList.toggle('lit', !!a.enabled);
   renderPacks();
   $('ambient-style-pack').value = a.style_pack || 'none';
@@ -629,6 +634,26 @@ function renderAmbient() {
     $('ambient-sound').textContent = a.sound ? 'Ambient sound: On' : 'Ambient sound: Muted';
     showRange('ambient-sound-level', 'ambient-sound-level-pct', '/ambient/sound_level', a.sound_level ?? 0.8);
   }
+}
+
+// The edges of the room the scans found, each a switch: pressed means lit. One lit by a surface
+// somebody made themselves is shown and left alone.
+let edgesShown = '[]';
+function renderEdges() {
+  const edges = Array.isArray(state.room_edges) ? state.room_edges : [];
+  if (JSON.stringify(edges) === edgesShown) return; // a button under a finger stays
+  edgesShown = JSON.stringify(edges);
+  $('edges').replaceChildren(...edges.map(e => {
+    const b = Object.assign(document.createElement('button'), { textContent: `${e.name}: ${e.on ? 'on' : 'off'}`, disabled: !!e.yours });
+    b.classList.add('chip');
+    b.classList.toggle('lit', !!e.on);
+    b.setAttribute('aria-pressed', String(!!e.on));
+    onTap(b, () => post('/api/room/edge', { projector: e.projector, id: e.id, on: !e.on }));
+    return b;
+  }));
+  const on = edges.filter(e => e.on).length;
+  $('edges-state').textContent = on ? `${on} lit` : '';
+  $('edges-card').hidden = !edges.length;
 }
 
 // The lamp's colour as #rrggbb: the one value lumap publishes, or its three channels.
@@ -677,6 +702,7 @@ function render() {
   renderTransport();
   renderBoards();
   renderAmbient();
+  renderEdges();
   renderLamp();
   renderCompanion();
   renderGame();

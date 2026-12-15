@@ -244,7 +244,7 @@ pub struct WallSimStaticData<'a> {
     /// RGBA8 packed `(white, black, unreached_trans, relief)` bytes of size `dims`.
     pub room_wb: &'a [u8],
     /// Packed `corr_uv` maps `[width, height, rgba_bytes]` per active projector slot (`0..=4`).
-    pub corr_uvs: Vec<(u32, u32, Vec<u8>)>,
+    pub corr_uvs: &'a [(u32, u32, Vec<u8>)],
 }
 
 struct Target {
@@ -377,7 +377,7 @@ impl WallSimGpu {
                 dims: [1, 1],
                 room_photo: &[0, 0, 0, 255],
                 room_wb: &[255, 0, 255, 0],
-                corr_uvs: Vec::new(),
+                corr_uvs: &[],
             };
             let target = self.build_target(&dummy);
             self.targets.insert(key.to_string(), target);

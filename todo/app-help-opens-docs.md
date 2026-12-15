@@ -4,8 +4,8 @@ title: Help in the app: a Help menu, a help link on each workspace and hard card
 status: open
 priority: 2
 area: app
-files: [crates/lumap-app/src/editor/panels/shell.rs, crates/lumap-app/src/editor/panels/command_palette.rs, crates/lumap-app/src/editor/panels/dialogs.rs, crates/lumap-app/src/editor/panels/start.rs, crates/lumap-app/src/editor/panels/settings.rs, crates/lumap-app/src/editor/shortcuts.rs, crates/lumap-sources/src/live_input/os.rs, installer/build.ps1, installer/lumap.iss, docs/manual.md]
-depends: [docs-site-generator, docs-manual-split-by-workspace]
+files: [crates/lumap-app/src/editor/panels/shell.rs, crates/lumap-app/src/editor/panels/command_palette.rs, crates/lumap-app/src/editor/panels/dialogs.rs, crates/lumap-app/src/editor/panels/start.rs, crates/lumap-app/src/editor/panels/settings.rs, crates/lumap-app/src/editor/shortcuts.rs, crates/lumap-sources/src/live_input/os.rs, installer/build.ps1, installer/lumap.iss, docs/get-started/window.md]
+depends: []
 added: 2026-12-14
 ---
 From the docs review of 2026-12-14.
@@ -61,3 +61,5 @@ Done looks like:
 - The topic table test fails on a dead page or anchor.
 - The installer carries the docs and the smoke test finds them.
 - The manual's page about the window says where Help is.
+
+Note (2026-12-15, doc-links): 2026-12-15, keyword audit: the topic table of point 2 is goes_to in docs/terms.json (docs-links-2-one-term-list), so do not write a second one: the help topics name a term there. docs-links-7-the-app-uses-the-same-list puts the term's sentence on the app's own labels and waits for this task. About 68 of the 156 terms on the app's screens have no tooltip or note where they stand; the Light Bridge page is ambient/room-lamp.md#light-bridge once docs-links-1-explain-every-name is done.

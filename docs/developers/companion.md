@@ -1,0 +1,129 @@
+---
+updated: 2026-12-15
+related: [companion-clients.md, mcp.md, ../interactive/companion.md]
+---
+# The companion API
+
+Put your own AI character on the wall over HTTP, OSC or MCP.
+
+Plug any external AI agent (a local **LLM**, which is an AI that reads and writes text, Python script, Node bot, OpenClaw/MCP client, or OSC controller) directly into **lumap** as a room-aware character that floats cleanly over mapped walls, displays a custom face or expressive avatar, speaks with legible bubbles (and optional TTS), shows structured info cards, reacts to the room camera, and automatically avoids blurry, shadowed, unmapped, or user-defined dead zones.
+
+---
+
+## Architecture overview
+
+1. **`lumap-core::companion`** (`mod.rs`, `safe_map.rs`, `sdk.rs`):
+   - Standardized config (`[companion]` in `.lumap.toml`): `enabled`, `name`, `projector`, `avatar_path`, `avatar_style`, `accent`, `screen_size`, `home`, `move_speed`, `auto_avoid_blur`, `max_blur_px`, `auto_avoid_shadows`, `min_light`, `auto_avoid_clutter`, `stay_on_mapped_surfaces`, `pause_during_show`, `idle_sleep_seconds`, `adaptive_text_scale`, `follow_camera`, `speak_audio`, `dead_zones`, `allowed_surfaces`, `blocked_surfaces`, `allow_camera_view`, `allow_ai_vision_override`, `allow_ambient_edits`, and granular `vision` (`CompanionVisionConfig`: `mode`, `simulate_blur`, `simulate_shadows`, `simulate_washout`, `mask_blurry_zones`, `mask_shadow_zones`, `mask_user_dead_zones`, `mask_unmapped_areas`, `mask_fill`, `include_self`, `annotate_*`, resolution).
+   - **`SafeMap`** (`48 × 27` spatial legibility solver): combines scan focus blur (`room_optics`), scan cast-shadow/light transmission, scanned high-clutter keep-dark regions (`AutoClutter`), mapped surface outlines (a quad's corners or a Bezier mesh's edge, not its bounding box, so the bare wall round a tilted or curved surface stays unmapped), per-surface allow/block policies, and user `DeadZone`s so every `move` command automatically clamps out of blurry, dark, cluttered, or keep-out regions to the nearest sharp, bright spot (`PlacementResult { position, clamped, blocked_by, legibility, surface }`), and exposes per-surface `surface_stats` plus merged `excluded_rects`.
+   - **`SafeSpot` hints**: computes up to 6 legible anchor positions across mapped surfaces so agents know immediately where text is crispest.
+
+2. **`lumap-sources::companion`**:
+   - Renders `640 × 640` RGBA tiles over transparent margins (`alpha = 0` outside the avatar/bubble/card) so no opaque rectangle ever blocks the projected room.
+   - Supports uploaded portrait faces (`PNG`/`JPEG`) masked inside a glowing circle, four procedural styles (`face`, `orb`, `minimal`, `retro`), seven moods (`neutral`, `happy`, `thinking`, `listening`, `speaking`, `alert`, `sleepy`), adaptive speech-bubble text scaling on softer walls (`adaptive_text_scale`), wrapped speech bubbles with pointer tail, and structured progress/bullet cards.
+
+3. **`lumap-app`: Interactive -> Wall Residents**:
+   - The Interactive workspace's right rail is **Wall Residents**: the room's characters in one place, unaffected by what is selected on the canvas. The **Creatures** card adds a Mote pet (*Add Mote Pet*) or a 3D illusion (*Add 3D illusion*), puts it on a surface (*Show creature on*), and holds its full settings (pose, mood, path, scale, colour, waypoints, patrol speed, *Snap path to scanned ledge*, and *Roam every ledge*: one patrol over every ledge the scan found, left to right and back, leaping in an arc across the gaps between them). Picking a Mote selects it and draws its path on the canvas, each waypoint a handle to drag (*Mote waypoint N*); when the companion is on, the card warns if Mote's path crosses the companion's keep-out zones.
+   - The **AI Companion** card is the Companion Studio, four tabs that go a step further each:
+     - **Appearance & Rig**: name, target projector, face image, style, accent, mood and screen size, and **Animated face** (*Face animation*: *Still face*, *Sprite sheet* with its image, columns, rows, or *Layered parts* with head, eyes open/shut and mouth shut/open layers; blink interval, talk frames per second and head bob). *Browse* picks each image.
+     - **Presence & Boundaries**: where it is now, *Move to clearest spot*, *Return home*, camera awareness, *Where it goes* and *What it avoids*, the blur and light thresholds in **Simple** (one *Strictness* slider, relaxed to strict: 24 px of blur and 15 % light up to 6 px and 60 %) or **Studio** mode (*Maximum blur threshold*, *Min light*), the dead zones, and the per-surface allow/block chips.
+     - **Voice & Senses**: speech bubbles, *Tell the companion*, *Voice and text* (TTS, adaptive text size, idle sleep), **Privacy** (*Private*: no microphone, camera or wall view; *Ask first*: the microphone only while *Talk now* is on and the simulated wall, never the camera; *Open room*: the wake word and the camera; *Custom* when mixed by hand), **Microphone** (*Listen through the microphone*, *Push to talk*, *Mute microphone*, *Wake word*, *Talk now*), and **What your AI sees**.
+     - **Connect AI (MCP & SDK)**: *Run the companion API and MCP server* (the phone remote's server, switched on in place), what the AI may do (*Companion only*, *Companion and show*, *Everything*: the MCP profiles), *Copy MCP endpoint*, *Copy Claude Desktop set-up* and *Copy Cursor set-up* (the `mcpServers` text with this computer's token), the list of MCP tools, and the SDK export.
+   - When the room camera is active (`follow_camera != Off`), tracked hands/motion are mapped through the scan correspondence into projector space so the companion gazes toward the user or repositions onto the cleanest surface beside them. Room presence transitions, clamped placements, finished speech, notifications, and vision updates are recorded in a reactive ring buffer readable from `/api/companion/events` and `/lab/companion/events.json`.
+
+---
+
+## Standardized APIs
+
+### Phone Remote / Local HTTP API (`lumap.companion.v1`)
+
+Start the phone remote with *Start remote* on the **Phone remote** card (Perform, **Control** tab) (`http://<host>:<port>`):
+
+| Method & Path | Payload | Purpose |
+|---|---|---|
+| `GET /api/companion` | - | Returns live `position`, `target`, `mood`, `placement`, `camera_person`, `surfaces`, `vision`, `surface_policy`, `permissions`, `dead_zones`, and `safe_spots`. |
+| `GET /api/companion/view.png` | - | Returns the rendered PNG frame of what lumap exposes to the AI (simulated wall, clean projector, split compare, or masked cutout). |
+| `GET /api/companion/zones` | - | Returns per-surface legibility stats (`SurfaceZoneStats`), blurry/shadow/clutter/unmapped rect clusters, scanned `room_features`, and active policies. |
+| `GET /api/companion/events` | `?since=<seq>` | Returns incremental room/companion events (`person_entered`, `person_left`, `placement_clamped`, `notification`, `speech_finished`, `vision_changed`, `ambient_changed`, `user_message`). |
+| `POST /api/companion/vision` | `{"mode"?: "simulated_wall", "mask_blurry_zones"?: true, "mask_fill"?: "transparent", ...}` | Updates granular vision simulation, zone masking, annotations, and resolution. |
+| `POST /api/companion/surfaces` | `{"allow"?: ["wall"], "block"?: ["lamp"], "clear"?: false}` | Sets allow/block surface policy for the AI companion. |
+| `POST /api/companion/move` | `{"x": 0.4, "y": 0.5, "surface"?: "...", "size"?: [0.24, 0.24], "instant"?: false}` | Move safely (automatically clamped out of blurry/shadowed/user dead zones). |
+| `POST /api/companion/say` | `{"text": "Hello!", "mood"?: "happy", "duration"?: 6.0, "speak"?: true}` | Show a speech bubble and optionally speak aloud via OS TTS. |
+| `POST /api/companion/card` | `{"title": "Build", "body": "...", "bullets": [...], "progress": 0.8, "clear"?: false}` | Display or clear a structured card beneath the avatar. |
+| `POST /api/companion/mood` | `{"mood": "thinking"}` | Change expression (`neutral`, `happy`, `thinking`, `listening`, `speaking`, `alert`, `sleepy`). |
+| `POST /api/companion/avatar` | `{"path": "C:/path/to/face.png"}` | Load a custom face portrait (empty restores procedural face). |
+| `POST /api/companion/avatar_rig` | `{"rig": {"kind": "sprite_sheet", "path": "...", "cols": 4, "rows": 7}}` or `{"clear": true}` | Animate the face with a sprite sheet or layered parts. |
+| `POST /api/companion/dead_zones` | `{"label": "Window", "rect": [0, 0, 0.25, 0.3], "reason": "window"}` | Add, `{"remove": "<id>"}`, or `{"clear": true}` user dead zones. A zone added here is a rectangle; one made by *Block surface* also carries the surface's `outline` (points round its edge inside `rect`), and only the outline is kept out, so the bare wall round a tilted or curved surface stays usable. |
+| `GET /api/companion/ambient` | - | The ambient scene in plain words: `pieces` (id, surface, `shows` such as `"clock"` or `"globe"`, zone, visible, `drawn_now`), the room's `surfaces` (id, name, `nicknames`, scanned `features`, `number`, `projector`, `center`, `size`, `area`, `across`), `can_put` (widgets, looks, 3D illusions, soundscapes), and `may_change` / `why_not`. |
+| `POST /api/companion/ambient` | `{"op": "remove", "shows": "the clock"}` | Change the ambient scene by name (see below). `200 {"ok": true, "will": "..."}`; `409 {"error", "candidates"}` when a place or piece is unclear; `403` while a show has the room or when the person has not allowed it; `503` while the companion is off. |
+| `GET /api/companion/events` (`ambient_changed`) | - | Each ambient change (or a refusal when it was applied) is told back as an `ambient_changed` event. |
+| `GET /api/companion/events` (`user_message`) | - | What the person typed in *Tell the companion* (see below): `data.text`, `data.answered_by`. |
+
+### Being told things from lumap (`user_message`)
+
+The companion card has a **Tell the companion** box. What the person types there is published on the event feed (`/api/companion/events`, `/lab/companion/events.json`, the MCP `companion_events` tool) as a `user_message` event: `{"kind": "user_message", "message": "The person says: ...", "data": {"text": "...", "from": "lumap", "answered_by": "outside_ai" | "copilot" | "nobody"}}`.
+
+- **One answer, never two.** lumap counts an outside AI as connected while something has read the event feed (over any of the three) in the last 30 seconds, and marks the message `outside_ai`; an outside AI answers only those (`messages()` in the SDK clients). Otherwise, when the Co-Pilot is turned on in Settings, the message is marked `copilot` and lumap's own Co-Pilot answers it. The card says which of the two will answer before anything is sent; `nobody` means neither is there yet.
+- **The Co-Pilot's answer** is an ordinary Co-Pilot run on the message with the ambient commands. An ambient-only change (`ambient_add_piece` ... `ambient_set_piece`) is made without an approval card only while *Let the AI change the ambient scene* is on and no show has the room; anything else it proposes asks in the Co-Pilot panel as usual. When the run ends, the companion says what it did (or why it could not) in a speech bubble; a step waiting for the person's OK is said once too.
+- **Privacy**: a message goes to the event feed and, when the Co-Pilot answers, to the Anthropic API under the key set up for the Co-Pilot, the same as the Co-Pilot's own box. Messages are kept in memory only, never written to disk, and are separate from `notification` events, which never carry a notification's words.
+- Microphone transcripts (the optional `LUMAP_STT_CMD` helper) stay `user_speech` events.
+
+### Changing the ambient scene by name (no camera needed)
+
+The companion's AI can customise what the room shows between shows the way a person asks for it: "I don't like the clock", "put a globe on the wall in front", "put the globe on surface 2", "on the shelf". Read `GET /api/companion/ambient` first: it names every piece and every surface. Then post one request:
+
+| `op` | Fields | Example |
+|---|---|---|
+| `put` | `what`, `place`, `zone?` | `{"op": "put", "what": {"illusion": "globe"}, "place": "surface 2"}` |
+| `remove` | `piece` or `shows` or `place`, `all?` | `{"op": "remove", "shows": "the clock"}` |
+| `replace` | `piece` / `shows` / `place`, `what` | `{"op": "replace", "shows": "clock", "what": {"look": "Starfield"}}` |
+| `move` | `piece` / `shows` / `place`, `to`, `zone?` | `{"op": "move", "shows": "globe", "to": "the shelf"}` |
+| `set` | `piece` / `shows` / `place`, `visible?`, `day_parts?` | `{"op": "set", "shows": "globe", "day_parts": ["evening"]}` |
+| `show` / `hide` | - | `{"op": "hide"}` |
+
+- **`what`** is one of `{"widget": "clock"}` (also `hands clock`, `now playing`, `devices`, `timer pomodoro`, `countdown`, `moon sun`, `photo frame`, `quote of day`, `todo list`, `message board`, `weather local`), `{"look": "Candlelight"}`, `{"illusion": "globe"}` (also `box hole`, `sprite`), `{"soundscape": "rain"}` (given to the piece already on that place), or `{"name": "..."}` for any of them.
+- **A place** is a surface's id, its name in words (`wall-left` is "the left wall"), one of its **nicknames** (set in the surface inspector, or with the `set_surface_nicknames` command), `"surface N"` (the `number` the listing gives), a **scanned feature** on it (with a scan, the edges and corners it found, by name such as `long ledge, upper left`; the listing gives each surface's `features`; a feature on more than one surface comes back with the candidates), or a position worked out from where the surfaces sit on the projectors: `left`, `right`, `top`, `bottom`, `middle`, `smallest`, and `in front` / `main` / `biggest` (the largest, most central). Words that are not positions narrow the choice ("the wall in front" looks among surfaces with "wall" in their name or nicknames). No camera or scan is needed: without a scan there are simply no features.
+- **`zone`** is `whole`, `middle`, `top`, `bottom`, `left`, `right` or a corner (`top left`); without one a widget finds a free, sharp spot by itself and anything else takes the whole surface.
+- **Unclear is never guessed**: "surface 2" when one surface is numbered 2 and another is called `surface-2`, two clocks for "the clock" (say `"all": true` to take both), or an unknown place, come back as `409` with the `candidates` so the AI can ask the person which.
+- **One undo step each**, named `Companion: ...` in the editor's undo list, kept in the room's ambient file like any ambient edit. Nothing changes while a show has the room (a running cue list, music, a fade).
+- **Permission**: *Let the AI change the ambient scene* in the studio's Voice & Senses tab (beside *Allow AI to access live camera*), on by default; `allow_ambient_edits` in `[companion]`.
+
+The same requests are MCP tools in the `companion` profile (`companion_ambient`, `companion_ambient_change` with the request as its arguments), `/lab/act` (`{"do": "companion", "ambient": {...}}`), and command-bus commands that the Co-Pilot and the MCP `show` / `studio` profiles get (`ambient_add_piece`, `ambient_remove_piece`, `ambient_replace_piece`, `ambient_move_piece`, `ambient_set_piece`, `set_surface_nicknames`, and the `ambient` query).
+
+### MCP
+
+`POST /api/companion/mcp` (Streamable HTTP, `?token=` or `Authorization: Bearer`) and `lumap mcp-companion --remote <host:port> --token <token> [--profile companion|show|studio]` (stdio) serve the same tools. The `companion` profile has:
+
+- reading: `companion_state`, `companion_zones`, `companion_view` (PNG), `companion_events`, `companion_ambient`;
+- acting: `companion_move`, `companion_say`, `companion_card`, `companion_mood`, `companion_ambient_change`;
+- setting up (the same bodies as the `POST /api/companion/*` routes): `companion_avatar`, `companion_avatar_rig`, `companion_vision`, `companion_surfaces`, `companion_dead_zones`.
+
+`show` and `studio` add tools generated from the command bus: `lumap_<command>` for each command the profile allows (run straight away), `lumap_query_state`, `lumap_query_cues`, `lumap_query_command_schema`, and `lumap_preview`. `lumap_preview` takes `{"command": {"cmd": "set_param", "address": "/surface/logo/opacity", "value": 0.25}}` (the same fields as the command's own tool) and answers what it would do without doing it, worked out by the editor: `ok` (or `refused` with why, from the bus's dry run as the MCP actor), `diff` (`path`, `before`, `after` lines, as on the Co-Pilot's approval card) and `ghost` (each touched surface's outline in normalised output space, `added`, `changed` or `removed`). The show, its undo history and its unsaved flag are left alone; if the editor does not answer within 2 seconds the call returns an error. The studio's Connect AI tab copies the set-up for Claude Desktop (`claude_desktop_config.json`: runs `lumap mcp-companion`) and Cursor (`.cursor/mcp.json`: the HTTP endpoint).
+
+### Lab API (`POST /lab/act` & `GET /lab/*`)
+
+`/lab/state` exposes the same `companion` snapshot under `.companion`.
+`GET /lab/companion/view.png` renders the view on demand with optional query overrides (`mode`, `blur`, `shadows`, `washout`, `mask_blur`, `mask_shadow`, `mask_dead`, `mask_unmapped`, `mask_fill`, `self`, `surfaces`, `dead`, `spots`, `w`, `h`), `GET /lab/companion/zones.json` returns spatial legibility analytics and scanned `room_features`, and `GET /lab/companion/events.json?since=<seq>` returns buffered reactive companion events.
+`POST /lab/act` accepts `{"do": "companion", ...}` (works offline and while live):
+`enabled`, `name`, `avatar`, `x`, `y`, `surface`, `size`, `say`, `mood`, `card_title`, `card_body`, `clear_card`, `speak`, `follow_camera`, `add_dead_zone`, `remove_dead_zone`, `max_blur_px`, `auto_avoid_blur`, `auto_avoid_shadows`, `auto_avoid_clutter`, `pause_during_show`, `idle_sleep_seconds`, `adaptive_text_scale`, `vision`, `allow_surfaces`, `block_surfaces`, `clear_surface_filters`, `allow_camera_view`, `allow_ai_vision_override`, `allow_ambient_edits`, `ambient` (an ambient request as above), `export_sdk`.
+
+### OSC (`UDP`)
+
+- `/companion/enabled` (`0` or `1`)
+- `/companion/x` (`0.0..1.0`)
+- `/companion/y` (`0.0..1.0`)
+- `/companion/surface` (surface id string)
+- `/companion/say` (text string)
+- `/companion/mood` (mood string)
+
+---
+
+## Drop-in SDK Export
+
+Click **Export Companion SDK…** in the studio's Connect AI tab (or `{"do": "companion", "export_sdk": "<dir>"}`) to write:
+- `companion_protocol.json` (schema + current room `safe_spots` + `dead_zones`)
+- `lumap_companion.py` (zero-dependency `CompanionClient`)
+- `lumap_companion.mjs` (zero-dependency ES module `CompanionClient`)
+- `README.md`
+- `mcp_tools.json` (every MCP tool with its input schema, and the endpoint)
+- `avatar_rig_examples.json` (a sprite-sheet and a layered rig to post to `avatar_rig`)
+- `claude_desktop_config.json` and `cursor_mcp.json` (client set-up with `PASTE_YOUR_LUMAP_TOKEN` in place of the token, since the folder may be shared)

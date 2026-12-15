@@ -3,6 +3,8 @@
 use super::super::super::playlist::PlaylistAction;
 use super::super::{Actions, PanelState};
 use super::controllers::card;
+use super::music_menus::{setlist_show, RECORDING_OFF};
+use crate::settings::RecordPolicy;
 use eframe::egui::{self, RichText};
 use lumap_core::playlist::PlaylistPhase;
 
@@ -75,9 +77,10 @@ pub fn open_last(
 #[allow(clippy::too_many_lines)]
 pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions) {
     let last = state.last_setlist.clone();
+    let may_record = state.record_policy != RecordPolicy::Off;
     let runner = &mut state.playlist;
     let pill_text = match &runner.phase {
-        PlaylistPhase::Idle => format!("{} shows", runner.playlist.entries.len()),
+        PlaylistPhase::Idle => lumap_core::words::count(runner.playlist.entries.len(), "show"),
         PlaylistPhase::Countdown { index, remaining } => {
             format!("{} in {:.0}s", index + 1, remaining.ceil().max(0.0))
         }
@@ -95,7 +98,7 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
         PlaylistPhase::Finished => "Done".into(),
     };
     let active = runner.phase.is_active();
-    card(ui, "Show playlist", &pill_text, active, |ui| {
+    card(ui, "Setlist", &pill_text, active, |ui| {
         ui.horizontal_wrapped(|ui| {
             if ui
                 .button("+ Current show")
@@ -113,7 +116,7 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
             }
             if !runner.playlist.entries.is_empty()
                 && !active
-                && crate::theme::primary_button(ui, "Play from start").clicked()
+                && ui.button("Play from start").clicked()
             {
                 actions.playlist = Some(PlaylistAction::PlayFrom(0));
             }
@@ -148,7 +151,9 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
                     egui::Label::new(RichText::new(format!("{}. {title}", i + 1)).strong())
                         .sense(egui::Sense::click()),
                 );
-                name.context_menu(|ui| super::music_menus::setlist_show(ui, runner, actions, i));
+                name.context_menu(|ui| {
+                    setlist_show(ui, runner, actions, i, may_record);
+                });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .small_button("Remove")
@@ -177,7 +182,7 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
             };
             ui.horizontal_wrapped(|ui| {
                 let mut gap = entry.gap_seconds;
-                let gap_lbl = ui.label(RichText::new("Gap (s)").weak().small());
+                let gap_lbl = ui.label(RichText::new("Pause between shows").weak().small());
                 if ui
                     .add(
                         egui::DragValue::new(&mut gap)
@@ -191,7 +196,7 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
                     entry.gap_seconds = gap;
                 }
                 let mut cd = entry.countdown_seconds;
-                let cd_lbl = ui.label(RichText::new("Countdown (s)").weak().small());
+                let cd_lbl = ui.label(RichText::new("Count down before each").weak().small());
                 if ui
                     .add(
                         egui::DragValue::new(&mut cd)
@@ -204,8 +209,15 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
                 {
                     entry.countdown_seconds = cd;
                 }
-                ui.checkbox(&mut entry.record, "Record this show");
+                ui.add_enabled(
+                    may_record,
+                    egui::Checkbox::new(&mut entry.record, "Record this show"),
+                )
+                .on_disabled_hover_text(RECORDING_OFF);
             });
+        }
+        if !may_record {
+            ui.label(RichText::new(RECORDING_OFF).weak().small());
         }
     });
 }

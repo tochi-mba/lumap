@@ -110,14 +110,19 @@ impl LumapApp {
         let pad = self.sync_gamepad();
         let game_active = self.editor.builtin_game_active();
         if game_active {
+            let up_launches = self
+                .editor
+                .builtin_game_kind()
+                .is_some_and(lumap_core::arcade::GameKind::up_launches);
             let mut input = if typing {
                 lumap_core::arcade::ArcadeInput::default()
             } else {
                 ctx.input_mut(|i| {
                     let launch = i.consume_key(egui::Modifiers::NONE, egui::Key::Space)
                         || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
-                        || i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
-                        || i.consume_key(egui::Modifiers::NONE, egui::Key::W);
+                        || (up_launches
+                            && (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
+                                || i.consume_key(egui::Modifiers::NONE, egui::Key::W)));
                     let restart = i.consume_key(egui::Modifiers::NONE, egui::Key::R);
                     lumap_core::arcade::ArcadeInput {
                         left: i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A),
@@ -275,6 +280,10 @@ impl LumapApp {
             self.panels.golive = true;
         }
         if k.escape {
+            // Placing a lamp by hand is given up before a tool is put down or a game ended.
+            if self.editor.game.pads.placing.take().is_some() {
+                return;
+            }
             if self.canvas.tool != super::canvas::Tool::Edit {
                 self.canvas.tool = super::canvas::Tool::Edit;
                 self.canvas.picked = None;
@@ -306,7 +315,8 @@ impl LumapApp {
             }
             return;
         }
-        if k.ambient && self.editor.current_ambient_drawable() {
+        // A dark scene still has the wall: the key sends it away too.
+        if k.ambient && (self.editor.current_ambient_drawable() || self.editor.ambient.showing()) {
             self.editor.ambient_toggle();
         }
         if k.mute {
@@ -429,8 +439,8 @@ impl LumapApp {
 }
 
 /// Reads this frame's shortcuts. While a text field has focus, only the Ctrl shortcuts that
-/// do not edit text (save, open, new) and F10 are taken; every other key, Backspace, Delete,
-/// Ctrl+Z and the arrows included, is left for the field. The Shift variants are matched
+/// do not edit text are taken (`panels::KEYS_WHILE_TYPING`); every other key, F10, Backspace,
+/// Delete, Ctrl+Z and the arrows included, is left for the field. The Shift variants are matched
 /// before the plain ones, because egui's matching ignores an extra Shift: otherwise
 /// Ctrl+Shift+Z would undo and Ctrl+Shift+S would save.
 fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Shortcuts {
@@ -532,5 +542,68 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
         order_down,
         select_all,
         zoom_selection,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Key, Modifiers};
+
+    /// What `read_keys` takes from one key press.
+    fn pressed(key: Key, modifiers: Modifiers, typing: bool) -> String {
+        let ctx = egui::Context::default();
+        let mut took = String::new();
+        let input = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            }],
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            let keys = ui.ctx().input_mut(|i| read_keys(i, typing, false));
+            if took.is_empty() {
+                took = format!("{keys:?}");
+            }
+        });
+        // Nothing is drawn here, and egui insists that its textures are not forgotten.
+        output.textures_delta.clear();
+        took
+    }
+
+    /// `Ctrl+Shift+S` as egui has it.
+    fn chord(text: &str) -> (Key, Modifiers) {
+        let mut modifiers = Modifiers::NONE;
+        let mut key = Key::Space;
+        for part in text.split('+') {
+            match part {
+                "Ctrl" => modifiers = modifiers | Modifiers::CTRL | Modifiers::COMMAND,
+                "Shift" => modifiers |= Modifiers::SHIFT,
+                // A range is tried at its first key.
+                name => {
+                    let first = name.split('\u{2013}').next().unwrap_or(name);
+                    key = Key::from_name(first).unwrap_or(Key::F35);
+                }
+            }
+        }
+        (key, modifiers)
+    }
+
+    #[test]
+    fn only_the_listed_keys_act_while_a_field_has_the_keyboard() {
+        let nothing = format!("{:?}", Shortcuts::default());
+        for listed in panels::KEYS_WHILE_TYPING {
+            let (key, modifiers) = chord(listed);
+            assert_ne!(pressed(key, modifiers, true), nothing, "{listed}");
+        }
+        for field in ["F10", "Space", "B", "Delete", "Ctrl+Z", "Ctrl+A", "Ctrl+D"] {
+            let (key, modifiers) = chord(field);
+            assert_eq!(pressed(key, modifiers, true), nothing, "{field}");
+            assert_ne!(pressed(key, modifiers, false), nothing, "{field}");
+        }
     }
 }

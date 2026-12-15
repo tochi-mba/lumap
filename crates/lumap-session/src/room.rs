@@ -8,10 +8,12 @@
 //! render loop only ever picks up the newest frame.
 
 use super::scan::ScanData;
-use super::vision::{PaintFloor, Shared as VisionShared, OFF_CANVAS};
+use super::vision::{PaintFloor, Seen, Shared as VisionShared, OFF_CANVAS};
+use lumap_core::game::ControllerLocation;
 use lumap_core::geom::Vec2;
-use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
+use lumap_core::project::{Brush, CameraRole, PaintInput, RoomEffect, SourceKind};
 use lumap_sources::{Frame, FrameSource};
+use lumap_vision::room_fx::Lamp;
 use lumap_vision::{letters, paint, physics, shadow, shadowplay, trace, Gray, Rgba};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -20,8 +22,9 @@ use std::time::{Duration, Instant};
 
 pub mod fields;
 pub mod light_fx;
+mod listening;
 mod nature;
-mod shadows;
+pub(crate) mod shadows;
 pub mod signals;
 mod solids;
 #[cfg(test)]
@@ -473,13 +476,11 @@ fn room_solids<'a>(state: &'a mut State, scan: Option<&ScanData>) -> Option<&'a 
     state.solids.as_ref()
 }
 
-/// Camera pixel → source pixel, through the scan.
-fn to_source(scan: &ScanData, cam: Vec2, size: (u32, u32)) -> Option<Vec2> {
-    let p = scan.corr.sample(cam)?;
-    Some(Vec2::new(
-        p.x * f64::from(size.0) / f64::from(scan.corr.proj_w),
-        p.y * f64::from(size.1) / f64::from(scan.corr.proj_h),
-    ))
+/// Where `at` in the picture `seen` was read from is on the source, through the map the scan
+/// holds for that camera. `None` for a camera the scan does not know.
+fn to_source(scan: &ScanData, seen: &Seen, at: Vec2, size: (u32, u32)) -> Option<Vec2> {
+    let n = scan.eye(&seen.camera)?.see(at, seen.size)?;
+    Some(Vec2::new(n.x * f64::from(size.0), n.y * f64::from(size.1)))
 }
 
 /// Where a fingertip a drawing camera sees is, across and down a `0..=1` square. A drawing
@@ -506,10 +507,14 @@ fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<
     }
     let vision = inputs.vision.as_ref()?;
     let seen = vision.seen.lock().unwrap_or_else(PoisonError::into_inner);
+    if seen.stale(Instant::now(), vision.delay()) {
+        // The camera stopped: the pen is lifted, wherever it was last seen.
+        return None;
+    }
     match input {
         PaintInput::Light => {
             let scan = inputs.scan.as_ref()?;
-            seen.spot.and_then(|(p, _)| to_source(scan, p, size))
+            seen.spot.and_then(|(p, _)| to_source(scan, &seen, p, size))
         }
         PaintInput::Hand => {
             let pinching = seen
@@ -529,35 +534,22 @@ fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<
                 ));
             }
             let scan = inputs.scan.as_ref()?;
-            to_source(scan, tip, size)
+            to_source(scan, &seen, tip, size)
         }
     }
 }
 
-/// Maps a pinching fingertip `tip` in `vision_cam` coordinates (`cam_size`) onto normalised
-/// projector coordinates (`[0..1]^2`) for `scan`, avoiding cross-camera `scan.corr` warping when
-/// `vision_cam` is a dedicated drawing camera different from `scan.stats.camera`. A drawing
-/// camera's picture is mirrored, as it is for paint.
+/// Where a fingertip `tip` in the picture `seen` was read from is on the projector of `scan`,
+/// across and down from 0 to 1: through the map the scan holds for that camera. A camera it
+/// does not know places nothing on the wall, unless the show says it `draws`: that one's
+/// picture is the whole wall, mirrored, as it is for paint.
 #[must_use]
-pub fn map_hand_to_projector(
-    scan: &ScanData,
-    tip: Vec2,
-    cam_size: (u32, u32),
-    vision_cam: Option<&str>,
-) -> Option<Vec2> {
-    let separate_draw_cam =
-        vision_cam.is_some_and(|c| !scan.stats.camera.is_empty() && c != scan.stats.camera);
-    if separate_draw_cam {
-        if let Some(n) = mirrored(tip, cam_size) {
-            return Some(n);
-        }
+pub fn map_hand_to_projector(scan: &ScanData, seen: &Seen, tip: Vec2, draws: bool) -> Option<Vec2> {
+    match scan.eye(&seen.camera) {
+        Some(eye) => eye.see(tip, seen.size),
+        None if draws => mirrored(tip, seen.size),
+        None => None,
     }
-    scan.corr.sample(tip).map(|p| {
-        Vec2::new(
-            p.x / f64::from(scan.corr.proj_w),
-            p.y / f64::from(scan.corr.proj_h),
-        )
-    })
 }
 
 /// Whether a source watches the camera for people's shadows: a room effect that needs them,
@@ -592,14 +584,12 @@ fn shadow_mask(inputs: &Inputs, kind: &SourceKind, size: (u32, u32)) -> Gray {
     let (Some(scan), Some(vision)) = (&inputs.scan, &inputs.vision) else {
         return Gray::new(w, h);
     };
-    let mask = vision
-        .seen
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .shadows
-        .get(&scan.projector)
-        .cloned();
-    let Some(mask) = mask else {
+    let (mask, eye) = {
+        let seen = vision.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        let mask = seen.shadows.get(&scan.projector).cloned();
+        (mask, scan.eye(&seen.camera))
+    };
+    let (Some(mask), Some(eye)) = (mask, eye) else {
         return Gray::new(w, h);
     };
     let (sx, sy) = (
@@ -607,7 +597,7 @@ fn shadow_mask(inputs: &Inputs, kind: &SourceKind, size: (u32, u32)) -> Gray {
         f64::from(scan.corr.proj_h) / f64::from(h),
     );
     shadow::to_projector(&mask, w, h, &|p: Vec2| {
-        scan.map.sample(Vec2::new(p.x * sx, p.y * sy))
+        eye.map.sample(Vec2::new(p.x * sx, p.y * sy))
     })
 }
 
@@ -643,31 +633,24 @@ fn backlit(effect: RoomEffect) -> bool {
     matches!(effect, RoomEffect::ShadowFill | RoomEffect::ShadowMonsters)
 }
 
-/// The beat of the song the jukebox is heard playing, at clock time `now` of the room's
-/// ear, when the show maker listened to it; `None` while no listened song is heard, so the
-/// ear guesses from the level. The jukebox says where a song is only once its sound has been
-/// heard and the cues put in step with it, so a song that starts late never beats early.
-fn song_beat(editor: &super::Editor, now: f64) -> Option<signals::KnownBeat> {
-    let (track, into) = editor.jukebox.heard_place()?;
-    let path = &editor.project.soundtrack.tracks.get(track)?.path;
-    let song = editor.project.beatmap.song(path)?;
-    signals::known_beat(song, into, now)
-}
-
 /// The live room and paint sources the app has attached, by source id.
 #[derive(Default)]
 pub struct Runtime {
     attached: HashMap<String, (SourceKind, Arc<Mutex<Inputs>>)>,
     epoch: Option<u64>,
     sim_pointer: Option<(String, [f32; 2], bool)>,
+    /// What the desk's own camera reports, while somebody draws with their hands there.
+    desk: Option<Arc<VisionShared>>,
     /// What each projector shows behind its shadow effects, and when the app said so.
     backdrops: HashMap<String, (Instant, Arc<Gray>)>,
     /// When the runtime first synced: the clock its ear and trigger follow.
     born: Option<Instant>,
     /// Follows the room's sound for the effects.
     ear: signals::Ear,
-    /// Follows the controller's triggers for the effects.
-    trigger: signals::Trigger,
+    /// Follows each lamp's triggers for the effects, by the controller's id.
+    triggers: HashMap<String, signals::Trigger>,
+    /// The lamps located when the room was last listened to, with where each stands.
+    lamps: Vec<(Lamp, ControllerLocation)>,
     /// Each paint source's newest frame, by source id, shared with the thread that draws it.
     paint_frames: HashMap<String, Arc<Mutex<Option<Arc<Frame>>>>>,
     /// Which canvas pixel each camera pixel sees, by projector: for the scan (by address) and
@@ -736,42 +719,17 @@ impl Runtime {
         out
     }
 
-    /// What is happening in the room at `now` for every room source, all but where the
-    /// controller sits on each one's projector and the Simulated Wall's pointer: the sound
-    /// (the louder of the songs and the ambient sound), the triggers and the light bar.
-    fn listen(&mut self, editor: &super::Editor, now: Instant) -> LiveSignals {
-        let secs = now
-            .saturating_duration_since(*self.born.get_or_insert(now))
-            .as_secs_f64();
-        let level = [editor.jukebox.levels(), editor.ambient_sound.levels()]
-            .into_iter()
-            .flatten()
-            .map(|[l, r]| l.max(r))
-            .fold(0.0, f32::max);
-        self.ear.hear(level, secs);
-        self.ear.know(song_beat(editor, secs));
-        // The room pad: the room-lamp controller, else Player 1 (see `state::pads`).
-        let pad = editor.room_pad();
-        let pressure = if pad.connected {
-            f32::from(pad.lt.max(pad.rt)) / 255.0
-        } else {
-            0.0
-        };
-        self.trigger.feel(pressure, secs);
-        let mut out = LiveSignals {
-            controller_rgb: editor.game.active_lightbar.map(|c| f32::from(c) / 255.0),
-            ..LiveSignals::default()
-        };
-        self.ear.fill(&mut out, secs);
-        self.trigger.fill(&mut out, secs);
-        out
-    }
-
     /// Sets an offline virtual shadow/light pointer from the Simulated Wall Mini-Window
     /// (`(projector_id, normalized_uv, is_light_spot)`).
     pub fn set_sim_pointer(&mut self, pointer: Option<(String, [f32; 2], bool)>) {
         self.sim_pointer = pointer;
     }
+
+    /// Hands that draw come from this worker, when a desk has a camera of its own.
+    pub fn set_desk(&mut self, desk: Option<Arc<VisionShared>>) {
+        self.desk = desk;
+    }
+
     /// Attaches a live source for every room and paint source of the show (again after the
     /// sources were reopened), and keeps each one's inputs current.
     pub fn sync(&mut self, editor: &mut super::Editor, vision: Option<&Arc<VisionShared>>) {
@@ -809,15 +767,21 @@ impl Runtime {
                 _ => continue,
             };
             let scan = editor.scans.get(&projector);
-            let draw_dev = editor.project.camera.draw_device.as_str();
-            let own_camera = matches!(
+            let by_hand = matches!(
                 &kind,
                 SourceKind::Paint {
                     input: PaintInput::Hand,
                     ..
                 }
-            ) && !draw_dev.is_empty()
-                && scan.as_ref().is_none_or(|s| s.stats.camera != draw_dev);
+            );
+            let desk = editor.project.camera.camera_for(CameraRole::Drawing);
+            let own_camera =
+                by_hand && desk.is_some_and(|d| scan.as_ref().is_none_or(|s| s.stats.camera != d));
+            let watched = if by_hand && self.desk.is_some() {
+                self.desk.clone()
+            } else {
+                vision.cloned()
+            };
             let sim_pointer = self
                 .sim_pointer
                 .as_ref()
@@ -829,17 +793,14 @@ impl Runtime {
                 }
                 _ => None,
             };
-            let located = editor.project.game.controller_location.as_ref();
             let signals = LiveSignals {
-                controller_pos: located.and_then(|l| {
-                    signals::controller_on(l.projector.as_deref(), l.projector_pos, &projector)
-                }),
+                lamps: self.lamps_on(&projector),
                 sim_pointer,
                 ..heard
             };
             let inputs = Inputs {
                 scan,
-                vision: vision.cloned(),
+                vision: watched,
                 own_camera,
                 sim_pointer,
                 backdrop,

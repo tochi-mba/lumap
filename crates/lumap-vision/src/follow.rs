@@ -1,9 +1,8 @@
-//! Ambient projector-following math: measures projector slide in projector pixels, decides
-//! between silent auto re-fit (`2..=20 px`) and alert + redesign (`> 20 px` or lost face),
-//! shifts anchored surfaces back onto their physical room faces, and ranks redesign placements.
+//! Ambient projector-following math. How far a projector slid comes from the sides of its light
+//! ([`crate::placed`], [`crate::sides`]). This decides between silent auto re-fit (`2..=20 px`)
+//! and alert + redesign (`> 20 px` or lost face), shifts anchored surfaces back onto their
+//! physical room faces, and ranks redesign placements.
 
-use crate::correspondence::Correspondence;
-use crate::placed::{self, View};
 use lumap_core::geom::Vec2;
 
 /// Below this slide (projector pixels), ignore noise and do nothing.
@@ -39,53 +38,6 @@ pub enum SlideVerdict {
         /// Anchored face names that fell off the lit footprint.
         missing_faces: Vec<String>,
     },
-}
-
-/// Estimates how far a projector has slid in projector pixels using `placed::compare` and the
-/// local camera-to-projector scale in `corr`.
-#[must_use]
-pub fn measure_slide(
-    then: &View<'_>,
-    now: &View<'_>,
-    corr: &Correspondence,
-    camera_shift: (f64, f64),
-) -> Option<(f64, f64)> {
-    let report = placed::compare(then, now, camera_shift)?;
-    // Compute median camera->projector scale factor along X and Y from decoded pixels.
-    let (mut sx_samples, mut sy_samples) = (Vec::new(), Vec::new());
-    let step_x = (corr.cam_w / 24).max(1);
-    let step_y = (corr.cam_h / 24).max(1);
-    let mut y = 0;
-    while y + 1 < corr.cam_h {
-        let mut x = 0;
-        while x + 1 < corr.cam_w {
-            if let (Some(a), Some(bx), Some(by)) =
-                (corr.get(x, y), corr.get(x + 1, y), corr.get(x, y + 1))
-            {
-                let dx = (bx.x - a.x).abs();
-                let dy = (by.y - a.y).abs();
-                if dx > 0.01 && dx < 32.0 {
-                    sx_samples.push(dx);
-                }
-                if dy > 0.01 && dy < 32.0 {
-                    sy_samples.push(dy);
-                }
-            }
-            x += step_x;
-        }
-        y += step_y;
-    }
-    let scale_x = median_or(&mut sx_samples, 1.0);
-    let scale_y = median_or(&mut sy_samples, 1.0);
-    Some((report.dx * scale_x, report.dy * scale_y))
-}
-
-fn median_or(v: &mut [f64], fallback: f64) -> f64 {
-    if v.is_empty() {
-        return fallback;
-    }
-    v.sort_by(f64::total_cmp);
-    v[v.len() / 2]
 }
 
 /// Classifies a measured projector shift (and any lost anchored faces) into an action verdict.
@@ -208,6 +160,9 @@ pub fn propose_redesign(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::correspondence::Correspondence;
+    use crate::placed::{self, View};
+    use crate::sides::Answer;
     use crate::Gray;
 
     fn fake_corr(cw: u32, ch: u32, pw: u32, ph: u32) -> Correspondence {
@@ -248,19 +203,14 @@ mod tests {
         let then_fp = box_img(240, 135, [40, 20, 180, 100], 255);
         // Nudge projector 1 cam px = 8.0 projector pixels right!
         let now_fp = box_img(240, 135, [41, 20, 181, 100], 255);
-        let (dx, dy) = measure_slide(
-            &View {
-                footprint: &then_fp,
-                lift: &then_fp,
-            },
-            &View {
-                footprint: &now_fp,
-                lift: &now_fp,
-            },
-            &corr,
-            (0.0, 0.0),
-        )
-        .unwrap();
+        let seen = |g| View {
+            footprint: g,
+            lift: g,
+        };
+        let found = placed::compare(&seen(&then_fp), &seen(&now_fp), &corr, (0.0, 0.0)).unwrap();
+        let Answer::Moved { dx, dy } = found.answer else {
+            panic!("{found:?}");
+        };
         assert!((dx - 8.0).abs() < 1.0 && dy.abs() < 1.0, "{dx}, {dy}");
         assert!(matches!(
             classify_slide(dx, dy, Vec::new()),

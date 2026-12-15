@@ -90,6 +90,8 @@ fn software_matches_goldens() {
                 continue;
             }
             if !golden.exists() {
+                // Kept like a mismatch, so a new case's picture can be taken from CI's artifact.
+                actual.save(golden.with_extension("actual.png")).unwrap();
                 failures.push(format!("missing golden PNG: {}", golden.display()));
                 continue;
             }
@@ -143,6 +145,31 @@ fn gpu_matches_software_oracle() {
         "GPU/software mismatches:\n{}",
         failures.join("\n")
     );
+}
+
+#[test]
+fn a_finishing_tile_lies_the_same_way_in_both_renderers() {
+    use lumap_render::tile::FinishTile;
+    use std::sync::Arc;
+    let Some(mut gpu) = gpu() else { return };
+    for mut scene in scenes(&demo_project()) {
+        let plain = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
+        // Coarse and strong, so that one cell out of place is far outside the tolerance.
+        let pitch = f64::from(scene.width) / 16.0;
+        let text = format!("1;4;{pitch};0.5;0.5;0.5;00;8d27");
+        scene.tile = Some(Arc::new(FinishTile::from_text(&text).unwrap()));
+        let oracle = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
+        let laid = diff(&plain, &oracle, Thresholds::GPU.tolerance).unwrap();
+        assert!(!Thresholds::GPU.accepts(&laid), "the tile changed nothing");
+        let actual = gpu.render_to_image(&scene, GOLDEN_W, GOLDEN_H).unwrap();
+        let d = diff(&oracle, &actual, Thresholds::GPU.tolerance).unwrap();
+        assert!(Thresholds::GPU.accepts(&d), "{d:?}");
+        // Taken off again, the same renderer draws the plain picture.
+        scene.tile = None;
+        let again = gpu.render_to_image(&scene, GOLDEN_W, GOLDEN_H).unwrap();
+        let d = diff(&plain, &again, Thresholds::GPU.tolerance).unwrap();
+        assert!(Thresholds::GPU.accepts(&d), "{d:?}");
+    }
 }
 
 #[test]
@@ -368,6 +395,7 @@ fn backdrop_ambient_piece_clears_under_text_surface_even_when_drawn_above() {
         pins: Vec::new(),
         face_anchor: None,
         nicknames: Vec::new(),
+        room_edge: None,
     });
     project.surfaces.push(Surface {
         id: "clk".into(),
@@ -393,6 +421,7 @@ fn backdrop_ambient_piece_clears_under_text_surface_even_when_drawn_above() {
         pins: Vec::new(),
         face_anchor: None,
         nicknames: Vec::new(),
+        room_edge: None,
     });
 
     project.ambient.enabled = true;
@@ -426,4 +455,112 @@ fn backdrop_ambient_piece_clears_under_text_surface_even_when_drawn_above() {
         inside_clock[0] < 10 && inside_clock[1] < 10,
         "expected cleared dark backing inside clock quad, got {inside_clock:?}"
     );
+}
+
+#[test]
+fn one_scene_is_drawn_once_for_every_window_that_shows_it() {
+    let Some(mut gpu) = gpu() else { return };
+    let project = demo_project();
+    let scene = scenes(&project).remove(1);
+    let format = lumap_render::gpu::COMPOSITE_FORMAT;
+    let first = gpu.prepare("output:right", &scene, 320, 180, format);
+    assert_eq!(gpu.composite_passes(), 1);
+    // The next frame's copy of the same scene, and two previews smaller than the window.
+    assert_eq!(
+        gpu.prepare("output:right", &scene.clone(), 320, 180, format),
+        first
+    );
+    assert_eq!(
+        gpu.prepare_preview("preview:right", &scene, 256, 144, format),
+        first
+    );
+    assert_eq!(
+        gpu.prepare_preview("stage:right", &scene, 128, 72, format),
+        first
+    );
+    assert_eq!(gpu.composite_passes(), 1);
+    // A projector's own window is never painted from a composite of another size.
+    gpu.prepare("output:copy", &scene, 160, 90, format);
+    assert_eq!(gpu.composite_passes(), 2);
+    // A fade changes the post pass alone.
+    let mut faded = scene.clone();
+    faded.post.master = 0.5;
+    assert_ne!(gpu.prepare("output:right", &faded, 320, 180, format), first);
+    assert_eq!(gpu.composite_passes(), 2);
+    // A new frame from a source is a new picture.
+    let mut moved = faded.clone();
+    let frame = (*moved.draws[0].frame).clone();
+    moved.draws[0].frame = std::sync::Arc::new(frame);
+    gpu.prepare("output:right", &moved, 320, 180, format);
+    assert_eq!(gpu.composite_passes(), 3);
+    // What is reused is what would have been drawn.
+    let oracle = software::render_at(&faded, GOLDEN_W, GOLDEN_H);
+    gpu.render_to_image(&scene, GOLDEN_W, GOLDEN_H).unwrap();
+    let actual = gpu.render_to_image(&faded, GOLDEN_W, GOLDEN_H).unwrap();
+    let d = diff(&oracle, &actual, Thresholds::GPU.tolerance).unwrap();
+    assert!(Thresholds::GPU.accepts(&d), "{d:?}");
+}
+
+#[test]
+fn a_still_preview_is_not_blurred_again() {
+    use lumap_core::optics::{BlurField, RoomOptics};
+    use lumap_render::focus::gpu::FocusBlur;
+    use std::sync::Arc;
+    let ctx = match GpuContext::headless() {
+        Ok(ctx) => ctx,
+        Err(e) => {
+            assert!(!require_gpu(), "LUMAP_REQUIRE_GPU is set but: {e}");
+            return;
+        }
+    };
+    let mut gpu = GpuRenderer::new(ctx.device.clone(), ctx.queue.clone());
+    let mut blur = FocusBlur::new(ctx.device, ctx.queue);
+    let format = lumap_render::gpu::COMPOSITE_FORMAT;
+    let optics = |px| {
+        Arc::new(RoomOptics::from_blur(BlurField {
+            width: 1,
+            height: 1,
+            px: vec![Some(px)],
+        }))
+    };
+    let soft = optics(8.0);
+    let scene = scenes(&demo_project()).remove(1);
+    for _ in 0..3 {
+        blur.prepare_scene(&mut gpu, "focus:a", &scene, [128, 72], &soft, 1.0, format);
+    }
+    assert_eq!(blur.reductions(), 1);
+    let mut dark = scene.clone();
+    dark.post.master = 0.2;
+    blur.prepare_scene(&mut gpu, "focus:a", &dark, [128, 72], &soft, 1.0, format);
+    assert_eq!(blur.reductions(), 2, "a fade is a new picture");
+    blur.prepare_scene(
+        &mut gpu,
+        "focus:a",
+        &dark,
+        [128, 72],
+        &optics(20.0),
+        1.0,
+        format,
+    );
+    assert_eq!(blur.reductions(), 3, "new optics make a new target");
+}
+
+#[test]
+fn a_source_no_picture_uses_any_more_leaves_the_graphics_card() {
+    use std::time::{Duration, Instant};
+    let Some(mut gpu) = gpu() else { return };
+    let scene = scenes(&demo_project()).remove(1);
+    let format = lumap_render::gpu::COMPOSITE_FORMAT;
+    let mut own = scene.clone();
+    own.draws[0].source_id = "overlay:gone".into();
+    let start = Instant::now();
+    gpu.prepare("output:a", &own, 64, 36, format);
+    assert!(gpu.held_sources().any(|id| id == "overlay:gone"));
+    // Half a minute of pictures without it, a tenth of a second apart.
+    for i in 1..=300 {
+        gpu.sweep(start + Duration::from_millis(100 * i));
+        gpu.prepare("output:a", &scene, 64, 36, format);
+    }
+    assert!(!gpu.held_sources().any(|id| id == "overlay:gone"));
+    assert!(gpu.held_sources().any(|id| id == scene.draws[0].source_id));
 }

@@ -448,6 +448,14 @@ fn timeouts_and_statuses() {
             closeups: true,
         },
         LabRequest::Record { seconds: 5.0 },
+        // Both wait for a camera to wake, then for the wall: 15 s of film, every lamp in turn.
+        LabRequest::PreviewClip {
+            projector: "left".into(),
+            source: "film".into(),
+            seconds: 15.0,
+            frames: 5,
+        },
+        LabRequest::LocateController { pad: None },
         LabRequest::Realign,
         LabRequest::Act(vec![crate::lab::Action::ScanCloser {
             surface: Some("box".into()),

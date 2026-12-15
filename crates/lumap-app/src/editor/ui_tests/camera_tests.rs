@@ -83,7 +83,11 @@ fn the_show_step_leaves_the_camera_off_until_its_picture_is_in_view() {
     scroll_away(&mut h);
     assert_eq!(h.state().camera.status(), CameraStatus::Off);
     assert!(h.state().panels.camera_frame.is_none());
-    assert_eq!(camera.advance(), 0, "the camera was left running");
+    // The worker may still hold the stream briefly after the UI releases it.
+    assert!(
+        eventually(|| camera.advance() == 0),
+        "the camera was left running"
+    );
     h.run_steps(10);
     assert_eq!(camera.opens(), 1);
 }
@@ -113,7 +117,11 @@ fn zones_are_watched_while_their_meters_are_in_view_or_they_drive_something() {
     scroll_away(&mut h);
     assert!(h.state().vision.is_none());
     assert_eq!(h.state().camera.status(), CameraStatus::Off);
-    assert_eq!(camera.advance(), 0, "the camera was left running");
+    // The worker may still hold the stream briefly after the UI releases it.
+    assert!(
+        eventually(|| camera.advance() == 0),
+        "the camera was left running"
+    );
 
     // A zone that drives something is the show's business: it is watched wherever the panel
     // is scrolled to, and on every step.
@@ -170,7 +178,7 @@ fn looking_through_a_camera_that_is_slow_to_open_keeps_the_editor_drawing() {
     assert!(h.query_by_label("on").is_some(), "the card's pill");
 
     // Closing the preview turns the camera off.
-    click(&mut h, "Look through it");
+    click(&mut h, "Stop looking");
     assert_eq!(h.state().camera.status(), CameraStatus::Off);
     assert_eq!(slow.inner.advance(), 0, "the camera was left running");
 }
@@ -646,7 +654,7 @@ fn the_camera_card_has_one_way_into_the_checks_and_one_locate_row() {
     settle(&mut h);
     assert!(h.query_by_label(Status::Located.label()).is_some());
     assert!(h
-        .query_by_label("Controller located in left (25%, 50%)")
+        .query_by_label("Controller located in projector left's light (25%, 50%)")
         .is_some());
     assert!(h.get_by_label(LOCATE).accesskit_node().is_disabled());
     assert!(h.query_by_label(CONTROLLER_OFF).is_none());
@@ -663,7 +671,9 @@ fn the_camera_card_has_one_way_into_the_checks_and_one_locate_row() {
 #[test]
 fn a_zones_menu_test_fires_it_and_renames_it_with_its_ties() {
     use super::context_menu_tests::{item, right_click_at};
-    use crate::editor::panels::steps::control_menus::{NEW_ZONE_NAME, RENAME_ZONE, TEST_FIRE};
+    use crate::editor::panels::steps::control_menus::{
+        NEW_ZONE_NAME, PUT_BACK, RENAME_ZONE, TEST_FIRE,
+    };
     let _settings = settings_guard();
     let camera = camera("Camera for the zone menu (ui test)");
     let mut h = show_step(&camera);
@@ -706,7 +716,9 @@ fn a_zones_menu_test_fires_it_and_renames_it_with_its_ties() {
         h.state().editor.project.blackout,
         "what is learned for the zone fired"
     );
-    h.state_mut().editor.project.blackout = false;
+    open(&mut h, "door");
+    item(&mut h, PUT_BACK);
+    assert!(!h.state().editor.project.blackout);
 
     open(&mut h, "door");
     let field = h.get_by_role_and_label(Role::TextInput, NEW_ZONE_NAME);
@@ -722,5 +734,79 @@ fn a_zones_menu_test_fires_it_and_renames_it_with_its_ties() {
             zone: "front-door".into()
         },
         "its camera tie follows the new name"
+    );
+}
+
+#[test]
+fn the_camera_row_keeps_its_label_on_one_line_on_a_laptop() {
+    let _settings = settings_guard();
+    let name = "A phone whose name is far too long for the card it is in (ui test)";
+    let camera = FakeCamera::solid(name, 64, 36, [30, 30, 30, 255]);
+    // 1920x1080 at 125 %.
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(1536.0, 864.0))
+        .with_pixels_per_point(1.25)
+        .build_ui_state(
+            |ui, app: &mut LumapApp| app.frame(ui),
+            app(Editor::new(demo_project(), None)),
+        );
+    crate::theme::apply(&h.ctx);
+    h.state_mut().camera = listed(CameraHub::new(Arc::new(camera)));
+    workspace(&mut h, "Rig");
+    h.run_steps(3);
+    let combo = h.get_by_role_and_label(Role::ComboBox, "Camera").rect();
+    assert!(combo.width() >= 90.0, "{combo:?}");
+    let refresh = h.get_by_label("Refresh").rect();
+    for label in ["Camera", "as the camera sends it"] {
+        let nodes: Vec<egui::Rect> = h
+            .query_all(
+                egui_kittest::kittest::by()
+                    .label(label)
+                    .role(Role::Label)
+                    .include_labels(),
+            )
+            .map(|n| n.rect())
+            .collect();
+        assert!(!nodes.is_empty(), "no label {label:?}");
+        for rect in nodes {
+            // One line: no taller than a button, and wider than a letter.
+            assert!(rect.height() < 30.0, "{label:?} wraps: {rect:?}");
+            assert!(rect.width() > 30.0, "{label:?} is squeezed: {rect:?}");
+        }
+    }
+    assert!(refresh.height() < 30.0, "{refresh:?}");
+}
+
+#[test]
+fn look_through_it_shows_the_picture_under_its_button_and_on_screen() {
+    let _settings = settings_guard();
+    let camera = camera("Phone to look through (ui test)");
+    // A window so short that the Camera card, at the bottom of the panel, never fits.
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(1400.0, SHORT))
+        .build_ui_state(
+            |ui, app: &mut LumapApp| app.frame(ui),
+            app(Editor::new(demo_project(), None)),
+        );
+    crate::theme::apply(&h.ctx);
+    h.state_mut().camera = listed(CameraHub::new(camera as Arc<_>));
+    workspace(&mut h, "Rig");
+    click(&mut h, "Look through it");
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("Camera picture").is_some()
+    }));
+    // The panel scrolls to it.
+    h.run_steps(30);
+    let button = h.get_by_label("Stop looking").rect();
+    let picture = h.get_by_label("Camera picture").rect();
+    assert!(picture.top() >= button.bottom(), "{button:?} {picture:?}");
+    assert!(
+        picture.top() - button.bottom() < 40.0,
+        "something stands between them: {button:?} {picture:?}"
+    );
+    assert!(
+        picture.top() >= 0.0 && picture.bottom() <= SHORT,
+        "off the screen: {picture:?}"
     );
 }

@@ -1,19 +1,20 @@
-//! Top-bar Output Status Pill, Wall Owner badge, and rich Monitor Picker popover.
+//! Top-bar Output Status Pill and rich Monitor Picker popover.
 //!
 //! Surfaces unambiguous preview-vs-live state (`Output: Off`, `LIVE: Disp 2`, `PREVIEW WINDOW`,
-//! `DISCONNECTED`, `HOLDING WALL`, `BLACKOUT`) plus 1-click wall controls (`Identify (1, 2, 3)`,
-//! `Test Card`, `Hold Wall`, `Push to Wall (Fade)`) and monitor click-to-assign.
+//! `DISCONNECTED`, `HOLDING WALL`, `BLACKOUT`) plus 1-click wall controls (`Flash the names`,
+//! `Test picture`, `Hold Wall`, `Push changes to wall`) and monitor click-to-assign.
 
 use super::super::outputs::waiting_for_monitor;
-use super::super::state::stage::WallOwner;
 use super::super::{displays, Editor, MonitorInfo, Selection};
 use super::{hint_on_hover, steps::setup, Actions, PanelState};
-use crate::theme::{interactive_pill, pill_tone, PillTone};
+use crate::theme::{interactive_pill, pill_tone, PillTone, Switch};
 use eframe::egui::{self, RichText, Stroke};
 use lumap_core::project::Overlay;
 use std::time::Instant;
 
-/// Why "Push to Wall (Fade)" is greyed out.
+/// Puts the changes made in private on the held wall.
+pub const PUSH: &str = "Push changes to wall";
+/// Why [`PUSH`] is greyed out.
 pub const NOTHING_HELD: &str =
     "Nothing is held. Press Hold Wall first, edit in private, then push the changes here.";
 
@@ -30,6 +31,8 @@ pub enum OutputStatus {
     HoldingWall,
     /// At least one open projector is mapped fullscreen onto a connected display.
     LiveFullscreen(String),
+    /// A projector window is open on its display and does not fill it.
+    NotFullscreen,
     /// Open projector windows are floating preview windows only.
     PreviewWindow,
 }
@@ -44,6 +47,7 @@ impl OutputStatus {
             Self::Disconnected => "DISCONNECTED".into(),
             Self::HoldingWall => "HOLDING WALL".into(),
             Self::LiveFullscreen(disp) => format!("LIVE: {disp}"),
+            Self::NotFullscreen => "NOT FULL SCREEN".into(),
             Self::PreviewWindow => "PREVIEW WINDOW".into(),
         }
     }
@@ -54,7 +58,7 @@ impl OutputStatus {
         match self {
             Self::Blackout | Self::Disconnected => PillTone::Danger,
             Self::Off => PillTone::Neutral,
-            Self::HoldingWall | Self::PreviewWindow => PillTone::Warning,
+            Self::HoldingWall | Self::PreviewWindow | Self::NotFullscreen => PillTone::Warning,
             Self::LiveFullscreen(_) => PillTone::Signal,
         }
     }
@@ -73,6 +77,9 @@ impl OutputStatus {
             }
             Self::LiveFullscreen(_) => {
                 "Projector is live fullscreen on its display. Click for Hold Wall & monitor routing."
+            }
+            Self::NotFullscreen => {
+                "A projector window does not fill its display. Close it and open it again."
             }
             Self::PreviewWindow => {
                 "Floating preview window only (not fullscreen on a projector). Click to assign a display."
@@ -122,6 +129,9 @@ pub fn classify(editor: &Editor, monitors: &[MonitorInfo]) -> OutputStatus {
     if editor.stage.wall_held {
         return OutputStatus::HoldingWall;
     }
+    if !editor.windows_not_fullscreen.is_empty() {
+        return OutputStatus::NotFullscreen;
+    }
     let placed_names: Vec<String> = editor
         .open_outputs
         .iter()
@@ -168,7 +178,7 @@ pub fn target_output_for_assignment(editor: &Editor, monitors: &[MonitorInfo]) -
         .map(|o| o.id.clone())
 }
 
-/// Renders the top-bar Output Status Pill, optional Wall Owner badge, and Monitor Picker popover.
+/// Renders the top-bar Output Status Pill and the Monitor Picker popover.
 pub fn pill_and_popover(
     ui: &mut egui::Ui,
     vp_w: f32,
@@ -178,7 +188,6 @@ pub fn pill_and_popover(
     editor_monitor: Option<&str>,
     actions: &mut Actions,
 ) {
-    let stage = editor.stage_state();
     let status = classify(editor, monitors);
     let label = status.label();
     let pill_r = interactive_pill(ui, &label, status.tone()).on_hover_text(status.hint());
@@ -187,14 +196,6 @@ pub fn pill_and_popover(
         state.output_popover_open = !state.output_popover_open;
     }
     super::param_menu::output_pill_menu(&pill_r, editor, actions);
-
-    if vp_w >= 1180.0 && stage.owner != WallOwner::Show {
-        pill_tone(
-            ui,
-            &format!("Wall: {}", stage.owner.label()),
-            PillTone::Neutral,
-        );
-    }
 
     if !state.output_popover_open {
         return;
@@ -252,12 +253,11 @@ fn popover_area(
 }
 
 fn popover_header(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState) {
-    let stage = editor.stage_state();
     ui.horizontal(|ui| {
         ui.strong("Output & Wall Routing");
         pill_tone(
             ui,
-            &format!("Wall: {}", stage.owner.label()),
+            &format!("Wall: {}", editor.wall_owner_title()),
             PillTone::Neutral,
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -308,15 +308,15 @@ fn popover_wall_actions(
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
         if ui
-            .small_button("Identify (1, 2, 3)")
+            .small_button("Flash the names")
             .on_hover_text("Flash each projector's name on its wall (I)")
             .clicked()
         {
             editor.identify(Instant::now());
         }
         if ui
-            .selectable_label(test_card_on, "Test Card")
-            .on_hover_text("Toggle alignment grid test card across all outputs")
+            .add(Switch::toggle(test_card_on, "Test picture"))
+            .on_hover_text("A grid on every projector, to line them up")
             .clicked()
         {
             let next = (!test_card_on).then_some(Overlay::Grid);
@@ -331,51 +331,42 @@ fn popover_wall_actions(
             }
         }
         if ui
-            .selectable_label(held, if held { "Resume Live" } else { "Hold Wall" })
-            .on_hover_text("Freeze projector outputs while editing privately on canvas")
+            .add(Switch::toggle(held, "Hold Wall"))
+            .on_hover_text("Guests keep seeing this picture while you change things. Press again to let the wall follow you")
             .clicked()
         {
             editor.set_wall_held(!held);
         }
         if ui
-            .add_enabled(held, egui::Button::new("Push to Wall (Fade)").small())
-            .on_hover_text("Crossfade private canvas changes onto held projector outputs")
+            .add_enabled(held, egui::Button::new(PUSH).small())
+            .on_hover_text("Puts your changes on the wall at once, and holds it there again")
             .on_disabled_hover_text(NOTHING_HELD)
             .clicked()
         {
-            editor.push_to_wall_fade();
+            editor.push_to_wall();
         }
         if ui
-            .selectable_label(
-                blackout,
-                if blackout {
-                    "Clear Blackout"
-                } else {
-                    "Blackout wall"
-                },
-            )
-            .on_hover_text("Mute every projector to black immediately (B)")
+            .add(Switch::toggle(blackout, "Blackout wall"))
+            .on_hover_text("Every projector black at once (B). Press again for the picture")
             .clicked()
         {
             let now = editor.sources.time();
             editor.toggle_blackout(now);
         }
         if ui
-            .selectable_label(
-                state.wall_sim_open,
-                if state.wall_sim_open {
-                    "Close Wall Sim"
-                } else {
-                    "Open Wall Sim"
-                },
-            )
-            .on_hover_text("Toggle Offline Simulated Wall Mini-Window (Ctrl+Shift+M)")
+            .add(Switch::toggle(state.wall_sim_open, "Simulated wall"))
+            .on_hover_text("A small window that shows your wall without a projector (Ctrl+Shift+M)")
             .clicked()
         {
             actions.toggle_wall_sim = true;
             state.output_popover_open = false;
         }
     });
+}
+
+/// What the button that puts projector `id` on a display says.
+fn show_here(id: &str) -> String {
+    format!("Show {id} here")
 }
 
 fn popover_monitor_list(
@@ -388,7 +379,7 @@ fn popover_monitor_list(
     let target = target_output_for_assignment(editor, monitors);
     if let Some(tid) = &target {
         ui.label(
-            RichText::new(format!("Displays (click to assign projector {tid})"))
+            RichText::new(format!("Displays, for projector {tid}"))
                 .small()
                 .color(crate::theme::MUTED),
         );
@@ -418,9 +409,16 @@ fn popover_monitor_list(
         crate::theme::card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
-                if ui
-                    .button(setup::display_label(m))
-                    .on_hover_text("Assign target projector fullscreen to this display")
+                ui.label(setup::display_label(m));
+                let press = target
+                    .as_ref()
+                    .map_or_else(|| "Make a projector for it".into(), |id| show_here(id));
+                let response = crate::theme::named(
+                    ui.small_button(press.as_str()),
+                    &format!("{press}: {}", setup::display_label(m)),
+                );
+                if response
+                    .on_hover_text("The whole of this display becomes the projector's picture")
                     .clicked()
                 {
                     if let Some(tid) = &target {

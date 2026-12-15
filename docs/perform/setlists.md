@@ -1,0 +1,31 @@
+---
+updated: 2026-12-15
+related: [go-live.md, ../get-started/files.md]
+---
+# Setlists
+
+Play several saved shows in a row.
+
+The **Setlist** card (Perform, *Show* tab) plays several saved shows in a row: each one opens, runs
+from its first cue, rests for its gap and hands over to the next, and the room returns to the
+ambient scene at the end. *Record this show* films one while it plays, unless
+*Record by itself* on the Recording card is *Never*. A
+show with a *Countdown* counts down on the projectors before it opens ("Next: finale").
+Name the list and **Save setlist** to keep it as a `name.lumap-setlist.toml` file (shows in its
+folder are written relative to it, so the folder can move to the show computer); **Open
+setlist** brings one back, and **Open last setlist** (here and in LIVE LOCK) reopens the one
+saved or opened last. In LIVE LOCK the **Setlist** section lists the shows with the one
+on marked, says where it is (*Show 2 starts in 5 s*), and has **Play setlist**, **Next show**,
+**Stop setlist** and **Open a setlist**.
+
+## Fill the list
+
+1. Save your show, open the *Show playlist* card and press *+ Current show*. *+ Add show…* picks
+   another saved one.
+2. Set *Gap (s)*, the rest after a show, and *Countdown (s)*, how long the projectors count down
+   before it.
+3. Tick *Return to ambient at the end* if the room should go back to its
+   [ambient scene](../ambient/room-switch.md) afterwards.
+
+Right-click a show in the list to move it or take it out. *Record it when it plays* there is the same
+as *Record this show*.

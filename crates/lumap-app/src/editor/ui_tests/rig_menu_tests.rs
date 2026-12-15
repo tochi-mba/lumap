@@ -6,6 +6,7 @@
 
 use super::context_menu_tests::{item, right_click_at};
 use super::*;
+use crate::editor::camera::fakes::eventually;
 use crate::editor::panels::scan::done_menu::{RELIEF, REVIEW, TRY};
 use crate::editor::panels::steps::rig_menus::{
     look_label, pattern_item, role_item, CAMERA_CARD, DELETE, MIRROR, NEW_NAME, PATTERN,
@@ -85,18 +86,35 @@ fn a_projector_cards_menu_renames_it_puts_up_a_pattern_identifies_and_deletes_it
 /// Right-clicks the free margin in the top-left corner of the node called `label`, scrolled
 /// into view: off every control inside it.
 fn corner_menu(h: &mut Harness<'static, LumapApp>, label: &str, inset: egui::Vec2) {
-    h.get_by_label(label).scroll_to_me();
-    h.run_steps(6);
+    // Twice, as `click` does: a long panel may lay itself out again once it has scrolled.
+    for steps in [20, 6] {
+        h.get_by_label(label).scroll_to_me();
+        h.run_steps(steps);
+    }
     let at = h.get_by_label(label).rect().left_top() + inset;
     right_click_at(h, at);
+}
+
+/// Right-clicks the Camera card, on the free space beside its Refresh button, which has a row
+/// to itself. The card is taller than its panel, so its own corner may be out of sight.
+fn camera_card_menu(h: &mut Harness<'static, LumapApp>) {
+    for steps in [20, 6] {
+        h.get_by_label("Refresh").scroll_to_me();
+        h.run_steps(steps);
+    }
+    let at = h.get_by_label("Refresh").rect().right_center() + egui::vec2(40.0, 0.0);
+    let card = h.get_by_label(CAMERA_CARD).rect();
+    assert!(card.contains(at), "{at:?} is off the card {card:?}");
+    right_click_at(h, at);
+    let after = h.get_by_label(CAMERA_CARD).rect();
+    assert_eq!(after.min, card.min, "the card moved under the click");
 }
 
 #[test]
 fn the_camera_cards_menu_turns_the_picture_looks_through_it_and_opens_the_studio() {
     let _settings = settings_guard();
     let mut h = on_rig();
-    let card =
-        |h: &mut Harness<'static, LumapApp>| corner_menu(h, CAMERA_CARD, egui::vec2(2.0, 1.0));
+    let card = camera_card_menu;
 
     card(&mut h);
     item(&mut h, TURN_RIGHT);
@@ -111,6 +129,12 @@ fn the_camera_cards_menu_turns_the_picture_looks_through_it_and_opens_the_studio
         h.state().panels.camera_preview,
         "the picture shows on the card"
     );
+    // The card scrolls to its picture once, when the first one comes from the camera's thread: a
+    // click while it moves lands beside its place.
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("Camera picture").is_some()
+    }));
 
     card(&mut h);
     item(&mut h, MIRROR);
@@ -139,6 +163,8 @@ fn an_extra_cameras_menu_changes_what_it_is_for_renames_and_removes_it() {
             },
             role: CameraRole::SecondView,
             view: lumap_core::camview::CameraView::default(),
+            beam_dimming: false,
+            looks_at: None,
         });
     });
     settle(&mut h);
@@ -205,10 +231,8 @@ fn plain_scan(dir: &std::path::Path) -> crate::editor::scan::ScanData {
     )
 }
 
-#[test]
-fn the_finished_scans_picture_has_a_menu_that_goes_to_map() {
-    let _settings = settings_guard();
-    let dir = tempfile::tempdir().unwrap();
+/// The scan sheet with the results of a scan of `left`, which are kept in `dir`.
+fn finished_scan(dir: &std::path::Path) -> Harness<'static, LumapApp> {
     let mut h = harness(Editor::new(demo_project(), None));
     h.state_mut().editor.edit(|p| {
         p.outputs[0].placement = Some(Placement {
@@ -227,7 +251,7 @@ fn the_finished_scans_picture_has_a_menu_that_goes_to_map() {
     // The scan landed: its results are the one put here, and the show points at it as
     // adopting a scan does. Without that, the next frame's `ScanStore::sync` drops a scan no
     // projector names, and the results view has nothing to draw.
-    let scan = plain_scan(dir.path());
+    let scan = plain_scan(dir);
     let folder = scan.folder.to_string_lossy().into_owned();
     h.state_mut()
         .editor
@@ -235,6 +259,54 @@ fn the_finished_scans_picture_has_a_menu_that_goes_to_map() {
     h.state_mut().editor.scans.put(scan);
     h.state_mut().scan.as_mut().unwrap().set_done_for_test();
     settle(&mut h);
+    h
+}
+
+#[test]
+fn an_effect_is_tried_on_the_wall_taken_off_again_and_kept_only_when_asked() {
+    use crate::editor::panels::scan::done_menu::KEEP;
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = finished_scan(dir.path());
+    let show = h.state().editor.project.clone();
+    let steps = h.state().editor.history.undo_len();
+    let open = h.state().editor.open_outputs.clone();
+
+    click(&mut h, "Snow that settles");
+    assert!(h.state().editor.trying().is_some());
+    assert!(h.state().panels.scan_sheet, "the results stay on screen");
+    click(&mut h, "Snow that settles");
+    assert!(h.state().editor.trying().is_none());
+    assert_eq!(h.state().editor.project, show);
+    assert_eq!(h.state().editor.open_outputs, open);
+    assert_eq!(h.state().editor.history.undo_len(), steps);
+
+    // Another one takes its place, and leaving the results takes it off.
+    click(&mut h, "Snow that settles");
+    click(&mut h, "Trace the room");
+    assert_eq!(
+        h.state().editor.project.surfaces.len(),
+        show.surfaces.len() + 1
+    );
+    h.state_mut().close_scan();
+    settle(&mut h);
+    assert_eq!(h.state().editor.project, show);
+
+    // Kept, it is one step of the show.
+    let mut h = finished_scan(dir.path());
+    let steps = h.state().editor.history.undo_len();
+    click(&mut h, "Bouncing light");
+    click(&mut h, KEEP);
+    assert!(h.state().editor.trying().is_none());
+    assert_eq!(h.state().editor.history.undo_len(), steps + 1);
+    assert!(!h.state().panels.scan_sheet);
+}
+
+#[test]
+fn the_finished_scans_picture_has_a_menu_that_goes_to_map() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = finished_scan(dir.path());
 
     let pane = h.get_by_label("What the projector sees").rect().center();
     right_click_at(&mut h, pane);

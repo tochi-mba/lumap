@@ -101,6 +101,17 @@ test('one event stream carries the state and its changes, and nothing is polled'
   assert.deepEqual(h.requests, [], 'not one request: everything came down the stream');
 });
 
+test('the page says what is on the wall, in the app\'s own words', async () => {
+  const page = load();
+  await page.push('state', showState({ wall: 'The wall is black. Blackout is on.' }));
+  assert.equal(page.$('wall-line').textContent, 'The wall is black. Blackout is on.');
+  assert.equal(page.$('wall-line').hidden, false);
+  await page.push('patch', { set: { wall: 'On the wall: cue Opening, on 3 surfaces.' } });
+  assert.equal(page.$('wall-line').textContent, 'On the wall: cue Opening, on 3 surfaces.');
+  await page.push('patch', { set: { wall: '' } });
+  assert.equal(page.$('wall-line').hidden, true);
+});
+
 test('a lost link shows a slim banner, waits longer each time, and comes back', async () => {
   const h = load();
   await h.push('state', showState());
@@ -519,6 +530,45 @@ test('the lamp colour goes as one request', async () => {
   assert.equal(swatch.style.background, '#ffbc6e');
 });
 
+test('the Room tab lights the room\'s edges, and shows which are lit', async () => {
+  const h = load();
+  await h.push('state', showState());
+  assert.equal(h.$('edges-card').hidden, true, 'no scan, no card');
+  const edges = [
+    { projector: 'left', id: 'ledge-1', name: 'Long ledge, upper left', on: false, yours: false },
+    { projector: 'left', id: 'ledge-2', name: 'Ledge, lower right', on: true, yours: false },
+    { projector: 'left', id: 'upright-1', name: 'Upright edge, right', on: true, yours: true },
+  ];
+  await h.push('patch', { set: { room_edges: edges } });
+  assert.equal(h.$('edges-card').hidden, false);
+  assert.equal(h.$('edges-state').textContent, '2 lit');
+  const buttons = h.all('#edges button');
+  assert.deepEqual(buttons.map(b => b.textContent), [
+    'Long ledge, upper left: off', 'Ledge, lower right: on', 'Upright edge, right: on',
+  ]);
+  assert.deepEqual(buttons.map(b => b.disabled), [false, false, true]);
+  h.tap(buttons[0]);
+  h.tap(buttons[1]);
+  await settle();
+  assert.deepEqual(h.posts(), [
+    ['/api/room/edge', { projector: 'left', id: 'ledge-1', on: true }],
+    ['/api/room/edge', { projector: 'left', id: 'ledge-2', on: false }],
+  ]);
+  // The same list again leaves the buttons alone: one may be under a finger.
+  await h.push('patch', { set: { room_edges: edges } });
+  assert.equal(h.all('#edges button')[0], buttons[0]);
+});
+
+test('the hold button says what the next press does: held means kept off the wall', async () => {
+  const h = load();
+  const told = { ...showState(), ambient: { ...showState().ambient, held: false } };
+  await h.push('state', told);
+  h.tap(h.tab('room'));
+  assert.equal(h.$('ambient-hold').textContent, 'Keep the scene off');
+  await h.push('state', { ...told, ambient: { ...told.ambient, held: true } });
+  assert.equal(h.$('ambient-hold').textContent, 'Let the scene come back');
+});
+
 test('the Room tab: ambient, the style pack, the lamp and a notice', async () => {
   const h = load();
   await h.push('state', showState());
@@ -642,6 +692,30 @@ test('the Companion and Game tabs', async () => {
     ['/api/game/input', { launch: true }],
     ['/api/game/input', { restart: true }],
     ['/api/game/input', { pointer_x: 0.25 }],
+  ]);
+});
+
+test('a game whose cursor goes anywhere offers up and down, and says its own score', async () => {
+  const h = load({ search: '?role=game' });
+  await h.push('state', showState({ role: 'game' }));
+  assert.equal(h.$('game-height').hidden, true, 'a paddle only goes across');
+  assert.equal(h.$('game-title').textContent, 'Game pad');
+  const game = {
+    ...showState().game, title: 'Echo the Room', line: 'Repeated 2 - Steps 3', up_and_down: true,
+  };
+  await h.push('patch', { set: { game } });
+  assert.equal(h.$('game-title').textContent, 'Echo the Room');
+  assert.equal(h.$('game-hud').textContent, 'Repeated 2 - Steps 3');
+  assert.equal(h.$('game-height').hidden, false);
+  fire(h.$('game-up'), 'pointerdown');
+  fire(h.$('game-up'), 'pointerup');
+  h.$('game-pad-y').value = '0.75';
+  fire(h.$('game-pad-y'), 'input');
+  await settle();
+  assert.deepEqual(h.posts(), [
+    ['/api/game/input', { steer_y: 1 }],
+    ['/api/game/input', { steer_y: 0 }],
+    ['/api/game/input', { pointer_y: 0.25 }],
   ]);
 });
 

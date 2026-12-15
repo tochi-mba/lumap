@@ -2,7 +2,8 @@
 
 This page is for anyone who writes or changes a page in `docs/`, the README or the site. It says
 what kinds of page there are, the shape of each, the words to use, and what does not belong on
-a page for users. The meaning of each word is in the [glossary](glossary.md).
+a page for users. The meaning of each word is in the [glossary](reference/glossary.md).
+How a page gets onto the website is in [CONTRIBUTING.md](../CONTRIBUTING.md#the-docs).
 
 ## Four kinds of page
 
@@ -32,7 +33,7 @@ A page is one kind. When a page tries to be two, split it.
    its display").
 4. Numbered steps, one action each, about nine at most. More than that is two tasks.
 5. **You should see**, with a picture.
-6. **If it goes wrong**: links to the entries in [Troubleshooting](troubleshooting.md).
+6. **If it goes wrong**: links to the entries in [Troubleshooting](reference/troubleshooting.md).
 7. **Related**: two to five links.
 
 ### Explanation
@@ -53,7 +54,7 @@ A page is one kind. When a page tries to be two, split it.
 
 - Write to "you". Short sentences. The reader's task first, then the detail.
 - Name things the way the screen does. Interface names are in **bold**, spelled and capitalised
-  exactly as on screen: **Go live**, **Suggest blends**, **One projector per display**.
+  exactly as on screen: **Go live**, **Suggest blends**, **Use every display**.
   `cargo xtask check-docs` fails when a bold or italic name is in no string of the code.
 - A menu path is written with `>`: **Menu > Settings... > Updates**.
 - Keys go in backticks, spelled as the app's own list spells them (`SHORTCUTS` in
@@ -93,11 +94,28 @@ Start a paragraph with one of these, in bold, and use each for its purpose only:
 
 Crate and module names, HID report ids, endpoint lists, internal timings, how a cache works.
 They go under a "How it works" heading at the end of the page, or in the developer pages
-([lab.md](lab.md), [companion.md](companion.md), [game-dev-kit.md](game-dev-kit.md)).
+([lab.md](developers/lab.md), [companion.md](developers/companion.md), [game-kit.md](developers/game-kit.md)).
 
 ## Length
 
 A page for users over about 1,200 words is two pages. Split it by task.
+
+## Words that get a link by themselves
+
+`docs/terms.json` has every word that lumap uses in a way of its own. `cargo xtask docs` makes the
+glossary from it and links the first mention of each in a section to the page that explains it, so
+write the word and leave the link out. At most one link comes to 25 words.
+
+- **A new name** gets its sentence on the page it belongs to and a line in `docs/terms.json`: `name`,
+  `also` (other spellings), `goes_to` (the page and heading), `group`, and `says` (one or two plain
+  sentences, 45 words at most: people read it in a small box).
+- **`search`** has what people type and no page says ("beamer" for a projector): the docs search finds
+  the term by it.
+- **`how`** says which mentions count: `N` a name, only with these capitals; `W` a word in any
+  capitals, also its plural; `H` an ordinary word too (window, look), which is never linked by
+  itself. Link it by hand to `../reference/glossary.md#window` where a reader needs it.
+- **A changed name** is one changed line there. Never write `docs/reference/glossary.md` by hand, but
+  for its first lines.
 
 ## The word list
 

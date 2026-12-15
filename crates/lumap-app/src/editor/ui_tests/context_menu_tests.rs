@@ -72,7 +72,7 @@ fn a_right_click_on_a_canvas_surface_selects_it_and_its_menu_bends_and_resets_it
     // and a right-click on a point opens the point's menu.
     let inside = on_canvas(&h, Vec2::new(0.25, 0.42));
     right_click_at(&mut h, inside);
-    item(&mut h, "Reset warp to full frame");
+    item(&mut h, "Fill the whole picture");
     assert_eq!(surface_warp(&h, "wall-left"), WarpKind::default());
 
     // Both edits undo, one step each.

@@ -1,0 +1,70 @@
+---
+updated: 2026-12-15
+related: [../get-started/top-bar.md]
+---
+# Keyboard shortcuts
+
+Every key lumap knows, grouped by where it works. The same list is in the app: press `?` or `F1`.
+
+## Everywhere
+
+| Key | What it does |
+|---|---|
+| `Ctrl+K` | Command palette (jump to anything) |
+| `1-5` / `Ctrl+1-5` | Rig / Design / Ambient / Interactive / Perform |
+| `Ctrl+Z` | Undo |
+| `Ctrl+Y` / `Ctrl+Shift+Z` | Redo |
+| `Ctrl+N` / `Ctrl+O` | New / open show |
+| `Ctrl+S` / `Ctrl+Shift+S` | Save / save as |
+| `B` | Blackout |
+| `A` | Show or hide the ambient scene |
+| `M` | Ambient sound on and off |
+| `R` | Record the show (twice to stop when live) |
+| `?` / `F1` | This list |
+
+## Rig
+
+| Key | What it does |
+|---|---|
+| `I` | Identify: flash each projector's name on its wall |
+| `T` | Stage view: every placed projector on the desktop |
+| `Ctrl+Shift+D` | Close every projector window |
+| `Alt+[` / `Alt+]` | Blend gamma of the shown projector down / up (gamma match) |
+
+## Design
+
+| Key | What it does |
+|---|---|
+| Drag handle / body | Move a corner, control point, cut-out point, or whole surface |
+| Shift+click / Ctrl+click | Add range or toggle selection; drag empty space for marquee |
+| Alt+click | Cycle through stacked surfaces under the pointer |
+| `Arrows` / `Tab` | Nudge active handle by 1 px (Shift x10, Alt x0.1); Tab cycles corners |
+| Scroll / Space+drag / middle-drag | Zoom and pan the canvas (Shift+2 fits selection, 0 resets) |
+| `G` / `S` | Grid / snapping (to edges, grid, and sibling surfaces) |
+| `Ctrl+A` | Select all visible unlocked surfaces on the projector |
+| `L` | Lock or unlock the selected surface |
+| `Ctrl+[` / `Ctrl+]` | Send surface backward / bring forward (Shift: back / front) |
+| `Ctrl+D` | Duplicate the selected surfaces |
+| `Delete` / `Backspace` | Delete the selection (or active mask vertex) |
+
+## Perform
+
+| Key | What it does |
+|---|---|
+| `Space` | GO: fade to the next cue |
+| `F10` | Check the show and go live (again: go live) |
+| `Ctrl+Shift+M` | Open or close Wall Sim, the simulated wall |
+| `Escape` twice | Leave show mode |
+
+## Built-in game mode
+
+| Key | What it does |
+|---|---|
+| Left / Right or A / D | Move paddle / ship |
+| `Space` | Launch ball / fire |
+| `R` | Restart game |
+| `Escape` | Stop game |
+
+## While you type
+
+While a text field has the keyboard, keys go to the field: `Space`, `B`, `Delete`, the arrows and `Ctrl+Z` edit the text. These still act: `Ctrl+S`, `Ctrl+Shift+S`, `Ctrl+O`, `Ctrl+N`, `Ctrl+K`, `Ctrl+1-5`, `Ctrl+Shift+D`, `Ctrl+Shift+M`. Click away from the field to use the others.

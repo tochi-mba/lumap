@@ -453,7 +453,7 @@ pub fn snap_surface_to_edges(
 }
 
 /// Squares a corner-pinned quad surface to real horizontal and vertical axes in the room, using
-/// vanishing points of long straight ledges/lines in `scan.features` when available and falling
+/// vanishing points of the long straight edges the scan vouches for when available and falling
 /// back to camera level/plumb on the surface's fitted wall plane.
 pub fn level_surface_on_wall(scan: &ScanData, surface: &Surface) -> Option<[[f64; 2]; 4]> {
     let (corners_px, pw, ph) = quad_corners_px(scan, surface)?;
@@ -468,25 +468,21 @@ pub fn level_surface_on_wall(scan: &ScanData, surface: &Surface) -> Option<[[f64
 
     let mut horiz_segs: Vec<(Vec2, Vec2)> = Vec::new();
     let mut vert_segs: Vec<(Vec2, Vec2)> = Vec::new();
-    for feat in &scan.features {
-        if feat.outline.len() < 2 {
+    for feat in scan.features.iter().filter(|f| f.sure && f.kind.is_edge()) {
+        let ends = feat
+            .middle_line()
+            .map(|p| plane.unmap(Vec2::new(p.x * pw, p.y * ph)));
+        let [Some(c0), Some(c1)] = ends else {
+            continue;
+        };
+        let d = c1 - c0;
+        if d.length() < 8.0 {
             continue;
         }
-        for pair in feat.outline.windows(2) {
-            let p0 = Vec2::new(pair[0].x * pw, pair[0].y * ph);
-            let p1 = Vec2::new(pair[1].x * pw, pair[1].y * ph);
-            let (Some(c0), Some(c1)) = (plane.unmap(p0), plane.unmap(p1)) else {
-                continue;
-            };
-            let d = c1 - c0;
-            if d.length() < 8.0 {
-                continue;
-            }
-            if d.x.abs() >= d.y.abs() * 2.0 {
-                horiz_segs.push((c0, d));
-            } else if d.y.abs() >= d.x.abs() * 2.0 {
-                vert_segs.push((c0, d));
-            }
+        if d.x.abs() >= d.y.abs() * 2.0 {
+            horiz_segs.push((c0, d));
+        } else if d.y.abs() >= d.x.abs() * 2.0 {
+            vert_segs.push((c0, d));
         }
     }
 

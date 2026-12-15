@@ -42,6 +42,19 @@ impl ShowCountdown {
     }
 }
 
+/// What a cue is in the show, for GO and Back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CueRole {
+    /// A part of the show: GO and Back stop at it.
+    Part,
+    /// A flash of light inside a part, or its fall: it goes by itself, never by GO or Back.
+    Hit,
+}
+
+/// How far into a part, in seconds, Back still goes to the part before instead of to its start.
+pub const BACK_TO_START: f64 = 2.0;
+
 /// A stored look.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Cue {
@@ -57,9 +70,32 @@ pub struct Cue {
     /// first, so the list loops). `None` waits for GO.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow_seconds: Option<f64>,
+    /// The list stops for GO once this part of the show has had its time, with its music held
+    /// at that moment. The cue keeps its follow time, so the cues after it keep theirs: GO runs
+    /// the show on from there as if it had never stopped.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wait_for_go: bool,
+    /// What it is in the show. `None`: a part, unless it is one of the hits a show made before
+    /// cues had roles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<CueRole>,
     /// Parameter values, keyed by address.
     #[serde(default)]
     pub values: BTreeMap<String, ParamValue>,
+}
+
+impl Cue {
+    /// True for a hit of a made show and the fall after it: GO and Back pass it by, and the
+    /// running order folds it away. Shows made before cues had roles name theirs.
+    #[must_use]
+    pub fn is_hit(&self) -> bool {
+        match self.role {
+            Some(role) => role == CueRole::Hit,
+            None => {
+                crate::autoshow::is_made(&self.id) && matches!(self.name.as_str(), "Hit" | "Fall")
+            }
+        }
+    }
 }
 
 /// Addresses a cue captures, for one project.
@@ -196,11 +232,42 @@ pub fn start_times(cues: &[Cue]) -> Vec<f64> {
     out
 }
 
+/// The part of the show cue `index` belongs to: itself, or the part before it for a hit.
+/// `None` for hits that no part comes before.
+#[must_use]
+pub fn part_of(cues: &[Cue], index: usize) -> Option<usize> {
+    let end = (index + 1).min(cues.len());
+    (0..end).rev().find(|i| !cues[*i].is_hit())
+}
+
+/// The first part of the show after cue `index`.
+#[must_use]
+pub fn part_after(cues: &[Cue], index: usize) -> Option<usize> {
+    (index + 1..cues.len()).find(|i| !cues[*i].is_hit())
+}
+
 /// A cue's follow time when it has a usable one: finite, and not negative.
-fn follow_wait(cue: &Cue) -> Option<f64> {
+pub(crate) fn follow_wait(cue: &Cue) -> Option<f64> {
     cue.follow_seconds
         .filter(|w| w.is_finite())
         .map(|w| w.max(0.0))
+}
+
+/// A parsed parameter address with where a fade takes it from (when that is known) and to.
+type Entry = (ParamAddress, Option<ParamValue>, ParamValue);
+/// What one fade moves.
+type Entries = Vec<Entry>;
+
+/// The patch that puts one faded parameter `t` of the way from where it was.
+fn faded((address, from, to): &Entry, t: f64) -> ParamPatch {
+    let value = match from {
+        Some(start) => blend_value(start, to, t),
+        None => to.clone(),
+    };
+    ParamPatch {
+        address: address.clone(),
+        value,
+    }
 }
 
 /// Drives cue playback.
@@ -216,12 +283,21 @@ pub struct CueRunner {
     /// The clock time the list was paused at, while it is: the fade stands still and nothing
     /// follows on until [`CueRunner::resume`], a GO or a stop.
     pub paused: Option<f64>,
+    /// The clock time the list came to the end of a part that waits for GO
+    /// ([`Cue::wait_for_go`]), while it waits there.
+    pub waiting: Option<f64>,
+    /// The fade of a part that a hit of light went during: it runs on under the hit, so a hit
+    /// never leaves a look half faded in.
+    under: Option<(Fade, Entries)>,
+    /// The running fade is a hit's.
+    hitting: bool,
     /// Pre-parsed parameter addresses and endpoint values for the running fade.
-    fade_entries: Vec<(ParamAddress, Option<ParamValue>, ParamValue)>,
+    fade_entries: Entries,
 }
 
 impl CueRunner {
-    /// Starts fading to `cue` from the project's live values.
+    /// Starts fading to `cue` from the project's live values. A hit leaves the fade of the part
+    /// it is in running, but for what the hit itself lights.
     pub fn go(&mut self, project: &Project, cue: &Cue, index: usize, now: f64) {
         let live = capture(project);
         let mut from = BTreeMap::new();
@@ -239,6 +315,21 @@ impl CueRunner {
                 entries.push((addr, start, v.clone()));
             }
         }
+        self.under = if cue.is_hit() {
+            let mut under = if self.hitting {
+                self.under.take()
+            } else {
+                let entries = std::mem::take(&mut self.fade_entries);
+                self.fade.take().map(|fade| (fade, entries))
+            };
+            if let Some((_, theirs)) = &mut under {
+                theirs.retain(|(address, _, _)| !cue.values.contains_key(&address.to_string()));
+            }
+            under
+        } else {
+            None
+        };
+        self.hitting = cue.is_hit();
         self.fade = Some(Fade {
             from,
             to: cue.values.clone(),
@@ -249,14 +340,68 @@ impl CueRunner {
         self.current = Some(index);
         self.since = Some(now);
         self.paused = None;
+        self.waiting = None;
+    }
+
+    /// The clock the list keeps at `now`: it stands still while the list is paused or waits.
+    #[must_use]
+    pub fn clock(&self, now: f64) -> f64 {
+        self.paused.or(self.waiting).unwrap_or(now)
+    }
+
+    /// Where the list is on its timeline ([`start_times`]) at `now`, in seconds from the first
+    /// cue's GO. `None` when it is stopped, and when the list does not run itself up to the
+    /// current cue.
+    #[must_use]
+    pub fn place(&self, cues: &[Cue], now: f64) -> Option<f64> {
+        let start = start_times(cues).get(self.current?).copied()?;
+        Some(start + (self.clock(now) - self.since?).max(0.0))
+    }
+
+    /// True when the list stops for GO where the current cue's time is up, though the next cue
+    /// has its time: the part that ends there says so ([`Cue::wait_for_go`]).
+    #[must_use]
+    pub fn waits_next(&self, cues: &[Cue]) -> bool {
+        let Some(next) = self.following(cues.len()) else {
+            return false;
+        };
+        let part = self.current.and_then(|i| part_of(cues, i));
+        !cues[next].is_hit() && part.is_some_and(|i| cues[i].wait_for_go)
+    }
+
+    /// Stops the list for GO when it has come to the end of a part that waits for it. True when
+    /// it did so now; the running fade goes on to its end.
+    pub fn wait_if_due(&mut self, cues: &[Cue], now: f64) -> bool {
+        let due = self.waiting.is_none()
+            && self.paused.is_none()
+            && self.waits_next(cues)
+            && self.follow_in(cues, now).is_some_and(|left| left <= 0.0);
+        if due {
+            self.waiting = self.follow_at(cues);
+        }
+        due
+    }
+
+    /// Lets a list that waits for GO run on at `now` without one, because nothing asks it to
+    /// wait any more. False when it was not waiting.
+    pub fn run_on(&mut self, now: f64) -> bool {
+        let Some(at) = self.waiting.take() else {
+            return false;
+        };
+        if let (Some(since), true) = (&mut self.since, (now - at).is_finite()) {
+            *since += now - at;
+        }
+        true
     }
 
     /// The cue that follows the current one by itself, once the current cue's follow time has
     /// passed since its GO. The last cue is followed by the first, so a list whose every cue
-    /// follows on loops; a last cue without a follow time ends the run.
+    /// follows on loops; a last cue without a follow time ends the run, and a part that waits
+    /// for GO is followed by nothing until then.
     #[must_use]
     pub fn follow_due(&self, cues: &[Cue], now: f64) -> Option<usize> {
-        if self.paused.is_some() || self.follow_in(cues, now)? > 0.0 {
+        let stands = self.paused.is_some() || self.waiting.is_some();
+        if stands || self.follow_in(cues, now)? > 0.0 || self.waits_next(cues) {
             return None;
         }
         self.following(cues.len())
@@ -277,7 +422,7 @@ impl CueRunner {
     /// list is paused it is what was left when the pause began.
     #[must_use]
     pub fn follow_in(&self, cues: &[Cue], now: f64) -> Option<f64> {
-        Some((self.follow_at(cues)? - self.paused.unwrap_or(now)).max(0.0))
+        Some((self.follow_at(cues)? - self.clock(now)).max(0.0))
     }
 
     /// Seconds until the list stops running by itself: the time to the next follow-on, every
@@ -305,6 +450,7 @@ impl CueRunner {
     /// Holds the list: the running fade finishes, nothing follows on until the next GO.
     pub fn hold(&mut self) {
         self.since = None;
+        self.waiting = None;
     }
 
     /// Moves the follow-on `seconds` later (earlier when negative): the music the list plays
@@ -338,7 +484,8 @@ impl CueRunner {
             if let Some(since) = &mut self.since {
                 *since += waited;
             }
-            if let Some(fade) = &mut self.fade {
+            let under = self.under.as_mut().map(|(fade, _)| fade);
+            for fade in self.fade.iter_mut().chain(under) {
                 fade.start += waited;
             }
         }
@@ -364,6 +511,36 @@ impl CueRunner {
         (index < count).then_some(index)
     }
 
+    /// The cue GO fades to: the next part of the show, past the hits inside this one. `None`
+    /// after the last part, but for a list that loops and waits for GO there: then the first.
+    #[must_use]
+    pub fn next_stop(&self, cues: &[Cue]) -> Option<usize> {
+        if self.waiting.is_some() {
+            return self.following(cues.len());
+        }
+        (self.next_index(cues.len())?..cues.len()).find(|i| !cues[*i].is_hit())
+    }
+
+    /// The cue Back fades to. As in a music player: more than [`BACK_TO_START`] seconds into a
+    /// part of a list that runs itself it is the start of that part, else the part before.
+    /// `None` when there is none.
+    #[must_use]
+    pub fn back_stop(&self, cues: &[Cue], now: f64) -> Option<usize> {
+        let current = self.current.filter(|i| *i < cues.len())?;
+        let before = |end: usize| (0..end).rev().find(|i| !cues[*i].is_hit());
+        let part = before(current + 1)?;
+        if self.is_running(cues) {
+            let times = start_times(cues);
+            let gone = self.clock(now) - self.since.unwrap_or(now);
+            if let (Some(start), Some(here)) = (times.get(part), times.get(current)) {
+                if here - start + gone > BACK_TO_START {
+                    return Some(part);
+                }
+            }
+        }
+        before(part)
+    }
+
     /// GO to the cue after the current one, if any. Returns its index.
     pub fn go_next(&mut self, project: &Project, now: f64) -> Option<usize> {
         let index = self.next_index(project.cues.len())?;
@@ -375,23 +552,20 @@ impl CueRunner {
     /// Patches to apply at `now`. Empty when no fade is running.
     pub fn tick(&mut self, now: f64) -> Vec<ParamPatch> {
         let now = self.paused.unwrap_or(now);
+        let mut patches = Vec::new();
+        if let Some((fade, entries)) = &self.under {
+            let t = fade.progress(now);
+            patches.extend(entries.iter().map(|entry| faded(entry, t)));
+            if t >= 1.0 {
+                self.under = None;
+            }
+        }
         let Some(fade) = &self.fade else {
-            return Vec::new();
+            return patches;
         };
         let t = fade.progress(now);
-        let mut patches = Vec::new();
         if !self.fade_entries.is_empty() || fade.to.is_empty() {
-            patches.reserve(self.fade_entries.len());
-            for (addr, from, to) in &self.fade_entries {
-                let value = match from {
-                    Some(start) => blend_value(start, to, t),
-                    None => to.clone(),
-                };
-                patches.push(ParamPatch {
-                    address: addr.clone(),
-                    value,
-                });
-            }
+            patches.extend(self.fade_entries.iter().map(|entry| faded(entry, t)));
         } else {
             for (address, to) in &fade.to {
                 let Ok(addr) = ParamAddress::parse(address) else {
@@ -417,421 +591,19 @@ impl CueRunner {
     /// Cancels any running fade (values stay where they are) and holds the list.
     pub fn stop(&mut self) {
         self.fade = None;
+        self.under = None;
         self.fade_entries.clear();
         self.since = None;
         self.paused = None;
+        self.waiting = None;
     }
 
     /// True while a fade runs.
     pub fn is_fading(&self) -> bool {
-        self.fade.is_some()
+        self.fade.is_some() || self.under.is_some()
     }
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
-mod tests {
-    use super::*;
-    use crate::project::{demo_project, Playback, Source, SourceKind};
-
-    fn project_with_cues() -> Project {
-        let mut p = demo_project();
-        p.sources.push(Source {
-            id: "clip".into(),
-            kind: SourceKind::Video {
-                path: "c.mp4".into(),
-                playback: Playback::default(),
-            },
-        });
-        let mut dark = capture(&p);
-        dark.insert("/surface/logo/opacity".into(), ParamValue::Number(0.0));
-        dark.insert("/show/blackout".into(), ParamValue::Bool(true));
-        let mut bright = capture(&p);
-        bright.insert("/surface/logo/opacity".into(), ParamValue::Number(1.0));
-        p.cues = vec![
-            Cue {
-                id: "dark".into(),
-                name: "Dark".into(),
-                fade_seconds: 2.0,
-                follow_seconds: None,
-                values: dark,
-            },
-            Cue {
-                id: "bright".into(),
-                name: "Bright".into(),
-                fade_seconds: 0.0,
-                follow_seconds: None,
-                values: bright,
-            },
-        ];
-        p
-    }
-
-    #[test]
-    fn capture_covers_every_live_address() {
-        let p = project_with_cues();
-        let addrs = live_addresses(&p);
-        assert!(!addrs.contains(&"/show/blackout".to_string()));
-        assert!(!addrs.contains(&"/show/master".to_string()));
-        assert!(addrs.contains(&"/surface/logo/visible".to_string()));
-        assert!(addrs.contains(&"/output/left/gamma".to_string()));
-        assert!(addrs.contains(&"/source/clip/speed".to_string()));
-        assert!(
-            !addrs.iter().any(|a| a.starts_with("/source/grid")),
-            "patterns have no transport"
-        );
-        let snap = capture(&p);
-        assert_eq!(snap.len(), addrs.len(), "every live address resolves");
-        assert_eq!(snap["/surface/logo/opacity"], ParamValue::Number(0.8));
-    }
-
-    #[test]
-    fn values_blend() {
-        assert_eq!(
-            blend_value(&ParamValue::Number(0.0), &ParamValue::Number(1.0), 0.25),
-            ParamValue::Number(0.25)
-        );
-        assert_eq!(
-            blend_value(&ParamValue::Number(0.0), &ParamValue::Number(1.0), 7.0),
-            ParamValue::Number(1.0)
-        );
-        assert_eq!(
-            blend_value(&ParamValue::Bool(false), &ParamValue::Bool(true), 0.49),
-            ParamValue::Bool(false)
-        );
-        assert_eq!(
-            blend_value(&ParamValue::Bool(false), &ParamValue::Bool(true), 0.5),
-            ParamValue::Bool(true)
-        );
-        assert_eq!(
-            blend_value(&ParamValue::Text("a".into()), &ParamValue::Number(2.0), 0.0),
-            ParamValue::Number(2.0)
-        );
-    }
-
-    #[test]
-    fn runner_fades_numbers_and_switches_bools_at_midpoint() {
-        let mut p = project_with_cues();
-        let mut r = CueRunner::default();
-        assert!(r.tick(0.0).is_empty());
-        assert_eq!(r.go_next(&p, 10.0), Some(0));
-        assert!(r.is_fading());
-        let apply = |p: &mut Project, patches: Vec<ParamPatch>| {
-            for patch in patches {
-                p.apply_patch(&patch).unwrap();
-            }
-        };
-        apply(&mut p, r.tick(10.5));
-        assert!(
-            (p.surface("logo").unwrap().opacity - 0.6).abs() < 1e-9,
-            "quarter way: 0.8 -> 0.0"
-        );
-        assert!(!p.blackout, "bools hold until half way");
-        apply(&mut p, r.tick(11.0));
-        assert!(p.blackout);
-        assert!(r.is_fading());
-        apply(&mut p, r.tick(12.5));
-        assert_eq!(p.surface("logo").unwrap().opacity, 0.0);
-        assert!(!r.is_fading(), "fade finished");
-        assert!(r.tick(13.0).is_empty());
-        // Next cue has zero fade: lands immediately.
-        assert_eq!(r.go_next(&p, 20.0), Some(1));
-        apply(&mut p, r.tick(20.0));
-        assert_eq!(p.surface("logo").unwrap().opacity, 1.0);
-        assert!(!r.is_fading());
-        assert_eq!(r.next_index(p.cues.len()), None);
-        assert_eq!(r.go_next(&p, 21.0), None, "stops after the last cue");
-        assert_eq!(r.current, Some(1), "the last cue stays current");
-        r.stop();
-        assert!(!r.is_fading());
-        let empty = Project::default();
-        assert_eq!(r.go_next(&empty, 0.0), None);
-    }
-
-    fn timed(id: &str, fade: f64, follow: Option<f64>) -> Cue {
-        Cue {
-            id: id.into(),
-            name: String::new(),
-            fade_seconds: fade,
-            follow_seconds: follow,
-            values: BTreeMap::new(),
-        }
-    }
-
-    #[test]
-    fn a_list_with_follow_times_runs_itself_and_ends() {
-        let mut p = demo_project();
-        p.cues = vec![
-            timed("a", 2.0, Some(10.0)),
-            timed("b", 2.0, Some(5.0)),
-            timed("c", 3.0, None),
-            timed("d", 1.0, Some(4.0)),
-        ];
-        assert_eq!(run_seconds(&p.cues), Some(18.0));
-        assert_eq!(start_times(&p.cues), vec![0.0, 10.0, 15.0]);
-        let mut r = CueRunner::default();
-        assert_eq!(r.follow_in(&p.cues, 0.0), None, "nothing has gone");
-        assert_eq!(r.follow_due(&p.cues, 99.0), None);
-        assert_eq!(r.run_left(&p.cues, 99.0), None);
-        assert!(!r.is_running(&p.cues));
-        assert_eq!(r.go_next(&p, 100.0), Some(0));
-        assert!(r.is_running(&p.cues));
-        assert_eq!(r.follow_at(&p.cues), Some(110.0));
-        assert_eq!(r.follow_in(&p.cues, 104.0), Some(6.0));
-        assert_eq!(r.run_left(&p.cues, 104.0), Some(6.0 + 5.0 + 3.0));
-        assert_eq!(r.follow_due(&p.cues, 109.9), None);
-        assert_eq!(r.follow_due(&p.cues, 110.0), Some(1));
-        let b = p.cues[1].clone();
-        r.go(&p, &b, 1, 110.0);
-        assert_eq!(r.follow_due(&p.cues, 114.0), None);
-        assert_eq!(r.follow_due(&p.cues, 115.5), Some(2));
-        assert_eq!(r.follow_in(&p.cues, 400.0), Some(0.0), "never negative");
-        let c = p.cues[2].clone();
-        r.go(&p, &c, 2, 115.0);
-        assert_eq!(r.follow_in(&p.cues, 500.0), None, "this cue waits for GO");
-        assert_eq!(r.follow_due(&p.cues, 500.0), None);
-        assert_eq!(r.run_left(&p.cues, 500.0), None);
-        assert!(!r.is_running(&p.cues));
-    }
-
-    #[test]
-    fn hold_and_stop_disarm_the_follow_on_until_the_next_go() {
-        let mut p = demo_project();
-        p.cues = vec![timed("a", 4.0, Some(1.0)), timed("b", 0.0, None)];
-        let mut r = CueRunner::default();
-        r.go_next(&p, 0.0);
-        r.hold();
-        assert!(r.is_fading(), "hold lets the fade finish");
-        assert_eq!(r.follow_due(&p.cues, 60.0), None);
-        assert!(!r.is_running(&p.cues));
-        let a = p.cues[0].clone();
-        r.go(&p, &a, 0, 70.0);
-        assert_eq!(r.follow_due(&p.cues, 71.0), Some(1));
-        r.stop();
-        assert!(!r.is_fading());
-        assert_eq!(r.follow_due(&p.cues, 99.0), None);
-        assert_eq!(r.current, Some(0), "the cue stays current");
-        r.delay(1.0);
-        assert_eq!(r.since, None, "nothing to delay");
-    }
-
-    #[test]
-    fn a_paused_list_stands_still_and_runs_on_as_if_no_time_had_passed() {
-        let mut p = demo_project();
-        p.cues = vec![timed("a", 4.0, Some(10.0)), timed("b", 0.0, None)];
-        let mut r = CueRunner::default();
-        assert!(!r.resume(0.0), "not paused");
-        r.go_next(&p, 100.0);
-        assert!(r.pause(102.0));
-        assert!(!r.pause(103.0), "paused already");
-        // However long it is paused, the fade stays half done and nothing follows on.
-        assert_eq!(r.follow_in(&p.cues, 500.0), Some(8.0));
-        assert_eq!(r.follow_due(&p.cues, 500.0), None);
-        r.tick(500.0);
-        assert!(r.is_fading(), "the fade is not over");
-        assert_eq!(r.fade.as_ref().unwrap().progress(r.paused.unwrap()), 0.5);
-        // Let go 400 s later: two seconds of fade and eight of waiting are still to come.
-        assert!(r.resume(502.0));
-        assert_eq!(r.paused, None);
-        assert_eq!(r.fade.as_ref().unwrap().progress(502.0), 0.5);
-        assert_eq!(r.follow_at(&p.cues), Some(510.0));
-        assert_eq!(r.follow_due(&p.cues, 509.0), None);
-        assert_eq!(r.follow_due(&p.cues, 510.0), Some(1));
-        r.tick(504.0);
-        assert!(!r.is_fading());
-        // A list paused at the moment its next cue is due does not let it go.
-        assert!(r.pause(510.0));
-        assert_eq!(r.follow_due(&p.cues, 510.0), None);
-        // A GO ends the pause, and so does a stop.
-        let b = p.cues[1].clone();
-        r.go(&p, &b, 1, 600.0);
-        assert_eq!(r.paused, None);
-        r.pause(601.0);
-        r.stop();
-        assert_eq!(r.paused, None);
-        // A pause that ends at no time at all moves nothing.
-        let a = p.cues[0].clone();
-        r.go(&p, &a, 0, 700.0);
-        r.pause(701.0);
-        assert!(r.resume(f64::NAN));
-        assert_eq!(r.follow_at(&p.cues), Some(710.0));
-    }
-
-    #[test]
-    fn a_delay_moves_the_follow_on_and_leaves_the_fade_alone() {
-        let mut p = demo_project();
-        p.cues = vec![timed("a", 4.0, Some(10.0)), timed("b", 0.0, None)];
-        let mut r = CueRunner::default();
-        r.go_next(&p, 100.0);
-        r.delay(0.5);
-        assert_eq!(r.follow_at(&p.cues), Some(110.5));
-        assert_eq!(r.fade.as_ref().unwrap().start, 100.0);
-        assert_eq!(
-            r.fade.as_ref().unwrap().progress(102.0),
-            0.5,
-            "no jump in the picture"
-        );
-        r.delay(-0.25);
-        assert_eq!(r.follow_at(&p.cues), Some(110.25));
-        r.delay(f64::NAN);
-        assert_eq!(r.follow_at(&p.cues), Some(110.25), "not a number: ignored");
-    }
-
-    #[test]
-    fn a_list_whose_every_cue_follows_on_loops() {
-        let mut p = demo_project();
-        p.cues = vec![timed("a", 0.0, Some(1.0)), timed("b", 0.0, Some(2.0))];
-        assert_eq!(run_seconds(&p.cues), None, "no end");
-        assert_eq!(start_times(&p.cues), vec![0.0, 1.0]);
-        let mut r = CueRunner::default();
-        let b = p.cues[1].clone();
-        r.go(&p, &b, 1, 10.0);
-        assert_eq!(r.follow_due(&p.cues, 11.0), None);
-        assert_eq!(
-            r.follow_due(&p.cues, 12.0),
-            Some(0),
-            "the first follows the last"
-        );
-        assert_eq!(r.run_left(&p.cues, 11.0), None);
-        // A lone cue is never followed by itself.
-        p.cues.truncate(1);
-        let a = p.cues[0].clone();
-        r.go(&p, &a, 0, 20.0);
-        assert_eq!(r.follow_due(&p.cues, 99.0), None);
-        assert_eq!(run_seconds(&p.cues), None);
-        assert_eq!(run_seconds(&[]), None);
-        assert!(start_times(&[]).is_empty());
-        assert!(start_times(&[timed("x", 0.0, None)]).is_empty());
-    }
-
-    #[test]
-    fn odd_follow_times_are_tolerated_and_follow_times_round_trip() {
-        let mut p = demo_project();
-        p.cues = vec![
-            timed("a", 0.0, Some(-5.0)),
-            timed("b", 0.0, Some(f64::NAN)),
-            timed("c", 0.0, None),
-        ];
-        let mut r = CueRunner::default();
-        r.go_next(&p, 0.0);
-        assert_eq!(
-            r.follow_due(&p.cues, 0.0),
-            Some(1),
-            "a negative time is none"
-        );
-        let b = p.cues[1].clone();
-        r.go(&p, &b, 1, 1.0);
-        assert_eq!(
-            r.follow_due(&p.cues, 1e9),
-            None,
-            "not a number: wait for GO"
-        );
-        assert_eq!(run_seconds(&p.cues), Some(0.0));
-        p.cues = vec![timed("a", 1.5, Some(12.25)), timed("b", 0.0, None)];
-        let text = p.to_toml().unwrap();
-        assert!(text.contains("follow_seconds = 12.25"));
-        assert_eq!(
-            text.matches("follow_seconds").count(),
-            1,
-            "left out when unset"
-        );
-        let back = Project::from_toml(&text).unwrap();
-        assert_eq!(back.cues, p.cues);
-    }
-
-    #[test]
-    fn missing_from_values_and_bad_addresses_are_tolerated() {
-        let mut p = demo_project();
-        let mut values = BTreeMap::new();
-        values.insert("/surface/ghost/opacity".into(), ParamValue::Number(0.5));
-        values.insert("not an address".into(), ParamValue::Number(0.5));
-        values.insert("/show/master".into(), ParamValue::Number(0.25));
-        let cue = Cue {
-            id: "c".into(),
-            name: String::new(),
-            fade_seconds: 1.0,
-            follow_seconds: None,
-            values,
-        };
-        let mut r = CueRunner::default();
-        r.go(&p, &cue, 0, 0.0);
-        let patches = r.tick(0.5);
-        assert_eq!(patches.len(), 2, "the unparseable address is skipped");
-        for patch in patches {
-            let _ = p.apply_patch(&patch);
-        }
-        assert!((p.master - 0.625).abs() < 1e-9);
-        assert_eq!(
-            Fade {
-                from: BTreeMap::new(),
-                to: BTreeMap::new(),
-                start: 0.0,
-                duration: 0.0
-            }
-            .progress(0.0),
-            1.0
-        );
-        let text = p.to_toml().unwrap();
-        assert!(text.contains("[[cues]]") || p.cues.is_empty());
-    }
-
-    #[test]
-    fn cue_crossfades_controller_lamp_colours() {
-        let mut p = project_with_cues();
-        p.game.lightbar.rgb = [0, 0, 255];
-        let a_vals = capture(&p);
-        p.game.lightbar.rgb = [255, 100, 0];
-        let b_vals = capture(&p);
-
-        p.cues = vec![
-            Cue {
-                id: "blue".into(),
-                name: "Blue".into(),
-                fade_seconds: 0.0,
-                follow_seconds: None,
-                values: a_vals,
-            },
-            Cue {
-                id: "amber".into(),
-                name: "Amber".into(),
-                fade_seconds: 2.0,
-                follow_seconds: None,
-                values: b_vals,
-            },
-        ];
-
-        let mut r = CueRunner::default();
-        r.go(&p, &p.cues[0], 0, 0.0);
-        for patch in r.tick(0.0) {
-            let _ = p.apply_patch(&patch);
-        }
-        assert_eq!(p.game.lightbar.rgb, [0, 0, 255]);
-
-        r.go(&p, &p.cues[1], 1, 10.0);
-        for patch in r.tick(11.0) {
-            let _ = p.apply_patch(&patch);
-        }
-        assert!((126..=129).contains(&p.game.lightbar.rgb[0]));
-        assert!((48..=52).contains(&p.game.lightbar.rgb[1]));
-        assert!((126..=129).contains(&p.game.lightbar.rgb[2]));
-    }
-
-    #[test]
-    fn show_countdown_omits_defaults_and_round_trips() {
-        let def = Project::default();
-        assert!(def.countdown.is_empty());
-        let toml_def = def.to_toml().unwrap();
-        assert!(!toml_def.contains("countdown"));
-
-        let mut custom = def;
-        custom.countdown = ShowCountdown {
-            enabled: true,
-            seconds: 12.0,
-            message: "Curtain up".into(),
-        };
-        let toml_custom = custom.to_toml().unwrap();
-        assert!(toml_custom.contains("Curtain up"), "{toml_custom}");
-        let parsed = Project::from_toml(&toml_custom).unwrap();
-        assert_eq!(parsed.countdown, custom.countdown);
-    }
-}
+mod tests;

@@ -137,7 +137,7 @@ fn a_room_source_renders_without_a_scan_and_stops_on_drop() {
 
 #[test]
 fn a_drawing_camera_s_picture_is_mirrored_onto_the_wall() {
-    let mut seen = crate::vision::Seen {
+    let mut seen = Seen {
         size: (200, 100),
         ..Default::default()
     };
@@ -154,7 +154,7 @@ fn a_drawing_camera_s_picture_is_mirrored_onto_the_wall() {
         score: 0.99,
     });
     let shared = Arc::new(VisionShared::default());
-    *shared.seen.lock().unwrap() = seen;
+    *shared.seen.lock().unwrap() = seen.clone();
     let inputs = Inputs {
         vision: Some(shared),
         own_camera: true,
@@ -167,17 +167,25 @@ fn a_drawing_camera_s_picture_is_mirrored_onto_the_wall() {
         (pt.x - 450.0).abs() < 1e-6 && (pt.y - 75.0).abs() < 1e-6,
         "{pt:?}"
     );
+    // A camera that sent nothing new for too long lifts the brush.
+    let shared = inputs.vision.as_ref().unwrap();
+    let long_ago = Instant::now().checked_sub(Duration::from_secs(2));
+    shared.seen.lock().unwrap().changed = long_ago;
+    assert!(pen_position(&inputs, PaintInput::Hand, (600, 300)).is_none());
     // The hand cursor on the wall goes the same way, and stays on the wall.
     let mut scan = crate::scan::leaning_scan("left");
     scan.stats.camera = "wall".into();
     let tip = Vec2::new(50.0, 25.0);
-    let n = map_hand_to_projector(&scan, tip, (200, 100), Some("desk")).unwrap();
+    seen.camera = "desk".into();
+    let n = map_hand_to_projector(&scan, &seen, tip, true).unwrap();
+    // Nobody said that camera is for drawing: it knows nothing of the wall.
+    assert!(map_hand_to_projector(&scan, &seen, tip, false).is_none());
     assert!(
         (n.x - 0.75).abs() < 1e-9 && (n.y - 0.25).abs() < 1e-9,
         "{n:?}"
     );
     let off = Vec2::new(-20.0, 400.0);
-    let n = map_hand_to_projector(&scan, off, (200, 100), Some("desk")).unwrap();
+    let n = map_hand_to_projector(&scan, &seen, off, true).unwrap();
     assert!(
         (n.x - 1.0).abs() < 1e-9 && (n.y - 1.0).abs() < 1e-9,
         "{n:?}"
@@ -187,7 +195,9 @@ fn a_drawing_camera_s_picture_is_mirrored_onto_the_wall() {
         .corr
         .sample(tip)
         .map(|p| p.x / f64::from(scan.corr.proj_w));
-    let wall = map_hand_to_projector(&scan, tip, (200, 100), Some("wall")).map(|n| n.x);
+    seen.camera = "wall".into();
+    seen.size = (160, 90);
+    let wall = map_hand_to_projector(&scan, &seen, tip, true).map(|n| n.x);
     assert_eq!(wall.is_some(), through.is_some());
     if let (Some(a), Some(b)) = (wall, through) {
         assert!((a - b).abs() < 1e-9);
@@ -541,7 +551,7 @@ fn the_runtime_names_the_shadow_watchers_and_hands_the_backlit_ones_a_backdrop()
 #[allow(clippy::float_cmp)]
 fn every_room_source_is_handed_the_room_s_live_signals() {
     let mut editor = show_with(&[("snow", RoomEffect::Snow)]);
-    editor.project.game.controller_location = Some(lumap_core::game::ControllerLocation {
+    editor.project.game.controller_location = Some(ControllerLocation {
         camera_pos: [0.5, 0.5],
         projector: Some("left".into()),
         projector_pos: Some([0.25, 0.75]),
@@ -554,8 +564,10 @@ fn every_room_source_is_handed_the_room_s_live_signals() {
     runtime.set_sim_pointer(Some(("left".into(), [0.5, 0.5], true)));
     runtime.sync(&mut editor, None);
     let signals = handed(&runtime, "snow").signals;
-    assert_eq!(signals.controller_pos, Some([0.25, 0.75]));
-    assert_eq!(signals.controller_rgb, [1.0, 0.0, 0.2]);
+    assert_eq!(signals.lamps.len(), 1);
+    assert_eq!(signals.lamps[0].pos, [0.25, 0.75]);
+    assert_eq!(signals.lamps[0].rgb, [1.0, 0.0, 0.2]);
+    assert_eq!(signals.room_rgb, [1.0, 0.0, 0.2]);
     assert_eq!(signals.sim_pointer, Some(([0.5, 0.5], true)));
     // No controller connected and no beat heard yet: no pulses.
     assert_eq!(signals.trigger_pulse, 0.0);
@@ -568,8 +580,28 @@ fn every_room_source_is_handed_the_room_s_live_signals() {
     runtime.set_sim_pointer(None);
     runtime.sync(&mut editor, None);
     let signals = handed(&runtime, "snow").signals;
-    assert_eq!(signals.controller_pos, None);
+    assert!(signals.lamps.is_empty());
     assert_eq!(signals.sim_pointer, None);
+    // Several lamps: each in its own place and colour, on the projector it stands in.
+    let place = editor.project.game.controller_location.take();
+    for (id, on, rgb) in [
+        ("mac:a", "left", None),
+        ("mac:b", "right", None),
+        ("mac:c", "left", Some([0, 255, 0])),
+    ] {
+        let role = lumap_core::haptics::ControllerRole::RoomLamp;
+        editor.project.game.set_pad_role(id, role, None);
+        let lamp = editor.project.game.lamp_mut(id);
+        lamp.rgb = rgb;
+        lamp.location.clone_from(&place);
+        if let Some(l) = lamp.location.as_mut() {
+            l.projector = Some(on.into());
+        }
+    }
+    runtime.sync(&mut editor, None);
+    let lamps = handed(&runtime, "snow").signals.lamps;
+    let seen: Vec<(u8, [f32; 3])> = lamps.iter().map(|l| (l.number, l.rgb)).collect();
+    assert_eq!(seen, [(0, [1.0, 0.0, 0.2]), (2, [0.0, 1.0, 0.0])]);
 }
 
 #[test]

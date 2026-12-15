@@ -5,6 +5,7 @@
 //! Every one of them is a fixed-size simulation: its buffers are sized when it is made, from
 //! the frame's size and the scan's fields, and a step or a picture never allocates.
 
+use super::Lamps;
 use crate::image::{Gray, Rgba};
 use crate::room_fields::RoomFields;
 
@@ -17,11 +18,9 @@ pub struct Drive<'a> {
     /// People's shadows (hands, shoulders, whole bodies) at the frame's size, anything above
     /// 0; an empty or blank mask when no camera watches.
     pub people: &'a Gray,
-    /// Where the game controller sits, if it was located on this projector.
-    pub controller: Option<[f32; 2]>,
-    /// The colour of its light bar.
-    pub controller_rgb: [f32; 3],
-    /// A trigger was pulled: 1 at once, dying away.
+    /// The lamps that were located on this projector.
+    pub lamps: Lamps,
+    /// A trigger was pulled on any of them: 1 at once, dying away.
     pub trigger: f32,
     /// How hard the sound drives the effect (the beat over the bar, times the show's
     /// `audio_react`).
@@ -35,14 +34,13 @@ pub struct Drive<'a> {
 }
 
 impl<'a> Drive<'a> {
-    /// A quiet room: no people, no controller, no sound, at `intensity`.
+    /// A quiet room: no people, no lamp, no sound, at `intensity`.
     #[must_use]
     pub fn quiet(fields: &'a RoomFields, people: &'a Gray, intensity: f32) -> Self {
         Self {
             fields,
             people,
-            controller: None,
-            controller_rgb: [0.0; 3],
+            lamps: Lamps::default(),
             trigger: 0.0,
             audio: 0.0,
             beat: 0.0,
@@ -188,17 +186,18 @@ pub(crate) mod fixture {
     /// A feature boxed by normalised corners `(l, t)` and `(r, b)`.
     pub(crate) fn feature(kind: FeatureKind, l: f64, t: f64, r: f64, b: f64) -> RoomFeature {
         RoomFeature {
-            id: format!("{}-{l}-{t}", kind.name()),
-            kind,
-            outline: vec![
-                Vec2::new(l, t),
-                Vec2::new(r, t),
-                Vec2::new(r, b),
-                Vec2::new(l, b),
-            ],
             normal: [0.0, -1.0],
-            keep_dark: kind == FeatureKind::Clutter,
             score: 0.9,
+            ..RoomFeature::from_outline(
+                &format!("{}-{l}-{t}", kind.name()),
+                kind,
+                vec![
+                    Vec2::new(l, t),
+                    Vec2::new(r, t),
+                    Vec2::new(r, b),
+                    Vec2::new(l, b),
+                ],
+            )
         }
     }
 
