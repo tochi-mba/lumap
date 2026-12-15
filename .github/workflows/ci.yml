@@ -10,13 +10,14 @@ on:
   push:
     branches: [main, "todos/**"]
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: lumap-ci-${{ github.ref }}
+  group: lumap-ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -242,6 +243,13 @@ jobs:
         run: |
           set -o pipefail
           cargo run -q -p xtask -- check-coverage coverage.json 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep the measurements for diagnosis
+        if: failure() && hashFiles('coverage.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: coverage-summary
+          path: coverage.json
+          retention-days: 7
 
   msrv:
     name: Minimum supported Rust
@@ -339,11 +347,31 @@ jobs:
           if-no-files-found: error
           path: dist/lumap
 
+  required:
+    name: Lumap CI
+    needs: [lint, default-features, deny, test, coverage, msrv, site, build-windows, build-macos]
+    if: always() && !startsWith(github.ref, 'refs/heads/todos/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every build and check to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          {
+            echo '### CI results'
+            echo '| Job | Result |'
+            echo '| --- | --- |'
+            jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"' <<< "$RESULTS"
+          } >> "$GITHUB_STEP_SUMMARY"
+          jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$RESULTS"
+
   publish:
     name: Publish a new version
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     # Not build-macos: the Mac is not released yet, and a release must not wait on a macOS runner.
-    needs: [lint, default-features, deny, test, coverage, msrv, site, build-windows]
+    needs: required
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
