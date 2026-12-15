@@ -67,6 +67,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A show whose scan files are gone says so on the Rig's camera card and in the go-live check, where it said the scan was only not checked.
 - Two ticked shows in a row in a playlist are both recorded, and so is a show that goes live while the recording before it is still being finished: its recording starts as soon as that is done. The second was left out and nothing said so. If the show is over first, the status line says it was not recorded.
 - The state beside a card's title (*Off*, a MIDI port's name) stays on one line in a narrow panel, and the title gives way. Beside *Control from other apps (OSC)* it stood one letter to a line.
+- A live show says when its projector is gone: **Projector: unplugged** in red, first in the health strip, its picture on the console dimmed, and the status line counts only windows that are on a display. The status says when a display goes and when it comes back. Before, the console went on showing a green frame round a dark wall.
+- Every live show is guarded against a freeze, not only one started with `--restart-on-stall`: stuck for 20 seconds in one part of a frame, lumap starts again with the same show, windows and cue, and says what it was stuck in. The guard no longer takes an editor that has nothing to draw, or an open file box, for a freeze.
+- After a restart of its own lumap runs the cue that was on the wall again. It waited for GO.
+- Errors are seen during a live show; only the editor drew them.
+- `Ctrl+S` in a live show that was never saved saves it under its own name. It opened a file box, which held the wall still.
+- When its window is lost for good lumap ends with an error code, so whatever starts it again does. It ended as if somebody had closed it.
 - *Controller located on ...* goes with the surface, the projector or the scan it was found by, and no show opens with it: a show could name a surface it never had.
 - Buttons and messages name the workspaces as they are called: *Open Rig*, *Open Design*, *See them in Design*, "Scan this projector in Rig first". Some still said Setup, Map or Step 4.
 - The start page reads plainly: the displays it found are named with their size and which one this screen is, the steps light up in order as they are done, and "1 projector" is no longer "1 projector(s)".

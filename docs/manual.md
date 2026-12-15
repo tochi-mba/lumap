@@ -390,11 +390,18 @@ a fixed time is not lumap's to prevent.
 If the graphics card stops answering (a driver that hangs, a display that reconnects), lumap
 starts itself again with the same show, its projector windows and show mode, and says so in
 the status line. Edits since the last save come back from the autosave, also in a show that was never
-saved: going live writes it first, and what is kept while live goes into it too. A cue list that was
-running is not resumed: press GO.
+saved: going live writes it first, and what is kept while live goes into it too. The cue that was on
+the wall runs again from its start; a song starts with its cue. A live show whose picture stands still
+because lumap is stuck (20 seconds in one part of a frame) comes back in the same way, at most once in
+ten minutes. The log names what it was stuck in. An editor with nothing to draw is never restarted.
 
-`--restart-on-stall 5` relaunches the process if the render loop stops beating for five
-seconds. Autosaves go next to the project; on the next open lumap offers to recover one.
+When a projector's cable comes out during a show, the health strip says **Projector: unplugged** in
+red, its picture on the console is dimmed and says so too, and the status line no longer counts its
+window. Plug it back in and the picture returns by itself. Errors show over the console until you
+press **Dismiss**. `Ctrl+S` in a live show that was never saved asks nothing: it saves under the
+show's own name beside the show you opened last, or in `lumap` among your documents.
+
+`--restart-on-stall 5` makes that guard act after five seconds, and outside a live show too. Autosaves go next to the project; on the next open lumap offers to recover one.
 
 - **Live frame rate & busy warning.** The status bar and show-mode screen show the live
   frame rate and slowest frame part (turning warning colour under 30 fps; hovering shows per-part

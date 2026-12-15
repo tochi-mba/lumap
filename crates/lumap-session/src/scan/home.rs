@@ -41,6 +41,24 @@ pub fn new_unsaved_home() -> PathBuf {
     ))
 }
 
+/// Where a show lived before it was where it is now.
+#[derive(Debug)]
+pub struct Homes {
+    /// Where its scans wait until it is saved (see `Editor::scan_root`).
+    pub unsaved: PathBuf,
+    /// The folders its file was in before, the last one last.
+    pub before: Vec<PathBuf>,
+}
+
+impl Default for Homes {
+    fn default() -> Self {
+        Self {
+            unsaved: new_unsaved_home(),
+            before: Vec::new(),
+        }
+    }
+}
+
 /// True for a scan folder that waits for its show to be saved.
 pub fn is_unsaved(scan: &Path) -> bool {
     scan.starts_with(unsaved_dir()) || scan.starts_with(old_unsaved_dir())
@@ -119,6 +137,13 @@ fn each_media_name(project: &mut Project, f: &mut dyn FnMut(&mut String)) {
             }
         }
     }
+}
+
+/// Every name of a file or folder in `project` that can be relative to the show, scans aside.
+pub fn media_names(project: &Project) -> Vec<String> {
+    let mut names = Vec::new();
+    each_media_name(&mut project.clone(), &mut |name| names.push(name.clone()));
+    names
 }
 
 /// A relative `name` from a show in `from`, as a show in `to` writes it. `None` when it is not

@@ -67,6 +67,14 @@ struct Args {
     #[arg(long, hide = true, global = true)]
     resume_show: bool,
 
+    /// The cue that was on the wall then.
+    #[arg(long, hide = true, global = true)]
+    resume_cue: Option<String>,
+
+    /// What lumap was stuck in, when that is why it started again.
+    #[arg(long, hide = true, global = true)]
+    resume_stuck: Option<String>,
+
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -84,7 +92,8 @@ enum Command {
         /// UDP port for OSC control (0 disables; omit to use the saved setting, 9000 by default).
         #[arg(long)]
         osc_port: Option<u16>,
-        /// Relaunch the show if the render loop stalls for more than this many seconds.
+        /// Seconds a frame may be stuck before lumap starts again with the show as it was. A
+        /// live show does that after 20 seconds without this.
         #[arg(long)]
         restart_on_stall: Option<f64>,
         /// Serve the phone remote on this port (0 disables; omit to use the saved setting).
@@ -214,6 +223,8 @@ fn main() -> ExitCode {
     let resumed = args.resumed_at.map(|_| editor::Resumed {
         windows: args.resume_window.clone(),
         show: args.resume_show,
+        cue: args.resume_cue.clone(),
+        stuck: args.resume_stuck.clone(),
     });
     let came_back = resumed.is_some();
     let result = match args.command {
@@ -237,7 +248,7 @@ fn main() -> ExitCode {
             restart_on_stall,
             remote_port,
         }) => editor::run(&editor::Launch {
-            project,
+            project: args.resume_project.clone().or(project),
             new_show: false,
             open_show: false,
             check_updates: false,
@@ -324,6 +335,10 @@ mod launch_tests {
             recover::WINDOW,
             "floor",
             recover::SHOW,
+            recover::CUE,
+            "c2",
+            recover::STUCK,
+            "the panels",
         ];
         let editor =
             Args::try_parse_from(["lumap", "--new-show"].into_iter().chain(again)).unwrap();
@@ -331,6 +346,8 @@ mod launch_tests {
         assert_eq!(editor.resume_project, Some(PathBuf::from("room.toml")));
         assert_eq!(editor.resume_window, ["wall", "floor"]);
         assert!(editor.resume_show);
+        assert_eq!(editor.resume_cue.as_deref(), Some("c2"));
+        assert_eq!(editor.resume_stuck.as_deref(), Some("the panels"));
         let show =
             Args::try_parse_from(["lumap", "show", "room.toml"].into_iter().chain(again)).unwrap();
         assert_eq!(show.resumed_at, Some(50));

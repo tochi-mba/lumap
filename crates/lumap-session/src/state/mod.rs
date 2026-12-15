@@ -314,10 +314,8 @@ pub struct Editor {
     /// Where the room's ambient scene is kept between shows and restarts (`ambient-room.toml`);
     /// `None` keeps it nowhere (tests, the CLI).
     pub room_file: Option<PathBuf>,
-    /// Where this show's scans wait until it is saved (see [`Editor::scan_root`]).
-    unsaved_home: PathBuf,
-    /// The folders this show's file was in before, the last one last.
-    former_homes: Vec<PathBuf>,
+    /// Where the show lived before it was where it is now.
+    homes: super::scan::home::Homes,
     /// Projector settings changed while live, on their way to the show file.
     pub kept: keep::Kept,
     /// Game Mode runtime state.
@@ -513,8 +511,7 @@ impl Editor {
             ambient_selected: None,
             presence: ambient_presence::PresenceRoom::default(),
             room_file: None,
-            unsaved_home: super::scan::home::new_unsaved_home(),
-            former_homes: Vec::new(),
+            homes: super::scan::home::Homes::default(),
             kept: keep::Kept::default(),
             game: game::GameRuntime::default(),
             stage: stage::StageArbiter::default(),

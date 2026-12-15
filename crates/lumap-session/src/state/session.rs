@@ -50,7 +50,7 @@ impl Editor {
             .iter()
             .filter_map(|o| Path::new(o.scan.as_deref()?).parent())
             .find(|root| home::is_unsaved(root))
-            .map_or_else(|| self.unsaved_home.clone(), Path::to_path_buf)
+            .map_or_else(|| self.homes.unsaved.clone(), Path::to_path_buf)
     }
 
     /// Saves to `path` and adopts it. The show's scans and the names of its media come along
@@ -60,9 +60,10 @@ impl Editor {
         let left_behind = home::bring_home(&mut project, self.path.as_deref(), path);
         project.save(path).map_err(|e| e.to_string())?;
         let moved = self.path.as_deref() != Some(path);
+        let before = self.base_dir();
         if moved {
             if self.path.is_some() {
-                self.former_homes.push(self.base_dir());
+                self.homes.before.push(self.base_dir());
             }
             self.path = Some(path.to_path_buf());
         }
@@ -74,8 +75,16 @@ impl Editor {
                     self.scans.relocate(&output.id, &folder);
                 }
             }
+            // What is opened again stops for a moment, on the wall and in the speakers: only
+            // when a file is named otherwise, or from another folder.
+            let names = home::media_names(&project);
+            let relative = |name: &String| !name.is_empty() && Path::new(name).is_relative();
+            let again = names != home::media_names(&self.project)
+                || (base != before && names.iter().any(relative));
             self.project = project;
-            self.reload_sources();
+            if again {
+                self.reload_sources();
+            }
         }
         if self.recovery.as_deref() != Some(autosave::autosave_path(path).as_path()) {
             autosave::discard(path);
@@ -88,8 +97,7 @@ impl Editor {
         if !left_behind.is_empty() {
             let what = left_behind.join(", ");
             log::warn!("not brought beside the show: {what}");
-            self.status
-                .push_str(&format!(". Still in its old place: {what}"));
+            self.status = format!("saved {}. Still in its old place: {what}", path.display());
         }
         Ok(())
     }

@@ -165,6 +165,12 @@ impl LumapApp {
         if editor_mon.is_some() {
             self.editor_monitor = editor_mon;
         }
+        self.take_displays(listed);
+    }
+
+    /// Takes a new list of displays: windows move onto a display that came, and the status
+    /// says when an open projector's display went or came back.
+    pub(crate) fn take_displays(&mut self, listed: Vec<MonitorInfo>) {
         if listed.is_empty() || listed == self.monitors {
             return;
         }
@@ -176,11 +182,22 @@ impl LumapApp {
         if !waiting.is_empty() {
             let came = arrived(&self.editor.project, &waiting, &listed, &mut self.wall);
             if !came.is_empty() {
-                log::info!(
-                    "the display of {} is here: moving its window",
-                    came.join(", ")
-                );
+                let came = came.join(", ");
+                log::info!("the display of {came} is here: moving its window");
+                self.editor.status =
+                    format!("The display of projector {came} is back, and its picture with it.");
             }
+        }
+        let gone: Vec<String> = missing(&self.editor.project, &self.editor.open_outputs, &listed)
+            .into_iter()
+            .filter(|id| !waiting.contains(id))
+            .collect();
+        if !gone.is_empty() {
+            self.editor.status = format!(
+                "The display of projector {} is unplugged. Plug it back in: the picture returns \
+                 by itself.",
+                gone.join(", ")
+            );
         }
         for id in &self.editor.open_outputs {
             if let Some(o) = self.editor.project.output(id) {

@@ -8,8 +8,9 @@
 //! until it moves again: the button under it looks dead. So the last place is kept here for
 //! each window, and said again before a click or a scroll that would otherwise be lost.
 
+use crate::watchdog::Heartbeat;
 use eframe::UserEvent;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::rc::Rc;
@@ -66,13 +67,31 @@ impl<W: Eq + Hash> PointerMemory<W> {
     }
 }
 
+/// What the app and its loop tell each other.
+#[derive(Debug)]
+pub struct Told {
+    /// Names what a frame that hangs is stuck in. The app leaves it at showing the picture
+    /// when its part of a frame is over; the loop clears it once that is done.
+    pub heartbeat: Heartbeat,
+    /// The app leaves this frame to be closed, as somebody asked.
+    pub closing: Rc<Cell<bool>>,
+}
+
 /// eframe's handler, told where the pointer is before a click it would drop.
 struct Loop<'a> {
     inner: eframe::EframeWinitApplication<'a>,
     pointer: PointerMemory<WindowId>,
+    told: Rc<RefCell<Option<Told>>>,
 }
 
 impl Loop<'_> {
+    /// Whatever was asked of the app is done: it rests.
+    fn rests(&self) {
+        if let Some(told) = self.told.borrow().as_ref() {
+            told.heartbeat.doing("");
+        }
+    }
+
     /// The movement to pass on before `event`, if it needs one.
     fn missing_move(&mut self, window: WindowId, event: &WindowEvent) -> Option<WindowEvent> {
         let used = |pointer: &mut PointerMemory<WindowId>, device_id: DeviceId| {
@@ -100,6 +119,7 @@ impl Loop<'_> {
 impl ApplicationHandler<UserEvent> for Loop<'_> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         self.inner.resumed(event_loop);
+        self.rests();
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, window: WindowId, event: WindowEvent) {
@@ -108,26 +128,32 @@ impl ApplicationHandler<UserEvent> for Loop<'_> {
             self.inner.window_event(event_loop, window, moved);
         }
         self.inner.window_event(event_loop, window, event);
+        self.rests();
     }
 
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
         self.inner.new_events(event_loop, cause);
+        self.rests();
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
         self.inner.user_event(event_loop, event);
+        self.rests();
     }
 
     fn device_event(&mut self, event_loop: &ActiveEventLoop, device: DeviceId, event: DeviceEvent) {
         self.inner.device_event(event_loop, device, event);
+        self.rests();
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.inner.about_to_wait(event_loop);
+        self.rests();
     }
 
     fn suspended(&mut self, event_loop: &ActiveEventLoop) {
         self.inner.suspended(event_loop);
+        self.rests();
     }
 
     fn exiting(&mut self, event_loop: &ActiveEventLoop) {
@@ -140,7 +166,11 @@ impl ApplicationHandler<UserEvent> for Loop<'_> {
 }
 
 /// Runs the app `create` makes in a window of its own until it closes.
-pub fn run(options: eframe::NativeOptions, create: eframe::AppCreator<'_>) -> anyhow::Result<()> {
+pub fn run(
+    options: eframe::NativeOptions,
+    told: Rc<RefCell<Option<Told>>>,
+    create: eframe::AppCreator<'_>,
+) -> anyhow::Result<()> {
     let event_loop = EventLoop::<UserEvent>::with_user_event().build()?;
     // eframe keeps its result to itself when the loop is not its own: what the app's making
     // came to is noted here, so a window that never opened is still an error.
@@ -157,16 +187,27 @@ pub fn run(options: eframe::NativeOptions, create: eframe::AppCreator<'_>) -> an
     let mut app = Loop {
         inner: eframe::create_native("lumap", options, create, &event_loop),
         pointer: PointerMemory::default(),
+        told: Rc::clone(&told),
     };
     event_loop.run_app(&mut app)?;
     drop(app);
     let made = made.borrow_mut().take();
+    let asked = told.borrow().as_ref().is_some_and(|t| t.closing.get());
+    how_it_ended(made, asked).map_err(|why| {
+        log::error!("{why}");
+        anyhow::anyhow!(why)
+    })
+}
+
+/// What the end of the loop means: `made` is what the app's making came to, `asked` whether
+/// its last frame left it to be closed. Any other end is an error, so whatever starts lumap
+/// again by its exit code does.
+fn how_it_ended(made: Option<Result<(), String>>, asked: bool) -> Result<(), String> {
     match made {
-        Some(Ok(())) => Ok(()),
-        Some(Err(e)) => Err(anyhow::anyhow!("{e}")),
-        None => Err(anyhow::anyhow!(
-            "lumap's window could not be opened; the log says why"
-        )),
+        Some(Ok(())) if asked => Ok(()),
+        Some(Ok(())) => Err("lumap lost its window and had to stop; the log says why".into()),
+        Some(Err(e)) => Err(e),
+        None => Err("lumap's window could not be opened; the log says why".into()),
     }
 }
 
@@ -193,6 +234,20 @@ mod tests {
         p.left(&editor);
         p.moved(editor, PhysicalPosition::new(10.0, 10.0));
         assert_eq!(p.used(&editor), None);
+    }
+
+    #[test]
+    fn only_a_close_somebody_asked_for_ends_well() {
+        assert_eq!(how_it_ended(Some(Ok(())), true), Ok(()));
+        let lost = how_it_ended(Some(Ok(())), false);
+        assert!(lost.is_err_and(|why| why.contains("lost its window")));
+        for asked in [true, false] {
+            assert_eq!(
+                how_it_ended(Some(Err("no card".into())), asked),
+                Err("no card".into())
+            );
+            assert!(how_it_ended(None, asked).is_err());
+        }
     }
 
     #[test]

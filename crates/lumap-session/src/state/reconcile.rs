@@ -86,9 +86,9 @@ impl Editor {
     /// Files an earlier step of the history names from a folder the show was in before are named
     /// from where it is now.
     fn find_moved_files(&mut self) {
-        if !self.former_homes.is_empty() {
+        if !self.homes.before.is_empty() {
             let base = self.base_dir();
-            crate::scan::home::find_again(&mut self.project, &base, &self.former_homes);
+            crate::scan::home::find_again(&mut self.project, &base, &self.homes.before);
         }
     }
 

@@ -353,6 +353,7 @@ impl LumapApp {
                 &panels::steps::bus::BusCtx {
                     hub: &self.camera,
                     format: self.surface_format,
+                    monitors: &self.monitors,
                 },
                 actions,
                 clock,
@@ -544,6 +545,7 @@ impl LumapApp {
                 canvas: &self.canvas,
                 hub: &self.camera,
                 format: self.surface_format,
+                monitors: &self.monitors,
                 pace: &self.pace,
                 now,
                 clock,
@@ -555,6 +557,7 @@ impl LumapApp {
             panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
         }
         self.show_wall_sim(ctx, now, &mut actions);
+        panels::shell::live_error(ctx, &mut self.panels);
         self.run_actions(actions, ctx);
     }
 
@@ -594,6 +597,9 @@ impl LumapApp {
         self.keep_awake();
         self.journal_changes();
         self.editor.maybe_autosave(now);
+        // Asked to close: so it is, unless one of these says to wait.
+        self.closing
+            .set(ctx.input(|i| i.viewport().close_requested()));
         if !self.hold_close_of_a_live_show(&ctx, now) {
             self.hold_close_for_recording(&ctx, now);
             self.handle_close_request(&ctx);
@@ -647,7 +653,8 @@ impl LumapApp {
         }
 
         self.ask_for_the_next_frame(&ctx, now);
-        self.part("");
+        // The event loop ends this one, once the picture has been shown.
+        self.part("showing the picture");
     }
 
     /// Asks for the frame after the one that began at `started`. `full_rate` ignores the 30 a

@@ -253,20 +253,7 @@ pub fn toasts(ctx: &egui::Context, editor: &Editor, state: &mut PanelState, now:
         .interactable(state.error.is_some())
         .show(ctx, |ui| {
             ui.set_max_width(max_toast_w);
-            if let Some(e) = state.error.clone() {
-                crate::theme::toast_frame(true).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        crate::theme::pill_tone(ui, "Error", crate::theme::PillTone::Danger);
-                        if ui.small_button("Dismiss").clicked() {
-                            state.error = None;
-                        }
-                    });
-                    ui.add(
-                        egui::Label::new(RichText::new(&e).color(crate::theme::DANGER_FG)).wrap(),
-                    );
-                });
-                ui.add_space(6.0);
-            }
+            error_toast(ui, state);
             for t in &state.toasts {
                 crate::theme::toast_frame(false).show(ui, |ui| {
                     ui.add(egui::Label::new(&t.text).wrap());
@@ -277,6 +264,37 @@ pub fn toasts(ctx: &egui::Context, editor: &Editor, state: &mut PanelState, now:
     if !state.toasts.is_empty() {
         ctx.request_repaint_after(Duration::from_millis(500));
     }
+}
+
+/// The error, when there is one, until it is dismissed.
+fn error_toast(ui: &mut egui::Ui, state: &mut PanelState) {
+    let Some(e) = state.error.clone() else {
+        return;
+    };
+    crate::theme::toast_frame(true).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            crate::theme::pill_tone(ui, "Error", crate::theme::PillTone::Danger);
+            if ui.small_button("Dismiss").clicked() {
+                state.error = None;
+            }
+        });
+        ui.add(egui::Label::new(RichText::new(&e).color(crate::theme::DANGER_FG)).wrap());
+    });
+    ui.add_space(6.0);
+}
+
+/// The error over a live show's console. Its status line says everything else.
+pub fn live_error(ctx: &egui::Context, state: &mut PanelState) {
+    if state.error.is_none() {
+        return;
+    }
+    let most = (ctx.content_rect().width() - 32.0).clamp(220.0, 400.0);
+    egui::Area::new(egui::Id::unique("lumap-live-error"))
+        .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -40.0))
+        .show(ctx, |ui| {
+            ui.set_max_width(most);
+            error_toast(ui, state);
+        });
 }
 
 #[cfg(test)]

@@ -234,6 +234,7 @@ mod lab_pill_tests;
 mod lamp_tests;
 mod layout_tests;
 mod library_menu_tests;
+mod live_safety_tests;
 mod looks_tests;
 mod map_tests;
 mod map_toolbar_tests;
