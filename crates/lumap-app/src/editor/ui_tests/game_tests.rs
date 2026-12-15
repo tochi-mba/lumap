@@ -535,3 +535,39 @@ fn the_difficulty_picker_sets_how_hard_room_breaker_plays() {
     h.state_mut().editor.undo();
     assert_eq!(h.state().editor.project.game.difficulty, Difficulty::Chill);
 }
+
+#[test]
+fn a_game_is_written_as_a_sentence_and_played() {
+    use crate::editor::panels::steps::own_game::{
+        MAKE_YOUR_OWN, PLAY_THIS, REMOVE_THIS, START_FROM,
+    };
+    use lumap_core::arcade::Goal;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    click(&mut h, MAKE_YOUR_OWN);
+    click(&mut h, START_FROM);
+    click(&mut h, "Keep away");
+    assert_eq!(h.state().editor.project.game.own[0].name, "Keep away");
+    for gap in [
+        "Everyone must",
+        "A new one lights",
+        "It can be",
+        "What hurts:",
+        "It costs",
+        "The winner is",
+    ] {
+        assert!(
+            h.query_by_role_and_label(Role::ComboBox, gap).is_some(),
+            "{gap}"
+        );
+    }
+    click(&mut h, PLAY_THIS);
+    assert!(h.state().editor.builtin_game_active());
+    h.state_mut()
+        .editor
+        .change_own_game(0, |g| g.goal = Goal::Touch);
+    assert!(h.state().editor.status.contains("touch"));
+    click(&mut h, REMOVE_THIS);
+    assert!(h.state().editor.project.game.own.is_empty());
+}

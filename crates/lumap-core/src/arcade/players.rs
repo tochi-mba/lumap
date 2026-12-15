@@ -43,7 +43,8 @@ pub const fn most_players(kind: GameKind) -> u8 {
         | GameKind::CoolWall
         | GameKind::PaintTheRoom
         | GameKind::BeatCatch
-        | GameKind::MoteFetch => MAX_PLAYERS as u8,
+        | GameKind::MoteFetch
+        | GameKind::OwnGame => MAX_PLAYERS as u8,
     }
 }
 

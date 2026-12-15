@@ -4,7 +4,7 @@
 
 use super::game::ArcadeFrameSource;
 use super::Editor;
-use lumap_core::arcade::{most_players, Dark, GameKind, Night, PadAim, RoomGame};
+use lumap_core::arcade::{most_players, Dark, GameKind, Night, OwnGame, PadAim, RoomGame};
 use lumap_core::game::{build_stage_kit, RumblePulse, GAME_SOURCE_ID};
 use lumap_sources::live_input::gamepad::{apply_deadzone, GamepadButtons};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -18,6 +18,11 @@ impl Editor {
     /// difficulty, without touching the saved show or its undo history. A game already
     /// running is replaced.
     pub fn start_room_game(&mut self, kind: GameKind) {
+        self.start_game_with(kind, None);
+    }
+
+    /// Starts `kind`, or the game that the `own` rules say.
+    pub(super) fn start_game_with(&mut self, kind: GameKind, own: Option<&OwnGame>) {
         self.request_stage_owner(super::stage::StageTarget::Arcade, kind.title());
         let mut kit = if self.project.game_surface().is_some() {
             // The game is the whole of one surface: where the controller and the room's ledges
@@ -39,7 +44,12 @@ impl Editor {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(1, |t| t.as_secs());
         let difficulty = self.project.game.difficulty;
-        let night = Night::new(kind, &kit, difficulty, self.game.night, luck);
+        let mode = self.game.night;
+        let night = match own {
+            Some(rules) => Night::own(rules, &kit, difficulty, mode, luck),
+            None => Night::new(kind, &kit, difficulty, mode, luck),
+        };
+        self.game.own_running = None;
         let arcade: SharedGame = Arc::new(Mutex::new(Box::new(night)));
         self.game.arcade = Some(Arc::clone(&arcade));
         self.game.last_tick = Some(Instant::now());
@@ -77,14 +87,15 @@ impl Editor {
     }
 
     /// Starts the built-in game named `name` (`room_breaker`, `Light Chase`, ...). Returns
-    /// false, and starts nothing, for a name that is no built-in game.
+    /// false, and starts nothing, for a name that is neither a built-in game nor one of the
+    /// show's own.
     pub fn start_room_game_named(&mut self, name: &str) -> bool {
         match GameKind::parse(name) {
             Some(kind) => {
                 self.start_room_game(kind);
                 true
             }
-            None => false,
+            None => self.start_own_game_named(name),
         }
     }
 

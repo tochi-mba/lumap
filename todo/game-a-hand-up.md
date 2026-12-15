@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: game
 files: [crates/lumap-app/src/editor/panels/steps/game.rs]
-depends: [game-everybody-in]
+depends: []
 added: 2026-12-15
 ---
 The plan: A hand up.

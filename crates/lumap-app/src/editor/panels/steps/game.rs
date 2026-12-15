@@ -32,6 +32,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
 
     // Starting or restarting the game lets go of the focus so Space/Arrows drive it cleanly.
     builtin_section(ui, editor, actions);
+    super::own_game::section(ui, editor, state, actions);
     ui.add_space(6.0);
     super::gamepad_ui::widget(ui, editor, actions);
     ui.add_space(6.0);

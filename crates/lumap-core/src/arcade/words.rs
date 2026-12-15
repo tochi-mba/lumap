@@ -16,6 +16,7 @@ impl GameKind {
             Self::PaintTheRoom => "Play Paint the Room",
             Self::BeatCatch => "Play Beat Catch",
             Self::MoteFetch => "Play Mote Fetch",
+            Self::OwnGame => "Play your own game",
         }
     }
 
@@ -65,7 +66,10 @@ impl GameKind {
     /// the canvas presses it and not only starts the round.
     #[must_use]
     pub const fn press_plays(self) -> bool {
-        matches!(self, Self::EchoTheRoom | Self::BeatCatch | Self::MoteFetch)
+        matches!(
+            self,
+            Self::EchoTheRoom | Self::BeatCatch | Self::MoteFetch | Self::OwnGame
+        )
     }
 }
 
@@ -93,7 +97,10 @@ impl ArcadeHud {
             (GameKind::RoomBreaker, _) | (GameKind::BeatCatch, None) => {
                 format!("Score {}", self.score)
             }
-            (GameKind::LightChase | GameKind::CoolWall | GameKind::BeatCatch, Some(p2)) => {
+            (
+                GameKind::LightChase | GameKind::CoolWall | GameKind::BeatCatch | GameKind::OwnGame,
+                Some(p2),
+            ) => {
                 format!("P1 {}  P2 {p2}", self.score)
             }
             (GameKind::LightChase, None) => format!("Caught {}", self.score),
@@ -108,6 +115,7 @@ impl ArcadeHud {
                 format!("P1 {}%  {rival} {}%", self.score, p2.unwrap_or(0))
             }
             (GameKind::MoteFetch, _) => format!("Fetched {}", self.score),
+            (GameKind::OwnGame, None) => format!("Points {}", self.score),
         }
     }
 
@@ -141,6 +149,7 @@ impl ArcadeHud {
                 format!("Lives {}", self.lives),
             ],
             GameKind::MoteFetch => vec![format!("Best {}", self.high_score)],
+            GameKind::OwnGame => vec![format!("Lives {}", self.lives)],
             _ => vec![
                 format!("Wave {}", self.wave),
                 format!("Lives {}", self.lives),
@@ -211,6 +220,11 @@ impl ArcadeHud {
             GameKind::MoteFetch => {
                 "Mote is on it: the row goes on while the ball stays on the stage"
             }
+            GameKind::OwnGame if self.game_over => "Press R or Restart game to play again",
+            GameKind::OwnGame if self.waiting_launch => {
+                "Press Space to start: any button on another pad joins, up to 8"
+            }
+            GameKind::OwnGame => "Gold is lit, red hurts when the line at the top runs out",
         }
     }
 

@@ -4,7 +4,7 @@
 
 use super::{
     ArcadeHud, ArcadeInput, ArcadeSfx, BeatCatch, CoolWall, Difficulty, EchoTheRoom, GameSound,
-    LightChase, MoteFetch, PaintTheRoom, RoomBreaker,
+    LightChase, MoteFetch, OwnGame, OwnPlay, PaintTheRoom, RoomBreaker,
 };
 use crate::game::{RumblePulse, StageKit};
 
@@ -87,6 +87,8 @@ pub enum GameKind {
     BeatCatch,
     /// Throw a ball of light onto the ledges; Mote runs and brings it back.
     MoteFetch,
+    /// A game somebody made, kept with the show ([`OwnGame`]). It is none of [`Self::ALL`].
+    OwnGame,
 }
 
 impl GameKind {
@@ -121,6 +123,7 @@ impl GameKind {
             Self::PaintTheRoom => "paint_the_room",
             Self::BeatCatch => "beat_catch",
             Self::MoteFetch => "mote_fetch",
+            Self::OwnGame => "own_game",
         }
     }
 
@@ -135,6 +138,7 @@ impl GameKind {
             Self::PaintTheRoom => "Paint the Room",
             Self::BeatCatch => "Beat Catch",
             Self::MoteFetch => "Mote Fetch",
+            Self::OwnGame => "Your own game",
         }
     }
 
@@ -166,6 +170,7 @@ impl GameKind {
                 "Throw a ball of light onto the tops of your surfaces: Mote runs along the \
                  ledges and brings it back."
             }
+            Self::OwnGame => "The game you wrote.",
         }
     }
 
@@ -194,6 +199,7 @@ impl GameKind {
                 "Arrows, WASD or the stick to aim, Space or Cross to throw so the ball lands on \
                  top of a surface"
             }
+            Self::OwnGame => "Space to start, then Arrows, WASD or the stick",
         }
     }
 
@@ -220,6 +226,7 @@ impl GameKind {
             Self::PaintTheRoom => at(PaintTheRoom::from_stage_kit(kit), difficulty),
             Self::BeatCatch => at(BeatCatch::from_stage_kit(kit), difficulty),
             Self::MoteFetch => at(MoteFetch::from_stage_kit(kit), difficulty),
+            Self::OwnGame => at(OwnPlay::new(kit, &OwnGame::default()), difficulty),
         }
     }
 }

@@ -601,6 +601,7 @@ pub mod master_fade;
 mod music;
 pub mod notify;
 mod objects;
+pub mod own_games;
 pub mod pad_book;
 pub mod pad_live;
 pub mod pad_motion;

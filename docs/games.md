@@ -62,6 +62,21 @@ everybody has a score of their own.
 on this computer, not in the show, as are the games' sound settings. *Clear the best scores* forgets
 them.
 
+## Make your own game
+
+*Make your own game* on the Game card is one sentence with gaps. Pick a game under *Start from*, then
+change the words: what everyone must do, when another surface lights, which surfaces take part, what
+hurts, what it costs and who wins. *Play this game* puts it on the wall, and it begins again whenever
+you change a word.
+
+- Gold is lit. Red, and crossed out, is what hurts.
+- It only hurts at the moment the next surface lights. The line at the top says how long that is.
+- The first to reach a lit surface has two points, everybody after them one.
+- Rules nobody could win are said under the sentence, and do not start.
+- No game is longer than five minutes.
+
+Your games are kept with the show, and `Ctrl+K` finds them by name.
+
 ## What you hear
 
 Each player's hits sound a little higher or lower, so two catches at once are two sounds. Three notes

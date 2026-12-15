@@ -71,13 +71,16 @@ impl GameSound {
 }
 
 /// How near the end of the round is, 0 to 1, or nothing for a game without a pulse: in Echo the
-/// Room and Beat Catch the notes are the game, and Mote Fetch has no end.
+/// Room and Beat Catch the notes are the game, Mote Fetch has no end, and in a game of one's own
+/// every new light ticks.
 fn urgency(hud: &ArcadeHud) -> Option<f32> {
     if hud.waiting_launch || hud.game_over {
         return None;
     }
     match hud.game {
-        GameKind::EchoTheRoom | GameKind::BeatCatch | GameKind::MoteFetch => None,
+        GameKind::EchoTheRoom | GameKind::BeatCatch | GameKind::MoteFetch | GameKind::OwnGame => {
+            None
+        }
         GameKind::RoomBreaker | GameKind::CoolWall => Some(if hud.lives <= 1 { 0.6 } else { 0.0 }),
         GameKind::LightChase | GameKind::PaintTheRoom => {
             let left = hud.seconds_left.map_or(NEAR, |s| s as f32);

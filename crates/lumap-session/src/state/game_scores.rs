@@ -110,6 +110,10 @@ impl GameScores {
         let Some((kind, score, was_over)) = before.filter(|(kind, ..)| *kind == hud.game) else {
             return;
         };
+        if kind == GameKind::OwnGame {
+            // Every one of them has rules of its own, and they change.
+            return;
+        }
         if kind == GameKind::MoteFetch {
             // It has no end: a row of fetches is over when the count starts again.
             if hud.score < score {

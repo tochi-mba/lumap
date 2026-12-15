@@ -183,6 +183,8 @@ pub struct GameRuntime {
     pub only_surfaces: bool,
     /// How the rounds count from the next game that is started.
     pub night: lumap_core::arcade::NightMode,
+    /// Which of the show's own games plays, when one does.
+    pub own_running: Option<usize>,
     /// The best scores of this computer.
     pub scores: super::game_scores::GameScores,
     /// Last timestamp manual input (keyboard, gamepad, or phone) controlled the paddle.
@@ -290,6 +292,7 @@ impl Default for GameRuntime {
             camera_plays: false,
             only_surfaces: false,
             night: lumap_core::arcade::NightMode::Single,
+            own_running: None,
             scores: super::game_scores::GameScores::default(),
             last_manual_input: None,
             last_tick: None,

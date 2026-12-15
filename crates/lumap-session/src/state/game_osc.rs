@@ -19,6 +19,11 @@ const HEARD_FOR: Duration = Duration::from_secs(5);
 /// A stick that moved less than this has not moved.
 const STICK_STILL: f32 = 0.01;
 
+/// Whether a stick is let go of.
+fn at_rest(stick: [f32; 2]) -> bool {
+    stick.iter().all(|v| v.abs() < 1e-6)
+}
+
 /// What the game was last told about a player.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Told {
@@ -110,7 +115,7 @@ impl Editor {
             let moved = old.is_none_or(|o| {
                 let far = |i: usize| (o.stick[i] - new.stick[i]).abs() > STICK_STILL;
                 // Letting go is always said, however little it was.
-                far(0) || far(1) || (new.stick == [0.0; 2] && o.stick != new.stick)
+                far(0) || far(1) || (at_rest(new.stick) && !at_rest(o.stick))
             });
             if moved {
                 out.push((say("move"), new.stick.to_vec()));

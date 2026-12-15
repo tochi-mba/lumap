@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: game
 files: [crates/lumap-control/src/web/mod.rs, crates/lumap-control/src/web/auth.rs, crates/lumap-control/assets/remote-companion.js, crates/lumap-control/src/web/routes.rs, crates/lumap-control/src/web/wire.rs, crates/lumap-control/src/web/nics.rs]
-depends: [game-everybody-in, remote-cannot-be-hung]
+depends: [remote-cannot-be-hung]
 added: 2026-12-15
 ---
 Two audits found this one. From the audit of the remote: today a phone can only go left, right and

@@ -91,6 +91,9 @@ pub struct GameConfig {
     /// Haptic clips shaped in the clip studio and saved with the show ([`SavedClip`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub haptic_clips: Vec<SavedClip>,
+    /// The games somebody made.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own: Vec<crate::arcade::OwnGame>,
 }
 
 impl Default for GameConfig {
@@ -115,6 +118,7 @@ impl Default for GameConfig {
             difficulty: crate::arcade::Difficulty::default(),
             tilt_steer: false,
             haptic_clips: Vec::new(),
+            own: Vec::new(),
         }
     }
 }

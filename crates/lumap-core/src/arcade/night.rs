@@ -12,7 +12,7 @@ use super::players::{colour, seated, MAX_PLAYERS};
 use super::render::{hud_scale, Canvas};
 use super::sound::{GameSound, Pulse};
 use super::table::{draw_line, home_of, GOLD, LETTERS, MAX_STEP};
-use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind, RoomGame};
+use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind, OwnGame, OwnPlay, RoomGame};
 use crate::game::{RumblePulse, StageKit};
 
 /// How long no press counts after a round, in seconds.
@@ -170,6 +170,21 @@ impl Night {
             steps: 0,
             revision: 0,
         }
+    }
+
+    /// A night that begins with the game `rules` say.
+    #[must_use]
+    pub fn own(
+        rules: &OwnGame,
+        kit: &StageKit,
+        difficulty: Difficulty,
+        mode: NightMode,
+        luck: u64,
+    ) -> Self {
+        let mut night = Self::new(GameKind::OwnGame, kit, difficulty, mode, luck);
+        night.game = Box::new(OwnPlay::new(kit, rules));
+        night.game.set_difficulty(difficulty);
+        night
     }
 
     /// Everybody's points by now.
