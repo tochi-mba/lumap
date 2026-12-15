@@ -1,6 +1,6 @@
 //! The built-in room games, each played on the mapped surfaces behind one [`RoomGame`] trait
-//! and picked by [`GameKind`]: **Room Breaker** (this module), **Light Chase** (`chase`) and
-//! **Echo the Room** (`echo`). Those after Light Chase share `table`: which surfaces they are
+//! and picked by [`GameKind`]: **Room Breaker** (this module), **Light Chase** (`chase`),
+//! **Echo the Room** (`echo`) and **Cool Wall** (`cool`). Those after Light Chase share `table`: which surfaces they are
 //! played on, the cursors, the sound and rumble queues.
 //!
 //! Room Breaker:
@@ -16,6 +16,7 @@
 //! through a brick.
 
 mod chase;
+mod cool;
 mod echo;
 mod games;
 mod geom;
@@ -28,6 +29,7 @@ mod words;
 
 use crate::game::{RumblePulse, StageKit};
 pub use chase::LightChase;
+pub use cool::CoolWall;
 pub use echo::EchoTheRoom;
 pub use games::{GameKind, RoomGame};
 pub use tuning::Difficulty;

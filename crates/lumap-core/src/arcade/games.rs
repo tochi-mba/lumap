@@ -2,7 +2,9 @@
 //! frame's input, a picture drawn over black onto the mapped surfaces, the sound and rumble it
 //! asks for) and the picker's list of games, [`GameKind`].
 
-use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, EchoTheRoom, LightChase, RoomBreaker};
+use super::{
+    ArcadeHud, ArcadeInput, ArcadeSfx, CoolWall, Difficulty, EchoTheRoom, LightChase, RoomBreaker,
+};
 use crate::game::{RumblePulse, StageKit};
 
 /// A built-in game played on the room's mapped surfaces. The editor holds the running one as
@@ -42,6 +44,11 @@ pub trait RoomGame: Send + std::fmt::Debug {
     /// Where Player 1 is across the picture, 0 to 1: Room Breaker's paddle, Light Chase's
     /// cursor.
     fn paddle_x(&self) -> f32;
+    /// The colour `player`'s light bar (0 is Player 1's) is to show while the game runs, when
+    /// the game has something to say with it: the heat under them in Cool Wall.
+    fn light(&self, _player: usize) -> Option<[u8; 3]> {
+        None
+    }
     /// What the player is to know about the surfaces it is played on, when they are not simply
     /// the room's: too few of them, or more than it can use.
     fn notice(&self) -> Option<String> {
@@ -59,11 +66,18 @@ pub enum GameKind {
     LightChase,
     /// The surfaces flash in a growing sequence; play it back.
     EchoTheRoom,
+    /// The surfaces heat up in turn; get to a cool one before the surge strikes.
+    CoolWall,
 }
 
 impl GameKind {
     /// Every game, in the picker's order.
-    pub const ALL: [Self; 3] = [Self::RoomBreaker, Self::LightChase, Self::EchoTheRoom];
+    pub const ALL: [Self; 4] = [
+        Self::RoomBreaker,
+        Self::LightChase,
+        Self::EchoTheRoom,
+        Self::CoolWall,
+    ];
 
     /// The name a command or OSC uses (`room_breaker`, `light_chase`).
     #[must_use]
@@ -72,6 +86,7 @@ impl GameKind {
             Self::RoomBreaker => "room_breaker",
             Self::LightChase => "light_chase",
             Self::EchoTheRoom => "echo_the_room",
+            Self::CoolWall => "cool_wall",
         }
     }
 
@@ -82,6 +97,7 @@ impl GameKind {
             Self::RoomBreaker => "Room Breaker",
             Self::LightChase => "Light Chase",
             Self::EchoTheRoom => "Echo the Room",
+            Self::CoolWall => "Cool Wall",
         }
     }
 
@@ -97,6 +113,9 @@ impl GameKind {
             Self::EchoTheRoom => {
                 "Your surfaces flash in a growing sequence, each with its own note: play it back."
             }
+            Self::CoolWall => {
+"Your surfaces heat up from amber to red: stand on a cool one when the surge strikes. Two pads: last one standing."
+}
         }
     }
 
@@ -109,6 +128,9 @@ impl GameKind {
             Self::EchoTheRoom => {
                 "Space to start, watch the flashes, then go to each surface in order and press \
                  Space or Cross"
+            }
+            Self::CoolWall => {
+                "Space to start, then Arrows, WASD or the stick to a surface that stays cool"
             }
         }
     }
@@ -132,6 +154,7 @@ impl GameKind {
                 Box::new(LightChase::from_stage_kit(kit).with_difficulty(difficulty))
             }
             Self::EchoTheRoom => at(EchoTheRoom::from_stage_kit(kit), difficulty),
+            Self::CoolWall => at(CoolWall::from_stage_kit(kit), difficulty),
         }
     }
 }

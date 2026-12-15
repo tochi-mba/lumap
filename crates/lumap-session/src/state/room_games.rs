@@ -266,6 +266,45 @@ mod tests {
     }
 
     #[test]
+    fn cool_wall_shows_the_heat_under_player_one_on_the_light_bar() {
+        let mut e = Editor::new(demo_project(), None);
+        e.project.game.lightbar.reactive = true;
+        e.start_room_game(GameKind::CoolWall);
+        let t0 = Instant::now();
+        let press = ArcadeInput {
+            launch: true,
+            ..ArcadeInput::default()
+        };
+        e.tick_builtin_game(t0, press);
+        // Over the demo's smallest surface, wherever it is: it heats under the player.
+        let kit = build_stage_kit(&e.project);
+        let size = |b: [f32; 4]| b[2] * b[3];
+        let [x, y, w, h] = kit
+            .surfaces
+            .iter()
+            .map(|s| s.bounds)
+            .min_by(|a, b| size(*a).total_cmp(&size(*b)))
+            .unwrap();
+        let mut seen = Vec::new();
+        for k in 1..400 {
+            let there = ArcadeInput {
+                pointer_x: Some(x + w * 0.5),
+                pointer_y: Some(y + h * 0.5),
+                ..ArcadeInput::default()
+            };
+            e.tick_builtin_game(t0 + Duration::from_millis(k * 40), there);
+            if let Some((rgb, _)) = e.game.game_reactive_rgb {
+                seen.push(rgb);
+            }
+        }
+        assert_eq!(e.game.lamp_owner, "Game");
+        assert!(
+            seen.iter().any(|c| c[0] == 255 && c[1] < 80 && c[2] < 40),
+            "red under the player: {seen:?}"
+        );
+    }
+
+    #[test]
     fn every_game_starts_by_name_and_says_when_the_room_is_small() {
         let mut e = Editor::new(demo_project(), None);
         e.project.surfaces.truncate(1);

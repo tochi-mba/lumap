@@ -530,7 +530,7 @@ impl Editor {
             input.player2 = self.player2_aim();
         }
         self.camera_steers(now, &mut input);
-        let (pulse, second, hud, mut sfx) = {
+        let (pulse, second, hud, light, mut sfx) = {
             let mut guard = arcade.lock().unwrap_or_else(PoisonError::into_inner);
             // A difficulty changed while it plays (the picker, OSC, undo) starts it again.
             guard.set_difficulty(self.project.game.difficulty);
@@ -539,6 +539,7 @@ impl Editor {
                 guard.take_rumble(),
                 guard.take_second_rumble(),
                 guard.hud(),
+                guard.light(0),
                 guard.take_sfx(),
             )
         };
@@ -550,13 +551,33 @@ impl Editor {
             sfx.truncate(space);
             self.game.pending_sfx.extend(sfx);
         }
-        self.game_feedback(now, pulse, hud);
+        self.game_feedback(now, pulse, hud, light);
         self.poll_game_source();
     }
 
     /// What a step of the built-in game is felt and seen as on the controller: the rumble it
-    /// asked for, and the lightbar's colour for it or for the state the game is in.
-    fn game_feedback(&mut self, now: Instant, pulse: Option<RumblePulse>, hud: ArcadeHud) {
+    /// asked for, and the lightbar's colour: the one the game gives (`light`), else one for the
+    /// rumble or for the state the game is in.
+    fn game_feedback(
+        &mut self,
+        now: Instant,
+        pulse: Option<RumblePulse>,
+        hud: ArcadeHud,
+        light: Option<[u8; 3]>,
+    ) {
+        if let Some(rgb) = light {
+            if let Some(pulse) = pulse {
+                self.trigger_rumble(pulse);
+            }
+            if self.project.game.lightbar.reactive && !self.project.blackout {
+                self.game.game_reactive_rgb = Some((rgb, now + Duration::from_millis(250)));
+                self.game.lamp_owner = "Game";
+                if self.game.active_lightbar != rgb {
+                    self.set_lightbar(rgb, 0, 0);
+                }
+            }
+            return;
+        }
         if let Some(pulse) = pulse {
             self.trigger_rumble(pulse);
             if self.project.game.lightbar.reactive && !self.project.blackout {

@@ -30,6 +30,7 @@ game again.
 | Room Breaker | `room_breaker` | 1 | Out of lives |
 | Light Chase | `light_chase` | 1 or 2 | After a minute |
 | Echo the Room | `echo_the_room` | 1 | At the first wrong surface |
+| Cool Wall | `cool_wall` | 1 or 2 | Out of lives, or one is left |
 
 ### Room Breaker
 
@@ -47,6 +48,14 @@ Three to six surfaces flash one after another, each with its own colour, note an
 says *your turn*, go to each in the same order and press. A hand has no button: hold it still on
 the surface for a second, then move off it. Every round adds one more step. One wrong surface
 ends the run, and the right one blinks.
+
+### Cool Wall
+
+Surge after surge, your surfaces heat up one after another, from amber to red. Be on one that
+stayed cool when the surge strikes: a hot surface, or the bare wall, costs a life. The surface
+you stand on always heats, so you have to move, and there is always time to reach a cool one.
+The controller throbs and its light bar turns red with the heat under you. With a controller in
+the Player 2 seat, the last one standing wins.
 
 ## Related
 

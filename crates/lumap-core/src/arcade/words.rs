@@ -12,6 +12,7 @@ impl GameKind {
             Self::RoomBreaker => "Play Room Breaker",
             Self::LightChase => "Play Light Chase",
             Self::EchoTheRoom => "Play Echo the Room",
+            Self::CoolWall => "Play Cool Wall",
         }
     }
 
@@ -35,7 +36,7 @@ impl GameKind {
     /// something and up is a way to go.
     #[must_use]
     pub const fn up_launches(self) -> bool {
-        matches!(self, Self::RoomBreaker | Self::LightChase)
+        matches!(self, Self::RoomBreaker | Self::LightChase | Self::CoolWall)
     }
 
     /// Whether Launch does something while the game runs (choose, catch, throw), so a click on
@@ -55,6 +56,8 @@ impl ArcadeHud {
             (GameKind::LightChase, Some(p2)) => format!("P1 {}  P2 {p2}", self.score),
             (GameKind::LightChase, None) => format!("Caught {}", self.score),
             (GameKind::EchoTheRoom, _) => format!("Repeated {}", self.score),
+            (GameKind::CoolWall, Some(p2)) => format!("P1 {}  P2 {p2}", self.score),
+            (GameKind::CoolWall, None) => format!("Survived {}", self.score),
         }
     }
 
@@ -66,6 +69,10 @@ impl ArcadeHud {
         }
         match self.game {
             GameKind::EchoTheRoom => vec![format!("Steps {}", self.wave)],
+            GameKind::CoolWall => vec![
+                format!("Surge {}", self.wave),
+                format!("Lives {}", self.lives),
+            ],
             _ => vec![
                 format!("Wave {}", self.wave),
                 format!("Lives {}", self.lives),
@@ -98,6 +105,15 @@ impl ArcadeHud {
             GameKind::EchoTheRoom => {
                 "Watch, then go to each surface in the same order and press Space or Cross, or \
                  hold a hand on it for a second"
+            }
+            GameKind::CoolWall if self.game_over => {
+                "Out of lives! Press R or Restart game for another go"
+            }
+            GameKind::CoolWall if self.waiting_launch => {
+                "Press Space to start: a pad in the Player 2 seat plays too"
+            }
+            GameKind::CoolWall => {
+                "Get onto a surface that stays cool before the surge strikes: the bare wall is no refuge"
             }
         }
     }
