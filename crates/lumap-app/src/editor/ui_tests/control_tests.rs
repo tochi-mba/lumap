@@ -506,7 +506,7 @@ fn settings_open_controllers_and_show_launch_takes_a_remote_port() {
     drop(a);
 
     // A fresh port: Windows keeps the one the dropped app bound busy for a while.
-    let fresh = {
+    let fresh = || {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         l.local_addr().unwrap().port()
     };
@@ -518,18 +518,28 @@ fn settings_open_controllers_and_show_launch_takes_a_remote_port() {
         osc_port: Some(0),
         show: true,
         restart_on_stall: None,
-        remote_port: Some(fresh),
+        remote_port: None,
         lab: None,
         resumed: None,
         start_up: false,
     };
-    let app = LumapApp::new(
-        Editor::new(demo_project(), None),
-        &launch,
-        monitors(),
-        wgpu::TextureFormat::Rgba8Unorm,
-    );
-    assert!(app.editor.remote.is_some());
+    // Another test can take a port between its being found free and being opened here, so one
+    // that is gone is no failure: five in a row would be.
+    let app = (0..5)
+        .map(|_| {
+            let launch = Launch {
+                remote_port: Some(fresh()),
+                ..launch.clone()
+            };
+            LumapApp::new(
+                Editor::new(demo_project(), None),
+                &launch,
+                monitors(),
+                wgpu::TextureFormat::Rgba8Unorm,
+            )
+        })
+        .find(|app| app.editor.remote.is_some())
+        .expect("the remote opens on a free port");
     let bad = Launch {
         remote_port: Some(app.editor.remote.as_ref().unwrap().addr().port()),
         ..launch
