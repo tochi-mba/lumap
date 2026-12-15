@@ -95,6 +95,7 @@ fn a_show_is_layers_on_every_surface_and_a_list_that_runs_itself() {
 fn making_the_show_again_replaces_it_and_keeps_what_was_yours() {
     let mut p = scanned_demo();
     p.cues.push(Cue {
+        role: None,
         id: "mine".into(),
         name: "Mine".into(),
         fade_seconds: 1.0,
@@ -163,19 +164,21 @@ fn with_music_scenes_land_on_bars_and_loud_stretches_get_hits() {
     };
     assert!(fade_of("Disco floor").unwrap() < 0.5);
     assert!(fade_of("Night sky").unwrap() > 2.0);
-    // Looks with a pulse run at each song's tempo: one content per tempo.
+    // One content for both tempos: the song that is heard holds it on its beats.
     let disco: Vec<&Source> = p
         .sources
         .iter()
-        .filter(|s| s.id.starts_with("show-disco-"))
+        .filter(|s| s.id.starts_with("show-disco"))
         .collect();
-    assert_eq!(disco.len(), 2);
-    let speed = |id: &str| match &p.source(id).unwrap().kind {
-        SourceKind::Generator { speed, .. } => *speed,
+    assert_eq!(disco.len(), 1);
+    let held = |id: &str| match &p.source(id).unwrap().kind {
+        SourceKind::Generator {
+            beats_per_cycle, ..
+        } => *beats_per_cycle,
         other => panic!("{other:?}"),
     };
-    assert!((speed("show-disco-100") - 100.0 / 120.0).abs() < 1e-4);
-    assert!((speed("show-disco-120") - 1.0).abs() < 1e-4);
+    assert_eq!(held("show-disco"), Some(1.0));
+    assert_eq!(held("show-stars"), None, "no pulse to hold");
     assert!(p.validate().iter().all(|i| !i.error), "{:?}", p.validate());
 }
 
@@ -323,9 +326,22 @@ fn looks_keep_time_and_every_room_effect_has_a_name() {
     assert_eq!(DISCO.speed_at(f64::NAN), 1.0);
     assert_eq!(DISCO.speed_at(1e6), 5.0, "never absurdly fast");
     assert_eq!(STARS.speed_at(140.0), 1.0, "no pulse, no tempo");
-    assert_eq!(STARS.source_id(140.0), "show-stars");
-    assert_eq!(DISCO.source_id(103.6), "show-disco-104");
-    assert_eq!(DISCO.source_id(0.0), "show-disco");
+    assert_eq!(DISCO.source_id(), "show-disco");
+    // How long a cycle is, is the pattern's own business.
+    for ink in [&CHASE, &OUTLINE, &SCANNER, &TETRIS, &DISCO, &RADAR] {
+        let Draw::Pattern(kind) = ink.draw else {
+            panic!("{}", ink.slug)
+        };
+        assert_eq!(ink.cycle, kind.cycle(), "{}", ink.slug);
+    }
+    assert!(matches!(
+        LASER.source(120.0).kind,
+        SourceKind::Generator {
+            audio_reactive: true,
+            beats_per_cycle: None,
+            ..
+        }
+    ));
     assert!(matches!(FLASH.source(0.0).kind, SourceKind::Solid { .. }));
     let mut slugs: Vec<&str> = RoomEffect::ALL.into_iter().map(room_slug).collect();
     slugs.sort_unstable();

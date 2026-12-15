@@ -58,9 +58,19 @@ pub fn safety_bus(
 fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
     let (next, next_text) = {
         let cues = &editor.project.cues;
-        let next = editor.cues.next_index(cues.len());
+        let next = editor.cues.next_stop(cues);
         let text = match next {
-            Some(i) => format!("Next: {} · {}", i + 1, super::show::title(&cues[i])),
+            Some(i) => {
+                // A list that runs itself says when it gets there.
+                let at = editor
+                    .show_running()
+                    .then(|| start_times(cues).get(i).copied())
+                    .flatten()
+                    .map_or_else(String::new, |at| {
+                        format!(" at {}", lumap_core::soundtrack::clock(at))
+                    });
+                format!("Next: {} · {}{at}", i + 1, super::show::title(&cues[i]))
+            }
             None if cues.is_empty() => "Store a cue first".to_string(),
             None => "End of the list: GO a cue below to go back".to_string(),
         };
@@ -97,10 +107,10 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
     {
         editor.cue_go_with_countdown(None, now);
     }
-    let can_back = editor.cues.current.is_some_and(|c| c > 0);
+    let can_back = editor.cues.back_stop(&editor.project.cues, now).is_some();
     if ui
         .add_enabled(can_back, egui::Button::new("Back"))
-        .on_hover_text("Fade back to the cue before this one")
+        .on_hover_text("Back to the start of this part of the show, or to the one before when it has just begun")
         .on_disabled_hover_text("There is no cue before this one")
         .clicked()
     {

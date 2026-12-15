@@ -146,6 +146,7 @@ fn all_21_scenes_and_7_illusions_render_nonblank_and_match_gpu() {
                 speed: 1.0,
                 color: [1.0, 1.0, 1.0, 1.0],
                 audio_reactive: false,
+                beats_per_cycle: None,
             },
         });
         let a = render_soft_and_optional_gpu(&project, 96, 54, gpu.as_mut());

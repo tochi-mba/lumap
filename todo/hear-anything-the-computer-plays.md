@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: music
 files: [crates/lumap-sources/src/live_input/now_playing.rs, crates/lumap-sources/src/now_playing/mod.rs, crates/lumap-session/src/room/signals.rs]
-depends: [looks-on-the-beat]
+depends: []
 added: 2026-12-15
 ---
 What is wrong: **Music from other apps is barely heard.** Seen. The computer's sound level is read
@@ -36,7 +36,7 @@ second means silence. A `LiveEar` on that thread: 1 024-sample windows, hop abou
 groups of bands (kick, low, middle, high), rises after the SuperFlux idea, then the local-pulse
 method over the last six seconds for tempo and place in the beat. It *predicts* the next beat and
 corrects itself gently, so lights are on the beat and not after it. It writes the same
-`AudioPulse` as `looks-on-the-beat`, with `known` true only once eight beats in a row agreed, plus
+`SongPlace` as the made shows use it (`song_lock.rs`), with `known` true only once eight beats in a row agreed, plus
 real bands for the scope, the Now Playing bars and the looks. The PowerShell meter stays for the
 track's name and as the fallback. New words for the switch: **React to any music this computer
 plays**. Under it: "lumap listens only while this is on. The sound is never saved or sent."

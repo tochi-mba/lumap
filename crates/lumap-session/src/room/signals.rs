@@ -119,6 +119,8 @@ pub struct KnownBeat {
     pub bpm: f32,
     /// Which beat of its bar it was, 0 to 3.
     pub in_bar: u8,
+    /// Beats since the song's first bar, with the part of the beat that has passed.
+    pub beats: f64,
     /// How loud the bar that plays is, 0 to 1; `None` when the song's bars carry no loudness.
     pub bar_energy: Option<f32>,
 }
@@ -150,6 +152,7 @@ pub fn known_beat(song: &SongBeat, into: f64, now: f64) -> Option<KnownBeat> {
         beat_at: now - since,
         bpm: (60.0 / period) as f32,
         in_bar: (beats % 4.0) as u8,
+        beats: (i - 1) as f64 * 4.0 + (into - bar) / period,
         bar_energy: (!song.energy.is_empty())
             .then(|| (song.energy_at(into) as f32).clamp(0.0, 1.0)),
     })

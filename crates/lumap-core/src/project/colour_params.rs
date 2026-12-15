@@ -187,6 +187,7 @@ mod tests {
                     speed: 1.0,
                     color: [0.5; 4],
                     audio_reactive: false,
+                    beats_per_cycle: None,
                 },
             ),
             (
