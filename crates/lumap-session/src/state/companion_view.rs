@@ -1,7 +1,7 @@
 //! Simulated room view, granular zone masking, and zone analytics for the AI Companion.
 //!
-//! Renders what an external AI agent sees on the target projector — either clean, blurred/shadowed
-//! through scanned room optics, split side-by-side, or raw live camera (when permitted) — with
+//! Renders what an external AI agent sees on the target projector - either clean, blurred/shadowed
+//! through scanned room optics, split side-by-side, or raw live camera (when permitted) - with
 //! optional exclusion masks for blurry zones, shadows, user dead zones, and unmapped areas.
 
 use super::Editor;

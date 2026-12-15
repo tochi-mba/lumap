@@ -9,7 +9,7 @@ use eframe::egui::{self, Color32, RichText};
 
 /// Right-hand panel for the active workspace or selected object.
 ///
-/// In `Ambient`, `Interactive`, and `Perform`, canvas selections never hijack this panel — a
+/// In `Ambient`, `Interactive`, and `Perform`, canvas selections never hijack this panel - a
 /// compact 1-line selection chip with `Edit in Design` appears above the workspace deck instead.
 pub fn inspector(
     ui: &mut egui::Ui,

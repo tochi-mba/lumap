@@ -13,8 +13,8 @@ namespace Lumap.GameMode
     /// Zero-dependency UDP OSC receiver for lumap's Game Mode vision bridge.
     /// Listens on <see cref="listenPort"/> for:
     /// - <c>/lumap/zone/&lt;id&gt;</c> (float 0..1)
-    /// - <c>/lumap/point/0</c> (x, y, strength — normalised 0..1)
-    /// - <c>/lumap/hand/0</c> (x, y, pinching — normalised 0..1)
+    /// - <c>/lumap/point/0</c> (x, y, strength - normalised 0..1)
+    /// - <c>/lumap/hand/0</c> (x, y, pinching - normalised 0..1)
     /// - <c>/lumap/gamepad/steer</c> (-1..1), <c>/lumap/gamepad/pointer</c> (0..1),
     ///   <c>/lumap/gamepad/launch</c> and <c>/lumap/gamepad/restart</c> from the phone remote's gamepad
     /// </summary>
