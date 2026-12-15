@@ -20,7 +20,7 @@ html{scroll-padding-top:88px}
 
 /* A page: the tree, the text, the page's own contents */
 .docs-layout{display:grid;grid-template-columns:1fr;gap:20px;padding:24px 0 var(--section);align-items:start}
-.docs-page{min-width:0;max-width:74ch;font-size:17px;line-height:1.7}
+.docs-page{min-width:0;max-width:62ch;font-size:17px;line-height:1.7}
 
 .docs-sidebar{display:flex;flex-direction:column;gap:12px;min-width:0}
 .docs-find{min-width:0;font-size:15px}
@@ -41,7 +41,7 @@ html{scroll-padding-top:88px}
 .docs-find > p:empty{display:none}
 .docs-find > p a{text-decoration:underline;text-underline-offset:3px}
 .docs-hero .docs-find{max-width:640px;margin-top:10px}
-.docs-version{max-width:74ch;font-size:15px;color:var(--muted)}
+.docs-version{max-width:62ch;font-size:15px;color:var(--muted)}
 .docs-version a{text-decoration:underline;text-underline-offset:3px}
 .docs-toc-toggle,.page-toc-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:0 16px;border-radius:var(--radius-s);border:1px solid var(--line);background:var(--raised);color:var(--text);font-weight:700;font-size:15px;cursor:pointer}
 .docs-toc-toggle::after,.page-toc-toggle::after{content:"+";color:var(--signal);font-size:20px;line-height:1}
@@ -149,7 +149,10 @@ html{scroll-padding-top:88px}
   .docs-page{font-size:16.5px}
   .docs-next{flex-direction:column}
   .docs-next .next{margin-left:0}
+  .docs-page .breadcrumbs a,.docs-foot li a{display:inline-flex;align-items:center;min-height:44px}
+  .docs-page .heading-link{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:-10px 0}
 }
+@media(hover:none){.docs-page .heading-link{opacity:.6}}
 
 /* On paper: the text in black on white, with the addresses of links, and nothing to press. */
 @media print{

@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: docs
 files: [docs/design/surfaces.md, docs/design/room-effects.md, docs/interactive/audience-view.md, crates/lumap-core/src/looks.rs]
-depends: [docs-manual-split-by-workspace, docs-screenshots-five-workspaces]
+depends: [docs-screenshots-five-workspaces]
 added: 2026-12-14
 ---
 From the docs review of 2026-12-14. One of four rewrite tasks (Rig, Design, Ambient and

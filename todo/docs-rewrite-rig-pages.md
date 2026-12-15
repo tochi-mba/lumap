@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: docs
 files: [docs/rig/projectors.md, docs/rig/controllers.md, docs/platforms.json]
-depends: [docs-manual-split-by-workspace, docs-screenshots-five-workspaces]
+depends: [docs-screenshots-five-workspaces]
 added: 2026-12-14
 ---
 From the docs review of 2026-12-14. One of four rewrite tasks (Rig, Design, Ambient and

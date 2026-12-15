@@ -64,3 +64,5 @@ Done looks like:
   the shot's name.
 - `cargo xtask site` fails when a site image differs from its `docs/images` twin or a named
   image is missing.
+
+Note (2026-12-15, docs-site): The What's new pages (docs/reference/whats-new/*.md) were written without pictures: each change should get one when the named shots exist. A picture in a page goes in as plain Markdown and cargo xtask docs copies it to site/images.

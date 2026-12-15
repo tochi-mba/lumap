@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: docs
 files: [docs/perform/cues.md, docs/perform/recording.md, crates/lumap-app/src/editor/panels/steps/controllers.rs]
-depends: [docs-manual-split-by-workspace, docs-screenshots-five-workspaces]
+depends: [docs-screenshots-five-workspaces]
 added: 2026-12-14
 ---
 From the docs review of 2026-12-14. One of four rewrite tasks (Rig, Design, Ambient and
