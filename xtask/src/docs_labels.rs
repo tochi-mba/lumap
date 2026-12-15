@@ -464,9 +464,9 @@ fn blank_parens(text: &str) -> String {
 /// A phrase with every `<placeholder>` written as `...`, which matches anything. Markdown writes
 /// one as `\<placeholder>`, so that it is not taken for HTML.
 fn placeholders_to_dots(text: &str) -> String {
-    let text = &text.replace("\\<", "<");
+    let text = text.replace("\\<", "<");
     let mut out = String::with_capacity(text.len());
-    let mut rest = text;
+    let mut rest = text.as_str();
     while let Some(open) = rest.find('<') {
         let Some(close) = rest[open..].find('>') else {
             break;
