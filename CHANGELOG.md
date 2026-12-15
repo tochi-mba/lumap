@@ -28,9 +28,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
-- There is a player seat for every controller, where there were four. Each player's light has the colour they have on the wall, and PlayStation controllers past the fourth keep their own light and rumble.
 - The looks with a pulse in a made show (the disco floor, the edge chase, the radar) change on the song's own beats: after a GO, a scrub or a pause, and when the song is heard late. They ran at its tempo but beside its beat. *Keep the song's beat* in a look's settings (`/source/<id>/beats_per_cycle`) does the same for your own. The contour map, Bauhaus, screen and laser looks of a made show move with the music. Make the show again to have this in a show you have.
 - GO and **Back** move by part of the show: they pass over the hits of a made show, *Next* names the next part and when it comes, and Back goes to the start of the part first when it has run for more than two seconds. A song that plays is moved there without a gap; it used to be opened again at every GO.
+- There is a player seat for every controller, where there were four. Each player's light has the colour they have on the wall, and PlayStation controllers past the fourth keep their own light and rumble.
 - lumap is now free for personal and other non-commercial use, under the PolyForm Noncommercial License 1.0.0; making money with it needs a commercial licence from REX Technologies. Versions up to 0.14.0 were released under MIT OR Apache-2.0 and stay so. The installer shows the licence.
 - The command that stops a built-in game is called *Stop the room game*: it said *Stop Room Breaker* whichever game ran.
 - The whole-room view and the companion's view of the wall take the projectors' pictures from the graphics card instead of drawing them again on the processor.

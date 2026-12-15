@@ -420,7 +420,7 @@ impl Sha256 {
 }
 
 /// SHA-256 of `data` as lowercase hex.
-#[cfg(test)]
+#[must_use]
 pub fn sha256_hex(data: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(data);
