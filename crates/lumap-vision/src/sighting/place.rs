@@ -12,6 +12,9 @@ const FITS: f64 = 0.6;
 const CLEARLY: f64 = 0.06;
 /// Squares in view under which a view gives neither direction nor place for sure.
 const ENOUGH: usize = 9;
+/// Squares seen under which nothing is said at all: a block of two by two light and dark squares
+/// is also how a room lit from one corner looks, sharp edges and all.
+const FEWEST: usize = 6;
 /// How much light a spot beside the edge of a square must have next to one in the middle. In
 /// 150 made-up rooms light thrown back had 0.62 at the most; projected light had less than this
 /// in 4 of 150, all with the projection blurred, which is why that reads as doubt.
@@ -89,11 +92,15 @@ pub(super) fn lay(follow: &Follow, patchwork: &Patchwork, aspect: f64) -> Found 
     }
     let squares = squares(&best, &spots, patchwork);
     let in_view = squares.iter().filter(|s| **s != Square::OutOfView).count();
+    let seen = squares.iter().filter(|s| **s == Square::Seen).count();
+    if seen < FEWEST {
+        return Found::Unclear;
+    }
     // Large squares fit anything that is light on one side and dark on the other, so the edges
     // between them decide. Squares too small for that are many, and nothing else lies like them.
     match sharp(&best, follow, patchwork, &squares) {
         Some(true) => {}
-        None if squares.iter().filter(|s| **s == Square::Seen).count() >= ENOUGH => {}
+        None if seen >= ENOUGH => {}
         _ => return Found::Unclear,
     }
     let sure = in_view >= ENOUGH && best.score - next.score >= CLEARLY;
