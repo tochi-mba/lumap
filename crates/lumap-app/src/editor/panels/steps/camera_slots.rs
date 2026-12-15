@@ -247,7 +247,7 @@ pub fn set_slot_view(editor: &mut Editor, slot: &CameraSlot, view: CameraView) {
     });
 }
 
-/// A camera's problem without the "cannot play video <its address>:" in front of it.
+/// A camera's problem without the "cannot play video (its address):" in front of it.
 pub fn plain_reason<'a>(why: &'a str, key: &str) -> &'a str {
     why.split_once(&format!("{key}: "))
         .map_or(why, |(_, reason)| reason)
