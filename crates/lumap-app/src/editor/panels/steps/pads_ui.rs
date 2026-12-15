@@ -12,7 +12,7 @@ use crate::theme::{MUTED, SIGNAL, WARNING};
 use eframe::egui::{self, RichText};
 use lumap_core::arcade::{most_players, GameKind};
 use lumap_core::haptics::ControllerRole;
-use lumap_session::state::pads::PadView;
+use lumap_session::state::pads::{listed, PadView};
 
 /// The section's heading.
 pub const CONTROLLERS: &str = "Controllers and roles";
@@ -87,11 +87,8 @@ pub fn who_plays(editor: &Editor) -> Option<String> {
     if there <= playing.len() || playing.is_empty() {
         return None;
     }
-    let names: Vec<&str> = playing.iter().map(|p| p.label.as_str()).collect();
-    let names = match &names[..] {
-        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
-        _ => names.concat(),
-    };
+    let names: Vec<&str> = playing.iter().map(|(_, p)| p.label.as_str()).collect();
+    let names = listed(&names);
     let verb = if playing.len() == 1 { "plays" } else { "play" };
     Some(match running {
         Some(kind) => format!(

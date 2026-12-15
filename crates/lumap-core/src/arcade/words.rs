@@ -213,14 +213,15 @@ impl ArcadeHud {
                 "Be under each note when it reaches the gold bar; press Space or Cross right \
                  then for double"
             }
-            GameKind::MoteFetch if self.game_over => "Press R or Restart game to play again",
+            GameKind::MoteFetch | GameKind::OwnGame if self.game_over => {
+                "Press R or Restart game to play again"
+            }
             GameKind::MoteFetch if self.waiting_launch => {
                 "Aim at the top of a surface and press Space or Cross to throw"
             }
             GameKind::MoteFetch => {
                 "Mote is on it: the row goes on while the ball stays on the stage"
             }
-            GameKind::OwnGame if self.game_over => "Press R or Restart game to play again",
             GameKind::OwnGame if self.waiting_launch => {
                 "Press Space to start: any button on another pad joins, up to 8"
             }

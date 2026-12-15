@@ -17,6 +17,7 @@ fn upright(x: f32, y: f32, w: f32, h: f32) -> [[f32; 2]; 4] {
 /// A stage of `width` by `height` pixels holding `surfaces` (their corners).
 fn kit(width: u32, height: u32, surfaces: &[[[f32; 2]; 4]]) -> StageKit {
     let mut kit = build_stage_kit(&demo_project());
+    kit.projectors.clear();
     kit.canvas_width = width;
     kit.canvas_height = height;
     kit.controller_location = None;
@@ -587,4 +588,34 @@ fn it_draws_over_black_with_each_players_colour() {
     let mut small = vec![9u8; 16];
     game.render_rgba(w, h, &mut small);
     assert!(small.iter().all(|&b| b == 9));
+}
+
+#[test]
+fn the_scores_of_eight_are_on_one_projector() {
+    let mut room = kit(3840, 1080, &[]);
+    room.projectors = vec![[0.0, 0.0, 0.5, 1.0], [0.5, 0.0, 0.5, 1.0]];
+    let mut game = LightChase::from_stage_kit(&room);
+    game.step(
+        0.02,
+        ArcadeInput {
+            player2: Some(PadAim::default()),
+            more: [Some(PadAim::default()); 6],
+            ..ArcadeInput::default()
+        },
+    );
+    assert_eq!(game.score_line().len(), 9, "eight scores and the clock");
+    let (w, h) = game.frame_size();
+    let mut buf = vec![0u8; (w * h * 4) as usize];
+    game.render_rgba(w, h, &mut buf);
+    let lit = |x: u32, y: u32| {
+        buf[((y * w + x) * 4) as usize..][..3]
+            .iter()
+            .any(|&c| c > 60)
+    };
+    let top = h / 32;
+    let columns: Vec<u32> = (0..w)
+        .filter(|&x| lit(x, top + 4) || lit(x, top + 8))
+        .collect();
+    let (first, last) = (columns[0], *columns.last().unwrap());
+    assert!(first > 4 && last < w / 2 - 4, "{first} to {last} of {w}");
 }

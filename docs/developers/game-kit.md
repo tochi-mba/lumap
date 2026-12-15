@@ -46,6 +46,8 @@ role is only what the name suggests). The file also has:
   first of them.
 - `lamps`: every controller that stands in the room as a lamp, each with `number`, `located`,
   `stage_x`, `stage_y`, `surface_id` and `confidence`. `/game/lamp/<number>/rgb` colours that one.
+- `projectors`: where each projector's picture lies on the stage, as `[x, y, width, height]`.
+  Keep words inside one of them. Left out when the game has one surface to itself.
 - `room_features`: what the room scans found (ledges, lips, corners, clutter to keep dark),
   each with `kind`, `output_id`, `outline_flat` on the stage, `keep_dark` and `score`.
 - `safe_map`, once the AI Companion has mapped the wall: the legibility grid of one projector

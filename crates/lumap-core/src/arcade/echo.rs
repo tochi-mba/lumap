@@ -319,7 +319,7 @@ impl EchoTheRoom {
         let half = gap * (shown - 1) as f32 * 0.5;
         let margin = half + 2.0 * r[0];
         let w = canvas.w as f32;
-        let cx = (self.table.home * w).clamp(margin.min(w * 0.5), (w - margin).max(w * 0.5));
+        let cx = self.table.beside(margin / w) * w;
         for k in 0..shown {
             let at = [cx - half + gap * k as f32, 0.115 * canvas.h as f32];
             if first + k < next {

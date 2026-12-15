@@ -68,6 +68,9 @@ pub(super) struct Canvas<'a> {
     pub(super) h: u32,
     /// The quad (in pixels, with its turn) that what is drawn is kept inside, if any.
     pub(super) clip: Option<(Quad, f32)>,
+    /// What part of the picture's width words stay inside, 0 to 1: the whole of it, or one
+    /// projector's for what is read ([`super::table::words_span`]).
+    pub(super) span: [f32; 2],
 }
 
 impl<'a> Canvas<'a> {
@@ -87,6 +90,7 @@ impl<'a> Canvas<'a> {
             w,
             h,
             clip: None,
+            span: [0.0, 1.0],
         })
     }
 
@@ -231,19 +235,24 @@ impl<'a> Canvas<'a> {
     }
 
     /// `text` in the HUD letters ([`hud_font`]), each letter cell `scale` pixels, centred on
-    /// `cx` (moved in from the picture's sides if it would run off them) with its top at
+    /// `cx` (moved in from the sides of [`Self::span`], and smaller, if it would run off them)
+    /// with its top at
     /// `top`. The cells of a letter are joined into round-ended strokes, so the words read as
     /// writing from across a room rather than as loose squares.
     pub(super) fn text(&mut self, cx: f32, top: f32, scale: i32, text: &str, rgb: [u8; 3]) {
         let (letters, units) = hud_font::layout(text);
-        let s = scale as f32;
+        let [lo, hi] = self.span.map(|x| x * self.w as f32);
+        let fits = ((hi - lo) / (units + 2) as f32) as i32;
+        let s = scale.min(fits).max(1) as f32;
         let wide = units as f32 * s;
-        let room = self.w as f32 - wide;
+        let room = hi - lo - wide;
         let margin = 4.0 * s;
         let left = if room > 2.0 * margin {
-            (cx - wide / 2.0).clamp(margin, room - margin).round()
+            (cx - wide / 2.0)
+                .clamp(lo + margin, hi - wide - margin)
+                .round()
         } else {
-            (room / 2.0).round()
+            (lo + room / 2.0).round()
         };
         let top = top.round();
         let half = 0.5 * s * 0.9;
@@ -447,6 +456,7 @@ impl RoomBreaker {
     /// The score along the top and whatever the player has to be told, written in front of
     /// where the player is.
     fn draw_hud(&self, canvas: &mut Canvas<'_>, door_unlocked: bool) {
+        canvas.span = super::table::words_span(&self.kit);
         let scale = hud_scale(canvas.h);
         let line = 10.0 * scale as f32;
         let cx = self.home_x() * canvas.w as f32;

@@ -10,6 +10,7 @@ use crate::project::demo_project;
 /// A 16:9 room holding upright boxes (`[x, y, w, h]`).
 pub(in crate::arcade) fn room(boxes: &[[f32; 4]]) -> StageKit {
     let mut kit = build_stage_kit(&demo_project());
+    kit.projectors.clear();
     kit.canvas_width = 1920;
     kit.canvas_height = 1080;
     kit.controller_location = None;
@@ -208,4 +209,32 @@ fn a_step_is_never_longer_than_a_20th_of_a_second() {
         table.rumble[0],
         Some(RumblePulse::TAP.merge(RumblePulse::BRICK))
     );
+}
+
+#[test]
+fn a_small_surface_has_room_for_two_and_six_large_ones_for_eight() {
+    assert_eq!(room_for(&room(&[[0.4, 0.4, 0.1, 0.15]])), 2);
+    let large = |i: usize| {
+        [
+            0.02 + 0.33 * (i % 3) as f32,
+            0.05 + 0.5 * (i / 3) as f32,
+            0.3,
+            0.4,
+        ]
+    };
+    assert_eq!(room_for(&room(&[0, 1, 2, 3, 4, 5].map(large))), 8);
+}
+
+#[test]
+fn words_keep_to_the_projector_in_front_of_the_player() {
+    let mut two = room(&[]);
+    assert_eq!(words_span(&two), [0.0, 1.0], "one surface to itself");
+    two.projectors = vec![[0.0, 0.0, 0.45, 1.0], [0.5, 0.0, 0.5, 1.0]];
+    let table = Table::new(&two, 1, 6);
+    assert_eq!(table.span, [0.5, 1.0], "the nearer of the two");
+    let (middle, half) = table.bar(1.0);
+    assert!(middle - half > 0.5 && middle + half < 1.0);
+    // One that starts further down does not show the top line.
+    two.projectors[1][1] = 0.3;
+    assert_eq!(words_span(&two), [0.0, 0.45]);
 }

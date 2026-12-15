@@ -10,9 +10,7 @@
 use super::geom;
 use super::players::{colour, leader, seated, tally, MAX_PLAYERS};
 use super::render::Canvas;
-use super::table::{
-    area, draw_line, point_in, push_cursor, sides, table_game, Table, CURSOR_SPEED, LETTERS,
-};
+use super::table::{area, point_in, push_cursor, sides, table_game, Table, CURSOR_SPEED, LETTERS};
 use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind};
 use crate::game::{RumblePulse, StageKit};
 
@@ -444,7 +442,7 @@ impl PaintTheRoom {
             Phase::Over => Some(over.as_str()),
             Phase::Running => None,
         };
-        draw_line(canvas, self.table.home, &parts);
+        self.table.draw_parts(canvas, &parts);
         self.table.draw_middle(canvas, middle);
     }
 }

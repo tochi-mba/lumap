@@ -1,12 +1,14 @@
 //! Which built-in room game plays (Room Breaker, Light Chase, ...: any
 //! [`lumap_core::arcade::GameKind`]), started on the mapped surfaces the same way whichever it
-//! is; Player 2's pad for the games two race in; and the rumble that pad is to feel.
+//! is; what the controllers of Player 2 and those after do; and the rumble each is to feel.
 
 use super::game::ArcadeFrameSource;
 use super::Editor;
-use lumap_core::arcade::{most_players, Dark, GameKind, Night, OwnGame, PadAim, RoomGame};
+use lumap_core::arcade::{
+    most_players, room_for, Dark, GameKind, Night, OwnGame, PadAim, RoomGame, MAX_PLAYERS,
+};
 use lumap_core::game::{build_stage_kit, RumblePulse, GAME_SOURCE_ID};
-use lumap_sources::live_input::gamepad::{apply_deadzone, GamepadButtons};
+use lumap_sources::live_input::gamepad::{apply_deadzone, GamepadButtons, GamepadState};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
@@ -65,7 +67,6 @@ impl Editor {
         self.game.camera_lamp = super::game_input::SeenLight::default();
         self.game.last_manual_input = None;
         self.game.bound_sender = None;
-        self.game.prev_south_p2 = false;
         self.sources.insert(
             GAME_SOURCE_ID.to_string(),
             Box::new(ArcadeFrameSource::new(arcade, Dark::of(&kit))),
@@ -114,51 +115,73 @@ impl Editor {
         self.builtin_game_kind().unwrap_or_default().title()
     }
 
-    /// Player 2's controller for this step, when a pad sits in that seat and somebody plays
-    /// with it: its stick (with the show's deadzone; the D-pad pushes it all the way) and a
-    /// fresh press of Cross / A. A pad that is only switched on is nobody: it plays from its
-    /// first press after the game opened until it is gone ([`super::game_players`]). While the
-    /// game finds out whether it is gone, its player stands still.
-    pub(super) fn player2_aim(&mut self) -> Option<PadAim> {
-        if self
-            .builtin_game_kind()
-            .is_some_and(|k| most_players(k) < 2)
-        {
-            return None;
-        }
-        let roster = &self.game.pads;
-        let players = &mut self.game.players;
-        let Some(pad) = roster.second_player().filter(|p| p.state.connected) else {
-            self.game.prev_south_p2 = false;
-            return players.second_is_missing(roster).then(PadAim::default);
-        };
-        if !players.join(pad) {
-            return None;
-        }
-        let pad = pad.state;
-        let dz = f32::from(self.project.game.stick_deadzone) / 100.0;
-        let south = pad.buttons.has(GamepadButtons::SOUTH);
-        let launch = south && !self.game.prev_south_p2;
-        self.game.prev_south_p2 = south;
-        let held = |b: u16| f32::from(u8::from(pad.buttons.has(b)));
-        let dpad_x = held(GamepadButtons::DPAD_RIGHT) - held(GamepadButtons::DPAD_LEFT);
-        let dpad_y = held(GamepadButtons::DPAD_UP) - held(GamepadButtons::DPAD_DOWN);
-        let pick = |dpad: f32, stick: f32| if dpad == 0.0 { stick } else { dpad };
-        Some(PadAim {
-            axis_x: pick(dpad_x, apply_deadzone(pad.left_x, dz)),
-            axis_y: pick(dpad_y, apply_deadzone(pad.left_y, dz)),
-            launch,
-        })
+    /// How many can play on the show's surfaces without standing on each other: advice, nobody
+    /// is turned away.
+    #[must_use]
+    pub fn room_for_players(&self) -> u8 {
+        room_for(&build_stage_kit(&self.project))
     }
 
-    /// Lets Player 2's pad feel `pulse` (scaled and gated like all game rumble). Nothing when
-    /// no pad sits in that seat.
-    pub(super) fn second_player_rumble(&mut self, pulse: RumblePulse) -> bool {
+    /// How many the running built-in game takes; no limit of its own while none runs.
+    fn most_in_game(&self) -> u8 {
+        self.builtin_game_kind().map_or(u8::MAX, most_players)
+    }
+
+    /// What Player 2 and each one after does in this step, Player 2 first: the controller in
+    /// that place, when somebody plays with it. One that is only switched on is nobody: it
+    /// plays from its first press after the game opened until it is gone
+    /// ([`super::game_players`]). While the game finds out whether it is gone, its player
+    /// stands still.
+    pub(super) fn player_aims(&mut self) -> [Option<PadAim>; MAX_PLAYERS - 1] {
+        let most = self.most_in_game();
+        let deadzone = f32::from(self.project.game.stick_deadzone) / 100.0;
         let roster = &self.game.pads;
-        let Some(id) = roster.second_player().map(|p| p.id.clone()) else {
+        let players = &mut self.game.players;
+        let mut aims = [None; MAX_PLAYERS - 1];
+        let at = |place: u8| usize::from(place).checked_sub(2);
+        for place in players.empty_places(roster) {
+            if let Some(aim) = at(place).and_then(|n| aims.get_mut(n)) {
+                *aim = Some(PadAim::default());
+            }
+        }
+        for (place, pad) in roster.players(most) {
+            let Some(aim) = at(place).and_then(|n| aims.get_mut(n)) else {
+                continue;
+            };
+            if !pad.state.connected {
+                continue;
+            }
+            if let Some(launch) = players.pressed(place, pad) {
+                *aim = Some(aim_of(&pad.state, deadzone, launch));
+            }
+        }
+        aims
+    }
+
+    /// Lets the controller of `player` (0 is Player 1) feel `pulse`, scaled and gated like all
+    /// game rumble. `false` when there is none in that place or it cannot.
+    pub(super) fn player_rumble(&mut self, player: usize, pulse: RumblePulse) -> bool {
+        let players = self.game.pads.players(self.most_in_game());
+        let mut there = players.into_iter();
+        let there = there.find(|(place, _)| usize::from(*place) == player + 1);
+        let Some(id) = there.map(|(_, pad)| pad.id.clone()) else {
             return false;
         };
         self.trigger_pad_rumble(&id, pulse)
+    }
+}
+
+/// Where `pad` steers: its stick, with the show's deadzone, or the D-pad, which pushes all the
+/// way.
+fn aim_of(pad: &GamepadState, deadzone: f32, launch: bool) -> PadAim {
+    let held = |b: u16| f32::from(u8::from(pad.buttons.has(b)));
+    let dpad_x = held(GamepadButtons::DPAD_RIGHT) - held(GamepadButtons::DPAD_LEFT);
+    let dpad_y = held(GamepadButtons::DPAD_UP) - held(GamepadButtons::DPAD_DOWN);
+    let pick = |dpad: f32, stick: f32| if dpad == 0.0 { stick } else { dpad };
+    PadAim {
+        axis_x: pick(dpad_x, apply_deadzone(pad.left_x, deadzone)),
+        axis_y: pick(dpad_y, apply_deadzone(pad.left_y, deadzone)),
+        launch,
     }
 }
 
@@ -169,9 +192,7 @@ mod tests {
     use lumap_core::arcade::ArcadeInput;
     use lumap_core::haptics::ControllerRole;
     use lumap_core::project::demo_project;
-    use lumap_sources::live_input::gamepad::{
-        ControllerDevice, ControllerKey, GamepadSource, GamepadState,
-    };
+    use lumap_sources::live_input::gamepad::{ControllerDevice, ControllerKey, GamepadSource};
     use std::time::Duration;
 
     fn device(slot: u8, mac: u8, left_x: f32, buttons: u16) -> ControllerDevice {
@@ -188,6 +209,11 @@ mod tests {
                 ..GamepadState::default()
             },
         }
+    }
+
+    /// What Player 2 does now.
+    fn second(e: &mut Editor) -> Option<PadAim> {
+        e.player_aims()[0]
     }
 
     fn id(mac: u8) -> String {
@@ -255,33 +281,30 @@ mod tests {
     #[test]
     fn player_two_is_the_pad_in_the_second_seat() {
         let mut e = Editor::new(demo_project(), None);
-        assert_eq!(e.player2_aim(), None, "no pads, no Player 2");
+        assert_eq!(second(&mut e), None, "no pads, no Player 2");
         e.set_pads(&[device(0, 0x10, 0.0, 0)]);
-        assert_eq!(e.player2_aim(), None, "one pad is Player 1 alone");
-        assert!(!e.second_player_rumble(RumblePulse::TAP));
+        assert_eq!(second(&mut e), None, "one pad is Player 1 alone");
+        assert!(!e.player_rumble(1, RumblePulse::TAP));
 
         assert!(e.bind_pad_role(&id(0x20), ControllerRole::Player2));
         e.set_pads(&[device(0, 0x10, 0.0, 0), device(1, 0x20, 0.9, 0)]);
-        assert_eq!(e.player2_aim(), None, "switched on is not playing");
+        assert_eq!(second(&mut e), None, "switched on is not playing");
         let south = GamepadButtons::SOUTH;
         e.set_pads(&[device(0, 0x10, 0.0, 0), device(1, 0x20, 0.9, south)]);
-        let aim = e.player2_aim().unwrap();
+        let aim = second(&mut e).unwrap();
         assert!(aim.axis_x > 0.5, "{aim:?}");
         assert!(aim.launch, "a fresh press");
-        assert!(
-            !e.player2_aim().unwrap().launch,
-            "held is not pressed again"
-        );
+        assert!(!second(&mut e).unwrap().launch, "held is not pressed again");
 
         // The D-pad pushes all the way.
         let up_left = GamepadButtons::DPAD_UP | GamepadButtons::DPAD_LEFT;
         e.set_pads(&[device(0, 0x10, 0.0, 0), device(1, 0x20, 0.9, up_left)]);
-        let aim = e.player2_aim().unwrap();
+        let aim = second(&mut e).unwrap();
         assert!((aim.axis_x + 1.0).abs() < 1e-6 && (aim.axis_y - 1.0).abs() < 1e-6);
         assert!(!aim.launch);
 
         // Its rumble goes to that pad.
-        assert!(e.second_player_rumble(RumblePulse::BRICK));
+        assert!(e.player_rumble(1, RumblePulse::BRICK));
         let buzzes = |e: &Editor, mac: u8| {
             let live = e.game.pads.live.get(&id(mac)).unwrap();
             live.rumble.is_some()
@@ -289,7 +312,7 @@ mod tests {
         assert!(buzzes(&e, 0x20) && !buzzes(&e, 0x10));
         assert!(e.game.pads.clip.is_none(), "a clip that plays is not cut");
         e.project.game.vibration = false;
-        assert!(!e.second_player_rumble(RumblePulse::BRICK), "vibration off");
+        assert!(!e.player_rumble(1, RumblePulse::BRICK), "vibration off");
 
         // The game hears it: Player 2 joins Light Chase.
         e.start_room_game(GameKind::LightChase);
@@ -298,10 +321,60 @@ mod tests {
 
         // Gone, it stands still for a moment, then it is forgotten: no round is on.
         e.set_pads(&[device(0, 0x10, 0.0, 0)]);
-        assert_eq!(e.player2_aim(), Some(PadAim::default()));
+        assert_eq!(second(&mut e), Some(PadAim::default()));
         e.tick_builtin_game(Instant::now(), ArcadeInput::default());
-        assert_eq!(e.player2_aim(), None);
-        assert!(!e.game.prev_south_p2);
+        assert_eq!(second(&mut e), None);
+    }
+
+    #[test]
+    fn everybody_who_pressed_plays_in_their_own_place() {
+        let mut e = Editor::new(demo_project(), None);
+        let right = GamepadButtons::DPAD_RIGHT;
+        let south = GamepadButtons::SOUTH;
+        let mut five: Vec<_> = (0..5).map(|n| device(n, 0x10 + n, 0.0, 0)).collect();
+        e.set_pads(&five);
+        assert_eq!(e.player_aims(), [None; MAX_PLAYERS - 1], "only switched on");
+        for (n, buttons) in [(1, south), (2, right), (4, south | right)] {
+            five[n].state.buttons = GamepadButtons(buttons);
+        }
+        e.set_pads(&five);
+        let aims = e.player_aims();
+        let sees = aims.map(|aim| aim.map(|a| (a.axis_x > 0.5, a.launch)));
+        assert_eq!(sees[0], Some((false, true)), "Player 2 launches");
+        assert_eq!(sees[1], Some((true, false)), "Player 3 goes right");
+        assert_eq!(sees[2], None, "Player 4 never touched theirs");
+        assert_eq!(sees[3], Some((true, true)));
+        assert_eq!(sees[4..], [None; 3]);
+        assert!(e.player_aims()[0].is_some_and(|a| !a.launch), "still held");
+
+        // Each feels their own.
+        assert!(e.player_rumble(4, RumblePulse::BRICK));
+        let buzzes = |e: &Editor, mac: u8| {
+            let live = e.game.pads.live.get(&id(mac)).unwrap();
+            live.rumble.is_some()
+        };
+        assert!(buzzes(&e, 0x14) && !buzzes(&e, 0x11));
+        assert!(!e.player_rumble(5, RumblePulse::BRICK), "nobody is there");
+    }
+
+    #[test]
+    fn five_controllers_have_five_scores_and_an_idle_one_has_none() {
+        let mut e = Editor::new(demo_project(), None);
+        e.start_room_game(GameKind::LightChase);
+        let mut six: Vec<_> = (0..6).map(|n| device(n, 0x10 + n, 0.0, 0)).collect();
+        e.set_pads(&six);
+        let t0 = Instant::now();
+        e.tick_builtin_game(t0, ArcadeInput::default());
+        for pad in &mut six[1..5] {
+            pad.state.buttons = GamepadButtons(GamepadButtons::SOUTH);
+        }
+        e.set_pads(&six);
+        for step in 1..4 {
+            let now = t0 + std::time::Duration::from_millis(20 * step);
+            e.tick_builtin_game(now, ArcadeInput::default());
+        }
+        let hud = e.builtin_game_hud().unwrap();
+        assert_eq!(hud.scores.iter().flatten().count(), 5, "{hud:?}");
     }
 
     #[test]
@@ -350,7 +423,7 @@ mod tests {
         let spare = |buttons| [device(0, 0x10, 0.0, 0), device(1, 0x20, 0.0, buttons)];
         // Pressed in an earlier game: the next one asks again.
         e.set_pads(&spare(GamepadButtons::SOUTH));
-        assert!(e.player2_aim().is_some());
+        assert!(second(&mut e).is_some());
         e.set_pads(&spare(0));
         e.start_room_game(GameKind::MoteFetch);
         let press = ArcadeInput {
@@ -370,7 +443,7 @@ mod tests {
             thrown = e.builtin_game_hud().unwrap().wave;
         }
         assert!(thrown > 1, "Player 1 throws every time: {thrown}");
-        assert_eq!(e.player2_aim(), None, "nobody holds it");
+        assert_eq!(second(&mut e), None, "nobody holds it");
     }
 
     #[test]

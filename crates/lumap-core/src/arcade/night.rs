@@ -11,7 +11,7 @@
 use super::players::{colour, seated, MAX_PLAYERS};
 use super::render::{hud_scale, Canvas};
 use super::sound::{GameSound, Pulse};
-use super::table::{draw_line, home_of, GOLD, LETTERS, MAX_STEP};
+use super::table::{draw_line, home_of, words_span, GOLD, LETTERS, MAX_STEP};
 use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind, OwnGame, OwnPlay, RoomGame};
 use crate::game::{RumblePulse, StageKit};
 
@@ -100,6 +100,8 @@ pub struct Night {
     mode: NightMode,
     kit: StageKit,
     home: f32,
+    /// What part of the stage's width the words keep to.
+    span: [f32; 2],
     game: Box<dyn RoomGame>,
     phase: Phase,
     rounds: u32,
@@ -153,6 +155,7 @@ impl Night {
             mode,
             kit: kit.clone(),
             home: home_of(kit),
+            span: words_span(kit),
             game: kind.build(kit, difficulty),
             phase: Phase::Playing,
             rounds: 0,
@@ -356,6 +359,7 @@ impl Night {
     }
 
     fn draw_table(&self, canvas: &mut Canvas<'_>) {
+        canvas.span = self.span;
         let scale = hud_scale(canvas.h);
         let cx = self.home * canvas.w as f32;
         let tall = canvas.h as f32;

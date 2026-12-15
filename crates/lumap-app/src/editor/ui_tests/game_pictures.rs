@@ -40,6 +40,7 @@ fn folder() -> Option<PathBuf> {
 
 fn kit() -> StageKit {
     let mut kit = build_stage_kit(&demo_project());
+    kit.projectors.clear();
     kit.canvas_width = 1920;
     kit.canvas_height = 1080;
     kit.controller_location = None;

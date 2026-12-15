@@ -186,6 +186,46 @@ pub(super) fn home_of(kit: &StageKit) -> f32 {
         .clamp(0.1, 0.9)
 }
 
+/// What part of the stage's width the words are kept inside: the picture of the projector in
+/// front of the player, for a line over two of them is cut where they meet or leave a gap.
+/// The whole width when the game has one surface to itself.
+pub(super) fn words_span(kit: &StageKit) -> [f32; 2] {
+    let home = home_of(kit);
+    let off = |r: &&[f32; 4]| (r[0] + 0.5 * r[2] - home).abs();
+    // The words are along the top, so a projector that starts further down does not show them.
+    let there = kit.projectors.iter().filter(|r| r[1] <= 0.02 && r[2] > 0.0);
+    there
+        .min_by(|a, b| off(a).total_cmp(&off(b)))
+        .map_or([0.0, 1.0], |r| [r[0].max(0.0), (r[0] + r[2]).min(1.0)])
+}
+
+/// `home`, moved so that `half` to either side of it is inside `span`; its middle when that is
+/// too narrow.
+fn kept_in(span: [f32; 2], home: f32, half: f32) -> f32 {
+    let (lo, hi) = (span[0] + half, span[1] - half);
+    if lo < hi {
+        home.clamp(lo, hi)
+    } else {
+        0.5 * (span[0] + span[1])
+    }
+}
+
+/// How much wall one player takes up beside another, in stage heights either way.
+const ELBOW_ROOM: f32 = 0.22;
+
+/// How many can play on the surfaces in `kit` without standing on each other: never fewer than
+/// two, who need not be in one place at once.
+#[must_use]
+pub fn room_for(kit: &StageKit) -> u8 {
+    let aspect = super::picture_shape(kit);
+    let zones = places(kit, aspect, 1, 12).zones;
+    let each = zones.iter().map(|z| {
+        let [w, h] = sides(&z.corners, aspect).map(|s| (s / ELBOW_ROOM).floor().max(1.0));
+        (w * h) as usize
+    });
+    each.sum::<usize>().clamp(2, super::MAX_PLAYERS) as u8
+}
+
 /// The size in pixels to draw a picture of this shape at: 540 tall, square pixels.
 pub(super) fn frame_of(aspect: f32) -> (u32, u32) {
     let width = (FRAME_HEIGHT as f32 * aspect).round() as u32;
@@ -276,12 +316,13 @@ pub(super) fn draw_line(canvas: &mut Canvas<'_>, home: f32, parts: &[([u8; 3], S
         .map(|(_, words)| wide(words) + GAP)
         .sum::<i32>()
         - GAP;
-    let fits = canvas.w as i32 / (total + 8).max(1);
+    let w = canvas.w as f32;
+    let span = canvas.span;
+    let fits = ((span[1] - span[0]) * w) as i32 / (total + 8).max(1);
     let scale = hud_scale(canvas.h).min(fits).max(1);
     let half = 0.5 * (total * scale) as f32;
     let margin = half + 4.0 * scale as f32;
-    let w = canvas.w as f32;
-    let middle = (home * w).clamp(margin.min(0.5 * w), (w - margin).max(0.5 * w));
+    let middle = kept_in(span, home, margin / w) * w;
     let mut x = middle - half;
     canvas.clip = None;
     for (rgb, words) in parts {
@@ -297,6 +338,8 @@ pub(super) struct Table {
     /// The picture's width over its height, on the wall.
     pub aspect: f32,
     pub home: f32,
+    /// What part of the stage's width the words keep to ([`words_span`]).
+    pub span: [f32; 2],
     pub zones: Vec<SurfaceZone>,
     pub notice: Option<String>,
     /// The players' cursors.
@@ -320,6 +363,7 @@ impl Table {
         let mut table = Self {
             aspect,
             home: home_of(kit),
+            span: words_span(kit),
             zones,
             notice,
             hands: starts(0.5),
@@ -499,18 +543,37 @@ impl Table {
     ) {
         let mut parts: Vec<_> = seated(self.here).map(|p| (colour(p), says(p))).collect();
         parts.extend(last.map(|words| (LETTERS, words)));
-        draw_line(canvas, self.home, &parts);
+        self.draw_parts(canvas, &parts);
+    }
+
+    /// `parts` along the top, each in its colour, on one projector.
+    pub fn draw_parts(&self, canvas: &mut Canvas<'_>, parts: &[([u8; 3], String)]) {
+        canvas.span = self.span;
+        draw_line(canvas, self.home, parts);
+    }
+
+    /// The middle of something `half` wide to either side, in front of the player and on one
+    /// projector.
+    pub fn beside(&self, half: f32) -> f32 {
+        kept_in(self.span, self.home, half)
+    }
+
+    /// The middle and half the width of the bar under the words that is `left` (0 to 1) long.
+    pub fn bar(&self, left: f32) -> (f32, f32) {
+        let most = (0.4 * (self.span[1] - self.span[0])).min(0.1);
+        (self.beside(most + 0.02 * most / 0.1), most * left)
     }
 
     /// The line along the top in front of the player, and (if any) the one in the middle.
     pub fn draw_words(&self, canvas: &mut Canvas<'_>, top: &str, middle: Option<&str>) {
-        draw_line(canvas, self.home, &[(LETTERS, top.to_string())]);
+        self.draw_parts(canvas, &[(LETTERS, top.to_string())]);
         self.draw_middle(canvas, middle);
     }
 
     /// The line in the middle, if any.
     pub fn draw_middle(&self, canvas: &mut Canvas<'_>, middle: Option<&str>) {
         canvas.clip = None;
+        canvas.span = self.span;
         let scale = hud_scale(canvas.h);
         let cx = self.home * canvas.w as f32;
         if let Some(words) = middle {

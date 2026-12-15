@@ -644,8 +644,8 @@ impl OwnPlay {
         let clock = self.score().seconds_left;
         let clock = clock.map(|s| format!("{}:{:02}", s / 60, s % 60));
         if self.phase == Phase::Running {
-            let half = 0.1 * (self.until / self.length).clamp(0.0, 1.0);
-            let cx = self.table.home.clamp(0.12, 0.88);
+            let left = (self.until / self.length).clamp(0.0, 1.0);
+            let (cx, half) = self.table.bar(left);
             let (a, b) = (canvas.at([cx - half, 0.115]), canvas.at([cx + half, 0.115]));
             canvas.line(a, b, 1.6 * canvas.unit(), GOLD, 0.9);
         }

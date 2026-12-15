@@ -49,6 +49,7 @@ pub use paint::PaintTheRoom;
 pub use players::{most_players, player_rgb, MAX_PLAYERS, PLAYER_COLOURS};
 pub use room::Dark;
 pub use sound::GameSound;
+pub use table::room_for;
 pub use tuning::Difficulty;
 use tuning::Tuning;
 pub use types::{ArcadeHud, ArcadeInput, ArcadeSfx, HeardBeat, PadAim};
