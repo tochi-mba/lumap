@@ -96,7 +96,8 @@ fn a_camera_that_sees_nothing_stops_the_scan_until_somebody_decides() {
             "left".into(),
         ]));
     h.run_steps(3);
-    assert!(h.query_by_label("The camera does not see left.").is_some());
+    let unseen = "The camera does not see the projector \"left\".";
+    assert!(h.query_by_label(unseen).is_some());
     picture_tests::picture(&mut h, "sees the wall 3 the camera sees nothing", &[]);
     click(&mut h, "Check again");
     assert!(h.query_by_label(SKIP).is_some());
@@ -123,7 +124,7 @@ fn the_camera_card_says_whether_it_sees_the_wall_and_checks_it() {
         h.run_steps(1);
         h.query_by_label("Check what the camera sees").is_some()
     }));
-    assert!(h.query_by_label("Not checked").is_some());
+    assert!(h.query_by_label("Sees the wall: not checked").is_some());
     picture_tests::picture(&mut h, "sees the wall 1 on the camera card", &[]);
     let actions = Actions {
         check_sees: Some(name.into()),

@@ -12,7 +12,7 @@ use lumap_session::Editor;
 use std::time::SystemTime;
 
 /// The button that checks a camera.
-pub const CHECK: &str = "Check it";
+pub const CHECK: &str = "Check now";
 /// The window's title.
 pub const TITLE: &str = "Does the camera see the wall?";
 /// Starts the scan whatever the check says.
@@ -20,7 +20,18 @@ pub const ANYWAY: &str = "Scan anyway";
 /// Starts the scan without waiting for the check.
 pub const SKIP: &str = "Scan without the check";
 /// Says that a camera is not there to see the wall.
-pub const NOT_MEANT: &str = "It is not meant to";
+pub const NOT_MEANT: &str = "It looks elsewhere on purpose";
+
+/// Projectors as a sentence names them: a name in quotes, as "left" alone reads as a direction.
+fn projectors_named(ids: &[String]) -> String {
+    let quoted: Vec<String> = ids.iter().map(|id| format!("\"{id}\"")).collect();
+    let what = if ids.len() == 1 {
+        "the projector"
+    } else {
+        "the projectors"
+    };
+    format!("{what} {}", quoted.join(" and "))
+}
 
 /// What the window is asked for while a check runs.
 #[derive(Debug, Clone, PartialEq)]
@@ -143,7 +154,7 @@ pub fn row(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions, (key, name
                 && named_button(
                     ui,
                     NOT_MEANT,
-                    &format!("{name} is not meant to see the wall"),
+                    &format!("{name} looks elsewhere on purpose"),
                 )
                 .on_hover_text("It watches the room: nothing is said about the wall again")
                 .clicked()
@@ -202,7 +213,7 @@ fn running(ui: &mut egui::Ui, now: &SeesNow, actions: &mut Actions) {
         .request_repaint_after(std::time::Duration::from_millis(50));
     ui.label(format!(
         "Large squares swap on {}. lumap looks for them in the camera's picture.",
-        now.projector
+        projectors_named(std::slice::from_ref(&now.projector))
     ));
     ui.add(egui::ProgressBar::new(now.progress).desired_height(8.0));
     if now.after > 0 {
@@ -235,7 +246,7 @@ fn asking(ui: &mut egui::Ui, ask: &SeesAsk, actions: &mut Actions) {
             ui.label(
                 RichText::new(format!(
                     "The camera does not see {}.",
-                    projectors.join(" and ")
+                    projectors_named(projectors)
                 ))
                 .family(theme::strong_family())
                 .color(theme::LIVE),
