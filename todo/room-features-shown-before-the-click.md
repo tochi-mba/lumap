@@ -4,7 +4,7 @@ title: Edges in the room are shown before the click, and each one is a switch
 status: open
 priority: 1
 area: ui
-files: [crates/lumap-app/src/editor/panels/steps/content_features.rs, crates/lumap-session/src/state/objects.rs, crates/lumap-vision/src/room_features.rs]
+files: [crates/lumap-app/src/editor/panels/steps/content_features.rs, crates/lumap-session/src/state/objects.rs, crates/lumap-vision/src/room_features/mod.rs]
 depends: []
 added: 2026-12-15
 ---

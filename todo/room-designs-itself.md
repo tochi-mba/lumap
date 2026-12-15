@@ -4,7 +4,7 @@ title: Design my room: three ambient scenes made for this wall, each thing where
 status: open
 priority: 2
 area: ambient
-files: [crates/lumap-session/src/state/ambient_atmosphere.rs, crates/lumap-session/src/lab/lint.rs, crates/lumap-vision/src/depth.rs, crates/lumap-session/src/scan/text_bands.rs, crates/lumap-vision/src/room_features.rs, crates/lumap-session/src/room_view.rs, crates/lumap-app/src/editor/panels/steps/ambient/studio.rs]
+files: [crates/lumap-session/src/state/ambient_atmosphere.rs, crates/lumap-session/src/lab/lint.rs, crates/lumap-vision/src/depth.rs, crates/lumap-session/src/scan/text_bands.rs, crates/lumap-vision/src/room_features/mod.rs, crates/lumap-session/src/room_view.rs, crates/lumap-app/src/editor/panels/steps/ambient/studio.rs]
 depends: [every-surface-knows-its-part]
 added: 2026-12-15
 ---

@@ -4,11 +4,11 @@ title: Find the real shelves: a ledge may lean, and keeps its two real ends
 status: open
 priority: 1
 area: vision
-files: [crates/lumap-vision/src/room_features.rs, crates/lumap-vision/src/room_fields/anchors.rs, crates/lumap-vision/src/room_fields/mod.rs]
+files: [crates/lumap-vision/src/room_features/mod.rs, crates/lumap-vision/src/room_fields/anchors.rs, crates/lumap-vision/src/room_fields/mod.rs]
 depends: []
 added: 2026-12-15
 ---
-Fault, seen in the code: scan_horizontal in crates/lumap-vision/src/room_features.rs only accepts
+Fault, seen in the code: scan_horizontal in crates/lumap-vision/src/room_features/mod.rs only accepts
 an edge that stays on one exact pixel row for 6 % of the picture (115 px of 1920), and
 scan_vertical the same for one column. A projector is hardly ever square to the room, so a real
 shelf leans by a few pixels and is never found. A Python copy of the rule on five real saved scans

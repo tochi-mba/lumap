@@ -4,7 +4,7 @@ title: lumap knows a real edge from a fold, a print and a shadow
 status: open
 priority: 2
 area: scan
-files: [crates/lumap-vision/src/depth.rs, crates/lumap-vision/src/room_features.rs, crates/lumap-vision/src/find/mod.rs, crates/lumap-session/src/scan/data.rs]
+files: [crates/lumap-vision/src/depth.rs, crates/lumap-vision/src/room_features/mod.rs, crates/lumap-vision/src/find/mod.rs, crates/lumap-session/src/scan/data.rs]
 depends: [one-line-for-each-side, creases-and-steps-meet-exactly]
 added: 2026-12-15
 ---
@@ -40,7 +40,7 @@ What each kind is for: steps and folds bound surfaces. A closed shape of paint e
 surface when it is the outermost one (a flush door, a poster, a panel). Paint inside it is detail,
 not a surface. Shadows, reflections and the picture's border never make a surface.
 Files: new `crates/lumap-vision/src/side/kind.rs`; `crates/lumap-vision/src/depth.rs`;
-`crates/lumap-vision/src/room_features.rs` (use its inputs at last);
+`crates/lumap-vision/src/room_features/mod.rs` (use its inputs at last);
 `crates/lumap-vision/src/find/mod.rs`; `crates/lumap-session/src/scan/data.rs` (keep the black
 photo in colour).
 Needs: `one-clean-photo-in-true-light` for true ratios; readings from the correspondence stage.
