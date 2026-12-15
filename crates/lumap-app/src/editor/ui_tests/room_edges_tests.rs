@@ -383,6 +383,10 @@ fn pictures_of_the_rooms_edges() {
         }
         p.top();
         p.save(&format!("edges 4 the less sure ones open, {width}"));
+        if let Some(hide) = named(&p.h, |n| n.starts_with("Hide ")).first() {
+            into_view(&mut p.h, hide);
+        }
+        p.save(&format!("edges 4 their rows, {width}"));
     }
     let mut p = Picture::new(&out, [1400.0, 900.0], false);
     p.top();
@@ -395,45 +399,4 @@ fn pictures_of_the_rooms_edges() {
     let at = p.h.get_by_label(&switch(&row)).rect().center();
     p.h.hover_at(at);
     p.save("edges 6 the wall while pointing");
-}
-
-/// TEMPORARY: the list as it was, on what the old finder found in the same room.
-#[test]
-fn picture_of_the_list_before() {
-    let Some(out) = folder() else { return };
-    let _settings = settings_guard();
-    let gpu = with_the_shows_renderer();
-    let names = [
-        "Ledge 1 on left",
-        "Ledge 2 on left",
-        "Ledge 3 on left",
-        "Ledge 4 on left",
-        "Ledge 5 on left",
-        "Ledge 6 on left",
-        "Lip 1 on left",
-    ];
-    let mut h = Harness::builder()
-        .with_size(egui::Vec2::new(300.0, 300.0))
-        .with_pixels_per_point(1.5)
-        .renderer(WgpuTestRenderer::from_render_state(gpu))
-        .build_ui(move |ui| {
-            crate::theme::section_header(ui, &format!("Room features ({})", names.len()));
-            ui.label(
-                egui::RichText::new(
-                    "Scanned ledges, lips, corners, and keep-dark clutter areas usable as snap targets.",
-                )
-                .weak()
-                .small(),
-            );
-            for name in names {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(egui::RichText::new(name).small());
-                    let _ = ui.small_button("Put light here");
-                });
-            }
-        });
-    crate::theme::apply(&h.ctx);
-    h.run_steps(5);
-    let picture = h.render().unwrap();
-    picture.save(out.join("edges 0 before.png")).unwrap();
 }
