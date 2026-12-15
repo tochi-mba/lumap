@@ -231,6 +231,45 @@ fn branded_widgets_and_studio_primitives_keep_accessible_names_and_toggle() {
     assert!(row_clicked);
 }
 
+#[test]
+fn a_card_headers_pill_stays_on_one_line_beside_a_long_title() {
+    const OSC: &str = "Control from other apps (OSC)";
+    const PORT: &str = "A controller with a very long port name, number 2";
+    for width in [170.0, 230.0, 272.0, 400.0] {
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::Vec2::new(width, 300.0))
+            .build_ui(|ui| {
+                SectionCollapsingHeader::new("osc", OSC)
+                    .status_pill("Off", PillTone::Neutral)
+                    .show(ui, |_| {});
+                SectionCollapsingHeader::new("midi", "MIDI")
+                    .status_pill(PORT, PillTone::Signal)
+                    .show(ui, |_| {});
+                // A row with next to nothing left.
+                ui.horizontal(|ui| {
+                    ui.add_space(ui.available_width() - 20.0);
+                    pill_tone(ui, "Ready", PillTone::Signal);
+                });
+            });
+        apply(&h.ctx);
+        h.run();
+        for pill in ["Off", PORT, "Ready"] {
+            let rect = h.get_by_label(pill).rect();
+            assert!(rect.height() < 24.0, "{pill} at {width}: {rect:?}");
+            assert!(rect.width() > rect.height(), "{pill} at {width}: {rect:?}");
+        }
+        for (title, pill) in [(OSC, "Off"), ("MIDI", PORT)] {
+            let (title, pill) = (h.get_by_label(title).rect(), h.get_by_label(pill).rect());
+            assert!(title.width() > 25.0, "at {width}: {title:?}");
+            assert!(
+                title.right() <= pill.left(),
+                "at {width}: {title:?} {pill:?}"
+            );
+            assert!(pill.right() <= width, "at {width}: {pill:?}");
+        }
+    }
+}
+
 /// Asks the clipboard rasterizer for `cluster` at 14 px.
 fn rasterize_at_14(cluster: &str) -> Option<egui::RasterizedGlyph> {
     let r = clipboard_rasterizer();

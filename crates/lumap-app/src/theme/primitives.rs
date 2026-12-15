@@ -116,14 +116,46 @@ pub fn modal_frame() -> egui::Frame {
 
 /// A small status chip styled by [`PillTone`].
 pub fn pill_tone(ui: &mut Ui, text: &str, tone: PillTone) -> Response {
+    // Where little of the row is left it still takes the room its words need: squeezed, it
+    // would stand a letter to a line. Only one longer than a whole row goes on to the next.
+    let most = ui.max_rect().width().max(PILL_ROOM);
+    sized_pill(ui, text, tone, most, egui::TextWrapMode::Wrap)
+}
+
+/// Points a pill may always take, however little of its row is left.
+const PILL_ROOM: f32 = 160.0;
+
+/// A pill at most `most` points wide, whose text wraps or is cut short when it needs more.
+fn sized_pill(
+    ui: &mut Ui,
+    text: &str,
+    tone: PillTone,
+    most: f32,
+    longer: egui::TextWrapMode,
+) -> Response {
+    const ROUND: egui::Vec2 = egui::Vec2::new(9.0, 3.0);
     let (fg, bg, line) = pill_colors(tone);
-    egui::Frame::new()
-        .fill(bg)
-        .stroke(Stroke::new(1.0, line))
-        .corner_radius(CornerRadius::same(TOKENS.radius_pill))
-        .inner_margin(egui::Margin::symmetric(8, 2))
-        .show(ui, |ui| ui.label(RichText::new(text).small().color(fg)))
-        .inner
+    let words = egui::WidgetText::from(RichText::new(text).small().color(fg));
+    let room = (most - 2.0 * ROUND.x).max(0.0);
+    let galley = words.into_galley(ui, Some(longer), room, egui::TextStyle::Small);
+    let (rect, response) =
+        ui.allocate_exact_size(galley.size() + 2.0 * ROUND, egui::Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    if ui.is_rect_visible(rect) {
+        ui.painter().rect(
+            rect,
+            CornerRadius::same(TOKENS.radius_pill),
+            bg,
+            Stroke::new(1.0, line),
+            egui::StrokeKind::Inside,
+        );
+        let elided = galley.elided;
+        ui.painter().galley(rect.min + ROUND, galley, fg);
+        if elided {
+            return response.on_hover_text(text);
+        }
+    }
+    response
 }
 
 /// A small status chip. `live` paints it in the live colour (show mode, blackout, learning).
@@ -413,12 +445,22 @@ impl<'a, S: std::hash::Hash + std::fmt::Debug> SectionCollapsingHeader<'a, S> {
                             open = !open;
                             ui.data_mut(|d| d.insert_temp(id, open));
                         }
-                        ui.label(RichText::new(self.title).family(strong_family()));
+                        let title =
+                            egui::Label::new(RichText::new(self.title).family(strong_family()))
+                                .truncate();
                         if let Some((status_txt, tone)) = self.status {
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| pill_tone(ui, status_txt, tone),
-                            );
+                            // The pill first, then the title in the room that is left.
+                            let half = ui.available_width() / 2.0;
+                            let from_the_right = egui::Layout::right_to_left(egui::Align::Center);
+                            ui.with_layout(from_the_right, |ui| {
+                                let cut = egui::TextWrapMode::Truncate;
+                                sized_pill(ui, status_txt, tone, half, cut);
+                                let from_the_left =
+                                    egui::Layout::left_to_right(egui::Align::Center);
+                                ui.with_layout(from_the_left, |ui| ui.add(title));
+                            });
+                        } else {
+                            ui.add(title);
                         }
                         toggle
                     })
