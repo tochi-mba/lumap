@@ -295,13 +295,17 @@ fn paint_overlays(
         }
     }
     if cfg.show_controller_glow {
+        let spot = |[x, y]: [f32; 2]| {
+            view_rect.min + egui::vec2(x * view_rect.width(), y * view_rect.height())
+        };
         for (lamp, [x, y]) in lamps {
-            let at = view_rect.min + egui::vec2(x * view_rect.width(), y * view_rect.height());
+            let at = spot([*x, *y]);
             if lit_by_shader != Some([*x, *y]) {
                 lamp_marks::glow(painter, at, view_rect.height() * 0.22, lamp.rgb, 0.8);
             }
-            lamp_marks::mark(painter, at, lamp);
         }
+        let here = lamps.iter().map(|(lamp, at)| (spot(*at), lamp));
+        lamp_marks::marks(ui, painter, &here.collect::<Vec<_>>());
     }
     if let Some((_, name)) = lamp_marks::placing(editor) {
         lamp_marks::banner(painter, view_rect, &lamp_marks::placing_hint(&name));

@@ -190,10 +190,20 @@ fn sticks_row(ui: &mut egui::Ui, editor: &mut Editor) {
     }
 }
 
+/// Shortens the slider that comes next to what is left of the row, its value included: too wide
+/// a row pushes the whole card out of a narrow panel.
+fn fit_slider(ui: &mut egui::Ui) {
+    let value = ui.spacing().interact_size.x + 24.0;
+    let left = ui.available_size_before_wrap().x - value;
+    let spacing = ui.spacing_mut();
+    spacing.slider_width = spacing.slider_width.min(left.max(40.0));
+}
+
 fn deadzone_row(ui: &mut egui::Ui, editor: &mut Editor) {
     let mut dz = editor.project.game.stick_deadzone;
     ui.horizontal_wrapped(|ui| {
         let dz_lbl = ui.label(RichText::new("Stick deadzone").small());
+        fit_slider(ui);
         let dz_r = ui
             .add(egui::Slider::new(&mut dz, 0..=MAX_DEADZONE_PERCENT).suffix("%"))
             .labelled_by(dz_lbl.id);
@@ -240,6 +250,7 @@ fn vibration_row(ui: &mut egui::Ui, editor: &mut Editor) {
             }
         }
         let lbl = ui.label(RichText::new("Strength").weak().small());
+        fit_slider(ui);
         let slider = ui
             .add_enabled(vib, egui::Slider::new(&mut pct, 0..=100).suffix("%"))
             .labelled_by(lbl.id)
@@ -306,8 +317,8 @@ fn header_pills(
     if pad.hid_connected {
         pills.push(("HID".into(), PillTone::Neutral));
     }
-    if let Some(bat) = pad.battery {
-        pills.push((format!("Bat {bat}"), PillTone::Neutral));
+    if let Some((words, tone)) = super::pad_card::battery_pill(pad) {
+        pills.push((words.into(), tone));
     }
     let proto = match pad.source {
         GamepadSource::None => "Off",

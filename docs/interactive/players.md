@@ -27,12 +27,13 @@ the bar over the canvas say who is missing.
 
 - Switch it on again. The game goes on three seconds later, with the player in their own seat.
 - Or play on: press *Play without Pad 2* in the bar, or hold Cross (A) for a second on another
-  player's controller. When it was Player 1 who left, `Space` plays on with the keyboard. The others
-  move up a seat.
+  player's controller. When it was Player 1 who left, `Space` plays on with the keyboard, or the next
+  player takes that seat. Everybody else keeps their seat, their colour and their score.
 - While a show runs the game waits five seconds, then plays on by itself.
 
-Only somebody who has played is waited for: a controller that is switched on and never touched is
-nobody's. One that is lost three times within a minute is not waited for again.
+Several who go away together are waited for together, and the game goes on when the last of them is
+back. Only somebody who has played is waited for: a controller that is switched on and never touched
+is nobody's. One that is lost three times within a minute is not waited for again.
 
-Nobody changes seats while a built-in game runs. Without one, a seat is kept for 20 seconds, and the
-controller is listed under *Not here now* until then. *Give its seat away* ends that at once.
+Nobody else changes seats while a built-in game runs. Without one, a seat is kept for 20 seconds,
+and the controller is listed under *Not here now* until then. *Give its seat away* ends that at once.
