@@ -11,6 +11,7 @@ use eframe::egui::{self, RichText};
 use lumap_core::haptics::LampMode;
 use lumap_core::params::ParamValue;
 use lumap_core::rules::RuleAction;
+use lumap_core::words::count;
 
 pub(super) fn edit_actions(
     ui: &mut egui::Ui,
@@ -364,7 +365,7 @@ pub(super) fn recent_activity(ui: &mut egui::Ui, editor: &Editor) {
             ui.label(RichText::new(line).small());
             crate::theme::pill_tone(
                 ui,
-                &format!("{} rule(s)", rec.fired_rules),
+                &count(rec.fired_rules, "rule"),
                 if rec.fired_rules > 0 {
                     crate::theme::PillTone::Signal
                 } else {

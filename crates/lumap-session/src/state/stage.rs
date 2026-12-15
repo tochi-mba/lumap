@@ -127,6 +127,8 @@ pub struct StageArbiter {
     pub held_scenes: HashMap<String, Arc<lumap_render::Scene>>,
     /// Timestamp of the most recent fade-triggered Push to Wall.
     pub last_push_fade_at: Option<std::time::Instant>,
+    /// What is on the wall, in words, as of this frame.
+    pub says: super::wall_says::WallSays,
     /// Most recent mode switch for status feedback.
     pub last_switch: Option<ModeSwitch>,
 }

@@ -458,8 +458,9 @@ fn external_body(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState)
                 ui.colored_label(
                     crate::theme::SIGNAL,
                     format!(
-                        "Receiving Spout \"{}\" across {count} surface(s).",
-                        standing.sender
+                        "Receiving Spout \"{}\" across {surfaces}.",
+                        standing.sender,
+                        surfaces = lumap_core::words::count(count, "surface")
                     ),
                 );
             }

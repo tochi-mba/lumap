@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-app/src/editor/panels/shell.rs, crates/lumap-app/src/editor/panels/shell_chrome.rs, crates/lumap-app/src/editor/panels/status_bar.rs, crates/lumap-app/src/editor/panels/steps/setup.rs, crates/lumap-app/src/editor/panels/scan/done.rs, crates/lumap-session/src/state/readiness.rs]
-depends: [wall-says-what-and-why, one-word-for-one-thing]
+depends: [one-word-for-one-thing]
 added: 2026-12-15
 ---
 The plan: A quiet screen until you ask.

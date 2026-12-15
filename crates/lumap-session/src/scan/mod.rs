@@ -12,6 +12,7 @@ pub mod data;
 pub mod detail;
 pub mod extra_cams;
 pub mod eyes;
+pub mod home;
 pub mod multicam;
 pub mod placement;
 pub mod preview;
@@ -32,20 +33,16 @@ pub use session::careful::Care;
 pub use session::story::{Pair, Stage, AIM_HOLD};
 pub use session::{DriftReport, Kind, Phase, Progress, ScanSession, CAMERA_MOVED};
 
-/// Where a show's scans live: `<show>.scan/` beside the project file, or a temporary folder for
-/// a show that has not been saved yet (moved beside it on the first save).
-pub fn scan_root(project: Option<&std::path::Path>) -> std::path::PathBuf {
-    match project {
-        Some(p) => {
-            let stem = p.file_name().and_then(|n| n.to_str()).map_or("show", |n| {
-                n.trim_end_matches(".toml").trim_end_matches(".lumap")
-            });
-            p.with_file_name(format!("{stem}.scan"))
-        }
-        None => std::env::temp_dir()
-            .join("lumap-scans")
-            .join(format!("unsaved-{}", std::process::id())),
-    }
+/// Where the scans of the show saved at `project` live: `<show>.scan/` beside its file. A show
+/// never saved has a folder of its own (`Editor::scan_root`) until then.
+pub fn scan_root(project: &std::path::Path) -> std::path::PathBuf {
+    let stem = project
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map_or("show", |n| {
+            n.trim_end_matches(".toml").trim_end_matches(".lumap")
+        });
+    project.with_file_name(format!("{stem}.scan"))
 }
 
 /// Synthetic leaning-projector scan helper shared by unit and integration tests across crates.
@@ -104,10 +101,8 @@ mod tests {
     use std::path::Path;
 
     #[test]
-    fn scans_live_beside_the_show_or_in_a_temporary_folder() {
-        let root = scan_root(Some(Path::new("/shows/gala.lumap.toml")));
+    fn scans_live_beside_the_show() {
+        let root = scan_root(Path::new("/shows/gala.lumap.toml"));
         assert!(root.ends_with("gala.scan"), "{}", root.display());
-        let unsaved = scan_root(None);
-        assert!(unsaved.to_string_lossy().contains("lumap-scans"));
     }
 }

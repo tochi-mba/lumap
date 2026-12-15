@@ -66,6 +66,9 @@ pub struct RemoteState {
     /// The show is being recorded through the camera.
     #[serde(default)]
     pub recording: bool,
+    /// What is on the wall and why, in the words the app itself shows.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub wall: String,
     /// The ambient scene, when the show has one.
     #[serde(default)]
     pub ambient: Option<RemoteAmbient>,

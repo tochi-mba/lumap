@@ -50,7 +50,7 @@ fn validate_reports_and_exits_by_severity() {
         .args(["validate", path.to_str().unwrap()])
         .assert()
         .success()
-        .stdout(predicate::str::contains("0 error(s)"));
+        .stdout(predicate::str::contains("0 errors"));
     let broken = dir.path().join("broken.lumap.toml");
     std::fs::write(
         &broken,
@@ -63,7 +63,7 @@ fn validate_reports_and_exits_by_severity() {
         .code(1)
         .stdout(
             predicate::str::contains("unknown output \"ghost\"")
-                .and(predicate::str::contains("2 error(s)")),
+                .and(predicate::str::contains("2 errors")),
         );
     lumap()
         .args([

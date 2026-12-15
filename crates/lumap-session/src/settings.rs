@@ -71,6 +71,9 @@ pub struct Settings {
     /// Studio disclosure complexity preference (`Starter` hides low-frequency tuning cleanly).
     #[serde(default)]
     pub ui_mode: UiMode,
+    /// How large the editor's text and controls are.
+    #[serde(default)]
+    pub text_size: TextSize,
     /// Offline Simulated Wall Mini-Window defaults (`EmbeddedPip` vs detached viewport, lighting).
     #[serde(default)]
     pub wall_sim: WallSimSettings,
@@ -276,6 +279,44 @@ impl UiMode {
     #[must_use]
     pub const fn is_studio(self) -> bool {
         matches!(self, Self::Studio)
+    }
+}
+
+/// How large the editor's text and controls are. The picture on the wall does not change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextSize {
+    /// As designed.
+    #[default]
+    Normal,
+    /// A little larger.
+    Large,
+    /// Larger still, for a small or far screen.
+    Larger,
+}
+
+impl TextSize {
+    /// Every size, smallest first.
+    pub const ALL: [Self; 3] = [Self::Normal, Self::Large, Self::Larger];
+
+    /// Short human label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Normal => "Normal",
+            Self::Large => "Large",
+            Self::Larger => "Larger",
+        }
+    }
+
+    /// What everything in the editor's windows is multiplied by.
+    #[must_use]
+    pub const fn zoom(self) -> f32 {
+        match self {
+            Self::Normal => 1.0,
+            Self::Large => 1.15,
+            Self::Larger => 1.3,
+        }
     }
 }
 
@@ -564,6 +605,7 @@ impl Default for Settings {
             power: PowerSettings::default(),
             assistant: AssistantSettings::default(),
             ui_mode: UiMode::Starter,
+            text_size: TextSize::Normal,
             wall_sim: WallSimSettings::default(),
             last_setlist: None,
             stick_rests: std::collections::BTreeMap::new(),
@@ -589,12 +631,84 @@ pub fn settings_path_in(override_dir: Option<std::ffi::OsString>) -> Option<Path
     Some(dir.join("settings.toml"))
 }
 
+/// Writes `text` to `path` whole or not at all (`temp -> sync_all -> rename`), creating its
+/// folder.
+pub fn write_whole(path: &Path, text: &str) -> Result<(), String> {
+    use std::io::Write;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("settings.toml");
+    let tmp = path.with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&tmp)
+        .map_err(|e| e.to_string())?;
+    if let Err(e) = f.write_all(text.as_bytes()).and_then(|()| f.sync_all()) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    drop(f);
+    if let Err(err) = std::fs::rename(&tmp, path) {
+        if err.kind() == std::io::ErrorKind::AlreadyExists
+            || err.kind() == std::io::ErrorKind::PermissionDenied
+        {
+            let _ = std::fs::remove_file(path);
+            if let Err(err2) = std::fs::rename(&tmp, path) {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(err2.to_string());
+            }
+        } else {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(err.to_string());
+        }
+    }
+    Ok(())
+}
+
 impl Settings {
-    /// Loads settings, falling back to defaults on any problem.
+    /// Loads settings, falling back to defaults on any problem (see [`Self::load_saying`]).
     pub fn load() -> Self {
-        settings_path()
-            .and_then(|p| Self::load_from(&p).ok())
-            .unwrap_or_default()
+        Self::load_saying().0
+    }
+
+    /// Loads settings, with a sentence for the user when there were some that cannot be read.
+    /// That file is set aside, or the next change would be saved over it.
+    pub fn load_saying() -> (Self, Option<String>) {
+        settings_path().map_or_else(|| (Self::default(), None), |p| Self::load_or_set_aside(&p))
+    }
+
+    /// [`Self::load_saying`] for the file at `path`. Only a file that was read and makes no
+    /// sense is moved; one that is missing is a first start.
+    pub fn load_or_set_aside(path: &Path) -> (Self, Option<String>) {
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Self::default(), None),
+            Err(e) => {
+                log::warn!("cannot read the settings {}: {e}", path.display());
+                let said = format!("Your settings could not be read, so lumap uses its own: {e}");
+                return (Self::default(), Some(said));
+            }
+        };
+        match toml::from_str(&text) {
+            Ok(settings) => (settings, None),
+            Err(e) => {
+                let aside = path.with_file_name("settings.bad.toml");
+                let moved = std::fs::rename(path, &aside);
+                log::warn!(
+                    "the settings make no sense and are set aside in {} ({moved:?}): {e}",
+                    aside.display()
+                );
+                let said = "Your settings file is damaged, so lumap starts with its own settings. \
+                            The old file is kept beside it as settings.bad.toml.";
+                (Self::default(), Some(said.into()))
+            }
+        }
     }
 
     /// Loads from a specific file.
@@ -614,42 +728,8 @@ impl Settings {
 
     /// Saves to a specific file atomically (`temp -> sync_all -> rename`), creating its folder.
     pub fn save_to(&self, path: &Path) -> Result<(), String> {
-        use std::io::Write;
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        }
         let text = toml::to_string_pretty(self).map_err(|e| e.to_string())?;
-        let file_name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("settings.toml");
-        let tmp = path.with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .open(&tmp)
-            .map_err(|e| e.to_string())?;
-        if let Err(e) = f.write_all(text.as_bytes()).and_then(|()| f.sync_all()) {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(e.to_string());
-        }
-        drop(f);
-        if let Err(err) = std::fs::rename(&tmp, path) {
-            if err.kind() == std::io::ErrorKind::AlreadyExists
-                || err.kind() == std::io::ErrorKind::PermissionDenied
-            {
-                let _ = std::fs::remove_file(path);
-                if let Err(err2) = std::fs::rename(&tmp, path) {
-                    let _ = std::fs::remove_file(&tmp);
-                    return Err(err2.to_string());
-                }
-            } else {
-                let _ = std::fs::remove_file(&tmp);
-                return Err(err.to_string());
-            }
-        }
-        Ok(())
+        write_whole(path, &text)
     }
 
     /// Moves `path` to the front of the recent list, dropping duplicates and the overflow.
@@ -674,6 +754,20 @@ impl Settings {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_that_make_no_sense_are_set_aside_and_said_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        assert_eq!(Settings::load_or_set_aside(&path).1, None, "a first start");
+        std::fs::write(&path, "recent = [").unwrap();
+        let (settings, said) = Settings::load_or_set_aside(&path);
+        assert_eq!(settings.recent, Settings::default().recent);
+        assert!(said.unwrap().contains("settings.bad.toml"));
+        let aside = std::fs::read_to_string(dir.path().join("settings.bad.toml")).unwrap();
+        assert_eq!(aside, "recent = [", "the old file can still be looked at");
+        assert_eq!(Settings::load_or_set_aside(&path).1, None);
+    }
 
     #[test]
     fn round_trip_and_recent_rules() {
@@ -784,6 +878,10 @@ mod tests {
         assert_eq!(studio.ui_mode, UiMode::Studio);
         assert!(studio.ui_mode.is_studio());
         assert_eq!(studio.ui_mode.label(), "Studio");
+        assert_eq!(s.text_size, TextSize::Normal);
+        let larger: Settings = toml::from_str("text_size = \"larger\"").unwrap();
+        assert_eq!(larger.text_size, TextSize::Larger);
+        assert!(TextSize::ALL.windows(2).all(|w| w[0].zoom() < w[1].zoom()));
         assert_eq!(UiMode::Starter.label(), "Starter");
         assert!(s.stick_rests.is_empty(), "an old file has no stick rests");
         assert!(s.pads.is_empty(), "nor any controller's name");

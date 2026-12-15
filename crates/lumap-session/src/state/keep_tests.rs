@@ -81,6 +81,36 @@ fn only_projector_settings_are_kept_and_unsaved_edits_stay_unsaved() {
 }
 
 #[test]
+fn edits_nobody_saved_are_offered_after_a_crash_in_a_show_with_what_was_changed_live() {
+    let (_dir, path, mut e) = saved();
+    assert!(e.edit(|p| p.name = "not saved yet".into()));
+    e.enter_show_mode();
+    assert!(e.handle_control(
+        &patch("/output/right/brightness", ParamValue::Number(0.8)),
+        1.0
+    ));
+    assert!(e.write_kept(f64::INFINITY));
+    // lumap is gone without closing: the next start
+    drop(e);
+    let auto = autosave::recoverable(&path).unwrap();
+    let mut back = Editor::open(&path).unwrap();
+    assert_ne!(back.project.name, "not saved yet");
+    back.recovery = Some(auto);
+    assert!(back.recover());
+    assert_eq!(back.project.name, "not saved yet");
+    assert_eq!(back.project.outputs[1].color.brightness, 0.8);
+}
+
+#[test]
+fn going_live_with_nothing_unsaved_leaves_no_autosave() {
+    let (_dir, path, mut e) = saved();
+    e.enter_show_mode();
+    assert!(e.handle_control(&patch(WIDTH, ParamValue::Number(0.35)), 1.0));
+    assert!(e.write_kept(f64::INFINITY));
+    assert!(!autosave::autosave_path(&path).exists());
+}
+
+#[test]
 fn leaving_show_mode_writes_at_once_and_editing_keeps_nothing_by_itself() {
     let (_dir, path, mut e) = saved();
     assert!(e.handle_control(&patch(WIDTH, ParamValue::Number(0.5)), 1.0));

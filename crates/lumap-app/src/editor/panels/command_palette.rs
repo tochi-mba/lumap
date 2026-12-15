@@ -620,6 +620,20 @@ fn execute_bus(cmd: lumap_core::command::Command, editor: &mut Editor, state: &m
     }
 }
 
+/// Whether the start page shows what `op` does; anything else would seem to do nothing there.
+fn stays_on_the_start_page(op: &CommandOp) -> bool {
+    matches!(
+        op,
+        CommandOp::OpenSettings
+            | CommandOp::OpenHelp
+            | CommandOp::OpenSaveSpot
+            | CommandOp::Save
+            | CommandOp::ApplySpot(_)
+            | CommandOp::ToggleUiMode
+            | CommandOp::ToggleLabPause
+    )
+}
+
 fn execute(
     op: CommandOp,
     editor: &mut Editor,
@@ -627,37 +641,34 @@ fn execute(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
+    if !stays_on_the_start_page(&op) {
+        state.home = false;
+    }
     match op {
         CommandOp::Bus(cmd) => execute_bus(cmd, editor, state),
         CommandOp::GoWorkspace(ws) => {
-            state.home = false;
             state.workspace = ws;
         }
         CommandOp::GoDesignTab(tab) => {
-            state.home = false;
             state.workspace = Workspace::Design;
             state.design_tab = tab;
         }
         CommandOp::GoShowTab(tab) => {
-            state.home = false;
             state.workspace = Workspace::Perform;
             state.show_tab = tab;
             editor.selection = Selection::None;
             editor.extra_selected.clear();
         }
         CommandOp::ToggleCopilot => {
-            state.home = false;
             actions.assistant_toggle = true;
         }
         CommandOp::ReviewScanWithCopilot(proj) => {
             if let Some(id) = proj {
-                state.home = false;
                 actions.fix_scan_with_claude = Some(id);
             }
         }
         CommandOp::ToggleLabPause => state.lab.paused = !state.lab.paused,
         CommandOp::OpenLabActivity => {
-            state.home = false;
             state.lab.popover_open = true;
         }
         CommandOp::ToggleUiMode => {

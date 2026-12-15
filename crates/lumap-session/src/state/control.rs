@@ -183,12 +183,16 @@ impl Editor {
     /// Takes over the running controllers and session preferences of the editor this one
     /// replaces (New, Open). They keep their sockets and ports: rebinding would fail while the
     /// old editor still holds them, and the operator's OSC, remote and MIDI would silently stop.
+    /// The file the room's ambient scene is kept in comes along too, whichever show is next.
     pub fn adopt_services(&mut self, old: &mut Editor) {
         self.osc = old.osc.take();
         self.remote = old.remote.take();
         self.midi = old.midi.take();
         self.feedback = old.feedback.take();
         self.edit_on_wall = old.edit_on_wall;
+        if self.room_file.is_none() {
+            self.room_file.clone_from(&old.room_file);
+        }
         // The controllers are the same ones whatever show is open: their names, where their
         // sticks rest and what their lights show are theirs.
         self.game.sticks.rests = std::mem::take(&mut old.game.sticks.rests);
@@ -728,6 +732,7 @@ impl Editor {
                         .collect(),
                     current: self.cues.current,
                     recording: self.recording,
+                    wall: self.stage.says.whole(),
                     transport: self.remote_transport(now),
                     ambient: self.remote_ambient(),
                     companion,

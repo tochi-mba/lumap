@@ -5,6 +5,7 @@
 use anyhow::{bail, Context};
 use clap::Args;
 use lumap_core::project::{demo_project, Project};
+use lumap_core::words::count;
 use lumap_render::gpu::{GpuContext, GpuRenderer};
 use lumap_render::scene::{Scene, DEFAULT_MESH_DENSITY};
 use lumap_render::software;
@@ -79,13 +80,13 @@ pub fn validate(path: &Path) -> anyhow::Result<ExitCode> {
     }
     let errors = issues.iter().filter(|i| i.error).count();
     println!(
-        "{}: {} source(s), {} output(s), {} surface(s); {} error(s), {} warning(s)",
+        "{}: {sources}, {outputs}, {surfaces}; {errors}, {warnings}",
         path.display(),
-        project.sources.len(),
-        project.outputs.len(),
-        project.surfaces.len(),
-        errors,
-        issues.len() - errors
+        sources = count(project.sources.len(), "source"),
+        outputs = count(project.outputs.len(), "output"),
+        surfaces = count(project.surfaces.len(), "surface"),
+        errors = count(errors, "error"),
+        warnings = count(issues.len() - errors, "warning")
     );
     Ok(if errors == 0 {
         ExitCode::SUCCESS
@@ -392,11 +393,11 @@ pub fn export_mapping(
     )
     .map_err(anyhow::Error::msg)?;
     println!(
-        "exported {} ({} projector(s), {} surface(s){})",
+        "exported {} ({projectors}, {surfaces}{})",
         saved.path.display(),
-        saved.outputs,
-        saved.surfaces,
-        if saved.has_scan { " + scan" } else { "" }
+        if saved.has_scan { " + scan" } else { "" },
+        projectors = count(saved.outputs, "projector"),
+        surfaces = count(saved.surfaces, "surface")
     );
     Ok(ExitCode::SUCCESS)
 }
@@ -415,13 +416,13 @@ pub fn import_mapping(
     p.save(target)
         .with_context(|| format!("writing {}", target.display()))?;
     println!(
-        "applied \"{}\" to {} ({} projector(s), {} surface(s), {} preserved, {} scan(s))",
+        "applied \"{}\" to {} ({projectors}, {surfaces}, {} preserved, {scans})",
         m.name,
         target.display(),
-        rep.outputs,
-        rep.surfaces,
         rep.preserved_sources,
-        rep.scans
+        projectors = count(rep.outputs, "projector"),
+        surfaces = count(rep.surfaces, "surface"),
+        scans = count(rep.scans, "scan")
     );
     Ok(ExitCode::SUCCESS)
 }
@@ -473,12 +474,12 @@ pub fn export_stage(
             lumap_session::stage_kit::KitPacks::ALL,
         )?;
         println!(
-            "exported the complete game kit to {} ({} file(s), {} projector warp(s), {}x{})",
+            "exported the complete game kit to {} ({files}, {warps}, {}x{})",
             out.display(),
-            report.files.len(),
-            report.baked_outputs,
             kit.canvas_width,
             kit.canvas_height,
+            files = count(report.files.len(), "file"),
+            warps = count(report.baked_outputs, "projector warp")
         );
         return Ok(ExitCode::SUCCESS);
     }
@@ -486,19 +487,19 @@ pub fn export_stage(
     if baked_warp {
         let manifest = write_baked_warp_kit(&project, out)?;
         println!(
-            "exported baked warp maps for {} output(s) to {}",
-            manifest.outputs.len(),
+            "exported baked warp maps for {outputs} to {}",
             out.display(),
+            outputs = count(manifest.outputs.len(), "output")
         );
     }
     println!(
-        "exported stage kit to {} ({}x{}, {} surface(s), spout {:?}, osc port {})",
+        "exported stage kit to {} ({}x{}, {surfaces}, spout {:?}, osc port {})",
         out.display(),
         kit.canvas_width,
         kit.canvas_height,
-        kit.surfaces.len(),
         kit.spout_sender,
         kit.osc_port,
+        surfaces = count(kit.surfaces.len(), "surface")
     );
     Ok(ExitCode::SUCCESS)
 }

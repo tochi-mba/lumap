@@ -20,6 +20,12 @@ target, remote port, grid, snap, edit-on-wall, autosave interval, ffmpeg path an
 skip the welcome screen. *Start with Windows* is not kept there but in Windows' own list of
 start-up apps (see [Keep the room running](../ambient/after-a-restart.md)).
 
+## Larger text and screen readers
+
+*Text size* in *Menu ▸ Settings…*, also at the bottom of the welcome page, is *Normal*, *Large* or
+*Larger*. It changes lumap's own windows; the picture on the wall stays as it is. Every control has
+a name that a screen reader (Narrator on Windows) can read.
+
 ## Where ffmpeg comes from
 
 Video needs `ffmpeg` and `ffprobe`. lumap looks, in order, at the ffmpeg path in the settings

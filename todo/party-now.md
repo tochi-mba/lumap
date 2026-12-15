@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-app/src/editor/panels/start.rs, crates/lumap-app/src/editor/panels/steps/soundtrack.rs, crates/lumap-app/src/editor/frame_actions.rs, crates/lumap-app/src/editor/panels/golive.rs]
-depends: [wall-says-what-and-why]
+depends: []
 added: 2026-12-15
 ---
 The plan: Party now.

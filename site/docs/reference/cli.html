@@ -221,7 +221,7 @@
 <tr><td><code>&lt;PROJECT&gt;</code></td><td>Project file; omit it for the show opened last</td><td>-</td></tr>
 <tr><td><code>--start-up</code></td><td>Started with the computer: the ambient scene goes up at once (see Settings, Start with Windows, which writes this command)</td><td>-</td></tr>
 <tr><td><code>--osc-port &lt;OSC_PORT&gt;</code></td><td>UDP port for OSC control (0 disables; omit to use the saved setting, 9000 by default)</td><td>-</td></tr>
-<tr><td><code>--restart-on-stall &lt;RESTART_ON_STALL&gt;</code></td><td>Relaunch the show if the render loop stalls for more than this many seconds</td><td>-</td></tr>
+<tr><td><code>--restart-on-stall &lt;RESTART_ON_STALL&gt;</code></td><td>Seconds a frame may be stuck before lumap starts again with the show as it was. A live show does that after 20 seconds without this</td><td>-</td></tr>
 <tr><td><code>--remote-port &lt;REMOTE_PORT&gt;</code></td><td>Serve the phone remote on this port (0 disables; omit to use the saved setting)</td><td>-</td></tr>
 </tbody></table></div>
 <p>Example: Start the show locked, with the phone remote on, and start again if the picture stops for 30 seconds.</p>

@@ -282,17 +282,103 @@ pub fn save_in(
     export_to(project, project_path, &dest, name, note, include_scans)
 }
 
-/// Removes a saved spot (and any bundled companion scan folder) from `dir`.
+/// Days a deleted room is kept in the `deleted` folder beside the others.
+pub const DELETED_DAYS: u64 = 30;
+
+/// The map file and the scan folder of the room `slug` in `dir`.
+fn files_of(dir: &Path, slug: &str) -> [PathBuf; 2] {
+    [
+        dir.join(format!("{slug}.{MAPPING_EXTENSION}")),
+        dir.join(format!("{slug}.scan")),
+    ]
+}
+
+/// Moves what there is of the room `slug` from one folder to another: both parts or neither.
+fn move_room(from: &Path, to: &Path, slug: &str) -> Result<(), String> {
+    let [map, scan] = files_of(from, slug);
+    let [map_to, scan_to] = files_of(to, slug);
+    let has_map = map.is_file();
+    if has_map {
+        std::fs::rename(&map, &map_to).map_err(|e| e.to_string())?;
+    }
+    if scan.is_dir() {
+        if let Err(e) = std::fs::rename(&scan, &scan_to) {
+            if has_map {
+                let _ = std::fs::rename(&map_to, &map);
+            }
+            return Err(e.to_string());
+        }
+    }
+    Ok(())
+}
+
+/// Takes a saved spot (and any bundled companion scan folder) out of `dir`. It is kept in
+/// `deleted/<slug>-<seconds>` for [`DELETED_DAYS`], where [`bring_back_in`] finds it.
 pub fn delete_in(dir: &Path, slug: &str) -> Result<(), String> {
     let clean = slugify(slug);
-    let file = dir.join(format!("{clean}.{MAPPING_EXTENSION}"));
-    if file.is_file() {
-        std::fs::remove_file(&file).map_err(|e| e.to_string())?;
+    let now = now_unix();
+    let deleted = dir.join("deleted");
+    empty_deleted(&deleted, now);
+    if !files_of(dir, &clean).iter().any(|p| p.exists()) {
+        return Ok(());
     }
-    let scan = dir.join(format!("{clean}.scan"));
-    if scan.is_dir() {
-        std::fs::remove_dir_all(&scan).map_err(|e| e.to_string())?;
+    let Some(hold) = (now..now + 100)
+        .map(|at| deleted.join(format!("{clean}-{at}")))
+        .find(|hold| !hold.exists())
+    else {
+        return Err("The room could not be moved away.".into());
+    };
+    std::fs::create_dir_all(&hold).map_err(|e| e.to_string())?;
+    move_room(dir, &hold, &clean).inspect_err(|_| {
+        let _ = std::fs::remove_dir(&hold);
+    })
+}
+
+/// When the room in the `deleted` folder `hold` was deleted, and its slug.
+fn deleted_at(hold: &Path) -> Option<(String, u64)> {
+    let name = hold.file_name()?.to_str()?;
+    let (slug, at) = name.rsplit_once('-')?;
+    Some((slug.to_string(), at.parse().ok()?))
+}
+
+/// The folders in `deleted` that hold a room.
+fn holds(deleted: &Path) -> Vec<(PathBuf, String, u64)> {
+    let Ok(entries) = std::fs::read_dir(deleted) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .filter_map(|p| deleted_at(&p).map(|(slug, at)| (p, slug, at)))
+        .collect()
+}
+
+/// Removes the rooms deleted more than [`DELETED_DAYS`] before `now`.
+fn empty_deleted(deleted: &Path, now: u64) {
+    for (hold, _, at) in holds(deleted) {
+        if now.saturating_sub(at) > DELETED_DAYS * 86_400 {
+            if let Err(e) = std::fs::remove_dir_all(&hold) {
+                log::warn!("an old deleted room stays: {e}");
+            }
+        }
     }
+}
+
+/// Puts the room deleted last under `slug` back into `dir`.
+pub fn bring_back_in(dir: &Path, slug: &str) -> Result<(), String> {
+    let clean = slugify(slug);
+    let hold = holds(&dir.join("deleted"))
+        .into_iter()
+        .filter(|(_, of, _)| *of == clean)
+        .max_by_key(|(_, _, at)| *at)
+        .map(|(hold, _, _)| hold)
+        .ok_or("The deleted room is no longer there.")?;
+    if files_of(dir, &clean).iter().any(|p| p.exists()) {
+        return Err("There is another room with that name now. Delete or rename it first.".into());
+    }
+    move_room(&hold, dir, &clean)?;
+    let _ = std::fs::remove_dir(&hold);
     Ok(())
 }
 
@@ -413,5 +499,19 @@ mod tests {
 
         delete_in(&lib, &saved.slug).unwrap();
         assert!(list_in(&lib).is_empty());
+        // Deleted is not gone: it comes back with its scan, and only then.
+        bring_back_in(&lib, &saved.slug).unwrap();
+        let back = list_in(&lib);
+        assert!(back.len() == 1 && back[0].has_scan);
+        assert!(bring_back_in(&lib, &saved.slug).is_err());
+
+        // After a month it is.
+        delete_in(&lib, &saved.slug).unwrap();
+        let deleted = lib.join("deleted");
+        let month = DELETED_DAYS * 86_400;
+        empty_deleted(&deleted, now_unix() + month - 60);
+        assert_eq!(holds(&deleted).len(), 1);
+        empty_deleted(&deleted, now_unix() + month + 60);
+        assert!(holds(&deleted).is_empty());
     }
 }

@@ -43,7 +43,7 @@ lumap show [OPTIONS] [PROJECT]
 | `<PROJECT>` | Project file; omit it for the show opened last | - |
 | `--start-up` | Started with the computer: the ambient scene goes up at once (see Settings, Start with Windows, which writes this command) | - |
 | `--osc-port <OSC_PORT>` | UDP port for OSC control (0 disables; omit to use the saved setting, 9000 by default) | - |
-| `--restart-on-stall <RESTART_ON_STALL>` | Relaunch the show if the render loop stalls for more than this many seconds | - |
+| `--restart-on-stall <RESTART_ON_STALL>` | Seconds a frame may be stuck before lumap starts again with the show as it was. A live show does that after 20 seconds without this | - |
 | `--remote-port <REMOTE_PORT>` | Serve the phone remote on this port (0 disables; omit to use the saved setting) | - |
 
 Example: Start the show locked, with the phone remote on, and start again if the picture stops for 30 seconds.

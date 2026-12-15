@@ -174,10 +174,19 @@
 <p>What lumap does by itself when the graphics card, the computer or lumap stops.</p>
 <p>If the graphics card stops answering (a driver that hangs, a display that reconnects), lumap
 starts itself again with the same show, its projector windows and show mode, and says so in
-the status line. Edits since the last save come back from the autosave. A cue list that was
-running is not resumed: press GO.</p>
-<p><code>--restart-on-stall 5</code> relaunches the process if the render loop stops beating for five
-seconds. Autosaves go next to the project; on the next open lumap offers to recover one.</p>
+the status line. Edits since the last save come back from the autosave, also in a show that was
+never saved: going live writes it first, and what is kept while live goes into it too. The cue that
+was on the wall runs again from its start; a song starts with its cue. A live show whose picture
+stands still because lumap is stuck (20 seconds in one part of a frame) comes back in the same way,
+at most once in ten minutes. The log names what it was stuck in. An editor with nothing to draw is
+never restarted.</p>
+<p>When a projector's cable comes out during a show, the health strip says <strong>Projector: unplugged</strong> in
+red, its picture on the console is dimmed and says so too, and the status line no longer counts its
+window. Plug it back in and the picture returns by itself. Errors show over the console until you
+press <strong>Dismiss</strong>. <kbd>Ctrl+S</kbd> in a live show that was never saved asks nothing: it saves under the
+show's own name beside the show you opened last, or in <code>lumap</code> among your documents.</p>
+<p><code>--restart-on-stall 5</code> makes that guard act after five seconds, and outside a live show too.
+Autosaves go next to the project; on the next open lumap offers to recover one.</p>
 <ul>
 <li><strong>Live frame rate &amp; busy warning.</strong> The status bar and show-mode screen show the live
 frame rate and slowest frame part (turning warning colour under 30 fps; hovering shows per-part
