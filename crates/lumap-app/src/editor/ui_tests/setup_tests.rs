@@ -283,3 +283,31 @@ fn glare_results_read_in_plain_words() {
     assert!(h.query_by_label("Dim").is_none());
     assert!(h.query_by_label("Mask").is_none());
 }
+
+#[test]
+fn close_window_closes_a_projector_window_on_one_click() {
+    // The laptop at 125 % with the projector at 100 %, and both at 100 %.
+    for scale in [1.25, 1.0] {
+        let mut h = harness(Editor::new(demo_project(), None));
+        h.state_mut().monitors[0].scale = scale;
+        let projector = h.state().monitors[1].clone();
+        h.state_mut().editor.place_output("left", Some(&projector));
+        workspace(&mut h, "Rig");
+        click(&mut h, "left");
+        click(&mut h, "Open window");
+        assert_eq!(h.state().editor.open_outputs, ["left"]);
+        // Long enough for the window to have settled into full screen.
+        h.run_steps(20);
+        // The harness draws the projector's window over the panel, where the app has it on the
+        // projector: the button is pressed by name, not through the window.
+        h.get_by_label("Close window").click_accesskit();
+        settle(&mut h);
+        assert!(h.state().editor.open_outputs.is_empty(), "at {scale}");
+        h.run_steps(10);
+        assert!(
+            h.state().editor.open_outputs.is_empty() && h.state().wall.is_empty(),
+            "nothing opens it again"
+        );
+        assert!(h.query_by_label("Open window").is_some());
+    }
+}

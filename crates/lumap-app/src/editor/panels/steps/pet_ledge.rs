@@ -107,7 +107,7 @@ pub fn ledge_paths(editor: &Editor, id: &str) -> Result<Vec<LedgePath>, &'static
         return Err("Put Mote on a surface first: its path is drawn in that surface's picture.");
     };
     let Some(scan) = editor.scans.get(&surface.output) else {
-        return Err("Scan this projector in Setup first, so lumap knows where the ledges are.");
+        return Err("Scan this projector in Rig first, so lumap knows where the ledges are.");
     };
     let mut found: Vec<(f64, LedgePath)> = scan
         .features

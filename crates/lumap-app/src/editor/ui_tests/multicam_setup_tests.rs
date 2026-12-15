@@ -230,8 +230,8 @@ fn look(h: &mut Harness<'static, LumapApp>, find: fn() -> Found) {
         find,
         join: fake_join,
     };
-    click(h, "Action camera Wi-Fi (Setup)");
-    click(h, "Look for action cameras (Setup)");
+    click(h, "Action camera Wi-Fi (Rig)");
+    click(h, "Look for action cameras (Rig)");
     assert!(eventually(|| {
         h.run_steps(1);
         h.state().panels.cameras_ui.wifi.found.is_some()

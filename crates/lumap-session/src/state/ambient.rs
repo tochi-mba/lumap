@@ -499,8 +499,14 @@ impl Editor {
     pub(super) fn autosave_now(&mut self) {
         let Some(path) = &self.path else { return };
         let auto = crate::autosave::autosave_path(path);
+        if self.recovery.as_ref() == Some(&auto) {
+            return;
+        }
         match self.project.save(&auto) {
-            Ok(()) => self.autosave.mark_saved(std::time::Instant::now()),
+            Ok(()) => {
+                self.autosaved = Some(auto);
+                self.autosave.mark_saved(std::time::Instant::now());
+            }
             Err(e) => self.status = format!("autosave failed: {e}"),
         }
     }

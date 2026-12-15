@@ -146,7 +146,7 @@ pub struct CommandMeta {
     pub shortcut: Option<&'static str>,
     /// Plain-English description of this invocation.
     pub says: String,
-    /// Default workspace hint (`"Setup"`, `"Map"`, `"Content"`, `"Show"`, or global).
+    /// Default workspace hint (`"Rig"`, `"Design"`, `"Ambient"`, `"Interactive"`, `"Perform"`, or global).
     pub place: Option<&'static str>,
     /// Behavior under live Show Mode lock.
     pub live_policy: LivePolicy,

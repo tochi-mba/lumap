@@ -19,8 +19,7 @@ black) to choose the camera by itself; `start_scan`; then six looks and effects 
 wall when touched, over "the whole wall" or a found object; then save by itself as "Living room,
 15 December" in Documents/lumap. Each page has **Not now** and **I need help**. The editor opens
 with the result selected. Files: new `panels/first_light.rs`, `frame_actions.rs`,
-`editor/live.rs`, `panels/start.rs`. Needs: `todo/start-create-projector-replaces-the-demo`;
-`scan-moves-in-with-the-show`. Risk and fallback: no camera: four corners dragged on the wall,
+`editor/live.rs`, `panels/start.rs`. Needs: `scan-moves-in-with-the-show`. Risk and fallback: no camera: four corners dragged on the wall,
 starting from a full picture. No projector: the same pages in Wall Sim. The scan fails: the last
 page still works on the whole picture. Done when: a UI test with a fake camera goes from the
 welcome page to a saved show in at most 6 clicks. A first-timer does it on the rig in under 5
