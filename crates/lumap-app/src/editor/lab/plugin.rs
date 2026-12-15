@@ -37,6 +37,15 @@ impl Widget {
     }
 }
 
+/// A dialog that stands open over the editor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Opened {
+    /// When it was first seen open.
+    pub at: std::time::Instant,
+    /// The lab's own click or key opened it, and nobody has touched anything since.
+    pub by_lab: bool,
+}
+
 /// What the plugin and the lab share.
 #[derive(Default)]
 pub struct Shared {
@@ -48,6 +57,17 @@ pub struct Shared {
     pub tree_frames: u64,
     /// Last frame instant when real platform user input arrived (before synthetic queue events).
     pub person_at: Option<std::time::Instant>,
+    /// When a person last pressed a button or a key, typed or pasted: what they do on purpose,
+    /// where `person_at` also counts the mouse moving.
+    pub pressed_at: Option<std::time::Instant>,
+    /// When the lab's own events last reached the editor.
+    pub lab_at: Option<std::time::Instant>,
+    /// The Go live check, while it is open.
+    pub golive: Option<Opened>,
+    /// Settings, while it is open.
+    pub settings: Option<Opened>,
+    /// The question about unsaved changes, while it is asked.
+    pub prompt: Option<Opened>,
     /// True while a platform primary/secondary/middle pointer button is currently held down.
     pub pointer_down: bool,
     /// True when egui reported a focused text field wanting keyboard input on the last frame.
@@ -83,20 +103,31 @@ impl egui::Plugin for LabPlugin {
                 Event::PointerButton { pressed, .. } => {
                     s.pointer_down = *pressed;
                     s.person_at = Some(now);
+                    s.pressed_at = Some(now);
                 }
-                Event::PointerMoved(_)
-                | Event::Key { .. }
+                Event::Key { .. }
                 | Event::Text(_)
-                | Event::MouseWheel { .. } => {
+                | Event::Ime(_)
+                // A screen reader's click: the lab's own are added below.
+                | Event::AccessKitActionRequest(_)
+                | Event::Paste(_)
+                | Event::Cut
+                | Event::Copy => {
+                    s.person_at = Some(now);
+                    s.pressed_at = Some(now);
+                }
+                Event::PointerMoved(_) | Event::MouseWheel { .. } => {
                     s.person_at = Some(now);
                 }
-                Event::PointerGone => {
+                // A button let go over another program's window is never heard of here.
+                Event::PointerGone | Event::WindowFocused(false) => {
                     s.pointer_down = false;
                 }
                 _ => {}
             }
         }
         if let Some(batch) = s.queue.pop_front() {
+            s.lab_at = Some(now);
             input.events.extend(batch);
         }
     }

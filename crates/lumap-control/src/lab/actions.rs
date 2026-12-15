@@ -1,4 +1,5 @@
 use super::{told, Hold, Keep, Pace, Pattern};
+use lumap_core::command::Command;
 use serde::{Deserialize, Serialize};
 
 /// One step of `POST /lab/act`, mirroring an editor command. On the wire it is an object named
@@ -473,16 +474,17 @@ pub enum Action {
         /// Saved spot name or slug.
         spot: String,
     },
-    /// Game Mode controls: built-in Room Breaker arcade game, Spout sender, Stage Kit export,
-    /// and controller rumble trigger. Every field is optional; only given fields change.
+    /// Game Mode controls: the built-in games, Spout sender, Stage Kit export, and controller
+    /// rumble trigger. Every field is optional; only given fields change.
     Game {
         /// Enable (`true`) or disable (`false`) external Spout Game Mode.
         #[serde(default)]
         enabled: Option<bool>,
-        /// Start (`true`) or stop (`false`) the built-in Room Breaker arcade game.
+        /// The built-in game to start, by name (`"Light Chase"`, `"light_chase"`), `true` for
+        /// Room Breaker, or `false` to stop whichever runs.
         #[serde(default)]
-        builtin: Option<bool>,
-        /// Restart the running Room Breaker wave (`true`).
+        builtin: Option<BuiltinGame>,
+        /// Restart the running game's wave (`true`).
         #[serde(default)]
         restart: Option<bool>,
         /// Spout sender name expected by Game Mode.
@@ -755,6 +757,28 @@ pub enum Action {
         #[serde(default)]
         black_ref: Option<String>,
     },
+}
+
+/// What [`Action::Game`] does with the built-in games.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum BuiltinGame {
+    /// `true` starts Room Breaker, `false` stops whichever game runs.
+    On(bool),
+    /// Starts the game of this name: `"Light Chase"`, `"light_chase"`.
+    Named(String),
+}
+
+impl BuiltinGame {
+    /// The command that does it, for whoever asks.
+    #[must_use]
+    pub fn command(&self) -> Command {
+        match self {
+            Self::On(true) => Command::PlayRoomBreaker,
+            Self::On(false) => Command::StopRoomBreaker,
+            Self::Named(game) => Command::PlayRoomGame { game: game.clone() },
+        }
+    }
 }
 
 /// Input payload for adding a dead zone via [`Action::Companion`].
