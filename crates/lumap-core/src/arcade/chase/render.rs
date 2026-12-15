@@ -72,7 +72,7 @@ impl LightChase {
         let reach = self.round(canvas, self.pace.catch_radius);
         for p in seated(self.here()) {
             let (cursor, col) = (&self.cursors[p], colour(p));
-            let at = in_sight(&self.dark, cursor.at, self.aspect);
+            let at = in_sight(&self.unlit, cursor.at, self.aspect);
             let at = canvas.at(at);
             let lit = 0.55 + 0.45 * cursor.closeness;
             canvas.glow(

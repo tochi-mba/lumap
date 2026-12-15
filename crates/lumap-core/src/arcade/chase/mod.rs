@@ -105,7 +105,7 @@ pub struct LightChase {
     /// What Player 1 holds.
     pub(super) held: Held,
     /// Where nothing is lit, `[left, top, right, bottom]`.
-    pub(super) dark: Vec<[f32; 4]>,
+    pub(super) unlit: Vec<[f32; 4]>,
     /// The picture's width over its height, on the wall.
     pub(super) aspect: f32,
     /// The surfaces the light runs on.
@@ -179,7 +179,7 @@ impl LightChase {
         let mut game = Self {
             kit: kit.clone(),
             held: Held::Keys,
-            dark: dark_boxes(kit),
+            unlit: dark_boxes(kit),
             aspect: picture_shape(kit),
             zones,
             light: [0.5, 0.5],
