@@ -108,6 +108,7 @@ pub struct PadAim {
 
 /// Read-only HUD snapshot for the editor UI card and tests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct ArcadeHud {
     /// Current score.
     pub score: u32,
@@ -132,6 +133,8 @@ pub struct ArcadeHud {
     pub game: super::GameKind,
     /// Player 2's score, when a second player is in the game.
     pub rival_score: Option<u32>,
+    /// The rival is the computer, not a second player (Paint the Room played alone).
+    pub against_computer: bool,
     /// Whole seconds left in a timed round (`None` for a game without a clock).
     pub seconds_left: Option<u32>,
 }
@@ -152,6 +155,7 @@ impl ArcadeHud {
             waiting_launch: false,
             game,
             rival_score: None,
+            against_computer: false,
             seconds_left: None,
         }
     }

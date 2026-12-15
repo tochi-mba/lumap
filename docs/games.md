@@ -31,6 +31,7 @@ game again.
 | Light Chase | `light_chase` | 1 or 2 | After a minute |
 | Echo the Room | `echo_the_room` | 1 | At the first wrong surface |
 | Cool Wall | `cool_wall` | 1 or 2 | Out of lives, or one is left |
+| Paint the Room | `paint_the_room` | 1 against the computer, or 2 | After a minute |
 
 ### Room Breaker
 
@@ -56,6 +57,14 @@ stayed cool when the surge strikes: a hot surface, or the bare wall, costs a lif
 you stand on always heats, so you have to move, and there is always time to reach a cool one.
 The controller throbs and its light bar turns red with the heat under you. With a controller in
 the Player 2 seat, the last one standing wins.
+
+### Paint the Room
+
+Your brush floods the surface it is on with your colour, and the paint spreads for as long as you
+stay. You can paint over the other colour. After a minute whoever holds the most wall wins: the
+score is how much of the mapped wall you hold, in per cent, so a big surface counts for more than
+a small one. Alone, you play against a computer painter that is slower the easier the difficulty.
+A controller in the Player 2 seat takes its brush.
 
 ## Related
 

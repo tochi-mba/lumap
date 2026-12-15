@@ -13,6 +13,7 @@ impl GameKind {
             Self::LightChase => "Play Light Chase",
             Self::EchoTheRoom => "Play Echo the Room",
             Self::CoolWall => "Play Cool Wall",
+            Self::PaintTheRoom => "Play Paint the Room",
         }
     }
 
@@ -36,7 +37,10 @@ impl GameKind {
     /// something and up is a way to go.
     #[must_use]
     pub const fn up_launches(self) -> bool {
-        matches!(self, Self::RoomBreaker | Self::LightChase | Self::CoolWall)
+        matches!(
+            self,
+            Self::RoomBreaker | Self::LightChase | Self::CoolWall | Self::PaintTheRoom
+        )
     }
 
     /// Whether Launch does something while the game runs (choose, catch, throw), so a click on
@@ -58,6 +62,14 @@ impl ArcadeHud {
             (GameKind::EchoTheRoom, _) => format!("Repeated {}", self.score),
             (GameKind::CoolWall, Some(p2)) => format!("P1 {}  P2 {p2}", self.score),
             (GameKind::CoolWall, None) => format!("Survived {}", self.score),
+            (GameKind::PaintTheRoom, p2) => {
+                let rival = if self.against_computer {
+                    "Painter"
+                } else {
+                    "P2"
+                };
+                format!("P1 {}%  {rival} {}%", self.score, p2.unwrap_or(0))
+            }
         }
     }
 
@@ -114,6 +126,15 @@ impl ArcadeHud {
             }
             GameKind::CoolWall => {
                 "Get onto a surface that stays cool before the surge strikes: the bare wall is no refuge"
+            }
+            GameKind::PaintTheRoom if self.game_over => {
+                "Time! Press R or Restart game for another round"
+            }
+            GameKind::PaintTheRoom if self.waiting_launch => {
+                "Press Space to start: a pad in the Player 2 seat paints against you, else the computer does"
+            }
+            GameKind::PaintTheRoom => {
+                "Stay on a surface and your paint spreads over it, on top of theirs too: big ones count for more"
             }
         }
     }

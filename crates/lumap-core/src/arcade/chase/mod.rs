@@ -310,15 +310,11 @@ impl LightChase {
             score: self.scores[0],
             high_score: self.best,
             wave: self.round,
-            lives: 0,
-            combo: 0,
-            bricks_left: 0,
-            door_unlocked: false,
             game_over: self.phase == Phase::Over,
             waiting_launch: self.phase == Phase::Ready,
-            game: GameKind::LightChase,
             rival_score: self.cursors[1].joined.then_some(self.scores[1]),
             seconds_left: Some(self.time_left.max(0.0).ceil() as u32),
+            ..ArcadeHud::of(GameKind::LightChase)
         }
     }
 

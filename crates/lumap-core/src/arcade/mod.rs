@@ -1,6 +1,7 @@
 //! The built-in room games, each played on the mapped surfaces behind one [`RoomGame`] trait
 //! and picked by [`GameKind`]: **Room Breaker** (this module), **Light Chase** (`chase`),
-//! **Echo the Room** (`echo`) and **Cool Wall** (`cool`). Those after Light Chase share `table`: which surfaces they are
+//! **Echo the Room** (`echo`), **Cool Wall** (`cool`) and **Paint the Room**
+//! (`paint`). Those after Light Chase share `table`: which surfaces they are
 //! played on, the cursors, the sound and rumble queues.
 //!
 //! Room Breaker:
@@ -21,6 +22,7 @@ mod echo;
 mod games;
 mod geom;
 mod hud_font;
+mod paint;
 mod render;
 mod table;
 mod tuning;
@@ -32,6 +34,7 @@ pub use chase::LightChase;
 pub use cool::CoolWall;
 pub use echo::EchoTheRoom;
 pub use games::{GameKind, RoomGame};
+pub use paint::PaintTheRoom;
 pub use tuning::Difficulty;
 use tuning::Tuning;
 pub use types::{ArcadeHud, ArcadeInput, ArcadeSfx, PadAim};
@@ -321,9 +324,7 @@ impl RoomBreaker {
             door_unlocked: bricks_left == 0 && !self.doors.is_empty(),
             game_over: self.game_over,
             waiting_launch: self.balls.iter().any(|b| b.stuck),
-            game: GameKind::RoomBreaker,
-            rival_score: None,
-            seconds_left: None,
+            ..ArcadeHud::of(GameKind::RoomBreaker)
         }
     }
 

@@ -3,7 +3,8 @@
 //! asks for) and the picker's list of games, [`GameKind`].
 
 use super::{
-    ArcadeHud, ArcadeInput, ArcadeSfx, CoolWall, Difficulty, EchoTheRoom, LightChase, RoomBreaker,
+    ArcadeHud, ArcadeInput, ArcadeSfx, CoolWall, Difficulty, EchoTheRoom, LightChase, PaintTheRoom,
+    RoomBreaker,
 };
 use crate::game::{RumblePulse, StageKit};
 
@@ -68,15 +69,18 @@ pub enum GameKind {
     EchoTheRoom,
     /// The surfaces heat up in turn; get to a cool one before the surge strikes.
     CoolWall,
+    /// Flood the surfaces with your colour; after a minute the most wall wins.
+    PaintTheRoom,
 }
 
 impl GameKind {
     /// Every game, in the picker's order.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::RoomBreaker,
         Self::LightChase,
         Self::EchoTheRoom,
         Self::CoolWall,
+        Self::PaintTheRoom,
     ];
 
     /// The name a command or OSC uses (`room_breaker`, `light_chase`).
@@ -87,6 +91,7 @@ impl GameKind {
             Self::LightChase => "light_chase",
             Self::EchoTheRoom => "echo_the_room",
             Self::CoolWall => "cool_wall",
+            Self::PaintTheRoom => "paint_the_room",
         }
     }
 
@@ -98,6 +103,7 @@ impl GameKind {
             Self::LightChase => "Light Chase",
             Self::EchoTheRoom => "Echo the Room",
             Self::CoolWall => "Cool Wall",
+            Self::PaintTheRoom => "Paint the Room",
         }
     }
 
@@ -116,6 +122,9 @@ impl GameKind {
             Self::CoolWall => {
 "Your surfaces heat up from amber to red: stand on a cool one when the surge strikes. Two pads: last one standing."
 }
+            Self::PaintTheRoom => {
+"Your brush floods the surface it is on: hold the most wall after a minute, against the computer or a second pad."
+}
         }
     }
 
@@ -132,6 +141,9 @@ impl GameKind {
             Self::CoolWall => {
                 "Space to start, then Arrows, WASD or the stick to a surface that stays cool"
             }
+            Self::PaintTheRoom => {
+"Space to start, then Arrows, WASD or the stick: stay on a surface and your paint spreads"
+}
         }
     }
 
@@ -155,6 +167,7 @@ impl GameKind {
             }
             Self::EchoTheRoom => at(EchoTheRoom::from_stage_kit(kit), difficulty),
             Self::CoolWall => at(CoolWall::from_stage_kit(kit), difficulty),
+            Self::PaintTheRoom => at(PaintTheRoom::from_stage_kit(kit), difficulty),
         }
     }
 }
