@@ -6,9 +6,7 @@ use crate::editor::camera::CameraHub;
 use crate::editor::Editor;
 use egui_kittest::kittest::Queryable;
 use lumap_core::project::{demo_project, CameraKind, CameraRole, CameraSlot};
-use lumap_sources::live_input::camera::actioncam::{
-    ACTIONCAM_AWAY_MSG, ACTIONCAM_SPENT_ADVICE,
-};
+use lumap_sources::live_input::camera::actioncam::{ACTIONCAM_AWAY_MSG, ACTIONCAM_SPENT_ADVICE};
 use lumap_sources::live_input::camera::{
     CameraBackend, CameraInfo, CameraStream, CaptureSettings, FakeCamera,
 };
@@ -27,7 +25,12 @@ fn picture() -> Frame {
             let px: [u8; 3] = if y > 140 {
                 [58, 44, 36]
             } else if lit {
-                let band = [[214, 255, 62], [40, 120, 255], [250, 120, 60], [240, 240, 240]];
+                let band = [
+                    [214, 255, 62],
+                    [40, 120, 255],
+                    [250, 120, 60],
+                    [240, 240, 240],
+                ];
                 band[((x - 90) / 35) as usize]
             } else {
                 let d = (x / 6 + y / 8) as u8;
@@ -37,7 +40,11 @@ fn picture() -> Frame {
             rgba.push(255);
         }
     }
-    Frame { width: w, height: h, rgba }
+    Frame {
+        width: w,
+        height: h,
+        rgba,
+    }
 }
 
 /// Cameras that show [`picture`], or say `fails`.
@@ -61,7 +68,10 @@ impl CameraBackend for Rig {
 fn window(fails: Option<String>) -> Harness<'static, LumapApp> {
     let rig = Arc::new(Rig {
         works: FakeCamera::new(
-            ["Room webcam", KEY].iter().map(|n| CameraInfo::new(n, n)).collect(),
+            ["Room webcam", KEY]
+                .iter()
+                .map(|n| CameraInfo::new(n, n))
+                .collect(),
             20,
             Arc::new(|_| picture()),
         ),
@@ -144,6 +154,8 @@ fn camera_pictures() {
     let mut h = window(Some(format!(
         "{ACTIONCAM_AWAY_MSG}. Nothing answered at 127.0.0.9:8081"
     )));
+    h.get_by_label("Look through sofa").scroll_to_me();
+    h.run_steps(26);
     click(&mut h, "Look through sofa");
     assert!(eventually(|| {
         h.run_steps(1);
@@ -153,7 +165,8 @@ fn camera_pictures() {
     shot(&mut h, "08 error, the camera is out of reach.png");
     workspace(&mut h, "Perform");
     h.run_steps(6);
-    h.get_by_label("Pull 1080p SD card clip from Sofa camera").scroll_to_me();
+    h.get_by_label("Pull 1080p SD card clip from Sofa camera")
+        .scroll_to_me();
     h.run_steps(26);
     shot(&mut h, "09 recording card, what pulling a clip ends.png");
     panic!("the pictures are in this run's files");
