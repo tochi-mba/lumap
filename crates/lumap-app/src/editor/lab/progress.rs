@@ -80,7 +80,7 @@ pub(super) fn sync_and_maybe_stop(waits: &mut Vec<Wait>, app: &mut LumapApp, now
                 title: "Lab: recording camera frames".into(),
                 step_label: format!(
                     "{frames} captured",
-                    frames = lumap_core::words::count(count as usize, "frame")
+                    frames = lumap_core::words::count(*count as usize, "frame")
                 ),
                 eta_seconds: Some(rem),
             })
