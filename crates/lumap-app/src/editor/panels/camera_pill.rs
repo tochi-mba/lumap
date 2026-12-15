@@ -31,7 +31,7 @@ pub fn label(state: &PanelState) -> Option<String> {
 /// Where a use of the camera is changed.
 const fn place(user: User) -> Option<Workspace> {
     match user {
-        User::Scan | User::Studio | User::Preview | User::Kept => Some(Workspace::Rig),
+        User::Scan | User::Studio | User::Preview | User::Kept | User::Beam => Some(Workspace::Rig),
         User::Content | User::PaintLight | User::PaintHand | User::Shadows | User::Corners => {
             Some(Workspace::Design)
         }
