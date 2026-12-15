@@ -100,7 +100,7 @@ impl Workspace {
     /// Whether the foundational state for this workspace is ready.
     pub fn done(self, r: &Readiness) -> bool {
         match self {
-            Self::Rig => r.setup_done(),
+            Self::Rig => r.rig_done(),
             Self::Design => r.map_done() && r.content_done(),
             Self::Ambient | Self::Interactive => false,
             Self::Perform => r.show_done(),

@@ -117,7 +117,7 @@ fn untitled_show() -> Editor {
 
 /// Runs the editor until the window closes.
 pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
-    let settings = Settings::load();
+    let (settings, settings_trouble) = Settings::load_saying();
     // `lumap show` with no file: the show opened last.
     let last = launch
         .show
@@ -134,8 +134,16 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             }
             editor
         }
-        None if launch.new_show => Editor::new(Project::default(), None),
-        None => untitled_show(),
+        None if launch.new_show && launch.resumed.is_none() => {
+            Editor::new(Project::default(), None)
+        }
+        None => {
+            let mut editor = untitled_show();
+            if let Some(resumed) = &launch.resumed {
+                resume(&mut editor, resumed);
+            }
+            editor
+        }
     });
     let mut launch_for_app = launch.clone();
     // With no show to go live with, the editor opens instead of the demo going live.
@@ -189,6 +197,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             app.editor_monitor = editor_monitor;
             app.apply_settings(Settings::load());
             window_size::fit(cc, app.settings.window);
+            app.panels.error = settings_trouble;
             app.live.keep_awake = true;
             app.panels.home = !launch_for_app.new_show
                 && !launch_for_app.open_show

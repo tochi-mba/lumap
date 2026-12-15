@@ -65,24 +65,8 @@ impl Editor {
         if self.show_mode || !self.autosave.due(self.dirty, now) {
             return false;
         }
-        let auto = if let Some(path) = &self.path {
-            autosave::autosave_path(path)
-        } else {
-            let Some(draft) = autosave::draft_autosave_path() else {
-                return false;
-            };
-            draft
-        };
-        // One still on offer is somebody's unsaved work until they have said what to do with it.
-        if self.recovery.as_ref() == Some(&auto) {
-            return false;
-        }
-        match self.project.save(&auto) {
-            Ok(()) => {
-                self.autosaved = Some(auto);
-                self.autosave.mark_saved(now);
-                true
-            }
+        match self.write_autosave(now) {
+            Ok(wrote) => wrote,
             Err(e) => {
                 self.status = format!("autosave failed: {e}");
                 false
@@ -90,9 +74,36 @@ impl Editor {
         }
     }
 
-    /// Enters show mode: edits locked, every enabled output window opened.
+    /// Writes the autosave now. `Ok(false)` when there is nowhere to write it, or the file is
+    /// one still on offer.
+    fn write_autosave(&mut self, now: Instant) -> Result<bool, String> {
+        let auto = if let Some(path) = &self.path {
+            autosave::autosave_path(path)
+        } else {
+            let Some(draft) = autosave::draft_autosave_path() else {
+                return Ok(false);
+            };
+            draft
+        };
+        // One still on offer is somebody's unsaved work until they have said what to do with it.
+        if self.recovery.as_ref() == Some(&auto) {
+            return Ok(false);
+        }
+        self.project.save(&auto).map_err(|e| e.to_string())?;
+        self.autosaved = Some(auto);
+        self.autosave.mark_saved(now);
+        Ok(true)
+    }
+
+    /// Enters show mode: edits locked, every enabled output window opened. Edits nobody has
+    /// saved are written to the autosave first, as nothing writes it during the show.
     pub fn enter_show_mode(&mut self) {
         self.history.commit();
+        let not_kept = if self.dirty && !self.show_mode {
+            self.write_autosave(Instant::now()).err()
+        } else {
+            None
+        };
         self.show_mode = true;
         self.escape_armed = None;
         self.open_outputs = self
@@ -104,7 +115,13 @@ impl Editor {
             .collect();
         self.ambient
             .arrive(self.sources.time(), self.project.ambient.after_seconds);
-        self.status = "show mode: press Escape twice to leave".into();
+        self.status = match not_kept {
+            Some(e) => {
+                log::warn!("autosave before the show: {e}");
+                format!("Live, but your unsaved edits could not be kept in case lumap stops: {e}")
+            }
+            None => "show mode: press Escape twice to leave".into(),
+        };
     }
 
     /// Leaves show mode.

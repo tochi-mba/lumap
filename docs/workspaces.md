@@ -8,7 +8,7 @@ one holds, and **Perform**, the console you run the show from and keep when it g
 The bar across the top always has the workspace tabs on the left: **Rig**, **Design**,
 **Ambient**, **Interactive** and **Perform**. Press `1` to `5` (or `Ctrl+1` to `Ctrl+5`) to
 open one. A tab you are not on gets a small tick when its
-groundwork is done: Rig when the show has a projector, Design when it has a surface and every
+groundwork is done: Rig when a projector is on a display, scanned or open, Design when it has a surface and every
 surface shows content, Perform when a cue is stored. Ambient and Interactive never tick. Hover a
 tab and the status bar at the bottom says what it is for.
 

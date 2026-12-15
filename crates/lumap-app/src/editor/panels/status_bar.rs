@@ -188,11 +188,12 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 }
                 ui.separator();
                 if editor.dirty {
-                    let secs = editor.autosave_due_in(now).as_secs();
-                    let label = if editor.path.is_some() {
-                        format!("unsaved · autosave in {secs}s")
+                    // Kept means it survives a crash, the untitled show's draft too.
+                    let label = if editor.autosaved.is_some() {
+                        "kept, not saved yet".to_string()
                     } else {
-                        "unsaved".into()
+                        let secs = editor.autosave_due_in(now).as_secs();
+                        format!("not saved yet · kept in {secs}s")
                     };
                     if ui
                         .add(

@@ -49,6 +49,13 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - The exported companion SDK and MCP files point at the server's address; they had the link's token in the middle of it.
 - The Recording card with its takes and beat cut scrolls when it is higher than the window: *Make the beat cut* could end up below the bottom edge, and the running order with it.
 - The editor's first window is whole on a laptop scaled to 125 %: it opened with the status bar under the taskbar. It now opens in the middle of its display, above the taskbar, or maximised where 1280x760 does not fit, and from then on at the size it was last given.
+- Edits nobody saved are offered back after a crash in a live show. One brightness turned from the phone made the show's file newer than the autosave, and the edits were on the disk and never offered. Going live now writes the autosave first, what is kept while live goes into it too, and lumap compares what the two hold, not their times.
+- A show that was never saved comes back after the graphics card stopped answering, with its projector windows.
+- The room's ambient scene is kept after starting from the demo or a saved spot, and its file is written whole or not at all.
+- **Place on free displays** in the go-live check leaves the display lumap itself is on alone.
+- A settings file that cannot be read is set aside as `settings.bad.toml` and lumap says so. It was replaced without a word, and the recent shows with it.
+- The Rig tab gets its tick when a projector is on a display, scanned or open, not because the demo has two.
+- The status bar says *kept, not saved yet* for edits that would survive a crash, where it said *unsaved*.
 - *Controller located on ...* goes with the surface, the projector or the scan it was found by, and no show opens with it: a show could name a surface it never had.
 - Buttons and messages name the workspaces as they are called: *Open Rig*, *Open Design*, *See them in Design*, "Scan this projector in Rig first". Some still said Setup, Map or Step 4.
 - The start page reads plainly: the displays it found are named with their size and which one this screen is, the steps light up in order as they are done, and "1 projector" is no longer "1 projector(s)".

@@ -384,7 +384,8 @@ a fixed time is not lumap's to prevent.
 
 If the graphics card stops answering (a driver that hangs, a display that reconnects), lumap
 starts itself again with the same show, its projector windows and show mode, and says so in
-the status line. Edits since the last save come back from the autosave. A cue list that was
+the status line. Edits since the last save come back from the autosave, also in a show that was never
+saved: going live writes it first, and what is kept while live goes into it too. A cue list that was
 running is not resumed: press GO.
 
 `--restart-on-stall 5` relaunches the process if the render loop stops beating for five

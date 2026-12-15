@@ -10,6 +10,9 @@ use lumap_core::project::SourceKind;
 pub struct Readiness {
     /// Projectors (outputs) in the show.
     pub projectors: usize,
+    /// Projectors that have met a wall: put on a display, scanned, or with their window open.
+    /// The demo's two have not.
+    pub projectors_placed: usize,
     /// Projectors whose window is open.
     pub projectors_open: usize,
     /// Surfaces in the show.
@@ -22,9 +25,14 @@ pub struct Readiness {
 }
 
 impl Readiness {
-    /// At least one projector.
+    /// At least one projector in the show.
     pub fn setup_done(&self) -> bool {
         self.projectors > 0
+    }
+
+    /// At least one projector that has met a wall.
+    pub fn rig_done(&self) -> bool {
+        self.projectors_placed > 0
     }
 
     /// At least one surface.
@@ -53,6 +61,13 @@ impl Editor {
         };
         Readiness {
             projectors: p.outputs.len(),
+            projectors_placed: p
+                .outputs
+                .iter()
+                .filter(|o| {
+                    o.placement.is_some() || o.scan.is_some() || self.open_outputs.contains(&o.id)
+                })
+                .count(),
             projectors_open: p
                 .outputs
                 .iter()
@@ -342,7 +357,14 @@ impl Editor {
     /// The check before going live: projectors on displays, content on every surface, video
     /// able to play, the show saved (so autosave and crash recovery protect it) and cues to
     /// fade between. Every line is advice; going live anyway is always allowed.
-    pub fn preflight(&self, monitors: &[MonitorInfo], ffmpeg_ok: bool) -> Vec<Check> {
+    /// `editor_monitor` is the display the editor is on, which is not one for a projector
+    /// (`None`: the first).
+    pub fn preflight_beside(
+        &self,
+        monitors: &[MonitorInfo],
+        editor_monitor: Option<&str>,
+        ffmpeg_ok: bool,
+    ) -> Vec<Check> {
         let r = self.readiness();
         let p = &self.project;
         let mut checks = Vec::new();
@@ -363,7 +385,7 @@ impl Editor {
                 }
             ))
         } else {
-            let spare = self.free_displays(monitors).len();
+            let spare = self.free_displays_excluding(monitors, editor_monitor).len();
             let verb = if unplaced.len() == 1 { "has" } else { "have" };
             let text = format!("{} {verb} no display yet", names(&unplaced));
             Check::fix(
@@ -404,7 +426,10 @@ impl Editor {
             });
         }
         checks.push(if self.path.is_none() {
-            Check::fix("Not saved yet: autosave needs a file", Fix::Save)
+            Check::fix(
+                "Not saved yet: lumap keeps a draft until you save",
+                Fix::Save,
+            )
         } else if self.dirty {
             Check::fix("Unsaved changes", Fix::Save)
         } else {
@@ -417,6 +442,11 @@ impl Editor {
         });
         checks.extend(self.preflight_music());
         checks
+    }
+
+    /// [`Self::preflight_beside`] with the editor on the first display.
+    pub fn preflight(&self, monitors: &[MonitorInfo], ffmpeg_ok: bool) -> Vec<Check> {
+        self.preflight_beside(monitors, None, ffmpeg_ok)
     }
 
     /// The music's line of the check, when the show has songs: a song whose file is gone, a
@@ -596,7 +626,7 @@ mod tests {
                 ("No projectors yet".to_string(), Some(Fix::Setup)),
                 ("No surfaces yet".to_string(), Some(Fix::Map)),
                 (
-                    "Not saved yet: autosave needs a file".to_string(),
+                    "Not saved yet: lumap keeps a draft until you save".to_string(),
                     Some(Fix::Save)
                 ),
                 (

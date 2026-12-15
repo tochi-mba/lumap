@@ -306,8 +306,11 @@ mod tests {
             ..Readiness::default()
         };
         assert_eq!(Workspace::initial(&with_proj), Workspace::Design);
+        // Starting with a show's own projectors is no reason to tick the rig: the demo has two.
+        assert!(!Workspace::Rig.done(&with_proj));
         let all = Readiness {
             projectors: 1,
+            projectors_placed: 1,
             projectors_open: 1,
             surfaces: 1,
             surfaces_with_content: 1,

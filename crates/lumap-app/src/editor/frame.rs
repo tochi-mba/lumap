@@ -305,6 +305,7 @@ impl LumapApp {
             &mut self.editor,
             &mut self.panels,
             &self.monitors,
+            self.editor_monitor.as_deref(),
             self.live.drift.as_deref(),
             &self.live.placed_reports,
             self.live.auto_placed.is_some(),

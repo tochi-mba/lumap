@@ -14,7 +14,7 @@ pub struct Resumed {
 /// Puts back what was open: the edits from the autosave, the projector windows that still
 /// name an output, and a line that says what happened.
 pub fn resume(editor: &mut Editor, resumed: &Resumed) {
-    editor.recover();
+    let edits_lost = editor.recovery.is_some() && !editor.recover();
     for id in &resumed.windows {
         let known = editor.project.outputs.iter().any(|o| o.id == *id);
         if known && !editor.open_outputs.contains(id) {
@@ -22,6 +22,11 @@ pub fn resume(editor: &mut Editor, resumed: &Resumed) {
         }
     }
     editor.status = crate::recover::SAID.into();
+    if edits_lost {
+        editor
+            .status
+            .push_str(" The edits that were not saved could not be read back.");
+    }
     log::warn!("{}", crate::recover::SAID);
 }
 

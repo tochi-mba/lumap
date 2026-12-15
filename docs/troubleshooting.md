@@ -279,7 +279,7 @@ supports* means the show was saved by a newer lumap: update lumap.
 
 ### Recover after a crash
 
-When an autosave is newer than the show, lumap asks *Recover autosave?* with when it was saved.
+When an autosave holds edits the show does not, lumap asks *Recover autosave?* with when it was saved.
 **Recover** opens it (save to keep it), **Discard** keeps the show as it was. Autosaves sit
 beside the show as `<name>.autosave`; a show that was never saved has its own in the settings
 folder. lumap only asks after it ended with edits nobody saved or gave up: *Quit without saving*
@@ -326,7 +326,7 @@ The lines are advice: **Go live anyway** is always there.
 | *No surfaces yet* | **Open Design**: add a surface in Design |
 | *1 surface still shows a test pattern* | **Choose content** |
 | *Video needs ffmpeg, and lumap cannot find it* | **Open Settings**, see [A video will not play](#a-video-will-not-play) |
-| *Not saved yet: autosave needs a file* / *Unsaved changes* | **Save the show** |
+| *Not saved yet: lumap keeps a draft until you save* / *Unsaved changes* | **Save the show** |
 | *No cues: GO has nothing to fade to* | **Store the first cue** |
 | *The music has lost a file: ...* | **Open the music** |
 | *The music needs ffplay beside ffmpeg, and lumap cannot find it* | See [No sound](#no-sound) |

@@ -314,7 +314,7 @@ impl LumapApp {
         if ids.is_empty() {
             return Err(match kind {
                 Kind::Full if !unplaced.is_empty() => {
-                    "No projector is on a display yet. In Setup, pick each projector's Display, \
+                    "No projector is on a display yet. In Rig, pick each projector's Display, \
                      then scan."
                         .into()
                 }

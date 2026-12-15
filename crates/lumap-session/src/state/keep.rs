@@ -14,6 +14,7 @@
 use super::Editor;
 use lumap_core::params::ParamPatch;
 use lumap_core::project::{Project, OWN_SOURCE};
+use std::path::Path;
 
 /// Seconds after the last change before it is written: a fader being moved writes once.
 pub const SETTLE_SECONDS: f64 = 2.0;
@@ -109,20 +110,31 @@ impl Editor {
         let Some(path) = self.path.clone() else {
             return false;
         };
-        let written = Project::load(&path).and_then(|mut show| {
-            for patch in &patches {
-                if let Err(e) = show.apply_patch(patch) {
-                    log::warn!("not kept in the show: {e}");
+        let put_into = |file: &Path| {
+            Project::load(file).and_then(|mut show| {
+                for patch in &patches {
+                    if let Err(e) = show.apply_patch(patch) {
+                        log::warn!("not kept in the show: {e}");
+                    }
                 }
+                if ambient {
+                    keep_ambient(&mut show, &self.project);
+                }
+                if rules {
+                    show.rules.clone_from(&self.project.rules);
+                }
+                show.save(file).map(|()| show)
+            })
+        };
+        let written = put_into(&path);
+        // Edits nobody has saved wait in the autosave: bringing them back must not turn the
+        // projector back to how it was before the show.
+        let auto = crate::autosave::autosave_path(&path);
+        if auto.is_file() {
+            if let Err(e) = put_into(&auto) {
+                log::warn!("what was changed live is not in the autosave: {e}");
             }
-            if ambient {
-                keep_ambient(&mut show, &self.project);
-            }
-            if rules {
-                show.rules.clone_from(&self.project.rules);
-            }
-            show.save(&path).map(|()| show)
-        });
+        }
         match written {
             Ok(show) => {
                 log::info!(
@@ -138,6 +150,7 @@ impl Editor {
                 );
                 if show == self.project {
                     self.dirty = false;
+                    self.drop_autosave();
                 }
                 true
             }
