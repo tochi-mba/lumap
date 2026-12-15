@@ -447,7 +447,7 @@ fn pictures_of_the_game_card() {
     let [.., away, _] = OwnGame::starting_points();
     editor.add_own_game(away);
     // With the show's own renderer, for without it the canvas stays black.
-    let gpu = super::pad_pictures::with_the_shows_renderer();
+    let gpu = pad_pictures::with_the_shows_renderer();
     let mut app = app(editor);
     app.surface_format = gpu.target_format;
     let mut h = Harness::builder()
@@ -467,7 +467,7 @@ fn pictures_of_the_game_card() {
     h.run_steps(3);
     h.state_mut().editor.launch_builtin_game();
     for _ in 0..40 {
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(std::time::Duration::from_millis(50));
         h.run_steps(1);
     }
     save(&mut h, "12 Game card - playing.png");
