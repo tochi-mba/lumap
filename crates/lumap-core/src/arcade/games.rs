@@ -3,8 +3,8 @@
 //! asks for) and the picker's list of games, [`GameKind`].
 
 use super::{
-    ArcadeHud, ArcadeInput, ArcadeSfx, CoolWall, Difficulty, EchoTheRoom, LightChase, PaintTheRoom,
-    RoomBreaker,
+    ArcadeHud, ArcadeInput, ArcadeSfx, BeatCatch, CoolWall, Difficulty, EchoTheRoom, LightChase,
+    PaintTheRoom, RoomBreaker,
 };
 use crate::game::{RumblePulse, StageKit};
 
@@ -71,16 +71,19 @@ pub enum GameKind {
     CoolWall,
     /// Flood the surfaces with your colour; after a minute the most wall wins.
     PaintTheRoom,
+    /// Notes fall down the surfaces in time with the song; be there when they land.
+    BeatCatch,
 }
 
 impl GameKind {
     /// Every game, in the picker's order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::RoomBreaker,
         Self::LightChase,
         Self::EchoTheRoom,
         Self::CoolWall,
         Self::PaintTheRoom,
+        Self::BeatCatch,
     ];
 
     /// The name a command or OSC uses (`room_breaker`, `light_chase`).
@@ -92,6 +95,7 @@ impl GameKind {
             Self::EchoTheRoom => "echo_the_room",
             Self::CoolWall => "cool_wall",
             Self::PaintTheRoom => "paint_the_room",
+            Self::BeatCatch => "beat_catch",
         }
     }
 
@@ -104,6 +108,7 @@ impl GameKind {
             Self::EchoTheRoom => "Echo the Room",
             Self::CoolWall => "Cool Wall",
             Self::PaintTheRoom => "Paint the Room",
+            Self::BeatCatch => "Beat Catch",
         }
     }
 
@@ -125,6 +130,9 @@ impl GameKind {
             Self::PaintTheRoom => {
 "Your brush floods the surface it is on: hold the most wall after a minute, against the computer or a second pad."
 }
+            Self::BeatCatch => {
+"Notes fall down your surfaces in time with the song: be under them when they land, press on the beat for double."
+}
         }
     }
 
@@ -143,6 +151,9 @@ impl GameKind {
             }
             Self::PaintTheRoom => {
 "Space to start, then Arrows, WASD or the stick: stay on a surface and your paint spreads"
+}
+            Self::BeatCatch => {
+"Space to start, A/D, Left and Right or the stick to get under the notes, Space or Cross on the beat for double"
 }
         }
     }
@@ -168,6 +179,7 @@ impl GameKind {
             Self::EchoTheRoom => at(EchoTheRoom::from_stage_kit(kit), difficulty),
             Self::CoolWall => at(CoolWall::from_stage_kit(kit), difficulty),
             Self::PaintTheRoom => at(PaintTheRoom::from_stage_kit(kit), difficulty),
+            Self::BeatCatch => at(BeatCatch::from_stage_kit(kit), difficulty),
         }
     }
 }

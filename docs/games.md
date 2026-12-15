@@ -32,6 +32,7 @@ game again.
 | Echo the Room | `echo_the_room` | 1 | At the first wrong surface |
 | Cool Wall | `cool_wall` | 1 or 2 | Out of lives, or one is left |
 | Paint the Room | `paint_the_room` | 1 against the computer, or 2 | After a minute |
+| Beat Catch | `beat_catch` | 1 or 2 | After a minute |
 
 ### Room Breaker
 
@@ -65,6 +66,17 @@ stay. You can paint over the other colour. After a minute whoever holds the most
 score is how much of the mapped wall you hold, in per cent, so a big surface counts for more than
 a small one. Alone, you play against a computer painter that is slower the easier the difficulty.
 A controller in the Player 2 seat takes its brush.
+
+### Beat Catch
+
+Notes fall down your surfaces and reach the gold bar near the bottom of each on the beat. Be under
+a note when it lands to catch it. Press at that moment and it counts double. Wide surfaces have
+several lanes. The first note of each bar is bigger and gold.
+
+The beat is the song's while one from the soundtrack plays that lumap has listened to (making a
+show, or finding its tempo, listens to it). With no such song the game keeps a steady beat of its
+own, ticks it, and says *no song: own beat* on the wall before you start. A controller in the
+Player 2 seat catches for its own score.
 
 ## Related
 

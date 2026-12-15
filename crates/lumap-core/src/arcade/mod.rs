@@ -1,7 +1,7 @@
 //! The built-in room games, each played on the mapped surfaces behind one [`RoomGame`] trait
 //! and picked by [`GameKind`]: **Room Breaker** (this module), **Light Chase** (`chase`),
-//! **Echo the Room** (`echo`), **Cool Wall** (`cool`) and **Paint the Room**
-//! (`paint`). Those after Light Chase share `table`: which surfaces they are
+//! **Echo the Room** (`echo`), **Cool Wall** (`cool`), **Paint the Room**
+//! (`paint`) and **Beat Catch** (`beat`). Those after Light Chase share `table`: which surfaces they are
 //! played on, the cursors, the sound and rumble queues.
 //!
 //! Room Breaker:
@@ -16,6 +16,7 @@
 //! at most a 120th of a second whatever the frame's length, so a long frame cannot carry one
 //! through a brick.
 
+mod beat;
 mod chase;
 mod cool;
 mod echo;
@@ -30,6 +31,7 @@ mod types;
 mod words;
 
 use crate::game::{RumblePulse, StageKit};
+pub use beat::BeatCatch;
 pub use chase::LightChase;
 pub use cool::CoolWall;
 pub use echo::EchoTheRoom;
@@ -37,7 +39,7 @@ pub use games::{GameKind, RoomGame};
 pub use paint::PaintTheRoom;
 pub use tuning::Difficulty;
 use tuning::Tuning;
-pub use types::{ArcadeHud, ArcadeInput, ArcadeSfx, PadAim};
+pub use types::{ArcadeHud, ArcadeInput, ArcadeSfx, HeardBeat, PadAim};
 use types::{Ball, Brick, Particle, PowerCapsule, PowerKind, SurfaceZone};
 
 /// Base ball speed in stage heights per second (Normal; see [`Difficulty`]).

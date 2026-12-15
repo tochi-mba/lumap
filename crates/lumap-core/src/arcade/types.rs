@@ -20,6 +20,8 @@ pub enum ArcadeSfx {
     LifeLost,
     /// Player caught a falling power capsule.
     PowerUp,
+    /// A beat of Beat Catch's own, when no song gives one.
+    Tick,
     /// The lowest of the six notes Echo the Room's surfaces sound; each one higher after it.
     Echo1,
     /// The second note.
@@ -46,7 +48,7 @@ impl ArcadeSfx {
     ];
 
     /// All sound effect variants in stable order.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::PaddleBounce,
         Self::BrickBreak,
         Self::PortalWarp,
@@ -55,6 +57,7 @@ impl ArcadeSfx {
         Self::WaveClear,
         Self::LifeLost,
         Self::PowerUp,
+        Self::Tick,
         Self::Echo1,
         Self::Echo2,
         Self::Echo3,
@@ -92,6 +95,19 @@ pub struct ArcadeInput {
     pub pointer_y: Option<f32>,
     /// Player 2's controller, when one sits in that seat: games two can race in read it.
     pub player2: Option<PadAim>,
+    /// Where the beat of the song that is heard is, when lumap knows it.
+    pub beat: Option<HeardBeat>,
+}
+
+/// The beat of the song that is heard, at the moment of the step.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HeardBeat {
+    /// Seconds since the latest beat fell.
+    pub since: f32,
+    /// The tempo there, in beats a minute.
+    pub bpm: f32,
+    /// Which beat of its bar that was, 0 to 3.
+    pub in_bar: u8,
 }
 
 /// One more player's controller for a step: where its stick points and whether its Cross / A

@@ -14,6 +14,7 @@ impl GameKind {
             Self::EchoTheRoom => "Play Echo the Room",
             Self::CoolWall => "Play Cool Wall",
             Self::PaintTheRoom => "Play Paint the Room",
+            Self::BeatCatch => "Play Beat Catch",
         }
     }
 
@@ -30,7 +31,7 @@ impl GameKind {
     /// Up and Down too.
     #[must_use]
     pub const fn goes_up_and_down(self) -> bool {
-        !matches!(self, Self::RoomBreaker)
+        !matches!(self, Self::RoomBreaker | Self::BeatCatch)
     }
 
     /// Whether the keys that go up (`W`, `ArrowUp`) launch as well: not where pressing means
@@ -47,7 +48,7 @@ impl GameKind {
     /// the canvas presses it and not only starts the round.
     #[must_use]
     pub const fn press_plays(self) -> bool {
-        matches!(self, Self::EchoTheRoom)
+        matches!(self, Self::EchoTheRoom | Self::BeatCatch | Self::BeatCatch)
     }
 }
 
@@ -70,6 +71,8 @@ impl ArcadeHud {
                 };
                 format!("P1 {}%  {rival} {}%", self.score, p2.unwrap_or(0))
             }
+            (GameKind::BeatCatch, Some(p2)) => format!("P1 {}  P2 {p2}", self.score),
+            (GameKind::BeatCatch, None) => format!("Score {}", self.score),
         }
     }
 
@@ -135,6 +138,15 @@ impl ArcadeHud {
             }
             GameKind::PaintTheRoom => {
                 "Stay on a surface and your paint spreads over it, on top of theirs too: big ones count for more"
+            }
+            GameKind::BeatCatch if self.game_over => {
+                "Time! Press R or Restart game for another round"
+            }
+            GameKind::BeatCatch if self.waiting_launch => {
+                "Press Space to start: play a song lumap has listened to and the notes keep its beat"
+            }
+            GameKind::BeatCatch => {
+                "Be under each note when it reaches the gold bar; press Space or Cross right then for double"
             }
         }
     }

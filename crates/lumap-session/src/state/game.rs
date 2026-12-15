@@ -530,6 +530,7 @@ impl Editor {
             input.player2 = self.player2_aim();
         }
         self.camera_steers(now, &mut input);
+        input.beat = input.beat.or_else(|| self.beat_for_game());
         let (pulse, second, hud, light, mut sfx) = {
             let mut guard = arcade.lock().unwrap_or_else(PoisonError::into_inner);
             // A difficulty changed while it plays (the picker, OSC, undo) starts it again.
