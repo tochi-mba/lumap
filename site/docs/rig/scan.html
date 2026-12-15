@@ -172,27 +172,28 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#aiming-the-camera">Aiming the camera</a></li>
           <li class="level-2"><a href="#what-it-found">What it found</a></li>
+          <li class="level-2"><a href="#put-the-scan-right">Put the scan right</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">Scan the room</li></ol></nav>
 <h1 id="scan-the-room">Scan the room</h1>
 <p>Let the camera find the wall, the doors and the boxes your projectors light.</p>
-<p><strong>Scan the room</strong> (Rig ▸ <em>Camera</em>). Pick the camera, <em>Look through it</em> to aim it so
+<p><strong>Scan the room</strong> (<a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> ▸ <em>Camera</em>). Pick the camera, <em>Look through it</em> to aim it so
 every projector's picture is inside the frame, then <em>Scan the room</em>. Each projector in turn
 shows white, black and stripe patterns while the others stay black: about twenty seconds each.
 Keep the camera still and stay out of the light. Lights on or off, lumap measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in <code>&lt;show&gt;.scan/&lt;projector&gt;/</code>
 (<code>photo.png</code>, <code>camera.png</code>, <code>white.png</code>, <code>black.png</code>, <code>cam2proj.png</code>, <code>scan.toml</code>) and the
 projector remembers its folder (<code>scan = &quot;…&quot;</code> in the project file).
-Beside <em>Scan the room</em>, <em>Check &amp; fine-tune...</em> opens the Calibration Studio on its checklist
-(before any scan, on the camera check and Quick Scan): <em>Check projector drift</em>, <em>Check
-alignment of all surfaces</em>, <em>Check position</em>, <em>Check glare</em> and <em>Sharpen unsure spots</em>, each with a line on
+Beside <em>Scan the room</em>, <em>Check &amp; fine-tune...</em> opens the <a class="term" data-term="calibration-studio" href="calibration-studio.html">Calibration Studio</a> on its checklist
+(before any scan, on the camera check and <a class="term" data-term="quick-scan" href="calibration-studio.html">Quick Scan</a>): <em><a class="term" data-term="projector-drift" href="calibration-studio.html">Check projector drift</a></em>, <em>Check
+alignment of all surfaces</em>, <em><a class="term" data-term="check-position" href="calibration-studio.html">Check position</a></em>, <em><a class="term" data-term="check-glare" href="calibration-studio.html">Check glare</a></em> and <em><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Sharpen unsure spots</a></em>, each with a line on
 when to use it. A connected controller gets one row wherever it is shown (this card, the scan
-results, the controller card, the Light Bridge): <em>Located</em>, <em>Not located yet</em> or <em>Controller
-off</em>, and one <em>Locate controller</em> button. With lamps in the room the row is about all of them, and
+results, the controller card, the <a class="term" data-term="light-bridge" href="../ambient/room-lamp.html#light-bridge">Light Bridge</a>): <em>Located</em>, <em>Not located yet</em> or <em>Controller
+off</em>, and one <em><a class="term" data-term="locate-controller" href="controllers.html#locate-controller">Locate controller</a></em> button. With lamps in the room the row is about all of them, and
 the button looks for one after another: see <a href="controllers.html#locate-controller">Controllers</a>. Making your
-own Unity or Godot game for the room: see <a href="../developers/game-kit.html">The game kit</a>.
-<em>Check alignment</em> runs a two-second check per projector. A scan started before the camera is
+own <a class="term" data-term="unity" href="../developers/unity.html">Unity</a> or Godot game for the room: see <a href="../developers/game-kit.html">The game kit</a>.
+<em><a class="term" data-term="alignment-check" href="alignment.html">Check alignment</a></em> runs a two-second check per projector. A scan started before the camera is
 ready waits for it and says why if the camera never starts: twenty seconds for a camera that
 has said why it will not open, 45 for one that is still starting (a phone on a busy computer
 can take half a minute).</p>
@@ -210,13 +211,32 @@ the room's edges glowing on it, the found surfaces drawing themselves in with th
 everything standing off the wall shaded by how far it stands off (point at it for the distance
 in projector pixels; <em>Relief</em> turns the shading off). Beside it: how
 much of the projector the camera saw, the surfaces found, how long the scan took. <em>See them in
-Design</em>, <em>Use measured blends</em> and <em>Close</em> are where they were.
-At the same moment the scanned projectors play it <strong>on the real wall</strong> for a few seconds: a
-line of light crosses the wall and leaves the room's edges glowing exactly on the real edges,
+Design</em>, <em><a class="term" data-term="use-measured-blends" href="edge-blending.html">Use measured blends</a></em> and <em>Close</em> are where they were.
+At the same moment the scanned projectors play it <strong>on the real wall</strong> for a few seconds. This is
+the <strong>reveal</strong>: a line of light crosses the wall and leaves the room's edges glowing exactly on the real edges,
 then the found outlines draw on, and the show comes back. It is the proof that lumap knows the
 room, and an honest check: outlines that sit beside the real edges mean the camera or the
-projector moved, so scan again. <em>Show it on the wall</em> plays it again. It never plays in show
-mode.</p>
+projector moved, so scan again. <em>Show it on the wall</em> plays it again. It never plays in <a class="term" data-term="show-mode" href="../perform/go-live.html">show
+mode</a>.</p>
+<h2 id="put-the-scan-right">Put the scan right <a class="heading-link" href="#put-the-scan-right" aria-label="Link to: Put the scan right"><span aria-hidden="true">#</span></a></h2>
+<p>The result says where it could not read the wall, as numbered spots. Point at one to see what to do.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Put the scan right"><table class="api-table">
+<thead><tr><th scope="col">Spot</th><th scope="col">What happened</th><th scope="col">What helps</th></tr></thead>
+<tbody>
+<tr><td><em>Too-bright</em></td><td>The camera saw pure white.</td><td>Less camera <a class="term" data-term="exposure" href="action-camera.html">exposure</a> or projector brightness, then scan again.</td></tr>
+<tr><td><em>Washed-out</em></td><td>The room's light was stronger than the projector.</td><td>Close the curtains or dim the lights, then scan again.</td></tr>
+<tr><td><em>Blurry</em></td><td>The finest stripes were too soft to read.</td><td>Focus the projector or the camera, or press <em><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Sharpen unsure spots</a></em>.</td></tr>
+</tbody></table></div>
+<p><em>Fix it with Claude</em> asks the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> to look at the scan, say what
+went wrong and propose changes. It needs an <a class="term" data-term="api-key" href="../interactive/co-pilot.html">API key</a>, and nothing changes before you say yes.</p>
+<p>Right-click the picture for the rest:</p>
+<ul>
+<li><em>Play the reveal on the wall</em> shows the found edges on the real wall again.</li>
+<li><em>Try an effect on the wall</em> starts snow, a light that traces the room, or a bouncing light.</li>
+<li><em>Fix the scan with Claude</em> is the same as the button.</li>
+<li><em>Shade the relief</em> and <em>Show the trouble spots</em> switch the shading and the numbered spots on the
+picture.</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -245,5 +265,6 @@ mode.</p>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

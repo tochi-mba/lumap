@@ -233,7 +233,7 @@ longer connected. Plug it in again: lumap connects it by itself.*
 
 1. Plug it in (directly, not through a hub if you can) and wait a few seconds, or press
    **Refresh MIDI ports**.
-2. Close other apps that may hold it (a DAW, the maker's editor).
+2. Close other apps that may hold it (a program for making music, the maker's own editor).
 3. If it says *The MIDI port did not open*, choose it again under **MIDI port** and press
    **Open MIDI port**.
 

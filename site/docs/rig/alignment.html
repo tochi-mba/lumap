@@ -171,6 +171,7 @@
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
           <li class="level-2"><a href="#what-does-not-fit-the-wall">What does not fit the wall</a></li>
+          <li class="level-2"><a href="#when-the-projector-moves-later">When the projector moves later</a></li>
           <li class="level-2"><a href="#before-going-live">Before going live</a></li>
         </ul>
       </nav>
@@ -178,14 +179,14 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">Check the alignment</li></ol></nav>
 <h1 id="check-the-alignment">Check the alignment</h1>
 <p>Measure how well the picture sits on the real edges, and put it right.</p>
-<p><strong>Check the alignment</strong> (Rig and Design: <em>Check alignment of all surfaces</em> with nothing
-selected, or <em>Check alignment</em> in a surface's inspector). Each surface's outline
+<p><strong>Check the alignment</strong> (<a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> and Design: <em>Check alignment of all surfaces</em> with nothing
+selected, or <em>Check alignment</em> in a surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>). Each surface's outline
 goes up on its projector as a thin line over plain grey, and the camera photographs the wall
 with the lines and without. For every side lumap finds the object's real edge in the grey photo
 and measures, sample by sample along the side, how far the line landed from it in camera
 pixels (+ is outside the object). A straight side gives an offset at each end, so a line that
-landed slanted is straightened and not only moved; a curved outline (a mask of many points, a
-Bezier mesh's edge) is measured point by point. The <em>Alignment check</em> sheet shows the photo
+landed slanted is straightened and not only moved; a curved outline (a <a class="term" data-term="mask" href="../design/masks-and-pins.html">mask</a> of many points, a
+<a class="term" data-term="bezier-mesh" href="../design/bezier-mesh.html">Bezier mesh</a>'s edge) is measured point by point. The <em>Alignment check</em> sheet shows the photo
 with every side drawn on it: signal within the tolerance (1 camera pixel), the live colour
 when off, grey when not measured, each labelled with its offset, and a list of every side with
 its offset or why it was not measured: along the projector's own frame, outside what the scan
@@ -198,10 +199,22 @@ photographed separately. A wide lens bends straight edges in the picture: lumap 
 the room scan measured out of it first. It needs the projectors' windows open, a room scan and the camera, and
 waits while a show is running.</p>
 <h2 id="what-does-not-fit-the-wall">What does not fit the wall <a class="heading-link" href="#what-does-not-fit-the-wall" aria-label="Link to: What does not fit the wall"><span aria-hidden="true">#</span></a></h2>
-<p>Under <em>Verify &amp; refine</em> a surface's inspector lists, in the warning colour, what its projector shows
-that does not fit the scanned wall: light across a step or into a blend's soft edge, glare on pale
+<p>Under <em>Verify &amp; refine</em> a surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> lists, in the warning colour, what its projector shows
+that does not fit the scanned wall: light across a step or into a blend's soft edge, <a class="term" data-term="glare" href="calibration-studio.html">glare</a> on pale
 paint, hard edges that miss the room's, lines too thin for the focus. It is advice, and the same the
 Go live check gives.</p>
+<h2 id="when-the-projector-moves-later">When the projector moves later <a class="heading-link" href="#when-the-projector-moves-later" aria-label="Link to: When the projector moves later"><span aria-hidden="true">#</span></a></h2>
+<p>While the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> is up and a camera is set, lumap checks one
+scanned projector every three minutes, with a short white and black picture. A slip of a few pixels
+is put right by itself, and a message says so. After a bigger move a bar says <em>The projector moved</em>,
+with these choices:</p>
+<ul>
+<li><em>Re-fit</em> shifts your surfaces by as much as the projector moved.</li>
+<li><em>Redesign</em> offers a new place for each piece that no longer lands on its own face of the wall. You
+see the proposals first, on a sheet called <em>Redesign ambient layout</em>; <em>Apply redesign</em> takes them,
+<em>Hand to lab</em> copies a note about the move for a script.</li>
+<li><em>Ignore</em> leaves everything as it is.</li>
+</ul>
 <h2 id="before-going-live">Before going live <a class="heading-link" href="#before-going-live" aria-label="Link to: Before going live"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Before going live</strong> the check adds a camera line: <em>Check with the camera</em> tests that each
 projector is still where it was scanned; <em>Re-align</em> moves every surface of a bumped projector to
@@ -232,5 +245,6 @@ follow it; if the camera itself moved, <em>Scan again</em>.</p>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

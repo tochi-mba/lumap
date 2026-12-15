@@ -175,18 +175,20 @@ one projector's worth.</p>
 <ol>
 <li>Place both projectors (<a href="projectors.html">Projectors and displays</a>) so their rectangles overlap on the desktop by the amount
 the projectors actually overlap on the wall.</li>
-<li>Press <strong>Suggest blends</strong> in Rig's right panel (with no projector selected). lumap sets
+<li>Press <strong>Suggest blends</strong> in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>'s right panel (with no projector selected). lumap sets
 left/right (or top/bottom) blend widths from the overlap. Until two projectors are placed the
 button is greyed out, and hovering it says why: &quot;Blends need two projectors that overlap&quot;.
 With one projector the projector's <em>Edge blending</em> starts folded away.</li>
 <li>In each projector's <em>Calibration</em>, set <strong>Test pattern</strong> to <em>Blend check (white)</em>: flat
 white, so any band or seam is the blend's fault. Adjust the widths and curves until the seam
-is invisible. The graph under the sliders draws this projector fading out across the overlap
-and its neighbour fading in.</li>
+is invisible. The graph under the sliders has two lines across the overlap: <em>This projector, fading out</em> and
+<em>Its neighbour, fading in</em>. The line along the top is full brightness.</li>
 <li><strong>Gamma match</strong>: press <em>Gamma match</em> on both projectors (the grey steps pattern), then press
 <kbd>Alt+[</kbd> or <kbd>Alt+]</kbd> on the output shown in the canvas until the steps match across the seam.
-The blend gamma is the projector's gamma; 2.2 is typical.</li>
+The blend gamma is the projector's <a class="term" data-term="gamma" href="colour.html">gamma</a>; 2.2 is typical.</li>
 </ol>
+<p><strong>From the scans.</strong> Once two projectors are scanned, <em>Use measured blends</em> sets the widths for you: lumap
+knows from the scans where the light of both lands on the wall.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -214,5 +216,6 @@ The blend gamma is the projector's gamma; 2.2 is typical.</li>
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

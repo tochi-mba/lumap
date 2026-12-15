@@ -6,6 +6,15 @@ related: [../rig/scan.md, design-on-the-room.md, looks.md]
 
 Light, snow, water and shadows that follow the real shape of the room.
 
+These effects need a [scan](../rig/scan.md), and they use what it found:
+
+- a **ledge** is the top edge of something that stands out from the wall, such as a shelf or a door
+  frame. Snow settles on it. A thin one is called a **lip**;
+- a **depth step** is a place where the wall suddenly goes back or comes forward, such as the side of
+  a cupboard;
+- **keep-dark clutter** is a busy place, such as cables or a full shelf, that looks bad with light on
+  it. The effects stay off it.
+
 **Room content** (Design ▸ *Library*, filter *Room FX*). Trace the room, Letters, Shadow fill, Shadow
 monsters, Snow that settles, Bouncing light, Marble run, Cascade and pool, Bioluminescent
 overgrowth, Room wave tank, Perching fireflies; Paint with light (a phone torch, laser
@@ -19,6 +28,22 @@ The panel's *Show on* list puts a room or paint source on one projector or the *
 (every scanned projector, edited as one). Shadow fill and Shadow monsters lay a soft
 backlight where the wall is dark, so a shadow has light to stand in. Paint with your hand
 needs the hand tracking models (a `models` folder beside lumap, or `LUMAP_MODELS`).
+
+*Letters* lets words fall and settle on the ledges. Type your own in *Letters text*; left empty, it
+uses the one it comes with (*Default falling poem*).
+
+## Paint on the wall
+
+*Draw with* chooses the brush in your hand: *Torch or laser* (a point of light the camera follows) or
+*Webcam hand (pinch to draw)*. *Width (px)* is how thick the line is. *Fade after (s, 0 keeps)* is how
+many seconds a line stays; 0 keeps it until you clear it.
+
+## What an effect reads from the scan
+
+The badges over an effect's settings say which parts of the scan it uses, so you know what a better
+scan would improve. *Ledges and corners* are the tops and corners that stand out, *Depth* and *Depth
+steps* how far things stand off the wall, *Blind spots* what the projector cannot reach, *Light and
+dark* how pale the wall is, and *Focus* where the picture is sharp.
 
 ## Light and relief
 

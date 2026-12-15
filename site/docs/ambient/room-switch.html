@@ -183,28 +183,28 @@
 <p>Leave something good on the wall when no show runs, and say when it plays.</p>
 <p>A room that is always on needs something on the wall when no show runs. That is the ambient
 scene: a clock on the round lamp, a slow look on the doors. Its card, <strong>Ambient scene</strong>, is in
-the <strong>Ambient</strong> workspace's left rail (<em>Between shows</em>); Perform keeps a folded <strong>Room ambient</strong>
+the <strong>Ambient</strong> <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>'s left rail (<em>Between shows</em>); Perform keeps a folded <strong>Room ambient</strong>
 section above the controllers.</p>
 <h2 id="the-switch">The switch <a class="heading-link" href="#the-switch" aria-label="Link to: The switch"><span aria-hidden="true">#</span></a></h2>
 <p><strong>One switch.</strong> The top of the Ambient workspace has the room's one switch: <em>On Now</em> (on the
-wall now, until switched or a GO), <em>Auto Between Shows</em> (it comes by itself whenever the
+wall now, until switched or a <a class="term" data-term="go" href="../perform/cues.html">GO</a>), <em>Auto Between Shows</em> (it comes by itself whenever the
 room is quiet while live) and <em>Off</em> (it stays away until asked for).</p>
 <h2 id="when-it-plays">When it plays <a class="heading-link" href="#when-it-plays" aria-label="Link to: When it plays"><span aria-hidden="true">#</span></a></h2>
-<p>With the switch on <em>Auto Between Shows</em> and lumap live, the scene fades in
-once the room has been quiet for <em>Comes back after</em> seconds (20 at first). GO takes it away
-within a second and the show plays; when the cue list has run out, or was stopped, the wait
+<p>With the switch on <em><a class="term" data-term="auto-between-shows" href="#the-switch">Auto Between Shows</a></em> and lumap live, the scene fades in
+once the room has been quiet for <em>Comes back after</em> seconds (20 at first). <a class="term" data-term="go" href="../perform/cues.html">GO</a> takes it away
+within a second and the show plays; when the <a class="term" data-term="cue" href="../perform/cues.html">cue</a> list has run out, or was stopped, the wait
 starts again. A list stepped by hand keeps the room until its last cue. Going live with
-the scene switched on brings it up at once. Blackout is black, always. A scan, a test
+the scene switched on brings it up at once. <a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a> is black, always. A scan, a test
 pattern or a calibration overlay takes the wall at once and gives it back afterwards.</p>
 <h2 id="by-hand-and-while-live">By hand, and while live <a class="heading-link" href="#by-hand-and-while-live" aria-label="Link to: By hand, and while live"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li><strong>By hand.</strong> <em>On Now</em> (the <kbd>A</kbd> key, the phone remote's Ambient button, <code>/ambient/on</code>)
+<li><strong>By hand.</strong> <em><a class="term" data-term="on-now" href="#the-switch">On Now</a></em> (the <kbd>A</kbd> key, the phone remote's Ambient button, <code>/ambient/on</code>)
 shows it, while editing too, to see it on the wall; <em>Auto Between Shows</em> or <em>Off</em> sends it
 away.
 <code>/ambient/hold 1</code> keeps it off until <code>/ambient/hold 0</code>.</li>
 <li><strong>Its own brightness.</strong> <em>Ambient brightness</em> is the scene's level; the show's master and
-the cues do not touch it, so a show that ends dark still hands over to a lit room.</li>
-<li><strong>While live.</strong> Everything on the card works in show mode, and is written into the show
+the <a class="term" data-term="cue" href="../perform/cues.html">cues</a> do not touch it, so a show that ends dark still hands over to a lit room.</li>
+<li><strong>While live.</strong> Everything on the card works in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>, and is written into the show
 file a couple of seconds after the last change: the room does not have to stop to get a
 clock, and a restart brings the scene back as it was left.</li>
 </ul>
@@ -243,5 +243,6 @@ scene of its own and the next start of lumap all take it back, with the projecto
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>

@@ -18,3 +18,6 @@ pictures land on the beat they were made for.
 Songs are played by `ffplay`, which comes with ffmpeg and is looked for beside the ffmpeg lumap
 uses (`LUMAP_FFPLAY` names another). The check before going live says when it is missing or a
 song's file has gone. Song files are stored in the project as paths, like media.
+
+If the show moves at half or twice the speed you hear, the tempo was heard wrong. Right-click the
+song and choose *Halve its tempo* or *Double its tempo*.

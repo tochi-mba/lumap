@@ -52,7 +52,8 @@ The role comes from the surface's name:
 1. Copy `LumapStage.cs`, `LumapVisionOsc.cs`, `LumapHaptics.cs` and the sample
    `LumapRoomBreaker.cs` from
    [examples/unity-starter](../../examples/unity-starter) into `Assets/Scripts/Lumap/`.
-2. Install `jp.keijiro.klak.spout` in Unity's Package Manager.
+2. Install `jp.keijiro.klak.spout` in Unity's Package Manager. This is **KlakSpout**, a free add-on
+   that lets a Unity game send its picture over Spout.
 3. Set the main camera's Clear Flags to Solid Color, `#000000`. Where the picture is black the
    projector sends no light. A dark grey sky would light the whole wall.
 4. `LumapStage` makes an sRGB `RenderTexture` of `canvas_width` x `canvas_height`. Point KlakSpout's

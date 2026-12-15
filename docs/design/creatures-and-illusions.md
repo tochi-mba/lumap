@@ -12,10 +12,10 @@ A small creature drawn live, walking a path on its surface. Add it with the *Mot
 *+ Add* > *Mote Pet*. Settings: *Pose* (*Idle*, *Walk*, *Sit*, *Leap*, *Sleep*, *Greet*), *Mood*
 (*Calm*, *Playful*, *Curious*, *Sleepy*; it also sets how briskly it walks), *Path* (where it
 stands along its path), *Scale*, *Pet colour*, *Path waypoints* (*+ Waypoint*, *Reset path*, an x
-and y per point; with none it walks a flat ledge near the bottom), and *Patrol speed* (in the
+and y per point, and a button that says *Remove waypoint* for each; with none it walks a flat ledge near the bottom), and *Patrol speed* (in the
 *Walk* pose it walks the path and back by itself; 0 walks on the spot). After a scan, *Snap path
 to scanned ledge* puts its path on the longest ledge under its surface, *Roam every ledge* walks
-them all, and *Ledge to walk* picks one. Without a scan or a ledge the button is greyed out and
+them all, and *Ledge to walk* picks one (*Choose a ledge* until you do). Without a scan or a ledge the button is greyed out and
 says why (*Scan this projector in Rig first, ...*, *The scan found no ledge under the surface
 Mote is on.*). Addresses: `/source/<id>/pose`, `mood` (by name), `position`, `scale`, `patrol`.
 

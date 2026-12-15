@@ -179,6 +179,14 @@
 <h1 id="notifications-on-the-wall">Notifications on the wall</h1>
 <p>Show this computer's notifications on the wall, as words or as a glow.</p>
 <h2 id="the-banner">The banner <a class="heading-link" href="#the-banner" aria-label="Link to: The banner"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The banner"><table class="api-table">
+<thead><tr><th scope="col">Setting</th><th scope="col">What you can choose</th></tr></thead>
+<tbody>
+<tr><td><em>Banner style</em></td><td><em>Rich (chip, plate, entrance)</em>: the app's name in a coloured outline, on a faint plate. <em>Plain (one line)</em>: just the words.</td></tr>
+<tr><td><em>Banner entrance</em></td><td><em>Light sweep</em>: a bar of light leaves the words behind it. <em>Letters rise</em>: they come up one by one. <em>No entrance</em>: they are simply there.</td></tr>
+<tr><td><em>Frame colour</em></td><td><em>Auto (from the picture)</em> picks for you. <em>Analogous</em> is a neighbour of the picture's colour, <em>Complementary</em> its opposite, <em>Split complementary</em> a colour beside the opposite.</td></tr>
+</tbody></table></div>
+<p>The rest of this page says what each one does, and what it is called in the show file.</p>
 <p><strong>Notifications banner.</strong> <em>Notifications banner</em> in a piece's content menu (or
 <code>&quot;content&quot;: {&quot;kind&quot;: &quot;notifications&quot;}</code>) shows the computer's own notifications as they
 arrive: each scrolls across its surface in large letters, twice, and the band goes clear
@@ -186,14 +194,14 @@ again. Put it on a flat, wide place people can
 read from the room, such as the tops of the doors, and give <code>wide</code> (how many times as wide as tall the place is, 4 when not given) so the letters keep their shape. Only notifications that come after
 the show opened are shown, the words go to the wall and nowhere else, and hiding the piece (or
 taking it out) keeps them off the wall. Windows only for now.
-A notification that carries a picture (a photo or GIF sent through Phone Link, for one) shows
+A notification that carries a picture (a photo or GIF sent through <a class="term" data-term="phone-link" href="../design/status-and-now-playing.html#more-on-device-status">Phone Link</a>, for one) shows
 it at the head of its words, whole and in its own shape, filling most of the band's height
 (<em>Picture size</em>, <code>picture_scale</code>, 0.92 of the band when not given, <code>/source/&lt;id&gt;/picture_scale</code>;
 a very wide picture is fitted, never cropped), travelling with them on every pass; a GIF plays
 as it goes. It is shown in its own colours, never tinted, held under <em>Picture brightness</em>
 (<code>image_peak</code>, 0.6 when not given, live as <code>/source/&lt;id&gt;/image_peak</code>) so a white photo cannot
-light the room: the cap scales the picture's OKLab colour evenly, so hues and saturation stay
-as they are, and a gentle contrast lift helps it read on a grey wall. It fades in and out with
+light the room: the cap dims the whole picture evenly, so its colours stay as they are, and a
+gentle contrast lift helps it read on a grey wall. It fades in and out with
 the words. A picture that is still arriving is waited for a few seconds, and the notification
 comes with it. Untick <em>Show notification pictures</em> (<code>images = false</code>, <code>/source/&lt;id&gt;/images</code>)
 to keep pictures off the wall and show the words alone.</p>
@@ -217,9 +225,8 @@ becomes the banner's dot (a pause) or a hyphen (a range such as 10-12).</p>
 <p><em>Frame notification pictures</em> (<code>frame</code>, on when not given, <code>/source/&lt;id&gt;/frame</code>) puts the
 picture in a dark mat and a thin frame with a soft glow that fades into the wall, the mat 8 %
 and the frame 4 % of the picture's short side, the mat's bottom a quarter heavier, as framers
-do. The frame's colour comes from the picture. lumap finds the picture's five main colours
-(k-means in OKLab, a perceptual colour space, vivid areas counting a little more) and takes
-its accent: the most colourful one that covers a fair share of it. <em>Frame colour</em>
+do. The frame's colour comes from the picture: lumap finds its five main colours and takes the most
+colourful one that covers a fair share of it. <em>Frame colour</em>
 (<code>frame_harmony</code>, <code>/source/&lt;id&gt;/frame_harmony</code>) turns that hue round the colour wheel:
 <code>complementary</code> (opposite), <code>analogous</code> (30 degrees along), <code>split</code> (150 degrees, beside the
 opposite), or <code>auto</code> (the default), which answers a grey or one-colour picture with its
@@ -234,7 +241,7 @@ name in the frame's colour and the words in a lighter tint of it, so picture, fr
 read as one.</p>
 <h2 id="the-glow">The glow <a class="heading-link" href="#the-glow" aria-label="Link to: The glow"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Notifications glow.</strong> <em>Notifications glow</em> (or <code>&quot;content&quot;: {&quot;kind&quot;: &quot;notice_glow&quot;}</code>) is
-the banner's companion for places too far or too soft for words, such as doors seen down a
+the banner's partner for places too far or too soft for words, such as doors seen down a
 hallway. At each notification the whole surface flashes twice, quickly and up to <code>peak</code>, 0.42 s
 apart (under three flashes a second), so it is noticed from across the room; then a warm swell
 blooms from the surface's centre and rings ripple out from it; the surface then breathes with a slow heartbeat for exactly as long as the
@@ -270,5 +277,6 @@ the show has a notifications banner the glow keeps that banner's time whatever i
   <script type="module" src="../../app.js"></script>
   <script type="module" src="../../docs.js"></script>
   <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
 </body>
 </html>
