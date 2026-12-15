@@ -167,6 +167,11 @@ fn a_drawing_camera_s_picture_is_mirrored_onto_the_wall() {
         (pt.x - 450.0).abs() < 1e-6 && (pt.y - 75.0).abs() < 1e-6,
         "{pt:?}"
     );
+    // A camera that sent nothing new for too long lifts the brush.
+    let shared = inputs.vision.as_ref().unwrap();
+    let long_ago = Instant::now().checked_sub(Duration::from_secs(2));
+    shared.seen.lock().unwrap().changed = long_ago;
+    assert!(pen_position(&inputs, PaintInput::Hand, (600, 300)).is_none());
     // The hand cursor on the wall goes the same way, and stays on the wall.
     let mut scan = crate::scan::leaning_scan("left");
     scan.stats.camera = "wall".into();

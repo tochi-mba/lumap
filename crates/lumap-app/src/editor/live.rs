@@ -6,7 +6,7 @@ use super::scan::{self, Kind, Phase, ScanSession};
 use super::vision::{self, ShadowInput, Vision, Wants};
 use super::{panels, Editor, LumapApp};
 use eframe::egui;
-use lumap_core::cammap::{CamEvent, CamKey};
+use lumap_core::cammap::{CamEvent, CamKey, Presses};
 use lumap_core::geom::Vec2;
 use lumap_core::style_pack::{PackStyle, RoomColour};
 use lumap_sources::live_input::awake::Awake;
@@ -23,6 +23,8 @@ pub const BUSY: &str =
 pub struct LiveState {
     /// Last camera readings, for Camera learn edges.
     pub(super) previous: Vec<CamEvent>,
+    /// Which zones and gestures are pressed, told once a visit.
+    pub(super) presses: Presses,
     /// Shadow inputs per projector and when they were made.
     pub(super) shadows: HashMap<String, (Instant, ShadowInput)>,
     /// What each projector somebody paints on with a light shows, and when that was worked out.
@@ -689,7 +691,11 @@ impl LumapApp {
             .iter()
             .any(|m| matches!(m.key, CamKey::Gesture { .. }));
         let learning = self.editor.cam_learn.is_some();
-        let hands = hand_paint || gesture_mapped || self.canvas.hands_map || learning;
+        let hands = hand_paint
+            || gesture_mapped
+            || self.canvas.hands_map
+            || learning
+            || self.editor.rules_need_hands();
         // Zones are watched while they drive something, or while their meters are on screen.
         let meters = std::mem::take(&mut self.panels.camera_meters);
         let game_vision = (self.editor.project.game.enabled
@@ -705,19 +711,22 @@ impl LumapApp {
             || game_vision
             || companion_vision
             || presence
-            || (!zones.is_empty() && (!setup.map.mappings.is_empty() || learning || meters));
+            || (!zones.is_empty()
+                && (!setup.map.mappings.is_empty()
+                    || learning
+                    || meters
+                    || self.editor.rules_need_zones()));
         if !wanted || self.optical_scan_active() {
-            self.vision = None;
-            self.editor.hand_cursor.clear();
+            self.stop_watching();
             return None;
         }
         let hands = hands || companion_vision;
         let Some(device) = self.camera.resolve(&vision_device) else {
-            self.vision = None;
+            self.stop_watching();
             return None;
         };
         let Some(stream) = self.camera.ensure(&device, now) else {
-            self.vision = None;
+            self.stop_watching();
             return None;
         };
         if self
@@ -725,6 +734,7 @@ impl LumapApp {
             .as_ref()
             .is_none_or(|v| v.camera() != device || !v.watches(&stream))
         {
+            self.stop_watching();
             self.vision = Some(Vision::start(&device, stream, vision::models_dir()));
         }
         let shadow_inputs = if shadows {
@@ -733,7 +743,9 @@ impl LumapApp {
             Vec::new()
         };
         let lit = self.spot_inputs(now);
+        let delay = self.live.camera_lag.unwrap_or_default();
         let v = self.vision.as_ref()?;
+        v.set_delay(delay);
         v.want(Wants {
             spot,
             zones,
@@ -742,8 +754,12 @@ impl LumapApp {
             lit,
             presence,
         });
-        let seen = v.seen();
-        self.camera_events(&seen);
+        let mut seen = v.seen();
+        if seen.stale(now, delay) {
+            self.let_go(&mut seen);
+        } else if seen.at.is_some() {
+            self.camera_events(&seen);
+        }
         self.hand_cursor(&seen);
         self.stream_game_vision(&seen);
         super::live_camera::presence_reading(&seen, presence, now)

@@ -5,15 +5,16 @@
 //! The worker only runs while something wants it (a paint or room source, a zone or gesture
 //! mapping, the lab), so an ordinary show pays nothing for the camera.
 
+use lumap_core::cammap::{PRESS_AT, RELEASE_AT};
 use lumap_core::geom::Vec2;
 use lumap_sources::live_input::camera::CameraStream;
 use lumap_sources::Frame;
 use lumap_vision::gestures::{GestureClassifier, GestureReading, HandPose};
-use lumap_vision::motion::MotionDetector;
+use lumap_vision::motion::{MotionDetector, Stay};
 use lumap_vision::spots::{SpotSettings, SpotTracker};
 use lumap_vision::{shadow, Gray, Rgba};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -148,6 +149,8 @@ pub struct Seen {
     pub spot: Option<(Vec2, f64)>,
     /// Each zone's motion or presence, `0..=1`.
     pub zones: Vec<(String, f64)>,
+    /// Zones somebody came into and stands still in: they read as quiet, and are not empty.
+    pub staying: Vec<String>,
     /// Motion over the whole picture, while room presence wants it.
     pub presence: Option<RoomMotion>,
     /// People's shadows in camera space (255 = shadow), per projector.
@@ -162,6 +165,35 @@ pub struct Seen {
     pub fps: f32,
     /// When the report was made.
     pub at: Option<Instant>,
+    /// When the camera last sent a picture unlike the one before. A frozen phone sends its
+    /// last one again and again.
+    pub changed: Option<Instant>,
+}
+
+/// How long the camera may say nothing new before what it held is let go, beside the delay it
+/// always has.
+pub const QUIET: Duration = Duration::from_millis(1500);
+
+impl Seen {
+    /// True when the camera, `delay` behind as it always is, has sent nothing new for too long
+    /// for a hand or a zone to go on holding anything.
+    #[must_use]
+    pub fn stale(&self, now: Instant, delay: Duration) -> bool {
+        self.changed
+            .is_some_and(|at| now.saturating_duration_since(at) > QUIET + delay)
+    }
+
+    /// Nobody in any zone, no hand, no gesture and no light: what a camera that stopped says.
+    pub fn let_go(&mut self) {
+        for (_, value) in &mut self.zones {
+            *value = 0.0;
+        }
+        for g in &mut self.gestures {
+            g.value = 0.0;
+        }
+        self.hands.clear();
+        self.spot = None;
+    }
 }
 
 /// Shared between the editor (writes wants, reads reports) and the worker.
@@ -172,6 +204,15 @@ pub struct Shared {
     /// The last report.
     pub seen: Mutex<Seen>,
     stop: AtomicBool,
+    /// How far behind the camera's picture always is, milliseconds.
+    delay_ms: AtomicU64,
+}
+
+impl Shared {
+    /// How far behind the camera's picture always is.
+    pub fn delay(&self) -> Duration {
+        Duration::from_millis(self.delay_ms.load(Ordering::Relaxed))
+    }
 }
 
 /// The running worker.
@@ -231,6 +272,12 @@ impl Vision {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// Sets how far behind the camera's picture always is (see [`Seen::stale`]).
+    pub fn set_delay(&self, delay: Duration) {
+        let ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
+        self.shared.delay_ms.store(ms, Ordering::Relaxed);
     }
 
     /// The shared state, for sources that read reports from their own threads.
@@ -309,6 +356,8 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, models: Option<std::path
     let mut last = 0u64;
     let mut spots = SpotTracker::new(SpotSettings::default());
     let mut motion: Option<MotionDetector> = None;
+    let mut stays: HashMap<String, Stay> = HashMap::new();
+    let mut changed = Instant::now();
     let mut classifier = GestureClassifier::new();
     let mut hands = HandRunner::new(models);
     let started = Instant::now();
@@ -330,6 +379,9 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, models: Option<std::path
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
         let t = started.elapsed().as_secs_f64();
+        if rgba.data != frame.rgba {
+            changed = Instant::now();
+        }
         rgba.width = frame.width;
         rgba.height = frame.height;
         rgba.data.clear();
@@ -337,6 +389,7 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, models: Option<std::path
         grey.fill_from_rgba_slice(frame.width, frame.height, &frame.rgba);
         let mut report = Seen {
             size: (frame.width, frame.height),
+            changed: Some(changed),
             ..Seen::default()
         };
         if wants.spot {
@@ -354,6 +407,13 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, models: Option<std::path
                 .iter()
                 .map(|(id, poly, sens)| (id.clone(), m.zone(poly, *sens)))
                 .collect();
+            stays.retain(|id, _| wants.zones.iter().any(|z| z.0 == *id));
+            for ((id, poly, sens), (_, value)) in wants.zones.iter().zip(&report.zones) {
+                let stay = stays.entry(id.clone()).or_default();
+                if stay.update(m, (poly, *sens), *value, (PRESS_AT, RELEASE_AT), t) {
+                    report.staying.push(id.clone());
+                }
+            }
             if wants.presence {
                 let (energy, centre) = m.presence();
                 report.presence = Some(RoomMotion { energy, centre });

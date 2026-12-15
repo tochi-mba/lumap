@@ -146,36 +146,27 @@ impl CamMap {
             .retain(|m| !matches!(&m.key, CamKey::Zone { zone: z } if z == zone));
     }
 
-    /// Patches for an event. A button fires only on the reading that crosses `0.5` upward,
-    /// which the caller detects with [`CamMap::edges`]; here a button fires whenever pressed.
+    /// Patches for an event on its own, as *Test fire* sends it: a button fires when it is
+    /// pressed. What changes from one camera report to the next is [`CamMap::patches`].
     pub fn translate(&self, event: &CamEvent) -> Vec<ParamPatch> {
-        let value = event.value.clamp(0.0, 1.0);
-        let pressed = value >= 0.5;
         self.mappings
             .iter()
             .filter(|m| m.key == event.key)
-            .filter_map(|m| {
-                let address = ParamAddress::parse(&m.address).ok()?;
-                let value = match m.mode {
-                    MidiMode::Fader => ParamValue::Number(m.min + (m.max - m.min) * value),
-                    MidiMode::Button => {
-                        if !pressed {
-                            return None;
-                        }
-                        ParamValue::Bool(true)
-                    }
-                    MidiMode::Switch => ParamValue::Bool(pressed),
-                };
-                Some(ParamPatch { address, value })
-            })
+            .filter(|m| m.mode != MidiMode::Button || event.value >= PRESS_AT)
+            .filter_map(|m| m.patch(event.value))
             .collect()
     }
 
-    /// The events worth sending this frame, given the previous and current readings of every
-    /// key: faders whenever their value moves by more than `1/256`, buttons only when they go
-    /// from released to pressed, switches when they flip. Readings with no mapping are skipped.
-    pub fn edges(&self, previous: &[CamEvent], current: &[CamEvent]) -> Vec<CamEvent> {
-        let before = |key: &CamKey| {
+    /// The patches worth sending this frame, given the previous and current readings of every
+    /// key and the keys `pressed` now (see [`Presses`]): a fader whenever its value moves by
+    /// more than `1/256`, a switch when it flips, a button when it is pressed.
+    pub fn patches(
+        &self,
+        previous: &[CamEvent],
+        current: &[CamEvent],
+        pressed: &[CamEvent],
+    ) -> Vec<ParamPatch> {
+        let was = |key: &CamKey| {
             previous
                 .iter()
                 .find(|e| &e.key == key)
@@ -183,19 +174,86 @@ impl CamMap {
         };
         current
             .iter()
-            .filter(|e| {
-                let was = before(&e.key);
-                self.mappings
-                    .iter()
-                    .filter(|m| m.key == e.key)
-                    .any(|m| match m.mode {
-                        MidiMode::Fader => (e.value - was).abs() > 1.0 / 256.0,
-                        MidiMode::Button => was < 0.5 && e.value >= 0.5,
-                        MidiMode::Switch => (was >= 0.5) != (e.value >= 0.5),
-                    })
+            .flat_map(|e| self.mappings.iter().map(move |m| (e, m)))
+            .filter(|(e, m)| m.key == e.key)
+            .filter(|(e, m)| {
+                let was = was(&e.key);
+                match m.mode {
+                    MidiMode::Fader => (e.value - was).abs() > 1.0 / 256.0,
+                    MidiMode::Switch => (was >= PRESS_AT) != (e.value >= PRESS_AT),
+                    MidiMode::Button => pressed.iter().any(|p| p.key == e.key),
+                }
             })
-            .cloned()
+            .filter_map(|(e, m)| m.patch(e.value))
             .collect()
+    }
+}
+
+impl CamMapping {
+    /// What a reading of `value` sends; a button is taken to be pressed.
+    fn patch(&self, value: f64) -> Option<ParamPatch> {
+        let address = ParamAddress::parse(&self.address).ok()?;
+        let value = value.clamp(0.0, 1.0);
+        let value = match self.mode {
+            MidiMode::Fader => ParamValue::Number(self.min + (self.max - self.min) * value),
+            MidiMode::Button => ParamValue::Bool(true),
+            MidiMode::Switch => ParamValue::Bool(value >= PRESS_AT),
+        };
+        Some(ParamPatch { address, value })
+    }
+}
+
+/// A reading this high presses a zone or a gesture.
+pub const PRESS_AT: f64 = 0.5;
+/// It is let go only when the reading falls to this, so one that hovers round
+/// [`PRESS_AT`] presses once.
+pub const RELEASE_AT: f64 = 0.35;
+
+/// Which zones and gestures are pressed, told once a visit: buttons and automations go by it.
+///
+/// Movement is all a zone measures, so somebody who walks in and stands still fades from it,
+/// and shows again when they leave. That is one visit: the caller says in which zones somebody
+/// is `staying`, and a zone that is moved in again before they left is not pressed again.
+#[derive(Debug, Clone, Default)]
+pub struct Presses {
+    /// Pressed now.
+    down: Vec<CamKey>,
+    /// Told already, for a visit that goes on.
+    here: Vec<CamKey>,
+}
+
+impl Presses {
+    /// Takes the readings of one camera report and gives the ones just pressed.
+    pub fn tick(&mut self, events: &[CamEvent], staying: &[String]) -> Vec<CamEvent> {
+        let known = |key: &CamKey| events.iter().any(|e| &e.key == key);
+        self.down.retain(known);
+        self.here.retain(known);
+        let mut pressed = Vec::new();
+        for e in events {
+            let was = self.down.contains(&e.key);
+            let now = e.value >= if was { RELEASE_AT } else { PRESS_AT };
+            if now && !was {
+                self.down.push(e.key.clone());
+                if !self.here.contains(&e.key) {
+                    self.here.push(e.key.clone());
+                    pressed.push(e.clone());
+                }
+            } else if !now {
+                self.down.retain(|k| k != &e.key);
+                let stays =
+                    matches!(&e.key, CamKey::Zone { zone } if staying.iter().any(|s| s == zone));
+                if !stays {
+                    self.here.retain(|k| k != &e.key);
+                }
+            }
+        }
+        pressed
+    }
+
+    /// The camera stopped: nothing is pressed any more, and who was there when it stopped is
+    /// not told again when it comes back.
+    pub fn let_go(&mut self) {
+        self.down.clear();
     }
 }
 
@@ -306,24 +364,76 @@ mod tests {
             zone("f", 0.5),
             zone("x", 1.0),
         ];
-        let fired: Vec<String> = map
-            .edges(&before, &now)
-            .iter()
-            .map(|e| e.key.label())
-            .collect();
-        assert_eq!(fired, vec!["Zone b"]);
+        let mut presses = Presses::default();
+        assert!(presses.tick(&before, &[]).is_empty());
+        let mut sent = |previous: &[CamEvent], current: &[CamEvent]| -> Vec<String> {
+            let pressed = presses.tick(current, &[]);
+            map.patches(previous, current, &pressed)
+                .iter()
+                .map(|p| p.address.to_string())
+                .collect()
+        };
+        assert_eq!(sent(&before, &now), vec!["/cue/go"]);
         let later = [zone("b", 0.9), zone("s", 0.7), zone("f", 0.6)];
-        let fired: Vec<String> = map
-            .edges(&now, &later)
-            .iter()
-            .map(|e| e.key.label())
-            .collect();
         assert_eq!(
-            fired,
-            vec!["Zone s", "Zone f"],
+            sent(&now, &later),
+            vec!["/show/blackout", "/show/master"],
             "held buttons do not repeat"
         );
         // A key never seen before counts as released.
-        assert_eq!(map.edges(&[], &[zone("b", 1.0)]).len(), 1);
+        let first = [zone("b", 1.0)];
+        let pressed = Presses::default().tick(&first, &[]);
+        assert_eq!(map.patches(&[], &first, &pressed).len(), 1);
+    }
+
+    #[test]
+    fn a_fader_on_the_same_zone_does_not_press_its_button_again() {
+        let mut map = CamMap::default();
+        let b = || CamKey::Zone { zone: "b".into() };
+        map.learn(b(), "/show/master", MidiMode::Fader);
+        map.learn(b(), "/cue/go", MidiMode::Button);
+        let mut presses = Presses::default();
+        let mut go = 0;
+        let mut previous = vec![zone("b", 0.0)];
+        for v in [0.3, 0.6, 0.7, 0.8, 0.9, 0.7, 0.2] {
+            let now = vec![zone("b", v)];
+            let pressed = presses.tick(&now, &[]);
+            let sent = map.patches(&previous, &now, &pressed);
+            go += sent
+                .iter()
+                .filter(|p| p.value == ParamValue::Bool(true))
+                .count();
+            previous = now;
+        }
+        assert_eq!(go, 1);
+    }
+
+    #[test]
+    fn one_visit_presses_once_and_a_wobble_does_not_press_again() {
+        let mut p = Presses::default();
+        let mut told = |values: &[f64], staying: &[String]| -> usize {
+            values
+                .iter()
+                .map(|v| p.tick(&[zone("door", *v)], staying).len())
+                .sum()
+        };
+        let door = ["door".to_string()];
+        assert_eq!(told(&[0.1, 0.55, 0.45, 0.52, 0.4, 0.6], &[]), 1, "a wobble");
+        assert_eq!(told(&[0.2, 0.0, 0.8], &[]), 1, "they left; somebody else");
+        // They stand still, then walk out: the same visit. The next one is new.
+        assert_eq!(told(&[0.1, 0.0, 0.9, 0.8], &door), 0);
+        assert_eq!(told(&[0.1, 0.0], &[]), 0);
+        assert_eq!(told(&[0.9], &[]), 1);
+    }
+
+    #[test]
+    fn a_camera_that_stops_presses_nothing_again_when_it_comes_back() {
+        let mut p = Presses::default();
+        assert_eq!(p.tick(&[zone("door", 0.9)], &[]).len(), 1);
+        p.let_go();
+        assert!(p.tick(&[zone("door", 0.9)], &[]).is_empty());
+        // A zone that is gone from the report is forgotten.
+        assert!(p.tick(&[], &[]).is_empty());
+        assert_eq!(p.tick(&[zone("door", 0.9)], &[]).len(), 1);
     }
 }
