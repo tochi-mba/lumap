@@ -762,3 +762,25 @@ fn a_page_of_the_card_s_list_is_read_by_its_count() {
     assert_eq!(parse_file_page(&[0]).unwrap(), []);
     assert!(parse_file_page(&page[..20]).is_err());
 }
+
+#[test]
+fn two_cameras_at_one_address_are_told_apart_by_their_adapters() {
+    // Both at the same address and ports, as two real ones are; only the adapter differs.
+    let cam = MockCam::new(vec![Rtsp::Plays]);
+    let key = |adapter: &str| {
+        format!(
+            "actioncam://127.0.0.1:{}?gpsocket={}{adapter}",
+            cam.stream.port, cam.control.port
+        )
+    };
+    let backend = ActionCamBackend::default();
+    let first = key("&bind=127.0.0.1");
+    let stream = backend.open(&first, &CaptureSettings::default()).unwrap();
+    first_frame(&stream);
+    assert_eq!(life(&first), Life::Running);
+    // The other adapter's camera has not been asked for its picture.
+    assert_eq!(life(&key("&bind=127.0.0.2")), Life::NotAsked);
+    assert_eq!(life(&key("")), Life::NotAsked);
+    drop(stream);
+    cam.switch_off();
+}

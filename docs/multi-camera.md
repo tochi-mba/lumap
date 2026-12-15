@@ -72,7 +72,8 @@ action cameras in range, and says which adapter to use:
 
 Joining is never offered while the show is live or a projector window is open. Once joined,
 *Add (network) as a camera* adds it as an extra camera. Two action cameras need two adapters,
-because both answer at the same address. An adapter that is on the camera's network already
+because both answer at the same address; lumap reaches each through the adapter whose address
+its camera was added with (`adapter` in the show file). An adapter that is on the camera's network already
 (joined in Windows, say) is shown as *joined*, with the same *Add (network) as a camera*, and
 what is out of reach meanwhile.
 

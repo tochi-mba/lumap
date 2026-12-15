@@ -149,7 +149,7 @@ pub fn open_card(device: &str, control_port: u16, patience: Duration) -> Result<
         Some(Err(RecvTimeoutError::Disconnected)) | None => {
             let addr = SocketAddr::V4(SocketAddrV4::new(host, control_port));
             Control::new(
-                connect(addr)
+                connect(addr, cfg.bind_addr)
                     .map_err(|e| format!("{ACTIONCAM_AWAY_MSG}. Nothing answered: {e}"))?,
             )
         }

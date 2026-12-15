@@ -116,8 +116,9 @@ pub struct ActionCamConfig {
     pub rtsp_port: u16,
     /// Control channel port (default `8081`).
     pub gpsocket_port: u16,
-    /// The address of the Wi-Fi adapter that is on the camera's network. Not used to connect
-    /// yet: the route to the camera's own subnet picks the adapter.
+    /// The address of the Wi-Fi adapter that is on the camera's network. Every connection to
+    /// the camera leaves from it, while this computer has that address; `None` lets the route
+    /// to the camera's network pick the adapter.
     pub bind_addr: Option<Ipv4Addr>,
     /// User-facing camera name.
     pub name: String,
@@ -176,7 +177,7 @@ struct Known {
 
 type Cameras = Mutex<HashMap<String, Arc<Mutex<Known>>>>;
 
-/// Every action camera asked for since lumap started, by address.
+/// Every action camera asked for since lumap started, by [`camera_key`].
 fn cameras() -> &'static Cameras {
     static CAMERAS: OnceLock<Cameras> = OnceLock::new();
     CAMERAS.get_or_init(Cameras::default)
@@ -215,9 +216,11 @@ pub fn life(device: &str) -> Life {
     }
 }
 
-/// What tells one camera from another in [`cameras`].
+/// What tells one camera from another in [`cameras`]. Two action cameras are both at the same
+/// address, each on its own adapter's network, so the adapter is part of it.
 fn camera_key(cfg: &ActionCamConfig, host: Ipv4Addr) -> String {
-    format!("{host}:{}:{}", cfg.rtsp_port, cfg.gpsocket_port)
+    let adapter = cfg.bind_addr.map(|a| a.to_string()).unwrap_or_default();
+    format!("{host}:{}:{}@{adapter}", cfg.rtsp_port, cfg.gpsocket_port)
 }
 
 /// One watcher of an action camera's stream. Stopping or dropping it leaves the stream
@@ -390,8 +393,8 @@ struct Started {
     stall: Duration,
 }
 
-fn connect(addr: SocketAddr) -> std::io::Result<TcpStream> {
-    let stream = TcpStream::connect_timeout(&addr, CONNECT)?;
+fn connect(addr: SocketAddr, adapter: Option<Ipv4Addr>) -> std::io::Result<TcpStream> {
+    let stream = super::actioncam_connect::connect(addr, adapter, CONNECT)?;
     let _ = stream.set_nodelay(true);
     let _ = stream.set_write_timeout(Some(CONNECT));
     Ok(stream)
@@ -449,7 +452,7 @@ fn rtsp_step(
 fn start(cfg: &ActionCamConfig, host: Ipv4Addr) -> Result<Started, Failed> {
     let deadline = Instant::now() + cfg.start_timeout;
     let control_addr = SocketAddr::V4(SocketAddrV4::new(host, cfg.gpsocket_port));
-    let control = connect(control_addr).map_err(|e| {
+    let control = connect(control_addr, cfg.bind_addr).map_err(|e| {
         Failed::retry(format!(
             "{ACTIONCAM_AWAY_MSG}. Nothing answered at {control_addr}: {e}"
         ))
@@ -477,7 +480,7 @@ fn start(cfg: &ActionCamConfig, host: Ipv4Addr) -> Result<Started, Failed> {
     log::info!("action camera: control channel open at {control_addr}, streaming asked for");
 
     let picture_addr = SocketAddr::V4(SocketAddrV4::new(host, cfg.rtsp_port));
-    let picture = connect(picture_addr).map_err(|e| {
+    let picture = connect(picture_addr, cfg.bind_addr).map_err(|e| {
         Failed::retry(format!(
             "The camera's picture port {picture_addr} did not open: {e}"
         ))
@@ -659,7 +662,7 @@ impl CameraBackend for ActionCamBackend {
             // for it, so none is made until the camera has been away and come back, which is
             // what restarting it looks like from here. Opening its control port costs nothing.
             let control_addr = SocketAddr::V4(SocketAddrV4::new(host, cfg.gpsocket_port));
-            let here = connect(control_addr).is_ok();
+            let here = connect(control_addr, cfg.bind_addr).is_ok();
             if !(here && known.away) {
                 known.away |= !here;
                 return Err(camera_error(device, why));
