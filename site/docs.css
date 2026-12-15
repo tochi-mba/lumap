@@ -39,6 +39,8 @@ html{scroll-padding-top:88px}
 .docs-find > p:empty{display:none}
 .docs-find > p a{text-decoration:underline;text-underline-offset:3px}
 .docs-hero .docs-find{max-width:640px;margin-top:10px}
+.docs-version{max-width:74ch;font-size:15px;color:var(--muted)}
+.docs-version a{text-decoration:underline;text-underline-offset:3px}
 .docs-toc-toggle,.page-toc-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:0 16px;border-radius:var(--radius-s);border:1px solid var(--line);background:var(--raised);color:var(--text);font-weight:700;font-size:15px;cursor:pointer}
 .docs-toc-toggle::after,.page-toc-toggle::after{content:"+";color:var(--signal);font-size:20px;line-height:1}
 [aria-expanded="true"].docs-toc-toggle::after,[aria-expanded="true"].page-toc-toggle::after{content:"-"}

@@ -84,6 +84,12 @@ comments. [docs/STYLE.md](docs/STYLE.md) says how to write a page.
 
 1. Move *Unreleased* in `CHANGELOG.md` to a version heading and bump `version` in
    `Cargo.toml`.
-2. Tag `vX.Y.Z` on `main` and push the tag. `release.yml` builds the Windows
+2. For a new `X.Y`, write `docs/reference/whats-new/X-Y.md`: three to six changes that matter to the
+   person using lumap, in their words, each with a link to its page and, when there is one, a
+   picture. Add it to `docs/nav.json`.
+3. Put the new version in `site/index.html`, then run `cargo xtask docs` and commit what it writes.
+   `cargo xtask check-site-docs` fails until the site names the version of `Cargo.toml` and the
+   What's new page exists.
+4. Tag `vX.Y.Z` on `main` and push the tag. `release.yml` builds the Windows
    binary, zips it with the licences and examples, and publishes a GitHub Release with
    `SHA256SUMS.txt`.

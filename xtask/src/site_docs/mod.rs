@@ -11,6 +11,7 @@ mod nav;
 mod picture;
 mod search;
 mod shell;
+mod version;
 
 use anyhow::Context as _;
 use markdown::{Heading, Picture, Resolve};
@@ -236,7 +237,14 @@ fn build(root: &Path) -> anyhow::Result<(BTreeMap<String, Vec<u8>>, Vec<String>)
     let docs = root.join("docs");
     let nav: Nav = serde_json::from_str(&read(&docs.join("nav.json"))?)
         .context("docs/nav.json does not parse")?;
+    let cargo = read(&root.join("Cargo.toml"))?;
+    let version = version::of_workspace(&cargo).context("no version in the root Cargo.toml")?;
     let mut problems = nav.problems(&markdown_files(&docs)?);
+    problems.extend(version::problems(
+        version,
+        &read(&root.join("site/index.html"))?,
+        &nav,
+    ));
     let mut sources = BTreeMap::new();
     for (_, entry) in nav.pages() {
         let Ok(text) = read(&docs.join(&entry.file)) else {
@@ -306,12 +314,16 @@ fn build(root: &Path) -> anyhow::Result<(BTreeMap<String, Vec<u8>>, Vec<String>)
             body: &body.html,
             updated: source.front.updated.as_deref(),
             related: &related,
+            version,
         };
         out.insert(entry.html(), shell::page(&nav, &page).into_bytes());
     }
     out.append(&mut pictures);
-    out.insert("docs/search.json".into(), search::file(&found)?.into_bytes());
-    out.insert("docs.html".into(), shell::front(&nav).into_bytes());
+    out.insert(
+        "docs/search.json".into(),
+        search::file(&found)?.into_bytes(),
+    );
+    out.insert("docs.html".into(), shell::front(&nav, version).into_bytes());
     out.insert("sitemap.xml".into(), sitemap(root, &nav)?.into_bytes());
     Ok((out, problems))
 }

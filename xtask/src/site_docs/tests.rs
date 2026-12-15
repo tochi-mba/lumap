@@ -191,14 +191,16 @@ impl Repo {
         let root = std::env::temp_dir().join(format!("xtask-docs-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let repo = Self(root);
-        repo.write("site/index.html", "");
+        repo.write("site/index.html", "<p>v1.2.0</p>\n");
+        repo.write("Cargo.toml", "[workspace.package]\nversion = \"1.2.0\"\n");
         repo.write("docs/notes.md", "# Notes\n");
         repo.write("docs/old.md", "# Old\n");
         repo.write(
             "docs/nav.json",
             r#"{"about": "test", "sections": [{"title": "Rig", "description": "The wall.", "anchor": "rig", "pages": [
                 {"file": "rig/a.md", "title": "A", "description": "Everything about the letter A."},
-                {"file": "rig/b.md", "title": "B", "description": "Everything about the letter B.", "anchor": "bee"}]}],
+                {"file": "rig/b.md", "title": "B", "description": "Everything about the letter B.", "anchor": "bee"},
+                {"file": "reference/whats-new/1-2.md", "title": "New", "description": "What changed in 1.2."}]}],
               "left_out": [{"file": "notes.md", "why": "for writers"}], "moved": ["old.md"]}"#,
         );
         repo.write(
@@ -208,6 +210,10 @@ impl Repo {
         repo.write(
             "docs/rig/b.md",
             "---\nupdated: 2026-12-15\n---\n# B\n\n## Two\n\n## Three \u{2192}\n\ntext\n",
+        );
+        repo.write(
+            "docs/reference/whats-new/1-2.md",
+            "---\nupdated: 2026-12-15\n---\n# New\n\ntext\n",
         );
         repo
     }
@@ -266,8 +272,9 @@ fn a_small_site_is_made_once_and_then_stays_current() {
 
     let list = std::fs::read_to_string(repo.0.join("site/docs/search.json")).unwrap();
     assert!(
-        list.contains("{\"section\":\"Rig\",\"title\":\"B\",\"url\":\"rig/b.html\",\"parts\":[[\"\",\"\",")
-            && list.contains("[\"Two\",\"two\","),
+        list.contains(
+            "{\"section\":\"Rig\",\"title\":\"B\",\"url\":\"rig/b.html\",\"parts\":[[\"\",\"\","
+        ) && list.contains("[\"Two\",\"two\","),
         "{list}"
     );
     assert!(a.contains("data-index=\"../search.json\""), "{a}");
@@ -321,6 +328,46 @@ fn what_is_wrong_with_a_page_is_named_with_its_file_and_line() {
 }
 
 #[test]
+fn a_new_version_is_not_released_with_the_old_one_on_the_site() {
+    let repo = Repo::new("version");
+    run(&repo.0, true).unwrap();
+    let page = std::fs::read_to_string(repo.0.join("site/docs/rig/a.html")).unwrap();
+    assert!(
+        page.contains("These docs describe lumap 1.2.0")
+            && page.contains(
+                "issues/new?labels=docs&amp;title=Docs%3A%20A&amp;body=Page%3A%20https%3A%2F%2F"
+            ),
+        "{page}"
+    );
+    let front = std::fs::read_to_string(repo.0.join("site/docs.html")).unwrap();
+    assert!(
+        front.contains(
+            "lumap 1.2.0, the newest release: <a href=\"docs/reference/whats-new/1-2.html\">"
+        ),
+        "{front}"
+    );
+    repo.write("Cargo.toml", "[workspace.package]\nversion = \"1.2.1\"\n");
+    assert_eq!(
+        repo.problems(),
+        "site/index.html:1: says v1.2.0, and Cargo.toml says 1.2.1"
+    );
+    repo.write("site/index.html", "<p>v1.2.1.</p>");
+    let why = run(&repo.0, false).unwrap_err().to_string();
+    assert!(
+        why.contains("docs/rig/a.html") && why.contains("docs.html"),
+        "{why}"
+    );
+    repo.write("Cargo.toml", "[workspace.package]\nversion = \"1.3.0\"\n");
+    repo.write("site/index.html", "");
+    assert!(
+        repo.problems()
+            .starts_with("docs/reference/whats-new/1-3.md is not in docs/nav.json"),
+        "{}",
+        repo.problems()
+    );
+}
+
+#[test]
 fn every_page_says_when_it_last_changed() {
     let repo = Repo::new("undated");
     repo.write("docs/rig/b.md", "# B\n\n## Two\n");
@@ -330,7 +377,10 @@ fn every_page_says_when_it_last_changed() {
         "{why}"
     );
     let page = {
-        repo.write("docs/rig/b.md", "---\nupdated: 2026-12-15\n---\n# B\n\n## Two\n");
+        repo.write(
+            "docs/rig/b.md",
+            "---\nupdated: 2026-12-15\n---\n# B\n\n## Two\n",
+        );
         run(&repo.0, true).unwrap();
         std::fs::read_to_string(repo.0.join("site/docs/rig/b.html")).unwrap()
     };

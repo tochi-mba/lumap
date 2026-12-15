@@ -3,7 +3,7 @@
 
 use super::markdown::{escape, Heading};
 use super::nav::{Entry, Nav, Section};
-use super::{relative, ADDRESS, REPOSITORY};
+use super::{relative, version, ADDRESS, REPOSITORY};
 use std::fmt::Write as _;
 
 /// One page, ready to be put in its shell.
@@ -20,6 +20,8 @@ pub struct Page<'a> {
     pub updated: Option<&'a str>,
     /// Pages to offer under it.
     pub related: &'a [&'a Entry],
+    /// The lumap it describes.
+    pub version: &'a str,
 }
 
 /// The whole HTML of a docs page.
@@ -49,7 +51,7 @@ pub fn page(nav: &Nav, page: &Page<'_>) -> String {
 }
 
 /// The docs' front page: a card for each section, with its pages.
-pub fn front(nav: &Nav) -> String {
+pub fn front(nav: &Nav, version: &str) -> String {
     let path = "docs.html";
     let mut main = String::from(
         r#"    <section class="docs-hero" id="top">
@@ -59,6 +61,11 @@ pub fn front(nav: &Nav) -> String {
 "#,
     );
     main.push_str(&search_box(path));
+    let _ = writeln!(
+        main,
+        "      <p class=\"docs-version\">These docs describe lumap {version}, the newest release: <a href=\"docs/{}.html\">what's new in it</a>. An older lumap has the docs for its own version in the docs folder beside it.</p>",
+        version::whats_new(version).trim_end_matches(".md"),
+    );
     main.push_str("    </section>\n    <div class=\"docs-cards\">\n");
     for section in &nav.sections {
         let _ = writeln!(
@@ -237,7 +244,38 @@ fn foot(nav: &Nav, page: &Page<'_>, path: &str) -> String {
             );
         }
     }
+    let _ = write!(
+        out,
+        " <a href=\"{}\">Something wrong on this page?</a> <span>These docs describe lumap {}</span>",
+        escape(&report(&page.entry.title, path)),
+        escape(page.version)
+    );
     out.push_str("</p>\n        </footer>\n");
+    out
+}
+
+/// A new issue on GitHub with the page filled in. A plain link: the site itself asks nobody and
+/// keeps nothing.
+fn report(title: &str, path: &str) -> String {
+    format!(
+        "{REPOSITORY}/issues/new?labels=docs&title={}&body={}",
+        encode(&format!("Docs: {title}")),
+        encode(&format!(
+            "Page: {ADDRESS}{path}\n\nWhat is wrong, or what did you look for and not find?\n\n"
+        ))
+    )
+}
+
+/// `text` inside an address.
+pub fn encode(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
     out
 }
 

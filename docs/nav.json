@@ -445,6 +445,21 @@
           "title": "Troubleshooting",
           "description": "Find the fix by what you see on the wall or on the screen.",
           "anchor": "troubleshooting"
+        },
+        {
+          "file": "reference/whats-new/0-14.md",
+          "title": "What's new in lumap 0.14",
+          "description": "Sony controllers by themselves, an ambient scene that stays on its shapes, and music from any app."
+        },
+        {
+          "file": "reference/whats-new/0-13.md",
+          "title": "What's new in lumap 0.13",
+          "description": "The Calibration Studio, Wall Sim, atmospheres, and a phone link for each person."
+        },
+        {
+          "file": "reference/whats-new/0-12.md",
+          "title": "What's new in lumap 0.12",
+          "description": "Click a thing to make a surface, one library for all content, and the room from each camera."
         }
       ]
     },
