@@ -45,8 +45,9 @@ A clip is a rumble shaped over time: keyframes for the heavy (left) and light (r
 each reached by a step, a ramp or a smooth ease, gated by a pulse rate with its own duty
 cycle. Pick a preset (Tap, Heartbeat, Ramp up, Fade out, Engine, Sweep left to right,
 Thunder), set the pulse rate and duty, watch both curves, and *Play clip* on Player 1 at the
-Vibration strength. Games and OSC play a preset with `/game/rumble clip:<name>`, for example
-`clip:heartbeat`.
+Vibration strength. Games and OSC play a preset, or a clip
+saved with the show, with `/game/rumble clip:<name>`, for example `clip:heartbeat`. Case does
+not matter, and a saved clip wins over a preset of the same name.
 
 ## The deadzone
 

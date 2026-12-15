@@ -147,6 +147,20 @@ fn a_clip_plays_scaled_ends_by_itself_and_respects_vibration() {
     assert!(e.game_rumble_control(&lumap_core::params::ParamValue::Text("clip:thunder".into())));
     assert!(e.game.pads.clip.is_some());
     assert!(!e.game_rumble_control(&lumap_core::params::ParamValue::Text("clip:nope".into())));
+    // A clip saved with the show plays by its name, any case, ahead of a preset of that name.
+    let own = HapticClip::from_pulse(RumblePulse::new(0.25, 0.5, 777));
+    for name in ["Door slam", "Thunder"] {
+        assert!(e.project.game.save_clip(name, own.clone()).is_some());
+    }
+    for spec in ["clip:door SLAM", " clip: Door slam ", "clip:thunder"] {
+        e.stop_haptic_clip();
+        assert!(
+            e.game_rumble_control(&lumap_core::params::ParamValue::Text(spec.into())),
+            "{spec}"
+        );
+        let playing = e.game.pads.clip.as_ref().unwrap();
+        assert_eq!(playing.clip.length_ms(), own.length_ms(), "{spec}");
+    }
 }
 
 #[test]

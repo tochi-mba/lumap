@@ -247,6 +247,7 @@ fn remote(ui: &mut egui::Ui, editor: &Editor, state: &PanelState, actions: &mut 
                 );
             }
             steps::controllers::qr_code(ui, u);
+            steps::controllers::plain_link(ui, editor, lumap_control::web::RemoteRole::Full);
         } else {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("Remote server is off.").weak().small());

@@ -276,14 +276,15 @@ fn vision_preview(
                 None,
                 &preview_cfg,
             ) {
-                Ok(snap) => {
+                Ok(mut snap) => {
+                    snap.ask(&editor.reader);
                     let (tx, rx) = mpsc::channel();
                     let ctx = ui.ctx().clone();
                     let stamp_copy = cur_stamp.clone();
                     let _ = std::thread::Builder::new()
                         .name("lumap-ai-view".into())
                         .spawn(move || {
-                            let res = crate::editor::state::companion_view::render_snapshot(&snap);
+                            let res = crate::editor::state::companion_view::render_snapshot(snap);
                             let _ = tx.send((stamp_copy, res));
                             ctx.request_repaint();
                         });

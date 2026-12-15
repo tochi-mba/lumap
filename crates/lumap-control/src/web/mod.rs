@@ -382,14 +382,18 @@ fn handle_pair(
             None,
         );
     };
-    // The PIN is read off the desktop, so it gives everything; a token gives its own role.
-    let role = if parsed.pin.as_deref().is_some_and(|p| auth.verify_pin(p)) {
-        Some(RemoteRole::Full)
-    } else {
-        parsed.token.as_deref().and_then(|t| auth.role_of_token(t))
+    // The PIN is read off the desktop, so it gives everything; a token gives its own role. A PIN
+    // is judged alone: a guest's token beside a wrong one must not make the try a success, or
+    // whoever holds a guest link could guess for as long as they like.
+    let role = match parsed.pin.as_deref() {
+        Some(pin) => auth.verify_pin(pin).then_some(RemoteRole::Full),
+        None => parsed.token.as_deref().and_then(|t| auth.role_of_token(t)),
     };
     if let Some(role) = role {
-        auth.reset_failures();
+        // Nor does a token's success wipe out the wrong PINs before it.
+        if parsed.pin.is_some() {
+            auth.reset_failures();
+        }
         (
             200,
             "application/json",
@@ -460,6 +464,8 @@ pub struct RemoteServer {
     thread: Option<JoinHandle<()>>,
     /// The same server over https, once [`RemoteServer::serve_secure`] opened it.
     secure: Option<tls::SecureDoor>,
+    /// Keeps that door open, once asked to ([`RemoteServer::keep_secure`]).
+    keeper: Option<tls::keeper::DoorKeeper>,
 }
 
 impl std::fmt::Debug for RemoteServer {
@@ -639,7 +645,7 @@ fn handle_remote_request(mut request: tiny_http::Request, served: &Served<'_>) {
     } else {
         log::warn!(
             "phone remote: refused a {method} {} from another page",
-            meta.url
+            meta.path()
         );
         (403, "text/plain", "forbidden".into())
     };
@@ -699,6 +705,7 @@ impl RemoteServer {
             stop,
             thread: Some(thread),
             secure: None,
+            keeper: None,
         })
     }
 
@@ -744,7 +751,38 @@ impl RemoteServer {
     /// Where the secure door listens, while it is open.
     #[must_use]
     pub fn secure_addr(&self) -> Option<SocketAddr> {
-        self.secure.as_ref().map(tls::SecureDoor::addr)
+        self.secure
+            .as_ref()
+            .filter(|door| door.is_open())
+            .map(tls::SecureDoor::addr)
+    }
+
+    /// Keeps a secure door open from now on, on `port` or a free one when that is taken, with
+    /// the certificate kept in `dir`. Nothing opens here: [`Self::poll_secure`] does it.
+    pub fn keep_secure(&mut self, dir: std::path::PathBuf, port: u16) {
+        self.keeper = Some(tls::keeper::DoorKeeper::new(dir, port));
+    }
+
+    /// Opens the door of [`Self::keep_secure`] once its certificate is ready, and has one made
+    /// again when `picked` or an address this machine is now known to have is not in it. The
+    /// door then keeps its port. Never waits, so it can be called every frame. True when the
+    /// door has just opened.
+    pub fn poll_secure(&mut self, picked: Option<std::net::IpAddr>) -> bool {
+        let Some(keeper) = &mut self.keeper else {
+            return false;
+        };
+        let names: Vec<String> = lan_interfaces()
+            .iter()
+            .map(|n| std::net::IpAddr::V4(n.ip))
+            .chain(lan_ip())
+            .chain(picked)
+            .map(|ip| ip.to_string())
+            .collect();
+        let opened = keeper.poll(&names, &mut self.secure, self.addr.port());
+        if opened {
+            self.publish((*self.hub.snapshot()).clone());
+        }
+        opened
     }
 
     /// Bound address.
