@@ -241,7 +241,7 @@ impl LumapApp {
                 if self.editor.project.ambient_has_pieces() {
                     self.editor.ambient_show(true);
                 }
-                self.editor.status = "Playlist finished — returned to ambient.".into();
+                self.editor.status = "Playlist finished - returned to ambient.".into();
             }
         }
     }

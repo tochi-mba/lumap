@@ -354,12 +354,12 @@ they're watching.
   raising. Injected events need no OS focus because they enter through the plugin's input hook in
   this process.
 - **`live()` is the one live policy**:
-  - *Allowed* — transport and live control, which keep no undo, exactly as OSC does today: `go`,
+  - *Allowed* - transport and live control, which keep no undo, exactly as OSC does today: `go`,
     `stop_show`, `param` through `handle_control`, `recording`, camera `hold`/`busy`, `seek`,
     `identify`.
-  - *Allowed* **[ambient]** — the ambient path: `ambient*`.
-  - *Wall free* (only ambient live) — the checks, close-ups and `show_pattern`.
-  - *Refused* — everything else, with the reason, never as a silent `ok`.
+  - *Allowed* **[ambient]** - the ambient path: `ambient*`.
+  - *Wall free* (only ambient live) - the checks, close-ups and `show_pattern`.
+  - *Refused* - everything else, with the reason, never as a silent `ok`.
 
   This keeps the rule that nothing changes the project during a show except the ambient path.
 

@@ -119,7 +119,7 @@ see [Widgets](https://tochi-mba.github.io/lumap/docs/design/widgets.html) and [C
   starter packs via **Interactive → Game Mode → For game developers → Export Complete Game
   Kit...** (or `lumap export-stage show.lumap.toml --out Assets/StreamingAssets --complete`;
   see [The game kit](https://tochi-mba.github.io/lumap/docs/developers/game-kit.html)). Render your game to a flat
-  sRGB Spout texture over pure `#000000` black — lumap handles all projector `source_quad` warps,
+  sRGB Spout texture over pure `#000000` black - lumap handles all projector `source_quad` warps,
   focus protection (`keep_game_focus`), Ambient fallback, camera Vision OSC events
   (`/lumap/zone/<id>`, `/lumap/point/0`, `/lumap/hand/0` on port `9001`), and DS4Windows/Sony
   HID haptics & lightbar LEDs (`/game/rumble`, `/game/lightbar`). See

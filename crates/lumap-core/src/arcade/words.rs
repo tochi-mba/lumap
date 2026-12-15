@@ -108,7 +108,7 @@ impl ArcadeHud {
     #[must_use]
     pub const fn prompt(&self) -> &'static str {
         match self.game {
-            GameKind::RoomBreaker if self.game_over => "Game over — press R or Restart game",
+            GameKind::RoomBreaker if self.game_over => "Game over - press R or Restart game",
             GameKind::RoomBreaker if self.waiting_launch => "Press Space to launch ball",
             GameKind::RoomBreaker if self.door_unlocked => "Door unlocked! Hit the door to advance",
             GameKind::RoomBreaker => "A/D, Arrows or the stick to steer",

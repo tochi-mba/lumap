@@ -88,7 +88,7 @@ fn redesign_wizard_dialog(
                 .show(ui, |ui| {
                     if alert.proposals.is_empty() {
                         ui.label(
-                            RichText::new("No candidate wall faces were found yet — hand off to lab to re-scan and redesign.")
+                            RichText::new("No candidate wall faces were found yet - hand off to lab to re-scan and redesign.")
                                 .weak()
                                 .small(),
                         );
