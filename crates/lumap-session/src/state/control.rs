@@ -187,6 +187,10 @@ impl Editor {
         self.midi = old.midi.take();
         self.feedback = old.feedback.take();
         self.edit_on_wall = old.edit_on_wall;
+        // The controllers are the same ones whatever show is open: their names, where their
+        // sticks rest and what their lights show are theirs.
+        self.game.sticks.rests = std::mem::take(&mut old.game.sticks.rests);
+        self.game.pads.adopt(&mut old.game.pads);
         self.autosave = old.autosave.clone();
         self.autosave.mark_saved(std::time::Instant::now());
     }

@@ -184,9 +184,12 @@ pub enum LabRequest {
     },
     /// `POST /lab/realign`: check the rig for drift and re-align the projectors.
     Realign,
-    /// `POST /lab/locate_controller`: flash the controller's optical lightbar beacon to
-    /// locate it in the camera view, scanned projectors, and Stage Kit.
-    LocateController,
+    /// `POST /lab/locate_controller`: flash each lamp's light bar in turn to locate it in the
+    /// camera view, scanned projectors, and Stage Kit (body `{"pad": "Shelf"}` for one).
+    LocateController {
+        /// One controller, by its name, its id or its lamp number; every lamp when left out.
+        pad: Option<String>,
+    },
     /// `POST /lab/preview`: shows a PNG on `projector`, waits for the camera photo, clears
     /// it, and replies with the camera photo (queued one at a time).
     Preview {

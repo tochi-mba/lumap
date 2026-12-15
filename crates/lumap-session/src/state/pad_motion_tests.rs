@@ -9,6 +9,7 @@ fn shaken(g: f32, motion: bool) -> ControllerDevice {
         key: ControllerKey::Mac([1, 2, 3, 4, 5, 6]),
         slot: 0,
         rumble_slot: None,
+        light: None,
         state: GamepadState {
             connected: true,
             source: if motion {

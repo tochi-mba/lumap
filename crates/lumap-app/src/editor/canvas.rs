@@ -190,6 +190,12 @@ impl Default for CanvasState {
 }
 
 impl CanvasState {
+    /// Shows one projector's own picture.
+    pub fn show_projector(&mut self) {
+        self.view = CanvasView::Projector;
+        self.seen_from = super::panels::steps::map_views::SeenFrom::Projector;
+    }
+
     /// True when the Stage view is active.
     #[must_use]
     pub fn is_stage(&self) -> bool {
@@ -363,8 +369,7 @@ pub fn show(
         // The room is drawn from a scan and there is none (any more). Say so, and put the view
         // switcher back on what the canvas really shows, instead of quietly showing the
         // projector under a switcher that still says the room.
-        state.view = CanvasView::Projector;
-        state.seen_from = super::panels::steps::map_views::SeenFrom::Projector;
+        state.show_projector();
         editor.status = NO_ROOM_YET.into();
     }
     let Some(output_id) = state.output.clone() else {
@@ -438,10 +443,12 @@ pub fn show(
 
     let pan_active = handle_canvas_pan_zoom(ui, editor, state, &response, base);
     if !pan_active {
-        if editor.builtin_game_active() {
+        let map = Mapping { rect };
+        if super::lamp_marks::on_canvas(ui, editor, &response, &map, &output_id) {
+            // The click is the lamp's place.
+        } else if editor.builtin_game_active() {
             super::canvas_arcade::play(ui, editor, &response, rect, &output_id);
         } else if !companion_consumed {
-            let map = Mapping { rect };
             let consumed = super::wall::tools(
                 ui,
                 editor,

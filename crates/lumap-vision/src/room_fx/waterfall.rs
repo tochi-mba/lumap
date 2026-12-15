@@ -6,10 +6,11 @@
 //! leaves a tank through a hole, at Torricelli's speed `sqrt(2 g h)`, and a pool deeper than it
 //! can hold pours the excess over its front. What leaves becomes droplets in a fixed pool of
 //! [`DROPS`]: they fall under gravity, bounce off people's shoulders and hands, land in the
-//! pools below, and a located game controller is a fountain whose trigger throws it higher.
+//! pools below, and every located lamp is a fountain whose trigger throws it higher.
 //! A beat sends a surge of foam through every pool.
 
 use super::nature::{share, Drive};
+use super::MAX_LAMPS;
 use crate::image::Rgba;
 use crate::paint::light;
 use crate::physics::rng::Rng;
@@ -54,7 +55,7 @@ pub enum DropKind {
     Rain,
     /// Poured off a pool's end or over its front.
     Spill,
-    /// Thrown up by the controller's fountain.
+    /// Thrown up by a lamp's fountain.
     Fountain,
 }
 
@@ -64,6 +65,8 @@ struct Drop {
     v: [f32; 2],
     age: f32,
     kind: DropKind,
+    /// Which lamp in the picture threw it up (a fountain's).
+    from: usize,
 }
 
 /// One level rail's pool.
@@ -93,7 +96,7 @@ pub struct Waterfall {
     drops: Vec<Drop>,
     rng: Rng,
     rain_owed: f32,
-    fountain_owed: f32,
+    fountain_owed: [f32; MAX_LAMPS],
     /// Droplets poured off pools so far.
     spilled: u64,
 }
@@ -128,7 +131,7 @@ impl Waterfall {
             drops: Vec::with_capacity(DROPS),
             rng: Rng::new(seed),
             rain_owed: 0.0,
-            fountain_owed: 0.0,
+            fountain_owed: [0.0; MAX_LAMPS],
             spilled: 0,
         }
     }
@@ -169,33 +172,33 @@ impl Waterfall {
                 v: [0.0, 20.0],
                 age: 0.0,
                 kind: DropKind::Rain,
+                from: 0,
             });
         }
     }
 
-    /// The controller's fountain: water thrown up from where it sits, higher and faster while
-    /// a trigger is pulled.
+    /// Each lamp's fountain: water thrown up from where it stands, higher and faster while its
+    /// trigger is pulled. Past two lamps they share the same water.
     fn fountain(&mut self, drive: &Drive<'_>, dt: f32) {
-        let Some(c) = drive
-            .controller
-            .filter(|c| c[0].is_finite() && c[1].is_finite())
-        else {
-            self.fountain_owed = 0.0;
-            return;
-        };
-        let push = share(drive.trigger);
-        self.fountain_owed = (self.fountain_owed + 120.0 * (0.3 + push) * dt).min(64.0);
-        let rise = self.height as f32 * (0.25 + 0.35 * push);
-        let speed = (2.0 * GRAVITY * rise).sqrt();
-        while self.fountain_owed >= 1.0 {
-            self.fountain_owed -= 1.0;
-            let spread = (self.rng.unit() as f32 - 0.5) * 0.5;
-            self.push(Drop {
-                p: c,
-                v: [speed * spread, -speed * (1.0 - spread.abs())],
-                age: 0.0,
-                kind: DropKind::Fountain,
-            });
+        self.fountain_owed[drive.lamps.len()..].fill(0.0);
+        let each = (2.0 / drive.lamps.len().max(1) as f32).min(1.0);
+        for (i, lamp) in drive.lamps.iter().enumerate() {
+            let push = share(lamp.trigger);
+            let more = 120.0 * (0.3 + push) * each * dt;
+            self.fountain_owed[i] = (self.fountain_owed[i] + more).min(64.0);
+            let rise = self.height as f32 * (0.25 + 0.35 * push);
+            let speed = (2.0 * GRAVITY * rise).sqrt();
+            while self.fountain_owed[i] >= 1.0 {
+                self.fountain_owed[i] -= 1.0;
+                let spread = (self.rng.unit() as f32 - 0.5) * 0.5;
+                self.push(Drop {
+                    p: lamp.pos,
+                    v: [speed * spread, -speed * (1.0 - spread.abs())],
+                    age: 0.0,
+                    kind: DropKind::Fountain,
+                    from: i,
+                });
+            }
         }
     }
 
@@ -323,6 +326,7 @@ impl Waterfall {
                     v: [v[0] + jitter, v[1]],
                     age: 0.0,
                     kind: DropKind::Spill,
+                    from: 0,
                 });
                 if poured {
                     self.spilled += 1;
@@ -366,12 +370,14 @@ impl Waterfall {
                 }
             }
         }
-        let lantern = drive.controller_rgb;
         for d in &self.drops {
             let (white, tone) = match d.kind {
                 DropKind::Rain => (0.15, rgb),
                 DropKind::Spill => (0.45, rgb),
-                DropKind::Fountain => (0.3, mix(rgb, lantern, 0.5)),
+                DropKind::Fountain => {
+                    let lamp = drive.lamps.get(d.from).map_or(rgb, |l| l.rgb);
+                    (0.3, mix(rgb, lamp, 0.5))
+                }
             };
             let a = Vec2::new(f64::from(d.p[0]), f64::from(d.p[1]));
             let tail = Vec2::new(f64::from(d.v[0]), f64::from(d.v[1])) * 0.025;

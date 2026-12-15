@@ -84,7 +84,7 @@ impl Project {
         if let Some(role) = self.game.surface_roles.remove(old) {
             self.game.surface_roles.insert(new.to_string(), role);
         }
-        if let Some(loc) = &mut self.game.controller_location {
+        for loc in self.game.places_mut() {
             if loc.surface_id.as_deref() == Some(old) {
                 loc.surface_id = Some(new.to_string());
             }
@@ -140,7 +140,7 @@ impl Project {
         if self.companion.projector == old {
             self.companion.projector = new.to_string();
         }
-        if let Some(loc) = &mut self.game.controller_location {
+        for loc in self.game.places_mut() {
             if loc.projector.as_deref() == Some(old) {
                 loc.projector = Some(new.to_string());
             }

@@ -4,58 +4,59 @@
 use super::Editor;
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
 use lumap_core::game::{
-    bridge_anchors, eval_light_bridge, AmbientLampMode, BridgeReadiness, LampMode, LightBridgeState,
+    bridge_anchors, eval_light_bridge, AmbientLampMode, LampMode, LightBridgeState,
 };
 use lumap_core::warp::WarpKind;
 
-/// Evaluates Ambient Light Bridge for `output_id` if active and the controller sits in its beam.
+/// Evaluates Ambient Light Bridge for `output_id` if active: one light for each lamp located in
+/// its beam, all in step, so every lamp brightens as its light arrives.
 #[must_use]
-pub fn active_for_output(editor: &Editor, output_id: &str) -> Option<(LightBridgeState, f32)> {
+pub fn active_for_output(editor: &Editor, output_id: &str) -> Vec<(LightBridgeState, f32)> {
     let cfg = &editor.project.game.lightbar;
     if editor.project.blackout
         || editor.scan_pattern.is_some()
         || cfg.ambient_lamp != AmbientLampMode::LightBridge
         || matches!(cfg.lamp_mode, LampMode::Off | LampMode::Manual)
     {
-        return None;
+        return Vec::new();
     }
-    // Only a controller located inside this projector's light runs the bridge: the readiness
-    // banner on the Controller Lamp card says what is missing otherwise.
-    let BridgeReadiness::Ready { projector } = editor.light_bridge_readiness() else {
-        return None;
-    };
-    if projector != output_id {
-        return None;
+    // Only a lamp located inside this projector's light runs the bridge: the readiness banner
+    // on the Controller Lamp card says what is missing otherwise.
+    let lamps: Vec<[f32; 2]> = editor
+        .room_lamps()
+        .iter()
+        .filter_map(|l| l.place.as_ref())
+        .filter(|at| at.projector.as_deref() == Some(output_id))
+        .filter_map(|at| at.projector_pos)
+        .map(|[x, y]| [x as f32, y as f32])
+        .collect();
+    if lamps.is_empty() {
+        return Vec::new();
     }
-    let [px, py] = editor
-        .project
-        .game
-        .controller_location
-        .as_ref()?
-        .projector_pos?;
-    let pad = [px as f32, py as f32];
     let mix = if cfg.lamp_mode == LampMode::Ambient {
         1.0
     } else {
         editor.ambient_mix() as f32
     };
     if mix <= 0.01 {
-        return None;
+        return Vec::new();
     }
-
-    let anchors = bridge_anchors(
-        pad,
-        &piece_centres(editor, output_id),
-        &editor
-            .project
-            .surfaces_for_output(output_id)
-            .into_iter()
-            .filter(|s| s.visible)
-            .map(|s| surface_center(&s.warp))
-            .collect::<Vec<_>>(),
-    );
-    let state = eval_light_bridge(editor.sources.time(), pad, &anchors);
-    Some((state, mix))
+    let pieces = piece_centres(editor, output_id);
+    let surfaces: Vec<[f32; 2]> = editor
+        .project
+        .surfaces_for_output(output_id)
+        .into_iter()
+        .filter(|s| s.visible)
+        .map(|s| surface_center(&s.warp))
+        .collect();
+    let time = editor.sources.time();
+    lamps
+        .into_iter()
+        .map(|lamp| {
+            let anchors = bridge_anchors(lamp, &pieces, &surfaces);
+            (eval_light_bridge(time, lamp, &anchors), mix)
+        })
+        .collect()
 }
 
 /// The centres of the surfaces on `output_id` that an ambient piece shows on right now

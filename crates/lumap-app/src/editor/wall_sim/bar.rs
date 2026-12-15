@@ -330,10 +330,15 @@ fn options_items(
         }
     }
     ui.separator();
-    if editor.project.game.controller_location.is_some()
-        && ui.button("Clear controller pin").clicked()
-    {
-        editor.edit(|p| p.game.controller_location = None);
+    let placed = editor.room_lamps();
+    let placed = placed.iter().filter(|l| l.place.is_some()).count();
+    let clear = if placed > 1 {
+        "Clear every lamp's place"
+    } else {
+        "Clear controller pin"
+    };
+    if placed > 0 && ui.button(clear).clicked() {
+        editor.edit(|p| p.game.clear_places());
         ui.close();
     }
     if ui.button("Reset zoom").clicked() {
@@ -387,9 +392,20 @@ pub(super) fn context_menu_items(
     ui.separator();
     changed |= options_items(ui, editor, state, cfg);
     if let Some(uv) = ctx_uv {
-        if ui.button("Pin virtual controller here").clicked() {
-            pin_virtual_controller(editor, eff, uv);
+        let lamps = if editor.project.game.has_lamps() {
+            editor.room_lamps()
+        } else {
+            Vec::new()
+        };
+        if lamps.is_empty() && ui.button("Pin virtual controller here").clicked() {
+            pin_virtual_controller(editor, eff, uv, "");
             ui.close();
+        }
+        for lamp in lamps {
+            if ui.button(format!("Put {} here", lamp.name)).clicked() {
+                pin_virtual_controller(editor, eff, uv, &lamp.id);
+                ui.close();
+            }
         }
     }
     if ui.button("Close Mini-Window").clicked() {

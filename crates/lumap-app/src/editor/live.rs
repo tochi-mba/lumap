@@ -85,12 +85,14 @@ pub struct LiveState {
     /// Since when nothing has needed the controller hub: it is kept a while (no helper restart
     /// on every step change) and dropped after `live_gamepad::HUB_LINGER`.
     pub(crate) gamepad_idle_since: Option<Instant>,
-    /// Optical controller lightbar beacon locator when running.
+    /// The dropped hub's helper closing, on a thread of its own.
+    pub(crate) gamepad_closing: Option<std::thread::JoinHandle<()>>,
+    /// The lamps being located by their light bars, one after another, when running.
     pub(crate) beacon: Option<scan::beacon::BeaconScan>,
     /// Start controller beacon localisation automatically once the current room scan lands.
     pub(crate) pending_controller_scan: bool,
-    /// Keeps the controller lightbar dark after an optical beacon scan until leaving Setup/Scan
-    /// or changing the lamp explicitly, so it cannot spoil a following projector scan.
+    /// Keeps the light bars dark after locating while the scan sheet is up (or until the lamp
+    /// is changed), so they cannot spoil a following projector scan.
     pub(crate) beacon_dark_hold: bool,
     /// Defer post-scan reveal playback until the automatic controller beacon finishes.
     pub(crate) reveal_after_beacon: bool,
@@ -449,22 +451,24 @@ impl LumapApp {
         if self.live.lab_scan {
             self.panels.scan_sheet = false;
         }
-        // If a previous controller beacon was recorded in camera view, re-project it onto the
-        // newly scanned projector coordinates now.
+        // Lamps located in the camera's view before are placed on the projectors that were
+        // scanned now.
         if landed {
             self.reset_placed_check();
             self.live.placed_checked_for_show = true;
             let scans = self.editor.scans.ready();
-            if let Some(updated) = self
-                .editor
-                .project
-                .game
-                .controller_location
-                .as_ref()
-                .and_then(|loc| scan::beacon::remap_location(&self.editor.project, &scans, loc))
-            {
-                self.editor
-                    .edit(|p| p.game.controller_location = Some(updated));
+            let project = &self.editor.project;
+            let remap = |loc: &_| scan::beacon::remap_location(project, &scans, loc);
+            let mut game = project.game.clone();
+            let mut moved = false;
+            for place in game.places_mut() {
+                if let Some(updated) = remap(place) {
+                    *place = updated;
+                    moved = true;
+                }
+            }
+            if moved {
+                self.editor.edit(|p| p.game = game);
             }
         } else {
             self.live.pending_controller_scan = false;
@@ -478,11 +482,12 @@ impl LumapApp {
     /// controller beacon first if requested and connected, otherwise starts the reveal now.
     pub(crate) fn finish_scan_pipeline(&mut self, now: Instant) {
         if std::mem::take(&mut self.live.pending_controller_scan)
-            && self.editor.game.gamepad_state.connected
+            && self.editor.lamps_to_look_for()
             && !self.editor.show_mode
         {
             self.live.reveal_after_beacon = true;
-            self.live.beacon = Some(scan::beacon::BeaconScan::start(now));
+            let lamps = self.editor.lamps_to_locate();
+            self.live.beacon = Some(scan::beacon::BeaconScan::start(lamps, now));
         } else if !self.editor.show_mode {
             self.start_reveal(now);
         }
@@ -578,11 +583,12 @@ impl LumapApp {
             &mut self.editor,
             &mut self.camera,
             cam_dev.as_deref(),
+            self.live.camera_lag,
             now,
         );
         if beacon_done {
-            self.live.beacon_dark_hold = true;
-            self.extinguish_controller_lightbar();
+            // Dark only for a scan that may follow: anywhere else the lamps light up again.
+            self.live.beacon_dark_hold = self.panels.scan_sheet;
             if std::mem::take(&mut self.live.reveal_after_beacon) && !self.editor.show_mode {
                 self.start_reveal(now);
             }
@@ -593,10 +599,10 @@ impl LumapApp {
         self.room.set_sim_pointer(self.wall_sim.sim_pointer.clone());
         let shared = self.vision.as_ref().map(Vision::shared);
         self.room.sync(&mut self.editor, shared.as_ref());
-        // A Tesla arc that struck the controller taps it: the room pad (see `state::pads`).
-        if let Some(tap) = lumap_session::room::light_fx::take_rumble() {
-            self.editor.trigger_room_rumble(tap);
-        }
+        // A Tesla arc that struck a lamp taps that one.
+        let strikes = lumap_session::room::light_fx::take_strikes();
+        self.editor
+            .feel_strikes(strikes, lumap_session::room::light_fx::ARC_TAP);
         self.panels.seen = self.vision.as_ref().map(Vision::seen);
         let now_secs = self.editor.sources.time();
         self.editor

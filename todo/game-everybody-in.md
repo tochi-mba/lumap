@@ -35,7 +35,7 @@ seen in code:
 Fix now, small: a pad counts as Player 2 only after it has pressed something since the game
 opened, and stops counting when it is gone. Keep that answer in one place
 (`room_games.rs:player2_aim`), so all games follow it. Fix well: this task and
-`game-nobody-gets-lost`.
+the game that waits for a lost player (`state/game_players.rs`, built).
 
 What is wrong: **Player 1 has the better game.** Seen in code. A finger on the touchpad moves the
 cursor at 2.4 heights a second, a stick at 0.75, and Player 2 has only a stick (`table.rs:15-17`,

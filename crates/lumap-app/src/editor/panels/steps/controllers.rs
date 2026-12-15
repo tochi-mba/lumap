@@ -92,6 +92,15 @@ const OSC_ADDRESSES: &[(&str, &str)] = &[
     ("/lightbar/brightness", "Room lamp brightness, 0 to 1"),
     ("/lightbar/mode", "show, ambient, manual, or off"),
     ("/lightbar/effect", "solid, breathe, candle, or pulse"),
+    (
+        "/game/lamp/<n>/rgb",
+        "One lamp's own colour, or room to follow it",
+    ),
+    ("/game/lamp/<n>/brightness", "One lamp, 0 to 1"),
+    (
+        "/game/lamp/<n>/rumble",
+        "Whether that lamp may buzz, 0 or 1",
+    ),
     ("/notify", "Send notification to IFTTT rules"),
     ("/notify/<topic>", "Topic notification (e.g. /notify/alert)"),
     ("/companion/enabled", "Turn AI Companion on or off, 0 or 1"),
