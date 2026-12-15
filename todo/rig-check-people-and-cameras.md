@@ -39,3 +39,5 @@ Paths: `app/`, `session/`, `vision/`, `core/`, `sources/` stand for crates/lumap
 on. Read from the code on 2026-12-15. The numbers come from a drawn room in a script (a flat wall,
 a projector 3 m away, people made of ellipsoids), not from the rig. The table of every situation
 and the sums behind this are in docs/plans/people-and-cameras.md.
+
+Note (2026-12-15, room-safe): From the room-safe work (2026-12-15), tested on drawn rooms and fakes only. On the rig: 1) tick 'Check that the projector has not moved' with a scan, sit in the light during a check (nothing may move; after three checks lumap asks: Scan again, It stays there), then slide the projector 10 px (put right) and 40 px (asked about). 2) Read 'answer' of /lab/projector_check with a person low in the picture, at one side, and with the curtains open. 3) Between shows at an hour with no piece: the wall fades to black and stays there, with the card saying why. 4) Start with Windows at night: no flash of the show, and the Evening piece comes at 20:00.
