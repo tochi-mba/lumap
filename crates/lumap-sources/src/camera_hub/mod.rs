@@ -28,7 +28,8 @@ use std::time::{Duration, Instant};
 
 mod dark;
 pub mod frozen;
-use dark::{Dark, WENT_DARK};
+use dark::Dark;
+pub use dark::WENT_DARK;
 use frozen::FrozenWatch;
 
 /// A camera something asked for.
@@ -285,7 +286,7 @@ impl CameraHub {
                 wanted.frozen.observe(stream.frames_seen(), &frame);
             }
             if wanted.dark.gone(&**stream, now) {
-                log::warn!("{device} has sent no picture for a while: starting it again");
+                log::warn!("a camera has sent no picture for a while: starting it again");
                 stream.stop(WENT_DARK);
                 wanted.frozen.reset();
             }
@@ -389,13 +390,25 @@ impl CameraHub {
     /// What the cameras are doing, worst news first: a camera that failed, else frozen, else one
     /// still starting, else the one that is on.
     pub fn status(&self) -> CameraStatus {
-        let all: Vec<CameraStatus> = self.wanted.iter().map(Wanted::status).collect();
-        let find = |pick: fn(&CameraStatus) -> bool| all.iter().find(|s| pick(s)).cloned();
-        find(|s| matches!(s, CameraStatus::Failed(_)))
-            .or_else(|| find(|s| matches!(s, CameraStatus::Frozen { .. })))
-            .or_else(|| find(|s| *s == CameraStatus::Starting))
-            .or_else(|| all.first().cloned())
-            .unwrap_or(CameraStatus::Off)
+        self.worst().map_or(CameraStatus::Off, |(_, status)| status)
+    }
+
+    /// The camera [`CameraHub::status`] speaks of, by the key it was opened by, and its status.
+    /// `None` when no camera is open.
+    pub fn worst(&self) -> Option<(&str, CameraStatus)> {
+        let mut all: Vec<(&str, CameraStatus)> = self
+            .wanted
+            .iter()
+            .map(|w| (w.camera.device(), w.status()))
+            .collect();
+        // The sort keeps the order they were asked for among equals.
+        all.sort_by_key(|(_, status)| match status {
+            CameraStatus::Failed(_) => 0,
+            CameraStatus::Frozen { .. } => 1,
+            CameraStatus::Starting => 2,
+            CameraStatus::On { .. } | CameraStatus::Off => 3,
+        });
+        all.into_iter().next()
     }
 
     /// True when `device` is open and flagged as frozen (repeated identical frames).

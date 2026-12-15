@@ -9,7 +9,8 @@
 //! - **The room pad** ([`Editor::room_pad`]: the room-lamp pad, else Player 1) feeds the room
 //!   effects' trigger pulse, and room rumble ([`Editor::trigger_room_rumble`], a Tesla arc's
 //!   strike) goes to it. The light bar, the controller's location and the Light Bridge belong
-//!   to the room pad too: the hub holds one Sony HID light link, and that is the pad to locate.
+//!   to the room pad too: a Sony pad read straight over HID lights its own bar; for any other
+//!   room pad the hub lights the first Sony pad it holds.
 //! - **The show remote** ([`Editor::remote_pad`]: the show-remote pad, else Player 1) feeds the
 //!   controller rules.
 //!
@@ -300,7 +301,7 @@ impl Editor {
     }
 
     /// Asks one controller to buzz so it can be told apart from the others (and flashes the
-    /// light bar, which shows on the pad holding the light link). Allowed with vibration off,
+    /// room pad's light bar). Allowed with vibration off,
     /// not in a blackout.
     pub fn identify_pad(&mut self, id: &str) -> bool {
         if self.project.blackout || !self.game.pads.pads.iter().any(|p| p.id == id) {

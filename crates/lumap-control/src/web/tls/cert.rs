@@ -127,6 +127,11 @@ pub fn load_or_make(
     wanted: &[String],
     now: u64,
 ) -> Result<(RemoteCertificate, bool), String> {
+    // A remote stopped and started at once must not mix one certificate with another's key.
+    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let wanted = names_for(wanted);
     if let Some(kept) = load(dir).filter(|c| c.info.serves(&wanted, now)) {
         return Ok((kept, false));

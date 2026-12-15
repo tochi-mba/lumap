@@ -295,7 +295,7 @@ pub(super) fn webhook_guide(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    let remote = editor.remote_base_url();
+    let remote = editor.remote_plain_base_url();
     let token = editor
         .remote
         .as_ref()
