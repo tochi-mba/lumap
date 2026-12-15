@@ -758,8 +758,8 @@ fn a_page_of_the_card_s_list_is_read_by_its_count() {
     // Longer entries than the known ones are read by their start.
     let longer = [vec![1], entry(b'L', 3), vec![0; 4]].concat();
     assert_eq!(parse_file_page(&longer).unwrap()[0].name(), "LOCK0003");
-    assert_eq!(parse_file_page(&[]).unwrap(), []);
-    assert_eq!(parse_file_page(&[0]).unwrap(), []);
+    assert!(parse_file_page(&[]).unwrap().is_empty());
+    assert!(parse_file_page(&[0]).unwrap().is_empty());
     assert!(parse_file_page(&page[..20]).is_err());
 }
 
