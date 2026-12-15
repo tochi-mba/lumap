@@ -24,6 +24,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A followed hand is where the hand is. The fingertips were read from the wrong answer of the hand model and all landed on the corner of a box round the palm, so painting, *Edit on the wall* and the gestures missed or misfired. The models are now shown the picture in its own shape and colours, with the hand upright, the palm finder's coarse places are read in their right order, and the model's own "this is not a hand" counts.
 - *Check alignment* no longer calls a straight edge off because a wide camera lens bends it: it straightens the picture with the lens the room scan measured.
 - *Look through it* shows the picture right under its button and scrolls to it, where it used to open further down, out of sight.
 - The *Camera* row in the Rig panel keeps its label on one line beside a camera with a long name.

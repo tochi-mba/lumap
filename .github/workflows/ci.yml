@@ -149,6 +149,18 @@ jobs:
           echo "LUMAP_REQUIRE_GPU=1" >> "$GITHUB_ENV"
           echo "LUMAP_REQUIRE_FFMPEG=1" >> "$GITHUB_ENV"
           echo "WGPU_BACKEND=vulkan" >> "$GITHUB_ENV"
+      - name: The hand models the installer ships, for the test that runs them
+        if: runner.os == 'Linux'
+        # Not LUMAP_MODELS: that would switch hand tracking on in every test of the app.
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "models"
+          foreach ($try in 1..4) {
+            try { ./installer/fetch-models.ps1 -Destination $dir; break }
+            catch { if ($try -eq 4) { throw }; Start-Sleep -Seconds (10 * $try) }
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "LUMAP_TEST_MODELS=$dir"
+          Add-Content -Path $env:GITHUB_ENV -Value "LUMAP_REQUIRE_MODELS=1"
       - name: Unit, integration and golden tests
         run: cargo nextest run --workspace --all-features --no-fail-fast
       - name: Doc tests
