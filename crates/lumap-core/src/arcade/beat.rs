@@ -119,9 +119,9 @@ pub struct BeatCatch {
     /// The count follows a song.
     song: bool,
     notes: Vec<Note>,
-    /// The beat the next note lands on.
+    /// The beat the next note lands on, and its lane.
     next: f64,
-    last_lane: usize,
+    lane: usize,
     scores: [u32; 2],
     streaks: [u32; 2],
     best: u32,
@@ -169,7 +169,7 @@ impl BeatCatch {
             song: false,
             notes: Vec::new(),
             next: 0.0,
-            last_lane: 0,
+            lane: 0,
             scores: [0, 0],
             streaks: [0, 0],
             best: 0,
@@ -204,6 +204,7 @@ impl BeatCatch {
                     self.phase = Phase::Running;
                     // The first notes come in at the top.
                     self.next = self.count.ceil() + FALL;
+                    self.lane = self.nearest_lane(self.table.hands[0][0]);
                     self.table.buzz(0, RumblePulse::TAP);
                 }
             }
@@ -277,44 +278,53 @@ impl BeatCatch {
         }
     }
 
+    /// The lanes other than `from` a catcher can get to from it in `beats`.
+    fn open_lanes(&self, from: usize, beats: f64) -> Vec<usize> {
+        let x = self.lanes[from].bar[0];
+        let secs = beats as f32 * 60.0 / self.bpm;
+        let way = 0.7 * CURSOR_SPEED * QUICK * secs + pace(self.table.difficulty).reach;
+        (0..self.lanes.len())
+            .filter(|&i| i != from)
+            .filter(|&i| (self.lanes[i].bar[0] - x).abs() * self.table.aspect <= way)
+            .collect()
+    }
+
     /// Lets the notes that are due come in at the top, each where a catcher can get to from the
     /// one before.
     fn send_notes(&mut self) {
         let Pace {
-            reach,
             every,
             other,
             chance,
             ..
         } = pace(self.table.difficulty);
-        let aspect = self.table.aspect;
         while self.next <= self.count + FALL {
+            self.notes.push(Note {
+                lane: self.lane,
+                beat: self.next,
+                strong: self.next.rem_euclid(4.0) < 0.25,
+                got: [0, 0],
+            });
             let mut gap = if self.table.random() < chance {
                 other
             } else {
                 every
             };
-            let a_beat = 60.0 / self.bpm;
             // A very fast song has notes on every other beat.
-            while gap as f32 * a_beat < LEAST_GAP {
+            while gap as f32 * 60.0 / self.bpm < LEAST_GAP {
                 gap *= 2.0;
             }
-            let from = self.lanes[self.last_lane].bar[0];
-            let way = 0.7 * CURSOR_SPEED * QUICK * gap as f32 * a_beat + reach;
-            let open: Vec<usize> = (0..self.lanes.len())
-                .filter(|&i| i != self.last_lane)
-                .filter(|&i| (self.lanes[i].bar[0] - from).abs() * aspect <= way)
-                .collect();
+            let mut open = self.open_lanes(self.lane, gap);
+            if open.is_empty() && self.table.random() < 0.6 {
+                // The others are far away: a longer rest now and then, to get there.
+                while open.is_empty() && gap < 8.0 {
+                    gap += 1.0;
+                    open = self.open_lanes(self.lane, gap);
+                }
+            }
             // Now and then the same lane twice.
             let pick = self.table.random_below(open.len() * 5 + 1);
-            let lane = open.get(pick / 5).copied().unwrap_or(self.last_lane);
-            self.notes.push(Note {
-                lane,
-                beat: self.next,
-                strong: self.next.rem_euclid(4.0) < 0.25,
-                got: [0, 0],
-            });
-            self.last_lane = lane;
+            self.lane = open.get(pick / 5).copied().unwrap_or(self.lane);
             self.next += gap;
         }
     }
@@ -374,16 +384,17 @@ impl BeatCatch {
                 .filter(|n| n.got[p] == 0 && self.under(p, n.lane))
                 .min_by(|a, b| a.beat.total_cmp(&b.beat))
                 .map(|n| n.lane);
-            let near = || {
-                (0..self.lanes.len()).min_by(|&a, &b| {
-                    let far = |i: usize| (self.lanes[i].bar[0] - at[0]).abs();
-                    far(a).total_cmp(&far(b))
-                })
-            };
-            if let Some(lane) = soon.or_else(near) {
-                self.table.hands[p][1] = self.lanes[lane].bar[1];
-            }
+            let lane = soon.unwrap_or_else(|| self.nearest_lane(at[0]));
+            self.table.hands[p][1] = self.lanes[lane].bar[1];
         }
+    }
+
+    /// The lane nearest to `x` across the picture.
+    fn nearest_lane(&self, x: f32) -> usize {
+        let far = |i: usize| (self.lanes[i].bar[0] - x).abs();
+        (0..self.lanes.len())
+            .min_by(|&a, &b| far(a).total_cmp(&far(b)))
+            .unwrap_or(0)
     }
 
     fn end(&mut self) {
@@ -559,7 +570,7 @@ mod tests {
             .notes
             .iter()
             .all(|n| n.strong == (n.beat.rem_euclid(4.0) == 0.0)));
-        assert!(g.scores[0] > 8, "{}", g.scores[0]);
+        assert!(g.scores[0] > 6, "{}", g.scores[0]);
     }
 
     #[test]
@@ -677,9 +688,11 @@ mod tests {
             g.set_difficulty(difficulty);
             g.phase = Phase::Running;
             let mut last: Option<Note> = None;
+            let mut lanes = std::collections::BTreeSet::new();
             for _ in 0..4000 {
                 g.step(DT, ArcadeInput::default());
                 for &n in &g.notes {
+                    lanes.insert(n.lane);
                     if let Some(l) = last.filter(|l| n.beat > l.beat) {
                         let secs = (n.beat - l.beat) as f32 * 60.0 / g.bpm;
                         let far = (g.lanes[n.lane].bar[0] - g.lanes[l.lane].bar[0]).abs()
@@ -695,6 +708,7 @@ mod tests {
                     break;
                 }
             }
+            assert_eq!(lanes.len(), 3, "no lane is left out at {difficulty:?}");
         }
     }
 

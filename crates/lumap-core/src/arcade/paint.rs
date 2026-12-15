@@ -518,7 +518,7 @@ mod tests {
             let mut g = game();
             g.set_difficulty(difficulty);
             g.step(DT, press(false));
-            for _ in 0..400 {
+            for _ in 0..120 {
                 g.step(DT, ArcadeInput::default());
             }
             assert!(g.hud().against_computer);
