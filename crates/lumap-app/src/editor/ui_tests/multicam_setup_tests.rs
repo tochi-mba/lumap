@@ -451,6 +451,7 @@ fn opening_the_checks_does_not_spend_an_action_camera_s_one_picture() {
             kind,
             role: CameraRole::SecondView,
             view: CameraView::default(),
+            beam_dimming: false,
         });
     });
     click(&mut h, CHECK_AND_FINE_TUNE);
