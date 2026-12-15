@@ -36,6 +36,18 @@ file), a strip of the 24 hours where several parts of the day are picked at once
 clears them), and its *Layers*: looks over it, each shown or hidden, with its own strength,
 blend and place.
 
+## Easy to see, by day and by night
+
+Three things on the Ambient card:
+
+- *Adapt to room light* makes the pieces bolder in a bright room, and dimmer and warmer in a dark
+  one. lumap knows how bright the room is from the camera, while the projectors are black, or from
+  the light sensor of a phone on the [phone remote](../interactive/phone-remote.md). It is off until
+  you tick it.
+- *Check legibility* looks for pieces that spill past their surface, words too small or too blurred
+  to read, and light smeared over a ledge.
+- *Hold it off* keeps the ambient scene off the wall, even when the room is quiet.
+
 ## Time and deleted things
 
 A clock shows the computer's local time and follows summer time. A piece whose surface or

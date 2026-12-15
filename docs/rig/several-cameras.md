@@ -7,8 +7,8 @@ related: [action-camera.md, beam-dimming.md, scan.md, ../interactive/audience-vi
 Add a second camera that sees what the first one cannot.
 
 One camera is all lumap needs, and with one camera nothing on this page changes anything.
-A second camera somewhere else sees what the first cannot (the side of a box, under a shelf,
-through glare on a glossy door). The reasoning behind the design is in
+A second camera somewhere else sees what the first cannot: its **blind spots**, where something stands
+in front of the wall (the side of a box, under a shelf) or a glossy door glares. The reasoning behind the design is in
 [plans/multi-camera.md](../plans/multi-camera.md).
 
 ## Adding a camera

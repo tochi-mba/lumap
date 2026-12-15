@@ -14,7 +14,8 @@ mapped surfaces. Everything is under **Interactive -> Game Mode -> For game deve
 The button opens a dialog:
 
 - **Packs**: *Baked warps for every projector*, *Unity Built-in pipeline*, *Unity URP*,
-  *Unity HDRP*, *Godot 4*. All are ticked to start with.
+  *Unity HDRP*, *Godot 4*. All are ticked to start with. **URP** and **HDRP** are Unity's two newer ways
+  of drawing a scene; you chose one, or the built-in one, when you made the Unity project.
 - **Surface roles**: a *Role of \<surface>* menu for each surface. *Auto (...)* keeps the role
   the surface's name suggests (a surface called `door-left` is a door); any other choice is kept
   with the show (`[game.surface_roles]`), undoes like any edit, and follows a rename. Room
@@ -26,7 +27,7 @@ The button opens a dialog:
 | `stage.json` | The room for a game, version 2 (below). |
 | `stage_template.png` | Every surface to scale, to line a scene up on. |
 | `baked_warp.json`, `warp_<projector>.png`, `blend_<projector>.png` | Each projector's warp (16-bit positions split over two bytes) and edge blend, to play mapped without lumap running. |
-| `unity/*.cs` | `LumapStage` (loads stage.json, sizes the RenderTexture, reloads on change), `LumapVisionOsc` (camera and phone gamepad over OSC), `LumapHaptics` (rumble and light bar), `LumapBakedWarpBinder` (feeds a warp material), `LumapRoomBreaker`. |
+| `unity/*.cs` | `LumapStage` (loads stage.json, sizes the [RenderTexture](https://docs.unity3d.com/ScriptReference/RenderTexture.html), reloads on change), `LumapVisionOsc` (camera and phone gamepad over OSC), `LumapHaptics` (rumble and light bar), `LumapBakedWarpBinder` (feeds a warp material), `LumapRoomBreaker`. |
 | `unity/builtin`, `unity/urp`, `unity/hdrp` | The baked warp shader for each pipeline. |
 | `godot/` | `lumap_stage.gd`, `lumap_osc.gd` and `lumap_baked_warp.gdshader`. |
 | `README.md` | What is in the kit, for this room: canvas size, Spout name, ports, each surface's role. |

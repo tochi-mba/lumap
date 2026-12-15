@@ -33,6 +33,19 @@ that does not fit the scanned wall: light across a step or into a blend's soft e
 paint, hard edges that miss the room's, lines too thin for the focus. It is advice, and the same the
 Go live check gives.
 
+## When the projector moves later
+
+While the [ambient scene](../ambient/room-switch.md) is up and a camera is set, lumap checks one
+scanned projector every three minutes, with a short white and black picture. A slip of a few pixels
+is put right by itself, and a message says so. After a bigger move a bar says *The projector moved*,
+with these choices:
+
+- *Re-fit* shifts your surfaces by as much as the projector moved.
+- *Redesign* offers a new place for each piece that no longer lands on its own face of the wall. You
+  see the proposals first; *Apply redesign* takes them, *Hand to lab* copies a note about the move
+  for a script.
+- *Ignore* leaves everything as it is.
+
 ## Before going live
 
 **Before going live** the check adds a camera line: *Check with the camera* tests that each

@@ -10,9 +10,10 @@ The controls are on the controller card, in the Interactive workspace.
 
 ## Haptic clip studio
 
-A clip is a rumble shaped over time: keyframes for the heavy (left) and light (right) motor,
-each reached by a step, a ramp or a smooth ease, gated by a pulse rate with its own duty
-cycle. Pick a preset (Tap, Heartbeat, Ramp up, Fade out, Engine, Sweep left to right,
+A clip is a rumble shaped over time. You set **keyframes** for the heavy (left) and the light (right)
+motor: points where you say how strong the rumble is at that moment. lumap fills in between, with a
+step, a ramp or a smooth ease. The rumble can also pulse: the pulse rate says how often, and the
+**duty** how much of each pulse is on rather than off. Pick a preset (Tap, Heartbeat, Ramp up, Fade out, Engine, Sweep left to right,
 Thunder), set the pulse rate and duty, watch both curves, and *Play clip* on Player 1 at the
 Vibration strength. Games and OSC play a preset, or a clip saved with the show, with
 `/game/rumble clip:<name>`, for example `clip:heartbeat`. Case does not matter, and a saved clip

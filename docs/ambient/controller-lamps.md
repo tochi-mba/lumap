@@ -28,7 +28,7 @@ Each lamp has a place of its own, kept with the show. The next day they are lamp
 soon as they are switched on, in any order; the card of an Xbox controller asks first whether it is
 still the same one. Every room effect that lights the wall round the
 controller does it for every lamp, and an arc in the Tesla coil buzzes only the lamp it struck. The
-Light Bridge lights all lamps in step.
+[Light Bridge](room-lamp.md#light-bridge) lights all lamps in step.
 
 Under *More* a lamp can have its own colour (untick *Glow with the room's colour*) and brightness.
 Switch off *Buzz when an arc strikes it* for one that might shake itself off its shelf.

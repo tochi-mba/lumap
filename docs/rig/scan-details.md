@@ -32,8 +32,8 @@ said about the room's light and how much of the view the projection fills.
 When a scan ends, lumap looks over what it read before it says
 it is done. It cuts the projector's picture into squares of about 64 pixels and scores each for
 doubt: places it read nothing or only guessed, places that read only the coarse stripes,
-readings that disagree with their neighbours, glare (the camera clipped white), places the
-daylight washed out, places too dark to read, and the edges of things standing in front of
+readings that disagree with their neighbours, glare (places **clipped** in the photo: so bright that
+they are plain white, with nothing left to read), places the daylight washed out, places too dark to read, and the edges of things standing in front of
 others, with a little more weight where a surface's outline runs. Doubtful squares of the same
 kind join into boxes, and the worst are checked again close up, one by one, each with settings
 of its own: glare is lit dimmer (a glossy white box at 110 of 255, or lower where it still

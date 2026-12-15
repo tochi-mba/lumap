@@ -8,11 +8,10 @@ Draw on the wall with a pinch, and drag corners from where you stand.
 
 ## Hands
 
-Hands are followed by two small models from Google MediaPipe (a palm detector and a hand
-landmark model, Apache-2.0), in the ONNX versions published by OpenCV Zoo. The installer puts
-them in a `models` folder beside `lumap.exe`; `installer/fetch-models.ps1` downloads them, each
-pinned to one revision and checked against a SHA-256. lumap runs them itself, on this computer;
-the `LUMAP_MODELS` environment variable points at another folder.
+lumap follows your hands with two small model files that learned what a hand looks like (Google
+MediaPipe, Apache-2.0). The installer puts them in a `models` folder beside `lumap.exe`. They run on
+this computer, and no picture leaves it. The `LUMAP_MODELS` environment variable points at another
+folder. If you build lumap yourself, `installer/fetch-models.ps1` downloads them.
 
 **Paint with your hand** (Design, the *Room FX* group of the **Library**). Pinch thumb and finger to
 draw, open your hand to stop, make a fist to clear. Its panel has *Draw at this computer*: choose

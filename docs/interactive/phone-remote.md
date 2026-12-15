@@ -20,7 +20,9 @@ Run the show from a phone: scan a code, and choose what that phone may do.
 
 *Copy remote URL* puts the link on the clipboard for a message. The pairing PIN, typed into the page instead of scanning, always pairs the full remote. Stopping the remote makes new tokens, so every old link stops working.
 
-**Which network.** *Remote network* chooses the address the links point at. *Automatic* takes the network a phone is most likely on, and a VPN or a virtual switch (WSL, Hyper-V, Docker, Tailscale) only when the machine has nothing else; pick another when the phone is on a different one, and *Rescan networks* after plugging in a cable or joining another Wi-Fi. The choice is remembered.
+**Which network.** *Remote network* chooses the address the links point at. *Automatic* takes the network a phone is most likely on. It leaves out, unless there is nothing else, a **VPN** (a private tunnel over the internet, such as Tailscale) and the networks that programmers' tools make inside the computer (WSL, Hyper-V, Docker), because a phone cannot reach lumap through them. Pick another when the phone is on a different one, and *Rescan networks* after plugging in a cable or joining another Wi-Fi. The choice is remembered.
+
+**If the phone finds nothing.** The **firewall** is the part of Windows that decides which devices may reach a program. It asks once, the first time you start the remote: allow lumap on private networks. More in [Troubleshooting](../reference/troubleshooting.md#the-phone-remote-does-not-connect).
 
 **The page.** It stays in step with lumap over one live connection (no polling), so a change made anywhere shows on every phone at once. When the connection drops a slim *Reconnecting...* pill appears at the top, the controls stay where they are, and the page tries again by itself, waiting longer each time; nothing is connected while the phone's screen is off. A request that did not work says so in a line above the thumb bar. Sliders send while they are dragged, at most every 60 ms, and always their last value. Five tabs, each with its own thumb bar:
 

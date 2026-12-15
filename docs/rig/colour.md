@@ -7,8 +7,16 @@ related: [edge-blending.md, scan.md]
 Match the colour and the light of your projectors.
 
 Select a projector in Rig and open **Colour & white balance** in the right rail. It has the
-brightness, contrast and gamma of that projector (an output), its sharpness, and a gain for red,
-green and blue.
+brightness, contrast and gamma of that projector, its sharpness, and a gain for red, green and
+blue.
+
+- **Contrast** is how far apart dark and bright are. 1 leaves the picture as it is.
+- **Gamma** is how fast the picture goes from dark to bright in between. Change it until the middle
+  greys match the projector beside it. 1 leaves the picture as it is.
+- **Gain** is how strong one colour of light is. Turning red, green or blue up or down until white
+  looks the same on every projector is called **white balance**.
+
+Also on that card:
 
 - **Measure from white photo** sets the three gains from the photo the room scan took with the
   projector white, so a projector that is too blue matches the others. It needs a scan of that

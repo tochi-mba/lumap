@@ -7,8 +7,14 @@ related: [companion.md, ../developers/mcp.md]
 Ask Claude to change the show, and approve each change.
 
 **Lumap Co-Pilot.** *Menu > Lumap Co-Pilot* opens a drawer where Claude reads the show and
-changes it through the same commands as the editor (the `model` in the assistant settings,
-`claude-opus-5-5` by default; the key comes from `ANTHROPIC_API_KEY`). The answer streams in as it is written.
+changes it through the same commands as the editor (the `model` in the assistant settings, `claude-opus-5-5` by default).
+
+You need an **API key** from Anthropic, the company that makes Claude. An **API** is the door through
+which one program asks another to do something; the key is your password for that door, and what the
+Co-Pilot uses is charged to the account the key belongs to. Put it in the `ANTHROPIC_API_KEY`
+environment variable before you start lumap, and never in a show file.
+
+The answer streams in as it is written.
 Every change is tried first without touching the show: its card lists what would change
 (`surfaces[logo].opacity: 1 -> 0.25`) and draws the touched surfaces as a translucent ghost
 over the projector (and in place on the Map canvas and the Stage view), and nothing happens until you press **Approve** (or **Deny**). Read-only

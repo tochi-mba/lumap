@@ -6,6 +6,9 @@ related: [mcp.md, ../reference/cli.md]
 
 Drive the whole editor from a script on the same computer.
 
+A script talks to lumap over **HTTP**, the way a web browser asks for a page, and the answers are
+**JSON**, a plain-text way to write down lists of things and their values.
+
 Start `lumap --lab` to open the normal editor with a local automation service. It listens only
 on `127.0.0.1`, rejects browser-originated requests, and requires the random token written to
 the platform data folder under `lumap/lab/session.json`. The token and camera images stay on the

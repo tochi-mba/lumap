@@ -43,8 +43,8 @@ everything standing off the wall shaded by how far it stands off (point at it fo
 in projector pixels; *Relief* turns the shading off). Beside it: how
 much of the projector the camera saw, the surfaces found, how long the scan took. *See them in
 Design*, *Use measured blends* and *Close* are where they were.
-At the same moment the scanned projectors play it **on the real wall** for a few seconds: a
-line of light crosses the wall and leaves the room's edges glowing exactly on the real edges,
+At the same moment the scanned projectors play it **on the real wall** for a few seconds. This is
+the **reveal**: a line of light crosses the wall and leaves the room's edges glowing exactly on the real edges,
 then the found outlines draw on, and the show comes back. It is the proof that lumap knows the
 room, and an honest check: outlines that sit beside the real edges mean the camera or the
 projector moved, so scan again. *Show it on the wall* plays it again. It never plays in show

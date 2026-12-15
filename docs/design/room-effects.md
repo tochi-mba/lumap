@@ -6,6 +6,15 @@ related: [../rig/scan.md, design-on-the-room.md, looks.md]
 
 Light, snow, water and shadows that follow the real shape of the room.
 
+These effects need a [scan](../rig/scan.md), and they use what it found:
+
+- a **ledge** is the top edge of something that stands out from the wall, such as a shelf or a door
+  frame. Snow settles on it. A thin one is called a **lip**;
+- a **depth step** is a place where the wall suddenly goes back or comes forward, such as the side of
+  a cupboard;
+- **keep-dark clutter** is a busy place, such as cables or a full shelf, that looks bad with light on
+  it. The effects stay off it.
+
 **Room content** (Design ▸ *Library*, filter *Room FX*). Trace the room, Letters, Shadow fill, Shadow
 monsters, Snow that settles, Bouncing light, Marble run, Cascade and pool, Bioluminescent
 overgrowth, Room wave tank, Perching fireflies; Paint with light (a phone torch, laser

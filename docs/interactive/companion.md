@@ -6,6 +6,9 @@ related: [co-pilot.md, ../developers/companion.md]
 
 Put a talking character on the wall.
 
+Two words on the card: **TTS** is text to speech, the computer reading words out loud.
+**Speech-to-text** is the other way round, a program that writes down what you say.
+
 **AI Companion (`lumap.companion.v1`).** The Interactive workspace's *AI Companion* card plugs any
 assistant (HTTP/OSC/Lab or Python/Node SDK) into mapped room surfaces with an uploaded face or
 expressive avatar, speech bubbles + TTS, camera user tracking, automatic blurry/shadowed/cluttered/user

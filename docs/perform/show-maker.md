@@ -18,7 +18,8 @@ in red ("box is out of focus: no text or thin lines"), and also name a surface t
 badly over (clipped, washed out by daylight, or soft); hover for the whole story.
 
 With songs in the Music card the show is a choreography. lumap listens to each song for its
-tempo, its bars and how loud each stretch is. Scenes change on the first beat of a phrase;
+**tempo** (how fast it is, in beats per minute or **BPM**), its **bars** (groups of beats, four in
+most songs) and how loud each stretch is. Scenes change on the first beat of a phrase;
 quiet passages get slow fades and calm looks (stars, aurora, rain, candlelight), loud ones get
 fast cuts, busy looks and a hit of light on every bar; looks with a pulse (the disco floor, the
 edge chase) keep the song's own beat: the floor changes on the kick, after a GO, a scrub and a

@@ -27,8 +27,8 @@ the whole picture, and the badge beside the switch says what it decided:
   open, or its pictures stopped coming for three seconds, as a phone webcam's do). Presence
   then decides nothing: the scene stays as bright as it is set and the room is run by hand.
 
-It is debounced and has hysteresis, so a flicker never wakes a dark room and someone sitting
-still is not dimmed on: waking needs motion over *Wake threshold* that lasts *Wake after
+lumap waits a moment before it believes a change, so a flicker never wakes a dark room and someone
+sitting still is not dimmed on: waking needs motion over *Wake threshold* that lasts *Wake after
 motion for*; once awake, motion over the lower *Stay threshold* keeps the room awake.
 *Presence fade* is how long each change takes.
 

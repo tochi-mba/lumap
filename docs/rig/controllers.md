@@ -35,17 +35,18 @@ A game of your own sets the light bar and rumble over OSC; see
 
 ## Where controllers come from
 
-- **PlayStation controllers** (DualSense, DualShock 4) are reached directly, by USB or
-  Bluetooth. Each has its own light and rumble and is known by its address, so it is the same
+- **PlayStation controllers** are reached directly, by USB or Bluetooth: the **DualSense** of the
+  PlayStation 5 and the **DualShock 4** of the PlayStation 4. Each has its own light and rumble and is known by its address, so it is the same
   controller in any order and on any port. lumap keeps room for 16; how many a computer's
   Bluetooth keeps up with has not been measured.
-- **Xbox controllers** (XInput) appear by themselves, without light, touchpad or motion. Windows
-  has four places for them, so a fifth cannot be reached: a hint under the cards says so. Windows
+- **Xbox controllers** appear by themselves, without light, touchpad or motion. They come through
+  **XInput**, the way Windows talks to Xbox controllers. Windows has four places for them, so a fifth cannot be reached: a hint under the cards says so. Windows
   says only which place each is in, and the places can change when they are switched on again. If
   the show has a part for one, its card asks *Is this still Shelf?* and offers *Yes* or *No, it
   is Pad 2*, which swaps the two.
-- **DS4Windows** shows each PlayStation controller a second time as an Xbox one, and on its UDP
-  server (port 26760) with its touchpad, battery and address. lumap joins them, so one controller
+- **DS4Windows**, if you use that program, shows each PlayStation controller a second time as an Xbox
+  one, and on its UDP server (port 26760) with its touchpad, battery and address. **UDP** is a quick
+  way for programs to send each other small messages. lumap joins them, so one controller
   is one card. With the UDP server off nothing says that the two are the same, so lumap joins them
   once the same three things were pressed on both. Switch the server on later and each controller
   keeps its name, its seat and its part.
@@ -55,8 +56,8 @@ A game of your own sets the light bar and rumble over OSC; see
 
 ### Setting up DS4Windows
 
-- **Light bar colours.** Set your DS4Windows profile's Lightbar Mode to Passthru. Otherwise
-  DS4Windows paints the light bar blue again after lumap changes it.
+- **Light bar colours.** Set your DS4Windows profile's Lightbar Mode to **Passthru**, so DS4Windows
+  leaves the light alone. Otherwise it paints the light bar blue again after lumap changes it.
 - **Touchpad.** Switch on the UDP Server in DS4Windows' settings (`127.0.0.1:26760`) to steer the
   built-in game with the touchpad.
 - **Ports.** Leave DS4Windows' own OSC server and sender off, or move them away from ports 9000 and

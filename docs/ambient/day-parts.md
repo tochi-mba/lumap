@@ -20,3 +20,8 @@ on the piece; `until` may be past midnight).
 **Solar day parts.** Under *Ambient*, *Day parts* can stay on *Fixed hours* or switch to
 *Follow real sun* (NOAA calculation from latitude/longitude or a timezone guess) so Dawn,
 Golden hour, Dusk and Night move with today's real sunrise and sunset.
+
+## See another hour now
+
+*Preview an hour* shows how the scene looks at another time of day, without waiting for it: tick it
+and drag *Hour* from 0 to 24. Untick it to go back to the real time.
