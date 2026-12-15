@@ -280,6 +280,10 @@ impl LumapApp {
             self.panels.golive = true;
         }
         if k.escape {
+            // Placing a lamp by hand is given up before a tool is put down or a game ended.
+            if self.editor.game.pads.placing.take().is_some() {
+                return;
+            }
             if self.canvas.tool != super::canvas::Tool::Edit {
                 self.canvas.tool = super::canvas::Tool::Edit;
                 self.canvas.picked = None;

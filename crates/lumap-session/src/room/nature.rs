@@ -126,17 +126,17 @@ pub(super) fn render(
     } else {
         0.0
     };
-    // The Simulated Wall's light stands in for a controller nobody has located.
-    let pointer = signals
-        .sim_pointer
-        .filter(|(_, light)| *light)
-        .map(|([u, v], _)| [u * size.0 as f32, v * size.1 as f32]);
+    // A trigger held down goes on counting here, for each lamp its own.
+    let lamps = signals.lamps_px(size);
+    let lamps = lamps.iter().map(|l| room_fx::Lamp {
+        trigger: l.trigger.max(l.held),
+        ..*l
+    });
     let fields = Arc::clone(&nature.fields);
     let drive = Drive {
         fields: &fields,
         people,
-        controller: signals.controller_px(size).or(pointer),
-        controller_rgb: signals.controller_rgb,
+        lamps: lamps.collect(),
         trigger: signals.trigger_pulse.max(signals.trigger_held),
         audio: signals.audio_drive(react),
         beat: signals.beat_pulse * react,
@@ -276,8 +276,12 @@ mod tests {
     #[test]
     fn the_room_s_signals_reach_the_simulation() {
         let mut inputs = Inputs::default();
-        inputs.signals.controller_pos = Some([0.5, 0.8]);
-        inputs.signals.trigger_held = 1.0;
+        let lamp = room_fx::Lamp {
+            pos: [0.5, 0.8],
+            held: 1.0,
+            ..room_fx::Lamp::default()
+        };
+        inputs.signals.lamps = [lamp].into_iter().collect();
         inputs.signals.beat_pulse = 1.0;
         let loud = RoomTuning {
             audio_react: 1.0,

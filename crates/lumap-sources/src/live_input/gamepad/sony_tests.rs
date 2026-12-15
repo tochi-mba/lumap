@@ -34,6 +34,13 @@ fn link(pid: u16, out_len: u16) -> HidLink {
 }
 
 /// The bytes of an `H <hex> <idx>` command and the handle it is for.
+/// One handle open, the others not.
+fn only(idx: usize, link: HidLink) -> [Option<HidLink>; MAX_SONY] {
+    let mut links = [None; MAX_SONY];
+    links[idx] = Some(link);
+    links
+}
+
 fn report_of(cmd: &str) -> (Vec<u8>, u8) {
     let mut p = cmd.split_whitespace();
     assert_eq!(p.next(), Some("H"));
@@ -66,7 +73,7 @@ fn helper_lines_carry_the_handle_its_product_its_mac_and_the_last_report() {
     for bad in [
         "X 1 0 0",
         "S",
-        "S 9 3302:48 - -",
+        "S 16 3302:48 - -",
         "S 0 0 - -",
         "S x 3302:48 - -",
     ] {
@@ -98,6 +105,7 @@ fn sony_pads_take_the_free_pad_numbers_and_rumble_through_their_handle() {
         key: ControllerKey::Slot(0),
         slot: 0,
         rumble_slot: Some(0),
+        light: None,
         state: GamepadState {
             connected: true,
             source: GamepadSource::XInput,
@@ -122,7 +130,12 @@ fn sony_pads_take_the_free_pad_numbers_and_rumble_through_their_handle() {
     assert_eq!(devs[2].slot, 2);
     assert_eq!(sony_index(devs[2].rumble_slot), Some(3));
     assert_eq!(sony_index(Some(0)), None);
-    assert_eq!(sony_index(Some(SONY_RUMBLE_BASE + 4)), None);
+    assert_eq!(
+        devs[2].light,
+        Some(3),
+        "its light bar is on the same handle"
+    );
+    assert_eq!(sony_index(Some(SONY_RUMBLE_BASE + 16)), None);
     assert_eq!(sony_index(None), None);
 }
 
@@ -132,7 +145,7 @@ fn a_dualsense_takes_motors_and_light_bar_in_one_report_sent_on_change() {
     let mut pads = HidPads::default();
     // Nothing asked of it yet: nothing is sent, even once it links.
     assert!(pads.tick(t0, true).is_empty());
-    pads.set_links(&[Some(link(DUALSENSE_PID, 48)), None, None, None]);
+    pads.set_links(&only(0, link(DUALSENSE_PID, 48)));
     assert_eq!(pads.first_open(), Some(0));
     assert!(pads.tick(t0, true).is_empty());
 
@@ -161,7 +174,7 @@ fn a_dualsense_takes_motors_and_light_bar_in_one_report_sent_on_change() {
     // Linking again (unplugged and back) resends the colour.
     pads.set_links(&[None; MAX_SONY]);
     assert!(pads.tick(t0, true).is_empty(), "closed: nothing to send to");
-    pads.set_links(&[Some(link(DUALSENSE_PID, 78)), None, None, None]);
+    pads.set_links(&only(0, link(DUALSENSE_PID, 78)));
     let (r, _) = report_of(&pads.tick(t0, true)[0]);
     assert_eq!(r.len(), dualsense::BT_OUTPUT_LEN, "Bluetooth now");
     assert_eq!(&r[47..50], &[10, 20, 30]);
@@ -171,8 +184,8 @@ fn a_dualsense_takes_motors_and_light_bar_in_one_report_sent_on_change() {
 fn a_pulsed_rumble_turns_the_motors_on_and_off_and_stop_all_ends_it() {
     let t0 = Instant::now();
     let mut pads = HidPads::default();
-    pads.set_links(&[None, Some(link(DS4_PIDS[1], 32)), None, None]);
-    assert!(!pads.is_open(0) && pads.is_open(1) && !pads.is_open(9));
+    pads.set_links(&only(1, link(DS4_PIDS[1], 32)));
+    assert!(!pads.is_open(0) && pads.is_open(1) && !pads.is_open(99));
     assert_eq!(pads.first_open(), Some(1));
     // 10 Hz: a 100 ms period, on for the first 55 ms; never-asked colour is lumap's orange.
     pads.rumble(1, 1.0, 1.0, 1000, 10.0, t0);
@@ -186,17 +199,58 @@ fn a_pulsed_rumble_turns_the_motors_on_and_off_and_stop_all_ends_it() {
     assert_eq!((r[4], r[5]), (0, 0));
     let (r, _) = report_of(&pads.tick(t0 + Duration::from_millis(110), true)[0]);
     assert_eq!((r[4], r[5]), (255, 255));
-    // With an XInput pad live, DS4Windows keeps the motors.
-    let (r, _) = report_of(&pads.tick(t0 + Duration::from_millis(115), false)[0]);
-    assert_eq!(r[1], 0x06);
+    // With an XInput pad live, DS4Windows keeps the motors of every pad it shows; one that is
+    // asked to rumble through its own handle is not one of them.
+    assert!(pads.tick(t0 + Duration::from_millis(115), false).is_empty());
+    let mut quiet = HidPads::default();
+    quiet.set_links(&only(1, link(DS4_PIDS[1], 32)));
+    quiet.set_lightbar(1, [1, 2, 3], 0, 0);
+    let (r, _) = report_of(&quiet.tick(t0, false)[0]);
+    assert_eq!(r[1], 0x06, "the light bar alone");
     pads.stop_all(t0 + Duration::from_millis(120));
     let (r, _) = report_of(&pads.tick(t0 + Duration::from_millis(120), true)[0]);
     assert_eq!((r[4], r[5]), (0, 0));
     // Asking a handle that does not exist does nothing.
-    pads.rumble(9, 1.0, 1.0, 100, 0.0, t0);
-    pads.set_lightbar(9, [1, 1, 1], 0, 0);
+    pads.rumble(99, 1.0, 1.0, 100, 0.0, t0);
+    pads.set_lightbar(99, [1, 1, 1], 0, 0);
     // Broken strengths read as off.
     pads.rumble(1, f32::NAN, 2.0, 100, f32::INFINITY, t0);
     let (r, _) = report_of(&pads.tick(t0, true)[0]);
     assert_eq!((r[4], r[5]), (255, 0), "light 1.0 clamped, heavy NaN off");
+}
+
+#[test]
+fn each_pad_finds_its_own_handle_by_its_address_and_a_doubtful_one_is_left_dark() {
+    let mac = |n: u8| [n, 1, 2, 3, 4, 5];
+    let pad = |n: u8, rumble_slot: Option<u8>| ControllerDevice {
+        key: ControllerKey::Mac(mac(n)),
+        slot: n,
+        rumble_slot,
+        light: None,
+        state: GamepadState {
+            connected: true,
+            ..GamepadState::default()
+        },
+    };
+    let mut unknown = pad(9, Some(2));
+    unknown.key = ControllerKey::Slot(2);
+    // Two DS4Windows pads (one with no XInput slot), the handles opened in another order, one
+    // handle whose pad nobody knows, and an Xbox pad.
+    let handles = [(0, Some(mac(2))), (3, None), (7, Some(mac(1)))];
+    let mut devs = [pad(1, Some(0)), pad(2, None), unknown];
+    claim_handles(&mut devs, &handles);
+    assert_eq!(devs.map(|d| d.light), [Some(7), Some(0), None]);
+    assert_eq!(
+        devs.map(|d| d.rumble_slot),
+        [Some(0), Some(SONY_RUMBLE_BASE), Some(2)],
+        "only a pad with no XInput slot rumbles through its handle"
+    );
+    assert_eq!(spare_handle(&devs, &handles), Some(3));
+    // Alone with that one handle, it is its own as far as anybody can tell.
+    let mut alone = [unknown];
+    claim_handles(&mut alone, &[(3, None)]);
+    assert_eq!(alone[0].light, Some(3));
+    let mut alone = [unknown];
+    claim_handles(&mut alone, &[]);
+    assert_eq!(alone[0].light, None);
 }

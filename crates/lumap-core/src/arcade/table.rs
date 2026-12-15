@@ -4,6 +4,7 @@
 //! its own rules; [`table_game`] gives it the rest of [`super::RoomGame`].
 
 use super::geom;
+use super::players::PLAYER_COLOURS;
 use super::render::{depth_in, hud_scale, turn_of, Canvas};
 use super::types::SurfaceZone;
 use super::{picture_shape, ArcadeInput, ArcadeSfx, Difficulty, FRAME_HEIGHT, SURE_OF_PLAYER};
@@ -35,9 +36,9 @@ const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 pub(super) const WHITE: [u8; 3] = [255, 255, 255];
 pub(super) const GOLD: [u8; 3] = [250, 204, 21];
 /// Player 1's colour.
-pub(super) const P1: [u8; 3] = [232, 111, 44];
+pub(super) const P1: [u8; 3] = PLAYER_COLOURS[0];
 /// Player 2's colour.
-pub(super) const P2: [u8; 3] = [56, 189, 248];
+pub(super) const P2: [u8; 3] = PLAYER_COLOURS[1];
 /// The score's letters.
 const LETTERS: [u8; 3] = [236, 240, 245];
 

@@ -247,9 +247,15 @@ action list.
   projector's pixels spread on it than on the main wall) and `shallow` (over 2.5: the light
   grazes it and nothing drawn there reads).
 - `POST /lab/realign` performs the drift check and re-alignment.
-- `POST /lab/locate_controller` flashes the DualShock 4 lightbar off then full white, finds it in
-  the camera view, projects it onto any scanned projector & surface, and returns
-  `{"ok": true, "location": ...}` (stored in `[game].controller_location` and `stage.json`).
+- `POST /lab/locate_controller` finds the lamps in the room one after another: every light bar
+  goes dark, one is lit white, the camera finds it, and its place is put on any scanned
+  projector and surface. With no body it is every lamp that is switched on (with no lamp chosen,
+  the one controller); `{"pad": "Shelf"}` is one, by its name, its id or its number as a lamp. It
+  returns `{"ok": true, "location": ..., "lamps": [...]}`: `location` is the place of the first
+  lamp that has one, and `lamps` has every lamp with its `number`, `id`, `name`, `here` and
+  `location`. Places are kept in the show (`[[game.lamps]]`, or `[game].controller_location`
+  with no lamp chosen) and in `stage.json`. `GET /lab/state` has `game.controllers` (every
+  controller with its name, role and battery) and `game.lamps`.
 - `POST /lab/preview` takes `{"projector": "<id>", "png": "<base64 PNG>", "seconds": 1.2}`,
   displays the image on `projector`, waits `seconds` (scaled up for measured camera lag when
   needed) until exposure settles, photographs it through the camera, clears the projector back to

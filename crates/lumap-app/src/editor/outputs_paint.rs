@@ -177,7 +177,7 @@ pub(super) fn paint_reveal(
     id: &str,
     moment: reveal::Moment,
     scan: &Arc<ScanData>,
-    controller: Option<[f32; 2]>,
+    lamps: &[[f32; 2]],
     cache: &mut Option<(usize, egui::TextureHandle)>,
 ) {
     let key = Arc::as_ptr(scan) as usize;
@@ -208,7 +208,7 @@ pub(super) fn paint_reveal(
             found,
             size,
             1.0,
-            controller,
+            lamps,
         );
     }
 }

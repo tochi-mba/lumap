@@ -20,7 +20,8 @@ mod handles_draw;
 mod idle;
 mod journal;
 mod lab;
-pub(crate) mod light_bridge;
+pub(crate) mod lamp_marks;
+mod light_bridge;
 mod live;
 mod live_camera;
 mod live_gamepad;
@@ -496,6 +497,7 @@ impl LumapApp {
             .sticks
             .rests
             .clone_from(&settings.stick_rests);
+        self.editor.game.pads.book.clone_from(&settings.pads);
         self.settings = settings;
         if let Some(news) = self.updater.startup(&mut self.settings.update) {
             self.editor.status = news;
@@ -508,11 +510,13 @@ impl LumapApp {
         let changed = self.settings.show_grid != self.canvas.show_grid
             || self.settings.snap != self.canvas.handles.snap
             || self.settings.edit_on_wall != self.editor.edit_on_wall
-            || self.settings.stick_rests != self.editor.game.sticks.rests;
+            || self.settings.stick_rests != self.editor.game.sticks.rests
+            || self.settings.pads != self.editor.game.pads.book;
         if changed {
             self.settings
                 .stick_rests
                 .clone_from(&self.editor.game.sticks.rests);
+            self.settings.pads.clone_from(&self.editor.game.pads.book);
             self.settings.show_grid = self.canvas.show_grid;
             self.settings.snap = self.canvas.handles.snap;
             self.settings.edit_on_wall = self.editor.edit_on_wall;
@@ -534,6 +538,7 @@ impl LumapApp {
     pub fn perform(&mut self, action: Pending) {
         match action {
             Pending::Close => {
+                self.leave_lights_on();
                 self.close_confirmed = true;
                 self.editor.osc = None;
             }
@@ -639,6 +644,9 @@ impl LumapApp {
             return;
         }
         self.editor.write_kept(f64::INFINITY);
+        if !self.editor.dirty {
+            self.leave_lights_on();
+        }
         self.remember_window_size(ctx, Instant::now(), true);
         if self.editor.dirty && self.editor.pending.is_none() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);

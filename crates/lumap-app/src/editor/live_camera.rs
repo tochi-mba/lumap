@@ -449,15 +449,22 @@ impl LumapApp {
                     self.editor.status =
                         "Will locate controller right after the scan finishes.".into();
                 } else {
-                    self.live.beacon_dark_hold = false;
-                    self.live.beacon = Some(scan::beacon::BeaconScan::start(now));
+                    let lamps = self.editor.lamps_to_locate();
+                    self.start_locating(lamps, now);
                 }
             } else {
                 self.live.beacon = None;
                 self.live.reveal_after_beacon = false;
                 self.editor.game.beacon_view = None;
-                self.live.beacon_dark_hold = true;
-                self.extinguish_controller_lightbar();
+                // The lamps light up again, unless a scan may follow.
+                self.live.beacon_dark_hold = self.panels.scan_sheet;
+            }
+        }
+        if let Some(id) = &actions.locate_lamp {
+            if self.optical_scan_active() {
+                self.editor.status = "The camera is busy: locate the lamp when it is done.".into();
+            } else {
+                self.start_locating(vec![id.clone()], now);
             }
         }
         let Some((kind, projector)) = actions.scan.clone() else {
@@ -468,10 +475,16 @@ impl LumapApp {
             self.panels.error = Some(e);
         } else if kind != Kind::Drift
             && self.panels.locate_after_scan
-            && self.editor.game.gamepad_state.connected
+            && self.editor.lamps_to_look_for()
         {
             self.live.pending_controller_scan = true;
         }
+    }
+
+    /// Starts finding the controllers `lamps` by their light bars, one after another.
+    fn start_locating(&mut self, lamps: Vec<String>, now: Instant) {
+        self.live.beacon_dark_hold = false;
+        self.live.beacon = Some(scan::beacon::BeaconScan::start(lamps, now));
     }
 
     /// The scan in progress or just finished.
@@ -674,6 +687,7 @@ mod tests {
     use crate::editor::Editor;
     use lumap_core::game::{ControllerLocation, LampMode};
     use lumap_core::project::demo_project;
+    use lumap_session::state::lamps::Lighting;
 
     #[test]
     fn presence_reads_only_a_fresh_report_that_measured_the_room() {
@@ -700,6 +714,12 @@ mod tests {
         assert!(presence_reading(&vision::Seen::default(), true, t0).is_none());
     }
 
+    /// What the lamp shows at `now`.
+    fn shown(app: &mut LumapApp, now: Instant) -> [u8; 3] {
+        let _ = app.resolve_lighting(now);
+        app.editor.game.active_lightbar
+    }
+
     #[test]
     fn resolve_lightbar_enforces_scan_dark_hold_and_sweep_synced_reveal() {
         let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
@@ -723,16 +743,14 @@ mod tests {
             rgba: vec![0; 8 * 8 * 4],
         });
         app.editor.scan_pattern = Some(("left".into(), frame));
-        let ((rgb, ..), imm) = app.resolve_lightbar_target(t0);
-        assert_eq!(rgb, [0, 0, 0]);
-        assert!(imm);
+        assert_eq!(app.resolve_lighting(t0), (Lighting::Dark, true));
         assert_eq!(app.editor.game.lamp_owner, "Scan dark");
         app.editor.scan_pattern = None;
 
-        // 2. Post-beacon dark hold stays off on Setup until user leaves Setup or edits lamp.
+        // 2. After locating, the light stays out while the scan sheet is up.
         app.live.beacon_dark_hold = true;
-        let ((rgb, ..), _) = app.resolve_lightbar_target(t0);
-        assert_eq!(rgb, [0, 0, 0]);
+        app.panels.scan_sheet = true;
+        assert_eq!(app.resolve_lighting(t0).0, Lighting::Dark);
 
         // 3. Active reveal overrides dark hold & sweeps SIGNAL colour + dims cleanly.
         app.editor.reveal = Some(scan::reveal::Reveal::new(
@@ -740,19 +758,18 @@ mod tests {
             Vec::new(),
             t0,
         ));
-        let ((before_hit, ..), _) = app.resolve_lightbar_target(t0 + Duration::from_millis(200));
+        let before_hit = shown(&mut app, t0 + Duration::from_millis(200));
         assert_eq!(before_hit, [0, 0, 0]);
-        let ((at_hit, ..), _) = app.resolve_lightbar_target(t0 + Duration::from_millis(1210));
+        let at_hit = shown(&mut app, t0 + Duration::from_millis(1210));
         assert!(at_hit[0] > 150 && at_hit[1] > 180, "got {at_hit:?}");
         assert_eq!(app.editor.game.lamp_owner, "Scan reveal");
-        let ((fading, ..), _) = app.resolve_lightbar_target(t0 + Duration::from_millis(3200));
+        let fading = shown(&mut app, t0 + Duration::from_millis(3200));
         assert!(fading[1] < at_hit[1] && fading[1] > 0);
         app.editor.reveal = None;
 
-        // 4. Leaving Rig (with scan sheet closed) clears dark hold back to configured lamp.
-        app.panels.workspace = Workspace::Perform;
+        // 4. With the scan sheet closed the configured lamp comes back.
         app.panels.scan_sheet = false;
-        let ((resumed, ..), _) = app.resolve_lightbar_target(t0 + Duration::from_secs(4));
+        let resumed = shown(&mut app, t0 + Duration::from_secs(4));
         assert_eq!(resumed, [10, 20, 30]);
         assert!(!app.live.beacon_dark_hold);
     }

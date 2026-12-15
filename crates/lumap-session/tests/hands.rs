@@ -6,7 +6,8 @@
 //! repository: `installer/fetch-models.ps1 -Destination models` gets them. Without them this
 //! says so and passes, unless `LUMAP_REQUIRE_MODELS` is set, as it is on CI's Linux runner.
 #![cfg(feature = "hands")]
-#![allow(clippy::unwrap_used)]
+// Without the models the tests say why they were skipped.
+#![allow(clippy::unwrap_used, clippy::print_stderr)]
 
 use lumap_core::geom::Vec2;
 use lumap_vision::hands::HandTracker;

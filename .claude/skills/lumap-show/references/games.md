@@ -126,13 +126,19 @@ non-blocking UDP OSC to `osc_host:osc_port`:
     `{"do": "notify", ...}`, or the card's tester), cues, Ambient transitions, camera zones/gestures,
     controller buttons, and time-of-day shifts to controller rumble, `"Notification"` priority
     lightbar flashes, projector wall toasts, cues, and parameters with per-rule cooldowns.
-  - **Controller Location Beacon Scan (`crates/lumap-app/src/editor/scan/beacon.rs`):** When a
-    controller is connected during a room scan, lumap offers `"Also locate controller light"`
-    before scanning (or a prompt card when the scan lands, plus a standalone 1-second locate
-    button in Setup and Step 4). `lumap_vision::spots::locate_beacon` turns the controller lightbar
-    dark -> bright white `[255, 255, 255]`, subtracts baseline frames, projects the centroid
-    through `Correspondence` onto mapped surfaces and `stage.json` (`controller_location`), and
-    marks the Map canvas with a `"DS4"` pin.
+  - **Any number of controllers, any number of them lamps** (`docs/controllers.md`): roles per
+    controller in `[[game.controller_roles]]`, each lamp's place, colour, brightness and buzz in
+    `[[game.lamps]]` (`lumap-core/src/game/lamps.rs`), what each light bar shows in
+    `lumap-session/src/state/lamps.rs`. To choose a lamp press *Use as a lamp* on its card.
+  - **A player who drops out** (`lumap-session/src/state/game_players.rs`): a built-in game holds
+    still and `GET /lab/state` says who in `game.waiting_for`. How many a game takes is
+    `lumap_core::arcade::most_players`, the players' colours `arcade::player_rgb`: a new game
+    gives its number there and draws with those colours.
+  - **Locating lamps (`crates/lumap-session/src/scan/beacon.rs`):** every light bar goes dark, one
+    lamp at a time turns white, `lumap_vision::spots::locate_beacon` finds it, and it is put on
+    the mapped surfaces and in `stage.json` (`lamps`; `controller_location` is the first).
+    `POST /lab/locate_controller` does all of them, `{"pad": "<name>"}` one. One that has no
+    light bar, or that the camera does not see, says so on its card and is placed by hand.
   - **DS4Windows 3.9.9 notes:** set DS4Windows Lightbar Mode to `Passthru` if DS4Windows' `DS4Win`
     mode resets custom colours; keep DS4Windows' optional `UseOSCServer`/`UseOSCSender` off (or
     off ports `9000`/`9001`) so lumap OSC (`9000`) and Vision OSC (`9001`) can bind cleanly.

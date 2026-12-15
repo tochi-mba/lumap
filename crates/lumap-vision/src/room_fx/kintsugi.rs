@@ -1,6 +1,6 @@
 //! Kintsugi ("Architectural kintsugi"): the room's seams (every edge the scan found, and every
 //! depth step it measured) are veins of gold, and waves of molten metal run along them from
-//! a point (the controller, once located, else one anchor after another), white-hot at the
+//! a point (each lamp in turn, once located, else one anchor after another), white-hot at the
 //! crest and cooling through gold and orange behind it, as gold glows when it is poured.
 //!
 //! A wave runs along the seams, not through the air: the time it reaches a seam pixel is the
@@ -43,7 +43,7 @@ pub struct Kintsugi {
     queue: BinaryHeap<Reverse<(u32, u32)>>,
     /// The current wave's origin and how long it has run, in seconds.
     wave: Option<([f32; 2], f32)>,
-    /// Which anchor the next wave starts from, with no controller.
+    /// Which lamp, or with none which anchor, the next wave starts from.
     next_anchor: usize,
     rng: Rng,
     /// The trigger was down last frame.
@@ -165,11 +165,13 @@ impl Kintsugi {
         self.wave = Some((origin, 0.0));
     }
 
-    /// Where the next wave starts: the controller when it is in the frame, else the next of
-    /// the scan's anchors, else a seam pixel picked at random.
+    /// Where the next wave starts: the lamps in the frame in turn (one whose trigger was just
+    /// pulled first), else the next of the scan's anchors, else a seam pixel picked at random.
     fn next_origin(&mut self, fields: &RoomFields, drive: &Drive<'_>) -> Option<[f32; 2]> {
-        if let Some(c) = drive.controller_in(self.width, self.height) {
-            return Some(c);
+        let lamps = drive.lamps.within(self.width, self.height);
+        if let Some(lamp) = lamps.whose_turn(self.next_anchor) {
+            self.next_anchor = self.next_anchor.wrapping_add(1);
+            return Some(lamp.pos);
         }
         let count = fields.anchors.points().count();
         if count > 0 {
@@ -246,6 +248,7 @@ impl Kintsugi {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
+    use super::super::Lamps;
     use super::*;
     use crate::image::Gray;
     use crate::room_fields::{Field, Layers};
@@ -348,7 +351,7 @@ mod tests {
         assert_eq!(k.seam_count(), 30, "one column of depth step");
         let mut out = Rgba::default();
         let drive = Drive {
-            controller: Some([40.5, 0.5]),
+            lamps: Lamps::one([40.5, 0.5], [0.0; 3]),
             dt: 0.1,
             ..Drive::default()
         };
@@ -365,7 +368,7 @@ mod tests {
         let mut people = Gray::new(60, 30);
         people.set(40, 20, 255);
         let pulled = Drive {
-            controller: Some([40.5, 29.5]),
+            lamps: Lamps::one([40.5, 29.5], [0.0; 3]),
             trigger: 1.0,
             people: Some(&people),
             ..drive

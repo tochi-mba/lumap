@@ -1,6 +1,6 @@
 ---
 id: sound-weather-all-round
-title: "Rain, wind, fire and night sounds surround you and never repeat"
+title: Rain, wind, fire and night sounds surround you and never repeat
 status: open
 priority: 2
 area: ambient

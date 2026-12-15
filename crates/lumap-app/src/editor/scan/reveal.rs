@@ -108,6 +108,16 @@ pub fn controller_on_projector(
     Some([(px as f32).clamp(0.0, 1.0), (py as f32).clamp(0.0, 1.0)])
 }
 
+/// Where every lamp located in `projector`'s beam is on its picture.
+#[must_use]
+pub fn lamps_on_projector(editor: &super::super::Editor, projector: &str) -> Vec<[f32; 2]> {
+    editor
+        .room_lamps()
+        .iter()
+        .filter_map(|l| controller_on_projector(l.place.as_ref()?, projector))
+        .collect()
+}
+
 /// Normalised horizontal sweep coordinate `0.0..=1.0` for `loc` across a playing `reveal`, falling
 /// back to the scanned footprint in camera coordinates if the controller sits just outside the
 /// decoded projector mask.
@@ -158,7 +168,7 @@ pub fn paint(
     found: &[Suggestion],
     size: (u32, u32),
     dark: f32,
-    controller: Option<[f32; 2]>,
+    lamps: &[[f32; 2]],
 ) {
     let signal = crate::theme::SIGNAL;
     let painter = painter.with_clip_rect(rect);
@@ -185,7 +195,7 @@ pub fn paint(
             );
         }
     }
-    if let Some([px, py]) = controller {
+    for &[px, py] in lamps {
         let intensity = controller_intensity(moment, px);
         if intensity > 0.01 {
             let center = egui::pos2(

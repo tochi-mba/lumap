@@ -17,10 +17,10 @@ use lumap_vision::{Gray, Rgba};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
-/// Bolts that struck the controller since the app last asked: what its rumble answers to.
-static BEACON_HITS: AtomicU32 = AtomicU32::new(0);
+/// The lamps bolts struck since the app last asked, a bit each: what their rumble answers to.
+static STRIKES: AtomicU32 = AtomicU32::new(0);
 
-/// The tap a controller feels when a Tesla arc strikes it: short and light, on the high motor.
+/// The tap a lamp feels when a Tesla arc strikes it: short and light, on the high motor.
 pub const ARC_TAP: RumblePulse = RumblePulse {
     left: 0.0,
     right: 0.4,
@@ -28,10 +28,10 @@ pub const ARC_TAP: RumblePulse = RumblePulse {
     rate_hz: 0.0,
 };
 
-/// A rumble for the controller when a Tesla arc has struck it since this was last asked, and
-/// `None` otherwise: the app sends it on (it honours blackout and the show's vibration).
-pub fn take_rumble() -> Option<RumblePulse> {
-    (BEACON_HITS.swap(0, Ordering::Relaxed) > 0).then_some(ARC_TAP)
+/// The lamps a Tesla arc has struck since this was last asked: bit `n` is the lamp numbered
+/// `n + 1`. The app taps each (it honours blackout and the show's vibration).
+pub fn take_strikes() -> u32 {
+    STRIKES.swap(0, Ordering::Relaxed)
 }
 
 /// Whether `effect` is one of the light and relief effects drawn here.
@@ -105,19 +105,13 @@ pub(super) fn render(
     let dt = frame.dt.max(0.0) * pace;
     fx.clock += dt;
     let signals = &inputs.signals;
-    // The Simulated Wall's light stands in for the controller when there is none.
-    let pointer = signals
-        .sim_pointer
-        .filter(|(_, light)| *light)
-        .map(|([u, v], _)| [u * size.0 as f32, v * size.1 as f32]);
     let tuning = frame.tuning.sane();
     let drive = Drive {
         color: frame.color,
         intensity: tuning.intensity,
         audio: signals.audio_drive(tuning.audio_react),
         respect_clutter: tuning.respect_clutter,
-        controller: signals.controller_px(size).or(pointer),
-        controller_rgb: signals.controller_rgb,
+        lamps: signals.lamps_px(size),
         trigger: signals.trigger_pulse,
         people: tuning.camera_react.then_some(frame.shadow),
         t: fx.clock,
@@ -131,10 +125,7 @@ pub(super) fn render(
         RoomEffect::RoomArcs => {
             let arcs = fx.arcs.get_or_insert_with(|| RoomArcs::new(&fields, 17));
             arcs.render(out, &fields, &drive);
-            let hits = arcs.take_beacon_hits();
-            if hits > 0 {
-                BEACON_HITS.fetch_add(hits, Ordering::Relaxed);
-            }
+            STRIKES.fetch_or(arcs.take_strikes(), Ordering::Relaxed);
         }
         RoomEffect::Kintsugi => fx
             .kintsugi
@@ -156,6 +147,7 @@ mod tests {
     use crate::room::LiveSignals;
     use lumap_core::project::SourceKind;
     use lumap_sources::Frame as Picture;
+    use lumap_vision::room_fx::Lamp;
 
     fn kind(effect: RoomEffect, tuning: RoomTuning) -> SourceKind {
         SourceKind::Room {
@@ -259,12 +251,25 @@ mod tests {
     }
 
     #[test]
-    fn an_arc_on_the_controller_asks_for_a_tap_and_a_paused_effect_holds_still() {
-        let _ = take_rumble();
+    fn an_arc_on_a_lamp_asks_for_its_tap_and_a_paused_effect_holds_still() {
+        let _ = take_strikes();
         let inputs = Inputs {
             scan: Some(scan()),
             signals: LiveSignals {
-                controller_pos: Some([0.5, 0.5]),
+                lamps: [
+                    Lamp {
+                        number: 1,
+                        pos: [0.5, 0.5],
+                        ..Lamp::default()
+                    },
+                    Lamp {
+                        number: 4,
+                        pos: [0.2, 0.5],
+                        ..Lamp::default()
+                    },
+                ]
+                .into_iter()
+                .collect(),
                 ..LiveSignals::default()
             },
             ..Inputs::default()
@@ -275,13 +280,13 @@ mod tests {
         };
         let k = kind(RoomEffect::RoomArcs, tuning);
         let mut state = State::default();
-        let mut tapped = false;
-        for _ in 0..90 {
+        let mut struck = 0;
+        for _ in 0..180 {
             render_room(&k, &inputs, &mut state, 1.0 / 30.0, 0.0, 0);
-            tapped |= take_rumble().is_some();
+            struck |= take_strikes();
         }
-        assert!(tapped, "a bolt struck the controller");
-        assert_eq!(take_rumble(), None, "taken");
+        assert_eq!(struck, 0b1_0010, "a bolt struck each lamp");
+        assert_eq!(take_strikes(), 0, "taken");
         assert!(!ARC_TAP.is_stop());
         // At speed 0 the contours' clock stands still.
         let still = SourceKind::Room {

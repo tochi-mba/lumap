@@ -156,6 +156,23 @@ pub(super) fn logs(query: &[(&str, &str)]) -> Result<LabRequest, Refusal> {
     })
 }
 
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct LocateBody {
+    #[serde(default)]
+    pad: Option<String>,
+}
+
+/// Parses `POST /lab/locate_controller`'s body: nothing, or `{"pad"}`.
+pub(super) fn parse_locate(body: &[u8]) -> Result<LabRequest, Refusal> {
+    let parsed = if body.iter().all(u8::is_ascii_whitespace) {
+        LocateBody::default()
+    } else {
+        serde_json::from_slice(body).map_err(|e| bad_json(&e))?
+    };
+    Ok(LabRequest::LocateController { pad: parsed.pad })
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PreviewBody {
