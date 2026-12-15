@@ -28,6 +28,8 @@ pub enum User {
     PaintHand,
     /// A room effect watches for people's shadows.
     Shadows,
+    /// It watches for people in a projector's beam, so that no light is in their eyes.
+    Beam,
     /// Zones and gestures drive something, or are being learned.
     Zones,
     /// A hand moves corners on the wall.
@@ -61,6 +63,7 @@ impl User {
             Self::PaintLight => "Following a light, for Paint.",
             Self::PaintHand => "Following a hand, for Paint.",
             Self::Shadows => "Watching for shadows, for a room effect.",
+            Self::Beam => "Keeping the projector's light out of people's eyes.",
             Self::Zones => "Watching your zones and gestures.",
             Self::Corners => "Following a hand, to move corners.",
             Self::Game => "Following a hand or a light, for the game.",
@@ -82,6 +85,7 @@ impl User {
                 | Self::PaintLight
                 | Self::PaintHand
                 | Self::Shadows
+                | Self::Beam
                 | Self::Zones
                 | Self::Game
                 | Self::Companion

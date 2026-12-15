@@ -297,7 +297,7 @@ fn preflight_projectors_row(ui: &mut egui::Ui, editor: &Editor) {
         .filter(|o| o.enabled && o.placement.is_some())
         .count();
     let msg = if total == 0 {
-        "No projector configured yet — lumap can add one when you scan.".to_string()
+        "No projector configured yet - lumap can add one when you scan.".to_string()
     } else if placed == 0 {
         "No projector is assigned to a secondary display yet (auto-placement will try when \
          scanning)."

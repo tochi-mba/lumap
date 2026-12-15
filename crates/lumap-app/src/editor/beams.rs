@@ -19,6 +19,13 @@ pub struct Beams {
     shares: HashMap<(String, String), (Arc<ScanData>, f64)>,
 }
 
+impl Beams {
+    /// True while the camera of slot `id` watches a beam.
+    pub(super) fn watches(&self, id: &str) -> bool {
+        self.watches.contains_key(id)
+    }
+}
+
 /// What a projector lights while nobody can say who stands in its beam, in words.
 const DARK: &str = "is dark until the camera's picture is back";
 

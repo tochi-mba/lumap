@@ -98,6 +98,9 @@ impl LumapApp {
         for slot in &setup.views {
             let key = slot.hub_key();
             let scans = matches!(slot.role, CameraRole::SecondView | CameraRole::AudienceView);
+            if self.live.beams.watches(&slot.id) {
+                users.push((key.clone(), User::Beam));
+            }
             users.extend(scanning.filter(|_| scans).map(|u| (key.clone(), u)));
             if rig && self.panels.cameras_ui.looking.contains(&slot.id) {
                 users.push((key, User::Preview));

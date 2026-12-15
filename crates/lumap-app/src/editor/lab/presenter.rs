@@ -1,4 +1,4 @@
-//! Presenter: shows the lab's work in the editor window the way a person clicking would look —
+//! Presenter: shows the lab's work in the editor window the way a person clicking would look -
 //! switches to the step, selects the target, scrolls the control into view through AccessKit, and
 //! draws a fading `SIGNAL` ring round it for ~700 ms.
 //!

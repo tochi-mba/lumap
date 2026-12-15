@@ -143,7 +143,7 @@ player*.
 ### The show stutters
 
 The status bar says *The computer is busy: playing at 14 fps*, and the go-live check says *The
-computer is busy (running at 14 fps ... — close heavy apps before going live)*, naming the
+computer is busy (running at 14 fps ... - close heavy apps before going live)*, naming the
 heaviest content.
 
 1. Close other heavy apps (browsers with video, games, screen recorders).
@@ -181,7 +181,7 @@ linked to this computer, then scan again.*
 ### A phone camera stops, freezes or shows black
 
 A phone used as a camera stops sending pictures when it locks, sleeps or gets hot. lumap says
-*Waiting for the camera — wake the phone and open its camera app*, or *the camera is sending
+*Waiting for the camera - wake the phone and open its camera app*, or *the camera is sending
 no picture. If it is a phone, its camera has paused: check it is unlocked, not too hot, and that
 no other app took it*. The camera's pill says *frozen*, *black*, *paused* or *no new pictures*, and lumap opens a
 camera that froze or went quiet again by itself.

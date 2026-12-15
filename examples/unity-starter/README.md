@@ -1,6 +1,6 @@
-# lumap Game Mode — Unity Starter
+# lumap Game Mode - Unity Starter
 
-Play games live across your calibrated projection-mapped surfaces on the same Windows PC — either with lumap's built-in **Room Breaker** game (**4 Show → Game Mode → Play Room Breaker**) or your own **Unity** project over Spout + OSC.
+Play games live across your calibrated projection-mapped surfaces on the same Windows PC - either with lumap's built-in **Room Breaker** game (**4 Show → Game Mode → Play Room Breaker**) or your own **Unity** project over Spout + OSC.
 
 ## 1. Export your room layout from lumap
 
