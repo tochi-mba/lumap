@@ -4,7 +4,7 @@ use super::scan::{self, Kind, ScanSession};
 use super::vision::{self, ShadowInput};
 use super::{panels, LumapApp};
 use eframe::egui;
-use lumap_core::cammap::{CamEvent, CamKey, Gesture};
+use lumap_core::cammap::{CamEvent, CamKey, Gesture, PRESS_AT};
 use lumap_core::geom::Vec2;
 use lumap_core::project::SourceKind;
 use lumap_core::warp::WarpKind;
@@ -262,16 +262,12 @@ impl LumapApp {
             self.live.previous = events;
             return;
         }
-        let map = self.editor.project.camera.map.clone();
         let clock = self.editor.sources.time();
-        let cam_edges = map.edges(&self.live.previous, &events);
-        self.editor.dispatch_camera_rules(&cam_edges, clock);
+        // The automations hear of every press, tied to something with Camera learn or not.
+        let pressed = self.live.presses.tick(&events, &seen.staying);
+        self.editor.dispatch_camera_rules(&pressed, clock);
         self.editor.note_room_levels(&events, clock);
-        for e in cam_edges {
-            for patch in map.translate(&e) {
-                self.editor.handle_control(&patch, clock);
-            }
-        }
+        self.send_camera_patches(&events, &pressed, clock);
         // A fist clears hand-drawn paint.
         let was_fist = self.live.previous.iter().any(|e| {
             e.key
@@ -301,6 +297,49 @@ impl LumapApp {
             }
         }
         self.live.previous = events;
+    }
+
+    /// Sends what Camera learn has tied to the zones and gestures that changed.
+    fn send_camera_patches(&mut self, events: &[CamEvent], pressed: &[CamEvent], clock: f64) {
+        let map = &self.editor.project.camera.map;
+        for patch in map.patches(&self.live.previous, events, pressed) {
+            self.editor.handle_control(&patch, clock);
+        }
+    }
+
+    /// The camera stopped, froze or is not watched any more: whatever a zone or a hand held (a
+    /// blackout, a fader, a corner of the map) is let go, as if they had gone. `seen` is the
+    /// last report, emptied here.
+    pub(super) fn let_go(&mut self, seen: &mut vision::Seen) {
+        seen.let_go();
+        let held = self.live.previous.iter().any(|e| e.value >= PRESS_AT);
+        let nothing: Vec<CamEvent> = (self.live.previous.iter())
+            .map(|e| CamEvent {
+                key: e.key.clone(),
+                value: 0.0,
+            })
+            .collect();
+        let clock = self.editor.sources.time();
+        self.live.presses.let_go();
+        self.send_camera_patches(&nothing, &[], clock);
+        self.live.previous = nothing;
+        if held {
+            self.editor.status =
+                "The camera stopped, so what a hand or a zone was holding is let go.".into();
+        }
+    }
+
+    /// Ends the vision worker, when there is one, and lets go of what it held.
+    pub(super) fn stop_watching(&mut self) {
+        let Some(v) = self.vision.take() else {
+            self.editor.hand_cursor.clear();
+            return;
+        };
+        let mut seen = v.seen();
+        self.let_go(&mut seen);
+        self.hand_cursor(&seen);
+        self.stream_game_vision(&seen);
+        self.live.previous.clear();
     }
 
     /// Where the hand points on each scanned projector, and grabbing corners with a pinch.

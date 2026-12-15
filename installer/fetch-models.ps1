@@ -35,7 +35,7 @@ $Models = @(
 )
 
 $root = Resolve-Path (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) "..")
-$notice = Join-Path $root "models\NOTICE.txt"
+$notice = Join-Path $root "models/NOTICE.txt"
 if (-not (Test-Path $notice)) { throw "models\NOTICE.txt is missing; the models do not ship without it." }
 
 function Get-Hash([string]$Path) { (Get-FileHash -Algorithm SHA256 $Path).Hash.ToLowerInvariant() }

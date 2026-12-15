@@ -1,0 +1,35 @@
+//! The *Eye-safe beam dimming* switch on a second-view camera's card, and what it does now.
+
+use super::super::super::Editor;
+use eframe::egui::{self, RichText};
+use lumap_core::project::{CameraRole, CameraSlot};
+
+/// The switch for `slot` and, while it is on, one line per projector. Nothing for a camera of
+/// another role: only a second view is scanned with, and dimming needs its scan.
+pub fn beam_row(ui: &mut egui::Ui, editor: &mut Editor, slot: &CameraSlot) {
+    if slot.role != CameraRole::SecondView {
+        return;
+    }
+    let mut on = slot.beam_dimming;
+    if ui
+        .checkbox(&mut on, format!("Eye-safe beam dimming with {}", slot.id))
+        .on_hover_text(
+            "Turns the projector's light off where this camera sees somebody in the beam. It is \
+             as late as the camera is, and the projector goes dark when the camera stops.",
+        )
+        .changed()
+    {
+        let sid = slot.id.clone();
+        editor.edit(move |p| {
+            if let Some(v) = p.camera.views.iter_mut().find(|v| v.id == sid) {
+                v.beam_dimming = on;
+            }
+        });
+    }
+    if !slot.beam_dimming {
+        return;
+    }
+    for note in editor.beam_notes.get(&slot.id).into_iter().flatten() {
+        ui.add(egui::Label::new(RichText::new(note).weak().small()).wrap());
+    }
+}

@@ -619,7 +619,8 @@ function renderAmbient() {
   ambient.textContent = a.showing
     ? 'Ambient on - dismiss'
     : a.next_in != null ? `Ambient back in ${Math.ceil(a.next_in)}s` : 'Show ambient';
-  $('ambient-hold').classList.toggle('lit', !!a.held);
+  // Held means held off the wall, so the words say what the next press does.
+  $('ambient-hold').textContent = a.held ? 'Let the scene come back' : 'Keep the scene off';
   $('ambient-enabled').classList.toggle('lit', !!a.enabled);
   renderPacks();
   $('ambient-style-pack').value = a.style_pack || 'none';

@@ -283,7 +283,8 @@ impl Editor {
         true
     }
 
-    /// Dispatches camera zone & gesture rising edges into the IFTTT engine.
+    /// Tells the rules which camera zones and gestures were just pressed, whether or not they
+    /// are also tied to something with Camera learn.
     pub fn dispatch_camera_rules(&mut self, edges: &[CamEvent], now_s: f64) {
         for e in edges {
             if e.value < 0.5 {
