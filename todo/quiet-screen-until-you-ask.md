@@ -30,3 +30,5 @@ on top of it. 12 fits anywhere.
 Paths are under crates/ unless they start with docs/ or todo/; `state/` is
 crates/lumap-session/src/state/, `panels/` is crates/lumap-app/src/editor/panels/. Read from the
 code on 2026-12-15, not run: line numbers may have moved.
+
+Note (2026-12-15, every-control): The audit of every control (docs/plans/every-control.md) agrees, with two additions. The room effects as tiles on the scan result must be try-outs that go off with the same press: today one press adds a full-frame surface to the show (scan/done.rs:109-130), see controls-library-and-effects. And Undo, Redo and Black need to be in the Menu and the palette as well, for windows under 1120 points. controls-top-bar has the exact words; one worker should take both.

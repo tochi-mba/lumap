@@ -57,3 +57,5 @@ phone within 0.1 s. Size: medium. Value 5. Sure 5.
 Paths: `web/` is crates/lumap-control/src/web/, `assets/` is crates/lumap-control/assets/,
 `state/` is crates/lumap-session/src/state/, `lab/` is crates/lumap-app/src/editor/lab/. Read from
 the code on 2026-12-15, not run: line numbers may have moved.
+
+Note (2026-12-15, every-control): From the audit of every control: one press lies outright. 'Hold on wall' (remote.html:112, remote.js:880) sends /ambient/hold, which holds the scene OFF until released. It is the first row of controls-phone; whoever takes this one first should fix that word.

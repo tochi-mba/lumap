@@ -22,7 +22,7 @@ The plan: One word for one thing.
 
 What: a short list of words, put on every screen and held by a test. Why: a word learned once is
 right everywhere. How: **On the wall** (a projector window is open); **Live** only for the locked
-show; **Black** and **Light again**; **Room** (a saved spot or mapping); **Songs**; **Setlist**
+show; **Blackout** and **End blackout**; **Room** (a saved spot or mapping); **Songs**; **Setlist**
 (several shows); **Assistant**; **Check the picture**; **Put it back**; **Practice wall** (Wall
 Sim). Put them in one `words.rs` of constants, and let `cargo xtask check-docs` fail on the old
 ones in on-screen strings (add them to `screen_words.rs`). Files: `panels/**`, `state/readiness.rs`, `docs/glossary.md`, `xtask`. Risk and fallback: people know the old words, so `Ctrl+K` still finds by them. Done when:

@@ -33,3 +33,5 @@ it* leaves the project byte for byte as it was. Visible: no arrows, no "topic", 
 Paths: `core`, `session`, `app`, `sources`, `vision` stand for crates/lumap-core/src and so on;
 `state/` is crates/lumap-session/src/state/. Read from the code on 2026-12-15, not run: line
 numbers may have moved.
+
+Note (2026-12-15, every-control): From the audit of every control: 'Try it' (rules_ui.rs:300), 'Try this rule now' (rule_menu.rs:9) and 'Test fire this zone' run the real actions (black, next cue, lamps), test_rule (state/rules.rs:242) does not look whether a show is running, and nothing puts the values back. The refusal in show mode and 'Put it back' are in controls-hands-and-lamps (state/rules.rs); this task should give the buttons one name that says it is for real. Also '+ Set param' and the address picker (rules_actions.rs:94) are words nobody at home knows.
