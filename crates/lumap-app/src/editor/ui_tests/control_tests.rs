@@ -277,6 +277,14 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     assert!(plain.starts_with(&format!("http://127.0.0.1:{free}/?token=")));
     assert!(h.query_by_label(plain.as_str()).is_some());
     click(&mut h, "Copy plain link");
+    let at = |label: &str| h.get_by_label_contains(label).rect().expand(2.0);
+    let (says, below) = (
+        at("Scan with a phone on the same"),
+        at("The phone warns once"),
+    );
+    let qr = egui::Rect::from_min_max(says.left_bottom(), egui::pos2(says.right(), below.top()));
+    let hidden = [at(&url), at(&plain), at("Pairing PIN"), qr];
+    picture_tests::picture(&mut h, "phone remote QR card", &hidden);
     assert!(h
         .query_by_label("Scan with a phone on the same Wi-Fi:")
         .is_some());

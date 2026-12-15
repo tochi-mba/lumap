@@ -164,6 +164,7 @@ fn a_person_in_the_beam_is_kept_dark_and_so_is_everything_when_the_camera_stops(
         b.pass(0.5, 0.5) < 0.01 && b.pass(0.05, 0.05) > 0.99
     });
     assert!(dimmed.pass(0.95, 0.95) > 0.99);
+    picture_tests::picture(&mut h, "beam dimming 3 the camera's card", &[]);
     let scene = h.state_mut().editor.output_scene(&projector).unwrap();
     assert_eq!(scene.finish([1.0; 3], 0.5, 0.5), [0.0; 3]);
 

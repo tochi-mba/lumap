@@ -466,6 +466,9 @@ fn the_inspector_says_what_does_not_fit_the_wall() {
         h.step();
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
+    h.get_by_label(&line).scroll_to_me();
+    h.run_steps(20);
+    picture_tests::picture(&mut h, "map inspector what does not fit the wall", &[]);
 }
 
 /// A wall widget placed by hand has words to read too: its settings offer the crisp bands a
@@ -498,6 +501,7 @@ fn a_widgets_settings_offer_crisp_bands_of_wall() {
     let button = h.query_all_by_label_contains(&band).next().unwrap();
     button.scroll_to_me();
     h.run_steps(20);
+    picture_tests::picture(&mut h, "widget settings crisp bands of wall", &[]);
     h.query_all_by_label_contains(&band).next().unwrap().click();
     settle(&mut h);
     let after = h

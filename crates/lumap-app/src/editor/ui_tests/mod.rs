@@ -244,6 +244,7 @@ mod now_playing_tests;
 mod pads_tests;
 mod param_menu_tests;
 mod perform_menu_tests;
+mod picture_tests;
 mod preflight_tests;
 mod record_tests;
 mod residents_tests;
