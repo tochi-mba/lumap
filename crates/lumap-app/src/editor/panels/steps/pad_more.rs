@@ -30,6 +30,18 @@ pub fn role_label(name: &str) -> String {
     format!("Role of {name}")
 }
 
+/// The name of the field that takes a name for the controller now called `name`.
+#[must_use]
+pub fn name_label(name: &str) -> String {
+    format!("Name of {name}")
+}
+
+/// The name of the slider that sets how bright the lamp `name` is.
+#[must_use]
+pub fn brightness_label(name: &str) -> String {
+    format!("Brightness of {name}")
+}
+
 /// The name of the tick that lets the lamp `name` follow the room's colour.
 #[must_use]
 pub fn follow_label(name: &str) -> String {
@@ -152,6 +164,8 @@ fn name_row(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
         let given = book.given_name(&pad.id).unwrap_or("").to_string();
         let (r, done) = draft_field(ui, &mut draft, &pad.id, &given, 130.0, &pad.label);
         let r = r.labelled_by(label.id);
+        let called = name_label(&pad.label);
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, &called));
         let wanted = ui
             .data(|d| d.get_temp::<String>(focus_key()))
             .is_some_and(|id| id == pad.id);
@@ -194,7 +208,10 @@ fn lamp_settings(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
             editor.game_settings(|g| g.lamp_mut(id).rgb = (!follow).then_some(own));
         }
         if let Some(mut rgb) = lamp.rgb {
-            if ui.color_edit_button_srgb(&mut rgb).changed() {
+            let r = ui.color_edit_button_srgb(&mut rgb);
+            let called = format!("Colour of {}", pad.label);
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &called));
+            if r.changed() {
                 editor.game_settings(|g| g.lamp_mut(id).rgb = Some(rgb));
             }
         }
@@ -205,6 +222,8 @@ fn lamp_settings(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
         let r = ui
             .add(egui::Slider::new(&mut brightness, 5..=100).suffix("%"))
             .labelled_by(text.id);
+        let called = brightness_label(&pad.label);
+        r.widget_info(|| egui::WidgetInfo::slider(true, f64::from(brightness), &called));
         if r.changed() {
             editor.game_settings_live(false, |g| g.lamp_mut(id).brightness = brightness);
         }

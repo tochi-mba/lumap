@@ -97,6 +97,9 @@ pub(crate) fn app(editor: Editor) -> LumapApp {
     app.settings.record_folder = config_dir().join("recordings").display().to_string();
     // Keep headless UI tests deterministic regardless of host laptop battery / Energy Saver state.
     app.settings.power.mode = crate::settings::PowerMode::Off;
+    // No controller another test met is remembered: each test numbers its own from 1.
+    app.settings.pads = lumap_session::state::pad_book::PadBook::default();
+    app.editor.game.pads.book = lumap_session::state::pad_book::PadBook::default();
     // A start-up list in memory: no test reads or writes the machine's own.
     app.start_up =
         super::startup::StartUp::new(std::sync::Arc::new(super::startup::FakeList::default()));
@@ -240,6 +243,7 @@ mod multicam_map_tests;
 mod multicam_setup_tests;
 mod music_tests;
 mod now_playing_tests;
+mod pad_cards_tests;
 mod pads_tests;
 mod param_menu_tests;
 mod perform_menu_tests;

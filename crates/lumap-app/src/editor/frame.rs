@@ -390,7 +390,7 @@ impl LumapApp {
                     ui.allocate_rect(avail, egui::Sense::hover());
                     ui.painter()
                         .rect_filled(avail, 0.0, crate::theme::CANVAS_BG);
-                } else if self.canvas.is_stage() {
+                } else if self.canvas.is_stage() && self.editor.game.pads.placing.is_none() {
                     stage::show(
                         ui,
                         &mut self.editor,
@@ -401,6 +401,10 @@ impl LumapApp {
                         actions,
                     );
                 } else {
+                    if self.editor.game.pads.placing.is_some() {
+                        // The click that places a lamp lands on a projector's picture.
+                        self.canvas.show_projector();
+                    }
                     canvas::show(
                         ui,
                         &mut self.editor,

@@ -190,6 +190,12 @@ impl Default for CanvasState {
 }
 
 impl CanvasState {
+    /// Shows one projector's own picture.
+    pub fn show_projector(&mut self) {
+        self.view = CanvasView::Projector;
+        self.seen_from = super::panels::steps::map_views::SeenFrom::Projector;
+    }
+
     /// True when the Stage view is active.
     #[must_use]
     pub fn is_stage(&self) -> bool {
@@ -363,8 +369,7 @@ pub fn show(
         // The room is drawn from a scan and there is none (any more). Say so, and put the view
         // switcher back on what the canvas really shows, instead of quietly showing the
         // projector under a switcher that still says the room.
-        state.view = CanvasView::Projector;
-        state.seen_from = super::panels::steps::map_views::SeenFrom::Projector;
+        state.show_projector();
         editor.status = NO_ROOM_YET.into();
     }
     let Some(output_id) = state.output.clone() else {

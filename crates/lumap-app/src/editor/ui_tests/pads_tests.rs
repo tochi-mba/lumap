@@ -6,14 +6,11 @@ use crate::editor::panels::steps::haptic_studio::{
     ADD_KEY, CLIP_NAME, DELETE_KEY, KEY_TIME, PLAY_CLIP, REMOVE_CLIP, SAVE_CLIP, STOP_CLIP, STUDIO,
     WAVEFORM,
 };
-use crate::editor::panels::steps::pad_card::{MOVED, NOT_LOCATED, NO_LIGHT, PRESSED};
 use crate::editor::panels::steps::pad_more::{rest_line, NO_MOTION};
-use crate::editor::panels::steps::pads_ui::{
-    CAN_BE_LAMPS, CONTROLLERS, NOBODY_PLAYS, SHOW_RUNS, STOP_PLACING, TILT_STEERS,
-};
+use crate::editor::panels::steps::pads_ui::{CONTROLLERS, TILT_STEERS};
 use lumap_core::haptics::ControllerRole;
 use lumap_sources::live_input::gamepad::{
-    ControllerDevice, ControllerKey, GamepadButtons, GamepadSource, GamepadState,
+    ControllerDevice, ControllerKey, GamepadSource, GamepadState,
 };
 
 fn fake_pad(slot: u8, mac: u8) -> ControllerDevice {
@@ -33,6 +30,7 @@ fn fake_pad(slot: u8, mac: u8) -> ControllerDevice {
 
 #[test]
 fn two_pads_get_a_card_each_and_a_role_menu_that_sticks() {
+    let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Interactive");
     h.state_mut()
@@ -71,6 +69,7 @@ fn two_pads_get_a_card_each_and_a_role_menu_that_sticks() {
 
 #[test]
 fn the_clip_studio_plays_and_stops_a_clip() {
+    let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Interactive");
     h.state_mut().editor.set_pads(&[fake_pad(0, 0x10)]);
@@ -120,6 +119,7 @@ fn each_pad_centres_on_its_own_card_and_forget_drops_its_rest() {
 
 #[test]
 fn the_clip_studio_adds_and_deletes_a_keyframe_and_saves_the_clip_with_the_show() {
+    let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Interactive");
     h.state_mut().editor.set_pads(&[fake_pad(0, 0x10)]);
@@ -157,6 +157,7 @@ fn the_clip_studio_adds_and_deletes_a_keyframe_and_saves_the_clip_with_the_show(
 
 #[test]
 fn an_xbox_pad_says_it_has_no_motion_and_tilt_steering_is_a_tick() {
+    let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Interactive");
     let mut xbox = fake_pad(0, 0x10);
