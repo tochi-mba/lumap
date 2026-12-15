@@ -20,9 +20,9 @@ Perform is the console. Its layout:
 - The left rail: **Cues** and **Layers**. *Cues* holds *New cue* (*Cue name*, *Fade*, *Store this
   look*), *Countdown*, the **Recording** card and the *Running order*: one card per cue, with its
   own *GO* and a *live* pill on the one that is live. Select a card to rename it, to set when it
-  *Goes at* on a timeline, *Update cue* or *Delete cue*.
+  *Goes at* on a timeline, *Save what is on now into this cue* or *Delete cue*.
 - The right rail: *Room ambient* (folded), then two tabs. **Show** has the **Music** card and the
-  **Show playlist** card. **Control** has **Keyboard**, **Phone remote**, **Control from other
+  **Setlist** card. **Control** has **Keyboard**, **Phone remote**, **Control from other
   apps (OSC)**, **Camera** and **MIDI**.
 
 ## Greyed-out buttons and the countdown

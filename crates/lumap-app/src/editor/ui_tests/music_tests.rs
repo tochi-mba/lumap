@@ -83,18 +83,18 @@ fn songs_are_added_listed_reordered_and_removed_on_show() {
         "each song's length beside it"
     );
     // A song is moved and removed through the row that is selected.
-    assert!(h.query_by_label("Remove song").is_none());
+    assert!(h.query_by_label("Remove sunrise").is_none());
     click(&mut h, "sunrise");
-    click(&mut h, "Move song down");
+    click(&mut h, "Move sunrise down");
     assert_eq!(labels(&h), vec!["midnight", "sunrise"]);
     assert_eq!(
         h.state().panels.song,
         Some(1),
         "the selection follows the song"
     );
-    click(&mut h, "Move song down");
+    click(&mut h, "Move sunrise down");
     assert_eq!(labels(&h), vec!["midnight", "sunrise"], "already last");
-    click(&mut h, "Move song up");
+    click(&mut h, "Move sunrise up");
     assert_eq!(labels(&h), vec!["sunrise", "midnight"]);
     // The music can be heard without the cues.
     click(&mut h, "Play music");
@@ -106,7 +106,7 @@ fn songs_are_added_listed_reordered_and_removed_on_show() {
     );
     click(&mut h, "Stop music");
     assert!(!h.state().editor.jukebox.playing());
-    click(&mut h, "Remove song");
+    click(&mut h, "Remove sunrise");
     assert_eq!(labels(&h), vec!["midnight"]);
     assert_eq!(h.state().panels.song, None);
     assert!(h.query_by_label("1 song · 1:00").is_some());

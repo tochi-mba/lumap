@@ -28,9 +28,9 @@ time."
 
 | You | What happens |
 |---|---|
-| **Store this look** while the show plays or is paused | The cue goes in where the show is, on the bar when one starts within half a second, and leads on to what came next. |
-| **Store this look** with a cue selected | It goes in a bar after that cue. |
-| **Store this look** with nothing selected | It goes after the end of the show and waits for GO. |
+| **Keep this look as a new cue** while the show plays or is paused | The cue goes in where the show is, on the bar when one starts within half a second, and leads on to what came next. |
+| **Keep this look as a new cue** with a cue selected | It goes in a bar after that cue. |
+| **Keep this look as a new cue** with nothing selected | It goes after the end of the show and waits for GO. |
 | Delete a cue | The cue before it gets its time. |
 | Move or duplicate a cue | It goes between the scenes at its new place, on a bar. |
 | Set *Goes at* on a selected cue | It goes that many seconds from the start of the show, as far as the scenes round it. |

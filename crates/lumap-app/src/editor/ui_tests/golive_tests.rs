@@ -267,7 +267,7 @@ fn a_first_timer_goes_from_the_start_page_to_a_live_show() {
     // Perform: store the look as the first cue.
     workspace(&mut h, "Perform");
     assert_eq!(h.state().panels.workspace, Workspace::Perform);
-    click(&mut h, "Store this look");
+    click(&mut h, "Keep this look as a new cue");
     assert_eq!(h.state().editor.project.cues.len(), 1);
 
     // Go live: only saving is left, and the check does it.

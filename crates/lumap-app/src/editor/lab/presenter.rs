@@ -392,7 +392,7 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
         Action::StoreCue { .. } => Place {
             step: Some(Workspace::Perform),
             select: Some(Selection::None),
-            control: Some("Store this look".into()),
+            control: Some("Keep this look as a new cue".into()),
             fallback: Some("Perform".into()),
             ..Default::default()
         },
@@ -455,7 +455,7 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
         }
         Action::CameraRotation { .. } => simple(Some(Workspace::Rig), "Rotate right", Some("Rig")),
         Action::Recording { .. } => {
-            simple(Some(Workspace::Perform), "Record the show", Some("Perform"))
+            simple(Some(Workspace::Perform), "Record now", Some("Perform"))
         }
         Action::Ambient { .. } => simple(Some(Workspace::Ambient), "Room: On Now", Some("Ambient")),
         Action::AmbientPut { .. } => {

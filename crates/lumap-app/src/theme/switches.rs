@@ -149,6 +149,14 @@ pub fn named(response: Response, full_name: &str) -> Response {
     response
 }
 
+/// A "..." that opens a menu: the way to it for who does not right-click, or uses the keyboard.
+/// Heard as "More for `what`".
+pub fn more<R>(ui: &mut Ui, what: &str, menu: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    let opened = ui.menu_button("...", menu);
+    named(opened.response, &format!("More for {what}"));
+    opened.inner
+}
+
 /// Tells a screen reader whether what this control switches is on: for an icon that shows it.
 pub fn says_on(response: &Response, on: bool) {
     response.ctx.accesskit_node_builder(response.id, |node| {
@@ -164,7 +172,7 @@ pub fn expands(response: &Response, open: bool) {
 }
 
 /// The line that opens and closes a section: an arrow and the title, all of it to press.
-pub(super) fn section_line(ui: &mut Ui, title: &str, open: bool) -> Response {
+pub fn section_line(ui: &mut Ui, title: &str, open: bool) -> Response {
     let arrow = Atom::paint(egui::Vec2::splat(12.0), move |ui: &Ui, args| {
         let icon = if open {
             super::icons::Icon::ChevronDown

@@ -187,7 +187,7 @@ pub struct Actions {
     pub try_effect: Option<lumap_core::project::RoomEffect>,
     /// Run the white/black projector footprint check against saved scans.
     pub check_placed: bool,
-    /// Show playlist action (add/remove/reorder/play/skip/stop).
+    /// Setlist action (add/remove/reorder/play/skip/stop).
     pub playlist: Option<crate::editor::playlist::PlaylistAction>,
     /// Updated power & energy-saver preferences from Settings.
     pub power_settings: Option<crate::settings::PowerSettings>,

@@ -229,7 +229,7 @@ fn body(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, actions: &mu
     if state.cut.takes.is_empty() {
         ui.label(
             RichText::new(
-                "No takes of this show yet. Record the show while its music plays, and its \
+                "No takes of this show yet. Record now while its music plays, and its \
                  takes can be cut to the beat here.",
             )
             .weak()
@@ -313,14 +313,13 @@ fn film(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, actions: &mu
     else {
         return;
     };
-    let line = ui.add(
-        egui::Label::new(RichText::new(film_label(&file)).small()).sense(egui::Sense::click()),
-    );
     let show = super::super::super::record::files::clean_name(&editor.project.name);
-    line.on_hover_text("Right-click to show, copy or delete this take")
-        .context_menu(|ui| {
-            super::music_menus::take(ui, actions, &file, &show, &mut state.cut.delete);
-        });
+    ui.horizontal_wrapped(|ui| {
+        let line = ui.add(
+            egui::Label::new(RichText::new(film_label(&file)).small()).sense(egui::Sense::click()),
+        );
+        super::music_menus::take_menu(ui, &line, "this take", actions, &file, &show, state);
+    });
 }
 
 /// What the chosen take's film line says.
@@ -438,12 +437,13 @@ fn finished(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, actions:
         || file.display().to_string(),
         |n| n.to_string_lossy().into(),
     );
-    let line = ui.add(
-        egui::Label::new(RichText::new(format!("Cut: {name}")).small()).sense(egui::Sense::click()),
-    );
     let show = super::super::super::record::files::clean_name(&editor.project.name);
-    line.context_menu(|ui| {
-        super::music_menus::take(ui, actions, &file, &show, &mut state.cut.delete);
+    ui.horizontal_wrapped(|ui| {
+        let line = ui.add(
+            egui::Label::new(RichText::new(format!("Cut: {name}")).small())
+                .sense(egui::Sense::click()),
+        );
+        super::music_menus::take_menu(ui, &line, "this cut", actions, &file, &show, state);
     });
     if ui
         .small_button("Open the cut's folder")

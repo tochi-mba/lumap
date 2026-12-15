@@ -6,11 +6,11 @@ related: [beat-cut.md, ../rig/camera.md]
 
 Film the wall through the camera, with the music, and cut the film to the beat.
 
-*Record the show* on the **Recording** card in Perform (or `R`, `/record/start`, the phone remote's button) films
+*Record now* on the **Recording** card in Perform (or `R`, `/record/start`, the phone remote's button) films
 the wall through the show's camera into a video file: H.264, 30 pictures a second, the camera's
-own size up to 1920x1080, **with the show's music** (AAC) when music played. *Record shows*, there and in Settings, chooses
-which shows are recorded without being asked: *Never*, *Ticked in the playlist* (the shows
-with *Record this show* ticked in the **Show playlist**) or *Every live show* (from going live
+own size up to 1920x1080, **with the show's music** (AAC) when music played. *Record by itself*, there and in Settings, chooses
+which shows are recorded without being asked: *Never*, *Ticked in the setlist* (the shows
+with *Record this show* ticked in the **Setlist**) or *Every live show* (from going live
 until the show ends, a whole playlist as one film; the check before going live then holds the
 camera open and says whether it is ready). While it records, a **REC** pill with
 the running time is in the top bar and on the show-mode screen.

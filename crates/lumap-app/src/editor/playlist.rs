@@ -10,7 +10,7 @@ use lumap_core::playlist::{PlaylistCommand, PlaylistEntry};
 use std::path::PathBuf;
 use std::time::Instant;
 
-/// Actions triggered by the Show playlist UI card.
+/// Actions triggered by the Setlist card.
 #[derive(Debug, Clone, Copy)]
 pub enum PlaylistAction {
     /// Add the currently open saved show file to the playlist.

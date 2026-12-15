@@ -88,14 +88,20 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
         Some((rem, _)) => format!("GO NOW ({:.0} s)", rem.ceil().max(1.0)),
         None => "GO".to_string(),
     };
+    // Bright in a live show. Before it "Go live" is the next step, and one button is bright.
+    let (words, fill) = if editor.show_mode {
+        (crate::theme::INK, crate::theme::SIGNAL)
+    } else {
+        (crate::theme::TEXT, crate::theme::RAISED)
+    };
     let go = egui::Button::new(
         RichText::new(go_label)
             .size(22.0)
             .family(crate::theme::strong_family())
-            .color(crate::theme::INK),
+            .color(words),
     )
-    .fill(crate::theme::SIGNAL)
-    .stroke(Stroke::NONE)
+    .fill(fill)
+    .stroke(Stroke::new(1.0, crate::theme::LINE))
     .corner_radius(egui::CornerRadius::same(8))
     .min_size(egui::vec2(120.0, 36.0));
     let can_go = (next.is_some() || countdown.is_some()) && !held;

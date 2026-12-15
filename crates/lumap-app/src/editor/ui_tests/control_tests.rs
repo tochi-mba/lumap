@@ -24,7 +24,7 @@ fn cue_cards_store_go_update_rename_reorder_and_delete() {
     field.focus();
     field.type_text("opening");
     settle(&mut h);
-    click(&mut h, "Store this look");
+    click(&mut h, "Keep this look as a new cue");
     assert_eq!(h.state().editor.project.cues.len(), 1);
     assert_eq!(h.state().editor.project.cues[0].name, "opening");
     assert_eq!(h.state().editor.project.cues[0].fade_seconds, 2.0);
@@ -38,7 +38,7 @@ fn cue_cards_store_go_update_rename_reorder_and_delete() {
         .editor
         .set_param("/show/blackout", ParamValue::Bool(true));
     h.state_mut().editor.commit();
-    click(&mut h, "Store this look");
+    click(&mut h, "Keep this look as a new cue");
     assert_eq!(h.state().editor.project.cues.len(), 2);
     let second = h.state().editor.project.cues[1].id.clone();
     assert_eq!(second, "cue");
@@ -80,9 +80,9 @@ fn cue_cards_store_go_update_rename_reorder_and_delete() {
         .editor
         .set_param("/surface/logo/opacity", ParamValue::Number(0.45));
     h.state_mut().editor.commit();
-    click(&mut h, "Update cue");
+    click(&mut h, "Save what is on now into this cue");
     assert!(
-        h.get_by_label("Update cue").accesskit_node().is_disabled(),
+        h.get_by_label("Save what is on now into this cue").accesskit_node().is_disabled(),
         "there is nothing more to save"
     );
     assert_eq!(
