@@ -90,6 +90,8 @@ fn software_matches_goldens() {
                 continue;
             }
             if !golden.exists() {
+                // Kept like a mismatch, so a new case's picture can be taken from CI's artifact.
+                actual.save(golden.with_extension("actual.png")).unwrap();
                 failures.push(format!("missing golden PNG: {}", golden.display()));
                 continue;
             }

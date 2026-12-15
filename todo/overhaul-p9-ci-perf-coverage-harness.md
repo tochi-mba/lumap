@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: ci
 files: [.github/workflows/ci.yml, xtask/src/main.rs, xtask/src/coverage.rs, crates/lumap-app/src/editor/ui_tests/a11y_tests.rs, crates/lumap-session/src/pace.rs]
-depends: [overhaul-p8-decoupled-3plane-engine]
+depends: [missed-pictures-counted]
 added: 2026-12-12
 ---
 What is left of this task (the CI wiring, SHA pins, workspace coverage floors, accessibility
