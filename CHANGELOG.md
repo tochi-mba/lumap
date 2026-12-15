@@ -11,14 +11,28 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - The phone remote's QR code opens an `https` page, so *Hold to talk* and the light sensor can work on a phone. The phone warns once about the certificate lumap made itself; the plain link stands under the QR code for a phone that will not go past that, and is what the QR code shows when the secure address cannot open.
 - *Mix in linear light*, a switch in a projector's *Colour & white balance* (`/output/<id>/linear_light`): layers add up the way light does, so a crossfade does not dip and soft edges and added layers keep their colour. It is off until you switch it on, because see-through layers come out brighter. Not yet judged on a real wall.
 
+- Any number of controllers can stand in the room as lamps while any number of others are played with. *Use as a lamp* on a controller's card makes it one, *Play with it* picks it up again, and *Locate all lamps* lights one at a time and finds each with the camera. Every lamp has its own place, colour, brightness and buzz, and the room effects, the arcs and the Simulated Wall follow them all. A show with one lamp opens with it where it stood.
+- A card for every controller: its light, its name, player or lamp, battery, and whether it is located. Press a button on one and its card lights up; click the name to give it one of its own ("Shelf"), which stays with the controller. One that is switched off is listed under *Not here now* with the part it comes back to.
+- *Place it by hand*: a lamp with no light lumap can reach (an Xbox controller), or that the camera does not see, is put where you click on the wall picture.
+- A lamp that was carried off or tipped over says so and offers *Locate again*; one with a low battery says so before it goes out.
+- Xbox controllers that may have changed places are asked about on their cards (*Is this still Shelf?*), since Windows does not say which is which.
+- `/game/lamp/<number>/rgb`, `/brightness`, `/rumble` and `/follow` set one lamp over OSC, `stage.json` lists every lamp, and `POST /lab/locate_controller` takes `{"pad": "<name>"}`.
+
 ### Changed
 
+- There is a player seat for every controller, where there were four; each player's light shows the colour of their seat while lamps light the room.
+- PlayStation controllers past the fourth keep their own light and rumble, reached directly.
 - The whole-room view and the companion's view of the wall take the projectors' pictures from the graphics card instead of drawing them again on the processor.
 - A projector's picture is drawn once however many places show it: the canvas, the stage and the monitors use what its window already drew, and a still scene is not drawn or blurred again at all.
 - Pictures, masks and effects nothing shows any more leave the graphics card after about twenty seconds, so a long session no longer fills its memory.
 
 ### Fixed
 
+- A controller that DS4Windows shows a second time as an Xbox one, or that is on a cable and on Bluetooth at once, is one controller in the list.
+- A controller standing in the room as a lamp never takes a player's seat, also with no player left.
+- The lights of every controller come back after locating is cancelled or fails, and when lumap closes meanwhile.
+- Opening another show no longer forgets where each controller's sticks rest.
+- Sentences in the scan results no longer have a wide gap in the middle.
 - *Look through it* shows the picture right under its button and scrolls to it, where it used to open further down, out of sight.
 - The *Camera* row in the Rig panel keeps its label on one line beside a camera with a long name.
 - The log no longer repeats a frozen camera on every frame, never holds a camera's name (on a phone, often a person's), and does not call a phone that is still connecting an error.
