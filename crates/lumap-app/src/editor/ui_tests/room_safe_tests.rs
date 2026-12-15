@@ -129,8 +129,8 @@ fn pictures_of_the_room_between_shows() {
 
     // What lands on the wall at half past ten and, an hour later, before and after.
     for (hour, name) in [
-        (22.5, "01 the wall at 22-30, the Evening piece"),
-        (23.5, "03 the wall at 23-30, after - dark"),
+        (22.5, "room 01 the wall at 22-30, the Evening piece"),
+        (23.5, "room 03 the wall at 23-30, after - dark"),
     ] {
         let mut e = evening_room(hour);
         e.ambient.arrive(0.0, 0.0);
@@ -146,7 +146,7 @@ fn pictures_of_the_room_between_shows() {
     e.poll_sources(true);
     let show = crate::editor::scene_for(&mut e, "left").unwrap();
     lumap_render::software::render_at(&show, 960, 540)
-        .save(out.join("02 the wall at 23-30, before - the last show is back.png"))
+        .save(out.join("room 02 the wall at 23-30, before - the last show is back.png"))
         .unwrap();
 
     // The card in the dark, and an hour looked at on the screen only.
@@ -154,24 +154,29 @@ fn pictures_of_the_room_between_shows() {
     workspace(&mut h, "Ambient");
     h.state_mut().editor.ambient.show();
     until_on(&mut h);
-    save(&mut h, &out, "04 the card says why the wall is dark");
+    save(&mut h, &out, "room 04 the card says why the wall is dark");
     h.state_mut().editor.preview_hour = Some(21.0);
+    settle(&mut h);
     h.get_by_label("Only on this screen").scroll_to_me();
     h.run_steps(25);
-    save(&mut h, &out, "05 preview an hour, only on this screen");
+    save(&mut h, &out, "room 05 preview an hour, only on this screen");
 
     // The check is off until it is asked for, and says when it waits.
     h.state_mut().editor.preview_hour = None;
     h.get_by_label(SWITCH).scroll_to_me();
     h.run_steps(25);
-    save(&mut h, &out, "06 the projector check is off until you ask");
+    save(
+        &mut h,
+        &out,
+        "room 06 the projector check is off until you ask",
+    );
     h.state_mut()
         .editor
         .ambient_settings(|a| a.check_position = true);
     save(
         &mut h,
         &out,
-        "07 the projector check is on, and waits at night",
+        "room 07 the projector check is on, and waits at night",
     );
 
     // Something stays in the light: lumap asks, and has moved nothing.
@@ -184,5 +189,9 @@ fn pictures_of_the_room_between_shows() {
         scan_id: 1,
         say: "Something new stands in the light of left.".into(),
     });
-    save(&mut h, &out, "08 something stays in the light, lumap asks");
+    save(
+        &mut h,
+        &out,
+        "room 08 something stays in the light, lumap asks",
+    );
 }
