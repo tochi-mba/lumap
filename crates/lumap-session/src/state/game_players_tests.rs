@@ -2,6 +2,7 @@
 use super::super::lamps::{self, Lighting};
 use super::*;
 use lumap_core::arcade::{ArcadeInput, GameKind, PLAYER_COLOURS};
+use lumap_core::game::GAME_SOURCE_ID;
 use lumap_core::haptics::ControllerRole;
 use lumap_core::project::demo_project;
 use lumap_sources::live_input::gamepad::{
@@ -46,8 +47,9 @@ impl Table {
         };
         t.frame(here, false);
         t.e.start_room_game(kind);
+        // Nobody looks at the picture, and drawing it is nearly all the time a test takes.
+        t.e.sources.remove(GAME_SOURCE_ID);
         t.frame(here, false);
-        t.frame(here, true);
         let pressed: Vec<_> = here
             .iter()
             .map(|d| {
@@ -57,6 +59,7 @@ impl Table {
             })
             .collect();
         t.frame(&pressed, false);
+        t.frame(here, true);
         t.frame(here, false);
         assert!(!t.e.builtin_game_hud().unwrap().waiting_launch);
         t
@@ -396,9 +399,10 @@ fn each_player_reads_the_heat_on_their_own_controller() {
     t.e.project.game.lightbar.brightness = 100;
     let hot = t.e.game.arcade.clone().unwrap();
     let mut told = Vec::new();
-    for k in 0..2000 {
-        // Player 2 walks to and fro along the wall, over hot surfaces and cool ones.
-        two[1].state.left_x = if k / 150 % 2 == 0 { -1.0 } else { 1.0 };
+    for k in 0..1500 {
+        // Player 2 stands still, then walks to and fro along the wall, over hot surfaces and
+        // cool ones.
+        two[1].state.left_x = [0.0, -1.0, 1.0, 1.0, -1.0][k / 100 % 5];
         t.frame(&two, false);
         let second = hot.lock().unwrap().light(1);
         let room = t.e.eval_lamp(0.0);
