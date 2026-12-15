@@ -169,6 +169,8 @@ pub fn state(app: &mut LumapApp) -> Value {
         "automations": super::game::automations_state(app),
         "companion": e.companion_api_json(),
         "run": run.map(|t| json!({ "elapsed": t.elapsed, "total": t.total, "song": t.song, "next_in": t.next_in })),
+        // Seconds until the countdown before the show fires its first cue.
+        "counting_down": e.countdown_remaining(e.sources.time()).map(|(left, _, _)| left),
         "camera": camera_info(app),
         "camera_busy": app.live.camera_busy,
         "camera_moved": camera_moved(app),

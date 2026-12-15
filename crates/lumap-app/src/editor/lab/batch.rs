@@ -78,10 +78,13 @@ pub(super) fn advance_act(
                 announced: false,
             });
         }
-        if checking && matches!(action, Action::ShowPattern { .. }) {
-            done.push(serde_json::json!({
-                "do": "show_pattern", "ok": false, "error": CHECKING
-            }));
+        let wants_the_wall = match &action {
+            Action::ShowPattern { .. } => Some("show_pattern"),
+            Action::ScanControl { verb } if verb == "start" => Some("scan_control"),
+            _ => None,
+        };
+        if let Some(name) = wants_the_wall.filter(|_| checking) {
+            done.push(serde_json::json!({ "do": name, "ok": false, "error": CHECKING }));
             continue;
         }
         presenter::present(app, plugin, &action, now);

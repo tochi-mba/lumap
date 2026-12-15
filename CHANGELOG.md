@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- The lab's `game` action starts any built-in game by its name (`{"do": "game", "builtin": "Light Chase"}`), and the state says which one runs.
 - A new room game, Echo the Room: three to six of your surfaces flash in a growing sequence, each with its own note and rumble, and you play it back. It runs from its own tile in the Game Mode card, from the command palette and by name (`echo_the_room`).
 - A new room game, Cool Wall (`cool_wall`): your surfaces heat up from amber to red, and you get to a cool one before the surge strikes. The light bar and the rumble tell how hot it is under you. With two controllers the last one standing wins.
 - A new room game, Paint the Room (`paint_the_room`): your brush floods the surface it is on, and whoever holds the most wall after a minute wins, against the computer or a second controller.
@@ -34,6 +35,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- What the lab does goes by the rules of the buttons, the keys, the phone and OSC: its `go` keeps to the GO guard and starts the countdown before a show (the answer says how long), a game does not start over a running show, and a command's address such as `/cue/stop` works in `param`. `POST /lab/preview_clip` and `/lab/locate_controller` wait as long as a scan for their answer, where they gave up after 30 seconds while the wall went on.
 - Storing, deleting, moving, copying or retiming one cue of a show that runs itself leaves every other cue where it was in the music, and the status bar says so. *Store this look* put a cue that waited for GO in second place, so the show stopped there while the song played on; deleting or copying one moved all the cues after it off the beat. While the show plays or is paused the look is stored where the show is, on the bar.
 - Nothing is selected after *Make the show*, so a look is not stored into it by accident.
 - A show made, or songs read, while another show is on waits until that is over, and the Show maker card and the status bar say so. Rebuilding one song's cues lets a show that plays go on from the same moment.
@@ -50,6 +52,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- The lab no longer locks itself out. A scan it started that cannot see the projector's light holds nothing else up, can be answered with `scan_control`, keeps its sheet open for whoever is at the screen, and gives the wall back by itself after two minutes; the caret its own typing left and a dialog its own click opened no longer count as a person at work; and what a person left open stops counting two minutes after they have gone.
+- A scan that waits for the camera to be put right stops when the show goes live: its white light stayed on the projector.
+- Renaming a surface by a command works in show mode while no show runs, as the command always said.
 - Deleting or undoing cues while a show plays no longer loses the show's place: the live cue stays the live one wherever it is in the list, and the next goes when it was due.
 - The scrub to a place after a hit of light shows the look of that scene. It showed the scene the show came from, with the flash over it.
 - A hit of light no longer stops a look that is still fading in half way.

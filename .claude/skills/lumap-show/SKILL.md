@@ -78,9 +78,13 @@ $LQ scan                           # scan, wait, save
 $LQ logs
 ```
 
-It replaces every camera's device name in what it prints. `lab.py get /lab/state`,
-`/lab/camera.json` and `/lab/logs` print the name raw: do not use them. Where a section below
-shows `python scripts/lab/lab.py act ...` or `snap`, `$LQ act ...` and `$LQ snap` do the same.
+The lab never tells a camera's device name: every answer says `camera 1`, `camera 2`, and an
+action may name a camera that way. Where a section below shows `python scripts/lab/lab.py act ...`
+or `snap`, `$LQ act ...` and `$LQ snap` do the same.
+
+A `409` that says "The person at the editor is ..." is the owner at work in the window (dragging,
+typing, Settings open): wait and ask again, never click round it. Your own caret, dialogs and
+scans never cause one.
 
 ## 0. Brief
 
@@ -264,13 +268,16 @@ make that file yourself (and remove it) around close-up scans and wall checks to
 another session makes the camera's frames arrive late, and a photo then shows the previous
 stripe pattern without any error.
 
-Before a scan starts, lumap checks the framing. It can answer `{"ok": false, "adjust": ["Something
-is blocking the right side of the projection..."], "coverage": 0.27}` and wait (the state's
-`scan` then says `Adjust`). That is not a failed scan. An open doorway or a dark gap inside the
-projector's picture trips it. `lq.py scan` waits 20 s and clicks "Scan anyway" for you; by hand
-it is `$LQ click "Scan anyway"` (the body of `POST /lab/ui` is ONE object, `{"kind": "click",
-"label": "Scan anyway"}`, never a list). Only ask the user to move something when a photo shows
-a thing really standing in the beam. The `coverage` in that answer (the lit share of the
+Before a scan starts, lumap checks the framing. A scan you start goes on in spite of advice (an
+open doorway or a dark gap inside the projector's picture trips the check) and gives it back as
+`warnings`: only ask the user to move something when a photo shows a thing really standing in the
+beam. It stops only when the camera sees nothing of the projector's light: the answer is then
+`{"ok": false, "adjust": ["The camera can't see the projector's light..."], "coverage": 0}` and the
+state's `scan` says `Adjust`. `lq.py scan` prints the advice, gives the wall back and exits 1. By
+hand, point the camera at the wall and send `{"do": "scan_control", "verb": "retry"}`, or
+`"cancel"` to stop; with no answer the scan stops by itself after two minutes, and everything else
+in the lab works meanwhile. (The body of `POST /lab/ui` is ONE object, `{"kind": "click",
+"label": "Close"}`, never a list.) The `coverage` in that answer (the lit share of the
 camera's picture) is not the `coverage` of a finished scan (the share of the projector that was
 read, 0.98 on the rig).
 

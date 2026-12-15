@@ -127,7 +127,6 @@ pub(super) enum Wait {
     Busy {
         pending: Pending,
         since: Instant,
-        reason: String,
     },
     Record {
         pending: Pending,
@@ -249,6 +248,8 @@ impl LabCore {
 
     /// Answers new requests and finishes waiting ones; call once per frame.
     pub fn tick(&mut self, app: &mut LumapApp, ctx: &egui::Context, now: Instant) {
+        // Every frame, or a dialog the lab opened would be seen too late to know it by.
+        self.plugin_state(|s| guard::watch_dialogs(app, s, now));
         let has_http = self.core.server.is_some();
         if has_http {
             app.panels.lab.active = true;
@@ -319,16 +320,13 @@ impl LabCore {
             pending.reply(Reply::Error(423, "Paused at the editor".into()));
             return;
         }
-        if pending.request.is_mutating() {
-            let reason = self.plugin_state(|s| guard::person_busy_reason(app, s));
-            if let Some(why) = reason {
-                self.waits.push(Wait::Busy {
-                    pending,
-                    since: now,
-                    reason: why.into(),
-                });
-                return;
-            }
+        let busy = self.plugin_state(|s| guard::holds_up(app, s, &pending.request, now));
+        if busy.is_some() {
+            self.waits.push(Wait::Busy {
+                pending,
+                since: now,
+            });
+            return;
         }
         if !activity::before_handle(app, &pending, now) {
             pending.reply(Reply::Error(423, "Paused at the editor".into()));
@@ -748,12 +746,9 @@ impl LabCore {
                 now,
                 checking,
             ),
-            Wait::Busy {
-                pending,
-                since,
-                reason,
-            } => {
-                if let Some(why) = self.plugin_state(|s| guard::person_busy_reason(app, s)) {
+            Wait::Busy { pending, since } => {
+                let busy = self.plugin_state(|s| guard::holds_up(app, s, &pending.request, now));
+                if let Some(why) = busy {
                     if now.saturating_duration_since(since) >= self.core.busy_timeout {
                         pending.reply(Reply::Error(
                             409,
@@ -761,15 +756,10 @@ impl LabCore {
                         ));
                         None
                     } else {
-                        Some(Wait::Busy {
-                            pending,
-                            since,
-                            reason: why.into(),
-                        })
+                        Some(Wait::Busy { pending, since })
                     }
                 } else {
                     self.core.inbox.push(pending);
-                    let _ = reason;
                     None
                 }
             }
