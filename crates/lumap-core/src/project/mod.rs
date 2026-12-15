@@ -336,8 +336,9 @@ impl std::fmt::Display for Issue {
 impl Project {
     /// Parses TOML text, migrating older schemas.
     pub fn from_toml(text: &str) -> Result<Self, ProjectError> {
+        let text = widget::repair_widget_sources(text);
         let mut doc: toml::Table =
-            toml::from_str(text).map_err(|e| ProjectError::Parse(e.to_string()))?;
+            toml::from_str(&text).map_err(|e| ProjectError::Parse(e.to_string()))?;
         migrate(&mut doc)?;
         let project: Self = doc
             .try_into()

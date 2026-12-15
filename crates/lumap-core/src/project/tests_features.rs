@@ -384,3 +384,25 @@ fn output_color_gain_params_round_trip_and_omit_default() {
     let back = Project::from_toml(&saved).unwrap();
     assert_eq!(back.output("left").unwrap().color.gain, [0.76, 1.0, 0.79]);
 }
+
+#[test]
+fn a_show_with_every_widget_saves_and_opens_again() {
+    use crate::project::{widget::WidgetKind, Source, WidgetConfig};
+    let mut p = demo_project();
+    for (n, kind) in WidgetKind::ALL.into_iter().enumerate() {
+        p.sources.push(Source {
+            id: format!("widget-{n}"),
+            kind: SourceKind::Widget(WidgetConfig::preset(kind)),
+        });
+    }
+    let saved = p.to_toml().unwrap();
+    let back = Project::from_toml(&saved).unwrap();
+    assert_eq!(back.sources, p.sources);
+
+    // What lumap 0.14.0 wrote: the widget's own kind under a second `kind` key.
+    let broken = saved.replace("\nwidget = ", "\nkind = ");
+    assert!(toml::from_str::<toml::Table>(&broken).is_err());
+    assert_eq!(Project::from_toml(&broken).unwrap().sources, p.sources);
+    // A file with nothing to mend is not touched.
+    assert_eq!(widget::repair_widget_sources(&saved), saved);
+}

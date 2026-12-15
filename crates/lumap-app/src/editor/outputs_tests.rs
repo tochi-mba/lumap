@@ -165,3 +165,38 @@ fn waiting_for_monitor_detects_unplugged_named_display_without_triggering_floati
     assert!(waiting_for_monitor(&unplugged, &monitors));
     assert!(!waiting_for_monitor(&output(None), &monitors));
 }
+
+#[test]
+fn a_projector_window_lives_past_its_first_frame_so_it_can_go_fullscreen() {
+    let mut windows = HashMap::new();
+    for _ in 0..5 {
+        window_state(&mut windows, "wall", true).frames += 1;
+    }
+    assert_eq!(windows["wall"].frames, 5);
+    // Unplaced, it becomes a preview: another window, begun afresh.
+    window_state(&mut windows, "wall", false).frames += 1;
+    assert_eq!(windows["wall"].frames, 1);
+    window_state(&mut windows, "wall", false).frames += 1;
+    assert_eq!(windows["wall"].frames, 2);
+}
+
+#[test]
+fn a_window_that_did_not_go_fullscreen_is_asked_again_a_few_times() {
+    let mut s = OutputUiState {
+        fullscreen: true,
+        fullscreen_at: 3,
+        frames: 3 + FULLSCREEN_WITHIN,
+        is_fullscreen: Some(false),
+        ..OutputUiState::default()
+    };
+    assert!(!s.lost_fullscreen(), "it still has time");
+    s.frames += 1;
+    assert!(s.lost_fullscreen());
+    s.is_fullscreen = Some(true);
+    assert!(!s.lost_fullscreen());
+    s.is_fullscreen = None;
+    assert!(!s.lost_fullscreen(), "a backend that does not tell");
+    s.is_fullscreen = Some(false);
+    s.asked_again = FULLSCREEN_TRIES;
+    assert!(!s.lost_fullscreen(), "left as it is");
+}

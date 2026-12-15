@@ -118,6 +118,10 @@ pub struct OutputUiState {
     pub fullscreen: bool,
     /// The frame it was asked for on.
     pub fullscreen_at: u32,
+    /// What the window itself last said: `None` where a backend does not tell.
+    pub is_fullscreen: Option<bool>,
+    /// How many times fullscreen was asked for again because the window had not taken it.
+    pub asked_again: u32,
     /// Target monitor index + OS name last applied via `ViewportCommand::SetMonitor`.
     pub applied_monitor: Option<(usize, String)>,
     /// Whether this window was last configured borderless/always-on-top (`spec.locked`).
@@ -139,12 +143,50 @@ impl Default for OutputUiState {
             frames: 0,
             fullscreen: false,
             fullscreen_at: 0,
+            is_fullscreen: None,
+            asked_again: 0,
             applied_monitor: None,
             applied_locked: false,
             focus_restored: false,
             embedded: false,
         }
     }
+}
+
+/// Frames a window gets to become fullscreen before it is asked again.
+pub const FULLSCREEN_WITHIN: u32 = 60;
+
+/// How many times a window is asked again before it is left as it is.
+pub const FULLSCREEN_TRIES: u32 = 3;
+
+impl OutputUiState {
+    /// True when fullscreen was asked for a while ago and the window says it is not.
+    pub fn lost_fullscreen(&self) -> bool {
+        self.fullscreen
+            && self.is_fullscreen == Some(false)
+            && self.frames.saturating_sub(self.fullscreen_at) > FULLSCREEN_WITHIN
+            && self.asked_again < FULLSCREEN_TRIES
+    }
+}
+
+/// The state kept for window `id`, begun afresh when it is new or changes between a projector
+/// window (`locked`) and a preview. A new one starts out as what it is: one that started as a
+/// preview was begun afresh on every frame, never got past its first, and so was never sent
+/// fullscreen.
+pub fn window_state<'a>(
+    ui_state: &'a mut HashMap<String, OutputUiState>,
+    id: &str,
+    locked: bool,
+) -> &'a mut OutputUiState {
+    if ui_state.get(id).is_some_and(|s| s.applied_locked != locked) {
+        ui_state.remove(id);
+    }
+    ui_state
+        .entry(id.to_string())
+        .or_insert_with(|| OutputUiState {
+            applied_locked: locked,
+            ..OutputUiState::default()
+        })
 }
 
 /// True when the pointer has not moved for [`CURSOR_HIDE_AFTER`].
@@ -204,9 +246,6 @@ pub fn show_output_windows(
         let state_snapshot = ui_state.get(&id);
         let was_embedded = state_snapshot.is_some_and(|s| s.embedded);
         let already_fs = state_snapshot.is_some_and(|s| s.fullscreen && spec.fullscreen);
-        if state_snapshot.is_some_and(|s| s.applied_locked != spec.locked) {
-            ui_state.remove(&id);
-        }
         let mut builder = egui::ViewportBuilder::default()
             .with_title(format!("lumap projector: {id}"))
             .with_inner_size(spec.size)
@@ -227,8 +266,13 @@ pub fn show_output_windows(
         // Fullscreen comes after the window has drawn a few frames: asked for while the window
         // is created, DirectX 12 refuses the swapchain and the app stops.
         let (go_monitor, exit_fullscreen, fill, need_fill_repaint, restore_root_focus) = {
-            let state = ui_state.entry(id.clone()).or_default();
+            let state = window_state(ui_state, &id, spec.locked);
             state.frames = state.frames.saturating_add(1);
+            if state.lost_fullscreen() {
+                log::warn!("projector window {id} is not full screen yet; asking again");
+                state.fullscreen = false;
+                state.asked_again += 1;
+            }
             if let Some((mon_idx, m)) = target_mon {
                 let target_key = (mon_idx, m.name.clone());
                 let due = state.frames > 2
@@ -420,6 +464,7 @@ pub fn show_output_windows(
             }
             let info = ui.input(|i| i.viewport().clone());
             close = info.close_requested();
+            state.is_fullscreen = info.fullscreen;
             state.embedded = class != egui::ViewportClass::Immediate;
             child_ppp = if state.embedded {
                 1.0

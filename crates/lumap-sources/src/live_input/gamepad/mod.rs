@@ -17,8 +17,9 @@
 use super::awake::System;
 use std::io::Write;
 use std::net::{SocketAddr, UdpSocket};
-use std::process::{Child, ChildStdin};
+use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{sync_channel, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -174,6 +175,47 @@ const XINPUT_FRESH: Duration = Duration::from_millis(300);
 /// How long the DSU server counts as heard after its last packet.
 const DSU_HEARD: Duration = Duration::from_secs(5);
 
+/// How many commands may wait for the helper before new ones are dropped.
+const COMMANDS_WAITING: usize = 64;
+
+/// How long closing waits for the last command (stop every motor) to reach the helper.
+const LAST_COMMAND: Duration = Duration::from_millis(200);
+
+/// The queue to the helper and the thread that empties it.
+struct Commands {
+    queue: SyncSender<String>,
+    writer: JoinHandle<()>,
+}
+
+impl Commands {
+    /// Takes no more commands and gives those waiting [`LAST_COMMAND`] to be written.
+    fn finish(self) {
+        drop(self.queue);
+        let until = Instant::now() + LAST_COMMAND;
+        while !self.writer.is_finished() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+/// Writes commands to `out` on a thread of its own. The helper stops reading when a pad that
+/// has gone away holds up its Bluetooth write; a pipe nobody reads fills, and writing to it
+/// from the frame loop would then freeze the whole app.
+fn command_writer(mut out: impl Write + Send + 'static) -> Option<Commands> {
+    let (queue, rx) = sync_channel::<String>(COMMANDS_WAITING);
+    let writer = std::thread::Builder::new()
+        .name("lumap-gamepad-commands".into())
+        .spawn(move || {
+            for cmd in rx {
+                if out.write_all(cmd.as_bytes()).is_err() || out.flush().is_err() {
+                    return;
+                }
+            }
+        })
+        .ok()?;
+    Some(Commands { queue, writer })
+}
+
 #[derive(Default)]
 struct Shared {
     /// Each `XInput` slot's last reading and when it came.
@@ -299,7 +341,7 @@ pub struct GamepadHub {
     shared: Arc<Mutex<Shared>>,
     stop: Arc<AtomicBool>,
     xinput_child: Option<Child>,
-    xinput_stdin: Mutex<Option<ChildStdin>>,
+    commands: Mutex<Option<Commands>>,
     xinput_thread: Option<JoinHandle<()>>,
     dsu_thread: Option<JoinHandle<()>>,
     /// Every Sony handle's motors and light bar, resent whenever either changes or the handle
@@ -344,7 +386,7 @@ impl GamepadHub {
             shared,
             stop,
             xinput_child,
-            xinput_stdin: Mutex::new(xinput_stdin),
+            commands: Mutex::new(xinput_stdin.and_then(command_writer)),
             xinput_thread,
             dsu_thread,
             hid: Mutex::new(HidPads::default()),
@@ -455,15 +497,13 @@ impl GamepadHub {
         }
     }
 
+    /// Hands the helper a command without ever waiting for it; one too many is dropped (a
+    /// helper that far behind is stuck, and every rumble ends by itself).
     fn send_helper_cmd(&self, cmd: &str) {
-        let mut guard = self
-            .xinput_stdin
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if let Some(stdin) = guard.as_mut() {
-            if stdin.write_all(cmd.as_bytes()).is_err() || stdin.flush().is_err() {
-                *guard = None;
-            }
+        let mut guard = self.commands.lock().unwrap_or_else(PoisonError::into_inner);
+        let sent = guard.as_ref().map(|c| c.queue.try_send(cmd.to_string()));
+        if matches!(sent, Some(Err(TrySendError::Disconnected(_)))) {
+            *guard = None;
         }
     }
 
@@ -525,11 +565,10 @@ impl Drop for GamepadHub {
         self.stop_rumble();
         self.stop.store(true, Ordering::Relaxed);
         {
-            let mut guard = self
-                .xinput_stdin
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            *guard = None;
+            let mut guard = self.commands.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(commands) = guard.take() {
+                commands.finish();
+            }
         }
         if let Some(mut child) = self.xinput_child.take() {
             let _ = child.kill();

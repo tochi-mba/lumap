@@ -374,3 +374,54 @@ fn tilt_reads_sideways_gravity() {
     s.accel = [f32::NAN, 0.0, 0.0];
     assert_eq!(s.tilt_x(), None);
 }
+
+/// A helper's pipe that is full: a write waits until the test lets it go.
+struct Stuck(std::sync::mpsc::Receiver<()>);
+
+impl Write for Stuck {
+    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+        let _ = self.0.recv();
+        Err(std::io::ErrorKind::BrokenPipe.into())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_helper_that_stopped_reading_never_holds_up_the_app() {
+    let (let_go, stuck) = std::sync::mpsc::channel();
+    let hub = GamepadHub::start_inner(None, false);
+    *hub.commands.lock().unwrap() = command_writer(Stuck(stuck));
+    let (done, finished) = std::sync::mpsc::channel();
+    let sender = std::thread::spawn(move || {
+        for _ in 0..1000 {
+            hub.rumble(1.0, 1.0, 100);
+        }
+        done.send(()).unwrap();
+        drop(hub);
+    });
+    assert!(finished.recv_timeout(Duration::from_secs(20)).is_ok());
+    drop(let_go);
+    sender.join().unwrap();
+}
+
+#[test]
+fn closing_still_tells_the_helper_to_stop_every_motor() {
+    struct Heard(std::sync::mpsc::Sender<String>);
+    impl Write for Heard {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            let _ = self.0.send(String::from_utf8_lossy(bytes).into_owned());
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let (said, heard) = std::sync::mpsc::channel();
+    let hub = GamepadHub::start_inner(None, false);
+    *hub.commands.lock().unwrap() = command_writer(Heard(said));
+    drop(hub);
+    let stop = format_rumble_command(0.0, 0.0, 0, 0.0);
+    assert!(heard.iter().any(|line| line == stop));
+}

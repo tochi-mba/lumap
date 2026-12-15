@@ -1,53 +1,99 @@
-//! Sightline / Generalplus Wi-Fi action camera backend (`192.168.100.1`).
+//! A Wi-Fi action camera (`ActionCam_*`, at `192.168.100.1`) as a camera.
 //!
-//! Pure-Rust implementation of the documented Sightline/Generalplus streaming protocol:
-//! - TCP keepalive on `GPSOCKET` port (`8081`), surfacing busy/client-limit errors clearly.
-//! - Minimal RTSP state machine (`OPTIONS`, `DESCRIBE`, `SETUP`, `PLAY`, `TEARDOWN`) on port `8080`.
-//! - UDP firewall punch from the bound client RTP socket to the camera's server RTP port.
-//! - RFC 2435 RTP/JPEG frame reassembler decoding into `640x360` RGBA [`Frame`]s.
+//! Everything here follows what was measured on a real one (Sightline's `docs/PROTOCOL.md`),
+//! and three of its habits shape the code:
+//!
+//! - The picture only flows once the control channel (`GPSOCKET`, TCP 8081) has been told
+//!   `RestartStreaming`, and only while that channel stays open.
+//! - The stream is `rtsp://host:8080/?action=stream`, its video track is that URL with
+//!   `/track0` after the query, and after `PLAY` the camera sends bare RTP down the RTSP
+//!   connection, each picture a whole JPEG.
+//! - The camera gives its picture to one connection each time it is switched on. Once that
+//!   connection ends no other is answered until the camera has been restarted, which takes its
+//!   battery out and in: its own buttons stay stuck too.
+//!
+//! So a camera's stream is opened once and never closed: it belongs to the process, not to
+//! whoever watches. [`ActionCamBackend::open`] hands out watchers of the one stream; a watcher
+//! that is stopped or dropped leaves the stream running; and a stream that has ended is not
+//! asked for again until the camera has been away and come back, because asking a camera in
+//! that state does nothing but hang.
 
-use super::{camera_error, CameraBackend, CameraInfo, CameraStream, CaptureSettings, Slot};
+use super::actioncam_rtp::BareRtpSplitter;
+use super::actioncam_wire::{AskError, Control, RtspConn, GP_RESTART_STREAMING};
+use super::{camera_error, lock, CameraBackend, CameraInfo, CameraStream, CaptureSettings, Slot};
 use crate::{Frame, SourceError};
-use std::io::{Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream, UdpSocket};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
+use std::collections::HashMap;
+use std::io::{ErrorKind, Read};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 /// Default camera AP host on the action camera Wi-Fi network.
 pub const ACTIONCAM_DEFAULT_HOST: &str = "192.168.100.1";
-/// Default RTSP control port exposed by Generalplus firmware.
+/// The port the camera serves RTSP on.
 pub const ACTIONCAM_RTSP_PORT: u16 = 8080;
-/// Default GPSOCKET keepalive TCP port.
+/// The port of the camera's control channel (`GPSOCKET`).
 pub const ACTIONCAM_GPSOCKET_PORT: u16 = 8081;
+/// The path the camera publishes its stream at.
+pub const ACTIONCAM_STREAM_PATH: &str = "/?action=stream";
 /// Nominal stream frame size (`640x360`).
 pub const ACTIONCAM_SIZE: (u32, u32) = (640, 360);
-/// Clear single-client error message when another app holds the action camera.
+/// Said when something else has the camera: it answers one app at a time.
 pub const ACTIONCAM_BUSY_MSG: &str = "The Sightline app or another client has the action camera";
+/// Said when the camera cannot be reached at all.
+pub const ACTIONCAM_AWAY_MSG: &str = "This computer is not on the action camera's Wi-Fi, or the \
+    camera's Wi-Fi has gone to sleep. Press the camera's Wi-Fi button and join its network \
+    (ActionCam_...)";
+/// What to do once the camera's one picture has ended, said after every reason for it.
+pub const ACTIONCAM_SPENT_ADVICE: &str = "This camera gives its live picture once each time it \
+    is switched on: take its battery out, put it back, switch it on and join its Wi-Fi again.";
 
-const GPSOCKET_MAGIC: &[u8; 8] = b"GPSOCKET";
-const IO_TIMEOUT: Duration = Duration::from_millis(1200);
-const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(2);
+/// How long the camera is given to start its picture ([`ActionCamConfig::start_timeout`]).
+const START: Duration = Duration::from_secs(10);
+/// How long the control channel is given to answer.
+const CONTROL: Duration = Duration::from_secs(4);
+/// How long a connection to the camera may take to open. It is one hop away.
+const CONNECT: Duration = Duration::from_secs(3);
+/// How long the picture may go quiet ([`ActionCamConfig::stall_timeout`]).
+const STALL: Duration = Duration::from_secs(8);
+/// How often the camera is asked for its status. Nothing reads the answer: the asking keeps
+/// the control channel, and with it the camera's access point, in use.
+const STATUS_EVERY: Duration = Duration::from_secs(3);
+/// How long the picture's connection waits for bytes before the worker looks at the clock.
+const READ_WAIT: Duration = Duration::from_millis(250);
 
-pub use super::actioncam_rtp::{split_jpeg_to_rfc2435_packets, RtpJpegReassembler};
+pub use super::actioncam_rtp::{
+    split_jfif_to_rtp_packets, split_jpeg_to_rfc2435_packets, RtpJpegReassembler,
+};
+pub use super::actioncam_wire::{
+    build_gpsocket_frame, build_gpsocket_request, build_rtsp_request, build_rtsp_request_with,
+    gp_refusal, parse_gpsocket_frame, parse_gpsocket_reply, parse_rtsp_response, GpAnswer, GpReply,
+    RtspResponse, GP_GET_DEVICE_STATUS,
+};
 
-/// Network and adapter settings for connecting to a Sightline/Generalplus action camera.
+/// Where an action camera is and how to reach it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionCamConfig {
     /// Camera IP or hostname (default `192.168.100.1`).
     pub host: String,
-    /// RTSP control port (default `8080`).
+    /// RTSP port (default `8080`).
     pub rtsp_port: u16,
-    /// GPSOCKET keepalive TCP port (default `8081`).
+    /// Control channel port (default `8081`).
     pub gpsocket_port: u16,
-    /// Optional local Wi-Fi adapter IPv4 address to bind sockets to so traffic does not route
-    /// out the host's primary interface.
+    /// The address of the Wi-Fi adapter that is on the camera's network. Not used to connect
+    /// yet: the route to the camera's own subnet picks the adapter.
     pub bind_addr: Option<Ipv4Addr>,
     /// User-facing camera name.
     pub name: String,
-    /// RTSP stream path (`/?action=stream` / `/MJPG`).
+    /// RTSP stream path (`/?action=stream`).
     pub stream_path: String,
+    /// How long the camera is given to start its picture: the control channel, then RTSP's
+    /// `DESCRIBE`, `SETUP` and `PLAY`.
+    pub start_timeout: Duration,
+    /// How long the picture may go quiet before the stream counts as ended. At about 12
+    /// pictures a second the default is a hundred missing ones.
+    pub stall_timeout: Duration,
 }
 
 impl Default for ActionCamConfig {
@@ -58,150 +104,64 @@ impl Default for ActionCamConfig {
             gpsocket_port: ACTIONCAM_GPSOCKET_PORT,
             bind_addr: None,
             name: "Action camera".to_string(),
-            stream_path: "/MJPG".to_string(),
+            stream_path: ACTIONCAM_STREAM_PATH.to_string(),
+            start_timeout: START,
+            stall_timeout: STALL,
         }
     }
 }
 
-/// Parsed RTSP response status line and headers needed for `SETUP`/`PLAY`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RtspResponse {
-    /// Numeric RTSP status code (e.g. `200`, `453`).
-    pub status: u16,
-    /// Status reason phrase.
-    pub reason: String,
-    /// Parsed `Session` id (before any `;timeout=...` suffix).
-    pub session: Option<String>,
-    /// Server RTP UDP port parsed from `Transport: ...;server_port=A-B`.
-    pub server_rtp_port: Option<u16>,
+/// A camera's one stream. It outlives everyone who watches it.
+struct Session {
+    /// The newest picture, how many have come, and why the stream ended once it has.
+    slot: Slot,
+    /// How many [`ActionCamStream`]s watch it. Pictures are only decoded while one does.
+    watchers: AtomicUsize,
 }
 
-/// Builds a CRLF-terminated RTSP request.
-pub fn build_rtsp_request(
-    method: &str,
-    url: &str,
-    cseq: u32,
-    session: Option<&str>,
-    transport: Option<&str>,
-) -> String {
-    use std::fmt::Write as _;
-    let mut out =
-        format!("{method} {url} RTSP/1.0\r\nCSeq: {cseq}\r\nUser-Agent: lumap-actioncam/1.0\r\n");
-    if let Some(sess) = session {
-        let _ = write!(out, "Session: {sess}\r\n");
-    }
-    if let Some(tr) = transport {
-        let _ = write!(out, "Transport: {tr}\r\n");
-    }
-    out.push_str("\r\n");
-    out
+/// What is known of one camera since lumap started.
+#[derive(Default)]
+struct Known {
+    /// Its stream, running or ended.
+    session: Option<Arc<Session>>,
+    /// Why it will give no further picture until it has been restarted.
+    spent: Option<String>,
+    /// It has stopped answering since its picture ended: it may be restarting.
+    away: bool,
+    /// The last failure written to the log. A camera that is not there is tried again every
+    /// few seconds, and the log says so once, not every time.
+    logged: Option<String>,
 }
 
-/// Parses an RTSP response block (`RTSP/1.0 200 OK ...`).
-pub fn parse_rtsp_response(raw: &str) -> Result<RtspResponse, String> {
-    let mut lines = raw.lines();
-    let status_line = lines
-        .next()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .ok_or_else(|| "empty RTSP response".to_string())?;
-    let mut parts = status_line.splitn(3, ' ');
-    let proto = parts.next().unwrap_or("");
-    if !proto.starts_with("RTSP/") {
-        return Err(format!("unexpected RTSP status line: {status_line:?}"));
-    }
-    let status: u16 = parts
-        .next()
-        .ok_or_else(|| format!("missing RTSP status code: {status_line:?}"))?
-        .parse()
-        .map_err(|_| format!("invalid RTSP status code in {status_line:?}"))?;
-    let reason = parts.next().unwrap_or("").trim().to_string();
+type Cameras = Mutex<HashMap<String, Arc<Mutex<Known>>>>;
 
-    let mut session = None;
-    let mut server_rtp_port = None;
-    for line in lines {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            break;
-        }
-        let Some((name, value)) = trimmed.split_once(':') else {
-            continue;
-        };
-        let value = value.trim();
-        if name.eq_ignore_ascii_case("session") {
-            let id = value.split(';').next().unwrap_or(value).trim();
-            if !id.is_empty() {
-                session = Some(id.to_string());
-            }
-        } else if name.eq_ignore_ascii_case("transport") {
-            for item in value.split(';') {
-                let item = item.trim();
-                if let Some(ports) = item
-                    .strip_prefix("server_port=")
-                    .or_else(|| item.strip_prefix("SERVER_PORT="))
-                {
-                    let first = ports.split('-').next().unwrap_or(ports).trim();
-                    if let Ok(port) = first.parse::<u16>() {
-                        server_rtp_port = Some(port);
-                    }
-                }
-            }
-        }
-    }
-
-    Ok(RtspResponse {
-        status,
-        reason,
-        session,
-        server_rtp_port,
-    })
+/// Every action camera asked for since lumap started, by address.
+fn cameras() -> &'static Cameras {
+    static CAMERAS: OnceLock<Cameras> = OnceLock::new();
+    CAMERAS.get_or_init(Cameras::default)
 }
 
-/// Encodes a `GPSOCKET` TCP keepalive/command packet (`GPSOCKET` + header + payload).
-pub fn build_gpsocket_frame(msg_type: u16, mode: u8, cmd: u8, payload: &[u8]) -> Vec<u8> {
-    let payload_len = payload.len() as u16;
-    let mut out = Vec::with_capacity(14 + payload.len());
-    out.extend_from_slice(GPSOCKET_MAGIC);
-    out.extend_from_slice(&msg_type.to_le_bytes());
-    out.push(mode);
-    out.push(cmd);
-    out.extend_from_slice(&payload_len.to_le_bytes());
-    out.extend_from_slice(payload);
-    out
-}
-
-/// Decodes a `GPSOCKET` packet into `(msg_type, mode, cmd, payload)`.
-pub fn parse_gpsocket_frame(buf: &[u8]) -> Option<(u16, u8, u8, &[u8])> {
-    if buf.len() < 14 || &buf[..8] != GPSOCKET_MAGIC {
-        return None;
-    }
-    let msg_type = u16::from_le_bytes([buf[8], buf[9]]);
-    let mode = buf[10];
-    let cmd = buf[11];
-    let len = u16::from_le_bytes([buf[12], buf[13]]) as usize;
-    let payload = buf.get(14..14 + len)?;
-    Some((msg_type, mode, cmd, payload))
-}
-
-/// Active RTP/JPEG stream from a Sightline/Generalplus action camera.
+/// One watcher of an action camera's stream. Stopping or dropping it leaves the stream
+/// running: the camera would not give another.
 pub struct ActionCamStream {
     name: String,
-    slot: Arc<Slot>,
-    stop: Arc<AtomicBool>,
-    worker: Mutex<Option<JoinHandle<()>>>,
+    session: Arc<Session>,
+    /// Why this watcher was stopped. The stream itself goes on.
+    stopped: Mutex<Option<String>>,
 }
 
 impl CameraStream for ActionCamStream {
     fn latest(&self) -> Option<Arc<Frame>> {
-        self.slot.latest()
+        self.session.slot.latest()
     }
 
     fn frames_seen(&self) -> u64 {
-        self.slot.seen()
+        self.session.slot.seen()
     }
 
     fn size(&self) -> (u32, u32) {
-        self.slot
+        self.session
+            .slot
             .latest()
             .map_or(ACTIONCAM_SIZE, |f| (f.width, f.height))
     }
@@ -211,30 +171,42 @@ impl CameraStream for ActionCamStream {
     }
 
     fn error(&self) -> Option<String> {
-        self.slot.error()
+        lock(&self.stopped)
+            .clone()
+            .or_else(|| self.session.slot.error())
     }
 
+    /// Stops this watcher only. Whoever asks for the camera next gets a fresh watcher of the
+    /// same stream, at once: nothing is closed, because the camera answers one stream
+    /// connection each time it is switched on.
     fn stop(&self, why: &str) {
-        self.stop.store(true, Ordering::Release);
-        self.slot.fail(why.to_string());
+        lock(&self.stopped).get_or_insert_with(|| why.to_string());
     }
 }
 
 impl Drop for ActionCamStream {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
-        if let Ok(mut guard) = self.worker.lock() {
-            if let Some(handle) = guard.take() {
-                let _ = handle.join();
-            }
-        }
+        self.session.watchers.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
-/// [`CameraBackend`] talking directly to a Generalplus / Sightline Wi-Fi action camera.
+/// A new watcher of `session`.
+fn watch(session: &Arc<Session>, name: String) -> Arc<dyn CameraStream> {
+    if session.watchers.fetch_add(1, Ordering::AcqRel) == 0 {
+        // Nobody was watching, so nothing was decoded: the picture kept is from before.
+        session.slot.forget();
+    }
+    Arc::new(ActionCamStream {
+        name,
+        session: Arc::clone(session),
+        stopped: Mutex::new(None),
+    })
+}
+
+/// [`CameraBackend`] for a Wi-Fi action camera.
 #[derive(Debug, Clone, Default)]
 pub struct ActionCamBackend {
-    /// Camera host, ports, and optional Wi-Fi adapter bind address.
+    /// Camera host and ports.
     pub config: ActionCamConfig,
 }
 
@@ -282,64 +254,237 @@ impl ActionCamBackend {
     }
 }
 
-fn read_rtsp_response(stream: &mut TcpStream) -> Result<RtspResponse, String> {
-    let mut buf = Vec::with_capacity(1024);
-    let mut chunk = [0u8; 512];
-    loop {
-        let n = stream
-            .read(&mut chunk)
-            .map_err(|e| format!("reading RTSP reply: {e}"))?;
-        if n == 0 {
-            break;
-        }
-        buf.extend_from_slice(&chunk[..n]);
-        if buf.windows(4).any(|w| w == b"\r\n\r\n") || buf.len() > 8192 {
-            break;
-        }
-    }
-    let text = String::from_utf8_lossy(&buf);
-    parse_rtsp_response(&text)
+/// Why the picture did not start, and whether asking again is any use.
+struct Failed {
+    reason: String,
+    /// The camera will answer no further stream connection until it has been restarted.
+    spent: bool,
 }
 
-fn send_rtsp_step(
-    stream: &mut TcpStream,
-    device: &str,
-    req: &str,
-) -> Result<RtspResponse, SourceError> {
-    stream
-        .write_all(req.as_bytes())
-        .map_err(|e| camera_error(device, format!("sending RTSP request: {e}")))?;
-    let resp = read_rtsp_response(stream).map_err(|e| camera_error(device, e))?;
-    let lower = resp.reason.to_ascii_lowercase();
-    if matches!(resp.status, 403 | 453 | 454 | 503)
-        || lower.contains("busy")
-        || lower.contains("bandwidth")
-        || lower.contains("in use")
-    {
-        return Err(camera_error(
-            device,
-            format!(
-                "{ACTIONCAM_BUSY_MSG} (RTSP {} {})",
-                resp.status, resp.reason
-            ),
-        ));
+impl Failed {
+    fn retry(reason: String) -> Self {
+        Self {
+            reason,
+            spent: false,
+        }
     }
-    if resp.status >= 400 {
-        return Err(camera_error(
-            device,
-            format!("RTSP {} {}", resp.status, resp.reason),
-        ));
-    }
-    Ok(resp)
 }
 
-fn connect_bound_tcp(addr: SocketAddr, bind_addr: Option<Ipv4Addr>) -> Result<TcpStream, String> {
-    let stream = TcpStream::connect_timeout(&addr, IO_TIMEOUT)
-        .map_err(|e| format!("connect {addr}: {e}"))?;
-    let _ = bind_addr; // TCP uses OS interface route for the camera's 192.168.100.1 subnet.
-    let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
-    let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
+/// A started stream: the control channel to keep, the connection the picture comes down, the
+/// bytes of picture that came with the answer to `PLAY`, and how long it may go quiet.
+struct Started {
+    control: Control,
+    picture: TcpStream,
+    carried: Vec<u8>,
+    stall: Duration,
+}
+
+fn connect(addr: SocketAddr) -> std::io::Result<TcpStream> {
+    let stream = TcpStream::connect_timeout(&addr, CONNECT)?;
+    let _ = stream.set_nodelay(true);
+    let _ = stream.set_write_timeout(Some(CONNECT));
     Ok(stream)
+}
+
+/// True for an answer that means somebody else has the stream.
+fn says_busy(reply: &RtspResponse) -> bool {
+    let reason = reply.reason.to_ascii_lowercase();
+    matches!(reply.status, 403 | 453 | 454 | 503)
+        || reason.contains("busy")
+        || reason.contains("bandwidth")
+        || reason.contains("in use")
+}
+
+/// One RTSP request that has to be answered `200`. A request the camera does not answer at
+/// all is the mark of a camera that has already given its picture away.
+fn rtsp_step(
+    rtsp: &mut RtspConn,
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    deadline: Instant,
+) -> Result<(), Failed> {
+    let (reply, body) = rtsp
+        .ask(method, url, headers, deadline)
+        .map_err(|e| Failed {
+            reason: format!(
+            "The camera did not start its live picture ({method} {url}: {e}), which is what it \
+             does once it has given its picture to an earlier connection."
+        ),
+            spent: true,
+        })?;
+    log::info!(
+        "action camera: {method} {url} answered {} {} ({} bytes of body)",
+        reply.status,
+        reply.reason,
+        body.len()
+    );
+    if says_busy(&reply) {
+        return Err(Failed::retry(format!(
+            "{ACTIONCAM_BUSY_MSG} (it answered {method} with {} {})",
+            reply.status, reply.reason
+        )));
+    }
+    if reply.status != 200 {
+        return Err(Failed::retry(format!(
+            "The camera answered {method} {url} with {} {}",
+            reply.status, reply.reason
+        )));
+    }
+    Ok(())
+}
+
+/// Starts the camera's picture: the control channel first, then RTSP.
+fn start(cfg: &ActionCamConfig, host: Ipv4Addr) -> Result<Started, Failed> {
+    let deadline = Instant::now() + cfg.start_timeout;
+    let control_addr = SocketAddr::V4(SocketAddrV4::new(host, cfg.gpsocket_port));
+    let control = connect(control_addr).map_err(|e| {
+        Failed::retry(format!(
+            "{ACTIONCAM_AWAY_MSG}. Nothing answered at {control_addr}: {e}"
+        ))
+    })?;
+    let mut control = Control::new(control);
+    // RTSP negotiates happily without this and then delivers nothing.
+    control
+        .ask(
+            GP_RESTART_STREAMING,
+            &[],
+            deadline.min(Instant::now() + CONTROL),
+        )
+        .map_err(|e| {
+            Failed::retry(match e {
+                AskError::Refused(reason) => format!(
+                    "The camera would not start its picture: {}",
+                    gp_refusal(reason)
+                ),
+                AskError::Silent(why) => format!(
+                    "{ACTIONCAM_BUSY_MSG}: its control channel at {control_addr} is open but \
+                     gave no answer ({why}), and it answers one app at a time"
+                ),
+            })
+        })?;
+    log::info!("action camera: control channel open at {control_addr}, streaming asked for");
+
+    let picture_addr = SocketAddr::V4(SocketAddrV4::new(host, cfg.rtsp_port));
+    let picture = connect(picture_addr).map_err(|e| {
+        Failed::retry(format!(
+            "The camera's picture port {picture_addr} did not open: {e}"
+        ))
+    })?;
+    let mut rtsp = RtspConn::new(picture);
+    let url = format!("rtsp://{}:{}{}", cfg.host, cfg.rtsp_port, cfg.stream_path);
+    rtsp_step(
+        &mut rtsp,
+        "DESCRIBE",
+        &url,
+        &[("Accept", "application/sdp")],
+        deadline,
+    )?;
+    // The video track is the stream's address with the track's name after the query. The last
+    // `a=control` line of the description is the sound, and asking for that shows nothing.
+    rtsp_step(
+        &mut rtsp,
+        "SETUP",
+        &format!("{url}/track0"),
+        &[("Transport", "RTP/AVP/TCP;unicast;interleaved=0-1")],
+        deadline,
+    )?;
+    rtsp_step(
+        &mut rtsp,
+        "PLAY",
+        &url,
+        &[("Range", "npt=0.000-")],
+        deadline,
+    )?;
+    let (picture, carried) = rtsp.into_stream();
+    Ok(Started {
+        control,
+        picture,
+        carried,
+        stall: cfg.stall_timeout,
+    })
+}
+
+impl Session {
+    /// Takes bytes of the stream: cuts them into packets, joins the packets into pictures and
+    /// shows each whole one, while anybody watches.
+    fn take(&self, splitter: &mut BareRtpSplitter, joiner: &mut RtpJpegReassembler, bytes: &[u8]) {
+        for packet in splitter.push(bytes) {
+            let Ok(Some(jpeg)) = joiner.push_packet_jpeg(&packet) else {
+                continue;
+            };
+            if self.watchers.load(Ordering::Acquire) == 0 {
+                continue;
+            }
+            match image::load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg) {
+                Ok(picture) => {
+                    let picture = picture.to_rgba8();
+                    let (width, height) = picture.dimensions();
+                    if self.slot.seen() == 0 {
+                        log::info!("action camera: first picture, {width}x{height}");
+                    }
+                    self.slot.publish(Arc::new(Frame {
+                        width,
+                        height,
+                        rgba: picture.into_raw(),
+                    }));
+                }
+                Err(e) => log::debug!("action camera: a picture did not decode: {e}"),
+            }
+        }
+    }
+
+    /// Reads the stream until it ends, and returns why it did. Reads without pause even with
+    /// nobody watching, so the camera is never left blocked writing to a connection nobody
+    /// drains, and asks for the camera's status now and then so its control channel stays in
+    /// use.
+    fn run(&self, started: Started) -> String {
+        let Started {
+            mut control,
+            mut picture,
+            carried,
+            stall,
+        } = started;
+        let mut splitter = BareRtpSplitter::default();
+        let mut joiner = RtpJpegReassembler::new();
+        let mut chunk = vec![0u8; 16 * 1024];
+        let _ = picture.set_read_timeout(Some(READ_WAIT));
+        control.stop_waiting();
+        let mut control_up = true;
+        let mut asked = Instant::now();
+        let mut heard = Instant::now();
+        self.take(&mut splitter, &mut joiner, &carried);
+        loop {
+            if control_up && asked.elapsed() >= STATUS_EVERY {
+                asked = Instant::now();
+                control_up = control.heard().is_ok() && control.poke();
+                if !control_up {
+                    log::warn!("action camera: its control channel closed; the picture may follow");
+                }
+            }
+            match picture.read(&mut chunk) {
+                Ok(0) => return "The camera ended its live picture.".to_string(),
+                Ok(n) => {
+                    heard = Instant::now();
+                    self.take(&mut splitter, &mut joiner, &chunk[..n]);
+                }
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
+                    ) =>
+                {
+                    if heard.elapsed() >= stall {
+                        return format!(
+                            "The camera has sent no picture for {} seconds.",
+                            stall.as_secs()
+                        );
+                    }
+                }
+                Err(e) => return format!("The connection to the camera's picture was lost ({e})."),
+            }
+        }
+    }
 }
 
 impl CameraBackend for ActionCamBackend {
@@ -350,143 +495,87 @@ impl CameraBackend for ActionCamBackend {
         )]
     }
 
-    #[allow(clippy::too_many_lines)]
     fn open(
         &self,
         device: &str,
         _settings: &CaptureSettings,
     ) -> Result<Arc<dyn CameraStream>, SourceError> {
         let cfg = self.resolve_target(device);
-        let host_ip: Ipv4Addr = cfg.host.parse().map_err(|_| {
+        let host: Ipv4Addr = cfg.host.parse().map_err(|_| {
             camera_error(device, format!("invalid action camera host {:?}", cfg.host))
         })?;
-
-        // 1. Open GPSOCKET TCP keepalive on port 8081 first.
-        let gp_addr = SocketAddr::V4(SocketAddrV4::new(host_ip, cfg.gpsocket_port));
-        let mut gp_sock = connect_bound_tcp(gp_addr, cfg.bind_addr).map_err(|e| {
-            camera_error(
-                device,
-                format!("cannot reach action camera GPSOCKET at {gp_addr}: {e}"),
-            )
-        })?;
-        let hello = build_gpsocket_frame(1, 0, 0, &[]);
-        gp_sock
-            .write_all(&hello)
-            .map_err(|e| camera_error(device, format!("{ACTIONCAM_BUSY_MSG} (GPSOCKET: {e})")))?;
-
-        // 2. Bind client UDP socket to the selected adapter IP so RTP packets return to it.
-        let udp_bind = SocketAddrV4::new(cfg.bind_addr.unwrap_or(Ipv4Addr::UNSPECIFIED), 0);
-        let udp_sock = UdpSocket::bind(udp_bind)
-            .map_err(|e| camera_error(device, format!("bind UDP socket on {udp_bind}: {e}")))?;
-        let client_port = udp_sock
-            .local_addr()
-            .map_err(|e| camera_error(device, format!("UDP local_addr: {e}")))?
-            .port();
-        let _ = udp_sock.set_read_timeout(Some(Duration::from_millis(200)));
-
-        // 3. RTSP handshake: OPTIONS -> DESCRIBE -> SETUP -> PLAY.
-        let rtsp_addr = SocketAddr::V4(SocketAddrV4::new(host_ip, cfg.rtsp_port));
-        let mut rtsp = connect_bound_tcp(rtsp_addr, cfg.bind_addr).map_err(|e| {
-            camera_error(
-                device,
-                format!("cannot reach action camera RTSP at {rtsp_addr}: {e}"),
-            )
-        })?;
-        let url = format!("rtsp://{}:{}{}", cfg.host, cfg.rtsp_port, cfg.stream_path);
-
-        let _ = send_rtsp_step(
-            &mut rtsp,
-            device,
-            &build_rtsp_request("OPTIONS", &url, 1, None, None),
-        )?;
-        let _ = send_rtsp_step(
-            &mut rtsp,
-            device,
-            &build_rtsp_request("DESCRIBE", &url, 2, None, None),
-        )?;
-        let transport = format!(
-            "RTP/AVP;unicast;client_port={client_port}-{}",
-            client_port + 1
-        );
-        let setup = send_rtsp_step(
-            &mut rtsp,
-            device,
-            &build_rtsp_request("SETUP", &url, 3, None, Some(&transport)),
-        )?;
-        let session = setup
-            .session
-            .clone()
-            .unwrap_or_else(|| "sightline-1".to_string());
-        let server_rtp_port = setup.server_rtp_port.unwrap_or(cfg.rtsp_port + 10);
-
-        let _ = send_rtsp_step(
-            &mut rtsp,
-            device,
-            &build_rtsp_request("PLAY", &url, 4, Some(&session), None),
-        )?;
-
-        // 4. Firewall punch: send dummy UDP datagrams from client RTP port to server RTP port.
-        let punch_target = SocketAddr::V4(SocketAddrV4::new(host_ip, server_rtp_port));
-        let _ = udp_sock.send_to(b"LUMAP", punch_target);
-        let _ = udp_sock.send_to(b"LUMAP", punch_target);
-
-        let slot = Arc::new(Slot::default());
-        let stop = Arc::new(AtomicBool::new(false));
-        let slot_bg = Arc::clone(&slot);
-        let stop_bg = Arc::clone(&stop);
-
-        let worker = std::thread::Builder::new()
-            .name("lumap-actioncam-rtp".into())
-            .spawn(move || {
-                let mut reassembler = RtpJpegReassembler::new();
-                let mut buf = vec![0u8; 65_536];
-                let mut last_keepalive = Instant::now();
-                let mut gp_buf = [0u8; 256];
-
-                while !stop_bg.load(Ordering::Acquire) {
-                    if last_keepalive.elapsed() >= KEEPALIVE_INTERVAL {
-                        let ping = build_gpsocket_frame(1, 0, 1, &[]);
-                        if gp_sock.write_all(&ping).is_err() {
-                            slot_bg.fail("Action camera GPSOCKET keepalive disconnected".into());
-                            break;
-                        }
-                        let _ = gp_sock.read(&mut gp_buf);
-                        last_keepalive = Instant::now();
-                    }
-
-                    match udp_sock.recv_from(&mut buf) {
-                        Ok((len, _)) => {
-                            if let Ok(Some(frame)) = reassembler.push_packet(&buf[..len]) {
-                                slot_bg.publish(Arc::new(frame));
-                            }
-                        }
-                        Err(e)
-                            if matches!(
-                                e.kind(),
-                                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                            ) => {}
-                        Err(e) => {
-                            slot_bg.fail(format!("Action camera UDP error: {e}"));
-                            break;
-                        }
-                    }
+        let name = if device.is_empty() {
+            cfg.name.clone()
+        } else {
+            device.to_string()
+        };
+        let camera = {
+            let key = format!("{host}:{}:{}", cfg.rtsp_port, cfg.gpsocket_port);
+            Arc::clone(lock(cameras()).entry(key).or_default())
+        };
+        // Held while the camera starts, so two askers never make two connections.
+        let mut known = lock(&camera);
+        if let Some(session) = known.session.take() {
+            match session.slot.error() {
+                None => {
+                    let watcher = watch(&session, name);
+                    known.session = Some(session);
+                    return Ok(watcher);
                 }
-
-                let teardown = build_rtsp_request("TEARDOWN", &url, 5, Some(&session), None);
-                let _ = rtsp.write_all(teardown.as_bytes());
-            })
-            .map_err(|e| camera_error(device, format!("spawning actioncam worker: {e}")))?;
-
-        Ok(Arc::new(ActionCamStream {
-            name: if device.is_empty() {
-                cfg.name
+                Some(why) => (known.spent, known.away) = (Some(why), false),
+            }
+        }
+        if let Some(why) = known.spent.clone() {
+            // Its one picture has ended. A camera in that state hangs on every further request
+            // for it, so none is made until the camera has been away and come back, which is
+            // what restarting it looks like from here. Opening its control port costs nothing.
+            let control_addr = SocketAddr::V4(SocketAddrV4::new(host, cfg.gpsocket_port));
+            let here = connect(control_addr).is_ok();
+            if !(here && known.away) {
+                known.away |= !here;
+                return Err(camera_error(device, why));
+            }
+            log::info!("action camera: it went away and is back; asking for its picture again");
+            (known.spent, known.away) = (None, false);
+        }
+        let started = start(&cfg, host).map_err(|failed| {
+            if known.logged.as_deref() != Some(failed.reason.as_str()) {
+                log::warn!("action camera: {}", failed.reason);
+                known.logged = Some(failed.reason.clone());
+            }
+            let reason = if failed.spent {
+                let told = format!("{} {ACTIONCAM_SPENT_ADVICE}", failed.reason);
+                known.spent = Some(told.clone());
+                told
             } else {
-                device.to_string()
-            },
-            slot,
-            stop,
-            worker: Mutex::new(Some(worker)),
-        }))
+                failed.reason
+            };
+            camera_error(device, reason)
+        })?;
+        let session = Arc::new(Session {
+            slot: Slot::default(),
+            watchers: AtomicUsize::new(0),
+        });
+        let running = Arc::clone(&session);
+        let spawned = std::thread::Builder::new()
+            .name("lumap-actioncam".into())
+            .spawn(move || {
+                let why = running.run(started);
+                log::warn!("action camera: {why}");
+                running.slot.fail(format!("{why} {ACTIONCAM_SPENT_ADVICE}"));
+            });
+        if let Err(e) = spawned {
+            // The connection closed with the thread that never ran, and that was the one.
+            let told = format!(
+                "lumap could not read the camera's picture ({e}). {ACTIONCAM_SPENT_ADVICE}"
+            );
+            known.spent = Some(told.clone());
+            return Err(camera_error(device, told));
+        }
+        let watcher = watch(&session, name);
+        known.session = Some(session);
+        known.logged = None;
+        Ok(watcher)
     }
 }
 

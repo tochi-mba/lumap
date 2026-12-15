@@ -524,14 +524,21 @@ impl LumapApp {
         let ctx = ui.ctx().clone();
         self.ensure_themed(&ctx);
         self.heartbeat.beat();
+        self.heartbeat
+            .doing("the show (sources, controllers, cues, music)");
         let now = Instant::now();
         if let Some((level, line)) = self.pace.begin(now, self.editor.show_mode) {
             log::log!(level, "{line}");
         }
         let clock = self.tick(&ctx, now);
         self.pace.done(pace::Part::Show, Instant::now());
+        self.heartbeat.doing("the updater");
         self.update_tick(now);
+        self.heartbeat
+            .doing("the camera, scans, vision and the companion");
         self.tick_camera(&ctx, now);
+        self.heartbeat
+            .doing("the simulator and what the panels are told");
         self.panels.camera_hold = self.live.camera_hold;
         self.panels.camera_busy = self.live.camera_busy;
         self.panels.room_light = self.editor.room_light;
@@ -543,7 +550,10 @@ impl LumapApp {
                 super::setlist::LastSetlist::of(self.settings.last_setlist.as_deref());
         }
         self.sync_wall_sim_runtime(now);
+        self.heartbeat.doing("the Co-Pilot's steps");
         self.tick_copilot(now, clock);
+        self.heartbeat
+            .doing("the playlist, the journal and autosave");
         self.tick_playlist(now);
         self.pace.done(pace::Part::Camera, Instant::now());
         self.keep_awake();
@@ -560,6 +570,7 @@ impl LumapApp {
         }
         self.pace.done(pace::Part::Upkeep, Instant::now());
 
+        self.heartbeat.doing("the panels");
         self.editor.frame_scenes = Some(std::collections::HashMap::new());
         if self.editor.show_mode {
             self.live_frame(ui, &ctx, now, clock);
@@ -569,6 +580,7 @@ impl LumapApp {
             self.editor_frame(ui, &ctx, now, clock);
         }
         self.pace.done(pace::Part::Panels, Instant::now());
+        self.heartbeat.doing("the projector windows");
         outputs::show_output_windows(
             &ctx,
             &mut self.editor,
@@ -584,12 +596,19 @@ impl LumapApp {
         );
         self.editor.frame_scenes = None;
         self.pace.done(pace::Part::Windows, Instant::now());
+        self.heartbeat.doing("saving the settings");
         self.persist_settings();
         self.run_start_up();
         if self.close_confirmed {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
 
+        self.ask_for_the_next_frame(&ctx, now);
+        self.heartbeat.doing("");
+    }
+
+    /// Says when the next frame is wanted.
+    fn ask_for_the_next_frame(&mut self, ctx: &egui::Context, now: Instant) {
         // Keep live sources, identify flashes, optical scans and the show-mode status fresh
         // without spinning when idle. Bypass 30 fps cap while any optical scan is active so
         // stripe cadence stays fast.

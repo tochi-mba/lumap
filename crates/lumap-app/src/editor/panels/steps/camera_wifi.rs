@@ -165,21 +165,28 @@ pub fn section(ui: &mut egui::Ui, editor: &mut Editor, cams: &mut CamerasUiState
                     ui.add(egui::Label::new(RichText::new(why).weak().small()).wrap());
                 }
                 Some(Ok((adapters, networks))) => {
-                    found(ui, editor, w, &adapters, &networks);
+                    // On a camera's network already, without lumap having joined it just now
+                    // (joined in Windows, say): the camera is there to add all the same.
+                    let on = found(ui, editor, w, &adapters, &networks);
+                    let said = matches!(&w.joined, Some((s, Ok(_))) if Some(s) == on.as_ref());
+                    if let Some(ssid) = on.filter(|_| !said) {
+                        offer_camera(ui, editor, &ssid);
+                    }
                 }
             }
             joined(ui, editor, w);
         });
 }
 
-/// The adapters, the advice, and each network with its join.
+/// The adapters, the advice, and each network with its join. Returns the action camera's
+/// network this computer is on already, when it is on one.
 fn found(
     ui: &mut egui::Ui,
     editor: &Editor,
     w: &mut WifiUi,
     adapters: &[WifiAdapter],
     networks: &[ActionCamNetwork],
-) {
+) -> Option<String> {
     for a in adapters {
         let on = a
             .ssid
@@ -207,6 +214,7 @@ fn found(
     for net in networks {
         network_row(ui, editor, w, net, &plan);
     }
+    plan.joined
 }
 
 /// Adapters already given to an action camera of this show.
@@ -233,6 +241,9 @@ fn network_row(
 ) {
     ui.horizontal_wrapped(|ui| {
         ui.label(format!("{} ({}% signal)", net.ssid, net.signal_percent));
+        if plan.joined.as_deref() == Some(net.ssid.as_str()) {
+            ui.label(RichText::new("joined").weak().small());
+        }
         let Some(adapter) = plan.adapter.clone() else {
             return;
         };
@@ -288,24 +299,33 @@ fn joined(ui: &mut egui::Ui, editor: &mut Editor, w: &mut WifiUi) {
         }
         Ok(said) => {
             ui.label(RichText::new(said).small());
-            let known = editor
-                .project
-                .camera
-                .views
-                .iter()
-                .any(|s| s.name == ssid && s.is_actioncam());
-            if !known && ui.button(format!("Add {ssid} as a camera")).clicked() {
-                super::camera_slots::add_slot(
-                    editor,
-                    &ssid,
-                    CameraKind::ActionCam {
-                        address: ACTIONCAM_ADDRESS.into(),
-                        adapter: None,
-                    },
-                    CameraRole::SecondView,
-                );
+            if offer_camera(ui, editor, &ssid) {
                 w.joined = None;
             }
         }
     }
+}
+
+/// Offers the action camera whose network is `ssid` as a camera of the show, unless the show
+/// has it. True once it was added.
+fn offer_camera(ui: &mut egui::Ui, editor: &mut Editor, ssid: &str) -> bool {
+    let known = editor
+        .project
+        .camera
+        .views
+        .iter()
+        .any(|s| s.name == ssid && s.is_actioncam());
+    if known || !ui.button(format!("Add {ssid} as a camera")).clicked() {
+        return false;
+    }
+    super::camera_slots::add_slot(
+        editor,
+        ssid,
+        CameraKind::ActionCam {
+            address: ACTIONCAM_ADDRESS.into(),
+            adapter: None,
+        },
+        CameraRole::SecondView,
+    );
+    true
 }

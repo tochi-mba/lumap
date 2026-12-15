@@ -133,7 +133,7 @@ impl RoomAmbient {
     #[must_use]
     pub fn load_from_path(path: &Path) -> Option<Self> {
         let raw = std::fs::read_to_string(path).ok()?;
-        toml::from_str(&raw).ok()
+        toml::from_str(&lumap_core::project::widget::repair_widget_sources(&raw)).ok()
     }
 }
 

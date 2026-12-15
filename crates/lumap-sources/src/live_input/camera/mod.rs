@@ -19,6 +19,7 @@
 
 pub mod actioncam;
 mod actioncam_rtp;
+mod actioncam_wire;
 mod fake;
 mod ffmpeg;
 mod parse;
@@ -29,7 +30,8 @@ mod tests;
 mod view;
 
 pub use actioncam::{
-    ActionCamBackend, ActionCamConfig, RtpJpegReassembler, ACTIONCAM_BUSY_MSG, ACTIONCAM_SIZE,
+    ActionCamBackend, ActionCamConfig, RtpJpegReassembler, ACTIONCAM_AWAY_MSG, ACTIONCAM_BUSY_MSG,
+    ACTIONCAM_SIZE, ACTIONCAM_SPENT_ADVICE,
 };
 pub use fake::{FakeCamera, FakeRig, FrameFn};
 pub use ffmpeg::FfmpegCamera;
@@ -213,6 +215,12 @@ impl Slot {
 
     fn latest(&self) -> Option<Arc<Frame>> {
         lock(&self.latest).clone()
+    }
+
+    /// Drops the newest frame without counting one: for a stream that went unwatched, whose
+    /// last picture is from before.
+    fn forget(&self) {
+        *lock(&self.latest) = None;
     }
 
     fn seen(&self) -> u64 {

@@ -207,6 +207,9 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// How long one frame may go on before the log says the app has frozen, and where.
+const FREEZE: Duration = Duration::from_secs(5);
+
 /// The eframe application.
 #[allow(clippy::struct_excessive_bools)]
 pub struct LumapApp {
@@ -217,6 +220,8 @@ pub struct LumapApp {
     surface_format: wgpu::TextureFormat,
     heartbeat: Heartbeat,
     _watchdog: Option<Watchdog>,
+    /// Writes to the log which part of a frame the app froze in.
+    _freeze_log: Watchdog,
     canvas: canvas::CanvasState,
     panels: panels::PanelState,
     pace: pace::Pace,
@@ -314,6 +319,12 @@ impl LumapApp {
                 log::error!("relaunch failed: {err}");
             })
         });
+        let frozen = heartbeat.clone();
+        let freeze_log = Watchdog::spawn(heartbeat.clone(), FREEZE, move |since| {
+            if let Some(part) = frozen.stuck_in(FREEZE) {
+                log::error!("lumap has stopped answering: {since:?} in {part}");
+            }
+        });
         Self {
             editor,
             monitors,
@@ -321,6 +332,7 @@ impl LumapApp {
             surface_format,
             heartbeat,
             _watchdog: watchdog,
+            _freeze_log: freeze_log,
             canvas: canvas::CanvasState::default(),
             panels: panels::PanelState::default(),
             pace: pace::Pace::default(),
