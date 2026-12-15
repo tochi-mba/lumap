@@ -6,6 +6,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+### Added
+
+- Every user guide can be read on the website, with a list of all pages beside it: <https://tochi-mba.github.io/lumap/docs.html>. `cargo xtask docs` makes the pages from `docs/`.
+
 ### Fixed
 
 - A projector window fills its display again. It was never sent full screen (since 2026-12-12), so on a laptop scaled to 125 % it sat a fifth too low, with the desktop showing above it and the taskbar over it. A window that does not take full screen is now asked again. While one still falls short, the status pill and the stage view say it is not full screen instead of calling it live full screen.

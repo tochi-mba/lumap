@@ -616,29 +616,41 @@ fn read(root: &Path, rel: &str) -> anyhow::Result<String> {
     std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))
 }
 
-/// Documents under `docs/` that are not read: the changelog archive is history, and
-/// `platforms.md` is generated from `docs/platforms.json` (`check-platforms` keeps it current).
-const SKIPPED: &[&str] = &["changelog-archive.md", "platforms.md"];
+/// Documents that are not read: the changelog archive and the plans are history, `platforms.md`
+/// is generated from `docs/platforms.json` (`check-platforms` keeps it current), and
+/// `site/docs.html` and `site/docs/` are made from the rest (`check-site-docs`).
+const SKIPPED: &[&str] = &[
+    "docs/changelog-archive.md",
+    "docs/platforms.md",
+    "docs/plans/",
+    "site/docs.html",
+];
 
-/// The documents to read: the README, the top-level `docs/*.md` but [`SKIPPED`], the site's
-/// pages and the portfolio card, as repository-relative paths.
+/// The documents to read: the README, every `docs/**/*.md` but [`SKIPPED`], the site's
+/// hand-written pages and the portfolio card, as repository-relative paths.
 fn documents(root: &Path) -> anyhow::Result<Vec<String>> {
     let mut out = vec![
         "README.md".to_string(),
         ".portfolio/project.json".to_string(),
     ];
-    for (dir, ext) in [("docs", "md"), ("site", "html")] {
-        let mut names: Vec<String> = std::fs::read_dir(root.join(dir))
-            .with_context(|| format!("reading {dir}"))?
-            .filter_map(Result::ok)
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| {
-                Path::new(n).extension().is_some_and(|e| e == ext) && !SKIPPED.contains(&n.as_str())
-            })
-            .collect();
-        names.sort();
-        out.extend(names.into_iter().map(|n| format!("{dir}/{n}")));
-    }
+    out.extend(
+        crate::site_docs::markdown_files(&root.join("docs"))?
+            .into_iter()
+            .map(|f| format!("docs/{f}")),
+    );
+    let mut pages: Vec<String> = std::fs::read_dir(root.join("site"))
+        .context("reading site")?
+        .filter_map(Result::ok)
+        .map(|e| format!("site/{}", e.file_name().to_string_lossy()))
+        .filter(|n| is_ext(n, "html"))
+        .collect();
+    pages.sort();
+    out.extend(pages);
+    out.retain(|f| {
+        !SKIPPED
+            .iter()
+            .any(|s| f == s || (s.ends_with('/') && f.starts_with(s)))
+    });
     Ok(out)
 }
 
@@ -737,19 +749,6 @@ fn readme_commands(readme: &str) -> String {
     };
     let body = &rest[open + "```text\n".len()..];
     body[..body.find("```").unwrap_or(body.len())].to_string()
-}
-
-/// The text of the first code block of the site's `#reference` section.
-fn site_commands(page: &str) -> String {
-    let Some(start) = page.find("id=\"reference\"") else {
-        return String::new();
-    };
-    let rest = &page[start..];
-    let Some(open) = rest.find("<pre><code>") else {
-        return String::new();
-    };
-    let body = &rest[open + "<pre><code>".len()..];
-    decode_entities(&body[..body.find("</code>").unwrap_or(body.len())])
 }
 
 /// Defaults the documents may name.
@@ -855,9 +854,7 @@ fn label_problems(root: &Path, docs: &[String]) -> anyhow::Result<Vec<String>> {
     }
     let mut problems = Vec::new();
     for file in docs {
-        if ((file.starts_with("docs/") && is_ext(file, "md")) || file == "site/docs.html")
-            && file != STYLE_GUIDE
-        {
+        if file.starts_with("docs/") && is_ext(file, "md") && file != STYLE_GUIDE {
             problems.extend(labels::missing_labels(file, &read(root, file)?, &strings));
         }
     }
@@ -866,13 +863,9 @@ fn label_problems(root: &Path, docs: &[String]) -> anyhow::Result<Vec<String>> {
         "crates/lumap-app/src/editor/panels/widgets.rs",
     )?);
     anyhow::ensure!(!keys.is_empty(), "no SHORTCUTS in panels/widgets.rs");
-    for (file, heading, html) in [
-        ("docs/manual.md", "## 10. Keyboard", false),
-        ("site/docs.html", "<h3>Keyboard Shortcuts</h3>", true),
-    ] {
-        let cells = labels::key_cells(&read(root, file)?, heading, html);
-        problems.extend(labels::shortcut_drift(file, &cells, &keys));
-    }
+    let manual = "docs/manual.md";
+    let cells = labels::key_cells(&read(root, manual)?, "## 10. Keyboard", false);
+    problems.extend(labels::shortcut_drift(manual, &cells, &keys));
     Ok(problems)
 }
 
@@ -915,12 +908,6 @@ pub fn check(root: &Path) -> anyhow::Result<Vec<String>> {
     problems.extend(command_drift(
         "README.md",
         &readme_commands(&readme),
-        &commands,
-    ));
-    let site = read(root, "site/docs.html")?;
-    problems.extend(command_drift(
-        "site/docs.html",
-        &site_commands(&site),
         &commands,
     ));
     Ok(problems)

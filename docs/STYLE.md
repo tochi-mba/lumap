@@ -3,6 +3,7 @@
 This page is for anyone who writes or changes a page in `docs/`, the README or the site. It says
 what kinds of page there are, the shape of each, the words to use, and what does not belong on
 a page for users. The meaning of each word is in the [glossary](glossary.md).
+How a page gets onto the website is in [CONTRIBUTING.md](../CONTRIBUTING.md#the-docs).
 
 ## Four kinds of page
 

@@ -68,9 +68,14 @@ to what one change can finish: split a bigger one.
   space), `app.rs` (who may start and stop it, the close hold). A transport command like
   `/cue/go` (`/record/*`), not a project parameter. It takes the hub's one camera stream and
   never opens a second.
-- `site/`: the GitHub Pages site (static, no build step; REX ink/signal style shared with the
-  other REX products). `scripts/check_site.py` is its gate, tested by `tests/site/`; the page
-  script `site/app.js` is tested with `node --test`. `cargo xtask site` runs all three.
+- `site/`: the GitHub Pages site (static, no build step on Pages; REX ink/signal style shared
+  with the other REX products). `site/docs.html`, `site/docs/` and `site/sitemap.xml` are made
+  from `docs/**/*.md` and the tree in `docs/nav.json` by `cargo xtask docs`
+  (`xtask/src/site_docs/`): change the Markdown, never that HTML, and commit both.
+  `cargo xtask check-site-docs` (in `xtask ci`) fails on a stale page, a guide missing from the
+  manifest and a dead link; CONTRIBUTING.md, "The docs", is the contract for writers.
+  `scripts/check_site.py` is the site's gate, tested by `tests/site/`; the page script
+  `site/app.js` is tested with `node --test`. `cargo xtask site` runs all three.
   `.portfolio/project.json` describes lumap to the REX portfolio.
 - `crates/lumap-app/src/theme.rs`: the REX palette (`INK`, `PANEL`, `RAISED`, `LINE`, `TEXT`,
   `MUTED`, `SIGNAL`, `LIVE`), the embedded Inter fonts (`assets/fonts/`, OFL), the egui visuals,

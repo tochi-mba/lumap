@@ -1,0 +1,170 @@
+{
+  "about": "The tree of the website's docs. `cargo xtask docs` makes site/docs.html, site/docs/ and site/sitemap.xml from this file and the Markdown it names. See CONTRIBUTING.md, \"The docs\".",
+  "sections": [
+    {
+      "title": "Get started",
+      "description": "What is where, and what your computer needs.",
+      "anchor": "quickstart",
+      "pages": [
+        {
+          "file": "workspaces.md",
+          "title": "Workspaces and Perform",
+          "description": "The five workspaces, the top bar, the Wall Sim and the live console."
+        },
+        {
+          "file": "manual.md",
+          "title": "lumap manual",
+          "description": "Everything the editor does, from the first projector to the last cue."
+        },
+        {
+          "file": "requirements.md",
+          "title": "System requirements",
+          "description": "The computer, graphics, camera and network lumap needs."
+        }
+      ]
+    },
+    {
+      "title": "Rig and camera",
+      "description": "Cameras, scans and controllers.",
+      "anchor": "scanning",
+      "pages": [
+        {
+          "file": "vision.md",
+          "title": "Camera vision",
+          "description": "Aim the camera, pick surfaces from a scan, and use hands and zones."
+        },
+        {
+          "file": "multi-camera.md",
+          "title": "Several cameras",
+          "description": "Scan with more than one camera, or with an action camera over Wi-Fi."
+        },
+        {
+          "file": "controllers.md",
+          "title": "Several controllers, roles and haptic clips",
+          "description": "Game controllers: who plays, who lights the room, and the light bar.",
+          "anchor": "controllers"
+        }
+      ]
+    },
+    {
+      "title": "Design",
+      "description": "What to put on the wall.",
+      "anchor": "design",
+      "pages": [
+        {
+          "file": "widgets.md",
+          "title": "Widgets, clocks and looks",
+          "description": "Clocks, widgets, style packs, illusions and the built-in looks."
+        },
+        {
+          "file": "room-effects.md",
+          "title": "Room effects that read the scan",
+          "description": "Light and relief that follow the shapes a room scan found."
+        },
+        {
+          "file": "audience-view.md",
+          "title": "Looks right from the audience's seat",
+          "description": "Make a picture look right from where the audience sits."
+        }
+      ]
+    },
+    {
+      "title": "Ambient",
+      "description": "What the room shows between shows.",
+      "anchor": "ambient",
+      "pages": [
+        {
+          "file": "ambient.md",
+          "title": "Ambient: between shows",
+          "description": "Leave the room looking good when no show is running."
+        },
+        {
+          "file": "automations.md",
+          "title": "Automations",
+          "description": "When something happens, do something: the rules.",
+          "anchor": "automations"
+        },
+        {
+          "file": "presence.md",
+          "title": "Presence and the manual override",
+          "description": "The room notices when somebody is there, and you can overrule it."
+        }
+      ]
+    },
+    {
+      "title": "Perform",
+      "description": "Run and record the show.",
+      "anchor": "perform",
+      "pages": [
+        {
+          "file": "recording.md",
+          "title": "Recording the show",
+          "description": "Record the show through the camera, and cut it to the beat."
+        }
+      ]
+    },
+    {
+      "title": "Reference",
+      "description": "Words, platforms and what to do when something is wrong.",
+      "anchor": "reference",
+      "pages": [
+        {
+          "file": "glossary.md",
+          "title": "Glossary",
+          "description": "What each word in the app and in these docs means."
+        },
+        {
+          "file": "platforms.md",
+          "title": "Platforms",
+          "description": "What lumap does on Windows, macOS and Linux.",
+          "made_from": "docs/platforms.json"
+        },
+        {
+          "file": "troubleshooting.md",
+          "title": "Troubleshooting",
+          "description": "Find the fix by what you see on the wall or on the screen.",
+          "anchor": "troubleshooting"
+        }
+      ]
+    },
+    {
+      "title": "Developers",
+      "description": "Build games, companions and scripts on lumap.",
+      "anchor": "developers",
+      "pages": [
+        {
+          "file": "game-dev-kit.md",
+          "title": "The Complete Game Kit",
+          "description": "Make a game in Unity, Godot or another engine that plays on the room.",
+          "anchor": "games"
+        },
+        {
+          "file": "companion.md",
+          "title": "Lumap AI Companion (lumap.companion.v1)",
+          "description": "Put your own AI character on the wall over HTTP, OSC or MCP.",
+          "anchor": "companion"
+        },
+        {
+          "file": "lab.md",
+          "title": "The lumap lab",
+          "description": "Drive the whole editor from a script."
+        }
+      ]
+    }
+  ],
+  "left_out": [
+    {
+      "file": "STYLE.md",
+      "why": "For people writing these pages, not for people using lumap."
+    },
+    {
+      "file": "changelog-archive.md",
+      "why": "Old release notes, kept as history beside CHANGELOG.md."
+    },
+    {
+      "file": "plans/",
+      "why": "Plans for building lumap. They say what was intended, not what it does."
+    }
+  ],
+  "moved": []
+}
