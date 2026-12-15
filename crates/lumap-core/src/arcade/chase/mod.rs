@@ -16,11 +16,13 @@ use super::geom;
 use super::players::{leader, seated, tally, MAX_PLAYERS};
 use super::room::{ledges, Dark};
 use super::table::{
-    frame_of, home_of, point_in, pointer_speed, push_cursor, starts, steer_cursor, CURSOR_SPEED,
-    MAX_STEP, OWN_PANELS,
+    dark_boxes, frame_of, home_of, point_in, pointer_speed, push_cursor, starts, steer_cursor,
+    CURSOR_SPEED, MAX_STEP, OWN_PANELS,
 };
 use super::types::SurfaceZone;
-use super::{picture_shape, ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind, GameSound};
+use super::{
+    picture_shape, ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind, GameSound, Held,
+};
 use crate::game::{RumblePulse, StageKit};
 
 /// How long a round lasts, in seconds.
@@ -100,6 +102,10 @@ pub(super) struct Cursor {
 #[derive(Debug, Clone)]
 pub struct LightChase {
     pub(super) kit: StageKit,
+    /// What Player 1 holds.
+    pub(super) held: Held,
+    /// Where nothing is lit, `[left, top, right, bottom]`.
+    pub(super) dark: Vec<[f32; 4]>,
     /// The picture's width over its height, on the wall.
     pub(super) aspect: f32,
     /// The surfaces the light runs on.
@@ -172,6 +178,8 @@ impl LightChase {
         let pace = Pace::of(Difficulty::Normal);
         let mut game = Self {
             kit: kit.clone(),
+            held: Held::Keys,
+            dark: dark_boxes(kit),
             aspect: picture_shape(kit),
             zones,
             light: [0.5, 0.5],
@@ -356,6 +364,7 @@ impl LightChase {
         self.steps += 1;
         self.revision += 1;
         self.clock += dt;
+        self.held = input.held;
         for z in &mut self.zones {
             z.flash = (z.flash - dt * 3.0).max(0.0);
         }

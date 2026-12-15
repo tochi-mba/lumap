@@ -71,6 +71,8 @@ pub(super) struct Canvas<'a> {
     /// What part of the picture's width words stay inside, 0 to 1: the whole of it, or one
     /// projector's for what is read ([`super::table::words_span`]).
     pub(super) span: [f32; 2],
+    /// What Player 1 holds, for the words that name a button.
+    pub(super) held: super::Held,
 }
 
 impl<'a> Canvas<'a> {
@@ -91,6 +93,7 @@ impl<'a> Canvas<'a> {
             h,
             clip: None,
             span: [0.0, 1.0],
+            held: super::Held::Keys,
         })
     }
 
@@ -240,7 +243,8 @@ impl<'a> Canvas<'a> {
     /// `top`. The cells of a letter are joined into round-ended strokes, so the words read as
     /// writing from across a room rather than as loose squares.
     pub(super) fn text(&mut self, cx: f32, top: f32, scale: i32, text: &str, rgb: [u8; 3]) {
-        let (letters, units) = hud_font::layout(text);
+        let text = self.held.words(text);
+        let (letters, units) = hud_font::layout(&text);
         let [lo, hi] = self.span.map(|x| x * self.w as f32);
         let fits = ((hi - lo) / (units + 2) as f32) as i32;
         let s = scale.min(fits).max(1) as f32;
@@ -457,6 +461,7 @@ impl RoomBreaker {
     /// where the player is.
     fn draw_hud(&self, canvas: &mut Canvas<'_>, door_unlocked: bool) {
         canvas.span = super::table::words_span(&self.kit);
+        canvas.held = self.held;
         let scale = hud_scale(canvas.h);
         let line = 10.0 * scale as f32;
         let cx = self.home_x() * canvas.w as f32;

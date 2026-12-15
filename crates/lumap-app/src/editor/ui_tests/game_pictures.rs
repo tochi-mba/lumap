@@ -6,7 +6,8 @@
 use super::*;
 use image::{imageops, RgbaImage};
 use lumap_core::arcade::{
-    ArcadeInput, Dark, Difficulty, GameKind, HeardBeat, Night, NightMode, OwnGame, PadAim, RoomGame,
+    ArcadeInput, Dark, Difficulty, GameKind, HeardBeat, Held, Night, NightMode, OwnGame, PadAim,
+    RoomGame,
 };
 use lumap_core::game::{build_stage_kit, flatten_corners, StageFeature, StageKit, StageSurface};
 
@@ -421,6 +422,15 @@ fn pictures_of_a_party() {
             break;
         }
     }
+    // Player 1 has a controller.
+    let held = Held::Pad;
+    game.step(
+        DT,
+        ArcadeInput {
+            held,
+            ..ArcadeInput::default()
+        },
+    );
     let image = shot(&game, &mut Dark::of(&kit()), BIG);
     image.save(dir.join("09 Party - table.png")).unwrap();
 }
@@ -436,7 +446,16 @@ fn pictures_of_the_game_card() {
     let mut editor = Editor::new(demo_project(), None);
     let [.., away, _] = OwnGame::starting_points();
     editor.add_own_game(away);
-    let mut h = harness(editor);
+    // With the show's own renderer, for without it the canvas stays black.
+    let gpu = super::pad_pictures::with_the_shows_renderer();
+    let mut app = app(editor);
+    app.surface_format = gpu.target_format;
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(1400.0, 900.0))
+        .renderer(egui_kittest::wgpu::WgpuTestRenderer::from_render_state(gpu))
+        .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app);
+    crate::theme::apply(&h.ctx);
+    h.run_steps(3);
     workspace(&mut h, "Interactive");
     let save = |h: &mut Harness<'static, LumapApp>, name: &str| {
         h.render().unwrap().save(dir.join(name)).unwrap();
@@ -445,6 +464,11 @@ fn pictures_of_the_game_card() {
     click(&mut h, MAKE_YOUR_OWN);
     save(&mut h, "11 Game card - make your own game.png");
     h.state_mut().editor.start_room_game(GameKind::CoolWall);
-    h.run_steps(5);
+    h.run_steps(3);
+    h.state_mut().editor.launch_builtin_game();
+    for _ in 0..40 {
+        std::thread::sleep(Duration::from_millis(50));
+        h.run_steps(1);
+    }
     save(&mut h, "12 Game card - playing.png");
 }

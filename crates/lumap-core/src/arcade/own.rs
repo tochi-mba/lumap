@@ -594,7 +594,8 @@ impl OwnPlay {
             if self.rules.goal == Goal::InOrder && self.phase == Phase::Running {
                 // The number they have to find, under their ring.
                 let next = self.visited[p] % self.table.zones.len() + 1;
-                let at = canvas.at([self.table.hands[p][0], self.table.hands[p][1] + 0.04]);
+                let [x, y] = self.table.seen(p);
+                let at = canvas.at([x, y + 0.04]);
                 let scale = (hud_scale(canvas.h) - 1).max(1);
                 canvas.text(at[0], at[1], scale, &next.to_string(), rgb);
             }

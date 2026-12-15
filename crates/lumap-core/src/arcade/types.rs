@@ -111,6 +111,36 @@ pub struct ArcadeInput {
     pub beat: Option<HeardBeat>,
     /// The games keep their own pulse to themselves: music plays, or nobody wants it.
     pub quiet: bool,
+    /// What Player 1 has in their hands, so that the wall names the right button.
+    pub held: Held,
+}
+
+/// What Player 1 plays with.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Held {
+    /// The keyboard or the mouse.
+    #[default]
+    Keys,
+    /// A controller.
+    Pad,
+    /// The phone's game pad.
+    Phone,
+}
+
+impl Held {
+    /// `words` for the keyboard, with the buttons this has in their place.
+    pub(super) fn words(self, words: &str) -> String {
+        let [launch, again, choose] = match self {
+            Self::Keys => return words.to_string(),
+            Self::Pad => ["CROSS OR A", "PRESS OPTIONS", "STICK"],
+            Self::Phone => ["PRESS LAUNCH", "PRESS RESTART", "STEER"],
+        };
+        words
+            .replace("SPACE", launch)
+            .replace("PRESS R", again)
+            .replace("LEFT RIGHT", choose)
+            .replace("PRESS LAUNCH TO LAUNCH", "PRESS LAUNCH")
+    }
 }
 
 /// The beat of the song that is heard, at the moment of the step.
@@ -288,4 +318,20 @@ pub(crate) struct Particle {
     pub life: f32,
     pub max_life: f32,
     pub color: [u8; 3],
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Held;
+
+    #[test]
+    fn the_wall_names_the_buttons_of_what_is_held() {
+        let how = "LEFT RIGHT TO CHOOSE - SPACE TO START";
+        assert_eq!(Held::Keys.words(how), how);
+        let pad = Held::Pad.words(how);
+        assert_eq!(pad, "STICK TO CHOOSE - CROSS OR A TO START");
+        assert_eq!(Held::Pad.words("TIE - PRESS R"), "TIE - PRESS OPTIONS");
+        assert_eq!(Held::Phone.words("SPACE TO LAUNCH"), "PRESS LAUNCH");
+        assert_eq!(Held::Phone.words("TIE - PRESS R"), "TIE - PRESS RESTART");
+    }
 }

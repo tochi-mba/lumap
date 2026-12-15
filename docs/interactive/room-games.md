@@ -33,7 +33,9 @@ of that out.
 
 Up to eight play together, each with a controller. Press any button and you are in: one that is only
 switched on is nobody. Everybody has a colour and a shape in the middle of their ring, and their
-score is at the top in that colour. Against others every way of steering is as fast, and two who
+score is at the top in that colour, after that shape where there is room. The wall names the buttons
+of what Player 1 holds: keys, a controller or the phone. Over things that stay dark nothing is lit, so
+somebody who stops there sees their ring wait at the nearest edge. Against others every way of steering is as fast, and two who
 are as near both get the point.
 
 When a player's controller goes away in the middle of a round, the game waits for it: see

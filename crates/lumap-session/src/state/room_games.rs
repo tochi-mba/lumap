@@ -3,6 +3,7 @@
 //! is; what the controllers of Player 2 and those after do; and the rumble each is to feel.
 
 use super::game::ArcadeFrameSource;
+use super::stage::WallOwner;
 use super::Editor;
 use lumap_core::arcade::{
     most_players, room_for, Dark, GameKind, Night, OwnGame, PadAim, RoomGame, MAX_PLAYERS,
@@ -113,6 +114,15 @@ impl Editor {
     #[must_use]
     pub fn builtin_game_title(&self) -> &'static str {
         self.builtin_game_kind().unwrap_or_default().title()
+    }
+
+    /// What has the wall now, in words: a built-in game by its own name.
+    #[must_use]
+    pub fn wall_owner_title(&self) -> &'static str {
+        match self.stage_state().owner {
+            WallOwner::Arcade => self.builtin_game_title(),
+            other => other.label(),
+        }
     }
 
     /// How many can play on the show's surfaces without standing on each other: advice, nobody
@@ -229,6 +239,7 @@ mod tests {
         assert!(e.builtin_game_active());
         assert_eq!(e.builtin_game_kind(), Some(GameKind::LightChase));
         assert_eq!(e.builtin_game_title(), "Light Chase");
+        assert_eq!(e.wall_owner_title(), "Light Chase");
         assert!(
             e.status.starts_with("Light Chase live on stage"),
             "{}",
@@ -355,6 +366,25 @@ mod tests {
         };
         assert!(buzzes(&e, 0x14) && !buzzes(&e, 0x11));
         assert!(!e.player_rumble(5, RumblePulse::BRICK), "nobody is there");
+    }
+
+    #[test]
+    fn the_wall_names_what_player_one_holds() {
+        use lumap_core::arcade::Held;
+        let mut e = Editor::new(demo_project(), None);
+        let idle = ArcadeInput::default();
+        assert_eq!(e.who_holds(&idle), Held::Keys);
+        e.set_pads(&[device(0, 0x10, 0.0, 0)]);
+        assert_eq!(e.who_holds(&idle), Held::Pad);
+        e.game.phone_launch = true;
+        assert_eq!(e.who_holds(&idle), Held::Phone);
+        e.game.phone_launch = false;
+        assert_eq!(e.who_holds(&idle), Held::Phone, "nothing else was used");
+        let stick = ArcadeInput {
+            axis_x: 1.0,
+            ..idle
+        };
+        assert_eq!(e.who_holds(&stick), Held::Pad);
     }
 
     #[test]

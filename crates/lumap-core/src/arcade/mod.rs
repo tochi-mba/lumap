@@ -52,7 +52,7 @@ pub use sound::GameSound;
 pub use table::room_for;
 pub use tuning::Difficulty;
 use tuning::Tuning;
-pub use types::{ArcadeHud, ArcadeInput, ArcadeSfx, HeardBeat, PadAim};
+pub use types::{ArcadeHud, ArcadeInput, ArcadeSfx, HeardBeat, Held, PadAim};
 use types::{Ball, Brick, Particle, PowerCapsule, PowerKind, SurfaceZone};
 
 /// Base ball speed in stage heights per second (Normal; see [`Difficulty`]).
@@ -116,6 +116,8 @@ fn picture_shape(kit: &StageKit) -> f32 {
 #[derive(Debug, Clone)]
 pub struct RoomBreaker {
     pub(super) kit: StageKit,
+    /// What Player 1 holds.
+    pub(super) held: Held,
     /// The picture's width over its height, on the wall.
     pub(super) aspect: f32,
     pub(super) banks: Vec<SurfaceZone>,
@@ -192,6 +194,7 @@ impl RoomBreaker {
 
         let mut game = Self {
             kit: kit.clone(),
+            held: Held::Keys,
             aspect: picture_shape(kit),
             ledges: Vec::new(),
             banks,
@@ -370,6 +373,7 @@ impl RoomBreaker {
         self.steps += 1;
         self.revision += 1;
         self.clock += dt;
+        self.held = input.held;
         self.decay_effects(dt);
 
         if self.game_over {

@@ -551,6 +551,7 @@ impl Editor {
             None => input,
         };
         self.phone_steers(now, &mut input);
+        input.held = self.who_holds(&input);
         if std::mem::take(&mut self.game.phone_launch) {
             input.launch = true;
         }

@@ -140,6 +140,8 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
                 .into()
         }
     };
+    // On a line of its own: after the buttons it would break in the middle of a key.
+    ui.end_row();
     ui.label(RichText::new(hint).weak().small());
 }
 

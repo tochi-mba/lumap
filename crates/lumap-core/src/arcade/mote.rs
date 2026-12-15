@@ -11,7 +11,7 @@
 use super::geom;
 use super::players::{colour, seated};
 use super::render::Canvas;
-use super::table::{table_game, Table, EDGE, GOLD, WHITE};
+use super::table::{in_sight, table_game, Table, EDGE, GOLD, WHITE};
 use super::{room, ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind};
 use crate::game::{RumblePulse, StageKit};
 
@@ -548,7 +548,7 @@ impl MoteFetch {
             ]);
             canvas.disc(at, dot, rgb, 0.8);
         }
-        let at = canvas.at(aim);
+        let at = canvas.at(in_sight(&self.table.dark, aim, self.table.aspect));
         let ring = self.table.round(canvas, 0.026);
         canvas.ring(at, ring, 1.8 * canvas.unit(), rgb, 0.95);
         if self.rested > 0.0 {

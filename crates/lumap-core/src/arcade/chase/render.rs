@@ -5,7 +5,7 @@
 
 use super::super::players::{colour, draw_mark, seated};
 use super::super::render::{hud_scale, Canvas};
-use super::super::table::{draw_line, middle_span, words_span, GOLD, LETTERS, P1, WHITE};
+use super::super::table::{draw_line, in_sight, middle_span, words_span, GOLD, LETTERS, P1, WHITE};
 use super::{LightChase, Phase, LIGHT_RADIUS};
 
 const OUTLINE: [u8; 3] = [70, 110, 160];
@@ -72,7 +72,8 @@ impl LightChase {
         let reach = self.round(canvas, self.pace.catch_radius);
         for p in seated(self.here()) {
             let (cursor, col) = (&self.cursors[p], colour(p));
-            let at = canvas.at(cursor.at);
+            let at = in_sight(&self.dark, cursor.at, self.aspect);
+            let at = canvas.at(at);
             let lit = 0.55 + 0.45 * cursor.closeness;
             canvas.glow(
                 at,
@@ -88,6 +89,7 @@ impl LightChase {
     /// The scores and the clock along the top, and what the players have to be told.
     fn draw_hud(&self, canvas: &mut Canvas<'_>) {
         canvas.span = words_span(&self.kit);
+        canvas.held = self.held;
         let scale = hud_scale(canvas.h);
         let cx = self.home_x() * canvas.w as f32;
         draw_line(canvas, self.home_x(), &self.score_line());

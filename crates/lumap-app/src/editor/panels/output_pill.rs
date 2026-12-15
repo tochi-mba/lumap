@@ -200,7 +200,7 @@ pub fn pill_and_popover(
     if vp_w >= 1180.0 && stage.owner != WallOwner::Show {
         pill_tone(
             ui,
-            &format!("Wall: {}", stage.owner.label()),
+            &format!("Wall: {}", editor.wall_owner_title()),
             PillTone::Neutral,
         );
     }
@@ -266,7 +266,7 @@ fn popover_header(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState) {
         ui.strong("Output & Wall Routing");
         pill_tone(
             ui,
-            &format!("Wall: {}", stage.owner.label()),
+            &format!("Wall: {}", editor.wall_owner_title()),
             PillTone::Neutral,
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

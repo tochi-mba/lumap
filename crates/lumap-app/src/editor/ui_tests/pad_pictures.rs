@@ -27,7 +27,7 @@ fn folder() -> Option<PathBuf> {
 }
 
 /// What the window is drawn with, the projectors' pictures and the simulated wall included.
-fn with_the_shows_renderer() -> eframe::egui_wgpu::RenderState {
+pub(super) fn with_the_shows_renderer() -> eframe::egui_wgpu::RenderState {
     let gpu = create_render_state(
         default_wgpu_setup(),
         eframe::egui_wgpu::RendererOptions::PREDICTABLE,

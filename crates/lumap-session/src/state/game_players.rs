@@ -8,7 +8,7 @@
 
 use super::pads::{listed, PadRoster, PadView};
 use super::Editor;
-use lumap_core::arcade::{most_players, player_rgb, MAX_PLAYERS};
+use lumap_core::arcade::{most_players, player_rgb, ArcadeInput, Held, MAX_PLAYERS};
 use lumap_sources::live_input::gamepad::GamepadButtons;
 use std::time::{Duration, Instant};
 
@@ -132,6 +132,8 @@ pub struct GamePlayers {
     /// What the game says on the light of Player 2 and each one after (the heat under them).
     pub(super) lights: [Option<[u8; 3]>; MAX_PLAYERS - 1],
     waiting: Option<AwayPlayers>,
+    /// What Player 1 used last.
+    held: Held,
 }
 
 impl GamePlayers {
@@ -310,6 +312,23 @@ impl Editor {
     pub(super) fn new_players(&mut self) {
         self.stop_waiting();
         self.game.players = GamePlayers::default();
+    }
+
+    /// What Player 1 plays with, so the wall names its buttons: the phone from when it is used
+    /// until something else is, then their controller when there is one, else the keys.
+    pub(super) fn who_holds(&mut self, input: &ArcadeInput) -> Held {
+        let game = &self.game;
+        let phone = game.phone_input_until.is_some() || game.phone_launch || game.phone_restart;
+        let idle = *input == ArcadeInput::default();
+        let held = if phone || (game.players.held == Held::Phone && idle) {
+            Held::Phone
+        } else if game.pads.players(1).is_empty() {
+            Held::Keys
+        } else {
+            Held::Pad
+        };
+        self.game.players.held = held;
+        held
     }
 
     /// Holds the running game still while a player's controller is away. Called once a frame,

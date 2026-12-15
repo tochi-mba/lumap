@@ -8,11 +8,13 @@
 //! Different games score on different scales, so only the order of a round counts here, never
 //! its numbers.
 
-use super::players::{colour, seated, MAX_PLAYERS};
+use super::players::{colour, draw_mark, seated, MAX_PLAYERS};
 use super::render::{hud_scale, Canvas};
 use super::sound::{GameSound, Pulse};
-use super::table::{clear_span, draw_line, home_of, words_span, GOLD, LETTERS, MAX_STEP};
-use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind, OwnGame, OwnPlay, RoomGame};
+use super::table::{clear_span, dark_boxes, words_span, GOLD, LETTERS, MAX_STEP};
+use super::{
+    ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind, Held, OwnGame, OwnPlay, RoomGame,
+};
 use crate::game::{RumblePulse, StageKit};
 
 /// How long no press counts after a round, in seconds.
@@ -99,11 +101,10 @@ enum Phase {
 pub struct Night {
     mode: NightMode,
     kit: StageKit,
-    home: f32,
-    /// What part of the stage's width the words keep to.
-    span: [f32; 2],
-    /// The same for the table under the first line, beside the clutter there.
-    below: [f32; 2],
+    /// Where the table is written, `[x, y, width, height]` of the stage ([`page`]).
+    page: [f32; 4],
+    /// What Player 1 holds.
+    held: Held,
     game: Box<dyn RoomGame>,
     phase: Phase,
     rounds: u32,
@@ -138,6 +139,40 @@ fn without_presses(mut input: ArcadeInput) -> ArcadeInput {
     input
 }
 
+/// Where the table is written, `[x, y, width, height]` of the stage: inside one surface when
+/// one is big enough to read it on, else well inside the projector's picture, beside the
+/// clutter.
+fn page(kit: &StageKit) -> [f32; 4] {
+    let span = words_span(kit);
+    let shape = super::picture_shape(kit);
+    let dark: Vec<[f32; 4]> = dark_boxes(kit);
+    let inner = |q: &[[f32; 2]; 4]| {
+        let [x0, x1] = [q[0][0].max(q[3][0]), q[1][0].min(q[2][0])];
+        let [y0, y1] = [q[0][1].max(q[1][1]), q[2][1].min(q[3][1])];
+        let [w, h] = [x1 - x0, y1 - y0];
+        [x0 + 0.05 * w, y0 + 0.06 * h, 0.9 * w, 0.88 * h]
+    };
+    let clear = |&[x, y, w, h]: &[f32; 4]| {
+        x >= span[0]
+            && x + w <= span[1]
+            && w * shape >= 0.9
+            && h >= 0.55
+            // The last box is the band of the scores, and no game is drawn now.
+            && dark[..dark.len() - 1]
+                .iter()
+                .all(|d| x + w < d[0] || x > d[2] || y + h < d[1] || y > d[3])
+    };
+    let surfaces = kit.surfaces.iter().map(|s| inner(&s.corners));
+    let biggest = surfaces
+        .filter(clear)
+        .max_by(|a, b| (a[2] * a[3]).total_cmp(&(b[2] * b[3])));
+    biggest.unwrap_or_else(|| {
+        let [x0, x1] = clear_span(kit, span, 0.05, 0.93);
+        let inset = 0.06 * (x1 - x0);
+        [x0 + inset, 0.06, x1 - x0 - 2.0 * inset, 0.87]
+    })
+}
+
 /// The place of each in a round (0 the first), by their scores: equal scores share a place.
 fn places(scores: &[Option<u32>; MAX_PLAYERS]) -> [Option<usize>; MAX_PLAYERS] {
     scores.map(|mine| mine.map(|m| scores.iter().flatten().filter(|&&s| s > m).count()))
@@ -156,9 +191,8 @@ impl Night {
         Self {
             mode,
             kit: kit.clone(),
-            home: home_of(kit),
-            span: words_span(kit),
-            below: clear_span(kit, words_span(kit), 0.13, 0.95),
+            page: page(kit),
+            held: Held::Keys,
             game: kind.build(kit, difficulty),
             phase: Phase::Playing,
             rounds: 0,
@@ -323,7 +357,7 @@ impl Night {
     }
 
     /// The lines of the table: whose, and what they say.
-    fn lines(&self) -> Vec<([u8; 3], String)> {
+    fn lines(&self) -> Vec<(Option<usize>, [u8; 3], String)> {
         if self.mode == NightMode::Teams {
             let side = |side: usize| {
                 let who: Vec<String> = (side..MAX_PLAYERS)
@@ -332,7 +366,7 @@ impl Night {
                     .map(|p| format!("P{}", p + 1))
                     .collect();
                 let words = format!("{}   {}", who.join(" "), self.points[side]);
-                (colour(side), words)
+                (None, colour(side), words)
             };
             return vec![side(0), side(1)];
         }
@@ -340,7 +374,13 @@ impl Night {
         order.sort_by_key(|&p| std::cmp::Reverse(self.points[p]));
         order
             .into_iter()
-            .map(|p| (colour(p), format!("P{}   {}", p + 1, self.points[p])))
+            .map(|p| {
+                (
+                    Some(p),
+                    colour(p),
+                    format!("P{}   {}", p + 1, self.points[p]),
+                )
+            })
             .collect()
     }
 
@@ -362,35 +402,55 @@ impl Night {
     }
 
     fn draw_table(&self, canvas: &mut Canvas<'_>) {
-        canvas.span = self.span;
-        let scale = hud_scale(canvas.h);
-        let cx = self.home * canvas.w as f32;
-        let tall = canvas.h as f32;
-        let line = |k: f32| k * tall;
-        draw_line(canvas, self.home, &[(GOLD, self.title())]);
-        canvas.span = self.below;
+        let [x, y, w, h] = self.page;
+        let [wide, tall] = [canvas.w as f32, canvas.h as f32];
+        canvas.span = [x, x + w];
+        canvas.held = self.held;
+        let cx = (x + 0.5 * w) * wide;
+        let line = |k: f32| (y + k * h) * tall;
+        let most = (hud_scale(canvas.h) as f32 * h / 0.87).round().max(2.0) as i32;
+        // All in letters that fit: the longest line sets their size.
+        let sized = |most: i32, units: i32| {
+            let fits = (w * wide / (units + 10) as f32) as i32;
+            most.min(fits).max(1)
+        };
+        let units = |words: &str| super::hud_font::layout(words).1;
+        let title = self.title();
+        canvas.text(cx, line(0.0), sized(most, units(&title)), &title, GOLD);
+        // The rows stand under each other: the shape, then the words.
         let rows = self.lines();
-        let every = (0.56 / rows.len().max(1) as f32).min(0.12);
-        for (k, (rgb, words)) in rows.iter().enumerate() {
-            // Eight fit: the letters are a little smaller then.
-            let size = if every < 0.08 {
-                (scale - 1).max(1)
-            } else {
-                scale
-            };
-            canvas.text(cx, line(0.15 + every * k as f32), size, words, *rgb);
+        let every = (0.58 / rows.len().max(1) as f32).min(0.13);
+        let longest = rows.iter().map(|(_, _, words)| units(words)).max();
+        let longest = longest.unwrap_or(0) + MARK;
+        // Eight fit: the letters are as small as the rows are near.
+        let near = (every * h * tall / 9.0) as i32;
+        let scale = sized(most.min(near), longest);
+        let s = scale as f32;
+        let left = cx - 0.5 * longest as f32 * s;
+        for (k, (player, rgb, words)) in rows.iter().enumerate() {
+            let top = line(0.14 + every * k as f32);
+            if let Some(player) = player {
+                let at = [left + 3.5 * s, top + 3.5 * s];
+                draw_mark(canvas, *player, at, [2.6 * s; 2]);
+            }
+            let middle = left + (MARK as f32 + 0.5 * units(words) as f32) * s;
+            canvas.text(middle, top, scale, words, *rgb);
         }
         let next = format!("NEXT: {}", self.next.title());
-        canvas.text(cx, line(0.76), scale, &next, LETTERS);
+        canvas.text(cx, line(0.78), sized(most, units(&next)), &next, LETTERS);
         let how = if self.mode == NightMode::BestOfThree {
             "SPACE TO START"
         } else {
             "LEFT RIGHT TO CHOOSE - SPACE TO START"
         };
-        let small = (scale - 2).max(1);
-        canvas.text(cx, line(0.87), small, how, GOLD);
+        let how = self.held.words(how);
+        let small = sized((most - 2).max(1), units(&how));
+        canvas.text(cx, line(0.91), small, &how, GOLD);
     }
 }
+
+/// A player's shape before their row, with the gap after it, in cells.
+const MARK: i32 = 12;
 
 impl RoomGame for Night {
     fn kind(&self) -> GameKind {
@@ -398,6 +458,7 @@ impl RoomGame for Night {
     }
 
     fn step(&mut self, dt: f32, input: ArcadeInput) {
+        self.held = input.held;
         self.steps += 1;
         self.revision += 1;
         if input.restart {

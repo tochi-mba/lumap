@@ -256,3 +256,16 @@ fn words_are_written_beside_the_clutter() {
     kit.room_features[0].outline_flat = vec![0.1, 0.0, 0.9, 0.0, 0.9, 1.0, 0.1, 1.0];
     assert_eq!(middle_span(&kit), [0.0, 1.0], "no room beside it");
 }
+
+#[test]
+fn a_ring_waits_beside_the_dark_and_under_the_scores() {
+    let dark = [[0.4, 0.2, 0.5, 0.6], [0.0, -1.0, 1.0, 0.1]];
+    let clear = |p: [f32; 2]| !((0.4..0.5).contains(&p[0]) && (0.2..0.6).contains(&p[1]));
+    assert_eq!(in_sight(&dark, [0.8, 0.5], 1.6), [0.8, 0.5], "in the light");
+    for x in [0.41, 0.45, 0.49] {
+        let seen = in_sight(&dark, [x, 0.4], 1.6);
+        assert!(clear(seen) && (seen[0] - x).abs() < 0.1, "{seen:?}");
+    }
+    let top = in_sight(&dark, [0.8, 0.02], 1.6);
+    assert!(top[1] > 0.12 && top[1] < 0.15, "{top:?}");
+}

@@ -281,7 +281,7 @@ impl EchoTheRoom {
             // How long the hand has been held there: a ring closing in on it.
             let left = 1.0 - self.hold.time / HOLD;
             let r = self.table.round(canvas, 0.03 + 0.05 * left);
-            let at = canvas.at(self.table.hands[0]);
+            let at = canvas.at(self.table.seen(0));
             canvas.ring(at, r, 1.5 * unit, WHITE, 0.9);
         }
         self.draw_pips(canvas);

@@ -8,7 +8,7 @@ use super::players::{colour, draw_mark, seated, MAX_PLAYERS};
 use super::render::{depth_in, hud_scale, turn_of, Canvas};
 use super::types::SurfaceZone;
 use super::{
-    picture_shape, room, ArcadeInput, Difficulty, GameSound, FRAME_HEIGHT, SURE_OF_PLAYER,
+    picture_shape, room, ArcadeInput, Difficulty, GameSound, Held, FRAME_HEIGHT, SURE_OF_PLAYER,
 };
 use crate::game::{RumblePulse, StageKit};
 
@@ -226,6 +226,62 @@ pub(super) fn clear_span(kit: &StageKit, span: [f32; 2], top: f32, bottom: f32) 
         .unwrap_or(span)
 }
 
+/// Where nothing is lit, `[left, top, right, bottom]`: the clutter, and the band of the scores,
+/// which no ring covers.
+pub(super) fn dark_boxes(kit: &StageKit) -> Vec<[f32; 4]> {
+    let dark = kit.room_features.iter().filter(|f| f.keep_dark);
+    let clutter = dark.filter(|f| f.outline_flat.len() >= 6).map(|f| {
+        let low = |k: usize| {
+            let along = f.outline_flat.iter().skip(k).step_by(2);
+            along.fold(1.0_f32, |a, &v| a.min(v))
+        };
+        let high = |k: usize| {
+            let along = f.outline_flat.iter().skip(k).step_by(2);
+            along.fold(0.0_f32, |a, &v| a.max(v))
+        };
+        [low(0), low(1), high(0), high(1)]
+    });
+    let [left, right] = words_span(kit);
+    clutter.chain([[left, -1.0, right, SCORE_BAND]]).collect()
+}
+
+/// How far down the scores reach, in stage heights.
+const SCORE_BAND: f32 = 0.1;
+/// How far from the dark a ring is kept, in stage heights: its own size.
+const RING: f32 = 0.03;
+
+/// Where the ring of a player who is at `at` is drawn: there, or at the nearest lit place when
+/// that is in one of the `dark` boxes, so nobody loses sight of themselves. Where they are for
+/// the game does not change.
+pub(super) fn in_sight(dark: &[[f32; 4]], at: [f32; 2], aspect: f32) -> [f32; 2] {
+    let grow = [RING / aspect, RING];
+    let mut seen = at;
+    // A way out of one box may lead into the next.
+    for _ in 0..4 {
+        let inside = |[x0, y0, x1, y1]: &&[f32; 4]| {
+            (x0 - grow[0]..x1 + grow[0]).contains(&seen[0])
+                && (y0 - grow[1]..y1 + grow[1]).contains(&seen[1])
+        };
+        let Some(&[x0, y0, x1, y1]) = dark.iter().find(inside) else {
+            return seen;
+        };
+        let ways = [
+            [x0 - 1.01 * grow[0], seen[1]],
+            [x1 + 1.01 * grow[0], seen[1]],
+            [seen[0], y0 - 1.01 * grow[1]],
+            [seen[0], y1 + 1.01 * grow[1]],
+        ];
+        let on_stage = |p: &[f32; 2]| p.iter().all(|v| (0.0..=1.0).contains(v));
+        let far = |p: &[f32; 2]| geom::apart(*p, at, aspect);
+        let ways = ways.into_iter().filter(on_stage);
+        match ways.min_by(|a, b| far(a).total_cmp(&far(b))) {
+            Some(way) => seen = way,
+            None => return at,
+        }
+    }
+    seen
+}
+
 /// Where a line in the middle of the picture goes.
 pub(super) fn middle_span(kit: &StageKit) -> [f32; 2] {
     clear_span(kit, words_span(kit), 0.44, 0.56)
@@ -338,10 +394,13 @@ pub(super) fn starts(home: f32) -> [[f32; 2]; MAX_PLAYERS] {
 }
 
 /// A line of `parts` along the top, in front of the player at `home` across, each in its own
-/// colour. The letters are smaller when there are too many to fit.
+/// colour, a player's after their shape where there is room for it. Nothing shines through it.
+/// The letters are smaller when there are too many to fit.
 pub(super) fn draw_line(canvas: &mut Canvas<'_>, home: f32, parts: &[([u8; 3], String)]) {
     /// Between two parts, in cells.
     const GAP: i32 = 9;
+    /// A player's shape before their score, with the gap after it, in cells.
+    const MARK: i32 = 11;
     let wide = |words: &str| super::hud_font::layout(words).1;
     let total: i32 = parts
         .iter()
@@ -350,16 +409,32 @@ pub(super) fn draw_line(canvas: &mut Canvas<'_>, home: f32, parts: &[([u8; 3], S
         - GAP;
     let w = canvas.w as f32;
     let span = canvas.span;
-    let fits = ((span[1] - span[0]) * w) as i32 / (total + 8).max(1);
-    let scale = hud_scale(canvas.h).min(fits).max(1);
+    let players = |rgb: [u8; 3]| (0..MAX_PLAYERS).find(|&p| colour(p) == rgb);
+    let marks = parts.iter().filter(|(c, _)| players(*c).is_some()).count() as i32;
+    let sized = |total: i32| {
+        let fits = ((span[1] - span[0]) * w) as i32 / (total + 8).max(1);
+        hud_scale(canvas.h).min(fits).max(1)
+    };
+    // The shapes may cost the letters one size, no more.
+    let marked = marks > 0 && sized(total + marks * MARK) + 1 >= sized(total);
+    let total = total + if marked { marks * MARK } else { 0 };
+    let scale = sized(total);
     let half = 0.5 * (total * scale) as f32;
     let margin = half + 4.0 * scale as f32;
     let middle = kept_in(span, home, margin / w) * w;
     let mut x = middle - half;
     canvas.clip = None;
+    let (s, top) = (scale as f32, 0.03 * canvas.h as f32);
+    let [x0, y0] = [x - 2.0 * s, top - 2.0 * s];
+    let [x1, y1] = [middle + half + 2.0 * s, top + 9.0 * s];
+    canvas.quad([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 0.5, [0; 3], 1.0);
     for (rgb, words) in parts {
+        if let Some(player) = players(*rgb).filter(|_| marked) {
+            draw_mark(canvas, player, [x + 3.5 * s, top + 3.5 * s], [2.6 * s; 2]);
+            x += MARK as f32 * s;
+        }
         let long = (wide(words) * scale) as f32;
-        canvas.text(x + 0.5 * long, 0.03 * canvas.h as f32, scale, words, *rgb);
+        canvas.text(x + 0.5 * long, top, scale, words, *rgb);
         x += long + (GAP * scale) as f32;
     }
 }
@@ -374,6 +449,10 @@ pub(super) struct Table {
     pub span: [f32; 2],
     /// The same for the line in the middle, beside the clutter there.
     pub middle: [f32; 2],
+    /// Where nothing is lit ([`dark_boxes`]).
+    pub dark: Vec<[f32; 4]>,
+    /// What Player 1 holds.
+    pub held: Held,
     pub zones: Vec<SurfaceZone>,
     pub notice: Option<String>,
     /// The players' cursors.
@@ -399,6 +478,8 @@ impl Table {
             home: home_of(kit),
             span: words_span(kit),
             middle: middle_span(kit),
+            dark: dark_boxes(kit),
+            held: Held::Keys,
             zones,
             notice,
             hands: starts(0.5),
@@ -558,10 +639,15 @@ impl Table {
         ]
     }
 
+    /// Where the ring of player `n` is drawn ([`in_sight`]).
+    pub fn seen(&self, n: usize) -> [f32; 2] {
+        in_sight(&self.dark, self.hands[n], self.aspect)
+    }
+
     /// A ring in `rgb` with player `n`'s own mark in it, where they are.
     pub fn draw_hand(&self, canvas: &mut Canvas<'_>, n: usize, radius: f32, rgb: [u8; 3]) {
         canvas.clip = None;
-        let at = canvas.at(self.hands[n]);
+        let at = canvas.at(self.seen(n));
         let ring = self.round(canvas, radius);
         let half = 1.8 * canvas.unit();
         canvas.ring(at, ring, half, rgb, 0.9);
@@ -609,6 +695,7 @@ impl Table {
     pub fn draw_middle(&self, canvas: &mut Canvas<'_>, middle: Option<&str>) {
         canvas.clip = None;
         canvas.span = self.middle;
+        canvas.held = self.held;
         let scale = hud_scale(canvas.h);
         let cx = self.home * canvas.w as f32;
         if let Some(words) = middle {
@@ -629,6 +716,7 @@ macro_rules! table_game {
             }
             fn step(&mut self, dt: f32, input: $crate::arcade::ArcadeInput) {
                 let dt = self.table.begin(dt);
+                self.table.held = input.held;
                 if input.restart {
                     self.begin_again();
                 } else {
