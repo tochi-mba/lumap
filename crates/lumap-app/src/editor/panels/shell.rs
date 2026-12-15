@@ -4,7 +4,7 @@
 
 use super::super::state::Readiness;
 use super::super::{Editor, MonitorInfo};
-pub use super::shell_chrome::{canvas_toolbar, coach, toasts, Toast};
+pub use super::shell_chrome::{canvas_toolbar, coach, live_error, toasts, wall_line, Toast};
 use super::{hint_on_hover, param_slider, Actions, PanelState};
 use crate::settings::{Settings, UiMode};
 use eframe::egui::{self, Color32, RichText};
@@ -25,7 +25,7 @@ pub enum Workspace {
     /// Surfaces, warping/masks, looks, media, and room-aware presets.
     #[default]
     Design,
-    /// Room lighting, smart plugs/bulbs, solar cycle, IFTTT rules, and controller lamp.
+    /// What the room shows between shows: the ambient scene, its rules and the controller lamp.
     Ambient,
     /// Companion app / phone remote, built-in gameplay triggers, and reactive rules.
     Interactive,
@@ -75,7 +75,7 @@ impl Workspace {
                 "Design (2): Draw surfaces, assign looks/media/effects, and refine corners."
             }
             Self::Ambient => {
-                "Ambient (3): Smart lights, controller lamp, solar timing, and IFTTT rules."
+                "Ambient (3): What the wall shows between shows, rules by time and sun, and the controller lamp."
             }
             Self::Interactive => {
                 "Interactive (4): Built-in room games, phone remote companion, and triggers."
@@ -123,10 +123,10 @@ impl Workspace {
             (Self::Rig, true) => "Projectors are ready. Arrange your stage or run a room scan, then switch to Design.",
             (Self::Design, false) if !r.map_done() => "Add a surface for each thing you want to light, then drag its corners onto it here or on the wall.",
             (Self::Design, false) => "Switch the left rail to Library to drop looks, media, clocks, or room effects onto any surface.",
-            (Self::Design, true) => "Surfaces and content ready. Fine-tune corners (G grid, S snap, arrows nudge) or jump to Perform.",
-            (Self::Ambient, _) => "Tune ambient room presets, smart lights, controller lamp colors, and quiet time rules.",
-            (Self::Interactive, _) => "Run built-in room games, QR phone remote triggers, and reactive automation rules.",
-            (Self::Perform, false) => "Store cues (`C`), bind controllers/MIDI/OSC, and press Space to crossfade or Go live when ready.",
+            (Self::Design, true) => "Surfaces and content ready. Fine-tune corners (G grid, S snap, arrows nudge), or go on.",
+            (Self::Ambient, _) => "Choose what the wall shows between shows, the controller lamp's colors, and quiet times. All of it is optional.",
+            (Self::Interactive, _) => "Play built-in room games, or let phones and creatures join in. All of it is optional.",
+            (Self::Perform, false) => "Store cues (C), bind controllers/MIDI/OSC, and press Space to crossfade or Go live when ready.",
             (Self::Perform, true) => "Space fades to the next cue. Go live locks editing onto all projectors; press Escape twice to exit.",
         }
     }

@@ -56,6 +56,8 @@ pub fn coach(
                         return;
                     }
                     match ws {
+                        // The projectors' own card has the buttons once there is one.
+                        Workspace::Rig if r.setup_done() => {}
                         Workspace::Rig if monitors > 1 => {
                             if ui.button("One projector per display").clicked() {
                                 actions.create_outputs = true;
@@ -82,7 +84,15 @@ pub fn coach(
                                 actions.add_media = true;
                             }
                         }
-                        Workspace::Ambient | Workspace::Interactive | Workspace::Perform => {}
+                        // Nothing here has to be done first, so the way on is always open.
+                        Workspace::Ambient | Workspace::Interactive => {
+                            if let Some(next) = ws.next() {
+                                if ui.button(format!("Open {}", next.label())).clicked() {
+                                    state.workspace = next;
+                                }
+                            }
+                        }
+                        Workspace::Perform => {}
                     }
                 });
             });

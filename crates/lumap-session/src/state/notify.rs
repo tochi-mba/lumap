@@ -24,6 +24,7 @@ use super::Editor;
 use lumap_core::command::Actor;
 use lumap_core::project::SourceKind;
 use lumap_core::rules::{Notification, RuleEvent, RuleTrigger};
+use lumap_core::words::count;
 use lumap_sources::live_input::notices::{self, NoticeFeed, Picture};
 use std::collections::VecDeque;
 use std::time::Instant;
@@ -328,8 +329,9 @@ impl Editor {
         let wall = if route.wall { "" } else { " (wall kept quiet)" };
         self.status = if fired > 0 {
             format!(
-                "Notification [{}: {title}] -> fired {fired} rule(s){wall}",
-                notice.topic
+                "Notification [{}: {title}] -> fired {rules}{wall}",
+                notice.topic,
+                rules = count(fired, "rule")
             )
         } else {
             format!(

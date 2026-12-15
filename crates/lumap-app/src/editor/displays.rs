@@ -8,6 +8,7 @@
 use super::outputs::OutputUiState;
 use super::LumapApp;
 use lumap_core::project::Project;
+use lumap_core::words::count;
 pub use lumap_session::displays::{missing, placed_on, placed_on_index, MonitorInfo, LOOK_EVERY};
 use std::collections::HashMap;
 use std::time::Instant;
@@ -141,7 +142,10 @@ impl LumapApp {
                 );
             format!("Projector live fullscreen on {display_desc}")
         } else if placed > 1 {
-            format!("Showing live fullscreen on {n} projector(s).")
+            format!(
+                "Showing live fullscreen on {projectors}.",
+                projectors = count(n, "projector")
+            )
         } else if self.monitors.len() <= 1 {
             "Opened floating preview — only 1 display detected. Plug in your projector and set \
              Windows to Extend (Win+P)."

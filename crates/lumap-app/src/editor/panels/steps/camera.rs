@@ -7,6 +7,7 @@ use super::super::super::Editor;
 use super::super::scan::CAREFULLY;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText, Stroke};
+use lumap_core::words::count;
 use std::time::Instant;
 
 /// The camera card's one way into the Calibration Studio's checks, beside "Scan the room".
@@ -227,8 +228,8 @@ fn card_body(
                 .to_string()
         } else {
             format!(
-                "{scanned} of {} projector(s) scanned. Scan again after moving anything.",
-                editor.project.outputs.len()
+                "{scanned} of {projectors} scanned. Scan again after moving anything.",
+                projectors = count(editor.project.outputs.len(), "projector")
             )
         })
         .weak()

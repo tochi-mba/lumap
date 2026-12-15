@@ -14,6 +14,7 @@
 use super::Editor;
 use lumap_core::params::ParamPatch;
 use lumap_core::project::{Project, OWN_SOURCE};
+use lumap_core::words::count;
 use std::path::Path;
 
 /// Seconds after the last change before it is written: a fader being moved writes once.
@@ -138,15 +139,15 @@ impl Editor {
         match written {
             Ok(show) => {
                 log::info!(
-                    "kept {} projector setting(s){}{} changed live in {}",
-                    patches.len(),
+                    "kept {settings}{}{} changed live in {}",
                     if ambient {
                         " and the ambient scene"
                     } else {
                         ""
                     },
                     if rules { " and the rules" } else { "" },
-                    path.display()
+                    path.display(),
+                    settings = count(patches.len(), "projector setting")
                 );
                 if show == self.project {
                     self.dirty = false;
@@ -174,13 +175,13 @@ impl Editor {
         self.ambient.show();
         self.status = "started with the computer: live".into();
         log::info!(
-            "started with the computer: live with {} projector window(s){}",
-            self.open_outputs.len(),
+            "started with the computer: live with {windows}{}",
             if self.project.ambient.pieces.is_empty() {
                 ", no ambient scene"
             } else {
                 ", the ambient scene up"
-            }
+            },
+            windows = count(self.open_outputs.len(), "projector window")
         );
     }
 }

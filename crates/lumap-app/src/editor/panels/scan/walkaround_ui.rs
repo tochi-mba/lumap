@@ -224,7 +224,7 @@ fn scan_here_row(ui: &mut egui::Ui, wk: &mut WalkaroundState, actions: &mut Acti
     ui.horizontal_wrapped(|ui| {
         if crate::theme::primary_button(ui, "Scan from this spot")
             .on_hover_text(
-                "Scans the room with the camera where it stands now: the photo spot gets its own                  map of the wall",
+                "Scans the room with the camera where it stands now: the photo spot gets its own map of the wall",
             )
             .clicked()
         {

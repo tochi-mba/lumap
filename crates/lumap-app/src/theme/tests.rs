@@ -236,9 +236,15 @@ fn a_card_headers_pill_stays_on_one_line_beside_a_long_title() {
     const OSC: &str = "Control from other apps (OSC)";
     const PORT: &str = "A controller with a very long port name, number 2";
     for width in [170.0, 230.0, 272.0, 400.0] {
-        let mut h = egui_kittest::Harness::builder()
+        let mut h = Harness::builder()
             .with_size(egui::Vec2::new(width, 300.0))
             .build_ui(|ui| {
+                // Applied before the first frame lays anything out: the fonts come with it.
+                if ui.ctx().cumulative_frame_nr() == 0 {
+                    apply(ui.ctx());
+                    ui.ctx().request_repaint();
+                    return;
+                }
                 SectionCollapsingHeader::new("osc", OSC)
                     .status_pill("Off", PillTone::Neutral)
                     .show(ui, |_| {});
@@ -251,8 +257,7 @@ fn a_card_headers_pill_stays_on_one_line_beside_a_long_title() {
                     pill_tone(ui, "Ready", PillTone::Signal);
                 });
             });
-        apply(&h.ctx);
-        h.run();
+        h.run_steps(3);
         for pill in ["Off", PORT, "Ready"] {
             let rect = h.get_by_label(pill).rect();
             assert!(rect.height() < 24.0, "{pill} at {width}: {rect:?}");

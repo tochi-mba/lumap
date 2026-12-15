@@ -4,6 +4,7 @@ use super::apply_ffmpeg_path;
 use super::{panels, Editor, LumapApp, Pending};
 use eframe::egui;
 use lumap_core::project::Project;
+use lumap_core::words::count;
 use std::time::Instant;
 
 impl LumapApp {
@@ -240,11 +241,11 @@ impl LumapApp {
                         self.panels.error = None;
                         self.panels.refresh_mappings();
                         self.editor.status = format!(
-                            "Saved spot \"{}\" ({} projector(s), {} surface(s){}).",
+                            "Saved spot \"{}\" ({projectors}, {surfaces}{}).",
                             saved.name,
-                            saved.outputs,
-                            saved.surfaces,
-                            if saved.has_scan { " + scan" } else { "" }
+                            if saved.has_scan { " + scan" } else { "" },
+                            projectors = count(saved.outputs, "projector"),
+                            surfaces = count(saved.surfaces, "surface")
                         );
                     }
                     Err(e) => self.panels.error = Some(e),

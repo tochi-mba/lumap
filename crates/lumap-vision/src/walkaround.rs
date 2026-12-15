@@ -8,6 +8,7 @@
 use crate::correspondence::Correspondence;
 use crate::{shift, Gray};
 use lumap_core::geom::Vec2;
+use lumap_core::words::count;
 use std::collections::HashMap;
 
 /// Minimum projector-on minus projector-off brightness lift (0..255 levels) required before
@@ -250,9 +251,9 @@ impl WalkaroundState {
         self.spots.push(spot);
         let suggestion = self.refresh();
         self.status = format!(
-            "{} spot(s) scanned - next: {}",
-            self.spots.len(),
-            suggestion.label
+            "{spots} scanned - next: {}",
+            suggestion.label,
+            spots = count(self.spots.len(), "spot")
         );
         suggestion
     }

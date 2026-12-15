@@ -341,7 +341,7 @@ fn key_row(ui: &mut egui::Ui, clip: &mut HapticClip, st: &mut StudioUi) {
             }
         }
         ui.label(
-            RichText::new(format!("{} keyframes", clip.keys.len()))
+            RichText::new(lumap_core::words::count(clip.keys.len(), "keyframe"))
                 .weak()
                 .small(),
         );

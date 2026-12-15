@@ -677,7 +677,7 @@ mod tests {
         };
         let laptop = vec![display("D1", 0)];
         let both = vec![display("D1", 0), display("D2", 1920)];
-        let mut e = Editor::new(lumap_core::project::demo_project(), None);
+        let mut e = Editor::new(demo_project(), None);
         let says = |e: &Editor, on: &[MonitorInfo]| {
             let h = projector_health(e, on).unwrap();
             (h.text, h.tone)

@@ -226,10 +226,8 @@ fn main() -> ExitCode {
             .as_deref()
             .map_or_else(|| "none".into(), |p| p.display().to_string())
     );
-    log::debug!(
-        "arguments: {:?}",
-        std::env::args().skip(1).collect::<Vec<_>>()
-    );
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    log::debug!("arguments: {arguments:?}");
     let resumed = args.resumed_at.map(|_| editor::Resumed {
         windows: args.resume_window.clone(),
         show: args.resume_show,

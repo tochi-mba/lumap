@@ -6,6 +6,7 @@ use super::shell::Workspace;
 use super::{describe, rename_box, Actions, DesignTab, PanelState};
 use crate::editor::scan::align::sheet as align_sheet;
 use eframe::egui::{self, Color32, RichText};
+use lumap_core::words::count;
 
 /// Right-hand panel for the active workspace or selected object.
 ///
@@ -316,7 +317,10 @@ fn source_inspector(
         .count();
     let in_use = editor.project.source_in_use(id);
     let usage = if used_surfaces > 0 {
-        format!("used by {used_surfaces} surface(s)")
+        format!(
+            "used by {surfaces}",
+            surfaces = count(used_surfaces, "surface")
+        )
     } else if in_use {
         "used by an active scene".to_string()
     } else {

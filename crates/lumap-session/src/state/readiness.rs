@@ -4,6 +4,7 @@
 use super::super::MonitorInfo;
 use super::Editor;
 use lumap_core::project::SourceKind;
+use lumap_core::words::count;
 
 /// What a show has, counted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -188,11 +189,6 @@ pub(super) fn names(ids: &[String]) -> String {
         [one] => one.clone(),
         [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
     }
-}
-
-/// "1 projector", "2 projectors".
-pub(super) fn count(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
 }
 
 impl Editor {
@@ -402,7 +398,7 @@ impl Editor {
         } else if unplaced.is_empty() {
             Check::ok(format!(
                 "{} on {}",
-                count(on, "projector", "projectors"),
+                count(on, "projector"),
                 if on == 1 {
                     "its display"
                 } else {
@@ -431,7 +427,7 @@ impl Editor {
             Check::fix(
                 format!(
                     "{} still {} a test pattern",
-                    count(left, "surface", "surfaces"),
+                    count(left, "surface"),
                     if left == 1 { "shows" } else { "show" }
                 ),
                 Fix::Content,
@@ -463,7 +459,7 @@ impl Editor {
         checks.push(if r.cues == 0 {
             Check::fix("No cues: GO has nothing to fade to", Fix::StoreCue)
         } else {
-            Check::ok(format!("{} ready for GO", count(r.cues, "cue", "cues")))
+            Check::ok(format!("{} ready for GO", count(r.cues, "cue")))
         });
         checks.extend(self.preflight_music());
         checks
@@ -501,7 +497,7 @@ impl Editor {
         } else {
             Check::ok(format!(
                 "Music ready: {}, {}",
-                count(music.tracks.len(), "song", "songs"),
+                count(music.tracks.len(), "song"),
                 lumap_core::soundtrack::clock(music.seconds())
             ))
         })

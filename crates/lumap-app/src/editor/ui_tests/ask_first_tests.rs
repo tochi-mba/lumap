@@ -7,6 +7,7 @@ use std::time::Instant;
 
 /// Saves the demo's room as `name` and returns its file.
 fn saved_room(name: &str) -> PathBuf {
+    config_dir();
     let dir = crate::mappings::mappings_dir().unwrap();
     crate::mappings::save_in(&dir, &demo_project(), None, name, "", false)
         .unwrap()

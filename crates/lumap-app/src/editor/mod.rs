@@ -59,6 +59,7 @@ pub use lumap_session::{
 use crate::watchdog::{Heartbeat, Watchdog};
 use eframe::egui;
 use lumap_core::project::{demo_project, Project};
+use lumap_core::words::count;
 use lumap_render::gpu::GpuRenderer;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -897,7 +898,10 @@ impl eframe::App for LumapApp {
                             self.wall.clear();
                         }
                     }
-                    self.editor.status = format!("{} display(s) detected.", self.monitors.len());
+                    self.editor.status = format!(
+                        "{displays} detected.",
+                        displays = count(self.monitors.len(), "display")
+                    );
                 }
             }
         }

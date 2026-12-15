@@ -7,6 +7,7 @@ use lumap_control::web::RemoteServer;
 use lumap_control::OscServer;
 use lumap_core::project::{Crop, Playback, Project, SourceKind};
 use lumap_core::undo::{Command, History};
+use lumap_core::words::count;
 use lumap_core::{
     cues::CueRunner,
     mask::Mask,
@@ -553,7 +554,10 @@ impl Editor {
         let status = if errors.is_empty() {
             String::from("ready")
         } else {
-            format!("{} piece(s) of content failed to open", errors.len())
+            format!(
+                "{pieces} of content failed to open",
+                pieces = count(errors.len(), "piece")
+            )
         };
         (sources, status)
     }

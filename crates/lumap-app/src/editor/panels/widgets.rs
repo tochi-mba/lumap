@@ -234,7 +234,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
                 "Ctrl+[ / Ctrl+]",
                 "Send surface backward / bring forward (Shift: back / front)",
             ),
-            ("Ctrl+D", "Duplicate the selected surface(s)"),
+            ("Ctrl+D", "Duplicate the selected surfaces"),
             (
                 "Delete / Backspace",
                 "Delete the selection (or active mask vertex)",

@@ -8,6 +8,7 @@
 //! projector lights is watched: a television, a window or a person elsewhere in the camera's
 //! view neither looks like a pattern arriving nor keeps the picture from ever holding still.
 
+use lumap_core::words::count;
 use lumap_sources::Frame;
 use lumap_vision::Gray;
 use std::time::Duration;
@@ -460,15 +461,14 @@ impl Tally {
         );
         format!(
             "{patterns} patterns in {:.0} s; {lag}; {} seen arriving, {} photographed on the \
-             clock ({} of them waited for in vain), {} never held still, {} pair(s) re-shot, {} \
-             blank spell(s)",
+             clock ({} of them waited for in vain), {} never held still, {pairs} re-shot, {spells}",
             took.as_secs_f64(),
             self.seen,
             self.unseen,
             self.missed,
             self.unsteady,
-            self.reshoots,
-            self.blanks
+            pairs = count(self.reshoots as usize, "pair"),
+            spells = count(self.blanks as usize, "blank spell")
         )
     }
 }

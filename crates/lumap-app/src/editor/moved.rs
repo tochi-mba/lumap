@@ -12,6 +12,7 @@
 
 use super::scan::ScanData;
 use super::LumapApp;
+use lumap_core::words::count;
 use lumap_sources::Frame;
 use lumap_vision::placed::{CameraObservation, MoveCause};
 use lumap_vision::shift::{self, Shift};
@@ -290,7 +291,10 @@ impl LumapApp {
         let n = self.editor.scans.shift_all(dx, dy);
         self.live.moved.shifting = n > 0;
         self.editor.status = if n > 0 {
-            format!("Re-aligning {n} scan(s) to where the camera is now.")
+            format!(
+                "Re-aligning {scans} to where the camera is now.",
+                scans = count(n, "scan")
+            )
         } else {
             "There is no scan to re-align.".into()
         };

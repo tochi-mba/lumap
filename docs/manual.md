@@ -893,7 +893,7 @@ The same list is in the app: press `?` or `F1`. Keys are grouped by where they w
 | `Ctrl+A` | Select all visible unlocked surfaces on the projector |
 | `L` | Lock or unlock the selected surface |
 | `Ctrl+[` / `Ctrl+]` | Send surface backward / bring forward (`Shift`: back / front) |
-| `Ctrl+D` | Duplicate the selected surface(s) |
+| `Ctrl+D` | Duplicate the selected surfaces |
 | `Delete` / `Backspace` | Delete the selection (or active mask vertex) |
 
 **Perform**

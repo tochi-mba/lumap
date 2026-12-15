@@ -2,6 +2,7 @@
 
 use super::{canvas, outputs, pace, panels, stage, LumapApp, Pending};
 use eframe::egui;
+use lumap_core::words::count;
 use std::time::{Duration, Instant};
 
 /// A part of one frame that takes this long is written to the log once it is over.
@@ -766,7 +767,7 @@ impl LumapApp {
         }
         if actions.measured_blends {
             let n = self.use_measured_blends();
-            self.editor.status = format!("Measured blends on {n} edge(s).");
+            self.editor.status = format!("Measured blends on {edges}.", edges = count(n, "edge"));
         }
         if actions.review_found {
             self.review_found();

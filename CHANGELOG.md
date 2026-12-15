@@ -83,6 +83,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Errors are seen during a live show; only the editor drew them.
 - `Ctrl+S` in a live show that was never saved saves it under its own name. It opened a file box, which held the wall still.
 - When its window is lost for good lumap ends with an error code, so whatever starts it again does. It ended as if somebody had closed it.
+- Counts read as words everywhere: *1 projector*, *2 projectors*, never *projector(s)*, in the app, the command line and the log.
+- The tips bar no longer promises smart lights, and it has a button to the next workspace from Ambient and Interactive too. From the welcome page, a `Ctrl+K` command that needs the editor opens it; **Go live**, the scan and Wall Sim seemed to do nothing there.
+- Opening a show never changes its file. When its room scan still waits in a temporary folder, the status bar says so and the next save brings it along.
 - One line above the canvas says what is on the wall and why, in every workspace, on the live console and on the phone: *The wall is black. Master is at 0.* with **Turn up Master** beside it. The *Wall:* badge, which only wide windows had, is gone, and a built-in game is called by its own name.
 - *Controller located on ...* goes with the surface, the projector or the scan it was found by, and no show opens with it: a show could name a surface it never had.
 - Buttons and messages name the workspaces as they are called: *Open Rig*, *Open Design*, *See them in Design*, "Scan this projector in Rig first". Some still said Setup, Map or Step 4.

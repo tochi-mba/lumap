@@ -15,6 +15,8 @@
 
 #[path = "docs_labels.rs"]
 pub mod labels;
+#[path = "screen_words.rs"]
+pub mod screen;
 #[path = "docs_words.rs"]
 pub mod wordlist;
 
@@ -889,6 +891,7 @@ pub fn check(root: &Path) -> anyhow::Result<Vec<String>> {
     let mut problems = Vec::new();
     let docs = documents(root)?;
     problems.extend(label_problems(root, &docs)?);
+    problems.extend(screen::check(&root.join("crates"))?);
     for file in docs {
         let text = read(root, &file)?;
         problems.extend(stale_counts(&file, &text, &rules));

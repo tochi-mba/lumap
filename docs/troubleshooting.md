@@ -98,7 +98,7 @@ See [The camera](manual.md#8-the-camera).
 ### A surface is magenta and black
 
 That is lumap's sign for content that failed to open: a file that moved, a video with no
-ffmpeg, a camera that is not there. The status bar says *2 piece(s) of content failed to open*.
+ffmpeg, a camera that is not there. The status bar says *2 pieces of content failed to open*.
 
 1. Select the surface and look at its content in the inspector.
 2. If the file moved, press **Relink file…** and pick it again (in the Library, right-click the

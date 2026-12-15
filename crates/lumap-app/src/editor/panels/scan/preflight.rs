@@ -7,6 +7,7 @@ use super::super::steps::turn;
 use super::super::Actions;
 use crate::theme::{LIVE, PANEL, RAISED, SIGNAL, WARNING};
 use eframe::egui::{self, RichText, Stroke};
+use lumap_core::words::count;
 use lumap_sources::live_input::camera::actioncam::{
     needs_restart, out_of_reach, ACTIONCAM_AWAY_MSG, ACTIONCAM_SPENT_ADVICE,
 };
@@ -376,7 +377,10 @@ fn preflight_projectors_row(ui: &mut egui::Ui, editor: &Editor) {
          scanning)."
             .to_string()
     } else {
-        format!("{placed} of {total} projector(s) placed and ready.")
+        format!(
+            "{placed} of {projectors} placed and ready.",
+            projectors = count(total, "projector")
+        )
     };
     let col = if placed > 0 { SIGNAL } else { WARNING };
     ui.label(RichText::new(msg).color(col).small());

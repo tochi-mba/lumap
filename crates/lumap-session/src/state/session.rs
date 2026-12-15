@@ -4,6 +4,7 @@ use super::{Editor, Pending, Selection};
 use crate::autosave::{self};
 use crate::scan::home;
 use lumap_core::project::Project;
+use lumap_core::words::count;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -237,14 +238,16 @@ impl Editor {
         self.history.name_top(format!("Apply mapping {label}"));
         self.status = if out_report.scans > 0 {
             format!(
-                "Loaded spot \"{label}\" ({} projector(s), {} surface(s) + scan). \
+                "Loaded spot \"{label}\" ({projectors}, {surfaces} + scan). \
                  Moved the projector slightly? Run Check alignment.",
-                out_report.outputs, out_report.surfaces
+                projectors = count(out_report.outputs, "projector"),
+                surfaces = count(out_report.surfaces, "surface")
             )
         } else {
             format!(
-                "Loaded spot \"{label}\" ({} projector(s), {} surface(s)).",
-                out_report.outputs, out_report.surfaces
+                "Loaded spot \"{label}\" ({projectors}, {surfaces}).",
+                projectors = count(out_report.outputs, "projector"),
+                surfaces = count(out_report.surfaces, "surface")
             )
         };
         Ok(out_report)

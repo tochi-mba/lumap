@@ -7,6 +7,7 @@ use super::assistant_loop::{ToolCall, ToolExecutor};
 pub use super::assistant_native::{NativeSidecar, ToolJob};
 use super::Editor;
 use crate::settings::AssistantSettings;
+use lumap_core::words::count;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -472,11 +473,11 @@ impl AssistantState {
             return 0;
         }
         editor.status = if report.kept.is_empty() {
-            format!("Undid {} Co-Pilot change(s).", report.reverted)
+            format!("Undid {}.", count(report.reverted, "Co-Pilot change"))
         } else {
             format!(
-                "Undid {} Co-Pilot change(s); kept your later edits to {}.",
-                report.reverted,
+                "Undid {}; kept your later edits to {}.",
+                count(report.reverted, "Co-Pilot change"),
                 report.kept.join(", ")
             )
         };
