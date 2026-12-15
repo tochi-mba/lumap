@@ -4,7 +4,7 @@
 
 use super::{
     ArcadeHud, ArcadeInput, ArcadeSfx, BeatCatch, CoolWall, Difficulty, EchoTheRoom, LightChase,
-    PaintTheRoom, RoomBreaker,
+    MoteFetch, PaintTheRoom, RoomBreaker,
 };
 use crate::game::{RumblePulse, StageKit};
 
@@ -73,17 +73,20 @@ pub enum GameKind {
     PaintTheRoom,
     /// Notes fall down the surfaces in time with the song; be there when they land.
     BeatCatch,
+    /// Throw a ball of light onto the ledges; Mote runs and brings it back.
+    MoteFetch,
 }
 
 impl GameKind {
     /// Every game, in the picker's order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::RoomBreaker,
         Self::LightChase,
         Self::EchoTheRoom,
         Self::CoolWall,
         Self::PaintTheRoom,
         Self::BeatCatch,
+        Self::MoteFetch,
     ];
 
     /// The name a command or OSC uses (`room_breaker`, `light_chase`).
@@ -96,6 +99,7 @@ impl GameKind {
             Self::CoolWall => "cool_wall",
             Self::PaintTheRoom => "paint_the_room",
             Self::BeatCatch => "beat_catch",
+            Self::MoteFetch => "mote_fetch",
         }
     }
 
@@ -109,6 +113,7 @@ impl GameKind {
             Self::CoolWall => "Cool Wall",
             Self::PaintTheRoom => "Paint the Room",
             Self::BeatCatch => "Beat Catch",
+            Self::MoteFetch => "Mote Fetch",
         }
     }
 
@@ -133,6 +138,9 @@ impl GameKind {
             Self::BeatCatch => {
 "Notes fall down your surfaces in time with the song: be under them when they land, press on the beat for double."
 }
+            Self::MoteFetch => {
+"Throw a ball of light onto the tops of your surfaces: Mote runs along the ledges and brings it back."
+}
         }
     }
 
@@ -154,6 +162,9 @@ impl GameKind {
 }
             Self::BeatCatch => {
 "Space to start, A/D, Left and Right or the stick to get under the notes, Space or Cross on the beat for double"
+}
+            Self::MoteFetch => {
+"Arrows, WASD or the stick to aim, Space or Cross to throw so the ball lands on top of a surface"
 }
         }
     }
@@ -180,6 +191,7 @@ impl GameKind {
             Self::CoolWall => at(CoolWall::from_stage_kit(kit), difficulty),
             Self::PaintTheRoom => at(PaintTheRoom::from_stage_kit(kit), difficulty),
             Self::BeatCatch => at(BeatCatch::from_stage_kit(kit), difficulty),
+            Self::MoteFetch => at(MoteFetch::from_stage_kit(kit), difficulty),
         }
     }
 }

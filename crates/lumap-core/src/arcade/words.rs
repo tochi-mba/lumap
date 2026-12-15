@@ -15,6 +15,7 @@ impl GameKind {
             Self::CoolWall => "Play Cool Wall",
             Self::PaintTheRoom => "Play Paint the Room",
             Self::BeatCatch => "Play Beat Catch",
+            Self::MoteFetch => "Play Mote Fetch",
         }
     }
 
@@ -73,6 +74,7 @@ impl ArcadeHud {
             }
             (GameKind::BeatCatch, Some(p2)) => format!("P1 {}  P2 {p2}", self.score),
             (GameKind::BeatCatch, None) => format!("Score {}", self.score),
+            (GameKind::MoteFetch, _) => format!("Fetched {}", self.score),
         }
     }
 
@@ -88,6 +90,7 @@ impl ArcadeHud {
                 format!("Surge {}", self.wave),
                 format!("Lives {}", self.lives),
             ],
+            GameKind::MoteFetch => vec![format!("Best {}", self.high_score)],
             _ => vec![
                 format!("Wave {}", self.wave),
                 format!("Lives {}", self.lives),
@@ -147,6 +150,15 @@ impl ArcadeHud {
             }
             GameKind::BeatCatch => {
                 "Be under each note when it reaches the gold bar; press Space or Cross right then for double"
+            }
+            GameKind::MoteFetch if self.game_over => {
+                "Press R or Restart game to play again"
+            }
+            GameKind::MoteFetch if self.waiting_launch => {
+                "Aim at the top of a surface and press Space or Cross to throw"
+            }
+            GameKind::MoteFetch => {
+                "Mote is on it: the row goes on while the ball stays on the stage"
             }
         }
     }

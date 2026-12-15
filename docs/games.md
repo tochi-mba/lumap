@@ -33,6 +33,7 @@ game again.
 | Cool Wall | `cool_wall` | 1 or 2 | Out of lives, or one is left |
 | Paint the Room | `paint_the_room` | 1 against the computer, or 2 | After a minute |
 | Beat Catch | `beat_catch` | 1 or 2 | After a minute |
+| Mote Fetch | `mote_fetch` | 1 or 2, in turns | When you stop |
 
 ### Room Breaker
 
@@ -77,6 +78,15 @@ The beat is the song's while one from the soundtrack plays that lumap has listen
 show, or finding its tempo, listens to it). With no such song the game keeps a steady beat of its
 own, ticks it, and says *no song: own beat* on the wall before you start. A controller in the
 Player 2 seat catches for its own score.
+
+### Mote Fetch
+
+A calm one. Aim, then press to throw a ball of light. It comes down through your aim, bounces on
+the tops of your surfaces, and Mote runs along the ledges and brings it back. The score is
+fetches in a row: a ball that leaves the stage starts the count again. The longer the row, the
+more your aim sways (not at Chill). A hand throws by holding still for a little over a second.
+With a controller in the Player 2 seat you take turns at throwing, for one score. Flat tops work
+best: a surface whose top is steep is not used while there is a flatter one.
 
 ## Related
 

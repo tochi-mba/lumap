@@ -1,7 +1,7 @@
 //! The built-in room games, each played on the mapped surfaces behind one [`RoomGame`] trait
 //! and picked by [`GameKind`]: **Room Breaker** (this module), **Light Chase** (`chase`),
 //! **Echo the Room** (`echo`), **Cool Wall** (`cool`), **Paint the Room**
-//! (`paint`) and **Beat Catch** (`beat`). Those after Light Chase share `table`: which surfaces they are
+//! (`paint`), **Beat Catch** (`beat`) and **Mote Fetch** (`mote`). Those after Light Chase share `table`: which surfaces they are
 //! played on, the cursors, the sound and rumble queues.
 //!
 //! Room Breaker:
@@ -23,6 +23,7 @@ mod echo;
 mod games;
 mod geom;
 mod hud_font;
+mod mote;
 mod paint;
 mod render;
 mod table;
@@ -36,6 +37,7 @@ pub use chase::LightChase;
 pub use cool::CoolWall;
 pub use echo::EchoTheRoom;
 pub use games::{GameKind, RoomGame};
+pub use mote::MoteFetch;
 pub use paint::PaintTheRoom;
 pub use tuning::Difficulty;
 use tuning::Tuning;

@@ -12,6 +12,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A new room game, Cool Wall (`cool_wall`): your surfaces heat up from amber to red, and you get to a cool one before the surge strikes. The light bar and the rumble tell how hot it is under you. With two controllers the last one standing wins.
 - A new room game, Paint the Room (`paint_the_room`): your brush floods the surface it is on, and whoever holds the most wall after a minute wins, against the computer or a second controller.
 - A new room game, Beat Catch (`beat_catch`): notes fall down your surfaces and land on the beat of the song that plays. Be there to catch them, press on the beat for double. With no listened song it ticks a beat of its own.
+- A new room game, Mote Fetch (`mote_fetch`): throw a ball of light onto the tops of your surfaces, and Mote runs along the ledges and brings it back. The score is fetches in a row.
 - The camera's hand or light, the preview wall and the phone remote (*Up and down*, **Up**, **Down**) move a game's cursor up and down too, not only across. The phone shows each game's own name and score.
 - A game says when your room has too few surfaces for it (it splits the biggest) or more than it can use.
 
