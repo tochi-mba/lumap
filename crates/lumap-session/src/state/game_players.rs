@@ -285,6 +285,17 @@ impl Editor {
         }
     }
 
+    /// True when the running game says by itself that the controller `id` went or is back, so
+    /// that one event is not told twice.
+    pub(super) fn game_tells_of(&self, id: &str) -> bool {
+        let players = &self.game.players;
+        let held_by_hand = self.game.paused && players.waiting.is_none();
+        let hud = self.builtin_game_hud();
+        !held_by_hand
+            && players.joined.iter().any(|j| j.id == id)
+            && hud.is_some_and(|hud| !hud.game_over && !hud.waiting_launch)
+    }
+
     /// Somebody holds the game still by hand while it waits: it does not go on by itself then.
     /// `false` when it was not waiting.
     pub(super) fn stop_waiting(&mut self) -> bool {

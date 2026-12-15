@@ -417,11 +417,11 @@ impl Editor {
     }
 
     /// Notes the controllers that came and went since the last frame, and says so for one the
-    /// show has a part for.
+    /// show has a part for, unless the game they play in says it.
     pub(super) fn note_pads_moving(&mut self, came: &[String], went: &[String]) {
         for id in came {
             self.game.pads.vouched.remove(id);
-            if !self.game.pads.away.remove(id) {
+            if !self.game.pads.away.remove(id) || self.game_tells_of(id) {
                 continue;
             }
             let name = self.pad_name(id);
@@ -435,6 +435,9 @@ impl Editor {
         for id in went {
             self.game.pads.vouched.remove(id);
             self.game.pads.away.insert(id.clone());
+            if self.game_tells_of(id) {
+                continue;
+            }
             let name = self.pad_name(id);
             let flat = self.game.pads.live.get(id).is_some_and(|l| l.low);
             self.status = if !self.project.game.is_lamp(id) {

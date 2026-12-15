@@ -7,9 +7,11 @@ use super::pad_cards_tests::{place, sony, xbox};
 use super::*;
 use crate::editor::panels::steps::pad_card::{more_label, place_label};
 use crate::editor::panels::steps::pads_ui::{CONTROLLERS, TILT_STEERS};
+use egui_kittest::wgpu::{create_render_state, default_wgpu_setup, WgpuTestRenderer};
 use lumap_core::arcade::GameKind;
 use lumap_core::game::LampMode;
 use lumap_core::haptics::ControllerRole;
+use lumap_render::gpu::GpuRenderer;
 use lumap_session::state::lamps::Lighting;
 use lumap_sources::live_input::gamepad::{ControllerDevice, GamepadButtons};
 use std::time::{Duration, Instant};
@@ -22,6 +24,17 @@ fn folder() -> Option<PathBuf> {
     let dir = PathBuf::from(std::env::var_os("LUMAP_PICTURES")?);
     std::fs::create_dir_all(&dir).unwrap();
     Some(dir)
+}
+
+/// What the window is drawn with, the projectors' pictures and the simulated wall included.
+fn with_the_shows_renderer() -> eframe::egui_wgpu::RenderState {
+    let gpu = create_render_state(
+        default_wgpu_setup(),
+        eframe::egui_wgpu::RendererOptions::PREDICTABLE,
+    );
+    let show = GpuRenderer::new(gpu.device.clone(), gpu.queue.clone());
+    gpu.renderer.write().callback_resources.insert(show);
+    gpu
 }
 
 /// One window with made-up controllers, and where its pictures go.
@@ -37,11 +50,26 @@ impl Scene {
         let light = &mut editor.project.game.lightbar;
         light.lamp_mode = LampMode::Manual;
         light.rgb = [255, 150, 40];
+        // A show on the wall: the lamps are read on top of it.
+        let look = lumap_core::looks::find("Northern lights").unwrap();
+        let walls: Vec<String> = editor
+            .project
+            .surfaces
+            .iter()
+            .map(|s| s.id.clone())
+            .collect();
+        for id in &walls {
+            look.apply(&mut editor.project, id);
+        }
+        editor.reload_sources();
+        let gpu = with_the_shows_renderer();
+        let mut app = app(editor);
+        app.surface_format = gpu.target_format;
         let mut h = Harness::builder()
             .with_size(egui::Vec2::new(wide, high))
             .with_pixels_per_point(1.5)
-            .renderer(egui_kittest::wgpu::WgpuTestRenderer::default())
-            .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app(editor));
+            .renderer(WgpuTestRenderer::from_render_state(gpu))
+            .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app);
         crate::theme::apply(&h.ctx);
         h.run_steps(3);
         workspace(&mut h, "Interactive");
@@ -68,7 +96,8 @@ impl Scene {
         for (n, at) in lamps {
             let id = pads[*n].id();
             let e = self.editor();
-            assert!(e.bind_pad_role(&id, ControllerRole::RoomLamp));
+            let lamp = e.project.game.is_lamp(&id);
+            assert!(lamp || e.bind_pad_role(&id, ControllerRole::RoomLamp));
             if let Some(x) = at {
                 assert!(e.place_lamp(&id, place(*x)));
             }
@@ -190,7 +219,10 @@ fn what_can_go_wrong(four: &[ControllerDevice]) {
     s.pads(&x);
     s.show_the_cards();
     s.save("10 Xbox controllers that may have changed places");
-    s.editor().vouch_for_pad(&x[1].id());
+
+    // It has no light a camera could look for.
+    let mut s = Scene::new(NORMAL, &x);
+    s.lamps(&x, &[(1, None)]);
     s.show_the_cards();
     click(&mut s.h, &place_label("Pad 2"));
     s.save("11 placing a lamp by hand");

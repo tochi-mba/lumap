@@ -130,6 +130,31 @@ fn a_lost_controller_holds_the_game_and_it_goes_on_when_it_is_back() {
 }
 
 #[test]
+fn a_player_who_goes_and_comes_back_is_told_of_once_and_by_the_game() {
+    let two = [xbox(0, 0), xbox(1, 0)];
+    let mut t = Table::playing(GameKind::LightChase, &two);
+    t.run(&two, 100);
+    t.e.status.clear();
+    t.run(&two[..1], 200);
+    t.run(&two, 200);
+    assert_eq!(t.e.status, "", "a hiccup of the radio is no news");
+    t.run(&two[..1], 600);
+    assert_eq!(t.e.status, "Pad 2 went away. The game waits.");
+    t.run(&two, 200);
+    assert_eq!(
+        t.e.status,
+        t.e.waiting_for_players().unwrap().words(),
+        "not a second notice that says the same"
+    );
+
+    // Held still by hand, the game says nothing, so the pads do.
+    t.run(&two, 4000);
+    t.e.pause_builtin_game(true);
+    t.run(&two[..1], 600);
+    assert!(t.e.status.contains("Switch it on"), "{}", t.e.status);
+}
+
+#[test]
 fn a_flat_battery_is_named_as_the_reason() {
     let mut two = [xbox(0, 0), xbox(1, 0)];
     let mut t = Table::playing(GameKind::LightChase, &two);
