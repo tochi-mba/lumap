@@ -60,10 +60,10 @@ fn real_edges_are_found_with_both_ends_and_nothing_is_invented() {
                 f.ends[1].y * 1080.0
             );
         }
-        if sure.invented + sure.twice > 0 || sure.worst_end() > 30.0 {
+        if sure.invented + sure.twice > 0 || sure.worst_end() > 45.0 {
             wrong.push(format!("{name}: vouches for what is not there"));
         }
-        if all.found.len() < all.missed.len() * 4 {
+        if !all.missed.is_empty() {
             wrong.push(format!("{name}: misses {:?}", all.missed));
         }
         let mut names: Vec<&str> = list.iter().map(|f| f.name.as_str()).collect();

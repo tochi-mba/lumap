@@ -34,6 +34,7 @@ fn samples(save_path: &std::path::Path) -> Vec<Action> {
         Action::BalanceLevels,
         Action::FollowCamera { dx: 2.0, dy: 1.0 },
         s(json!({"do": "square_surface", "surface": "wall-left"})),
+        s(json!({"do": "room_edge", "edge": "Long ledge, upper left", "on": true})),
         Action::Seek {
             source: "bars".into(),
             seconds: 1.0,

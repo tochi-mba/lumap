@@ -15,7 +15,7 @@ use lumap_vision::testroom::{DrawnRoom, DrawnScan};
 fn show() -> Project {
     let mut p = demo_project();
     for o in &mut p.outputs {
-        (o.width, o.height) = DrawnRoom::shelves(0.0).projector.size;
+        (o.width, o.height) = DrawnRoom::shelves(0.0).small().projector.size;
     }
     p
 }
@@ -23,8 +23,15 @@ fn show() -> Project {
 /// The drawn room scanned by a projector that hangs four degrees off level. Made once.
 fn scan(projector: &str) -> ScanData {
     static ROOM: std::sync::OnceLock<DrawnScan> = std::sync::OnceLock::new();
-    let room = ROOM.get_or_init(|| DrawnRoom::shelves(4.0).scan());
+    let room = ROOM.get_or_init(|| DrawnRoom::shelves(4.0).small().scan());
     drawn_scan(projector, room.clone())
+}
+
+/// Puts a scan in the editor as a finished one is: the show knows its folder.
+fn put(editor: &mut Editor, scan: ScanData) {
+    let out = editor.project.output_mut(&scan.projector).unwrap();
+    out.scan = Some(scan.folder.to_string_lossy().into_owned());
+    editor.scans.put(scan);
 }
 
 fn library(mut h: Harness<'static, LumapApp>) -> Harness<'static, LumapApp> {
@@ -37,7 +44,7 @@ fn library(mut h: Harness<'static, LumapApp>) -> Harness<'static, LumapApp> {
 
 fn on_edges() -> Harness<'static, LumapApp> {
     let mut editor = Editor::new(show(), None);
-    editor.scans.put(scan("left"));
+    put(&mut editor, scan("left"));
     library(harness(editor))
 }
 
@@ -164,9 +171,12 @@ fn pointing_at_a_row_or_at_the_photo_shows_the_place_everywhere() {
     assert_eq!(h.state().editor.project, before);
 }
 
+/// One way the glow on the wall has to end.
+type End = fn(&mut Harness<'static, LumapApp>);
+
 #[test]
 fn the_glow_on_the_wall_goes_when_the_list_the_focus_or_editing_does() {
-    let ends: [(&str, fn(&mut Harness<'static, LumapApp>)); 4] = [
+    let ends: [(&str, End); 4] = [
         ("the pointer left", |h| {
             h.event(egui::Event::PointerGone);
         }),
@@ -223,7 +233,7 @@ fn the_less_sure_ones_wait_behind_a_button_and_no_two_controls_share_a_name() {
         s.features[n - 2].sure = false;
         s.features[n - 2].keep_dark = false;
         s.features[n - 1].keep_dark = true;
-        editor.scans.put(s);
+        put(&mut editor, s);
     }
     let mut h = library(harness(editor));
     h.state_mut().editor.switch_all_room_edges(true).unwrap();
@@ -287,6 +297,7 @@ fn every_row_fits_the_narrowest_panel_with_large_text() {
     });
     h.set_size(egui::vec2(900.0, 700.0));
     h.run_steps(5);
+    assert!(rows(&h).len() > 3);
     for row in rows(&h).iter().filter(|r| r.sure && !r.keep_dark) {
         let rect = into_view(&mut h, &switch(row));
         // Wrapped by words: never a tall ladder of letters.
@@ -305,7 +316,7 @@ impl Picture {
     fn new(out: &std::path::Path, [wide, high]: [f32; 2], scanned: bool) -> Self {
         let mut editor = Editor::new(show(), None);
         if scanned {
-            editor.scans.put(scan("left"));
+            put(&mut editor, scan("left"));
         }
         let gpu = with_the_shows_renderer();
         let mut app = app(editor);

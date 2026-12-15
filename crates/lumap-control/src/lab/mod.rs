@@ -165,7 +165,7 @@ pub enum LabRequest {
         /// Which image.
         which: ScanImage,
     },
-    /// `GET /lab/scan/<id>/features.json`: detected physical room features (ledges, lips,
+    /// `GET /lab/scan/<id>/features.json`: the room's edges worth lighting and places to keep dark (ledges, lips,
     /// corners, clutter) from the projector's scan.
     ScanFeatures {
         /// Projector id.

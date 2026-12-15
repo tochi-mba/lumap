@@ -207,7 +207,7 @@ export class CompanionClient {{
          `GET /api/companion/ambient` names every piece and surface; `POST` one request:\n\
          `{{\"op\": \"remove\", \"shows\": \"the clock\"}}`,\n\
          `{{\"op\": \"put\", \"what\": {{\"illusion\": \"globe\"}}, \"place\": \"surface 2\"}}`.\n\
-         A place may be a surface id, name, nickname, number, a scanned feature on it (\"ledge 2\")\n\
+         A place may be a surface id, name, nickname, number, a scanned feature on it (\"long ledge, upper left\")\n\
          or a position (\"the wall in front\"); an unclear one comes back (409) with its\n\
          candidates. No camera needed.\n\n\
          ## Being told things\n\n\

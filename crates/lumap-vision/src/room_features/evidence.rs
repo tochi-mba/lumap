@@ -215,7 +215,10 @@ pub(super) fn look(scan: &Scanned<'_>, segment: &Segment, room: [f64; 2]) -> Opt
             } else {
                 usize::from(sides[1].lift > sides[0].lift)
             };
-            let reads = if gap >= STEP {
+            // A small one may be the stripes' own width on an edge that runs along them, so it
+            // takes a side that stands off the wall as well.
+            let steps = gap >= 1.5 * STEP || (gap >= STEP && sides.iter().any(stands_off));
+            let reads = if steps {
                 Reads::Step
             } else if fold >= FOLD && sides.iter().any(stands_off) {
                 Reads::Fold

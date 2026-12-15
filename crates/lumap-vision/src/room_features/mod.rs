@@ -88,6 +88,8 @@ pub enum Why {
     Slant,
     /// A real edge, with better ones before it.
     Shorter,
+    /// A real edge close beside a better one.
+    Beside,
     /// A spot, not an edge.
     Small,
     /// Too many small things for light to look good on.
@@ -101,12 +103,15 @@ impl Why {
         match self {
             Self::StandsOut => "It stands out from what is behind it.",
             Self::FacesMeet => "Two sides of something meet here.",
-            Self::MaybePaint => "It may only be paint or a pattern: it does not stand out.",
+            Self::MaybePaint => {
+                "It may only be paint, a pattern or a shadow: it does not stand out."
+            }
             Self::MaybeShadow => "It may only be a shadow.",
             Self::Blurry => "The projector is out of focus here.",
             Self::Dim => "Little of the projector's light gets here.",
             Self::Slant => "It runs at a slant.",
-            Self::Shorter => "A real edge, shorter than the ones above.",
+            Self::Shorter => "A real edge, not as good as the ones above.",
+            Self::Beside => "A real edge, right beside a better one.",
             Self::Small => "A small spot where two edges meet.",
             Self::Messy => "Cables or clutter: light looks messy here.",
         }
@@ -239,7 +244,7 @@ pub struct Scanned<'a> {
 }
 
 /// The most edges offered first, and the most behind them.
-const SURE: usize = 8;
+const SURE: usize = 6;
 const MORE: usize = 10;
 /// The most corners.
 const CORNERS: usize = 6;
@@ -253,6 +258,9 @@ const LEAN: f64 = 20.0;
 /// the projector's height.
 const THICK: f64 = 0.014;
 const ONE_THING: f64 = 0.045;
+/// Of two edges that run side by side nearer than this only the better one is offered first: a
+/// door's frame lit on both its sides is light on one place.
+const CROWDED: f64 = 0.11;
 
 /// The part of the line from `a` to `b` inside a picture of `size` pixels.
 #[must_use]
@@ -484,7 +492,7 @@ fn one_for_each_thing(found: Vec<Found>, height: f64) -> Vec<Found> {
     for f in found {
         let same = out
             .iter_mut()
-            .find_map(|o| beside(&o.edge, &f.edge, height).map(|b| (o, b)));
+            .find_map(|o| beside(&o.edge, &f.edge, ONE_THING * height).map(|b| (o, b)));
         let Some((o, (off, share))) = same else {
             out.push(f);
             continue;
@@ -508,7 +516,7 @@ fn one_for_each_thing(found: Vec<Found>, height: f64) -> Vec<Found> {
 
 /// How far apart two edges that run side by side are, and how much of the first the second
 /// covers; `None` when they are two different things.
-fn beside(one: &Edge, two: &Edge, height: f64) -> Option<(f64, f64)> {
+fn beside(one: &Edge, two: &Edge, most: f64) -> Option<(f64, f64)> {
     let ([a, b], [c, d]) = (one.ends, two.ends);
     let (l, m) = (a.distance(b).max(1e-9), c.distance(d).max(1e-9));
     let u = (b - a).scale(1.0 / l);
@@ -518,7 +526,7 @@ fn beside(one: &Edge, two: &Edge, height: f64) -> Option<(f64, f64)> {
     let (s, t) = ((c - a).dot(u), (d - a).dot(u));
     let shared = s.max(t).min(l) - s.min(t).max(0.0);
     let off = u.cross(c.lerp(d, 0.5) - a).abs();
-    (shared >= 0.4 * m.min(l) && off <= ONE_THING * height).then_some((off, shared / l))
+    (shared >= 0.4 * m.min(l) && off <= most).then_some((off, shared / l))
 }
 
 /// The strip light has on `f`, in projector pixels `[top_left, top_right, bottom_right,
@@ -564,7 +572,11 @@ fn list(
     let (mut sure, mut more) = (0, 0);
     let mut kept: Vec<Found> = Vec::new();
     for mut f in edges {
-        if f.sure && sure >= SURE {
+        let crowds = |k: &Found| k.sure && beside(&k.edge, &f.edge, CROWDED * size.1).is_some();
+        if f.sure && kept.iter().any(crowds) {
+            f.sure = false;
+            f.why = Why::Beside;
+        } else if f.sure && sure >= SURE {
             f.sure = false;
             f.why = Why::Shorter;
         }

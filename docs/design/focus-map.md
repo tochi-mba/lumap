@@ -35,11 +35,10 @@ Words and clock figures need a surface that is in focus, flat and dark.
 - A widget is light on black: nothing is drawn behind it, so where it is clear the wall stays
   dark.
 
-## Focus, optics and room features
+## Focus, optics and room edges
 
-*Focus map*, *Simulate room optics*, *Unreached shadows* and *Room features* are in Design's
+*Focus map*, *Simulate room optics*, *Unreached shadows* and *Room edges* are in Design's
 *Overlays* menu and are described above. The scan
 results sheet has the same layers as toggles (*Relief*, *Focus blur*, *Unreached shadows*,
-*Troubles*, *Room features*). Room features also have their own list in Design's **Library**,
-with *Put light here* to frame a ledge; see [Room effects](room-effects.md)
-for what the room effects do with them.
+*Troubles*, *Room edges*). Design's **Library** lists the edges too, with a switch that lights
+each one; see [Light on the room's edges](room-effects.md#light-on-the-rooms-edges).

@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- *Light on the room's edges* in Design's library: the shelves, frames and upright edges your room really has, outlined on its own photo. Point at one to see where the light would go, on the photo, on the canvas and as a soft glow on the wall. Click to light it, click again to turn it off, and pick how it looks. It takes the place of *Room features* and *Put light here*. The phone remote and the lab (`room_edge`) have the same switches.
 - A new room game, Echo the Room: three to six of your surfaces flash in a growing sequence, each with its own note and rumble, and you play it back. It runs from its own tile in the Game Mode card, from the command palette and by name (`echo_the_room`).
 - A new room game, Cool Wall (`cool_wall`): your surfaces heat up from amber to red, and you get to a cool one before the surge strikes. The light bar and the rumble tell how hot it is under you. With two controllers the last one standing wins.
 - A new room game, Paint the Room (`paint_the_room`): your brush floods the surface it is on, and whoever holds the most wall after a minute wins, against the computer or a second controller.
@@ -37,6 +38,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- A scan finds the room's edges however the projector hangs, upright ones too, by whether the room really steps there: not paint, not shadows. Each is named by what it is and where ("Long ledge, upper left"). The unsure ones stand apart, each with the reason.
 - The looks with a pulse in a made show (the disco floor, the edge chase, the radar) change on the song's own beats: after a GO, a scrub or a pause, and when the song is heard late. They ran at its tempo but beside its beat. *Keep the song's beat* in a look's settings (`/source/<id>/beats_per_cycle`) does the same for your own. The contour map, Bauhaus, screen and laser looks of a made show move with the music. Make the show again to have this in a show you have.
 - GO and **Back** move by part of the show: they pass over the hits of a made show, *Next* names the next part and when it comes, and Back goes to the start of the part first when it has run for more than two seconds. A song that plays is moved there without a gap; it used to be opened again at every GO.
 - There is a player seat for every controller, where there were four. Each player's light has the colour they have on the wall, and PlayStation controllers past the fourth keep their own light and rumble.

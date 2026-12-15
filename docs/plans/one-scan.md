@@ -88,6 +88,39 @@ screen better, and the person never waits for the whole plan.
   in two others: try them, then decide.
 - **No brightness curve helped.** A 2.2 curve made the sum rule worse in both scans.
 
+## Edges worth lighting
+
+What `lumap-vision::room_features` does, and why (2026-12-15). It feeds the **Library**'s list, the
+lab, the phone and the room effects. `ledges-that-lean` is done with it.
+
+- **Look in the photo, measure in the map.** The photo has the sharp edge, the stripes have the
+  depth. The old finder looked at the photo carried into the projector's picture, where it is
+  coarse, and only along exact rows and columns: a projector hung 4 degrees off had no ledges.
+- **Segments at any angle** are grown from pixels whose brightness changes the same way, as LSD
+  does (Grompone von Gioi and others, 2012). Its published code is AGPL, so this is written from
+  the method, with the repository's own gradient. EDLines (MIT) and ELSED (Apache 2.0) follow a
+  ridge instead, which is faster; speed is no problem here, once per scan.
+- **Pieces of one edge are joined** when they lie on one line and the gap is short beside them
+  (the proximity rules of perceptual grouping). A least-squares line through all the readings
+  then gives both ends and the angle.
+- **No vanishing points.** They would be 1 to 2 degrees wrong on the rig (below), and an edge
+  measured by itself is better than that. Level and upright only sort the list.
+- **A depth step decides.** A smooth face is fitted to the map on each side of the edge. Where the
+  two disagree by 3.2 projector pixels or more, the room steps there. Where they agree and only
+  the stretch changes, two faces meet. A step
+  under 4.8 also needs a side that stands off the wall: an edge that runs along the
+  stripes can be off by their width. Where nothing changes, it is paint or the lamp's shadow when
+  the black photo shows it too, else the projector's shadow. Raskar's multi-flash camera (2004) tells them apart by the shadow a
+  step casts; with one lamp beside the lens the map is the better witness.
+- **What is not listed:** the border of the projector's picture, what its light does not reach,
+  a second entry for the same edge. Out of focus, dim, slanted, painted or short ones are listed
+  as less sure, with the reason.
+- **Few.** At most six are offered first, and of two that run side by side (both sides of a
+  door's frame) only the better one.
+- **Clutter** is where many short edges run every way. Short edges inside it are not listed.
+
+@@MEASURED@@
+
 ## Three rules
 
 1. *Evidence beats neatness.* A wall is made square, two panels equal, a side straight, only if that moves the light by

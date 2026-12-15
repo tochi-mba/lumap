@@ -35,9 +35,9 @@ Now in [Several cameras](rig/several-cameras.md#several-cameras).
 
 Now in [Controllers](rig/controllers.md#locate-controller).
 
-## Focus, optics and room features
+## Focus, optics and room edges
 
-Now in [Focus map and room realism](design/focus-map.md#focus-optics-and-room-features).
+Now in [Focus map and room realism](design/focus-map.md#focus-optics-and-room-edges).
 
 ## Where the pictures go
 

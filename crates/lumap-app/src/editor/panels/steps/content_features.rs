@@ -165,11 +165,15 @@ fn all_at_once(ui: &mut egui::Ui, editor: &mut Editor, rows: &[EdgeRow]) {
     }
     let mut want = None;
     ui.horizontal_wrapped(|ui| {
-        let all_on = ui.add_enabled(off > 0, egui::Button::new("All on").small());
+        let all_on = ui
+            .add_enabled(off > 0, egui::Button::new("All on").small())
+            .on_disabled_hover_text("Every edge lumap is sure of is lit");
         all_on.widget_info(|| {
             egui::WidgetInfo::labeled(egui::Role::Button, off > 0, "All on: light every edge")
         });
-        let all_off = ui.add_enabled(on > 0, egui::Button::new("All off").small());
+        let all_off = ui
+            .add_enabled(on > 0, egui::Button::new("All off").small())
+            .on_disabled_hover_text("No edge is lit");
         all_off.widget_info(|| {
             egui::WidgetInfo::labeled(egui::Role::Button, on > 0, "All off: no light on the edges")
         });

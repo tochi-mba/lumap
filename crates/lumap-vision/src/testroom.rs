@@ -20,8 +20,8 @@ pub type P3 = [f64; 3];
 const FULL: f64 = 190.0;
 /// The share of the projector's light that comes back from the rest of the room.
 const BOUNCE: f64 = 0.04;
-/// The projector pixels one reading is the middle of.
-const BAND: f64 = 8.0;
+/// The readings across the projector's picture: each is the middle of one of them.
+const BANDS: f64 = 240.0;
 /// The least light a stripe needs to be read.
 const READ_AT: f64 = 12.0;
 
@@ -238,7 +238,7 @@ impl DrawnRoom {
         ];
         // Clutter on the floor end of the wall: bottles, boxes and leads.
         for i in 0..26u32 {
-            let h = |k: u32| f64::from((i * 37 + k * 53) % 29) / 29.0;
+            let h = |k: u32| (grain(i, k, 7) / 5.0 + 0.5).clamp(0.0, 1.0);
             let (x, y) = (0.42 + 0.62 * h(1), 0.56 + 0.34 * h(2));
             blocks.push(Block {
                 lo: [x, y, 0.0],
@@ -324,6 +324,15 @@ impl DrawnRoom {
             },
         ];
         Self::base(Vec::new(), paint, Vec::new(), turned)
+    }
+
+    /// The same room from a projector with half as many pixels each way: quicker to work on.
+    #[must_use]
+    pub fn small(mut self) -> Self {
+        let p = &mut self.projector;
+        p.size = (p.size.0 / 2, p.size.1 / 2);
+        p.focal /= 2.0;
+        self
     }
 
     fn hit(&self, from: P3, dir: P3) -> Option<Hit> {
@@ -417,6 +426,7 @@ impl DrawnRoom {
     #[must_use]
     pub fn scan(&self) -> DrawnScan {
         let (w, h) = self.camera.size;
+        let wide = f64::from(self.projector.size.0) / BANDS;
         let look = |x: f64, y: f64| self.hit(self.camera.at, self.camera.ray(Vec2::new(x, y)));
         let n = (w * h) as usize;
         let mut proj = vec![[f32::NAN; 2]; n];
@@ -434,7 +444,7 @@ impl DrawnRoom {
                     + u32::from(pixel.is_some()) * 2
                     + u32::from(room > self.room_light * hit.tone * 0.46);
                 if let Some(p) = pixel.filter(|_| beam > READ_AT) {
-                    let band = |v: f64| ((v / BAND).floor() * BAND + BAND / 2.0) as f32;
+                    let band = |v: f64| ((v / wide).floor() * wide + wide / 2.0) as f32;
                     proj[i] = [band(p.x), band(p.y)];
                 }
             }

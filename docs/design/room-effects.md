@@ -11,14 +11,37 @@ monsters, Snow that settles, Bouncing light, Marble run, Cascade and pool, Biolu
 overgrowth, Room wave tank, Perching fireflies; Paint with light (a phone torch, laser
 or glow stick), Paint with your hand (pinch to draw, open hand to stop, fist to
 clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
-width and fade; *Clear the paint* (or `/paint/<id>/clear`). Below *Design on the room*,
-*Room features* lists detected ledges, lips, corners and keep-dark clutter areas from ready
-scans (`/lab/scan/<id>/features.json`) with *Put light here* to frame a ledge right away.
+width and fade; *Clear the paint* (or `/paint/<id>/clear`).
 A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described below.
 The panel's *Show on* list puts a room or paint source on one projector or the *Whole room*
 (every scanned projector, edited as one). Shadow fill and Shadow monsters lay a soft
 backlight where the wall is dark, so a shadow has light to stand in. Paint with your hand
 needs the hand tracking models (a `models` folder beside lumap, or `LUMAP_MODELS`).
+
+## Light on the room's edges
+
+After a scan, the **Library** lists the shelves, frames and upright edges that look good lit,
+under **Light on the room's edges**. Each is named by what it is and where it is: "Long ledge,
+upper left".
+
+1. Point at a row, or move to it with `Tab`. Its outline lights up on the photo of your room and
+   on the canvas. With the projector window open, the same place glows softly on the wall. The
+   glow goes when you point elsewhere.
+2. Click the row, or its outline on the photo, to light the edge. Click again to turn it off.
+   Each click is one undo step.
+3. Choose how a lit edge looks in its second line: **Soft warm light**,
+   **Soft white light**, **Bright white line** or **Drifting colours**.
+
+**All on** and **All off** switch the whole list. The glow never shows while a show runs, a game
+plays or a scan is going. While the ambient scene is on the wall, it waits for
+**Show on the wall**.
+
+- **Edges lumap is less sure of** stand behind their own button: paint, a shadow, or a place that
+  is out of focus. Each says why.
+- **Places better left dark** are cables and clutter. You can light them anyway.
+- **Yours** on a row means a surface you made already lights that edge. A click selects it.
+- **A light you changed** is hidden in **Layers** when you turn it off, not deleted.
+- **After a new scan** a lit edge stays lit and keeps its row, also when the new scan misses it.
 
 ## Light and relief
 
