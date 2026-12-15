@@ -15,13 +15,18 @@ nothing mapped yet, a game lays panels of its own.
 
 | To | Controller | Keyboard | Also |
 |---|---|---|---|
-| Move | Left stick, D-pad, touchpad | Arrows or WASD | Drag on the canvas, the phone remote's Game page, a hand or a light the camera follows |
+| Move | Left stick, D-pad, touchpad | Arrows or WASD | Drag on the canvas, the phone remote's Game page |
 | Press | Cross / A | Space or Enter | A click on the canvas, *Launch* on the phone |
 | Start again | Options / Start | R | *Restart game* |
 
-The camera takes over once nothing else has moved the game for four seconds. *Game difficulty*
-(Chill, Normal, Arcade) sets how fast every game is and how forgiving; changing it starts the
-game again.
+A controller in the Player 2 seat plays from its first press, not from being switched on.
+
+Tick *Steer with the camera* on the Game Mode card to play with a hand or a small bright light the
+camera sees. The camera only opens for a game when this is ticked. It moves your cursor once nothing
+else has for four seconds, and stops a second after it loses sight of you.
+
+*Game difficulty* (Chill, Normal, Arcade) sets how fast every game is and how forgiving; changing it
+starts the game again.
 
 ## The games
 
@@ -48,7 +53,7 @@ The controller buzzes harder the nearer you are. A controller in the Player 2 se
 ### Echo the Room
 
 Three to six surfaces flash one after another, each with its own colour, note and rumble. When it
-says it is your turn, go to each in the same order and press. A hand has no button: hold it still on
+says it is your turn, go to each in the same order and press. With the camera there is no button: hold a hand still on
 the surface for a second, then move off it. Every round adds one more step. One wrong surface
 ends the run, and the right one blinks.
 
@@ -84,7 +89,7 @@ Player 2 seat catches for its own score.
 A calm one. Aim, then press to throw a ball of light. It comes down through your aim, bounces on
 the tops of your surfaces, and Mote runs along the ledges and brings it back. The score is
 fetches in a row: a ball that leaves the stage starts the count again. The longer the row, the
-more your aim sways (not at Chill). A hand throws by holding still for a little over a second.
+more your aim sways (not at Chill). With the camera, a hand throws by holding still for a little over a second.
 With a controller in the Player 2 seat you take turns at throwing, for one score. Flat tops work
 best: a surface whose top is steep is not used while there is a flatter one.
 

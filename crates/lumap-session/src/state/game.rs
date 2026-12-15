@@ -164,8 +164,13 @@ pub struct GameRuntime {
     /// Last pointer Y (0..=1, down the stage) from the same, for games whose cursor goes
     /// anywhere on the wall.
     pub pointer_y: Option<f32>,
-    /// Previous camera bright-spot X (0..=1) to ignore stationary wall glare.
-    pub last_camera_pointer_x: Option<f32>,
+    /// When the camera last saw what points there: an old place is forgotten.
+    pub camera_pointed: Option<Instant>,
+    /// The player chose to steer with the camera: a hand or a light it sees points. Off until
+    /// asked for, so a game never opens the camera by itself.
+    pub camera_plays: bool,
+    /// Player 2's pad has been pressed since the game opened, so somebody plays with it.
+    pub player2_in: bool,
     /// Last timestamp manual input (keyboard, gamepad, or phone) controlled the paddle.
     pub last_manual_input: Option<Instant>,
     /// Timestamp of the last built-in game simulation step.
@@ -263,7 +268,9 @@ impl Default for GameRuntime {
             arcade: None,
             pointer_x: None,
             pointer_y: None,
-            last_camera_pointer_x: None,
+            camera_pointed: None,
+            camera_plays: false,
+            player2_in: false,
             last_manual_input: None,
             last_tick: None,
             ticks: 0,
@@ -370,7 +377,7 @@ impl Editor {
         self.game.paused = false;
         self.game.pointer_x = None;
         self.game.pointer_y = None;
-        self.game.last_camera_pointer_x = None;
+        self.game.camera_pointed = None;
         self.game.last_manual_input = None;
         self.game.bound_sender = None;
         self.game.game_reactive_rgb = None;

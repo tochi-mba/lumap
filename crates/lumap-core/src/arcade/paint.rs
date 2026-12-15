@@ -171,8 +171,9 @@ impl PaintTheRoom {
                 }
             }
             Phase::Running => {
-                // A pad that turns up takes the computer's brush over where it is.
-                self.two |= input.player2.is_some();
+                // A pad that turns up takes the computer's brush over where it is, and one that
+                // is gone gives it back.
+                self.two = input.player2.is_some();
                 if !self.two {
                     self.computer_paints(dt);
                 }
@@ -537,6 +538,9 @@ mod tests {
             },
         );
         assert!(!g.hud().against_computer);
+        // Gone, the computer has the brush again.
+        g.step(DT, ArcadeInput::default());
+        assert!(g.hud().against_computer);
     }
 
     #[test]

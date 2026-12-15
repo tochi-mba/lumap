@@ -167,6 +167,23 @@ fn the_game_card_plays_light_chase_from_its_own_tile() {
 }
 
 #[test]
+fn a_game_leaves_the_camera_alone_until_it_is_chosen() {
+    use crate::editor::panels::steps::game::CAMERA_PLAYS;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    h.state_mut()
+        .editor
+        .start_room_game(lumap_core::arcade::GameKind::EchoTheRoom);
+    h.step();
+    assert!(!h.state().editor.camera_plays_game());
+    click(&mut h, CAMERA_PLAYS);
+    assert!(h.state().editor.camera_plays_game());
+    h.state_mut().editor.stop_builtin_game();
+    assert!(!h.state().editor.camera_plays_game(), "no game, no camera");
+}
+
+#[test]
 fn every_built_in_game_has_a_tile_that_plays_it() {
     use lumap_core::arcade::GameKind;
     let _settings = settings_guard();

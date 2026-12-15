@@ -513,7 +513,10 @@ impl MoteFetch {
             canvas.glow(at, r.map(|v| v * 3.0), GOLD, 0.6);
             canvas.disc(at, r, GOLD, 1.0);
         }
-        let top = format!("FETCHED {}   BEST {}", self.streak, self.best);
+        let mut top = format!("FETCHED {}   BEST {}", self.streak, self.best);
+        if self.two && self.phase == Phase::Aim {
+            top = format!("P{} THROWS   {top}", self.thrower() + 1);
+        }
         let middle = match self.phase {
             Phase::Aim if self.throws == 0 => Some("SPACE TO THROW"),
             Phase::Lost(_) => Some("LOST IT"),

@@ -90,7 +90,15 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
     }
     sfx_volume(ui, editor);
     difficulty_row(ui, editor);
+    ui.checkbox(&mut editor.game.camera_plays, CAMERA_PLAYS)
+        .on_hover_text(
+            "The camera opens while a built-in game runs, and a hand or a small bright light it \
+             sees moves your cursor when nothing else has for four seconds",
+        );
 }
+
+/// Lets a hand or a light the camera sees play the built-in games. Off until ticked.
+pub const CAMERA_PLAYS: &str = "Steer with the camera";
 
 /// The running game's score and what the player is to do next.
 fn score_card(ui: &mut egui::Ui, hud: &ArcadeHud) {

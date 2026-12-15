@@ -603,8 +603,6 @@ fn render_and_interact(
         let v = ((pos.y - view_rect.min.y) / view_rect.height().max(1.0)).clamp(0.0, 1.0);
 
         if editor.builtin_game_active() {
-            editor.game.pointer_x = Some(u);
-            editor.game.pointer_y = Some(v);
             editor.game.last_manual_input = Some(now);
             // For the frame's one step of the game, not a second step of its own.
             editor.queue_game_input(lumap_core::arcade::ArcadeInput {

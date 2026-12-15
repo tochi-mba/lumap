@@ -111,7 +111,7 @@ impl ArcadeHud {
             GameKind::RoomBreaker if self.game_over => "Game over — press R or Restart game",
             GameKind::RoomBreaker if self.waiting_launch => "Press Space to launch ball",
             GameKind::RoomBreaker if self.door_unlocked => "Door unlocked! Hit the door to advance",
-            GameKind::RoomBreaker => "A/D or Arrows to steer · Camera hand/light supported",
+            GameKind::RoomBreaker => "A/D, Arrows or the stick to steer",
             GameKind::LightChase | GameKind::PaintTheRoom | GameKind::BeatCatch
                 if self.game_over =>
             {
@@ -129,8 +129,7 @@ impl ArcadeHud {
             }
             GameKind::EchoTheRoom if self.waiting_launch => "Press Space to see the first flash",
             GameKind::EchoTheRoom => {
-                "Watch, then go to each surface in the same order and press Space or Cross, or \
-                 hold a hand on it for a second"
+                "Watch, then go to each surface in the same order and press Space or Cross"
             }
             GameKind::CoolWall if self.game_over => {
                 "Out of lives! Press R or Restart game for another go"

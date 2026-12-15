@@ -93,7 +93,8 @@ pub struct ArcadeInput {
     /// Optional normalised pointer Y (`0..=1`, down the picture) from the touchpad or the
     /// canvas.
     pub pointer_y: Option<f32>,
-    /// Player 2's controller, when one sits in that seat: games two can race in read it.
+    /// Player 2's controller, when one sits in that seat and has been pressed since the game
+    /// opened: one that is only switched on is not playing.
     pub player2: Option<PadAim>,
     /// Where the beat of the song that is heard is, when lumap knows it.
     pub beat: Option<HeardBeat>,

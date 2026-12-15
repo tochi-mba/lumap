@@ -13,6 +13,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A new room game, Paint the Room (`paint_the_room`): your brush floods the surface it is on, and whoever holds the most wall after a minute wins, against the computer or a second controller.
 - A new room game, Beat Catch (`beat_catch`): notes fall down your surfaces and land on the beat of the song that plays. Be there to catch them, press on the beat for double. With no listened song it ticks a beat of its own.
 - A new room game, Mote Fetch (`mote_fetch`): throw a ball of light onto the tops of your surfaces, and Mote runs along the ledges and brings it back. The score is fetches in a row.
+- *Steer with the camera*, a switch on the Game Mode card: a hand or a small bright light the camera sees plays the built-in games. Before, the camera opened for every game without asking, and a hand never steered one.
 - The camera's hand or light, the preview wall and the phone remote (*Up and down*, **Up**, **Down**) move a game's cursor up and down too, not only across. The phone shows each game's own name and score.
 - A game says when your room has too few surfaces for it (it splits the biggest) or more than it can use.
 - The phone remote's QR code opens an `https` page, so *Hold to talk* and the light sensor can work on a phone. The phone warns once about the certificate lumap made itself; the plain link stands under the QR code for a phone that will not go past that, and is what the QR code shows when the secure address cannot open.
@@ -27,6 +28,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A second controller that is only switched on no longer joins a game: it plays from its first press. A light the camera saw once no longer steers a game for ever.
 - *Look through it* shows the picture right under its button and scrolls to it, where it used to open further down, out of sight.
 - The *Camera* row in the Rig panel keeps its label on one line beside a camera with a long name.
 - The log no longer repeats a frozen camera on every frame, never holds a camera's name (on a phone, often a person's), and does not call a phone that is still connecting an error.

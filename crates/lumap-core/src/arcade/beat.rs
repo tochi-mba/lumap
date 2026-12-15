@@ -563,7 +563,7 @@ mod tests {
         let played = 12.0 - f64::from(DT) + 7.3;
         let beats = played * 100.0 / 60.0;
         let off = (beats - g.count).rem_euclid(4.0);
-        assert!(off < 0.05 || off > 3.95, "{off} beats off the bar");
+        assert!(!(0.05..=3.95).contains(&off), "{off} beats off the bar");
         assert!(g.notes.iter().all(|n| n.beat.fract() == 0.0));
         assert!(g
             .notes

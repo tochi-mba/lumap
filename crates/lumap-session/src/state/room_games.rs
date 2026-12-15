@@ -38,7 +38,8 @@ impl Editor {
         self.game.pointer_x = None;
         self.game.pointer_y = None;
         self.game.phone_height = super::game_input::PhoneHeight::default();
-        self.game.last_camera_pointer_x = None;
+        self.game.camera_pointed = None;
+        self.game.player2_in = false;
         self.game.last_manual_input = None;
         self.game.bound_sender = None;
         self.game.prev_south_p2 = false;
@@ -89,8 +90,10 @@ impl Editor {
         self.builtin_game_kind().unwrap_or_default().title()
     }
 
-    /// Player 2's controller for this step, when a pad sits in that seat: its stick (with the
-    /// show's deadzone; the D-pad pushes it all the way) and a fresh press of Cross / A.
+    /// Player 2's controller for this step, when a pad sits in that seat and somebody plays
+    /// with it: its stick (with the show's deadzone; the D-pad pushes it all the way) and a
+    /// fresh press of Cross / A. A pad that is only switched on is nobody: it plays from its
+    /// first press after the game opened until it is gone.
     pub(super) fn player2_aim(&mut self) -> Option<PadAim> {
         let roster = &self.game.pads;
         let pad = roster.lookup.players[1]
@@ -99,8 +102,13 @@ impl Editor {
             .filter(|state| state.connected);
         let Some(pad) = pad else {
             self.game.prev_south_p2 = false;
+            self.game.player2_in = false;
             return None;
         };
+        self.game.player2_in |= pad.buttons.0 != 0;
+        if !self.game.player2_in {
+            return None;
+        }
         let dz = f32::from(self.project.game.stick_deadzone) / 100.0;
         let south = pad.buttons.has(GamepadButtons::SOUTH);
         let launch = south && !self.game.prev_south_p2;
@@ -228,6 +236,8 @@ mod tests {
         assert!(!e.second_player_rumble(RumblePulse::TAP));
 
         assert!(e.bind_pad_role(&id(0x20), ControllerRole::Player2));
+        e.set_pads(&[device(0, 0x10, 0.0, 0), device(1, 0x20, 0.9, 0)]);
+        assert_eq!(e.player2_aim(), None, "switched on is not playing");
         let south = GamepadButtons::SOUTH;
         e.set_pads(&[device(0, 0x10, 0.0, 0), device(1, 0x20, 0.9, south)]);
         let aim = e.player2_aim().unwrap();
@@ -302,6 +312,36 @@ mod tests {
             seen.iter().any(|c| c[0] == 255 && c[1] < 80 && c[2] < 40),
             "red under the player: {seen:?}"
         );
+    }
+
+    #[test]
+    fn a_spare_pad_that_is_only_on_takes_no_turns() {
+        let mut e = Editor::new(demo_project(), None);
+        assert!(e.bind_pad_role(&id(0x20), ControllerRole::Player2));
+        let spare = |buttons| [device(0, 0x10, 0.0, 0), device(1, 0x20, 0.0, buttons)];
+        // Pressed in an earlier game: the next one asks again.
+        e.set_pads(&spare(GamepadButtons::SOUTH));
+        assert!(e.player2_aim().is_some());
+        e.set_pads(&spare(0));
+        e.start_room_game(GameKind::MoteFetch);
+        let press = ArcadeInput {
+            launch: true,
+            ..ArcadeInput::default()
+        };
+        let t0 = Instant::now();
+        let mut thrown = 0;
+        for k in 1..1200 {
+            let waiting = e.builtin_game_hud().unwrap().waiting_launch;
+            let input = if waiting {
+                press
+            } else {
+                ArcadeInput::default()
+            };
+            e.tick_builtin_game(t0 + Duration::from_millis(k * 40), input);
+            thrown = e.builtin_game_hud().unwrap().wave;
+        }
+        assert!(thrown > 1, "Player 1 throws every time: {thrown}");
+        assert!(!e.game.player2_in);
     }
 
     #[test]

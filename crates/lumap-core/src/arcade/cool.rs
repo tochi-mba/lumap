@@ -123,6 +123,10 @@ impl CoolWall {
     fn play(&mut self, dt: f32, input: &ArcadeInput) {
         self.table.steer(input, dt);
         let start = input.launch || input.player2.is_some_and(|aim| aim.launch);
+        if input.player2.is_none() && self.phase != Phase::Over {
+            // A pad that is gone (its battery, out of reach) does not end the game of the other.
+            self.two = false;
+        }
         match self.phase {
             Phase::Ready => {
                 // A second pad joins before a game, not in the middle of one.
@@ -426,11 +430,15 @@ mod tests {
         for (p, place) in at.into_iter().enumerate() {
             g.table.hands[p] = place.map_or([0.5, 0.95], |i| g.table.zones[i].centre());
         }
+        let both = ArcadeInput {
+            player2: g.two.then(PadAim::default),
+            ..ArcadeInput::default()
+        };
         while g.phase == Phase::Heating {
-            g.step(DT, ArcadeInput::default());
+            g.step(DT, both);
         }
         while matches!(g.phase, Phase::Struck(_)) {
-            g.step(DT, ArcadeInput::default());
+            g.step(DT, both);
         }
     }
 
@@ -536,6 +544,19 @@ mod tests {
         g.restart();
         g.step(DT, press(false));
         assert_eq!(g.hud().rival_score, None);
+    }
+
+    #[test]
+    fn a_pad_that_goes_away_leaves_the_game_to_the_other() {
+        let mut g = game();
+        g.step(DT, press(true));
+        assert!(g.two);
+        g.step(DT, ArcadeInput::default());
+        assert_eq!(g.hud().rival_score, None);
+        let safe = cool(&g);
+        surge(&mut g, [Some(safe), None]);
+        surge(&mut g, [None, None]);
+        assert!(!g.hud().game_over, "only its own lives count now");
     }
 
     #[test]

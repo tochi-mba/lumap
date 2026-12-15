@@ -10,6 +10,10 @@ use std::time::{Duration, Instant};
 
 /// How long the phone's last word holds: it repeats it while a button is held.
 const PHONE_HOLDS: Duration = Duration::from_millis(600);
+/// How long a place the camera saw a hand or a light at holds.
+const SEEN_HOLDS: Duration = Duration::from_secs(1);
+/// A hand or a light that moves less than this much of the stage is still.
+const CAMERA_STILL: f32 = 0.015;
 /// How long after a key, a stick or the phone a camera's pointer is left out.
 const CAMERA_WAITS: Duration = Duration::from_secs(4);
 
@@ -111,8 +115,27 @@ impl Editor {
         }
     }
 
+    /// Whether the camera steers the game that runs: the player chose it, and a built-in game
+    /// is on.
+    #[must_use]
+    pub fn camera_plays_game(&self) -> bool {
+        self.game.camera_plays && self.builtin_game_active()
+    }
+
+    /// The camera saw a hand or a light at `at` on the stage (across and down, 0 to 1) at
+    /// `when`: the running game's pointer until it is a second old.
+    pub fn camera_points(&mut self, at: [f32; 2], when: Instant) {
+        let game = &mut self.game;
+        let near =
+            |old: Option<f32>, new: f32| old.is_some_and(|o| (o - new).abs() <= CAMERA_STILL);
+        if !(near(game.pointer_x, at[0]) && near(game.pointer_y, at[1])) {
+            (game.pointer_x, game.pointer_y) = (Some(at[0]), Some(at[1]));
+        }
+        game.camera_pointed = Some(when);
+    }
+
     /// Lets the hand or the light the camera follows point, once nobody has touched a key, a
-    /// stick, the canvas or the phone for a while.
+    /// stick, the canvas or the phone for a while. One it no longer sees points nowhere.
     pub(super) fn camera_steers(&mut self, now: Instant, input: &mut ArcadeInput) {
         let pointed = input.pointer_x.is_some() || input.pointer_y.is_some();
         if input.left
@@ -126,6 +149,13 @@ impl Editor {
             || pointed
         {
             self.game.last_manual_input = Some(now);
+        }
+        if self
+            .game
+            .camera_pointed
+            .is_none_or(|at| now.saturating_duration_since(at) > SEEN_HOLDS)
+        {
+            (self.game.pointer_x, self.game.pointer_y) = (None, None);
         }
         let quiet = self
             .game
@@ -358,8 +388,7 @@ mod tests {
         assert_eq!((later.axis_y, later.pointer_y), (0.0, None));
 
         // The camera points only once the hands have been still for a while.
-        e.game.pointer_x = Some(0.2);
-        e.game.pointer_y = Some(0.7);
+        e.camera_points([0.2, 0.7], t0 + Duration::from_millis(4500));
         let mut up = ArcadeInput {
             up: true,
             ..ArcadeInput::default()
@@ -372,6 +401,13 @@ mod tests {
         let mut seen = ArcadeInput::default();
         e.camera_steers(t0 + Duration::from_secs(5), &mut seen);
         assert_eq!((seen.pointer_x, seen.pointer_y), (Some(0.2), Some(0.7)));
+        // A light that trembles is still; one seen more than a second ago is forgotten.
+        e.camera_points([0.21, 0.7], t0 + Duration::from_secs(5));
+        assert_eq!(e.game.pointer_x, Some(0.2));
+        let mut gone = ArcadeInput::default();
+        e.camera_steers(t0 + Duration::from_millis(6100), &mut gone);
+        assert_eq!((gone.pointer_x, gone.pointer_y), (None, None));
+        assert_eq!(e.game.pointer_x, None);
     }
 
     #[test]
