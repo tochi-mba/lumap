@@ -33,3 +33,5 @@ crates/lumap-session/src/state/; `autoshow/`, `cues.rs`, `beatmap.rs` in crates/
 `showmaker.rs`, `phase.rs`, `bands.rs` in crates/lumap-sources/src/; `bus.rs`, `soundtrack.rs`,
 `beat_strip.rs`, `show.rs`, `music_menus.rs` in crates/lumap-app/src/editor/panels/steps/. Read
 from the code on 2026-12-15, not run: line numbers may have moved.
+
+Note (2026-12-15, show-time): Seen while doing cue-edits-keep-the-rest-in-time: a cue of your own stored in the middle of a made show moves to the very end of the list when the show is made again (build_keeping in autoshow/mod.rs puts the new cues before all that were kept), where it plays after the end. Until parts are kept, put such a cue back at the second it started at: start_times in cues.rs and the code in state/cue_edits.rs do that for one cue already.
