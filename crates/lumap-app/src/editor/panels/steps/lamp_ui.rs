@@ -12,6 +12,7 @@ use lumap_core::game::{
 };
 use lumap_core::haptics::{chip_hidden, priority_text, GlowKind, LampChoice, LampTile};
 use lumap_session::state::lamps::RoomLamp;
+use lumap_session::state::pads::listed;
 
 /// Why the rumble buttons are greyed out.
 const VIBRATION_OFF: &str =
@@ -247,15 +248,6 @@ fn glow_row(ui: &mut egui::Ui, editor: &mut Editor, now: LampChoice) {
                 .to_string(),
         };
         ui.label(RichText::new(note).weak().small());
-    }
-}
-
-/// `A, B and C`.
-fn listed(names: &[&str]) -> String {
-    match names {
-        [] => String::new(),
-        [one] => (*one).to_string(),
-        [first @ .., last] => format!("{} and {last}", first.join(", ")),
     }
 }
 

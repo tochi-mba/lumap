@@ -24,7 +24,7 @@ pub const EXIT: &str = "Exit to wall";
 /// The pill shown while the game is paused.
 pub const PAUSED_PILL: &str = "Game paused";
 
-/// The pill shown while the game waits for the player whose controller `name` went away.
+/// The pill shown while the game waits for the players whose controllers (`name`) went away.
 #[must_use]
 pub fn waiting_pill(name: &str) -> String {
     format!("Waiting for {name}")
@@ -36,14 +36,15 @@ pub fn play_without_label(name: &str) -> String {
     format!("Play without {name}")
 }
 
-/// What to do about it.
+/// What to do about it; `place` is which player of the game the first of them is.
 #[must_use]
-pub fn waiting_hint(name: &str, seat: u8) -> String {
-    if seat == 1 {
-        format!("Switch {name} on and the game goes on by itself, or press Space to play on with the keys")
+pub fn waiting_hint(name: &str, place: u8) -> String {
+    let or = if place == 1 {
+        "press Space to play on with the keys".to_string()
     } else {
-        format!("Switch {name} on and the game goes on by itself, or hold Cross (A) on another controller to play without it")
-    }
+        format!("hold Cross (A) on another controller to play without {name}")
+    };
+    format!("Switch {name} on and the game goes on by itself, or {or}")
 }
 
 /// Draws the banner's game part inside the wall mode bar, for workspace `ws`.
@@ -51,7 +52,7 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     pause_on_entering_design(ui, editor, ws);
     let paused = editor.builtin_game_paused();
     crate::theme::pill_tone(ui, editor.builtin_game_title(), PillTone::Signal);
-    let away = editor.waiting_for_player().cloned();
+    let away = editor.waiting_for_players().cloned();
     if let Some(away) = &away {
         crate::theme::pill_tone(ui, &waiting_pill(&away.name), PillTone::Warning);
     } else if paused {
@@ -85,7 +86,7 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     }
     if let Some(away) = &away {
         if crate::theme::primary_button(ui, &play_without_label(&away.name))
-            .on_hover_text("The game goes on and the others move up a seat")
+            .on_hover_text("The game goes on with those who are here")
             .clicked()
         {
             editor.play_on_without();
@@ -128,7 +129,7 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     }
     let hint = match &away {
         Some(away) if away.is_back() => away.words(),
-        Some(away) => waiting_hint(&away.name, away.seat),
+        Some(away) => waiting_hint(&away.name, away.place),
         None if paused => "Paused: Resume game to play on, or Exit to wall to edit surfaces".into(),
         None if breaker => {
             "Space/Enter launch | A/D, Arrows or drag on the canvas to steer | Esc stop".into()
