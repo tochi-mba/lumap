@@ -65,3 +65,5 @@ Paths: `app/`, `session/`, `vision/`, `core/`, `sources/` stand for crates/lumap
 on. Read from the code on 2026-12-15. The numbers come from a drawn room in a script (a flat wall,
 a projector 3 m away, people made of ellipsoids), not from the rig. The table of every situation
 and the sums behind this are in docs/plans/people-and-cameras.md.
+
+Note (2026-12-15, room-parts): testroom.rs in lumap-vision draws a room with depth, shadows, paint and clutter from boxes. It has no people: add them there.

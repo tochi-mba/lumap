@@ -146,3 +146,5 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [sim] a small simulation, [calc] worked out, [read] read in the paper, [docs] from the skill,
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
+
+Note (2026-12-15, room-parts): A drawn room with real depth exists since room-parts: lumap-vision testroom.rs (shelves, a doorway, a bare painted wall; the projector may hang askew; judge() counts found, missed and invented edges). Start from it.
