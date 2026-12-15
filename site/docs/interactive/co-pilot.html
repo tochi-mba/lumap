@@ -170,8 +170,12 @@
 <h1 id="co-pilot">Co-Pilot</h1>
 <p>Ask Claude to change the show, and approve each change.</p>
 <p><strong>Lumap Co-Pilot.</strong> <em>Menu &gt; Lumap Co-Pilot</em> opens a drawer where Claude reads the show and
-changes it through the same commands as the editor (the <code>model</code> in the assistant settings,
-<code>claude-opus-5-5</code> by default; the key comes from <code>ANTHROPIC_API_KEY</code>). The answer streams in as it is written.
+changes it through the same commands as the editor (the <code>model</code> in the assistant settings, <code>claude-opus-5-5</code> by default).</p>
+<p>You need an <strong>API key</strong> from Anthropic, the company that makes Claude. An <strong>API</strong> is the door through
+which one program asks another to do something; the key is your password for that door, and what the
+Co-Pilot uses is charged to the account the key belongs to. Put it in the <code>ANTHROPIC_API_KEY</code>
+environment variable before you start lumap, and never in a show file.</p>
+<p>The answer streams in as it is written.
 Every change is tried first without touching the show: its card lists what would change
 (<code>surfaces[logo].opacity: 1 -&gt; 0.25</code>) and draws the touched surfaces as a translucent ghost
 over the projector (and in place on the Map canvas and the Stage view), and nothing happens until you press <strong>Approve</strong> (or <strong>Deny</strong>). Read-only

@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: docs
 files: [docs/reference/glossary.md, docs/nav.json, xtask/src/site_docs/mod.rs, xtask/src/site_docs/nav.rs, docs/STYLE.md]
-depends: [docs-links-1-explain-every-name]
+depends: []
 added: 2026-12-15
 ---
 The owner's wish (2026-12-15): as on Wikipedia, a reader who does not know a word, for example

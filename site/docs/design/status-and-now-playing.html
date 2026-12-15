@@ -202,8 +202,8 @@ described in <a href="../ambient/notifications.html">Notifications on the wall</
 atelier</em> (or <em>minimal</em>, <em>neon</em>, <em>retro</em>) in the <strong>Ambient content</strong> list of the Ambient
 workspace (<code>&quot;content&quot;: {&quot;kind&quot;: &quot;now_playing&quot;, &quot;style&quot;: &quot;atelier&quot;}</code>),
 displays the active track playing on the computer (title, artist, app, album art thumbnail, and
-timeline progress via Windows Media Transport Controls), an animated harmonic spectrum
-visualizer, and the system master speaker volume and mute status (via CoreAudio) under a safe
+how far it is), as Windows reports them, with a spectrum that moves with the sound and the
+computer's speaker volume, under a safe
 <code>peak</code> brightness cap (0.75 by default). Every setting (<code>style</code>, <code>show_art</code>, <code>show_visualizer</code>,
 <code>show_volume</code>, <code>show_progress</code>, <code>color</code>, <code>peak</code>, <code>wide</code>) works live through <code>/source/&lt;id&gt;/*</code>
 or the <em>Settings</em> button on any ambient piece row.</p>
@@ -228,7 +228,7 @@ live address: <code>/source/&lt;id&gt;/style</code> (<code>orb</code>, <code>min
 <code>show_laptop</code>, <code>show_wifi</code>, <code>show_phone</code>, <code>show_labels</code>, <code>show_ssid</code>, <code>color</code> (<code>#rrggbb</code>, or
 <code>auto</code> for the style's own), <code>peak</code>, <code>layout</code> (<code>auto</code>, <code>row</code>, <code>stack</code>) and <code>wide</code> (the
 place's width over its height, measured when the panel is put on a surface). On Windows the
-battery is read through WMI, the Wi-Fi through <code>netsh</code>, and the phone's battery from the card
+battery and the Wi-Fi are what Windows reports, and the phone's battery comes from the card
 Phone Link writes for the Start menu, of which only the battery line is ever read; nothing is
 logged. It is read every 20 seconds on a thread of its own while a panel is shown. Other
 systems show every item as unknown for now.</p>

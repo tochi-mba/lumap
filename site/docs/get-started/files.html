@@ -180,9 +180,10 @@
 <h1 id="files-settings-and-updates">Files, settings and updates</h1>
 <p>Where lumap keeps your shows and your settings, and how it keeps itself current.</p>
 <h2 id="show-files">Show files <a class="heading-link" href="#show-files" aria-label="Link to: Show files"><span aria-hidden="true">#</span></a></h2>
-<p>Projects are TOML with a <code>schema_version</code>; older files are migrated on load and
-<code>lumap migrate</code> rewrites them. Media paths are stored relative to the project file when
-possible. <code>lumap validate</code> reports every broken reference or degenerate warp.</p>
+<p>A show is one file whose name ends in <code>.lumap.toml</code>. It is plain text you can read: see
+<a href="../reference/project-file.html">The show file</a>. Films and pictures stay beside it, and the show file
+only says where they are. A show made with an older lumap is brought up to date when you open it;
+<code>lumap migrate</code> writes the new form back to the file. <code>lumap validate</code> reports every broken reference or degenerate warp.</p>
 <h2 id="settings">Settings <a class="heading-link" href="#settings" aria-label="Link to: Settings"><span aria-hidden="true">#</span></a></h2>
 <p>Preferences live in <code>settings.toml</code> in the OS config directory (<code>%APPDATA%\lumap</code> on
 Windows; <code>LUMAP_CONFIG_DIR</code> overrides): recent files, OSC port, MIDI port, OSC feedback
@@ -200,8 +201,8 @@ to it.</p>
 <p>Once a day, and never while show mode is on or an output window is open, lumap asks GitHub
 whether a newer release exists. <em>Updates</em> under <em>Menu ▸ Settings… ▸ Keeping lumap current</em>
 decides what happens next: <em>Download automatically</em> (the default) fetches the installer in the
-background and offers <em>Install and restart</em> once it has been checked against the release's
-SHA-256; <em>Notify only</em> shows a line in the status bar and downloads only when asked; <em>Off
+background and offers <em>Install and restart</em> once lumap has checked that the download is complete and
+is ours; <em>Notify only</em> shows a line in the status bar and downloads only when asked; <em>Off
 (manual only)</em> never looks by itself. <em>Check for updates</em> asks at once. Installing always asks: lumap saves, closes, the installer replaces it and opens it
 again. Later keeps the offer quiet for a day; Skip never offers that version again. Developer
 builds (any version that is not <code>x.y.z</code>) do not update. Downloads live in

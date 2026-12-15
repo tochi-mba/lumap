@@ -172,6 +172,7 @@
           <li class="level-2"><a href="#starting-from-a-blueprint">Starting from a blueprint</a></li>
           <li class="level-2"><a href="#the-card">The card</a></li>
           <li class="level-2"><a href="#triggers">Triggers</a></li>
+          <li class="level-3"><a href="#let-another-service-start-a-rule">Let another service start a rule</a></li>
           <li class="level-2"><a href="#conditions">Conditions</a></li>
           <li class="level-2"><a href="#actions">Actions</a></li>
           <li class="level-2"><a href="#where-to-find-them">Where to find them</a></li>
@@ -232,11 +233,18 @@ trace for <em>Try this rule now</em>, <em>Turn rule off</em> (or on), <em>Duplic
 same: a rule that is on and waits for a zone, a gesture or an empty room starts it and keeps it
 running. One visit fires a <em>Camera zone</em> rule once: somebody who comes in, stands still and walks
 out again is one visit, however long they stay (up to five minutes without moving).</p>
+<h3 id="let-another-service-start-a-rule">Let another service start a rule <a class="heading-link" href="#let-another-service-start-a-rule" aria-label="Link to: Let another service start a rule"><span aria-hidden="true">#</span></a></h3>
+<p>Home Assistant, a phone shortcut or any other service can tell lumap that something happened, and a
+<em>Notification</em> rule answers it. It does that with a <strong>webhook</strong>: a web address the service calls when
+the thing happens. Open <em>Webhook &amp; OSC notifications</em> under your rules, press <em>Start remote webhook</em>,
+and copy the address it shows into the other service. The address holds a secret part, so give it
+only to services you trust. The line under it shows the words to send.</p>
 <h2 id="conditions">Conditions <a class="heading-link" href="#conditions" aria-label="Link to: Conditions"><span aria-hidden="true">#</span></a></h2>
 <p><em>Between hours</em>, <em>Ambient is on</em>, <em>Show is running</em>, and <em>Sun is up</em> (untick it for <em>After
 sunset</em>).</p>
 <h2 id="actions">Actions <a class="heading-link" href="#actions" aria-label="Link to: Actions"><span aria-hidden="true">#</span></a></h2>
-<p>Rumble, flash the controller's LED, the Room Lamp's mode, a wall notice, a cue GO, any
+<p>Rumble, flash the controller's LED, the Room Lamp's mode, a <em>Wall toast</em> (a short message that
+shows on the wall for a few seconds and goes), a cue GO, any
 parameter (a number, on or off, or text), the ambient scene on or off, blackout, show or hide a
 surface or an ambient piece (a surface's name also hides the pieces that take its place), a
 bright pulse over a mapped surface on the projector (<em>Flash surface</em>), an Atmosphere, a style
@@ -252,7 +260,7 @@ as automation, so a person's change by hand holds it off. OSC, MCP and the phone
 same command (<code>{&quot;cmd&quot;: &quot;apply_atmosphere&quot;, &quot;preset&quot;: &quot;Calm night&quot;}</code>). A rule edited, added or switched while
 live is written to the show file a moment later, so the room keeps it after a restart.</p>
 <h2 id="where-to-find-them">Where to find them <a class="heading-link" href="#where-to-find-them" aria-label="Link to: Where to find them"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Automations (<code>IFTTT</code>).</strong> The Ambient workspace's panel opens with <em>Automations</em>:
+<p><strong>Automations.</strong> The Ambient workspace's panel opens with <em>Automations</em>:
 <code>WHEN -&gt; AND IF -&gt; THEN DO</code> recipe cards triggered by notifications, cues, the sun, schedules,
 battery, Wi-Fi, the empty or returning room, presence, music, the rig moving, camera zones or
 controller buttons. Each card shows a one-line <em>Live trace</em> of what it did last and why, and

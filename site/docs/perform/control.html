@@ -178,8 +178,16 @@
 <h1 id="osc-and-midi">OSC and MIDI</h1>
 <p>Run the show from a fader box or from another program.</p>
 <h2 id="osc">OSC <a class="heading-link" href="#osc" aria-label="Link to: OSC"><span aria-hidden="true">#</span></a></h2>
+<p><a href="../reference/glossary.html#osc">OSC</a> is how other programs send lumap small messages such as &quot;master
+to half&quot;. Show programs use it (<strong>QLab</strong> on a Mac, which runs sound, light and film from one list),
+so do apps with buttons and faders you lay out yourself on a tablet or phone (<strong>TouchOSC</strong>,
+<strong>Lemur</strong>), and so does <strong>Bitfocus Companion</strong>, the program for boxes of little buttons like the
+Stream Deck. (It has nothing to do with lumap's own <a href="../interactive/companion.html">AI Companion</a>.)</p>
 <p>The <em>Control from other apps (OSC)</em> card in Perform, Control: set the port and <em>Start
-listening</em> (lumap remembers it, 9000 at first), <em>Stop listening</em> to close it. The card says
+listening</em> (lumap remembers it, 9000 at first), <em>Stop listening</em> to close it. A <strong>port</strong> is a numbered
+door of the computer: the other program must send to the number lumap listens on. It also asks for
+this computer's <strong>IP address</strong>, the number by which it is found on your network. On the same computer
+that is always <code>127.0.0.1</code>. The card says
 how many messages have changed something, and <em>Copy /cue/go</em> copies an address to try. <code>--osc-port</code> overrides the remembered port for one run (<code>0</code> disables).
 OSC keeps running when you open or start another show. Values that are not finite numbers
 (NaN, infinity) are refused. The card's <em>OSC addresses</em> list
@@ -191,6 +199,8 @@ arguments means <code>true</code>.</p>
 /surface/wall-left/opacity 0.4
 /cue/go
 /cue/opening/go</code></pre></div>
+<p>Some values are words, and a colour can be a <strong>hex colour</strong>: six letters and numbers for red, green
+and blue, such as <code>#F5A524</code> for amber.</p>
 <p>Every address, with its range and an example, is in <a href="../reference/osc.html">OSC addresses</a>.</p>
 <p><strong>OSC feedback</strong>: type <code>host:port</code> into <em>Feedback host:port</em> on the OSC card and <em>Send
 changes back</em>.

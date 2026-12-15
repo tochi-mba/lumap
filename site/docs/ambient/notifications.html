@@ -191,8 +191,8 @@ it at the head of its words, whole and in its own shape, filling most of the ban
 a very wide picture is fitted, never cropped), travelling with them on every pass; a GIF plays
 as it goes. It is shown in its own colours, never tinted, held under <em>Picture brightness</em>
 (<code>image_peak</code>, 0.6 when not given, live as <code>/source/&lt;id&gt;/image_peak</code>) so a white photo cannot
-light the room: the cap scales the picture's OKLab colour evenly, so hues and saturation stay
-as they are, and a gentle contrast lift helps it read on a grey wall. It fades in and out with
+light the room: the cap dims the whole picture evenly, so its colours stay as they are, and a
+gentle contrast lift helps it read on a grey wall. It fades in and out with
 the words. A picture that is still arriving is waited for a few seconds, and the notification
 comes with it. Untick <em>Show notification pictures</em> (<code>images = false</code>, <code>/source/&lt;id&gt;/images</code>)
 to keep pictures off the wall and show the words alone.</p>
@@ -216,9 +216,8 @@ becomes the banner's dot (a pause) or a hyphen (a range such as 10-12).</p>
 <p><em>Frame notification pictures</em> (<code>frame</code>, on when not given, <code>/source/&lt;id&gt;/frame</code>) puts the
 picture in a dark mat and a thin frame with a soft glow that fades into the wall, the mat 8 %
 and the frame 4 % of the picture's short side, the mat's bottom a quarter heavier, as framers
-do. The frame's colour comes from the picture. lumap finds the picture's five main colours
-(k-means in OKLab, a perceptual colour space, vivid areas counting a little more) and takes
-its accent: the most colourful one that covers a fair share of it. <em>Frame colour</em>
+do. The frame's colour comes from the picture: lumap finds its five main colours and takes the most
+colourful one that covers a fair share of it. <em>Frame colour</em>
 (<code>frame_harmony</code>, <code>/source/&lt;id&gt;/frame_harmony</code>) turns that hue round the colour wheel:
 <code>complementary</code> (opposite), <code>analogous</code> (30 degrees along), <code>split</code> (150 degrees, beside the
 opposite), or <code>auto</code> (the default), which answers a grey or one-colour picture with its

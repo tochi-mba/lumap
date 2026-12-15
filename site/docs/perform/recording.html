@@ -170,8 +170,9 @@
 <h1 id="record-the-show">Record the show</h1>
 <p>Film the wall through the camera, with the music, and cut the film to the beat.</p>
 <p><em>Record the show</em> on the <strong>Recording</strong> card in Perform (or <kbd>R</kbd>, <code>/record/start</code>, the phone remote's button) films
-the wall through the show's camera into a video file: H.264, 30 pictures a second, the camera's
-own size up to 1920x1080, <strong>with the show's music</strong> (AAC) when music played. <em>Record shows</em>, there and in Settings, chooses
+the wall through the show's camera into a video file that every phone and computer plays: 30
+pictures a second, the camera's own size up to 1920x1080, <strong>with the show's music</strong> when music
+played. <em>Record shows</em>, there and in Settings, chooses
 which shows are recorded without being asked: <em>Never</em>, <em>Ticked in the playlist</em> (the shows
 with <em>Record this show</em> ticked in the <strong>Show playlist</strong>) or <em>Every live show</em> (from going live
 until the show ends, a whole playlist as one film; the check before going live then holds the
@@ -211,6 +212,10 @@ once the new file is complete. If the music cannot be added (a song file that ha
 full disk), the silent video is kept and the result says why. A recording made while no
 music played is left exactly as it was filmed. Only the show's own music is recorded, not
 the room.</li>
+<li><strong>Films from several cameras can be lined up.</strong> The <strong>sync flash</strong> is half a second of light from
+the projectors at the start of each take. lumap looks for it in every film and lines them up by
+it. Once the show has more than one camera, tick <em>Flash the projectors to line the cameras up</em> on
+the Recording card. It never flashes while a show runs.</li>
 <li><strong>It cannot hurt the show.</strong> The film is written by a thread of its own. When the computer is
 too busy to keep up, pictures are left out of the film and the result says how much is
 missing; the show is not slowed.</li>
@@ -225,8 +230,7 @@ music to be added, for up to two minutes; after that the video stays silent.</li
 <li>A recording started by hand runs until you stop it, also after the show ends. Opening or
 starting another show ends it. Updates never install while one is being written.</li>
 <li>It needs ffmpeg (the Windows installer brings it; see <em>Where ffmpeg comes from</em>). lumap uses
-the first H.264 encoder that ffmpeg has and that works on this computer, and MPEG-4 when
-there is none.</li>
+the fastest way of writing the film that works on this computer.</li>
 </ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>

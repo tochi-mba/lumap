@@ -187,7 +187,8 @@ mapped surfaces. Everything is under <strong>Interactive -&gt; Game Mode -&gt; F
 <p>The button opens a dialog:</p>
 <ul>
 <li><strong>Packs</strong>: <em>Baked warps for every projector</em>, <em>Unity Built-in pipeline</em>, <em>Unity URP</em>,
-<em>Unity HDRP</em>, <em>Godot 4</em>. All are ticked to start with.</li>
+<em>Unity HDRP</em>, <em>Godot 4</em>. All are ticked to start with. <strong>URP</strong> and <strong>HDRP</strong> are Unity's two newer ways
+of drawing a scene; you chose one, or the built-in one, when you made the Unity project.</li>
 <li><strong>Surface roles</strong>: a <em>Role of &lt;surface&gt;</em> menu for each surface. <em>Auto (...)</em> keeps the role
 the surface's name suggests (a surface called <code>door-left</code> is a door); any other choice is kept
 with the show (<code>[game.surface_roles]</code>), undoes like any edit, and follows a rename. Room
@@ -200,7 +201,7 @@ Breaker uses the same roles: a portal warps the ball, a door unlocks.</li>
 <tr><td><code>stage.json</code></td><td>The room for a game, version 2 (below).</td></tr>
 <tr><td><code>stage_template.png</code></td><td>Every surface to scale, to line a scene up on.</td></tr>
 <tr><td><code>baked_warp.json</code>, <code>warp_&lt;projector&gt;.png</code>, <code>blend_&lt;projector&gt;.png</code></td><td>Each projector's warp (16-bit positions split over two bytes) and edge blend, to play mapped without lumap running.</td></tr>
-<tr><td><code>unity/*.cs</code></td><td><code>LumapStage</code> (loads stage.json, sizes the RenderTexture, reloads on change), <code>LumapVisionOsc</code> (camera and phone gamepad over OSC), <code>LumapHaptics</code> (rumble and light bar), <code>LumapBakedWarpBinder</code> (feeds a warp material), <code>LumapRoomBreaker</code>.</td></tr>
+<tr><td><code>unity/*.cs</code></td><td><code>LumapStage</code> (loads stage.json, sizes the <a href="https://docs.unity3d.com/ScriptReference/RenderTexture.html">RenderTexture</a>, reloads on change), <code>LumapVisionOsc</code> (camera and phone gamepad over OSC), <code>LumapHaptics</code> (rumble and light bar), <code>LumapBakedWarpBinder</code> (feeds a warp material), <code>LumapRoomBreaker</code>.</td></tr>
 <tr><td><code>unity/builtin</code>, <code>unity/urp</code>, <code>unity/hdrp</code></td><td>The baked warp shader for each pipeline.</td></tr>
 <tr><td><code>godot/</code></td><td><code>lumap_stage.gd</code>, <code>lumap_osc.gd</code> and <code>lumap_baked_warp.gdshader</code>.</td></tr>
 <tr><td><code>README.md</code></td><td>What is in the kit, for this room: canvas size, Spout name, ports, each surface's role.</td></tr>

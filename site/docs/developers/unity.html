@@ -215,7 +215,8 @@ surface in <code>stage.json</code> looks like this (<a href="game-kit.html#stage
 <li>Copy <code>LumapStage.cs</code>, <code>LumapVisionOsc.cs</code>, <code>LumapHaptics.cs</code> and the sample
 <code>LumapRoomBreaker.cs</code> from
 <a href="https://github.com/tochi-mba/lumap/tree/main/examples/unity-starter">examples/unity-starter</a> into <code>Assets/Scripts/Lumap/</code>.</li>
-<li>Install <code>jp.keijiro.klak.spout</code> in Unity's Package Manager.</li>
+<li>Install <code>jp.keijiro.klak.spout</code> in Unity's Package Manager. This is <strong>KlakSpout</strong>, a free add-on
+that lets a Unity game send its picture over Spout.</li>
 <li>Set the main camera's Clear Flags to Solid Color, <code>#000000</code>. Where the picture is black the
 projector sends no light. A dark grey sky would light the whole wall.</li>
 <li><code>LumapStage</code> makes an sRGB <code>RenderTexture</code> of <code>canvas_width</code> x <code>canvas_height</code>. Point KlakSpout's

@@ -199,8 +199,8 @@ stays away) to save the lamp, and the room lamp follows.</li>
 open, or its pictures stopped coming for three seconds, as a phone webcam's do). Presence
 then decides nothing: the scene stays as bright as it is set and the room is run by hand.</li>
 </ul>
-<p>It is debounced and has hysteresis, so a flicker never wakes a dark room and someone sitting
-still is not dimmed on: waking needs motion over <em>Wake threshold</em> that lasts <em>Wake after
+<p>lumap waits a moment before it believes a change, so a flicker never wakes a dark room and someone
+sitting still is not dimmed on: waking needs motion over <em>Wake threshold</em> that lasts <em>Wake after
 motion for</em>; once awake, motion over the lower <em>Stay threshold</em> keeps the room awake.
 <em>Presence fade</em> is how long each change takes.</p>
 <p>Presence decides what <em>Auto Between Shows</em> does as people come and go. <em>On Now</em> and <em>Off</em> are

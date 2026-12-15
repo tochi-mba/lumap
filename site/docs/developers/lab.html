@@ -177,6 +177,8 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#developers">Developers</a></li><li aria-current="page">The lab</li></ol></nav>
 <h1 id="the-lab">The lab</h1>
 <p>Drive the whole editor from a script on the same computer.</p>
+<p>A script talks to lumap over <strong>HTTP</strong>, the way a web browser asks for a page, and the answers are
+<strong>JSON</strong>, a plain-text way to write down lists of things and their values.</p>
 <p>Start <code>lumap --lab</code> to open the normal editor with a local automation service. It listens only
 on <code>127.0.0.1</code>, rejects browser-originated requests, and requires the random token written to
 the platform data folder under <code>lumap/lab/session.json</code>. The token and camera images stay on the
