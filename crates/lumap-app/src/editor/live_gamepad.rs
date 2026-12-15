@@ -288,8 +288,8 @@ impl LumapApp {
             if self.live.camera_busy {
                 self.live.camera_hold = None;
                 self.live.camera_warm_until = None;
-                self.camera.close();
             }
+            self.lend_cameras();
         }
         if let Some((sid, slow)) = &actions.closeup_surface {
             if let Some((proj, area)) = surface_projector_box(&self.editor, sid) {

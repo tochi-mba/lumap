@@ -390,3 +390,46 @@ fn an_action_camera_s_exposure_is_chosen_on_its_card_and_kept_in_the_show() {
     settle(&mut h);
     assert!(h.query_by_label(said).is_none());
 }
+
+#[test]
+fn opening_the_checks_does_not_spend_an_action_camera_s_one_picture() {
+    use crate::editor::panels::steps::camera::CHECK_AND_FINE_TUNE;
+    let _settings = settings_guard();
+    let kind = CameraKind::ActionCam {
+        address: "127.0.0.7".into(),
+        adapter: None,
+        exposure: None,
+    };
+    let key = kind.stream_key();
+    let grey = [40, 40, 40, 255];
+    let mut h = with_extra("loft", "Loft webcam (checks test)", grey);
+    let rig = Arc::new(FakeRig::new(vec![
+        FakeCamera::solid("Loft webcam (checks test)", 64, 36, grey),
+        FakeCamera::solid(&key, 64, 36, grey),
+    ]));
+    h.state_mut().camera = listed(CameraHub::new(Arc::clone(&rig) as Arc<_>));
+    h.state_mut().editor.edit(move |p| {
+        p.camera.views.push(CameraSlot {
+            id: "den".into(),
+            name: "Den camera".into(),
+            kind,
+            role: CameraRole::SecondView,
+            view: CameraView::default(),
+        });
+    });
+    click(&mut h, CHECK_AND_FINE_TUNE);
+    // The webcam wakes by itself; the action camera is only shown as not asked.
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("loft camera: ready").is_some()
+    }));
+    assert!(h.query_by_label("Den camera: not asked yet").is_some());
+    assert_eq!(rig.camera(1).opens(), 0);
+
+    click(&mut h, "Start Den camera");
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("Den camera: ready").is_some()
+    }));
+    assert_eq!(rig.camera(1).opens(), 1);
+}

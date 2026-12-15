@@ -347,6 +347,10 @@ fn preview(
 ) {
     let now = Instant::now();
     let Some(stream) = hub.ensure(device, now) else {
+        if hub.is_lent(device) {
+            ui.label(RichText::new(super::camera_slots::LENT).weak());
+            return;
+        }
         // The camera opens on a thread of its own: the picture is a few frames away.
         if hub.starting(device) {
             ui.label(RichText::new("Starting the camera…").weak());

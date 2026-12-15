@@ -17,6 +17,9 @@ use std::time::Instant;
 /// The "+ Add camera" sheet's choice of a Wi-Fi action camera instead of a system camera.
 pub const ACTION_CAMERA: &str = "Action camera (Wi-Fi)";
 
+/// What stands in place of the picture of a camera lent to another app.
+pub const LENT: &str = "Lent to another app.";
+
 /// Renders configured camera role rows, each with its right-click menu, and the
 /// `"+ Add camera"` inline sheet.
 pub fn list_and_add_sheet(
@@ -386,6 +389,10 @@ fn tile(ui: &mut egui::Ui, hub: &mut CameraHub, slot: &CameraSlot) {
         ui.add(egui::Label::new(RichText::new(plain_reason(why, &key)).small()).wrap());
     }
     let Some(stream) = stream else {
+        if hub.is_lent(&key) {
+            ui.label(RichText::new(LENT).weak().small());
+            return;
+        }
         if hub.starting(&key) {
             ui.label(RichText::new("Starting the camera...").weak().small());
         } else if !slot.is_actioncam() {

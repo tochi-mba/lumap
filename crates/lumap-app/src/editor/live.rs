@@ -2,6 +2,7 @@
 //! worker runs only while something wants it; zones and gestures drive parameters through
 //! Camera learn; hands move a cursor on the wall, paint and grab corners; the lab is answered.
 
+use super::camera::Lent;
 use super::scan::{self, Kind, Phase, ScanSession};
 use super::vision::{self, ShadowInput, Vision, Wants};
 use super::{panels, Editor, LumapApp};
@@ -70,8 +71,8 @@ pub struct LiveState {
     pub camera_warm_until: Option<Instant>,
     /// The camera is held off (`{"do": "camera", "busy": true}`): nothing opens it.
     pub camera_busy: bool,
-    /// Per-camera busy locks keyed by camera slot id or device name.
-    pub busy_cameras: std::collections::HashSet<String>,
+    /// The cameras lent to another app one by one, by the key the hub opens each by.
+    pub busy_cameras: std::collections::BTreeSet<String>,
     /// What the next recording's file is called, in place of the show's name.
     pub record_name: Option<String>,
     /// The alignment check: running, or what it found.
@@ -166,7 +167,32 @@ impl LumapApp {
     /// Returns true when all cameras are busy or the specific `id_or_device` is marked busy.
     #[must_use]
     pub(crate) fn camera_is_busy(&self, id_or_device: &str) -> bool {
-        self.live.camera_busy || self.live.busy_cameras.contains(id_or_device)
+        self.live.camera_busy
+            || self.live.busy_cameras.contains(id_or_device)
+            || self
+                .live
+                .busy_cameras
+                .contains(&self.camera_key(id_or_device))
+    }
+
+    /// The key the hub opens the camera by that `named` means: a slot's id, its role or its
+    /// address, or a device by its name.
+    fn camera_key(&self, named: &str) -> String {
+        let slots = self.editor.project.camera.all_slots();
+        match super::lab::rig::slot_named(&slots, named) {
+            Some(slot) => slot.hub_key(),
+            // The main camera of a show that has not chosen one.
+            None if named == "main" => self.camera.usual().unwrap_or_default(),
+            None => named.to_string(),
+        }
+    }
+
+    /// Tells the hub which cameras are lent to another app, so that nothing opens them.
+    pub(crate) fn lend_cameras(&mut self) {
+        self.camera.lend(Lent {
+            all: self.live.camera_busy,
+            keys: self.live.busy_cameras.clone(),
+        });
     }
 
     /// Updates global or per-camera busy state and closes any matching open stream.
@@ -176,20 +202,20 @@ impl LumapApp {
                 self.live.camera_busy = busy;
                 if busy {
                     self.live.camera_hold = None;
-                    self.camera.close();
                 } else {
                     self.live.busy_cameras.clear();
                 }
             }
-            Some(key) => {
+            Some(named) => {
+                let key = self.camera_key(named);
                 if busy {
-                    self.live.busy_cameras.insert(key.to_string());
-                    self.camera.close_device(key);
+                    self.live.busy_cameras.insert(key);
                 } else {
-                    self.live.busy_cameras.remove(key);
+                    self.live.busy_cameras.remove(&key);
                 }
             }
         }
+        self.lend_cameras();
     }
 
     /// The show's camera (its choice, or the first one), if there is a camera at all. `None`
@@ -218,7 +244,9 @@ impl LumapApp {
         if !chosen.is_empty() && self.camera_is_busy(&chosen) {
             return None;
         }
-        self.camera.resolve_kept(&chosen)
+        self.camera
+            .resolve_kept(&chosen)
+            .filter(|device| !self.camera.is_lent(device))
     }
 
     /// What to say when [`LumapApp::camera_device`] has no camera: that there is none, or that
@@ -558,6 +586,8 @@ impl LumapApp {
     /// The camera features' part of a frame: the lab, scans, the vision worker, live room
     /// content, and the camera picture panels asked for.
     pub(crate) fn tick_camera(&mut self, ctx: &egui::Context, now: Instant) {
+        // Before anything opens a camera: one lent to another app stays closed.
+        self.lend_cameras();
         // Before anything looks through the camera: its pictures come out upright.
         let setup = &self.editor.project.camera;
         self.camera.show_view(&setup.device, setup.view);

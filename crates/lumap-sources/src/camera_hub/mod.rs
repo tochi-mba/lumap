@@ -23,6 +23,7 @@
 use crate::live_input::camera::actioncam::needs_restart;
 use crate::live_input::camera::{self, CameraBackend, CameraInfo, CameraStream, Reopener, LOOK};
 use crate::Frame;
+use std::collections::BTreeSet;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -115,6 +116,25 @@ pub struct CameraHub {
     kept: Option<String>,
     /// The camera last set upright by [`CameraHub::show_view`].
     viewed: Option<String>,
+    /// The cameras lent to another app: nothing here opens them.
+    lent: Lent,
+}
+
+/// Which cameras are lent to another app (a phone taking a call, a webcam in a video meeting).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Lent {
+    /// Every camera.
+    pub all: bool,
+    /// The cameras lent one by one, by the key they are opened by.
+    pub keys: BTreeSet<String>,
+}
+
+impl Lent {
+    /// True when the camera opened by `key` is lent.
+    #[must_use]
+    pub fn has(&self, key: &str) -> bool {
+        self.all || self.keys.contains(key)
+    }
 }
 
 /// The camera for a show that names none: the one the last show chose when the computer still
@@ -139,6 +159,7 @@ impl CameraHub {
             wanted: Vec::new(),
             kept: None,
             viewed: None,
+            lent: Lent::default(),
         }
     }
 
@@ -236,9 +257,7 @@ impl CameraHub {
     /// cameras. A camera the show no longer uses goes back to plain. Call it every frame.
     pub fn show_view(&mut self, chosen: &str, view: lumap_core::camview::CameraView) {
         let device = if chosen.is_empty() {
-            self.kept
-                .clone()
-                .or_else(|| self.devices.first().map(|d| d.name.clone()))
+            self.usual()
         } else {
             Some(chosen.to_string())
         };
@@ -263,14 +282,40 @@ impl CameraHub {
         self.devices().first().map(|d| d.name.clone())
     }
 
+    /// Lends cameras to another app: those in `lent` are closed now, and nothing opens one,
+    /// whoever asks, until it is called again without it.
+    pub fn lend(&mut self, lent: Lent) {
+        if self.lent != lent {
+            self.wanted.retain(|w| !lent.has(w.camera.device()));
+            self.lent = lent;
+        }
+    }
+
+    /// True when the camera opened by `device` is lent to another app ([`CameraHub::lend`]).
+    #[must_use]
+    pub fn is_lent(&self, device: &str) -> bool {
+        self.lent.has(device)
+    }
+
+    /// The camera a show that names none means, as far as it is known without listing the
+    /// cameras.
+    #[must_use]
+    pub fn usual(&self) -> Option<String> {
+        let first = || self.devices.first().map(|d| d.name.clone());
+        self.kept.clone().or_else(first)
+    }
+
     /// The live stream of `device`. Call it every frame the camera is wanted: the first call
     /// starts opening the camera and returns at once, and the stream follows a few frames
     /// later.
     ///
-    /// `None` while the camera is starting ([`CameraHub::starting`]) and while it will not
-    /// open ([`CameraHub::problem`] says why). A stream that has stopped is still returned,
+    /// `None` while the camera is starting ([`CameraHub::starting`]), while it will not open
+    /// ([`CameraHub::problem`] says why) and while it is lent to another app. A stream that has stopped is still returned,
     /// with its last picture and its error, until the camera starts again.
     pub fn ensure(&mut self, device: &str, now: Instant) -> Option<Arc<dyn CameraStream>> {
+        if self.lent.has(device) {
+            return None;
+        }
         let at = self
             .wanted
             .iter()

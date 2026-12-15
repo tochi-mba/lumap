@@ -14,6 +14,8 @@ use lumap_sources::{Frame, SourceError};
 use std::sync::Arc;
 
 const KEY: &str = "actioncam://127.0.0.9:8080";
+/// Cameras are shared by their key, so the one that fails has its own.
+const AWAY: &str = "actioncam://127.0.0.10:8080";
 
 /// A made-up room: a dark wall, a lit panel and a lamp.
 fn picture() -> Frame {
@@ -58,7 +60,7 @@ impl CameraBackend for Rig {
         vec![CameraInfo::new("Room webcam", "Room webcam")]
     }
     fn open(&self, d: &str, s: &CaptureSettings) -> Result<Arc<dyn CameraStream>, SourceError> {
-        if let Some(why) = self.fails.as_ref().filter(|_| d == KEY) {
+        if let Some(why) = self.fails.as_ref().filter(|_| d == AWAY) {
             return Err(SourceError::Video(d.into(), why.clone()));
         }
         self.works.open(d, s)
@@ -66,6 +68,23 @@ impl CameraBackend for Rig {
 }
 
 fn window(fails: Option<String>) -> Harness<'static, LumapApp> {
+    let mut editor = Editor::new(demo_project(), None);
+    editor.project.camera.device = "Room webcam".into();
+    editor.project.camera.views.push(CameraSlot {
+        id: "sofa".into(),
+        name: "Sofa camera".into(),
+        kind: CameraKind::ActionCam {
+            address: if fails.is_some() {
+                "127.0.0.10".into()
+            } else {
+                "127.0.0.9".into()
+            },
+            adapter: None,
+            exposure: None,
+        },
+        role: CameraRole::SecondView,
+        view: lumap_core::camview::CameraView::default(),
+    });
     let rig = Arc::new(Rig {
         works: FakeCamera::new(
             ["Room webcam", KEY]
@@ -76,19 +95,6 @@ fn window(fails: Option<String>) -> Harness<'static, LumapApp> {
             Arc::new(|_| picture()),
         ),
         fails,
-    });
-    let mut editor = Editor::new(demo_project(), None);
-    editor.project.camera.device = "Room webcam".into();
-    editor.project.camera.views.push(CameraSlot {
-        id: "sofa".into(),
-        name: "Sofa camera".into(),
-        kind: CameraKind::ActionCam {
-            address: "127.0.0.9".into(),
-            adapter: None,
-            exposure: None,
-        },
-        role: CameraRole::SecondView,
-        view: lumap_core::camview::CameraView::default(),
     });
     let mut h = Harness::builder()
         .with_size(egui::Vec2::new(1400.0, 860.0))
@@ -152,7 +158,7 @@ fn camera_pictures() {
     shot(&mut h, "07 error, the camera needs restarting.png");
 
     let mut h = window(Some(format!(
-        "{ACTIONCAM_AWAY_MSG}. Nothing answered at 127.0.0.9:8081"
+        "{ACTIONCAM_AWAY_MSG}. Nothing answered at 127.0.0.10:8081"
     )));
     h.get_by_label("Look through sofa").scroll_to_me();
     h.run_steps(26);

@@ -8,7 +8,8 @@ use super::super::Actions;
 use crate::theme::{LIVE, PANEL, RAISED, SIGNAL, WARNING};
 use eframe::egui::{self, RichText, Stroke};
 use lumap_sources::live_input::camera::actioncam::{
-    needs_restart, out_of_reach, ACTIONCAM_AWAY_MSG, ACTIONCAM_SPENT_ADVICE,
+    self, needs_restart, out_of_reach, Life, ACTIONCAM_AWAY_MSG, ACTIONCAM_COST,
+    ACTIONCAM_SPENT_ADVICE,
 };
 use std::time::Instant;
 
@@ -339,6 +340,19 @@ fn extra_cameras_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, no
         ui.label(RichText::new("Extra cameras:").weak().small());
         for slot in extras {
             let key = slot.hub_key();
+            if hub.is_lent(&key) {
+                let word = format!("{}: lent to another app", slot.name);
+                crate::theme::pill_tone(ui, &word, crate::theme::PillTone::Neutral);
+                continue;
+            }
+            // Opening an action camera uses up the one picture it gives each time it is
+            // switched on, so that waits for a yes. Once asked it is kept open like the rest.
+            let unasked = slot.is_actioncam()
+                && hub.status_for(&key) == CameraStatus::Off
+                && actioncam::life(&key) == Life::NotAsked;
+            if unasked && !ask_for_picture(ui, &slot.name) {
+                continue;
+            }
             let _ = hub.ensure(&key, now);
             let (word, tone) = match hub.status_for(&key) {
                 CameraStatus::On { .. } => ("ready", crate::theme::PillTone::Signal),
@@ -359,6 +373,20 @@ fn extra_cameras_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, no
             }
         }
     });
+}
+
+/// An action camera nobody has asked for its picture yet, with the button that asks. True when
+/// it was clicked.
+fn ask_for_picture(ui: &mut egui::Ui, name: &str) -> bool {
+    crate::theme::pill_tone(
+        ui,
+        &format!("{name}: not asked yet"),
+        crate::theme::PillTone::Neutral,
+    )
+    .on_hover_text(ACTIONCAM_COST);
+    ui.small_button(format!("Start {name}"))
+        .on_hover_text(ACTIONCAM_COST)
+        .clicked()
 }
 
 fn preflight_projectors_row(ui: &mut egui::Ui, editor: &Editor) {
