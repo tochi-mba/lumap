@@ -219,6 +219,10 @@ impl LumapApp {
             return;
         }
         self.wall_sim.sync_from_settings(&self.settings.wall_sim);
+        // Let go of after the projector windows (see `texture_hold`).
+        if self.settings.wall_sim.host == WallSimHost::DetachedViewport {
+            self.textures.hold(ctx);
+        }
         let settings_changed = match self.settings.wall_sim.host {
             WallSimHost::EmbeddedPip => show_embedded_pip(
                 ctx,

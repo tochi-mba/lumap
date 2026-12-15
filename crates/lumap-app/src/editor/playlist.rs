@@ -1,9 +1,11 @@
 //! In-app multi-show playlist coordinator: steps through `self.panels.playlist`, opens each
 //! show in sequence without losing live projector windows or services, starts cue 0, records
-//! ONLY entries that opted in (`entry.record`), and returns to Ambient at the end.
+//! the entries that opted in (`entry.record`) unless the recording policy is off, and returns
+//! to Ambient at the end.
 
 use super::record::Ask;
 use super::{Editor, LumapApp};
+use crate::settings::RecordPolicy;
 use lumap_core::playlist::{PlaylistCommand, PlaylistEntry};
 use std::path::PathBuf;
 use std::time::Instant;
@@ -220,8 +222,9 @@ impl LumapApp {
                         let clock = self.editor.sources.time();
                         self.live.playlist.show_started = self.editor.cue_go(0, clock);
                         self.editor.tick_show(clock);
-                        // Nothing recorded unless the playlist entry explicitly asks for it.
-                        if record {
+                        // A film of the whole evening goes on: it is not this show's to stop.
+                        let off = self.settings.record_policy == RecordPolicy::Off;
+                        if record && !off && !self.record.active() {
                             self.record_ask(Ask::Start, super::record::By::Hand, now);
                             self.live.playlist.active_recording = self.record.active();
                         }
@@ -281,7 +284,7 @@ mod tests {
         let show_b = write_show(dir.path(), "b.lumap.toml", "Show B", true);
 
         let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
-        app.settings.record_shows = true;
+        app.settings.record_policy = RecordPolicy::PlaylistOptIn;
 
         let mut e0 = PlaylistEntry::new(show_a.display().to_string());
         e0.gap_seconds = 0.5;

@@ -349,7 +349,7 @@ fn pet_path_snaps_to_a_scanned_ledge_in_one_click_and_one_undo_step() {
     h.state_mut().editor.commit();
     settle(&mut h);
     assert!(h
-        .query_by_label_contains("Scan this projector in Setup first")
+        .query_by_label_contains("Scan this projector in Rig first")
         .is_some());
 
     // The scan found a shelf under the left wall.

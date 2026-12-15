@@ -12,8 +12,13 @@ use std::time::Instant;
 /// A display's name as people say it: "Display 2 · 1280×720" for `\\.\DISPLAY2`, the raw name
 /// when it has no number.
 pub fn display_label(m: &MonitorInfo) -> String {
+    format!("{} · {}×{}", display_name(m), m.width, m.height)
+}
+
+/// A display's name in plain words: "Display 2" for Windows' `\\.\DISPLAY2`.
+pub fn display_name(m: &MonitorInfo) -> String {
     let lower = m.name.to_ascii_lowercase();
-    let name = if lower.contains("display") {
+    if lower.contains("display") {
         let digits: String = m
             .name
             .chars()
@@ -30,8 +35,7 @@ pub fn display_label(m: &MonitorInfo) -> String {
         }
     } else {
         m.name.clone()
-    };
-    format!("{name} · {}×{}", m.width, m.height)
+    }
 }
 
 /// Where a projector is, in words: its display, a custom position, or a floating window.

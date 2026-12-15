@@ -576,7 +576,7 @@ pub fn build_keeping(
     let canvases = canvases(&draft, soft);
     if canvases.is_empty() {
         return Err(
-            "There is nothing to put a show on yet. Add a surface in Map first: after a scan, \
+            "There is nothing to put a show on yet. Add a surface in Design first: after a scan, \
              Straight screen makes one in a click."
                 .into(),
         );

@@ -1,165 +1,29 @@
-//! Fetch and flash-align 1080p30 video clips from a Sightline action camera's SD card.
+//! The film an action camera made on its own card, copied beside a take.
 //!
-//! Sightline / Generalplus `GPSOCKET` action cameras expose recorded MP4 files on their microSD
-//! card over a TCP socket. Opening a card download stops the live MJPEG/H.264 stream on the
-//! camera, so callers plan card pulls after live recording finishes and re-align each fetched clip
-//! to the projector show using [`super::multicam::SYNC_FLASH_CODE`] via
-//! [`align_card_clip_by_flash`].
+//! The camera films better onto its card than it streams, so after a take its newest clip can be
+//! copied off ([`crate::live_input::camera::actioncam::open_card`]) and lined up with the take by
+//! the projectors' sync flash ([`super::multicam::SYNC_FLASH_CODE`], [`align_card_clip_by_flash`]).
+//! Reading the card ends the camera's live picture, and that picture does not come back until its
+//! battery has been out, so whoever offers this says so first.
 
-use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+use std::fs::File;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use crate::live_input::camera::actioncam::{build_gpsocket_frame, parse_gpsocket_frame};
+use crate::live_input::camera::actioncam::{open_card, Card, CardFile};
 use crate::record::{Encoders, PART_SUFFIX};
 
 use super::angles::Sync;
 use super::multicam::detect_flash_start_frame;
 
-/// Sightline `GPSOCKET` message type for host-to-camera file/command requests.
-pub const CARD_MSG_REQUEST: u16 = 0x0001;
-/// Sightline `GPSOCKET` message type for camera-to-host data/reply frames.
-pub const CARD_MSG_RESPONSE: u16 = 0x0002;
-/// Mode byte for SD card playback / file transfer commands.
-pub const CARD_MODE_PLAYBACK: u8 = 0x03;
-/// Command byte requesting the SD card's list of clips (answered as [`parse_card_clip_list`]
-/// reads it).
-pub const CARD_CMD_LIST: u8 = 0x01;
-/// Command byte requesting a specific clip payload from the SD card.
-pub const CARD_CMD_GET_FILE: u8 = 0x02;
 /// How much of a card clip is read for the projectors' sync flash, in seconds: the camera may
 /// have been filming a while before the show's take began.
 pub const CARD_FLASH_SECONDS: f64 = 60.0;
-
-/// Metadata for a recorded video clip stored on an action camera's SD card.
-#[derive(Debug, Clone, PartialEq)]
-pub struct CardClip {
-    /// Filename on the camera's SD card (for example `MOVI0012.MOV`).
-    pub name: String,
-    /// Clip size in bytes when reported by the directory listing (`0` if omitted).
-    pub size_bytes: u64,
-    /// Nominal recording frame rate (Sightline card clips default to `30.0` fps at 1080p).
-    pub fps: f32,
-}
-
-/// Planned SD-card pull and sync alignment for a single auxiliary action camera.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CardFetchPlan {
-    /// Camera identifier from show settings.
-    pub camera_id: String,
-    /// Clip filename selected from the card listing.
-    pub target_filename: String,
-    /// Sightline cameras end their live preview stream while reading the SD card over Wi-Fi.
-    pub ends_live_view: bool,
-    /// Frame index where the projector's flash sync pulse begins inside the fetched clip.
-    pub sync_flash_frame: Option<usize>,
-}
-
-/// Parse a `GPSOCKET` card directory payload into [`CardClip`] entries.
-///
-/// Accepts newline- or NUL-delimited entries formatted either as `NAME:SIZE` or `NAME` alone.
-pub fn parse_card_clip_list(payload: &[u8]) -> Vec<CardClip> {
-    let text = String::from_utf8_lossy(payload);
-    let mut clips = Vec::new();
-    for raw in text.split(['\0', '\n', '\r']) {
-        let entry = raw.trim();
-        if entry.is_empty() {
-            continue;
-        }
-        let (name, size_bytes) = match entry.rsplit_once(':') {
-            Some((n, sz)) => (n.trim(), sz.trim().parse::<u64>().unwrap_or(0)),
-            None => (entry, 0),
-        };
-        if !name.is_empty() {
-            clips.push(CardClip {
-                name: name.to_string(),
-                size_bytes,
-                fps: 30.0,
-            });
-        }
-    }
-    clips
-}
-
-/// Download a clip from an action camera's SD card over `GPSOCKET` TCP.
-///
-/// Connecting for card playback stops the camera's live preview stream until live view is
-/// re-entered; the caller should update any UI status before invoking this function.
-pub fn fetch_card_clip_over_tcp(
-    addr: SocketAddr,
-    clip_name: &str,
-    timeout: Duration,
-) -> Result<Vec<u8>, String> {
-    let name = clip_name.trim();
-    if name.is_empty() {
-        return Err("clip name cannot be empty".to_string());
-    }
-    let out = exchange(addr, CARD_CMD_GET_FILE, name.as_bytes(), name, timeout)?;
-    if out.is_empty() {
-        return Err(format!("card clip {name} returned empty payload"));
-    }
-    Ok(out)
-}
-
-/// The clips on an action camera's SD card, over `GPSOCKET` TCP. Like a download, it stops the
-/// camera's live preview stream.
-pub fn list_card_clips_over_tcp(
-    addr: SocketAddr,
-    timeout: Duration,
-) -> Result<Vec<CardClip>, String> {
-    let payload = exchange(addr, CARD_CMD_LIST, &[], "the clip list", timeout)?;
-    Ok(parse_card_clip_list(&payload))
-}
-
-/// Sends one card request (`cmd` with `payload`) and gathers the payloads of the replies until
-/// an empty one or the end of the stream. `what` names the request in errors.
-fn exchange(
-    addr: SocketAddr,
-    cmd: u8,
-    payload: &[u8],
-    what: &str,
-    timeout: Duration,
-) -> Result<Vec<u8>, String> {
-    let mut stream = TcpStream::connect_timeout(&addr, timeout)
-        .map_err(|err| format!("connect to Sightline card socket {addr}: {err}"))?;
-    let _ = stream.set_read_timeout(Some(timeout));
-    let _ = stream.set_write_timeout(Some(timeout));
-
-    let req = build_gpsocket_frame(CARD_MSG_REQUEST, CARD_MODE_PLAYBACK, cmd, payload);
-    stream
-        .write_all(&req)
-        .map_err(|err| format!("send card request for {what}: {err}"))?;
-
-    let mut raw = Vec::new();
-    stream
-        .read_to_end(&mut raw)
-        .map_err(|err| format!("read card stream for {what}: {err}"))?;
-
-    let mut out = Vec::new();
-    let mut offset = 0usize;
-    while offset < raw.len() {
-        let Some((msg_type, mode, got, payload)) = parse_gpsocket_frame(&raw[offset..]) else {
-            return Err(format!(
-                "truncated or malformed GPSOCKET frame at offset {offset}"
-            ));
-        };
-        if msg_type != CARD_MSG_RESPONSE || mode != CARD_MODE_PLAYBACK || got != cmd {
-            return Err(format!(
-                "unexpected GPSOCKET header: type={msg_type:#06x} mode={mode:#04x} cmd={got:#04x}"
-            ));
-        }
-        let frame_len = 14 + payload.len();
-        offset += frame_len;
-        if payload.is_empty() {
-            break;
-        }
-        out.extend_from_slice(payload);
-    }
-    Ok(out)
-}
+/// The pictures a second the camera films onto its card at.
+const CARD_FPS: f64 = 30.0;
 
 /// Find the sync-flash start offset in seconds for an SD card clip's per-frame luma means.
 pub fn align_card_clip_by_flash(luma_means: &[f64], fps: f64) -> Option<f64> {
@@ -171,10 +35,11 @@ pub fn align_card_clip_by_flash(luma_means: &[f64], fps: f64) -> Option<f64> {
 }
 
 /// Which card to pull and where its clip goes: beside take `take` of the show called `show`,
-/// as another film of it, `<show> - take NN - <camera> card.mp4`.
+/// as another film of it, `<show> - take NN - <camera> card`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardTarget {
-    /// The camera's address as its slot has it (`192.168.100.1`, `actioncam://...`).
+    /// The key the camera's picture is opened by (`CameraSlot::hub_key`, `actioncam://...`), so
+    /// its card is read down the channel its picture has.
     pub address: String,
     /// The port its card answers on (`ACTIONCAM_GPSOCKET_PORT`).
     pub port: u16,
@@ -189,7 +54,7 @@ pub struct CardTarget {
 }
 
 impl CardTarget {
-    /// Where the clip goes.
+    /// Where the clip goes, when it is an MP4. One the camera filmed as AVI keeps that ending.
     #[must_use]
     pub fn file(&self) -> PathBuf {
         let camera = format!("{} card", self.camera.trim());
@@ -204,27 +69,6 @@ impl CardTarget {
         let name = super::files::clean_name(&self.show);
         self.folder
             .join(format!("{name} - take {:02}.mp4", self.take))
-    }
-
-    /// The card's socket: the camera's host (an address without its port, scheme or options)
-    /// at [`CardTarget::port`].
-    pub fn socket(&self) -> Result<SocketAddr, String> {
-        let raw = self.address.trim().trim_start_matches("actioncam://");
-        let raw = raw.split(['?', '/']).next().unwrap_or_default();
-        let host = match raw.rsplit_once(':') {
-            Some((host, port)) if port.parse::<u16>().is_ok() => host,
-            _ => raw,
-        };
-        let host = if host.is_empty() {
-            lumap_core::project::ACTIONCAM_ADDRESS
-        } else {
-            host
-        };
-        (host, self.port)
-            .to_socket_addrs()
-            .map_err(|e| format!("cannot find the camera at {host}: {e}"))?
-            .next()
-            .ok_or_else(|| format!("cannot find the camera at {host}"))
     }
 }
 
@@ -272,10 +116,10 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// Pulls the newest clip off the card `target` names into its take's folder, telling `stage`
-/// how far it has come: lists the card's clips, copies the newest (the card names them in
+/// how far it has come: lists the card's files, copies the newest film (the card numbers them in
 /// order), and lines it up with the show's camera's film by the projectors' sync flash, read
-/// with `encoders`, when both show it. The clip is written under a part name and takes its own
-/// only once it is whole.
+/// with `encoders`, when both show it. The clip is written under a part name as it comes and
+/// takes its own only once it is whole. `timeout` is how long the camera may say nothing.
 pub fn pull(
     encoders: &dyn Encoders,
     target: &CardTarget,
@@ -283,31 +127,38 @@ pub fn pull(
     stage: &Mutex<PullStage>,
 ) -> Result<(PathBuf, Sync), String> {
     let set = |s: PullStage| *lock(stage) = s;
-    let addr = target.socket()?;
     set(PullStage::Listing);
-    let clips = list_card_clips_over_tcp(addr, timeout)?;
-    let clip = clips
-        .iter()
-        .max_by(|a, b| a.name.cmp(&b.name))
+    let mut card = open_card(&target.address, target.port, timeout)?;
+    let clip = card
+        .files()?
+        .into_iter()
+        .filter(CardFile::is_film)
+        .max_by_key(|f| f.index)
         .ok_or("the camera's card has no clips")?;
-    set(PullStage::Fetching(clip.name.clone()));
-    let bytes = fetch_card_clip_over_tcp(addr, &clip.name, timeout)?;
-    let file = target.file();
+    set(PullStage::Fetching(clip.name()));
     std::fs::create_dir_all(&target.folder).map_err(|e| crate::record::plain(&e.to_string()))?;
-    let part = part_of(&file);
-    std::fs::write(&part, &bytes).map_err(|e| {
-        let _ = std::fs::remove_file(&part);
-        crate::record::plain(&e.to_string())
-    })?;
-    std::fs::rename(&part, &file).map_err(|e| {
-        let _ = std::fs::remove_file(&part);
-        crate::record::plain(&e.to_string())
-    })?;
+    let part = part_of(&target.file());
+    let file = copy(&mut card, &clip, &part)
+        .and_then(|avi| {
+            let file = if avi {
+                target.file().with_extension("avi")
+            } else {
+                target.file()
+            };
+            std::fs::rename(&part, &file)
+                .map(|()| file)
+                .map_err(|e| crate::record::plain(&e.to_string()))
+        })
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&part);
+        })?;
+    // The camera can go back to filming while the clip is looked at.
+    drop(card);
     set(PullStage::Lining);
     let flash = encoders
         .lumas(&file, CARD_FLASH_SECONDS)
         .ok()
-        .and_then(|lumas| align_card_clip_by_flash(&lumas, f64::from(clip.fps)));
+        .and_then(|lumas| align_card_clip_by_flash(&lumas, CARD_FPS));
     let main = Sync::read(&target.main_film()).and_then(|s| s.flash);
     let sync = Sync {
         flash,
@@ -317,6 +168,25 @@ pub fn pull(
         log::warn!("cannot keep the sync of {}: {e}", file.display());
     }
     Ok((file, sync))
+}
+
+/// Copies `clip` into the file `part` as it comes: a clip is too big to hold. True when it is an
+/// AVI, which is what the measured camera films; nothing in the card's list says.
+fn copy(card: &mut Card, clip: &CardFile, part: &Path) -> Result<bool, String> {
+    let said = |e: std::io::Error| crate::record::plain(&e.to_string());
+    let mut file = File::create(part).map_err(said)?;
+    let mut start: Vec<u8> = Vec::new();
+    card.copy(clip.index, &mut |bytes| {
+        if start.len() < 12 {
+            start.extend(bytes.iter().take(12 - start.len()));
+        }
+        file.write_all(bytes).map_err(said)
+    })?;
+    file.flush().map_err(said)?;
+    if start.is_empty() {
+        return Err(format!("{} is empty", clip.name()));
+    }
+    Ok(start.starts_with(b"RIFF") && start.ends_with(b"AVI "))
 }
 
 /// The part name a clip is written under until it is whole.
@@ -385,104 +255,22 @@ impl CardPull {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use std::net::TcpListener;
+    use crate::live_input::camera::actioncam::{
+        GP_FILE_COUNT, GP_FILE_DATA, GP_FILE_LIST, GP_SET_MODE,
+    };
+    use crate::live_input::camera::actioncam_fake::{FakeControl, FakeFile};
     use std::thread;
 
     #[test]
-    fn parses_directory_entries_and_fetches_clip_over_gpsocket_tcp() {
-        let clips = parse_card_clip_list(b"MOVI0001.MOV:1024\nMOVI0002.MOV:4096\0");
-        assert_eq!(clips.len(), 2);
-        assert_eq!(clips[0].name, "MOVI0001.MOV");
-        assert_eq!(clips[0].size_bytes, 1024);
-        assert_eq!(clips[1].size_bytes, 4096);
-
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
-
-        let server = thread::spawn(move || {
-            let (mut conn, _) = listener.accept().unwrap();
-            let mut req_buf = [0u8; 64];
-            let n = conn.read(&mut req_buf).unwrap();
-            let (msg_type, mode, cmd, payload) = parse_gpsocket_frame(&req_buf[..n]).unwrap();
-            assert_eq!(msg_type, CARD_MSG_REQUEST);
-            assert_eq!(mode, CARD_MODE_PLAYBACK);
-            assert_eq!(cmd, CARD_CMD_GET_FILE);
-            assert_eq!(payload, b"MOVI0002.MOV");
-
-            let part1 = build_gpsocket_frame(
-                CARD_MSG_RESPONSE,
-                CARD_MODE_PLAYBACK,
-                CARD_CMD_GET_FILE,
-                b"ftypmp42",
-            );
-            let part2 = build_gpsocket_frame(
-                CARD_MSG_RESPONSE,
-                CARD_MODE_PLAYBACK,
-                CARD_CMD_GET_FILE,
-                b"-1080p30-payload",
-            );
-            let eof = build_gpsocket_frame(
-                CARD_MSG_RESPONSE,
-                CARD_MODE_PLAYBACK,
-                CARD_CMD_GET_FILE,
-                &[],
-            );
-            conn.write_all(&part1).unwrap();
-            conn.write_all(&part2).unwrap();
-            conn.write_all(&eof).unwrap();
-        });
-
-        let downloaded =
-            fetch_card_clip_over_tcp(addr, "MOVI0002.MOV", Duration::from_secs(2)).unwrap();
-        server.join().unwrap();
-        assert_eq!(downloaded, b"ftypmp42-1080p30-payload");
-
-        let plan = CardFetchPlan {
-            camera_id: "actioncam-0".to_string(),
-            target_filename: "MOVI0002.MOV".to_string(),
-            ends_live_view: true,
-            sync_flash_frame: detect_flash_start_frame(&[12.0, 14.0, 13.0, 210.0, 212.0, 15.0]),
-        };
-        assert!(plan.ends_live_view);
-        assert_eq!(plan.sync_flash_frame, Some(3));
-        assert_eq!(
-            align_card_clip_by_flash(&[12.0, 14.0, 13.0, 210.0, 212.0, 15.0], 30.0),
-            Some(0.1)
-        );
-    }
-
-    /// A camera's card on a socket of the test's own: answers `answers` connections, the
-    /// list with `listing` and any clip with `clip`. Returns its port and the requests it got.
-    fn card(
-        listing: &'static [u8],
-        clip: &'static [u8],
-        answers: usize,
-    ) -> (u16, JoinHandle<Vec<(u8, Vec<u8>)>>) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let server = thread::spawn(move || {
-            let mut asked = Vec::new();
-            for _ in 0..answers {
-                let (mut conn, _) = listener.accept().unwrap();
-                let mut buf = [0u8; 256];
-                let n = conn.read(&mut buf).unwrap();
-                let (_, _, cmd, payload) = parse_gpsocket_frame(&buf[..n]).unwrap();
-                asked.push((cmd, payload.to_vec()));
-                let body = if cmd == CARD_CMD_LIST { listing } else { clip };
-                for chunk in [body, &[][..]] {
-                    let frame =
-                        build_gpsocket_frame(CARD_MSG_RESPONSE, CARD_MODE_PLAYBACK, cmd, chunk);
-                    conn.write_all(&frame).unwrap();
-                }
-            }
-            asked
-        });
-        (port, server)
+    fn the_flash_is_found_in_seconds_of_the_clip() {
+        let lumas = [12.0, 14.0, 13.0, 210.0, 212.0, 15.0];
+        assert_eq!(align_card_clip_by_flash(&lumas, 30.0), Some(0.1));
+        assert_eq!(align_card_clip_by_flash(&lumas, 0.0), None);
     }
 
     fn target(folder: &Path, port: u16) -> CardTarget {
         CardTarget {
-            address: "actioncam://127.0.0.1:8080?bind=10.0.0.2".into(),
+            address: "actioncam://127.0.0.1:8080?bind=127.0.0.1".into(),
             port,
             camera: "Side".into(),
             folder: folder.to_path_buf(),
@@ -494,12 +282,17 @@ mod tests {
     #[test]
     fn the_newest_card_clip_is_pulled_beside_the_take_and_lined_up_by_the_flash() {
         let dir = tempfile::tempdir().unwrap();
-        let (port, server) = card(
-            b"MOVI0002.MOV:9\nMOVI0010.MOV:9\nMOVI0001.MOV:9\0",
-            b"1080p-mp4",
-            2,
-        );
-        let target = target(dir.path(), port);
+        // Longer than one answer holds, and the list longer than one page.
+        let film: Vec<u8> = (0..5000u16).map(|n| n as u8).collect();
+        let mut files: Vec<FakeFile> = (1..=6).map(|n| FakeFile::film(n, b"older")).collect();
+        files.push(FakeFile::film(300, &film));
+        files.push(FakeFile {
+            code: b'J',
+            index: 301,
+            bytes: b"a photo".to_vec(),
+        });
+        let camera = FakeControl::start(files).unwrap();
+        let target = target(dir.path(), camera.port);
         assert_eq!(
             target.file(),
             dir.path().join("Dream - take 03 - Side card.mp4")
@@ -522,21 +315,29 @@ mod tests {
             assert!(std::time::Instant::now() < deadline, "the pull never ended");
             thread::sleep(Duration::from_millis(5));
         }
-        let asked = server.join().unwrap();
-        assert_eq!(asked[0], (CARD_CMD_LIST, Vec::new()));
-        assert_eq!(asked[1], (CARD_CMD_GET_FILE, b"MOVI0010.MOV".to_vec()));
         let PullStage::Done(file, sync) = pull.stage() else {
             panic!("{:?}", pull.stage());
         };
+        // Browse mode first, the list page by page from the last file seen, then the film by its
+        // number, and back to recording.
+        assert_eq!(
+            camera.asked(),
+            [
+                (GP_SET_MODE, vec![2]),
+                (GP_FILE_COUNT, vec![]),
+                (GP_FILE_LIST, vec![1, 0, 0]),
+                (GP_FILE_LIST, vec![0, 3, 0]),
+                (GP_FILE_LIST, vec![0, 6, 0]),
+                (GP_FILE_DATA, vec![44, 1]),
+                (GP_SET_MODE, vec![0]),
+            ]
+        );
         assert_eq!(file, target.file());
-        assert_eq!(std::fs::read(&file).unwrap(), b"1080p-mp4");
+        assert_eq!(std::fs::read(&file).unwrap(), film);
         assert_eq!(sync.flash, Some(4.0));
         assert!((sync.offset - 2.5).abs() < 1e-9);
         assert_eq!(Sync::read(&file), Some(sync));
-        assert!(!dir
-            .path()
-            .join("Dream - take 03 - Side card.recording.mp4")
-            .exists());
+        assert!(!part_of(&file).exists());
         assert_eq!(
             pull.stage().text(),
             "Pulled Dream - take 03 - Side card.mp4 off the card (flash at 4.00 s, +2.50 s)."
@@ -544,35 +345,47 @@ mod tests {
     }
 
     #[test]
-    fn a_card_with_no_clips_or_no_camera_is_said_plainly() {
+    fn a_clip_the_camera_filmed_as_avi_is_named_so_and_still_belongs_to_its_take() {
         let dir = tempfile::tempdir().unwrap();
-        let (port, server) = card(b"", b"", 1);
-        let stage = Mutex::new(PullStage::default());
+        let camera =
+            FakeControl::start(vec![FakeFile::film(1, b"RIFF\x10\0\0\0AVI LIST")]).unwrap();
         let fake = crate::record::FakeEncoders::default();
-        let why = pull(
-            &fake,
-            &target(dir.path(), port),
-            Duration::from_secs(5),
-            &stage,
-        )
-        .unwrap_err();
-        assert_eq!(why, "the camera's card has no clips");
-        server.join().unwrap();
-        // A clip the fake cannot read the pictures of: copied, with no flash found.
-        let (port, server) = card(b"MOVI0001.MOV", b"clip", 2);
-        let (file, sync) = pull(
-            &fake,
-            &target(dir.path(), port),
-            Duration::from_secs(5),
-            &stage,
-        )
-        .unwrap();
-        server.join().unwrap();
-        assert!(file.is_file());
+        let target = target(dir.path(), camera.port);
+        let stage = Mutex::new(PullStage::default());
+        let (file, sync) = pull(&fake, &target, Duration::from_secs(5), &stage).unwrap();
+        let name = "Dream - take 03 - Side card.avi";
+        assert_eq!(file, dir.path().join(name));
+        // The fake cannot read its pictures: copied all the same, with no flash found.
         assert_eq!(sync, Sync::default());
         assert_eq!(sync.text(), "no flash found");
+        assert_eq!(
+            super::super::takes::parse(name, "Dream"),
+            Some((3, Some("Side card".to_string())))
+        );
+    }
+
+    #[test]
+    fn a_card_with_no_clips_or_no_camera_is_said_plainly() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = crate::record::FakeEncoders::default();
+        let stage = Mutex::new(PullStage::default());
+        let why = |files: Vec<FakeFile>| {
+            let camera = FakeControl::start(files).unwrap();
+            let target = target(dir.path(), camera.port);
+            pull(&fake, &target, Duration::from_secs(5), &stage).unwrap_err()
+        };
+        assert_eq!(why(vec![]), "the camera's card has no clips");
+        let photo = FakeFile {
+            code: b'J',
+            index: 4,
+            bytes: b"a photo".to_vec(),
+        };
+        assert_eq!(why(vec![photo]), "the camera's card has no clips");
+        // A film with nothing in it leaves nothing behind.
+        assert_eq!(why(vec![FakeFile::film(7, b"")]), "MOVI0007 is empty");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
         // Nothing answers.
-        let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = closed.local_addr().unwrap().port();
         drop(closed);
         let why = pull(
@@ -582,7 +395,7 @@ mod tests {
             &stage,
         )
         .unwrap_err();
-        assert!(why.starts_with("connect to Sightline card socket"), "{why}");
+        assert!(why.contains("is not on the action camera's Wi-Fi"), "{why}");
         assert_eq!(
             PullStage::Failed(why.clone()).text(),
             format!("The card's clip could not be pulled: {why}.")
@@ -593,8 +406,8 @@ mod tests {
                 "Asking the camera's card for its clips.",
             ),
             (
-                PullStage::Fetching("MOVI0001.MOV".into()),
-                "Copying MOVI0001.MOV off the camera's card.",
+                PullStage::Fetching("MOVI0001".into()),
+                "Copying MOVI0001 off the camera's card.",
             ),
             (
                 PullStage::Lining,
@@ -605,27 +418,5 @@ mod tests {
             assert_eq!(stage.text(), text);
         }
         assert!(PullStage::Failed(String::new()).over());
-    }
-
-    #[test]
-    fn a_card_is_reached_at_its_camera_s_host() {
-        let at = |address: &str| CardTarget {
-            address: address.into(),
-            ..target(Path::new("takes"), 8081)
-        };
-        let local: SocketAddr = "127.0.0.1:8081".parse().unwrap();
-        assert_eq!(at("127.0.0.1").socket().unwrap(), local);
-        assert_eq!(at("127.0.0.1:8080").socket().unwrap(), local);
-        assert_eq!(
-            at("actioncam://127.0.0.1:8080?bind=1.2.3.4")
-                .socket()
-                .unwrap(),
-            local
-        );
-        assert_eq!(
-            at("").socket().unwrap(),
-            "192.168.100.1:8081".parse::<SocketAddr>().unwrap()
-        );
-        assert!(at("not a host name at all").socket().is_err());
     }
 }

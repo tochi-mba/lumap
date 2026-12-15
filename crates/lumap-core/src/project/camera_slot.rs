@@ -74,8 +74,15 @@ pub enum CameraKind {
         /// Optional local Wi-Fi adapter IP/interface name to bind to.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         adapter: Option<String>,
+        /// How much brighter (or, below zero, darker) than its own choice the camera is asked to
+        /// expose, in thirds of a stop within [`EXPOSURE_LIMIT`]. `None` leaves it as it is.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exposure: Option<i8>,
     },
 }
+
+/// The most an action camera's exposure can be moved either way, in thirds of a stop.
+pub const EXPOSURE_LIMIT: i8 = 6;
 
 impl CameraKind {
     /// Displayable device identifier or network address.
@@ -96,7 +103,9 @@ impl CameraKind {
     pub fn stream_key(&self) -> String {
         match self {
             Self::Device { device } => device.clone(),
-            Self::ActionCam { address, adapter } => {
+            Self::ActionCam {
+                address, adapter, ..
+            } => {
                 let raw = address.trim().trim_start_matches("actioncam://");
                 let base = if raw.is_empty() {
                     format!("{ACTIONCAM_ADDRESS}:8080")
@@ -154,6 +163,7 @@ impl CameraSlot {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -180,6 +190,7 @@ mod tests {
         let cam = |address: &str, adapter: Option<&str>| CameraKind::ActionCam {
             address: address.into(),
             adapter: adapter.map(str::to_string),
+            exposure: None,
         };
         // No address is the camera's own; a port given is kept; a name is no bind address.
         assert_eq!(cam("", None).stream_key(), "actioncam://192.168.100.1:8080");
@@ -219,5 +230,28 @@ mod tests {
             CameraRole::Main,
         );
         assert_eq!(webcam.hub_key(), "USB Cam");
+    }
+
+    #[test]
+    fn an_exposure_is_kept_in_the_show_and_a_show_without_one_still_opens() {
+        let mut side = slot(
+            CameraKind::ActionCam {
+                address: ACTIONCAM_ADDRESS.into(),
+                adapter: None,
+                exposure: Some(-4),
+            },
+            CameraRole::SecondView,
+        );
+        let kept = toml::to_string(&side).unwrap();
+        assert!(kept.contains("exposure = -4"), "{kept}");
+        assert_eq!(toml::from_str::<CameraSlot>(&kept).unwrap(), side);
+        // It is no part of what the camera is opened by: changing it opens nothing afresh.
+        assert_eq!(side.hub_key(), "actioncam://192.168.100.1:8080");
+        let before = kept.replace("exposure = -4", "");
+        if let CameraKind::ActionCam { exposure, .. } = &mut side.kind {
+            *exposure = None;
+        }
+        assert_eq!(toml::from_str::<CameraSlot>(&before).unwrap(), side);
+        assert!(!toml::to_string(&side).unwrap().contains("exposure"));
     }
 }

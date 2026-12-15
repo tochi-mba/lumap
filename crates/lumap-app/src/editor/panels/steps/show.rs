@@ -100,6 +100,9 @@ fn rows(cues: &[Cue], all_hits: bool, open: &BTreeSet<String>, live: Option<usiz
     out
 }
 
+/// The height kept for the running order under the recording card, in points.
+const RUNNING_ORDER: f32 = 200.0;
+
 /// The left panel on Show (Perform): switchable between Cues and the Scene Outliner. While the
 /// show is live it is the same list, locked: a cue can be sent with its GO, and storing,
 /// editing and reordering wait for the unlock.
@@ -154,8 +157,16 @@ pub fn cue_list(
             } else {
                 store_row(ui, editor, state);
                 countdown_settings(ui, editor);
-                super::record::card(ui, editor, state, actions);
-                super::record_cut::section(ui, editor, state, actions);
+                // The takes and the beat cut unfold to more than the window is high: they scroll,
+                // so their last button is never below it and the cues always have their place.
+                egui::ScrollArea::vertical()
+                    .id_salt("lumap-recording-scroll")
+                    .max_height((ui.available_height() - RUNNING_ORDER).max(120.0))
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        super::record::card(ui, editor, state, actions);
+                        super::record_cut::section(ui, editor, state, actions);
+                    });
             }
             running_order(ui, editor, state, now, locked);
         });

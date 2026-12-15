@@ -147,7 +147,7 @@ impl LumapApp {
              Windows to Extend (Win+P)."
                 .into()
         } else {
-            "Opened floating preview — pick a display in Step 1 → Setup → Display.".into()
+            "Opened floating preview — pick a display for it in Rig.".into()
         };
     }
 

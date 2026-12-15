@@ -44,8 +44,11 @@ impl Editor {
             self.path = Some(path.to_path_buf());
             self.reload_sources();
         }
-        autosave::discard(path);
-        autosave::discard_draft();
+        if self.recovery.as_deref() != Some(autosave::autosave_path(path).as_path()) {
+            autosave::discard(path);
+        }
+        // A draft that is not this show's may be the only copy of another: it stays.
+        self.drop_autosave();
         self.dirty = false;
         self.autosave.mark_saved(Instant::now());
         self.status = format!("saved {}", path.display());
@@ -70,8 +73,13 @@ impl Editor {
             };
             draft
         };
+        // One still on offer is somebody's unsaved work until they have said what to do with it.
+        if self.recovery.as_ref() == Some(&auto) {
+            return false;
+        }
         match self.project.save(&auto) {
             Ok(()) => {
+                self.autosaved = Some(auto);
                 self.autosave.mark_saved(now);
                 true
             }
@@ -200,6 +208,8 @@ impl Editor {
                 self.dirty = true;
                 self.reconcile_after_project_change(&prev);
                 self.reload_sources();
+                // Still the only copy until it is saved.
+                self.autosaved = Some(auto);
                 self.status = "recovered autosave; save to keep it".into();
                 true
             }
@@ -212,9 +222,19 @@ impl Editor {
 
     /// Declines the autosave on offer and deletes it.
     pub fn discard_recovery(&mut self) {
-        if self.recovery.take().is_some() {
-            if let Some(p) = &self.path {
-                autosave::discard(p);
+        // The file itself, not the one beside the open show: a show never saved has its draft
+        // in the settings folder.
+        if let Some(auto) = self.recovery.take() {
+            autosave::remove(&auto);
+        }
+    }
+
+    /// Deletes the autosave holding this editor's edits, now that they are saved or were given
+    /// up on purpose. One that is on offer again stays.
+    pub fn drop_autosave(&mut self) {
+        if let Some(auto) = self.autosaved.take() {
+            if self.recovery.as_ref() != Some(&auto) {
+                autosave::remove(&auto);
             }
         }
     }

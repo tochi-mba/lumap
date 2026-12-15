@@ -16,6 +16,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - *Steer with the camera*, a switch on the Game Mode card: a hand or a small bright light the camera sees plays the built-in games. Before, the camera opened for every game without asking, and a hand never steered one.
 - The camera's hand or light, the preview wall and the phone remote (*Up and down*, **Up**, **Down**) move a game's cursor up and down too, not only across. The phone shows each game's own name and score.
 - A game says when your room has too few surfaces for it (it splits the biggest) or more than it can use.
+- An action camera can be asked to film darker or brighter than it chooses (*Exposure of (id)* on its card, two stops either way), for a projected picture that comes out burnt white. The card shows what the camera says it uses. Not tried on a real camera yet.
+- An action camera's card says what its live picture costs before it is asked for (one picture each time the camera is switched on), that leaving its Wi-Fi ends it, when the camera cannot be reached, and when it *needs restarting* (its battery out and in). The go-live check and the lab tell that apart from a camera that is only late.
 - The phone remote's QR code opens an `https` page, so *Hold to talk* and the light sensor can work on a phone. The phone warns once about the certificate lumap made itself; the plain link stands under the QR code for a phone that will not go past that, and is what the QR code shows when the secure address cannot open.
 - *Mix in linear light*, a switch in a projector's *Colour & white balance* (`/output/<id>/linear_light`): layers add up the way light does, so a crossfade does not dip and soft edges and added layers keep their colour. It is off until you switch it on, because see-through layers come out brighter. Not yet judged on a real wall.
 
@@ -28,10 +30,15 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - The whole-room view and the companion's view of the wall take the projectors' pictures from the graphics card instead of drawing them again on the processor.
 - A projector's picture is drawn once however many places show it: the canvas, the stage and the monitors use what its window already drew, and a still scene is not drawn or blurred again at all.
 - Pictures, masks and effects nothing shows any more leave the graphics card after about twenty seconds, so a long session no longer fills its memory.
+- What is recorded without being asked is one choice, *Record shows*, on the Recording card and in Settings: *Never*, *Ticked in the playlist* (as before, the default) or *Every live show* (what *Record every show* was). *Every live show* now films a playlist too, from going live until the show is left, and *Never* also holds for shows ticked in the playlist.
 
 ### Fixed
 
 - A second controller that is only switched on no longer joins a game: it plays from its first press. A light the camera saw once no longer steers a game for ever.
+- When an action camera's live picture ends, the log says how long it ran, what it carried, and whether the camera still answered.
+- An action camera's picture that arrives cut short is plain grey below the cut, not filled with a made-up checkered pattern, and the log says what the first picture is made of and whether its data covers the whole of it.
+- An action camera is reached through the Wi-Fi adapter its camera slot names, so two action cameras on two adapters are no longer taken for one.
+- *Pull 1080p SD card clip* speaks the action camera's own card protocol, down the connection its picture uses, and says beforehand that the live picture then ends until the camera's battery has been out. An AVI clip keeps its ending. Not tried on a real camera yet.
 - Words the companion speaks can no longer run as a command on the computer. They were pasted into a script in which curly quotes count as real ones, and a phone link, a program on the network or an AI's answer could send them; a sentence with a curly apostrophe also went unspoken. They are now handed over as data only.
 - A guest's link to the phone remote can no longer be used to guess the PIN of the full remote without limit.
 - With *Keep the room running (start with Windows)* the room's clock runs: the scenes, sunset and timed automations stayed at the hour the computer started.
@@ -42,6 +49,15 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A haptic clip saved with the show plays by name from a game or OSC (`/game/rumble clip:<name>`); before, only the presets did.
 - A request the phone remote refuses from another page no longer writes the link's token to the log.
 - The exported companion SDK and MCP files point at the server's address; they had the link's token in the middle of it.
+- The Recording card with its takes and beat cut scrolls when it is higher than the window: *Make the beat cut* could end up below the bottom edge, and the running order with it.
+- The editor's first window is whole on a laptop scaled to 125 %: it opened with the status bar under the taskbar. It now opens in the middle of its display, above the taskbar, or maximised where 1280x760 does not fit, and from then on at the size it was last given.
+- *Controller located on ...* goes with the surface, the projector or the scan it was found by, and no show opens with it: a show could name a surface it never had.
+- Buttons and messages name the workspaces as they are called: *Open Rig*, *Open Design*, *See them in Design*, "Scan this projector in Rig first". Some still said Setup, Map or Step 4.
+- The start page reads plainly: the displays it found are named with their size and which one this screen is, the steps light up in order as they are done, and "1 projector" is no longer "1 projector(s)".
+- *Create 1 projector* on the start page (and *Create 2 projectors*, and so on) makes a new show with exactly the projectors it found, each on its own display. It added them to the demo, which left two projectors on one display in a show called "Two projector demo".
+- *Recover autosave?* no longer comes back at every start. **Discard** did not delete the draft of a show that was never saved, and closing with *Quit without saving* left the autosave behind. Saving one show also no longer deletes the draft of another, and an autosave on offer is never written over.
+- The colour picker keeps its gradients while projector windows or the detached simulator are open. They came out blank, with a `Missing texture` warning in the log for each, every frame.
+- A click is no longer lost when the pointer comes back to the very spot it left. Windows tells lumap nothing of such a return, so a second click on one button (*Open window*, then *Close window* in the same place) did nothing until the pointer moved by a pixel.
 - A projector window fills its display again. It was never sent full screen (since 2026-12-12), so on a laptop scaled to 125 % it sat a fifth too low, with the desktop showing above it and the taskbar over it. A window that does not take full screen is now asked again. While one still falls short, the status pill and the stage view say it is not full screen instead of calling it live full screen.
 - A show or ambient room with a room widget in it (moon and sun, breath pacer, timer, any of them) can be opened again. lumap wrote the widget's source with two `kind` keys, which no reader accepts, so the saved show and its autosave were refused. Files already written that way open too.
 - A controller that goes away can no longer freeze lumap. Rumble and light bar commands went to the controller helper from the frame loop, which waited for ever once the helper stopped reading; they now go through a thread of their own.

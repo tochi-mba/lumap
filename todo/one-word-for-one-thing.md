@@ -8,7 +8,7 @@ files: [crates/lumap-app/src/editor/panels/shell.rs, crates/lumap-session/src/st
 depends: []
 added: 2026-12-15
 ---
-Take todo/ui-labels-old-step-names.md with it.
+The old workspace names (Setup, Map, Step 4) are gone from the screens (2026-12-15).
 
 What is wrong: **Guidance that is not true.**
 - Ambient promises "Smart lights" twice (`panels/shell.rs:78, 127`). There is no smart light
@@ -35,9 +35,7 @@ show; **Black** and **Light again**; **Room** (a saved spot or mapping); **Songs
 (several shows); **Assistant**; **Check the picture**; **Put it back**; **Practice wall** (Wall
 Sim). Put them in one `words.rs` of constants, and let `cargo xtask check-docs` fail on the old
 ones in on-screen strings and on two or more spaces inside a string. Remove the smart lights
-promise. Files: `panels/**`, `state/readiness.rs`, `docs/glossary.md`, `xtask`. Needs:
-`todo/ui-labels-old-step-names`; add to it `live.rs:279`, `displays.rs:150`, `scan/done.rs:131,
-658`. Risk and fallback: people know the old words, so `Ctrl+K` still finds by them. Done when:
+promise. Files: `panels/**`, `state/readiness.rs`, `docs/glossary.md`, `xtask`. Risk and fallback: people know the old words, so `Ctrl+K` still finds by them. Done when:
 the check passes and the manual uses the same list. Size: medium. Value 3. Sure 4.
 
 Paths are under crates/ unless they start with docs/ or todo/; `state/` is
