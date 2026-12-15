@@ -33,14 +33,14 @@ pub fn marks(ui: &egui::Ui, painter: &egui::Painter, lamps: &[(Pos2, &RoomLamp)]
             |text: String| painter.layout_no_wrap(text, egui::FontId::proportional(11.0), colour);
         let clip = painter.clip_rect();
         let whole = written(name_of(lamp));
-        let (tag, galley) = match free_spot(*at, whole.size(), clip, &busy) {
-            Some(tag) => (tag, whole),
-            None => {
-                let short = written(shortened(&name_of(lamp)));
-                let tag = free_spot(*at, short.size(), clip, &busy);
-                let tag = tag.unwrap_or_else(|| spots(*at, short.size(), clip)[0]);
-                (tag, short)
-            }
+        let place = free_spot(*at, whole.size(), clip, &busy);
+        let (tag, galley) = if let Some(tag) = place {
+            (tag, whole)
+        } else {
+            let short = written(shortened(&name_of(lamp)));
+            let place = free_spot(*at, short.size(), clip, &busy);
+            let tag = place.unwrap_or_else(|| spots(*at, short.size(), clip)[0]);
+            (tag, short)
         };
         busy.push(tag);
         painter.rect_filled(tag, 3.0, crate::theme::INK.gamma_multiply(0.78));
