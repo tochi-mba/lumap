@@ -124,29 +124,21 @@ pub fn pill(ui: &mut egui::Ui, editor: &Editor, key: &str) {
 }
 
 /// On a camera's card: what it looks at, whether it sees the wall, and the check.
-pub fn row(
-    ui: &mut egui::Ui,
-    editor: &Editor,
-    state: &PanelState,
-    actions: &mut Actions,
-    (key, name): (&str, &str),
-) {
+pub fn row(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions, (key, name): (&str, &str)) {
     let looks_at = editor.project.camera.looks_at(key);
     ui.horizontal_wrapped(|ui| {
         pill(ui, editor, key);
         if looks_at == LooksAt::Wall {
-            ui.add_enabled_ui(state.sees.now.is_none(), |ui| {
-                let check = named_button(ui, CHECK, &format!("Check what {name} sees"));
-                if check
-                    .on_hover_text(
-                        "The projectors show large squares that swap for about 7 seconds each, \
+            let check = named_button(ui, CHECK, &format!("Check what {name} sees"));
+            if check
+                .on_hover_text(
+                    "The projectors show large squares that swap for about 7 seconds each, \
                          and lumap looks for them in this camera's picture",
-                    )
-                    .clicked()
-                {
-                    actions.check_sees = Some(key.to_string());
-                }
-            });
+                )
+                .clicked()
+            {
+                actions.check_sees = Some(key.to_string());
+            }
             if editor.sees_wall(key) == Sees::No
                 && named_button(
                     ui,

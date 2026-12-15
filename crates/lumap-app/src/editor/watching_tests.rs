@@ -133,7 +133,7 @@ fn nothing_reads_the_chosen_device_past_the_camera_with_the_role() {
                 }
                 continue;
             }
-            if !name.ends_with(".rs") || name.ends_with("tests.rs") {
+            if path.extension().is_none_or(|e| e != "rs") || name.ends_with("tests.rs") {
                 continue;
             }
             let text = std::fs::read_to_string(&path).unwrap();

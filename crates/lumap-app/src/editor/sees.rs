@@ -4,7 +4,7 @@
 use super::panels::steps::sees::{SeesAnswer, SeesAsk, SeesNow};
 use super::scan::Kind;
 use super::{panels, LumapApp};
-use lumap_core::project::LooksAt;
+use lumap_core::project::{CameraSlot, LooksAt};
 use lumap_session::sighting::{Check, Sees};
 use lumap_sources::camera_hub::CameraStatus;
 use lumap_sources::live_input::camera::actioncam::{self, Life};
@@ -38,7 +38,7 @@ impl LumapApp {
     fn cameras_to_ask(&mut self) -> Vec<String> {
         let main = self.camera_device();
         let setup = &self.editor.project.camera;
-        let extra = setup.view_cameras().into_iter().map(|s| s.hub_key());
+        let extra = setup.view_cameras().into_iter().map(CameraSlot::hub_key);
         let mut keys: Vec<String> = Vec::new();
         for key in main.into_iter().chain(extra) {
             let unasked = key.starts_with("actioncam://")
@@ -260,7 +260,7 @@ impl LumapApp {
             return;
         }
         let mut keys: Vec<String> = (self.editor.project.camera.views.iter())
-            .map(|s| s.hub_key())
+            .map(CameraSlot::hub_key)
             .collect();
         keys.extend(self.camera_device());
         for key in keys {

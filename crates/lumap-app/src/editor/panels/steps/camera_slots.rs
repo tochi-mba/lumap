@@ -115,7 +115,7 @@ fn slot_row(
                 });
             }
         });
-        super::sees::row(ui, editor, state, actions, (&slot.hub_key(), &slot.name));
+        super::sees::row(ui, editor, actions, (&slot.hub_key(), &slot.name));
         view_row(ui, editor, slot);
         super::beam_ui::beam_row(ui, editor, slot);
         ui.label(

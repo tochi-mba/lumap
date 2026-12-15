@@ -12,6 +12,7 @@ use lumap_core::geom::Vec2;
 use std::time::{Duration, Instant};
 
 /// What the parts of the show ask of the cameras in this frame.
+#[allow(clippy::struct_excessive_bools)]
 struct Asked {
     spot: bool,
     /// Hands at the desk's own camera, and which camera that is.
