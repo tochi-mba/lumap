@@ -4,7 +4,7 @@ title: New 3D piece: Round the Lamp, moons that go behind a real object and cros
 status: open
 priority: 2
 area: library
-files: [crates/lumap-sources/src/illusion.rs, crates/lumap-sources/src/bands.rs, crates/lumap-session/src/room.rs, docs/room-effects.md]
+files: [crates/lumap-sources/src/illusion.rs, crates/lumap-sources/src/bands.rs, crates/lumap-session/src/room.rs, docs/design/creatures-and-illusions.md]
 depends: [creatures-one-mind-roads-and-cover]
 added: 2026-12-15
 ---

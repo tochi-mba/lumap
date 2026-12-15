@@ -4,7 +4,7 @@ title: New room effect: Play the room, a bar of light plays your shelves, corner
 status: open
 priority: 2
 area: library
-files: [crates/lumap-vision/src/trace.rs, crates/lumap-sources/src/soundscape.rs, crates/lumap-sources/src/audio/mixer.rs, crates/lumap-core/src/project/camera.rs, docs/room-effects.md]
+files: [crates/lumap-vision/src/trace.rs, crates/lumap-sources/src/soundscape.rs, crates/lumap-sources/src/audio/mixer.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
 depends: [ledges-that-lean]
 added: 2026-12-15
 ---

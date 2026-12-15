@@ -4,7 +4,7 @@ title: New widget: The door vine, one leaf for each day you kept a habit
 status: open
 priority: 3
 area: library
-files: [crates/lumap-sources/src/widget/habit.rs, crates/lumap-vision/src/room_fx/vines.rs, crates/lumap-core/src/project/widget.rs, docs/widgets.md]
+files: [crates/lumap-sources/src/widget/habit.rs, crates/lumap-vision/src/room_fx/vines.rs, crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
 depends: []
 added: 2026-12-15
 ---

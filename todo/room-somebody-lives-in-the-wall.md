@@ -4,7 +4,7 @@ title: New room effect: Somebody lives in the wall, a lamp moves about behind th
 status: open
 priority: 2
 area: library
-files: [crates/lumap-session/src/vision.rs, crates/lumap-sources/src/ambient_sound.rs, crates/lumap-core/src/project/camera.rs, docs/room-effects.md]
+files: [crates/lumap-session/src/vision.rs, crates/lumap-sources/src/ambient_sound.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
 depends: []
 added: 2026-12-15
 ---

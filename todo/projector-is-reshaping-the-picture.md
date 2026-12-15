@@ -4,7 +4,7 @@ title: lumap says when the projector itself bends the picture, and what to press
 status: open
 priority: 2
 area: scan
-files: [docs/manual.md]
+files: [docs/rig/projectors.md]
 depends: [depth-from-one-scan]
 added: 2026-12-15
 ---

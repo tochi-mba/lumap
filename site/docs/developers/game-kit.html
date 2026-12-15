@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Make a game in Unity, Godot or another engine that plays on the room.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="The game kit - lumap docs - REX Technologies">
+  <meta property="og:description" content="Make a game in Unity, Godot or another engine that plays on the room.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/developers/game-kit.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/developers/game-kit.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>The game kit - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details open><summary>Developers</summary><ul>
+            <li><a href="game-kit.html" aria-current="page">The game kit</a></li>
+            <li><a href="unity.html">Unity, step by step</a></li>
+            <li><a href="companion.html">The companion API</a></li>
+            <li><a href="companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="mcp.html">MCP</a></li>
+            <li><a href="lab.html">The lab</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#export-complete-game-kit">Export Complete Game Kit...</a></li>
+          <li class="level-2"><a href="#stagejson-version-2">stage.json version 2</a></li>
+          <li class="level-2"><a href="#auto-sync-stagejson">Auto-sync stage.json</a></li>
+          <li class="level-2"><a href="#spout-the-feed-and-osc">Spout, the feed and OSC</a></li>
+          <li class="level-2"><a href="#the-controller-light-bar-from-a-game">The controller light bar from a game</a></li>
+          <li class="level-2"><a href="#what-only-the-real-rig-shows">What only the real rig shows</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#developers">Developers</a></li><li aria-current="page">The game kit</li></ol></nav>
+<h1 id="the-game-kit">The game kit</h1>
+<p>Make a game in Unity, Godot or another engine that plays on the room.</p>
+<p>For people making their own game (Unity, Godot or another engine) that plays on the room's
+mapped surfaces. Everything is under <strong>Interactive -&gt; Game Mode -&gt; For game developers</strong>.</p>
+<h2 id="export-complete-game-kit">Export Complete Game Kit... <a class="heading-link" href="#export-complete-game-kit" aria-label="Link to: Export Complete Game Kit..."><span aria-hidden="true">#</span></a></h2>
+<p>The button opens a dialog:</p>
+<ul>
+<li><strong>Packs</strong>: <em>Baked warps for every projector</em>, <em>Unity Built-in pipeline</em>, <em>Unity URP</em>,
+<em>Unity HDRP</em>, <em>Godot 4</em>. All are ticked to start with.</li>
+<li><strong>Surface roles</strong>: a <em>Role of &lt;surface&gt;</em> menu for each surface. <em>Auto (...)</em> keeps the role
+the surface's name suggests (a surface called <code>door-left</code> is a door); any other choice is kept
+with the show (<code>[game.surface_roles]</code>), undoes like any edit, and follows a rename. Room
+Breaker uses the same roles: a portal warps the ball, a door unlocks.</li>
+<li><strong>Choose a folder and export the kit</strong> asks for a folder and writes:</li>
+</ul>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Export Complete Game Kit..."><table class="api-table">
+<thead><tr><th scope="col">File</th><th scope="col">What it is</th></tr></thead>
+<tbody>
+<tr><td><code>stage.json</code></td><td>The room for a game, version 2 (below).</td></tr>
+<tr><td><code>stage_template.png</code></td><td>Every surface to scale, to line a scene up on.</td></tr>
+<tr><td><code>baked_warp.json</code>, <code>warp_&lt;projector&gt;.png</code>, <code>blend_&lt;projector&gt;.png</code></td><td>Each projector's warp (16-bit positions split over two bytes) and edge blend, to play mapped without lumap running.</td></tr>
+<tr><td><code>unity/*.cs</code></td><td><code>LumapStage</code> (loads stage.json, sizes the RenderTexture, reloads on change), <code>LumapVisionOsc</code> (camera and phone gamepad over OSC), <code>LumapHaptics</code> (rumble and light bar), <code>LumapBakedWarpBinder</code> (feeds a warp material), <code>LumapRoomBreaker</code>.</td></tr>
+<tr><td><code>unity/builtin</code>, <code>unity/urp</code>, <code>unity/hdrp</code></td><td>The baked warp shader for each pipeline.</td></tr>
+<tr><td><code>godot/</code></td><td><code>lumap_stage.gd</code>, <code>lumap_osc.gd</code> and <code>lumap_baked_warp.gdshader</code>.</td></tr>
+<tr><td><code>README.md</code></td><td>What is in the kit, for this room: canvas size, Spout name, ports, each surface's role.</td></tr>
+</tbody></table></div>
+<p>From the command line: <code>lumap export-stage &lt;show&gt; --out &lt;folder&gt; --complete</code>.</p>
+<h2 id="stagejson-version-2">stage.json version 2 <a class="heading-link" href="#stagejson-version-2" aria-label="Link to: stage.json version 2"><span aria-hidden="true">#</span></a></h2>
+<p>On top of version 1 (canvas size, Spout sender, Vision OSC port, each surface's <code>bounds</code>,
+<code>corners</code> and <code>aspect_ratio</code>), each surface has <code>corners_flat</code> (the four corners as eight
+numbers: Unity's <code>JsonUtility</code> cannot read nested arrays), <code>masks</code> (each with <code>points</code> and
+<code>points_flat</code> on the stage, <code>feather</code> and <code>subtract</code>), its <code>role</code> and <code>role_auto</code> (true when the
+role is only what the name suggests). The file also has:</p>
+<ul>
+<li><code>controller</code>: <code>located</code>, <code>stage_x</code>, <code>stage_y</code>, <code>surface_id</code>, <code>confidence</code>, always present
+(the nested <code>controller_location</code> stays for other readers). With lamps in the room it is the
+first of them.</li>
+<li><code>lamps</code>: every controller that stands in the room as a lamp, each with <code>number</code>, <code>located</code>,
+<code>stage_x</code>, <code>stage_y</code>, <code>surface_id</code> and <code>confidence</code>. <code>/game/lamp/&lt;number&gt;/rgb</code> colours that one.</li>
+<li><code>room_features</code>: what the room scans found (ledges, lips, corners, clutter to keep dark),
+each with <code>kind</code>, <code>output_id</code>, <code>outline_flat</code> on the stage, <code>keep_dark</code> and <code>score</code>.</li>
+<li><code>safe_map</code>, once the AI Companion has mapped the wall: the legibility grid of one projector
+(<code>width</code>, <code>height</code>, <code>legibility</code> and <code>cells</code> row by row from the top) and its best <code>spots</code>
+on the stage.</li>
+</ul>
+<p>A version 1 file still reads: every new field has a default.</p>
+<h2 id="auto-sync-stagejson">Auto-sync stage.json <a class="heading-link" href="#auto-sync-stagejson" aria-label="Link to: Auto-sync stage.json"><span aria-hidden="true">#</span></a></h2>
+<p>After a first export, <em>Auto-sync stage.json</em> rewrites <code>stage.json</code> in that folder whenever the
+room changes (a surface moved, a mask drawn, a role chosen); lumap looks once a second and
+writes only when something changed. <code>LumapStage</code> (Unity) and <code>LumapStage</code> (Godot) read it again
+within a second.</p>
+<h2 id="spout-the-feed-and-osc">Spout, the feed and OSC <a class="heading-link" href="#spout-the-feed-and-osc" aria-label="Link to: Spout, the feed and OSC"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><em>Found Spout senders</em> lists the senders on this PC (while Game Mode is on, on Windows);
+picking one makes it the <em>Spout sender</em>.</li>
+<li>Under the status line: <em>Feed 1920x1080 at 60 fps</em>, the size and rate the game's picture
+arrives at, or <em>no new frames</em> when it stalls.</li>
+<li><em>OSC monitor</em> lists what came in on lumap's OSC port and what went to the game (Vision OSC
+and the phone gamepad), with the counts both ways. A warning shows when lumap's own OSC port
+could not open, or when the Vision OSC port is lumap's own port.</li>
+</ul>
+<h2 id="the-controller-light-bar-from-a-game">The controller light bar from a game <a class="heading-link" href="#the-controller-light-bar-from-a-game" aria-label="Link to: The controller light bar from a game"><span aria-hidden="true">#</span></a></h2>
+<p><code>/game/lightbar</code> with a colour (a name, <code>black</code>, <code>#RRGGBB</code>, <code>r,g,b</code> or <code>r,g,b,on,off</code>) holds the
+controller's light bar while the game runs, above the Room Lamp, at the lamp's brightness. It is
+never saved into the show and never undone: the Room Lamp settings stay as they were. <code>off</code>,
+<code>release</code>, <code>false</code> or <code>0</code> hands the light back to the Room Lamp, and so does switching Game Mode
+off. A blackout still darkens it. The Unity and Godot helpers send <code>release</code> when the game stops.</p>
+<h2 id="what-only-the-real-rig-shows">What only the real rig shows <a class="heading-link" href="#what-only-the-real-rig-shows" aria-label="Link to: What only the real rig shows"><span aria-hidden="true">#</span></a></h2>
+<p>Built and tested without the engines or a Spout sender here; check on the rig:</p>
+<ul>
+<li>The URP and HDRP shaders compile and warp in Unity 2022.3 / Unity 6 (URP's Full Screen Pass
+Renderer Feature, HDRP's Fullscreen Custom Pass), and the Godot shader in Godot 4.</li>
+<li><em>Found Spout senders</em> listing a running Unity or Godot sender on Windows.</li>
+</ul>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="unity.html">Unity, step by step</a><span>Send your Unity game to lumap and draw on the real walls.</span></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a><span>Start a built-in game on your wall, pause it, and set how hard it is.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="../reference/whats-new/0-12.html"><span>Previous</span>What's new in lumap 0.12</a>
+            <a class="next" rel="next" href="unity.html"><span>Next</span>Unity, step by step</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/game-kit.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20game%20kit&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fgame-kit.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.14.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+</body>
+</html>

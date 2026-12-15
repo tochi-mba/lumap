@@ -4,7 +4,7 @@ title: New room effect: A child's drawing of your room, the whole room in crayon
 status: open
 priority: 2
 area: library
-files: [crates/lumap-sources/src/room_edges.rs, crates/lumap-vision/src/room_view.rs, crates/lumap-vision/src/facets/mod.rs, crates/lumap-app/src/editor/panels/steps/roomview.rs, crates/lumap-core/src/project/camera.rs, docs/room-effects.md]
+files: [crates/lumap-sources/src/room_edges.rs, crates/lumap-vision/src/room_view.rs, crates/lumap-vision/src/facets/mod.rs, crates/lumap-app/src/editor/panels/steps/roomview.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
 depends: []
 added: 2026-12-15
 ---

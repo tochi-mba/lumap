@@ -4,7 +4,7 @@ title: New 3D piece: The Weight, an iron ball swings from your shelf and comes b
 status: open
 priority: 3
 area: library
-files: [crates/lumap-session/src/room/light_fx.rs, crates/lumap-vision/src/paint/light.rs, crates/lumap-session/src/room.rs, docs/room-effects.md]
+files: [crates/lumap-session/src/room/light_fx.rs, crates/lumap-vision/src/paint/light.rs, crates/lumap-session/src/room.rs, docs/design/creatures-and-illusions.md]
 depends: [ledges-that-lean, media-photos-on-a-line]
 added: 2026-12-15
 ---

@@ -4,7 +4,7 @@ title: New room effect: Tip the room, grains of light pour off your shelves when
 status: open
 priority: 2
 area: library
-files: [crates/lumap-session/src/room/solids.rs, crates/lumap-sources/src/live_input/gamepad/mod.rs, crates/lumap-core/src/project/camera.rs, docs/room-effects.md]
+files: [crates/lumap-session/src/room/solids.rs, crates/lumap-sources/src/live_input/gamepad/mod.rs, crates/lumap-core/src/project/camera.rs, docs/design/room-effects.md]
 depends: [ledges-that-lean]
 added: 2026-12-15
 ---

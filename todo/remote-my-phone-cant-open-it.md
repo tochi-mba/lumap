@@ -4,7 +4,7 @@ title: 'My phone can't open it': one button finds what is wrong and offers the f
 status: open
 priority: 2
 area: remote
-files: [docs/troubleshooting.md, docs/requirements.md, crates/lumap-control/src/platform.rs, crates/lumap-control/src/web/nics.rs, crates/lumap-control/src/web/mod.rs, crates/lumap-app/src/editor/panels/steps/controllers.rs]
+files: [docs/reference/troubleshooting.md, docs/reference/requirements.md, crates/lumap-control/src/platform.rs, crates/lumap-control/src/web/nics.rs, crates/lumap-control/src/web/mod.rs, crates/lumap-app/src/editor/panels/steps/controllers.rs]
 depends: []
 added: 2026-12-15
 ---
