@@ -702,14 +702,7 @@ pub(in crate::editor::panels) fn room_spots_menu_items(
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.push_id(("rm-spot", &m.slug), |ui| {
-                    let del = ui
-                        .small_button("×")
-                        .on_hover_text(format!("Remove saved spot {}", m.name));
-                    let lbl = format!("Remove saved spot {}", m.name);
-                    del.widget_info(move || {
-                        egui::WidgetInfo::labeled(egui::Role::Button, true, lbl.clone())
-                    });
-                    if del.clicked() {
+                    if super::delete_room::button(ui, m) {
                         actions.delete_mapping = Some(m.slug.clone());
                         if close_on_pick {
                             ui.close();

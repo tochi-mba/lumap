@@ -401,6 +401,12 @@ pub enum Pending {
     NewForDisplays,
     /// Open this project.
     Open(PathBuf),
+    /// Start a new show from this saved room.
+    StartFromSpot(PathBuf),
+    /// Start from the demo with this many projectors.
+    Demo(usize),
+    /// Play the playlist from this entry.
+    Playlist(usize),
 }
 
 /// Geometry operations offered by the Align menu.

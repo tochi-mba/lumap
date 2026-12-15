@@ -74,6 +74,16 @@ impl Editor {
         }
     }
 
+    /// Puts edits nobody saved into the autosave before this show is replaced without a
+    /// question, as a playlist does between its shows. They are offered when it is opened again.
+    pub fn keep_unsaved(&mut self) {
+        if self.dirty {
+            if let Err(e) = self.write_autosave(Instant::now()) {
+                log::warn!("autosave before the next show: {e}");
+            }
+        }
+    }
+
     /// Writes the autosave now. `Ok(false)` when there is nowhere to write it, or the file is
     /// one still on offer.
     fn write_autosave(&mut self, now: Instant) -> Result<bool, String> {

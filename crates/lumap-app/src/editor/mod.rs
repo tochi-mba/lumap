@@ -115,36 +115,44 @@ fn untitled_show() -> Editor {
     editor
 }
 
-/// Runs the editor until the window closes.
-pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
-    let (settings, settings_trouble) = Settings::load_saying();
+/// The show lumap starts with, with an autosave of it on offer, or with what was open put back
+/// after lumap started itself again.
+fn first_show(launch: &Launch, settings: &Settings) -> anyhow::Result<Editor> {
     // `lumap show` with no file: the show opened last.
     let last = launch
         .show
         .then(|| settings.existing_recent().into_iter().next());
-    let editor = with_room_file(match launch.project.as_ref().or(last.flatten().as_ref()) {
-        Some(path) => {
-            let mut editor = Editor::open(path)?;
-            if let Some(auto) = crate::autosave::recoverable(path) {
-                editor.status = format!("autosave found: {}", auto.display());
-                editor.recovery = Some(auto);
+    Ok(with_room_file(
+        match launch.project.as_ref().or(last.flatten().as_ref()) {
+            Some(path) => {
+                let mut editor = Editor::open(path)?;
+                if let Some(auto) = crate::autosave::recoverable(path) {
+                    editor.status = format!("autosave found: {}", auto.display());
+                    editor.recovery = Some(auto);
+                }
+                if let Some(resumed) = &launch.resumed {
+                    resume(&mut editor, resumed);
+                }
+                editor
             }
-            if let Some(resumed) = &launch.resumed {
-                resume(&mut editor, resumed);
+            None if launch.new_show && launch.resumed.is_none() => {
+                Editor::new(Project::default(), None)
             }
-            editor
-        }
-        None if launch.new_show && launch.resumed.is_none() => {
-            Editor::new(Project::default(), None)
-        }
-        None => {
-            let mut editor = untitled_show();
-            if let Some(resumed) = &launch.resumed {
-                resume(&mut editor, resumed);
+            None => {
+                let mut editor = untitled_show();
+                if let Some(resumed) = &launch.resumed {
+                    resume(&mut editor, resumed);
+                }
+                editor
             }
-            editor
-        }
-    });
+        },
+    ))
+}
+
+/// Runs the editor until the window closes.
+pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
+    let (settings, settings_trouble) = Settings::load_saying();
+    let editor = first_show(launch, &settings)?;
     let mut launch_for_app = launch.clone();
     // With no show to go live with, the editor opens instead of the demo going live.
     launch_for_app.show &= editor.path.is_some();
@@ -538,12 +546,14 @@ impl LumapApp {
         }
     }
 
-    /// Carries out an action the user confirmed (or that needed no confirmation).
-    pub fn perform(&mut self, action: Pending) {
+    /// Carries out an action the user confirmed (or that needed no confirmation). False when it
+    /// could not be done and the open show is still there.
+    pub fn perform(&mut self, action: Pending) -> bool {
         match action {
             Pending::Close => {
                 self.close_confirmed = true;
                 self.editor.osc = None;
+                true
             }
             Pending::InstallUpdate => {
                 if let Some(message) = self.updater.request(
@@ -557,6 +567,7 @@ impl LumapApp {
                 if self.updater.closing {
                     self.close_confirmed = true;
                 }
+                self.close_confirmed
             }
             Pending::New => {
                 self.record_ends_with_its_show();
@@ -569,12 +580,23 @@ impl LumapApp {
                 self.editor.preserve_room_ambient_from(&old);
                 self.canvas.reset_view();
                 self.panels.home = true;
+                true
             }
             Pending::NewKeepOutputs => {
                 self.reset_placed_check();
                 let _ = lab::rig::new(self, Some(lumap_control::lab::Keep::Outputs));
+                true
             }
-            Pending::NewForDisplays => self.new_show_for_displays(),
+            Pending::NewForDisplays => {
+                self.new_show_for_displays();
+                true
+            }
+            Pending::StartFromSpot(path) => self.start_from_spot(&path),
+            Pending::Demo(count) => {
+                self.load_demo_show(count);
+                true
+            }
+            Pending::Playlist(entry) => self.play_playlist_from(entry, Instant::now()),
             Pending::Open(path) => match Editor::open_with(&path, self.editor.cameras.clone()) {
                 Ok(mut e) => {
                     self.record_ends_with_its_show();
@@ -589,8 +611,12 @@ impl LumapApp {
                     self.panels.home = false;
                     self.set_initial_workspace();
                     self.note_recent();
+                    true
                 }
-                Err(e) => self.panels.error = Some(format!("{}: {e}", path.display())),
+                Err(e) => {
+                    self.panels.error = Some(format!("{}: {e}", path.display()));
+                    false
+                }
             },
         }
     }
@@ -632,11 +658,37 @@ impl LumapApp {
     /// after all (the other show would not open), the autosave stays with it.
     pub fn perform_without_saving(&mut self, action: Pending) {
         let given_up = self.editor.autosaved.take();
-        self.perform(action);
-        if self.editor.dirty && !self.close_confirmed {
+        if !self.perform(action) {
             self.editor.autosaved = given_up;
         } else if let Some(auto) = given_up.filter(|a| self.editor.recovery.as_ref() != Some(a)) {
             crate::autosave::remove(&auto);
+        }
+    }
+
+    /// Closing a live show takes two presses, as leaving it with Escape does: the first is
+    /// held and says so. True while this frame's close is held.
+    fn hold_close_of_a_live_show(&mut self, ctx: &egui::Context, now: Instant) -> bool {
+        if !self.editor.show_mode {
+            self.live.close_of_show = live::CloseOfShow::Running;
+            return false;
+        }
+        if !ctx.input(|i| i.viewport().close_requested()) || self.close_confirmed {
+            return false;
+        }
+        match self.live.close_of_show {
+            live::CloseOfShow::Agreed => false,
+            live::CloseOfShow::Asked(at)
+                if now.saturating_duration_since(at) <= live::CLOSE_AGAIN =>
+            {
+                self.live.close_of_show = live::CloseOfShow::Agreed;
+                false
+            }
+            _ => {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.live.close_of_show = live::CloseOfShow::Asked(now);
+                self.editor.status = "The show is running. Close again to stop it.".into();
+                true
+            }
         }
     }
 

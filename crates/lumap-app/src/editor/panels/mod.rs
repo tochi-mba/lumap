@@ -127,8 +127,12 @@ pub struct Actions {
     pub apply_mapping: Option<PathBuf>,
     /// Start a new show pre-mapped from a saved `.lumap-map.toml` spot.
     pub start_from_mapping: Option<PathBuf>,
-    /// Delete a saved spot from the user library by slug.
+    /// Ask whether to delete a saved spot from the user library, by slug.
     pub delete_mapping: Option<String>,
+    /// Delete this saved spot: the person said so.
+    pub delete_room: Option<crate::mappings::SavedMapping>,
+    /// Bring back the saved spot deleted last.
+    pub bring_back_room: bool,
     /// Export current mapping via a file dialog.
     pub export_mapping: bool,
     /// Import a mapping file via a file dialog onto the current show.
@@ -452,6 +456,10 @@ pub struct PanelState {
     pub lab: crate::editor::lab::activity::LabUiState,
     /// Whether the top-bar Output Status Pill & Monitor Picker popover is open.
     pub output_popover_open: bool,
+    /// The saved room the person is asked about before it is deleted.
+    pub ask_delete_room: Option<crate::mappings::SavedMapping>,
+    /// The saved room deleted last in this session, which can be brought back.
+    pub deleted_room: Option<crate::mappings::SavedMapping>,
     /// Leave the Welcome screen after the current Unsaved Changes prompt resolves.
     pub leave_home_after_pending: bool,
     /// Multi-show playlist configuration and live playback state.
@@ -572,6 +580,8 @@ impl Default for PanelState {
             show_unlock_armed: None,
             lab: crate::editor::lab::activity::LabUiState::default(),
             output_popover_open: false,
+            ask_delete_room: None,
+            deleted_room: None,
             leave_home_after_pending: false,
             playlist: lumap_core::playlist::PlaylistRunner::default(),
             last_setlist: crate::editor::setlist::LastSetlist::default(),
@@ -788,6 +798,7 @@ pub use settings::settings_window;
 pub use start::{start_page, StartPageCtx};
 
 pub mod confirm_delete;
+pub mod delete_room;
 pub mod dialogs;
 mod show_mode;
 mod status_bar;

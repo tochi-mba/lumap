@@ -594,8 +594,10 @@ impl LumapApp {
         self.keep_awake();
         self.journal_changes();
         self.editor.maybe_autosave(now);
-        self.hold_close_for_recording(&ctx, now);
-        self.handle_close_request(&ctx);
+        if !self.hold_close_of_a_live_show(&ctx, now) {
+            self.hold_close_for_recording(&ctx, now);
+            self.handle_close_request(&ctx);
+        }
         self.remember_window_size(&ctx, Instant::now(), false);
         self.handle_dropped_files(&ctx);
         self.handle_shortcuts(&ctx);

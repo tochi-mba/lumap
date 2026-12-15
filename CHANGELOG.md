@@ -56,6 +56,11 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A settings file that cannot be read is set aside as `settings.bad.toml` and lumap says so. It was replaced without a word, and the recent shows with it.
 - The Rig tab gets its tick when a projector is on a display, scanned or open, not because the demo has two.
 - The status bar says *kept, not saved yet* for edits that would survive a crash, where it said *unsaved*.
+- The start page asks before it replaces an unsaved show: a saved spot and the demo did not, and *Start from the demo* did nothing at all with unsaved work. **Play** on the playlist asks too, and between its shows lumap keeps what was not saved in the autosave.
+- Deleting a saved room asks by name, and the start page can bring the room back; its files are kept for 30 days. The small x deleted the room and its scan from the disk at once. On *Recent shows* the button is called **Hide**, as that is all it does.
+- Closing the window during a live show takes a second press within three seconds, like Escape.
+- A saved spot that cannot be read no longer switches off the phone remote, OSC and MIDI of the open show.
+- The names and eyes in the Layers list can be read: those of layers not selected were drawn in the colour of the background.
 - *Controller located on ...* goes with the surface, the projector or the scan it was found by, and no show opens with it: a show could name a surface it never had.
 - Buttons and messages name the workspaces as they are called: *Open Rig*, *Open Design*, *See them in Design*, "Scan this projector in Rig first". Some still said Setup, Map or Step 4.
 - The start page reads plainly: the displays it found are named with their size and which one this screen is, the steps light up in order as they are done, and "1 projector" is no longer "1 projector(s)".

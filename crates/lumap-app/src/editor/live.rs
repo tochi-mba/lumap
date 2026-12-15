@@ -19,6 +19,21 @@ use std::time::{Duration, Instant};
 pub const BUSY: &str =
     "The camera is busy until it is released with {\"do\": \"camera\", \"busy\": false}.";
 
+/// How soon the second press on the window's X must follow the first to end a live show.
+pub const CLOSE_AGAIN: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Closing lumap while a show is live.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CloseOfShow {
+    /// Nobody asked.
+    #[default]
+    Running,
+    /// Pressed once, at this time.
+    Asked(Instant),
+    /// Pressed twice: the show may end (a recording may still hold the close a while).
+    Agreed,
+}
+
 /// Camera state the app keeps between frames.
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)]
@@ -58,6 +73,8 @@ pub struct LiveState {
     pub record_armed: Option<Instant>,
     /// Since when closing lumap has waited for a recording's file.
     pub closing: Option<Instant>,
+    /// How far closing lumap during a live show has got.
+    pub close_of_show: CloseOfShow,
     /// How far behind the wall the camera's picture ran in the last scan.
     pub camera_lag: Option<Duration>,
     /// Whether the camera has moved since the scans.

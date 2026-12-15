@@ -892,6 +892,7 @@ The same list is in the app: press `?` or `F1`. Keys are grouped by where they w
 | `F10` | Check the show and go live (again: go live) |
 | `Ctrl+Shift+M` | Open or close Wall Sim, the simulated wall |
 | Escape twice | Leave show mode |
+| The window's X twice, within three seconds | End a live show and close lumap |
 
 **Built-in game mode**
 

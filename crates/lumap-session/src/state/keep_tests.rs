@@ -92,7 +92,7 @@ fn edits_nobody_saved_are_offered_after_a_crash_in_a_show_with_what_was_changed_
     assert!(e.write_kept(f64::INFINITY));
     // lumap is gone without closing: the next start
     drop(e);
-    let auto = crate::autosave::recoverable(&path).expect("the edits are offered");
+    let auto = autosave::recoverable(&path).unwrap();
     let mut back = Editor::open(&path).unwrap();
     assert_ne!(back.project.name, "not saved yet");
     back.recovery = Some(auto);
@@ -107,7 +107,7 @@ fn going_live_with_nothing_unsaved_leaves_no_autosave() {
     e.enter_show_mode();
     assert!(e.handle_control(&patch(WIDTH, ParamValue::Number(0.35)), 1.0));
     assert!(e.write_kept(f64::INFINITY));
-    assert!(!crate::autosave::autosave_path(&path).exists());
+    assert!(!autosave::autosave_path(&path).exists());
 }
 
 #[test]

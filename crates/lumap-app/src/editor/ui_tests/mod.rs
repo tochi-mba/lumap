@@ -211,6 +211,7 @@ mod align_tests;
 mod ambient_rule_menu_tests;
 mod ambient_tests;
 mod ambient_widget_tests;
+mod ask_first_tests;
 mod autosave_tests;
 mod batch4_tests;
 mod batch5_tests;
