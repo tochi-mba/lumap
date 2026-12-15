@@ -43,6 +43,7 @@ fn a_scan_checks_the_camera_first_and_can_be_told_not_to() {
     scan(&mut h);
     assert!(h.query_by_label(TITLE).is_some());
     assert!(h.state().scan_session().is_none(), "the scan waits");
+    picture_tests::picture(&mut h, "sees the wall 2 the check before a scan", &[]);
     assert!(h.state().optical_scan_active(), "the wall is in use");
     let on = |h: &Harness<'static, LumapApp>| h.state().editor.scan_pattern.clone();
     assert_eq!(on(&h).map(|(id, _)| id).as_deref(), Some("left"));
@@ -96,6 +97,7 @@ fn a_camera_that_sees_nothing_stops_the_scan_until_somebody_decides() {
         ]));
     h.run_steps(3);
     assert!(h.query_by_label("The camera does not see left.").is_some());
+    picture_tests::picture(&mut h, "sees the wall 3 the camera sees nothing", &[]);
     click(&mut h, "Check again");
     assert!(h.query_by_label(SKIP).is_some());
     h.state_mut().stop_sight();
@@ -122,6 +124,7 @@ fn the_camera_card_says_whether_it_sees_the_wall_and_checks_it() {
         h.query_by_label("Check what the camera sees").is_some()
     }));
     assert!(h.query_by_label("Not checked").is_some());
+    picture_tests::picture(&mut h, "sees the wall 1 on the camera card", &[]);
     let actions = Actions {
         check_sees: Some(name.into()),
         ..Default::default()
