@@ -17,7 +17,7 @@ impl Resolve for Plain {
             size: (4, 3),
         })
     }
-    fn entry(&self, href: &str) -> Option<String> {
+    fn entry(&self, href: &str, _words: &str) -> Option<String> {
         href.strip_prefix("reference/glossary.md#")
             .map(str::to_string)
     }
@@ -211,7 +211,7 @@ impl Repo {
         );
         repo.write(
             "docs/rig/a.md",
-            "---\nupdated: 2026-12-15\nrelated: [b.md]\n---\n# A\n\n[b](b.md#two) [me](#a) [code](../../site)\n\nThe Big B is next, or [that one](../reference/glossary.md#big-b).\n",
+            "---\nupdated: 2026-12-15\nrelated: [b.md]\n---\n# A\n\n[b](b.md#two) [me](#a) [code](../../site)\n\nThe Big B is next, or [that one](../reference/glossary.md#big-b), or [Big B](b.md).\n\n## More\n\nA Big B.\n",
         );
         repo.write(
             "docs/rig/b.md",
@@ -278,8 +278,12 @@ fn a_small_site_is_made_once_and_then_stays_current() {
         "{\n\"big-b\":[\"Big B\",\"The second letter, big.\"]\n}\n"
     );
     assert!(
+        a.contains("<p>A <a class=\"term\" data-term=\"big-b\" href=\"b.html#two\">Big B</a>.</p>"),
+        "{a}"
+    );
+    assert!(
         a.contains(
-            "<p>The <a class=\"term\" data-term=\"big-b\" href=\"b.html#two\">Big B</a> is next, or <a class=\"term\" data-term=\"big-b\" href=\"../reference/glossary.html#big-b\">that one</a>.</p>"
+            "<p>The Big B is next, or <a class=\"term\" data-term=\"big-b\" href=\"../reference/glossary.html#big-b\">that one</a>, or <a class=\"term\" data-term=\"big-b\" href=\"b.html\">Big B</a>.</p>"
         ),
         "{a}"
     );

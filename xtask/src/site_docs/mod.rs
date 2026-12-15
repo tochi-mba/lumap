@@ -136,6 +136,7 @@ struct PageLinks<'a> {
     file: &'a str,
     /// The page, from `site/`.
     html: String,
+    terms: &'a [terms::Term],
     /// The ids of the glossary's entries.
     entries: &'a [String],
     /// Pictures the page shows: where in `site/` to what is in them.
@@ -207,12 +208,17 @@ impl Resolve for PageLinks<'_> {
         Ok(Picture { src, size })
     }
 
-    fn entry(&self, href: &str) -> Option<String> {
-        let (path, id) = href.split_once('#')?;
+    fn entry(&self, href: &str, words: &str) -> Option<String> {
+        let (path, id) = href.split_once('#').unwrap_or((href, ""));
         let target = join(&format!("docs/{}", self.file), path)?;
-        let entry = target.strip_prefix("docs/") == Some(terms::PAGE)
-            && self.entries.iter().any(|e| e == id);
-        entry.then(|| id.to_string())
+        if target.strip_prefix("docs/") == Some(terms::PAGE) {
+            return self.entries.iter().find(|e| *e == id).cloned();
+        }
+        // A writer linked the word to the place that explains it: the same as a made link.
+        let (range, at) = links::mentions(words, self.terms).into_iter().next()?;
+        let place = format!("docs/{}", self.terms[at].target().0);
+        let whole = range == (0..words.len()) && place == target;
+        whole.then(|| self.entries.get(at).cloned()).flatten()
     }
 }
 
@@ -392,6 +398,7 @@ fn build(root: &Path) -> anyhow::Result<Made> {
             sources: &sources,
             file: &entry.file,
             html: entry.html(),
+            terms: &terms,
             entries: &entries,
             pictures: &mut pictures,
         };

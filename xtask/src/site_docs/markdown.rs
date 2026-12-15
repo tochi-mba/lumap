@@ -62,8 +62,9 @@ pub trait Resolve {
     fn link(&mut self, href: &str) -> Result<String, String>;
     /// The picture at `src`.
     fn picture(&mut self, src: &str) -> Result<Picture, String>;
-    /// The glossary entry a link to `href` leads to, if it leads to one.
-    fn entry(&self, href: &str) -> Option<String>;
+    /// The glossary entry of the term that a link to `href` with these words explains, if it
+    /// explains one.
+    fn entry(&self, href: &str, words: &str) -> Option<String>;
 }
 
 /// A link the page gets from the list of terms: see [`super::links`].
@@ -172,6 +173,14 @@ pub fn is_key(text: &str) -> bool {
         .iter()
         .all(|m| matches!(*m, "Ctrl" | "Shift" | "Alt" | "Cmd"))
         && (one(last) || (!modifiers.is_empty() && last.len() == 1 && last.is_ascii()))
+}
+
+/// The words of the link that opens at event `at`, when they are nothing but text.
+fn link_words(events: &[(Event<'_>, Range<usize>)], at: usize) -> String {
+    match (events.get(at + 1), events.get(at + 2)) {
+        (Some((Event::Text(words), _)), Some((Event::End(TagEnd::Link), _))) => words.to_string(),
+        _ => String::new(),
+    }
 }
 
 /// A page as the parser reads it: each event and where it stands.
@@ -541,7 +550,7 @@ impl Writer<'_> {
             Tag::Strong => self.push("<strong>"),
             Tag::Strikethrough => self.push("<del>"),
             Tag::Link { dest_url, .. } => match resolve.link(dest_url) {
-                Ok(to) => match resolve.entry(dest_url) {
+                Ok(to) => match resolve.entry(dest_url, &link_words(events, at)) {
                     Some(id) => self.push(&term_tag(&to, &id)),
                     None => self.push(&format!("<a href=\"{}\">", escape(&to))),
                 },
