@@ -93,6 +93,9 @@ fn assert_in_time(before: &[Cue], after: &[Cue], about: &str, what: &str) {
     }
 }
 
+/// Something done to the cue at an index.
+type Edit<'a> = &'a dyn Fn(&mut Editor, usize);
+
 #[test]
 fn whatever_is_done_to_one_cue_of_a_made_show_the_others_stay_in_time() {
     let mut e = Editor::new(demo_project(), None);
@@ -106,7 +109,7 @@ fn whatever_is_done_to_one_cue_of_a_made_show_the_others_stay_in_time() {
     assert!(e.status.contains("waits for GO"), "{}", e.status);
     assert_in_time(&before, &e.project.cues, "mine", "store after the end");
     assert!(e.undo());
-    let edits: [(&str, &dyn Fn(&mut Editor, usize)); 9] = [
+    let edits: [(&str, Edit); 9] = [
         ("store after", &|e, i| {
             e.selected_cue = Some(i);
             e.store_cue("mine", 1.0);
