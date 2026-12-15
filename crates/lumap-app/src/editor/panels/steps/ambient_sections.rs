@@ -199,11 +199,13 @@ fn position_check_switch(ui: &mut egui::Ui, editor: &mut Editor, on: bool) {
         editor.keep_room_ambient();
     }
     if let Some(why) = editor.check_waits().filter(|_| wanted) {
-        let mut line = format!("No check now: {why}.");
-        if let Some(hour) = editor.next_check_hour() {
+        let line = if let Some(hour) = editor.next_check_hour() {
             let minutes = (hour * 60.0).round() as u32 % 1440;
-            line += &format!(" Next one: about {}:{:02}.", minutes / 60, minutes % 60);
-        }
+            let (h, m) = (minutes / 60, minutes % 60);
+            format!("No check now: {why}. Next one: about {h}:{m:02}.")
+        } else {
+            format!("No check now: {why}.")
+        };
         ui.label(RichText::new(line).weak().small());
     }
 }
