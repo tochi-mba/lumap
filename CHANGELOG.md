@@ -6,6 +6,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-15
+
 ### Added
 
 - *Light on the room's edges* in Design's library: the shelves, frames and upright edges your room really has, outlined on its own photo. Point at one to see where the light would go, on the photo, on the canvas and as a soft glow on the wall. Click to light it, click again to turn it off, and pick how it looks. It takes the place of *Room features* and *Put light here*. The phone remote and the lab (`room_edge`) have the same switches.
