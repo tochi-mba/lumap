@@ -63,3 +63,5 @@ Done looks like:
 - The check table has a row for every line the code can show (the PR names the function it
   was read from).
 - Each page has at least one picture, and the live console picture has callouts.
+
+Note (2026-12-15, doc-links): 2026-12-15, every Perform page read in full. More faults: go-live.md has one giant paragraph and then the same again under 'In short' (keep the second); music.md says 'Music card on Show' and lacks 'Move the looks with music from other apps', which What's new 0.14 links it for; recording.md lacks filming with several cameras, which What's new 0.14 links it for, and its 'Where ffmpeg comes from' is italic where it should be a link; control.md never says what MIDI, a port, TouchOSC or QLab are; show-maker.md never says what a bar or BPM is.
