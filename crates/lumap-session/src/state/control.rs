@@ -506,7 +506,7 @@ impl Editor {
                 );
                 let msg = if in_use {
                     format!(
-                        "OSC port {port} is already in use by another app. Change it in Step 4 → Control."
+                        "OSC port {port} is already in use by another app. Change it in Perform > Control."
                     )
                 } else {
                     e.to_string()

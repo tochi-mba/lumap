@@ -186,7 +186,7 @@ and y per point; with none it walks a flat ledge near the bottom), and *Patrol s
 *Walk* pose it walks the path and back by itself; 0 walks on the spot). After a scan, *Snap path
 to scanned ledge* puts its path on the longest ledge under its surface, *Roam every ledge* walks
 them all, and *Ledge to walk* picks one. Without a scan or a ledge the button is greyed out and
-says why (*Scan this projector in Setup first, ...*, *The scan found no ledge under the surface
+says why (*Scan this projector in Rig first, ...*, *The scan found no ledge under the surface
 Mote is on.*). Addresses: `/source/<id>/pose`, `mood` (by name), `position`, `scale`, `patrol`.
 
 ## 3D illusions

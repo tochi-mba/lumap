@@ -52,7 +52,7 @@ pub struct LiveState {
     awake: Option<Awake>,
     /// Holding them was tried for the windows now open, and this system has no way to.
     cannot_hold: bool,
-    /// The show was live last frame: "record every show" starts and stops on the change.
+    /// The show was live last frame: recording every live show starts and stops on the change.
     pub was_live: bool,
     /// When the recording key was last pressed in show mode (it stops on the second press).
     pub record_armed: Option<Instant>,
@@ -278,7 +278,7 @@ impl LumapApp {
             return Err(if self.live.camera_busy || self.camera.looking() {
                 self.no_camera()
             } else {
-                "There is no camera. Plug one in, or pick one in Setup.".into()
+                "There is no camera. Plug one in, or pick one in Rig.".into()
             });
         };
         // A projector that is not on a display shows its stripes in a window on this screen,

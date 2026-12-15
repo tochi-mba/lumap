@@ -28,6 +28,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - The whole-room view and the companion's view of the wall take the projectors' pictures from the graphics card instead of drawing them again on the processor.
 - A projector's picture is drawn once however many places show it: the canvas, the stage and the monitors use what its window already drew, and a still scene is not drawn or blurred again at all.
 - Pictures, masks and effects nothing shows any more leave the graphics card after about twenty seconds, so a long session no longer fills its memory.
+- What is recorded without being asked is one choice, *Record shows*, on the Recording card and in Settings: *Never*, *Ticked in the playlist* (as before, the default) or *Every live show* (what *Record every show* was). *Every live show* now films a playlist too, from going live until the show is left, and *Never* also holds for shows ticked in the playlist.
 
 ### Fixed
 
@@ -46,6 +47,15 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A haptic clip saved with the show plays by name from a game or OSC (`/game/rumble clip:<name>`); before, only the presets did.
 - A request the phone remote refuses from another page no longer writes the link's token to the log.
 - The exported companion SDK and MCP files point at the server's address; they had the link's token in the middle of it.
+- The Recording card with its takes and beat cut scrolls when it is higher than the window: *Make the beat cut* could end up below the bottom edge, and the running order with it.
+- The editor's first window is whole on a laptop scaled to 125 %: it opened with the status bar under the taskbar. It now opens in the middle of its display, above the taskbar, or maximised where 1280x760 does not fit, and from then on at the size it was last given.
+- *Controller located on ...* goes with the surface, the projector or the scan it was found by, and no show opens with it: a show could name a surface it never had.
+- Buttons and messages name the workspaces as they are called: *Open Rig*, *Open Design*, *See them in Design*, "Scan this projector in Rig first". Some still said Setup, Map or Step 4.
+- The start page reads plainly: the displays it found are named with their size and which one this screen is, the steps light up in order as they are done, and "1 projector" is no longer "1 projector(s)".
+- *Create 1 projector* on the start page (and *Create 2 projectors*, and so on) makes a new show with exactly the projectors it found, each on its own display. It added them to the demo, which left two projectors on one display in a show called "Two projector demo".
+- *Recover autosave?* no longer comes back at every start. **Discard** did not delete the draft of a show that was never saved, and closing with *Quit without saving* left the autosave behind. Saving one show also no longer deletes the draft of another, and an autosave on offer is never written over.
+- The colour picker keeps its gradients while projector windows or the detached simulator are open. They came out blank, with a `Missing texture` warning in the log for each, every frame.
+- A click is no longer lost when the pointer comes back to the very spot it left. Windows tells lumap nothing of such a return, so a second click on one button (*Open window*, then *Close window* in the same place) did nothing until the pointer moved by a pixel.
 - A projector window fills its display again. It was never sent full screen (since 2026-12-12), so on a laptop scaled to 125 % it sat a fifth too low, with the desktop showing above it and the taskbar over it. A window that does not take full screen is now asked again. While one still falls short, the status pill and the stage view say it is not full screen instead of calling it live full screen.
 - A show or ambient room with a room widget in it (moon and sun, breath pacer, timer, any of them) can be opened again. lumap wrote the widget's source with two `kind` keys, which no reader accepts, so the saved show and its autosave were refused. Files already written that way open too.
 - A controller that goes away can no longer freeze lumap. Rumble and light bar commands went to the controller helper from the frame loop, which waited for ever once the helper stopped reading; they now go through a thread of their own.

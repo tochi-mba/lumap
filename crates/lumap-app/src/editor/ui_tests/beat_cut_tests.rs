@@ -250,12 +250,13 @@ fn the_wide_camera_of_a_two_camera_take_is_chosen_and_each_camera_is_cut_at_its_
         .query_by_label_contains("6 bars (3 quiet), 5 pieces, 4 cuts: the cut runs 0:12.")
         .is_some());
     click(&mut h, MAKE);
+    let made = format!("{}; {}", whereabouts(&h, &[MAKE]), h.state().editor.status);
     until_made(&mut h);
     // Each piece came out of its own camera's film: the side camera's at each bar plus its
     // offset, on its own whole seconds (its first quiet bar starts 2.3 s into the show's
     // camera's film, 1.9 s into its own).
     let trims = fake.trims();
-    assert_eq!(trims.len(), 5);
+    assert_eq!(trims.len(), 5, "{made}");
     let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
     assert_eq!(trims[0].film, side);
     assert!(
