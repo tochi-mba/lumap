@@ -1,4 +1,95 @@
 # says what it does where it stands: a button, a field, a heading, a short message
+A desk
+A light you changed
+A tile's menu
+After a new scan
+All off
+All off: no light on the edges
+All on
+All on: light every edge
+As sent
+As sent to the projector
+Bare wall and picture side by side
+Bend it
+Bright white line
+Camera off
+Camera on
+Check now
+Check that the projector has not moved
+Count down before each
+Details: any address
+Details: any camera address
+Do something when somebody moves here
+Does not see it
+Drifting colours
+Earlier
+Edges lumap is less sure of
+Even out bright and pale
+Feel it
+Fill the whole picture
+Fine tuning
+Flash the names
+From every projector it was put on
+Hide this bar
+It looks at the wall now
+It looks elsewhere on purpose
+It stays there
+Keep it in my show
+Keep look
+Last picture, 2 min ago
+Light on the room's edges
+Looks at
+Looks at the wall
+Make a projector for it
+Match the greys
+News
+No edge is lit
+Only on this screen
+Pause between shows
+People in the room
+Places better left dark
+Push changes to wall
+Put it back
+Puts the pattern on the wall
+Record by itself
+Record now
+Room and light
+Room edges
+Same as the canvas
+Saved
+Scan the room again
+Scan without the check
+Sees all of it
+Sees part of it
+Sees the wall: not checked
+Send changes to (address:port)
+Show fewer tools
+Show more tools
+Show on the wall
+Show the room's edges
+Side by side
+Soft warm light
+Soft white light
+Something else (its address is below)
+Something stands in the light of ...
+Stop the check
+Stop waiting for a control
+Take it away
+Take it off the room
+Test picture
+The wall
+Try on your wall now
+Turn the camera off
+Turn the camera on again
+Turn the lamp off
+Undid
+Use every display
+Watches the desk
+Watches the room
+What it does
+Whatever needs the camera starts it again
+Your own content
+Yours
 A new one lights
 Check my game
 Clear the best scores
@@ -125,7 +216,6 @@ Ask about this room, scan, or layout...
 Ask Claude
 Ask first
 Asset browser
-Assign target projector fullscreen to this display
 Assistant budget
 Assistant name
 Atelier
@@ -157,7 +247,6 @@ Beat and energy
 Before going live
 Before you go live
 Bend into a curve
-Bend the surface onto a curved object
 Best AI spot
 Between hours
 + Blank rule
@@ -210,7 +299,6 @@ Camera picture
 Camera picture with zones
 Camera trouble: ...
 Camera zone
-Camera: no picture
 Cameras are chosen before a recording starts
 Cancel
 Cancel camera
@@ -229,9 +317,7 @@ Check & fine-tune
 Check again
 Check for updates
 Check in today
-Check its position
 Check the alignment
-Check where it lands
 Check with the camera
 Checker
 Checkerboard
@@ -263,7 +349,6 @@ Clear the paint
 Clear wall only
 Click any tile to apply
 Click to assign
-Click to open Perform Control settings
 Click to save now (Ctrl+S)
 Clip
 Clip duty
@@ -286,8 +371,6 @@ Close settings
 Close the kit dialog
 Close window
 Closes this camera and opens it again
-Clutter
-Collapse recording details
 Colour
 Colour bars
 Colour cycle
@@ -323,10 +406,8 @@ Copy remote URL
 Copy surface
 Copy this take's path
 Copy trace line
-Corners
 Couldn't check
 Countdown (s)
-Cover the whole projector
 Create 1 projector
 Create without saving
 Cross / A
@@ -338,11 +419,9 @@ Ctrl+S / Ctrl+Shift+S
 Ctrl+Y / Ctrl+Shift+Z
 Ctrl+Y or Ctrl+Shift+Z
 Curious
-Curve
 Curve grid
 Curve patches across
 Curve patches down
-Custom address
 Custom rule
 Customize
 Cut
@@ -357,9 +436,7 @@ Delete / Backspace
 Delete camera zone
 Delete for good
 Delete keyframe
-Delete projector
 Delete selected
-Delete surface
 Delete the room
 Delete this projector
 Delete this rule
@@ -424,7 +501,6 @@ Duplicate the selected surfaces
 Duration
 Edges
 Edges from
-Edit
 Edit countdown
 Edit in Design
 Edit piece...
@@ -453,13 +529,11 @@ Everywhere
 Exit
 Exit to wall
 Expand
-Expand recording details
 Expanded automatically in Studio mode
 Export & Import
 Export Complete Game Kit...
 Export mapping...
 Expressive face
-Extinguish
 Eye-safe beam dimming with
 Eyes open layer
 Eyes shut layer
@@ -475,11 +549,9 @@ Fader to
 Fades in over
 Fallback
 Feed 1920x1080 at 60 fps
-Feedback host:port
 Feedback off
 Fill about this much
 Fill monitor ...
-Fill the projector again
 Film
 Films the wall through the camera (R)
 Find it with the camera
@@ -488,10 +560,7 @@ Finished
 Finishes the video file (R)
 Finishing the recording
 Fire
-Fire custom
 Fire full-power 500ms dual-motor vibration test
-Fit
-Fit the projector
 Fit the view
 Fit view
 Fix it with Claude
@@ -696,7 +765,6 @@ Leave out shadowed zones
 Leave the Pick tool (Esc)
 Leave the Pin tool (Esc)
 Leaving
-LED Off
 Left / Right or A / D
 Left stick drifts (rests at +0.15)
 Less
@@ -753,7 +821,6 @@ Look closer
 Look closer with the camera
 Look for cameras again
 Look for takes again
-Look through (id)
 Look through it
 Look through the camera
 Looking...
@@ -766,7 +833,6 @@ Main
 Main camera
 Make a show by itself
 Make a surface
-Make it curved
 Make one projector per display
 Make unique
 Manual
@@ -801,7 +867,6 @@ Minimal card
 Minute
 Minutes
 Mirror
-Mirror (id)
 Mirror left and right
 Mirror the picture
 Missing on the disk: ...
@@ -821,8 +886,6 @@ Move layer up
 Move one layer behind (Ctrl+[)
 Move one layer forward (Ctrl+])
 Move paddle / ship
-Move song down
-Move song up
 Move this show earlier
 Move this show later
 Move this song down
@@ -839,8 +902,6 @@ Music changes
 Music glow
 Music level
 Music state
-Mute beam
-Mute every projector to black immediately (B)
 Mute microphone
 Mute SFX
 Muted
@@ -936,7 +997,6 @@ Open the cut's folder
 Open the music
 Open window
 Open without saving
-Options
 Options / Start
 Or drag across the camera picture
 Orb
@@ -1064,7 +1124,6 @@ Pure black
 Purpose
 Push canvas edits to held wall
 Pushed changes to wall (fade)
-Put light here
 Put on a display
 Puts this camera's picture away
 Quick fade
@@ -1076,8 +1135,6 @@ Rain on the window
 Rainbow
 Ramp
 Ramp up
-Raw
-Raw Projector Output
 Re-aligning
 Re-aligning the scans to the camera...
 React to game events
@@ -1097,7 +1154,6 @@ Record another angle of the show
 Record it when it plays
 Record on and off (twice to stop)
 Record shows through the camera
-Record the show
 Record the show through the camera
 Record this show
 Recordings folder
@@ -1123,7 +1179,6 @@ Remove from show
 Remove from the show
 Remove made show
 Remove saved clip
-Remove song
 Remove this action
 Remove this camera
 Remove this condition
@@ -1144,7 +1199,6 @@ Reset colour
 Reset its range to 0 to 1
 Reset its sensitivity
 Reset path
-Reset shape
 Reset surface filters
 Reset the score and start again (R)
 Reset this corner
@@ -1157,7 +1211,6 @@ Rest after quiet
 Restart
 Restart game
 Resting brightness
-Restore projector output (B)
 Resume
 Resume game
 Resume show
@@ -1172,7 +1225,6 @@ Rich (chip, plate, entrance)
 Right bookshelf, aimed at hallway door
 Right-click on the canvas
 Role
-Role for
 Romance
 Room
 Room and presence
@@ -1183,8 +1235,6 @@ Room light
 Room light level
 Room map: drag to turn it
 Rotate
-Rotate (id) left
-Rotate (id) right
 Rotate 90°
 Rotate left
 Rotate right
@@ -1344,7 +1394,6 @@ Simulate focus blur
 Simulate room washout
 Simulate shadows
 Simulated
-Simulated Real Wall
 Simulated wall (blur + shadows)
 Sit
 Skip
@@ -1373,7 +1422,6 @@ Spin speed
 Spin the view
 Split (Clean | Simulated)
 Split complementary
-Split Wipe Compare
 Spot
 Spot name
 Sprite sheet
@@ -1430,7 +1478,6 @@ Stop scanning
 Stop the playlist first
 Stop the room game
 Stops
-Store this look
 Strength
 Strictness
 String
@@ -1457,7 +1504,6 @@ Talk now
 Tap
 Tap again to unlock editor
 Tap once to keep the screen on
-Target
 Target date
 Target projector
 Tell it
@@ -1500,7 +1546,6 @@ This projector, fading out
 This system gives no readings yet
 THROUGH THE PROJECTOR
 Thunder
-Ticked in the playlist
 Tilt the controller to steer
 Time and sun
 Time of day
@@ -1510,9 +1555,7 @@ Title
 TO DO
 Toast duration
 Toggle ambient on wall
-Toggle corner snapping (S)
 Toggle focus blur map
-Toggle recording details
 Too blurry for text
 Too bright to read (box shown)
 Too-bright
@@ -1570,7 +1613,6 @@ Unpin
 Unsaved changes
 Untitled show
 Up and down
-Update with the live look
 Updates
 Upload face image...
 + Urgent Alert

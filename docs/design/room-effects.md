@@ -6,7 +6,7 @@ related: [../rig/scan.md, design-on-the-room.md, looks.md]
 
 Light, snow, water and shadows that follow the real shape of the room.
 
-These effects need a [scan](../rig/scan.md), and they use what it found:
+These effects need a [scan](../rig/scan.md), and use the room features it found:
 
 - a **ledge** is the top edge of something that stands out from the wall, such as a shelf or a door
   frame. Snow settles on it. A thin one is called a **lip**;

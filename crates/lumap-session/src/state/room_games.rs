@@ -495,12 +495,8 @@ mod tests {
             [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| Vec2::new(x, y))
         };
         let feature = |kind: FeatureKind, outline: [Vec2; 4]| RoomFeature {
-            id: format!("{}-1", kind.name()),
-            kind,
-            outline: outline.to_vec(),
-            normal: [0.0, -1.0],
-            keep_dark: kind == FeatureKind::Clutter,
             score: 0.6,
+            ..RoomFeature::from_outline(&format!("{}-1", kind.name()), kind, outline.to_vec())
         };
         let mut e = Editor::new(demo_project(), None);
         e.project.surfaces.clear();

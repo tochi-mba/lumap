@@ -151,13 +151,9 @@ pub fn row(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions, (key, name
                 actions.check_sees = Some(key.to_string());
             }
             if editor.sees_wall(key) == Sees::No
-                && named_button(
-                    ui,
-                    NOT_MEANT,
-                    &format!("{name} looks elsewhere on purpose"),
-                )
-                .on_hover_text("It watches the room: nothing is said about the wall again")
-                .clicked()
+                && named_button(ui, NOT_MEANT, &format!("{name} looks elsewhere on purpose"))
+                    .on_hover_text("It watches the room: nothing is said about the wall again")
+                    .clicked()
             {
                 actions.looks_at = Some((key.to_string(), LooksAt::People));
             }

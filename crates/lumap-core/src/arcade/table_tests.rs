@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
 use super::*;
-use crate::arcade::{ArcadeSfx, GameKind, RoomGame};
+use crate::arcade::{ArcadeSfx, GameKind};
 use crate::game::{build_stage_kit, StageSurface};
 use crate::project::demo_project;
 
