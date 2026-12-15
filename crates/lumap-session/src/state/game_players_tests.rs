@@ -84,7 +84,7 @@ impl Table {
 
     fn waits(&self) -> bool {
         assert_eq!(
-            self.e.waiting_for_player().is_some(),
+            self.e.waiting_for_players().is_some(),
             self.e.builtin_game_paused()
         );
         self.e.builtin_game_paused()
@@ -100,8 +100,8 @@ fn a_lost_controller_holds_the_game_and_it_goes_on_when_it_is_back() {
     t.run(&two, 100);
     t.run(&two[..1], 600);
     assert!(t.waits());
-    let away = t.e.waiting_for_player().unwrap().clone();
-    assert_eq!((away.name.as_str(), away.seat), ("Pad 2", 2));
+    let away = t.e.waiting_for_players().unwrap().clone();
+    assert_eq!((away.name.as_str(), away.place), ("Pad 2", 2));
     // The wall says so, in that player's colour, for as long as it lasts.
     t.run(&two[..1], 4000);
     let (words, rgb, strength) = t.e.active_wall_toast(t.now).unwrap();
@@ -115,7 +115,7 @@ fn a_lost_controller_holds_the_game_and_it_goes_on_when_it_is_back() {
 
     t.run(&two, 1000);
     assert!(t.waits(), "time to take it in both hands");
-    assert!(t.e.waiting_for_player().unwrap().is_back());
+    assert!(t.e.waiting_for_players().unwrap().is_back());
     t.run(&two, 2200);
     assert!(!t.waits());
     assert!(t.e.status.contains("Pad 2 is back"), "{}", t.e.status);
@@ -130,13 +130,38 @@ fn a_lost_controller_holds_the_game_and_it_goes_on_when_it_is_back() {
 }
 
 #[test]
+fn a_player_who_goes_and_comes_back_is_told_of_once_and_by_the_game() {
+    let two = [xbox(0, 0), xbox(1, 0)];
+    let mut t = Table::playing(GameKind::LightChase, &two);
+    t.run(&two, 100);
+    t.e.status.clear();
+    t.run(&two[..1], 200);
+    t.run(&two, 200);
+    assert_eq!(t.e.status, "", "a hiccup of the radio is no news");
+    t.run(&two[..1], 600);
+    assert_eq!(t.e.status, "Pad 2 went away. The game waits.");
+    t.run(&two, 200);
+    assert_eq!(
+        t.e.status,
+        t.e.waiting_for_players().unwrap().words(),
+        "not a second notice that says the same"
+    );
+
+    // Held still by hand, the game says nothing, so the pads do.
+    t.run(&two, 4000);
+    t.e.pause_builtin_game(true);
+    t.run(&two[..1], 600);
+    assert!(t.e.status.contains("Switch it on"), "{}", t.e.status);
+}
+
+#[test]
 fn a_flat_battery_is_named_as_the_reason() {
     let mut two = [xbox(0, 0), xbox(1, 0)];
     let mut t = Table::playing(GameKind::LightChase, &two);
     two[1].state.battery = Some("Dying");
     t.run(&two, 50);
     t.run(&two[..1], 600);
-    let words = t.e.waiting_for_player().unwrap().words();
+    let words = t.e.waiting_for_players().unwrap().words();
     assert_eq!(words, "The battery of Pad 2 ran out. The game waits.");
 }
 
@@ -235,7 +260,7 @@ fn a_game_paused_by_hand_while_it_waits_stays_paused() {
     let mut t = Table::playing(GameKind::LightChase, &two);
     t.run(&two[..1], 600);
     t.e.pause_builtin_game(true);
-    assert!(t.e.waiting_for_player().is_none());
+    assert!(t.e.waiting_for_players().is_none());
     assert!(t.e.active_wall_toast(t.now).is_none());
     t.run(&two, 5000);
     assert!(t.e.builtin_game_paused(), "it does not go on by itself");
@@ -253,11 +278,16 @@ fn both_players_lost_at_once_are_both_waited_for() {
     let mut t = Table::playing(GameKind::LightChase, &two);
     t.run(&[], 5000);
     assert!(t.waits());
+    let words = |t: &Table| t.e.waiting_for_players().unwrap().words();
+    assert_eq!(words(&t), "Pad 1 and Pad 2 went away. The game waits.");
     let back = [xbox(1, 0)];
     t.run(&back, 5000);
     assert!(t.waits(), "one of them is still missing");
-    t.run(&two, 7000);
-    assert!(!t.waits());
+    assert_eq!(words(&t), "Pad 1 went away. The game waits.");
+    t.run(&two, 1000);
+    assert_eq!(words(&t), "Pad 1 is back. The game goes on in a moment.");
+    t.run(&two, 2500);
+    assert!(!t.waits(), "both were waited for in one go");
     let seats: Vec<_> = t.e.game.pads.pads.iter().map(|p| p.role).collect();
     assert_eq!(seats, [ControllerRole::Player1, ControllerRole::Player2]);
 }
@@ -325,8 +355,63 @@ fn a_spare_controller_takes_the_place_of_the_one_that_left() {
     let taking = [three[0], xbox(2, SOUTH)];
     t.run(&taking, 1200);
     assert!(!t.waits());
-    let second = t.e.game.pads.second_player().unwrap();
-    assert_eq!(second.label, "Pad 3");
+    assert!(t.e.game.players.plays(&three[2].id()));
+    assert!(!t.e.game.players.plays(&three[1].id()));
+    let players = t.e.game.pads.players(2);
+    let second = players.iter().find(|(place, _)| *place == 2).unwrap();
+    assert_eq!(
+        second.1.label, "Pad 3",
+        "in a game for two it has the place"
+    );
+    assert_eq!(t.e.place_in_game(&three[0].id()), Some(1));
+}
+
+#[test]
+fn a_crowd_keeps_its_places_whatever_becomes_of_one_of_them() {
+    let five: Vec<_> = [0, 1, 2, 3]
+        .map(|n| xbox(n, 0))
+        .into_iter()
+        .chain([pad(ControllerKey::Mac([5, 0, 0, 0, 0, 1]), 4, 0)])
+        .collect();
+    let mut e = Editor::new(demo_project(), None);
+    let places = |e: &Editor, most: u8| -> Vec<(u8, String)> {
+        let players = e.game.pads.players(most);
+        players.iter().map(|(n, p)| (*n, p.label.clone())).collect()
+    };
+    let are = |want: &[(u8, &str)]| -> Vec<(u8, String)> {
+        want.iter().map(|(n, p)| (*n, (*p).to_string())).collect()
+    };
+    e.set_pads(&five);
+    let all = [1, 2, 3, 4, 5].map(|n| (n, format!("Pad {n}")));
+    assert_eq!(places(&e, 8), all);
+    assert_eq!(places(&e, 3), all[..3]);
+    // Pad 2 goes away: nobody else is Player 2 for that, however few places there are.
+    let without = [five[0], five[2], five[3], five[4]];
+    e.set_pads(&without);
+    let left = are(&[(1, "Pad 1"), (3, "Pad 3"), (4, "Pad 4"), (5, "Pad 5")]);
+    assert_eq!(places(&e, 8), left);
+    assert_eq!(places(&e, 3), left[..2]);
+    // Once nobody waits for it, a place left over goes to the next one who has none.
+    e.give_seat_away(&five[1].id());
+    e.set_pads(&without);
+    assert_eq!(places(&e, 8), left, "the others stay who they are");
+    let three = are(&[(1, "Pad 1"), (2, "Pad 4"), (3, "Pad 3")]);
+    assert_eq!(places(&e, 3), three);
+}
+
+#[test]
+fn a_link_that_breaks_again_and_again_while_it_is_waited_for_is_given_up() {
+    let two = [xbox(0, 0), xbox(1, 0)];
+    let mut t = Table::playing(GameKind::LightChase, &two);
+    t.run(&two[..1], 600);
+    for _ in 0..2 {
+        assert!(t.waits());
+        t.run(&two, 500);
+        t.run(&two[..1], 500);
+    }
+    assert!(!t.waits(), "lost three times within a minute");
+    let (words, ..) = t.e.active_wall_toast(t.now).unwrap();
+    assert!(words.starts_with("Pad 2 keeps losing its link"), "{words}");
 }
 
 #[test]
@@ -336,7 +421,7 @@ fn a_game_that_ends_takes_its_words_off_the_wall() {
     t.run(&two[..1], 600);
     assert!(t.e.active_wall_toast(t.now).is_some());
     t.e.stop_builtin_game();
-    assert!(t.e.waiting_for_player().is_none());
+    assert!(t.e.waiting_for_players().is_none());
     assert!(t.e.active_wall_toast(t.now).is_none());
 }
 
@@ -348,7 +433,7 @@ fn a_game_for_two_takes_the_first_two_whatever_their_seats() {
     e.set_pads(&three);
     let names = |e: &Editor, most: u8| -> Vec<String> {
         let players = e.game.pads.players(most);
-        players.iter().map(|p| p.label.clone()).collect()
+        players.iter().map(|(_, p)| p.label.clone()).collect()
     };
     assert_eq!(names(&e, 2), ["Pad 1", "Pad 3"], "seats 1 and 2");
     assert_eq!(names(&e, 1), ["Pad 1"]);
