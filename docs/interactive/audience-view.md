@@ -24,4 +24,4 @@ picture lines up across corners, boxes and doorways from that seat.
 What can go wrong: a projector the audience camera did not see in the scan falls back to the main
 camera's view; an audience camera that is unplugged at show time changes nothing that is already
 mapped, because the warp comes from its scan, not its live picture. The phone remote does not show
-the audience's view. More on cameras in [Camera vision](../rig/camera.md).
+the audience's view. More on cameras in [The camera](../rig/camera.md).

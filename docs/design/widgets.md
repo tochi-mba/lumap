@@ -62,7 +62,7 @@ the accent colour) or *Editorial* (a rule under the title with a heavier stroke 
 | *Kinetic lyrics* | `[mm:ss.xx]` lines in time with the song playing | Typed lines, or an `.lrc` file, or a folder of `.lrc` files matched to the song's title |
 
 More on the room and studio widgets (what each draws, how often) is in
-[Ambient: between shows](../ambient/room-switch.md).
+[Room and studio widgets](room-widgets.md).
 
 ### When a widget has nothing to show
 

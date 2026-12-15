@@ -47,8 +47,8 @@
     <div class="docs-layout">
       <div class="docs-sidebar">
         <div class="docs-find" role="search">
-          <label for="docs-search">Search the docs</label>
-          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Press / to search" data-index="../search.json">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
           <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
           <p id="docs-search-status" aria-live="polite"></p>
           <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
@@ -184,8 +184,8 @@ alignment of all surfaces</em>, <em>Check position</em>, <em>Check glare</em> an
 when to use it. A connected controller gets one row wherever it is shown (this card, the scan
 results, the controller card, the Light Bridge): <em>Located</em>, <em>Not located yet</em> or <em>Controller
 off</em>, and one <em>Locate controller</em> button. With several controllers, the one to locate is the
-room lamp pad: see <a href="controllers.html">Several controllers, roles and haptic clips</a>. Making your
-own Unity or Godot game for the room: see <a href="../developers/game-kit.html">The Complete Game Kit</a>.
+room lamp pad: see <a href="controllers.html">Controllers</a>. Making your
+own Unity or Godot game for the room: see <a href="../developers/game-kit.html">The game kit</a>.
 <em>Check alignment</em> runs a two-second check per projector. A scan started before the camera is
 ready waits for it and says why if the camera never starts: twenty seconds for a camera that
 has said why it will not open, 45 for one that is still starting (a phone on a busy computer

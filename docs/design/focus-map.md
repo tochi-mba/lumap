@@ -41,5 +41,5 @@ Words and clock figures need a surface that is in focus, flat and dark.
 *Overlays* menu and are described above. The scan
 results sheet has the same layers as toggles (*Relief*, *Focus blur*, *Unreached shadows*,
 *Troubles*, *Room features*). Room features also have their own list in Design's **Library**,
-with *Put light here* to frame a ledge; see [Room effects that read the scan](room-effects.md)
+with *Put light here* to frame a ledge; see [Room effects](room-effects.md)
 for what the room effects do with them.

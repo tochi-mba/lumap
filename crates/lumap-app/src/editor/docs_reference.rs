@@ -26,14 +26,14 @@ fn pages() -> anyhow::Result<[(&'static str, String); 3]> {
 /// # Errors
 ///
 /// When a table names something the app does not have, or a file cannot be written.
-pub fn write(dir: &Path) -> anyhow::Result<()> {
+pub fn write(dir: &Path) -> anyhow::Result<std::process::ExitCode> {
     std::fs::create_dir_all(dir).with_context(|| format!("making {}", dir.display()))?;
     for (name, text) in pages()? {
         let path = dir.join(name);
         std::fs::write(&path, with_front(&path, &text))
             .with_context(|| format!("writing {}", path.display()))?;
     }
-    Ok(())
+    Ok(std::process::ExitCode::SUCCESS)
 }
 
 /// The page with the front matter the committed one has: its date and related pages are a

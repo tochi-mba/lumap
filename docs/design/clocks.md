@@ -23,7 +23,7 @@ Settings: *Clock face*, *Show seconds*, *24 hours*, *Wide digits* (each greyed o
 says no), *Clock glow* and *Clock colour*. Addresses: `/source/<id>/face` (a name such as
 `split_flip`, the menu label, or the place in the menu from 0), `seconds`, `hours24`, `wide`,
 `glow` (0 to 1) and `color/r`, `color/g`, `color/b`, `color/a`. *Sun horizon* uses the place set
-under the Ambient scene's day parts. More on each face: [Ambient: between shows](../ambient/room-switch.md).
+under the Ambient scene's day parts. More on each face is below.
 
 ## More on each face
 

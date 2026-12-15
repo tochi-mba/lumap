@@ -16,7 +16,7 @@ arrives the place for it says *Starting the camera*. The cameras are looked for 
 background too: a camera card says *Looking for cameras* until the list arrives, and *Refresh*
 keeps the list it has until the new one is in. Pictures stay on the computer, except a photo
 you allow the Co-Pilot to send to Claude and, with *Allow AI to access live camera* on, the
-companion's view (see [Camera vision](#where-the-pictures-go)).
+companion's view (see [Where the pictures go](#where-the-pictures-go)).
 
 ## A camera on its side
 

@@ -12,7 +12,7 @@ battery, a role menu, an *Identify* button, and its two sticks inside the deadzo
 both trigger fills.
 
 A game of your own sets the light bar and rumble over OSC; see
-[The Complete Game Kit](../developers/game-kit.md) for the engine side.
+[The game kit](../developers/game-kit.md) for the engine side.
 
 ## Where controllers come from
 
@@ -89,7 +89,7 @@ beside the *Centre sticks* button.
 
 **What it is.** lumap finds a DualShock controller in the room by its light: the lightbar goes
 dark, then white, for about a second while the camera watches. Games and the Light Bridge use
-where it sits. See [Several controllers, roles and haptic clips](#controllers).
+where it sits.
 
 **Where.** *Locate controller* on the camera card, the scan results, the controller card and the
 Light Bridge, with a pill saying *Located*, *Not located yet* or *Controller off*, and *Cancel

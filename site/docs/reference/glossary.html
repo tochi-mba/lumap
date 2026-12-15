@@ -47,8 +47,8 @@
     <div class="docs-layout">
       <div class="docs-sidebar">
         <div class="docs-find" role="search">
-          <label for="docs-search">Search the docs</label>
-          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Press / to search" data-index="../search.json">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
           <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
           <p id="docs-search-status" aria-live="polite"></p>
           <p id="docs-search-none" hidden>Try another word, look it up in the <a href="glossary.html">glossary</a>, or see <a href="troubleshooting.html">Troubleshooting</a>.</p>
@@ -252,7 +252,7 @@ See <a href="../rig/projectors.html">Outputs and projectors</a>.</p>
 a display; <strong>One projector per display</strong> makes one for each. See <a href="../get-started/window.html#rig">Workspaces</a>.</p>
 <h3 id="workspace">workspace <a class="heading-link" href="#workspace" aria-label="Link to: workspace"><span aria-hidden="true">#</span></a></h3>
 <p>One of the five parts of the editor, switched in the top bar or with <code>1</code>-<code>5</code>: Rig, Design,
-Ambient, Interactive and Perform. See <a href="../get-started/window.html">Workspaces and Perform</a>.</p>
+Ambient, Interactive and Perform. See <a href="../get-started/window.html">The window</a>.</p>
 <h3 id="rig">Rig <a class="heading-link" href="#rig" aria-label="Link to: Rig"><span aria-hidden="true">#</span></a></h3>
 <p>The workspace for projectors and the camera: placing projectors, scans, blends and calibration.</p>
 <h3 id="design">Design <a class="heading-link" href="#design" aria-label="Link to: Design"><span aria-hidden="true">#</span></a></h3>
@@ -301,7 +301,7 @@ the surface's <strong>Masks &amp; Pins</strong> tab.</p>
 <p>How soft a mask's edge is, in percent. 0 is a hard edge.</p>
 <h3 id="pin">pin <a class="heading-link" href="#pin" aria-label="Link to: pin"><span aria-hidden="true">#</span></a></h3>
 <p>A named spot of the real wall (a light switch, a frame corner) marked on a surface, so content
-can be aimed at it. See <a href="../rig/camera.html">Camera vision</a>.</p>
+can be aimed at it. See <a href="../rig/camera.html">The camera</a>.</p>
 <h2 id="content">Content <a class="heading-link" href="#content" aria-label="Link to: Content"><span aria-hidden="true">#</span></a></h2>
 <h3 id="content-1">content <a class="heading-link" href="#content-1" aria-label="Link to: content"><span aria-hidden="true">#</span></a></h3>
 <p>What a surface shows: a look, a picture, a film, a widget, the camera, a game. Also &quot;source&quot;,
@@ -319,7 +319,7 @@ selected surface.</p>
 Looks are grouped by what their generator draws (scenes, illusions, edges and more).</p>
 <h3 id="widget">widget <a class="heading-link" href="#widget" aria-label="Link to: widget"><span aria-hidden="true">#</span></a></h3>
 <p>Live information drawn on the wall: a clock face, the weather, an agenda, the computer's
-status. See <a href="../design/widgets.html">Widgets, clocks and looks</a>.</p>
+status. See <a href="../design/widgets.html">Widgets</a>.</p>
 <h3 id="room-effect">room effect <a class="heading-link" href="#room-effect" aria-label="Link to: room effect"><span aria-hidden="true">#</span></a></h3>
 <p>Content that reads the scanned room, such as snow that settles on the ledges the scan found.
 It covers the whole wall. See <a href="../design/room-effects.html">Room effects</a>.</p>
@@ -401,7 +401,7 @@ Ambient workspace. See <a href="../ambient/automations.html">Automations</a>.</p
 go. See <a href="../ambient/presence.html">Presence</a>.</p>
 <h3 id="zone">zone <a class="heading-link" href="#zone" aria-label="Link to: zone"><span aria-hidden="true">#</span></a></h3>
 <p>An area of the camera's picture that lumap watches for movement; it can press a cue or move a
-fader. See <a href="../interactive/zones-and-gestures.html#zones-and-gestures">Camera vision</a>.</p>
+fader. See <a href="../interactive/zones-and-gestures.html#zones-and-gestures">Zones and gestures</a>.</p>
 <h3 id="companion">companion <a class="heading-link" href="#companion" aria-label="Link to: companion"><span aria-hidden="true">#</span></a></h3>
 <p>The AI Companion: a character on the wall that an AI or a script moves and speaks through. See
 <a href="../developers/companion.html">the Companion guide</a>.</p>
@@ -428,7 +428,7 @@ sends. lumap listens on a port (9000 by default) for addresses such as <code>/cu
 sender (a game, TouchDesigner) on a surface.</p>
 <h3 id="stage-kit">Stage Kit <a class="heading-link" href="#stage-kit" aria-label="Link to: Stage Kit"><span aria-hidden="true">#</span></a></h3>
 <p>The files lumap exports for a game developer: <code>stage.json</code> (every surface's place and role)
-and <code>stage_template.png</code>. See <a href="../developers/game-kit.html">The Complete Game Kit</a>.</p>
+and <code>stage_template.png</code>. See <a href="../developers/game-kit.html">The game kit</a>.</p>
 <h3 id="the-lab">the lab <a class="heading-link" href="#the-lab" aria-label="Link to: the lab"><span aria-hidden="true">#</span></a></h3>
 <p>A local automation interface (<code>lumap --lab</code>) for driving lumap from scripts on real hardware.
 See <a href="../developers/lab.html">the lab</a>.</p>

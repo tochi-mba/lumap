@@ -26,7 +26,7 @@ a display; **One projector per display** makes one for each. See [Workspaces](..
 ### workspace
 
 One of the five parts of the editor, switched in the top bar or with `1`-`5`: Rig, Design,
-Ambient, Interactive and Perform. See [Workspaces and Perform](../get-started/window.md).
+Ambient, Interactive and Perform. See [The window](../get-started/window.md).
 
 ### Rig
 
@@ -110,7 +110,7 @@ How soft a mask's edge is, in percent. 0 is a hard edge.
 ### pin
 
 A named spot of the real wall (a light switch, a frame corner) marked on a surface, so content
-can be aimed at it. See [Camera vision](../rig/camera.md).
+can be aimed at it. See [The camera](../rig/camera.md).
 
 ## Content
 
@@ -139,7 +139,7 @@ Looks are grouped by what their generator draws (scenes, illusions, edges and mo
 ### widget
 
 Live information drawn on the wall: a clock face, the weather, an agenda, the computer's
-status. See [Widgets, clocks and looks](../design/widgets.md).
+status. See [Widgets](../design/widgets.md).
 
 ### room effect
 
@@ -277,7 +277,7 @@ go. See [Presence](../ambient/presence.md).
 ### zone
 
 An area of the camera's picture that lumap watches for movement; it can press a cue or move a
-fader. See [Camera vision](../interactive/zones-and-gestures.md#zones-and-gestures).
+fader. See [Zones and gestures](../interactive/zones-and-gestures.md#zones-and-gestures).
 
 ### companion
 
@@ -321,7 +321,7 @@ sender (a game, TouchDesigner) on a surface.
 ### Stage Kit
 
 The files lumap exports for a game developer: `stage.json` (every surface's place and role)
-and `stage_template.png`. See [The Complete Game Kit](../developers/game-kit.md).
+and `stage_template.png`. See [The game kit](../developers/game-kit.md).
 
 ### the lab
 

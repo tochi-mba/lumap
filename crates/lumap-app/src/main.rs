@@ -263,9 +263,7 @@ fn main() -> ExitCode {
         Some(Command::New { path, force, look }) => cli::new_project(&path, force, look.as_deref()),
         Some(Command::Looks) => cli::list_looks(),
         Some(Command::Icon { out }) => cli::icon(&out),
-        Some(Command::Reference { dir }) => {
-            editor::docs_reference::write(&dir).map(|()| ExitCode::SUCCESS)
-        }
+        Some(Command::Reference { dir }) => editor::docs_reference::write(&dir),
         Some(Command::CropRecording { video, show, force }) => {
             cli::crop_recording(&video, &show, force)
         }

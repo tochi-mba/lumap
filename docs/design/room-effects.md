@@ -10,11 +10,11 @@ Light, snow, water and shadows that follow the real shape of the room.
 monsters, Snow that settles, Bouncing light, Marble run, Cascade and pool, Bioluminescent
 overgrowth, Room wave tank, Perching fireflies; Paint with light (a phone torch, laser
 or glow stick), Paint with your hand (pinch to draw, open hand to stop, fist to
-clear) and the Camera itself. Eight more draw from the scan alone and answer to the room: see [Room effects that read the scan](#room-effects). The content panel sets effect, tint and speed, or brush, colour,
+clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
 width and fade; *Clear the paint* (or `/paint/<id>/clear`). Below *Design on the room*,
 *Room features* lists detected ledges, lips, corners and keep-dark clutter areas from ready
 scans (`/lab/scan/<id>/features.json`) with *Put light here* to frame a ledge right away.
-A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described in [Room effects that read the scan](#room-effects).
+A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described below.
 The panel's *Show on* list puts a room or paint source on one projector or the *Whole room*
 (every scanned projector, edited as one). Shadow fill and Shadow monsters lay a soft
 backlight where the wall is dark, so a shadow has light to stand in. Paint with your hand

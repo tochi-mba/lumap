@@ -149,11 +149,8 @@ pub fn is_key(text: &str) -> bool {
             .strip_prefix('F')
             .and_then(|n| n.parse::<u8>().ok())
             .is_some_and(|n| (1..=24).contains(&n));
-        single || function || WORDS.contains(&part)
+        single || function || matches!(part, "1-5" | "1\u{2013}5") || WORDS.contains(&part)
     };
-    if matches!(text, "1-5" | "1\u{2013}5") {
-        return true;
-    }
     let parts: Vec<&str> = text.split('+').collect();
     let (last, modifiers) = parts.split_last().unwrap_or((&"", &[]));
     modifiers

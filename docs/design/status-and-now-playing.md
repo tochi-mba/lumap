@@ -23,7 +23,7 @@ Show batteries, the Wi-Fi and the song that is playing.
   `peak`, `wide`. The track is read from Windows' media session; other systems have no reader yet.
 - **Notifications banner** and **Notifications glow** put the computer's notifications on the
   wall (Windows). *Send test notification* in either inspector shows a sample. Every setting is
-  described in [Ambient: between shows](../ambient/room-switch.md).
+  described in [Notifications on the wall](../ambient/notifications.md).
 
 ## More on now playing
 

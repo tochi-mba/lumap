@@ -26,8 +26,8 @@ files) is not content: it joins the show's music, and lumap opens Perform on the
 | Room edges | The room's edges from a projector's scan, in camera space, as content for a room view |
 | Camera | The live picture of the show's camera; see [The camera as content](camera-as-content.md) |
 | Room, Paint | Room effects and painting with light or a hand; see [Room effects](room-effects.md) |
-| Clock, Notifications, Notice glow, Device status, Now playing, Widget | Live panels; see [Widgets, clocks and looks](widgets.md) |
-| Pet, Illusion | A creature that walks the room and 3D illusions; see [Widgets, clocks and looks](widgets.md) |
+| Clock, Notifications, Notice glow, Device status, Now playing, Widget | Live panels; see [Widgets](widgets.md) |
+| Pet, Illusion | A creature that walks the room and 3D illusions; see [Mote and 3D illusions](creatures-and-illusions.md) |
 
 ## Play, loop and speed
 

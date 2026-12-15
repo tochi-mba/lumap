@@ -160,7 +160,7 @@ The Game Mode card says *Waiting for Spout sender "lumap-game"…*.
 2. If it says *Waiting for "lumap-game": Ambient Mode is covering the wall.*, hide the ambient
    scene (`A`).
 
-See [The Complete Game Kit](../developers/game-kit.md).
+See [The game kit](../developers/game-kit.md).
 
 ## Camera and scan
 

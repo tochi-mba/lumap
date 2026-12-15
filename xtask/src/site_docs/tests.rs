@@ -100,6 +100,7 @@ fn keys_are_told_from_code() {
         "F10",
         "Alt+[",
         "1-5",
+        "Ctrl+1-5",
         "B",
         "?",
         "Ctrl+Shift+Z",

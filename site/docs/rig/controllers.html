@@ -47,8 +47,8 @@
     <div class="docs-layout">
       <div class="docs-sidebar">
         <div class="docs-find" role="search">
-          <label for="docs-search">Search the docs</label>
-          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Press / to search" data-index="../search.json">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
           <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
           <p id="docs-search-status" aria-live="polite"></p>
           <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
@@ -183,7 +183,7 @@ controller lumap sees under <strong>Controllers and roles</strong>, one small ca
 battery, a role menu, an <em>Identify</em> button, and its two sticks inside the deadzone ring with
 both trigger fills.</p>
 <p>A game of your own sets the light bar and rumble over OSC; see
-<a href="../developers/game-kit.html">The Complete Game Kit</a> for the engine side.</p>
+<a href="../developers/game-kit.html">The game kit</a> for the engine side.</p>
 <h2 id="where-controllers-come-from">Where controllers come from <a class="heading-link" href="#where-controllers-come-from" aria-label="Link to: Where controllers come from"><span aria-hidden="true">#</span></a></h2>
 <ul>
 <li><strong>DS4Windows</strong> shows each pad twice: as an Xbox (XInput) controller, which carries the
@@ -249,7 +249,7 @@ beside the <em>Centre sticks</em> button.</p>
 <h2 id="locate-controller">Locate controller <a class="heading-link" href="#locate-controller" aria-label="Link to: Locate controller"><span aria-hidden="true">#</span></a></h2>
 <p><strong>What it is.</strong> lumap finds a DualShock controller in the room by its light: the lightbar goes
 dark, then white, for about a second while the camera watches. Games and the Light Bridge use
-where it sits. See <a href="#controllers">Several controllers, roles and haptic clips</a>.</p>
+where it sits.</p>
 <p><strong>Where.</strong> <em>Locate controller</em> on the camera card, the scan results, the controller card and the
 Light Bridge, with a pill saying <em>Located</em>, <em>Not located yet</em> or <em>Controller off</em>, and <em>Cancel
 locate</em> while it runs. <em>Also locate controller light</em> on the camera card and in <em>Quick Scan</em> does

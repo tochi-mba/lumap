@@ -66,7 +66,7 @@ presence and gestures.
 ## Disk
 
 - Recording the show: a recording does not start with less than 500 MB free, warns under 2 GB
-  and stops itself before the disk is full. See [Recording the show](../perform/recording.md).
+  and stops itself before the disk is full. See [Record the show](../perform/recording.md).
 - A show is one small text file beside its media; films and pictures take what they take.
 
 ## What the installer brings

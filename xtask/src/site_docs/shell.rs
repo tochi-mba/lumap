@@ -144,8 +144,8 @@ fn tree(nav: &Nav, path: &str) -> String {
 fn search_box(path: &str) -> String {
     format!(
         r#"        <div class="docs-find" role="search">
-          <label for="docs-search">Search the docs</label>
-          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Press / to search" data-index="{index}">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="{index}">
           <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
           <p id="docs-search-status" aria-live="polite"></p>
           <p id="docs-search-none" hidden>Try another word, look it up in the <a href="{glossary}">glossary</a>, or see <a href="{trouble}">Troubleshooting</a>.</p>

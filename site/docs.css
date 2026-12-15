@@ -8,8 +8,8 @@ html{scroll-padding-top:88px}
 /* The front page */
 .docs-hero{padding:clamp(36px,5vw,64px) 0 28px;display:flex;flex-direction:column;gap:14px}
 .docs-hero h1{font-size:clamp(34px,5vw,56px)}
-.docs-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;padding-bottom:var(--section)}
-.docs-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-l);padding:24px}
+.docs-cards{columns:2;column-gap:18px;padding-bottom:var(--section)}
+.docs-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-l);padding:24px;margin-bottom:18px;break-inside:avoid}
 .docs-card h2{font-size:24px}
 .docs-card > p{margin-top:6px;color:var(--muted)}
 .docs-card ul{list-style:none;margin:14px 0 0;padding:0}
@@ -26,6 +26,8 @@ html{scroll-padding-top:88px}
 .docs-find{min-width:0;font-size:15px}
 .no-js .docs-find{display:none}
 .docs-find label{display:block;margin-bottom:6px;font-weight:700;font-size:14px}
+.docs-find label kbd{margin-left:6px;font-size:12px}
+@media(pointer:coarse){.docs-find label kbd{display:none}}
 .docs-find input{width:100%;min-height:44px;padding:0 14px;border:1px solid var(--muted);border-radius:var(--radius-s);background:var(--ink);color:var(--text);font:inherit;font-size:16px}
 .docs-find input::placeholder{color:var(--muted);opacity:1}
 .docs-find ul{list-style:none;margin:8px 0 0;padding:0;border:1px solid var(--line);border-radius:var(--radius-m);background:var(--panel);overflow:hidden}
@@ -63,7 +65,9 @@ html{scroll-padding-top:88px}
 .no-js .docs-toc-toggle,.no-js .page-toc-toggle{display:none}
 
 .breadcrumbs{margin-bottom:14px;font-size:14px;color:var(--muted)}
-.breadcrumbs ol{display:flex;flex-wrap:wrap;list-style:none;margin:0;padding:0}
+.docs-page .breadcrumbs ol{display:flex;flex-wrap:wrap;list-style:none;margin:0;padding:0}
+.docs-page .breadcrumbs li{margin:0}
+.docs-page .breadcrumbs li > *{margin:0}
 .breadcrumbs li + li::before{content:">";margin:0 9px;color:var(--muted)}
 .breadcrumbs a{text-decoration:underline;text-underline-offset:3px}
 
@@ -139,7 +143,8 @@ html{scroll-padding-top:88px}
   .page-toc .level-3 a{padding-left:28px}
 }
 @media(max-width:760px){
-  .docs-cards{grid-template-columns:1fr}
+  .docs-cards{columns:1}
+  .docs-find label kbd{display:none}
   .docs-card{padding:18px}
   .docs-page{font-size:16.5px}
   .docs-next{flex-direction:column}

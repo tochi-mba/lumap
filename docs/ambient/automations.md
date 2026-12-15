@@ -90,4 +90,4 @@ live is written to the show file a moment later, so the room keeps it after a re
 `WHEN -> AND IF -> THEN DO` recipe cards triggered by notifications, cues, the sun, schedules,
 battery, Wi-Fi, the empty or returning room, presence, music, the rig moving, camera zones or
 controller buttons. Each card shows a one-line *Live trace* of what it did last and why, and
-blueprints are fitted to your show. See [Automations](#automations).
+blueprints are fitted to your show.
