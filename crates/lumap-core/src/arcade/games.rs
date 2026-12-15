@@ -2,7 +2,7 @@
 //! frame's input, a picture drawn over black onto the mapped surfaces, the sound and rumble it
 //! asks for) and the picker's list of games, [`GameKind`].
 
-use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, LightChase, RoomBreaker};
+use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, EchoTheRoom, LightChase, RoomBreaker};
 use crate::game::{RumblePulse, StageKit};
 
 /// A built-in game played on the room's mapped surfaces. The editor holds the running one as
@@ -42,6 +42,11 @@ pub trait RoomGame: Send + std::fmt::Debug {
     /// Where Player 1 is across the picture, 0 to 1: Room Breaker's paddle, Light Chase's
     /// cursor.
     fn paddle_x(&self) -> f32;
+    /// What the player is to know about the surfaces it is played on, when they are not simply
+    /// the room's: too few of them, or more than it can use.
+    fn notice(&self) -> Option<String> {
+        None
+    }
 }
 
 /// The built-in games the picker offers.
@@ -52,11 +57,13 @@ pub enum GameKind {
     RoomBreaker,
     /// A light runs from surface to surface; catch it with your cursor, two pads race.
     LightChase,
+    /// The surfaces flash in a growing sequence; play it back.
+    EchoTheRoom,
 }
 
 impl GameKind {
     /// Every game, in the picker's order.
-    pub const ALL: [Self; 2] = [Self::RoomBreaker, Self::LightChase];
+    pub const ALL: [Self; 3] = [Self::RoomBreaker, Self::LightChase, Self::EchoTheRoom];
 
     /// The name a command or OSC uses (`room_breaker`, `light_chase`).
     #[must_use]
@@ -64,6 +71,7 @@ impl GameKind {
         match self {
             Self::RoomBreaker => "room_breaker",
             Self::LightChase => "light_chase",
+            Self::EchoTheRoom => "echo_the_room",
         }
     }
 
@@ -73,6 +81,7 @@ impl GameKind {
         match self {
             Self::RoomBreaker => "Room Breaker",
             Self::LightChase => "Light Chase",
+            Self::EchoTheRoom => "Echo the Room",
         }
     }
 
@@ -85,6 +94,9 @@ impl GameKind {
                 "A light runs across your surfaces: catch it. The pad buzzes as you close in; two \
                  pads race."
             }
+            Self::EchoTheRoom => {
+                "Your surfaces flash in a growing sequence, each with its own note: play it back."
+            }
         }
     }
 
@@ -94,6 +106,10 @@ impl GameKind {
         match self {
             Self::RoomBreaker => "Space to launch, A/D or Arrows to steer",
             Self::LightChase => "Space to start, Arrows, WASD or the stick to chase the light",
+            Self::EchoTheRoom => {
+                "Space to start, watch the flashes, then go to each surface in order and press \
+                 Space or Cross"
+            }
         }
     }
 
@@ -115,8 +131,15 @@ impl GameKind {
             Self::LightChase => {
                 Box::new(LightChase::from_stage_kit(kit).with_difficulty(difficulty))
             }
+            Self::EchoTheRoom => at(EchoTheRoom::from_stage_kit(kit), difficulty),
         }
     }
+}
+
+/// `game` at `difficulty`, boxed.
+fn at<G: RoomGame + 'static>(mut game: G, difficulty: Difficulty) -> Box<dyn RoomGame> {
+    game.set_difficulty(difficulty);
+    Box::new(game)
 }
 
 impl RoomGame for RoomBreaker {
@@ -177,6 +200,8 @@ mod tests {
             assert_eq!(GameKind::parse(kind.name()), Some(kind));
             assert_eq!(GameKind::parse(kind.title()), Some(kind));
             assert!(!kind.blurb().is_empty() && !kind.how_to_play().is_empty());
+            assert_eq!(kind.play_label(), format!("Play {}", kind.title()));
+            assert!(!kind.launch_label().is_empty());
         }
         assert_eq!(GameKind::parse(" LIGHT-chase "), Some(GameKind::LightChase));
         assert_eq!(GameKind::parse("pong"), None);
@@ -207,6 +232,24 @@ mod tests {
             let mut buf = vec![7u8; (w * h * 4) as usize];
             game.render_rgba(w, h, &mut buf);
             assert_eq!(&buf[0..4], &[0, 0, 0, 255], "{kind:?} draws over black");
+            let hud = game.hud();
+            assert!(hud.line().starts_with(&hud.headline()));
+            for (waiting_launch, game_over, door_unlocked) in [
+                (true, false, false),
+                (false, true, false),
+                (false, false, true),
+                (false, false, false),
+            ] {
+                let told = ArcadeHud {
+                    waiting_launch,
+                    game_over,
+                    door_unlocked,
+                    rival_score: Some(3),
+                    ..hud
+                };
+                assert!(!told.prompt().is_empty() && !told.headline().is_empty());
+                assert!(!told.details().is_empty() && !told.line().is_empty());
+            }
             assert!((0.0..=1.0).contains(&game.home_x()));
             assert!((0.0..=1.0).contains(&game.paddle_x()));
             let _ = game.take_rumble();

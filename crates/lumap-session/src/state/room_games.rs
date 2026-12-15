@@ -36,6 +36,8 @@ impl Editor {
         self.game.paused = false;
         self.game.release_focus = true;
         self.game.pointer_x = None;
+        self.game.pointer_y = None;
+        self.game.phone_height = super::game_input::PhoneHeight::default();
         self.game.last_camera_pointer_x = None;
         self.game.last_manual_input = None;
         self.game.bound_sender = None;
@@ -47,6 +49,17 @@ impl Editor {
         self.poll_game_source();
         self.invalidate_frame_scenes();
         self.status = format!("{} live on stage: {}", kind.title(), kind.how_to_play());
+        if let Some(notice) = self.builtin_game_notice() {
+            self.status = format!("{} ({notice})", self.status);
+        }
+    }
+
+    /// What the running game says about the surfaces it is played on: too few of them, or more
+    /// than it can use. `None` when they are simply the room's.
+    #[must_use]
+    pub fn builtin_game_notice(&self) -> Option<String> {
+        let game = self.game.arcade.as_ref()?;
+        game.lock().unwrap_or_else(PoisonError::into_inner).notice()
     }
 
     /// Starts the built-in game named `name` (`room_breaker`, `Light Chase`, ...). Returns
@@ -250,5 +263,30 @@ mod tests {
         e.set_pads(&[device(0, 0x10, 0.0, 0)]);
         assert_eq!(e.player2_aim(), None);
         assert!(!e.game.prev_south_p2);
+    }
+
+    #[test]
+    fn every_game_starts_by_name_and_says_when_the_room_is_small() {
+        let mut e = Editor::new(demo_project(), None);
+        e.project.surfaces.truncate(1);
+        for kind in GameKind::ALL {
+            assert!(e.start_room_game_named(kind.title()), "{kind:?}");
+            assert_eq!(e.builtin_game_kind(), Some(kind));
+            assert!(e.builtin_game_hud().unwrap().waiting_launch);
+            let t0 = Instant::now();
+            let press = ArcadeInput {
+                launch: true,
+                ..ArcadeInput::default()
+            };
+            e.tick_builtin_game(t0 + Duration::from_millis(16), press);
+            assert!(e.status.contains(kind.how_to_play()), "{}", e.status);
+            if let Some(notice) = e.builtin_game_notice() {
+                assert!(e.status.contains(&notice), "{}", e.status);
+            }
+        }
+        e.start_room_game(GameKind::EchoTheRoom);
+        assert!(e.status.contains("split into 3 places"), "{}", e.status);
+        e.stop_builtin_game();
+        assert_eq!(e.builtin_game_notice(), None);
     }
 }

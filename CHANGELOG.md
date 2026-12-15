@@ -6,6 +6,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+### Added
+
+- A new room game, Echo the Room: three to six of your surfaces flash in a growing sequence, each with its own note and rumble, and you play it back. It runs from its own tile in the Game Mode card, from the command palette and by name (`echo_the_room`).
+- The camera's hand or light, the preview wall and the phone remote (*Up and down*, **Up**, **Down**) move a game's cursor up and down too, not only across. The phone shows each game's own name and score.
+- A game says when your room has too few surfaces for it (it splits the biggest) or more than it can use.
+
 ### Fixed
 
 - A haptic clip saved with the show plays by name from a game or OSC (`/game/rumble clip:<name>`); before, only the presets did.

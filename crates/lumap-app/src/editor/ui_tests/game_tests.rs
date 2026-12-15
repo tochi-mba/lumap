@@ -1,7 +1,7 @@
 use super::*;
 use crate::editor::panels::steps::arcade_banner::{EXIT, MUTE_SFX, PAUSE, PAUSED_PILL, RESUME};
 use crate::editor::panels::steps::game::{
-    CONNECT_OWN_GAME, DEV_SECTION, PLAY_ROOM_BREAKER, SPOUT_TOGGLE, STREAM_VISION,
+    CONNECT_OWN_GAME, DEV_SECTION, SPOUT_TOGGLE, STREAM_VISION,
 };
 use crate::editor::panels::steps::game_dev_ui::{AUTO_SYNC, CLEAR_MONITOR, OSC_MONITOR};
 use crate::editor::panels::steps::game_kit::{
@@ -11,6 +11,8 @@ use crate::editor::panels::steps::locate_ui::{Status, LOCATE};
 use lumap_core::game::GAME_SOURCE_ID;
 use lumap_sources::{Frame, StaticSource};
 use std::sync::Arc;
+
+const PLAY_ROOM_BREAKER: &str = lumap_core::arcade::GameKind::RoomBreaker.play_label();
 
 #[test]
 fn the_game_card_toggles_mode_tracks_live_spout_and_exports_the_complete_game_kit() {
@@ -130,13 +132,12 @@ fn the_game_card_plays_restarts_and_stops_room_breaker() {
 
 #[test]
 fn the_game_card_plays_light_chase_from_its_own_tile() {
-    use crate::editor::panels::steps::game::{PLAY_LIGHT_CHASE, START_ROUND};
     use lumap_core::arcade::GameKind;
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Interactive");
 
-    click(&mut h, PLAY_LIGHT_CHASE);
+    click(&mut h, GameKind::LightChase.play_label());
     assert_eq!(
         h.state().editor.builtin_game_kind(),
         Some(GameKind::LightChase)
@@ -146,17 +147,52 @@ fn the_game_card_plays_light_chase_from_its_own_tile() {
     // The card and the Active Play banner both show the round's clock.
     assert!(h.query_all_by_label_contains("1:00 left").next().is_some());
 
-    click(&mut h, START_ROUND);
+    click(&mut h, GameKind::LightChase.launch_label());
     for _ in 0..3 {
         h.step();
     }
     assert!(!h.state().editor.builtin_game_hud().unwrap().waiting_launch);
-    assert!(h.query_by_label(START_ROUND).is_none(), "the round runs");
+    assert!(
+        h.query_by_label(GameKind::LightChase.launch_label())
+            .is_none(),
+        "the round runs"
+    );
 
     click(&mut h, "Stop game");
     assert!(!h.state().editor.builtin_game_active());
-    assert!(h.query_by_label(PLAY_LIGHT_CHASE).is_some());
+    assert!(h
+        .query_by_label(GameKind::LightChase.play_label())
+        .is_some());
     assert!(h.query_by_label(PLAY_ROOM_BREAKER).is_some());
+}
+
+#[test]
+fn every_built_in_game_has_a_tile_that_plays_it() {
+    use lumap_core::arcade::GameKind;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    for kind in GameKind::ALL {
+        assert!(h.query_by_label(kind.play_label()).is_some(), "{kind:?}");
+    }
+    for kind in GameKind::ALL {
+        h.state_mut().editor.start_room_game(kind);
+        for _ in 0..3 {
+            h.step();
+        }
+        assert!(
+            h.query_by_label(kind.launch_label()).is_some(),
+            "{kind:?} can be started from the card"
+        );
+        let hud = h.state().editor.builtin_game_hud().unwrap();
+        assert!(
+            h.query_all_by_label_contains(&hud.headline())
+                .next()
+                .is_some(),
+            "{kind:?} shows its score"
+        );
+        assert!(h.query_by_label(hud.prompt()).is_some(), "{kind:?}");
+    }
 }
 
 #[test]

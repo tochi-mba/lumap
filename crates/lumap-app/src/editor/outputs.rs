@@ -490,11 +490,13 @@ pub fn show_output_windows(
                 if i.consume_key(egui::Modifiers::NONE, egui::Key::B) {
                     child_blackout = true;
                 }
-                if editor.builtin_game_active() {
+                if let Some(game) = editor.builtin_game_kind() {
+                    let up_launches = game.up_launches();
                     let launch = i.consume_key(egui::Modifiers::NONE, egui::Key::Space)
                         || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
-                        || i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
-                        || i.consume_key(egui::Modifiers::NONE, egui::Key::W);
+                        || (up_launches
+                            && (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
+                                || i.consume_key(egui::Modifiers::NONE, egui::Key::W)));
                     let restart = i.consume_key(egui::Modifiers::NONE, egui::Key::R);
                     let left = i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A);
                     let right = i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D);

@@ -110,14 +110,19 @@ impl LumapApp {
         let pad = self.sync_gamepad();
         let game_active = self.editor.builtin_game_active();
         if game_active {
+            let up_launches = self
+                .editor
+                .builtin_game_kind()
+                .is_some_and(lumap_core::arcade::GameKind::up_launches);
             let mut input = if typing {
                 lumap_core::arcade::ArcadeInput::default()
             } else {
                 ctx.input_mut(|i| {
                     let launch = i.consume_key(egui::Modifiers::NONE, egui::Key::Space)
                         || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
-                        || i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
-                        || i.consume_key(egui::Modifiers::NONE, egui::Key::W);
+                        || (up_launches
+                            && (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
+                                || i.consume_key(egui::Modifiers::NONE, egui::Key::W)));
                     let restart = i.consume_key(egui::Modifiers::NONE, egui::Key::R);
                     lumap_core::arcade::ArcadeInput {
                         left: i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A),

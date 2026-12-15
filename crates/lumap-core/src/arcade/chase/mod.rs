@@ -11,37 +11,23 @@
 mod render;
 
 use super::geom;
-use super::types::SurfaceZone;
-use super::{
-    picture_shape, ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind, FRAME_HEIGHT,
-    SURE_OF_PLAYER,
+use super::table::{
+    frame_of, home_of, point_in, push_cursor, steer_cursor, CURSOR_SPEED, MAX_STEP, OWN_PANELS,
 };
+use super::types::SurfaceZone;
+use super::{picture_shape, ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind};
 use crate::game::{RumblePulse, StageKit};
 
 /// How long a round lasts, in seconds.
 pub const ROUND_SECONDS: f32 = 60.0;
-/// The longest stretch of time one step plays.
-const MAX_STEP: f32 = 0.05;
-/// How fast keys or a full stick move a cursor, in stage heights a second.
-const CURSOR_SPEED: f32 = 0.75;
-/// How fast a cursor follows a pointer, at most, in stage heights a second.
-const POINTER_SPEED: f32 = 2.4;
 /// How far from the light a pad starts to buzz, in stage heights.
 pub const BUZZ_RANGE: f32 = 0.45;
 /// The time between two buzzes right at the edge of the range; closer, they come faster.
 const BUZZ_EVERY: f32 = 0.3;
 /// How long the light cannot be caught after a catch, in seconds.
 const ESCAPE_TIME: f32 = 0.4;
-/// How far a cursor stays from the picture's edges.
-const EDGE: f32 = 0.01;
 /// The light's radius, in stage heights.
 pub(super) const LIGHT_RADIUS: f32 = 0.022;
-/// The surfaces the game lays for itself when the room offers none: three panels across.
-const OWN_PANELS: [[f32; 4]; 3] = [
-    [0.08, 0.18, 0.24, 0.46],
-    [0.38, 0.12, 0.24, 0.46],
-    [0.68, 0.18, 0.24, 0.46],
-];
 /// Where the generator starts.
 const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 
@@ -136,15 +122,6 @@ pub struct LightChase {
     revision: u64,
     difficulty: Difficulty,
     pub(super) pace: Pace,
-}
-
-/// The point at `u` across and `v` down the quad `corners`.
-fn point_in(corners: &[[f32; 2]; 4], u: f32, v: f32) -> [f32; 2] {
-    let lerp =
-        |a: [f32; 2], b: [f32; 2], t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    let top = lerp(corners[0], corners[1], u);
-    let bottom = lerp(corners[3], corners[2], u);
-    lerp(top, bottom, v)
 }
 
 impl LightChase {
@@ -258,22 +235,13 @@ impl LightChase {
     /// room, or the middle. Player 1's cursor starts there and the score is written there.
     #[must_use]
     pub fn home_x(&self) -> f32 {
-        self.kit
-            .controller_location
-            .as_ref()
-            .filter(|at| at.confidence >= SURE_OF_PLAYER && at.stage_pos[0].is_finite())
-            .map_or(0.5, |at| at.stage_pos[0] as f32)
-            .clamp(0.1, 0.9)
+        home_of(&self.kit)
     }
 
     /// The size in pixels to draw the game at: 540 tall and as wide as the picture's shape.
     #[must_use]
     pub fn frame_size(&self) -> (u32, u32) {
-        let width = (FRAME_HEIGHT as f32 * self.aspect).round() as u32;
-        (
-            width.clamp(FRAME_HEIGHT / 2, FRAME_HEIGHT * 4) & !1,
-            FRAME_HEIGHT,
-        )
+        frame_of(self.aspect)
     }
 
     /// Where the round is.
@@ -412,44 +380,14 @@ impl LightChase {
     /// Moves the cursors: Player 1 by keys, then the stick, then a pointer; Player 2 by its
     /// stick.
     fn steer(&mut self, dt: f32, input: ArcadeInput) {
-        let aspect = self.aspect;
-        let reach = CURSOR_SPEED * dt;
-        let keys = [
-            f32::from(u8::from(input.right)) - f32::from(u8::from(input.left)),
-            f32::from(u8::from(input.down)) - f32::from(u8::from(input.up)),
-        ];
-        let p1 = &mut self.cursors[0].at;
-        if keys != [0.0, 0.0] {
-            let len = keys[0].hypot(keys[1]);
-            p1[0] += keys[0] / len * reach / aspect;
-            p1[1] += keys[1] / len * reach;
-        } else if input.axis_x.abs() > 0.01 || input.axis_y.abs() > 0.01 {
-            p1[0] += input.axis_x.clamp(-1.0, 1.0) * reach / aspect;
-            p1[1] -= input.axis_y.clamp(-1.0, 1.0) * reach;
-        } else if input.pointer_x.is_some() || input.pointer_y.is_some() {
-            let want = [
-                input.pointer_x.unwrap_or(p1[0]),
-                input.pointer_y.unwrap_or(p1[1]),
-            ];
-            let far = geom::apart(*p1, want, aspect);
-            let k = if far > POINTER_SPEED * dt {
-                POINTER_SPEED * dt / far
-            } else {
-                1.0
-            };
-            p1[0] += (want[0] - p1[0]) * k;
-            p1[1] += (want[1] - p1[1]) * k;
-        }
+        steer_cursor(&mut self.cursors[0].at, &input, dt, self.aspect);
         if let Some(aim) = input.player2 {
-            let p2 = &mut self.cursors[1].at;
-            p2[0] += aim.axis_x.clamp(-1.0, 1.0) * reach / aspect;
-            p2[1] -= aim.axis_y.clamp(-1.0, 1.0) * reach;
-        }
-        for c in &mut self.cursors {
-            c.at = [
-                c.at[0].clamp(EDGE, 1.0 - EDGE),
-                c.at[1].clamp(EDGE, 1.0 - EDGE),
-            ];
+            push_cursor(
+                &mut self.cursors[1].at,
+                [aim.axis_x, aim.axis_y],
+                CURSOR_SPEED * dt,
+                self.aspect,
+            );
         }
     }
 

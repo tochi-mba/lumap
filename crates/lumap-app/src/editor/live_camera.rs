@@ -91,7 +91,7 @@ impl LumapApp {
     }
 
     /// Streams camera zones, light spots, and hand tips over UDP OSC to the active game,
-    /// and feeds pointer X to the built-in Room Breaker game when active.
+    /// and points the built-in game's paddle or cursor when one runs.
     pub(super) fn stream_game_vision(&mut self, seen: &vision::Seen) {
         let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
         if self.editor.builtin_game_active() && w > 0.0 {
@@ -101,18 +101,26 @@ impl LumapApp {
             let cam = cam.as_deref();
             if let Some(hand) = seen.hands.first() {
                 let tip = lumap_vision::gestures::pinch_point(hand);
-                self.editor.game.pointer_x = Some(self.editor.game_pointer_x(tip, seen.size, cam));
+                let at = self.editor.game_pointer_at(tip, seen.size, cam);
+                self.editor.game.pointer_x = Some(at[0]);
+                self.editor.game.pointer_y = Some(at[1]);
             } else if self.editor.project.game.stream_vision {
                 if let Some((pos, _)) = seen.spot {
-                    let nx = self.editor.game_pointer_x(pos, seen.size, cam);
+                    let [nx, ny] = self.editor.game_pointer_at(pos, seen.size, cam);
                     let moved = self
                         .editor
                         .game
                         .last_camera_pointer_x
-                        .is_none_or(|prev| (nx - prev).abs() > 0.015);
+                        .is_none_or(|prev| (nx - prev).abs() > 0.015)
+                        || self
+                            .editor
+                            .game
+                            .pointer_y
+                            .is_none_or(|prev| (ny - prev).abs() > 0.015);
                     if moved {
                         self.editor.game.last_camera_pointer_x = Some(nx);
                         self.editor.game.pointer_x = Some(nx);
+                        self.editor.game.pointer_y = Some(ny);
                     }
                 }
             }

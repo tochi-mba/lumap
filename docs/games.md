@@ -1,0 +1,54 @@
+# The built-in room games
+
+Every game here is played on the room's own mapped surfaces, drawn as light on black, with its
+own sounds and controller rumble. Start one from **Interactive -> Game Mode**, from the command
+palette, or by its name.
+
+## Where they are played
+
+A surface that covers the whole stage is the backdrop and is left out. When the room has too few
+surfaces for a game, lumap splits the biggest. When it has more than the game can use, the
+biggest are taken. The status line and the Game Mode card say so when either happens. With
+nothing mapped yet, a game lays panels of its own.
+
+## How they are played
+
+| To | Controller | Keyboard | Also |
+|---|---|---|---|
+| Move | Left stick, D-pad, touchpad | Arrows or WASD | Drag on the canvas, the phone remote's Game page, a hand or a light the camera follows |
+| Press | Cross / A | Space or Enter | A click on the canvas, *Launch* on the phone |
+| Start again | Options / Start | R | *Restart game* |
+
+The camera takes over once nothing else has moved the game for four seconds. *Game difficulty*
+(Chill, Normal, Arcade) sets how fast every game is and how forgiving; changing it starts the
+game again.
+
+## The games
+
+| Game | Name | Players | Ends |
+|---|---|---|---|
+| Room Breaker | `room_breaker` | 1 | Out of lives |
+| Light Chase | `light_chase` | 1 or 2 | After a minute |
+| Echo the Room | `echo_the_room` | 1 | At the first wrong surface |
+
+### Room Breaker
+
+Bricks on your walls, linked warp portals, and a door to unlock and break through. See
+[Controllers](controllers.md) for what each difficulty changes.
+
+### Light Chase
+
+A light runs from surface to surface. Touch it with your ring to catch it, as often as you can.
+The controller buzzes harder the nearer you are. A controller in the Player 2 seat races you.
+
+### Echo the Room
+
+Three to six surfaces flash one after another, each with its own colour, note and rumble. When it
+says *your turn*, go to each in the same order and press. A hand has no button: hold it still on
+the surface for a second, then move off it. Every round adds one more step. One wrong surface
+ends the run, and the right one blinks.
+
+## Related
+
+- [Controllers](controllers.md): seats, the deadzone, rumble, and the controls over the canvas.
+- [Game development kit](game-dev-kit.md): your own game from Unity or another engine.

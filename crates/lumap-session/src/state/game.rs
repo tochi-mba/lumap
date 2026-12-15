@@ -161,6 +161,9 @@ pub struct GameRuntime {
     pub arcade: Option<SharedGame>,
     /// Last pointer X (0..=1) from camera spot/hand tracking.
     pub pointer_x: Option<f32>,
+    /// Last pointer Y (0..=1, down the stage) from the same, for games whose cursor goes
+    /// anywhere on the wall.
+    pub pointer_y: Option<f32>,
     /// Previous camera bright-spot X (0..=1) to ignore stationary wall glare.
     pub last_camera_pointer_x: Option<f32>,
     /// Last timestamp manual input (keyboard, gamepad, or phone) controlled the paddle.
@@ -214,6 +217,8 @@ pub struct GameRuntime {
     pub phone_steer: f32,
     /// Phone remote touch pad horizontal target (`0.0..=1.0`).
     pub phone_pointer_x: Option<f32>,
+    /// The phone's up and down: its stick (positive up) and its pointer (down the stage).
+    pub phone_height: super::game_input::PhoneHeight,
     /// Expiry instant for active phone gamepad steer/pointer input.
     pub phone_input_until: Option<Instant>,
     /// Pending one-shot launch press from the phone remote gamepad.
@@ -257,6 +262,7 @@ impl Default for GameRuntime {
             osc_sent: 0,
             arcade: None,
             pointer_x: None,
+            pointer_y: None,
             last_camera_pointer_x: None,
             last_manual_input: None,
             last_tick: None,
@@ -283,6 +289,7 @@ impl Default for GameRuntime {
             beacon_view: None,
             phone_steer: 0.0,
             phone_pointer_x: None,
+            phone_height: super::game_input::PhoneHeight::default(),
             phone_input_until: None,
             phone_launch: false,
             phone_restart: false,
@@ -362,6 +369,7 @@ impl Editor {
         self.game.queued_input = None;
         self.game.paused = false;
         self.game.pointer_x = None;
+        self.game.pointer_y = None;
         self.game.last_camera_pointer_x = None;
         self.game.last_manual_input = None;
         self.game.bound_sender = None;
@@ -418,7 +426,7 @@ impl Editor {
         self.request_stage_owner(super::stage::StageTarget::Show, label);
     }
 
-    /// Restarts the built-in game cleanly (Room Breaker at Wave 1, Light Chase's round).
+    /// Restarts the built-in game cleanly (Room Breaker at Wave 1, the others' round).
     pub fn restart_builtin_game(&mut self) {
         let title = self.builtin_game_title();
         if let Some(arcade) = &self.game.arcade {
@@ -511,18 +519,7 @@ impl Editor {
             Some(queued) => super::game_input::merged(queued, input),
             None => input,
         };
-        if self.game.phone_input_until.is_none_or(|until| now > until) {
-            self.game.phone_steer = 0.0;
-            self.game.phone_pointer_x = None;
-            self.game.phone_input_until = None;
-        } else {
-            if input.axis_x.abs() < f32::EPSILON {
-                input.axis_x = self.game.phone_steer;
-            }
-            if input.pointer_x.is_none() {
-                input.pointer_x = self.game.phone_pointer_x;
-            }
-        }
+        self.phone_steers(now, &mut input);
         if std::mem::take(&mut self.game.phone_launch) {
             input.launch = true;
         }
@@ -532,23 +529,7 @@ impl Editor {
         if input.player2.is_none() {
             input.player2 = self.player2_aim();
         }
-        if input.left
-            || input.right
-            || input.axis_x.abs() > 0.05
-            || input.launch
-            || input.restart
-            || input.pointer_x.is_some()
-        {
-            self.game.last_manual_input = Some(now);
-        }
-        if input.pointer_x.is_none()
-            && self
-                .game
-                .last_manual_input
-                .is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs(4))
-        {
-            input.pointer_x = self.game.pointer_x;
-        }
+        self.camera_steers(now, &mut input);
         let (pulse, second, hud, mut sfx) = {
             let mut guard = arcade.lock().unwrap_or_else(PoisonError::into_inner);
             // A difficulty changed while it plays (the picker, OSC, undo) starts it again.

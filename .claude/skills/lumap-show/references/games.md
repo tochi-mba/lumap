@@ -17,6 +17,10 @@ physical wall using `source_quad` perspective warps.
 - Every surface includes `bounds` (`[x, y, w, h]` normalised 0..1), `corners` (4 normalised quad
   points), and `aspect_ratio` (rectified physical ratio so sprites/UI never stretch).
 
+- Built-in games besides Room Breaker (`lumap-core::arcade`, each in its own file behind
+  `RoomGame`): `light_chase`, `echo_the_room`. They share `table.rs`
+  (which surfaces, cursors, queues) and `words.rs` (labels, score lines, prompts). Start one by
+  name with the command `play_room_game`; `GET /v1/state` game `hud.game` says which one runs.
 - Room Breaker's difficulty is `/game/difficulty` (`chill` default, `normal`, `arcade`;
   `lumap-core::arcade::Difficulty`). Most people at a show want Chill: leave it there unless the
   user asks for a harder game. `RoomBreaker::from_stage_kit` alone plays Normal (the arcade
