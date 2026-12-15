@@ -104,7 +104,7 @@ fn troubles(editor: &Editor, monitors: &[MonitorInfo]) -> Vec<Trouble> {
             "The picture returns by itself when it is plugged in.",
         ));
     }
-    let small = &editor.windows_not_fullscreen;
+    let small = editor.small_windows();
     if !small.is_empty() {
         all.push(Trouble::new(
             format!(
@@ -272,6 +272,17 @@ pub fn wall_says(editor: &Editor, monitors: &[MonitorInfo]) -> WallSays {
 }
 
 impl Editor {
+    /// The projectors whose window does not fill its display, in order.
+    pub fn small_windows(&self) -> Vec<&str> {
+        let mut small: Vec<&str> = self
+            .windows_not_fullscreen
+            .iter()
+            .map(String::as_str)
+            .collect();
+        small.sort_unstable();
+        small
+    }
+
     /// Does what a [`WallFix`] says.
     pub fn fix_wall(&mut self, fix: WallFix) {
         match fix {
@@ -332,7 +343,9 @@ mod tests {
         }),
         (
             "The window of projector left does not fill its display.",
-            |e, _| e.windows_not_fullscreen.push("left".into()),
+            |e, _| {
+                e.windows_not_fullscreen.insert("left".into());
+            },
         ),
         ("The wall is black. Blackout is on.", |e, _| {
             e.project.blackout = true;

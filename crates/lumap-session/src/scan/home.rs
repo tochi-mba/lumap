@@ -64,6 +64,20 @@ pub fn is_unsaved(scan: &Path) -> bool {
     scan.starts_with(unsaved_dir()) || scan.starts_with(old_unsaved_dir())
 }
 
+/// Said when a show is opened whose scan is not beside it.
+pub const WAITS: &str =
+    "This show's room scan is still in a temporary folder. Save the show to keep it.";
+
+/// True when a scan of `project` is still where unsaved shows keep theirs.
+pub fn waits(project: &Project) -> bool {
+    project
+        .outputs
+        .iter()
+        .filter_map(|o| o.scan.as_deref())
+        .map(Path::new)
+        .any(|scan| is_unsaved(scan) && scan.join("scan.toml").is_file())
+}
+
 /// The folder names in a show are relative to.
 fn base_of(show: Option<&Path>) -> PathBuf {
     show.and_then(Path::parent)
@@ -343,7 +357,7 @@ mod tests {
     }
 
     #[test]
-    fn a_show_that_names_the_old_waiting_folder_fetches_its_scan_when_opened() {
+    fn a_show_that_names_the_old_waiting_folder_fetches_its_scan_when_saved() {
         let dir = tempfile::tempdir().unwrap();
         let waiting = new_unsaved_home();
         scan_at(&waiting.join("left"), "old");
@@ -351,13 +365,60 @@ mod tests {
         let mut project = demo_project();
         project.outputs[0].scan = Some(waiting.join("left").to_string_lossy().into_owned());
         project.save(&show).unwrap();
-        let e = Editor::open(&show).unwrap();
+        let file = std::fs::read(&show).unwrap();
+        let mut e = Editor::open(&show).unwrap();
+        // Opening it only says so: the file may be read-only, or open somewhere else.
+        assert_eq!(e.status, WAITS);
         assert!(!e.dirty);
+        assert_eq!(std::fs::read(&show).unwrap(), file);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        e.save().unwrap();
         std::fs::remove_dir_all(&waiting).unwrap();
         assert_eq!(
             scan_of(&show),
             ("old.scan/left".to_string(), "old".to_string())
         );
+    }
+
+    #[test]
+    fn a_show_from_a_newer_lumap_is_not_opened_and_not_touched() {
+        let dir = tempfile::tempdir().unwrap();
+        let waiting = new_unsaved_home();
+        scan_at(&waiting.join("left"), "new");
+        let show = dir.path().join("new.lumap.toml");
+        let mut project = demo_project();
+        project.outputs[0].scan = Some(waiting.join("left").to_string_lossy().into_owned());
+        project.save(&show).unwrap();
+        let newer = std::fs::read_to_string(&show).unwrap().replacen(
+            &format!("schema_version = {}", project.schema_version),
+            "schema_version = 9999",
+            1,
+        );
+        assert!(newer.contains("9999"));
+        std::fs::write(&show, &newer).unwrap();
+        assert!(Editor::open(&show).is_err());
+        assert_eq!(std::fs::read_to_string(&show).unwrap(), newer);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        std::fs::remove_dir_all(&waiting).unwrap();
+    }
+
+    #[test]
+    fn a_save_that_fails_leaves_the_show_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = Editor::new(demo_project(), None);
+        let waiting = e.scan_root();
+        scan_at(&waiting.join("left"), "x");
+        let full = waiting.join("left").to_string_lossy().into_owned();
+        e.edit(|p| p.outputs[0].scan = Some(full));
+        let before = e.project.clone();
+        // A folder of the show's own name is in the way, as a read-only place would be.
+        let show = dir.path().join("gala.lumap.toml");
+        std::fs::create_dir(&show).unwrap();
+        assert!(e.save_as(&show).is_err());
+        assert_eq!(e.project, before);
+        assert_eq!(e.path, None);
+        assert!(e.dirty && waiting.join("left").is_dir());
+        std::fs::remove_dir_all(&waiting).unwrap();
     }
 
     #[test]

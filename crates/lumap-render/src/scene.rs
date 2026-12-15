@@ -1,5 +1,6 @@
 //! A render-ready description of one output.
 
+use crate::tile::FinishTile;
 use lumap_core::blend::EdgeBlend;
 use lumap_core::geom::Vec2;
 use lumap_core::mask::combined_coverage;
@@ -333,6 +334,17 @@ pub struct Scene {
     /// Where a side camera sees somebody in the beam, dimmed after the post pass; `None`
     /// dims nothing.
     pub beam: Option<Arc<BeamRaster>>,
+    /// The finishing tile, when this build was given one; `None` changes nothing.
+    pub tile: Option<Arc<FinishTile>>,
+}
+
+/// Whether two optional pictures are the same one, by identity.
+pub(crate) fn same_arc<T>(a: Option<&Arc<T>>, b: Option<&Arc<T>>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+        _ => false,
+    }
 }
 
 impl SurfaceDraw {
@@ -368,27 +380,25 @@ impl Scene {
                 .all(|(a, b)| a.same_picture(b))
     }
 
-    /// True when the post pass and the beam dimming of `self` and `other` are the same.
+    /// True when the post pass, the beam dimming and the tile of `self` and `other` are the same.
     #[must_use]
     pub fn same_finish(&self, other: &Self) -> bool {
         self.post == other.post
-            && match (&self.beam, &other.beam) {
-                (None, None) => true,
-                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-                _ => false,
-            }
+            && same_arc(self.beam.as_ref(), other.beam.as_ref())
+            && same_arc(self.tile.as_ref(), other.tile.as_ref())
     }
 
     /// The final colour at normalised `(x, y)` of a composited `rgb`: the post pass, then the
-    /// beam dimming. Both renderers implement exactly this.
+    /// beam dimming, then the tile. Both renderers implement exactly this.
     #[must_use]
     pub fn finish(&self, rgb: [f64; 3], x: f64, y: f64) -> [f64; 3] {
-        let c = self.post.apply(rgb, x, y);
-        match &self.beam {
-            Some(beam) => {
-                let k = beam.pass(x, y);
-                c.map(|v| (v * k).clamp(0.0, 1.0))
-            }
+        let mut c = self.post.apply(rgb, x, y);
+        if let Some(beam) = &self.beam {
+            let k = beam.pass(x, y);
+            c = c.map(|v| (v * k).clamp(0.0, 1.0));
+        }
+        match &self.tile {
+            Some(tile) => tile.over(c, x * f64::from(self.width), y * f64::from(self.height)),
             None => c,
         }
     }
@@ -502,6 +512,7 @@ impl Scene {
                 blackout: project.blackout,
             },
             beam: None,
+            tile: crate::tile::current(),
         })
     }
 }

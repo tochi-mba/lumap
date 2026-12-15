@@ -1,6 +1,6 @@
 ---
 id: sound-comes-from-where-it-is
-title: "A sound comes from where its thing is, live: pieces, creatures, games and notices"
+title: A sound comes from where its thing is, live: pieces, creatures, games and notices
 status: open
 priority: 2
 area: ambient

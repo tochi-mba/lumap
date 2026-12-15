@@ -8,10 +8,11 @@ use super::panels::steps::map_views::{
 };
 use super::scan::ScanData;
 use super::wall_sim::{WallSimState, WallSimView};
-use super::{canvas::CanvasState, light_bridge, scene_for, Editor};
+use super::{canvas::CanvasState, lamp_marks, light_bridge, scene_for, Editor};
 use crate::settings::{AmbientLightMode, WallSimModeSetting, WallSimSettings};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor};
+use lumap_core::game::ControllerLocation;
 use lumap_core::geom::Vec2;
 use lumap_core::optics::RoomOptics;
 use lumap_render::focus::gpu::FocusBlur;
@@ -21,6 +22,7 @@ use lumap_render::wall_sim::{
     WallSimStaticData, WallSimUniforms, MAX_SIM_PROJECTORS,
 };
 use lumap_render::Scene;
+use lumap_session::state::lamps::RoomLamp;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -172,7 +174,11 @@ pub(super) fn paint_contents(
 
     let eff = state.effective_view(editor, canvas);
     let (static_key, cached) = ensure_static_cache(editor, state, &eff);
-    let ctrl_pos = resolve_controller_view_pos(editor, &eff, cached.as_deref());
+    let lamps = lamps_in_view(editor, &eff, cached.as_deref());
+    // The shader lights the wall round one lamp; the others' glow is laid over the picture.
+    let first = lamps.iter().find(|(l, _)| l.rgb != [0, 0, 0]);
+    let first = first.or(lamps.first());
+    let ctrl_pos = first.map(|(_, at)| *at);
     let projectors = build_projector_specs(
         editor,
         &mut canvas.focus,
@@ -191,7 +197,7 @@ pub(super) fn paint_contents(
         AmbientLightMode::MeasuredFromScan => -1.0,
         AmbientLightMode::CustomSlider => cfg.room_ambient.clamp(0.0, 1.0),
     };
-    let [cr, cg, cb] = editor.game.active_lightbar;
+    let [cr, cg, cb] = first.map_or(editor.game.active_lightbar, |(l, _)| l.rgb);
     let ctrl_intensity = if cfg.show_controller_glow && ctrl_pos.is_some() {
         f32::from(cr.max(cg).max(cb)) / 255.0 * 0.9 + 0.1
     } else {
@@ -242,6 +248,7 @@ pub(super) fn paint_contents(
         state,
         cfg,
         cached.as_deref(),
+        &lamps,
         ctrl_pos,
         now,
     );
@@ -257,7 +264,8 @@ fn paint_overlays(
     state: &mut WallSimState,
     cfg: &WallSimSettings,
     cached: Option<&CachedStaticScan>,
-    ctrl_pos: Option<[f32; 2]>,
+    lamps: &[(RoomLamp, [f32; 2])],
+    lit_by_shader: Option<[f32; 2]>,
     now: Instant,
 ) {
     let clock = editor.sources.time();
@@ -276,28 +284,27 @@ fn paint_overlays(
                 proj,
                 moment,
                 scan,
-                None,
+                &[],
                 &mut state.reveal_tex,
             );
         }
         if cfg.show_controller_glow {
-            if let Some((lb, mix)) = light_bridge::active_for_output(editor, proj) {
+            for (lb, mix) in light_bridge::active_for_output(editor, proj) {
                 light_bridge::paint(painter, view_rect, &lb, mix);
             }
         }
     }
     if cfg.show_controller_glow {
-        if let Some([cx, cy]) = ctrl_pos {
-            let at = Pos2::new(
-                view_rect.min.x + cx * view_rect.width(),
-                view_rect.min.y + cy * view_rect.height(),
-            );
-            let [r, g, b] = editor.game.active_lightbar;
-            let col = Color32::from_rgb(r.max(40), g.max(40), b.max(40));
-            painter.circle_filled(at, 10.0, col.gamma_multiply(0.32));
-            painter.circle_stroke(at, 6.0, Stroke::new(1.8, col));
-            painter.circle_filled(at, 2.5, col);
+        for (lamp, [x, y]) in lamps {
+            let at = view_rect.min + egui::vec2(x * view_rect.width(), y * view_rect.height());
+            if lit_by_shader != Some([*x, *y]) {
+                lamp_marks::glow(painter, at, view_rect.height() * 0.22, lamp.rgb, 0.8);
+            }
+            lamp_marks::mark(painter, at, lamp);
         }
+    }
+    if let Some((_, name)) = lamp_marks::placing(editor) {
+        lamp_marks::banner(painter, view_rect, &lamp_marks::placing_hint(&name));
     }
     if cfg.mode == WallSimModeSetting::SplitWipeCompare {
         paint_split_labels(painter, view_rect, state.split_x, state.split_vertical);
@@ -609,12 +616,28 @@ fn blank_cache() -> CachedStaticScan {
     }
 }
 
-fn resolve_controller_view_pos(
+/// Every lamp with a place in `view`, and where that is (0 to 1).
+fn lamps_in_view(
     editor: &Editor,
     view: &WallSimView,
     cached: Option<&CachedStaticScan>,
+) -> Vec<(RoomLamp, [f32; 2])> {
+    editor
+        .room_lamps()
+        .into_iter()
+        .filter_map(|lamp| {
+            let at = place_in_view(editor, view, cached, lamp.place.as_ref()?)?;
+            Some((lamp, at))
+        })
+        .collect()
+}
+
+fn place_in_view(
+    editor: &Editor,
+    view: &WallSimView,
+    cached: Option<&CachedStaticScan>,
+    loc: &ControllerLocation,
 ) -> Option<[f32; 2]> {
-    let loc = editor.project.game.controller_location.as_ref()?;
     match view {
         WallSimView::AllProjectors(seen) => {
             if matches!(seen, SeenFrom::MainCamera) {

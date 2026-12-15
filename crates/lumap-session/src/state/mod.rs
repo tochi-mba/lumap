@@ -448,15 +448,11 @@ impl Editor {
             .and_then(Path::parent)
             .unwrap_or(Path::new("."))
             .to_path_buf();
-        // Where a controller lay when the show was saved says nothing of where it is now.
+        // Where a controller lay when the show was saved says nothing of where it is now. One
+        // that was made a lamp stands where it stood.
         project.game.controller_location = None;
-        let (mut sources, errors) = SourceSet::open_with(&project, &base, &cameras);
-        sources.poll();
-        let status = if errors.is_empty() {
-            String::from("ready")
-        } else {
-            format!("{} piece(s) of content failed to open", errors.len())
-        };
+        crate::scan::beacon::forget_lost(None, &mut project);
+        let (sources, status) = Self::open_content(&project, &base, &cameras);
         Self {
             project,
             path,
@@ -546,6 +542,22 @@ impl Editor {
         .with_sources(sources)
     }
 
+    /// Opens a project's content, and says for the status bar how that went.
+    fn open_content(
+        project: &Project,
+        base: &Path,
+        cameras: &Arc<dyn CameraBackend>,
+    ) -> (SourceSet, String) {
+        let (mut sources, errors) = SourceSet::open_with(project, base, cameras);
+        sources.poll();
+        let status = if errors.is_empty() {
+            String::from("ready")
+        } else {
+            format!("{} piece(s) of content failed to open", errors.len())
+        };
+        (sources, status)
+    }
+
     fn with_sources(mut self, sources: SourceSet) -> Self {
         self.sources = sources;
         self.sync_game_source();
@@ -563,22 +575,13 @@ impl Editor {
         path: &Path,
         cameras: Arc<dyn CameraBackend>,
     ) -> Result<Self, lumap_core::project::ProjectError> {
-        let mut project = Project::load(path)?;
-        // A scan that still waits where unsaved shows keep theirs moves in now.
-        let before = project.clone();
-        for trouble in super::scan::home::bring_home(&mut project, Some(path), path) {
-            log::warn!("not brought beside the show: {trouble}");
+        let project = Project::load(path)?;
+        let mut editor = Self::with_cameras(project, Some(path.to_path_buf()), cameras);
+        // Opening a show never changes its file: the next save brings the scan along.
+        if super::scan::home::waits(&editor.project) {
+            editor.status = super::scan::home::WAITS.into();
         }
-        if project != before {
-            if let Err(e) = project.save(path) {
-                log::warn!("the show does not know its scan has moved in: {e}");
-            }
-        }
-        Ok(Self::with_cameras(
-            project,
-            Some(path.to_path_buf()),
-            cameras,
-        ))
+        Ok(editor)
     }
 }
 
@@ -606,15 +609,20 @@ pub mod control;
 pub mod game;
 pub mod game_dev;
 mod game_input;
+pub mod game_players;
 pub mod groups;
 pub mod keep;
 pub mod lamp_glow;
+pub mod lamps;
 mod live_checks;
 pub mod master_fade;
 mod music;
 pub mod notify;
 mod objects;
+pub mod pad_book;
+pub mod pad_live;
 pub mod pad_motion;
+pub mod pad_seats;
 pub mod pads;
 mod readiness;
 mod rebuild_song;

@@ -191,6 +191,10 @@ impl Editor {
         if self.room_file.is_none() {
             self.room_file.clone_from(&old.room_file);
         }
+        // The controllers are the same ones whatever show is open: their names, where their
+        // sticks rest and what their lights show are theirs.
+        self.game.sticks.rests = std::mem::take(&mut old.game.sticks.rests);
+        self.game.pads.adopt(&mut old.game.pads);
         self.autosave = old.autosave.clone();
         self.autosave.mark_saved(std::time::Instant::now());
     }

@@ -425,6 +425,7 @@ pub fn projector_health(editor: &Editor, displays: &[MonitorInfo]) -> Option<Hea
         .filter(|o| waiting_for_monitor(o, displays))
         .map(|o| o.id.as_str())
         .collect();
+    let small = editor.small_windows();
     let floating = open
         .iter()
         .any(|o| crate::editor::displays::placed_on(o, displays).is_none());
@@ -444,14 +445,11 @@ pub fn projector_health(editor: &Editor, displays: &[MonitorInfo]) -> Option<Hea
             PillTone::Danger,
             "Plug it back in: the picture returns by itself",
         )
-    } else if !editor.windows_not_fullscreen.is_empty() {
+    } else if !small.is_empty() {
         Health::new(
             "Projector: not full screen",
             PillTone::Warning,
-            format!(
-                "{} does not fill its display",
-                editor.windows_not_fullscreen.join(", ")
-            ),
+            format!("{} does not fill its display", small.join(", ")),
         )
     } else if floating {
         Health::new(
@@ -699,7 +697,7 @@ mod tests {
             says(&e, &laptop),
             ("Projector: unplugged".to_string(), PillTone::Danger)
         );
-        e.windows_not_fullscreen.push("left".into());
+        e.windows_not_fullscreen.insert("left".into());
         assert_eq!(says(&e, &both).0, "Projector: not full screen");
         e.windows_not_fullscreen.clear();
         // One of two: it is named. One without a display is only a window.

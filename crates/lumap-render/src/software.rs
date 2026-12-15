@@ -242,6 +242,7 @@ mod tests {
                 blackout: false,
             },
             beam: None,
+            tile: None,
         }
     }
 

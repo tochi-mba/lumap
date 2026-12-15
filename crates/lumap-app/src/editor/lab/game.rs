@@ -2,7 +2,7 @@
 
 use super::super::scan::beacon::BeaconView;
 use super::super::state::game::GamePhase;
-use super::super::LumapApp;
+use super::super::{Editor, LumapApp};
 use lumap_control::lab::Action;
 use lumap_core::game::{eval_light_bridge, AmbientLampMode, LampEffect, LampMode};
 use lumap_core::params::ParamValue;
@@ -220,6 +220,46 @@ pub fn automations_state(app: &LumapApp) -> Value {
     })
 }
 
+/// Every controller here, for `GET /lab/state`.
+fn controllers_json(e: &Editor) -> Value {
+    let now = std::time::Instant::now();
+    let pads = e.game.pads.pads.iter().map(|p| {
+        let live = e.game.pads.live.get(&p.id);
+        json!({
+            "id": p.id,
+            "name": p.label,
+            "role": p.role.slug(),
+            "chosen": !p.auto,
+            "source": p.state.source.label(),
+            "battery": p.state.battery,
+            "colour": p.role.player().map(lumap_core::arcade::player_rgb),
+            "pressed": live.is_some_and(|l| l.is_pressed(now)),
+            "light": live.and_then(|l| l.light).map(|(rgb, _, _)| rgb),
+            "has_light": e.light_link(&p.id).is_some(),
+            "has_rumble": p.rumble_slot.is_some(),
+            "in_doubt": e.pad_in_doubt(&p.id),
+        })
+    });
+    Value::Array(pads.collect())
+}
+
+/// Every lamp, here or away, with where it stands.
+pub(super) fn lamps_json(e: &Editor) -> Value {
+    let lamps = e.room_lamps().into_iter().map(|l| {
+        json!({
+            "moved": e.lamp_moved(&l.id),
+            "trouble": e.game.pads.live.get(&l.id).and_then(|p| p.trouble.clone()),
+            "number": l.number,
+            "id": l.id,
+            "name": l.name,
+            "here": l.here,
+            "rgb": l.rgb,
+            "location": l.place,
+        })
+    });
+    Value::Array(lamps.collect())
+}
+
 /// Game Mode, controller, Room Lamp, and Light Bridge snapshot for `GET /lab/state`.
 #[must_use]
 pub fn state(app: &LumapApp) -> Value {
@@ -262,8 +302,7 @@ pub fn state(app: &LumapApp) -> Value {
         let pad_pos = e
             .project
             .game
-            .controller_location
-            .as_ref()
+            .first_place()
             .and_then(|l| l.projector_pos)
             .map_or([0.5, 0.5], |[x, y]| [x as f32, y as f32]);
         let eval = eval_light_bridge(e.sources.time(), pad_pos, &[]);
@@ -287,6 +326,7 @@ pub fn state(app: &LumapApp) -> Value {
         "sender": standing.sender,
         "spout_available": standing.spout_available,
         "builtin": standing.builtin_active,
+        "waiting_for": e.waiting_for_player().map(|away| away.name.clone()),
         "hud": hud,
         "last_export": standing.last_export.map(|p| p.display().to_string()),
         "controller": {
@@ -294,8 +334,10 @@ pub fn state(app: &LumapApp) -> Value {
             "source": pad.source.label(),
             "hid_connected": pad.hid_connected,
             "battery": pad.battery,
-            "location": e.project.game.controller_location,
+            "location": e.project.game.first_place(),
         },
+        "controllers": controllers_json(e),
+        "lamps": lamps_json(e),
         "beacon": beacon,
         "lamp": {
             "mode": lb.lamp_mode.label(),

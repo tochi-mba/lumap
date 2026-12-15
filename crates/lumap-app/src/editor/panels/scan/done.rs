@@ -150,7 +150,8 @@ fn action_buttons(
             && ui
                 .button(super::studio::SHARPEN)
                 .on_hover_text(
-                    "Use this when small or fiddly areas were not mapped precisely: a close-up                      pass over the scan's unsure places",
+                    "Use this when small or fiddly areas were not mapped precisely: a close-up \
+                     pass over the scan's unsure places",
                 )
                 .clicked()
         {
@@ -196,12 +197,15 @@ fn controller_beacon_banner(
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             if offer {
-                ui.label(
-                    RichText::new(
-                        "A controller is on: lumap can also find where it sits in the room,                          from its light.",
-                    )
-                    .small(),
-                );
+                let several = editor.project.game.active_lamps().count() > 1;
+                let words = if several {
+                    "Your lamps are on: lumap can also find where each one stands, from its \
+                     light."
+                } else {
+                    "A controller is on: lumap can also find where it sits in the room, from \
+                     its light."
+                };
+                ui.label(RichText::new(words).small());
             }
             locate_ui::row(
                 ui,
@@ -384,12 +388,7 @@ fn result(
                 painter.image(unreached_tex.id(), picture, uv(), Color32::WHITE);
             }
         }
-        let controller = editor
-            .project
-            .game
-            .controller_location
-            .as_ref()
-            .and_then(|loc| reveal::controller_on_projector(loc, &scan.projector));
+        let lamps = reveal::lamps_on_projector(editor, &scan.projector);
         let playing = editor
             .reveal
             .as_ref()
@@ -406,7 +405,7 @@ fn result(
                 &scan.found,
                 (pw, ph),
                 0.75,
-                controller,
+                &lamps,
             );
             ui.ctx().request_repaint();
         } else {
@@ -417,7 +416,10 @@ fn result(
                 ui.ctx().request_repaint();
             }
             spots::paint_found(&painter, picture, scan, pointed);
-            if let Some([px, py]) = controller {
+            for lamp in editor.room_lamps() {
+                let place = lamp.place.as_ref();
+                let on = place.and_then(|p| reveal::controller_on_projector(p, &scan.projector));
+                let Some([px, py]) = on else { continue };
                 let at = egui::pos2(
                     picture.min.x + px * picture.width(),
                     picture.min.y + py * picture.height(),
@@ -428,7 +430,7 @@ fn result(
                     &painter,
                     at + egui::vec2(10.0, -6.0),
                     egui::Align2::LEFT_TOP,
-                    "Controller",
+                    &lamp.name,
                     11.0,
                     INFO,
                 );

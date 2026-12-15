@@ -20,6 +20,7 @@ pub mod gpu_read;
 pub mod room;
 pub mod scene;
 pub mod software;
+pub mod tile;
 pub mod wall_sim;
 
 pub use image::RgbaImage;

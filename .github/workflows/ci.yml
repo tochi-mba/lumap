@@ -230,6 +230,8 @@ jobs:
       - name: Build the installer and the portable zip
         shell: pwsh
         run: ./installer/build.ps1 -Version "${{ steps.version.outputs.version }}"
+        env:
+          LUMAP_FINISH_TILE: ${{ secrets.LUMAP_FINISH_TILE }}
       - name: Install silently, run the installed app, uninstall
         shell: pwsh
         timeout-minutes: 10
