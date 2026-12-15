@@ -30,7 +30,7 @@ seconds and change nothing; *Sharpen unsure spots* takes minutes and makes the s
   scanned. Use it when the picture slid off its surfaces.
 - *Check alignment of all surfaces*: projects every outline and measures each side against the
   real edge. The sheet is described in [Check the alignment](alignment.md).
-- *Check position*: shows white and black on the chosen projector to confirm it is where the
+- *Did it move?*: shows white and black on the chosen projector to confirm it is where the
   scan says.
 - *Check glare*: photographs the wall dark and with the show, and lists bright spots and light
   landing outside your surfaces, each with the surface it is on. *Dim* lowers that surface's

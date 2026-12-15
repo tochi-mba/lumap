@@ -41,7 +41,7 @@ projector display is unplugged. Reconnect or pick another monitor.*). The go-liv
    displays**.
 2. In Rig, select the projector and pick its display under **Display**. A display that is not
    plugged in shows as *(not connected)*.
-3. With several projectors, **One projector per display** in Rig puts one on each display.
+3. With several projectors, **Use every display** in Rig puts one on each display.
 
 If the projector is missing on show day, **Open Wall Sim** in the *Projector unplugged* bar
 lets you rehearse on the photo of the scanned room. See [Wall Sim](../get-started/wall-sim.md).

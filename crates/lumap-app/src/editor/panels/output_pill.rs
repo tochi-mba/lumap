@@ -1,8 +1,8 @@
 //! Top-bar Output Status Pill and rich Monitor Picker popover.
 //!
 //! Surfaces unambiguous preview-vs-live state (`Output: Off`, `LIVE: Disp 2`, `PREVIEW WINDOW`,
-//! `DISCONNECTED`, `HOLDING WALL`, `BLACKOUT`) plus 1-click wall controls (`Identify (1, 2, 3)`,
-//! `Test Card`, `Hold Wall`, `Push changes to wall`) and monitor click-to-assign.
+//! `DISCONNECTED`, `HOLDING WALL`, `BLACKOUT`) plus 1-click wall controls (`Flash the names`,
+//! `Test picture`, `Hold Wall`, `Push changes to wall`) and monitor click-to-assign.
 
 use super::super::outputs::waiting_for_monitor;
 use super::super::{displays, Editor, MonitorInfo, Selection};
@@ -309,14 +309,14 @@ fn popover_wall_actions(
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
         if ui
-            .small_button("Identify (1, 2, 3)")
+            .small_button("Flash the names")
             .on_hover_text("Flash each projector's name on its wall (I)")
             .clicked()
         {
             editor.identify(Instant::now());
         }
         if ui
-            .add(Switch::toggle(test_card_on, "Test Card"))
+            .add(Switch::toggle(test_card_on, "Test picture"))
             .on_hover_text("A grid on every projector, to line them up")
             .clicked()
         {
@@ -365,6 +365,11 @@ fn popover_wall_actions(
     });
 }
 
+/// What the button that puts projector `id` on a display says.
+fn show_here(id: &str) -> String {
+    format!("Show {id} here")
+}
+
 fn popover_monitor_list(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -375,7 +380,7 @@ fn popover_monitor_list(
     let target = target_output_for_assignment(editor, monitors);
     if let Some(tid) = &target {
         ui.label(
-            RichText::new(format!("Displays (click to assign projector {tid})"))
+            RichText::new(format!("Displays, for projector {tid}"))
                 .small()
                 .color(crate::theme::MUTED),
         );
@@ -405,9 +410,16 @@ fn popover_monitor_list(
         crate::theme::card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
-                if ui
-                    .button(setup::display_label(m))
-                    .on_hover_text("Assign target projector fullscreen to this display")
+                ui.label(setup::display_label(m));
+                let press = target
+                    .as_ref()
+                    .map_or_else(|| "Make a projector for it".into(), |id| show_here(id));
+                let response = crate::theme::named(
+                    ui.small_button(press.as_str()),
+                    &format!("{press}: {}", setup::display_label(m)),
+                );
+                if response
+                    .on_hover_text("The whole of this display becomes the projector's picture")
                     .clicked()
                 {
                     if let Some(tid) = &target {

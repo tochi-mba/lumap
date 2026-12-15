@@ -205,7 +205,12 @@ fn live_lock_keeps_the_cue_deck_the_countdown_and_the_monitors() {
         assert!(h.query_by_label(label).is_some(), "{label} while live");
     }
     // The list is locked: it sends cues, and stores, edits and reorders nothing.
-    for label in ["Keep this look as a new cue", "Countdown", "Save what is on now into this cue", "Layers"] {
+    for label in [
+        "Keep this look as a new cue",
+        "Countdown",
+        "Save what is on now into this cue",
+        "Layers",
+    ] {
         assert!(h.query_by_label(label).is_none(), "{label} is locked away");
     }
     assert!(h

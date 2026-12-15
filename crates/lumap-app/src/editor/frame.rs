@@ -299,7 +299,7 @@ impl LumapApp {
             &mut actions,
         );
         if ws == panels::shell::Workspace::Design && !(self.panels.scan_sheet && optical) {
-            panels::steps::map::action_bar(ctx, &mut self.editor, &self.canvas, &self.panels);
+            panels::steps::map::action_bar(ctx, &mut self.editor, &self.canvas);
             panels::steps::content::canvas_drop(ctx, &mut self.editor, &self.canvas);
         }
         panels::golive::sheet(

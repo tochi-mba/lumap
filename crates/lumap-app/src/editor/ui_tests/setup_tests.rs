@@ -89,7 +89,7 @@ fn a_pattern_with_no_window_offers_to_show_it_on_the_wall() {
     let mut h = left_inspector();
     assert!(h.state().editor.open_outputs.is_empty());
     assert!(
-        h.query_by_label("Show it on the wall").is_none(),
+        h.query_by_label("Open its window").is_none(),
         "there is no pattern to show yet"
     );
 
@@ -100,10 +100,10 @@ fn a_pattern_with_no_window_offers_to_show_it_on_the_wall() {
     assert!(h
         .query_by_label_contains("so the pattern is not on the wall yet")
         .is_some());
-    click(&mut h, "Show it on the wall");
+    click(&mut h, "Open its window");
     assert_eq!(h.state().editor.open_outputs, ["left"]);
     assert!(
-        h.query_by_label("Show it on the wall").is_none(),
+        h.query_by_label("Open its window").is_none(),
         "the window is open, so there is nothing left to offer"
     );
     // The projector's window is a separate OS window in the app; the harness draws it over the
@@ -168,7 +168,7 @@ fn reset_white_balance_resets_the_gains_and_nothing_else() {
 #[test]
 fn edge_blending_folds_away_and_suggests_nothing_for_one_projector() {
     let mut h = harness(Editor::new(Project::default(), None));
-    click(&mut h, "+ projector");
+    click(&mut h, "Add a projector");
     let only = h.state().editor.project.outputs[0].id.clone();
     assert_eq!(h.state().editor.project.outputs.len(), 1);
     assert_eq!(h.state().editor.selection, Selection::Output(only.clone()));
@@ -262,8 +262,8 @@ fn glare_results_read_in_plain_words() {
         h.query_by_label_contains("glare_hotspot").is_none(),
         "the detector's own name for it stays off the screen"
     );
-    assert!(h.query_by_label("Dim").is_some());
-    assert!(h.query_by_label("Mask").is_some());
+    assert!(h.query_by_label("Dim wall-left a little").is_some());
+    assert!(h.query_by_label("Cut this spot out of wall-left").is_some());
 
     // A check that found nothing says so, and offers no fixes.
     h.state_mut()
@@ -280,8 +280,8 @@ fn glare_results_read_in_plain_words() {
              what the camera sees is lit outside your surfaces."
         )
         .is_some());
-    assert!(h.query_by_label("Dim").is_none());
-    assert!(h.query_by_label("Mask").is_none());
+    assert!(h.query_by_label("Dim wall-left a little").is_none());
+    assert!(h.query_by_label("Cut this spot out of wall-left").is_none());
 }
 
 #[test]

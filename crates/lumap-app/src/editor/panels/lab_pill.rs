@@ -84,11 +84,9 @@ pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant)
                 });
                 if state.lab.paused {
                     ui.label(
-                        RichText::new(
-                            "Paused at the editor: edits return 423 while reads still work.",
-                        )
-                        .small()
-                        .color(crate::theme::LIVE),
+                        RichText::new("Paused: Claude can look, but not change anything.")
+                            .small()
+                            .color(crate::theme::LIVE),
                     );
                 }
                 if let Some(upcoming) = &state.lab.upcoming {

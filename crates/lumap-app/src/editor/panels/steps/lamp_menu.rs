@@ -68,7 +68,9 @@ pub fn attach(r: &egui::Response, editor: &mut Editor) {
         }
         if ui
             .button(RichText::new(EXTINGUISH).color(crate::theme::LIVE))
-            .on_hover_text("The lamp stays dark. Press another tile, or undo, and it brings it back.")
+            .on_hover_text(
+                "The lamp stays dark. Press another tile, or undo, and it brings it back.",
+            )
             .clicked()
         {
             pick = Some(Pick::Out);

@@ -26,7 +26,7 @@ On the right, from the edge inwards:
 - The **output pill**: `Output: Off`, `PREVIEW WINDOW` (projector windows open but not
   full screen on a display), `LIVE: Disp 2`, `HOLDING WALL`, `DISCONNECTED` (a projector's display
   is unplugged) or `BLACKOUT`. Click it for *Output & Wall Routing*: *Show on wall* / *Close
-  projectors*, *Rescan displays*, *Identify (1, 2, 3)*, *Test Card*, *Hold Wall* (press it
+  projectors*, *Rescan displays*, *Flash the names*, *Test picture*, *Hold Wall* (press it
   again to let the wall follow you), *Push changes to wall* (greyed out until you hold the wall), *Blackout wall*, *Simulated wall*,
   the list of displays to put a projector on, and *Open Stage view*.
 - **Wall Sim**: the simulated wall (`Ctrl+Shift+M`), see [Wall Sim](wall-sim.md).
@@ -43,7 +43,7 @@ and the Co-Pilot stay in **Menu**; Undo (`Ctrl+Z`), Redo (`Ctrl+Y`) and Blackout
 their keys.
 
 Under the bar is the **coach bar**: *Rig guide*, *Design guide* and so on, one sentence on what to
-do next and one button to do it (*Add projector* or *One projector per display* in Rig, *Add your
+do next and one button to do it (*Add projector* or *Use every display* in Rig, *Add your
 first surface* or *Add your media…* in Design, *Open Design* and so on once a workspace is done).
 The *×* hides it; *Menu > Show coach bar* brings it back.
 

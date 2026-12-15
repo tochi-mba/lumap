@@ -40,8 +40,8 @@ const GLOW_HELP: &str = "Show the light of the game controller on the wall where
 pub(super) const fn mode_label(mode: WallSimModeSetting) -> &'static str {
     match mode {
         WallSimModeSetting::SimulatedWall => "Simulated",
-        WallSimModeSetting::RawProjector => "Raw",
-        WallSimModeSetting::SplitWipeCompare => "Wipe",
+        WallSimModeSetting::RawProjector => "As sent",
+        WallSimModeSetting::SplitWipeCompare => "Side by side",
     }
 }
 
@@ -112,7 +112,7 @@ pub(super) fn bottom_micro_bar(
             changed = true;
         }
         touch_sim_button(ui, state, cfg.mode);
-        let menu = ui.menu_button("Options", |ui| options_items(ui, editor, state, cfg));
+        let menu = ui.menu_button("Room and light", |ui| options_items(ui, editor, state, cfg));
         changed |= menu.inner.unwrap_or(false);
         menu.response.on_hover_text(
             "Room light presets, the direction of the wipe, and how this window behaves.",
@@ -227,7 +227,7 @@ fn viewpoint_combo(
             if ui
                 .selectable_label(
                     matches!(state.view, WallSimView::FollowCanvas),
-                    "Follow Canvas",
+                    "Same as the canvas",
                 )
                 .clicked()
             {
@@ -363,9 +363,12 @@ pub(super) fn context_menu_items(
 ) -> bool {
     let mut changed = false;
     for (mode, lbl) in [
-        (WallSimModeSetting::SimulatedWall, "Simulated Real Wall"),
-        (WallSimModeSetting::RawProjector, "Raw Projector Output"),
-        (WallSimModeSetting::SplitWipeCompare, "Split Wipe Compare"),
+        (WallSimModeSetting::SimulatedWall, "Simulated wall"),
+        (WallSimModeSetting::RawProjector, "As sent to the projector"),
+        (
+            WallSimModeSetting::SplitWipeCompare,
+            "Bare wall and picture side by side",
+        ),
     ] {
         if ui
             .selectable_label(cfg.mode == mode, lbl)
@@ -424,7 +427,7 @@ mod tests {
     #[test]
     fn every_mode_has_a_short_label_and_a_plain_explanation() {
         let labels: Vec<&str> = MODES.iter().map(|m| mode_label(*m)).collect();
-        assert_eq!(labels, ["Simulated", "Raw", "Wipe"]);
+        assert_eq!(labels, ["Simulated", "As sent", "Side by side"]);
         for mode in MODES {
             assert!(mode_help(mode).len() > 20, "{mode:?} explains itself");
             assert!(mode_help(mode).is_ascii());

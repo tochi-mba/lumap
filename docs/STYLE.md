@@ -54,7 +54,7 @@ A page is one kind. When a page tries to be two, split it.
 
 - Write to "you". Short sentences. The reader's task first, then the detail.
 - Name things the way the screen does. Interface names are in **bold**, spelled and capitalised
-  exactly as on screen: **Go live**, **Suggest blends**, **One projector per display**.
+  exactly as on screen: **Go live**, **Suggest blends**, **Use every display**.
   `cargo xtask check-docs` fails when a bold or italic name is in no string of the code.
 - A menu path is written with `>`: **Menu > Settings... > Updates**.
 - Keys go in backticks, spelled as the app's own list spells them (`SHORTCUTS` in

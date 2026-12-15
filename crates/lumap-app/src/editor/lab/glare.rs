@@ -168,7 +168,7 @@ pub fn dim_glare_surface(editor: &mut Editor, surface_id: &str) -> bool {
         }
     });
     if changed {
-        editor.status = format!("glare: dimmed {surface_id}");
+        editor.status = format!("{surface_id} is a quarter less bright. Undo brings it back.");
     }
     changed
 }
@@ -218,7 +218,7 @@ pub fn mask_glare_spot(
         }
     });
     if added {
-        editor.status = "glare: added dark mask over glare spot".into();
+        editor.status = "Cut the glare spot out. Undo brings it back.".into();
     }
     added
 }

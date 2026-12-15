@@ -602,7 +602,10 @@ fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
     ui.horizontal(|ui| {
         let changes = lumap_session::plain_words::cue_changes(editor, i);
         if ui
-            .add_enabled(!changes.is_empty(), egui::Button::new("Save what is on now into this cue"))
+            .add_enabled(
+                !changes.is_empty(),
+                egui::Button::new("Save what is on now into this cue"),
+            )
             .on_hover_text(update_hint(&changes))
             .on_disabled_hover_text(NOTHING_NEW)
             .clicked()

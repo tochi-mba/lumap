@@ -7,9 +7,9 @@ use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::{learn_presets, LearnPreset, MidiKey, MidiMapping, MidiMode};
+use lumap_session::plain_words::address;
 use std::sync::mpsc::{channel, TryRecvError};
 use std::time::{Duration, Instant};
-use lumap_session::plain_words::address;
 
 /// How often the list of MIDI ports is fetched again while something looks at it.
 const REFRESH: Duration = Duration::from_secs(3);
@@ -282,7 +282,10 @@ fn learn(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
         .iter()
         .find(|p| p.address == state.midi_address.trim());
     egui::ComboBox::from_label("Learn target")
-        .selected_text(chosen.map_or_else(|| "Something else (its address is below)".to_string(), preset_label))
+        .selected_text(chosen.map_or_else(
+            || "Something else (its address is below)".to_string(),
+            preset_label,
+        ))
         .show_ui(ui, |ui| {
             for preset in &presets {
                 let on = chosen.is_some_and(|c| c.address == preset.address);

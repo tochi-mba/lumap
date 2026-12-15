@@ -8,7 +8,7 @@ Tell lumap which projector is plugged into which display.
 
 An **output** is one projector. Create them from the welcome screen (*Create 1 projector*, or as
 many as there are displays besides the editor's, starts a new show with one on each, placed and
-full size) or with *+ projector* in Rig.
+full size) or with *Add a projector* in Rig.
 
 - **Placement** ties an output to a monitor. *Fill monitor …* sets size and position from the
   OS; *Use current window position* takes the preview window where you dragged it. Placed

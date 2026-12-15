@@ -86,13 +86,13 @@ fn host_toggle_preserves_state_and_mode_controls_update_settings() {
     h.state_mut().wall_sim.split_x = 0.35;
     settle(&mut h);
 
-    click(&mut h, "Wipe");
+    click(&mut h, "Side by side");
     assert_eq!(
         h.state().settings.wall_sim.mode,
         WallSimModeSetting::SplitWipeCompare
     );
 
-    click(&mut h, "Raw");
+    click(&mut h, "As sent");
     assert_eq!(
         h.state().settings.wall_sim.mode,
         WallSimModeSetting::RawProjector
@@ -214,7 +214,7 @@ fn bar_toggles_say_what_they_do_and_options_holds_the_presets() {
 
     // The room-light presets were in the right-click menu only; Options shows them.
     assert_eq!(h.query_all_by_label("Daylight (80%)").count(), 0);
-    click(&mut h, "Options");
+    click(&mut h, "Room and light");
     for preset in [
         "Midnight (0%)",
         "Dim Lamp (25%)",
@@ -241,7 +241,7 @@ fn bar_toggles_say_what_they_do_and_options_holds_the_presets() {
     );
 
     // The scan's own light keeps the level the slider was left at.
-    click(&mut h, "Options");
+    click(&mut h, "Room and light");
     click(&mut h, "Measured Scan Light");
     assert_eq!(
         h.state().settings.wall_sim.ambient_source,
@@ -250,9 +250,9 @@ fn bar_toggles_say_what_they_do_and_options_holds_the_presets() {
     assert_eq!(h.state().settings.wall_sim.room_ambient, 0.8);
 
     // In Wipe the divider can be turned from the same menu.
-    click(&mut h, "Wipe");
+    click(&mut h, "Side by side");
     assert!(h.state().wall_sim.split_vertical);
-    click(&mut h, "Options");
+    click(&mut h, "Room and light");
     click(&mut h, "Flip wipe axis");
     assert!(!h.state().wall_sim.split_vertical);
 
@@ -269,7 +269,7 @@ fn the_touch_simulator_is_off_and_greyed_out_in_wipe() {
     assert!(!h.get_by_label("Sim: Shadow").accesskit_node().is_disabled());
 
     // In Wipe a drag in the picture moves the divider, so the tool is switched off...
-    click(&mut h, "Wipe");
+    click(&mut h, "Side by side");
     assert_eq!(h.state().wall_sim.sim_touch_mode, SimTouchMode::Off);
     assert!(h.state().wall_sim.sim_pointer.is_none());
     // ...and its button is greyed out and does nothing.
@@ -278,7 +278,7 @@ fn the_touch_simulator_is_off_and_greyed_out_in_wipe() {
     assert_eq!(h.state().wall_sim.sim_touch_mode, SimTouchMode::Off);
 
     // Back in a mode without a divider it works again.
-    click(&mut h, "Raw");
+    click(&mut h, "As sent");
     assert!(!h.get_by_label("Sim: Off").accesskit_node().is_disabled());
     click(&mut h, "Sim: Off");
     assert_eq!(h.state().wall_sim.sim_touch_mode, SimTouchMode::ShadowBlob);
@@ -294,7 +294,7 @@ fn the_resize_grip_has_a_resize_cursor_and_works_after_a_click_in_the_window() {
 
     // A click inside the window first: that used to bring the window in front of its own grip,
     // which then could not be reached any more.
-    click(&mut h, "Raw");
+    click(&mut h, "As sent");
     let grip = h.get_by_label("Resize Simulated Wall").rect().center();
     h.hover_at(grip);
     settle(&mut h);
@@ -341,7 +341,10 @@ fn room_breaker_takes_one_step_a_frame_whatever_else_steers_it() {
     // The pointer over the wall view's picture (between its title and its buttons, or where
     // it opens), a steering key held down and the ball launched: every place that has
     // something to tell the game, in the same frames.
-    let over_view = match (h.query_by_label("Pop out"), h.query_by_label("Wipe")) {
+    let over_view = match (
+        h.query_by_label("Pop out"),
+        h.query_by_label("Side by side"),
+    ) {
         (Some(above), Some(below)) => {
             let (above, below) = (above.rect(), below.rect());
             egui::pos2(

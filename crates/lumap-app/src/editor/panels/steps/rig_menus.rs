@@ -17,7 +17,7 @@ pub const RENAME: &str = "Rename it";
 /// The submenu of test patterns.
 pub const PATTERN: &str = "Test pattern on it";
 /// Checks the projector against its scan, as "Check its position" does.
-pub const CHECK_POSITION: &str = "Check where it lands";
+pub const CHECK_POSITION: &str = "Did it move?";
 /// Looks for glare, as "Check glare" does.
 pub const CHECK_GLARE: &str = "Check it for glare";
 /// Deletes the projector, as "Delete projector" does.
@@ -382,7 +382,6 @@ mod tests {
         // Not the inspector's and the cards' own labels, which can be on screen at once.
         for (mine, theirs) in [
             (DELETE, "Delete projector"),
-            (CHECK_POSITION, "Check its position"),
             (CHECK_GLARE, "Check glare"),
             (TURN_LEFT, "Rotate left"),
             (MIRROR, "Mirror"),

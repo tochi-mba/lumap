@@ -73,7 +73,7 @@ fn starting_a_new_show_uses_a_blank_project() {
 fn panels_render_and_selection_drives_the_inspector() {
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Rig");
-    assert!(h.query_by_label("+ projector").is_some());
+    assert!(h.query_by_label("Add a projector").is_some());
     click(&mut h, "left");
     assert_eq!(h.state().editor.selection, Selection::Output("left".into()));
     assert!(h.query_by_label("Projector left").is_some());
@@ -165,7 +165,7 @@ fn surface_inspector_buttons_edit_the_project() {
 
     click(&mut h, "Transform");
     let orig_warp = surface_warp(&h, "wall-left");
-    click(&mut h, "Make it curved");
+    click(&mut h, "Bend it");
     assert!(matches!(surface_warp(&h, "wall-left"), WarpKind::Bezier(_)));
     click(&mut h, "Flatten the curve");
     click(&mut h, "Back to four corners");
@@ -247,14 +247,13 @@ fn surface_inspector_buttons_edit_the_project() {
         "Rotate 90°",
         "Centre",
         "Match the content's shape",
-        "Fit the projector",
     ] {
         menu(&mut h, "Align", item);
     }
+    click(&mut h, "Fill the whole picture");
     assert_eq!(surface_warp(&h, "wall-left-copy"), WarpKind::default());
-    click(&mut h, "Reset shape");
 
-    click(&mut h, "Delete surface");
+    click(&mut h, "Delete wall-left-copy");
     assert!(h.state().editor.project.surface("wall-left-copy").is_none());
     assert_eq!(h.state().editor.selection, Selection::None);
     click(&mut h, "Undo");
@@ -390,7 +389,7 @@ fn output_inspector_places_and_opens_windows() {
         (1280, 720),
         "it takes the display's size"
     );
-    click(&mut h, "Identify on the projector");
+    click(&mut h, "Flash the names");
     assert!(h.state().editor.identify_until.is_some());
     settle(&mut h);
     click(&mut h, "Close window");

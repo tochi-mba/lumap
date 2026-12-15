@@ -21,8 +21,8 @@ dragged wider.
 
 ### Rig
 
-Projectors and the camera. The left rail lists **Projectors** (*+ projector*, one card per
-projector, *One projector per display* when more than one display is plugged in) and the
+Projectors and the camera. The left rail lists **Projectors** (*Add a projector*, one card per
+projector, *Use every display* when more than one display is plugged in) and the
 **Camera** card. A projector card says *window open* while its window is open and *off in show*
 when it will not light up in show mode. Click a card to set the projector up in the right rail;
 with none selected the right rail offers *Add projector*, *Suggest blends* and, once two

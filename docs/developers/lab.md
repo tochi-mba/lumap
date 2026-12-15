@@ -324,10 +324,10 @@ Every action, by its `do`, with the control that does the same in the editor:
 | `set_corners`, `square_surface`, `snap_edges`, `make_level`, `pin`, `unpin` | dragging corners; the surface inspector's "Fit to scan" ▸ "Square to the object", "Snap to edges", "Make level"; "Tools" ▸ "Pin a point" |
 | `align_check` | "Check alignment of all surfaces"; a surface inspector's "Check alignment"; the sheet's "Apply corrections" |
 | `scan_closer` | a surface's "Scan closer"; the sheet's "Skip the close-up checks" |
-| `balance_levels`, `across_room`, `share_picture`, `own_picture`, `follow_camera` | Map's "Tools" ▸ "Balance levels"; the surface menu; the status bar's "Re-align" |
+| `balance_levels`, `across_room`, `share_picture`, `own_picture`, `follow_camera` | Map's "Tools" ▸ "Even out bright and pale"; the surface menu; the status bar's "Re-align" |
 | `apply_look`, `seek`, `param` | "Apply look"; the content's "Position"; any slider or toggle with an address |
 | `store_cue`, `go`, `stop_show`, `add_songs`, `make_show`, `clear_show` | Show: "Keep this look as a new cue", "GO", "Stop all", "Add songs", "Make the show", "Remove made show" |
-| `identify`, `overlay`, `show_pattern`, `open_window`, `close_window` | "Identify"; a projector's Calibration ("Gamma match"); its "Test pattern" picker; "Open window" / "Close window" |
+| `identify`, `overlay`, `show_pattern`, `open_window`, `close_window` | "Identify"; a projector's Calibration ("Match the greys"); its "Test pattern" picker; "Open window" / "Close window" |
 | `go_live`, `leave_live`, `undo`, `redo`, `wait` | "Go live"; Escape twice; Undo; Redo; (pacing only) |
 | `camera`, `recording` | Setup's "Camera"; "Record now" |
 | `save_mapping`, `apply_mapping`, `export_mapping`, `import_mapping`, `delete_mapping` | Map: "Tools" ▸ "Mappings" menu & "Room spots & backups" (save/export/import/delete projector spots) |

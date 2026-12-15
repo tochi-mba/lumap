@@ -101,7 +101,7 @@ pub fn surface_panel(
     }
 
     ui.add_space(10.0);
-    if crate::theme::danger_button(ui, "Delete surface").clicked() {
+    if crate::theme::danger_button(ui, &format!("Delete {id}")).clicked() {
         editor.selection = Selection::Surface {
             id: id.to_string(),
             mask: None,
@@ -213,7 +213,6 @@ fn surface_transform_tab(
                 ("Flip horizontal", AlignOp::FlipHorizontal),
                 ("Flip vertical", AlignOp::FlipVertical),
                 ("Rotate 90°", AlignOp::RotateQuarter),
-                ("Fit the projector", AlignOp::FitOutput),
                 ("Centre", AlignOp::Centre),
                 ("Match the content's shape", AlignOp::MatchSourceAspect),
             ] {
@@ -431,7 +430,7 @@ fn batch_selection_card(ui: &mut egui::Ui, editor: &mut Editor) {
                     ("Flip horizontal", AlignOp::FlipHorizontal),
                     ("Flip vertical", AlignOp::FlipVertical),
                     ("Rotate 90°", AlignOp::RotateQuarter),
-                    ("Fit the projector", AlignOp::FitOutput),
+                    ("Fill the whole picture", AlignOp::FitOutput),
                     ("Centre", AlignOp::Centre),
                     ("Match the content's shape", AlignOp::MatchSourceAspect),
                 ] {

@@ -21,7 +21,7 @@ See [Outputs and projectors](../rig/projectors.md).
 ### display
 
 A screen or projector as the computer sees it (Display 1, Display 2). A projector is placed on
-a display; **One projector per display** makes one for each. See [Workspaces](../get-started/window.md#rig).
+a display; **Use every display** makes one for each. See [Workspaces](../get-started/window.md#rig).
 
 ### workspace
 

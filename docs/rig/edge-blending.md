@@ -19,6 +19,6 @@ one projector's worth.
    white, so any band or seam is the blend's fault. Adjust the widths and curves until the seam
    is invisible. The graph under the sliders draws this projector fading out across the overlap
    and its neighbour fading in.
-4. **Gamma match**: press *Gamma match* on both projectors (the grey steps pattern), then press
+4. **Match the greys**: press *Match the greys* on both projectors (the grey steps pattern), then press
    `Alt+[` or `Alt+]` on the output shown in the canvas until the steps match across the seam.
-   Press *Gamma match* again to take the steps away. The blend gamma is the projector's gamma; 2.2 is typical.
+   Press *Match the greys* again to take the steps away. The blend gamma is the projector's gamma; 2.2 is typical.

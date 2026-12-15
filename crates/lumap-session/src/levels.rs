@@ -1,4 +1,4 @@
-//! "Balance levels": each surface's level set from how much light it sent back in the scan.
+//! "Even out bright and pale": each surface's level set from how much light it sent back in the scan.
 //!
 //! The scan photographed the room with the projector white and with it black; the difference
 //! at a point is how much of the projector's light that point sends back to the camera. A
@@ -101,11 +101,15 @@ pub fn balance(editor: &mut Editor) -> Result<Vec<Balanced>, String> {
             }
         }
     });
-    let lowered = out.iter().filter(|b| b.level < 1.0).count();
-    editor.status = match lowered {
-        0 => "Levels balanced: every surface stays at full.".into(),
-        1 => "Levels balanced: one pale surface brought down.".into(),
-        n => format!("Levels balanced: {n} pale surfaces brought down."),
+    let lowered: Vec<&str> = out
+        .iter()
+        .filter(|b| b.level < 1.0)
+        .map(|b| b.surface.as_str())
+        .collect();
+    editor.status = if lowered.is_empty() {
+        "Nothing is too pale: every surface stays at full.".into()
+    } else {
+        format!("Lowered {}. Undo brings it back.", lowered.join(", "))
     };
     Ok(out)
 }

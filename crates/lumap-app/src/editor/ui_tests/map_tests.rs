@@ -95,18 +95,19 @@ fn the_action_bar_locks_duplicates_flips_rotates_fits_curves_and_deletes() {
         warp
     );
     menu(&mut h, "More surface actions", "Rotate");
-    menu(&mut h, "More surface actions", "Fit");
+    menu(&mut h, "More surface actions", "Fill the whole picture");
     assert_eq!(
         h.state().editor.project.surface("wall-left").unwrap().warp,
         WarpKind::default(),
         "fit covers the projector"
     );
-    click(&mut h, "Curve");
+    click(&mut h, "Transform");
+    click(&mut h, "Bend it");
     assert!(matches!(
         h.state().editor.project.surface("wall-left").unwrap().warp,
         WarpKind::Bezier(_)
     ));
-    click(&mut h, "Corners");
+    click(&mut h, "Back to four corners");
     assert!(matches!(
         h.state().editor.project.surface("wall-left").unwrap().warp,
         WarpKind::Quad(_)
@@ -125,7 +126,7 @@ fn the_action_bar_locks_duplicates_flips_rotates_fits_curves_and_deletes() {
     click(&mut h, "wall-left");
     click(&mut h, "Duplicate");
     assert!(h.state().editor.project.surface("wall-left-copy").is_some());
-    click(&mut h, "Delete");
+    click(&mut h, "Delete wall-left-copy");
     assert!(h.state().editor.project.surface("wall-left-copy").is_none());
 }
 
@@ -162,7 +163,7 @@ fn a_layers_right_click_menu_duplicates_locks_orders_resets_and_deletes() {
             .id,
         "logo"
     );
-    menu(&mut h, "Reset warp to full frame");
+    menu(&mut h, "Fill the whole picture");
     assert_eq!(
         h.state().editor.project.surface("logo").unwrap().warp,
         WarpKind::default()
@@ -171,7 +172,7 @@ fn a_layers_right_click_menu_duplicates_locks_orders_resets_and_deletes() {
     assert!(h.state().editor.project.surface("logo").is_none());
     // A new projector from Setup gets its own tab here.
     workspace(&mut h, "Rig");
-    click(&mut h, "+ projector");
+    click(&mut h, "Add a projector");
     assert_eq!(h.state().editor.project.outputs.len(), 3);
     let new = h.state().editor.project.outputs[2].id.clone();
     design_surfaces(&mut h);

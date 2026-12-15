@@ -297,7 +297,7 @@ fn scan_tools(
         canvas.tool = if pinning { Tool::Edit } else { Tool::Pin };
     }
     if ui
-        .button("Balance levels")
+        .button("Even out bright and pale")
         .on_hover_text(
             "Bring pale surfaces down so they do not glare beside dark ones, from how much \
              light each sent back in the scan",

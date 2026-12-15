@@ -14,7 +14,7 @@ Keep the camera still and stay out of the light. Lights on or off, lumap measure
 projector remembers its folder (`scan = "…"` in the project file).
 Beside *Scan the room*, *Check & fine-tune...* opens the Calibration Studio on its checklist
 (before any scan, on the camera check and Quick Scan): *Check projector drift*, *Check
-alignment of all surfaces*, *Check position*, *Check glare* and *Sharpen unsure spots*, each with a line on
+alignment of all surfaces*, *Did it move?*, *Check glare* and *Sharpen unsure spots*, each with a line on
 when to use it. A connected controller gets one row wherever it is shown (this card, the scan
 results, the controller card, the Light Bridge): *Located*, *Not located yet* or *Controller
 off*, and one *Locate controller* button. With lamps in the room the row is about all of them, and

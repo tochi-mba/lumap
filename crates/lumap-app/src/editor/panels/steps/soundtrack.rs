@@ -254,7 +254,8 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
         if let Some(i) = state.song.filter(|i| *i < count && !locked) {
             ui.horizontal(|ui| {
                 let title = &tracks[i].label;
-                let up = crate::theme::named(ui.small_button("\u{2191}"), &format!("Move {title} up"));
+                let up =
+                    crate::theme::named(ui.small_button("\u{2191}"), &format!("Move {title} up"));
                 if up.on_hover_text("Earlier").clicked() && editor.move_song(i, -1) {
                     state.song = Some(i - 1);
                 }
@@ -474,4 +475,3 @@ pub fn next_step(editor: &Editor) -> NextStep {
         NextStep::MakeTheShow
     }
 }
-

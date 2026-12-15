@@ -159,7 +159,10 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     if let Some((target, _)) = editor.cam_learn.clone() {
         ui.horizontal(|ui| {
             crate::theme::pill(ui, "learning", true);
-            ui.label(format!("move in a zone or make a gesture for {}", address(&target)));
+            ui.label(format!(
+                "move in a zone or make a gesture for {}",
+                address(&target)
+            ));
             if ui.button("Cancel camera learn").clicked() {
                 editor.cam_learn = None;
             }

@@ -1,5 +1,5 @@
 //! The Surface inspector through the real UI: Opacity and Level in percent, the one alignment
-//! check, the Fit to scan menu, the curve grid beside Make it curved, the Precise rows named by
+//! check, the Fit to scan menu, the curve grid beside Bend it, the Precise rows named by
 //! corner, Reset crop, the Cut-out / Window switch, the Pins empty state and the short action
 //! bar with its More menu.
 
@@ -59,7 +59,7 @@ fn opacity_and_level_read_as_percentages_while_the_show_keeps_fractions() {
     let mut h = on_transform();
     assert_eq!(field(&h, "Opacity").as_deref(), Some("100%"));
     assert_eq!(field(&h, "Level").as_deref(), Some("100%"));
-    // Each says what it is: Level is the brightness trim that Balance levels sets.
+    // Each says what it is: Level is the brightness trim that Even out bright and pale sets.
     for (label, hint) in [("Opacity", OPACITY_HINT), ("Level", LEVEL_HINT)] {
         let slider = h.get_by_role_and_label(Role::Slider, label);
         assert_eq!(
@@ -185,20 +185,20 @@ fn the_curve_grid_is_set_beside_make_it_curved_and_not_under_precise() {
     let mut h = on_transform();
     // Precise is still folded away: the grid is in Shape, with the button that uses it,
     // above the next row.
-    let make = h.get_by_label("Make it curved").rect();
+    let make = h.get_by_label("Bend it").rect();
     let next_row = h.get_by_label(FIT_MENU).rect();
     for name in grid {
         let r = h.get_by_role_and_label(Role::SpinButton, name).rect();
         assert!(
             r.top() >= make.top() - 2.0 && r.bottom() <= next_row.top() + 2.0,
-            "{name} sits with Make it curved: {r:?}, {make:?}, {next_row:?}"
+            "{name} sits with Bend it: {r:?}, {make:?}, {next_row:?}"
         );
     }
 
     // The button makes a curve of the size the steppers say.
     h.state_mut().panels.mesh_cols = 3;
     settle(&mut h);
-    click(&mut h, "Make it curved");
+    click(&mut h, "Bend it");
     let WarpKind::Bezier(b) = surface_warp(&h, "wall-left") else {
         panic!("curved")
     };
@@ -275,7 +275,7 @@ fn the_precise_rows_are_named_by_corner_and_axis() {
     assert!(h.query_by_label("MIDI learn opacity").is_some());
 
     // A curved surface's rows have the same names.
-    click(&mut h, "Make it curved");
+    click(&mut h, "Bend it");
     for name in ["Top left X", "Bottom right Y"] {
         assert!(
             h.query_by_role_and_label(Role::SpinButton, name).is_some(),
@@ -401,8 +401,8 @@ fn a_surface_without_pins_says_what_a_pin_is_and_lists_them_once_it_has_some() {
 }
 
 #[test]
-fn the_action_bar_has_five_buttons_and_the_rest_are_under_more() {
-    let more = ["Flip", "Rotate", "Fit", "Front", "Back"];
+fn the_action_bar_has_three_buttons_and_nothing_is_on_the_screen_twice() {
+    let more = ["Flip", "Rotate", "Fill the whole picture", "Front", "Back"];
     let order = |h: &Harness<'static, LumapApp>| -> Vec<String> {
         h.state()
             .editor
@@ -415,8 +415,8 @@ fn the_action_bar_has_five_buttons_and_the_rest_are_under_more() {
     let mut h = on_map();
     click(&mut h, "right");
     click(&mut h, "logo");
-    for label in ["Lock", "Duplicate", "Curve", MORE_MENU, "Delete"] {
-        assert!(h.query_by_label(label).is_some(), "{label} is on the bar");
+    for label in ["Lock", "Duplicate", MORE_MENU, "Delete logo"] {
+        assert!(h.query_by_label(label).is_some(), "{label} is there, once");
     }
     for label in more {
         assert!(h.query_by_label(label).is_none(), "{label} waits in More");

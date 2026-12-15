@@ -82,7 +82,9 @@ fn cue_cards_store_go_update_rename_reorder_and_delete() {
     h.state_mut().editor.commit();
     click(&mut h, "Save what is on now into this cue");
     assert!(
-        h.get_by_label("Save what is on now into this cue").accesskit_node().is_disabled(),
+        h.get_by_label("Save what is on now into this cue")
+            .accesskit_node()
+            .is_disabled(),
         "there is nothing more to save"
     );
     assert_eq!(
@@ -180,9 +182,7 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
         h.state().editor.midi_learn,
         Some(("/show/master".to_string(), MidiMode::Fader))
     );
-    assert!(h
-        .query_by_label("move a control for Master")
-        .is_some());
+    assert!(h.query_by_label("move a control for Master").is_some());
     click(&mut h, "Cancel learn");
     assert!(h.state().editor.midi_learn.is_none());
     click(&mut h, "Learn button");
@@ -654,13 +654,13 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
         Some(Overlay::Crosshair)
     );
     // The same press takes the grey steps away.
-    click(&mut h, "Gamma match");
-    click(&mut h, "Gamma match");
+    click(&mut h, "Match the greys");
+    click(&mut h, "Match the greys");
     assert_eq!(
         h.state().editor.project.output("left").unwrap().overlay,
         None
     );
-    click(&mut h, "Gamma match");
+    click(&mut h, "Match the greys");
     assert_eq!(
         h.state().editor.project.output("left").unwrap().overlay,
         Some(Overlay::GreySteps)

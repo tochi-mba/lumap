@@ -112,7 +112,7 @@ pub struct Surface {
     pub opacity: f64,
     /// How bright its content is drawn, 0 to 1: its colour is scaled by this. A pale object
     /// reflects far more of the projector's light than dark furniture beside it and glares
-    /// flat white at the same level; "Balance levels" sets this from the scan.
+    /// flat white at the same level; "Even out bright and pale" sets this from the scan.
     #[serde(default = "default_one", skip_serializing_if = "is_one")]
     pub level: f64,
     /// Where its corners (top-left, top-right, bottom-right, bottom-left) fall in its source,

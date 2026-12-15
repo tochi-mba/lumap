@@ -84,7 +84,10 @@ pub(super) fn precise(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface:
         WarpKind::Bezier(b) => bezier_corners(ui, editor, id, b, w, h),
     }
     let target = format!("/surface/{id}/opacity");
-    let waiting = editor.midi_learn.as_ref().is_some_and(|(a, _)| *a == target);
+    let waiting = editor
+        .midi_learn
+        .as_ref()
+        .is_some_and(|(a, _)| *a == target);
     let (text, hint) = if waiting {
         (
             "Stop waiting for a control",

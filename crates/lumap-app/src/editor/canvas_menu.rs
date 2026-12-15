@@ -70,7 +70,7 @@ pub const LOOK_CLOSER: &str = "Look closer with the camera";
 /// button says "Check alignment", and both can be on screen at once.
 pub const CHECK_ON_WALL: &str = "Check alignment on the wall";
 /// The surface menu's item that bends four corners into a curve. The inspector's own button
-/// says "Make it curved".
+/// says "Bend it".
 pub const BEND: &str = "Bend into a curve";
 /// The surface menu's item that sets the surface to the content's own shape.
 pub const MATCH_ASPECT: &str = "Match source aspect";

@@ -305,6 +305,7 @@ fn top_controls_items(
         &sim_btn,
         "Toggle Offline Simulated Wall Mini-Window to preview your show without a projector.",
     );
+    crate::theme::says_on(&sim_btn, state.wall_sim_open);
     if sim_btn.clicked() {
         actions.toggle_wall_sim = true;
     }
@@ -436,6 +437,14 @@ fn top_controls_items(
     }
 }
 
+/// What the one button of a narrow window does when pressed, for whoever is in mode `now`.
+fn tools_words(now: UiMode) -> &'static str {
+    match now {
+        UiMode::Starter => "Show more tools",
+        UiMode::Studio => "Show fewer tools",
+    }
+}
+
 fn ui_mode_switch(ui: &mut egui::Ui, vp_w: f32, state: &mut PanelState, actions: &mut Actions) {
     if vp_w < 900.0 {
         let current = state.ui_mode;
@@ -455,11 +464,11 @@ fn ui_mode_switch(ui: &mut egui::Ui, vp_w: f32, state: &mut PanelState, actions:
         };
         let r = ui
             .add(
-                egui::Button::new(RichText::new(current.label()).small().color(fg))
+                egui::Button::new(RichText::new(tools_words(current)).small().color(fg))
                     .fill(crate::theme::RAISED)
                     .stroke(stroke),
             )
-            .on_hover_text("Switch between Starter essentials and Studio full controls");
+            .on_hover_text("Starter shows what a first show needs; Studio shows every setting");
         hint_on_hover(
             &mut state.info_hint,
             &r,
@@ -501,6 +510,7 @@ fn ui_mode_switch(ui: &mut egui::Ui, vp_w: f32, state: &mut PanelState, actions:
                     "Studio mode: expose advanced calibration, OSC, and tuning inline"
                 }
             });
+        crate::theme::says_on(&r, active);
         hint_on_hover(
             &mut state.info_hint,
             &r,

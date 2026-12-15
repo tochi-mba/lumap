@@ -228,7 +228,7 @@ fn verify_checks_grid(ui: &mut egui::Ui, projector: &str, actions: &mut Actions)
                         ui,
                         |ui| {
                             if ui
-                                .button("Check position")
+                                .button("Did it move?")
                                 .on_hover_text(
                                     "Project white/black on this projector and verify its placement",
                                 )
@@ -303,17 +303,38 @@ fn glare_report_box(ui: &mut egui::Ui, state: &PanelState, projector: &str, acti
                 .small(),
             );
             if let Some(sid) = &spot.surface_id {
-                if ui.small_button("Dim").clicked() {
+                if ui
+                    .small_button(dim_words(sid))
+                    .on_hover_text("Its brightness goes down by a quarter. Undo brings it back")
+                    .clicked()
+                {
                     actions.glare_dim = Some(sid.clone());
                 }
             }
             if let Some(norm) = spot.projector_norm_rect {
-                if ui.small_button("Mask").clicked() {
+                if ui
+                    .small_button(cut_words(spot.surface_id.as_deref()))
+                    .on_hover_text("Blacks out just this patch. Undo brings it back")
+                    .clicked()
+                {
                     actions.glare_mask =
                         Some((projector.to_string(), spot.surface_id.clone(), norm));
                 }
             }
         });
+    }
+}
+
+/// What the button that turns surface `id` down for glare says.
+pub fn dim_words(id: &str) -> String {
+    format!("Dim {id} a little")
+}
+
+/// What the button that blacks out a glare spot says, on surface `id` or on every one.
+pub fn cut_words(id: Option<&str>) -> String {
+    match id {
+        Some(id) => format!("Cut this spot out of {id}"),
+        None => "Cut this spot out of every surface here".into(),
     }
 }
 
