@@ -72,4 +72,5 @@ foreach ($model in $Models) {
 # The notice travels with the models, except when the destination is the repository's own folder.
 if ((Resolve-Path (Split-Path -Parent $notice)).Path -ne (Resolve-Path $Destination).Path) {
     Copy-Item -Force $notice (Join-Path $Destination "NOTICE.txt")
+    Copy-Item -Force (Join-Path $root "models\LICENSE-APACHE.txt") (Join-Path $Destination "LICENSE-APACHE.txt")
 }
