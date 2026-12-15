@@ -479,6 +479,7 @@ mod tests {
             role,
             view: lumap_core::camview::CameraView::default(),
             beam_dimming: false,
+            looks_at: None,
         }
     }
 

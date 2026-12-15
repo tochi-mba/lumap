@@ -121,6 +121,14 @@ pub struct Actions {
     pub closer_skip: bool,
     /// Check unsure places close up after each scan, or not (the setting).
     pub scan_closeups: Option<bool>,
+    /// Check the camera before each scan, or not (the setting).
+    pub prove_camera: Option<bool>,
+    /// Check whether the camera opened by this key sees the projectors.
+    pub check_sees: Option<String>,
+    /// What the camera opened by this key is meant to look at.
+    pub looks_at: Option<(String, lumap_core::project::LooksAt)>,
+    /// The answer to the window about what the camera sees.
+    pub sees_answer: Option<steps::sees::SeesAnswer>,
     /// Save current projector/surface calibration as a named room spot `(name, note, include_scans)`.
     pub save_mapping: Option<(String, String, bool)>,
     /// Apply a saved or imported `.lumap-map.toml` onto the current show.
@@ -466,6 +474,8 @@ pub struct PanelState {
     pub camera_busy: bool,
     /// Which cameras are on and what for: what the mark "Camera on" says.
     pub camera_use: crate::editor::camera_use::CameraUse,
+    /// The check of what the cameras see.
+    pub sees: steps::sees::SeesUi,
     /// Daylight slow close-up checkbox toggle next to `"Look closer"`.
     pub closeup_slow: bool,
     /// Mirror of `editor.room_light` for Ambient room-light status display.
@@ -584,6 +594,7 @@ impl Default for PanelState {
             camera_hold: None,
             camera_busy: false,
             camera_use: crate::editor::camera_use::CameraUse::default(),
+            sees: steps::sees::SeesUi::default(),
             closeup_slow: false,
             room_light: None,
             glare_reports: std::collections::HashMap::new(),

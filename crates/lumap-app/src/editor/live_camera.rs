@@ -441,6 +441,7 @@ impl LumapApp {
 
     /// Carries out what the panels asked of the scan: start one, or play its reveal again.
     pub(crate) fn run_scan_action(&mut self, actions: &panels::Actions, now: Instant) {
+        self.run_sees_actions(actions, now);
         if actions.scan_reveal {
             self.start_reveal(now);
         }
@@ -500,6 +501,9 @@ impl LumapApp {
             return;
         };
         self.live.careful = self.panels.scan_careful || actions.scan_careful;
+        if self.scan_waits(kind, projector.as_deref()) {
+            return;
+        }
         if let Err(e) = self.start_scan(kind, projector.as_deref(), now) {
             self.panels.error = Some(e);
         } else if kind != Kind::Drift

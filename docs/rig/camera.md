@@ -18,6 +18,26 @@ keeps the list it has until the new one is in. Pictures stay on the computer, ex
 you allow the Co-Pilot to send to Claude and, with *Allow AI to access live camera* on, the
 companion's view (see [Where the pictures go](#where-the-pictures-go)).
 
+## Does it see the wall?
+
+Each camera's card says what it sees: *Sees all of it*, *Sees part of it*, *Does not see it*,
+*Cannot tell* or *Not checked*. **Check it** finds out. Each projector in turn shows a patchwork
+of large grey squares that swap for 7 to 10 seconds, and lumap looks for exactly that rhythm and
+that arrangement in the camera's picture. A lamp, a television or light thrown back by the room
+does not pass for it. Where something is wrong, the card says the one thing to do: turn the
+camera left, move it back, close the curtains.
+
+A scan checks the camera by itself first, unless it saw all of it already and has not moved. If
+the camera sees nothing, the scan waits: *Check again* once the camera is turned, or *Scan
+anyway*. *Scan without the check* skips it once; *Check that the camera sees the wall before a
+scan* in Settings turns it off.
+
+An answer counts while the camera stands where it stood. Move it and the card says *Not checked*
+after two seconds; put it back and the answer returns. Answers are kept beside the show's scans.
+
+*Looks at* says what a camera is for: *The wall*, *People in the room* or *A desk*. One that
+watches people is never told that it misses the wall, and lumap does not scan with it.
+
 ## A camera on its side
 
 A phone mounted in portrait sends the room on its side, often

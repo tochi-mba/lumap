@@ -481,6 +481,7 @@ mod tests {
             role: CameraRole::SecondView,
             view: lumap_core::camview::CameraView::default(),
             beam_dimming: false,
+            looks_at: None,
         };
         let lag = measure_lag_ms(&[(0, 20.0), (150, 22.0), (420, 210.0)], 150);
         assert_eq!(lag, 270);

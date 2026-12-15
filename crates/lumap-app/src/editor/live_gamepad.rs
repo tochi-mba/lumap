@@ -24,6 +24,7 @@ impl LumapApp {
     pub(crate) fn optical_scan_active(&self) -> bool {
         self.scan_running()
             || self.live.align.busy()
+            || self.live.sight.busy()
             || self.live.beacon.is_some()
             || self.live.auto_placed.is_some()
             || self.editor.scan_pattern.is_some()

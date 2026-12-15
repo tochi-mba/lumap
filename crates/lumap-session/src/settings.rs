@@ -67,6 +67,8 @@ pub struct Settings {
     pub record_folder: String,
     /// After a scan, read the places it is unsure of again close up.
     pub scan_closeups: bool,
+    /// Before a scan, check that the camera sees the projectors' light.
+    pub prove_camera: bool,
     /// Power, battery, and OS Energy Saver efficiency preferences.
     pub power: PowerSettings,
     /// AI Assistant panel, budget, model, and photo-sending consent preferences.
@@ -562,6 +564,7 @@ impl Default for Settings {
             camera_dot: false,
             record_folder: String::new(),
             scan_closeups: false,
+            prove_camera: true,
             power: PowerSettings::default(),
             assistant: AssistantSettings::default(),
             ui_mode: UiMode::Starter,

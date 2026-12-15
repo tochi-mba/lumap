@@ -21,6 +21,9 @@ pub struct CameraSetup {
     /// How the camera's picture is set upright: turned, flipped and its black bars cut off.
     #[serde(default, skip_serializing_if = "crate::camview::CameraView::is_plain")]
     pub view: crate::camview::CameraView,
+    /// What the main camera looks at, when it is not the wall.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looks_at: Option<super::LooksAt>,
     /// Configured multi-camera slots (`Main`, `SecondView`, `AudienceView`, `Drawing`, `FilmOnly`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub views: Vec<CameraSlot>,
@@ -37,6 +40,7 @@ impl CameraSetup {
         self.device.is_empty()
             && self.draw_device.is_empty()
             && self.view.is_plain()
+            && self.looks_at.is_none()
             && self.views.is_empty()
             && self.zones.is_empty()
             && self.map.mappings.is_empty()
@@ -85,6 +89,7 @@ impl CameraSetup {
                     role: CameraRole::Main,
                     view: self.view,
                     beam_dimming: false,
+                    looks_at: self.looks_at,
                 },
             );
         }
@@ -98,6 +103,7 @@ impl CameraSetup {
                 role: CameraRole::Drawing,
                 view: crate::camview::CameraView::default(),
                 beam_dimming: false,
+                looks_at: None,
             });
         }
         out
@@ -743,6 +749,7 @@ mod tests {
             role: CameraRole::AudienceView,
             view: crate::camview::CameraView::default(),
             beam_dimming: false,
+            looks_at: None,
         });
         assert_eq!(multi.view_cameras().len(), 1);
         assert_eq!(

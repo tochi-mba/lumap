@@ -9,6 +9,8 @@ use eframe::egui::{self, RichText};
 
 /// The setting that reads a scan's unsure places again close up.
 pub const CLOSEUPS: &str = "Check unsure places close up after a scan";
+/// The checkbox that has the camera checked before a scan.
+pub const PROVE_CAMERA: &str = "Check that the camera sees the wall before a scan";
 
 /// Why "Keep the room running" is greyed out for a show with no file.
 pub const START_UP_NEEDS_A_FILE: &str =
@@ -158,6 +160,19 @@ fn settings_body(
                     {
                         actions.scan_closeups = Some(closeups);
                     }
+
+    let mut prove = settings.prove_camera;
+    if ui
+        .checkbox(&mut prove, PROVE_CAMERA)
+        .on_hover_text(
+            "The projector shows large squares that swap for about 7 seconds, and the scan starts \
+             when lumap has found them in the camera's picture. A camera that saw all of it and \
+             has not moved is not checked again.",
+        )
+        .changed()
+    {
+        actions.prove_camera = Some(prove);
+    }
 
     crate::theme::section_header(ui, "Keeping lumap current");
     ui.horizontal(|ui| {

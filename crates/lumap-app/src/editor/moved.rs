@@ -653,6 +653,7 @@ mod multicam_tests {
             role: CameraRole::SecondView,
             view: lumap_core::camview::CameraView::default(),
             beam_dimming: false,
+            looks_at: None,
         });
         let mut e = Editor::new(p, None);
         e.scans.put(scan);

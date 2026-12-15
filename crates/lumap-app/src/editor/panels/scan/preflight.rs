@@ -186,6 +186,11 @@ pub fn preflight_panel(
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             preflight_header(ui, &selected, health.reason, recovery.is_some(), hub);
+            if health.reason == Reason::Good {
+                ui.horizontal_wrapped(|ui| {
+                    crate::editor::panels::steps::sees::pill(ui, editor, &selected);
+                });
+            }
             ui.add_space(4.0);
             if let Some(rec) = &recovery {
                 recovery_card(ui, rec, &names, &selected, editor, hub, actions);

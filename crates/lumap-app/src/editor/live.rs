@@ -63,6 +63,8 @@ pub struct LiveState {
     pub closing: Option<Instant>,
     /// Side cameras dimming projectors where somebody stands in the beam.
     pub(super) beams: super::beams::Beams,
+    /// The check of what the cameras see.
+    pub(super) sight: super::sees::Sight,
     /// How far behind the wall the camera's picture ran in the last scan.
     pub camera_lag: Option<Duration>,
     /// Whether the camera has moved since the scans.
@@ -283,6 +285,7 @@ impl LumapApp {
         now: Instant,
     ) -> Result<(), String> {
         let careful = std::mem::take(&mut self.live.careful);
+        self.stop_sight();
         if self.editor.show_mode {
             return Err("Leave show mode to scan.".into());
         }
@@ -372,7 +375,9 @@ impl LumapApp {
         let root = scan::scan_root(self.editor.path.as_deref());
         self.panels.scan_ui = panels::scan::ScanUi::default();
         self.scan = Some(
-            ScanSession::start(kind, &self.editor, &ids, &device, root, now).carefully(careful),
+            ScanSession::start(kind, &self.editor, &ids, &device, root, now)
+                .carefully(careful)
+                .behind(self.editor.seen_delay(&device)),
         );
         self.live.outcome = None;
         self.live.settled = false;
@@ -590,6 +595,7 @@ impl LumapApp {
             scan::closer::sheet::window(ctx, &p, &self.editor.scans, actions);
         }
         scan::align::sheet::sheet(ctx, &mut self.live.align, actions);
+        panels::steps::sees::window(ctx, &self.panels, actions);
     }
 
     /// The camera features' part of a frame: the lab, scans, the vision worker, live room
@@ -607,6 +613,7 @@ impl LumapApp {
         }
         self.tick_lab(ctx, now);
         self.tick_scan(now);
+        self.tick_sight(now);
         self.tick_closer(now);
         self.tick_align(now);
         self.tick_placed_check(now);

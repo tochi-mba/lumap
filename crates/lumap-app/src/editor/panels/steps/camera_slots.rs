@@ -44,7 +44,7 @@ pub fn list_and_add_sheet(
             egui::UiBuilder::new()
                 .id_salt(("lumap-camera-slot", &slot.id))
                 .sense(egui::Sense::click()),
-            |ui| slot_row(ui, editor, hub, state, slot, &st),
+            |ui| slot_row(ui, editor, hub, state, actions, (slot, &st)),
         );
         super::rig_menus::camera_slot(&row.response, editor, hub, state, actions, slot);
     }
@@ -89,8 +89,8 @@ fn slot_row(
     editor: &mut Editor,
     hub: &mut CameraHub,
     state: &mut PanelState,
-    slot: &CameraSlot,
-    st: &CameraStatus,
+    actions: &mut Actions,
+    (slot, st): (&CameraSlot, &CameraStatus),
 ) {
     let health = hub.health(&slot.hub_key());
     ui.group(|ui| {
@@ -115,6 +115,7 @@ fn slot_row(
                 });
             }
         });
+        super::sees::row(ui, editor, state, actions, (&slot.hub_key(), &slot.name));
         view_row(ui, editor, slot);
         super::beam_ui::beam_row(ui, editor, slot);
         ui.label(
@@ -598,6 +599,7 @@ pub fn add_slot(editor: &mut Editor, name: &str, kind: CameraKind, role: CameraR
             role,
             view: CameraView::default(),
             beam_dimming: false,
+            looks_at: None,
         });
     });
 }

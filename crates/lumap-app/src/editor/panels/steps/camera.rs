@@ -188,6 +188,7 @@ fn card_body(
             actions.camera_busy_toggle = true;
         }
     });
+    super::sees::row(ui, editor, state, actions, (&device, "the camera"));
     super::turn::row(ui, editor, hub, &device);
     super::camera_slots::lag_readout(ui, editor, &device);
     let scanned = editor

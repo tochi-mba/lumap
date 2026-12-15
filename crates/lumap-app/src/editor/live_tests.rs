@@ -32,6 +32,7 @@ fn main_slot(kind: CameraKind) -> CameraSlot {
         role: CameraRole::Main,
         view: lumap_core::camview::CameraView::default(),
         beam_dimming: false,
+        looks_at: None,
     }
 }
 
