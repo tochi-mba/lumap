@@ -19,7 +19,9 @@ nothing mapped yet, a game lays panels of its own.
 | Press | Cross / A | Space or Enter | A click on the canvas, *Launch* on the phone |
 | Start again | Options / Start | R | *Restart game* |
 
-A controller in the Player 2 seat plays from its first press, not from being switched on.
+A controller in the Player 2 seat plays from its first press, not from being switched on. When a
+player's controller goes away in the middle of a round, the game waits for it: see
+[Players and games](controllers.md#players-and-games).
 
 Tick *Steer with the camera* on the Game Mode card to play with a hand or a small bright light the
 camera sees. The camera only opens for a game when this is ticked. It moves your cursor once nothing
@@ -62,8 +64,8 @@ ends the run, and the right one blinks.
 Surge after surge, your surfaces heat up one after another, from amber to red. Be on one that
 stayed cool when the surge strikes: a hot surface, or the bare wall, costs a life. The surface
 you stand on always heats, so you have to move, and there is always time to reach a cool one.
-The controller throbs and its light bar turns red with the heat under you. With a controller in
-the Player 2 seat, the last one standing wins.
+Each player's controller throbs and its light bar turns red with the heat under them. With a
+controller in the Player 2 seat, the last one standing wins.
 
 ### Paint the Room
 

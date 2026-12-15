@@ -21,3 +21,5 @@ DS4Windows running, check that:
 The code is crates/lumap-sources/src/live_input/gamepad/sony.rs (HidPads) and
 helper.rs beside it. The helper's embedded C# was compiled with Add-Type under Windows
 PowerShell 5.1 on 2026-12-14; nothing here has been tried on a pad yet.
+
+Note (2026-12-15, controllers): Do it together with several-controllers-rig-check: the same evening, the same controllers. lumap keeps up to 16 PlayStation controllers now and joins one that is on USB and Bluetooth at once.

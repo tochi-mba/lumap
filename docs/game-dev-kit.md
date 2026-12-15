@@ -36,7 +36,10 @@ numbers: Unity's `JsonUtility` cannot read nested arrays), `masks` (each with `p
 role is only what the name suggests). The file also has:
 
 - `controller`: `located`, `stage_x`, `stage_y`, `surface_id`, `confidence`, always present
-  (the nested `controller_location` stays for other readers).
+  (the nested `controller_location` stays for other readers). With lamps in the room it is the
+  first of them.
+- `lamps`: every controller that stands in the room as a lamp, each with `number`, `located`,
+  `stage_x`, `stage_y`, `surface_id` and `confidence`. `/game/lamp/<number>/rgb` colours that one.
 - `room_features`: what the room scans found (ledges, lips, corners, clutter to keep dark),
   each with `kind`, `output_id`, `outline_flat` on the stage, `keep_dark` and `score`.
 - `safe_map`, once the AI Companion has mapped the wall: the legibility grid of one projector

@@ -67,13 +67,17 @@ pub struct GameConfig {
     pub stick_deadzone: u8,
     /// `DualShock` 4 lightbar RGB color, hardware blink timing, and game reactivity.
     pub lightbar: LightbarConfig,
-    /// Last optically scanned position of the controller in the room (persisted with show).
+    /// Where the controller stands in the room while no lamp is chosen and one controller does
+    /// everything. Read it through [`GameConfig::place_of`] or [`GameConfig::first_place`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controller_location: Option<ControllerLocation>,
     /// Each controller's chosen role, by its stable id (see [`crate::haptics::assign_roles`]).
     /// Controllers with none take the free player seats in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub controller_roles: Vec<RoleBinding>,
+    /// What each controller that is (or was) a lamp keeps: its place, colour and buzz.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lamps: Vec<LampPad>,
     /// The role a game gives each surface, by surface id, where the show chose one; the others
     /// take the role their name suggests ([`infer_surface_role`]).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -106,6 +110,7 @@ impl Default for GameConfig {
             lightbar: LightbarConfig::default(),
             controller_location: None,
             controller_roles: Vec::new(),
+            lamps: Vec::new(),
             surface_roles: BTreeMap::new(),
             difficulty: crate::arcade::Difficulty::default(),
             tilt_steer: false,
@@ -159,6 +164,7 @@ impl GameConfig {
             ["spout_sender"] => Some(ParamValue::Text(self.spout_sender.clone())),
             ["osc_port"] => Some(ParamValue::Number(f64::from(self.osc_port))),
             ["difficulty"] => Some(ParamValue::Text(self.difficulty.name().to_string())),
+            ["lamp", number, rest @ ..] => self.lamp_param(number, rest),
             _ => None,
         }
     }
@@ -219,6 +225,7 @@ impl GameConfig {
                 };
                 Some(d.map(|d| self.difficulty = d).is_some())
             }
+            ["lamp", number, rest @ ..] => self.lamp_apply(number, rest, value),
             _ => None,
         }
     }
@@ -249,6 +256,9 @@ pub struct StageKit {
     /// The same location, flat and always present, for readers like Unity's `JsonUtility`.
     #[serde(default)]
     pub controller: StageController,
+    /// Every controller that stands in the room as a lamp; `controller` is the first located.
+    #[serde(default)]
+    pub lamps: Vec<StageLamp>,
     /// What the room scan found: ledges, lips, corners, clutter to keep dark.
     #[serde(default)]
     pub room_features: Vec<StageFeature>,
@@ -517,8 +527,9 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
         spout_sender,
         osc_port: project.game.osc_port,
         surfaces,
-        controller_location: project.game.controller_location.clone(),
-        controller: StageController::of(project.game.controller_location.as_ref()),
+        controller_location: project.game.first_place().cloned(),
+        controller: StageController::of(project.game.first_place()),
+        lamps: project.game.stage_lamps(),
         room_features: Vec::new(),
         safe_map: None,
     }
@@ -677,6 +688,8 @@ impl Project {
 mod backdrop;
 mod clips;
 pub use clips::{clean_clip_name, SavedClip, MAX_CLIP_NAME, MAX_SAVED_CLIPS};
+mod lamps;
+pub use lamps::{LampPad, StageLamp};
 mod stage_v2;
 mod template;
 pub use stage_v2::{

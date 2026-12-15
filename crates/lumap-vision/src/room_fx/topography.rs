@@ -1,7 +1,7 @@
 //! Relief contours ("Living relief contours"): the lines of a contour map drawn over what
 //! stands off the wall, each one pixel-true however steep the ground (its width is worked out
 //! from how fast the height changes there, the way a shader's `fwidth` does), drifting slowly
-//! up the slopes, and shaded by a lamp that moves over the room (the controller, once it is
+//! up the slopes, and shaded by a light that moves over the room (the lamps, once one is
 //! located) as if the lines were cut into a surface with that shape.
 //!
 //! On a flat wall the height is made from the scan's edges instead (ridges along every edge),
@@ -9,6 +9,7 @@
 //! draw. Lines are thicker where the projector is soft (`blur_px`), so they stay readable.
 
 use super::light_kit::{allowed, fits, unit, Drive};
+use super::Lamps;
 use crate::image::Rgba;
 use crate::paint::light;
 use crate::room_fields::{Field, RoomFields, VecField};
@@ -124,19 +125,20 @@ impl Topography {
         }
     }
 
-    /// Where the lamp is at clock `t` in pixels: the controller when it is in the frame,
-    /// otherwise a slow figure of eight over the room.
-    fn lamp(&self, drive: &Drive<'_>) -> [f32; 2] {
+    /// What lights the relief at clock `t`, in pixels: the lamps in the frame, otherwise a
+    /// light of its own on a slow figure of eight over the room.
+    fn lamps(&self, drive: &Drive<'_>) -> Lamps {
+        let lamps = drive.lamps.within(self.width, self.height);
+        if !lamps.is_empty() {
+            return lamps;
+        }
         let (w, h) = (self.width as f32, self.height as f32);
-        drive
-            .controller_in(self.width, self.height)
-            .unwrap_or_else(|| {
-                let t = drive.clock();
-                [
-                    w * (0.5 + 0.4 * (t * 0.31).sin() as f32),
-                    h * (0.5 + 0.35 * (t * 0.23 + 1.0).sin() as f32),
-                ]
-            })
+        let t = drive.clock();
+        let moving = [
+            w * (0.5 + 0.4 * (t * 0.31).sin() as f32),
+            h * (0.5 + 0.35 * (t * 0.23 + 1.0).sin() as f32),
+        ];
+        Lamps::one(moving, [1.0; 3])
     }
 
     /// Draws one frame into `out` (resized to the frame), reading the clutter and the soft
@@ -153,7 +155,7 @@ impl Topography {
         let audio = unit(drive.audio);
         let drift = Self::drift(drive.clock());
         let short = w.min(h) as f32;
-        let lamp = self.lamp(drive);
+        let lamps = self.lamps(drive);
         let lamp_z = short * 0.45;
         let lift = short * EXAGGERATE;
         let people = drive.people_at(w, h);
@@ -180,19 +182,22 @@ impl Topography {
                 if cover <= 0.0 {
                     continue;
                 }
-                // The surface's normal, from the slope, and how squarely the lamp lights it.
+                // The surface's normal, from the slope, and how squarely the lamp that lights
+                // it best does.
                 let (nx, ny, nz) = (-g[0] * lift, -g[1] * lift, 1.0f32);
                 let nl = (nx * nx + ny * ny + nz * nz).sqrt();
                 let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-                let (lx, ly, lz) = (lamp[0] - px, lamp[1] - py, lamp_z);
-                let ll = (lx * lx + ly * ly + lz * lz).sqrt().max(1e-3);
-                let lit = ((nx * lx + ny * ly + nz * lz) / (nl * ll)).max(0.0);
-                // A glint where the lamp's light comes straight back off the surface.
-                let (hx, hy, hz) = (lx / ll, ly / ll, lz / ll + 1.0);
-                let hl = (hx * hx + hy * hy + hz * hz).sqrt().max(1e-3);
-                let glint = ((nx * hx + ny * hy + nz * hz) / (nl * hl))
-                    .max(0.0)
-                    .powi(24);
+                let (mut lit, mut glint) = (0.0f32, 0.0f32);
+                for lamp in lamps.iter() {
+                    let (lx, ly, lz) = (lamp.pos[0] - px, lamp.pos[1] - py, lamp_z);
+                    let ll = (lx * lx + ly * ly + lz * lz).sqrt().max(1e-3);
+                    lit = lit.max((nx * lx + ny * ly + nz * lz) / (nl * ll));
+                    // A glint where the lamp's light comes straight back off the surface.
+                    let (hx, hy, hz) = (lx / ll, ly / ll, lz / ll + 1.0);
+                    let hl = (hx * hx + hy * hy + hz * hz).sqrt().max(1e-3);
+                    glint = glint.max((nx * hx + ny * hy + nz * hz) / (nl * hl));
+                }
+                let glint = glint.powi(24);
                 let index = (near as i64).rem_euclid(INDEX_EVERY) == 0;
                 let mut bright = if index { 1.0 } else { 0.55 };
                 let mut white = glint * 0.7 + audio * 0.25;
@@ -314,7 +319,7 @@ mod tests {
         assert!(alpha(&out, ring(5.5), 80) > 0, "it moved up the slope");
         // A lamp (the controller) on the right lights the right side's lines more.
         let lamp = Drive {
-            controller: Some([155.0, 80.5]),
+            lamps: Lamps::one([155.0, 80.5], [0.0; 3]),
             ..Drive::default()
         };
         topo.render(&mut out, &fields, &lamp);

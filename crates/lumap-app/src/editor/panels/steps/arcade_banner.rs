@@ -5,6 +5,7 @@
 
 use super::super::super::Editor;
 use super::super::shell::Workspace;
+use crate::theme::PillTone;
 use eframe::egui::{self, RichText};
 use lumap_core::arcade::GameKind;
 
@@ -23,17 +24,38 @@ pub const EXIT: &str = "Exit to wall";
 /// The pill shown while the game is paused.
 pub const PAUSED_PILL: &str = "Game paused";
 
+/// The pill shown while the game waits for the player whose controller `name` went away.
+#[must_use]
+pub fn waiting_pill(name: &str) -> String {
+    format!("Waiting for {name}")
+}
+
+/// The button that plays on without them.
+#[must_use]
+pub fn play_without_label(name: &str) -> String {
+    format!("Play without {name}")
+}
+
+/// What to do about it.
+#[must_use]
+pub fn waiting_hint(name: &str, seat: u8) -> String {
+    if seat == 1 {
+        format!("Switch {name} on and the game goes on by itself, or press Space to play on with the keys")
+    } else {
+        format!("Switch {name} on and the game goes on by itself, or hold Cross (A) on another controller to play without it")
+    }
+}
+
 /// Draws the banner's game part inside the wall mode bar, for workspace `ws`.
 pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     pause_on_entering_design(ui, editor, ws);
     let paused = editor.builtin_game_paused();
-    crate::theme::pill_tone(
-        ui,
-        editor.builtin_game_title(),
-        crate::theme::PillTone::Signal,
-    );
-    if paused {
-        crate::theme::pill_tone(ui, PAUSED_PILL, crate::theme::PillTone::Warning);
+    crate::theme::pill_tone(ui, editor.builtin_game_title(), PillTone::Signal);
+    let away = editor.waiting_for_player().cloned();
+    if let Some(away) = &away {
+        crate::theme::pill_tone(ui, &waiting_pill(&away.name), PillTone::Warning);
+    } else if paused {
+        crate::theme::pill_tone(ui, PAUSED_PILL, PillTone::Warning);
     }
     let Some(hud) = editor.builtin_game_hud() else {
         return;
@@ -61,7 +83,14 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
             editor.game.release_focus = true;
         }
     }
-    if paused {
+    if let Some(away) = &away {
+        if crate::theme::primary_button(ui, &play_without_label(&away.name))
+            .on_hover_text("The game goes on and the others move up a seat")
+            .clicked()
+        {
+            editor.play_on_without();
+        }
+    } else if paused {
         if crate::theme::primary_button(ui, RESUME)
             .on_hover_text("Play on from where the game was paused")
             .clicked()
@@ -97,12 +126,18 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
         editor.exit_arcade_to_wall();
         return;
     }
-    let hint = if paused {
-        "Paused: Resume game to play on, or Exit to wall to edit surfaces"
-    } else if breaker {
-        "Space/Enter launch | A/D, Arrows or drag on the canvas to steer | Esc stop"
-    } else {
-        "Space/Enter or a click presses | WASD, Arrows or drag on the canvas to move | Esc stop"
+    let hint = match &away {
+        Some(away) if away.is_back() => away.words(),
+        Some(away) => waiting_hint(&away.name, away.seat),
+        None if paused => "Paused: Resume game to play on, or Exit to wall to edit surfaces".into(),
+        None if breaker => {
+            "Space/Enter launch | A/D, Arrows or drag on the canvas to steer | Esc stop".into()
+        }
+        None => {
+            "Space/Enter or a click presses | WASD, Arrows or drag on the canvas to move | Esc \
+                 stop"
+                .into()
+        }
     };
     ui.label(RichText::new(hint).weak().small());
 }

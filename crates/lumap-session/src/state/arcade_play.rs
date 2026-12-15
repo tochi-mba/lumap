@@ -17,7 +17,8 @@ impl Editor {
     /// Holds the running built-in game still, or lets it go on. With no game running it does
     /// nothing.
     pub fn pause_builtin_game(&mut self, paused: bool) {
-        if !self.builtin_game_active() || self.game.paused == paused {
+        let waited = paused && self.stop_waiting();
+        if !self.builtin_game_active() || (self.game.paused == paused && !waited) {
             return;
         }
         self.game.paused = paused;

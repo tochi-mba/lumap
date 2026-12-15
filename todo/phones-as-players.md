@@ -36,7 +36,7 @@ their pockets.
 - The page: drag anywhere moves the cursor as far as the finger moved, a tap or the button
   presses, `navigator.vibrate` for rumble where the browser has it. Send on change, at most 30 a
   second, and a sign of life twice a second while playing. Away for 3 seconds means
-  `game-nobody-gets-lost`.
+  the game that waits for a lost player (`state/game_players.rs`, built).
 - The phone shows the score, whose turn it is and, for whoever joined first, the next game. Guests
   lose Restart and difficulty.
 - The QR code holds only the Game link, which can do nothing but play. It is on the wall only

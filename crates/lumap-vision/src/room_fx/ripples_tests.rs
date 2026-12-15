@@ -5,6 +5,7 @@ use crate::image::Gray;
 use crate::room_features::FeatureKind;
 use crate::room_fields::Field;
 use crate::room_fx::nature::fixture::{clear_is_black, feature, fields, lit};
+use crate::room_fx::Lamps;
 
 const DT: f32 = 1.0 / 30.0;
 const WHOLE: [f32; 4] = [0.0, 0.0, 1e6, 1e6];
@@ -50,7 +51,7 @@ fn a_wave_never_grows_and_the_forced_tank_stays_bounded() {
     for i in 0..500 {
         let moving = if i % 20 < 10 { &shadow } else { &people };
         let drive = Drive {
-            controller: Some([60.0, 30.0]),
+            lamps: Lamps::one([60.0, 30.0], [0.0; 3]),
             trigger: 1.0,
             audio: 1.0,
             beat: if i % 15 < 2 { 1.0 } else { 0.0 },
@@ -149,7 +150,7 @@ fn the_tank_draws_its_crests_and_allocates_nothing_once_running() {
     let f = fields((160, 90), None, None, None, &[]);
     let people = Gray::from_fn(160, 90, |x, _| if x < 30 { 255 } else { 0 });
     let drive = Drive {
-        controller: Some([100.0, 45.0]),
+        lamps: Lamps::one([100.0, 45.0], [0.0; 3]),
         trigger: 1.0,
         beat: 1.0,
         ..Drive::quiet(&f, &people, 1.0)

@@ -243,11 +243,17 @@ fn every_post_route() {
     assert_eq!(ok("POST", "/lab/realign", ""), LabRequest::Realign);
     assert_eq!(
         ok("POST", "/lab/locate_controller", ""),
-        LabRequest::LocateController
+        LabRequest::LocateController { pad: None }
     );
     assert_eq!(
         ok("POST", "/lab/locate_controller", "{}"),
-        LabRequest::LocateController
+        LabRequest::LocateController { pad: None }
+    );
+    assert_eq!(
+        ok("POST", "/lab/locate_controller", r#"{"pad":"Shelf"}"#),
+        LabRequest::LocateController {
+            pad: Some("Shelf".into())
+        }
     );
     assert_eq!(status("GET", "/lab/locate_controller", ""), 405);
     assert_eq!(

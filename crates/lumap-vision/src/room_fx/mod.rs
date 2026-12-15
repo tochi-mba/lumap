@@ -1,6 +1,9 @@
 //! Next-generation room effects, each drawn from a scan's [`crate::room_fields::RoomFields`]
 //! and what is happening in the room, each in its own file.
 
+mod lamps;
+pub use lamps::{Lamp, Lamps, MAX_LAMPS};
+
 // Light and relief
 mod arcs;
 mod kintsugi;

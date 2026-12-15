@@ -212,7 +212,7 @@ impl Endpoint {
             Self::Found(projector) => LabRequest::Found { projector },
             Self::Pins(surface) => LabRequest::Pins { surface },
             Self::Realign => LabRequest::Realign,
-            Self::LocateController => empty_or_object(body, LabRequest::LocateController)?,
+            Self::LocateController => query::parse_locate(body)?,
             Self::Preview => query::parse_preview(body)?,
             Self::Vision(name) => LabRequest::Vision { name },
             Self::VisionToProjector => vision::vision_to_projector(body)?,
@@ -305,16 +305,4 @@ pub(super) fn number(key: &str, value: &str, min: u64, max: u64) -> Result<u64, 
                 format!("{key} must be a whole number from {min} to {max}, not {value:?}"),
             )
         })
-}
-
-fn empty_or_object(body: &[u8], ok: LabRequest) -> Result<LabRequest, Refusal> {
-    #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Empty {}
-
-    if body.iter().all(u8::is_ascii_whitespace) {
-        return Ok(ok);
-    }
-    let _ = serde_json::from_slice::<Empty>(body).map_err(|e| bad_json(&e))?;
-    Ok(ok)
 }
