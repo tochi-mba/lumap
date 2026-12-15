@@ -8,6 +8,7 @@ mod copilot;
 mod displays;
 #[cfg(test)]
 mod e2e_tests;
+mod event_loop;
 mod focus_view;
 mod follow_run;
 mod frame;
@@ -154,8 +155,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
         },
         ..Default::default()
     };
-    eframe::run_native(
-        "lumap",
+    event_loop::run(
         options,
         Box::new(move |cc| {
             crate::theme::apply(&cc.egui_ctx);
@@ -202,8 +202,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             }
             Ok(Box::new(app))
         }),
-    )
-    .map_err(|e| anyhow::anyhow!("{e}"))?;
+    )?;
     Ok(ExitCode::SUCCESS)
 }
 
