@@ -581,6 +581,9 @@ impl LumapApp {
         }
         self.pace.done(pace::Part::Panels, Instant::now());
         self.heartbeat.doing("the projector windows");
+        if !self.editor.open_outputs.is_empty() {
+            self.textures.hold(&ctx);
+        }
         outputs::show_output_windows(
             &ctx,
             &mut self.editor,
@@ -594,6 +597,8 @@ impl LumapApp {
                 0
             },
         );
+        // Freed with the main window's own pass, once it has been painted.
+        self.textures.release(&ctx);
         self.editor.frame_scenes = None;
         self.pace.done(pace::Part::Windows, Instant::now());
         self.heartbeat.doing("saving the settings");

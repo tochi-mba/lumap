@@ -39,6 +39,7 @@ mod setlist;
 mod shortcuts;
 mod stage;
 mod startup;
+mod texture_hold;
 mod thumbs;
 #[cfg(test)]
 mod ui_tests;
@@ -227,6 +228,8 @@ pub struct LumapApp {
     last_title: String,
     /// Per-output-window interaction state.
     wall: HashMap<String, outputs::OutputUiState>,
+    /// The main window's textures, while the windows inside its frame are painted.
+    textures: texture_hold::TextureHold,
     /// User preferences.
     settings: Settings,
     /// Set once the user confirmed quitting with unsaved changes.
@@ -337,6 +340,7 @@ impl LumapApp {
             pace: pace::Pace::default(),
             last_title: String::new(),
             wall: HashMap::new(),
+            textures: texture_hold::TextureHold::default(),
             settings: Settings::default(),
             close_confirmed: false,
             drop_hover: false,
