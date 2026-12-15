@@ -248,7 +248,7 @@ fn poll_sources_false_updates_room_breaker_frames_with_new_arc_and_pixels() {
     let frame_after = Arc::clone(e.sources.frame(GAME_SOURCE_ID).unwrap());
     assert!(
         !Arc::ptr_eq(&frame0, &frame_after),
-        "GPU texture cache checks Arc::ptr_eq — must advance across poll_sources(false)"
+        "GPU texture cache checks Arc::ptr_eq - must advance across poll_sources(false)"
     );
     assert_ne!(
         frame0.rgba, frame_after.rgba,

@@ -430,7 +430,7 @@ fn show_detached_viewport(
 ) -> bool {
     let mut changed = false;
     let mut builder = egui::ViewportBuilder::default()
-        .with_title("lumap — Simulated Wall")
+        .with_title("lumap - Simulated Wall")
         .with_decorations(true)
         .with_resizable(true)
         .with_taskbar(true)

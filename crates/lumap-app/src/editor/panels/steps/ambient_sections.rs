@@ -375,7 +375,7 @@ pub(super) fn sun_schedule_row(
         }
     } else {
         ui.label(
-            RichText::new("Midnight sun or polar night today — falling back to fixed clock hours.")
+            RichText::new("Midnight sun or polar night today - falling back to fixed clock hours.")
                 .weak()
                 .small(),
         );

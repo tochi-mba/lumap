@@ -241,7 +241,7 @@ impl LumapApp {
                 if self.editor.current_ambient_drawable() {
                     self.editor.ambient_show(true);
                 }
-                self.editor.status = "Playlist finished — returned to ambient.".into();
+                self.editor.status = "Playlist finished - returned to ambient.".into();
             }
         }
     }

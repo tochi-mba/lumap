@@ -441,7 +441,7 @@ pub fn list_mappings() -> ExitCode {
             let note_tag = if m.note.is_empty() {
                 String::new()
             } else {
-                format!(" — {}", m.note)
+                format!(" - {}", m.note)
             };
             println!(
                 "{}  {} ({}p · {}s{scan_tag}){note_tag}",

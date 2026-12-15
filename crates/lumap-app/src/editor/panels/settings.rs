@@ -203,7 +203,7 @@ fn settings_body(
     assistant_section(ui, settings, actions);
     if let Some(p) = &settings.update.pending {
         ui.add_space(6.0);
-        ui.label(RichText::new(format!("lumap {} — update", p.version)).strong());
+        ui.label(RichText::new(format!("lumap {} - update", p.version)).strong());
         ui.horizontal_wrapped(|ui| {
             match p.stage {
                 Stage::Available => {

@@ -53,12 +53,12 @@ pub fn sheet(
                 .into_iter()
                 .map(|(id, ms)| format!("{id} {ms:.1} ms"))
                 .collect();
-            format!(" — heaviest: {}", list.join(", "))
+            format!(" - heaviest: {}", list.join(", "))
         };
         checks.push(Check {
             ok: false,
             text: format!(
-                "The computer is busy (running at {fps:.0} fps{heavy_suffix} — close heavy apps before going live)"
+                "The computer is busy (running at {fps:.0} fps{heavy_suffix} - close heavy apps before going live)"
             ),
             fix: None,
         });
