@@ -10,10 +10,11 @@ use super::pad_book::known_by_itself;
 use super::pad_live::Light;
 use super::pads::PadView;
 use super::Editor;
+use lumap_core::arcade::player_rgb;
 use lumap_core::game::{ControllerLocation, LampPad, RumblePulse};
 use lumap_core::haptics::{apply_power_dim, ControllerRole, LampEval};
 use lumap_sources::live_input::gamepad::GamepadState;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 /// A light bar that is out.
@@ -51,23 +52,11 @@ pub struct RoomLamp {
     pub rgb: [u8; 3],
 }
 
-/// The colour of player seat `seat` (from 1) on a light bar: the PlayStation's own four, then
-/// hues as far apart as they come, however many play.
+/// The colour of player seat `seat` (from 1) on a light bar: the player's colour on the wall,
+/// dimmer, so that it outshines no lamp.
 #[must_use]
 pub fn seat_rgb(seat: u8) -> [u8; 3] {
-    const FIRST: [[u8; 3]; 4] = [[0, 0, 255], [255, 0, 0], [0, 255, 0], [255, 0, 160]];
-    let full = FIRST
-        .get(usize::from(seat.max(1)) - 1)
-        .copied()
-        .unwrap_or_else(|| {
-            let hue = (0.12 + f32::from(seat) * 0.618_034).fract() * 6.0;
-            let channel = |shift: f32| {
-                let d = ((hue + shift).rem_euclid(6.0) - 3.0).abs() - 1.0;
-                level(255, d.clamp(0.0, 1.0))
-            };
-            [channel(0.0), channel(4.0), channel(2.0)]
-        });
-    full.map(|c| level(c, SEAT_LEVEL))
+    player_rgb(seat).map(|c| level(c, SEAT_LEVEL))
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -224,6 +213,10 @@ impl Editor {
             None => {}
         }
         if !self.lights_the_room(pad) {
+            if pad.role == ControllerRole::Player1 && self.game.lamp_owner == "Game" {
+                // What the game tells its player is for the hand that holds this one.
+                return self.saved(pad, room, false);
+            }
             let rgb = match pad.role {
                 ControllerRole::Player(seat) => seat_rgb(seat),
                 ControllerRole::ShowRemote => [level(255, SEAT_LEVEL * 0.5); 3],
@@ -409,41 +402,58 @@ impl Editor {
     pub(super) fn note_pads_moving(&mut self, came: &[String], went: &[String]) {
         for id in came {
             self.game.pads.vouched.remove(id);
-            if self.game.pads.away.remove(id) && self.project.game.is_lamp(id) {
-                self.status = format!("{} is back as a lamp.", self.pad_name(id));
+            if !self.game.pads.away.remove(id) {
+                continue;
+            }
+            let name = self.pad_name(id);
+            let role = self.game.pads.find(id).map(|p| p.role);
+            if self.project.game.is_lamp(id) {
+                self.status = format!("{name} is back as a lamp.");
+            } else if let Some(role) = role.filter(|r| r.player().is_some()) {
+                self.status = format!("{name} is back as {}.", role.label());
             }
         }
         for id in went {
             self.game.pads.vouched.remove(id);
-            if !self.project.game.is_lamp(id) {
-                continue;
-            }
             self.game.pads.away.insert(id.clone());
             let name = self.pad_name(id);
             let flat = self.game.pads.live.get(id).is_some_and(|l| l.low);
-            self.status = if flat {
+            self.status = if !self.project.game.is_lamp(id) {
+                if flat {
+                    format!("{name} went out: its battery was low. Charge it and switch it on.")
+                } else {
+                    format!("{name} went away. Switch it on and it is back where it was.")
+                }
+            } else if flat {
                 format!("{name} went out: its battery was low. Charge it; its place is kept.")
             } else {
                 format!("{name} (a lamp) went away. Its place is kept.")
             };
         }
-        let roles = &self.project.game.controller_roles;
-        self.game
-            .pads
-            .away
-            .retain(|id| roles.iter().any(|b| b.id == *id));
+        let still_away: BTreeSet<String> = self.pads_away().into_iter().map(|(id, _)| id).collect();
+        self.game.pads.away.retain(|id| still_away.contains(id));
     }
 
-    /// The controllers the show has a part for that are not here, with the part.
+    /// The controllers that are not here but have a part to come back to: those the show has
+    /// one for, then the players whose seat is kept for them.
     #[must_use]
     pub fn pads_away(&self) -> Vec<(String, ControllerRole)> {
-        self.project
-            .game
-            .controller_roles
-            .iter()
-            .filter(|b| self.game.pads.find(&b.id).is_none())
-            .map(|b| (b.id.clone(), b.role))
-            .collect()
+        let chosen = self.project.game.controller_roles.iter();
+        let chosen = chosen.filter(|b| self.game.pads.find(&b.id).is_none());
+        let mut out: Vec<_> = chosen.map(|b| (b.id.clone(), b.role)).collect();
+        for (id, seat) in self.game.pads.kept_seats() {
+            if out.iter().all(|(other, _)| *other != id) {
+                out.push((id, ControllerRole::Player(seat)));
+            }
+        }
+        out
+    }
+
+    /// Whether the show has a part for the controller `id`, here or not.
+    #[must_use]
+    pub fn has_chosen_part(&self, id: &str) -> bool {
+        let roles = &self.project.game.controller_roles;
+        roles.iter().any(|b| b.id == id)
     }
 
     /// Whether the lamp `id` was moved since it was located. Never for one with no place.

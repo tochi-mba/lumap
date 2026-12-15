@@ -186,6 +186,12 @@ impl PadLive {
         }
     }
 
+    /// Nothing is held on it any more, as far as anybody can tell: `state` is it at rest.
+    pub fn let_go(&mut self, state: GamepadState) {
+        self.last = state;
+        self.pressed = None;
+    }
+
     /// How far its harder-pulled trigger is pulled, `0..=1`; nothing for one that something
     /// leans on.
     #[must_use]

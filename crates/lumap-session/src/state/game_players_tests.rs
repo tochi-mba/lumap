@@ -1,0 +1,333 @@
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
+use super::*;
+use lumap_core::arcade::{ArcadeInput, GameKind, PLAYER_COLOURS};
+use lumap_core::haptics::ControllerRole;
+use lumap_core::project::demo_project;
+use lumap_sources::live_input::gamepad::{
+    ControllerDevice, ControllerKey, GamepadSource, GamepadState,
+};
+
+const SOUTH: u16 = GamepadButtons::SOUTH;
+
+fn pad(key: ControllerKey, n: u8, buttons: u16) -> ControllerDevice {
+    ControllerDevice {
+        key,
+        slot: n,
+        rumble_slot: Some(n),
+        light: None,
+        state: GamepadState {
+            connected: true,
+            source: GamepadSource::XInput,
+            buttons: GamepadButtons(buttons),
+            battery: Some("High"),
+            ..GamepadState::default()
+        },
+    }
+}
+
+/// The Xbox pad in Windows' place `n`.
+fn xbox(n: u8, buttons: u16) -> ControllerDevice {
+    pad(ControllerKey::Slot(n), n, buttons)
+}
+
+/// A game being played, with a clock of its own.
+struct Table {
+    e: Editor,
+    now: Instant,
+}
+
+impl Table {
+    /// `kind` in the middle of a round, played by the pads `here`: each has pressed something.
+    fn playing(kind: GameKind, here: &[ControllerDevice]) -> Self {
+        let mut t = Self {
+            e: Editor::new(demo_project(), None),
+            now: Instant::now(),
+        };
+        t.frame(here, false);
+        t.e.start_room_game(kind);
+        t.frame(here, false);
+        t.frame(here, true);
+        let pressed: Vec<_> = here
+            .iter()
+            .map(|d| {
+                let mut d = *d;
+                d.state.buttons = GamepadButtons(SOUTH);
+                d
+            })
+            .collect();
+        t.frame(&pressed, false);
+        t.frame(here, false);
+        assert!(!t.e.builtin_game_hud().unwrap().waiting_launch);
+        t
+    }
+
+    fn frame(&mut self, here: &[ControllerDevice], launch: bool) {
+        self.now += Duration::from_millis(16);
+        self.e.set_pads_at(here, self.now);
+        let input = ArcadeInput {
+            launch,
+            ..ArcadeInput::default()
+        };
+        self.e.tick_builtin_game(self.now, input);
+    }
+
+    /// `ms` of frames with the pads `here`.
+    fn run(&mut self, here: &[ControllerDevice], ms: u64) {
+        for _ in 0..ms.div_ceil(16) {
+            self.frame(here, false);
+        }
+    }
+
+    fn waits(&self) -> bool {
+        assert_eq!(
+            self.e.waiting_for_player().is_some(),
+            self.e.builtin_game_paused()
+        );
+        self.e.builtin_game_paused()
+    }
+}
+
+#[test]
+fn a_lost_controller_holds_the_game_and_it_goes_on_when_it_is_back() {
+    let two = [xbox(0, 0), xbox(1, 0)];
+    let mut t = Table::playing(GameKind::LightChase, &two);
+    t.run(&two[..1], 200);
+    assert!(!t.waits(), "a hiccup of the radio is not an absence");
+    t.run(&two, 100);
+    t.run(&two[..1], 600);
+    assert!(t.waits());
+    let away = t.e.waiting_for_player().unwrap().clone();
+    assert_eq!((away.name.as_str(), away.seat), ("Pad 2", 2));
+    // The wall says so, in that player's colour, for as long as it lasts.
+    t.run(&two[..1], 4000);
+    let (words, rgb, strength) = t.e.active_wall_toast(t.now).unwrap();
+    assert_eq!(words, "Pad 2 went away. The game waits.");
+    assert_eq!(rgb, PLAYER_COLOURS[1]);
+    assert!(strength > 0.9);
+    let clock = t.e.builtin_game_hud().unwrap().seconds_left;
+
+    t.run(&two, 1000);
+    assert!(t.waits(), "time to take it in both hands");
+    assert!(t.e.waiting_for_player().unwrap().is_back());
+    t.run(&two, 2200);
+    assert!(!t.waits());
+    assert!(t.e.status.contains("Pad 2 is back"), "{}", t.e.status);
+    assert!(t.e.active_wall_toast(t.now).is_none());
+    let left = t.e.builtin_game_hud().unwrap().seconds_left;
+    assert!(
+        clock.unwrap() - left.unwrap() <= 1,
+        "no time was lost: {clock:?} {left:?}"
+    );
+    let seats = &t.e.game.pads;
+    assert_eq!(seats.pads[1].role, ControllerRole::Player2);
+}
+
+#[test]
+fn a_flat_battery_is_named_as_the_reason() {
+    let mut two = [xbox(0, 0), xbox(1, 0)];
+    let mut t = Table::playing(GameKind::LightChase, &two);
+    two[1].state.battery = Some("Dying");
+    t.run(&two, 50);
+    t.run(&two[..1], 600);
+    let words = t.e.waiting_for_player().unwrap().words();
+    assert_eq!(words, "The battery of Pad 2 ran out. The game waits.");
+}
+
+#[test]
+fn an_xbox_player_who_drops_out_is_still_player_one_minutes_later() {
+    let two = [xbox(0, 0), xbox(1, 0)];
+    let mut t = Table::playing(GameKind::LightChase, &two);
+    t.run(&two[1..], 40_000);
+    assert!(t.waits());
+    let left = &t.e.game.pads.pads[0];
+    assert_eq!(left.role, ControllerRole::Player2, "nobody moved up");
+    assert_eq!(
+        t.e.pads_away(),
+        [(two[0].id(), ControllerRole::Player1)],
+        "and its card says it is waited for"
+    );
+    t.run(&two, 3300);
+    assert!(!t.waits());
+    assert_eq!(t.e.game.pads.pads[0].role, ControllerRole::Player1);
+}
+
+#[test]
+fn cross_held_by_the_other_player_plays_on_without_the_one_who_left() {
+    let two = [xbox(0, 0), xbox(1, 0)];
+    let mut t = Table::playing(GameKind::LightChase, &two);
+    // Pressing away as the game stops does not count as a decision.
+    let holding = [xbox(0, SOUTH)];
+    t.run(&holding, 2500);
+    assert!(t.waits());
+    t.run(&two[..1], 100);
+    t.run(&holding, 600);
+    assert!(t.waits(), "a tap is not enough");
+    t.run(&holding, 600);
+    assert!(!t.waits());
+    assert!(t.e.status.contains("without Pad 2"), "{}", t.e.status);
+    t.run(&two[..1], 2000);
+    assert!(!t.waits(), "and it is not waited for again");
+    assert!(t.e.pads_away().is_empty());
+}
+
+#[test]
+fn playing_on_without_player_one_moves_the_other_up_and_says_so() {
+    let two = [xbox(0, 0), xbox(1, 0)];
+    let mut t = Table::playing(GameKind::LightChase, &two);
+    t.run(&two[1..], 600);
+    assert!(t.waits());
+    t.e.play_on_without();
+    assert!(!t.waits());
+    t.run(&two[1..], 50);
+    assert_eq!(t.e.game.pads.pads[0].role, ControllerRole::Player1);
+    assert!(
+        t.e.status.contains("Pad 2 is Player 1 now"),
+        "{}",
+        t.e.status
+    );
+}
+
+#[test]
+fn a_lone_player_takes_the_keyboard_when_the_battery_dies() {
+    let one = [xbox(0, 0)];
+    let mut t = Table::playing(GameKind::LightChase, &one);
+    t.run(&[], 600);
+    assert!(t.waits());
+    t.frame(&[], true);
+    assert!(!t.waits());
+    t.run(&[], 2000);
+    assert!(!t.waits());
+}
+
+#[test]
+fn resume_game_means_without_them_and_a_show_waits_only_so_long() {
+    let two = [xbox(0, 0), xbox(1, 0)];
+    let mut t = Table::playing(GameKind::LightChase, &two);
+    t.run(&two[..1], 600);
+    t.e.pause_builtin_game(false);
+    t.run(&two[..1], 1000);
+    assert!(!t.waits());
+
+    let mut t = Table::playing(GameKind::LightChase, &two);
+    t.e.show_mode = true;
+    t.run(&two[..1], 3000);
+    assert!(t.waits());
+    t.run(&two[..1], 3000);
+    assert!(!t.waits());
+}
+
+#[test]
+fn a_game_paused_by_hand_while_it_waits_stays_paused() {
+    // Somebody opens the map tools meanwhile.
+    let two = [xbox(0, 0), xbox(1, 0)];
+    let mut t = Table::playing(GameKind::LightChase, &two);
+    t.run(&two[..1], 600);
+    t.e.pause_builtin_game(true);
+    assert!(t.e.waiting_for_player().is_none());
+    assert!(t.e.active_wall_toast(t.now).is_none());
+    t.run(&two, 5000);
+    assert!(t.e.builtin_game_paused(), "it does not go on by itself");
+    // Resumed while somebody is away, it waits for them again.
+    t.run(&two[..1], 100);
+    t.e.pause_builtin_game(false);
+    t.run(&two[..1], 600);
+    assert!(t.waits());
+}
+
+#[test]
+fn both_players_lost_at_once_are_both_waited_for() {
+    // DS4Windows was closed and opened again.
+    let two = [xbox(0, 0), xbox(1, 0)];
+    let mut t = Table::playing(GameKind::LightChase, &two);
+    t.run(&[], 5000);
+    assert!(t.waits());
+    let back = [xbox(1, 0)];
+    t.run(&back, 5000);
+    assert!(t.waits(), "one of them is still missing");
+    t.run(&two, 7000);
+    assert!(!t.waits());
+    let seats: Vec<_> = t.e.game.pads.pads.iter().map(|p| p.role).collect();
+    assert_eq!(seats, [ControllerRole::Player1, ControllerRole::Player2]);
+}
+
+#[test]
+fn nobody_is_waited_for_who_did_not_play() {
+    // A pad on the shelf, switched on and never touched, goes flat.
+    let two = [xbox(0, 0), xbox(1, 0)];
+    let mut t = Table::playing(GameKind::LightChase, &two[..1]);
+    t.run(&two, 500);
+    t.run(&two[..1], 1500);
+    assert!(!t.waits());
+    // Room Breaker is for one: the second pad was never in it.
+    let mut t = Table::playing(GameKind::RoomBreaker, &two);
+    t.run(&two[..1], 1500);
+    assert!(!t.waits());
+    // One that was made a lamp in the middle left by choice.
+    let mut t = Table::playing(GameKind::LightChase, &two);
+    assert!(t.e.bind_pad_role(&two[1].id(), ControllerRole::RoomLamp));
+    t.run(&two, 100);
+    t.run(&two[..1], 1500);
+    assert!(!t.waits());
+}
+
+#[test]
+fn a_game_that_ends_takes_its_words_off_the_wall() {
+    let two = [xbox(0, 0), xbox(1, 0)];
+    let mut t = Table::playing(GameKind::LightChase, &two);
+    t.run(&two[..1], 600);
+    assert!(t.e.active_wall_toast(t.now).is_some());
+    t.e.stop_builtin_game();
+    assert!(t.e.waiting_for_player().is_none());
+    assert!(t.e.active_wall_toast(t.now).is_none());
+}
+
+#[test]
+fn a_game_for_two_takes_the_first_two_whatever_their_seats() {
+    let three = [xbox(0, 0), xbox(1, 0), xbox(2, 0)];
+    let mut e = Editor::new(demo_project(), None);
+    assert!(e.bind_pad_role(&three[1].id(), ControllerRole::Player(5)));
+    e.set_pads(&three);
+    let names = |e: &Editor, most: u8| -> Vec<String> {
+        let players = e.game.pads.players(most);
+        players.iter().map(|p| p.label.clone()).collect()
+    };
+    assert_eq!(names(&e, 2), ["Pad 1", "Pad 3"], "seats 1 and 2");
+    assert_eq!(names(&e, 1), ["Pad 1"]);
+    e.set_pads(&three[..2]);
+    // Pad 3's seat is kept for a while; then the next one in line has the place.
+    assert_eq!(names(&e, 2), ["Pad 1"]);
+    e.set_pads_at(&three[..2], Instant::now() + Duration::from_secs(60));
+    assert_eq!(names(&e, 2), ["Pad 1", "Pad 2"]);
+}
+
+#[test]
+fn the_wall_and_the_controller_show_a_player_the_same_colour() {
+    for seat in 1..=4u8 {
+        let wall = player_rgb(seat);
+        let bar = super::super::lamps::seat_rgb(seat);
+        let hue = |[r, g, b]: [u8; 3]| {
+            let most = f32::from(r.max(g).max(b));
+            [r, g, b].map(|c| f32::from(c) / most)
+        };
+        for (a, b) in hue(wall).iter().zip(hue(bar)) {
+            assert!((a - b).abs() < 0.03, "seat {seat}: {wall:?} {bar:?}");
+        }
+    }
+}
+
+#[test]
+fn what_is_held_is_let_go_of_when_nobody_reads_the_controllers() {
+    let mut e = Editor::new(demo_project(), None);
+    let mut held = xbox(0, SOUTH);
+    held.state.left_x = 1.0;
+    held.state.rt = 255;
+    let mut other = held;
+    other.key = ControllerKey::Slot(1);
+    e.set_pads(&[held, other]);
+    e.let_go_of_pads();
+    for state in [e.game.gamepad_state, e.game.pads.pads[1].state] {
+        assert!(state.connected, "they are still here");
+        assert_eq!((state.left_x, state.rt, state.buttons.0), (0.0, 0, 0));
+    }
+    assert_eq!(e.lamp_trigger("", Instant::now()), 0.0);
+}

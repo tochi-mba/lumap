@@ -99,6 +99,14 @@ impl PadBook {
         }
     }
 
+    /// The controller known only by its place `place` until now turned out to be `id`, which
+    /// keeps the number and the name unless it has its own.
+    pub fn same(&mut self, place: &str, id: &str) {
+        if let Some(note) = self.0.remove(place) {
+            self.0.entry(id.to_string()).or_insert(note);
+        }
+    }
+
     /// Names the controller `id`; an empty name gives it its number back. Refused, with what
     /// to say, when another controller is already called that.
     pub fn rename(&mut self, id: &str, name: &str) -> Result<String, String> {

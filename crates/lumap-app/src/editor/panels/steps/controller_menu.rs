@@ -184,7 +184,9 @@ fn items(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         .clicked()
     {
         match &pad {
-            Some(pad) => editor.trigger_pad_rumble(&pad.id, RumblePulse::TAP),
+            Some(pad) => {
+                editor.trigger_pad_rumble(&pad.id, RumblePulse::TAP);
+            }
             None => editor.trigger_rumble(RumblePulse::TAP),
         }
         ui.close();

@@ -226,6 +226,8 @@ pub struct GameRuntime {
     pub sticks: super::stick_rest::StickCare,
     /// The running built-in game is held still (switching to the map tools pauses it).
     pub paused: bool,
+    /// Who plays the running built-in game, and the one it waits for.
+    pub players: super::game_players::GamePlayers,
     /// The built-in game's sound effects are switched off (apart from the blackout's mute).
     pub sfx_muted: bool,
     /// How loud the built-in game's sound effects play, 0 to 1.
@@ -285,6 +287,7 @@ impl Default for GameRuntime {
             pads: super::pads::PadRoster::default(),
             sticks: super::stick_rest::StickCare::default(),
             paused: false,
+            players: super::game_players::GamePlayers::default(),
             sfx_muted: false,
             #[allow(clippy::cast_possible_truncation)]
             sfx_volume: lumap_sources::game_sfx::DEFAULT_SFX_VOLUME as f32,
@@ -352,6 +355,7 @@ impl Editor {
 
     pub(super) fn stop_builtin_game_runtime(&mut self) {
         self.game.arcade = None;
+        self.new_players();
         self.game.last_tick = None;
         self.game.queued_input = None;
         self.game.paused = false;
@@ -487,6 +491,7 @@ impl Editor {
         let Some(arcade) = self.game.arcade.clone() else {
             return;
         };
+        self.mind_the_players(now, input.launch || self.game.phone_launch);
         let dt = self
             .game
             .last_tick

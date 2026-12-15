@@ -364,3 +364,77 @@ fn another_show_finds_the_controllers_by_their_names_with_parts_of_its_own() {
     assert!(!new.project.game.has_lamps());
     assert_eq!(new.game.pads.pads[1].role, ControllerRole::Player2);
 }
+
+#[test]
+fn what_the_game_tells_its_player_shows_in_their_hands_beside_the_lamps() {
+    let (mut e, _) = room(3, &[2]);
+    let red: Light = ([255, 0, 0], 10, 10);
+    e.game.lamp_owner = "Game";
+    e.game.active_lightbar = red.0;
+    let told = lights(&mut e, &Lighting::Room(red));
+    assert_eq!(told[&0], red, "Player 1 is hit");
+    assert_eq!(told[&2], red, "and the room with them");
+    assert_eq!(told[&1], (seat_rgb(2), 0, 0), "not Player 2");
+    // The room's own light is for the lamps alone.
+    e.game.lamp_owner = "Manual";
+    let told = lights(&mut e, &Lighting::Room(ROOM));
+    assert_eq!(told[&0], (seat_rgb(1), 0, 0));
+}
+
+#[test]
+fn a_player_who_drops_out_has_a_card_and_a_seat_to_come_back_to() {
+    let (mut e, here) = room(3, &[]);
+    let t = Instant::now();
+    e.set_pads_at(&[here[0], here[2]], t);
+    assert_eq!(e.pads_away(), [(id(1), ControllerRole::Player2)]);
+    assert!(!e.has_chosen_part(&id(1)));
+    assert_eq!(
+        e.status,
+        "Pad 2 went away. Switch it on and it is back where it was."
+    );
+    e.set_pads_at(&here, t + Duration::from_secs(2));
+    assert_eq!(e.status, "Pad 2 is back as Player 2.");
+    assert!(e.pads_away().is_empty());
+
+    // It goes again, and its owner with it.
+    e.set_pads_at(&[here[0], here[2]], t + Duration::from_secs(3));
+    e.give_seat_away(&id(1));
+    assert_eq!(e.status, "The seat of Pad 2 is free.");
+    assert!(e.pads_away().is_empty());
+    // Not waited for either when nobody says so.
+    e.set_pads_at(&here, t + Duration::from_secs(4));
+    e.set_pads_at(&[here[0], here[2]], t + Duration::from_secs(5));
+    assert_eq!(e.pads_away().len(), 1);
+    e.set_pads_at(&[here[0], here[2]], t + Duration::from_secs(40));
+    assert!(e.pads_away().is_empty());
+}
+
+#[test]
+fn a_lamp_known_only_by_its_place_keeps_its_name_while_it_is_out() {
+    let mut e = Editor::new(demo_project(), None);
+    let here = [xbox(0), xbox(1)];
+    e.set_pads(&here);
+    assert!(e.bind_pad_role(&here[1].id(), ControllerRole::RoomLamp));
+    e.set_pads(&here[..1]);
+    assert_eq!(e.pad_name(&here[1].id()), "Pad 2");
+    assert!(e.status.contains("Pad 2"), "{}", e.status);
+    // Another one switched on meanwhile is not taken for it.
+    e.set_pads(&[xbox(0), xbox(2)]);
+    assert_eq!(e.pad_name(&xbox(2).id()), "Pad 3");
+}
+
+#[test]
+fn a_controller_whose_address_is_read_late_does_not_go_and_come_back() {
+    let mut e = Editor::new(demo_project(), None);
+    e.set_pads(&[xbox(0), xbox(1)]);
+    assert!(e.rename_pad(&xbox(0).id(), "Red"));
+    e.status.clear();
+    let mut known = sony(7);
+    known.rumble_slot = Some(0);
+    e.set_pads(&[xbox(1), known]);
+    assert_eq!(e.status, "", "nobody went away");
+    assert!(e.pads_away().is_empty());
+    let role = e.game.pads.find(&known.id()).unwrap().role;
+    assert_eq!(role, ControllerRole::Player1, "its seat is its own");
+    assert_eq!(e.pad_name(&known.id()), "Red");
+}

@@ -3,11 +3,9 @@
 //! is; Player 2's pad for the games two race in; and the rumble that pad is to feel.
 
 use super::game::ArcadeFrameSource;
-use super::pads::PadTarget;
 use super::Editor;
 use lumap_core::arcade::{GameKind, PadAim, RoomGame};
 use lumap_core::game::{build_stage_kit, RumblePulse, GAME_SOURCE_ID};
-use lumap_core::haptics::HapticClip;
 use lumap_sources::live_input::gamepad::{apply_deadzone, GamepadButtons};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
@@ -34,6 +32,7 @@ impl Editor {
         self.game.ticks = 0;
         self.game.queued_input = None;
         self.game.paused = false;
+        self.new_players();
         self.game.release_focus = true;
         self.game.pointer_x = None;
         self.game.last_camera_pointer_x = None;
@@ -80,8 +79,8 @@ impl Editor {
     /// show's deadzone; the D-pad pushes it all the way) and a fresh press of Cross / A.
     pub(super) fn player2_aim(&mut self) -> Option<PadAim> {
         let roster = &self.game.pads;
-        let pad = roster.lookup.players[1]
-            .and_then(|i| roster.pads.get(i))
+        let pad = roster
+            .second_player()
             .map(|p| p.state)
             .filter(|state| state.connected);
         let Some(pad) = pad else {
@@ -107,13 +106,10 @@ impl Editor {
     /// no pad sits in that seat.
     pub(super) fn second_player_rumble(&mut self, pulse: RumblePulse) -> bool {
         let roster = &self.game.pads;
-        let Some(id) = roster.lookup.players[1]
-            .and_then(|i| roster.pads.get(i))
-            .map(|p| p.id.clone())
-        else {
+        let Some(id) = roster.second_player().map(|p| p.id.clone()) else {
             return false;
         };
-        self.play_haptic_clip(HapticClip::from_pulse(pulse), PadTarget::Id(id))
+        self.trigger_pad_rumble(&id, pulse)
     }
 }
 
@@ -235,10 +231,12 @@ mod tests {
 
         // Its rumble goes to that pad.
         assert!(e.second_player_rumble(RumblePulse::BRICK));
-        assert_eq!(
-            e.game.pads.clip.as_ref().unwrap().target,
-            PadTarget::Id(id(0x20))
-        );
+        let buzzes = |e: &Editor, mac: u8| {
+            let live = e.game.pads.live.get(&id(mac)).unwrap();
+            live.rumble.is_some()
+        };
+        assert!(buzzes(&e, 0x20) && !buzzes(&e, 0x10));
+        assert!(e.game.pads.clip.is_none(), "a clip that plays is not cut");
         e.project.game.vibration = false;
         assert!(!e.second_player_rumble(RumblePulse::BRICK), "vibration off");
 

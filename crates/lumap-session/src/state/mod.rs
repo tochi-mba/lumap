@@ -579,6 +579,7 @@ pub mod control;
 pub mod game;
 pub mod game_dev;
 mod game_input;
+pub mod game_players;
 pub mod groups;
 pub mod keep;
 pub mod lamp_glow;

@@ -22,7 +22,9 @@ use super::pad_seats::SeatKeeper;
 use super::Editor;
 use lumap_core::game::RumblePulse;
 use lumap_core::haptics::{ControllerRole, HapticClip, RoleLookup, CLIP_PRESETS};
-use lumap_sources::live_input::gamepad::{ControllerDevice, GamepadButtons, GamepadState};
+use lumap_sources::live_input::gamepad::{
+    ControllerDevice, ControllerKey, GamepadButtons, GamepadState,
+};
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
@@ -191,6 +193,18 @@ impl PadRoster {
         self.spare_told = old.spare_told;
     }
 
+    /// The seats kept for players whose controllers are not here, by id.
+    #[must_use]
+    pub fn kept_seats(&self) -> Vec<(String, u8)> {
+        let here: Vec<&str> = self.pads.iter().map(|p| p.id.as_str()).collect();
+        self.seats.kept(&here)
+    }
+
+    /// Nobody is waited for in the seat of the controller `id` any more.
+    pub(super) fn release_seat(&mut self, id: &str) {
+        self.seats.release(id);
+    }
+
     /// No light bar is taken to show what it was last told: the links were opened again.
     pub fn forget_lights(&mut self) {
         self.live.forget_lights();
@@ -239,8 +253,29 @@ impl Editor {
         let id_refs: Vec<&str> = ids.iter().map(String::as_str).collect();
         let bindings = &self.project.game.controller_roles;
         let roster = &mut self.game.pads;
-        roster.book.meet(&ids);
-        let roles = roster.seats.assign(&id_refs, bindings, now);
+        let mut places = Vec::new();
+        for (d, id) in devices.iter().zip(&ids) {
+            // One known only by its place until now: it keeps its seat by its own name.
+            if let (ControllerKey::Mac(_), Some(place @ 0..=3)) = (d.key, d.rumble_slot) {
+                let place = ControllerKey::Slot(place).id();
+                if roster.live.get(&place).is_some_and(|l| l.here) {
+                    roster.seats.same(&place, id);
+                    roster.book.same(&place, id);
+                    places.push(place);
+                }
+            }
+        }
+        let playing = self.game.arcade.is_some();
+        let roles = roster.seats.assign(&id_refs, bindings, playing, now);
+        let moved = roster.seats.take_moved();
+        // One that is waited for, for its seat or its part, keeps its number too.
+        let mut known = ids.clone();
+        known.extend(roster.seats.kept(&id_refs).into_iter().map(|(id, _)| id));
+        let met = bindings
+            .iter()
+            .filter(|b| roster.book.name(&b.id).is_some());
+        known.extend(met.map(|b| b.id.clone()));
+        roster.book.meet(&known);
         roster.lookup = RoleLookup::of(&roles);
         roster.lamps_chosen = self.project.game.has_lamps();
         roster.pads = devices
@@ -258,8 +293,11 @@ impl Editor {
                 light: d.light,
             })
             .collect();
-        let wanted = |id: &str| bindings.iter().any(|b| b.id == id);
-        let (came, went) = roster.live.follow(&roster.pads, wanted, now);
+        let wanted =
+            |id: &str| known.iter().any(|k| k == id) || bindings.iter().any(|b| b.id == id);
+        let (came, mut went) = roster.live.follow(&roster.pads, wanted, now);
+        // That one did not go: it is here by its own name.
+        went.retain(|id| !places.contains(id));
         let player = roster.pad(roster.lookup.player1()).map_or_else(
             || GamepadState {
                 // No pad plays: still say whether the light link is open.
@@ -270,9 +308,37 @@ impl Editor {
         );
         self.game.gamepad_state = player;
         self.note_pads_moving(&came, &went);
+        for (id, seat) in moved {
+            let role = ControllerRole::Player(seat).label();
+            self.status = format!("{} is {role} now: the seat was free.", self.pad_name(&id));
+        }
         self.watch_drift(now);
         self.watch_shake(now);
         player
+    }
+
+    /// Nobody reads the controllers for now: whatever was held on them is let go of, so nothing
+    /// goes on being steered by the last push.
+    pub fn let_go_of_pads(&mut self) {
+        let at_rest = |s: GamepadState| GamepadState {
+            buttons: GamepadButtons::default(),
+            left_x: 0.0,
+            left_y: 0.0,
+            right_x: 0.0,
+            right_y: 0.0,
+            lt: 0,
+            rt: 0,
+            touch: None,
+            ..s
+        };
+        self.game.gamepad_state = at_rest(self.game.gamepad_state);
+        let roster = &mut self.game.pads;
+        for pad in &mut roster.pads {
+            pad.state = at_rest(pad.state);
+            if let Some(live) = roster.live.get_mut(&pad.id) {
+                live.let_go(pad.state);
+            }
+        }
     }
 
     /// What the controller `id` is called, here or not.
@@ -439,27 +505,28 @@ impl Editor {
         }
     }
 
-    /// Queues a rumble for the pad `id` alone, scaled and gated like every rumble.
-    pub fn trigger_pad_rumble(&mut self, id: &str, pulse: RumblePulse) {
+    /// Queues a rumble for the pad `id` alone, scaled and gated like every rumble. `false` when
+    /// it is not here, or nothing may buzz now.
+    pub fn trigger_pad_rumble(&mut self, id: &str, pulse: RumblePulse) -> bool {
         let pulse = if pulse.is_stop() {
             RumblePulse::STOP
         } else {
             let saver = self.saver_for(&PadTarget::Id(id.to_string()));
             match self.scaled_rumble(pulse, saver) {
                 Some(scaled) => scaled,
-                None => return,
+                None => return false,
             }
         };
         let Some(live) = self.game.pads.live.get_mut(id).filter(|l| l.here) else {
-            return;
+            return false;
         };
         live.buzz(pulse);
-        if pulse.is_stop() {
-            return;
+        if !pulse.is_stop() {
+            self.game.active_rumble_motors = (pulse.left, pulse.right);
+            let flash = Duration::from_millis(u64::from(pulse.duration_ms.max(80)));
+            self.game.rumble_flash_until = Some(Instant::now() + flash);
         }
-        self.game.active_rumble_motors = (pulse.left, pulse.right);
-        let flash = Duration::from_millis(u64::from(pulse.duration_ms.max(80)));
-        self.game.rumble_flash_until = Some(Instant::now() + flash);
+        true
     }
 
     /// Every lamp here that the show lets buzz, by id.
