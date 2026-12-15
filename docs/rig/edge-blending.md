@@ -21,4 +21,4 @@ one projector's worth.
    and its neighbour fading in.
 4. **Gamma match**: press *Gamma match* on both projectors (the grey steps pattern), then press
    `Alt+[` or `Alt+]` on the output shown in the canvas until the steps match across the seam.
-   The blend gamma is the projector's gamma; 2.2 is typical.
+   Press *Gamma match* again to take the steps away. The blend gamma is the projector's gamma; 2.2 is typical.

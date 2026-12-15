@@ -195,7 +195,7 @@ fn verify_checks_grid(ui: &mut egui::Ui, projector: &str, actions: &mut Actions)
                     .color(INFO),
             );
             ui.label(
-                RichText::new("Each one takes seconds and changes nothing until you say so.")
+                RichText::new("The first four take seconds and change nothing. The last one takes minutes and makes the scan finer.")
                     .weak()
                     .small(),
             );
@@ -260,7 +260,7 @@ fn verify_checks_grid(ui: &mut egui::Ui, projector: &str, actions: &mut Actions)
                             if ui
                                 .button(SHARPEN)
                                 .on_hover_text(
-                                    "Run an opt-in fine close-up pass on low-confidence scan areas",
+                                    "Takes some minutes and adds to the scan. You can stop it at any time",
                                 )
                                 .clicked()
                             {

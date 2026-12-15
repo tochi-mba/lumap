@@ -23,8 +23,8 @@ busy in another app*, *Phone or Wi-Fi camera looks offline*, *Camera could not s
 hand. *Start Quick Scan* runs the same scan as *Scan the room*.
 
 *Check & fine-tune* needs a scan (without one it says *No room scan yet* and offers *Go to Quick
-Scan*). With several scanned projectors, pick one under *Projector:*. Each check takes seconds
-and changes nothing until you accept its result:
+Scan*). With several scanned projectors, pick one under *Projector:*. The first four take
+seconds and change nothing; *Sharpen unsure spots* takes minutes and makes the scan finer:
 
 - *Check projector drift*: a two-second check that each projector is still where it was
   scanned. Use it when the picture slid off its surfaces.

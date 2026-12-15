@@ -423,6 +423,10 @@ fn output_inspector_places_and_opens_windows() {
         width.center() + egui::vec2(30.0, 0.0),
     );
     assert!(h.state().editor.project.output("left").unwrap().width > 1280);
-    click(&mut h, "Delete projector");
+    let n = h.state().editor.project.surfaces_for_output("left").len();
+    let words = crate::editor::panels::steps::setup::delete_words(&h.state().editor, "left");
+    assert!(n > 0 && words.contains(&n.to_string()), "{words}");
+    click(&mut h, &words);
+    assert!(h.state().editor.status.contains("Undo brings"));
     assert!(h.state().editor.project.output("left").is_none());
 }

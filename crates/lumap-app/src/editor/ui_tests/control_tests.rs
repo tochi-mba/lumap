@@ -648,6 +648,13 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
         h.state().editor.project.output("left").unwrap().overlay,
         Some(Overlay::Crosshair)
     );
+    // The same press takes the grey steps away.
+    click(&mut h, "Gamma match");
+    click(&mut h, "Gamma match");
+    assert_eq!(
+        h.state().editor.project.output("left").unwrap().overlay,
+        None
+    );
     click(&mut h, "Gamma match");
     assert_eq!(
         h.state().editor.project.output("left").unwrap().overlay,

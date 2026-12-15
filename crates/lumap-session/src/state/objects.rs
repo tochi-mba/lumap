@@ -420,6 +420,12 @@ impl Editor {
                 self.selection = Selection::None;
             }
             Selection::Output(id) => {
+                let with_it = self.project.surfaces_for_output(&id).len();
+                self.status = match with_it {
+                    0 => format!("Deleted {id}. Undo brings it back."),
+                    1 => format!("Deleted {id} and its surface. Undo brings them back."),
+                    n => format!("Deleted {id} and its {n} surfaces. Undo brings them back."),
+                };
                 self.edit_named(format!("Delete projector {id}"), |p| {
                     p.outputs.retain(|o| o.id != id);
                     p.surfaces.retain(|s| s.output != id);
