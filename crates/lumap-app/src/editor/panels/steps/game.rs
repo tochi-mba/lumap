@@ -152,38 +152,54 @@ pub const CONNECT_OWN_GAME: &str = "Connect your own game";
 /// The game sound effects' loudness.
 pub const SFX_VOLUME: &str = "Game sound volume";
 
+/// The narrowest a game's tile is drawn.
+const TILE: f32 = 200.0;
+
 /// The Arcade launcher: a tile for each built-in game with its Play button, then one for your
-/// own game over Spout.
+/// own game over Spout, in as many columns as the panel has room for.
 fn launcher(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
-    ui.horizontal_wrapped(|ui| {
-        for kind in GameKind::ALL {
-            tile(ui, kind.title(), kind.blurb(), |ui| {
-                play_button(ui, editor, actions, kind);
-            });
-        }
-        tile(
-            ui,
-            "Your own game",
-            "Unity or another engine, drawn on your walls over Spout.",
-            |ui| connect_button(ui, editor),
-        );
-    });
+    let tiles: Vec<Option<GameKind>> = GameKind::ALL
+        .into_iter()
+        .map(Some)
+        .chain(std::iter::once(None))
+        .collect();
+    let gap = ui.spacing().item_spacing.x;
+    let room = ui.available_width();
+    let columns = ((room + gap) / (TILE + gap)).floor().max(1.0);
+    let width = (room - gap * (columns - 1.0)) / columns;
+    for row in tiles.chunks(columns as usize) {
+        ui.horizontal_top(|ui| {
+            for game in row {
+                match *game {
+                    Some(kind) => tile(ui, width, kind.blurb(), |ui| {
+                        play_button(ui, editor, actions, kind);
+                    }),
+                    None => tile(
+                        ui,
+                        width,
+                        "Unity or another engine, drawn on your walls over Spout.",
+                        |ui| connect_button(ui, editor),
+                    ),
+                }
+            }
+        });
+    }
 }
 
-/// One game in the launcher: its name, a line about it, and its button.
-fn tile(ui: &mut egui::Ui, name: &str, blurb: &str, button: impl FnOnce(&mut egui::Ui)) {
+/// One game in the launcher, `width` across: the button that names it and a line about it.
+fn tile(ui: &mut egui::Ui, width: f32, blurb: &str, button: impl FnOnce(&mut egui::Ui)) {
+    const MARGIN: i8 = 8;
     egui::Frame::new()
         .fill(crate::theme::RAISED)
         .stroke(egui::Stroke::new(1.0, crate::theme::LINE))
         .corner_radius(egui::CornerRadius::same(6))
-        .inner_margin(egui::Margin::same(8))
+        .inner_margin(egui::Margin::same(MARGIN))
         .show(ui, |ui| {
-            ui.set_width(190.0);
+            // The frame's margins and its line are part of the tile.
+            ui.set_width((width - 2.0 * f32::from(MARGIN) - 2.0).max(40.0));
             ui.vertical(|ui| {
-                ui.label(RichText::new(name).family(crate::theme::strong_family()));
-                ui.label(RichText::new(blurb).weak().small());
-                ui.add_space(4.0);
                 button(ui);
+                ui.label(RichText::new(blurb).weak().small());
             });
         });
 }
