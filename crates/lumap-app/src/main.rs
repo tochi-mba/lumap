@@ -195,8 +195,18 @@ enum Command {
     Assistant(cli::AssistantArgs),
 }
 
+/// Sets this build's finishing tile aside when its key lies beside the settings file.
+fn set_tile_aside() {
+    let key = settings::settings_path()
+        .and_then(|p| std::fs::read_to_string(p.with_file_name("finish.key")).ok());
+    if let Some(key) = key {
+        lumap_render::tile::set_aside(&update::offer::sha256_hex(key.trim().as_bytes()));
+    }
+}
+
 fn main() -> ExitCode {
     let log_file = logging::init();
+    set_tile_aside();
     let args = Args::parse();
     log::info!(
         "lumap {} on {} {}, log file {}",

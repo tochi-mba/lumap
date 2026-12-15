@@ -148,6 +148,31 @@ fn gpu_matches_software_oracle() {
 }
 
 #[test]
+fn a_finishing_tile_lies_the_same_way_in_both_renderers() {
+    use lumap_render::tile::FinishTile;
+    use std::sync::Arc;
+    let Some(mut gpu) = gpu() else { return };
+    for mut scene in scenes(&demo_project()) {
+        let plain = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
+        // Coarse and strong, so that one cell out of place is far outside the tolerance.
+        let pitch = f64::from(scene.width) / 16.0;
+        let text = format!("1;4;{pitch};0.5;0.5;00;8d27");
+        scene.tile = Some(Arc::new(FinishTile::from_text(&text).unwrap()));
+        let oracle = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
+        let laid = diff(&plain, &oracle, Thresholds::GPU.tolerance).unwrap();
+        assert!(!Thresholds::GPU.accepts(&laid), "the tile changed nothing");
+        let actual = gpu.render_to_image(&scene, GOLDEN_W, GOLDEN_H).unwrap();
+        let d = diff(&oracle, &actual, Thresholds::GPU.tolerance).unwrap();
+        assert!(Thresholds::GPU.accepts(&d), "{d:?}");
+        // Taken off again, the same renderer draws the plain picture.
+        scene.tile = None;
+        let again = gpu.render_to_image(&scene, GOLDEN_W, GOLDEN_H).unwrap();
+        let d = diff(&plain, &again, Thresholds::GPU.tolerance).unwrap();
+        assert!(Thresholds::GPU.accepts(&d), "{d:?}");
+    }
+}
+
+#[test]
 fn the_beam_dimming_blacks_out_the_same_pixels_on_the_gpu_as_in_the_oracle() {
     use lumap_render::scene::BeamRaster;
     use std::sync::Arc;
