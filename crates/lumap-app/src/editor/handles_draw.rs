@@ -165,6 +165,7 @@ pub fn draw_wireframe(
 ) {
     let selected = color == crate::theme::SIGNAL;
     let stroke = Stroke::new(if selected { 1.7 } else { 1.0 }, color);
+    let outline = Stroke::new(4.0, Color32::from_black_alpha(190));
     match warp {
         WarpKind::Quad(q) => {
             for i in 0..4 {
@@ -173,7 +174,7 @@ pub fn draw_wireframe(
                     map.to_screen(q.corners[(i + 1) % 4]),
                 ];
                 if selected {
-                    painter.line_segment(edge, Stroke::new(4.0, Color32::from_black_alpha(190)));
+                    painter.line_segment(edge, outline);
                 }
                 painter.line_segment(edge, stroke);
             }
@@ -206,6 +207,9 @@ pub fn draw_wireframe(
                 let pts: Vec<Pos2> = (0..=n)
                     .map(|k| map.to_screen(f(f64::from(k) / f64::from(n))))
                     .collect();
+                if selected {
+                    painter.add(egui::Shape::line(pts.clone(), outline));
+                }
                 painter.add(egui::Shape::line(pts, stroke));
             };
             edge(&|t| b.evaluate(t, 0.0));

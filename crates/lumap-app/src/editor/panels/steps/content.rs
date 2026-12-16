@@ -444,6 +444,7 @@ pub fn library_contents(
             header_add_menu(ui, editor, &state.spout_sender, actions);
         });
     });
+    let target_ids = targets(editor, canvas);
     let apply_to_text = match &editor.selection {
         Selection::Surface { id, .. } => {
             let count = editor.selected_surfaces().len();
@@ -455,10 +456,13 @@ pub fn library_contents(
         }
         _ => super::map::current_projector(editor, canvas).map_or_else(
             || "Apply to: No projector yet".into(),
-            |out| format!("Apply to: All on {out} (or drag onto surface)"),
+            |out| match target_ids.len() {
+                0 => format!("Apply to: a new surface on {out}"),
+                1 => format!("Apply to: {}", target_ids[0]),
+                count => format!("Apply to: all {count} surfaces on {out}"),
+            },
         ),
     };
-    let target_ids = targets(editor, canvas);
     let bulk = target_ids.len() > 1;
     let scope = crate::theme::notice(
         ui,
@@ -469,6 +473,7 @@ pub fn library_contents(
             crate::theme::SIGNAL
         },
     );
+    let scope = scope.on_hover_text("Drag onto the canvas to target one surface.");
     ui.ctx().data_mut(|data| {
         data.insert_temp(egui::Id::unique("preview-library-target"), scope.hovered())
     });
