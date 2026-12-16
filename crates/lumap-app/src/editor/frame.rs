@@ -363,12 +363,17 @@ impl LumapApp {
             );
         }
         let design = ws == panels::shell::Workspace::Design;
-        if !design || !self.panels.hide_library_rail {
+        let compact = design && ctx.content_rect().width() < 960.0;
+        let show_both = !self.panels.hide_library_rail && !self.panels.hide_inspector;
+        let prefer_right = self.panels.compact_inspector
+            || matches!(self.editor.selection, super::Selection::Surface { .. })
+                && self.panels.design_tab == panels::DesignTab::Surfaces;
+        if !design || !self.panels.hide_library_rail && (!compact || !show_both || !prefer_right) {
             self.editor_left_rail(ui, ctx, ws, clock, actions);
         }
-        if !design || !self.panels.hide_inspector {
+        if !design || !self.panels.hide_inspector && (!compact || !show_both || prefer_right) {
             let current_output = panels::steps::map::current_projector(&self.editor, &self.canvas);
-            panels::inspector(
+            let rect = panels::inspector(
                 ui,
                 &mut self.editor,
                 &self.monitors,
@@ -376,9 +381,14 @@ impl LumapApp {
                 &mut self.panels,
                 &mut self.canvas.companion,
                 current_output.as_deref(),
+                self.settings.design_rail_widths[1],
                 actions,
             );
+            if design {
+                self.remember_rail_width(ctx, rect, 1);
+            }
         }
+        let revision = self.panels.layout_revision;
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(crate::theme::CANVAS_BG))
             .show(ui, |ui| {
@@ -420,6 +430,31 @@ impl LumapApp {
                     );
                 }
             });
+        if self.panels.layout_revision != revision {
+            self.settings.design_rail_widths = [0.0; 2];
+            self.settings.save();
+        }
+    }
+
+    /// Save a width when a pointer release lands on the resize edge. Layout clamps never write preferences.
+    fn remember_rail_width(&mut self, ctx: &egui::Context, rect: egui::Rect, index: usize) {
+        let edge = if index == 0 {
+            rect.right()
+        } else {
+            rect.left()
+        };
+        let released = ctx.input(|input| {
+            input.pointer.button_released(egui::PointerButton::Primary)
+                && input
+                    .pointer
+                    .interact_pos()
+                    .is_some_and(|pos| (pos.x - edge).abs() < 8.0 && rect.y_range().contains(pos.y))
+        });
+        let width = rect.width().round();
+        if released && (self.settings.design_rail_widths[index] - width).abs() >= 1.0 {
+            self.settings.design_rail_widths[index] = width;
+            self.settings.save();
+        }
     }
 
     fn editor_left_rail(
@@ -443,9 +478,16 @@ impl LumapApp {
                 );
             }
             panels::shell::Workspace::Design => {
-                egui::Panel::left(("lumap-design-left", self.panels.layout_revision))
-                    .default_size((vp_w * 0.22).clamp(165.0, 248.0))
-                    .size_range(155.0..=(vp_w * 0.36).max(190.0))
+                let max = (vp_w * 0.36).max(190.0);
+                let preferred = self.settings.design_rail_widths[0];
+                let width = if preferred.is_finite() && preferred > 0.0 {
+                    preferred
+                } else {
+                    (vp_w * 0.22).clamp(165.0, 248.0)
+                };
+                let rail = egui::Panel::left(("lumap-design-left", self.panels.layout_revision))
+                    .default_size(width.clamp(155.0, max))
+                    .size_range(155.0..=max)
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             let surf_active = self.panels.design_tab == panels::DesignTab::Surfaces;
@@ -475,6 +517,7 @@ impl LumapApp {
                             ),
                         }
                     });
+                self.remember_rail_width(ctx, rail.response.rect, 0);
             }
             panels::shell::Workspace::Ambient | panels::shell::Workspace::Interactive => {
                 self.left_sidebar_mode_card(ui, vp_w, ws, actions);

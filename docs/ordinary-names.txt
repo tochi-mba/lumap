@@ -1824,3 +1824,9 @@ Reset layout
 Row spacing
 Show panels
 Surfaces and library
+
+# Studio layout and file recovery
+Find show
+Reset filters
+Show browser
+Show inspector

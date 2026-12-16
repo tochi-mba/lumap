@@ -126,6 +126,20 @@ fn design_layout(ui: &mut egui::Ui, state: &mut PanelState) {
         return;
     }
     ui.menu_button("Layout", |ui| {
+        if ui.ctx().content_rect().width() < 960.0 {
+            if ui.button("Show browser").clicked() {
+                state.hide_library_rail = false;
+                state.hide_inspector = true;
+                state.compact_inspector = false;
+                ui.close();
+            }
+            if ui.button("Show inspector").clicked() {
+                state.hide_library_rail = true;
+                state.hide_inspector = false;
+                state.compact_inspector = true;
+                ui.close();
+            }
+        }
         for (name, hidden) in [
             ("Surfaces and library", &mut state.hide_library_rail),
             ("Inspector", &mut state.hide_inspector),
@@ -138,6 +152,7 @@ fn design_layout(ui: &mut egui::Ui, state: &mut PanelState) {
         }
         if ui.button("Reset layout").clicked() {
             state.layout_revision = state.layout_revision.wrapping_add(1);
+            state.compact_inspector = false;
             state.hide_library_rail = false;
             state.hide_inspector = false;
             ui.close();

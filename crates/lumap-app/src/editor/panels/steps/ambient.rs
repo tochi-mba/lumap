@@ -181,8 +181,18 @@ pub fn sound_toggle(ui: &mut egui::Ui, editor: &mut Editor) {
 /// and daylight.
 pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     let a = editor.project.ambient.clone();
+    let (status, lit) = pill(editor);
     crate::theme::card_frame().show(ui, |ui| {
         ui.set_width(ui.available_width());
+        crate::theme::notice(
+            ui,
+            &format!("Ambient: {status}"),
+            if lit {
+                crate::theme::SIGNAL
+            } else {
+                crate::theme::MUTED
+            },
+        );
         studio::room_switch(ui, editor);
     });
     ui.add_space(4.0);

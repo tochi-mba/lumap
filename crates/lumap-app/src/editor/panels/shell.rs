@@ -276,7 +276,6 @@ fn top_controls_items(
         editor_monitor,
         actions,
     );
-    super::camera_pill::pill_and_popover(ui, state, actions, false);
 
     let push_to_wall = !editor.open_outputs.is_empty() && editor.stage.wall_held;
     let safety: &[&str] = if push_to_wall {
@@ -326,6 +325,7 @@ fn top_controls_items(
         super::param_menu::blackout_menu(&bo_r, editor);
     }
 
+    super::camera_pill::pill_and_popover(ui, state, actions, false);
     if vp_w < 960.0 {
         ui.spacing_mut().button_padding.x = 5.0;
     }
@@ -406,6 +406,25 @@ fn top_controls_items(
         if fits(ui, &["Ambient sound"]) {
             super::steps::ambient::sound_toggle(ui, editor);
         }
+    }
+    if ui.available_width() >= 64.0 {
+        let name = editor.project.name.trim();
+        let name = if name.is_empty() {
+            "Untitled show"
+        } else {
+            name
+        };
+        let title = if editor.dirty {
+            format!("* {name}")
+        } else {
+            name.to_owned()
+        };
+        ui.add(egui::Label::new(RichText::new(title).small()).truncate())
+            .on_hover_text(if editor.dirty {
+                format!("{name} has unsaved changes")
+            } else {
+                name.to_owned()
+            });
     }
 }
 

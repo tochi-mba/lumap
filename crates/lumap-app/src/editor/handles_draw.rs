@@ -85,29 +85,29 @@ pub fn snap_with_guides(
 
 /// Paints active snap guide lines/markers onto the canvas.
 pub fn draw_snap_guides(painter: &egui::Painter, map: &Mapping, guides: &[SnapGuide]) {
-    let stroke = Stroke::new(1.0, crate::theme::SIGNAL.gamma_multiply(0.85));
+    let stroke = Stroke::new(1.0, crate::theme::SIGNAL);
+    let outline = Stroke::new(3.0, Color32::from_black_alpha(190));
     for g in guides {
         match *g {
             SnapGuide::Vertical(x) => {
-                painter.line_segment(
-                    [
-                        map.to_screen(Vec2::new(x, 0.0)),
-                        map.to_screen(Vec2::new(x, 1.0)),
-                    ],
-                    stroke,
-                );
+                let line = [
+                    map.to_screen(Vec2::new(x, 0.0)),
+                    map.to_screen(Vec2::new(x, 1.0)),
+                ];
+                painter.line_segment(line, outline);
+                painter.line_segment(line, stroke);
             }
             SnapGuide::Horizontal(y) => {
-                painter.line_segment(
-                    [
-                        map.to_screen(Vec2::new(0.0, y)),
-                        map.to_screen(Vec2::new(1.0, y)),
-                    ],
-                    stroke,
-                );
+                let line = [
+                    map.to_screen(Vec2::new(0.0, y)),
+                    map.to_screen(Vec2::new(1.0, y)),
+                ];
+                painter.line_segment(line, outline);
+                painter.line_segment(line, stroke);
             }
             SnapGuide::Point(pt) => {
                 let s = map.to_screen(pt);
+                painter.circle_stroke(s, 6.0, outline);
                 painter.circle_stroke(s, 6.0, stroke);
             }
         }

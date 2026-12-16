@@ -51,6 +51,7 @@ pub fn settings_window(
         vp.top() + 24.0,
     );
     egui::Window::new("Settings")
+        .frame(crate::theme::modal_frame())
         .open(&mut open)
         .collapsible(false)
         .resizable(false)

@@ -82,6 +82,9 @@ pub struct Settings {
     /// Stop moving library previews and interface transitions.
     #[serde(default)]
     pub reduce_motion: bool,
+    /// Preferred widths of the Design browser and inspector, in logical points. Zero uses the default.
+    #[serde(default)]
+    pub design_rail_widths: [f32; 2],
     /// How large the editor's text and controls are.
     #[serde(default)]
     pub text_size: TextSize,
@@ -624,6 +627,7 @@ impl Default for Settings {
             ui_mode: UiMode::Starter,
             comfortable: false,
             reduce_motion: false,
+            design_rail_widths: [0.0; 2],
             text_size: TextSize::Normal,
             wall_sim: WallSimSettings::default(),
             last_setlist: None,

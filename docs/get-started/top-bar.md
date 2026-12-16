@@ -44,7 +44,9 @@ their keys.
 
 Above the canvas, **Wall Sim** opens the [simulated wall](wall-sim.md) (`Ctrl+Shift+M`).
 In Design, open Layout to hide either side panel. Focus canvas hides both panels and keeps
-the output controls in reach. Choose Show panels to bring both back. Reset layout restores the default panel widths.
+the output controls in reach. Choose Show panels to restore the side panels. In a narrow window,
+choose Show browser or Show inspector in Layout. Drag the edge of either panel to resize it.
+lumap remembers those widths, and Reset layout restores their defaults.
 
 Under the bar is the **coach bar**: *Rig guide*, *Design guide* and so on, one sentence on what to
 do next and one button to do it (*Add projector* or *Use every display* in Rig, *Add your

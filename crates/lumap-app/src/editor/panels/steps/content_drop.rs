@@ -296,12 +296,17 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
                 pts.into_iter().map(|q| map.to_screen(q)).collect()
             }
         };
-        ctx.layer_painter(egui::LayerId::new(
-            egui::Order::Foreground,
-            egui::Id::unique("lumap-drop-target"),
-        ))
-        .with_clip_rect(rect)
-        .add(egui::Shape::closed_line(
+        let painter = ctx
+            .layer_painter(egui::LayerId::new(
+                egui::Order::Foreground,
+                egui::Id::unique("lumap-drop-target"),
+            ))
+            .with_clip_rect(rect);
+        painter.add(egui::Shape::closed_line(
+            outline.clone(),
+            Stroke::new(6.0, egui::Color32::from_black_alpha(190)),
+        ));
+        painter.add(egui::Shape::closed_line(
             outline,
             Stroke::new(3.0, crate::theme::SIGNAL),
         ));

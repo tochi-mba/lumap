@@ -514,25 +514,39 @@ fn spots_card(
 
 fn recent_card(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
     let recent = super::shell::cached_existing_recent(ui.ctx(), settings);
-    if recent.is_empty() {
+    if settings.recent.is_empty() {
         return;
     }
     let all_key = ui.make_persistent_id("lumap-welcome-recent-all");
     card(ui, |ui| {
         let mut show_all: bool = ui.data(|d| d.get_temp(all_key)).unwrap_or(false);
         crate::theme::section_header(ui, "Recent shows");
-        let limit = if show_all { recent.len() } else { 6 };
-        for p in recent.iter().take(limit) {
+        let limit = if show_all { settings.recent.len() } else { 6 };
+        for p in settings.recent.iter().take(limit) {
             let name = p.file_name().map_or_else(
                 || p.display().to_string(),
                 |n| n.to_string_lossy().into_owned(),
             );
-            ui.horizontal(|ui| {
-                if ui.button(&name).clicked() {
-                    actions.open_path = Some(p.clone());
-                }
-                if let Some(dir) = p.parent() {
-                    ui.label(RichText::new(dir.display().to_string()).weak().small());
+            let exists = recent.contains(p);
+            ui.horizontal_wrapped(|ui| {
+                if exists {
+                    if ui
+                        .button(&name)
+                        .on_hover_text(p.display().to_string())
+                        .clicked()
+                    {
+                        actions.open_path = Some(p.clone());
+                    }
+                } else {
+                    ui.label(RichText::new(&name).color(crate::theme::WARNING))
+                        .on_hover_text(p.display().to_string());
+                    if ui
+                        .small_button("Find show")
+                        .on_hover_text("Open the show from its new location")
+                        .clicked()
+                    {
+                        actions.open = true;
+                    }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let del = ui
@@ -547,13 +561,18 @@ fn recent_card(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
                     }
                 });
             });
+            if let Some(dir) = p.parent() {
+                let location = dir.display().to_string();
+                ui.add(egui::Label::new(RichText::new(&location).weak().small()).truncate())
+                    .on_hover_text(location);
+            }
         }
-        if recent.len() > 6
+        if settings.recent.len() > 6
             && ui
                 .small_button(if show_all {
                     "Show fewer recent shows".to_string()
                 } else {
-                    format!("Show all recent shows ({})", recent.len())
+                    format!("Show all recent shows ({})", settings.recent.len())
                 })
                 .clicked()
         {

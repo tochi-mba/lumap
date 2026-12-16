@@ -158,10 +158,20 @@ fn card(
                     );
                 });
             });
+            let disconnected = output
+                .placement
+                .as_ref()
+                .is_some_and(|p| !p.monitor.is_empty())
+                && super::super::super::displays::placed_on(output, monitors).is_none();
+            let tone = if disconnected {
+                crate::theme::WARNING
+            } else {
+                crate::theme::MUTED
+            };
             ui.label(
                 RichText::new(placement_label(output, monitors))
-                    .weak()
-                    .small(),
+                    .small()
+                    .color(tone),
             );
             ui.horizontal_wrapped(|ui| {
                 if open {

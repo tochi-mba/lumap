@@ -324,6 +324,8 @@ pub struct PanelState {
     pub hide_inspector: bool,
     /// Start a fresh pair of resizable Design rails on layout reset.
     pub layout_revision: u32,
+    /// Prefer the right rail when the viewport has room for only one.
+    pub compact_inspector: bool,
     /// Sub-tab inside `Workspace::Perform`'s left rail.
     pub perform_tab: PerformTab,
     /// Active tab inside the right-hand Surface Inspector.
@@ -541,6 +543,7 @@ impl Default for PanelState {
             hide_library_rail: false,
             hide_inspector: false,
             layout_revision: 0,
+            compact_inspector: false,
             perform_tab: PerformTab::default(),
             surface_tab: SurfaceTab::default(),
             ui_mode: crate::settings::UiMode::default(),

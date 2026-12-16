@@ -404,6 +404,53 @@ fn warnings_summary(ui: &mut egui::Ui, editor: &mut Editor, ids: &[String]) {
     }
 }
 
+fn missing_media(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    media: &[(String, bool, String)],
+    actions: &mut Actions,
+) {
+    let base = editor.base_dir();
+    let now = ui.input(|input| input.time);
+    for (id, live, _) in media {
+        if *live || editor.sources.frame(id).is_some() {
+            continue;
+        }
+        let Some(path) = editor
+            .project
+            .sources
+            .iter()
+            .find(|s| s.id == *id)
+            .and_then(|s| s.kind.path())
+        else {
+            continue;
+        };
+        let path = lumap_sources::resolve(path, &base);
+        let key = ui.make_persistent_id(("media-file", &path));
+        let missing = match ui.data(|data| data.get_temp::<(f64, bool)>(key)) {
+            Some((at, missing)) if now - at < 2.0 => missing,
+            _ => {
+                let missing = matches!(path.try_exists(), Ok(false));
+                ui.data_mut(|data| data.insert_temp(key, (now, missing)));
+                missing
+            }
+        };
+        if missing {
+            ui.push_id(id, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(format!("{id}: file missing")).color(crate::theme::WARNING),
+                    )
+                    .on_hover_text(path.display().to_string());
+                    if ui.small_button("Relink file...").clicked() {
+                        actions.relink_source = Some(id.clone());
+                    }
+                });
+            });
+        }
+    }
+}
+
 pub(super) fn matches_query(query: &str, name: &str, blurb: &str) -> bool {
     query.is_empty()
         || name.to_ascii_lowercase().contains(query)
@@ -480,17 +527,24 @@ pub fn library_contents(
     warnings_summary(ui, editor, &target_ids);
     super::content_features::best_text_hint(ui, editor);
     ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        ui.add(
-            egui::TextEdit::singleline(&mut state.library.search)
-                .desired_width((ui.available_width() - 32.0).max(80.0))
-                .hint_text("Search effects, looks, widgets, ledges…"),
-        )
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Search library"));
-        if !state.library.search.is_empty() && ui.small_button("×").clicked() {
-            state.library.search.clear();
-        }
-    });
+    ui.add(
+        egui::TextEdit::singleline(&mut state.library.search)
+            .desired_width(ui.available_width())
+            .hint_text("Search effects, looks and media"),
+    )
+    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Search library"));
+    let filtered = state.library.filter != Filter::All;
+    let searching = !state.library.search.is_empty();
+    if searching || filtered {
+        ui.horizontal_wrapped(|ui| {
+            if searching && ui.small_button("Clear search").clicked() {
+                state.library.search.clear();
+            }
+            if filtered && ui.small_button("Reset filters").clicked() {
+                state.library.filter = Filter::All;
+            }
+        });
+    }
     ui.add_space(4.0);
     filters(ui, &mut state.library.filter);
     ui.add_space(6.0);
@@ -728,6 +782,9 @@ pub fn library_contents(
                         }
                     });
                 }
+                if matches!(filter, Filter::Media) {
+                    missing_media(ui, editor, &media, actions);
+                }
                 if query.is_empty() || show_cam {
                     ui.horizontal(|ui| {
                         if ui.button("Add media…").clicked() {
@@ -820,9 +877,7 @@ pub fn library_contents(
                         .small(),
                     );
                     ui.add_space(4.0);
-                    if ui.button("Clear search").clicked() {
-                        state.library.search.clear();
-                    }
+                    ui.label(RichText::new("Try a shorter name or search all categories.").weak());
                 });
             }
         });

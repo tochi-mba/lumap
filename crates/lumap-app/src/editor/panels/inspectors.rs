@@ -20,9 +20,20 @@ pub fn inspector(
     state: &mut PanelState,
     comp_ui: &mut crate::editor::canvas::CompanionUiState,
     current_output: Option<&str>,
+    preferred_design_width: f32,
     actions: &mut Actions,
-) {
+) -> egui::Rect {
     let vp_w = ui.ctx().content_rect().width();
+    let max = (vp_w * 0.31).max(170.0);
+    let default_width = (vp_w * 0.23).clamp(155.0, 288.0);
+    let width = if state.workspace == Workspace::Design
+        && preferred_design_width.is_finite()
+        && preferred_design_width > 0.0
+    {
+        preferred_design_width
+    } else {
+        default_width
+    };
     egui::Panel::right((
         "lumap-right",
         state.workspace.number(),
@@ -32,8 +43,8 @@ pub fn inspector(
             0
         },
     ))
-    .default_size((vp_w * 0.23).clamp(155.0, 288.0))
-    .size_range(150.0..=(vp_w * 0.31).max(170.0))
+    .default_size(width.clamp(150.0, max))
+    .size_range(150.0..=max)
     .show(ui, |ui| {
         ui.spacing_mut().slider_width = (ui.available_width() * 0.36).clamp(64.0, 125.0);
         // Keep horizontal containment inside the right rail so an indivisible wide token
@@ -82,7 +93,9 @@ pub fn inspector(
                     }
                 }
             });
-    });
+    })
+    .response
+    .rect
 }
 
 /// Title row above an ambient piece's settings, with the way back to the room lamp.

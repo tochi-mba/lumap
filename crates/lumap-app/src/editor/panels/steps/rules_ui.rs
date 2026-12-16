@@ -381,10 +381,18 @@ fn trace_line(ui: &mut egui::Ui, editor: &Editor, rule: &Rule, ops: &mut CardOps
     let last = editor.rules.engine.trace(&rule.id);
     let line = trace::line(last, editor.sources.time());
     let fired = last.is_some_and(|t| t.outcome.fired());
+    let blocked = last.is_some_and(|t| {
+        matches!(
+            &t.outcome,
+            trace::Outcome::Blocked(_) | trace::Outcome::PausedForShow | trace::Outcome::NoActions
+        )
+    });
     let text = RichText::new(format!("Live trace: {line}")).small();
     let r = ui.add(
         egui::Label::new(if fired {
             text.color(crate::theme::SIGNAL)
+        } else if blocked {
+            text.color(crate::theme::WARNING)
         } else {
             text.weak()
         })

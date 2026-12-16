@@ -190,7 +190,17 @@ pub fn pill_and_popover(
 ) {
     let status = classify(editor, monitors);
     let label = status.label();
-    let pill_r = interactive_pill(ui, &label, status.tone()).on_hover_text(status.hint());
+    let compact = if let OutputStatus::LiveFullscreen(display) = &status {
+        if display.chars().count() > 18 {
+            format!("LIVE: {}...", display.chars().take(15).collect::<String>())
+        } else {
+            label.clone()
+        }
+    } else {
+        label.clone()
+    };
+    let pill_r = interactive_pill(ui, &compact, status.tone())
+        .on_hover_text(format!("{label}\n{}", status.hint()));
     hint_on_hover(&mut state.info_hint, &pill_r, status.hint());
     if pill_r.clicked() {
         state.output_popover_open = !state.output_popover_open;
