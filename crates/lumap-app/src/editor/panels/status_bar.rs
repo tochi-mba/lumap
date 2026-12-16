@@ -147,6 +147,7 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 ui.separator();
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
                 fps_readout(ui, editor, pace);
                 ui.separator();
                 if ui
@@ -198,14 +199,16 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 } else {
                     ui.label(RichText::new("saved").weak());
                 }
-                if vp_w >= 960.0 {
+                if vp_w >= 1100.0 && ui.available_width() >= 510.0 {
                     keymap_hints(ui, workspace, selection);
                 }
                 // Last, so it is cut to the room the rest leaves and never runs under it.
-                if vp_w >= 860.0 {
+                if ui.available_width() >= 96.0 {
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        let hint = RichText::new(info_text).small().color(crate::theme::MUTED);
-                        ui.add(egui::Label::new(hint).truncate());
+                        ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
+                        let hint = RichText::new(&info_text).small().color(crate::theme::MUTED);
+                        ui.add(egui::Label::new(hint).truncate())
+                            .on_hover_text(info_text);
                     });
                 }
             });

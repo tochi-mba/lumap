@@ -364,7 +364,7 @@ fn render_doc_screenshots() {
         };
         h.run_steps(4);
         h.render().unwrap().save(out.join("selected.png")).unwrap();
-        h.set_size(egui::vec2(1024.0, 680.0));
+        h.set_size(egui::vec2(900.0, 640.0));
         h.run_steps(4);
         h.render().unwrap().save(out.join("narrow.png")).unwrap();
         h.set_size(egui::vec2(1400.0, 860.0));
@@ -399,6 +399,8 @@ fn render_doc_screenshots() {
 }
 
 fn capture_output_states(h: &mut Harness<'static, LumapApp>, out: &std::path::Path) {
+    // Keep the real editor visible when the synthetic projector viewport opens.
+    h.ctx.set_embed_viewports(false);
     let ui = h.state_mut();
     ui.panels.home = false;
     ui.panels.workspace = super::panels::shell::Workspace::Design;
