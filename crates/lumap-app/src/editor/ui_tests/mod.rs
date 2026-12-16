@@ -399,7 +399,12 @@ fn render_doc_screenshots() {
 }
 
 fn capture_output_states(h: &mut Harness<'static, LumapApp>, out: &std::path::Path) {
-    // Keep the real editor visible when the synthetic projector viewport opens.
+    // Render synthetic projector viewports in a separate context so they cannot cover the editor.
+    egui::Context::set_immediate_viewport_renderer(|_, viewport| {
+        let mut output =
+            egui::Context::default().run_ui(egui::RawInput::default(), viewport.viewport_ui_cb);
+        output.textures_delta.clear();
+    });
     h.ctx.set_embed_viewports(false);
     let ui = h.state_mut();
     ui.panels.home = false;
@@ -420,6 +425,8 @@ fn capture_output_states(h: &mut Harness<'static, LumapApp>, out: &std::path::Pa
 
     let ui = h.state_mut();
     ui.editor = Editor::new(lumap_core::project::Project::default(), None);
+    ui.panels = super::panels::PanelState::default();
+    ui.panels.home = false;
     ui.panels.workspace = super::panels::shell::Workspace::Rig;
     ui.panels.design_tab = super::panels::DesignTab::Surfaces;
     h.run_steps(4);
