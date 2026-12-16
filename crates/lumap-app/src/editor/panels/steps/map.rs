@@ -102,6 +102,51 @@ pub fn toolbar(
                 canvas.reset_view();
             }
         }
+        if workspace == Workspace::Design {
+            design_layout(ui, state);
+        }
+        let sim = ui
+            .add(egui::Button::selectable(state.wall_sim_open, "Wall Sim"))
+            .on_hover_text("Simulate the wall without a physical projector (Ctrl+Shift+M)");
+        crate::theme::says_on(&sim, state.wall_sim_open);
+        if sim.clicked() {
+            actions.toggle_wall_sim = true;
+        }
+    });
+}
+
+/// Keep the exit reachable even if both rails are hidden.
+fn design_layout(ui: &mut egui::Ui, state: &mut PanelState) {
+    let focused = state.hide_library_rail && state.hide_inspector;
+    if focused {
+        if crate::theme::primary_button(ui, "Show panels").clicked() {
+            state.hide_library_rail = false;
+            state.hide_inspector = false;
+        }
+        return;
+    }
+    ui.menu_button("Layout", |ui| {
+        for (name, hidden) in [
+            ("Surfaces and library", &mut state.hide_library_rail),
+            ("Inspector", &mut state.hide_inspector),
+        ] {
+            let mut visible = !*hidden;
+            if ui.checkbox(&mut visible, name).changed() {
+                *hidden = !visible;
+                ui.close();
+            }
+        }
+        if ui.button("Reset layout").clicked() {
+            state.layout_revision = state.layout_revision.wrapping_add(1);
+            state.hide_library_rail = false;
+            state.hide_inspector = false;
+            ui.close();
+        }
+        if ui.button("Focus canvas").clicked() {
+            state.hide_library_rail = true;
+            state.hide_inspector = true;
+            ui.close();
+        }
     });
 }
 

@@ -459,12 +459,18 @@ pub fn library_contents(
         ),
     };
     let target_ids = targets(editor, canvas);
-    crate::theme::card_frame().show(ui, |ui| {
-        ui.label(
-            RichText::new(apply_to_text)
-                .small()
-                .color(crate::theme::SIGNAL),
-        );
+    let bulk = target_ids.len() > 1;
+    let scope = crate::theme::notice(
+        ui,
+        &apply_to_text,
+        if bulk {
+            crate::theme::WARNING
+        } else {
+            crate::theme::SIGNAL
+        },
+    );
+    ui.ctx().data_mut(|data| {
+        data.insert_temp(egui::Id::unique("preview-library-target"), scope.hovered())
     });
     warnings_summary(ui, editor, &target_ids);
     super::content_features::best_text_hint(ui, editor);
@@ -485,7 +491,7 @@ pub fn library_contents(
     ui.add_space(6.0);
     let now = ui.input(|i| i.time);
     state.library.budget = PREVIEWS_PER_FRAME;
-    state.library.paused = editor.power.pause_previews;
+    state.library.paused = editor.power.pause_previews || ui.style().animation_time == 0.0;
     state.library.missing = false;
     let query = state.library.search.trim().to_ascii_lowercase();
     let mut clicked: Option<Tile> = None;
@@ -823,7 +829,7 @@ pub fn library_contents(
         // Tiles still without a picture get theirs a few a frame until every visible one has
         // one, Eco or not, without waiting for the mouse to move.
         ui.ctx().request_repaint();
-    } else if animated_visible && !editor.power.pause_previews {
+    } else if animated_visible && !state.library.paused {
         // Moving previews only move while visible animated tiles are on screen and Eco isn't pausing them.
         ui.ctx()
             .request_repaint_after(Duration::from_secs_f64(PREVIEW_EVERY));

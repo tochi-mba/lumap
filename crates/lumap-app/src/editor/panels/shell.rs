@@ -155,10 +155,13 @@ pub fn top_bar(
         )
         .show(ui, |ui| {
             ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.spacing_mut().item_spacing.x = if vp_w < 960.0 { 3.0 } else { 6.0 };
+                if vp_w < 960.0 {
+                    ui.spacing_mut().button_padding.x = 5.0;
+                }
                 ui.label(
                     RichText::new("lumap")
-                        .size(15.0)
+                        .size(17.0)
                         .family(crate::theme::strong_family())
                         .color(crate::theme::SIGNAL),
                 );
@@ -275,70 +278,15 @@ fn top_controls_items(
     );
     super::camera_pill::pill_and_popover(ui, state, actions, false);
 
-    let sim_btn = ui
-        .add(
-            egui::Button::new(
-                RichText::new("Wall Sim")
-                    .small()
-                    .color(if state.wall_sim_open {
-                        crate::theme::INK
-                    } else {
-                        crate::theme::TEXT
-                    }),
-            )
-            .fill(if state.wall_sim_open {
-                crate::theme::SIGNAL
-            } else {
-                crate::theme::RAISED
-            })
-            .stroke(egui::Stroke::new(
-                1.0,
-                if state.wall_sim_open {
-                    crate::theme::SIGNAL
-                } else {
-                    crate::theme::LINE
-                },
-            )),
-        )
-        .on_hover_text("Simulated Wall Mini-Window (Ctrl+Shift+M)");
-    hint_on_hover(
-        &mut state.info_hint,
-        &sim_btn,
-        "Toggle Offline Simulated Wall Mini-Window to preview your show without a projector.",
-    );
-    crate::theme::says_on(&sim_btn, state.wall_sim_open);
-    if sim_btn.clicked() {
-        actions.toggle_wall_sim = true;
-    }
-
-    ui_mode_switch(ui, vp_w, state, actions);
-
-    if vp_w >= 1040.0 && fits(ui, &["Co-Pilot"]) {
-        let copilot_r = ui
-            .add(
-                egui::Button::new(RichText::new("Co-Pilot").small().color(crate::theme::TEXT))
-                    .fill(crate::theme::RAISED)
-                    .stroke(egui::Stroke::new(1.0, crate::theme::LINE)),
-            )
-            .on_hover_text("Open slide-over Lumap Co-Pilot drawer (AI room & show helper)");
-        hint_on_hover(
-            &mut state.info_hint,
-            &copilot_r,
-            "Toggle Lumap Co-Pilot drawer without resizing your center canvas.",
-        );
-        if copilot_r.clicked() {
-            actions.assistant_toggle = true;
-        }
-    }
-
     let push_to_wall = !editor.open_outputs.is_empty() && editor.stage.wall_held;
     let safety: &[&str] = if push_to_wall {
         &["Push to wall", END_BLACKOUT]
     } else {
         &[END_BLACKOUT]
     };
-    if fits(ui, safety) {
+    {
         if push_to_wall
+            && fits(ui, safety)
             && crate::theme::primary_button(ui, "Push to wall")
                 .on_hover_text("Publish live canvas edits onto held projector outputs")
                 .clicked()
@@ -353,7 +301,7 @@ fn top_controls_items(
                         .strong()
                         .color(crate::theme::DANGER_FG)
                 } else {
-                    RichText::new("Blackout")
+                    RichText::new("Blackout").color(crate::theme::DANGER_FG)
                 })
                 .fill(if blackout {
                     crate::theme::DANGER.linear_multiply(0.28)
@@ -376,6 +324,29 @@ fn top_controls_items(
             editor.toggle_blackout(now);
         }
         super::param_menu::blackout_menu(&bo_r, editor);
+    }
+
+    if vp_w < 960.0 {
+        ui.spacing_mut().button_padding.x = 5.0;
+    }
+    ui_mode_switch(ui, vp_w, state, actions);
+
+    if vp_w >= 1040.0 && fits(ui, &["Co-Pilot"]) {
+        let copilot_r = ui
+            .add(
+                egui::Button::new(RichText::new("Co-Pilot").small().color(crate::theme::TEXT))
+                    .fill(crate::theme::RAISED)
+                    .stroke(egui::Stroke::new(1.0, crate::theme::LINE)),
+            )
+            .on_hover_text("Open slide-over Lumap Co-Pilot drawer (AI room & show helper)");
+        hint_on_hover(
+            &mut state.info_hint,
+            &copilot_r,
+            "Toggle Lumap Co-Pilot drawer without resizing your center canvas.",
+        );
+        if copilot_r.clicked() {
+            actions.assistant_toggle = true;
+        }
     }
 
     if vp_w >= 1220.0 && fits(ui, &["Identify", "Redo", "Undo"]) {

@@ -163,17 +163,19 @@ pub fn draw_wireframe(
     selected_mask: Option<usize>,
     color: Color32,
 ) {
-    let stroke = Stroke::new(1.0, color);
+    let selected = color == crate::theme::SIGNAL;
+    let stroke = Stroke::new(if selected { 1.7 } else { 1.0 }, color);
     match warp {
         WarpKind::Quad(q) => {
             for i in 0..4 {
-                painter.line_segment(
-                    [
-                        map.to_screen(q.corners[i]),
-                        map.to_screen(q.corners[(i + 1) % 4]),
-                    ],
-                    stroke,
-                );
+                let edge = [
+                    map.to_screen(q.corners[i]),
+                    map.to_screen(q.corners[(i + 1) % 4]),
+                ];
+                if selected {
+                    painter.line_segment(edge, Stroke::new(4.0, Color32::from_black_alpha(190)));
+                }
+                painter.line_segment(edge, stroke);
             }
         }
         WarpKind::Bezier(b) => {

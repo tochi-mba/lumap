@@ -245,6 +245,8 @@ pub struct Actions {
     pub set_ui_mode: Option<crate::settings::UiMode>,
     /// How large the editor's text is from now on.
     pub set_text_size: Option<crate::settings::TextSize>,
+    /// Density and animation preferences are independent of the show.
+    pub appearance: Option<(bool, bool)>,
     /// Start a blank room from the Welcome screen (leaving Home once pending resolves).
     pub new_blank: bool,
     /// Load the 1-projector or 2-projector demo project from the Welcome screen.
@@ -316,6 +318,12 @@ pub struct PanelState {
     pub workspace: shell::Workspace,
     /// Sub-tab inside `Workspace::Design`'s unified left rail.
     pub design_tab: DesignTab,
+    /// Hidden Design rails. Other workspaces keep their own panels.
+    pub hide_library_rail: bool,
+    /// Hide the properties rail without losing selection or panel width.
+    pub hide_inspector: bool,
+    /// Start a fresh pair of resizable Design rails on layout reset.
+    pub layout_revision: u32,
     /// Sub-tab inside `Workspace::Perform`'s left rail.
     pub perform_tab: PerformTab,
     /// Active tab inside the right-hand Surface Inspector.
@@ -530,6 +538,9 @@ impl Default for PanelState {
             home: false,
             workspace: shell::Workspace::default(),
             design_tab: DesignTab::default(),
+            hide_library_rail: false,
+            hide_inspector: false,
+            layout_revision: 0,
             perform_tab: PerformTab::default(),
             surface_tab: SurfaceTab::default(),
             ui_mode: crate::settings::UiMode::default(),

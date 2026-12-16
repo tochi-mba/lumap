@@ -115,6 +115,19 @@ fn settings_body(
 
     crate::theme::section_header(ui, "Reading");
     text_size(ui, settings, actions);
+    let mut spacious = settings.comfortable;
+    let mut still = settings.reduce_motion;
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Row spacing");
+        ui.selectable_value(&mut spacious, false, "Compact");
+        ui.selectable_value(&mut spacious, true, "Comfortable");
+    });
+    ui.checkbox(&mut still, "Reduce motion").on_hover_text(
+        "Pause moving library previews and interface transitions. Playback continues.",
+    );
+    if (spacious, still) != (settings.comfortable, settings.reduce_motion) {
+        actions.appearance = Some((spacious, still));
+    }
     ui.label(
         RichText::new("For lumap's own windows. The picture on the wall stays as it is.")
             .weak()

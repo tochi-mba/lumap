@@ -76,6 +76,12 @@ pub struct Settings {
     /// Studio disclosure complexity preference (`Starter` hides low-frequency tuning cleanly).
     #[serde(default)]
     pub ui_mode: UiMode,
+    /// Give property rows and controls extra space independently of text zoom.
+    #[serde(default)]
+    pub comfortable: bool,
+    /// Stop moving library previews and interface transitions.
+    #[serde(default)]
+    pub reduce_motion: bool,
     /// How large the editor's text and controls are.
     #[serde(default)]
     pub text_size: TextSize,
@@ -616,6 +622,8 @@ impl Default for Settings {
             power: PowerSettings::default(),
             assistant: AssistantSettings::default(),
             ui_mode: UiMode::Starter,
+            comfortable: false,
+            reduce_motion: false,
             text_size: TextSize::Normal,
             wall_sim: WallSimSettings::default(),
             last_setlist: None,

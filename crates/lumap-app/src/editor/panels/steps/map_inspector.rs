@@ -53,7 +53,7 @@ pub fn surface_panel(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    ui.heading(format!("Surface {id}"));
+    crate::theme::notice(ui, &format!("Surface {id}"), crate::theme::SIGNAL);
     batch_selection_card(ui, editor);
     if rename_box(ui, editor, state, id) {
         return;

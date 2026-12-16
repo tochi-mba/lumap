@@ -336,3 +336,40 @@ fn apply_installs_the_clipboard_rasterizer_so_no_test_needs_tofu() {
     h.run_steps(3);
     h.get_by_label(&label);
 }
+
+#[test]
+fn studio_gallery_keeps_navigation_and_status_names_at_both_densities() {
+    for spacious in [false, true] {
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(680.0, 480.0))
+            .build_ui(|ui| {
+                ui.horizontal(|ui| {
+                    workspace_tab(ui, "Design", true, false);
+                    workspace_tab(ui, "Rig", false, true);
+                });
+                section_header(ui, "Output");
+                notice(ui, "Holding wall", WARNING);
+                ui.horizontal(|ui| {
+                    primary_button(ui, "Push to wall");
+                    danger_button(ui, "Blackout");
+                    primary_button_enabled(ui, false, "Unavailable", "Connect a display");
+                });
+                empty_state(ui, "No surfaces", "Select a projector");
+            });
+        apply(&h.ctx);
+        appearance(&h.ctx, spacious, true);
+        h.run_steps(3);
+        for label in [
+            "Design",
+            "Rig",
+            "Holding wall",
+            "Blackout",
+            "Push to wall",
+            "Unavailable",
+        ] {
+            assert!(h.query_by_label(label).is_some(), "{label}");
+        }
+        assert!(contrast(TEXT, SELECTED) > 4.5);
+        assert!(contrast(SIGNAL, SELECTED) > 4.5);
+    }
+}

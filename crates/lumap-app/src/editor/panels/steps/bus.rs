@@ -149,10 +149,15 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
             editor.cancel_countdown();
         }
     }
-    ui.label(RichText::new(next_text).weak().small());
+    ui.label(
+        RichText::new(next_text)
+            .family(crate::theme::strong_family())
+            .color(crate::theme::TEXT),
+    );
     if let Some(t) = &running {
         ui.label(
             RichText::new(super::show::run_line(t))
+                .size(16.0)
                 .family(crate::theme::strong_family())
                 .color(crate::theme::SIGNAL),
         );

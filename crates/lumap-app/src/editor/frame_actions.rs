@@ -234,6 +234,12 @@ impl LumapApp {
             self.settings.ui_mode = mode;
             self.settings.save();
         }
+        if let Some((comfortable, reduce_motion)) = actions.appearance {
+            self.settings.comfortable = comfortable;
+            self.settings.reduce_motion = reduce_motion;
+            self.settings.save();
+            ctx.request_repaint();
+        }
         if let Some(size) = actions.set_text_size {
             self.settings.text_size = size;
             self.settings.save();

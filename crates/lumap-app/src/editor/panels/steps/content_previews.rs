@@ -39,7 +39,14 @@ pub fn tile_response(
     hint: &str,
     preview: impl FnOnce(&egui::Context) -> Option<(egui::TextureId, (u32, u32))>,
 ) -> (egui::Response, bool) {
-    let size = egui::vec2(TILE, TILE * 9.0 / 16.0 + NAME_STRIP);
+    // Use the whole wrapped row, so a split view never leaves a half-empty column.
+    let available = ui.max_rect().width();
+    let gap = ui.spacing().item_spacing.x;
+    let columns = ((available + gap) / (TILE + gap)).floor().max(1.0);
+    let width = (((available + gap) / columns) - gap)
+        .floor()
+        .clamp(76.0, 156.0);
+    let size = egui::vec2(width, width * 9.0 / 16.0 + NAME_STRIP);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
     if !ui.is_rect_visible(rect) {
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
@@ -49,11 +56,15 @@ pub fn tile_response(
     let tex = preview(ui.ctx());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
     let painter = ui.painter_at(rect);
-    let hovered = response.hovered() || response.dragged();
+    let hovered = response.hovered() || response.has_focus() || response.dragged();
+    if hovered && !response.dragged() && !matches!(t, Tile::Room(_) | Tile::Paint(_)) {
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(egui::Id::unique("preview-library-target"), true));
+    }
     painter.rect_filled(rect, 8.0, crate::theme::RAISED);
     let img = Rect::from_min_size(
         rect.min + egui::vec2(4.0, 4.0),
-        egui::vec2(TILE - 8.0, TILE * 9.0 / 16.0 - 8.0),
+        egui::vec2(width - 8.0, width * 9.0 / 16.0 - 8.0),
     );
     let dances = moves_with_music(t);
     match tex {
@@ -77,13 +88,13 @@ pub fn tile_response(
     let mut job = egui::text::LayoutJob::single_section(
         name.to_string(),
         egui::TextFormat {
-            font_id: egui::FontId::proportional(11.5),
+            font_id: egui::FontId::proportional(12.0),
             color: crate::theme::TEXT,
             ..Default::default()
         },
     );
     job.wrap = egui::text::TextWrapping {
-        max_width: TILE - 12.0,
+        max_width: width - 12.0,
         max_rows: 2,
         break_anywhere: false,
         overflow_character: Some('…'),

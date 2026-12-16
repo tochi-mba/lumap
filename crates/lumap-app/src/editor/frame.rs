@@ -162,6 +162,7 @@ impl LumapApp {
             self.themed = true;
         }
         self.size_the_text(ctx);
+        crate::theme::appearance(ctx, self.settings.comfortable, self.settings.reduce_motion);
     }
 
     /// The start page, with the windows it can open.
@@ -361,18 +362,23 @@ impl LumapApp {
                 clock,
             );
         }
-        self.editor_left_rail(ui, ctx, ws, clock, actions);
-        let current_output = panels::steps::map::current_projector(&self.editor, &self.canvas);
-        panels::inspector(
-            ui,
-            &mut self.editor,
-            &self.monitors,
-            &mut self.camera,
-            &mut self.panels,
-            &mut self.canvas.companion,
-            current_output.as_deref(),
-            actions,
-        );
+        let design = ws == panels::shell::Workspace::Design;
+        if !design || !self.panels.hide_library_rail {
+            self.editor_left_rail(ui, ctx, ws, clock, actions);
+        }
+        if !design || !self.panels.hide_inspector {
+            let current_output = panels::steps::map::current_projector(&self.editor, &self.canvas);
+            panels::inspector(
+                ui,
+                &mut self.editor,
+                &self.monitors,
+                &mut self.camera,
+                &mut self.panels,
+                &mut self.canvas.companion,
+                current_output.as_deref(),
+                actions,
+            );
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(crate::theme::CANVAS_BG))
             .show(ui, |ui| {
@@ -437,8 +443,8 @@ impl LumapApp {
                 );
             }
             panels::shell::Workspace::Design => {
-                egui::Panel::left("lumap-left")
-                    .default_size((vp_w * 0.22).clamp(165.0, 300.0))
+                egui::Panel::left(("lumap-design-left", self.panels.layout_revision))
+                    .default_size((vp_w * 0.22).clamp(165.0, 248.0))
                     .size_range(155.0..=(vp_w * 0.36).max(190.0))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {

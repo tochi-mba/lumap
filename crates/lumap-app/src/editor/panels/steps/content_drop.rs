@@ -188,9 +188,50 @@ pub(super) fn grid(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(6.0);
 }
 
+/// Outline the targets in the editor layer only. The show and projector frames are untouched.
+fn show_targets(ctx: &egui::Context, editor: &Editor, canvas: &CanvasState) {
+    let preview = ctx
+        .data_mut(|data| data.remove_temp::<bool>(egui::Id::unique("preview-library-target")))
+        .unwrap_or_default();
+    if preview
+        && !canvas.is_stage()
+        && !canvas.is_room()
+        && !egui::DragAndDrop::has_payload_of_type::<Tile>(ctx)
+    {
+        let Some(rect) = canvas.last_rect else {
+            return;
+        };
+        let painter = ctx
+            .layer_painter(egui::LayerId::new(
+                egui::Order::Middle,
+                egui::Id::unique("library-targets"),
+            ))
+            .with_clip_rect(rect.intersect(ctx.content_rect()));
+        let map = Mapping { rect };
+        let output = super::map::current_projector(editor, canvas);
+        for id in super::content::targets(editor, canvas) {
+            if let Some(s) = editor
+                .project
+                .surface(&id)
+                .filter(|s| Some(&s.output) == output.as_ref())
+            {
+                crate::editor::handles_draw::draw_wireframe(
+                    &painter,
+                    &map,
+                    &s.warp,
+                    &[],
+                    None,
+                    crate::theme::SIGNAL,
+                );
+            }
+        }
+    }
+}
+
 /// While a tile is dragged over the canvas, lights up the surface under the pointer; on release,
 /// puts the tile on it.
 pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasState) {
+    show_targets(ctx, editor, canvas);
     if canvas.is_stage() || !egui::DragAndDrop::has_payload_of_type::<Tile>(ctx) {
         return;
     }

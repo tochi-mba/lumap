@@ -111,7 +111,7 @@ pub fn start_page(
         .show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.vertical_centered(|ui| {
-                    ui.set_max_width(ui.available_width().min(720.0));
+                    ui.set_max_width(ui.available_width().min(820.0));
                     ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                         header(ui);
                         ui.add_space(20.0);
@@ -150,6 +150,51 @@ pub fn start_page(
 }
 
 fn header(ui: &mut egui::Ui) {
+    // The art belongs to the built-in scene collection. Decode once, never on a show frame.
+    if ui.available_width() < 640.0 {
+        heading(ui);
+        return;
+    }
+    ui.horizontal(|ui| {
+        let width = ui.available_width();
+        ui.allocate_ui_with_layout(
+            egui::vec2(width * 0.55, 116.0),
+            egui::Layout::top_down(egui::Align::Min),
+            heading,
+        );
+        let size = egui::vec2(ui.available_width(), 116.0);
+        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        let key = egui::Id::unique("welcome-scene");
+        let tex = ui
+            .data(|d| d.get_temp::<egui::TextureHandle>(key))
+            .or_else(|| {
+                let bytes = include_bytes!("../../../../../assets/scenes/astrolabe_vault.jpg");
+                let img = image::load_from_memory(bytes).ok()?.to_rgb8();
+                let pixels = egui::ColorImage::from_rgb(
+                    [img.width() as usize, img.height() as usize],
+                    img.as_raw(),
+                );
+                let tex =
+                    ui.ctx()
+                        .load_texture("Astrolabe vault", pixels, egui::TextureOptions::LINEAR);
+                ui.data_mut(|d| d.insert_temp(key, tex.clone()));
+                Some(tex)
+            });
+        if let Some(tex) = tex {
+            let aspect = rect.aspect_ratio() / tex.aspect_ratio();
+            let uv = egui::Rect::from_center_size(
+                egui::pos2(0.5, 0.5),
+                egui::vec2(aspect.min(1.0), aspect.recip().min(1.0)),
+            );
+            egui::Image::new(&tex)
+                .uv(uv)
+                .corner_radius(12)
+                .paint_at(ui, rect);
+        }
+    });
+}
+
+fn heading(ui: &mut egui::Ui) {
     ui.label(
         RichText::new("REX TECHNOLOGIES")
             .size(11.0)
@@ -158,13 +203,12 @@ fn header(ui: &mut egui::Ui) {
     );
     ui.label(
         RichText::new("Welcome to lumap")
-            .size(34.0)
+            .size(32.0)
             .family(crate::theme::strong_family()),
     );
     ui.label(
         RichText::new(
-            "Map light onto walls, objects and stages with one projector or many across five \
-             workspaces: Rig, Design, Ambient, Interactive, and Perform.",
+            "Turn walls, objects and stages into a canvas. Try a scene or connect your first projector.",
         )
         .weak(),
     );
@@ -175,7 +219,7 @@ fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     egui::Frame::new()
         .fill(crate::theme::PANEL)
         .stroke(egui::Stroke::new(1.0, crate::theme::LINE))
-        .corner_radius(egui::CornerRadius::same(14))
+        .corner_radius(egui::CornerRadius::same(crate::theme::TOKENS.radius_lg))
         .inner_margin(egui::Margin::same(18))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -199,13 +243,13 @@ fn start_card(
             }
             ui.add_space(10.0);
         }
-        try_it(ui, monitors, actions);
+        try_it(ui, monitors, actions, current_show.is_none());
         ui.add_space(12.0);
         set_up_my_room(
             ui,
             monitors.len().saturating_sub(1),
             displays,
-            current_show.is_none(),
+            current_show.is_none() && monitors.len() > 1,
             progress,
             actions,
         );
@@ -235,7 +279,7 @@ fn start_card(
 }
 
 /// Path 1: the demo. With no projector plugged in it plays in the Wall Sim preview.
-fn try_it(ui: &mut egui::Ui, monitors: &[MonitorInfo], actions: &mut Actions) {
+fn try_it(ui: &mut egui::Ui, monitors: &[MonitorInfo], actions: &mut Actions, fresh: bool) {
     crate::theme::section_header(ui, PATHS[0]);
     let no_projector = monitors.len() <= 1;
     ui.label(
@@ -251,8 +295,12 @@ fn try_it(ui: &mut egui::Ui, monitors: &[MonitorInfo], actions: &mut Actions) {
     let one_key = ui.make_persistent_id("lumap-welcome-one-projector");
     let mut one: bool = ui.data(|d| d.get_temp(one_key)).unwrap_or(false);
     ui.horizontal_wrapped(|ui| {
-        if ui
-            .button(TRY_DEMO)
+        let demo = if fresh && no_projector {
+            crate::theme::primary_button(ui, TRY_DEMO)
+        } else {
+            ui.button(TRY_DEMO)
+        };
+        if demo
             .on_hover_text("Two projectors side by side with blended edges, or one if ticked")
             .clicked()
         {

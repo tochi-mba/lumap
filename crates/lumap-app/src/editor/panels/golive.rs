@@ -64,18 +64,14 @@ pub fn sheet(
             fix: None,
         });
     }
+    // Keep remediation first without changing the order inside either group.
+    checks.sort_by_key(|check| check.ok);
     let ready = checks.iter().all(|c| c.ok);
     let mut fix = None;
     let mut go = false;
     let mut close = false;
     let modal = egui::Modal::new(egui::Id::unique("lumap-golive"))
-        .frame(
-            egui::Frame::new()
-                .fill(crate::theme::PANEL)
-                .stroke(Stroke::new(1.0, crate::theme::LINE))
-                .corner_radius(egui::CornerRadius::same(12))
-                .inner_margin(egui::Margin::same(18)),
-        )
+        .frame(crate::theme::modal_frame())
         .show(ctx, |ui| {
             let vp = ctx.content_rect();
             let modal_w = (vp.width() - 48.0).clamp(320.0, 500.0);
@@ -86,6 +82,13 @@ pub fn sheet(
                 "Before you go live"
             });
             let ok_count = checks.iter().filter(|c| c.ok).count();
+            let (track, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(),4.0),egui::Sense::hover());
+            ui.painter().rect_filled(track,2.0,crate::theme::LINE);
+            if !checks.is_empty() {
+                let mut bar = track;
+                bar.set_width(track.width() * ok_count as f32 / checks.len() as f32);
+                ui.painter().rect_filled(bar,2.0,if ready {crate::theme::SIGNAL} else {crate::theme::WARNING});
+            }
             ui.label(
                 RichText::new(format!(
                     "{ok_count} of {} checks ready · Going live locks editing and opens every projector. F10 again goes live; press Escape twice to leave it.",

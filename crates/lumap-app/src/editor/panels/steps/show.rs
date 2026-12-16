@@ -340,7 +340,9 @@ fn card(
     };
     let selected = editor.selected_cue == Some(i);
     let frame = egui::Frame::new()
-        .fill(if selected {
+        .fill(if current {
+            crate::theme::SELECTED
+        } else if selected {
             crate::theme::RAISED
         } else {
             crate::theme::PANEL
@@ -374,7 +376,10 @@ fn card(
                         }),
                 );
                 let text = if current {
-                    RichText::new(&name).color(crate::theme::SIGNAL)
+                    RichText::new(&name)
+                        .size(15.0)
+                        .family(crate::theme::strong_family())
+                        .color(crate::theme::SIGNAL)
                 } else {
                     RichText::new(&name)
                 };

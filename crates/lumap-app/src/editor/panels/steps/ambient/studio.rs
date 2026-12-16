@@ -84,6 +84,14 @@ fn card(ui: &mut egui::Ui, preset: AmbientPreset, width: f32, actions: &mut Acti
                 // the grid was wider than its panel, which then grew a little every frame and
                 // moved everything under the pointer.
                 ui.set_width(width - 14.0);
+                // Preview the recipe's actual lamp colour without sending anything to a device.
+                let [red, green, blue] = preset.lamp();
+                let (swatch, _) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), 5.0),
+                    egui::Sense::hover(),
+                );
+                ui.painter()
+                    .rect_filled(swatch, 2.5, egui::Color32::from_rgb(red, green, blue));
                 if ui
                     .add(egui::Button::new(preset.label()).wrap())
                     .on_hover_text(format!(

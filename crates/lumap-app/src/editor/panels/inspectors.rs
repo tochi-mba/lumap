@@ -23,65 +23,66 @@ pub fn inspector(
     actions: &mut Actions,
 ) {
     let vp_w = ui.ctx().content_rect().width();
-    egui::Panel::right("lumap-right")
-        .default_size((vp_w * 0.23).clamp(155.0, 300.0))
-        .size_range(150.0..=(vp_w * 0.31).max(170.0))
-        .show(ui, |ui| {
-            ui.spacing_mut().slider_width = (ui.available_width() * 0.36).clamp(64.0, 125.0);
-            // Keep horizontal containment inside the right rail so an indivisible wide token
-            // cannot expand Panel::right past its max_size and overlap CentralPanel.
-            egui::ScrollArea::both()
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.set_max_width(ui.available_width());
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                    let lock_right_rail = matches!(
-                        state.workspace,
-                        Workspace::Ambient | Workspace::Interactive | Workspace::Perform
-                    );
-                    if lock_right_rail {
-                        // An ambient piece's Settings button selects its source: show those
-                        // settings here, so the button never looks like it did nothing.
-                        if let (Workspace::Ambient, Selection::Source(id)) =
-                            (state.workspace, editor.selection.clone())
-                        {
-                            if editor.project.sources.iter().any(|s| s.id == id) {
-                                piece_settings_header(ui, editor, &id);
-                                source_inspector(ui, editor, &id, camera, state, actions);
-                                return;
-                            }
-                        }
-                        selection_chip(ui, editor, state);
-                        workspace_inspector(ui, editor, state, comp_ui, current_output, actions);
-                        return;
-                    }
-                    match editor.selection.clone() {
-                        Selection::None => {
-                            workspace_inspector(
-                                ui,
-                                editor,
-                                state,
-                                comp_ui,
-                                current_output,
-                                actions,
-                            );
-                        }
-                        Selection::Output(id) => {
-                            super::steps::setup::projector_inspector(
-                                ui, editor, &id, monitors, state, actions,
-                            );
-                        }
-                        Selection::Surface { id, mask } => {
-                            super::steps::map::surface_panel(
-                                ui, editor, &id, mask, camera, state, actions,
-                            );
-                        }
-                        Selection::Source(id) => {
+    egui::Panel::right((
+        "lumap-right",
+        state.workspace.number(),
+        if state.workspace == Workspace::Design {
+            state.layout_revision
+        } else {
+            0
+        },
+    ))
+    .default_size((vp_w * 0.23).clamp(155.0, 288.0))
+    .size_range(150.0..=(vp_w * 0.31).max(170.0))
+    .show(ui, |ui| {
+        ui.spacing_mut().slider_width = (ui.available_width() * 0.36).clamp(64.0, 125.0);
+        // Keep horizontal containment inside the right rail so an indivisible wide token
+        // cannot expand Panel::right past its max_size and overlap CentralPanel.
+        egui::ScrollArea::both()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_max_width(ui.available_width());
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                let lock_right_rail = matches!(
+                    state.workspace,
+                    Workspace::Ambient | Workspace::Interactive | Workspace::Perform
+                );
+                if lock_right_rail {
+                    // An ambient piece's Settings button selects its source: show those
+                    // settings here, so the button never looks like it did nothing.
+                    if let (Workspace::Ambient, Selection::Source(id)) =
+                        (state.workspace, editor.selection.clone())
+                    {
+                        if editor.project.sources.iter().any(|s| s.id == id) {
+                            piece_settings_header(ui, editor, &id);
                             source_inspector(ui, editor, &id, camera, state, actions);
+                            return;
                         }
                     }
-                });
-        });
+                    selection_chip(ui, editor, state);
+                    workspace_inspector(ui, editor, state, comp_ui, current_output, actions);
+                    return;
+                }
+                match editor.selection.clone() {
+                    Selection::None => {
+                        workspace_inspector(ui, editor, state, comp_ui, current_output, actions);
+                    }
+                    Selection::Output(id) => {
+                        super::steps::setup::projector_inspector(
+                            ui, editor, &id, monitors, state, actions,
+                        );
+                    }
+                    Selection::Surface { id, mask } => {
+                        super::steps::map::surface_panel(
+                            ui, editor, &id, mask, camera, state, actions,
+                        );
+                    }
+                    Selection::Source(id) => {
+                        source_inspector(ui, editor, &id, camera, state, actions);
+                    }
+                }
+            });
+    });
 }
 
 /// Title row above an ambient piece's settings, with the way back to the room lamp.

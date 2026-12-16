@@ -71,13 +71,13 @@ pub(super) fn edit_rule_body(
 }
 
 fn lane_heading(ui: &mut egui::Ui, word: &str) {
-    ui.add_space(2.0);
-    ui.label(
-        RichText::new(word)
-            .small()
-            .strong()
-            .color(crate::theme::SIGNAL),
-    );
+    ui.add_space(4.0);
+    let accent = match word {
+        "WHEN" => crate::theme::INFO,
+        "AND IF" => crate::theme::WARNING,
+        _ => crate::theme::SIGNAL,
+    };
+    crate::theme::notice(ui, word, accent);
 }
 
 /// The combo's position for a trigger.

@@ -29,10 +29,10 @@ On the right, from the edge inwards:
   projectors*, *Rescan displays*, *Flash the names*, *Test picture*, *Hold Wall* (press it
   again to let the wall follow you), *Push changes to wall* (greyed out until you hold the wall), *Blackout wall*, *Simulated wall*,
   the list of displays to put a projector on, and *Open Stage view*.
-- **Wall Sim**: the simulated wall (`Ctrl+Shift+M`), see [Wall Sim](wall-sim.md).
+- **Blackout** (*End blackout* while the wall is black, `B`).
 - **Studio** and **Starter**: how much of each panel opens by itself, see
   [Starter and Studio](window.md#starter-and-studio).
-- Then, only when the window is wide enough: **Co-Pilot**, **Blackout** (*End blackout* while the wall is black, `B`), **Push to wall**
+- Then, only when the window is wide enough: **Co-Pilot**, **Push to wall**
   (while the wall is held), **Identify** (`I`), **Undo** and **Redo**, **Ctrl+K**, and the
   **Master** fader and **Ambient sound** switch (when an ambient piece has a sound). Perform has
   no Master here: it is on the console under the bar. *Undo* says *Nothing to undo yet.* on
@@ -41,6 +41,10 @@ On the right, from the edge inwards:
 As the window narrows these last items go, the last-listed first. The command palette, Settings
 and the Co-Pilot stay in **Menu**; Undo (`Ctrl+Z`), Redo (`Ctrl+Y`) and Blackout (`B`) keep
 their keys.
+
+Above the canvas, **Wall Sim** opens the [simulated wall](wall-sim.md) (`Ctrl+Shift+M`).
+In Design, open Layout to hide either side panel. Focus canvas hides both panels and keeps
+the output controls in reach. Choose Show panels to bring both back. Reset layout restores the default panel widths.
 
 Under the bar is the **coach bar**: *Rig guide*, *Design guide* and so on, one sentence on what to
 do next and one button to do it (*Add projector* or *Use every display* in Rig, *Add your

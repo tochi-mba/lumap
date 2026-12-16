@@ -294,7 +294,11 @@ mod wall_sim_tests;
 fn render_doc_screenshots() {
     let _settings = settings_guard();
     let _dir = config_dir();
-    let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/images");
+    let out = std::env::var_os("LUMAP_CAPTURE_DIR").map_or_else(
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/images"),
+        PathBuf::from,
+    );
+    std::fs::create_dir_all(&out).unwrap();
     let mut h = Harness::builder()
         .with_size(egui::Vec2::new(1400.0, 860.0))
         .with_pixels_per_point(1.0)
@@ -351,6 +355,20 @@ fn render_doc_screenshots() {
             .unwrap();
     }
     // The Library's live widgets, the four art clocks among them.
+    if std::env::var_os("LUMAP_CAPTURE_DIR").is_some() {
+        h.state_mut().panels.workspace = super::panels::shell::Workspace::Design;
+        h.state_mut().editor.selection = Selection::Surface {
+            id: "wall-left".into(),
+            mask: None,
+        };
+        h.run_steps(4);
+        h.render().unwrap().save(out.join("selected.png")).unwrap();
+        h.set_size(egui::vec2(1024.0, 680.0));
+        h.run_steps(4);
+        h.render().unwrap().save(out.join("narrow.png")).unwrap();
+        h.set_size(egui::vec2(1400.0, 860.0));
+        h.state_mut().editor.selection = Selection::None;
+    }
     let panels = &mut h.state_mut().panels;
     panels.workspace = super::panels::shell::Workspace::Design;
     panels.design_tab = super::panels::DesignTab::Library;

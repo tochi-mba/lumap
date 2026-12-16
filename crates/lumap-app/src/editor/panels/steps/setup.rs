@@ -67,6 +67,7 @@ pub fn projector_list(
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.heading("Projectors");
+                    crate::theme::keycap(ui, &editor.project.outputs.len().to_string());
                     if ui.small_button("Add a projector").clicked() {
                         editor.add_output();
                     }

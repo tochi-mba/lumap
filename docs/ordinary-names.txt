@@ -1812,3 +1812,15 @@ Yes
 Assistant
 PlayStation controllers
 Xbox controllers
+
+# studio layout and reading preferences
+Comfortable
+Compact
+Focus canvas
+Inspector
+Layout
+Reduce motion
+Reset layout
+Row spacing
+Show panels
+Surfaces and library

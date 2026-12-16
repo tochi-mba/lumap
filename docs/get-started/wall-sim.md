@@ -6,7 +6,7 @@ related: [../rig/scan.md, ../perform/go-live.md]
 
 See the show on a picture of your room, with no projector plugged in.
 
-**Wall Sim** in the top bar (or `Ctrl+Shift+M`) opens *Simulated Wall*: a small window over the
+**Wall Sim** above the canvas (or `Ctrl+Shift+M`) opens *Simulated Wall*: a small window over the
 editor showing the show on the photo of your scanned room, so you can rehearse with no projector
 plugged in. When a scanned show is open and a projector's display is missing, a *Projector
 unplugged* bar above the canvas offers *Open Wall Sim* (or *Dismiss*).
