@@ -401,6 +401,15 @@ fn trace_line(ui: &mut egui::Ui, editor: &Editor, rule: &Rule, ops: &mut CardOps
     if let Some(pick) = super::rule_menu::attach(&r, editor, rule) {
         ops.menu = Some((rule.id.clone(), pick));
     }
+    let remedy = match last.map(|trace| &trace.outcome) {
+        Some(trace::Outcome::Blocked(_)) => "Review AND IF in the rule editor before retrying.",
+        Some(trace::Outcome::PausedForShow) => {
+            "Wait for the show to end, or allow the rule during a show in AND IF."
+        }
+        Some(trace::Outcome::NoActions) => "Open the rule editor and add an action in THEN DO.",
+        _ => return,
+    };
+    ui.label(RichText::new(remedy).weak().small());
 }
 
 fn cooldown_chips(ui: &mut egui::Ui, rule: &Rule, ops: &mut CardOps) {

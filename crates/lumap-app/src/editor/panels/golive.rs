@@ -82,13 +82,7 @@ pub fn sheet(
                 "Before you go live"
             });
             let ok_count = checks.iter().filter(|c| c.ok).count();
-            let (track, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(),4.0),egui::Sense::hover());
-            ui.painter().rect_filled(track,2.0,crate::theme::LINE);
-            if !checks.is_empty() {
-                let mut bar = track;
-                bar.set_width(track.width() * ok_count as f32 / checks.len() as f32);
-                ui.painter().rect_filled(bar,2.0,if ready {crate::theme::SIGNAL} else {crate::theme::WARNING});
-            }
+            readiness_track(ui, ok_count, checks.len());
             ui.label(
                 RichText::new(format!(
                     "{ok_count} of {} checks ready · Going live locks editing and opens every projector. F10 again goes live; press Escape twice to leave it.",
@@ -166,6 +160,21 @@ pub fn sheet(
 }
 
 /// A painted tick (ready) or an open ring (to do), so no glyph font is needed.
+fn readiness_track(ui: &mut egui::Ui, passed: usize, total: usize) {
+    let (track, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 4.0), Sense::hover());
+    ui.painter().rect_filled(track, 2.0, crate::theme::LINE);
+    if total > 0 {
+        let mut bar = track;
+        bar.set_width(track.width() * passed as f32 / total as f32);
+        let color = if passed == total {
+            crate::theme::SIGNAL
+        } else {
+            crate::theme::WARNING
+        };
+        ui.painter().rect_filled(bar, 2.0, color);
+    }
+}
+
 fn mark(ui: &mut egui::Ui, ok: bool) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
     let c = rect.center();
