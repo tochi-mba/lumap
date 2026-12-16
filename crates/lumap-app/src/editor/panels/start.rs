@@ -8,6 +8,8 @@ use crate::update::flow::Banner;
 use crate::update::CheckUi;
 use eframe::egui::{self, RichText};
 
+mod recent_preview;
+
 /// Inputs for rendering the start page.
 pub struct StartPageCtx<'a> {
     /// Detected connected monitors / projectors.
@@ -522,6 +524,14 @@ fn recent_card(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
         let mut show_all: bool = ui.data(|d| d.get_temp(all_key)).unwrap_or(false);
         crate::theme::section_header(ui, "Recent shows");
         let limit = if show_all { settings.recent.len() } else { 6 };
+        let visible_paths = settings
+            .recent
+            .iter()
+            .take(limit)
+            .filter(|path| recent.contains(path))
+            .cloned()
+            .collect::<Vec<_>>();
+        let previews = recent_preview::load(ui.ctx(), &visible_paths);
         for p in settings.recent.iter().take(limit) {
             let name = p.file_name().map_or_else(
                 || p.display().to_string(),
@@ -530,6 +540,7 @@ fn recent_card(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
             let exists = recent.contains(p);
             ui.horizontal_wrapped(|ui| {
                 if exists {
+                    recent_preview::paint(ui, previews.get(p));
                     if ui
                         .button(&name)
                         .on_hover_text(p.display().to_string())

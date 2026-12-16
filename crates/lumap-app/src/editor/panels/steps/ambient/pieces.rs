@@ -52,6 +52,19 @@ pub(super) fn list(
                 ui.set_width(ui.available_width());
                 let label = name_and_brightness(ui, editor, piece, &mut edits);
                 super::piece_menu::attach(&label, editor, &piece.id);
+                if let Some(zone) = piece.zone {
+                    ui.label(
+                        RichText::new(format!(
+                            "Zone {:.0}% x {:.0}% at {:.0}% left, {:.0}% down",
+                            zone.w * 100.0,
+                            zone.h * 100.0,
+                            zone.x * 100.0,
+                            zone.y * 100.0,
+                        ))
+                        .weak()
+                        .small(),
+                    );
+                }
                 let label_id = label.id;
                 let open = when_and_actions(ui, a, piece, &parts, label_id, &mut edits);
                 if let Some(findings) = editor.ambient_lint.get(&piece.id) {
