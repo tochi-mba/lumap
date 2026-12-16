@@ -294,7 +294,8 @@ mod wall_sim_tests;
 fn render_doc_screenshots() {
     let _settings = settings_guard();
     let _dir = config_dir();
-    let out = std::env::var_os("LUMAP_CAPTURE_DIR").map_or_else(
+    let comparison = std::env::var_os("LUMAP_CAPTURE_DIR");
+    let out = comparison.clone().map_or_else(
         || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/images"),
         PathBuf::from,
     );
@@ -355,7 +356,7 @@ fn render_doc_screenshots() {
             .unwrap();
     }
     // The Library's live widgets, the four art clocks among them.
-    if std::env::var_os("LUMAP_CAPTURE_DIR").is_some() {
+    if comparison.is_some() {
         h.state_mut().panels.workspace = super::panels::shell::Workspace::Design;
         h.state_mut().editor.selection = Selection::Surface {
             id: "wall-left".into(),
@@ -392,6 +393,35 @@ fn render_doc_screenshots() {
     h.state_mut().panels.home = true;
     h.run_steps(4);
     h.render().unwrap().save(out.join("welcome.png")).unwrap();
+    if comparison.is_some() {
+        capture_output_states(&mut h, &out);
+    }
+}
+
+fn capture_output_states(h: &mut Harness<'static, LumapApp>, out: &std::path::Path) {
+    let ui = h.state_mut();
+    ui.panels.home = false;
+    ui.panels.workspace = super::panels::shell::Workspace::Design;
+    let display = ui.monitors[1].clone();
+    ui.editor.place_output("left", Some(&display));
+    ui.editor.open_outputs.push("left".into());
+    ui.editor.set_wall_held(true);
+    h.run_steps(4);
+    h.render().unwrap().save(out.join("held.png")).unwrap();
+
+    h.state_mut().monitors.truncate(1);
+    h.run_steps(4);
+    h.render()
+        .unwrap()
+        .save(out.join("disconnected.png"))
+        .unwrap();
+
+    let ui = h.state_mut();
+    ui.editor = Editor::new(lumap_core::project::Project::default(), None);
+    ui.panels.workspace = super::panels::shell::Workspace::Rig;
+    ui.panels.design_tab = super::panels::DesignTab::Surfaces;
+    h.run_steps(4);
+    h.render().unwrap().save(out.join("empty.png")).unwrap();
 }
 
 #[test]

@@ -54,6 +54,26 @@ pub fn surface_panel(
     actions: &mut Actions,
 ) {
     crate::theme::notice(ui, &format!("Surface {id}"), crate::theme::SIGNAL);
+    if state.workspace == Workspace::Design && ui.small_button("Reveal in layers").clicked() {
+        state.design_tab = super::super::DesignTab::Surfaces;
+        state.hide_library_rail = false;
+        if ui.ctx().content_rect().width() < 960.0 {
+            state.hide_inspector = true;
+            state.compact_inspector = false;
+        }
+        state.reveal_layer = Some(id.to_owned());
+        if lumap_core::autoshow::is_made(id) {
+            state.show_made = true;
+        }
+        if let Some(group) = editor
+            .project
+            .group_of_surface(id)
+            .filter(|group| group.collapsed)
+        {
+            let group = group.id.clone();
+            editor.toggle_group_collapsed(&group);
+        }
+    }
     batch_selection_card(ui, editor);
     if rename_box(ui, editor, state, id) {
         return;

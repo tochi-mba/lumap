@@ -326,6 +326,8 @@ pub struct PanelState {
     pub layout_revision: u32,
     /// Prefer the right rail when the viewport has room for only one.
     pub compact_inspector: bool,
+    /// Surface to scroll into view on the next outliner frame.
+    pub reveal_layer: Option<String>,
     /// Sub-tab inside `Workspace::Perform`'s left rail.
     pub perform_tab: PerformTab,
     /// Active tab inside the right-hand Surface Inspector.
@@ -544,6 +546,7 @@ impl Default for PanelState {
             hide_inspector: false,
             layout_revision: 0,
             compact_inspector: false,
+            reveal_layer: None,
             perform_tab: PerformTab::default(),
             surface_tab: SurfaceTab::default(),
             ui_mode: crate::settings::UiMode::default(),

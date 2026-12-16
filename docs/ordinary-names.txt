@@ -1830,3 +1830,4 @@ Find show
 Reset filters
 Show browser
 Show inspector
+Reveal in layers

@@ -153,6 +153,7 @@ pub fn scene_outliner(
 
     super::made_filter::toggle(ui, editor, state, &out);
     let entries = build_entries(editor, &out, state.show_made);
+    let reveal = state.reveal_layer.take();
     egui::ScrollArea::vertical()
         .id_salt("lumap-layers-scroll")
         .auto_shrink([false, false])
@@ -162,7 +163,13 @@ pub fn scene_outliner(
                 match entry {
                     OutlinerEntry::Group(group) => group_row(ui, editor, &group),
                     OutlinerEntry::Surface { id, depth } => {
-                        surface_row(ui, editor, &id, depth);
+                        surface_row(
+                            ui,
+                            editor,
+                            &id,
+                            depth,
+                            reveal.as_deref() == Some(id.as_str()),
+                        );
                         surface_children_rows(ui, editor, &id, depth + 1);
                     }
                 }
@@ -449,7 +456,7 @@ fn group_context_menu(ui: &mut egui::Ui, editor: &mut Editor, group: &SurfaceGro
     }
 }
 
-fn surface_row(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, depth: usize) {
+fn surface_row(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, depth: usize, reveal: bool) {
     let Some(surface) = editor.project.surface(sid).cloned() else {
         return;
     };
@@ -459,12 +466,15 @@ fn surface_row(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, depth: usize) 
         || editor.extra_selected.iter().any(|e| e == sid);
 
     let row_w = ui.available_width().max(120.0);
-    let row_h = 24.0;
+    let row_h = ui.spacing().interact_size.y.max(24.0);
     let (row_rect, _) = ui.allocate_exact_size(vec2(row_w, row_h), Sense::hover());
+    if reveal {
+        ui.scroll_to_rect(row_rect, Some(egui::Align::Center));
+    }
 
     if selected {
         ui.painter()
-            .rect_filled(row_rect, 4.0, crate::theme::SIGNAL.linear_multiply(0.16));
+            .rect_filled(row_rect, 4.0, crate::theme::SELECTED);
         ui.painter().rect_filled(
             Rect::from_min_size(row_rect.min, vec2(2.5, row_rect.height())),
             1.0,
