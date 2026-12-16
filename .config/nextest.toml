@@ -1,0 +1,9 @@
+# Run long CPU-bound tests early so short tests can fill the remaining slots.
+# Measured on Windows, Linux and coverage in Actions run 49671148388.
+[[profile.ci.overrides]]
+filter = 'test(a_camera_turned_away_is_never_told_that_it_sees_the_wall)'
+priority = 100
+
+[[profile.ci.overrides]]
+filter = 'test(cool_wall_shows_the_heat_under_player_one) | test(a_spare_pad_that_is_only_on) | test(the_play_banner_pauses_mutes) | test(live_the_show_changes_only_as_the_live_policy_allows) | test(the_glow_on_the_wall_goes) | test(the_ten_best_of_each_game)'
+priority = 50
