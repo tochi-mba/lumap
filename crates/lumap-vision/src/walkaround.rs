@@ -274,10 +274,7 @@ impl WalkaroundState {
     ) -> FramingCheck {
         let check = check_spot_before_scan(white, black, lag_samples_ms);
         self.status = if check.good_spot {
-            format!(
-                "Good spot (lift {:.1} levels, lag {} ms).",
-                check.lift_levels, check.measured_lag_ms
-            )
+            "Good spot - take the photo.".into()
         } else {
             check
                 .warnings
@@ -293,11 +290,16 @@ impl WalkaroundState {
     pub fn record_spot(&mut self, spot: WalkaroundSpot) -> NextPoseSuggestion {
         self.spots.push(spot);
         let suggestion = self.refresh();
-        self.status = format!(
-            "{spots} scanned - next: {}",
-            suggestion.label,
-            spots = count(self.spots.len(), "spot")
-        );
+        let mapped = self.spots.iter().filter(|s| s.coverage > 0.0).count();
+        self.status = if mapped > 0 {
+            format!(
+                "{spots} scanned - next: {}",
+                suggestion.label,
+                spots = count(mapped, "spot")
+            )
+        } else {
+            "Photo saved - scan from this spot to map it.".into()
+        };
         suggestion
     }
 
@@ -504,7 +506,7 @@ pub fn check_spot_before_scan(white: &Gray, black: &Gray, lag_samples_ms: &[u32]
     }
 
     let measured_lag_ms = if lag_samples_ms.is_empty() {
-        150
+        0
     } else {
         let mut sorted = lag_samples_ms.to_vec();
         sorted.sort_unstable();

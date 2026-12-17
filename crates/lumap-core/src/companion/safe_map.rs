@@ -72,6 +72,9 @@ pub struct PlacementResult {
     pub blocked_by: Option<DeadZoneReason>,
     /// Legibility score at `position` (`0..=1`).
     pub legibility: f32,
+    /// True when the wall has real scan sharpness data at `position` (`false` when unscanned).
+    #[serde(default)]
+    pub legibility_known: bool,
     /// Surface id under `position`, if inside a mapped surface.
     pub surface: Option<String>,
 }
@@ -83,6 +86,7 @@ impl Default for PlacementResult {
             clamped: false,
             blocked_by: None,
             legibility: 1.0,
+            legibility_known: false,
             surface: None,
         }
     }
@@ -341,6 +345,54 @@ impl SafeMap {
             .map(String::as_str)
     }
 
+    /// True when at least one cell on this map has real scanned focus-blur measurements.
+    #[must_use]
+    pub fn has_scan_blur(&self) -> bool {
+        self.blur_px.iter().any(Option::is_some)
+    }
+
+    /// Real scan legibility (`0..=1`) at `(u, v)`, or `None` when the wall/cell is unscanned.
+    #[must_use]
+    pub fn legibility_at(&self, u: f32, v: f32) -> Option<f32> {
+        if !self.has_scan_blur() {
+            return None;
+        }
+        let u = if u.is_finite() { u } else { 0.5 };
+        let v = if v.is_finite() { v } else { 0.5 };
+        let idx = self.cell_index(u, v);
+        self.blur_px[idx].map(|_| self.legibility[idx])
+    }
+
+    /// Minimum readable lowercase x-height in projector pixels for `(proj_w, proj_h)`,
+    /// local scan blur `blur_px`, and viewer distance mode `far_away`.
+    ///
+    /// Guarantees `>= 12 px` on `1080p`+ displays and `>= 2.0 * blur_px`.
+    #[must_use]
+    pub fn adaptive_x_height_px(proj_h: u32, blur_px: f32, far_away: bool) -> f32 {
+        let base = if proj_h >= 720 {
+            (proj_h as f32 * (12.0 / 1080.0)).max(12.0)
+        } else {
+            12.0
+        };
+        let dist_scale = if far_away { 1.45 } else { 1.0 };
+        (base * dist_scale).max(blur_px.max(0.0) * 2.0)
+    }
+
+    /// Dynamic maximum blur radius allowed for `config` given projector height `proj_h` when
+    /// `adaptive_text_scale` is enabled.
+    #[must_use]
+    pub fn blur_limit_for_output(config: &CompanionConfig, proj_h: u32) -> f32 {
+        if !config.adaptive_text_scale {
+            return config.max_blur_px;
+        }
+        let target_x = Self::adaptive_x_height_px(proj_h, 0.0, config.far_away);
+        // When `far_away` or high-res adaptive text is larger, legibility tolerates proportionally
+        // softer focus up to `x_height * 0.5` (always bounded by explicit tighter `max_blur_px`
+        // only above 12px default).
+        let letter_limit = (target_x * 0.5).max(config.max_blur_px.min(12.0));
+        config.max_blur_px.max(letter_limit)
+    }
+
     /// Cell counts `(auto_blur, auto_shadow, user_dead_zone)`.
     #[must_use]
     pub fn dead_zone_counts(&self) -> (usize, usize, usize) {
@@ -478,6 +530,7 @@ impl SafeMap {
                     || (cy - desired[1]).abs() > 1e-3,
                 blocked_by: None,
                 legibility: leg,
+                legibility_known: self.legibility_at(cx, cy).is_some(),
                 surface: surf.map(str::to_string),
             };
         }
@@ -514,6 +567,7 @@ impl SafeMap {
                 clamped: true,
                 blocked_by: blocked,
                 legibility: leg,
+                legibility_known: self.legibility_at(pos[0], pos[1]).is_some(),
                 surface: self.surface_name(surf_idx).map(str::to_string),
             }
         } else {
@@ -522,6 +576,7 @@ impl SafeMap {
                 clamped: true,
                 blocked_by: blocked,
                 legibility: leg,
+                legibility_known: self.legibility_at(cx, cy).is_some(),
                 surface: surf.map(str::to_string),
             }
         }
@@ -829,5 +884,32 @@ mod tests {
         assert!(placed.clamped);
         assert_eq!(placed.blocked_by, Some(DeadZoneReason::Clutter));
         assert!(placed.position[0] > 0.5);
+    }
+
+    #[test]
+    fn unscanned_map_reports_none_for_legibility_at_and_adaptive_x_height_scales() {
+        let map = SafeMap::build(&CompanionConfig::default(), &[], None, None);
+        assert!(!map.has_scan_blur());
+        assert_eq!(map.legibility_at(0.5, 0.5), None);
+        assert!(!map.resolve([0.5, 0.5], [0.24, 0.24]).legibility_known);
+
+        assert!(SafeMap::adaptive_x_height_px(1080, 0.0, false) >= 12.0);
+        assert!(SafeMap::adaptive_x_height_px(1080, 10.0, false) >= 20.0);
+        assert!(
+            SafeMap::adaptive_x_height_px(1080, 0.0, true)
+                > SafeMap::adaptive_x_height_px(1080, 0.0, false)
+        );
+        let cfg = CompanionConfig {
+            adaptive_text_scale: false,
+            max_blur_px: 7.0,
+            ..Default::default()
+        };
+        assert!((SafeMap::blur_limit_for_output(&cfg, 1080) - 7.0).abs() < 1e-6);
+        let adaptive_cfg = CompanionConfig {
+            adaptive_text_scale: true,
+            far_away: true,
+            ..Default::default()
+        };
+        assert!(SafeMap::blur_limit_for_output(&adaptive_cfg, 1080) >= 12.0);
     }
 }

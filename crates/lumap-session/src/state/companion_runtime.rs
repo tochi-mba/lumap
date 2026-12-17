@@ -15,9 +15,17 @@ use std::time::Instant;
 impl Editor {
     /// Advances companion animation, camera person tracking, speech expiry, and render sync.
     pub fn tick_companion(&mut self, now_inst: Instant, now_secs: f64, seen: Option<&Seen>) {
+        self.companion.turn_clock = now_secs;
         if !self.project.companion.enabled {
             self.companion.last_tick = Some(now_inst);
             return;
+        }
+        if matches!(
+            self.companion.turn.turn,
+            lumap_core::companion::CompanionTurn::Idle
+        ) && self.companion.mood != CompanionMood::Sleepy
+        {
+            self.companion.turn.set_base_mood(self.companion.mood);
         }
         self.sync_companion_source();
         let out_id = self.companion_projector();
@@ -134,8 +142,12 @@ impl Editor {
         if let Some(sp) = self.companion.speech.take() {
             if now_secs > sp.expires_at {
                 let text = sp.text;
-                if self.companion.mood == CompanionMood::Speaking {
-                    self.companion.mood = CompanionMood::Neutral;
+                let restored = self.companion.turn.finish();
+                if matches!(
+                    self.companion.mood,
+                    CompanionMood::Speaking | CompanionMood::Alert
+                ) {
+                    self.companion.mood = restored;
                 }
                 self.push_companion_event(
                     CompanionEventKind::SpeechFinished,
@@ -149,22 +161,39 @@ impl Editor {
                 self.companion.last_activity_at = Some(now_inst);
             }
         }
+        let fx = self.companion.turn.tick(now_secs);
+        if let Some(filler) = fx.speak_filler {
+            if self.companion.speech.is_none() {
+                super::companion_view::speak_text_async(filler);
+            }
+        }
         if let Some(sent) = self.companion.tell.waiting {
             let elapsed = now_inst.saturating_duration_since(sent).as_secs_f32();
             let nobody =
                 self.companion.tell.last_sent_to == Some(super::companion_tell::Listener::Nobody);
-            self.companion.mood = if elapsed >= 35.0 || (nobody && elapsed >= 4.0) {
+            if elapsed >= 35.0 || (nobody && elapsed >= 4.0) || fx.expired {
                 self.companion.tell.waiting = None;
-                CompanionMood::Neutral
-            } else if nobody || elapsed >= 30.0 {
-                CompanionMood::Alert
-            } else if elapsed >= 0.4 {
-                CompanionMood::Thinking
-            } else {
-                CompanionMood::Listening
-            };
+                self.companion.mood = self.companion.turn.finish();
+            } else if self.companion.speech.is_none() {
+                self.companion.mood = if nobody || elapsed >= 30.0 {
+                    CompanionMood::Alert
+                } else {
+                    fx.mood
+                };
+            }
+            self.companion.turn_effects = fx;
             return;
         }
+        if fx.expired {
+            self.companion.mood = fx.mood;
+        } else if !matches!(
+            self.companion.turn.turn,
+            lumap_core::companion::CompanionTurn::Idle
+        ) && self.companion.speech.is_none()
+        {
+            self.companion.mood = fx.mood;
+        }
+        self.companion.turn_effects = fx;
         let idle_sleep = self.project.companion.idle_sleep_seconds;
         if idle_sleep > 0.0
             && self.companion.camera_person.is_none()
@@ -185,12 +214,71 @@ impl Editor {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         let cfg = &self.project.companion;
-        let look = self.companion.camera_person.map_or([0.0, 0.0], |p| {
+        let fx = &self.companion.turn_effects;
+        let gaze_source = fx.gaze_target.or(self.companion.camera_person);
+        let look = gaze_source.map_or([0.0, 0.0], |p| {
             [
                 ((p[0] - self.companion.position[0]) * 4.0).clamp(-1.0, 1.0),
                 ((p[1] - self.companion.position[1]) * 4.0).clamp(-1.0, 1.0),
             ]
         });
+        let (active_page, page_index, page_count) = match &self.companion.speech {
+            Some(s) if !self.companion.pages.is_empty() => {
+                let durs = &self.companion.page_durations;
+                let idx = if durs.len() == self.companion.pages.len() {
+                    let elapsed = (now_secs - s.started_at).max(0.0);
+                    let mut acc = 0.0;
+                    let mut chosen = durs.len().saturating_sub(1);
+                    for (k, d) in durs.iter().enumerate() {
+                        acc += *d;
+                        if elapsed <= acc {
+                            chosen = k;
+                            break;
+                        }
+                    }
+                    chosen
+                } else {
+                    let progress = ((now_secs - s.started_at)
+                        / (s.expires_at - s.started_at).max(0.001))
+                    .clamp(0.0, 1.0);
+                    ((progress * self.companion.pages.len() as f64) as usize)
+                        .min(self.companion.pages.len().saturating_sub(1))
+                };
+                let text = self.companion.pages.get(idx).unwrap_or(&s.text).clone();
+                (Some(text), idx, self.companion.pages.len())
+            }
+            Some(s) => (Some(s.text.clone()), 0, 1),
+            None => {
+                let fallback = fx.bubble_text.clone().or_else(|| {
+                    self.companion.tell.waiting.and_then(|_| {
+                        (self.companion.mood == CompanionMood::Alert)
+                            .then(|| "No reply yet".to_owned())
+                    })
+                });
+                (fallback, 0, 1)
+            }
+        };
+        let out_id = self.companion_projector();
+        let proj_size = out_id
+            .as_deref()
+            .and_then(|id| self.project.output(id))
+            .map_or((1920, 1080), |o| (o.width.max(1), o.height.max(1)));
+        let blur_px = self
+            .companion
+            .safe_map
+            .as_ref()
+            .and_then(|m| {
+                let idx = ((self.companion.position[1].clamp(0.0, 0.9999) * m.height as f32)
+                    as usize
+                    * m.width
+                    + (self.companion.position[0].clamp(0.0, 0.9999) * m.width as f32) as usize)
+                    .min(m.blur_px.len().saturating_sub(1));
+                m.blur_px.get(idx).copied().flatten()
+            })
+            .unwrap_or(0.0);
+        let separate_bubble = out_id
+            .as_deref()
+            .is_some_and(|id| self.companion_bubble_rect(id).is_some());
         let next = CompanionRenderState {
             name: cfg.name.clone(),
             avatar_path: cfg.avatar_path.clone(),
@@ -198,29 +286,7 @@ impl Editor {
             style: cfg.avatar_style,
             accent: cfg.accent,
             mood: self.companion.mood,
-            speech: self
-                .companion
-                .speech
-                .as_ref()
-                .map(|s| {
-                    let pages = &self.companion.pages;
-                    let progress = ((now_secs - s.started_at)
-                        / (s.expires_at - s.started_at).max(0.001))
-                    .clamp(0.0, 1.0);
-                    let i = ((progress * pages.len() as f64) as usize)
-                        .min(pages.len().saturating_sub(1));
-                    pages.get(i).unwrap_or(&s.text).clone()
-                })
-                .or_else(|| {
-                    self.companion.tell.waiting.map(|_| {
-                        match self.companion.mood {
-                            CompanionMood::Alert => "No reply yet",
-                            CompanionMood::Thinking => "Waiting for a reply",
-                            _ => "Message received",
-                        }
-                        .to_owned()
-                    })
-                }),
+            speech: active_page,
             speaking: self
                 .companion
                 .speech
@@ -230,6 +296,17 @@ impl Editor {
             look_dir: look,
             legibility: self.companion.last_placement.legibility,
             adaptive_text_scale: cfg.adaptive_text_scale,
+            nod: fx.nod,
+            eyes_up_away: fx.eyes_up_away,
+            thinking_dots: fx.show_dots
+                && self.companion.speech.is_none()
+                && fx.bubble_text.is_none(),
+            proj_size,
+            blur_px,
+            far_away: cfg.far_away,
+            page_index,
+            page_count,
+            separate_bubble,
         };
         if *guard != next {
             *guard = next;

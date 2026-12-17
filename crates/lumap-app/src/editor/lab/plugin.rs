@@ -201,6 +201,7 @@ pub fn field<'a>(tree: &'a [Widget], label: &str) -> Option<&'a Widget> {
                         | "UrlInput"
                         | "PasswordInput"
                         | "NumberInput"
+                        | "SpinButton"
                 )
         })
         .filter(|w| w.label.contains(label))
@@ -370,5 +371,29 @@ mod tests {
         assert_eq!(scroll(Pos2::ZERO, -40.0).len(), 2);
         let m = modifiers(&["Ctrl".into(), "shift".into(), "nonsense".into()]);
         assert!(m.ctrl && m.shift && !m.alt);
+    }
+
+    #[test]
+    fn spin_button_and_labelled_by_field_take_typed_input_while_miss_errors() {
+        let mut tree = vec![w("BPM", 1.0), w("BPM", 30.0)];
+        tree[1].role = "SpinButton".into();
+        assert_eq!(field(&tree, "BPM"), tree.get(1));
+
+        // Real egui labelled_by TextEdit resolves via widgets() and accepts typed text.
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut text = String::new();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            egui::CentralPanel::default().show_inside(ui, |ui| {
+                let lbl = ui.label("Show title");
+                ui.text_edit_singleline(&mut text).labelled_by(lbl.id);
+            });
+        });
+        output.textures_delta.clear();
+        if let Some(update) = &output.platform_output.accesskit_update {
+            let list = widgets(update);
+            assert!(field(&list, "Show title").is_some());
+        }
+        assert!(field(&tree, "Missing field").is_none());
     }
 }

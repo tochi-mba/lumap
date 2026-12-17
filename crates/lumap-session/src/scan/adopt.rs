@@ -2,7 +2,7 @@
 //! a re-align, every surface on it moves from where the old scan saw it to where the new one
 //! does.
 
-use super::{Kind, Phase, ScanSession};
+use super::{Kind, Phase, Purpose, ScanSession};
 use crate::scan::ScanData;
 use crate::state::Editor;
 use lumap_core::geom::Vec2;
@@ -12,14 +12,19 @@ use lumap_vision::realign;
 impl ScanSession {
     /// Keep this capture separate from the room, including on retries.
     pub fn for_spot(&mut self, id: String) {
-        self.spot = Some(id);
+        self.purpose = Purpose::Spot(id);
     }
 
     /// Only return the map to the show that started this capture.
     pub fn finish_spot(&mut self, editor: &Editor) -> Option<(String, Option<ScanData>)> {
-        let id = self.spot.clone()?;
+        let Purpose::Spot(id) = &self.purpose else {
+            return None;
+        };
+        let id = id.clone();
         let map = if self.phase == Phase::Done && self.root == editor.scan_root() {
-            self.scans.drain(..).next()
+            self.scans
+                .drain(..)
+                .max_by(|a, b| a.stats.coverage.total_cmp(&b.stats.coverage))
         } else {
             None
         };
@@ -29,7 +34,7 @@ impl ScanSession {
     /// Adopts finished scans into the show: re-aligns surfaces when asked, points each
     /// projector at its scan folder (one undo step) and hands the scans to the store.
     pub fn adopt(&mut self, editor: &mut Editor) -> usize {
-        if self.spot.is_some() || self.phase != Phase::Done {
+        if self.purpose != Purpose::Room || self.phase != Phase::Done {
             return 0;
         }
         let scans = std::mem::take(&mut self.scans);

@@ -2,7 +2,7 @@
 //! of its own while the next projector is photographed. A careful scan is decoded with the
 //! careful thresholds and laid over the projector's earlier scan (see `careful`).
 
-use super::{DriftReport, Finished, Kind, Phase, ScanSession};
+use super::{DriftReport, Finished, Kind, Phase, Purpose, ScanSession};
 use crate::scan::multicam::MultiCamCapture;
 use crate::scan::times::How;
 use crate::scan::ScanData;
@@ -20,13 +20,20 @@ impl ScanSession {
         let (tx, rx) = channel();
         self.workers.push(rx);
         let kind = self.kind;
-        let spot = self.spot.is_some();
+        let spot_id = match &self.purpose {
+            Purpose::Room => None,
+            Purpose::Spot(id) => Some(id.clone()),
+        };
+        let spot = spot_id.is_some();
         let careful = !spot && self.careful && kind != Kind::Drift;
         if careful {
             self.carefully.push(id.to_string());
         }
         let camera = self.camera.clone();
-        let folder = self.root.join(id);
+        let folder = match &spot_id {
+            Some(spot_id) => crate::scan::walkaround_store::folder(&self.root).join(spot_id),
+            None => self.root.join(id),
+        };
         let id = id.to_string();
         let old = editor.scans.get(&id);
         let multicam = self.multicam.take();

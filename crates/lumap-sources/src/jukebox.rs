@@ -425,11 +425,22 @@ impl Jukebox {
         }
         let plan = after.segments();
         let count = self.sounding.len();
-        self.sounding.retain(|s| {
-            let index = s.segment.track;
-            plan.contains(&s.segment)
-                && before.tracks.get(index).map(|t| &t.path)
-                    == after.tracks.get(index).map(|t| &t.path)
+        self.sounding.retain_mut(|s| {
+            let Some(old_path) = before.tracks.get(s.segment.track).map(|t| &t.path) else {
+                return false;
+            };
+            let matched = plan.iter().find(|seg| {
+                after.tracks.get(seg.track).map(|t| &t.path) == Some(old_path)
+                    && (seg.start - s.segment.start).abs() < 1e-9
+                    && (seg.end - s.segment.end).abs() < 1e-9
+                    && (seg.fade_in - s.segment.fade_in).abs() < 1e-9
+            });
+            if let Some(seg) = matched {
+                s.segment = *seg;
+                true
+            } else {
+                false
+            }
         });
         self.done.clear();
         self.trouble = None;

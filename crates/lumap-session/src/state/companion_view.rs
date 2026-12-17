@@ -56,7 +56,6 @@ pub(super) fn speak_text_async(text: &str) {
     let clean: String = text
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
-        .take(240)
         .collect();
     if clean.trim().is_empty() {
         return;
@@ -69,29 +68,72 @@ pub(super) fn speak_text_async(text: &str) {
         .ok();
 }
 
+/// True when `source_id` refers only to built-in/procedural/public art rather than personal media.
+fn source_is_public(project: &lumap_core::project::Project, source_id: &str, depth: usize) -> bool {
+    use lumap_core::project::{SourceKind, WidgetKind};
+    if source_id.starts_with("__") {
+        return true;
+    }
+    if let Some(source) = project.source(source_id) {
+        return match &source.kind {
+            SourceKind::Solid { .. }
+            | SourceKind::TestPattern { .. }
+            | SourceKind::Clock { .. }
+            | SourceKind::Generator { .. }
+            | SourceKind::Illusion(_)
+            | SourceKind::RoomEdges { .. }
+            | SourceKind::Room { .. }
+            | SourceKind::Paint { .. }
+            | SourceKind::NoticeGlow { .. }
+            | SourceKind::DeviceStatus(_)
+            | SourceKind::NowPlaying(_)
+            | SourceKind::Pet(_) => true,
+            SourceKind::Widget(w) => !matches!(
+                w.kind,
+                WidgetKind::PhotoFrame
+                    | WidgetKind::TodoList
+                    | WidgetKind::DayAgenda
+                    | WidgetKind::MessageBoard
+            ),
+            SourceKind::RoomView { content } if depth < 4 => {
+                source_is_public(project, &content, depth + 1)
+            }
+            SourceKind::Image { .. }
+            | SourceKind::Video { .. }
+            | SourceKind::Sequence { .. }
+            | SourceKind::Camera { .. }
+            | SourceKind::Spout { .. }
+            | SourceKind::Notifications { .. }
+            | SourceKind::RoomView { .. } => false,
+        };
+    }
+    if let Some(rest) = source_id.strip_prefix("ambient-piece-") {
+        if let Some((pid, lid)) = rest.split_once("-layer-") {
+            if let Some(layer_src) = project
+                .ambient
+                .piece(pid)
+                .and_then(|p| p.layers.iter().find(|l| l.id == lid))
+                .map(|l| l.source.as_str())
+            {
+                return source_is_public(project, layer_src, depth + 1);
+            }
+        } else if let Some(piece) = project.ambient.piece(rest) {
+            return source_is_public(project, &piece.source, depth + 1);
+        }
+        return true;
+    }
+    // Any other runtime synthetic draw (`ambient-*` backdrop/glow, etc.) is public.
+    source_id.starts_with(lumap_core::project::OWN_SOURCE)
+}
+
 /// Replace sensitive textures on an inspection copy, before either renderer sees it.
 pub fn hide_personal_media(editor: &Editor, scene: &mut lumap_render::Scene) {
-    use lumap_core::project::SourceKind;
     use lumap_sources::status::canvas::{Canvas, Ink};
     if editor.share_assistant_media {
         return;
     }
     for draw in &mut scene.draws {
-        let public = editor
-            .project
-            .source(&draw.source_id)
-            .is_some_and(|source| {
-                matches!(
-                    &source.kind,
-                    SourceKind::Solid { .. }
-                        | SourceKind::TestPattern { .. }
-                        | SourceKind::Clock { .. }
-                        | SourceKind::Generator { .. }
-                        | SourceKind::Illusion(_)
-                        | SourceKind::RoomEdges { .. }
-                )
-            });
-        if public {
+        if source_is_public(&editor.project, &draw.source_id, 0) {
             continue;
         }
         let mut tile = Canvas::new(256, 128);
@@ -850,6 +892,24 @@ mod tests {
         let mut public = scene.clone();
         hide_personal_media(&editor, &mut public);
         assert!(!std::sync::Arc::ptr_eq(&original, &public.draws[0].frame));
+
+        // Synthetic companion overlays stay visible even when personal pictures are hidden.
+        editor.project.companion.enabled = true;
+        editor.sync_companion_source();
+        let with_comp = crate::helpers::scene_for_companion(&mut editor, &output, true).unwrap();
+        let comp_idx = with_comp
+            .draws
+            .iter()
+            .position(|d| d.source_id == lumap_core::companion::COMPANION_SOURCE_ID)
+            .expect("companion overlay draw");
+        let comp_orig = std::sync::Arc::clone(&with_comp.draws[comp_idx].frame);
+        let mut redacted = with_comp.clone();
+        hide_personal_media(&editor, &mut redacted);
+        assert!(std::sync::Arc::ptr_eq(
+            &comp_orig,
+            &redacted.draws[comp_idx].frame
+        ));
+
         editor.share_assistant_media = true;
         hide_personal_media(&editor, &mut scene);
         assert!(std::sync::Arc::ptr_eq(&original, &scene.draws[0].frame));

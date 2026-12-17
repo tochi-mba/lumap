@@ -423,8 +423,11 @@ impl LabCore {
                     ));
                     return;
                 }
-                // A minimised editor paints no window: the picture is drawn instead.
-                if ctx.input(|i| i.viewport().minimized == Some(true)) {
+                // A minimised editor paints no window, and private media stays redacted when
+                // `share_assistant_media` is off: render through the redacted software pass.
+                if !app.editor.share_assistant_media
+                    || ctx.input(|i| i.viewport().minimized == Some(true))
+                {
                     drawn::answer(app, &id, pending);
                     return;
                 }

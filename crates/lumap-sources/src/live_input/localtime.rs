@@ -227,6 +227,25 @@ pub fn ready() -> bool {
     zone().is_some() || unknown()
 }
 
+/// Waits up to `limit` for the local time zone (or the unknown-zone fallback) to settle.
+pub fn wait_ready(limit: Duration) -> bool {
+    let deadline = Instant::now() + limit;
+    loop {
+        if ready() {
+            return true;
+        }
+        let now = Instant::now();
+        if now >= deadline {
+            return false;
+        }
+        std::thread::sleep(
+            deadline
+                .saturating_duration_since(now)
+                .min(Duration::from_millis(10)),
+        );
+    }
+}
+
 /// Gives the offset the system said the last time lumap ran, to go by if it does not answer.
 pub fn remember(offset: i32) {
     if let Ok(mut k) = known().lock() {

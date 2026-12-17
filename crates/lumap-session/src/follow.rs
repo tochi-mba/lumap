@@ -464,20 +464,44 @@ pub fn refit_from_alert(editor: &mut Editor, alert: &MovedAlert) {
     editor.status = format!("Re-fitted {} ambient surfaces", alert.projector);
 }
 
+fn camera_quad_for(scan: &ScanData, proj_quad: [Vec2; 4]) -> Option<[Vec2; 4]> {
+    let pw = f64::from(scan.map.proj_w.max(1));
+    let ph = f64::from(scan.map.proj_h.max(1));
+    let cw = f64::from(scan.corr.cam_w.max(1));
+    let ch = f64::from(scan.corr.cam_h.max(1));
+    let mut out = [Vec2::ZERO; 4];
+    for (i, c) in proj_quad.iter().enumerate() {
+        let cam = scan.map.sample(Vec2::new(c.x * pw, c.y * ph))?;
+        out[i] = Vec2::new(cam.x / cw, cam.y / ch);
+    }
+    Some(out)
+}
+
 /// Applies `"Apply redesign"` from a [`MovedAlert`]: warps each affected surface onto its proposed
 /// candidate face, updates `face_anchor`, and re-enables stopped pieces.
 pub fn apply_redesign(editor: &mut Editor, alert: &MovedAlert) {
     let proposals = alert.proposals.clone();
     let stopped = alert.stopped_pieces.clone();
+    let cam_quads: Vec<[Vec2; 4]> = {
+        let scan = editor.scans.get(&alert.projector);
+        proposals
+            .iter()
+            .map(|prop| {
+                scan.as_ref()
+                    .and_then(|s| camera_quad_for(s, prop.target_quad))
+                    .unwrap_or(prop.target_quad)
+            })
+            .collect()
+    };
     editor.edit(|p| {
-        for prop in &proposals {
+        for (prop, camera_quad) in proposals.iter().zip(cam_quads) {
             if let Some(s) = p.surface_mut(&prop.surface_id) {
                 s.warp = WarpKind::Quad(lumap_core::warp::Quad {
                     corners: prop.target_quad,
                 });
                 s.face_anchor = Some(FaceAnchor {
                     name: prop.target_face.clone(),
-                    camera_quad: prop.target_quad,
+                    camera_quad,
                     area: surface_area_norm(&prop.target_quad),
                 });
             }
@@ -649,5 +673,98 @@ mod tests {
         // Another projector's surfaces are not looked at.
         assert!(fallen_faces(&e, "right", -300.0, 0.0).is_empty());
         assert!(fallen_faces(&e, "nowhere", -300.0, 0.0).is_empty());
+    }
+
+    #[test]
+    fn bezier_mesh_refit_preserves_mesh_and_redesign_stores_camera_quad() {
+        use lumap_core::warp::BezierMesh;
+        use lumap_vision::follow::RedesignProposal;
+
+        let mut p = demo_project();
+        let out_id = p.outputs[0].id.clone();
+        let src_id = p.sources[0].id.clone();
+        let mut mesh = BezierMesh::flat(2, 1).unwrap();
+        // Keep mesh inside [0, 1]^2 with room to shift left by 8 px.
+        for pt in &mut mesh.control_points {
+            pt.x = 0.2 + pt.x * 0.5;
+            pt.y = 0.2 + pt.y * 0.5;
+        }
+        let s = p.surfaces.iter_mut().find(|s| s.id == "wall-left").unwrap();
+        s.warp = WarpKind::Bezier(mesh.clone());
+        s.face_anchor = Some(FaceAnchor {
+            name: "wall-left".into(),
+            camera_quad: [Vec2::ZERO; 4],
+            area: 0.25,
+        });
+        p.ambient.put(Piece::new("leaves", "wall-left", &src_id));
+        let mut e = Editor::new(p, None);
+
+        let before_x = match &e.project.surface("wall-left").unwrap().warp {
+            WarpKind::Bezier(b) => b.control_points[0].x,
+            WarpKind::Quad(_) => panic!("expected Bezier"),
+        };
+        let outcome = evaluate_slide(&mut e, &out_id, 8.0, 0.0, Vec::new(), &[]);
+        assert!(matches!(
+            outcome,
+            FollowOutcome::AutoRefitted { surfaces: 1, .. }
+        ));
+        match &e.project.surface("wall-left").unwrap().warp {
+            WarpKind::Bezier(b) => {
+                assert_eq!(b.control_points.len(), mesh.control_points.len());
+                let pw = f64::from(e.project.output(&out_id).unwrap().width);
+                assert!((b.control_points[0].x - (before_x - 8.0 / pw)).abs() < 1e-6);
+            }
+            WarpKind::Quad(_) => panic!("mesh turned into quad"),
+        }
+
+        // Redesign stores camera-space quad from the scan's correspondence map, distinct from
+        // projector-space target_quad when projector and camera differ.
+        let scan = crate::scan::leaning_scan(&out_id);
+        let cw = f64::from(scan.corr.cam_w);
+        let ch = f64::from(scan.corr.cam_h);
+        let target_quad = [
+            Vec2::new(0.2, 0.2),
+            Vec2::new(0.6, 0.2),
+            Vec2::new(0.6, 0.6),
+            Vec2::new(0.2, 0.6),
+        ];
+        let expected_cam = scan
+            .map
+            .sample(Vec2::new(
+                target_quad[0].x * f64::from(scan.map.proj_w),
+                target_quad[0].y * f64::from(scan.map.proj_h),
+            ))
+            .unwrap();
+        e.scans.put(scan);
+        let alert = MovedAlert {
+            projector: out_id,
+            dx_proj: 40.0,
+            dy_proj: 0.0,
+            px: 40.0,
+            missing_faces: Vec::new(),
+            stopped_pieces: vec!["leaves".into()],
+            proposals: vec![RedesignProposal {
+                piece_id: "leaves".into(),
+                surface_id: "wall-left".into(),
+                target_face: "door-panel".into(),
+                target_quad,
+                score: 0.9,
+            }],
+            wizard_open: false,
+        };
+        apply_redesign(&mut e, &alert);
+        let anchor = e
+            .project
+            .surface("wall-left")
+            .unwrap()
+            .face_anchor
+            .as_ref()
+            .unwrap();
+        assert!((anchor.camera_quad[0].x - expected_cam.x / cw).abs() < 1e-6);
+        assert!((anchor.camera_quad[0].y - expected_cam.y / ch).abs() < 1e-6);
+        assert!(
+            (anchor.camera_quad[0] - target_quad[0]).length() > 0.01,
+            "camera_quad must differ from projector target_quad"
+        );
     }
 }

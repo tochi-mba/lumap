@@ -54,6 +54,14 @@ class El {
     this.src = '';
   }
 
+  get isConnected() {
+    if (this.tagName === 'BODY') return true;
+    for (let node = this.parentNode; node; node = node.parentNode) {
+      if (node.tagName === 'BODY') return true;
+    }
+    return false;
+  }
+
   get classList() {
     const read = () => this.className.split(/\s+/).filter(Boolean);
     const write = names => { this.className = names.join(' '); };
@@ -331,6 +339,10 @@ export function load(options = {}) {
     if (!map.has(type)) map.set(type, []);
     map.get(type).push(listener);
   };
+  const unlisten = map => (type, listener) => {
+    const arr = map.get(type);
+    if (arr) map.set(type, arr.filter(fn => fn !== listener));
+  };
   const emit = map => type => (map.get(type) || []).slice().forEach(listener => listener({ type }));
 
   class FakeStream {
@@ -462,8 +474,24 @@ export function load(options = {}) {
       },
     };
   }
-  const windowObject = { addEventListener: listen(heard.window) };
-  if (options.speech) windowObject.webkitSpeechRecognition = FakeRecognition;
+  const windowObject = {
+    addEventListener: listen(heard.window),
+    removeEventListener: unlisten(heard.window),
+  };
+  if (options.speech) {
+    windowObject.webkitSpeechRecognition = class extends FakeRecognition {
+      constructor() {
+        super();
+        if (options.speech === 'local-throws') {
+          Object.defineProperty(this, 'processLocally', {
+            configurable: true,
+            get: () => false,
+            set: () => { throw new Error('local blocked'); },
+          });
+        }
+      }
+    };
+  }
   if (options.secure !== undefined) windowObject.isSecureContext = Boolean(options.secure);
 
   const sandbox = {

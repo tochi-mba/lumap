@@ -1,12 +1,26 @@
-use crate::editor::Editor;
+use crate::editor::camera::{fakes::listed, CameraHub};
+use crate::editor::scan::{leaning_scan, walkaround_store, Kind, Purpose, ScanSession};
+use crate::editor::{Editor, Pending};
 use eframe::egui;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use lumap_core::project::demo_project;
+use lumap_sources::live_input::camera::FakeCamera;
+use lumap_vision::walkaround_sample::Unplaced;
+use std::sync::Arc;
+use std::time::Instant;
 
 #[test]
-fn walkaround_ui_captures_spots_marks_seat_and_flies_to_seat() {
-    let app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+fn walkaround_refuses_empty_camera_then_captures_marks_seat_and_flies() {
+    let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+    app.panels.home = false;
+    let empty_cam = Arc::new(FakeCamera::new(
+        Vec::new(),
+        15,
+        Arc::new(|_| unreachable!()),
+    ));
+    app.editor.cameras = Arc::clone(&empty_cam) as _;
+    app.camera = listed(CameraHub::new(empty_cam));
     let mut h = Harness::builder()
         .with_size(egui::Vec2::new(1400.0, 900.0))
         .build_ui_state(|ui, app: &mut crate::editor::LumapApp| app.frame(ui), app);
@@ -23,10 +37,30 @@ fn walkaround_ui_captures_spots_marks_seat_and_flies_to_seat() {
 
     click_label(&mut h, "Rig");
     click_label(&mut h, "Use walkaround");
-    assert!(
-        h.state().panels.walkaround.enabled,
-        "Walkaround mode checkbox should enable WalkaroundState"
+    assert!(h.state().panels.walkaround.enabled);
+
+    // With no camera picture, the spot list stays empty and the card says why.
+    click_label(&mut h, "Take photo from here");
+    assert!(h.state().panels.walkaround.spots.is_empty());
+    assert_eq!(
+        h.state().panels.walkaround.status,
+        Unplaced::NoPicture.says()
     );
+    assert!(h.query_by_label(Unplaced::NoPicture.says()).is_some());
+
+    // Once a camera sends frames, capturing adds spot-1.
+    let cam = Arc::new(FakeCamera::solid("Cam", 64, 36, [120, 120, 120, 255]));
+    {
+        let st = h.state_mut();
+        st.editor.project.camera.device = "Cam".into();
+        st.editor.cameras = Arc::clone(&cam) as _;
+        st.camera = listed(CameraHub::new(Arc::clone(&cam) as _));
+        let _ = st.camera.ensure("Cam", Instant::now());
+    }
+    for _ in 0..8 {
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     click_label(&mut h, "Take photo from here");
     assert_eq!(h.state().panels.walkaround.spots.len(), 1);
 
@@ -40,7 +74,6 @@ fn walkaround_ui_captures_spots_marks_seat_and_flies_to_seat() {
             .first()
             .map(|v| v.id.as_str()),
         Some("spot-1"),
-        "marking Walkaround seat should sync into Project::viewpoints"
     );
 
     click_label(&mut h, "View from seat");
@@ -48,4 +81,178 @@ fn walkaround_ui_captures_spots_marks_seat_and_flies_to_seat() {
         h.state().panels.walkaround.preview.active_seat.as_deref(),
         Some("spot-1")
     );
+}
+
+#[test]
+fn spot_scan_leaves_room_scan_photo_and_found_surfaces_unchanged() {
+    let mut editor = Editor::new(demo_project(), None);
+    let out_id = editor.project.outputs[0].id.clone();
+    editor.project.outputs[0].scan = Some("scans/orig".into());
+    let scan = leaning_scan(&out_id);
+    let orig_photo = scan.photo.data.clone();
+    let orig_found = scan.found.len();
+    editor.scans.put(scan);
+
+    let mut session = ScanSession::start(
+        Kind::Full,
+        &editor,
+        std::slice::from_ref(&out_id),
+        "Cam",
+        editor.scan_root(),
+        Instant::now(),
+    );
+    session.for_spot("spot-1".into());
+    session.set_done_for_test();
+
+    assert_eq!(session.purpose(), &Purpose::Spot("spot-1".into()));
+    assert_eq!(session.adopt(&mut editor), 0);
+    assert_eq!(
+        editor.project.outputs[0].scan.as_deref(),
+        Some("scans/orig")
+    );
+    let current = editor.scans.get(&out_id).unwrap();
+    assert_eq!(current.photo.data, orig_photo);
+    assert_eq!(current.found.len(), orig_found);
+}
+
+#[test]
+fn switching_shows_preserves_target_shows_existing_spots_on_disk() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path_a = tmp.path().join("show-a.lumap.toml");
+    let path_b = tmp.path().join("show-b.lumap.toml");
+    demo_project().save(&path_a).unwrap();
+    demo_project().save(&path_b).unwrap();
+
+    // Show B already has two saved spots on disk.
+    let dir_b = walkaround_store::folder(&lumap_session::scan::scan_root(&path_b));
+    let mut existing = vec![
+        lumap_vision::walkaround::WalkaroundSpot {
+            id: "spot-1".into(),
+            label: "Spot 1".into(),
+            azimuth_deg: 0.0,
+            is_seat: false,
+            lag_ms: 0,
+            lift_levels: 40.0,
+            corr: lumap_vision::correspondence::Correspondence {
+                cam_w: 8,
+                cam_h: 8,
+                proj_w: 8,
+                proj_h: 8,
+                proj: vec![[f32::NAN; 2]; 64],
+                confidence: vec![0; 64],
+                band: Vec::new(),
+            },
+            white: lumap_vision::Gray::from_fn(8, 8, |_, _| 20),
+            black: lumap_vision::Gray::from_fn(8, 8, |_, _| 10),
+            coverage: 0.0,
+        },
+        lumap_vision::walkaround::WalkaroundSpot {
+            id: "spot-2".into(),
+            label: "Spot 2".into(),
+            azimuth_deg: 0.0,
+            is_seat: false,
+            lag_ms: 0,
+            lift_levels: 40.0,
+            corr: lumap_vision::correspondence::Correspondence {
+                cam_w: 8,
+                cam_h: 8,
+                proj_w: 8,
+                proj_h: 8,
+                proj: vec![[f32::NAN; 2]; 64],
+                confidence: vec![0; 64],
+                band: Vec::new(),
+            },
+            white: lumap_vision::Gray::from_fn(8, 8, |_, _| 40),
+            black: lumap_vision::Gray::from_fn(8, 8, |_, _| 10),
+            coverage: 0.0,
+        },
+    ];
+    existing[0].white.data[0] = 21;
+    walkaround_store::save(&dir_b, &existing).unwrap();
+
+    let cam = Arc::new(FakeCamera::solid("Cam", 32, 18, [180, 180, 180, 255]));
+    let mut editor = Editor::open_with(&path_a, Arc::clone(&cam) as _).unwrap();
+    editor.project.camera.device = "Cam".into();
+    let mut app = crate::editor::ui_tests::app(editor);
+    app.panels.home = false;
+    app.camera = listed(CameraHub::new(Arc::clone(&cam) as _));
+    let _ = app.camera.ensure("Cam", Instant::now());
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(1400.0, 900.0))
+        .build_ui_state(|ui, app: &mut crate::editor::LumapApp| app.frame(ui), app);
+    crate::theme::apply(&h.ctx);
+    for _ in 0..8 {
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+
+    h.get_by_label("Rig").click();
+    h.run_steps(4);
+    h.get_by_label("Use walkaround").scroll_to_me();
+    h.run_steps(4);
+    h.get_by_label("Use walkaround").click();
+    for _ in 0..8 {
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.get_by_label("Take photo from here").scroll_to_me();
+    h.run_steps(4);
+    h.get_by_label("Take photo from here").click();
+    h.run_steps(4);
+    assert_eq!(h.state().panels.walkaround.spots.len(), 1);
+
+    // Open Show B and take another photo: B's two earlier spots must still exist on disk.
+    assert!(h.state_mut().perform(Pending::Open(path_b.clone())));
+    {
+        let st = h.state_mut();
+        st.editor.project.camera.device = "Cam".into();
+        st.camera = listed(CameraHub::new(Arc::clone(&cam) as _));
+        let _ = st.camera.ensure("Cam", Instant::now());
+        st.panels.walkaround.enabled = true;
+    }
+    h.get_by_label("Rig").click();
+    for _ in 0..8 {
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.get_by_label("Take photo from here").scroll_to_me();
+    h.run_steps(4);
+    h.get_by_label("Take photo from here").click();
+    h.run_steps(4);
+    assert_eq!(walkaround_store::load(&dir_b).len(), 3);
+}
+
+#[test]
+fn cancelled_spot_scan_ends_wait_and_offers_try_again() {
+    let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+    app.panels.home = false;
+    let out_id = app.editor.project.outputs[0].id.clone();
+    let mut session = ScanSession::start(
+        Kind::Full,
+        &app.editor,
+        std::slice::from_ref(&out_id),
+        "Cam",
+        app.editor.scan_root(),
+        Instant::now(),
+    );
+    session.for_spot("spot-1".into());
+    app.scan = Some(session);
+    app.panels.walkaround.enabled = true;
+    app.panels.walkaround.pending_scan = Some(("spot-1".into(), 1));
+    app.cancel_scan();
+
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(1400.0, 900.0))
+        .build_ui_state(|ui, app: &mut crate::editor::LumapApp| app.frame(ui), app);
+    crate::theme::apply(&h.ctx);
+    h.run_steps(3);
+    h.get_by_label("Rig").click();
+    h.run_steps(4);
+
+    assert_eq!(
+        h.state().panels.walkaround.pending_scan,
+        Some(("spot-1".into(), 0))
+    );
+    assert!(h.state().panels.walkaround.status.contains("was stopped"));
+    assert!(h.query_by_label("Try again").is_some());
 }

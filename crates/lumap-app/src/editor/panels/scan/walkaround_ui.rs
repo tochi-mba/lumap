@@ -17,15 +17,19 @@ use std::sync::Arc;
 /// What the camera sees from where it stands now, and the wall's map from there when its
 /// picture matches a scan's own photo (see [`walkaround_sample`]). A spot is never handed
 /// another place's map or a made-up one: a camera that has moved gets its photo and no map.
-fn sample_spot_frames(editor: &Editor, hub: &mut CameraHub) -> SpotSample {
+fn active_camera(editor: &Editor, hub: &mut CameraHub) -> Option<String> {
     let chosen = editor.project.camera.main_camera();
-    let device = if chosen.is_empty() {
+    if chosen.is_empty() {
         hub.devices().first().map(|d| d.name.clone())
     } else {
         Some(chosen)
-    };
+    }
+}
+
+fn sample_spot_frames(editor: &Editor, hub: &mut CameraHub) -> SpotSample {
+    let device = active_camera(editor, hub);
     let live = device
-        .and_then(|dev| hub.stream(&dev).and_then(|s| s.latest()))
+        .and_then(|dev| hub.latest(&dev, std::time::Instant::now()))
         .map(|frame| Gray::from_rgba(&super::super::super::camera::to_rgba(&frame)));
     let scans = editor.scans.ready();
     // The scan the camera stands in, if any: the first whose photo the picture matches.
@@ -49,6 +53,8 @@ fn sample_spot_frames(editor: &Editor, hub: &mut CameraHub) -> SpotSample {
 
 /// How many walkaround spots give a good 3D view of the room.
 const TARGET_SPOTS: usize = 3;
+/// Button label for saving the camera's current spot.
+const TAKE_PHOTO: &str = "Take photo from here";
 
 /// Renders the Walkaround controls and the top-down room map inside Setup.
 pub fn section(
@@ -82,23 +88,15 @@ pub fn section(
             if !wk.enabled {
                 return;
             }
+            if let Some(dev) = active_camera(editor, hub) {
+                let _ = hub.ensure(&dev, std::time::Instant::now());
+            }
             let current = editor.path.as_ref().map(|_| spots_folder(editor));
             if wk.loaded != current {
                 *wk = WalkaroundState::default();
                 wk.enabled = true;
                 state.walk_depth = WalkDepth::default();
                 load_saved(editor, wk);
-            }
-            if !wk.status.is_empty() {
-                ui.label(&wk.status);
-            }
-            if wk
-                .pending_scan
-                .as_ref()
-                .is_some_and(|(_, asked)| *asked != 0)
-            {
-                scan_here_row(ui, wk, actions);
-                return;
             }
             let mut remove = None;
             for spot in &wk.spots {
@@ -107,7 +105,12 @@ pub fn section(
                     if spot.coverage <= 0.0 && ui.small_button("Map this spot").clicked() {
                         wk.pending_scan = Some((spot.id.clone(), 0));
                     }
-                    if ui.small_button("Remove").clicked() {
+                    if crate::theme::named(
+                        ui.small_button("Remove"),
+                        &format!("Remove {}", spot.label),
+                    )
+                    .clicked()
+                    {
                         remove = Some(spot.id.clone());
                     }
                 });
@@ -119,14 +122,25 @@ pub fn section(
                         return;
                     }
                 }
+                let was_seat = wk
+                    .spots
+                    .iter()
+                    .find(|s| s.id == id)
+                    .is_some_and(|s| s.is_seat);
                 wk.spots.retain(|s| s.id != id);
+                if was_seat {
+                    editor.remove_viewpoint(&id);
+                }
                 wk.pending_scan = None;
                 wk.refresh();
                 state.walk_depth = WalkDepth::default();
-                wk.status = format!("Removed {id}.");
+                wk.status = format!("Removed {}.", id.replace('-', " "));
             }
             capture_row(ui, editor, hub, wk);
             scan_here_row(ui, wk, actions);
+            if !wk.status.is_empty() {
+                ui.add(egui::Label::new(RichText::new(&wk.status).weak().small()).wrap());
+            }
             check_result(ui, wk);
             for line in &wk.fused {
                 ui.add(egui::Label::new(RichText::new(line).weak().small()).wrap());
@@ -214,7 +228,7 @@ fn capture_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, wk: &mut
                 wk.check_spot(&spot.white, &spot.black, &[]);
             }
         }
-        if crate::theme::primary_button(ui, "Take photo from here")
+        if crate::theme::primary_button(ui, TAKE_PHOTO)
             .on_hover_text(
                 "Saves what the camera sees from where it stands now. Then move to the next \
                  spot shown below.",
@@ -330,20 +344,28 @@ fn scan_here_row(ui: &mut egui::Ui, wk: &mut WalkaroundState, actions: &mut Acti
     };
     if asked > 0 {
         ui.label(
-            RichText::new(format!("Waiting for the scan from {id}..."))
-                .weak()
-                .small(),
+            RichText::new(format!(
+                "Waiting for the scan from {}...",
+                id.replace('-', " ")
+            ))
+            .weak()
+            .small(),
         );
         return;
     }
     ui.horizontal_wrapped(|ui| {
-        if crate::theme::primary_button(ui, "Scan from this spot")
+        let button_label = if wk.status.contains("was stopped") {
+            "Try again"
+        } else {
+            "Scan from this spot"
+        };
+        if crate::theme::primary_button(ui, button_label)
             .on_hover_text(
                 "Scans the room with the camera where it stands now: the photo spot gets its own map of the wall",
             )
             .clicked()
         {
-            actions.scan_spot=Some(id.clone());
+            actions.scan_spot = Some(id.clone());
             actions.scan = Some((Kind::Full, None));
         }
         if ui.small_button("Not now").clicked() {
@@ -361,12 +383,24 @@ fn check_result(ui: &mut egui::Ui, wk: &WalkaroundState) {
     let Some(chk) = &wk.last_check else {
         return;
     };
-    let (col, head) = if chk.good_spot {
-        (crate::theme::SIGNAL, "Good spot - take the photo")
+    let (icon, col, head) = if chk.good_spot {
+        (
+            crate::theme::icons::Icon::Check,
+            crate::theme::SIGNAL,
+            "Good spot - take the photo",
+        )
     } else {
-        (crate::theme::WARNING, "Not great here - see below")
+        (
+            crate::theme::icons::Icon::Warning,
+            crate::theme::WARNING,
+            "Not great here - see below",
+        )
     };
-    ui.colored_label(col, head);
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+        crate::theme::icons::paint_icon(ui.painter(), rect, icon, col);
+        ui.colored_label(col, head);
+    });
     for w in &chk.warnings {
         ui.add(egui::Label::new(RichText::new(w).weak().small()).wrap());
     }
@@ -385,9 +419,9 @@ fn next_step(ui: &mut egui::Ui, wk: &WalkaroundState) {
     } else if wk.spots.is_empty() {
         ui.add(
             egui::Label::new(
-                RichText::new(
-                    "Start in front of the wall: aim the camera at it and press Take photo.",
-                )
+                RichText::new(format!(
+                    "Start in front of the wall: aim the camera at it and press {TAKE_PHOTO}."
+                ))
                 .weak()
                 .small(),
             )

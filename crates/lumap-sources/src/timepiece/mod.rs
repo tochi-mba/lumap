@@ -46,6 +46,10 @@ pub trait WallClock: Send {
     }
     /// Seconds since local midnight, `0..86400`.
     fn seconds_of_day(&mut self) -> f64;
+    /// Local time zone offset east of UTC in seconds.
+    fn utc_offset(&mut self) -> i32 {
+        0
+    }
     /// Seconds since 1970 in UTC, for the date (the sun horizon's sunrise and sunset). The
     /// computer's clock unless the clock says otherwise.
     fn unix_secs(&mut self) -> i64 {
@@ -68,6 +72,9 @@ impl WallClock for SystemClock {
             .duration_since(UNIX_EPOCH)
             .map_or(0.0, |d| d.as_secs_f64());
         (utc + f64::from(crate::live_input::localtime::utc_offset())).rem_euclid(DAY)
+    }
+    fn utc_offset(&mut self) -> i32 {
+        crate::live_input::localtime::utc_offset()
     }
 }
 
@@ -579,7 +586,7 @@ impl ClockSource {
     /// Works out today's sunrise and sunset again when the day or the place has changed since
     /// they were last worked out (only the sun horizon asks).
     fn refresh_sun(&mut self) {
-        let offset = crate::live_input::localtime::utc_offset();
+        let offset = self.clock.utc_offset();
         let unix = self.clock.unix_secs();
         let day = (unix + i64::from(offset)).div_euclid(86_400);
         if self.sun_for == Some((day, self.place)) {

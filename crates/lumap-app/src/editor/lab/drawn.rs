@@ -48,3 +48,75 @@ pub fn answer(app: &mut LumapApp, id: &str, pending: Pending) {
         pending.reply(images::png_reply(w, h, img.into_raw()));
     });
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::editor::Editor;
+    use lumap_control::lab::{LabRequest, Pending, Reply};
+    use lumap_core::project::{demo_project, GeneratorKind, Source, SourceKind};
+    use lumap_sources::Frame;
+    use std::time::Duration;
+
+    #[test]
+    fn lab_projector_png_redacts_private_images_until_shared() {
+        let mut proj = demo_project();
+        let dir = tempfile::tempdir().unwrap();
+        let img_path = dir.path().join("private.png");
+        let mut raw = image::RgbaImage::new(16, 16);
+        for p in raw.pixels_mut() {
+            *p = image::Rgba([240, 20, 20, 255]);
+        }
+        raw.save(&img_path).unwrap();
+        proj.sources.push(Source {
+            id: "priv".into(),
+            kind: SourceKind::Image {
+                path: img_path.to_string_lossy().into_owned(),
+            },
+        });
+        proj.sources.push(Source {
+            id: "gen".into(),
+            kind: SourceKind::Generator {
+                pattern: GeneratorKind::Caustics,
+                speed: 1.0,
+                color: [0.0, 0.9, 1.0, 1.0],
+                audio_reactive: false,
+                beats_per_cycle: None,
+            },
+        });
+        proj.surfaces[0].source = "priv".into();
+        if proj.surfaces.len() > 1 {
+            proj.surfaces[1].source = "gen".into();
+        }
+        let mut editor = Editor::new(proj, None);
+        editor.open_sources();
+        let out_id = editor.project.outputs[0].id.clone();
+
+        // When share_assistant_media is false, scene inspection replaces personal image pixels.
+        let mut app = crate::editor::ui_tests::app(editor);
+        app.editor.sources.insert(
+            "priv".into(),
+            Box::new(Frame::solid(16, 16, [240, 20, 20, 255])),
+        );
+        let (pending, rx) = Pending::new(LabRequest::Projector { id: out_id.clone() });
+        answer(&mut app, &out_id, pending);
+        let Reply::Png(bytes) = rx.recv_timeout(Duration::from_secs(3)).unwrap() else {
+            panic!("expected PNG reply");
+        };
+        let decoded = image::load_from_memory(&bytes).unwrap().to_rgba8();
+        assert!(!decoded
+            .pixels()
+            .any(|p| p[0] > 210 && p[1] < 40 && p[2] < 40));
+
+        // When share_assistant_media is true, the original photo is included.
+        app.editor.share_assistant_media = true;
+        let (pending2, rx2) = Pending::new(LabRequest::Projector { id: out_id.clone() });
+        answer(&mut app, &out_id, pending2);
+        let Reply::Png(bytes2) = rx2.recv_timeout(Duration::from_secs(3)).unwrap() else {
+            panic!("expected PNG reply");
+        };
+        let decoded2 = image::load_from_memory(&bytes2).unwrap().to_rgba8();
+        assert!(decoded2.pixels().any(|p| p[0] > 180 && p[1] < 60));
+    }
+}

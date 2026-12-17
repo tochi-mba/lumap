@@ -9,6 +9,7 @@ type Apply = Box<dyn FnOnce(&mut LumapApp) + Send>;
 pub(super) struct PendingFile {
     reply: Receiver<Apply>,
     project: Option<std::path::PathBuf>,
+    session_id: u64,
 }
 
 impl LumapApp {
@@ -36,6 +37,7 @@ impl LumapApp {
                 self.panels.choosing = Some(PendingFile {
                     reply,
                     project: self.editor.path.clone(),
+                    session_id: self.editor.session_id,
                 });
                 self.editor.status = "Choose a file in the box".into();
             }
@@ -59,7 +61,10 @@ impl LumapApp {
                 if self.editor.status == "Choose a file in the box" {
                     self.editor.status.clear();
                 }
-                if self.editor.show_mode || self.editor.path != pending.project {
+                if self.editor.show_mode
+                    || self.editor.session_id != pending.session_id
+                    || self.editor.path != pending.project
+                {
                     self.editor.status = "The show changed. Choose the file again.".into();
                 } else {
                     apply(self);
@@ -71,7 +76,7 @@ impl LumapApp {
 
 #[cfg(test)]
 #[test]
-fn picker_continuation_waits_without_blocking_frames() {
+fn picker_continuation_waits_without_blocking_frames_and_drops_on_show_switch() {
     let mut app = super::ui_tests::app(super::Editor::new(
         lumap_core::project::demo_project(),
         None,
@@ -80,6 +85,7 @@ fn picker_continuation_waits_without_blocking_frames() {
     app.panels.choosing = Some(PendingFile {
         reply,
         project: app.editor.path.clone(),
+        session_id: app.editor.session_id,
     });
     let ctx = egui::Context::default();
     for _ in 0..10 {
@@ -92,4 +98,21 @@ fn picker_continuation_waits_without_blocking_frames() {
     app.poll_file(&ctx);
     assert_eq!(app.editor.status, "picked");
     assert!(app.panels.choosing.is_none());
+
+    // Switching between two unsaved shows (`path == None`, new `session_id`) discards late results.
+    let (send2, reply2) = sync_channel::<Apply>(1);
+    app.panels.choosing = Some(PendingFile {
+        reply: reply2,
+        project: None,
+        session_id: app.editor.session_id,
+    });
+    app.editor = super::Editor::new(lumap_core::project::demo_project(), None);
+    assert!(send2
+        .send(Box::new(|app| app.editor.status = "wrong-show".into()))
+        .is_ok());
+    app.poll_file(&ctx);
+    assert_eq!(
+        app.editor.status,
+        "The show changed. Choose the file again."
+    );
 }

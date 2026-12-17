@@ -652,22 +652,65 @@ impl Project {
     /// Returns a display copy with the floating AI Companion overlay injected on `output`.
     #[must_use]
     pub fn with_companion(&self, output: &str, center: [f32; 2], size: [f32; 2]) -> Self {
-        let mut surfaces = Vec::with_capacity(self.surfaces.len() + 1);
-        surfaces.extend(self.surfaces.iter().cloned());
-        let hw = f64::from(size[0].clamp(0.06, 0.8)) * 0.5;
-        let hh = f64::from(size[1].clamp(0.06, 0.8)) * 0.5;
+        let (proj_w, proj_h) = self.output(output).map_or((16.0, 9.0), |o| {
+            (f64::from(o.width.max(1)), f64::from(o.height.max(1)))
+        });
+        let mut w_norm = f64::from(size[0].clamp(0.06, 0.8));
+        let mut h_norm = w_norm * (proj_w / proj_h);
+        if h_norm > 0.8 {
+            w_norm *= 0.8 / h_norm;
+            h_norm = 0.8;
+        }
+        let hw = w_norm * 0.5;
+        let hh = h_norm * 0.5;
         let cx = f64::from(center[0]).clamp(hw, 1.0 - hw);
         let cy = f64::from(center[1]).clamp(hh, 1.0 - hh);
+        self.with_overlay_quad(
+            output,
+            crate::companion::COMPANION_SURFACE_ID,
+            crate::companion::COMPANION_SOURCE_ID,
+            [cx - hw, cy - hh, cx + hw, cy + hh],
+            50,
+        )
+    }
+
+    /// Returns a display copy with the wide companion speech-bubble overlay at normalised `[x, y, w, h]`.
+    #[must_use]
+    pub fn with_companion_bubble(&self, output: &str, rect: [f32; 4]) -> Self {
+        let x0 = f64::from(rect[0].clamp(0.0, 0.94));
+        let y0 = f64::from(rect[1].clamp(0.0, 0.94));
+        let x1 = (f64::from(rect[0]) + f64::from(rect[2].clamp(0.06, 1.0))).clamp(x0 + 0.06, 1.0);
+        let y1 = (f64::from(rect[1]) + f64::from(rect[3].clamp(0.04, 0.8))).clamp(y0 + 0.04, 1.0);
+        self.with_overlay_quad(
+            output,
+            crate::companion::COMPANION_BUBBLE_SURFACE_ID,
+            crate::companion::COMPANION_BUBBLE_SOURCE_ID,
+            [x0, y0, x1, y1],
+            51,
+        )
+    }
+
+    fn with_overlay_quad(
+        &self,
+        output: &str,
+        surface_id: &str,
+        source_id: &str,
+        bounds: [f64; 4],
+        z_offset: i32,
+    ) -> Self {
+        let mut surfaces = Vec::with_capacity(self.surfaces.len() + 1);
+        surfaces.extend(self.surfaces.iter().cloned());
         let z = surfaces
             .iter()
             .map(|s| s.z)
             .max()
             .unwrap_or(0)
-            .saturating_add(50);
+            .saturating_add(z_offset);
+        let [x0, y0, x1, y1] = bounds;
         surfaces.push(Surface {
-            id: crate::companion::COMPANION_SURFACE_ID.into(),
+            id: surface_id.into(),
             output: output.into(),
-            source: crate::companion::COMPANION_SOURCE_ID.into(),
+            source: source_id.into(),
             z,
             visible: true,
             opacity: 1.0,
@@ -677,10 +720,10 @@ impl Project {
             crop: Crop::default(),
             warp: WarpKind::Quad(crate::warp::Quad {
                 corners: [
-                    Vec2::new(cx - hw, cy - hh),
-                    Vec2::new(cx + hw, cy - hh),
-                    Vec2::new(cx + hw, cy + hh),
-                    Vec2::new(cx - hw, cy + hh),
+                    Vec2::new(x0, y0),
+                    Vec2::new(x1, y0),
+                    Vec2::new(x1, y1),
+                    Vec2::new(x0, y1),
                 ],
             }),
             masks: Vec::new(),

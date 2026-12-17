@@ -469,6 +469,7 @@ impl Editor {
                 .unwrap_or_else(PoisonError::into_inner)
                 .restart();
             self.game.paused = false;
+            self.game.shared_control = super::game_input::SharedControl::default();
             self.game.release_focus = true;
             self.poll_game_source();
             self.invalidate_frame_scenes();
@@ -561,6 +562,9 @@ impl Editor {
         }
         if std::mem::take(&mut self.game.phone_restart) {
             input.restart = true;
+        }
+        if input.restart {
+            self.game.shared_control = super::game_input::SharedControl::default();
         }
         let aims = self.player_aims();
         if input.player2.is_some() {

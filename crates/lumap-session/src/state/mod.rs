@@ -405,6 +405,8 @@ pub struct Editor {
     pub osc_error: Option<String>,
     /// A timed Master fade to black or back, while one runs, and the level it goes back to.
     pub master_fade: master_fade::MasterRamp,
+    /// Unique per-open-show id so delayed async pickers never land on another unsaved show.
+    pub session_id: u64,
 }
 
 /// Cache key for solar ephemeris lookups.
@@ -494,6 +496,8 @@ impl Editor {
         project.game.controller_location = None;
         crate::scan::beacon::forget_lost(None, &mut project);
         let (sources, status) = Self::open_content(&project, &base, &cameras);
+        static NEXT_SESSION_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let session_id = NEXT_SESSION_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Self {
             project,
             path,
@@ -588,6 +592,7 @@ impl Editor {
             midi_error: None,
             osc_error: None,
             master_fade: master_fade::MasterRamp::default(),
+            session_id,
         }
         .with_sources(sources)
     }

@@ -77,6 +77,7 @@ impl Editor {
         }
         if self.project.companion.enabled {
             shown.insert(lumap_core::companion::COMPANION_SOURCE_ID);
+            shown.insert(lumap_core::companion::COMPANION_BUBBLE_SOURCE_ID);
         }
         if self.project.game.enabled || self.builtin_game_active() {
             shown.insert(lumap_core::game::GAME_SOURCE_ID);

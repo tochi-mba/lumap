@@ -66,6 +66,12 @@ pub fn speak_text(words: &str) {
     }
 }
 
+/// True when the OS GUI toolkit requires native file dialogs to open on the main UI thread.
+#[must_use]
+pub const fn file_dialogs_require_main_thread() -> bool {
+    cfg!(target_os = "macos")
+}
+
 /// The names of this machine's sound outputs that are plugged in, as the operating system
 /// names them (`Speakers (Wireless Controller)`): the names `ffplay` takes in
 /// `SDL_AUDIO_DEVICE_NAME` to play somewhere other than the default output. Listed on Windows

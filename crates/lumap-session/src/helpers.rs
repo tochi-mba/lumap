@@ -115,11 +115,15 @@ fn scene_at(
     });
     let base: &Project = mixed.as_ref().unwrap_or(&editor.project);
     let with_comp = (include_self && editor.companion_active_on(output)).then(|| {
-        base.with_companion(
+        let face = base.with_companion(
             output,
             editor.companion.position,
             editor.companion.screen_size,
-        )
+        );
+        match editor.companion_bubble_rect(output) {
+            Some(rect) => face.with_companion_bubble(output, rect),
+            None => face,
+        }
     });
     let project: &Project = with_comp.as_ref().unwrap_or(base);
     // A rule's surface flash is drawn into the scene itself, so it lands on the surface's

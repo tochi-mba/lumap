@@ -571,4 +571,41 @@ mod tests {
             [0.5, 0.5]
         );
     }
+
+    #[test]
+    fn light_chase_splits_keyboard_and_one_pad_and_resets_on_restart() {
+        let mut e = Editor::new(demo_project(), None);
+        e.start_room_game(lumap_core::arcade::GameKind::LightChase);
+        let t0 = Instant::now();
+        let keys = ArcadeInput {
+            right: true,
+            launch: true,
+            ..Default::default()
+        };
+        let pad = ArcadeInput {
+            axis_x: -0.9,
+            launch: true,
+            ..Default::default()
+        };
+        let routed = e.local_game_input(t0, keys, pad);
+        assert!(routed.right);
+        assert!(routed.player2.is_some());
+        assert!((routed.player2.unwrap().axis_x - (-0.9)).abs() < 1e-6);
+
+        // Step the game cleanly with routed input + restart_builtin_game clears the lock.
+        e.tick_builtin_game(t0 + Duration::from_millis(16), routed);
+        assert!(e.builtin_game_hud().is_some());
+        e.restart_builtin_game();
+        // After restart, pad pressing alone owns seat 1 until another second player joins.
+        let pad_only = e.local_game_input(
+            t0 + Duration::from_millis(500),
+            ArcadeInput::default(),
+            ArcadeInput {
+                axis_x: 0.8,
+                ..Default::default()
+            },
+        );
+        assert!((pad_only.axis_x - 0.8).abs() < 1e-6);
+        assert!(pad_only.player2.is_none());
+    }
 }

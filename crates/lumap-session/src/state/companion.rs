@@ -9,11 +9,14 @@ use super::companion_view::speak_text_async;
 use super::Editor;
 use lumap_core::companion::{
     CompanionCard, CompanionCommand, CompanionConfig, CompanionEvent, CompanionEventKind,
-    CompanionMood, DeadZone, DeadZoneReason, PlacementResult, SafeMap, SafeSpot, SpeechBubble,
-    SurfaceShape, COMPANION_SOURCE_ID, PROTOCOL_VERSION,
+    CompanionMood, CompanionTurn, DeadZone, DeadZoneReason, PlacementResult, SafeMap, SafeSpot,
+    SpeechBubble, SurfaceShape, TurnEffects, TurnState, COMPANION_BUBBLE_SOURCE_ID,
+    COMPANION_SOURCE_ID, PROTOCOL_VERSION,
 };
 use lumap_core::params::ParamValue;
-use lumap_sources::companion::{CompanionFrameSource, CompanionRenderState};
+use lumap_sources::companion::{
+    page_durations, speech_pages, CompanionBubbleSource, CompanionFrameSource, CompanionRenderState,
+};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -36,6 +39,13 @@ pub struct CompanionRuntime {
     /// Ephemeral speech bubble.
     pub speech: Option<SpeechBubble>,
     pub(super) pages: Vec<String>,
+    pub(super) page_durations: Vec<f64>,
+    /// Clock-driven turn state machine (`Heard`, `Thinking`, `Doing`, `Speaking`, `AskedYou`).
+    pub turn: TurnState,
+    /// Latest effects evaluated from [`Self::turn`].
+    pub turn_effects: TurnEffects,
+    /// Latest monotonic clock seen by `tick_companion`, used when external triggers start a turn.
+    pub turn_clock: f64,
     /// Optional structured info card.
     pub card: Option<CompanionCard>,
     /// Last resolution result (whether clamped, reason, legibility, surface).
@@ -89,6 +99,10 @@ impl Default for CompanionRuntime {
             mood: CompanionMood::Neutral,
             speech: None,
             pages: Vec::new(),
+            page_durations: Vec::new(),
+            turn: TurnState::default(),
+            turn_effects: TurnState::default().tick(0.0),
+            turn_clock: 0.0,
             card: None,
             last_placement: PlacementResult::default(),
             safe_map: None,
@@ -137,22 +151,110 @@ impl Editor {
             && self.companion_projector().as_deref() == Some(output)
     }
 
-    /// Registers [`COMPANION_SOURCE_ID`] in `self.sources` when enabled.
+    /// Registers [`COMPANION_SOURCE_ID`] and [`COMPANION_BUBBLE_SOURCE_ID`] when enabled.
     pub fn sync_companion_source(&mut self) {
         if !self.project.companion.enabled {
             self.companion.bound = false;
             self.sources.remove(COMPANION_SOURCE_ID);
+            self.sources.remove(COMPANION_BUBBLE_SOURCE_ID);
             return;
         }
-        if !self.companion.bound || !self.sources.contains(COMPANION_SOURCE_ID) {
+        if !self.companion.bound
+            || !self.sources.contains(COMPANION_SOURCE_ID)
+            || !self.sources.contains(COMPANION_BUBBLE_SOURCE_ID)
+        {
             self.sources.insert(
                 COMPANION_SOURCE_ID.into(),
                 Box::new(CompanionFrameSource::new(Arc::clone(
                     &self.companion.shared,
                 ))),
             );
+            self.sources.insert(
+                COMPANION_BUBBLE_SOURCE_ID.into(),
+                Box::new(CompanionBubbleSource::new(Arc::clone(
+                    &self.companion.shared,
+                ))),
+            );
             self.companion.bound = true;
         }
+    }
+
+    /// Computes where the separate wide speech bubble sits on `output`, falling back to a larger
+    /// mapped surface when the face stands on a narrow surface, or `None` when speech-only is safer.
+    #[must_use]
+    pub fn companion_bubble_rect(&self, output: &str) -> Option<[f32; 4]> {
+        let out = self.project.output(output);
+        let w = out.map_or(1920.0, |o| o.width.max(1) as f32);
+        let h = out.map_or(1080.0, |o| o.height.max(1) as f32);
+        let bw = (self.companion.screen_size[0] * 1.9).clamp(0.44, 0.84);
+        let bh = (bw * (w / h) * (280.0 / 960.0)).clamp(0.11, 0.30);
+
+        let surfaces = self.companion_surface_rects(output);
+        if self.project.companion.stay_on_mapped_surfaces && !surfaces.is_empty() {
+            let cur_rect = self
+                .companion
+                .last_placement
+                .surface
+                .as_deref()
+                .and_then(|sid| surfaces.iter().find(|(id, _)| id == sid))
+                .map(|(_, r)| *r);
+            if cur_rect.is_some_and(|r| r[2] < 0.30 || r[3] < 0.12) {
+                let [px, py] = self.companion.position;
+                let fallback = surfaces
+                    .iter()
+                    .filter(|(_, r)| r[2] >= 0.32 && r[3] >= 0.12)
+                    .min_by(|(_, a), (_, b)| {
+                        let da = (a[0] + a[2] * 0.5 - px).hypot(a[1] + a[3] * 0.5 - py);
+                        let db = (b[0] + b[2] * 0.5 - px).hypot(b[1] + b[3] * 0.5 - py);
+                        da.total_cmp(&db)
+                    });
+                if let Some((_, rect)) = fallback {
+                    let rw = bw.min((rect[2] - 0.02).max(0.28));
+                    let rh = bh.min((rect[3] - 0.02).max(0.10));
+                    let rx = rect[0] + (rect[2] - rw) * 0.5;
+                    let ry = rect[1] + (rect[3] - rh) * 0.5;
+                    return Some([rx.clamp(0.02, 0.98 - rw), ry.clamp(0.02, 0.98 - rh), rw, rh]);
+                }
+                return None;
+            }
+        }
+
+        let [cx, cy] = self.companion.position;
+        let fh = self.companion.screen_size[1];
+        let bx = (cx - bw * 0.5).clamp(0.03, (0.97 - bw).max(0.03));
+        let above = cy - fh * 0.5 - bh - 0.02;
+        let by = if above >= 0.02 {
+            above
+        } else {
+            (cy + fh * 0.5 + 0.02).min(0.98 - bh)
+        };
+        Some([bx, by.max(0.02), bw, bh])
+    }
+
+    /// Speaks a short sentence or streaming fragment aloud when Companion voice is enabled.
+    pub fn speak_companion_fragment(&self, text: &str) {
+        if self.project.companion.enabled && self.project.companion.speak_audio {
+            speak_text_async(text);
+        }
+    }
+
+    fn scanned_companion_aspect(&self, out_id: &str) -> Option<f32> {
+        let scan = self.scans.get(out_id)?;
+        let pw = f64::from(scan.corr.proj_w.max(1));
+        let ph = f64::from(scan.corr.proj_h.max(1));
+        let cx = f64::from(self.companion.position[0]) * pw;
+        let cy = f64::from(self.companion.position[1]) * ph;
+        let d = (pw.min(ph) * 0.04).max(8.0);
+        let a = scan.corr.sample(lumap_core::geom::Vec2::new(cx - d, cy))?;
+        let b = scan.corr.sample(lumap_core::geom::Vec2::new(cx + d, cy))?;
+        let c = scan.corr.sample(lumap_core::geom::Vec2::new(cx, cy - d))?;
+        let e = scan.corr.sample(lumap_core::geom::Vec2::new(cx, cy + d))?;
+        let dx = (b - a).length();
+        let dy = (e - c).length();
+        if dx <= 1e-3 || dy <= 1e-3 {
+            return None;
+        }
+        Some(((dx / dy) as f32).clamp(0.75, 1.35))
     }
 
     /// Normalised `[x, y, w, h]` bounds of visible mapped surfaces on `out_id`.
@@ -202,9 +304,17 @@ impl Editor {
                     .collect()
             })
             .unwrap_or_default();
+        let proj_h = self
+            .project
+            .output(&out_id)
+            .map_or(1080, |o| o.height.max(1));
+        let effective_cfg = CompanionConfig {
+            max_blur_px: SafeMap::blur_limit_for_output(&self.project.companion, proj_h),
+            ..self.project.companion.clone()
+        };
         let map = match &optics {
             Some(opt) => SafeMap::build_shapes(
-                &self.project.companion,
+                &effective_cfg,
                 &surfaces,
                 if self.scans.get(&out_id).is_some_and(|s| s.sharp.width > 0) {
                     Some((opt.blur.width, opt.blur.height, &opt.blur.px))
@@ -214,23 +324,26 @@ impl Editor {
                 Some((opt.blur.width, opt.blur.height, &opt.light)),
                 &clutter_rects,
             ),
-            None => SafeMap::build_shapes(
-                &self.project.companion,
-                &surfaces,
-                None,
-                None,
-                &clutter_rects,
-            ),
+            None => SafeMap::build_shapes(&effective_cfg, &surfaces, None, None, &clutter_rects),
         };
+        let w_req = self.project.companion.screen_size[0].clamp(0.08, 0.65);
         let mut size = [
-            self.project.companion.screen_size[0].clamp(0.08, 0.65),
+            w_req,
             self.project.companion.screen_size[1].clamp(0.08, 0.65),
         ];
         if let Some(out) = self.project.output(&out_id) {
             let w = out.width.max(1) as f32;
             let h = out.height.max(1) as f32;
-            let side = (size[0] * w).min(size[1] * h);
-            size = [side / w, side / h];
+            let mut w_norm = w_req;
+            let mut h_norm = w_norm * (w / h);
+            if let Some(aspect) = self.scanned_companion_aspect(&out_id) {
+                h_norm = (h_norm * aspect).clamp(0.08, 0.72);
+            }
+            if h_norm > 0.65 {
+                w_norm *= 0.65 / h_norm;
+                h_norm = 0.65;
+            }
+            size = [w_norm.clamp(0.08, 0.65), h_norm.clamp(0.08, 0.65)];
         }
         self.companion.screen_size = size;
         self.companion.safe_spots = map.safe_spots(size, 6);
@@ -462,7 +575,12 @@ impl Editor {
             }
             CompanionCommand::SetMood(mood) => {
                 self.companion.tell.waiting = None;
+                self.companion.turn.set_base_mood(mood);
                 self.companion.mood = mood;
+                if self.companion.turn.turn == CompanionTurn::Idle {
+                    self.companion.turn_effects =
+                        self.companion.turn.tick(self.companion.turn_clock);
+                }
             }
             CompanionCommand::Move {
                 x,
@@ -506,16 +624,21 @@ impl Editor {
             } => {
                 self.companion.tell.waiting = None;
                 let trimmed = text.trim().to_string();
-                self.companion.pages = lumap_sources::companion::speech_pages(&trimmed);
+                self.companion.pages = speech_pages(&trimmed);
+                self.companion.page_durations = page_durations(&self.companion.pages);
                 if trimmed.is_empty() {
                     self.companion.speech = None;
-                    if let Some(m) = mood {
-                        self.companion.mood = m;
-                    }
+                    let restored = if let Some(m) = mood {
+                        self.companion.turn.set_base_mood(m);
+                        let _ = self.companion.turn.finish();
+                        m
+                    } else {
+                        self.companion.turn.finish()
+                    };
+                    self.companion.mood = restored;
                 } else {
-                    let words = trimmed.split_whitespace().count().max(2) as f64;
                     let secs = duration.unwrap_or_else(|| {
-                        (1.8 + words * 0.42).max(3.0 * self.companion.pages.len() as f64)
+                        self.companion.page_durations.iter().sum::<f64>().max(1.5)
                     });
                     let voice = speak.unwrap_or(self.project.companion.speak_audio);
                     self.companion.speech = Some(SpeechBubble {
@@ -524,7 +647,22 @@ impl Editor {
                         started_at: now_secs,
                         expires_at: now_secs + secs,
                     });
-                    self.companion.mood = mood.unwrap_or(CompanionMood::Speaking);
+                    match mood {
+                        Some(CompanionMood::Alert) => {
+                            self.companion
+                                .turn
+                                .ask_you(trimmed.clone(), now_secs + secs);
+                            self.companion.mood = CompanionMood::Alert;
+                        }
+                        Some(m) => {
+                            self.companion.turn.start_speaking();
+                            self.companion.mood = m;
+                        }
+                        None => {
+                            self.companion.turn.start_speaking();
+                            self.companion.mood = CompanionMood::Speaking;
+                        }
+                    }
                     if voice {
                         speak_text_async(&trimmed);
                     }
@@ -619,6 +757,7 @@ impl Editor {
                 clamped: false,
                 blocked_by: None,
                 legibility: 1.0,
+                legibility_known: false,
                 surface: None,
             },
         };

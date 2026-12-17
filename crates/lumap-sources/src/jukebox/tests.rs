@@ -659,9 +659,30 @@ fn replanning_preserves_the_voice_and_clock_until_its_file_changes() {
     assert!(!j.replan(&before, &after));
     tick(&mut j, &out, &after, 101.0);
     assert_eq!(out.started().len(), 1);
-    let mut changed = after.clone();
+
+    // Changing crossfade or track 1 while track 0 is playing keeps track 0 alive cleanly.
+    let mut faded = after.clone();
+    faded.crossfade = 2.0;
+    faded.tracks[1].seconds = 15.0;
+    assert!(!j.replan(&after, &faded));
+    tick(&mut j, &out, &faded, 101.5);
+    assert_eq!(out.started().len(), 1);
+
+    // Swapping track 0 stops track 0 so the next tick starts the new song.
+    let mut changed = faded.clone();
     changed.tracks.swap(0, 1);
     let clock = j.position(102.0);
-    assert!(j.replan(&after, &changed));
+    assert!(j.replan(&faded, &changed));
     assert_eq!(j.position(102.0), clock);
+    tick(&mut j, &out, &changed, 102.1);
+    assert_eq!(out.started().len(), 2);
+
+    // Removing the currently playing track stops it; editing while stopped starts nothing.
+    let mut removed = changed.clone();
+    removed.tracks.remove(0);
+    assert!(j.replan(&changed, &removed));
+    j.stop();
+    assert!(!j.replan(&removed, &before));
+    tick(&mut j, &out, &before, 103.0);
+    assert_eq!(out.started().len(), 2);
 }

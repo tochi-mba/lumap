@@ -11,16 +11,28 @@ use super::assistant_loop::ToolCall;
 use super::Editor;
 use crate::settings::AssistantSettings;
 
-/// The longest bubble the companion says about a run, in characters.
-pub const MAX_REPLY_CHARS: usize = 240;
-
-/// A Co-Pilot run that answers a message typed to the companion.
+/// State carried while the Co-Pilot answers one message typed to the companion.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CompanionRun {
     /// The current run answers the companion.
     pub active: bool,
     /// The companion already said that a step waits for the person's OK.
     pub told_waiting: bool,
+    /// Byte offset inside `AssistantState::streaming` already sent to speech synthesis.
+    pub spoken_bytes: usize,
+    /// Index into `AssistantState::steps` already forwarded into the turn state.
+    pub step_cursor: usize,
+}
+
+/// Companion-formatted reply returned by [`AssistantState::take_companion_reply_full`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompanionReply {
+    /// Normalized display text for the wall bubble (never truncated).
+    pub text: String,
+    /// True when pausing for user approval (`Alert` / `AskedYou`, not `Speaking`).
+    pub is_approval: bool,
+    /// Remaining portion of the reply not yet dispatched by streaming sentence TTS.
+    pub tts_tail: Option<String>,
 }
 
 impl CompanionRun {
@@ -54,28 +66,41 @@ pub fn companion_prompt(text: &str) -> String {
     )
 }
 
-/// `text` cut to [`MAX_REPLY_CHARS`] at a word, with "..." when cut.
+/// Normalizes whitespace for `text` without dropping any characters or words.
 #[must_use]
 pub fn bubble_text(text: &str) -> String {
-    let clean = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if clean.chars().count() <= MAX_REPLY_CHARS {
-        return clean;
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Splits completed sentences ending with `.`, `!`, or `?` followed by whitespace from `text`
+/// starting at `offset`, returning `(new_offset, completed_sentences)`.
+fn extract_completed_sentences(text: &str, offset: usize) -> (usize, Vec<String>) {
+    let mut cursor = offset.min(text.len());
+    if !text.is_char_boundary(cursor) {
+        cursor = 0;
     }
-    let mut out = String::new();
-    for word in clean.split(' ') {
-        if out.chars().count() + word.chars().count() + 1 > MAX_REPLY_CHARS - 3 {
-            break;
+    let slice = &text[cursor..];
+    let mut out = Vec::new();
+    let mut start = 0usize;
+    let mut end_byte = None;
+    let chars: Vec<(usize, char)> = slice.char_indices().collect();
+    for i in 0..chars.len() {
+        let (idx, ch) = chars[i];
+        if matches!(ch, '.' | '!' | '?') {
+            let next_is_ws = chars.get(i + 1).is_some_and(|(_, c)| c.is_whitespace());
+            if next_is_ws {
+                let finish = idx + ch.len_utf8();
+                let sentence = slice[start..finish].trim();
+                if !sentence.is_empty() {
+                    out.push(sentence.to_string());
+                }
+                start = finish;
+                end_byte = Some(finish);
+            }
         }
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        out.push_str(word);
     }
-    if out.is_empty() {
-        out = clean.chars().take(MAX_REPLY_CHARS - 3).collect();
-    }
-    out.push_str("...");
-    out
+    let advanced = end_byte.map_or(cursor, |b| cursor + b);
+    (advanced, out)
 }
 
 impl AssistantState {
@@ -97,9 +122,36 @@ impl AssistantState {
         true
     }
 
-    /// What the companion should say about its run, once: that a step waits for the person's
-    /// OK, then how the run ended (its answer, or why it stopped).
-    pub fn take_companion_reply(&mut self) -> Option<String> {
+    /// Any new progress steps emitted since the previous tick while answering the companion.
+    pub fn take_companion_steps(&mut self) -> Vec<(String, String)> {
+        if !self.companion.active || self.companion.step_cursor >= self.steps.len() {
+            return Vec::new();
+        }
+        let slice = self.steps[self.companion.step_cursor..].to_vec();
+        self.companion.step_cursor = self.steps.len();
+        slice
+    }
+
+    /// Live partial answer plus any newly completed sentences while streaming an answer.
+    pub fn take_companion_stream(&mut self) -> Option<(String, Vec<String>)> {
+        if !self.companion.active || !self.running || self.pending_approval.is_some() {
+            return None;
+        }
+        if self.streaming.len() < self.companion.spoken_bytes {
+            self.companion.spoken_bytes = 0;
+        }
+        let trimmed = self.streaming.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let (next_offset, sentences) =
+            extract_completed_sentences(&self.streaming, self.companion.spoken_bytes);
+        self.companion.spoken_bytes = next_offset;
+        Some((bubble_text(trimmed), sentences))
+    }
+
+    /// Full companion reply metadata (bubble text, approval vs final, unspoken audio tail).
+    pub fn take_companion_reply_full(&mut self) -> Option<CompanionReply> {
         if !self.companion.active {
             return None;
         }
@@ -108,21 +160,51 @@ impl AssistantState {
                 return None;
             }
             self.companion.told_waiting = true;
-            return Some(bubble_text(&format!(
+            let text = bubble_text(&format!(
                 "I need your OK in the Co-Pilot panel: {}",
                 pending.summary
-            )));
+            ));
+            return Some(CompanionReply {
+                tts_tail: Some(text.clone()),
+                text,
+                is_approval: true,
+            });
         }
         if self.running {
             return None;
         }
+        let spoken_bytes = self.companion.spoken_bytes;
         self.companion = CompanionRun::default();
         let said = match (&self.last_summary, &self.last_error) {
             (_, Some(why)) => format!("I could not do that: {why}"),
             (Some(summary), None) if !summary.trim().is_empty() => summary.clone(),
             _ => "Done.".to_string(),
         };
-        Some(bubble_text(&said))
+        let text = bubble_text(&said);
+        let tts_tail = if self.last_error.is_none() && spoken_bytes > 0 {
+            let trimmed_raw = said.trim();
+            if spoken_bytes < trimmed_raw.len() && trimmed_raw.is_char_boundary(spoken_bytes) {
+                let tail = bubble_text(&trimmed_raw[spoken_bytes..]);
+                (!tail.is_empty()).then_some(tail)
+            } else if trimmed_raw.len() <= spoken_bytes {
+                None
+            } else {
+                Some(text.clone())
+            }
+        } else {
+            Some(text.clone())
+        };
+        Some(CompanionReply {
+            text,
+            is_approval: false,
+            tts_tail,
+        })
+    }
+
+    /// What the companion should say about its run, once: that a step waits for the person's
+    /// OK, then how the run ended (its answer, or why it stopped).
+    pub fn take_companion_reply(&mut self) -> Option<String> {
+        self.take_companion_reply_full().map(|r| r.text)
     }
 }
 

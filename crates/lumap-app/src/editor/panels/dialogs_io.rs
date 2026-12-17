@@ -51,7 +51,7 @@ pub struct NativeDialogs;
 
 impl FileDialogs for NativeDialogs {
     fn background(&self) -> bool {
-        true
+        !lumap_sources::live_input::os::file_dialogs_require_main_thread()
     }
     fn pick_project(&mut self) -> Option<PathBuf> {
         rfd::FileDialog::new()

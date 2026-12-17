@@ -8,6 +8,7 @@ use super::{
 use crate::live_input::now_playing::{MediaFeed, SystemMediaFeed};
 use crate::live_input::telemetry::{Reading, SystemTelemetry, TelemetryFeed};
 use crate::room_light::LightAdaptation;
+use crate::timepiece::{SystemClock, WallClock};
 use crate::{AudioPulse, Frame, FrameSource};
 use ab_glyph::FontRef;
 use lumap_core::project::{Project, SourceKind, WidgetConfig, WidgetKind};
@@ -47,6 +48,7 @@ pub struct WidgetSource {
     telemetry_quiet: bool,
     hud_tick: Option<i64>,
     fps: FpsMeter,
+    clock: Box<dyn WallClock>,
 }
 
 impl WidgetSource {
@@ -72,6 +74,16 @@ impl WidgetSource {
             telemetry_quiet: false,
             hud_tick: None,
             fps: FpsMeter::default(),
+            clock: Box::new(SystemClock),
+        }
+    }
+
+    /// A widget whose clock and time-zone readiness come from `clock` (used in tests).
+    #[must_use]
+    pub fn with_clock(config: WidgetConfig, clock: Box<dyn WallClock>) -> Self {
+        Self {
+            clock,
+            ..Self::new(config)
         }
     }
 
@@ -215,7 +227,7 @@ impl FrameSource for WidgetSource {
                 | WidgetKind::MoonSun
                 | WidgetKind::QuoteOfDay
                 | WidgetKind::HabitGrid
-        ) && !crate::live_input::localtime::ready()
+        ) && !self.clock.ready()
         {
             return None;
         }
@@ -237,7 +249,13 @@ impl FrameSource for WidgetSource {
         if self.last_key != Some(key) || self.cached.is_none() {
             self.last_key = Some(key);
             let (w, h) = widget_size(&self.config);
-            let time = WidgetTime::now(t, self.timer).at(self.place);
+            let time = WidgetTime {
+                elapsed: t,
+                timer: self.timer,
+                unix: self.clock.unix_secs(),
+                utc_offset: self.clock.utc_offset(),
+                place: self.place,
+            };
             let font = self.font.as_ref();
             let frame = if let Some(text) = &self.weather_shown {
                 let mut cfg = self.config.clone();

@@ -1,63 +1,85 @@
-//! Live renderer for the AI Companion overlay (`lumap.companion.v1`).
-//!
-//! Draws the assistant's uploaded portrait or expressive animated face, speech bubble, and
-//! optional structured card onto a `640x640` transparent-background RGBA [`Frame`] so the
-//! companion floats cleanly across any mapped wall surface.
+//! Live AI Companion projector frame generator (face, orbital halo, animated speech/thinking
+//! indicators, and status cards on transparent background) plus wide bubble separation.
+
+pub mod bubble;
+
+pub use bubble::{
+    adaptive_font_size, page_durations, render_bubble, speech_pages, CompanionBubbleSource,
+    BUBBLE_HEIGHT, BUBBLE_WIDTH,
+};
 
 use crate::banner::layout::{BOLD, REGULAR};
 use crate::companion_rig::{render_rig_once, RigCache};
 use crate::status::canvas::{mix, Canvas, Ink, Rgb};
 use crate::{Frame, FrameSource};
 use ab_glyph::FontRef;
+use bubble::{apply_dark_plates, draw_inline_bubble, draw_inline_thinking_dots, wrap_lines};
 use lumap_core::companion::{AvatarRig, AvatarStyle, CompanionCard, CompanionMood};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-fn bold_font() -> Option<&'static FontRef<'static>> {
+pub(super) fn bold_font() -> Option<&'static FontRef<'static>> {
     static FONT: OnceLock<Option<FontRef<'static>>> = OnceLock::new();
     FONT.get_or_init(|| FontRef::try_from_slice(BOLD).ok())
         .as_ref()
 }
 
-fn regular_font() -> Option<&'static FontRef<'static>> {
+pub(super) fn regular_font() -> Option<&'static FontRef<'static>> {
     static FONT: OnceLock<Option<FontRef<'static>>> = OnceLock::new();
     FONT.get_or_init(|| FontRef::try_from_slice(REGULAR).ok())
         .as_ref()
 }
 
 /// Companion overlay frame-rate cap (smooth eyes/speech animation at low CPU).
-const FPS: f64 = 24.0;
-
-/// Render resolution of the companion tile (square, sharp across sizes).
+pub(super) const FPS: f64 = 24.0;
+/// Width & height in pixels of the square companion face frame.
 pub const RENDER_SIZE: u32 = 640;
 
-/// Live state shared between [`crate::FrameSource`] and the editor runtime.
+/// Live snapshot shared between the editor state and the render [`FrameSource`] threads.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompanionRenderState {
-    /// Assistant display name.
+    /// Companion display name.
     pub name: String,
-    /// Path to uploaded face image (PNG/JPEG); empty renders a procedural face.
+    /// Optional image file used as avatar instead of the procedural face.
     pub avatar_path: String,
-    /// Optional multi-frame sprite-sheet or layered animation rig.
+    /// Optional animated sprite/layered avatar rig.
     pub avatar_rig: Option<AvatarRig>,
-    /// Visual style preset.
+    /// Procedural avatar visual style when no image/rig is active.
     pub style: AvatarStyle,
-    /// Primary accent RGBA (`0..=1`).
+    /// Primary accent RGBA tint (`0..=1`).
     pub accent: [f32; 4],
     /// Current expression mood.
     pub mood: CompanionMood,
-    /// Current speech bubble text, if any.
+    /// Active speech bubble text, when speaking or replying.
     pub speech: Option<String>,
-    /// True while speech audio / talking lip-sync is active.
+    /// True while audio/lip animation is actively running.
     pub speaking: bool,
-    /// Optional structured info card.
+    /// Optional rich structured card shown below the face.
     pub card: Option<CompanionCard>,
-    /// Normalized gaze offset `[-1..1, -1..1]` (tracks camera person when active).
+    /// Eye/pupil gaze vector (`-1..=1`, from camera tracking or target surface).
     pub look_dir: [f32; 2],
     /// Current spatial legibility (`0..=1`) for subtle status feedback.
     pub legibility: f32,
     /// Automatically scale speech bubble text slightly larger on softer surfaces (`legibility < 0.75`).
     pub adaptive_text_scale: bool,
+    /// Brief vertical nod beat while acknowledging a just-received prompt (`Heard`).
+    pub nod: bool,
+    /// Eyes look slightly up and away while thinking (`Thinking`).
+    pub eyes_up_away: bool,
+    /// Show three animated thinking dots above the head before words appear.
+    pub thinking_dots: bool,
+    /// Projector pixel dimensions `(width, height)` for readable adaptive word sizing.
+    pub proj_size: (u32, u32),
+    /// Local scan blur radius (px) under the bubble placement.
+    pub blur_px: f32,
+    /// Extra text enlargement for viewers standing far from the wall.
+    pub far_away: bool,
+    /// Active zero-based page index within the paginated speech bubble.
+    pub page_index: usize,
+    /// Total number of pages for the current speech utterance.
+    pub page_count: usize,
+    /// True when words render on the separate [`CompanionBubbleSource`] surface rather than inline.
+    pub separate_bubble: bool,
 }
 
 impl Default for CompanionRenderState {
@@ -75,7 +97,32 @@ impl Default for CompanionRenderState {
             look_dir: [0.0, 0.0],
             legibility: 1.0,
             adaptive_text_scale: true,
+            nod: false,
+            eyes_up_away: false,
+            thinking_dots: false,
+            proj_size: (1920, 1080),
+            blur_px: 0.0,
+            far_away: false,
+            page_index: 0,
+            page_count: 1,
+            separate_bubble: false,
         }
+    }
+}
+
+pub(super) fn mood_rgb(state: &CompanionRenderState) -> Rgb {
+    let accent: Rgb = [
+        state.accent[0].clamp(0.05, 1.0),
+        state.accent[1].clamp(0.05, 1.0),
+        state.accent[2].clamp(0.05, 1.0),
+    ];
+    match state.mood {
+        CompanionMood::Alert => [1.0, 0.45, 0.30],
+        CompanionMood::Happy => mix(accent, [0.85, 1.0, 0.45], 0.35),
+        CompanionMood::Thinking => mix(accent, [0.70, 0.60, 1.0], 0.35),
+        CompanionMood::Listening => [0.40, 0.95, 0.72],
+        CompanionMood::Sleepy => mix(accent, [0.40, 0.45, 0.60], 0.55),
+        CompanionMood::Neutral | CompanionMood::Speaking => accent,
     }
 }
 
@@ -89,23 +136,23 @@ struct CachedAvatar {
 /// [`FrameSource`] that renders [`CompanionRenderState`] on demand.
 pub struct CompanionFrameSource {
     shared: Arc<Mutex<CompanionRenderState>>,
-    avatar: Option<CachedAvatar>,
-    rig: RigCache,
-    failed_path: Option<String>,
     canvas: Canvas,
+    avatar: Option<CachedAvatar>,
+    failed_path: Option<String>,
+    rig: RigCache,
     drawn: Option<(i64, CompanionRenderState, Arc<Frame>)>,
 }
 
 impl CompanionFrameSource {
-    /// Creates a new frame source reading from `shared`.
+    /// Builds a source reading live state from `shared`.
     #[must_use]
     pub fn new(shared: Arc<Mutex<CompanionRenderState>>) -> Self {
         Self {
             shared,
+            canvas: Canvas::new(RENDER_SIZE, RENDER_SIZE),
             avatar: None,
-            rig: RigCache::default(),
             failed_path: None,
-            canvas: Canvas::new(1, 1),
+            rig: RigCache::default(),
             drawn: None,
         }
     }
@@ -117,28 +164,24 @@ impl CompanionFrameSource {
             self.failed_path = None;
             return;
         }
-        if self.avatar.as_ref().is_some_and(|a| a.path == *trimmed) {
+        if self
+            .avatar
+            .as_ref()
+            .is_some_and(|a| a.path == PathBuf::from(trimmed))
+            || self.failed_path.as_deref() == Some(trimmed)
+        {
             return;
         }
-        if self.failed_path.as_deref() == Some(trimmed) {
-            self.avatar = None;
+        let Ok(img) = image::open(trimmed) else {
+            self.failed_path = Some(trimmed.to_string());
             return;
-        }
-        let img = match image::open(trimmed) {
-            Ok(i) => i.into_rgba8(),
-            Err(e) => {
-                log::warn!("companion avatar {trimmed:?}: {e}");
-                self.failed_path = Some(trimmed.to_string());
-                self.avatar = None;
-                return;
-            }
         };
-        // Downscale oversized portraits once so per-frame blitting stays sub-millisecond.
-        let (w, h) = img.dimensions();
-        let resized = if w > 384 || h > 384 {
-            image::imageops::resize(&img, 320, 320, image::imageops::FilterType::Triangle)
+        let (w, h) = (img.width().max(1), img.height().max(1));
+        let resized = if w > 320 || h > 320 {
+            img.resize(320, 320, image::imageops::FilterType::Triangle)
+                .to_rgba8()
         } else {
-            img
+            img.to_rgba8()
         };
         let (rw, rh) = resized.dimensions();
         self.failed_path = None;
@@ -236,39 +279,39 @@ fn render_into(
     canvas.reset(sz, sz);
     let bold = bold_font();
     let regular = regular_font();
+    let mood_color = mood_rgb(state);
 
-    let accent: Rgb = [
-        state.accent[0].clamp(0.05, 1.0),
-        state.accent[1].clamp(0.05, 1.0),
-        state.accent[2].clamp(0.05, 1.0),
-    ];
-    let mood_color = match state.mood {
-        CompanionMood::Alert => [1.0, 0.45, 0.30],
-        CompanionMood::Happy => mix(accent, [0.85, 1.0, 0.45], 0.35),
-        CompanionMood::Thinking => mix(accent, [0.70, 0.60, 1.0], 0.35),
-        CompanionMood::Listening => [0.40, 0.95, 0.72],
-        CompanionMood::Sleepy => mix(accent, [0.40, 0.45, 0.60], 0.55),
-        CompanionMood::Neutral | CompanionMood::Speaking => accent,
-    };
-
-    let has_bubble = state
-        .speech
-        .as_deref()
-        .is_some_and(|s| !s.trim().is_empty());
+    let has_inline_bubble = !state.separate_bubble
+        && (state
+            .speech
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty())
+            || state.thinking_dots);
     let has_card = state.card.as_ref().is_some_and(|c| {
         !(c.title.trim().is_empty() && c.body.trim().is_empty() && c.bullets.is_empty())
     });
 
-    // Position the head cleanly so bubble at top and card at bottom never collide.
-    let cx = sz as f32 * 0.5;
-    let (cy, head_r) = match (has_bubble, has_card) {
+    let tf = t as f32;
+    let sway_x = if matches!(state.mood, CompanionMood::Thinking) {
+        (tf * 1.4).sin() * 6.0
+    } else {
+        0.0
+    };
+    let nod_y = if state.nod {
+        (tf * 14.0).sin().abs() * 10.0
+    } else {
+        0.0
+    };
+
+    // Keep the head full-sized whenever words render on the separate wide bubble surface.
+    let cx = sz as f32 * 0.5 + sway_x;
+    let (base_cy, head_r) = match (has_inline_bubble, has_card) {
         (true, true) => (sz as f32 * 0.48, 92.0),
         (true, false) => (sz as f32 * 0.63, 128.0),
         (false, true) => (sz as f32 * 0.28, 96.0),
         (false, false) => (sz as f32 * 0.50, 148.0),
     };
-
-    let tf = t as f32;
+    let cy = base_cy + nod_y;
     let pulse = 0.5 + 0.5 * (tf * 2.4).sin();
 
     // Soft halo & orbital ring around the avatar.
@@ -339,53 +382,15 @@ fn render_into(
         }
     }
 
-    // Speech bubble above the head.
-    if let (Some(text), Some(font)) = (
-        state.speech.as_deref().filter(|s| !s.trim().is_empty()),
-        &regular,
-    ) {
-        let scale = if state.adaptive_text_scale && state.legibility < 0.75 {
-            1.0 + ((0.75 - state.legibility) / 0.75).clamp(0.0, 1.0) * 0.18
-        } else {
-            1.0
-        };
-        let font_size = 38.0 * scale;
-        let line_h = 44.0 * scale;
-        let lines = wrap_lines(font, text, 520.0, font_size);
-        let max_lines = lines.len().min(4);
-        let box_hh = (max_lines as f32 * line_h * 0.5 + 18.0).max(34.0);
-        let box_hw = 286.0;
-        let box_cy = (cy - head_r - 36.0 - box_hh).max(box_hh + 14.0);
-        plates.push([cx, box_cy, box_hw, box_hh, 22.0]);
-        // Speech tail pointing toward the head.
-        canvas.polygon(
-            &[
-                (cx - 14.0, box_cy + box_hh - 2.0),
-                (cx + 14.0, box_cy + box_hh - 2.0),
-                (cx, (box_cy + box_hh + 20.0).min(cy - head_r + 6.0)),
-            ],
-            Ink::new(mood_color, 0.65),
-        );
-        canvas.rounded_outline(
-            cx,
-            box_cy,
-            box_hw,
-            box_hh,
-            22.0,
-            3.0,
-            Ink::new(mood_color, 0.90).glow(0.5, 14.0),
-        );
-        let top_y = box_cy - (max_lines.saturating_sub(1) as f32) * line_h * 0.5;
-        for (i, line) in lines.iter().take(max_lines).enumerate() {
-            canvas.text(
-                font,
-                line,
-                (cx, top_y + i as f32 * line_h),
-                font_size,
-                0.5,
-                0.0,
-                Ink::new([0.97, 0.98, 1.0], 0.98),
-            );
+    // Inline speech bubble or thinking dots only when separate wide bubble is disabled.
+    if !state.separate_bubble {
+        if let (Some(_), Some(font)) = (
+            state.speech.as_deref().filter(|s| !s.trim().is_empty()),
+            &regular,
+        ) {
+            draw_inline_bubble(canvas, state, font, mood_color, cx, cy, head_r, &mut plates);
+        } else if state.thinking_dots {
+            draw_inline_thinking_dots(canvas, mood_color, cx, cy, head_r, tf, &mut plates);
         }
     }
 
@@ -519,9 +524,20 @@ fn draw_procedural_avatar(
         }
     }
 
-    // Eyes with natural periodic blink + subtle camera look direction.
-    let gx = state.look_dir[0].clamp(-1.0, 1.0) * r * 0.10;
-    let gy = state.look_dir[1].clamp(-1.0, 1.0) * r * 0.08;
+    // Eyes with natural periodic blink + subtle camera look direction (or up-and-away while thinking).
+    let (look_x, look_y) = if state.eyes_up_away {
+        (
+            state.look_dir[0].clamp(-1.0, 1.0) * 0.4 + 0.55,
+            state.look_dir[1].clamp(-1.0, 1.0) * 0.4 - 0.75,
+        )
+    } else {
+        (
+            state.look_dir[0].clamp(-1.0, 1.0),
+            state.look_dir[1].clamp(-1.0, 1.0),
+        )
+    };
+    let gx = look_x * r * 0.10;
+    let gy = look_y * r * 0.08;
     let blink = (t % 4.3) > 4.14 || state.mood == CompanionMood::Sleepy;
     let eye_y = cy - r * 0.16 + gy;
     let eye_dx = r * 0.34;
@@ -577,98 +593,6 @@ fn draw_procedural_avatar(
     }
 }
 
-/// Gives each rounded plate (`[cx, cy, hw, hh, r]`) a black translucent backdrop on the
-/// wall while keeping everything outside plates/artwork completely transparent (`alpha = 0`).
-fn apply_dark_plates(frame: &mut Frame, plates: &[[f32; 5]]) {
-    let w = frame.width;
-    let h = frame.height;
-    // Pure black: a plate hides what is behind it but throws no light of its own, so it never
-    // shows on the wall as a grey slab.
-    let [bg_r, bg_g, bg_b, bg_a] = [0.0f32, 0.0, 0.0, 212.0];
-    for y in 0..h {
-        let py = y as f32 + 0.5;
-        for x in 0..w {
-            let px = x as f32 + 0.5;
-            let mut plate_cov = 0.0f32;
-            for &[cx, cy, hw, hh, rad] in plates {
-                let dx = (px - cx).abs() - (hw - rad);
-                let dy = (py - cy).abs() - (hh - rad);
-                let out = dx.max(0.0).hypot(dy.max(0.0));
-                let ins = dx.max(dy).min(0.0);
-                let d = out + ins - rad;
-                let k = (0.5 - d).clamp(0.0, 1.0);
-                plate_cov = plate_cov.max(k);
-                if plate_cov >= 0.999 {
-                    break;
-                }
-            }
-            if plate_cov <= 0.0 {
-                continue;
-            }
-            let idx = (y as usize * w as usize + x as usize) * 4;
-            let fg_a = f32::from(frame.rgba[idx + 3]) / 255.0;
-            let bg_effective_a = (bg_a / 255.0) * plate_cov;
-            let out_a = fg_a + bg_effective_a * (1.0 - fg_a);
-            if out_a <= 1e-4 {
-                continue;
-            }
-            for (c, bg) in [(0, bg_r), (1, bg_g), (2, bg_b)] {
-                let fg_c = f32::from(frame.rgba[idx + c]);
-                let mixed = (fg_c * fg_a + bg * bg_effective_a * (1.0 - fg_a)) / out_a;
-                frame.rgba[idx + c] = mixed.round().clamp(0.0, 255.0) as u8;
-            }
-            frame.rgba[idx + 3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
-        }
-    }
-}
-
-/// Split speech once at the largest adaptive size, keeping the whole answer for audio.
-#[must_use]
-pub fn speech_pages(text: &str) -> Vec<String> {
-    let Some(font) = regular_font() else {
-        return vec![text.to_owned()];
-    };
-    wrap_lines(font, text, 520.0, 38.0 * 1.18)
-        .chunks(3)
-        .map(|rows| rows.join(" "))
-        .collect()
-}
-
-fn wrap_lines(font: &FontRef<'_>, text: &str, max_w: f32, size: f32) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut current = String::new();
-    for word in text.split_whitespace() {
-        if Canvas::measure(font, word, size, 0.0) > max_w {
-            if !current.is_empty() {
-                lines.push(std::mem::take(&mut current));
-            }
-            for ch in word.chars() {
-                let next = format!("{current}{ch}");
-                if !current.is_empty() && Canvas::measure(font, &next, size, 0.0) > max_w {
-                    lines.push(std::mem::take(&mut current));
-                }
-                current.push(ch);
-            }
-            continue;
-        }
-        let candidate = if current.is_empty() {
-            word.to_string()
-        } else {
-            format!("{current} {word}")
-        };
-        if Canvas::measure(font, &candidate, size, 0.0) <= max_w || current.is_empty() {
-            current = candidate;
-        } else {
-            lines.push(current);
-            current = word.to_string();
-        }
-    }
-    if !current.is_empty() {
-        lines.push(current);
-    }
-    lines
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -699,6 +623,33 @@ mod tests {
         assert!(
             lit > 10_000,
             "expected face, bubble, and card pixels: {lit}"
+        );
+    }
+
+    #[test]
+    fn heard_nod_and_thinking_dots_render_distinctly() {
+        let base = CompanionRenderState {
+            name: "Nova".into(),
+            mood: CompanionMood::Listening,
+            ..Default::default()
+        };
+        let nodded = CompanionRenderState {
+            nod: true,
+            ..base.clone()
+        };
+        let thinking = CompanionRenderState {
+            mood: CompanionMood::Thinking,
+            thinking_dots: true,
+            eyes_up_away: true,
+            ..base.clone()
+        };
+        assert_ne!(
+            render(&base, None, 0.25).rgba,
+            render(&nodded, None, 0.25).rgba
+        );
+        assert_ne!(
+            render(&base, None, 0.25).rgba,
+            render(&thinking, None, 0.25).rgba
         );
     }
 
@@ -753,5 +704,47 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn separate_bubble_renders_wide_keeps_all_pages_and_keeps_face_size_steady() {
+        let face_quiet = CompanionRenderState {
+            separate_bubble: true,
+            ..Default::default()
+        };
+        let long_text = (1..=85)
+            .map(|i| format!("word{i}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(long_text.len() > 500);
+        let pages = speech_pages(&long_text);
+        assert!(pages.len() > 5);
+        assert_eq!(pages.join(" "), long_text, "no words or chars dropped");
+        for p in &pages {
+            assert!(p.split_whitespace().count() <= bubble::MAX_WORDS_PER_PAGE);
+        }
+        let durs = page_durations(&pages);
+        assert_eq!(durs.len(), pages.len());
+        assert!((durs[0] - (pages[0].split_whitespace().count() as f64 * 0.35 + 1.0)).abs() < 1e-9);
+
+        let face_talking = CompanionRenderState {
+            separate_bubble: true,
+            speech: Some(pages[0].clone()),
+            page_index: 0,
+            page_count: pages.len(),
+            ..Default::default()
+        };
+        // Face frame ignores speech when rendered on separate bubble, so face never shrinks.
+        assert_eq!(
+            render(&face_quiet, None, 1.0).rgba,
+            render(&face_talking, None, 1.0).rgba
+        );
+
+        let bubble = render_bubble(&face_talking, 1.0).unwrap();
+        assert_eq!((bubble.width, bubble.height), (BUBBLE_WIDTH, BUBBLE_HEIGHT));
+        let font_sz = adaptive_font_size(1920, 1080, 0.0, false);
+        assert!(font_sz * 0.52 >= 12.0, "x-height must be >= 12px on 1080p");
+        assert!(adaptive_font_size(1920, 1080, 10.0, false) * 0.52 >= 20.0);
+        assert!(adaptive_font_size(1920, 1080, 0.0, true) > font_sz);
     }
 }

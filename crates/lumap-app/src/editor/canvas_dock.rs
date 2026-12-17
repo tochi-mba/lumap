@@ -215,22 +215,46 @@ fn found_strip(
                  light meant for an object does not spill past its front edge onto what is behind"
             ));
         ui.horizontal_wrapped(|ui| {
-            ui.menu_button("More", |ui|{
-            if ui.button("Combine into one surface").clicked() {
-                add_all_as_one(editor, output, &scan.found, size);
-                state.show_found = false;
-                state.found_pick = None;
-                ui.close();
-            }
+            ui.menu_button("More", |ui| {
+                if ui.button("Combine into one surface").clicked() {
+                    add_all_as_one(editor, output, &scan.found, size);
+                    state.show_found = false;
+                    state.found_pick = None;
+                    ui.close();
+                }
             });
-            if crate::theme::primary_button(ui,"Add as separate surfaces").clicked() {
-                for suggestion in &scan.found {
+            if crate::theme::primary_button(ui, "Add as separate surfaces").clicked() {
+                let mut added = 0usize;
+                let mut skipped = 0usize;
+                for (i, suggestion) in scan.found.iter().enumerate() {
+                    let shallow = scan
+                        .stretch
+                        .get(i)
+                        .copied()
+                        .flatten()
+                        .is_some_and(|v| v > lumap_vision::square::SHALLOW);
+                    if shallow {
+                        skipped += 1;
+                        continue;
+                    }
                     add_suggestion(editor, output, suggestion, Guard { scan, on });
+                    added += 1;
+                }
+                if skipped > 0 {
+                    editor.status =
+                        format!("Added {added}, skipped {skipped} too shallow to map cleanly.");
                 }
                 state.show_found = false;
                 state.found_pick = None;
             }
-            if ui.button("Hide this bar").on_hover_text("The surfaces the scan found stay found: Surfaces, above the canvas, shows them again").clicked() {
+            if ui
+                .button("Hide this bar")
+                .on_hover_text(
+                    "The surfaces the scan found stay found: Surfaces, above the canvas, shows \
+                     them again",
+                )
+                .clicked()
+            {
                 state.show_found = false;
                 state.found_pick = None;
             }

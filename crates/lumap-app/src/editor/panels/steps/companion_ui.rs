@@ -348,18 +348,25 @@ pub(super) fn placement_and_moves(ui: &mut egui::Ui, editor: &mut Editor) {
     let clamp_note = placement
         .blocked_by
         .map_or(String::new(), |r| format!(" · avoided {}", r.label()));
-    ui.label(
-        RichText::new(format!(
+    let legibility_text = if placement.legibility_known {
+        format!(
             "At ({:.0}%, {:.0}%) · {} · legibility {:.0}%{}",
             editor.companion.position[0] * 100.0,
             editor.companion.position[1] * 100.0,
             surface_label,
             placement.legibility * 100.0,
             clamp_note
-        ))
-        .color(status_color)
-        .small(),
-    );
+        )
+    } else {
+        format!(
+            "At ({:.0}%, {:.0}%) · {} · Not scanned: I cannot tell what is sharp{}",
+            editor.companion.position[0] * 100.0,
+            editor.companion.position[1] * 100.0,
+            surface_label,
+            clamp_note
+        )
+    };
+    ui.label(RichText::new(legibility_text).color(status_color).small());
 
     ui.horizontal_wrapped(|ui| {
         if ui.small_button("Move to clearest spot").clicked() {
@@ -425,6 +432,14 @@ pub(super) fn voice_group(ui: &mut egui::Ui, editor: &mut Editor) {
             .changed()
         {
             editor.companion_settings(|c| c.adaptive_text_scale = adaptive);
+        }
+        let mut far_away = cfg.far_away;
+        if ui
+            .checkbox(&mut far_away, "Far away")
+            .on_hover_text("Make speech words larger for viewers standing further back")
+            .changed()
+        {
+            editor.companion_settings(|c| c.far_away = far_away);
         }
         let mut idle_sleep = cfg.idle_sleep_seconds;
         let idle_lbl = ui.label("Idle sleep (s)");

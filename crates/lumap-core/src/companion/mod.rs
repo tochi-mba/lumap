@@ -12,12 +12,14 @@ pub mod privacy;
 pub mod rig;
 pub mod safe_map;
 pub mod sdk;
-
+pub mod turn;
 pub mod vision;
+
 pub use privacy::{strictness_of, strictness_thresholds, PrivacyTier};
 pub use rig::{AvatarRig, LayeredRig, SpriteSheetRig};
 pub use safe_map::{CellState, PlacementResult, SafeMap, SafeSpot, SurfaceShape, SurfaceZoneStats};
 pub use sdk::build_companion_sdk;
+pub use turn::{CompanionTurn, TurnEffects, TurnState};
 pub use vision::{
     CompanionViewMode, CompanionVisionConfig, CompanionVisionPatch, DeadZone, DeadZoneReason,
     ZoneMaskStyle,
@@ -31,6 +33,10 @@ pub const PROTOCOL_VERSION: &str = "lumap.companion.v1";
 pub const COMPANION_SOURCE_ID: &str = "__companion__";
 /// Reserved floating surface id injected on the target projector while active.
 pub const COMPANION_SURFACE_ID: &str = "__companion_screen__";
+/// Reserved live source id for the separate wide companion speech bubble.
+pub const COMPANION_BUBBLE_SOURCE_ID: &str = "__companion_bubble__";
+/// Reserved floating surface id injected on the target projector for the wide speech bubble.
+pub const COMPANION_BUBBLE_SURFACE_ID: &str = "__companion_bubble_screen__";
 /// Grid width of the spatial legibility / dead-zone map.
 pub const SAFE_GRID_W: usize = 48;
 /// Grid height of the spatial legibility / dead-zone map.
@@ -243,6 +249,9 @@ pub struct CompanionConfig {
     /// Gently enlarge speech bubble text on softer surfaces (`legibility < 0.75`).
     #[serde(default = "default_true_flag")]
     pub adaptive_text_scale: bool,
+    /// Enlarge speech words extra for viewers standing further back from the wall.
+    #[serde(default)]
+    pub far_away: bool,
     /// Camera-driven follow behaviour.
     pub follow_camera: FollowCameraMode,
     /// Also speak text aloud using OS text-to-speech when `say` arrives.
@@ -326,6 +335,7 @@ impl Default for CompanionConfig {
             pause_during_show: true,
             idle_sleep_seconds: 0.0,
             adaptive_text_scale: true,
+            far_away: false,
             follow_camera: FollowCameraMode::Off,
             speak_audio: true,
             dead_zones: Vec::new(),

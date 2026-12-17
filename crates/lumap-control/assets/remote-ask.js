@@ -186,11 +186,19 @@ function bindVoice() {
     try {
       const rec = new Recognition();
       if ('processLocally' in rec) {
-        rec.processLocally = true;
-        if (!rec.processLocally) throw new Error('Local speech unavailable');
+        try {
+          rec.processLocally = true;
+          if (!rec.processLocally) throw new Error('Local speech unavailable');
+        } catch (_err) {
+          toast('Voice is not available locally on this browser. Type instead.', 'bad');
+          idle();
+          return;
+        }
       } else if (!voiceConsent) {
         voiceConsent = confirm('This browser may send your voice to its speech service. Allow that for this page?');
-        if (!voiceConsent) return;
+        if (voiceConsent) toast('Voice enabled — hold to talk now');
+        idle();
+        return;
       }
       rec.lang = navigator.language || 'en-US';
       rec.interimResults = true;

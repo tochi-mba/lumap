@@ -1,6 +1,7 @@
 //! Flat faces of the room from a scan's correspondences and the photo's shading.
 use crate::{
     features::{centres, label_regions, simplify, trace},
+    homography::{self, RansacSettings},
     Rgba,
 };
 use lumap_core::geom::Vec2;
@@ -13,7 +14,9 @@ pub struct Facet {
     pub area: f64,
     /// Mean RGB colour across the facet.
     pub mean: [u8; 3],
-    /// Luminance/colour flatness score in `0..=1`.
+    /// Share of pixels inside the facet with valid correspondence readings (`0..=1`).
+    pub seen: f64,
+    /// How well the correspondence readings inside the facet fit one plane (`0..=1`).
     pub flatness: f64,
 }
 /// Region-growing controls.
@@ -82,27 +85,121 @@ pub fn segment(photo: &Rgba, corr: Option<&[[f32; 2]]>, s: &FacetSettings) -> Ve
             continue;
         }
         let mut sum = [0u64; 3];
-        let mut valid = 0usize;
-        for &i in &ids {
-            for (c, total) in sum.iter_mut().enumerate() {
-                *total += u64::from(photo.data[i * 4 + c]);
+        let mut pairs = Vec::new();
+        let valid = if let Some(m) = corr {
+            let mut count = 0usize;
+            for &i in &ids {
+                for (c, total) in sum.iter_mut().enumerate() {
+                    *total += u64::from(photo.data[i * 4 + c]);
+                }
+                if let Some(p) = m.get(i).filter(|p| p[0].is_finite() && p[1].is_finite()) {
+                    count += 1;
+                    pairs.push((
+                        Vec2::new((i % w) as f64 + 0.5, (i / w) as f64 + 0.5),
+                        Vec2::new(f64::from(p[0]), f64::from(p[1])),
+                    ));
+                }
             }
-            if corr.is_some_and(|m| {
-                m.get(i)
-                    .is_some_and(|p| p[0].is_finite() && p[1].is_finite())
-            }) {
-                valid += 1;
+            count
+        } else {
+            for &i in &ids {
+                for (c, total) in sum.iter_mut().enumerate() {
+                    *total += u64::from(photo.data[i * 4 + c]);
+                }
             }
-        }
+            ids.len()
+        };
         let mean = sum.map(|v| (v / ids.len() as u64) as u8);
-        let flatness = corr.map_or(1.0, |_| valid as f64 / ids.len() as f64);
+        let seen = corr.map_or(1.0, |_| valid as f64 / ids.len() as f64);
+        let flatness = if corr.is_none() {
+            1.0
+        } else {
+            plane_flatness(&pairs)
+        };
         out.push(Facet {
             outline,
             area,
             mean,
+            seen,
             flatness,
         });
     }
     out.sort_by(|a, b| b.area.total_cmp(&a.area));
     out
+}
+
+/// Share of `(image, correspondence)` readings inside a facet that fit one projective plane.
+fn plane_flatness(pairs: &[(Vec2, Vec2)]) -> f64 {
+    const MAX_SAMPLES: usize = 128;
+    if pairs.len() < 4 {
+        return 0.0;
+    }
+    let sampled: Vec<(Vec2, Vec2)> = if pairs.len() <= MAX_SAMPLES {
+        pairs.to_vec()
+    } else {
+        let step = pairs.len() / MAX_SAMPLES;
+        pairs
+            .iter()
+            .step_by(step)
+            .take(MAX_SAMPLES)
+            .copied()
+            .collect()
+    };
+    let settings = RansacSettings {
+        threshold: 3.0,
+        iterations: 120,
+        seed: 7,
+    };
+    homography::ransac(&sampled, &settings).map_or(0.0, |(_, inliers)| {
+        inliers.iter().filter(|&&v| v).count() as f64 / sampled.len() as f64
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn segment_reports_seen_fraction_and_plane_flatness_separately() {
+        let (w, h) = (40u32, 40u32);
+        let photo = Rgba::from_fn(w, h, |x, y| {
+            if (4..36).contains(&x) && (4..36).contains(&y) {
+                [180, 180, 180, 255]
+            } else {
+                [20, 20, 20, 255]
+            }
+        });
+        // Half the interior pixels lack readings, but all valid ones lie on one plane.
+        let mut flat_half_seen = Vec::with_capacity((w * h) as usize);
+        let mut split_planes = Vec::with_capacity((w * h) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                let fx = f32::from(x as u16) + 0.5;
+                let fy = f32::from(y as u16) + 0.5;
+                if (x + y) % 2 == 0 {
+                    flat_half_seen.push([fx * 2.0, fy * 2.0]);
+                } else {
+                    flat_half_seen.push([f32::NAN, f32::NAN]);
+                }
+                if x < 20 {
+                    split_planes.push([fx, fy]);
+                } else {
+                    split_planes.push([fx * 3.0 + 40.0, fy * 0.5 - 10.0]);
+                }
+            }
+        }
+        let s = FacetSettings {
+            min_area: 100.0,
+            ..Default::default()
+        };
+        let a = segment(&photo, Some(&flat_half_seen), &s);
+        let f_a = a.iter().find(|f| f.mean[0] > 100).unwrap();
+        assert!((f_a.seen - 0.5).abs() < 0.05, "seen={}", f_a.seen);
+        assert!(f_a.flatness > 0.95, "flatness={}", f_a.flatness);
+
+        let b = segment(&photo, Some(&split_planes), &s);
+        let f_b = b.iter().find(|f| f.mean[0] > 100).unwrap();
+        assert!((f_b.seen - 1.0).abs() < 1e-6, "seen={}", f_b.seen);
+        assert!(f_b.flatness < 0.65, "flatness={}", f_b.flatness);
+    }
 }

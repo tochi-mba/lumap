@@ -492,6 +492,7 @@ impl LumapApp {
             let wk = &mut self.panels.walkaround;
             self.panels.scan_sheet = false;
             self.live.pending_controller_scan = false;
+            let spot_name = id.replace('-', " ");
             if wk
                 .pending_scan
                 .as_ref()
@@ -500,10 +501,10 @@ impl LumapApp {
                 let ok = map.is_some_and(|m| wk.give_map(&id, m.corr, m.white, m.black));
                 if ok {
                     wk.pending_scan = None;
-                    wk.status = format!("{id} has its own map of the wall now.");
+                    wk.status = format!("{spot_name} has its own map of the wall now.");
                     panels::scan::walkaround_ui::save_spots(&self.editor, wk);
                 } else {
-                    wk.status = format!("The scan from {id} stopped. Try again.");
+                    wk.status = format!("The scan from {spot_name} was stopped.");
                     wk.pending_scan = Some((id, 0));
                 }
                 self.editor.status.clone_from(&wk.status);

@@ -380,3 +380,28 @@ fn room_light_adaptation_thickens_bright_clock_and_dims_dark_clock() {
         .unwrap_or(0);
     assert!(max_red(&night) > max_blue, "dark room should warm white");
 }
+
+#[test]
+fn a_clock_draws_nothing_until_the_time_zone_is_ready() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    struct WaitingClock(Arc<AtomicBool>);
+    impl WallClock for WaitingClock {
+        fn ready(&self) -> bool {
+            self.0.load(Ordering::Relaxed)
+        }
+        fn seconds_of_day(&mut self) -> f64 {
+            time(10, 10, 0)
+        }
+        fn unix_secs(&mut self) -> i64 {
+            FIXED_DATE_UNIX
+        }
+    }
+    let ready = Arc::new(AtomicBool::new(false));
+    let mut src = ClockSource::new(
+        look(ClockFace::Digital, false, true),
+        Box::new(WaitingClock(Arc::clone(&ready))),
+    );
+    assert!(src.frame(0.0).is_none());
+    ready.store(true, Ordering::Relaxed);
+    assert!(src.frame(0.1).is_some());
+}

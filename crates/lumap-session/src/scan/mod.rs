@@ -32,7 +32,7 @@ pub use lumap_vision::walkaround;
 pub use data::{CloseupNote, Coarse, ScanData, ScanInfo, ScanStore, Trouble, TURNED};
 pub use session::careful::Care;
 pub use session::story::{Pair, Stage, AIM_HOLD};
-pub use session::{DriftReport, Kind, Phase, Progress, ScanSession, CAMERA_MOVED};
+pub use session::{DriftReport, Kind, Phase, Progress, Purpose, ScanSession, CAMERA_MOVED};
 
 /// Where the scans of the show saved at `project` live: `<show>.scan/` beside its file. A show
 /// never saved has a folder of its own (`Editor::scan_root`) until then.

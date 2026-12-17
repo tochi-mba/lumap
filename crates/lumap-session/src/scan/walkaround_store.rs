@@ -237,9 +237,14 @@ mod tests {
         }
         assert!(state.preview.points_3d.iter().any(|(_, v)| *v >= 2));
 
-        // Saving fewer spots forgets the others; a bad name is refused.
+        // Saving fewer spots keeps the others on disk; explicit remove deletes only that spot,
+        // and a bad name is refused.
         save(&dir, &spots[..1]).unwrap();
+        assert_eq!(load(&dir).len(), 3);
+        remove(&dir, "spot-2").unwrap();
+        remove(&dir, "spot-3").unwrap();
         assert_eq!(load(&dir).len(), 1);
+        assert!(remove(&dir, "../x").is_err());
         let mut bad = scanned("../x", 0, 0.0);
         bad.id = "../x".into();
         assert!(save(&dir, &[bad]).is_err());

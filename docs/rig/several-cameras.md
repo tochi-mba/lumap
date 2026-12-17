@@ -130,8 +130,8 @@ lets one camera photograph the wall from several places (*Test this spot*, *Take
 here*). Tick *I watch from here* to keep the last photo's spot as a seat; *View from seat* and *Spin the
 view* turn the little room map. Seats are what the *Audience:* entries are.
 
-**What can go wrong.** Each extra camera is photographed at the moment the main camera is, with
-no wait of its own: a camera that runs well behind the main one (a phone over Wi-Fi) reads
-poorly. Give extra cameras a cable, or keep the slowest camera as Main. An extra camera added
-after a scan has no scan until you scan again. With more than one camera, the check before going
-live names any camera that has no picture or is frozen (*Camera trouble:*).
+**What can go wrong.** A camera that runs far behind the main one (such as a phone over Wi-Fi)
+slows the scan down while the scan waits for it to catch up: give extra cameras a cable when you
+can. An extra camera added after a scan has no scan until you scan again. With more than one
+camera, the check before going live names any camera that has no picture or is frozen (*Camera
+trouble:*).

@@ -221,22 +221,32 @@ fn popups(
             .show(ui.ctx(), |ui| {
                 crate::theme::toast_frame(false).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        if crate::theme::primary_button(ui, "Combine all into one").clicked() {
-                            add_all_as_one(editor, output, &scan.found, size);
-                            state.show_found = false;
+                        if crate::theme::primary_button(
+                            ui,
+                            &format!("Keep all {} separate", scan.found.len()),
+                        )
+                        .clicked()
+                        {
+                            for (idx, suggestion) in scan.found.iter().enumerate() {
+                                let is_shallow = scan
+                                    .stretch
+                                    .get(idx)
+                                    .copied()
+                                    .flatten()
+                                    .is_some_and(|v| v > lumap_vision::square::SHALLOW);
+                                if !is_shallow {
+                                    add_suggestion(editor, output, suggestion, Guard { scan, on });
+                                }
+                            }
                             close = true;
                         }
                         if ui.button("Use only this").clicked() {
                             add_suggestion(editor, output, &s, Guard { scan, on });
                             close = true;
                         }
-                        if ui
-                            .button(format!("Keep all {} separate", scan.found.len()))
-                            .clicked()
-                        {
-                            for suggestion in &scan.found {
-                                add_suggestion(editor, output, suggestion, Guard { scan, on });
-                            }
+                        if ui.button("Combine all into one").clicked() {
+                            add_all_as_one(editor, output, &scan.found, size);
+                            state.show_found = false;
                             close = true;
                         }
                         if ui.button("Cancel").clicked() {

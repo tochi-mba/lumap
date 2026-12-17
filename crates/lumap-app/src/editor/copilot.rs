@@ -47,12 +47,12 @@ impl LumapApp {
         self.canvas
             .ghost
             .sync(self.live.assistant.pending_approval.as_ref());
-        self.answer_companion();
+        self.answer_companion(clock);
     }
 
     /// Hands what was typed to the companion to the Co-Pilot when it is the one to answer (see
-    /// `state::companion_tell`), and has the companion say how the run went in a bubble.
-    fn answer_companion(&mut self) {
+    /// `state::companion_tell`), streams sentences as they arrive, and restores mood cleanly.
+    fn answer_companion(&mut self, clock: f64) {
         self.editor.companion.tell.copilot_ready = self.settings.assistant.enabled;
         if !self.live.assistant.running && self.live.assistant.pending_approval.is_none() {
             if let Some(text) = self.editor.take_companion_message() {
@@ -63,13 +63,48 @@ impl LumapApp {
                 );
             }
         }
-        if let Some(said) = self.live.assistant.take_companion_reply() {
+        for (title, detail) in self.live.assistant.take_companion_steps() {
+            let label = if detail.trim().is_empty() {
+                title
+            } else {
+                detail
+            };
+            self.editor.companion.turn.set_step(clock, label);
+        }
+        if let Some((live_text, sentences)) = self.live.assistant.take_companion_stream() {
+            for s in &sentences {
+                self.editor.speak_companion_fragment(s);
+            }
             self.editor
                 .apply_companion_command(lumap_core::companion::CompanionCommand::Say {
-                    text: said,
+                    text: live_text,
                     mood: None,
-                    duration: None,
-                    speak: None,
+                    duration: Some(30.0),
+                    speak: Some(false),
+                });
+        }
+        if let Some(reply) = self.live.assistant.take_companion_reply_full() {
+            let speak_now = if let Some(tail) = &reply.tts_tail {
+                if tail == &reply.text {
+                    None
+                } else {
+                    self.editor.speak_companion_fragment(tail);
+                    Some(false)
+                }
+            } else {
+                Some(false)
+            };
+            let mood = if reply.is_approval {
+                Some(lumap_core::companion::CompanionMood::Alert)
+            } else {
+                None
+            };
+            self.editor
+                .apply_companion_command(lumap_core::companion::CompanionCommand::Say {
+                    text: reply.text,
+                    mood,
+                    duration: reply.is_approval.then_some(30.0),
+                    speak: speak_now,
                 });
         }
     }

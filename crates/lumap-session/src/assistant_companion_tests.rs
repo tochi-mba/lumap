@@ -160,15 +160,30 @@ fn a_step_that_needs_the_person_is_said_once_then_the_end() {
 }
 
 #[test]
-fn bubbles_are_short_and_prompts_carry_the_message() {
+fn bubbles_preserve_full_text_stream_sentences_and_prompts_carry_the_message() {
     assert_eq!(bubble_text("  Done.\n  "), "Done.");
-    let long = "word ".repeat(100);
-    let cut = bubble_text(&long);
-    assert!(cut.ends_with("..."), "{cut}");
-    assert!(cut.chars().count() <= MAX_REPLY_CHARS, "{}", cut.len());
-    assert!(cut.starts_with("word word"));
+    let long = "word ".repeat(110);
+    let kept = bubble_text(&long);
+    assert_eq!(kept.split_whitespace().count(), 110);
+    assert!(kept.len() > 500, "long reply must not be truncated");
     let one = "x".repeat(400);
-    assert_eq!(bubble_text(&one).chars().count(), MAX_REPLY_CHARS);
+    assert_eq!(bubble_text(&one).chars().count(), 400);
+
+    let mut s = AssistantState::default();
+    let e = companion_room();
+    let settings = AssistantSettings::default();
+    s.set_sidecar(Box::new(FakeSidecar::scripted(
+        vec![AssistantEvent::Delta {
+            text: "First sentence. Second ".into(),
+        }],
+        Vec::new(),
+        Vec::new(),
+    )));
+    assert!(s.start_companion_run(&e, &settings, "check room"));
+    let (live, sentences) = s.take_companion_stream().unwrap();
+    assert!(live.contains("First sentence."));
+    assert_eq!(sentences, vec!["First sentence.".to_string()]);
+
     let p = companion_prompt("remove the clock");
     assert!(p.contains("\"remove the clock\""));
     assert!(p.contains("ambient_add_piece") && p.contains("ambient_set_piece"));

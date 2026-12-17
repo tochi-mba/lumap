@@ -6,7 +6,7 @@
 //! which. Messages are kept in memory only, never written to disk.
 
 use super::Editor;
-use lumap_core::companion::{CompanionEventKind, CompanionMood};
+use lumap_core::companion::CompanionEventKind;
 use serde_json::json;
 use std::time::{Duration, Instant};
 
@@ -142,11 +142,20 @@ impl Editor {
         let now = Instant::now();
         self.companion.last_activity_at = Some(now);
         self.companion.tell.waiting = Some(now);
-        self.companion.mood = if who == Listener::Nobody {
-            CompanionMood::Alert
+        let clock = self.companion.turn_clock;
+        if who == Listener::Nobody {
+            self.companion.turn.ask_you("No reply yet", clock + 4.0);
         } else {
-            CompanionMood::Listening
-        };
+            self.companion.turn.hear(
+                clock,
+                false,
+                !self.project.companion.speak_audio,
+                self.companion.camera_person,
+            );
+        }
+        let fx = self.companion.turn.tick(clock);
+        self.companion.mood = fx.mood;
+        self.companion.turn_effects = fx;
         self.remote_dirty = true;
         self.status = format!("Told the companion. {}", who.says());
         Some(who)
@@ -276,6 +285,46 @@ mod tests {
         assert_eq!(
             last_event(&e)["data"]["text"].as_str().unwrap().len(),
             MAX_MESSAGE_CHARS
+        );
+    }
+
+    #[test]
+    fn tell_changes_visual_on_next_tick_and_restores_base_mood_when_finished() {
+        let mut e = on();
+        let base_t = Instant::now();
+        e.companion.tell.copilot_ready = true;
+        e.apply_companion_command(lumap_core::companion::CompanionCommand::SetMood(
+            lumap_core::companion::CompanionMood::Happy,
+        ));
+        e.tick_companion(base_t, 0.0, None);
+        assert_eq!(
+            e.companion.mood,
+            lumap_core::companion::CompanionMood::Happy
+        );
+
+        assert_eq!(e.tell_companion("check the wall"), Some(Listener::CoPilot));
+        e.tick_companion(base_t + Duration::from_millis(50), 0.05, None);
+        let render = e.companion.shared.lock().unwrap().clone();
+        assert!(render.nod, "Heard beat must show nod on the very next tick");
+        assert_eq!(render.mood, lumap_core::companion::CompanionMood::Listening);
+
+        // Approval question shifts to Alert without overwriting base_mood Happy.
+        e.apply_companion_command(lumap_core::companion::CompanionCommand::Say {
+            text: "Allow?".into(),
+            mood: Some(lumap_core::companion::CompanionMood::Alert),
+            duration: Some(2.0),
+            speak: Some(false),
+        });
+        assert_eq!(
+            e.companion.mood,
+            lumap_core::companion::CompanionMood::Alert
+        );
+
+        // When speech/approval finishes, base_mood Happy is restored cleanly.
+        e.tick_companion(base_t + Duration::from_secs(3), 3.0, None);
+        assert_eq!(
+            e.companion.mood,
+            lumap_core::companion::CompanionMood::Happy
         );
     }
 }
