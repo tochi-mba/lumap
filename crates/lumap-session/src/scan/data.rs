@@ -316,7 +316,7 @@ impl ScanData {
         let photo = photo::projector_eye(&map, color);
         let grey = Gray::from_rgba(&photo);
         let edges = features::canny(&features::blur(&grey, 1.2), 25.0, 70.0);
-        let found = find::find_surfaces(&photo, Some(&map.cam), &find::FindSettings::default());
+        let found = find::from_camera(color, &corr, &find::FindSettings::default());
         let snap = snap::SnapIndex::build(&photo);
         // A wide-angle camera bends the wall: its pixels are straightened before any plane is
         // fitted to them, or the far parts of a flat wall read as standing off it.

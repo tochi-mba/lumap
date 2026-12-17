@@ -457,7 +457,7 @@ pub(super) fn suggested_text_bands_ui(
         return;
     }
     ui.add_space(4.0);
-    ui.label(RichText::new("Flat sharp bands for text").weak().small());
+    ui.label(RichText::new("Sharper places for this text").weak().small());
     let mut chosen = None;
     for b in bands {
         if ui

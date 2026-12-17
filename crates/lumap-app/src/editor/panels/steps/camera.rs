@@ -72,6 +72,7 @@ fn card_body(
     actions: &mut Actions,
 ) {
     crate::theme::section_header(ui, "Camera");
+    super::super::shell::manual(ui, editor, "Camera setup help", "rig/camera");
     let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
     phone_guide(ui, hub, &mut state.cameras_ui, &names);
     if names.is_empty() && hub.looking() {

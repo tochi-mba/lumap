@@ -424,7 +424,7 @@ fn placement_section(
             editor.place_output(id, target);
         }
         if ui
-            .small_button("Rescan")
+            .small_button("Look for displays again")
             .on_hover_text("Detect newly plugged-in or switched-on projectors now")
             .clicked()
         {
@@ -444,7 +444,11 @@ fn placement_section(
     ui.horizontal_wrapped(|ui| {
         let open = editor.open_outputs.contains(&id.to_string());
         if ui
-            .button(if open { "Close window" } else { "Open window" })
+            .button(if open {
+                "Turn this projector off"
+            } else {
+                "Turn this projector on"
+            })
             .clicked()
         {
             editor.toggle_output_window(id);

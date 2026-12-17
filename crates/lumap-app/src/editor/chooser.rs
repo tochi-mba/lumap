@@ -43,7 +43,7 @@ impl LumapApp {
         }
     }
 
-    pub(super) fn poll_file(&mut self, ctx: &eframe::egui::Context) {
+    pub(super) fn poll_file(&mut self, ctx: &egui::Context) {
         let Some(pending) = self.panels.choosing.take() else {
             return;
         };
@@ -53,7 +53,7 @@ impl LumapApp {
                 ctx.request_repaint_after(std::time::Duration::from_millis(50));
             }
             Err(TryRecvError::Disconnected) => {
-                self.panels.error = Some("The file picker closed unexpectedly.".into())
+                self.panels.error = Some("The file picker closed unexpectedly.".into());
             }
             Ok(apply) => {
                 if self.editor.status == "Choose a file in the box" {
@@ -81,7 +81,7 @@ fn picker_continuation_waits_without_blocking_frames() {
         reply,
         project: app.editor.path.clone(),
     });
-    let ctx = eframe::egui::Context::default();
+    let ctx = egui::Context::default();
     for _ in 0..10 {
         app.poll_file(&ctx);
         assert!(app.panels.choosing.is_some());

@@ -609,7 +609,14 @@ fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
         if ui
             .add_enabled(
                 !changes.is_empty(),
-                egui::Button::new("Save what is on now into this cue"),
+                egui::Button::new(format!(
+                    "Save what is on now into {}",
+                    if cue_name.is_empty() {
+                        &cue_id
+                    } else {
+                        &cue_name
+                    }
+                )),
             )
             .on_hover_text(update_hint(&changes))
             .on_disabled_hover_text(NOTHING_NEW)

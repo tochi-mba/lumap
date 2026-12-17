@@ -53,7 +53,7 @@ pub(super) fn room_switch(ui: &mut egui::Ui, editor: &mut Editor) {
 
 /// The Atmosphere cards: each a whole scene in one click.
 pub(super) fn atmospheres(ui: &mut egui::Ui, actions: &mut Actions) {
-    ui.label(RichText::new("Atmospheres").weak().small());
+    ui.label(RichText::new("Atmosphere").weak().small());
     let width = ((ui.available_width() - 6.0) / 2.0).max(80.0);
     egui::Grid::new("lumap-ambient-atmospheres")
         .num_columns(2)
@@ -111,7 +111,7 @@ fn card(ui: &mut egui::Ui, preset: AmbientPreset, width: f32, actions: &mut Acti
 /// The scene's theme (its style pack): the menu on Perform and the LIVE LOCK console.
 fn theme(ui: &mut egui::Ui, editor: &mut Editor) {
     let mut pack = editor.project.ambient.style_pack;
-    let label = ui.label(RichText::new("Ambient theme").weak().small());
+    let label = ui.label(RichText::new("Style").weak().small());
     egui::ComboBox::from_id_salt("lumap-live-ambient-theme")
         .selected_text(pack.map_or("Default", StylePack::label))
         .width(110.0)

@@ -149,6 +149,22 @@ impl Editor {
                 self.companion.last_activity_at = Some(now_inst);
             }
         }
+        if let Some(sent) = self.companion.tell.waiting {
+            let elapsed = now_inst.saturating_duration_since(sent).as_secs_f32();
+            let nobody =
+                self.companion.tell.last_sent_to == Some(super::companion_tell::Listener::Nobody);
+            self.companion.mood = if elapsed >= 35.0 || (nobody && elapsed >= 4.0) {
+                self.companion.tell.waiting = None;
+                CompanionMood::Neutral
+            } else if nobody || elapsed >= 30.0 {
+                CompanionMood::Alert
+            } else if elapsed >= 0.4 {
+                CompanionMood::Thinking
+            } else {
+                CompanionMood::Listening
+            };
+            return;
+        }
         let idle_sleep = self.project.companion.idle_sleep_seconds;
         if idle_sleep > 0.0
             && self.companion.camera_person.is_none()
@@ -182,7 +198,29 @@ impl Editor {
             style: cfg.avatar_style,
             accent: cfg.accent,
             mood: self.companion.mood,
-            speech: self.companion.speech.as_ref().map(|s| s.text.clone()),
+            speech: self
+                .companion
+                .speech
+                .as_ref()
+                .map(|s| {
+                    let pages = &self.companion.pages;
+                    let progress = ((now_secs - s.started_at)
+                        / (s.expires_at - s.started_at).max(0.001))
+                    .clamp(0.0, 1.0);
+                    let i = ((progress * pages.len() as f64) as usize)
+                        .min(pages.len().saturating_sub(1));
+                    pages.get(i).unwrap_or(&s.text).clone()
+                })
+                .or_else(|| {
+                    self.companion.tell.waiting.map(|_| {
+                        match self.companion.mood {
+                            CompanionMood::Alert => "No reply yet",
+                            CompanionMood::Thinking => "Waiting for a reply",
+                            _ => "Message received",
+                        }
+                        .to_owned()
+                    })
+                }),
             speaking: self
                 .companion
                 .speech

@@ -213,10 +213,12 @@ fn ports(
         }
         if ui
             .add_enabled(
-                !state.midi_port.is_empty(),
+                !state.midi_port.is_empty() && state.midi_ports.contains(&state.midi_port),
                 egui::Button::new("Open MIDI port"),
             )
-            .on_disabled_hover_text("Plug a controller in, then choose it in the list.")
+            .on_disabled_hover_text(
+                "Plug a controller in, refresh MIDI ports and choose it in the list.",
+            )
             .clicked()
         {
             actions.midi_port = Some(state.midi_port.clone());

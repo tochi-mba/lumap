@@ -349,8 +349,8 @@ fn render_into(
         } else {
             1.0
         };
-        let font_size = 25.0 * scale;
-        let line_h = 31.0 * scale;
+        let font_size = 38.0 * scale;
+        let line_h = 44.0 * scale;
         let lines = wrap_lines(font, text, 520.0, font_size);
         let max_lines = lines.len().min(4);
         let box_hh = (max_lines as f32 * line_h * 0.5 + 18.0).max(34.0);
@@ -622,10 +622,35 @@ fn apply_dark_plates(frame: &mut Frame, plates: &[[f32; 5]]) {
     }
 }
 
+/// Split speech once at the largest adaptive size, keeping the whole answer for audio.
+#[must_use]
+pub fn speech_pages(text: &str) -> Vec<String> {
+    let Some(font) = regular_font() else {
+        return vec![text.to_owned()];
+    };
+    wrap_lines(font, text, 520.0, 38.0 * 1.18)
+        .chunks(3)
+        .map(|rows| rows.join(" "))
+        .collect()
+}
+
 fn wrap_lines(font: &FontRef<'_>, text: &str, max_w: f32, size: f32) -> Vec<String> {
     let mut lines = Vec::new();
     let mut current = String::new();
     for word in text.split_whitespace() {
+        if Canvas::measure(font, word, size, 0.0) > max_w {
+            if !current.is_empty() {
+                lines.push(std::mem::take(&mut current));
+            }
+            for ch in word.chars() {
+                let next = format!("{current}{ch}");
+                if !current.is_empty() && Canvas::measure(font, &next, size, 0.0) > max_w {
+                    lines.push(std::mem::take(&mut current));
+                }
+                current.push(ch);
+            }
+            continue;
+        }
         let candidate = if current.is_empty() {
             word.to_string()
         } else {

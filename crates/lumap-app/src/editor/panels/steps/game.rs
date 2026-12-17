@@ -67,11 +67,7 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
                 editor.stop_builtin_game();
                 return;
             }
-            if ui
-                .button("Restart game")
-                .on_hover_text("Reset the score and start again (R)")
-                .clicked()
-            {
+            if super::arcade_banner::restart(ui, "Restart game", hud.score > 0) {
                 editor.restart_builtin_game();
             }
         });
@@ -364,7 +360,9 @@ fn sfx_volume(ui: &mut egui::Ui, editor: &mut Editor) {
             .on_hover_text(
                 "How loud the built-in games' sound effects play, apart from the show's sound",
             )
-            .on_disabled_hover_text("Game sound is muted: Mute SFX in the bar over the canvas")
+            .on_disabled_hover_text(
+                "Game sound is muted: turn on Game sounds in the bar over the canvas",
+            )
             .changed()
         {
             editor.set_game_sfx_volume(volume);

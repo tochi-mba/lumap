@@ -154,21 +154,21 @@ fn moved_alert_banner(
         .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 54.0))
         .show(ctx, |ui| {
             crate::theme::toast_frame(true).show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     crate::theme::pill_tone(
                         ui,
                         "The projector moved",
                         crate::theme::PillTone::Live,
                     );
                     ui.label(format!("{} shifted {:.0} px", alert.projector, alert.px));
-                    if ui
-                        .small_button("Re-fit")
+                    if crate::theme::primary_button(ui, "Put the picture back")
                         .on_hover_text("Shift anchored ambient surfaces by the measured move")
                         .clicked()
                     {
                         actions.follow_refit = true;
                     }
-                    if crate::theme::primary_button(ui, "Redesign")
+                    if ui
+                        .small_button("Choose new places")
                         .on_hover_text(
                             "Open the wizard to re-place fallen pieces onto nearby faces",
                         )
@@ -177,7 +177,7 @@ fn moved_alert_banner(
                         actions.follow_open_wizard = true;
                     }
                     if ui
-                        .small_button("Ignore")
+                        .small_button("Leave it where it is")
                         .on_hover_text("Dismiss this alert and leave surfaces where they are")
                         .clicked()
                     {

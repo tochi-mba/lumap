@@ -35,6 +35,7 @@ pub struct CompanionRuntime {
     pub mood: CompanionMood,
     /// Ephemeral speech bubble.
     pub speech: Option<SpeechBubble>,
+    pub(super) pages: Vec<String>,
     /// Optional structured info card.
     pub card: Option<CompanionCard>,
     /// Last resolution result (whether clamped, reason, legibility, surface).
@@ -87,6 +88,7 @@ impl Default for CompanionRuntime {
             screen_size: [0.24, 0.24],
             mood: CompanionMood::Neutral,
             speech: None,
+            pages: Vec::new(),
             card: None,
             last_placement: PlacementResult::default(),
             safe_map: None,
@@ -220,10 +222,16 @@ impl Editor {
                 &clutter_rects,
             ),
         };
-        let size = [
+        let mut size = [
             self.project.companion.screen_size[0].clamp(0.08, 0.65),
             self.project.companion.screen_size[1].clamp(0.08, 0.65),
         ];
+        if let Some(out) = self.project.output(&out_id) {
+            let w = out.width.max(1) as f32;
+            let h = out.height.max(1) as f32;
+            let side = (size[0] * w).min(size[1] * h);
+            size = [side / w, side / h];
+        }
         self.companion.screen_size = size;
         self.companion.safe_spots = map.safe_spots(size, 6);
         self.companion.safe_map = Some(map);
@@ -240,6 +248,12 @@ impl Editor {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         let c = &self.project.companion;
+        if let Some(out) = self
+            .companion_projector()
+            .and_then(|id| self.project.output(&id))
+        {
+            (out.width, out.height).hash(&mut h);
+        }
         for s in surfaces {
             s.id.hash(&mut h);
             for v in s.bounds.iter().chain(s.outline.iter().flatten()) {
@@ -447,6 +461,7 @@ impl Editor {
                 self.companion_settings(|c| c.avatar_rig = rig);
             }
             CompanionCommand::SetMood(mood) => {
+                self.companion.tell.waiting = None;
                 self.companion.mood = mood;
             }
             CompanionCommand::Move {
@@ -489,7 +504,9 @@ impl Editor {
                 duration,
                 speak,
             } => {
+                self.companion.tell.waiting = None;
                 let trimmed = text.trim().to_string();
+                self.companion.pages = lumap_sources::companion::speech_pages(&trimmed);
                 if trimmed.is_empty() {
                     self.companion.speech = None;
                     if let Some(m) = mood {
@@ -497,7 +514,9 @@ impl Editor {
                     }
                 } else {
                     let words = trimmed.split_whitespace().count().max(2) as f64;
-                    let secs = duration.unwrap_or((1.8 + words * 0.42).clamp(2.8, 16.0));
+                    let secs = duration.unwrap_or_else(|| {
+                        (1.8 + words * 0.42).max(3.0 * self.companion.pages.len() as f64)
+                    });
                     let voice = speak.unwrap_or(self.project.companion.speak_audio);
                     self.companion.speech = Some(SpeechBubble {
                         text: trimmed.clone(),

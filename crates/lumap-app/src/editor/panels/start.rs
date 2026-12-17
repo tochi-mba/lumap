@@ -479,11 +479,13 @@ fn spots_card(
         let limit = if show_all { saved_mappings.len() } else { 6 };
         for m in saved_mappings.iter().take(limit) {
             ui.horizontal(|ui| {
-                let label = if m.has_scan {
-                    format!("{} ({}p · {}s + scan)", m.name, m.outputs, m.surfaces)
-                } else {
-                    format!("{} ({}p · {}s)", m.name, m.outputs, m.surfaces)
-                };
+                let label = format!(
+                    "{}: {}, {}{}",
+                    m.name,
+                    lumap_core::words::count(m.outputs as usize, "projector"),
+                    lumap_core::words::count(m.surfaces as usize, "surface"),
+                    if m.has_scan { ", scanned" } else { "" }
+                );
                 let mut b = ui.button(label);
                 if !m.note.is_empty() {
                     b = b.on_hover_text(&m.note);

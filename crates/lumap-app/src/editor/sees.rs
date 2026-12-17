@@ -210,11 +210,11 @@ impl LumapApp {
                 }
                 if let Some(wait) = self.live.sight.then.take() {
                     self.live.careful = wait.careful;
-                    if !self.scan_waits(wait.kind, wait.projector.as_deref()) {
+                    if self.scan_waits(wait.kind, wait.projector.as_deref()) {
+                        self.wait_for_spot(wait.spot);
+                    } else {
                         self.live.sight.then = Some(wait);
                         self.go_on(now);
-                    } else {
-                        self.wait_for_spot(wait.spot);
                     }
                 }
             }

@@ -561,6 +561,16 @@ pub fn library_contents(
         state.library.pressed = None;
     }
     let on = state.library.pressed.as_ref().map(|p| p.tile.clone());
+    if let Some(tile) = &on {
+        if ui
+            .button("Take off the last library choice")
+            .on_hover_text("Restore the picture and selection from before this choice")
+            .clicked()
+        {
+            press_tile(editor, canvas, &mut state.library, tile.clone());
+            return;
+        }
+    }
     let mut menu = LibraryMenu::new(super::map::current_projector(editor, canvas), on);
     let mut animated_visible = false;
     let mut shown_any = false;

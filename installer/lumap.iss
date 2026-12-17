@@ -59,15 +59,15 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Messages]
 SelectTasksLabel2=Choose how {#AppName} should be set up, then click Next.%n%nIt installs for you only, without administrator rights, and brings its own ffmpeg for video, the user guides (docs folder) and the Unity and Godot game starter packs (examples folder).
 FinishedHeadingLabel=Ready for the wall
-FinishedLabelNoIcons={#AppName} is installed. Plug in the projectors and click Create projector(s) on the welcome screen.
-FinishedLabel={#AppName} is installed. Plug in the projectors and click Create projector(s) on the welcome screen.
+FinishedLabelNoIcons={#AppName} is installed. Plug in the projector, switch it on and start lumap. The welcome page does the rest.
+FinishedLabel={#AppName} is installed. Plug in the projector, switch it on and start lumap. The welcome page does the rest.
 ConfirmUninstall=Remove {#AppName} from this PC?%n%nYour projects and media are not touched.
 
 [Tasks]
-Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "After installing:"; Flags: checkedonce
-Name: "addtopath"; Description: "Add the lumap command to my PATH"; GroupDescription: "After installing:"; Flags: checkedonce
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "After installing:"; Flags: unchecked
+Name: "addtopath"; Description: "For developers: use lumap from a command window"; GroupDescription: "After installing:"; Flags: checkedonce
 Name: "associate"; Description: "Open .lumap.toml projects with lumap"; GroupDescription: "After installing:"; Flags: checkedonce
-Name: "startup"; Description: "Start with Windows: go live with the show opened last"; GroupDescription: "After installing:"; Flags: unchecked
+Name: "startup"; Description: "When this computer starts, put the last show on the wall (for a permanent installation)"; GroupDescription: "After installing:"; Flags: unchecked
 
 [Files]
 Source: "prepare-upgrade.ps1"; Flags: dontcopy

@@ -49,7 +49,7 @@ pub(super) fn ambient_tuning_section(
             }
             super::super::finish_drag(editor, &fade_r);
             ui.end_row();
-            let label = ui.label("Ambient brightness");
+            let label = ui.label("Scene brightness");
             let mut level = a.level;
             let lvl_r = ui
                 .add(egui::Slider::new(&mut level, 0.0..=1.0).show_value(false))
@@ -133,7 +133,7 @@ pub(super) fn ambient_tuning_section(
     ui.horizontal_wrapped(|ui| {
         let mut held = editor.ambient.held();
         if ui
-            .toggle_value(&mut held, "Hold it off")
+            .toggle_value(&mut held, "Keep the scene off")
             .on_hover_text("Keep the ambient scene off even when the room is quiet")
             .changed()
         {
@@ -238,7 +238,7 @@ pub(super) fn piece_sound_drawer(
             }
             if piece.sound.is_some() {
                 if ui
-                    .small_button("Preview")
+                    .small_button("Listen")
                     .on_hover_text("Play this piece's sound once")
                     .clicked()
                 {

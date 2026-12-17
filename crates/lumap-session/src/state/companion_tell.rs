@@ -6,7 +6,7 @@
 //! which. Messages are kept in memory only, never written to disk.
 
 use super::Editor;
-use lumap_core::companion::CompanionEventKind;
+use lumap_core::companion::{CompanionEventKind, CompanionMood};
 use serde_json::json;
 use std::time::{Duration, Instant};
 
@@ -62,6 +62,7 @@ pub struct CompanionTell {
     pub for_copilot: Vec<String>,
     /// Who answered the last message sent, for the card.
     pub last_sent_to: Option<Listener>,
+    pub(super) waiting: Option<Instant>,
 }
 
 /// True when the feed was read within `within` of `now`.
@@ -138,7 +139,14 @@ impl Editor {
             self.companion.tell.for_copilot.push(text);
         }
         self.companion.tell.last_sent_to = Some(who);
-        self.companion.last_activity_at = Some(Instant::now());
+        let now = Instant::now();
+        self.companion.last_activity_at = Some(now);
+        self.companion.tell.waiting = Some(now);
+        self.companion.mood = if who == Listener::Nobody {
+            CompanionMood::Alert
+        } else {
+            CompanionMood::Listening
+        };
         self.remote_dirty = true;
         self.status = format!("Told the companion. {}", who.says());
         Some(who)

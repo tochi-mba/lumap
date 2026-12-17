@@ -215,12 +215,15 @@ fn found_strip(
                  light meant for an object does not spill past its front edge onto what is behind"
             ));
         ui.horizontal_wrapped(|ui| {
-            if crate::theme::primary_button(ui, "Combine into one surface").clicked() {
+            ui.menu_button("More", |ui|{
+            if ui.button("Combine into one surface").clicked() {
                 add_all_as_one(editor, output, &scan.found, size);
                 state.show_found = false;
                 state.found_pick = None;
+                ui.close();
             }
-            if ui.button("Add as separate surfaces").clicked() {
+            });
+            if crate::theme::primary_button(ui,"Add as separate surfaces").clicked() {
                 for suggestion in &scan.found {
                     add_suggestion(editor, output, suggestion, Guard { scan, on });
                 }

@@ -2,6 +2,7 @@
 
 use super::super::super::thumbs::{downscale, fit_rect};
 use super::content::{LibraryState, Tile, PREVIEW_EVERY, TILE};
+use crate::editor::ghost_overlay::Destination;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use lumap_core::looks::LOOKS;
 use lumap_core::project::{GeneratorKind, PaintInput, RoomEffect, TestPattern};
@@ -57,7 +58,6 @@ pub fn tile_response(
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
     let painter = ui.painter_at(rect);
     let hovered = response.hovered() || response.has_focus() || response.dragged();
-    use crate::editor::ghost_overlay::Destination;
     if matches!(t, Tile::Room(_) | Tile::Paint(_)) {
         Destination::Whole.point(&response);
     } else {

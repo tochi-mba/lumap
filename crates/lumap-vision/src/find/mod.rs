@@ -57,7 +57,7 @@ fn candidate(points: &[Vec2], area: f64, total: f64, flatness: f64) -> Option<Su
         });
     }
     let simplified = features::simplify(points, 2.0, true);
-    (simplified.len() >= 3).then(|| Suggestion {
+    ((3..=12).contains(&simplified.len())).then(|| Suggestion {
         kind: SuggestionKind::Polygon,
         points: simplified,
         score: (0.35 + 0.35 * flatness + 0.2 * (area / total).sqrt()).min(1.0),
@@ -94,11 +94,17 @@ pub fn find_surfaces(photo: &Rgba, corr: Option<&[[f32; 2]]>, s: &FindSettings) 
             }
         }
     }
+    let prep = features::prepared::Prepared::new(photo);
+    for item in &mut out {
+        item.points = shapes::refine_polygon(&prep, &item.points, 4.0);
+        item.score = item.score * 0.8 + 0.2 * shapes::edge_support(&prep, &item.points);
+    }
     let max_r = f64::from(photo.width.min(photo.height)) * 0.35;
     for (c, r, score) in features::hough_circles(&edges, 6.0, max_r, 0.55) {
-        let points = (0..32)
+        let (c, r, _, _) = shapes::refine_circle(&prep, c, r, 4.0).unwrap_or((c, r, score, 0.0));
+        let points = (0..12)
             .map(|i| {
-                let a = std::f64::consts::TAU * f64::from(i) / 32.0;
+                let a = std::f64::consts::TAU * f64::from(i) / 12.0;
                 Vec2::new(c.x + r * a.cos(), c.y + r * a.sin())
             })
             .collect();
@@ -110,8 +116,83 @@ pub fn find_surfaces(photo: &Rgba, corr: Option<&[[f32; 2]]>, s: &FindSettings) 
         });
     }
     out.sort_by(|a, b| b.score.total_cmp(&a.score));
-    out.truncate(s.max);
+    let mut kept: Vec<Suggestion> = Vec::new();
+    for item in out {
+        if kept.len() >= s.max {
+            break;
+        }
+        if !kept
+            .iter()
+            .any(|prev| same_outline(&prev.points, &item.points))
+        {
+            kept.push(item);
+        }
+    }
+    let mut out = kept;
     name_suggestions(&mut out, f64::from(photo.width), f64::from(photo.height));
+    out
+}
+
+/// Compare occupied area on a common grid so nested frames remain distinct.
+fn same_outline(a: &[Vec2], b: &[Vec2]) -> bool {
+    let mut lo = Vec2::new(f64::MAX, f64::MAX);
+    let mut hi = Vec2::new(f64::MIN, f64::MIN);
+    for p in a.iter().chain(b) {
+        lo.x = lo.x.min(p.x);
+        lo.y = lo.y.min(p.y);
+        hi.x = hi.x.max(p.x);
+        hi.y = hi.y.max(p.y);
+    }
+    let mut union = 0;
+    let mut both = 0;
+    let step = (hi - lo) * (1.0 / 20.0);
+    for y in 0..20 {
+        for x in 0..20 {
+            let p = lo + Vec2::new((f64::from(x) + 0.5) * step.x, (f64::from(y) + 0.5) * step.y);
+            let inside = |poly| features::point_in_polygon(p, poly);
+            let (one, two) = (inside(a), inside(b));
+            union += usize::from(one || two);
+            both += usize::from(one && two);
+        }
+    }
+    union > 0 && both * 5 >= union * 4
+}
+
+/// Trace on the camera image, rejecting outlines extending outside measured light.
+#[must_use]
+pub fn from_camera(
+    photo: &Rgba,
+    map: &crate::correspondence::Correspondence,
+    s: &FindSettings,
+) -> Vec<Suggestion> {
+    let mut out = Vec::new();
+    for mut item in find_surfaces(
+        photo,
+        Some(&map.proj),
+        &FindSettings {
+            max: s.max.saturating_mul(3),
+            ..*s
+        },
+    ) {
+        if let Some(points) = item
+            .points
+            .iter()
+            .map(|&p| map.sample(p))
+            .collect::<Option<Vec<_>>>()
+        {
+            if features::polygon_area(&points)
+                < s.min_area_fraction * f64::from(map.proj_w) * f64::from(map.proj_h)
+            {
+                continue;
+            }
+            item.points = points;
+            out.push(item);
+            if out.len() == s.max {
+                break;
+            }
+        }
+    }
+    name_suggestions(&mut out, f64::from(map.proj_w), f64::from(map.proj_h));
     out
 }
 

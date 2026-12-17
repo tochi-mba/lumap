@@ -97,7 +97,10 @@ pub fn toolbar(
                 .on_hover_text("Snap corners to the grid, edges and centre (S)");
             edit_on_wall_group(ui, editor, canvas, designing && scan.is_some());
             if canvas.view == CanvasView::Projector
-                && ui.button("Fit view").on_hover_text(FIT_VIEW_HINT).clicked()
+                && ui
+                    .button("Show all of it")
+                    .on_hover_text(FIT_VIEW_HINT)
+                    .clicked()
             {
                 canvas.reset_view();
             }
@@ -332,7 +335,10 @@ fn scan_tools(
         .on_disabled_hover_text(NEEDS_SCAN);
     let picking = canvas.tool == Tool::Pick;
     if ui
-        .add(crate::theme::Switch::toggle(picking, "Pick Surface"))
+        .add(crate::theme::Switch::toggle(
+            picking,
+            "Pick a thing in the photo",
+        ))
         .on_hover_text("Click any object in the wall photo to turn it into a surface. Esc to stop.")
         .on_disabled_hover_text(NEEDS_SCAN)
         .clicked()

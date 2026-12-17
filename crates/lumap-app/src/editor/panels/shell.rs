@@ -609,8 +609,56 @@ fn menu(
             ui.close();
         }
         ui.separator();
+        ui.menu_button("Help", |ui| {
+            let topic = match state.workspace {
+                Workspace::Rig => "rig/scan",
+                Workspace::Design => "design/library",
+                Workspace::Interactive => "interactive/room-games",
+                Workspace::Ambient => "ambient/room-switch",
+                Workspace::Perform => "perform/go-live",
+            };
+            manual(
+                ui,
+                editor,
+                &format!("Help for {}", state.workspace.label()),
+                topic,
+            );
+            manual(ui, editor, "Documentation", "get-started/window");
+            manual(ui, editor, "Troubleshooting", "reference/troubleshooting");
+            if ui.button("Show keyboard shortcuts").clicked() {
+                state.help = true;
+                ui.close();
+            }
+            if !editor.show_mode && editor.open_outputs.is_empty() {
+                ui.hyperlink_to(
+                    "What's new in lumap",
+                    "https://github.com/tochi-mba/lumap/releases",
+                );
+                ui.hyperlink_to(
+                    "Report a problem",
+                    "https://github.com/tochi-mba/lumap/issues/new",
+                );
+            }
+        });
         menu_tool_items(ui, state, actions);
     });
+}
+
+/// Keep a browser from opening over the wall during a performance.
+pub(super) fn manual(ui: &mut egui::Ui, editor: &Editor, label: &str, topic: &str) {
+    let url = format!("https://tochi-mba.github.io/lumap/docs/{topic}.html");
+    if editor.show_mode || !editor.open_outputs.is_empty() {
+        if ui
+            .button(format!("Copy link: {label}"))
+            .on_hover_text(&url)
+            .clicked()
+        {
+            ui.ctx().copy_text(url);
+            ui.close();
+        }
+    } else {
+        ui.hyperlink_to(label, url);
+    }
 }
 
 fn menu_tool_items(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions) {
@@ -704,11 +752,13 @@ pub(in crate::editor::panels) fn room_spots_menu_items(
     ui.label(RichText::new("Saved room spots").small().weak());
     for m in &state.saved_mappings {
         ui.horizontal(|ui| {
-            let txt = if m.has_scan {
-                format!("{} ({}p · {}s + scan)", m.name, m.outputs, m.surfaces)
-            } else {
-                format!("{} ({}p · {}s)", m.name, m.outputs, m.surfaces)
-            };
+            let txt = format!(
+                "{}: {}, {}{}",
+                m.name,
+                lumap_core::words::count(m.outputs as usize, "projector"),
+                lumap_core::words::count(m.surfaces as usize, "surface"),
+                if m.has_scan { ", scanned" } else { "" }
+            );
             let mut btn = ui.button(txt);
             if !m.note.is_empty() {
                 btn = btn.on_hover_text(&m.note);
