@@ -380,8 +380,10 @@ impl LumapApp {
                 &mut self.camera,
                 &mut self.panels,
                 &mut self.canvas.companion,
-                current_output.as_deref(),
-                self.settings.design_rail_widths[1],
+                (
+                    current_output.as_deref(),
+                    self.settings.design_rail_widths[1],
+                ),
                 actions,
             );
             if design {
@@ -483,7 +485,7 @@ impl LumapApp {
                 let width = if preferred.is_finite() && preferred > 0.0 {
                     preferred
                 } else {
-                    (vp_w * 0.22).clamp(165.0, 248.0)
+                    (vp_w * 0.22).clamp(165.0, 300.0)
                 };
                 let rail = egui::Panel::left(("lumap-design-left", self.panels.layout_revision))
                     .default_size(width.clamp(155.0, max))

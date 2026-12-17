@@ -118,7 +118,7 @@ impl DesignTokens {
             top_bar_height: 40.0,
             status_bar_height: 26.0,
             row_height: 24.0,
-            section_gap: 12.0,
+            section_gap: 8.0,
             item_gap: 6.0,
             card_padding: 10,
             modal_padding: 16,
@@ -242,7 +242,7 @@ pub fn visuals() -> egui::Visuals {
     v.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT);
     v.widgets.hovered.bg_fill = HOVER;
     v.widgets.hovered.weak_bg_fill = HOVER;
-    v.widgets.hovered.bg_stroke = Stroke::new(1.5, SIGNAL);
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0, SIGNAL);
     v.widgets.hovered.fg_stroke = Stroke::new(1.0, TEXT);
     v.widgets.active.bg_fill = SELECTED;
     v.widgets.active.weak_bg_fill = SELECTED;

@@ -342,22 +342,30 @@ fn studio_gallery_keeps_navigation_and_status_names_at_both_densities() {
     for spacious in [false, true] {
         let mut h = Harness::builder()
             .with_size(egui::vec2(680.0, 480.0))
-            .build_ui(|ui| {
-                ui.horizontal(|ui| {
-                    workspace_tab(ui, "Design", true, false);
-                    workspace_tab(ui, "Rig", false, true);
-                });
-                section_header(ui, "Output");
-                notice(ui, "Holding wall", WARNING);
-                ui.horizontal(|ui| {
-                    primary_button(ui, "Push to wall");
-                    danger_button(ui, "Blackout");
-                    primary_button_enabled(ui, false, "Unavailable", "Connect a display");
-                });
-                empty_state(ui, "No surfaces", "Select a projector");
-            });
+            .build_ui_state(
+                |ui, ready: &mut bool| {
+                    if !*ready {
+                        return;
+                    }
+                    ui.horizontal(|ui| {
+                        workspace_tab(ui, "Design", true, false);
+                        workspace_tab(ui, "Rig", false, true);
+                    });
+                    section_header(ui, "Output");
+                    notice(ui, "Holding wall", WARNING);
+                    ui.horizontal(|ui| {
+                        primary_button(ui, "Push to wall");
+                        danger_button(ui, "Blackout");
+                        primary_button_enabled(ui, false, "Unavailable", "Connect a display");
+                    });
+                    empty_state(ui, "No surfaces", "Select a projector");
+                },
+                false,
+            );
         apply(&h.ctx);
         appearance(&h.ctx, spacious, true);
+        h.run_steps(2);
+        *h.state_mut() = true;
         h.run_steps(3);
         for label in [
             "Design",

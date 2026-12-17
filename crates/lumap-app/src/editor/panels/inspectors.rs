@@ -19,13 +19,12 @@ pub fn inspector(
     camera: &mut CameraHub,
     state: &mut PanelState,
     comp_ui: &mut crate::editor::canvas::CompanionUiState,
-    current_output: Option<&str>,
-    preferred_design_width: f32,
+    (current_output, preferred_design_width): (Option<&str>, f32),
     actions: &mut Actions,
 ) -> egui::Rect {
     let vp_w = ui.ctx().content_rect().width();
     let max = (vp_w * 0.31).max(170.0);
-    let default_width = (vp_w * 0.23).clamp(155.0, 288.0);
+    let default_width = (vp_w * 0.23).clamp(155.0, 300.0);
     let width = if state.workspace == Workspace::Design
         && preferred_design_width.is_finite()
         && preferred_design_width > 0.0
@@ -316,7 +315,7 @@ fn source_inspector(
         };
         ui.add(egui::Image::new((tex, egui::Vec2::new(w, h))));
         ui.label(
-            RichText::new(format!("{} × {} px", frame.width, frame.height))
+            RichText::new(format!("{} � {} px", frame.width, frame.height))
                 .weak()
                 .small(),
         );
