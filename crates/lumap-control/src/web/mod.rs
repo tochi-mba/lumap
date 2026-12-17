@@ -9,13 +9,16 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+#[cfg(test)]
 use std::io::Read;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+#[cfg(test)]
+use std::time::Instant;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
 use lumap_core::params::ParamAddress;
@@ -387,6 +390,7 @@ impl NotifyBody {
 mod assistant;
 pub mod auth;
 mod companion;
+mod intake;
 mod mcp_route;
 pub mod nics;
 pub mod roles;
@@ -416,63 +420,7 @@ pub use routes::{
 /// What a role is told when it asks for something that is not its to ask for.
 const FORBIDDEN: &str = r#"{"error":"this link is not allowed to do that"}"#;
 
-fn handle_pair(
-    auth: &RemoteAuth,
-    allowed: bool,
-    body: &str,
-) -> (u16, &'static str, String, Option<String>) {
-    if !allowed {
-        return (403, "text/plain", "forbidden".into(), None);
-    }
-    let now = Instant::now();
-    let Ok(parsed) = serde_json::from_str::<PairBody>(body) else {
-        return (
-            400,
-            "application/json",
-            "{\"error\":\"expected JSON body\"}".into(),
-            None,
-        );
-    };
-    // Only a PIN is short enough to guess. A phone that holds a link is not kept out because
-    // somebody else is trying PINs.
-    if parsed.pin.is_some() && auth.is_rate_limited(now) {
-        return (
-            429,
-            "application/json",
-            "{\"error\":\"too many pairing attempts; wait 30 seconds\"}".into(),
-            None,
-        );
-    }
-    // The PIN is read off the desktop, so it gives everything; a token gives its own role. A PIN
-    // is judged alone: a guest's token beside a wrong one must not make the try a success, or
-    // whoever holds a guest link could guess for as long as they like.
-    let role = match parsed.pin.as_deref() {
-        Some(pin) => auth.verify_pin(pin).then_some(RemoteRole::Full),
-        None => parsed.token.as_deref().and_then(|t| auth.role_of_token(t)),
-    };
-    if let Some(role) = role {
-        // Nor does a token's success wipe out the wrong PINs before it.
-        if parsed.pin.is_some() {
-            auth.reset_failures();
-        }
-        (
-            200,
-            "application/json",
-            format!("{{\"ok\":true,\"role\":\"{}\"}}", role.slug()),
-            Some(auth.session_cookie_for(role)),
-        )
-    } else {
-        if parsed.pin.is_some() {
-            auth.record_failure(now);
-        }
-        (
-            401,
-            "application/json",
-            "{\"error\":\"invalid pin\"}".into(),
-            None,
-        )
-    }
-}
+use auth::handle_pair;
 
 fn send_http_text(
     request: tiny_http::Request,
@@ -516,6 +464,8 @@ fn send_static(
 
 /// The running server.
 pub struct RemoteServer {
+    /// Repaint signal for pending input.
+    pub wake: crate::InputWake,
     addr: SocketAddr,
     auth: Arc<RemoteAuth>,
     hub: Arc<Hub>,
@@ -524,7 +474,7 @@ pub struct RemoteServer {
     last_events_read: Arc<AtomicU64>,
     rx: Receiver<RemoteCommand>,
     stop: Arc<AtomicBool>,
-    thread: Option<JoinHandle<()>>,
+
     /// The same server over https, once [`RemoteServer::serve_secure`] opened it.
     secure: Option<tls::SecureDoor>,
     /// Keeps that door open, once asked to ([`RemoteServer::keep_secure`]).
@@ -588,6 +538,9 @@ impl RequestMeta {
 
 /// The parts of a running server a request is answered from.
 struct Served<'a> {
+    wake: &'a crate::InputWake,
+    stop: &'a AtomicBool,
+    gate: &'a intake::Gate,
     auth: &'a RemoteAuth,
     hub: &'a Arc<Hub>,
     view: &'a Mutex<Option<Vec<u8>>>,
@@ -618,12 +571,13 @@ pub fn reads_companion_events(method: &str, path: &str, body: &str) -> bool {
     }
 }
 
-fn handle_remote_request(mut request: tiny_http::Request, served: &Served<'_>) {
-    let mut body = String::new();
-    let _ = request
-        .as_reader()
-        .take(64 * 1024)
-        .read_to_string(&mut body);
+fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
+    let Some(phone) = served.gate.peer(&request) else {
+        return;
+    };
+    if request.body_length().unwrap_or(0) == 0 && !served.gate.complete(&request) {
+        return;
+    }
     let meta = RequestMeta::of(&request);
     let (method, path) = (meta.method.as_str(), meta.path());
     let allowed = meta.may_post();
@@ -642,13 +596,33 @@ fn handle_remote_request(mut request: tiny_http::Request, served: &Served<'_>) {
             return;
         }
     }
-    if method == "POST" && path == "/api/pair" {
-        let (st, mime, text, cookie) = handle_pair(served.auth, allowed, &body);
+    let pairing = method == "POST" && path == "/api/pair";
+    let role = served.auth.role_for(&meta.headers, &meta.url);
+    if !pairing && role.is_none() {
+        refuse(request, 401, r#"{"error":"authentication required"}"#);
+        return;
+    }
+    if !allowed {
+        refuse(request, 403, FORBIDDEN);
+        return;
+    }
+    let (request, body) = if method == "POST" {
+        let Some(read) = intake::read(request, pairing) else {
+            return;
+        };
+        read
+    } else {
+        (request, String::new())
+    };
+    if served.stop.load(Ordering::Relaxed) || !served.gate.complete(&request) {
+        return;
+    }
+    if pairing {
+        let (st, mime, text, cookie) = handle_pair(phone, served.auth, allowed, &body);
         send_http_text(request, st, mime, text, cookie);
         return;
     }
-    let Some(role) = served.auth.role_for(&meta.headers, &meta.url) else {
-        refuse(request, 401, "{\"error\":\"authentication required\"}");
+    let Some(role) = role else {
         return;
     };
     if method == "GET" && !role.may_read(path) {
@@ -672,18 +646,30 @@ fn handle_remote_request(mut request: tiny_http::Request, served: &Served<'_>) {
         let _ = request.respond(companion_view_response(served.view));
         return;
     }
+    dispatch(request, served, &meta, role, &body);
+}
+
+fn dispatch(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    meta: &RequestMeta,
+    role: RemoteRole,
+    body: &str,
+) {
+    let method = meta.method.as_str();
     let snapshot = served.hub.snapshot();
-    if method == "POST" && path == "/api/companion/mcp" {
+    if method == "POST" && meta.path() == "/api/companion/mcp" {
         if role == RemoteRole::Full {
             let answer = mcp_route::respond(
-                allowed,
-                &body,
+                true,
+                body,
                 &snapshot,
                 served.view,
                 served.view_req,
                 served.tx,
                 auth::query_value(&meta.url, "profile"),
             );
+            served.wake.notify();
             match answer {
                 mcp_route::McpAnswer::Now(response) => {
                     let _ = request.respond(response);
@@ -697,20 +683,15 @@ fn handle_remote_request(mut request: tiny_http::Request, served: &Served<'_>) {
         }
         return;
     }
-    let (status, mime, text) = if allowed {
-        let parsed = parse_request_as(role, method, &meta.url, &body, &snapshot);
+    let (status, mime, text) = {
+        let parsed = parse_request_as(role, method, &meta.url, body, &snapshot);
         if parsed.status == 200 {
             for c in parsed.commands {
                 let _ = served.tx.send(c);
+                served.wake.notify();
             }
         }
         (parsed.status, parsed.mime, parsed.body)
-    } else {
-        log::warn!(
-            "phone remote: refused a {method} {} from another page",
-            meta.path()
-        );
-        (403, "text/plain", "forbidden".into())
     };
     send_http_text(request, status, mime, text, None);
 }
@@ -718,15 +699,19 @@ fn handle_remote_request(mut request: tiny_http::Request, served: &Served<'_>) {
 impl RemoteServer {
     /// Binds `0.0.0.0:port` (`0` picks a free port) and serves on a background thread.
     pub fn bind(port: u16) -> Result<Self, String> {
-        let server = tiny_http::Server::http(("0.0.0.0", port)).map_err(|e| e.to_string())?;
-        let addr = crate::platform::listen_addr_ip(server.server_addr())?;
+        let server = tiny_http::Server::http(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
+        let upstream = crate::platform::listen_addr_ip(server.server_addr())?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let gate = intake::Gate::default();
+        let addr = gate.listen(port, upstream.port(), Arc::clone(&stop))?;
         let auth = Arc::new(RemoteAuth::new());
         let hub = Arc::new(Hub::new());
         let companion_view_png = Arc::new(Mutex::new(None::<Vec<u8>>));
         let last_view_request = Arc::new(AtomicU64::new(0));
         let last_events_read = Arc::new(AtomicU64::new(0));
         let (tx, rx): (Sender<RemoteCommand>, Receiver<RemoteCommand>) = channel();
-        let stop = Arc::new(AtomicBool::new(false));
+        let wake = crate::InputWake::default();
+        let signal = wake.clone();
         let (auth_t, hub_t, view_t, view_req_t, stop_t) = (
             Arc::clone(&auth),
             Arc::clone(&hub),
@@ -736,10 +721,13 @@ impl RemoteServer {
         );
         let events_read_t = Arc::clone(&last_events_read);
         let previews_t = Arc::new(AtomicUsize::new(0));
-        let thread = std::thread::Builder::new()
+        std::thread::Builder::new()
             .name("lumap-remote".into())
             .spawn(move || {
                 let served = Served {
+                    gate: &gate,
+                    stop: &stop_t,
+                    wake: &signal,
                     auth: &auth_t,
                     hub: &hub_t,
                     view: &view_t,
@@ -748,16 +736,27 @@ impl RemoteServer {
                     tx: &tx,
                     previews: &previews_t,
                 };
-                while !stop_t.load(Ordering::Relaxed) {
-                    let Ok(Some(request)) = server.recv_timeout(Duration::from_millis(100)) else {
-                        continue;
-                    };
-                    handle_remote_request(request, &served);
-                }
+                std::thread::scope(|scope| {
+                    for _ in 0..4 {
+                        scope.spawn(|| {
+                            while !stop_t.load(Ordering::Relaxed) {
+                                if let Ok(Some(request)) =
+                                    server.recv_timeout(Duration::from_millis(50))
+                                {
+                                    handle_remote_request(request, &served);
+                                }
+                            }
+                        });
+                    }
+                });
             })
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| {
+                stop.store(true, Ordering::Relaxed);
+                e.to_string()
+            })?;
         log::info!("phone remote on http://{addr}");
         Ok(Self {
+            wake,
             addr,
             auth,
             hub,
@@ -766,7 +765,7 @@ impl RemoteServer {
             last_events_read,
             rx,
             stop,
-            thread: Some(thread),
+
             secure: None,
             keeper: None,
         })
@@ -864,7 +863,7 @@ impl RemoteServer {
     }
 
     /// 6-digit numeric PIN displayed alongside the QR code for manual browser pairing.
-    pub fn pin(&self) -> &str {
+    pub fn pin(&self) -> String {
         self.auth.pin()
     }
 
@@ -925,9 +924,7 @@ impl Drop for RemoteServer {
         self.stop.store(true, Ordering::Relaxed);
         // Every open page is told the remote stopped, then its stream ends.
         self.hub.close();
-        if let Some(t) = self.thread.take() {
-            let _ = t.join();
-        }
+        // Request workers own their resources. Never wait for network I/O on the editor.
     }
 }
 

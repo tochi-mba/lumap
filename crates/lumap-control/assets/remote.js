@@ -396,7 +396,7 @@ function switchTab(tab) {
   });
   $('blackout').hidden = tab === 'game';
   stopSteer();
-  cancelBlackoutHold(true);
+  cancelBlackoutHold(true); cancelStopHold(true);
   render();
 }
 
@@ -557,6 +557,7 @@ function formatClock(seconds) {
 // A running show's place: Pause or Resume, and the bar to scrub it with.
 function renderTransport() {
   const t = state.transport;
+  $('thumb-pause').textContent = t?.paused ? 'Resume show' : 'Pause show';
   $('transport-card').hidden = !t;
   if (!t) return;
   const pause = $('transport-pause');
@@ -711,65 +712,54 @@ function render() {
 
 // ---- blackout: held, never brushed ---------------------------------------------------
 
-const blackoutHold = { timer: null, touchedAt: -Infinity };
+let cancelBlackoutHold = () => {};
+let cancelStopHold = () => {};
 
-function startBlackoutHold() {
-  if (blackoutHold.timer !== null) return;
-  buzz(10);
-  $('blackout').classList.add('holding');
-  blackoutHold.timer = setTimeout(() => {
-    blackoutHold.timer = null;
-    $('blackout').classList.remove('holding');
-    buzz([30, 40, 30]);
-    setParam('/show/blackout', !state.params['/show/blackout']);
-  }, HOLD_MS);
-}
-
-function cancelBlackoutHold(silent) {
-  if (blackoutHold.timer === null) return;
-  clearTimeout(blackoutHold.timer);
-  blackoutHold.timer = null;
-  $('blackout').classList.remove('holding');
-  if (!silent) {
-    toast(state.params['/show/blackout'] ? 'Keep holding to release the blackout' : 'Keep holding to black out');
+function bindHold(btn, action, question, hint) {
+  let timer = null;
+  let touchedAt = -Infinity;
+  function cancel(silent) {
+    if (timer === null) return;
+    clearTimeout(timer);
+    timer = null;
+    btn.classList.remove('holding');
+    if (!silent) toast(hint());
   }
-}
-
-function bindBlackout() {
-  const btn = $('blackout');
-  btn.addEventListener('pointerdown', event => {
+  function press(event) {
+    if (event.button > 0 || event.isPrimary === false || event.repeat || timer !== null) return;
     event.preventDefault();
-    blackoutHold.touchedAt = Date.now();
-    startBlackoutHold();
-  });
-  btn.addEventListener('pointerup', () => {
-    blackoutHold.touchedAt = Date.now();
-    cancelBlackoutHold(false);
-  });
-  ['pointerleave', 'pointercancel', 'blur'].forEach(name => {
-    btn.addEventListener(name, () => cancelBlackoutHold(true));
-  });
+    touchedAt = Date.now();
+    buzz(10);
+    btn.classList.add('holding');
+    timer = setTimeout(() => {
+      cancel(true);
+      buzz([30, 40, 30]);
+      action();
+    }, HOLD_MS);
+  }
+  function release() {
+    touchedAt = Date.now();
+    cancel(false);
+  }
+  btn.addEventListener('pointerdown', press);
+  btn.addEventListener('pointerup', release);
+  for (const name of ['pointerleave', 'pointercancel', 'blur']) {
+    btn.addEventListener(name, () => cancel(true));
+  }
+  window.addEventListener('blur', () => cancel(true));
   btn.addEventListener('contextmenu', event => event.preventDefault());
   btn.addEventListener('keydown', event => {
-    if (event.key !== ' ' && event.key !== 'Enter') return;
-    event.preventDefault();
-    blackoutHold.touchedAt = Date.now();
-    if (!event.repeat) startBlackoutHold();
+    if (event.key === ' ' || event.key === 'Enter') press(event);
   });
   btn.addEventListener('keyup', event => {
     if (event.key !== ' ' && event.key !== 'Enter') return;
     event.preventDefault();
-    blackoutHold.touchedAt = Date.now();
-    cancelBlackoutHold(false);
+    release();
   });
-  btn.addEventListener('click', () => {
-    // The click that ends a press is part of the hold and does nothing more.
-    if (Date.now() - blackoutHold.touchedAt < 1000) return;
-    // A click nothing pressed first comes from a switch or a script, which cannot hold:
-    // ask instead.
-    const dark = !!state.params['/show/blackout'];
-    if (confirm(dark ? 'Release the blackout?' : 'Black out the show?')) setParam('/show/blackout', !dark);
+  btn.addEventListener('click', event => {
+    if (!event.detail && Date.now() - touchedAt >= 1000 && confirm(question())) action();
   });
+  return cancel;
 }
 
 // ---- keeping the phone awake, and what it can sense ------------------------------------
@@ -870,7 +860,9 @@ async function submitPin() {
 function bindShow() {
   document.querySelectorAll('.tab').forEach(btn => onTap(btn, () => switchTab(btn.dataset.tab)));
   onTap($('go'), () => post('/api/cue/go', {}), 20);
-  onTap($('stop-fade'), () => post('/api/cue/stop', {}), 12);
+  cancelStopHold = bindHold($('stop-show'), () => post('/api/cue/stop', {}),
+    () => 'Stop the show and music?', () => 'Keep holding to stop the show and music');
+  onTap($('thumb-pause'), () => setParam(state.transport?.paused ? '/cue/resume' : '/cue/pause', true), 12);
   onTap($('record'), () => {
     if (!state.recording || confirm('Stop recording?')) setParam('/record/active', !state.recording);
   });
@@ -949,7 +941,7 @@ function bindPage() {
       if (awakeClip) { awakeClip.pause(); showAwake(); }
       closeStream();
       stopSteer();
-      cancelBlackoutHold(true);
+      cancelBlackoutHold(true); cancelStopHold(true);
     } else {
       sync.retry = 0;
       connect();
@@ -972,7 +964,10 @@ function boot() {
   bindRoom();
   bindCompanion();
   bindGame();
-  bindBlackout();
+  cancelBlackoutHold = bindHold($('blackout'),
+    () => setParam('/show/blackout', !state.params['/show/blackout']),
+    () => state.params['/show/blackout'] ? 'Release the blackout?' : 'Black out the show?',
+    () => state.params['/show/blackout'] ? 'Keep holding to release the blackout' : 'Keep holding to black out');
   bindPage();
   applyRole(readLink());
   switchTab(activeTab);

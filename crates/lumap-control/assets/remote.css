@@ -225,6 +225,8 @@ button.wide { width: 100%; }
 @media (orientation: landscape) {
   .thumbbar { padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right)); }
 }
+.thumb-set[data-for="show"] { flex-grow: 3; }
+.thumb-set[data-for="show"] button { padding-inline: 4px; overflow-wrap: anywhere; }
 .thumb-set[data-for="game"] { flex-grow: 3; }
 .thumb-set[data-for="game"] button { touch-action: none; }
 .thumbbar .hold {

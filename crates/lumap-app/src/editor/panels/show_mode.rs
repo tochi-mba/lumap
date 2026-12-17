@@ -234,25 +234,18 @@ fn playlist(ui: &mut egui::Ui, editor: &Editor, clock: f64) {
 /// The phone remote: its address, PIN and QR code, or the button that starts it.
 fn remote(ui: &mut egui::Ui, editor: &Editor, state: &PanelState, actions: &mut Actions) {
     ui.add_space(6.0);
-    let url = editor.remote_url();
-    egui::CollapsingHeader::new(if let Some(u) = &url {
-        format!("Phone remote · {u}")
+    let running = editor.remote.is_some();
+    egui::CollapsingHeader::new(if running {
+        "Phone remote - On"
     } else {
-        "Phone remote · Off".to_string()
+        "Phone remote - Off"
     })
     .id_salt("lumap-show-mode-remote")
     .default_open(false)
     .show(ui, |ui| {
-        if let Some(u) = &url {
-            if let Some(pin) = editor.remote_pin() {
-                ui.label(
-                    RichText::new(format!("Pairing PIN: {pin}"))
-                        .monospace()
-                        .strong(),
-                );
-            }
-            steps::controllers::qr_code(ui, u);
-            steps::controllers::plain_link(ui, editor, lumap_control::web::RemoteRole::Full);
+        if running {
+            let role = steps::controllers::remote_role_picker(ui, editor);
+            steps::controllers::pairing_code(ui, editor, role);
         } else {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("Remote server is off.").weak().small());

@@ -50,6 +50,7 @@ impl LumapApp {
         self.feed_rules(now);
         let clock = self.editor.sources.time();
         self.part("OSC, games and MIDI");
+        self.attach_input_wakes(ctx);
         self.poll_osc_and_game_dev(ctx, now);
         self.editor.poll_midi(clock);
         self.part("the companion's microphone and the phone remote");
@@ -143,8 +144,22 @@ impl LumapApp {
         );
     }
 
-    /// Applies what came in over OSC, then the game-developer upkeep (the game feed's meter,
-    /// `stage.json` auto-sync).
+    fn attach_input_wakes(&self, ctx: &egui::Context) {
+        for wake in [
+            self.editor.osc.as_ref().map(|s| &s.wake),
+            self.editor.midi.as_ref().map(|s| &s.wake),
+            self.editor.remote.as_ref().map(|s| &s.wake),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            wake.attach(|| {
+                let ctx = ctx.clone();
+                Box::new(move || ctx.request_repaint())
+            });
+        }
+    }
+
     fn poll_osc_and_game_dev(&mut self, ctx: &egui::Context, now: Instant) {
         let applied = self.editor.poll_osc();
         if applied > 0 {

@@ -238,25 +238,33 @@ fn phone(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, actions: &m
         );
         return;
     }
-    let role = remote_role_picker(ui);
+    let role = remote_role_picker(ui, editor);
     remote_network_picker(ui, editor.remote_host, actions);
+    pairing_code(ui, editor, role);
+}
+
+pub(in crate::editor::panels) fn pairing_code(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    role: lumap_control::web::RemoteRole,
+) {
     let Some(url) = editor.remote_role_url(role) else {
         return;
     };
+    ui.label("Open on a phone");
     remote_link(ui, &url, role);
-    if let Some(pin) = editor.remote_pin() {
-        ui.label(
-            RichText::new(format!("Pairing PIN: {pin}"))
-                .monospace()
-                .strong(),
-        )
-        .on_hover_text("Typed into the page instead of scanning. It pairs the full remote.");
+    if role == lumap_control::web::RemoteRole::Full {
+        let reveal = ui
+            .button("Hold to show PIN")
+            .on_hover_text("Full access. Keep this PIN private.");
+        if reveal.is_pointer_button_down_on()
+            || (reveal.has_focus() && ui.input(|i| i.key_down(egui::Key::Space)))
+        {
+            if let Some(pin) = editor.remote_pin() {
+                ui.monospace(format!("Pairing PIN: {pin}"));
+            }
+        }
     }
-    ui.label(
-        RichText::new("Scan with a phone on the same Wi-Fi:")
-            .weak()
-            .small(),
-    );
     qr_code(ui, &url);
     plain_link(ui, editor, role);
 }
@@ -279,7 +287,7 @@ pub(in crate::editor::panels) fn plain_link(
         .weak()
         .small(),
     );
-    ui.label(RichText::new(&plain).monospace().small());
+
     if ui.button("Copy plain link").clicked() {
         ui.ctx().copy_text(plain);
     }
@@ -288,10 +296,22 @@ pub(in crate::editor::panels) fn plain_link(
 /// Who the link on screen is for: everything, or only the show, the room, a guest's lamp and
 /// game, or the game. Each has a token of its own and lumap holds whoever opens the link to
 /// it, so a guest's QR code cannot run the show. The choice lasts as long as the window.
-fn remote_role_picker(ui: &mut egui::Ui) -> lumap_control::web::RemoteRole {
+pub(in crate::editor::panels) fn remote_role_picker(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+) -> lumap_control::web::RemoteRole {
     use lumap_control::web::RemoteRole;
-    let key = ui.make_persistent_id("lumap-remote-role");
-    let mut role: RemoteRole = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_default();
+    let key = ui.make_persistent_id((
+        "lumap-remote-role",
+        editor
+            .remote
+            .as_ref()
+            .map(lumap_control::web::RemoteServer::token),
+    ));
+    let mut role: RemoteRole = ui
+        .ctx()
+        .data(|d| d.get_temp(key))
+        .unwrap_or(RemoteRole::Guest);
     ui.label(RichText::new("Who is this link for?").weak().small());
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
@@ -347,7 +367,7 @@ fn remote_network_picker(ui: &mut egui::Ui, host: Option<std::net::IpAddr>, acti
 
 /// The link itself, and a button that copies it for a message or an email.
 fn remote_link(ui: &mut egui::Ui, url: &str, role: lumap_control::web::RemoteRole) {
-    ui.label(RichText::new(url).monospace().color(crate::theme::SIGNAL));
+    ui.monospace(url.split_once('?').map_or(url, |(base, _)| base));
     if ui
         .button("Copy remote URL")
         .on_hover_text(format!("Copies the {} link.", role.label()))

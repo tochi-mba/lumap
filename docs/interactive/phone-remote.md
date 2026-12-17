@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-17
 related: [../perform/control.md, ../perform/go-live.md]
 ---
 # Phone remote
@@ -8,7 +8,7 @@ Run the show from a phone: scan a code, and choose what that phone may do.
 
 *Start remote* in Perform (*Control* tab, *Phone remote* card, or `lumap show … --remote-port 8080`) serves the REX-themed web remote on the LAN; scan the QR code with a phone (also collapsible directly inside show mode).
 
-**Who the link is for.** Under *Who is this link for?* pick what the QR code and the address open. Each choice has a token of its own, and lumap holds whoever opens the link to it: a refused request is refused by lumap, not only hidden on the page.
+**Who the link is for.** The code starts on **Guest** in both Perform and the live screen. Under *Who is this link for?* pick what the QR code and the address open. Each choice has a token of its own, and lumap holds whoever opens the link to it: a refused request is refused by lumap, not only hidden on the page.
 
 | Link | Opens | Cannot |
 |---|---|---|
@@ -18,7 +18,7 @@ Run the show from a phone: scan a code, and choose what that phone may do.
 | *Guest remote* (`?role=guest`) | the room lamp, the game pad and its difficulty | everything else |
 | *Game pad* (`?role=game`) | the game pad and its difficulty | everything else |
 
-*Copy remote URL* puts the link on the clipboard for a message. The pairing PIN, typed into the page instead of scanning, always pairs the full remote. Stopping the remote makes new tokens, so every old link stops working.
+*Copy remote URL* puts the link on the clipboard for a message. For full access, select *Full remote* and hold **Hold to show PIN** in private. A phone can enter that PIN instead of scanning. After five wrong guesses that phone must wait at least 30 seconds. The wait increases on repeated failures. Ten failures across phones change the PIN. Stopping the remote makes new tokens, so every old link stops working.
 
 **Which network.** *Remote network* chooses the address the links point at. *Automatic* takes the network a phone is most likely on. It leaves out, unless there is nothing else, a **VPN** (a private tunnel over the internet, such as Tailscale) and the networks that programmers' tools make inside the computer (WSL, Hyper-V, Docker), because a phone cannot reach lumap through them. Pick another when the phone is on a different one, and *Rescan networks* after plugging in a cable or joining another Wi-Fi. The choice is remembered.
 
@@ -26,7 +26,7 @@ Run the show from a phone: scan a code, and choose what that phone may do.
 
 **The page.** It stays in step with lumap over one live connection (no polling), so a change made anywhere shows on every phone at once. When the connection drops a slim *Reconnecting...* pill appears at the top, the controls stay where they are, and the page tries again by itself, waiting longer each time; nothing is connected while the phone's screen is off. A request that did not work says so in a line above the thumb bar. Sliders send while they are dragged, at most every 60 ms, and always their last value. Five tabs, each with its own thumb bar:
 
-- **Show** (thumb bar: **GO**, **Stop fade**): master level, while a show runs **Pause show** / **Resume show** and a position bar to scrub it (`/cue/pause`, `/cue/resume`, `/cue/seek`), cue list with per-cue **GO**, plus enable toggles and level sliders for every projector output and mapped surface.
+- **Show** (thumb bar: **GO**, **Pause show** or **Resume show**, **Hold to stop show** to end playback and music): master level, while a show runs **Pause show** / **Resume show** and a position bar to scrub it (`/cue/pause`, `/cue/resume`, `/cue/seek`), cue list with per-cue **GO**, plus enable toggles and level sliders for every projector output and mapped surface.
 - **Room** (thumb bar: ambient on or off, lamp on or off): **Keep the scene off**, **Auto between shows**, what presence sees (Active, Greeting, Resting, Dark), the manual override's line with **Resume Auto** (`/ambient/resume`), ambient level, sound volume and style pack, **Room lamp** mode, effect, level and colour (the colour is sent as one value, `/lightbar/rgb`), and a quick **Automations** notice (`POST /api/notify`).
 - **Companion** (thumb bar: Companion on or off, *Clear card*): moods, quick speech (`Say`), cards, the wall pad to move it (dead zones shown), and a live view of what it sees.
 - **Game** (thumb bar: **Left**, **Launch**, **Right**): the running game's score, the difficulty (**Chill**, **Normal**, **Arcade**; `/game/difficulty`, the same on every phone), a slider across, for games whose cursor goes anywhere also *Up and down*, **Up** and **Down**, and *Restart game* (`POST /api/game/input`, forwarded over OSC for external games).

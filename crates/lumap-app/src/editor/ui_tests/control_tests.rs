@@ -276,26 +276,25 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     let door = wait_for_secure_door(&mut h);
     let url = h.state().editor.remote_url().unwrap();
     assert!(url.starts_with(&format!("https://127.0.0.1:{door}/?token=")));
-    assert!(h.query_by_label(url.as_str()).is_some());
+    assert!(h.query_by_label(url.as_str()).is_none());
+    assert!(h
+        .query_by_label(lumap_control::web::RemoteRole::Guest.summary())
+        .is_some());
+    assert!(h.query_by_label("Hold to show PIN").is_none());
     let plain = h
         .state()
         .editor
         .remote_plain_role_url(lumap_control::web::RemoteRole::Full)
         .unwrap();
     assert!(plain.starts_with(&format!("http://127.0.0.1:{free}/?token=")));
-    assert!(h.query_by_label(plain.as_str()).is_some());
+    assert!(h.query_by_label(plain.as_str()).is_none());
     click(&mut h, "Copy plain link");
     let at = |label: &str| h.get_by_label_contains(label).rect().expand(2.0);
-    let (says, below) = (
-        at("Scan with a phone on the same"),
-        at("The phone warns once"),
-    );
+    let (says, below) = (at("Open on a phone"), at("The phone warns once"));
     let qr = egui::Rect::from_min_max(says.left_bottom(), egui::pos2(says.right(), below.top()));
-    let hidden = [at(&url), at(&plain), at("Pairing PIN"), qr];
+    let hidden = [qr];
     picture_tests::picture(&mut h, "phone remote QR card", &hidden);
-    assert!(h
-        .query_by_label("Scan with a phone on the same Wi-Fi:")
-        .is_some());
+    assert!(h.query_by_label("Open on a phone").is_some());
     assert!(h.query_by_label("On").is_some());
 
     // A link for a guest: its own token, and in words what it can do.
@@ -303,7 +302,7 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     click(&mut h, guest_role.label());
     let guest = h.state().editor.remote_role_url(guest_role).unwrap();
     assert!(guest.ends_with("&role=guest"), "{guest}");
-    assert!(h.query_by_label(guest.as_str()).is_some());
+    assert!(h.query_by_label(guest.as_str()).is_none());
     assert!(
         h.query_by_label(url.as_str()).is_none(),
         "one link at a time"
@@ -311,7 +310,9 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     assert!(h.query_by_label(guest_role.summary()).is_some());
     click(&mut h, "Copy remote URL");
     click(&mut h, lumap_control::web::RemoteRole::Full.label());
-    assert!(h.query_by_label(url.as_str()).is_some());
+    assert!(h.query_by_label(url.as_str()).is_none());
+    assert!(h.query_by_label("Hold to show PIN").is_some());
+    assert!(h.query_by_label_contains("Pairing PIN:").is_none());
 
     // The network: Automatic forgets the pinned address, and that is remembered.
     click(&mut h, "Rescan networks");

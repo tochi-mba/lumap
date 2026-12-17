@@ -319,14 +319,14 @@ test('taps go to lumap as the requests it expects', async () => {
   await h.push('state', showState());
   h.tap(h.$('cues').children[1].children[1]);
   h.tap(h.$('go'));
-  h.tap(h.$('stop-fade'));
+  h.tap(h.$('thumb-pause'));
   h.tap(h.$('surfaces').children[0].children[0]);
   h.tap(h.$('record'));
   await settle();
   assert.deepEqual(h.posts(), [
     ['/api/cue/go', { id: 'c2' }],
     ['/api/cue/go', {}],
-    ['/api/cue/stop', {}],
+    ['/api/param', { address: '/cue/pause', value: true }],
     ['/api/param', { address: '/surface/wall/visible', value: false }],
     ['/api/param', { address: '/record/active', value: true }],
   ]);
@@ -759,7 +759,8 @@ test('a request that did not work is said, once, and the words go away', async (
 
   h.net.down = false;
   h.net.replies.set('/api/cue/stop', { status: 403, body: { error: 'this link is not allowed to do that' } });
-  h.tap(h.$('stop-fade'));
+  fire(h.$('stop-show'), 'keydown', { key: 'Enter' });
+  await h.clock.advance(600);
   await settle();
   h.net.replies.set('/api/param', { status: 400, body: { error: 'unknown address' } });
   h.tap(h.$('record'));
@@ -1006,4 +1007,27 @@ test('the Room tab says what presence sees and resumes automation after an overr
 
   await h.push('patch', { set: { ambient: { ...showState().ambient, override: false } } });
   assert.equal(h.$('ambient-override-row').hidden, true);
+});
+
+test('stop show needs a deliberate hold and never fires twice on release', async () => {
+  const h = load();
+  await h.push('state', showState());
+  const stop = h.$('stop-show');
+  fire(stop, 'pointerdown');
+  await h.clock.advance(599);
+  fire(stop, 'pointerup');
+  fire(stop, 'click');
+  await h.clock.advance(50);
+  assert.deepEqual(h.posts(), []);
+  fire(stop, 'pointerdown');
+  fire(stop, 'pointercancel');
+  await h.clock.advance(601);
+  assert.deepEqual(h.posts(), []);
+  fire(stop, 'pointerdown');
+  await h.clock.advance(600);
+  fire(stop, 'pointerup');
+  fire(stop, 'click');
+  await settle();
+  assert.deepEqual(h.posts(), [['/api/cue/stop', {}]]);
+  assert.deepEqual(h.seen.confirms, []);
 });

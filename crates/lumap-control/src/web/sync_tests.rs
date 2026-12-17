@@ -626,3 +626,52 @@ fn a_preview_the_editor_has_not_answered_holds_up_no_other_request() {
         .unwrap()
         .contains("\"ghost\""));
 }
+
+#[test]
+fn slow_upload_does_not_delay_go_or_shutdown() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = local(&server);
+    let (tx, rx) = channel();
+    server.wake.attach(|| {
+        Box::new(move || {
+            let _ = tx.send(());
+        })
+    });
+    let mut stalled = TcpStream::connect(addr).unwrap();
+    write!(stalled, "POST /api/param HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {}\r\nContent-Type: application/json\r\nContent-Length: 2048\r\n\r\n{{",server.token()).unwrap();
+    let start = Instant::now();
+    let headers = format!("Authorization: Bearer {}\r\n", server.token());
+    assert_eq!(http(addr, "POST", "/api/cue/go", &headers, "{}").0, 200);
+    rx.recv_timeout(Duration::from_secs(1)).unwrap();
+    assert_eq!(server.drain().len(), 1);
+    assert!(start.elapsed() < Duration::from_secs(2));
+    let stopping = Instant::now();
+    drop(server);
+    assert!(stopping.elapsed() < Duration::from_millis(200));
+    drop(stalled);
+}
+
+#[test]
+fn pairing_delays_are_local_and_rotation_invalidates_the_old_pin() {
+    let auth = RemoteAuth::new();
+    let original = auth.pin();
+    let now = Instant::now();
+    let phone = [192, 0, 2, 1].into();
+    let owner = [192, 0, 2, 2].into();
+    for _ in 0..5 {
+        assert_eq!(auth.pair_pin(phone, "bad", now), Ok(false));
+    }
+    assert!(auth.pair_pin(phone, &original, now).is_err());
+    assert_eq!(auth.pair_pin(owner, &original, now), Ok(true));
+    let later = now + Duration::from_secs(31);
+    for _ in 0..5 {
+        assert_eq!(auth.pair_pin(phone, "bad", later), Ok(false));
+    }
+    let current = auth.pin();
+    assert_ne!(original, current);
+    assert!(auth
+        .pair_pin(phone, &current, later + Duration::from_secs(31))
+        .is_err());
+    assert_eq!(auth.pair_pin(owner, &original, later), Ok(false));
+    assert_eq!(auth.pair_pin(owner, &current, later), Ok(true));
+}

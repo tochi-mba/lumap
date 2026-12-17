@@ -1464,6 +1464,9 @@ Still to do
 Stop
 Stop clip
 Stop fade
+Open on a phone
+Hold to show PIN
+Hold to stop show
 Stop game
 Stop game mode
 Stop listening

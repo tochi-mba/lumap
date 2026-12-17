@@ -18,8 +18,26 @@ const SESSION_COOKIE: &str = "lumap_session";
 pub struct RemoteAuth {
     token: String,
     role_tokens: [(RemoteRole, String); 4],
+    pairing: Mutex<Pairing>,
+}
+
+struct Pairing {
     pin: String,
-    failures: Mutex<Vec<Instant>>,
+    total: usize,
+    phones: std::collections::HashMap<std::net::IpAddr, Attempts>,
+}
+
+struct Attempts {
+    failures: usize,
+    last: Instant,
+}
+
+impl Attempts {
+    fn blocked(&self, now: Instant) -> bool {
+        let strikes = self.failures / MAX_PAIR_FAILURES;
+        strikes > 0
+            && now.saturating_duration_since(self.last) < PAIR_WINDOW * (1 << (strikes - 1).min(4))
+    }
 }
 
 impl Default for RemoteAuth {
@@ -66,8 +84,11 @@ impl RemoteAuth {
         Self {
             token,
             role_tokens,
-            pin,
-            failures: Mutex::new(Vec::new()),
+            pairing: Mutex::new(Pairing {
+                pin,
+                total: 0,
+                phones: std::collections::HashMap::new(),
+            }),
         }
     }
 
@@ -102,8 +123,12 @@ impl RemoteAuth {
 
     /// The 6-digit numeric pairing PIN displayed in the desktop UI.
     #[must_use]
-    pub fn pin(&self) -> &str {
-        &self.pin
+    pub fn pin(&self) -> String {
+        self.pairing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .pin
+            .clone()
     }
 
     /// `Set-Cookie` header value pinning an `HttpOnly; SameSite=Strict` session cookie.
@@ -127,34 +152,43 @@ impl RemoteAuth {
         ct_eq(candidate.trim().as_bytes(), self.token.as_bytes())
     }
 
-    /// True if `candidate` matches the 6-digit PIN using constant-time comparison.
-    #[must_use]
-    pub fn verify_pin(&self, candidate: &str) -> bool {
-        ct_eq(candidate.trim().as_bytes(), self.pin.as_bytes())
-    }
-
-    /// True if too many failed `/api/pair` attempts occurred recently.
-    pub fn is_rate_limited(&self, now: Instant) -> bool {
-        let Ok(mut guard) = self.failures.lock() else {
-            return false;
-        };
-        guard.retain(|at| now.saturating_duration_since(*at) < PAIR_WINDOW);
-        guard.len() >= MAX_PAIR_FAILURES
-    }
-
-    /// Records a failed pairing attempt and resets if a valid attempt succeeded.
-    pub fn record_failure(&self, now: Instant) {
-        if let Ok(mut guard) = self.failures.lock() {
-            guard.retain(|at| now.saturating_duration_since(*at) < PAIR_WINDOW);
-            guard.push(now);
+    /// Check and account for a PIN atomically across all request workers.
+    pub(super) fn pair_pin(
+        &self,
+        phone: std::net::IpAddr,
+        candidate: &str,
+        now: Instant,
+    ) -> Result<bool, ()> {
+        let mut state = self.pairing.lock().map_err(|_| ())?;
+        state
+            .phones
+            .retain(|_, a| now.saturating_duration_since(a.last) < Duration::from_secs(900));
+        if state.phones.get(&phone).is_some_and(|a| a.blocked(now)) {
+            return Err(());
         }
-    }
-
-    /// Clears recorded pairing failures after successful pairing.
-    pub fn reset_failures(&self) {
-        if let Ok(mut guard) = self.failures.lock() {
-            guard.clear();
+        if ct_eq(candidate.trim().as_bytes(), state.pin.as_bytes()) {
+            state.phones.remove(&phone);
+            return Ok(true);
         }
+        if state.phones.len() >= 1024 && !state.phones.contains_key(&phone) {
+            return Err(());
+        }
+        let attempts = state.phones.entry(phone).or_insert(Attempts {
+            failures: 0,
+            last: now,
+        });
+        attempts.last = now;
+        attempts.failures += 1;
+        state.total += 1;
+        if state.total >= 10 {
+            let mut bytes = [0; 4];
+            getrandom::fill(&mut bytes).map_err(|_| ())?;
+            let offset = 1 + u32::from_le_bytes(bytes) % 999_999;
+            let old = state.pin.parse::<u32>().map_err(|_| ())?;
+            state.pin = format!("{:06}", (old + offset) % 1_000_000);
+            state.total = 0;
+        }
+        Ok(false)
     }
 
     /// True when the request includes a matching session cookie, `Authorization: Bearer`,
@@ -244,6 +278,58 @@ fn hex_lower(bytes: &[u8]) -> String {
         out.push(HEX[usize::from(b & 0x0f)] as char);
     }
     out
+}
+
+pub(super) fn handle_pair(
+    phone: std::net::IpAddr,
+    auth: &RemoteAuth,
+    allowed: bool,
+    body: &str,
+) -> (u16, &'static str, String, Option<String>) {
+    if !allowed {
+        return (403, "text/plain", "forbidden".into(), None);
+    }
+    let now = Instant::now();
+    let Ok(parsed) = serde_json::from_str::<super::PairBody>(body) else {
+        return (
+            400,
+            "application/json",
+            "{\"error\":\"expected JSON body\"}".into(),
+            None,
+        );
+    };
+    // Only a PIN is short enough to guess. A phone that holds a link is not kept out because
+    // somebody else is trying PINs.
+    let role = match parsed.pin.as_deref() {
+        Some(pin) => match auth.pair_pin(phone, pin, now) {
+            Ok(true) => Some(RemoteRole::Full),
+            Ok(false) => None,
+            Err(()) => {
+                return (
+                    429,
+                    "application/json",
+                    r#"{"error":"Too many pairing attempts. Wait before trying again."}"#.into(),
+                    None,
+                )
+            }
+        },
+        None => parsed.token.as_deref().and_then(|t| auth.role_of_token(t)),
+    };
+    if let Some(role) = role {
+        (
+            200,
+            "application/json",
+            format!("{{\"ok\":true,\"role\":\"{}\"}}", role.slug()),
+            Some(auth.session_cookie_for(role)),
+        )
+    } else {
+        (
+            401,
+            "application/json",
+            "{\"error\":\"invalid pin\"}".into(),
+            None,
+        )
+    }
 }
 
 #[cfg(test)]

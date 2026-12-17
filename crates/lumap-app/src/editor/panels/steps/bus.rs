@@ -574,7 +574,7 @@ pub fn osc_health(editor: &Editor) -> Health {
 /// Everything else: the remote, the songs' player and power saving.
 fn other_health(editor: &Editor) -> Vec<Health> {
     let mut out = vec![match editor.remote_url() {
-        Some(url) => Health::new("Remote: on", PillTone::Signal, url),
+        Some(_) => Health::new("Remote: on", PillTone::Signal, "The phone remote is on"),
         None => Health::new("Remote: off", PillTone::Neutral, "The phone remote is off"),
     }];
     if !editor.project.soundtrack.is_empty() {

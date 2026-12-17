@@ -214,6 +214,8 @@ fn relay(phone: TcpStream, config: Arc<ServerConfig>, plain: SocketAddr) -> std:
     }
     phone_in.set_read_timeout(None)?;
     let mut server_in = TcpStream::connect(plain)?;
+    // Only the relay knows the real peer. Never trust a forwarded header from the network.
+    let _peer = super::intake::Relay::register(server_in.local_addr()?, phone_in.peer_addr()?.ip());
     server_in.set_nodelay(true)?;
     let mut server_out = server_in.try_clone()?;
     let mut phone_out = phone_in.try_clone()?;

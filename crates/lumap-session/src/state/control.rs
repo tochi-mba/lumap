@@ -496,7 +496,7 @@ impl Editor {
     }
 
     /// 6-digit pairing PIN displayed beside the phone remote QR code.
-    pub fn remote_pin(&self) -> Option<&str> {
+    pub fn remote_pin(&self) -> Option<String> {
         self.remote.as_ref().map(RemoteServer::pin)
     }
 
