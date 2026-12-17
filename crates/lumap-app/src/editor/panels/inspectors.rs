@@ -315,7 +315,7 @@ fn source_inspector(
         };
         ui.add(egui::Image::new((tex, egui::Vec2::new(w, h))));
         ui.label(
-            RichText::new(format!("{} � {} px", frame.width, frame.height))
+            RichText::new(format!("{} × {} px", frame.width, frame.height))
                 .weak()
                 .small(),
         );

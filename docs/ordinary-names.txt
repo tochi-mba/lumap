@@ -413,7 +413,7 @@ Create without saving
 Cross / A
 Crosshair
 Ctrl+[ / Ctrl+]
-Ctrl+K � Esc
+Ctrl+K · Esc
 Ctrl+N / Ctrl+O
 Ctrl+S / Ctrl+Shift+S
 Ctrl+Y / Ctrl+Shift+Z
@@ -921,7 +921,7 @@ New Year's Eve show
 New zone name
 Next
 Next show
-Next: 3 � Finale
+Next: 3 · Finale
 Night garden
 No camera detected
 No controller detected
@@ -1235,7 +1235,7 @@ Room light
 Room light level
 Room map: drag to turn it
 Rotate
-Rotate 90�
+Rotate 90°
 Rotate left
 Rotate right
 Rotate to match the projector
@@ -1669,7 +1669,7 @@ Where it goes
 Where it should stand, across the wall
 Where it should stand, down the wall
 Whole picture
-WHOLE ROOM � drop to apply
+WHOLE ROOM · drop to apply
 Whole surface
 Wi-Fi is down
 Wi-Fi lost
