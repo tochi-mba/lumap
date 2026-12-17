@@ -3,8 +3,8 @@
 //! blending, calibration, and the precise numbers tucked away until wanted.
 
 use super::super::super::{Editor, MonitorInfo, Selection};
-use super::super::{rename_box, Actions, PanelState};
-use eframe::egui::{self, RichText};
+use super::super::{param_slider, param_toggle, rename_box, Actions, PanelState};
+use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::project::{Output, Overlay, Placement};
 use lumap_core::words::count;
 use std::time::Instant;

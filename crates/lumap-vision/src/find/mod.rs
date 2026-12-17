@@ -403,7 +403,9 @@ mod naming_tests {
                 );
             }
         }
-        let top_face = room.faces.last().unwrap();
+        let Some(top_face) = room.faces.last() else {
+            panic!("box room missing top face");
+        };
         assert!(
             found
                 .iter()

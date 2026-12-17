@@ -20,9 +20,9 @@ More about it: [The window](../get-started/window.md#the-workspaces).
 Used on: [The top bar and the command palette](../get-started/top-bar.md), [The camera](../rig/camera.md), [Controllers](../rig/controllers.md), [Sticks and rumble](../rig/sticks-and-rumble.md), [Looks](../design/looks.md), [Widgets](../design/widgets.md).
 
 <details>
-<summary>and 14 more</summary>
+<summary>and 15 more</summary>
 
-[Device status and now playing](../design/status-and-now-playing.md), [Style packs](../design/style-packs.md), [The ambient scene](../ambient/room-switch.md), [Pieces and the room canvas](../ambient/pieces.md), [Ambient sound](../ambient/sound.md), [The room lamp](../ambient/room-lamp.md), [Controllers as lamps](../ambient/controller-lamps.md), [Automations](../ambient/automations.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Go live](../perform/go-live.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.12](whats-new/0-12.md), [The companion API](../developers/companion.md).
+[Device status and now playing](../design/status-and-now-playing.md), [Style packs](../design/style-packs.md), [The ambient scene](../ambient/room-switch.md), [Pieces and the room canvas](../ambient/pieces.md), [Ambient sound](../ambient/sound.md), [The room lamp](../ambient/room-lamp.md), [Controllers as lamps](../ambient/controller-lamps.md), [Automations](../ambient/automations.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Go live](../perform/go-live.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.12](whats-new/0-12.md), [The companion API](../developers/companion.md).
 
 </details>
 
@@ -35,9 +35,9 @@ More about it: [The window](../get-started/window.md#rig).
 Used on: [The top bar and the command palette](../get-started/top-bar.md), [Projectors and displays](../rig/projectors.md), [Projector colour](../rig/colour.md), [Edge blending](../rig/edge-blending.md), [The camera](../rig/camera.md), [Check that a camera sees the wall](../rig/camera-check.md).
 
 <details>
-<summary>and 14 more</summary>
+<summary>and 15 more</summary>
 
-[Several cameras](../rig/several-cameras.md), [When somebody stands in the beam](../rig/beam-dimming.md), [Scan the room](../rig/scan.md), [The Calibration Studio](../rig/calibration-studio.md), [Check the alignment](../rig/alignment.md), [The canvas](../design/canvas.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [The camera as content](../design/camera-as-content.md), [Presence and the manual override](../ambient/presence.md), [Looks right from the audience's seat](../interactive/audience-view.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md).
+[Several cameras](../rig/several-cameras.md), [When somebody stands in the beam](../rig/beam-dimming.md), [Scan the room](../rig/scan.md), [The Calibration Studio](../rig/calibration-studio.md), [Check the alignment](../rig/alignment.md), [The canvas](../design/canvas.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [The camera as content](../design/camera-as-content.md), [Presence and the manual override](../ambient/presence.md), [Looks right from the audience's seat](../interactive/audience-view.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The companion API](../developers/companion.md).
 
 </details>
 
@@ -58,9 +58,9 @@ More about it: [The ambient scene](../ambient/room-switch.md).
 Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Looks](../design/looks.md), [Widgets](../design/widgets.md), [Device status and now playing](../design/status-and-now-playing.md), [Style packs](../design/style-packs.md).
 
 <details>
-<summary>and 14 more</summary>
+<summary>and 15 more</summary>
 
-[Atmospheres](../ambient/atmospheres.md), [Pieces and the room canvas](../ambient/pieces.md), [Parts of the day](../ambient/day-parts.md), [Ambient sound](../ambient/sound.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
+[Atmospheres](../ambient/atmospheres.md), [Pieces and the room canvas](../ambient/pieces.md), [Parts of the day](../ambient/day-parts.md), [Ambient sound](../ambient/sound.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -117,11 +117,11 @@ More about it: [The top bar and the command palette](../get-started/top-bar.md#h
 
 Used on: [Wall Sim](../get-started/wall-sim.md).
 
-### Push to Wall
+### Send to the wall
 
 Puts the changes you made while the wall was held onto the projectors. The wall stays held for the next change.
 
-Also: Push to Wall (Fade).
+Also: Push to Wall, Push to Wall (Fade), Push to wall.
 
 More about it: [The top bar and the command palette](../get-started/top-bar.md#hold-wall).
 
@@ -796,7 +796,7 @@ A set of colours that clocks, widgets and notifications take together, so they l
 
 More about it: [Style packs](../design/style-packs.md).
 
-Used on: [Atmospheres](../ambient/atmospheres.md), [Automations](../ambient/automations.md), [Phone remote](../interactive/phone-remote.md).
+Used on: [Atmospheres](../ambient/atmospheres.md), [Automations](../ambient/automations.md).
 
 ### clock face
 
@@ -2809,9 +2809,9 @@ More about it: [Go live](../perform/go-live.md).
 Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Wall Sim](../get-started/wall-sim.md), [Files, settings and updates](../get-started/files.md), [Test patterns](../rig/test-patterns.md), [Scan the room](../rig/scan.md).
 
 <details>
-<summary>and 13 more</summary>
+<summary>and 14 more</summary>
 
-[The canvas](../design/canvas.md), [The ambient scene](../ambient/room-switch.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Power and battery](../ambient/power.md), [Phone remote](../interactive/phone-remote.md), [Zones and gestures](../interactive/zones-and-gestures.md), [OSC and MIDI](../perform/control.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [Command line](cli.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md).
+[The canvas](../design/canvas.md), [The ambient scene](../ambient/room-switch.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Power and battery](../ambient/power.md), [Phone remote](../interactive/phone-remote.md), [Zones and gestures](../interactive/zones-and-gestures.md), [OSC and MIDI](../perform/control.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [Command line](cli.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 </details>
 
@@ -2934,9 +2934,9 @@ More about it: [Phone remote](../interactive/phone-remote.md).
 Used on: [The top bar and the command palette](../get-started/top-bar.md), [An action camera over Wi-Fi](../rig/action-camera.md), [Widgets](../design/widgets.md), [Room and studio widgets](../design/room-widgets.md), [Style packs](../design/style-packs.md), [The ambient scene](../ambient/room-switch.md).
 
 <details>
-<summary>and 18 more</summary>
+<summary>and 19 more</summary>
 
-[Pieces and the room canvas](../ambient/pieces.md), [Ambient sound](../ambient/sound.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [The built-in room games](../interactive/room-games.md), [Looks right from the audience's seat](../interactive/audience-view.md), [The Perform console](../perform/console.md), [The show maker](../perform/show-maker.md), [Go live](../perform/go-live.md), [Record the show](../perform/recording.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.13](whats-new/0-13.md), [The companion API](../developers/companion.md).
+[Pieces and the room canvas](../ambient/pieces.md), [Ambient sound](../ambient/sound.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [The built-in room games](../interactive/room-games.md), [Looks right from the audience's seat](../interactive/audience-view.md), [The Perform console](../perform/console.md), [The show maker](../perform/show-maker.md), [Go live](../perform/go-live.md), [Record the show](../perform/recording.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [The companion API](../developers/companion.md).
 
 </details>
 
@@ -2946,7 +2946,7 @@ The square of dots you point a phone's camera at to open the phone remote.
 
 More about it: [Phone remote](../interactive/phone-remote.md).
 
-Used on: [Go live](../perform/go-live.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md).
+Used on: [Go live](../perform/go-live.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md).
 
 ### PIN
 
@@ -3030,7 +3030,7 @@ The part of Windows that decides which devices may reach a program. It asks once
 
 More about it: [Phone remote](../interactive/phone-remote.md).
 
-Used on: [System requirements](requirements.md), [Troubleshooting](troubleshooting.md).
+Used on: [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### WSL
 

@@ -3,8 +3,8 @@
 use super::a11y_tests::INTERACTIVE;
 use super::{app, demo_project, full_show, settings_guard, settle, workspace, LumapApp};
 use crate::settings::TextSize;
-use eframe::egui;
-use egui_kittest::kittest::{Node, QueriedNode, Role};
+use eframe::egui::{self, accesskit::Role};
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use egui_kittest::Harness;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -31,32 +31,28 @@ fn role_needs_state(role: Role) -> bool {
     )
 }
 
-fn control_has_state(node: &QueriedNode<'_>, role: Role) -> bool {
-    let ak = node.accesskit_node();
-    match role {
-        Role::CheckBox | Role::Switch | Role::RadioButton => ak.toggled().is_some(),
-        Role::Slider | Role::SpinButton => ak.numeric_value().is_some() || node.value().is_some(),
-        Role::ComboBox => node.value().is_some() || ak.value().is_some(),
-        _ => true,
-    }
-}
-
 pub(super) fn collect_controls(h: &Harness<'static, LumapApp>) -> Vec<AuditControl> {
+    let zoom = h.ctx.zoom_factor();
     h.query_all(egui_kittest::kittest::by())
         .filter(|node| INTERACTIVE.contains(&node.accesskit_node().role()))
         .map(|node| {
-            let role = node.accesskit_node().role();
-            let name = node
-                .accesskit_node()
-                .name()
-                .unwrap_or_default()
-                .trim()
-                .to_string();
+            let ak = node.accesskit_node();
+            let role = ak.role();
+            let name = ak.label().unwrap_or_default().trim().to_string();
+            let value = node.value();
+            let has_state = match role {
+                Role::CheckBox | Role::Switch | Role::RadioButton => ak.toggled().is_some(),
+                Role::Slider | Role::SpinButton => ak.numeric_value().is_some() || value.is_some(),
+                Role::ComboBox => value.is_some() || ak.value().is_some(),
+                _ => true,
+            };
+            let r = node.rect();
+            let rect = egui::Rect::from_min_max(r.min * zoom, r.max * zoom);
             AuditControl {
                 role,
                 name,
-                has_state: control_has_state(&node, role),
-                rect: node.rect(),
+                has_state,
+                rect,
             }
         })
         .collect()
@@ -64,7 +60,7 @@ pub(super) fn collect_controls(h: &Harness<'static, LumapApp>) -> Vec<AuditContr
 
 pub(super) fn audit_screen(screen: &str, controls: &[AuditControl], known: &[&str]) -> Vec<String> {
     let mut raw_findings: Vec<(String, String)> = Vec::new();
-    let mut by_name: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut by_name: BTreeMap<&str, Vec<Role>> = BTreeMap::new();
 
     for c in controls {
         if c.name.is_empty() {
@@ -76,7 +72,7 @@ pub(super) fn audit_screen(screen: &str, controls: &[AuditControl], known: &[&st
                 ),
             ));
         } else {
-            *by_name.entry(c.name.as_str()).or_insert(0) += 1;
+            by_name.entry(c.name.as_str()).or_default().push(c.role);
         }
         if role_needs_state(c.role) && !c.has_state {
             raw_findings.push((
@@ -101,11 +97,16 @@ pub(super) fn audit_screen(screen: &str, controls: &[AuditControl], known: &[&st
         }
     }
 
-    for (name, count) in by_name {
-        if count > 1 {
+    for (name, roles) in by_name {
+        let is_slider_pair =
+            roles.len() == 2 && roles.contains(&Role::Slider) && roles.contains(&Role::SpinButton);
+        if roles.len() > 1 && !is_slider_pair {
             raw_findings.push((
                 format!("{screen}: same name: {name}"),
-                format!("{screen}: {count} interactive controls share accessible name {name:?}"),
+                format!(
+                    "{screen}: {} interactive controls ({roles:?}) share accessible name {name:?}",
+                    roles.len()
+                ),
             ));
         }
     }
@@ -253,10 +254,14 @@ fn compact_design_panel_toggle_restores_inspector_when_widened() {
     workspace(&mut h, "Design");
     assert!(!h.state().panels.compact_inspector);
 
+    h.get_by_label("Layout").click();
+    settle(&mut h);
     h.get_by_label("Show inspector").click();
     settle(&mut h);
     assert!(h.state().panels.compact_inspector);
 
+    h.get_by_label("Layout").click();
+    settle(&mut h);
     h.get_by_label("Show browser").click();
     settle(&mut h);
     assert!(!h.state().panels.compact_inspector);

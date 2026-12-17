@@ -26,7 +26,7 @@ impl LumapApp {
             self.panels.scan_sheet = false;
         }
         self.panels.walkaround = crate::editor::scan::walkaround::WalkaroundState::default();
-        self.panels.walk_depth = Default::default();
+        self.panels.walk_depth = crate::editor::panels::scan::WalkDepth::default();
         self.live.light_notice = None;
         self.live.auto_placed_queue.clear();
         self.live.placed_reports.clear();

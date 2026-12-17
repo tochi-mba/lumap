@@ -241,9 +241,9 @@ pub(super) fn full_show() -> Editor {
         .soundtrack
         .tracks
         .push(lumap_core::soundtrack::Track {
-            path: std::path::PathBuf::from("room.wav"),
+            path: "room.wav".into(),
             title: "Room Hum".into(),
-            seconds: Some(42.0),
+            seconds: 42.0,
         });
     e.project
         .companion

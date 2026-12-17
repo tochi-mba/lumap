@@ -155,6 +155,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -241,7 +242,9 @@ result says what the new camera adds (<em>Sees 18% the wall camera cannot; agree
 several spots. <em>Take photo from here</em> keeps what the camera sees; a photo from where the last
 one was taken is refused (<em>carry it to the next spot first</em>). A spot that matches the room's
 scan takes its map of the wall; a spot somewhere new offers <em>Scan from this spot</em>, which scans
-from there and gives the spot its own map. The spots with a map are fused into one view (lines
+from there and gives the spot its own map. The room scan stays in place. Only mapped spots
+count towards the target. You can retry a stopped scan with <em>Scan from this spot</em> or choose
+<em>Remove</em> beside a spot to forget its photo and map. The spots with a map are fused into one view (lines
 under the card say what each spot adds), and the room map counts for each part of the wall how
 many spots saw it.</p>
 <p>Once two spots have a map (or two cameras scanned together), lumap works out where the two
@@ -288,11 +291,11 @@ the projector. In <em>Whole room</em>, places that only an extra camera sees are
 lets one camera photograph the wall from several places (<em>Test this spot</em>, <em>Take photo from
 here</em>). Tick <em>I watch from here</em> to keep the last photo's spot as a seat; <em>View from seat</em> and <em>Spin the
 view</em> turn the little room map. Seats are what the <em>Audience:</em> entries are.</p>
-<p><strong>What can go wrong.</strong> Each extra camera is photographed at the moment the main camera is, with
-no wait of its own: a camera that runs well behind the main one (a phone over Wi-Fi) reads
-poorly. Give extra cameras a cable, or keep the slowest camera as Main. An extra camera added
-after a scan has no scan until you scan again. With more than one camera, the check before going
-live names any camera that has no picture or is frozen (<em>Camera trouble:</em>).</p>
+<p><strong>What can go wrong.</strong> A camera that runs far behind the main one (such as a phone over Wi-Fi)
+slows the scan down while the scan waits for it to catch up: give extra cameras a cable when you
+can. An extra camera added after a scan has no scan until you scan again. With more than one
+camera, the check before going live names any camera that has no picture or is frozen (<em>Camera
+trouble:</em>).</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -305,7 +308,7 @@ live names any camera that has no picture or is frozen (<em>Camera trouble:</em>
             <a class="prev" rel="prev" href="phone-camera.html"><span>Previous</span>A phone as the camera</a>
             <a class="next" rel="next" href="beam-dimming.html"><span>Next</span>When somebody stands in the beam</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/several-cameras.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Several%20cameras&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fseveral-cameras.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/several-cameras.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Several%20cameras&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fseveral-cameras.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

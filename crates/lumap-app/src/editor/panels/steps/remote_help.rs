@@ -63,7 +63,6 @@ pub struct ReachabilityDiagnosis {
 /// in one clear statement why a phone cannot open the remote page.
 #[must_use]
 pub fn diagnose_remote_reachability(input: &ReachabilityInput) -> ReachabilityDiagnosis {
-    use lumap_control::platform::NetworkProfile;
     use lumap_control::web::NicKind;
 
     let selected = input.selected_host.and_then(|host| {
@@ -125,42 +124,8 @@ pub fn diagnose_remote_reachability(input: &ReachabilityInput) -> ReachabilityDi
         };
     }
 
-    if input.on_windows {
-        if let Some(fw) = &input.firewall {
-            if let Some(err) = &fw.error {
-                return ReachabilityDiagnosis {
-                    kind: ReachabilityKind::FirewallUnreadable,
-                    headline: format!("Could not check Windows Firewall ({err})."),
-                    detail: Some("If phones are blocked, Fix it asks Windows for an inbound rule on Private networks only.".into()),
-                    switch_to: next_lan,
-                    show_fix_firewall: true,
-                    show_remove_firewall: true,
-                    show_hotspot_button: input.elapsed_since_start_secs >= 60,
-                };
-            }
-            if fw.profile == NetworkProfile::Public {
-                return ReachabilityDiagnosis {
-                    kind: ReachabilityKind::FirewallPublicNetwork,
-                    headline: "Windows marks this network as Public, which blocks phones.".into(),
-                    detail: Some("Change this Wi-Fi to Private in Windows settings, or use the laptop's hotspot.".into()),
-                    switch_to: next_lan,
-                    show_fix_firewall: fw.rule_allows_lumap == Some(false),
-                    show_remove_firewall: fw.rule_allows_lumap == Some(true),
-                    show_hotspot_button: true,
-                };
-            }
-            if fw.rule_allows_lumap == Some(false) {
-                return ReachabilityDiagnosis {
-                    kind: ReachabilityKind::FirewallBlocked,
-                    headline: "Windows is blocking phones on this network. Press Fix it".into(),
-                    detail: Some("Asks Windows for permission and lets lumap accept phones on Private networks only.".into()),
-                    switch_to: next_lan,
-                    show_fix_firewall: true,
-                    show_remove_firewall: true,
-                    show_hotspot_button: false,
-                };
-            }
-        }
+    if let Some(diag) = diagnose_windows_firewall(input, next_lan.as_ref()) {
+        return diag;
     }
 
     let net_name = pointed_at.map_or_else(
@@ -189,6 +154,55 @@ pub fn diagnose_remote_reachability(input: &ReachabilityInput) -> ReachabilityDi
     }
 }
 
+fn diagnose_windows_firewall(
+    input: &ReachabilityInput,
+    next_lan: Option<&(String, String)>,
+) -> Option<ReachabilityDiagnosis> {
+    use lumap_control::platform::NetworkProfile;
+
+    if !input.on_windows {
+        return None;
+    }
+    let fw = input.firewall.as_ref()?;
+    if let Some(err) = &fw.error {
+        return Some(ReachabilityDiagnosis {
+            kind: ReachabilityKind::FirewallUnreadable,
+            headline: format!("Could not check Windows Firewall ({err})."),
+            detail: Some("If phones are blocked, Fix it asks Windows for an inbound rule on Private networks only.".into()),
+            switch_to: next_lan.cloned(),
+            show_fix_firewall: true,
+            show_remove_firewall: true,
+            show_hotspot_button: input.elapsed_since_start_secs >= 60,
+        });
+    }
+    if fw.profile == NetworkProfile::Public {
+        return Some(ReachabilityDiagnosis {
+            kind: ReachabilityKind::FirewallPublicNetwork,
+            headline: "Windows marks this network as Public, which blocks phones.".into(),
+            detail: Some(
+                "Change this Wi-Fi to Private in Windows settings, or use the laptop's hotspot."
+                    .into(),
+            ),
+            switch_to: next_lan.cloned(),
+            show_fix_firewall: fw.rule_allows_lumap == Some(false),
+            show_remove_firewall: fw.rule_allows_lumap == Some(true),
+            show_hotspot_button: true,
+        });
+    }
+    if fw.rule_allows_lumap == Some(false) {
+        return Some(ReachabilityDiagnosis {
+            kind: ReachabilityKind::FirewallBlocked,
+            headline: "Windows is blocking phones on this network. Press Fix it".into(),
+            detail: Some("Asks Windows for permission and lets lumap accept phones on Private networks only.".into()),
+            switch_to: next_lan.cloned(),
+            show_fix_firewall: true,
+            show_remove_firewall: true,
+            show_hotspot_button: false,
+        });
+    }
+    None
+}
+
 fn format_hhmm(at: std::time::SystemTime) -> String {
     let Ok(since_epoch) = at.duration_since(std::time::UNIX_EPOCH) else {
         return "just now".to_string();
@@ -210,34 +224,11 @@ struct FirewallUiCache {
     action_error: Option<String>,
 }
 
-pub(super) fn reachability_help(
-    ui: &mut egui::Ui,
-    editor: &Editor,
-    mut actions: Option<&mut Actions>,
-) {
-    use lumap_sources::live_input::os::{
-        host_platform, open_mobile_hotspot_settings, HostPlatform,
-    };
+pub(super) fn reachability_help(ui: &mut egui::Ui, editor: &Editor, actions: Option<&mut Actions>) {
+    use lumap_sources::live_input::os::{host_platform, HostPlatform};
 
     let on_windows = host_platform() == HostPlatform::Windows;
-    let started_id = ui.make_persistent_id("lumap-remote-started-at");
-    let token_key = editor
-        .remote
-        .as_ref()
-        .map(|r| r.token().to_string())
-        .unwrap_or_default();
-    let started_at = ui.ctx().data_mut(|d| {
-        let entry: Option<(String, std::time::Instant)> = d.get_temp(started_id);
-        match entry {
-            Some((prev, at)) if prev == token_key => at,
-            _ => {
-                let now = std::time::Instant::now();
-                d.insert_temp(started_id, (token_key, now));
-                now
-            }
-        }
-    });
-
+    let started_at = remote_started_at(ui, editor);
     let open_id = ui.make_persistent_id("lumap-remote-cant-open-open");
     let mut open = ui
         .ctx()
@@ -251,55 +242,7 @@ pub(super) fn reachability_help(
 
     let fw_id = ui.make_persistent_id("lumap-remote-fw-cache");
     let mut cache: FirewallUiCache = ui.ctx().data(|d| d.get_temp(fw_id).unwrap_or_default());
-
-    if let Some(rx) = &cache.inspect_rx {
-        if let Ok(mut guard) = rx.lock() {
-            if let Some(report) = guard.take() {
-                cache.report = Some(report);
-                cache.checked_at = Some(std::time::Instant::now());
-                cache.inspect_rx = None;
-            }
-        }
-    }
-    if let Some(rx) = &cache.action_rx {
-        if let Ok(mut guard) = rx.lock() {
-            if let Some(res) = guard.take() {
-                match res {
-                    Ok(msg) => {
-                        cache.action_status = Some(msg);
-                        cache.action_error = None;
-                        cache.checked_at = None;
-                    }
-                    Err(err) => {
-                        cache.action_error = Some(err);
-                    }
-                }
-                cache.action_rx = None;
-            }
-        }
-    }
-
-    if on_windows
-        && cache.inspect_rx.is_none()
-        && cache
-            .checked_at
-            .is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(10))
-    {
-        let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
-        cache.inspect_rx = Some(std::sync::Arc::clone(&slot));
-        let ctx = ui.ctx().clone();
-        let exe = std::env::current_exe().unwrap_or_default();
-        std::thread::Builder::new()
-            .name("lumap-fw-check".into())
-            .spawn(move || {
-                let report = lumap_control::platform::inspect_firewall(&exe);
-                if let Ok(mut guard) = slot.lock() {
-                    *guard = Some(report);
-                }
-                ctx.request_repaint();
-            })
-            .ok();
-    }
+    poll_firewall_cache(ui, on_windows, &mut cache);
 
     let diagnosis = diagnose_remote_reachability(&ReachabilityInput {
         contact_time_hhmm: editor
@@ -328,68 +271,150 @@ pub(super) fn reachability_help(
         if let Some(err) = &cache.action_error {
             ui.label(RichText::new(err).small().color(crate::theme::DANGER_FG));
         }
-        ui.horizontal_wrapped(|ui| {
-            let busy = cache.action_rx.is_some();
-            if diagnosis.show_fix_firewall
-                && ui
-                    .add_enabled(!busy, egui::Button::new("Fix it"))
-                    .on_hover_text(
-                        "Asks Windows for permission and lets lumap accept phone remote connections on Private networks only.",
-                    )
-                    .clicked()
-            {
-                let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
-                cache.action_rx = Some(std::sync::Arc::clone(&slot));
-                cache.action_error = None;
-                let ctx = ui.ctx().clone();
-                let exe = std::env::current_exe().unwrap_or_default();
-                std::thread::Builder::new()
-                    .name("lumap-fw-allow".into())
-                    .spawn(move || {
-                        let res = lumap_control::platform::allow_in_firewall(&exe).map(|()| {
-                            "Allowed lumap on Private networks. Scan the code again.".to_string()
-                        });
-                        if let Ok(mut guard) = slot.lock() {
-                            *guard = Some(res);
-                        }
-                        ctx.request_repaint();
-                    })
-                    .ok();
-            }
-            if diagnosis.show_remove_firewall
-                && ui
-                    .add_enabled(!busy, egui::Button::new("Remove the rule"))
-                    .on_hover_text("Removes the Windows Firewall rule added for the phone remote.")
-                    .clicked()
-            {
-                let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
-                cache.action_rx = Some(std::sync::Arc::clone(&slot));
-                cache.action_error = None;
-                let ctx = ui.ctx().clone();
-                std::thread::Builder::new()
-                    .name("lumap-fw-remove".into())
-                    .spawn(move || {
-                        let res = lumap_control::platform::remove_firewall_rule()
-                            .map(|()| "Removed the Windows Firewall rule.".to_string());
-                        if let Ok(mut guard) = slot.lock() {
-                            *guard = Some(res);
-                        }
-                        ctx.request_repaint();
-                    })
-                    .ok();
-            }
-            if let (Some((ip, label)), Some(acts)) = (&diagnosis.switch_to, actions.as_deref_mut()) {
-                if ui.button(format!("Use {label}")).clicked() {
-                    acts.remote_host = Some(ip.clone());
-                }
-            }
-            if diagnosis.show_hotspot_button && ui.button("Open Mobile Hotspot settings").clicked() {
-                open_mobile_hotspot_settings();
-            }
-        });
+        firewall_action_buttons(ui, &diagnosis, &mut cache, actions);
     });
 
     ui.ctx().data_mut(|d| d.insert_temp(fw_id, cache));
+}
+
+fn remote_started_at(ui: &egui::Ui, editor: &Editor) -> std::time::Instant {
+    let started_id = ui.make_persistent_id("lumap-remote-started-at");
+    let token_key = editor
+        .remote
+        .as_ref()
+        .map(|r| r.token().to_string())
+        .unwrap_or_default();
+    ui.ctx().data_mut(|d| {
+        let entry: Option<(String, std::time::Instant)> = d.get_temp(started_id);
+        match entry {
+            Some((prev, at)) if prev == token_key => at,
+            _ => {
+                let now = std::time::Instant::now();
+                d.insert_temp(started_id, (token_key, now));
+                now
+            }
+        }
+    })
+}
+
+fn poll_firewall_cache(ui: &egui::Ui, on_windows: bool, cache: &mut FirewallUiCache) {
+    let inspect_report = cache
+        .inspect_rx
+        .as_ref()
+        .and_then(|rx| rx.lock().ok().and_then(|mut guard| guard.take()));
+    if let Some(report) = inspect_report {
+        cache.report = Some(report);
+        cache.checked_at = Some(std::time::Instant::now());
+        cache.inspect_rx = None;
+    }
+    let action_res = cache
+        .action_rx
+        .as_ref()
+        .and_then(|rx| rx.lock().ok().and_then(|mut guard| guard.take()));
+    if let Some(res) = action_res {
+        match res {
+            Ok(msg) => {
+                cache.action_status = Some(msg);
+                cache.action_error = None;
+                cache.checked_at = None;
+            }
+            Err(err) => {
+                cache.action_error = Some(err);
+            }
+        }
+        cache.action_rx = None;
+    }
+
+    if on_windows
+        && cache.inspect_rx.is_none()
+        && cache
+            .checked_at
+            .is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(10))
+    {
+        let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
+        cache.inspect_rx = Some(std::sync::Arc::clone(&slot));
+        let ctx = ui.ctx().clone();
+        let exe = std::env::current_exe().unwrap_or_default();
+        std::thread::Builder::new()
+            .name("lumap-fw-check".into())
+            .spawn(move || {
+                let report = lumap_control::platform::inspect_firewall(&exe);
+                if let Ok(mut guard) = slot.lock() {
+                    *guard = Some(report);
+                }
+                ctx.request_repaint();
+            })
+            .ok();
+    }
+}
+
+fn firewall_action_buttons(
+    ui: &mut egui::Ui,
+    diagnosis: &ReachabilityDiagnosis,
+    cache: &mut FirewallUiCache,
+    actions: Option<&mut Actions>,
+) {
+    use lumap_sources::live_input::os::open_mobile_hotspot_settings;
+
+    ui.horizontal_wrapped(|ui| {
+        let busy = cache.action_rx.is_some();
+        if diagnosis.show_fix_firewall
+            && ui
+                .add_enabled(!busy, egui::Button::new("Fix it"))
+                .on_hover_text(
+                    "Asks Windows for permission and lets lumap accept phone remote connections on Private networks only.",
+                )
+                .clicked()
+        {
+            let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
+            cache.action_rx = Some(std::sync::Arc::clone(&slot));
+            cache.action_error = None;
+            let ctx = ui.ctx().clone();
+            let exe = std::env::current_exe().unwrap_or_default();
+            std::thread::Builder::new()
+                .name("lumap-fw-allow".into())
+                .spawn(move || {
+                    let res = lumap_control::platform::allow_in_firewall(&exe).map(|()| {
+                        "Allowed lumap on Private networks. Scan the code again.".to_string()
+                    });
+                    if let Ok(mut guard) = slot.lock() {
+                        *guard = Some(res);
+                    }
+                    ctx.request_repaint();
+                })
+                .ok();
+        }
+        if diagnosis.show_remove_firewall
+            && ui
+                .add_enabled(!busy, egui::Button::new("Remove the rule"))
+                .on_hover_text("Removes the Windows Firewall rule added for the phone remote.")
+                .clicked()
+        {
+            let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
+            cache.action_rx = Some(std::sync::Arc::clone(&slot));
+            cache.action_error = None;
+            let ctx = ui.ctx().clone();
+            std::thread::Builder::new()
+                .name("lumap-fw-remove".into())
+                .spawn(move || {
+                    let res = lumap_control::platform::remove_firewall_rule()
+                        .map(|()| "Removed the Windows Firewall rule.".to_string());
+                    if let Ok(mut guard) = slot.lock() {
+                        *guard = Some(res);
+                    }
+                    ctx.request_repaint();
+                })
+                .ok();
+        }
+        if let (Some((ip, label)), Some(acts)) = (&diagnosis.switch_to, actions) {
+            if ui.button(format!("Use {label}")).clicked() {
+                acts.remote_host = Some(ip.clone());
+            }
+        }
+        if diagnosis.show_hotspot_button && ui.button("Open Mobile Hotspot settings").clicked() {
+            open_mobile_hotspot_settings();
+        }
+    });
 }
 
 #[cfg(test)]

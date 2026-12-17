@@ -482,8 +482,8 @@ fn spots_card(
                 let label = format!(
                     "{}: {}, {}{}",
                     m.name,
-                    lumap_core::words::count(m.outputs as usize, "projector"),
-                    lumap_core::words::count(m.surfaces as usize, "surface"),
+                    lumap_core::words::count(m.outputs, "projector"),
+                    lumap_core::words::count(m.surfaces, "surface"),
                     if m.has_scan { ", scanned" } else { "" }
                 );
                 let mut b = ui.button(label);

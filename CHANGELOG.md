@@ -6,6 +6,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-17
+
 ### Changed
 
 - Unified the Studio visual palette, tokens, and controls across Welcome, Rig, Design, Ambient, Interactive, Perform, Show mode, Scan, Walkaround, Companion, Projectors, Chooser, and Dialogs with custom accessible toggle switches, clear hover/focus/active states, compact `<960px` panel restore, Escape modal handling, and a machine-checked UI control audit (`every_control_tests`).

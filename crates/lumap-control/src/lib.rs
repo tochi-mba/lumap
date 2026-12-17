@@ -15,7 +15,7 @@ pub mod mcp_config;
 pub mod mcp_preview;
 pub mod mcp_tools;
 pub mod midi;
-mod platform;
+pub mod platform;
 pub mod web;
 
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};

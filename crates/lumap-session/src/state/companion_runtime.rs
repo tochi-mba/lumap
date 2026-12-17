@@ -184,12 +184,11 @@ impl Editor {
             self.companion.turn_effects = fx;
             return;
         }
-        if fx.expired {
-            self.companion.mood = fx.mood;
-        } else if !matches!(
-            self.companion.turn.turn,
-            lumap_core::companion::CompanionTurn::Idle
-        ) && self.companion.speech.is_none()
+        if fx.expired
+            || (!matches!(
+                self.companion.turn.turn,
+                lumap_core::companion::CompanionTurn::Idle
+            ) && self.companion.speech.is_none())
         {
             self.companion.mood = fx.mood;
         }
@@ -207,22 +206,9 @@ impl Editor {
         }
     }
 
-    pub(super) fn push_companion_render_state(&self, now_secs: f64) {
-        let mut guard = self
-            .companion
-            .shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let cfg = &self.project.companion;
+    fn companion_active_bubble(&self, now_secs: f64) -> (Option<String>, usize, usize) {
         let fx = &self.companion.turn_effects;
-        let gaze_source = fx.gaze_target.or(self.companion.camera_person);
-        let look = gaze_source.map_or([0.0, 0.0], |p| {
-            [
-                ((p[0] - self.companion.position[0]) * 4.0).clamp(-1.0, 1.0),
-                ((p[1] - self.companion.position[1]) * 4.0).clamp(-1.0, 1.0),
-            ]
-        });
-        let (active_page, page_index, page_count) = match &self.companion.speech {
+        match &self.companion.speech {
             Some(s) if !self.companion.pages.is_empty() => {
                 let durs = &self.companion.page_durations;
                 let idx = if durs.len() == self.companion.pages.len() {
@@ -257,7 +243,27 @@ impl Editor {
                 });
                 (fallback, 0, 1)
             }
-        };
+        }
+    }
+
+    pub(super) fn push_companion_render_state(&self, now_secs: f64) {
+        let mut guard = self
+            .companion
+            .shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let cfg = &self.project.companion;
+        let fx = &self.companion.turn_effects;
+        let look = fx
+            .gaze_target
+            .or(self.companion.camera_person)
+            .map_or([0.0, 0.0], |p| {
+                [
+                    ((p[0] - self.companion.position[0]) * 4.0).clamp(-1.0, 1.0),
+                    ((p[1] - self.companion.position[1]) * 4.0).clamp(-1.0, 1.0),
+                ]
+            });
+        let (active_page, page_index, page_count) = self.companion_active_bubble(now_secs);
         let out_id = self.companion_projector();
         let proj_size = out_id
             .as_deref()

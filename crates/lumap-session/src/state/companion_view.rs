@@ -96,7 +96,7 @@ fn source_is_public(project: &Project, source_id: &str, depth: usize) -> bool {
                     | WidgetKind::MessageBoard
             ),
             SourceKind::RoomView { content } if depth < 4 => {
-                source_is_public(project, &content, depth + 1)
+                source_is_public(project, content, depth + 1)
             }
             SourceKind::Image { .. }
             | SourceKind::Video { .. }
@@ -901,11 +901,13 @@ mod tests {
             .sources
             .poll_one(lumap_core::companion::COMPANION_SOURCE_ID);
         let with_comp = crate::helpers::scene_for_companion(&mut editor, &output, true).unwrap();
-        let comp_idx = with_comp
+        let Some(comp_idx) = with_comp
             .draws
             .iter()
             .position(|d| d.source_id == lumap_core::companion::COMPANION_SOURCE_ID)
-            .expect("companion overlay draw");
+        else {
+            panic!("companion overlay draw missing");
+        };
         let comp_orig = std::sync::Arc::clone(&with_comp.draws[comp_idx].frame);
         let mut redacted = with_comp.clone();
         hide_personal_media(&editor, &mut redacted);

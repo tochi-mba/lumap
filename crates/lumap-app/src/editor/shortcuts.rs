@@ -164,8 +164,8 @@ impl LumapApp {
         self.editor.game.sfx_route_note = self.live.game_sfx.route_note();
         let k = ctx.input_mut(|i| read_keys(i, typing, game_active));
         let live = self.editor.show_mode;
-        let modal_focus_key = egui::Id::new("lumap-modal-restore-focus");
-        let prev_modal_key = egui::Id::new("lumap-was-modal-open");
+        let modal_focus_key = egui::Id::unique("lumap-modal-restore-focus");
+        let prev_modal_key = egui::Id::unique("lumap-was-modal-open");
         let active_modal = self.active_modal();
         let was_modal = ctx.data(|d| d.get_temp::<bool>(prev_modal_key).unwrap_or(false));
         if active_modal.is_none() {
@@ -178,7 +178,7 @@ impl LumapApp {
                 }) {
                     ctx.memory_mut(|m| m.request_focus(restore_id));
                 }
-            } else if let Some(focused) = ctx.memory(|m| m.focused()) {
+            } else if let Some(focused) = ctx.memory(egui::Memory::focused) {
                 ctx.data_mut(|d| d.insert_temp(modal_focus_key, Some(focused)));
             }
         } else if !was_modal {

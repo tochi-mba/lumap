@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use crate::editor::camera::{fakes::listed, CameraHub};
 use crate::editor::scan::{leaning_scan, walkaround_store, Kind, Purpose, ScanSession};
 use crate::editor::{Editor, Pending};

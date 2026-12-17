@@ -490,14 +490,14 @@ impl Editor {
         path: Option<PathBuf>,
         cameras: Arc<dyn CameraBackend>,
     ) -> Self {
+        static NEXT_SESSION_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let session_id = NEXT_SESSION_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let base = folder_of(path.as_deref());
         // Where a controller lay when the show was saved says nothing of where it is now. One
         // that was made a lamp stands where it stood.
         project.game.controller_location = None;
         crate::scan::beacon::forget_lost(None, &mut project);
         let (sources, status) = Self::open_content(&project, &base, &cameras);
-        static NEXT_SESSION_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let session_id = NEXT_SESSION_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Self {
             project,
             path,

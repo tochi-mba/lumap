@@ -65,6 +65,7 @@ pub enum CompanionTurn {
 
 /// Visual and spoken side effects produced by advancing [`TurnState`] to a monotonic timestamp.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // independent per-frame UI effect flags
 pub struct TurnEffects {
     /// Effective mood to show on the wall for this frame.
     pub mood: CompanionMood,
@@ -195,133 +196,97 @@ impl TurnState {
     /// Advances time-driven turn effects strictly from monotonic clock `now`.
     pub fn tick(&mut self, now: f64) -> TurnEffects {
         if let CompanionTurn::Heard { since } = self.turn {
-            if now - since >= HEARD_BEAT_SECS {
-                self.turn = CompanionTurn::Thinking {
-                    since,
-                    spoke_filler: false,
-                    step: None,
-                    slow_warned: false,
-                };
-            } else {
+            if now - since < HEARD_BEAT_SECS {
                 return TurnEffects {
-                    mood: CompanionMood::Listening,
-                    speak_filler: None,
-                    bubble_text: None,
-                    show_dots: false,
                     nod: true,
-                    eyes_up_away: false,
-                    gaze_target: self.speaker_pos,
-                    expired: false,
+                    ..Self::plain(CompanionMood::Listening, self.speaker_pos)
                 };
             }
+            self.turn = CompanionTurn::Thinking {
+                since,
+                spoke_filler: false,
+                step: None,
+                slow_warned: false,
+            };
         }
 
+        let speaker_pos = self.speaker_pos;
         match &mut self.turn {
-            CompanionTurn::Idle => TurnEffects {
-                mood: self.base_mood,
-                speak_filler: None,
-                bubble_text: None,
-                show_dots: false,
-                nod: false,
-                eyes_up_away: false,
-                gaze_target: None,
-                expired: false,
-            },
-            CompanionTurn::Listening => TurnEffects {
-                mood: CompanionMood::Listening,
-                speak_filler: None,
-                bubble_text: None,
-                show_dots: false,
-                nod: false,
-                eyes_up_away: false,
-                gaze_target: self.speaker_pos,
-                expired: false,
-            },
+            CompanionTurn::Idle => Self::plain(self.base_mood, None),
+            CompanionTurn::Listening => Self::plain(CompanionMood::Listening, speaker_pos),
             CompanionTurn::Heard { .. } => unreachable!("handled above"),
-            CompanionTurn::Thinking {
-                since,
-                spoke_filler,
-                step,
-                slow_warned,
-            } => {
-                let elapsed = (now - *since).max(0.0);
-                let mut filler = None;
-                if elapsed >= FILLER_AFTER_SECS && !*spoke_filler {
-                    *spoke_filler = true;
-                    if !self.local && !self.muted {
-                        let line = FILLERS[self.filler_cursor % FILLERS.len()];
-                        self.filler_cursor = self.filler_cursor.wrapping_add(1);
-                        filler = Some(line);
-                    }
-                }
-                let bubble_text = if elapsed >= SLOW_AFTER_SECS {
-                    *slow_warned = true;
-                    Some(SLOW_WARNING.to_string())
-                } else if elapsed >= STEP_AFTER_SECS {
-                    step.as_deref()
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .map(ToOwned::to_owned)
-                } else {
-                    None
-                };
-                TurnEffects {
-                    mood: CompanionMood::Thinking,
-                    speak_filler: filler,
-                    show_dots: bubble_text.is_none(),
-                    bubble_text,
-                    nod: false,
-                    eyes_up_away: true,
-                    gaze_target: None,
-                    expired: false,
-                }
-            }
-            CompanionTurn::Doing { target, .. } => TurnEffects {
-                mood: CompanionMood::Happy,
-                speak_filler: None,
-                bubble_text: None,
-                show_dots: false,
-                nod: false,
-                eyes_up_away: false,
-                gaze_target: *target,
-                expired: false,
-            },
-            CompanionTurn::Speaking => TurnEffects {
-                mood: CompanionMood::Speaking,
-                speak_filler: None,
-                bubble_text: None,
-                show_dots: false,
-                nod: false,
-                eyes_up_away: false,
-                gaze_target: self.speaker_pos,
-                expired: false,
-            },
+            CompanionTurn::Thinking { .. } => self.tick_thinking(now),
+            CompanionTurn::Doing { target, .. } => Self::plain(CompanionMood::Happy, *target),
+            CompanionTurn::Speaking => Self::plain(CompanionMood::Speaking, speaker_pos),
             CompanionTurn::AskedYou { question, until } => {
                 if now >= *until {
                     self.turn = CompanionTurn::Idle;
                     TurnEffects {
-                        mood: self.base_mood,
-                        speak_filler: None,
-                        bubble_text: None,
-                        show_dots: false,
-                        nod: false,
-                        eyes_up_away: false,
-                        gaze_target: None,
                         expired: true,
+                        ..Self::plain(self.base_mood, None)
                     }
                 } else {
                     TurnEffects {
-                        mood: CompanionMood::Alert,
-                        speak_filler: None,
                         bubble_text: Some(question.clone()),
-                        show_dots: false,
-                        nod: false,
-                        eyes_up_away: false,
-                        gaze_target: self.speaker_pos,
-                        expired: false,
+                        ..Self::plain(CompanionMood::Alert, speaker_pos)
                     }
                 }
             }
+        }
+    }
+
+    fn plain(mood: CompanionMood, gaze_target: Option<[f32; 2]>) -> TurnEffects {
+        TurnEffects {
+            mood,
+            speak_filler: None,
+            bubble_text: None,
+            show_dots: false,
+            nod: false,
+            eyes_up_away: false,
+            gaze_target,
+            expired: false,
+        }
+    }
+
+    fn tick_thinking(&mut self, now: f64) -> TurnEffects {
+        let local = self.local;
+        let muted = self.muted;
+        let CompanionTurn::Thinking {
+            since,
+            spoke_filler,
+            step,
+            slow_warned,
+        } = &mut self.turn
+        else {
+            unreachable!("tick_thinking called outside Thinking")
+        };
+        let elapsed = (now - *since).max(0.0);
+        let mut speak_filler = None;
+        if elapsed >= FILLER_AFTER_SECS && !*spoke_filler {
+            *spoke_filler = true;
+            if !local && !muted {
+                let line = FILLERS[self.filler_cursor % FILLERS.len()];
+                self.filler_cursor = self.filler_cursor.wrapping_add(1);
+                speak_filler = Some(line);
+            }
+        }
+        let bubble_text = if elapsed >= SLOW_AFTER_SECS {
+            *slow_warned = true;
+            Some(SLOW_WARNING.to_string())
+        } else if elapsed >= STEP_AFTER_SECS {
+            step.as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned)
+        } else {
+            None
+        };
+        TurnEffects {
+            speak_filler,
+            show_dots: bubble_text.is_none(),
+            bubble_text,
+            eyes_up_away: true,
+            ..Self::plain(CompanionMood::Thinking, None)
         }
     }
 }

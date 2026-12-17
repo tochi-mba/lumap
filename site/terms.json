@@ -9,7 +9,7 @@
 "stage-view":["Stage view","A view of the canvas that shows every projector where it sits beside the others."],
 "wall-sim":["Wall Sim","A small window that shows the show on the photo of your scanned room, so you can rehearse with no projector plugged in."],
 "hold-wall":["Hold Wall","Freezes what the projectors show while you change things on the canvas, so nobody sees you work."],
-"push-to-wall":["Push to Wall","Puts the changes you made while the wall was held onto the projectors. The wall stays held for the next change."],
+"send-to-the-wall":["Send to the wall","Puts the changes you made while the wall was held onto the projectors. The wall stays held for the next change."],
 "resume-live":["Resume Live","Ends Hold Wall: from now on every change shows on the wall at once."],
 "test-card":["Test Card","Puts an alignment grid on every projector at once. Choose it again to take it away."],
 "output-pill":["output pill","The button in the top bar that says what the projectors are doing: off, live, held or black. Click it to send the show to a display."],

@@ -96,6 +96,7 @@ fn name_and_brightness(
         // right-clicks) aimed at the name.
         let slider = ui.spacing().slider_width + ui.spacing().interact_size.x + 24.0;
         let room = (ui.available_width() - slider).max(40.0);
+        let slider_name = format!("{name} brightness");
         let label = ui
             .scope(|ui| {
                 ui.set_max_width(room);
@@ -115,8 +116,8 @@ fn name_and_brightness(
                         .fixed_decimals(0)
                         .suffix("%"),
                 )
-                .labelled_by(label.id)
                 .on_hover_text("How bright this piece shines onto its surface");
+            r.widget_info(|| egui::WidgetInfo::slider(true, pct, &slider_name));
             crate::editor::panels::param_menu::param_menu(
                 &r,
                 editor,

@@ -37,6 +37,7 @@ pub const RENDER_SIZE: u32 = 640;
 
 /// Live snapshot shared between the editor state and the render [`FrameSource`] threads.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // independent render state flags
 pub struct CompanionRenderState {
     /// Companion display name.
     pub name: String,
@@ -164,10 +165,7 @@ impl CompanionFrameSource {
             self.failed_path = None;
             return;
         }
-        if self
-            .avatar
-            .as_ref()
-            .is_some_and(|a| a.path == PathBuf::from(trimmed))
+        if self.avatar.as_ref().is_some_and(|a| a.path == *trimmed)
             || self.failed_path.as_deref() == Some(trimmed)
         {
             return;

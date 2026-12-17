@@ -609,38 +609,42 @@ fn menu(
             ui.close();
         }
         ui.separator();
-        ui.menu_button("Help", |ui| {
-            let topic = match state.workspace {
-                Workspace::Rig => "rig/scan",
-                Workspace::Design => "design/library",
-                Workspace::Interactive => "interactive/room-games",
-                Workspace::Ambient => "ambient/room-switch",
-                Workspace::Perform => "perform/go-live",
-            };
-            manual(
-                ui,
-                editor,
-                &format!("Help for {}", state.workspace.label()),
-                topic,
-            );
-            manual(ui, editor, "Documentation", "get-started/window");
-            manual(ui, editor, "Troubleshooting", "reference/troubleshooting");
-            if ui.button("Show keyboard shortcuts").clicked() {
-                state.help = true;
-                ui.close();
-            }
-            if !editor.show_mode && editor.open_outputs.is_empty() {
-                ui.hyperlink_to(
-                    "What's new in lumap",
-                    "https://github.com/tochi-mba/lumap/releases",
-                );
-                ui.hyperlink_to(
-                    "Report a problem",
-                    "https://github.com/tochi-mba/lumap/issues/new",
-                );
-            }
-        });
+        menu_help(ui, editor, state);
         menu_tool_items(ui, state, actions);
+    });
+}
+
+fn menu_help(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState) {
+    ui.menu_button("Help", |ui| {
+        let topic = match state.workspace {
+            Workspace::Rig => "rig/scan",
+            Workspace::Design => "design/library",
+            Workspace::Interactive => "interactive/room-games",
+            Workspace::Ambient => "ambient/room-switch",
+            Workspace::Perform => "perform/go-live",
+        };
+        manual(
+            ui,
+            editor,
+            &format!("Help for {}", state.workspace.label()),
+            topic,
+        );
+        manual(ui, editor, "Documentation", "get-started/window");
+        manual(ui, editor, "Troubleshooting", "reference/troubleshooting");
+        if ui.button("Show keyboard shortcuts").clicked() {
+            state.help = true;
+            ui.close();
+        }
+        if !editor.show_mode && editor.open_outputs.is_empty() {
+            ui.hyperlink_to(
+                "What's new in lumap",
+                "https://github.com/tochi-mba/lumap/releases",
+            );
+            ui.hyperlink_to(
+                "Report a problem",
+                "https://github.com/tochi-mba/lumap/issues/new",
+            );
+        }
     });
 }
 
@@ -755,8 +759,8 @@ pub(in crate::editor::panels) fn room_spots_menu_items(
             let txt = format!(
                 "{}: {}, {}{}",
                 m.name,
-                lumap_core::words::count(m.outputs as usize, "projector"),
-                lumap_core::words::count(m.surfaces as usize, "surface"),
+                lumap_core::words::count(m.outputs, "projector"),
+                lumap_core::words::count(m.surfaces, "surface"),
                 if m.has_scan { ", scanned" } else { "" }
             );
             let mut btn = ui.button(txt);

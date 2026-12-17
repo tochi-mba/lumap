@@ -193,12 +193,16 @@ mod tests {
             ..Default::default()
         };
         let a = segment(&photo, Some(&flat_half_seen), &s);
-        let f_a = a.iter().find(|f| f.mean[0] > 100).unwrap();
+        let Some(f_a) = a.iter().find(|f| f.mean[0] > 100) else {
+            panic!("missing flat facet in {a:?}");
+        };
         assert!((f_a.seen - 0.5).abs() < 0.05, "seen={}", f_a.seen);
         assert!(f_a.flatness > 0.95, "flatness={}", f_a.flatness);
 
         let b = segment(&photo, Some(&split_planes), &s);
-        let f_b = b.iter().find(|f| f.mean[0] > 100).unwrap();
+        let Some(f_b) = b.iter().find(|f| f.mean[0] > 100) else {
+            panic!("missing split facet in {b:?}");
+        };
         assert!((f_b.seen - 1.0).abs() < 1e-6, "seen={}", f_b.seen);
         assert!(f_b.flatness < 0.65, "flatness={}", f_b.flatness);
     }

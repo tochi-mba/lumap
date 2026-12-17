@@ -493,6 +493,11 @@
           "anchor": "troubleshooting"
         },
         {
+          "file": "reference/whats-new/0-16.md",
+          "title": "What's new in lumap 0.16",
+          "description": "A unified dark Studio refresh across every workspace, hardened phone remote controls, and automatic phone reachability diagnostics."
+        },
+        {
           "file": "reference/whats-new/0-15.md",
           "title": "What's new in lumap 0.15",
           "description": "Five new room games, any number of controllers, and cameras that recover by themselves."

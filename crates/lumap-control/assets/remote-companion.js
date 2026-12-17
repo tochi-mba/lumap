@@ -187,3 +187,49 @@ function bindGame() {
     onTap(btn, () => setParam('/game/difficulty', btn.dataset.difficulty));
   });
 }
+
+function bindRoom() {
+  const ambient = key => !!(state.ambient && state.ambient[key]);
+  onTap($('ambient'), () => setParam('/ambient/on', !ambient('showing')));
+  onTap($('ambient-hold'), () => setParam('/ambient/hold', !ambient('held')));
+  onTap($('ambient-enabled'), () => setParam('/ambient/enabled', !ambient('enabled')));
+  onTap($('ambient-sound'), () => setParam('/ambient/sound', !ambient('sound')));
+  onTap($('ambient-resume'), () => setParam('/ambient/resume', true));
+  bindRange($('ambient-level'), '/ambient/level', $('ambient-level-pct'));
+  bindRange($('ambient-sound-level'), '/ambient/sound_level', $('ambient-sound-level-pct'));
+  $('ambient-style-pack').addEventListener('change', () => {
+    const pack = $('ambient-style-pack').value;
+    post('/api/ambient/style_pack', { pack: pack === 'none' ? null : pack });
+  });
+  document.querySelectorAll('#lamp-modes button').forEach(btn => {
+    onTap(btn, () => setParam('/lightbar/mode', btn.dataset.modeWire));
+  });
+  document.querySelectorAll('#lamp-effects button').forEach(btn => {
+    onTap(btn, () => setParam('/lightbar/effect', btn.dataset.effectWire));
+  });
+  onTap($('thumb-lamp'), () => setParam('/lightbar/mode', $('thumb-lamp').dataset.next || 'off'));
+  bindRange($('lamp-brightness'), '/lightbar/brightness', $('lamp-brightness-pct'));
+  // The colour goes as one value, so the lamp never shows a mix of the old and the new.
+  const color = $('lamp-color');
+  color.addEventListener('input', () => {
+    const hex = color.value;
+    $('lamp-color-hex').textContent = hex;
+    hold('/lightbar/rgb', DRAG_HOLD_MS);
+    throttle('/lightbar/rgb', () => setParam('/lightbar/rgb', hex));
+  });
+  RELEASES.forEach(name => {
+    color.addEventListener(name, () => {
+      flushThrottle('/lightbar/rgb');
+      release('/lightbar/rgb');
+    });
+  });
+  document.querySelectorAll('#lamp-swatches button').forEach(btn => {
+    btn.style.background = btn.dataset.hex;
+    onTap(btn, () => setParam('/lightbar/rgb', btn.dataset.hex));
+  });
+  onTap($('notify-send'), () => {
+    const topic = $('notify-topic').value.trim() || 'alert';
+    const title = $('notify-title').value.trim() || topic;
+    post('/api/notify', { topic, title, body: $('notify-body').value.trim() });
+  });
+}

@@ -244,16 +244,55 @@ pub fn reads_companion_events(method: &str, path: &str, body: &str) -> bool {
     }
 }
 
+fn authorize_and_read(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    meta: &RequestMeta,
+    pairing: bool,
+    role: Option<RemoteRole>,
+) -> Option<(tiny_http::Request, String)> {
+    let peer_addr = request.remote_addr().copied();
+    let method = meta.method.as_str();
+    let allowed = meta.may_post();
+    let unread_body = request.body_length().unwrap_or(1) > 0;
+    let fixed_empty_body = request.body_length() == Some(0);
+    let reject = |request: tiny_http::Request, status: u16, text: &str| {
+        if request.body_length().is_none_or(|n| n > 64 * 1024) && method != "GET" {
+            served.gate.drop_addr(peer_addr);
+        }
+        send_http_text(request, status, "application/json", text.into(), None);
+        if unread_body {
+            served.gate.drop_addr(peer_addr);
+        }
+    };
+    if !pairing && role.is_none() {
+        reject(request, 401, r#"{"error":"authentication required"}"#);
+        return None;
+    }
+    if !allowed {
+        reject(request, 403, FORBIDDEN);
+        return None;
+    }
+    if method == "POST" {
+        return intake::read(request, pairing, served.gate);
+    }
+    if !fixed_empty_body && !served.gate.complete(&request) {
+        served.gate.drop_addr(peer_addr);
+        return None;
+    }
+    Some((request, String::new()))
+}
+
 fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     let Some(phone) = served.gate.peer(&request) else {
         return;
     };
     let peer_addr = request.remote_addr().copied();
-    let has_transfer_encoding = request
+    if request
         .headers()
         .iter()
-        .any(|h| h.field.equiv("Transfer-Encoding"));
-    if has_transfer_encoding {
+        .any(|h| h.field.equiv("Transfer-Encoding"))
+    {
         served.gate.drop_addr(peer_addr);
         send_http_text(
             request,
@@ -271,11 +310,6 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     }
     let meta = RequestMeta::of(&request);
     let (method, path) = (meta.method.as_str(), meta.path());
-    let allowed = meta.may_post();
-    let refuse = |request: tiny_http::Request, status: u16, text: &str| {
-        send_http_text(request, status, "application/json", text.into(), None);
-    };
-    let unread_body = request.body_length().unwrap_or(1) > 0;
     if method == "GET" {
         if let Some((mime, text)) = static_asset(path) {
             if !fixed_empty_body && !served.gate.complete(&request) {
@@ -294,37 +328,9 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     }
     let pairing = method == "POST" && path == "/api/pair";
     let role = served.auth.role_for(&meta.headers, &meta.url);
-    if !pairing && role.is_none() {
-        if request.body_length().is_none_or(|n| n > 64 * 1024) && method != "GET" {
-            served.gate.drop_addr(peer_addr);
-        }
-        refuse(request, 401, r#"{"error":"authentication required"}"#);
-        if unread_body {
-            served.gate.drop_addr(peer_addr);
-        }
+    let allowed = meta.may_post();
+    let Some((request, body)) = authorize_and_read(request, served, &meta, pairing, role) else {
         return;
-    }
-    if !allowed {
-        if request.body_length().is_none_or(|n| n > 64 * 1024) && method != "GET" {
-            served.gate.drop_addr(peer_addr);
-        }
-        refuse(request, 403, FORBIDDEN);
-        if unread_body {
-            served.gate.drop_addr(peer_addr);
-        }
-        return;
-    }
-    let (request, body) = if method == "POST" {
-        let Some(read) = intake::read(request, pairing, served.gate) else {
-            return;
-        };
-        read
-    } else {
-        if !fixed_empty_body && !served.gate.complete(&request) {
-            served.gate.drop_addr(peer_addr);
-            return;
-        }
-        (request, String::new())
     };
     if served.stop.load(Ordering::Relaxed) || !served.gate.complete(&request) {
         served.gate.drop_addr(peer_addr);
@@ -339,7 +345,7 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
         return;
     };
     if method == "GET" && !role.may_read(path) {
-        refuse(request, 403, FORBIDDEN);
+        send_http_text(request, 403, "application/json", FORBIDDEN.into(), None);
         return;
     }
     if reads_companion_events(method, path, &body) {

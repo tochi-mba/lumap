@@ -346,10 +346,6 @@ impl Gate {
             .is_none_or(|t| t.elapsed() < Duration::from_secs(5))
     }
 
-    pub(super) fn drop_peer(&self, request: &Request) {
-        self.drop_addr(request.remote_addr().copied());
-    }
-
     pub(super) fn drop_addr(&self, addr: Option<SocketAddr>) {
         let Some(addr) = addr else {
             return;

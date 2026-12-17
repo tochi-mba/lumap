@@ -364,12 +364,12 @@ fn popover_wall_actions(
         let bo_btn = if blackout {
             egui::Button::new(bo_text)
                 .fill(crate::theme::DANGER)
-                .stroke(egui::Stroke::NONE)
+                .stroke(Stroke::NONE)
                 .small()
         } else {
             egui::Button::new(bo_text)
                 .fill(crate::theme::RAISED)
-                .stroke(egui::Stroke::new(1.0, crate::theme::DANGER))
+                .stroke(Stroke::new(1.0, crate::theme::DANGER))
                 .small()
         };
         if ui
