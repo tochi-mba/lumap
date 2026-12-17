@@ -13,7 +13,7 @@ What each game is and how to move and press in it: [the built-in room games](roo
 **Interactive -> Game Mode** opens with the Arcade launcher: a tile for each game (*Play Room
 Breaker*, *Play Light Chase* and so on, and *Connect your own game* for a Unity or other engine
 over Spout), and *Game sound volume* for the game's sound effects. While a game has the wall a
-banner sits over the canvas: its score and what else it counts, *Launch*, *Pause game* / *Resume game*, *Restart*, *Mute SFX*
+banner sits over the canvas: its score and what else it counts, *Launch*, *Pause game* / *Resume game*, *Restart*, *Mute game sounds*
 (its own mute, apart from the show's sound; a blackout mutes it too) and *Exit to wall*, which
 ends the game and gives the wall back to your surfaces through the stage's one owner.
 

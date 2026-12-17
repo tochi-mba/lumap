@@ -1273,6 +1273,8 @@ A view of the room built from one camera that you carry to several places.
 
 More about it: [Several cameras](../rig/several-cameras.md#walkaround).
 
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
 ### place by light
 
 A helper for putting up a second camera: the projector lights what the first one could not see, and you move the new camera until it sees it.
@@ -2589,9 +2591,9 @@ More about it: [AI Companion](../interactive/companion.md).
 Used on: [The window](../get-started/window.md), [The camera](../rig/camera.md), [Room spots](../rig/room-spots.md), [Surfaces](../design/surfaces.md), [The canvas](../design/canvas.md), [Automations](../ambient/automations.md).
 
 <details>
-<summary>and 10 more</summary>
+<summary>and 11 more</summary>
 
-[Phone remote](../interactive/phone-remote.md), [The built-in room games](../interactive/room-games.md), [OSC and MIDI](../perform/control.md), [OSC addresses](osc.md), [Command line](cli.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [MCP](../developers/mcp.md), [The lab](../developers/lab.md).
+[Phone remote](../interactive/phone-remote.md), [The built-in room games](../interactive/room-games.md), [OSC and MIDI](../perform/control.md), [OSC addresses](osc.md), [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [MCP](../developers/mcp.md), [The lab](../developers/lab.md).
 
 </details>
 

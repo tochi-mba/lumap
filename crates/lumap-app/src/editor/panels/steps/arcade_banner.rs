@@ -18,7 +18,7 @@ pub const RESUME: &str = "Resume game";
 /// Starts again at Wave 1.
 pub const RESTART: &str = "Restart";
 /// Switches the game's sound effects off and on.
-pub const MUTE_SFX: &str = "Game sounds";
+pub const MUTE_SFX: &str = "Mute game sounds";
 /// Ends the game and gives the wall back.
 pub const EXIT: &str = "End the game";
 /// The pill shown while the game is paused.

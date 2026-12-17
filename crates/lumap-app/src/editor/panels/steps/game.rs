@@ -361,7 +361,7 @@ fn sfx_volume(ui: &mut egui::Ui, editor: &mut Editor) {
                 "How loud the built-in games' sound effects play, apart from the show's sound",
             )
             .on_disabled_hover_text(
-                "Game sound is muted: turn on Game sounds in the bar over the canvas",
+                "Game sound is muted: turn off Mute game sounds in the bar over the canvas",
             )
             .changed()
         {

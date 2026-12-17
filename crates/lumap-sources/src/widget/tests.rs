@@ -442,20 +442,28 @@ fn long_words_never_run_off_the_widget() {
 
 #[test]
 fn dated_widgets_wait_until_the_time_zone_is_ready() {
-    use crate::timepiece::{WallClock, FIXED_DATE_UNIX};
-    use std::sync::atomic::{AtomicBool, Ordering};
-    struct WaitingClock(Arc<AtomicBool>);
+    use crate::timepiece::WallClock;
+    use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+    struct WaitingClock {
+        ready: Arc<AtomicBool>,
+        offset: Arc<AtomicI32>,
+    }
     impl WallClock for WaitingClock {
         fn ready(&self) -> bool {
-            self.0.load(Ordering::Relaxed)
+            self.ready.load(Ordering::Relaxed)
         }
         fn seconds_of_day(&mut self) -> f64 {
             10.0 * 3600.0
         }
+        fn utc_offset(&mut self) -> i32 {
+            self.offset.load(Ordering::Relaxed)
+        }
         fn unix_secs(&mut self) -> i64 {
-            FIXED_DATE_UNIX
+            // 9 June 2026, 21:00 UTC: at +05:00 local date is already 10 June.
+            WidgetTime::sample().unix
         }
     }
+    let font = crate::banner::font();
     for kind in [
         WidgetKind::Countdown,
         WidgetKind::DayAgenda,
@@ -464,25 +472,54 @@ fn dated_widgets_wait_until_the_time_zone_is_ready() {
         WidgetKind::HabitGrid,
     ] {
         let ready = Arc::new(AtomicBool::new(false));
+        let offset = Arc::new(AtomicI32::new(0));
+        let mut cfg = WidgetConfig::preset(kind);
+        if kind == WidgetKind::Countdown {
+            cfg.target_date = "2026-06-10".into();
+        }
         let mut src = WidgetSource::with_clock(
-            WidgetConfig::preset(kind),
-            Box::new(WaitingClock(Arc::clone(&ready))),
+            cfg.clone(),
+            Box::new(WaitingClock {
+                ready: Arc::clone(&ready),
+                offset: Arc::clone(&offset),
+            }),
         );
         assert!(
             src.frame(0.5).is_none(),
             "{kind:?} drew before zone was ready"
         );
-        ready.store(true, Ordering::Relaxed);
         assert!(
-            src.frame(1.0).is_some(),
-            "{kind:?} stayed blank after zone arrived"
+            src.frame(1.5).is_none(),
+            "{kind:?} drew before zone was ready"
         );
+        offset.store(5 * 3600, Ordering::Relaxed);
+        ready.store(true, Ordering::Relaxed);
+        let frame = src
+            .frame(2.0)
+            .unwrap_or_else(|| panic!("{kind:?} stayed blank after zone arrived"));
+        let (w, h) = widget_size(&cfg);
+        let expected = render_widget_frame(
+            &cfg,
+            w,
+            h,
+            &WidgetTime {
+                elapsed: 2.0,
+                timer: src.timer(),
+                unix: WidgetTime::sample().unix,
+                utc_offset: 5 * 3600,
+                place: None,
+            },
+            None,
+            font.as_ref(),
+        );
+        assert_eq!(*frame, expected, "{kind:?} must render with arrived offset");
     }
     // Undated widgets (such as TimerPomodoro) do not wait for a time zone.
     let ready = Arc::new(AtomicBool::new(false));
+    let offset = Arc::new(AtomicI32::new(0));
     let mut timer = WidgetSource::with_clock(
         WidgetConfig::preset(WidgetKind::TimerPomodoro),
-        Box::new(WaitingClock(ready)),
+        Box::new(WaitingClock { ready, offset }),
     );
     assert!(timer.frame(0.5).is_some());
 }

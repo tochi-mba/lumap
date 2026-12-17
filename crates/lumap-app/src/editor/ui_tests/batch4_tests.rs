@@ -209,11 +209,11 @@ fn moved_projector_8px_refits_silently_and_60px_opens_redesign_wizard() {
     settle(&mut h);
 
     assert!(h.query_by_label("The projector moved").is_some());
-    assert!(h.query_by_label("Re-fit").is_some());
-    assert!(h.query_by_label("Redesign").is_some());
-    assert!(h.query_by_label("Ignore").is_some());
+    assert!(h.query_by_label("Put the picture back").is_some());
+    assert!(h.query_by_label("Choose new places").is_some());
+    assert!(h.query_by_label("Leave it where it is").is_some());
 
-    click(&mut h, "Redesign");
+    click(&mut h, "Choose new places");
     assert!(h.query_by_label("Apply redesign").is_some());
     click(&mut h, "Apply redesign");
 

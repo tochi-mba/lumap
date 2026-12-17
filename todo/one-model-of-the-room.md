@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-session/src/mappings.rs, crates/lumap-session/src/scan/data.rs, crates/lumap-session/src/scan/store.rs, docs/rig/scan.md, crates/lumap-vision/src/facets/mod.rs]
-depends: [scan-planes-fitted-properly]
+depends: []
 added: 2026-12-15
 ---
 room.toml is what stages 4 to 8 write into and what the screens read. Settle its form first; it

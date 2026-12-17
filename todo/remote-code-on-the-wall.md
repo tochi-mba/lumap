@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: remote
 files: [crates/lumap-control/src/web/mod.rs, crates/lumap-session/src/state/notify.rs, crates/lumap-sources/src/overlay.rs, crates/lumap-app/src/editor/panels/steps/controllers.rs, crates/lumap-app/src/editor/panels/show_mode.rs]
-depends: [remote-guest-link-stays-a-guest]
+depends: []
 added: 2026-12-15
 ---
 The plan: The code on the wall.

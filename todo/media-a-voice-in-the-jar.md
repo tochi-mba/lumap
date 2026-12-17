@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-sources/src/audio/mixer.rs, crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-core/src/project/source_def.rs]
-depends: [media-bring-it-to-life, assistant-never-sees-private-pictures, media-flick-it-at-the-wall]
+depends: [media-bring-it-to-life, media-flick-it-at-the-wall]
 added: 2026-12-15
 ---
 Pitch: Say something into the phone, pick a real thing in the room, and it glows until someone

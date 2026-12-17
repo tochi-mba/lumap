@@ -397,13 +397,16 @@ mod tests {
                 "cues",
                 "current",
                 "game",
+                "has_lamp",
                 "name",
+                "output_names",
                 "params",
                 "recording",
                 "role",
                 "room_edges",
                 "secure_port",
                 "style_packs",
+                "surface_names",
                 "transport",
                 "wall"
             ],
@@ -513,7 +516,7 @@ mod tests {
     #[test]
     fn an_empty_state_has_every_key() {
         let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
-        assert_eq!(wire.as_object().unwrap().len(), 15);
+        assert_eq!(wire.as_object().unwrap().len(), 18);
         assert_eq!(wire["secure_port"], Value::Null, "no secure door, no port");
         assert_eq!(wire["ambient"], Value::Null);
         assert_eq!(wire["assistant"], Value::Null);

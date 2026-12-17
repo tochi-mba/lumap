@@ -123,7 +123,9 @@ impl RemoteRole {
             | RemoteCommand::AssistantStop
             | RemoteCommand::AssistantUndo
             | RemoteCommand::Bus(_)
+            | RemoteCommand::BusCall(_)
             | RemoteCommand::Preview(_) => self == Self::Full,
+            RemoteCommand::Tracked { command, .. } => self.permits(command),
         }
     }
 

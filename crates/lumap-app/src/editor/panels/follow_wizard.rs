@@ -36,6 +36,7 @@ fn light_notice_banner(
     actions: &mut Actions,
 ) {
     egui::Area::new(egui::Id::unique("lumap-light-notice"))
+        .order(egui::Order::Foreground)
         .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 54.0))
         .show(ctx, |ui| {
             crate::theme::toast_frame(true).show(ui, |ui| {
@@ -151,6 +152,7 @@ fn moved_alert_banner(
     actions: &mut Actions,
 ) {
     egui::Area::new(egui::Id::unique("lumap-projector-moved-alert"))
+        .order(egui::Order::Foreground)
         .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 54.0))
         .show(ctx, |ui| {
             crate::theme::toast_frame(true).show(ui, |ui| {

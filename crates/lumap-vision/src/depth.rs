@@ -14,7 +14,7 @@
 //! place, and across a step they disagree by the parallax.
 
 use crate::correspondence::Correspondence;
-use crate::outline::local_map;
+use crate::outline::local_map_precleaned;
 use crate::Gray;
 use lumap_core::geom::Vec2;
 
@@ -90,17 +90,18 @@ impl Steps {
 
 /// Finds the steps of a scan.
 pub fn steps(corr: &Correspondence) -> Steps {
+    let clean = corr.clean();
     let spacing = SPACING;
     let (w, h) = (
-        corr.cam_w.div_ceil(spacing) as usize,
-        corr.cam_h.div_ceil(spacing) as usize,
+        clean.cam_w.div_ceil(spacing) as usize,
+        clean.cam_h.div_ceil(spacing) as usize,
     );
     let centre = |x: usize, y: usize| {
         let s = f64::from(spacing);
         Vec2::new((x as f64 + 0.5) * s, (y as f64 + 0.5) * s)
     };
     let planes: Vec<Option<(Vec2, [[f64; 2]; 2])>> = (0..w * h)
-        .map(|i| local_map(corr, centre(i % w, i / w), RADIUS))
+        .map(|i| local_map_precleaned(&clean, centre(i % w, i / w), RADIUS))
         .collect();
     // What a spot's plane says about a place `d` camera pixels from it.
     let says = |plane: &(Vec2, [[f64; 2]; 2]), d: Vec2| {

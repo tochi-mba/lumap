@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: remote
 files: [crates/lumap-control/src/web/roles.rs, crates/lumap-control/src/web/routes.rs, crates/lumap-control/assets/remote.js, crates/lumap-session/src/state/pads.rs, crates/lumap-sources/src/live_input/gamepad/helper.rs]
-depends: [screens-cover-in-one-press, remote-cannot-be-hung, remote-guest-link-stays-a-guest]
+depends: [screens-cover-in-one-press]
 added: 2026-12-15
 ---
 An idea from the question how to use a screen on the wall, not only see it. From the sofa the

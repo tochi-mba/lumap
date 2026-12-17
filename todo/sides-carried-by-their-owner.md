@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/correspondence.rs, crates/lumap-vision/src/outline.rs, crates/lumap-vision/src/graycode.rs, crates/lumap-vision/src/lens.rs, crates/lumap-vision/src/homography.rs, crates/lumap-session/src/outline_surface.rs]
-depends: [one-line-for-each-side, scan-planes-fitted-properly]
+depends: [one-line-for-each-side]
 added: 2026-12-15
 ---
 The plan: Carry each side with its owner's readings only.

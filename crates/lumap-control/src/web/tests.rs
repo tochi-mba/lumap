@@ -639,14 +639,18 @@ fn phone_remote_page_exposes_lamp_color_effects_and_blackout_note() {
             "missing effect chip {effect}"
         );
     }
-    // The page's script sets the effect, the colour as one value, and blackout by a hold.
+    // The page's scripts set the effect, the colour as one value, and blackout by a hold.
+    let scripts = format!("{PAGE_JS}\n{PAGE_COMPANION_JS}");
     for wired in [
         "/lightbar/effect",
         "/lightbar/rgb",
         "/show/blackout",
         "Hold to Blackout",
     ] {
-        assert!(PAGE_JS.contains(wired), "remote.js never mentions {wired}");
+        assert!(
+            scripts.contains(wired),
+            "remote scripts never mention {wired}"
+        );
     }
     assert!(page.contains("Hold to Blackout"));
     for tab in ["show", "room", "companion", "game", "ask"] {

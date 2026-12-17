@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: remote
 files: [crates/lumap-control/src/web/auth.rs, crates/lumap-control/src/web/roles.rs, crates/lumap-control/src/web/mod.rs, crates/lumap-control/src/web/stream.rs, crates/lumap-session/src/settings.rs, crates/lumap-app/src/editor/panels/steps/controllers.rs, crates/lumap-app/src/editor/panels/show_mode.rs]
-depends: [remote-guest-link-stays-a-guest]
+depends: []
 added: 2026-12-15
 ---
 What is wrong: **Every restart forgets every phone.** Seen in code. New tokens and PIN at each

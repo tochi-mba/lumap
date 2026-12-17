@@ -406,5 +406,28 @@ mod tests {
         }
         assert_eq!(utc_offset(), asked);
         assert!(first == 0 || first == asked);
+        assert!(ready());
+    }
+
+    #[test]
+    fn ready_waits_for_zone_or_unknown() {
+        let start = Instant::now();
+        let at = |secs: u64| start + Duration::from_secs(secs);
+        let is_ready = |k: &Known, t: Instant| k.zone(t).is_some() || k.unknown(t);
+
+        let mut k = Known::default();
+        assert!(!is_ready(&k, at(0)));
+        assert!(k.should_ask(at(0), 0));
+        assert!(!is_ready(&k, at(1)), "still waiting for the helper");
+        k.hear(Some(Zone::fixed(-18000)));
+        assert!(is_ready(&k, at(2)));
+        assert!(!k.unknown(at(2)));
+
+        // When the helper hangs past GIVE_UP, unknown() makes it ready.
+        let mut hung = Known::default();
+        assert!(hung.should_ask(at(0), 0));
+        assert!(!is_ready(&hung, at(29)));
+        assert!(is_ready(&hung, at(30)));
+        assert!(hung.unknown(at(30)));
     }
 }

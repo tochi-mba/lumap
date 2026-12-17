@@ -10,6 +10,20 @@ import {
   shown,
 } from './harness.mjs';
 
+const tapless = posts => posts.map(([url, body]) => {
+  const copy = { ...body };
+  if (url === '/api/cue/go' || url === '/api/room/edge') {
+    assert.equal(typeof copy.action_id, 'string');
+    assert.ok(copy.action_id.length > 0);
+    delete copy.action_id;
+  } else if (url !== '/api/pair') {
+    assert.equal(typeof copy.id, 'string');
+    assert.ok(copy.id.length > 0);
+    delete copy.id;
+  }
+  return [url, copy];
+});
+
 // ---- the page itself -----------------------------------------------------------------
 
 test('the page is five tabs, a thumb bar for each, and no inline code', () => {
@@ -323,7 +337,7 @@ test('taps go to lumap as the requests it expects', async () => {
   h.tap(h.$('surfaces').children[0].children[0]);
   h.tap(h.$('record'));
   await settle();
-  assert.deepEqual(h.posts(), [
+  assert.deepEqual(tapless(h.posts()), [
     ['/api/cue/go', { id: 'c2' }],
     ['/api/cue/go', {}],
     ['/api/param', { address: '/cue/pause', value: true }],
@@ -341,7 +355,7 @@ test('taps go to lumap as the requests it expects', async () => {
   assert.equal(h.posts().length, 5);
   h.answers.confirm = true;
   h.tap(h.$('record'));
-  assert.deepEqual(h.posts().at(-1), ['/api/param', { address: '/record/active', value: false }]);
+  assert.deepEqual(tapless(h.posts().slice(-1)), [['/api/param', { address: '/record/active', value: false }]]);
   assert.deepEqual(h.seen.confirms, ['Stop recording?', 'Stop recording?']);
 });
 
@@ -357,8 +371,8 @@ test('a message board shows what the wall says and puts new words on it', async 
   h.$('board-text').value = 'Dinner is ready';
   h.tap(h.$('board-send'));
   await settle();
-  assert.deepEqual(h.posts().at(-1), [
-    '/api/param', { address: '/source/board/text', value: 'Dinner is ready' },
+  assert.deepEqual(tapless(h.posts().slice(-1)), [
+    ['/api/param', { address: '/source/board/text', value: 'Dinner is ready' }],
   ]);
   // Two boards: a choice, and the box follows it.
   await h.push('patch', { params: { '/source/hall/text': 'Shoes off' } });
@@ -406,7 +420,7 @@ test('Blackout has to be held', async () => {
   // Held.
   fire(button, 'pointerdown');
   await h.clock.advance(600);
-  assert.deepEqual(h.posts(), [dark(true)]);
+  assert.deepEqual(tapless(h.posts()), [dark(true)]);
   assert.deepEqual(h.seen.vibrations, [10, 10, [30, 40, 30]]);
   fire(button, 'pointerup');
   fire(button, 'click');
@@ -433,7 +447,7 @@ test('Blackout has to be held', async () => {
   await h.clock.advance(300);
   fire(button, 'keydown', { key: ' ', repeat: true });
   await h.clock.advance(300);
-  assert.deepEqual(h.posts(), [dark(true), dark(false)]);
+  assert.deepEqual(tapless(h.posts()), [dark(true), dark(false)]);
   fire(button, 'keyup', { key: ' ' });
   fire(button, 'click');
   await settle();
@@ -448,7 +462,7 @@ test('Blackout has to be held', async () => {
   fire(button, 'click');
   await settle();
   assert.deepEqual(h.seen.confirms, ['Release the blackout?', 'Release the blackout?']);
-  assert.deepEqual(h.posts(), [dark(true), dark(false), dark(false)]);
+  assert.deepEqual(tapless(h.posts()), [dark(true), dark(false), dark(false)]);
 });
 
 test('a dragged slider sends its last value at most every 60 ms and never sticks', async () => {
@@ -499,7 +513,7 @@ test('a dragged slider sends its last value at most every 60 ms and never sticks
   assert.equal(master.value, '0.9');
   await h.clock.advance(1);
   assert.equal(master.value, '0.6');
-  assert.ok(h.posts().every(([url, body]) => url === '/api/param' && body.address === '/show/master'));
+  assert.ok(h.posts().every(([url, body]) => url === '/api/param' && body.address === '/show/master' && body.id === undefined));
 });
 
 test('the lamp colour goes as one request', async () => {
@@ -522,9 +536,11 @@ test('the lamp colour goes as one request', async () => {
   const swatch = h.all('#lamp-swatches button')[0];
   h.tap(swatch);
   await settle();
-  assert.deepEqual(h.posts(), [
+  assert.deepEqual(h.posts().slice(0, 2), [
     ['/api/param', { address: '/lightbar/rgb', value: '#ff8800' }],
     ['/api/param', { address: '/lightbar/rgb', value: '#00ff88' }],
+  ]);
+  assert.deepEqual(tapless(h.posts().slice(2)), [
     ['/api/param', { address: '/lightbar/rgb', value: '#ffbc6e' }],
   ]);
   assert.equal(swatch.style.background, '#ffbc6e');
@@ -550,7 +566,7 @@ test('the Room tab lights the room\'s edges, and shows which are lit', async () 
   h.tap(buttons[0]);
   h.tap(buttons[1]);
   await settle();
-  assert.deepEqual(h.posts(), [
+  assert.deepEqual(tapless(h.posts()), [
     ['/api/room/edge', { projector: 'left', id: 'ledge-1', on: true }],
     ['/api/room/edge', { projector: 'left', id: 'ledge-2', on: false }],
   ]);
@@ -603,7 +619,7 @@ test('the Room tab: ambient, the style pack, the lamp and a notice', async () =>
   h.$('notify-body').value = ' Delivery outside ';
   h.tap(h.$('notify-send'));
   await settle();
-  assert.deepEqual(h.posts(), [
+  assert.deepEqual(tapless(h.posts()), [
     ['/api/param', { address: '/ambient/on', value: true }],
     ['/api/param', { address: '/ambient/hold', value: true }],
     ['/api/param', { address: '/ambient/enabled', value: false }],
@@ -656,7 +672,7 @@ test('the Companion and Game tabs', async () => {
   // The fake pad is 320 by 180 at (100, 200), so this is its middle.
   fire(h.$('companion-pad'), 'pointerdown', { clientX: 260, clientY: 290 });
   await settle();
-  assert.deepEqual(h.posts(), [
+  assert.deepEqual(tapless(h.posts()), [
     ['/api/param', { address: '/companion/enabled', value: false }],
     ['/api/companion/mood', { mood: 'thinking' }],
     ['/api/companion/say', { text: 'Hello there', speak: true }],
@@ -690,12 +706,17 @@ test('the Companion and Game tabs', async () => {
   h.$('game-pad').value = '0.25';
   fire(h.$('game-pad'), 'input');
   await settle();
-  assert.deepEqual(h.posts().slice(before), [
+  const gamePosts = h.posts().slice(before);
+  assert.deepEqual(gamePosts.slice(0, 3), [
     ['/api/game/input', { steer: -1 }],
     ['/api/game/input', { steer: -1 }],
     ['/api/game/input', { steer: 0 }],
+  ]);
+  assert.deepEqual(tapless(gamePosts.slice(3, 5)), [
     ['/api/game/input', { launch: true }],
     ['/api/game/input', { restart: true }],
+  ]);
+  assert.deepEqual(gamePosts.slice(5), [
     ['/api/game/input', { pointer_x: 0.25 }],
   ]);
 });
@@ -736,7 +757,7 @@ test('Room Breaker\'s difficulty is picked on the Game page and shown on every p
 
   h.tap(picker[2]);
   await settle();
-  assert.deepEqual(h.posts(), [['/api/param', { address: '/game/difficulty', value: 'arcade' }]]);
+  assert.deepEqual(tapless(h.posts()), [['/api/param', { address: '/game/difficulty', value: 'arcade' }]]);
 
   // lumap applies it and every phone is told: the switch follows what lumap says.
   await h.push('patch', { set: { game: { ...showState().game, difficulty: 'arcade' } } });
@@ -885,7 +906,7 @@ test('the style pack menu lists every pack lumap has, and choosing one sends it'
   pack.value = last;
   fire(pack, 'change');
   await settle();
-  assert.deepEqual(h.posts(), [['/api/ambient/style_pack', { pack: last }]]);
+  assert.deepEqual(tapless(h.posts()), [['/api/ambient/style_pack', { pack: last }]]);
 
   // The scene changing does not build the menu again; it shows the pack lumap now uses.
   const first = pack.children[1];
@@ -920,7 +941,7 @@ test('taps answer with a short buzz where the phone can', async () => {
   await quiet.push('state', showState());
   quiet.tap(quiet.$('go'));
   await settle();
-  assert.deepEqual(quiet.posts(), [['/api/cue/go', {}]]);
+  assert.deepEqual(tapless(quiet.posts()), [['/api/cue/go', {}]]);
 });
 
 test('a phone with a light sensor tells lumap how bright the room is', async () => {
@@ -975,9 +996,13 @@ test('a running show can be paused, resumed and scrubbed from the Show tab', asy
   fire(bar, 'change');
   h.tap(h.$('transport-pause'));
   await settle();
-  assert.deepEqual(h.posts(), [
+  assert.deepEqual(tapless(h.posts().slice(0, 1)), [
     ['/api/param', { address: '/cue/pause', value: true }],
+  ]);
+  assert.deepEqual(h.posts().slice(1, 2), [
     ['/api/param', { address: '/cue/seek', value: 120 }],
+  ]);
+  assert.deepEqual(tapless(h.posts().slice(2)), [
     ['/api/param', { address: '/cue/resume', value: true }],
   ]);
 
@@ -1008,7 +1033,7 @@ test('the Room tab says what presence sees and resumes automation after an overr
   assert.equal(h.$('ambient-override-line').textContent, line);
   h.tap(h.$('ambient-resume'));
   await settle();
-  assert.deepEqual(h.posts(), [['/api/param', { address: '/ambient/resume', value: true }]]);
+  assert.deepEqual(tapless(h.posts()), [['/api/param', { address: '/ambient/resume', value: true }]]);
 
   await h.push('patch', { set: { ambient: { ...showState().ambient, override: false } } });
   assert.equal(h.$('ambient-override-row').hidden, true);
@@ -1033,7 +1058,7 @@ test('stop show needs a deliberate hold and never fires twice on release', async
   fire(stop, 'pointerup');
   fire(stop, 'click');
   await settle();
-  assert.deepEqual(h.posts(), [['/api/cue/stop', {}]]);
+  assert.deepEqual(tapless(h.posts()), [['/api/cue/stop', {}]]);
   assert.deepEqual(h.seen.confirms, []);
 });
 
@@ -1062,7 +1087,7 @@ test('controls-phone: names, holds, aria-pressed on all lit toggles, Say recover
   await h.clock.advance(600);
   fire(outToggle, 'pointerup');
   await settle();
-  assert.deepEqual(h.posts(), [['/api/param', { address: '/output/left/enabled', value: false }]]);
+  assert.deepEqual(tapless(h.posts()), [['/api/param', { address: '/output/left/enabled', value: false }]]);
 
   // Lamp card and thumb button hide when there is no lamp.
   assert.equal(h.$('lamp-card').hidden, true);
@@ -1107,4 +1132,55 @@ test('controls-phone: names, holds, aria-pressed on all lit toggles, Say recover
   assert.ok(HTML.includes('>Style</label>'));
   assert.ok(HTML.includes('About (alert, doorbell...)'));
   assert.ok(HTML.includes('>Show a message on the wall</button>'));
+});
+
+test('non-slider taps send an id, show "sent" until done, show refusal reasons, and say "lumap is busy" after 2 s', async () => {
+  const h = load();
+  await h.push('state', showState({ client: 's1' }));
+  h.net.replies.set('/api/cue/go', { status: 202, body: { id: 'pending' } });
+  h.net.replies.set('/api/param', { status: 202, body: { id: 'pending' } });
+
+  // 1. Tap GO -> shows "sent" until SSE done { ok: true }.
+  const go = h.$('go');
+  h.tap(go);
+  assert.equal(go.textContent, 'sent');
+  assert.ok(go.classList.contains('sent'));
+  await settle();
+  const firstId = h.posts()[0][1].action_id;
+  assert.equal(typeof firstId, 'string');
+  assert.equal(go.textContent, 'sent', 'stays "sent" after 202 until done arrives');
+  // An unrelated state patch while waiting does not erase "sent".
+  await h.push('patch', { set: { name: 'Still waiting' } });
+  assert.equal(go.textContent, 'sent');
+  await h.push('done', { id: firstId, ok: true });
+  assert.equal(go.textContent, 'GO');
+  assert.ok(!go.classList.contains('sent'));
+  assert.deepEqual(h.toasts(), []);
+
+  // 2. Tap GO when refused -> SSE done { ok: false, error: 'No next cue' } displays refusal sentence.
+  h.tap(go);
+  await settle();
+  const secondId = h.posts()[1][1].action_id;
+  assert.notEqual(secondId, firstId);
+  assert.equal(go.textContent, 'sent');
+  await h.push('done', { id: secondId, ok: false, error: 'No next cue' });
+  assert.equal(go.textContent, 'GO');
+  assert.ok(!go.classList.contains('sent'));
+  assert.deepEqual(h.toasts(), ['No next cue']);
+
+  // 3. No done within 2 s -> restores button and shows "lumap is busy".
+  await h.clock.advance(4000);
+  const pause = h.$('thumb-pause');
+  h.tap(pause);
+  await settle();
+  const pauseId = h.posts()[2][1].id;
+  assert.equal(typeof pauseId, 'string');
+  assert.equal(pause.textContent, 'sent');
+  await h.clock.advance(1999);
+  assert.equal(pause.textContent, 'sent');
+  assert.deepEqual(h.toasts(), []);
+  await h.clock.advance(1);
+  assert.equal(pause.textContent, 'Pause show');
+  assert.ok(!pause.classList.contains('sent'));
+  assert.deepEqual(h.toasts(), ['lumap is busy']);
 });

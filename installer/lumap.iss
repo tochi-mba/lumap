@@ -118,7 +118,7 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -N
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: RelaunchAfterUpdate
 
 [UninstallRun]
-RunOnceId: "RemoveFirewallRule"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -Command ""if (Get-NetFirewallRule -DisplayName 'lumap Phone Remote' -ErrorAction SilentlyContinue) { Start-Process netsh -ArgumentList 'advfirewall firewall delete rule name=\""lumap Phone Remote\""' -Verb RunAs -WindowStyle Hidden -Wait }"""; Flags: runhidden
+RunOnceId: "RemoveFirewallRule"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -Command ""if (Get-NetFirewallRule -DisplayName 'lumap Phone Remote' -ErrorAction SilentlyContinue) {{ Start-Process netsh -ArgumentList 'advfirewall firewall delete rule name=\""lumap Phone Remote\""' -Verb RunAs -WindowStyle Hidden -Wait }"""; Flags: runhidden
 
 [Code]
 const

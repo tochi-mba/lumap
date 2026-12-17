@@ -355,31 +355,7 @@ fn popover_wall_actions(
         {
             editor.push_to_wall();
         }
-        let bo_label = if blackout { "End blackout" } else { "Blackout" };
-        let bo_text = RichText::new(bo_label).color(if blackout {
-            crate::theme::INK
-        } else {
-            crate::theme::DANGER_FG
-        });
-        let bo_btn = if blackout {
-            egui::Button::new(bo_text)
-                .fill(crate::theme::DANGER)
-                .stroke(Stroke::NONE)
-                .small()
-        } else {
-            egui::Button::new(bo_text)
-                .fill(crate::theme::RAISED)
-                .stroke(Stroke::new(1.0, crate::theme::DANGER))
-                .small()
-        };
-        if ui
-            .add(bo_btn)
-            .on_hover_text("Every projector black at once (B). Press again for the picture")
-            .clicked()
-        {
-            let now = editor.sources.time();
-            editor.toggle_blackout(now);
-        }
+        blackout_button(ui, editor, blackout);
         if ui
             .add(Switch::toggle(state.wall_sim_open, "Simulated wall"))
             .on_hover_text("A small window that shows your wall without a projector (Ctrl+Shift+M)")
@@ -389,6 +365,38 @@ fn popover_wall_actions(
             state.output_popover_open = false;
         }
     });
+}
+
+fn blackout_button(ui: &mut egui::Ui, editor: &mut Editor, blackout: bool) {
+    let bo_label = if blackout {
+        "End blackout"
+    } else {
+        "Blackout wall"
+    };
+    let bo_text = RichText::new(bo_label).color(if blackout {
+        crate::theme::INK
+    } else {
+        crate::theme::DANGER_FG
+    });
+    let bo_btn = if blackout {
+        egui::Button::new(bo_text)
+            .fill(crate::theme::DANGER)
+            .stroke(Stroke::NONE)
+            .small()
+    } else {
+        egui::Button::new(bo_text)
+            .fill(crate::theme::RAISED)
+            .stroke(Stroke::new(1.0, crate::theme::DANGER))
+            .small()
+    };
+    if ui
+        .add(bo_btn)
+        .on_hover_text("Every projector black at once (B). Press again for the picture")
+        .clicked()
+    {
+        let now = editor.sources.time();
+        editor.toggle_blackout(now);
+    }
 }
 
 /// What the button that puts projector `id` on a display says.

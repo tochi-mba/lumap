@@ -540,7 +540,7 @@ fn output_pill_reports_honest_states_and_popover_controls() {
     // Engage Hold Wall (on placed restored monitor) -> HOLDING WALL; Blackout overrides -> BLACKOUT.
     h.state_mut().monitors = monitors();
     settle(&mut h);
-    click(&mut h, "Hold Wall");
+    click(&mut h, crate::editor::panels::param_menu::hold_label(false));
     assert!(h.query_by_label("HOLDING WALL").is_some());
     click(&mut h, "Blackout wall");
     assert!(h
@@ -559,7 +559,7 @@ fn hold_wall_freezes_output_scene_until_the_push() {
         .id
         .clone();
 
-    click(&mut h, "Hold Wall");
+    click(&mut h, crate::editor::panels::param_menu::hold_label(false));
     assert!(h.state().editor.stage.wall_held);
 
     // Edit the live canvas (turn off visibility of surface 0 on left) while wall is held.
@@ -583,12 +583,20 @@ fn hold_wall_freezes_output_scene_until_the_push() {
     );
 
     // The push publishes the pending edit, and the wall is still held.
-    click(&mut h, "Push changes to wall");
+    h.get_all_by_label(crate::editor::panels::output_pill::PUSH)
+        .last()
+        .unwrap()
+        .click();
+    settle(&mut h);
     assert!(h.state().editor.stage.wall_held);
     let pushed_now = h.state_mut().editor.output_scene("left").unwrap();
     assert_eq!(pushed_now.draws.len(), live_now.draws.len());
     // The press that held the wall lets it go.
-    click(&mut h, "Hold Wall");
+    h.get_all_by_label(crate::editor::panels::param_menu::hold_label(true))
+        .last()
+        .unwrap()
+        .click();
+    settle(&mut h);
     assert!(!h.state().editor.stage.wall_held);
 }
 

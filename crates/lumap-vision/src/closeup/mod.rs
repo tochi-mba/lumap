@@ -206,7 +206,7 @@ impl Closeup {
                     if resolved < MIN_PAIRS.min(top + 1) {
                         continue;
                     }
-                    read[slot] = Some((f64::from(reading.coord(false)), 1u32 << reading.unknown));
+                    read[slot] = Some((f64::from(reading.coord()), 1u32 << reading.unknown));
                 }
                 if let [Some((px, bx)), Some((py, by))] = read {
                     if px < f64::from(self.area[2]) && py < f64::from(self.area[3]) {

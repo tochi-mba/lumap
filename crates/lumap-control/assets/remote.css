@@ -116,6 +116,7 @@ button.primary { background: var(--signal); color: var(--ink); border-color: var
 button.live, button.on { background: var(--live); color: var(--ink); border-color: var(--live); }
 button.lit { background: rgba(215, 255, 63, .16); color: var(--signal); border-color: var(--signal); }
 button.lit:not(#blackout)::after { content: " \2713"; font-size: .9em; }
+button.sent { opacity: .72; }
 button.chip { padding: 8px 11px; font-size: 12px; border-radius: 7px; }
 button.vis { min-width: 44px; padding: 7px 8px; font-size: 11px; }
 button.vis.off { color: var(--muted); background: var(--ink); }

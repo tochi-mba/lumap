@@ -560,7 +560,6 @@ Fire
 Fire full-power 500ms dual-motor vibration test
 First light
 Fit the view
-Fit view
 Fix it
 Fix it with Claude
 Fix the camera first
@@ -945,8 +944,8 @@ Music changes
 Music glow
 Music level
 Music state
+Mute game sounds
 Mute microphone
-Mute SFX
 Muted
 MY DAY
 My phone can't open it

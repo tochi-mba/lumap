@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/focus.rs, crates/lumap-vision/src/graycode.rs, crates/lumap-vision/src/correspondence.rs, crates/lumap-vision/src/closeup/mod.rs]
-depends: [one-exposure-for-all-photos, scan-planes-fitted-properly]
+depends: [one-exposure-for-all-photos]
 added: 2026-12-15
 ---
 Pays in full only together with hold-the-picture-still. Build this first, behind today's reading,

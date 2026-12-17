@@ -328,7 +328,7 @@ impl Decoder {
                 }
                 missed = missed.max(unknown - start);
                 coarsest = coarsest.max(unknown);
-                let coord = reading.coord(true);
+                let coord = reading.coord();
                 match axis {
                     Axis::X => gx = coord,
                     Axis::Y => gy = coord,
@@ -394,7 +394,7 @@ pub(crate) struct AxisReading {
 
 impl AxisReading {
     /// Projector coordinate for this reading.
-    pub fn coord(self, plus_half_on_coarse: bool) -> f32 {
+    pub fn coord(self) -> f32 {
         if self.on_edge {
             return self.value as f32;
         }
@@ -403,11 +403,7 @@ impl AxisReading {
         } else {
             let low = (1u32 << self.unknown) - 1;
             let mid = (self.value & !low) + (1u32 << (self.unknown - 1));
-            if plus_half_on_coarse {
-                mid as f32 + 0.5
-            } else {
-                mid as f32
-            }
+            mid as f32
         }
     }
 }
@@ -573,5 +569,40 @@ mod tests {
         let r = decode_axis(0, 8, 40, |_| (100, 100));
         assert!(!r.on_edge);
         assert_eq!(r.unknown, 8);
+    }
+
+    #[test]
+    #[allow(clippy::float_cmp)]
+    fn coarse_band_coord_sits_at_band_middle_without_half_pixel_offset() {
+        let fine = AxisReading {
+            value: 10,
+            unknown: 0,
+            on_edge: false,
+        };
+        assert_eq!(fine.coord(), 10.5);
+
+        // Band [0, 8) -> middle is 4.0 (not 4.5).
+        let band8 = AxisReading {
+            value: 2,
+            unknown: 3,
+            on_edge: false,
+        };
+        assert_eq!(band8.coord(), 4.0);
+
+        // Band [10, 12) -> middle is 11.0 (not 11.5).
+        let band2 = AxisReading {
+            value: 10,
+            unknown: 1,
+            on_edge: false,
+        };
+        assert_eq!(band2.coord(), 11.0);
+
+        // Verified transition edge -> exact boundary.
+        let edge = AxisReading {
+            value: 64,
+            unknown: 0,
+            on_edge: true,
+        };
+        assert_eq!(edge.coord(), 64.0);
     }
 }

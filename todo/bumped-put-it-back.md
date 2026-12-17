@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/shift.rs, crates/lumap-vision/src/realign.rs, crates/lumap-session/src/follow.rs]
-depends: [scan-planes-fitted-properly]
+depends: []
 added: 2026-12-15
 ---
 Also the engine under tool-slide-the-room-home, and the answer look-before-you-move-the-scene

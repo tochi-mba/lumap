@@ -95,7 +95,8 @@ mod tests {
         editor.open_new_sources();
         let out_id = editor.project.outputs[0].id.clone();
 
-        // When share_assistant_media is false, scene inspection replaces personal image pixels.
+        // When share_assistant_media is false, scene inspection replaces personal media pixels
+        // (Image, PhotoFrame widget, and Camera source); when true, original pixels appear.
         let mut app = crate::editor::ui_tests::app(editor);
         app.editor.sources.insert(
             "priv".into(),
@@ -104,24 +105,43 @@ mod tests {
             ))),
         );
         app.editor.sources.poll_one("priv");
-        let (pending, rx) = Pending::new(LabRequest::Projector { id: out_id.clone() });
-        answer(&mut app, &out_id, pending);
-        let Reply::Png(bytes) = rx.recv_timeout(Duration::from_secs(3)).unwrap() else {
-            panic!("expected PNG reply");
-        };
-        let decoded = image::load_from_memory(&bytes).unwrap().to_rgba8();
-        assert!(!decoded
-            .pixels()
-            .any(|p| p[0] > 210 && p[1] < 40 && p[2] < 40));
+        for kind in [
+            SourceKind::Image {
+                path: img_path.to_string_lossy().into_owned(),
+            },
+            SourceKind::Widget(lumap_core::project::WidgetConfig::preset(
+                lumap_core::project::WidgetKind::PhotoFrame,
+            )),
+            SourceKind::Camera {
+                device: String::new(),
+            },
+        ] {
+            app.editor
+                .project
+                .sources
+                .iter_mut()
+                .find(|s| s.id == "priv")
+                .unwrap()
+                .kind = kind;
+            app.editor.share_assistant_media = false;
+            let (pending, rx) = Pending::new(LabRequest::Projector { id: out_id.clone() });
+            answer(&mut app, &out_id, pending);
+            let Reply::Png(bytes) = rx.recv_timeout(Duration::from_secs(3)).unwrap() else {
+                panic!("expected PNG reply");
+            };
+            let decoded = image::load_from_memory(&bytes).unwrap().to_rgba8();
+            assert!(!decoded
+                .pixels()
+                .any(|p| p[0] > 210 && p[1] < 40 && p[2] < 40));
 
-        // When share_assistant_media is true, the original photo is included.
-        app.editor.share_assistant_media = true;
-        let (pending2, rx2) = Pending::new(LabRequest::Projector { id: out_id.clone() });
-        answer(&mut app, &out_id, pending2);
-        let Reply::Png(bytes2) = rx2.recv_timeout(Duration::from_secs(3)).unwrap() else {
-            panic!("expected PNG reply");
-        };
-        let decoded2 = image::load_from_memory(&bytes2).unwrap().to_rgba8();
-        assert!(decoded2.pixels().any(|p| p[0] > 180 && p[1] < 60));
+            app.editor.share_assistant_media = true;
+            let (pending2, rx2) = Pending::new(LabRequest::Projector { id: out_id.clone() });
+            answer(&mut app, &out_id, pending2);
+            let Reply::Png(bytes2) = rx2.recv_timeout(Duration::from_secs(3)).unwrap() else {
+                panic!("expected PNG reply");
+            };
+            let decoded2 = image::load_from_memory(&bytes2).unwrap().to_rgba8();
+            assert!(decoded2.pixels().any(|p| p[0] > 180 && p[1] < 60));
+        }
     }
 }

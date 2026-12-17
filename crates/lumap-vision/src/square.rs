@@ -7,13 +7,11 @@
 //! (keeping the surface's own tilt, width, height and middle) and carried back to the
 //! projector. Put the camera where the audience sits and the picture is square to them.
 
-use crate::correspondence::ProjectorMap;
+use crate::correspondence::{Correspondence, ProjectorMap};
 use crate::homography::{self, RansacSettings};
 use crate::lens::LensDistortion;
 use lumap_core::geom::{Homography, Vec2};
 
-/// Points across and down the surface its plane is fitted to.
-const GRID: u32 = 16;
 /// The fewest seen points a plane is fitted to.
 const LEAST: usize = 12;
 /// How far, as a share of the projector's longer side, a point may sit off the plane.
@@ -52,6 +50,54 @@ fn fit_plane(
     }
 }
 
+fn fit_plane_weighted(
+    pairs: &[(Vec2, Vec2)],
+    weights: &[f64],
+    tolerances: &[f64],
+    lens: Option<&LensDistortion>,
+    settings: &RansacSettings,
+) -> Option<(Homography, Vec<bool>)> {
+    match lens.filter(|l| !l.is_identity()) {
+        Some(l) => homography::ransac_undistorted_weighted(pairs, weights, tolerances, l, settings),
+        None => homography::ransac_weighted(pairs, weights, tolerances, settings),
+    }
+}
+
+fn reading_pairs_in_polygon(map: &ProjectorMap, poly: &[Vec2]) -> Option<Vec<(Vec2, Vec2)>> {
+    if poly.len() < 3 || map.proj_w == 0 || map.proj_h == 0 {
+        return None;
+    }
+    let (lo, hi) = poly.iter().fold(
+        (Vec2::new(f64::MAX, f64::MAX), Vec2::new(f64::MIN, f64::MIN)),
+        |(lo, hi), p| {
+            (
+                Vec2::new(lo.x.min(p.x), lo.y.min(p.y)),
+                Vec2::new(hi.x.max(p.x), hi.y.max(p.y)),
+            )
+        },
+    );
+    if !lo.is_finite() || !hi.is_finite() {
+        return None;
+    }
+    let x0 = lo.x.floor().clamp(0.0, f64::from(map.proj_w)) as u32;
+    let y0 = lo.y.floor().clamp(0.0, f64::from(map.proj_h)) as u32;
+    let x1 = hi.x.ceil().clamp(0.0, f64::from(map.proj_w)) as u32;
+    let y1 = hi.y.ceil().clamp(0.0, f64::from(map.proj_h)) as u32;
+    let mut pairs = Vec::new();
+    for py in y0..y1 {
+        for px in x0..x1 {
+            let p = Vec2::new(f64::from(px) + 0.5, f64::from(py) + 0.5);
+            if !inside(poly, p) {
+                continue;
+            }
+            if let Some(c) = map.reading(px, py).filter(|c| c.is_finite()) {
+                pairs.push((c, p));
+            }
+        }
+    }
+    Some(pairs)
+}
+
 /// [`seen`] through a camera whose `lens` bends its picture: the plane is fitted to the
 /// straightened camera pixels, and the corners are given in them, where a flat face is one
 /// projective map.
@@ -60,21 +106,8 @@ pub fn seen_with_lens(
     corners: [Vec2; 4],
     lens: Option<&LensDistortion>,
 ) -> Option<(Homography, [Vec2; 4], f64)> {
-    let quad = Homography::unit_square_to(corners).ok()?;
-    let mut pairs = Vec::new();
-    for j in 0..GRID {
-        for i in 0..GRID {
-            let uv = Vec2::new(
-                (f64::from(i) + 0.5) / f64::from(GRID),
-                (f64::from(j) + 0.5) / f64::from(GRID),
-            );
-            let Some(p) = quad.map(uv) else { continue };
-            // Fitted to what the camera read, never to what the scan filled in.
-            if let Some(c) = map.sample_reading(p).filter(|c| c.is_finite()) {
-                pairs.push((c, p));
-            }
-        }
-    }
+    let _ = Homography::unit_square_to(corners).ok()?;
+    let pairs = reading_pairs_in_polygon(map, &corners)?;
     if pairs.len() < LEAST {
         return None;
     }
@@ -163,33 +196,7 @@ pub fn face_with_lens(
     outline: &[Vec2],
     lens: Option<&LensDistortion>,
 ) -> Option<(Homography, f64)> {
-    if outline.len() < 3 {
-        return None;
-    }
-    let (lo, hi) = outline.iter().fold(
-        (Vec2::new(f64::MAX, f64::MAX), Vec2::new(f64::MIN, f64::MIN)),
-        |(lo, hi), p| {
-            (
-                Vec2::new(lo.x.min(p.x), lo.y.min(p.y)),
-                Vec2::new(hi.x.max(p.x), hi.y.max(p.y)),
-            )
-        },
-    );
-    let mut pairs = Vec::new();
-    for j in 0..GRID {
-        for i in 0..GRID {
-            let p = Vec2::new(
-                lo.x + (hi.x - lo.x) * (f64::from(i) + 0.5) / f64::from(GRID),
-                lo.y + (hi.y - lo.y) * (f64::from(j) + 0.5) / f64::from(GRID),
-            );
-            if !inside(outline, p) {
-                continue;
-            }
-            if let Some(c) = map.sample_reading(p).filter(|c| c.is_finite()) {
-                pairs.push((c, p));
-            }
-        }
-    }
+    let pairs = reading_pairs_in_polygon(map, outline)?;
     if pairs.len() < LEAST {
         return None;
     }
@@ -199,6 +206,52 @@ pub fn face_with_lens(
         seed: 13,
     };
     let (plane, inliers) = fit_plane(&pairs, lens, &settings)?;
+    let flat = inliers.iter().filter(|i| **i).count() as f64 / pairs.len() as f64;
+    Some((plane, flat))
+}
+
+/// Like [`face_with_lens`], fitting directly against cleaned [`Correspondence`] readings inside
+/// `outline` with band-precision weights and tolerances.
+pub fn face_from_scan(
+    corr: &Correspondence,
+    outline: &[Vec2],
+    lens: Option<&LensDistortion>,
+) -> Option<(Homography, f64)> {
+    if outline.len() < 3 || corr.cam_w == 0 || corr.cam_h == 0 {
+        return None;
+    }
+    let clean = corr.clean();
+    let base_tol = f64::from(clean.proj_w.max(clean.proj_h)) * ON_PLANE;
+    let mut pairs = Vec::new();
+    let mut weights = Vec::new();
+    let mut tols = Vec::new();
+    for y in 0..clean.cam_h {
+        for x in 0..clean.cam_w {
+            let Some(p) = clean.get(x, y) else {
+                continue;
+            };
+            if !inside(outline, p) {
+                continue;
+            }
+            let b = clean.band(y as usize * clean.cam_w as usize + x as usize);
+            pairs.push((Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5), p));
+            weights.push(Correspondence::band_weight(b));
+            tols.push(if b > 0 {
+                base_tol.max(Correspondence::band_tolerance(b))
+            } else {
+                base_tol
+            });
+        }
+    }
+    if pairs.len() < LEAST {
+        return None;
+    }
+    let settings = RansacSettings {
+        threshold: base_tol,
+        iterations: 300,
+        seed: 13,
+    };
+    let (plane, inliers) = fit_plane_weighted(&pairs, &weights, &tols, lens, &settings)?;
     let flat = inliers.iter().filter(|i| **i).count() as f64 / pairs.len() as f64;
     Some((plane, flat))
 }
@@ -360,7 +413,7 @@ mod tests {
             scale: f64::from(cw.max(ch)) * 0.5,
         };
         let proj: Vec<[f32; 2]> = (0..ch)
-            .flat_map(|y| (0..cw).map(move |x| Vec2::new(f64::from(x), f64::from(y))))
+            .flat_map(|y| (0..cw).map(move |x| Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5)))
             .map(|c| match ideal.map(lens.undistort(c)) {
                 Some(p) if (0.0..320.0).contains(&p.x) && (0.0..180.0).contains(&p.y) => {
                     [p.x as f32, p.y as f32]
@@ -433,5 +486,33 @@ mod tests {
         ];
         assert_eq!(square(&map, off), None);
         assert_eq!(square(&map, [Vec2::new(10.0, 10.0); 4]), None);
+    }
+
+    #[test]
+    fn face_with_lens_uses_all_readings_inside_outline_even_between_coarse_grid_points() {
+        let (mut map, to_projector) = leaning();
+        // Fill everything inside [80..200, 50..130] EXCEPT a 12x12 patch [100..112, 60..72]
+        // (smaller than one 16x16 grid cell on a 120x80 box, yet holding 144 real readings).
+        map.filled = vec![true; (map.proj_w * map.proj_h) as usize];
+        for py in 60..72 {
+            for px in 100..112 {
+                map.filled[(py * map.proj_w + px) as usize] = false;
+            }
+        }
+        let outline = [
+            Vec2::new(80.0, 50.0),
+            Vec2::new(200.0, 50.0),
+            Vec2::new(200.0, 130.0),
+            Vec2::new(80.0, 130.0),
+        ];
+        let Some((plane, flat)) = face_with_lens(&map, &outline, None) else {
+            panic!("all 144 readings inside outline should suffice");
+        };
+        assert!(flat > 0.95, "flat {flat}");
+        let c = Vec2::new(106.0, 66.0);
+        let (Some(cam), Some(got)) = (to_projector.unmap(c), plane.unmap(c)) else {
+            panic!("unmap succeeds");
+        };
+        assert!(cam.distance(got) < 1.0, "cam {cam:?} vs got {got:?}");
     }
 }

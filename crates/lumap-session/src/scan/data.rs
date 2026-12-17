@@ -949,4 +949,49 @@ mod data_tests {
         assert_eq!(small.get(900, 10), [200, 120, 80, 255]);
         assert_eq!(downscale_rgba(&small, 960).width, 960);
     }
+
+    #[test]
+    fn load_runs_surface_finder_on_camera_png_not_photo_png() {
+        let base = crate::scan::leaning_scan("wall");
+        let (cw, ch) = (base.corr.cam_w, base.corr.cam_h);
+        let color = Rgba::from_fn(cw, ch, |x, y| {
+            if (45..115).contains(&x) && (25..65).contains(&y) {
+                [230, 230, 230, 255]
+            } else {
+                [40, 40, 40, 255]
+            }
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let scan = ScanData::build(
+            "wall",
+            dir.path().to_path_buf(),
+            "cam",
+            base.corr,
+            base.white,
+            base.black,
+            &color,
+            &ScanStats::default(),
+        );
+        assert!(!scan.found.is_empty());
+        scan.save(&color).unwrap();
+        // Overwrite photo.png with blank pixels so load must use camera.png for find::from_camera.
+        save_rgba(
+            &dir.path().join("photo.png"),
+            &Rgba::new(scan.photo.width, scan.photo.height),
+        )
+        .unwrap();
+        let loaded = ScanData::load("wall", dir.path()).unwrap();
+        assert_eq!(loaded.found.len(), scan.found.len());
+        for (a, b) in loaded.found.iter().zip(&scan.found) {
+            assert_eq!(
+                (a.kind, &a.label, a.points.len()),
+                (b.kind, &b.label, b.points.len())
+            );
+            assert!(a
+                .points
+                .iter()
+                .zip(&b.points)
+                .all(|(p, q)| p.distance(*q) < 1.0));
+        }
+    }
 }

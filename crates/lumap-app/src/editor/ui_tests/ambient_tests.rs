@@ -281,7 +281,7 @@ fn ambient_one_click_presets_populate_and_show_live_and_yield_to_content() {
     project.ambient.pieces.clear();
     let mut h = harness(Editor::new(project, None));
     workspace(&mut h, "Ambient");
-    assert!(h.query_by_label("Atmospheres").is_some());
+    assert!(h.query_by_label("Atmosphere").is_some());
 
     let steps = h.state().editor.history.undo_len();
     click(&mut h, "Warm room");
@@ -450,7 +450,7 @@ fn atmospheres_theme_and_the_room_switch_work_from_the_live_lock_console() {
         Some(lumap_core::style_pack::StylePack::RetroLcd)
     );
     assert!(h.state().editor.show_mode, "still live");
-    click(&mut h, "Ambient theme");
+    click(&mut h, "Style");
     click(&mut h, "Neon");
     assert_eq!(
         h.state().editor.project.ambient.style_pack,

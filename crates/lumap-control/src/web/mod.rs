@@ -14,9 +14,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
 
-#[cfg(test)]
-use std::time::Instant;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
 use lumap_core::params::ParamAddress;
@@ -24,11 +22,12 @@ use lumap_core::params::ParamAddress;
 use lumap_core::params::{ParamPatch, ParamValue};
 
 mod types;
+pub use types::{
+    ActionReply, RemoteAmbient, RemoteCommand, RemoteCue, RemoteEdge, RemoteGame, RemoteState,
+    RemoteTransport,
+};
 use types::{
     CueBody, GameInputBody, LightBody, NotifyBody, PairBody, ParamBody, RoomEdgeBody, StylePackBody,
-};
-pub use types::{
-    RemoteAmbient, RemoteCommand, RemoteCue, RemoteEdge, RemoteGame, RemoteState, RemoteTransport,
 };
 
 /// The page served at `/`.
@@ -99,9 +98,25 @@ fn send_http_text(
     text: String,
     set_cookie: Option<String>,
 ) {
+    send_http_text_opt(request, status, mime, text, set_cookie, false);
+}
+
+fn send_http_text_opt(
+    request: tiny_http::Request,
+    status: u16,
+    mime: &str,
+    text: String,
+    set_cookie: Option<String>,
+    close: bool,
+) {
     let mut response = tiny_http::Response::from_string(text).with_status_code(status);
     if let Ok(h) = tiny_http::Header::from_bytes("Content-Type", mime) {
         response = response.with_header(h);
+    }
+    if close {
+        if let Ok(h) = tiny_http::Header::from_bytes("Connection", "close") {
+            response = response.with_header(h);
+        }
     }
     if let Some(cookie) = set_cookie {
         if let Ok(h) = tiny_http::Header::from_bytes("Set-Cookie", cookie.as_bytes()) {
@@ -254,16 +269,23 @@ fn authorize_and_read(
     let peer_addr = request.remote_addr().copied();
     let method = meta.method.as_str();
     let allowed = meta.may_post();
-    let unread_body = request.body_length().unwrap_or(1) > 0;
+    let unread_body = method != "GET" && method != "HEAD" && request.body_length().unwrap_or(1) > 0;
     let fixed_empty_body = request.body_length() == Some(0);
     let reject = |request: tiny_http::Request, status: u16, text: &str| {
         if request.body_length().is_none_or(|n| n > 64 * 1024) && method != "GET" {
             served.gate.drop_addr(peer_addr);
         }
-        send_http_text(request, status, "application/json", text.into(), None);
         if unread_body {
-            served.gate.drop_addr(peer_addr);
+            served.gate.close_upload(peer_addr);
         }
+        send_http_text_opt(
+            request,
+            status,
+            "application/json",
+            text.into(),
+            None,
+            unread_body,
+        );
     };
     if !pairing && role.is_none() {
         reject(request, 401, r#"{"error":"authentication required"}"#);
@@ -393,7 +415,7 @@ fn dispatch(
                 mcp_route::McpAnswer::Now(response) => {
                     let _ = request.respond(response);
                 }
-                mcp_route::McpAnswer::Preview(wait) => {
+                mcp_route::McpAnswer::Wait(wait) => {
                     mcp_route::answer_later(request, wait, served.previews);
                 }
             }
@@ -402,15 +424,52 @@ fn dispatch(
         }
         return;
     }
+    let action_id = if method == "POST" {
+        routes::extract_action_id(meta.path(), body, meta.header("X-Lumap-Action-Id"))
+    } else {
+        None
+    };
+    let stream_id = meta
+        .header("X-Lumap-Client")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
     let (status, mime, text) = {
         let parsed = parse_request_as(role, method, &meta.url, body, &snapshot);
         if parsed.status == 200 {
-            for c in parsed.commands {
-                let _ = served.tx.send(c);
-                served.wake.notify();
+            if let Some(id) = action_id.filter(|_| !parsed.commands.is_empty()) {
+                let total = parsed.commands.len();
+                for (i, c) in parsed.commands.into_iter().enumerate() {
+                    let cmd = if i + 1 == total {
+                        RemoteCommand::Tracked {
+                            command: Box::new(c),
+                            reply: ActionReply::new(
+                                Arc::clone(served.hub),
+                                stream_id.clone(),
+                                id.clone(),
+                            ),
+                        }
+                    } else {
+                        c
+                    };
+                    let _ = served.tx.send(cmd);
+                    served.wake.notify();
+                }
+                (
+                    202,
+                    "application/json",
+                    serde_json::json!({ "id": id }).to_string(),
+                )
+            } else {
+                for c in parsed.commands {
+                    let _ = served.tx.send(c);
+                    served.wake.notify();
+                }
+                (parsed.status, parsed.mime, parsed.body)
             }
+        } else {
+            (parsed.status, parsed.mime, parsed.body)
         }
-        (parsed.status, parsed.mime, parsed.body)
     };
     send_http_text(request, status, mime, text, None);
 }
@@ -651,15 +710,20 @@ impl RemoteServer {
 
 impl Drop for RemoteServer {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-        let _ = std::net::TcpStream::connect_timeout(
-            &SocketAddr::from(([127, 0, 0, 1], self.tls_relay_port)),
-            Duration::from_millis(20),
-        );
-        // Every open page is told the remote stopped, then its stream ends.
+        // Every open page is told the remote stopped, then its stream ends cleanly before sockets close.
+        let had_streams = self.hub.streams() > 0;
         self.hub.close();
+        let deadline = Instant::now() + Duration::from_millis(150);
+        while self.hub.streams() > 0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        if had_streams {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        self.stop.store(true, Ordering::SeqCst);
         self.secure = None;
         if let Some(t) = self.gate_thread.take() {
+            t.thread().unpark();
             let _ = t.join();
         }
     }

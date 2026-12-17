@@ -295,6 +295,40 @@ fn parse_routes(
     }
 }
 
+/// Extracts an optional phone tap action `id` from `X-Lumap-Action-Id` or the JSON body.
+/// Routes whose domain payload already uses `"id"` (`/api/cue/go`, `/api/room/edge`,
+/// `/remote/assistant/approve`) read `"action_id"` from JSON so domain IDs are never confused
+/// with tap tracking IDs.
+#[must_use]
+pub fn extract_action_id(path: &str, body: &str, header_id: Option<&str>) -> Option<String> {
+    if let Some(id) = header_id.map(str::trim).filter(|s| !s.is_empty()) {
+        return Some(id.to_string());
+    }
+    if !body.trim_start().starts_with('{') {
+        return None;
+    }
+    let val: serde_json::Value = serde_json::from_str(body).ok()?;
+    if let Some(id) = val
+        .get("action_id")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(id.to_string());
+    }
+    if matches!(
+        path,
+        "/api/cue/go" | "/api/room/edge" | "/remote/assistant/approve"
+    ) {
+        return None;
+    }
+    val.get("id")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
 /// Parses a request into an HTTP status, mime type, and body. Pure, so the routing is unit-tested.
 pub fn route(
     method: &str,

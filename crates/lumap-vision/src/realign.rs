@@ -16,9 +16,8 @@ pub struct Drift {
 }
 /// Maps an old projector point through the fixed camera reference into the new scan.
 pub fn realign_point(old: &ProjectorMap, new: &Correspondence, p: Vec2) -> Option<Vec2> {
-    // The map gives the middle of a camera pixel, half a pixel in; `sample` takes its number.
-    old.sample(p)
-        .and_then(|c| new.sample(Vec2::new(c.x - 0.5, c.y - 0.5)))
+    // `old.sample` returns the camera pixel centre `[x + 0.5, y + 0.5]`, and `new.sample` floors.
+    old.sample(p).and_then(|c| new.sample(c))
 }
 /// Measures displacement between old and new scans.
 ///

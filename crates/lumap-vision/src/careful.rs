@@ -249,10 +249,10 @@ mod tests {
             scan.stats.valid_fraction
         );
         let c = &scan.correspondence;
-        // Camera pixel (12, 10) sees projector pixel (99, 83), in the band 96 to 104.
+        // Camera pixel (12, 10) sees projector pixel (99, 83), in the band [96, 104) x [80, 88).
         let p = c.get(12, 10).expect("read");
         assert_eq!(c.band(10 * 240 + 12), 3);
-        assert_eq!((p.x, p.y), (100.5, 84.5), "{p:?}");
+        assert_eq!((p.x, p.y), (100.0, 84.0), "{p:?}");
     }
 
     /// The white and black photos of the rig's room as a scan takes them, from what was

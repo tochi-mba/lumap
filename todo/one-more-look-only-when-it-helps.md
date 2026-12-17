@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-app/src/editor/panels/scan/done.rs, crates/lumap-app/src/editor/panels/scan/walkaround_ui.rs, crates/lumap-control/src/web/mod.rs]
-depends: [walkaround-stops-the-harm]
+depends: []
 added: 2026-12-15
 ---
 The plan: It asks once, and only when it helps.

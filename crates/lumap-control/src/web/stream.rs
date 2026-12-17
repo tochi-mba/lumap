@@ -11,6 +11,7 @@ use super::roles::RemoteRole;
 use super::wire::{ask_batch, diff_wire, wire_state};
 use super::RemoteState;
 use serde_json::Value;
+use std::collections::{HashMap, VecDeque};
 use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -30,10 +31,18 @@ const HEAD: &str = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-
 /// The chunk that ends a chunked body.
 const LAST_CHUNK: &[u8] = b"0\r\n\r\n";
 
+#[derive(Debug, Clone)]
+pub(super) struct DoneEvent {
+    id: String,
+    error: Option<String>,
+}
+
 struct Published {
     version: u64,
     state: Arc<RemoteState>,
     closed: bool,
+    next_stream_id: u64,
+    done: HashMap<String, VecDeque<DoneEvent>>,
 }
 
 /// The latest published state, and everyone waiting for the next one.
@@ -44,11 +53,21 @@ pub(super) struct Hub {
 }
 
 /// One of the [`MAX_STREAMS`] places, given back when dropped.
-pub(super) struct Slot(Arc<Hub>);
+pub(super) struct Slot {
+    hub: Arc<Hub>,
+    id: String,
+}
+
+impl Slot {
+    pub(super) fn stream_id(&self) -> &str {
+        &self.id
+    }
+}
 
 impl Drop for Slot {
     fn drop(&mut self) {
-        self.0.streams.fetch_sub(1, Ordering::SeqCst);
+        self.hub.lock().done.remove(&self.id);
+        self.hub.streams.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -59,6 +78,8 @@ impl Hub {
                 version: 1,
                 state: Arc::new(RemoteState::default()),
                 closed: false,
+                next_stream_id: 1,
+                done: HashMap::new(),
             }),
             changed: Condvar::new(),
             streams: AtomicUsize::new(0),
@@ -97,21 +118,57 @@ impl Hub {
         self.streams.load(Ordering::SeqCst)
     }
 
+    /// Delivers the outcome of a tracked tap to the phone stream that sent it.
+    pub(super) fn send_done(&self, stream_id: Option<&str>, id: &str, result: Result<(), String>) {
+        let Some(sid) = stream_id else {
+            return;
+        };
+        let mut inner = self.lock();
+        let Some(queue) = inner.done.get_mut(sid) else {
+            return;
+        };
+        while queue.len() >= 64 {
+            queue.pop_front();
+        }
+        queue.push_back(DoneEvent {
+            id: id.to_string(),
+            error: result.err(),
+        });
+        drop(inner);
+        self.changed.notify_all();
+    }
+
     /// Takes a place for one more stream, or `None` when they are all taken.
     pub(super) fn claim(self: &Arc<Self>) -> Option<Slot> {
         if self.streams.fetch_add(1, Ordering::SeqCst) >= MAX_STREAMS {
             self.streams.fetch_sub(1, Ordering::SeqCst);
             return None;
         }
-        Some(Slot(Arc::clone(self)))
+        let mut inner = self.lock();
+        let id = format!("s{}", inner.next_stream_id);
+        inner.next_stream_id += 1;
+        inner.done.insert(id.clone(), VecDeque::new());
+        drop(inner);
+        Some(Slot {
+            hub: Arc::clone(self),
+            id,
+        })
     }
 
-    /// Waits until the state is no longer version `seen`, the hub closes, or `timeout` passes.
-    /// Returns the version, the state and whether the hub is closed.
-    fn wait(&self, seen: u64, timeout: Duration) -> (u64, Arc<RemoteState>, bool) {
+    /// Waits until the state is no longer version `seen`, a targeted `done` arrives, the hub
+    /// closes, or `timeout` passes.
+    fn wait_for(
+        &self,
+        seen: u64,
+        stream_id: &str,
+        timeout: Duration,
+    ) -> (u64, Arc<RemoteState>, bool, Vec<DoneEvent>) {
         let deadline = Instant::now() + timeout;
         let mut inner = self.lock();
-        while !inner.closed && inner.version == seen {
+        while !inner.closed
+            && inner.version == seen
+            && inner.done.get(stream_id).is_none_or(VecDeque::is_empty)
+        {
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 break;
@@ -121,7 +178,20 @@ impl Hub {
                 Err(poisoned) => poisoned.into_inner().0,
             };
         }
-        (inner.version, Arc::clone(&inner.state), inner.closed)
+        let done = inner
+            .done
+            .get_mut(stream_id)
+            .map(|q| q.drain(..).collect())
+            .unwrap_or_default();
+        (inner.version, Arc::clone(&inner.state), inner.closed, done)
+    }
+
+    /// Waits until the state is no longer version `seen`, the hub closes, or `timeout` passes.
+    /// Returns the version, the state and whether the hub is closed.
+    #[cfg(test)]
+    fn wait(&self, seen: u64, timeout: Duration) -> (u64, Arc<RemoteState>, bool) {
+        let (v, s, c, _) = self.wait_for(seen, "", timeout);
+        (v, s, c)
     }
 }
 
@@ -142,12 +212,25 @@ fn send<W: Write>(out: &mut W, event: &str, data: &str) -> std::io::Result<()> {
 
 /// Writes one stream to `out` until the hub closes (`Ok`) or the client goes away (`Err`).
 /// `ask_seq` is the last assistant step the page already has.
+#[cfg(test)]
 pub(super) fn run_stream<W: Write>(
+    out: &mut W,
+    hub: &Hub,
+    role: RemoteRole,
+    ask_seq: u64,
+    heartbeat: Duration,
+) -> std::io::Result<()> {
+    run_stream_for(out, hub, role, ask_seq, heartbeat, "")
+}
+
+/// Writes one identified stream to `out` so targeted `done` events reach only this phone.
+pub(super) fn run_stream_for<W: Write>(
     out: &mut W,
     hub: &Hub,
     role: RemoteRole,
     mut ask_seq: u64,
     heartbeat: Duration,
+    stream_id: &str,
 ) -> std::io::Result<()> {
     out.write_all(HEAD.as_bytes())?;
     out.flush()?;
@@ -155,7 +238,8 @@ pub(super) fn run_stream<W: Write>(
     let mut last: Option<Value> = None;
     let mut spoke = Instant::now();
     loop {
-        let (version, state, closed) = hub.wait(seen, heartbeat.saturating_sub(spoke.elapsed()));
+        let (version, state, closed, done) =
+            hub.wait_for(seen, stream_id, heartbeat.saturating_sub(spoke.elapsed()));
         if closed {
             send(out, "bye", "{}")?;
             out.write_all(LAST_CHUNK)?;
@@ -166,7 +250,13 @@ pub(super) fn run_stream<W: Write>(
             seen = version;
             let wire = wire_state(&state, role);
             let event = match &last {
-                None => Some(("state", wire.to_string())),
+                None => {
+                    let mut init = wire.clone();
+                    if let Some(obj) = init.as_object_mut().filter(|_| !stream_id.is_empty()) {
+                        obj.insert("client".into(), Value::String(stream_id.to_string()));
+                    }
+                    Some(("state", init.to_string()))
+                }
                 Some(prev) => diff_wire(prev, &wire).map(|patch| ("patch", patch.to_string())),
             };
             if let Some((name, data)) = event {
@@ -180,6 +270,14 @@ pub(super) fn run_stream<W: Write>(
                     said = true;
                 }
             }
+        }
+        for ev in done {
+            let data = match ev.error {
+                None => serde_json::json!({ "id": ev.id, "ok": true }),
+                Some(err) => serde_json::json!({ "id": ev.id, "ok": false, "error": err }),
+            };
+            send(out, "done", &data.to_string())?;
+            said = true;
         }
         if said {
             spoke = Instant::now();
@@ -210,7 +308,9 @@ pub(super) fn serve(request: tiny_http::Request, hub: &Arc<Hub>, role: RemoteRol
         .name("lumap-remote-events".into())
         .spawn(move || {
             let mut out = request.into_writer();
-            if let Err(e) = run_stream(&mut out, &hub, role, ask_seq, HEARTBEAT) {
+            if let Err(e) =
+                run_stream_for(&mut out, &hub, role, ask_seq, HEARTBEAT, slot.stream_id())
+            {
                 log::debug!("phone remote: an event stream ended: {e}");
             }
             drop(slot);

@@ -282,7 +282,7 @@ fn greyed_out_items_in_the_map_menus_say_what_they_wait_for() {
 
     // No scan: the tools that work on the wall photo wait for one.
     click(&mut h, TOOLS_MENU);
-    says_why(&mut h, "Pick Surface", TOOL_NEEDS_SCAN);
+    says_why(&mut h, "Pick a thing in the photo", TOOL_NEEDS_SCAN);
 }
 
 #[test]

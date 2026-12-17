@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-sources/src/camera_hub/mod.rs, crates/lumap-vision/src/motion.rs, crates/lumap-core/src/geom.rs, crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-core/src/project/source_def.rs]
-depends: [media-bring-it-to-life, assistant-never-sees-private-pictures]
+depends: [media-bring-it-to-life]
 added: 2026-12-15
 ---
 Pitch: A door becomes a mirror that shows you from behind, walking up to yourself.

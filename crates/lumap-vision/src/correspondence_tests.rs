@@ -210,3 +210,28 @@ fn wall_the_camera_never_saw_is_guessed_and_a_gap_it_saw_is_not() {
     // A map with no holes guesses nothing.
     assert!(straight(40, 30).invert().guessed.is_empty());
 }
+
+#[test]
+fn sample_floors_to_containing_pixel_and_clean_drops_shared_piles() {
+    let mut c = straight(20, 20);
+    // Pixel (3, 4) has (7.0, 9.0); pixel (4, 5) has (9.0, 11.0).
+    // Coordinates inside [3, 4) x [4, 5) (including 3.5..3.9) must floor to (3, 4).
+    assert_eq!(c.sample(Vec2::new(3.5, 4.5)), Some(Vec2::new(7.0, 9.0)));
+    assert_eq!(c.sample(Vec2::new(3.99, 4.99)), Some(Vec2::new(7.0, 9.0)));
+    let map = c.invert();
+    let at_3_4 = map.get(7, 9);
+    assert_eq!(map.sample(Vec2::new(7.9, 9.9)), at_3_4);
+    assert_eq!(map.sample_reading(Vec2::new(7.9, 9.9)), at_3_4);
+
+    // 31 camera pixels sharing (32.0, 16.0) are dropped by clean(); 30 sharing (20.0, 10.0) stay.
+    for x in 0..20 {
+        c.proj[x] = [32.0, 16.0];
+        c.proj[20 + x] = if x < 11 { [32.0, 16.0] } else { [20.0, 10.0] };
+        c.proj[40 + x] = [20.0, 10.0];
+    }
+    c.proj[60] = [20.0, 10.0];
+    let cleaned = c.clean();
+    assert!(cleaned.get(0, 0).is_none());
+    assert_eq!(cleaned.get(11, 1), Some(Vec2::new(20.0, 10.0)));
+    assert_eq!(cleaned.get(0, 2), Some(Vec2::new(20.0, 10.0)));
+}

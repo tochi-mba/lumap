@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-vision/src/merge.rs, crates/lumap-session/src/scan/placement.rs, crates/lumap-session/src/scan/data.rs]
-depends: [walkaround-stops-the-harm, scan-planes-fitted-properly]
+depends: []
 added: 2026-12-15
 ---
 What is wrong: **The check that the cameras agree does not work.** *Proved in the code, then

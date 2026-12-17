@@ -168,13 +168,28 @@ fn inside(p: Vec2, poly: &[Vec2]) -> bool {
     }
     yes
 }
+/// Frontmost camera-visible face at pixel centre `c`, provided no closer face intercepts the
+/// same projector ray (shadows it from the projector).
+fn lit_face(room: &Room, c: Vec2) -> Option<(&Face, Vec2)> {
+    let (idx, face, proj) = room.faces.iter().enumerate().rev().find_map(|(i, f)| {
+        f.to_camera
+            .unmap(c)
+            .filter(|&p| inside(p, &f.outline))
+            .map(|p| (i, f, p))
+    })?;
+    if room.faces[idx + 1..]
+        .iter()
+        .any(|front| inside(proj, &front.outline))
+    {
+        return None;
+    }
+    Some((face, proj))
+}
+
 /// Ground-truth projector point seen by a camera pixel.
 pub fn truth(room: &Room, _cam: &CameraModel, cx: u32, cy: u32) -> Option<Vec2> {
     let c = Vec2::new(f64::from(cx) + 0.5, f64::from(cy) + 0.5);
-    room.faces
-        .iter()
-        .rev()
-        .find_map(|f| f.to_camera.unmap(c).filter(|&p| inside(p, &f.outline)))
+    lit_face(room, c).map(|(_, p)| p)
 }
 /// Photographs projected greyscale light through the room geometry.
 pub fn photograph(room: &Room, projected: &Gray, cam: &CameraModel) -> Rgba {
@@ -185,13 +200,7 @@ pub fn photograph(room: &Room, projected: &Gray, cam: &CameraModel) -> Rgba {
 pub fn photograph_numbered(room: &Room, projected: &Gray, cam: &CameraModel, number: u64) -> Rgba {
     let raw = Rgba::from_fn(cam.width, cam.height, |x, y| {
         let c = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
-        let face = room.faces.iter().rev().find_map(|f| {
-            f.to_camera
-                .unmap(c)
-                .filter(|&p| inside(p, &f.outline))
-                .map(|p| (f, p))
-        });
-        let Some((f, p)) = face else {
+        let Some((f, p)) = lit_face(room, c) else {
             return [cam.ambient.clamp(0.0, 255.0) as u8; 4];
         };
         let light = projected.sample(p.x, p.y) / 255.0;
@@ -248,4 +257,65 @@ fn blur(image: &Rgba, radius: f64) -> Rgba {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn photograph_numbered_produces_distinct_deterministic_noise() {
+        let (pw, ph, cw, ch) = (64, 36, 64, 36);
+        let room = Room::flat_wall(pw, ph, cw, ch);
+        let white = Gray::from_fn(pw, ph, |_, _| 255);
+        let cam = CameraModel {
+            width: cw,
+            height: ch,
+            blur: 0.0,
+            noise: 6.0,
+            seed: 42,
+            ..Default::default()
+        };
+        let shot0 = photograph_numbered(&room, &white, &cam, 0);
+        let shot1_a = photograph_numbered(&room, &white, &cam, 1);
+        let shot1_b = photograph_numbered(&room, &white, &cam, 1);
+        let shot2 = photograph_numbered(&room, &white, &cam, 2);
+        assert_eq!(
+            shot1_a.data, shot1_b.data,
+            "same photo number must be deterministic"
+        );
+        assert_ne!(
+            shot0.data, shot1_a.data,
+            "photo 0 and 1 must have distinct noise"
+        );
+        assert_ne!(
+            shot1_a.data, shot2.data,
+            "photo 1 and 2 must have distinct noise"
+        );
+    }
+
+    #[test]
+    fn box_on_wall_gives_box_faces_distinct_plane_from_background_wall() {
+        let (pw, ph, cw, ch) = (640, 360, 640, 360);
+        let room = Room::box_on_wall(pw, ph, cw, ch);
+        assert_eq!(room.faces.len(), 4);
+        let wall = &room.faces[0];
+        for (idx, face) in room.faces.iter().enumerate().skip(1) {
+            assert_ne!(
+                face.to_camera, wall.to_camera,
+                "box face {idx} must have its own homography"
+            );
+            let Some(p) = face.outline.first().copied() else {
+                panic!("box face {idx} missing outline corner");
+            };
+            let (Some(wall_cam), Some(box_cam)) = (wall.to_camera.map(p), face.to_camera.map(p))
+            else {
+                panic!("corner {p:?} failed to map for face {idx}");
+            };
+            assert!(
+                wall_cam.distance(box_cam) > 1.0,
+                "box face {idx} corner {p:?} stayed on wall plane: {wall_cam:?} vs {box_cam:?}"
+            );
+        }
+    }
 }

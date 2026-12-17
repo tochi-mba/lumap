@@ -248,12 +248,12 @@ fn songs_are_read_in_the_background_then_reordered_and_removed() {
     settle(&mut e);
     assert_eq!(e.status, "Added 2 songs to the music.");
     assert_eq!(e.project.soundtrack.tracks.len(), 5);
-    // Editing the songs stops the music and forgets where an earlier show cut it.
+    // Editing the songs keeps the music playing and forgets where an earlier show cut it.
     e.project.soundtrack.length = Some(30.0);
     assert!(e.toggle_music(0.0));
     tick(&mut e, &out, 0.0);
     assert!(e.move_song(0, 1));
-    assert!(!e.jukebox.playing());
+    assert!(e.jukebox.playing());
     assert_eq!(e.project.soundtrack.length, None);
     assert_eq!(e.project.soundtrack.tracks[1].label(), "one");
     assert!(!e.move_song(0, -1) && !e.move_song(4, 1) && !e.move_song(9, -1));

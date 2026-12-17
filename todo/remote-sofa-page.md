@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: remote
 files: [crates/lumap-core/src/command/meta.rs, crates/lumap-core/src/command/mod.rs, crates/lumap-core/src/command/catalog.rs, crates/lumap-session/src/state/command_bus.rs, crates/lumap-control/src/web/routes.rs, crates/lumap-control/src/web/roles.rs, crates/lumap-control/src/web/wire.rs]
-depends: [remote-taps-land-and-say-so]
+depends: []
 added: 2026-12-15
 ---
 What is wrong: **The phone is promised things it has no way to do.** Seen in code.

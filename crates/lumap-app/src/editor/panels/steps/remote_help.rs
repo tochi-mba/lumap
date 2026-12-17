@@ -364,6 +364,7 @@ fn firewall_action_buttons(
                 .on_hover_text(
                     "Asks Windows for permission and lets lumap accept phone remote connections on Private networks only.",
                 )
+                .on_disabled_hover_text("Applying the Windows Firewall rule…")
                 .clicked()
         {
             let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
@@ -388,6 +389,7 @@ fn firewall_action_buttons(
             && ui
                 .add_enabled(!busy, egui::Button::new("Remove the rule"))
                 .on_hover_text("Removes the Windows Firewall rule added for the phone remote.")
+                .on_disabled_hover_text("Removing the Windows Firewall rule…")
                 .clicked()
         {
             let slot = std::sync::Arc::new(std::sync::Mutex::new(None));

@@ -4,7 +4,7 @@ title: The companion's voice starts at once, says don't properly, and stops the 
 status: open
 priority: 1
 area: companion
-files: [crates/lumap-sources/src/live_input/os.rs, crates/lumap-sources/src/live_input/mod.rs, crates/lumap-session/src/state/companion_view.rs, crates/lumap-session/src/state/companion_runtime.rs, crates/lumap-sources/src/companion.rs]
+files: [crates/lumap-sources/src/live_input/os.rs, crates/lumap-sources/src/live_input/mod.rs, crates/lumap-session/src/state/companion_view.rs, crates/lumap-session/src/state/companion_runtime.rs, crates/lumap-sources/src/companion/mod.rs]
 depends: []
 added: 2026-12-15
 ---

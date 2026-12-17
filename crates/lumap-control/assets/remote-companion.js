@@ -7,8 +7,232 @@ let showCompanionView = false;
 let viewTimer = null;
 let steerTimer = null;
 let steerAxis = 'steer';
+const BUSY_MS = 2000;
+const DOMAIN_ID_PATHS = new Set(['/api/cue/go', '/api/room/edge', '/remote/assistant/approve']);
+const pendingTaps = new Map();
+let tapSeq = 0;
+
+// ---- tap feedback ("sent" until SSE done, or "lumap is busy" after 2 s) -----------------
+
+function nextTapId() {
+  tapSeq += 1;
+  return `t-${tapSeq}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function buttonLabelEl(btn) {
+  const first = btn.children && btn.children.length === 1 && btn.children[0].tagName === 'SPAN'
+    ? btn.children[0] : null;
+  return first || btn;
+}
+
+function setButtonText(btn, text) {
+  if (btn.dataset && btn.dataset.prevText !== undefined) {
+    btn.dataset.prevText = text;
+  } else {
+    buttonLabelEl(btn).textContent = text;
+  }
+}
+
+function clearTapVisual(target, expectedId) {
+  if (!target || (expectedId && target.dataset.tapId !== expectedId)) return;
+  delete target.dataset.tapId;
+  target.classList.remove('sent');
+  if (target.dataset.prevText !== undefined) {
+    buttonLabelEl(target).textContent = target.dataset.prevText;
+    delete target.dataset.prevText;
+  }
+  render();
+}
+
+function beginTap(url, body, target, quiet) {
+  const id = nextTapId();
+  const prevId = target.dataset.tapId;
+  if (prevId && pendingTaps.has(prevId)) {
+    clearTimeout(pendingTaps.get(prevId).timer);
+    pendingTaps.delete(prevId);
+  }
+  target.dataset.tapId = id;
+  if (target.tagName === 'BUTTON') {
+    const labelEl = buttonLabelEl(target);
+    if (target.dataset.prevText === undefined && labelEl.textContent.trim() !== '') {
+      target.dataset.prevText = labelEl.textContent;
+      labelEl.textContent = 'sent';
+    }
+    target.classList.add('sent');
+  }
+  const payload = { ...(body || {}) };
+  if (DOMAIN_ID_PATHS.has(url)) payload.action_id = id;
+  else payload.id = id;
+  const headers = { 'x-lumap-action-id': id };
+  if (sync.clientId) headers['x-lumap-client'] = sync.clientId;
+  return { id, target, quiet, body: payload, headers };
+}
+
+function finishTap(tap) {
+  clearTapVisual(tap.target, tap.id);
+}
+
+function awaitTapDone(tap) {
+  const timer = setTimeout(() => {
+    pendingTaps.delete(tap.id);
+    clearTapVisual(tap.target, tap.id);
+    if (!tap.quiet) toast('lumap is busy', 'bad');
+  }, BUSY_MS);
+  pendingTaps.set(tap.id, { target: tap.target, quiet: tap.quiet, timer });
+}
+
+function applyDone(payload) {
+  if (!payload || typeof payload.id !== 'string') return;
+  const entry = pendingTaps.get(payload.id);
+  if (entry) {
+    clearTimeout(entry.timer);
+    pendingTaps.delete(payload.id);
+    clearTapVisual(entry.target, payload.id);
+    if (payload.ok === false && !entry.quiet) toast(payload.error || 'Not done', 'bad');
+  } else if (payload.ok === false && payload.error) {
+    toast(payload.error, 'bad');
+  }
+}
+
+function clearPendingTaps() {
+  pendingTaps.forEach((entry, id) => {
+    clearTimeout(entry.timer);
+    clearTapVisual(entry.target, id);
+  });
+  pendingTaps.clear();
+}
 
 // ---- drawing --------------------------------------------------------------------------
+
+const boardSeen = new Map(); // what each Message board widget said when last shown
+function renderBoards() {
+  const boards = Object.entries(state.params || {}).flatMap(([address, text]) => {
+    const m = address.match(/^\/source\/(.+)\/text$/);
+    return m && typeof text === 'string' ? [{ id: m[1], text }] : [];
+  });
+  const pick = $('board-pick'), box = $('board-text'), ids = boards.map(b => b.id);
+  [$('board-card').hidden, $('board-pick-row').hidden] = [!ids.length, ids.length < 2];
+  if ([...pick.children].map(o => o.value).join('\n') !== ids.join('\n')) {
+    const keep = pick.value;
+    pick.replaceChildren(...ids.map(id => Object.assign(document.createElement('option'), { value: id, textContent: id })));
+    pick.value = ids.includes(keep) ? keep : (ids[0] || '');
+  } else if (!ids.includes(pick.value) && ids.length) pick.value = ids[0];
+  const board = boards.find(b => b.id === pick.value);
+  if (board && document.activeElement !== box && boardSeen.get(board.id) !== board.text) {
+    boardSeen.set(board.id, board.text); // what the wall says, unless someone is typing
+    box.value = board.text;
+  }
+}
+
+// The style packs lumap has, as it lists them (`style_packs`), after the default.
+function renderPacks() {
+  const pick = $('ambient-style-pack');
+  const packs = (Array.isArray(state.style_packs) ? state.style_packs : []).filter(p => p && p.name);
+  const want = [['none', 'Default'], ...packs.map(p => [p.name, p.label || p.name])];
+  if ([...pick.children].map(o => `${o.value}=${o.textContent}`).join('\n') === want.map(w => w.join('=')).join('\n')) return;
+  pick.replaceChildren(...want.map(([value, textContent]) => Object.assign(document.createElement('option'), { value, textContent })));
+}
+
+function renderAmbient() {
+  const a = state.ambient;
+  const sound = !!(a && a.has_sound);
+  $('ambient').hidden = !a;
+  $('ambient-hold').hidden = !a;
+  $('ambient-enabled').hidden = !a;
+  $('ambient-level-row').hidden = !a;
+  $('ambient-pack-row').hidden = !a;
+  $('ambient-sound').hidden = !sound;
+  $('ambient-sound-level-row').hidden = !sound;
+  $('ambient-empty').hidden = !!a;
+  $('ambient-presence-row').hidden = !(a && a.presence_state);
+  $('ambient-presence').textContent = a && a.presence_state ? `Somebody in the room: ${a.presence_state}` : '';
+  $('ambient-override-row').hidden = !(a && a.override);
+  $('ambient-override-line').textContent = a && a.override
+    ? (a.override_line || 'Manual override active -- automation paused.') : '';
+  $('ambient-state').textContent = a ? (a.showing ? 'live' : 'idle') : '';
+  if (!a) return;
+  const ambient = $('ambient');
+  setLit(ambient, a.showing);
+  setButtonText(ambient, a.showing
+    ? 'Turn the scene off'
+    : a.next_in != null ? `Scene comes back in ${Math.ceil(a.next_in)} s: now` : 'Show ambient');
+  // Held means held off the wall, so the words say what the next press does.
+  setLit($('ambient-hold'), a.held);
+  setButtonText($('ambient-hold'), a.held ? 'Let the scene come back' : 'Keep the scene off');
+  setLit($('ambient-enabled'), a.enabled);
+  renderPacks();
+  $('ambient-style-pack').value = a.style_pack || 'none';
+  showRange('ambient-level', 'ambient-level-pct', '/ambient/level', a.level ?? 1);
+  if (sound) {
+    setLit($('ambient-sound'), a.sound);
+    setButtonText($('ambient-sound'), a.sound ? 'Ambient sound: On' : 'Ambient sound: Muted');
+    showRange('ambient-sound-level', 'ambient-sound-level-pct', '/ambient/sound_level', a.sound_level ?? 0.8);
+  }
+}
+
+// The edges of the room the scans found, each a switch: pressed means lit. One lit by a surface
+// somebody made themselves is shown and left alone.
+let edgesShown = '[]';
+function renderEdges() {
+  const edges = Array.isArray(state.room_edges) ? state.room_edges : [];
+  if (JSON.stringify(edges) === edgesShown) return; // a button under a finger stays
+  edgesShown = JSON.stringify(edges);
+  $('edges').replaceChildren(...edges.map(e => {
+    const b = Object.assign(document.createElement('button'), { textContent: `${e.name}: ${e.on ? 'on' : 'off'}`, disabled: !!e.yours });
+    b.classList.add('chip');
+    setLit(b, e.on);
+    onTap(b, () => post('/api/room/edge', { projector: e.projector, id: e.id, on: !e.on }, false, b));
+    return b;
+  }));
+  const on = edges.filter(e => e.on).length;
+  $('edges-state').textContent = on ? `${on} lit` : '';
+  $('edges-card').hidden = !edges.length;
+}
+
+// The lamp's colour as #rrggbb: the one value lumap publishes, or its three channels.
+function lampHex(p) {
+  const rgb = p['/lightbar/rgb'];
+  if (typeof rgb === 'string' && /^#[0-9a-f]{6}$/i.test(rgb)) return rgb.toLowerCase();
+  const byte = (v, fallback) => {
+    const unit = typeof v === 'number' ? v : fallback;
+    return Math.max(0, Math.min(255, Math.round(unit * 255))).toString(16).padStart(2, '0');
+  };
+  return `#${byte(p['/lightbar/r'], 232 / 255)}${byte(p['/lightbar/g'], 111 / 255)}${byte(p['/lightbar/b'], 44 / 255)}`;
+}
+
+function renderLamp() {
+  const p = state.params;
+  const hasLamp = state.has_lamp !== undefined
+    ? !!state.has_lamp
+    : (Object.keys(p).length === 0 || Object.keys(p).some(k => k.startsWith('/lightbar/')));
+  $('lamp-card').hidden = !hasLamp;
+  $('thumb-lamp').hidden = !hasLamp;
+  const dark = !!p['/show/blackout'];
+  $('lamp-blackout-note').hidden = !dark;
+  $('lamp-controls').classList.toggle('dimmed', dark);
+  $('lamp-state').textContent = dark ? 'blackout' : '';
+  const mode = String(p['/lightbar/mode'] || '');
+  let wire = '';
+  document.querySelectorAll('#lamp-modes button').forEach(btn => {
+    const match = btn.dataset.modeLabel === mode || btn.dataset.modeWire === mode;
+    setLit(btn, match);
+    if (match) wire = btn.dataset.modeWire;
+  });
+  if (wire && wire !== 'off') lastLampMode = wire;
+  const thumb = $('thumb-lamp');
+  setButtonText(thumb, wire === 'off' ? 'Lamp on' : 'Lamp off');
+  thumb.dataset.next = wire === 'off' ? lastLampMode : 'off';
+  const effect = String(p['/lightbar/effect'] || '');
+  document.querySelectorAll('#lamp-effects button').forEach(btn => {
+    setLit(btn, btn.dataset.effectLabel === effect || btn.dataset.effectWire === effect);
+  });
+  showRange('lamp-brightness', 'lamp-brightness-pct', '/lightbar/brightness', p['/lightbar/brightness'] ?? 1);
+  if (!held('/lightbar/rgb')) {
+    const hex = lampHex(p);
+    $('lamp-color').value = hex;
+    $('lamp-color-hex').textContent = hex;
+  }
+}
 
 function placeDot(dot, point) {
   dot.hidden = !Array.isArray(point);
@@ -22,7 +246,7 @@ function renderCompanion() {
   const c = state.companion || {};
   const enable = $('companion-enable');
   setLit(enable, c.enabled);
-  enable.textContent = c.enabled ? 'Companion: On' : 'Companion: Off';
+  setButtonText(enable, c.enabled ? 'Companion: On' : 'Companion: Off');
   $('companion-placement').textContent = c.placement || '';
   document.querySelectorAll('#companion-moods button').forEach(btn => {
     setLit(btn, btn.dataset.mood === c.mood);
@@ -117,14 +341,14 @@ function bindSteer(id, dir, axis) {
 
 function bindCompanion() {
   onTap($('companion-enable'), () => {
-    setParam('/companion/enabled', !(state.companion && state.companion.enabled));
+    setParam('/companion/enabled', !(state.companion && state.companion.enabled), $('companion-enable'));
   });
   onTap($('companion-view-toggle'), () => {
     showCompanionView = !showCompanionView;
     syncViewTimer();
   });
   document.querySelectorAll('#companion-moods button').forEach(btn => {
-    onTap(btn, () => post('/api/companion/mood', { mood: btn.dataset.mood }));
+    onTap(btn, () => post('/api/companion/mood', { mood: btn.dataset.mood }, false, btn));
   });
   const say = async () => {
     const input = $('companion-say-text');
@@ -133,7 +357,7 @@ function bindCompanion() {
     if (!text || send.disabled) return;
     send.disabled = true;
     try {
-      const ok = await post('/api/companion/say', { text, speak: true }, true);
+      const ok = await post('/api/companion/say', { text, speak: true }, true, send);
       if (ok) {
         if (input.value.trim() === text) input.value = '';
       } else {
@@ -150,16 +374,16 @@ function bindCompanion() {
   onTap($('companion-card-send'), () => {
     const title = $('companion-card-title').value.trim();
     const body = $('companion-card-body').value.trim();
-    if (title || body) post('/api/companion/card', { title, body });
+    if (title || body) post('/api/companion/card', { title, body }, false, $('companion-card-send'));
   });
-  onTap($('companion-card-clear'), () => post('/api/companion/card', { clear: true }));
+  onTap($('companion-card-clear'), () => post('/api/companion/card', { clear: true }, false, $('companion-card-clear')));
   $('companion-pad').addEventListener('pointerdown', event => {
     const rect = $('companion-pad').getBoundingClientRect();
     if (!rect || rect.width <= 0 || rect.height <= 0) return;
     const x = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
     const y = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
     buzz(8);
-    post('/api/companion/move', { x: Number(x.toFixed(3)), y: Number(y.toFixed(3)) });
+    post('/api/companion/move', { x: Number(x.toFixed(3)), y: Number(y.toFixed(3)) }, false, $('companion-pad'));
   });
 }
 
@@ -171,43 +395,43 @@ function bindGame() {
   bindSteer('game-right', 1, 'steer');
   bindSteer('game-up', 1, 'steer_y');
   bindSteer('game-down', -1, 'steer_y');
-  onTap($('game-launch'), () => post('/api/game/input', { launch: true }), 20);
+  onTap($('game-launch'), () => post('/api/game/input', { launch: true }, false, $('game-launch')), 20);
   const needsHold = () => !!(state.game && state.game.active && state.game.score > 0);
   cancelRestartHold = bindHold(
     $('game-restart'),
-    () => post('/api/game/input', { restart: true }),
+    () => post('/api/game/input', { restart: true }, false, $('game-restart')),
     () => 'Clear the score and restart the game?',
     () => 'Keep holding to restart the game',
     needsHold,
   );
   onTap($('game-restart'), () => {
-    if (!needsHold()) post('/api/game/input', { restart: true });
+    if (!needsHold()) post('/api/game/input', { restart: true }, false, $('game-restart'));
   });
   document.querySelectorAll('#game-difficulty button').forEach(btn => {
-    onTap(btn, () => setParam('/game/difficulty', btn.dataset.difficulty));
+    onTap(btn, () => setParam('/game/difficulty', btn.dataset.difficulty, btn));
   });
 }
 
 function bindRoom() {
   const ambient = key => !!(state.ambient && state.ambient[key]);
-  onTap($('ambient'), () => setParam('/ambient/on', !ambient('showing')));
-  onTap($('ambient-hold'), () => setParam('/ambient/hold', !ambient('held')));
-  onTap($('ambient-enabled'), () => setParam('/ambient/enabled', !ambient('enabled')));
-  onTap($('ambient-sound'), () => setParam('/ambient/sound', !ambient('sound')));
-  onTap($('ambient-resume'), () => setParam('/ambient/resume', true));
+  onTap($('ambient'), () => setParam('/ambient/on', !ambient('showing'), $('ambient')));
+  onTap($('ambient-hold'), () => setParam('/ambient/hold', !ambient('held'), $('ambient-hold')));
+  onTap($('ambient-enabled'), () => setParam('/ambient/enabled', !ambient('enabled'), $('ambient-enabled')));
+  onTap($('ambient-sound'), () => setParam('/ambient/sound', !ambient('sound'), $('ambient-sound')));
+  onTap($('ambient-resume'), () => setParam('/ambient/resume', true, $('ambient-resume')));
   bindRange($('ambient-level'), '/ambient/level', $('ambient-level-pct'));
   bindRange($('ambient-sound-level'), '/ambient/sound_level', $('ambient-sound-level-pct'));
   $('ambient-style-pack').addEventListener('change', () => {
     const pack = $('ambient-style-pack').value;
-    post('/api/ambient/style_pack', { pack: pack === 'none' ? null : pack });
+    post('/api/ambient/style_pack', { pack: pack === 'none' ? null : pack }, false, $('ambient-style-pack'));
   });
   document.querySelectorAll('#lamp-modes button').forEach(btn => {
-    onTap(btn, () => setParam('/lightbar/mode', btn.dataset.modeWire));
+    onTap(btn, () => setParam('/lightbar/mode', btn.dataset.modeWire, btn));
   });
   document.querySelectorAll('#lamp-effects button').forEach(btn => {
-    onTap(btn, () => setParam('/lightbar/effect', btn.dataset.effectWire));
+    onTap(btn, () => setParam('/lightbar/effect', btn.dataset.effectWire, btn));
   });
-  onTap($('thumb-lamp'), () => setParam('/lightbar/mode', $('thumb-lamp').dataset.next || 'off'));
+  onTap($('thumb-lamp'), () => setParam('/lightbar/mode', $('thumb-lamp').dataset.next || 'off', $('thumb-lamp')));
   bindRange($('lamp-brightness'), '/lightbar/brightness', $('lamp-brightness-pct'));
   // The colour goes as one value, so the lamp never shows a mix of the old and the new.
   const color = $('lamp-color');
@@ -225,11 +449,11 @@ function bindRoom() {
   });
   document.querySelectorAll('#lamp-swatches button').forEach(btn => {
     btn.style.background = btn.dataset.hex;
-    onTap(btn, () => setParam('/lightbar/rgb', btn.dataset.hex));
+    onTap(btn, () => setParam('/lightbar/rgb', btn.dataset.hex, btn));
   });
   onTap($('notify-send'), () => {
     const topic = $('notify-topic').value.trim() || 'alert';
     const title = $('notify-title').value.trim() || topic;
-    post('/api/notify', { topic, title, body: $('notify-body').value.trim() });
+    post('/api/notify', { topic, title, body: $('notify-body').value.trim() }, false, $('notify-send'));
   });
 }

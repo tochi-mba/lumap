@@ -101,7 +101,7 @@ impl Gate {
         let thread = std::thread::Builder::new()
             .name("lumap-phone-gate".into())
             .spawn(move || {
-                while !stop.load(Ordering::Relaxed) {
+                while !stop.load(Ordering::Acquire) {
                     gate.expire(false);
                     let mut accepted = false;
                     while let Ok((phone, peer)) = public.accept() {
@@ -110,7 +110,7 @@ impl Gate {
                     }
                     while let Ok((stream, _)) = tls_relay.accept() {
                         accepted = true;
-                        if stop.load(Ordering::Relaxed) {
+                        if stop.load(Ordering::Acquire) {
                             break;
                         }
                         let g = gate.clone();
@@ -120,8 +120,8 @@ impl Gate {
                                 let _ = g.accept_tls_relay(stream, upstream);
                             });
                     }
-                    if !accepted && !stop.load(Ordering::Relaxed) {
-                        std::thread::sleep(Duration::from_millis(50));
+                    if !accepted && !stop.load(Ordering::Acquire) {
+                        std::thread::park_timeout(Duration::from_millis(50));
                     }
                 }
                 gate.expire(true);
@@ -344,6 +344,21 @@ impl Gate {
         c.since
             .take()
             .is_none_or(|t| t.elapsed() < Duration::from_secs(5))
+    }
+
+    pub(super) fn close_upload(&self, addr: Option<SocketAddr>) {
+        let Some(addr) = addr else {
+            return;
+        };
+        let active = self
+            .0
+            .connections
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(c) = active.get(&addr) {
+            let _ = c.phone.shutdown(Shutdown::Read);
+            let _ = c.upstream.shutdown(Shutdown::Write);
+        }
     }
 
     pub(super) fn drop_addr(&self, addr: Option<SocketAddr>) {

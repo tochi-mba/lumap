@@ -471,9 +471,7 @@ pub fn check_spot_before_scan(white: &Gray, black: &Gray, lag_samples_ms: &[u32]
 
     let mut warnings = Vec::new();
     if lift_levels < MIN_SPOT_LIFT_LEVELS {
-        warnings.push(format!(
-            "Too bright from here ({lift_levels:.1} levels lift): scan this spot after dark."
-        ));
+        warnings.push("Too bright from here: scan this spot after dark.".into());
     }
 
     if !lit_positions.is_empty() && white.width >= 4 && white.height >= 4 {

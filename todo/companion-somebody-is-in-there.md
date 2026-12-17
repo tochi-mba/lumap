@@ -4,7 +4,7 @@ title: The companion looks at what happens, wakes when somebody comes and has mo
 status: open
 priority: 2
 area: companion
-files: [crates/lumap-session/src/state/companion_runtime.rs, crates/lumap-sources/src/companion.rs]
+files: [crates/lumap-session/src/state/companion_runtime.rs, crates/lumap-sources/src/companion/mod.rs]
 depends: []
 added: 2026-12-15
 ---

@@ -817,6 +817,10 @@ mod tests {
         e.power.laptop_low = true;
         assert_eq!(texts(&e), ["Remote: off", "Power: battery low"]);
         e.start_ephemeral_remote();
-        assert_eq!(texts(&e)[0], "Remote: on");
+        let health = other_health(&e);
+        assert_eq!(health[0].text, "Remote: on");
+        let tok = e.remote.as_ref().unwrap().token().to_string();
+        assert!(!health[0].more.contains(&tok));
+        assert!(!health[0].more.contains("?token="));
     }
 }

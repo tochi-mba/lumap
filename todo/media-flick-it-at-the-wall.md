@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-control/src/web/mod.rs, crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-core/src/project/source_def.rs]
-depends: [media-bring-it-to-life, assistant-never-sees-private-pictures]
+depends: [media-bring-it-to-life]
 added: 2026-12-15
 ---
 Build this early: the drawing, the voice and the photo line use the same safe way in from a phone.

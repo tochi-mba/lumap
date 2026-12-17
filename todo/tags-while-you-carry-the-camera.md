@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-session/src/scan/session.rs, crates/lumap-session/src/scan/session_tick.rs]
-depends: [walkaround-stops-the-harm]
+depends: []
 added: 2026-12-15
 ---
 The plan: The walk you already make.

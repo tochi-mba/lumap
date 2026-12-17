@@ -563,9 +563,9 @@ pub struct ClockSource {
     drawn: Option<(u64, Arc<Frame>)>,
     /// The show's place (the Ambient scene's location); `None` guesses from the time zone.
     place: Option<SunLocation>,
-    /// Today's sunrise and sunset, and the local day and place they were worked out for.
+    /// Today's sunrise and sunset, and the local day, offset and place they were worked out for.
     sun: Option<SunTimes>,
-    sun_for: Option<(i64, Option<SunLocation>)>,
+    sun_for: Option<(i64, i32, Option<SunLocation>)>,
 }
 
 impl ClockSource {
@@ -589,14 +589,14 @@ impl ClockSource {
         let offset = self.clock.utc_offset();
         let unix = self.clock.unix_secs();
         let day = (unix + i64::from(offset)).div_euclid(86_400);
-        if self.sun_for == Some((day, self.place)) {
+        if self.sun_for == Some((day, offset, self.place)) {
             return;
         }
         let place = self
             .place
             .unwrap_or_else(|| SunLocation::from_utc_offset(offset));
         let sun = lumap_core::sun::sun_times_unix(place, unix, offset);
-        self.sun_for = Some((day, self.place));
+        self.sun_for = Some((day, offset, self.place));
         if sun != self.sun {
             self.sun = sun;
             self.drawn = None;

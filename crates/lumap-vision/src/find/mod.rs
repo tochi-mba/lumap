@@ -207,6 +207,105 @@ fn sample_inward(
     None
 }
 
+fn min_edge_dist_sq(p: Vec2, poly: &[Vec2]) -> f64 {
+    let mut best = f64::MAX;
+    for i in 0..poly.len() {
+        let a = poly[i];
+        let b = poly[(i + 1) % poly.len()];
+        let ab = b - a;
+        let denom = ab.x * ab.x + ab.y * ab.y;
+        let t = if denom > 1e-12 {
+            ((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / denom
+        } else {
+            0.0
+        }
+        .clamp(0.0, 1.0);
+        let proj = a + ab * t;
+        let d = p - proj;
+        best = best.min(d.x * d.x + d.y * d.y);
+    }
+    best
+}
+
+fn map_face_to_projector(
+    points: &[Vec2],
+    centre: Vec2,
+    map: &crate::correspondence::Correspondence,
+) -> Option<Vec<Vec2>> {
+    let (mut min_x, mut max_x) = (f64::MAX, f64::MIN);
+    let (mut min_y, mut max_y) = (f64::MAX, f64::MIN);
+    for p in points {
+        min_x = min_x.min(p.x);
+        max_x = max_x.max(p.x);
+        min_y = min_y.min(p.y);
+        max_y = max_y.max(p.y);
+    }
+    let x0 = min_x.floor().clamp(0.0, f64::from(map.cam_w)) as u32;
+    let y0 = min_y.floor().clamp(0.0, f64::from(map.cam_h)) as u32;
+    let x1 = max_x.ceil().clamp(0.0, f64::from(map.cam_w)) as u32;
+    let y1 = max_y.ceil().clamp(0.0, f64::from(map.cam_h)) as u32;
+    let span = (max_x - min_x).min(max_y - min_y);
+    let margin_sq = (span * 0.08).clamp(1.5, 3.0).powi(2);
+    let area = (x1.saturating_sub(x0) as usize) * (y1.saturating_sub(y0) as usize);
+    let step = (area / 1200).isqrt().max(1);
+    let mut pairs = Vec::new();
+    let mut weights = Vec::new();
+    let mut tols = Vec::new();
+    let base_tol = f64::from(map.proj_w.max(map.proj_h)) * 0.025;
+    for y in (y0..y1).step_by(step) {
+        for x in (x0..x1).step_by(step) {
+            let cam = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+            if !features::point_in_polygon(cam, points) || min_edge_dist_sq(cam, points) < margin_sq
+            {
+                continue;
+            }
+            let Some(proj) = map.get(x, y) else {
+                continue;
+            };
+            let b = map.band(y as usize * map.cam_w as usize + x as usize);
+            pairs.push((cam, proj));
+            weights.push(crate::correspondence::Correspondence::band_weight(b));
+            tols.push(if b > 0 {
+                base_tol.max(crate::correspondence::Correspondence::band_tolerance(b))
+            } else {
+                base_tol
+            });
+        }
+    }
+    if pairs.len() >= 8 {
+        let settings = crate::homography::RansacSettings {
+            threshold: base_tol,
+            iterations: 200,
+            seed: 7,
+        };
+        if let Some((h, _)) = crate::homography::ransac_weighted(&pairs, &weights, &tols, &settings)
+        {
+            let mapped: Option<Vec<Vec2>> = points
+                .iter()
+                .map(|&p| {
+                    let q = h.map(p)?;
+                    (q.is_finite()
+                        && q.x >= -1.0
+                        && q.y >= -1.0
+                        && q.x <= f64::from(map.proj_w) + 1.0
+                        && q.y <= f64::from(map.proj_h) + 1.0)
+                        .then_some(Vec2::new(
+                            q.x.clamp(0.0, f64::from(map.proj_w)),
+                            q.y.clamp(0.0, f64::from(map.proj_h)),
+                        ))
+                })
+                .collect();
+            if let Some(pts) = mapped {
+                return Some(pts);
+            }
+        }
+    }
+    points
+        .iter()
+        .map(|&p| sample_inward(map, p, centre))
+        .collect()
+}
+
 /// Trace on the camera image, rejecting outlines extending outside measured light.
 #[must_use]
 pub fn from_camera(
@@ -234,12 +333,7 @@ pub fn from_camera(
         }
         let centre = item.points.iter().fold(Vec2::ZERO, |acc, &p| acc + p)
             * (1.0 / item.points.len() as f64);
-        let Some(points) = item
-            .points
-            .iter()
-            .map(|&p| sample_inward(map, p, centre))
-            .collect::<Option<Vec<_>>>()
-        else {
+        let Some(points) = map_face_to_projector(&item.points, centre, map) else {
             continue;
         };
         let area = features::polygon_area(&points);
@@ -406,13 +500,28 @@ mod naming_tests {
         let Some(top_face) = room.faces.last() else {
             panic!("box room missing top face");
         };
-        assert!(
-            found
-                .iter()
-                .any(|s| same_outline(&s.points, &top_face.outline)),
-            "missed top box face {:?} in {:?}",
-            top_face.outline,
-            found.iter().map(|s| &s.points).collect::<Vec<_>>()
-        );
+        // faces[0] (full wall, >85% frame) and faces[1] (98% occluded behind faces[2..=3],
+        // leaving <0.2% fragments) lie outside FindSettings::default() area bounds; both true
+        // visible box faces (faces[3] whole quad and faces[2] L-shaped visible face) must match.
+        let q2 = &room.faces[2].outline;
+        let q3 = &room.faces[3].outline;
+        let visible_mid = vec![
+            q2[0],
+            q2[1],
+            q2[2],
+            Vec2::new(q3[1].x, q2[2].y),
+            q3[1],
+            Vec2::new(q2[0].x, q3[0].y),
+        ];
+        for (name, target) in [
+            ("mid box face", visible_mid.as_slice()),
+            ("top box face", top_face.outline.as_slice()),
+        ] {
+            assert!(
+                found.iter().any(|s| same_outline(&s.points, target)),
+                "missed {name} {target:?} in {:?}",
+                found.iter().map(|s| &s.points).collect::<Vec<_>>()
+            );
+        }
     }
 }

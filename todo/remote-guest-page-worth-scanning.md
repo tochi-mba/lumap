@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: remote
 files: [crates/lumap-control/assets/remote.html, crates/lumap-control/src/web/wire.rs, crates/lumap-control/src/web/routes.rs, crates/lumap-control/src/web/roles.rs, docs/interactive/phone-remote.md]
-depends: [remote-guest-link-stays-a-guest, remote-wall-in-your-hand]
+depends: [remote-wall-in-your-hand]
 added: 2026-12-15
 ---
 The plan: A guest page worth scanning.

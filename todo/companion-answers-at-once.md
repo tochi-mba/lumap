@@ -4,7 +4,7 @@ title: The companion reacts in a tenth of a second and shows honestly that it is
 status: open
 priority: 1
 area: companion
-files: [crates/lumap-session/src/state/companion_runtime.rs, crates/lumap-session/src/assistant_anthropic.rs, crates/lumap-session/src/assistant_loop.rs, crates/lumap-session/src/state/companion_tell.rs, crates/lumap-session/src/assistant_companion.rs, crates/lumap-app/src/editor/copilot.rs, crates/lumap-sources/src/companion.rs]
+files: [crates/lumap-session/src/state/companion_runtime.rs, crates/lumap-session/src/assistant_anthropic.rs, crates/lumap-session/src/assistant_loop.rs, crates/lumap-session/src/state/companion_tell.rs, crates/lumap-session/src/assistant_companion.rs, crates/lumap-app/src/editor/copilot.rs, crates/lumap-sources/src/companion/mod.rs]
 depends: []
 added: 2026-12-15
 ---

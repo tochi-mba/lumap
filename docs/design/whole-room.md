@@ -21,7 +21,7 @@ picture is redrawn a few times a second.
 
 **Map with the wall** (Design). The toolbar is in groups: *+ Add* (a surface, a cut-out, a
 straight screen), *Tools* (what works on the scan's wall photo, and *Mappings*), *Overlays*,
-*Snap*, *Edit on the wall* and *Fit view*. *Wall photo* (in *Overlays*) draws what the
+*Snap*, *Edit on the wall* and *Show all of it*. *Wall photo* (in *Overlays*) draws what the
 projector sees over the canvas (slider for strength). With snapping on (S), corners snap to
 real corners and edges.
 *+ Add ▸ Straight screen* adds the biggest screen that looks upright and rectangular from

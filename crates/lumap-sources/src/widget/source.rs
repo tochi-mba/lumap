@@ -49,6 +49,7 @@ pub struct WidgetSource {
     hud_tick: Option<i64>,
     fps: FpsMeter,
     clock: Box<dyn WallClock>,
+    last_offset: Option<i32>,
 }
 
 impl WidgetSource {
@@ -75,6 +76,7 @@ impl WidgetSource {
             hud_tick: None,
             fps: FpsMeter::default(),
             clock: Box::new(SystemClock),
+            last_offset: None,
         }
     }
 
@@ -245,6 +247,11 @@ impl FrameSource for WidgetSource {
             self.files_seen = files;
             self.cached = None;
         }
+        let offset = self.clock.utc_offset();
+        if self.last_offset != Some(offset) {
+            self.last_offset = Some(offset);
+            self.cached = None;
+        }
         let key = redraw_key(&self.config, t);
         if self.last_key != Some(key) || self.cached.is_none() {
             self.last_key = Some(key);
@@ -253,7 +260,7 @@ impl FrameSource for WidgetSource {
                 elapsed: t,
                 timer: self.timer,
                 unix: self.clock.unix_secs(),
-                utc_offset: self.clock.utc_offset(),
+                utc_offset: offset,
                 place: self.place,
             };
             let font = self.font.as_ref();

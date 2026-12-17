@@ -1,5 +1,6 @@
 //! Dense camera/projector correspondence maps produced by structured light.
 use lumap_core::geom::Vec2;
+use std::collections::HashMap;
 /// A projector boundary that is outside the camera image.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Edge {
@@ -33,6 +34,71 @@ pub struct Correspondence {
     pub band: Vec<u8>,
 }
 impl Correspondence {
+    /// Maximum camera pixels allowed to share a single rounded projector pixel before dropping.
+    pub const MAX_SHARED: usize = 30;
+
+    /// Width in projector pixels of a reading with `band` unread finest stripes (`2^band`).
+    pub fn band_width(band: u8) -> f64 {
+        f64::from(1u32 << band.min(20))
+    }
+
+    /// Standard deviation in projector pixels for a reading with `band` (`width / sqrt(12)`, floored at `1.0`).
+    pub fn band_sigma(band: u8) -> f64 {
+        (Self::band_width(band) / 12.0_f64.sqrt()).max(1.0)
+    }
+
+    /// Inverse-variance fit weight `1 / sigma_p^2` from `band`.
+    pub fn band_weight(band: u8) -> f64 {
+        let s = Self::band_sigma(band);
+        1.0 / (s * s)
+    }
+
+    /// RANSAC inlier tolerance in projector pixels (`band_width / 2 + 2`).
+    pub fn band_tolerance(band: u8) -> f64 {
+        0.5 * Self::band_width(band) + 2.0
+    }
+
+    /// Drops readings where more than [`Self::MAX_SHARED`] camera pixels map to the exact same
+    /// rounded projector pixel (typically coarse-band piles from dim areas).
+    #[must_use]
+    pub fn clean(&self) -> Self {
+        let mut counts: HashMap<(i64, i64), usize> = HashMap::new();
+        for p in &self.proj {
+            if p[0].is_finite() && p[1].is_finite() {
+                let key = (
+                    f64::from(p[0]).round() as i64,
+                    f64::from(p[1]).round() as i64,
+                );
+                *counts.entry(key).or_insert(0) += 1;
+            }
+        }
+        let mut proj = self.proj.clone();
+        let mut confidence = self.confidence.clone();
+        for (i, p) in proj.iter_mut().enumerate() {
+            if p[0].is_finite() && p[1].is_finite() {
+                let key = (
+                    f64::from(p[0]).round() as i64,
+                    f64::from(p[1]).round() as i64,
+                );
+                if counts.get(&key).copied().unwrap_or(0) > Self::MAX_SHARED {
+                    *p = [f32::NAN; 2];
+                    if let Some(c) = confidence.get_mut(i) {
+                        *c = 0;
+                    }
+                }
+            }
+        }
+        Self {
+            cam_w: self.cam_w,
+            cam_h: self.cam_h,
+            proj_w: self.proj_w,
+            proj_h: self.proj_h,
+            proj,
+            confidence,
+            band: self.band.clone(),
+        }
+    }
+
     /// How many finest stripe pairs camera pixel `i` did not read (0: it is exact).
     pub fn band(&self, i: usize) -> u8 {
         self.band.get(i).copied().unwrap_or(0)
@@ -57,12 +123,15 @@ impl Correspondence {
         let p = self.proj[y as usize * self.cam_w as usize + x as usize];
         (p[0].is_finite() && p[1].is_finite()).then(|| Vec2::new(f64::from(p[0]), f64::from(p[1])))
     }
-    /// Samples the map at camera coordinates.
+    /// Samples the map at camera coordinates (pixel `i` covers `[i, i + 1)`).
     pub fn sample(&self, p: Vec2) -> Option<Vec2> {
+        if !p.is_finite() {
+            return None;
+        }
         self.get(
-            p.x.round()
+            p.x.floor()
                 .clamp(0.0, f64::from(self.cam_w.saturating_sub(1))) as u32,
-            p.y.round()
+            p.y.floor()
                 .clamp(0.0, f64::from(self.cam_h.saturating_sub(1))) as u32,
         )
     }
@@ -356,11 +425,14 @@ impl ProjectorMap {
     }
     /// Samples at projector coordinates, readings only (see [`Self::reading`]).
     pub fn sample_reading(&self, p: Vec2) -> Option<Vec2> {
+        if !p.is_finite() {
+            return None;
+        }
         let x =
-            p.x.round()
+            p.x.floor()
                 .clamp(0.0, f64::from(self.proj_w.saturating_sub(1))) as u32;
         let y =
-            p.y.round()
+            p.y.floor()
                 .clamp(0.0, f64::from(self.proj_h.saturating_sub(1))) as u32;
         self.reading(x, y)
     }
@@ -386,12 +458,15 @@ impl ProjectorMap {
         let p = self.cam[y as usize * self.proj_w as usize + x as usize];
         (p[0].is_finite() && p[1].is_finite()).then(|| Vec2::new(f64::from(p[0]), f64::from(p[1])))
     }
-    /// Samples at projector coordinates.
+    /// Samples at projector coordinates (pixel `i` covers `[i, i + 1)`).
     pub fn sample(&self, p: Vec2) -> Option<Vec2> {
+        if !p.is_finite() {
+            return None;
+        }
         self.get(
-            p.x.round()
+            p.x.floor()
                 .clamp(0.0, f64::from(self.proj_w.saturating_sub(1))) as u32,
-            p.y.round()
+            p.y.floor()
                 .clamp(0.0, f64::from(self.proj_h.saturating_sub(1))) as u32,
         )
     }

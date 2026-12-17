@@ -1,13 +1,13 @@
 #![allow(clippy::unwrap_used)]
 
 use crate::editor::camera::{fakes::listed, CameraHub};
-use crate::editor::scan::{leaning_scan, walkaround_store, Kind, Purpose, ScanSession};
+use crate::editor::scan::{leaning_scan, walkaround_store, Kind, Phase, Purpose, ScanSession};
 use crate::editor::{Editor, Pending};
 use eframe::egui;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use lumap_core::project::demo_project;
-use lumap_sources::live_input::camera::FakeCamera;
+use lumap_sources::live_input::camera::{CameraInfo, FakeCamera};
 use lumap_vision::walkaround_sample::Unplaced;
 use std::sync::Arc;
 use std::time::Instant;
@@ -83,6 +83,120 @@ fn walkaround_refuses_empty_camera_then_captures_marks_seat_and_flies() {
         h.state().panels.walkaround.preview.active_seat.as_deref(),
         Some("spot-1")
     );
+}
+
+fn click_label(h: &mut Harness<'static, crate::editor::LumapApp>, label: &str) {
+    let node = h.get_by_label(label);
+    node.scroll_to_me();
+    h.run_steps(4);
+    h.get_by_label(label).click();
+    h.run_steps(4);
+}
+
+fn live_camera_harness(
+    editor: Editor,
+    cam: &Arc<FakeCamera>,
+) -> Harness<'static, crate::editor::LumapApp> {
+    let mut app = crate::editor::ui_tests::app(editor);
+    app.panels.home = false;
+    app.camera = listed(CameraHub::new(Arc::clone(cam) as _));
+    let _ = app.camera.ensure("Cam", Instant::now());
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(1400.0, 900.0))
+        .build_ui_state(|ui, app: &mut crate::editor::LumapApp| app.frame(ui), app);
+    crate::theme::apply(&h.ctx);
+    for _ in 0..8 {
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h
+}
+
+#[test]
+fn test_this_spot_checks_live_frame_without_inventing_lift() {
+    // Even a solid dim picture is not mislabelled "Too bright (0.0 levels lift)".
+    let solid = Arc::new(FakeCamera::solid("Cam", 64, 36, [120, 120, 120, 255]));
+    let mut editor = Editor::new(demo_project(), None);
+    editor.project.camera.device = "Cam".into();
+    editor.cameras = Arc::clone(&solid) as _;
+    let mut h = live_camera_harness(editor, &solid);
+
+    click_label(&mut h, "Rig");
+    click_label(&mut h, "Use walkaround");
+    click_label(&mut h, "Test this spot");
+    let wk = &h.state().panels.walkaround;
+    assert!(wk.last_check.as_ref().is_some_and(|c| c.good_spot));
+    assert!(!wk.status.contains("Too bright"));
+    assert!(!wk.status.contains("levels lift"));
+    assert!(h.query_by_label("Good spot - take the photo").is_some());
+
+    // A textured room picture succeeds on a fresh spot, then warns if the camera has not moved.
+    let frame = lumap_sources::Frame::from_fn(64, 36, |x, y| {
+        let v = (((x / 8) + (y / 6)) % 4 * 50 + 40) as u8;
+        [v, v, v, 255]
+    });
+    let room_cam = Arc::new(FakeCamera::new(
+        vec![CameraInfo::new("Cam", "Cam")],
+        30,
+        Arc::new(move |_| frame.clone()),
+    ));
+    {
+        let st = h.state_mut();
+        st.editor.cameras = Arc::clone(&room_cam) as _;
+        st.camera = listed(CameraHub::new(Arc::clone(&room_cam) as _));
+        let _ = st.camera.ensure("Cam", Instant::now());
+    }
+    for _ in 0..8 {
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+
+    click_label(&mut h, "Take photo from here");
+    assert_eq!(h.state().panels.walkaround.spots.len(), 1);
+    assert!(h.state().panels.walkaround.spots[0].lift_levels.abs() < 1e-9);
+    assert_eq!(h.state().panels.walkaround.spots[0].lag_ms, 0);
+
+    click_label(&mut h, "Test this spot");
+    let wk = &h.state().panels.walkaround;
+    assert!(wk.last_check.as_ref().is_some_and(|c| !c.good_spot));
+    assert!(wk.status.contains("has not moved"));
+    assert!(h.query_by_label("Not great here - see below").is_some());
+}
+
+#[test]
+fn remove_spot_button_deletes_spot_seat_and_saved_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("show.lumap.toml");
+    demo_project().save(&path).unwrap();
+    let dir = walkaround_store::folder(&lumap_session::scan::scan_root(&path));
+
+    let cam = Arc::new(FakeCamera::solid("Cam", 64, 36, [120, 120, 120, 255]));
+    let mut editor = Editor::open_with(&path, Arc::clone(&cam) as _).unwrap();
+    editor.project.camera.device = "Cam".into();
+    let mut h = live_camera_harness(editor, &cam);
+
+    click_label(&mut h, "Rig");
+    click_label(&mut h, "Use walkaround");
+    click_label(&mut h, "Take photo from here");
+    assert_eq!(h.state().panels.walkaround.spots.len(), 1);
+    assert_eq!(walkaround_store::load(&dir).len(), 1);
+
+    click_label(&mut h, "I watch from here");
+    click_label(&mut h, "View from seat");
+    assert_eq!(h.state().editor.project.viewpoints.len(), 1);
+    assert_eq!(
+        h.state().panels.walkaround.preview.active_seat.as_deref(),
+        Some("spot-1")
+    );
+
+    click_label(&mut h, "Remove Spot 1");
+    let st = h.state();
+    assert!(st.panels.walkaround.spots.is_empty());
+    assert!(st.editor.project.viewpoints.is_empty());
+    assert!(st.panels.walkaround.preview.active_seat.is_none());
+    assert!(st.panels.walkaround.pending_scan.is_none());
+    assert_eq!(st.panels.walkaround.status, "Removed spot 1.");
+    assert!(walkaround_store::load(&dir).is_empty());
 }
 
 #[test]
@@ -242,6 +356,41 @@ fn cancelled_spot_scan_ends_wait_and_offers_try_again() {
     app.panels.walkaround.enabled = true;
     app.panels.walkaround.pending_scan = Some(("spot-1".into(), 1));
     app.cancel_scan();
+
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(1400.0, 900.0))
+        .build_ui_state(|ui, app: &mut crate::editor::LumapApp| app.frame(ui), app);
+    crate::theme::apply(&h.ctx);
+    h.run_steps(3);
+    h.get_by_label("Rig").click();
+    h.run_steps(4);
+
+    assert_eq!(
+        h.state().panels.walkaround.pending_scan,
+        Some(("spot-1".into(), 0))
+    );
+    assert!(h.state().panels.walkaround.status.contains("was stopped"));
+    assert!(h.query_by_label("Try again").is_some());
+}
+
+#[test]
+fn failed_spot_scan_ends_wait_and_offers_try_again() {
+    let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+    app.panels.home = false;
+    let mut session = ScanSession::start(
+        Kind::Full,
+        &app.editor,
+        &[],
+        "Cam",
+        app.editor.scan_root(),
+        Instant::now(),
+    );
+    session.for_spot("spot-1".into());
+    assert!(matches!(session.phase(), Phase::Failed(_)));
+    assert!(session.finished());
+    app.scan = Some(session);
+    app.panels.walkaround.enabled = true;
+    app.panels.walkaround.pending_scan = Some(("spot-1".into(), 1));
 
     let mut h = Harness::builder()
         .with_size(egui::Vec2::new(1400.0, 900.0))

@@ -785,7 +785,11 @@ impl LabCore {
                 projector,
             } => match rx.try_recv() {
                 Ok(img) => {
-                    pending.reply(images::color_image_png(&img));
+                    if let Some(id) = projector.filter(|_| !app.editor.share_assistant_media) {
+                        drawn::answer(app, &id, pending);
+                    } else {
+                        pending.reply(images::color_image_png(&img));
+                    }
                     None
                 }
                 Err(_)

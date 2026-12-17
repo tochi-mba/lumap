@@ -95,6 +95,48 @@ pub fn wall(corr: &Correspondence) -> Option<Wall> {
     wall_with_lens(corr, None)
 }
 
+fn classify_wall_cells(
+    readings: &[Vec<(Vec2, Vec2, u8)>],
+    map: &Homography,
+    lens: Option<LensDistortion>,
+    tolerance: f64,
+    gw: usize,
+    gh: usize,
+) -> (Vec<Cell>, Vec<Option<f32>>) {
+    let straight = |c: Vec2| lens.map_or(c, |l| l.undistort(c));
+    let mut cells = vec![Cell::Unread; gw * gh];
+    let mut off = vec![None; gw * gh];
+    for (i, r) in readings.iter().enumerate() {
+        if r.is_empty() {
+            continue;
+        }
+        let mut away: Vec<f64> = Vec::with_capacity(r.len());
+        let mut on = 0usize;
+        for &(c, p, b) in r {
+            let err = map.map(straight(c)).map_or(1e6, |q| q.distance(p)).min(1e6);
+            let tol = if b > 0 {
+                tolerance.max(Correspondence::band_tolerance(b))
+            } else {
+                tolerance
+            };
+            if err <= tol {
+                on += 1;
+            }
+            away.push(err);
+        }
+        away.sort_by(f64::total_cmp);
+        let typical = away[away.len() / 2];
+        off[i] = Some(typical as f32);
+        cells[i] = if on * 2 >= r.len() {
+            Cell::Wall
+        } else {
+            Cell::Off
+        };
+    }
+    bridge(&mut cells, gw, gh);
+    (cells, off)
+}
+
 /// [`wall`] through a camera whose `lens` bends its picture: each camera pixel is straightened
 /// before the plane is fitted and judged, so the far corners of a wide-angle camera's wall are
 /// not taken for something standing off it.
@@ -103,10 +145,11 @@ pub fn wall_with_lens(corr: &Correspondence, lens: Option<&LensDistortion>) -> O
     if corr.cam_w == 0 || corr.cam_h == 0 {
         return None;
     }
-    let step = (corr.cam_w / GRID).max(1);
+    let clean = corr.clean();
+    let step = (clean.cam_w / GRID).max(1);
     let (gw, gh) = (
-        corr.cam_w.div_ceil(step) as usize,
-        corr.cam_h.div_ceil(step) as usize,
+        clean.cam_w.div_ceil(step) as usize,
+        clean.cam_h.div_ceil(step) as usize,
     );
     // Nine readings a cell (a 3 by 3 of its pixels), so one misread pixel does not blank it.
     let offsets = [
@@ -114,61 +157,68 @@ pub fn wall_with_lens(corr: &Correspondence, lens: Option<&LensDistortion>) -> O
         step / 2,
         (step * 5 / 6).min(step.saturating_sub(1)),
     ];
-    let mut readings: Vec<Vec<(Vec2, Vec2)>> = vec![Vec::new(); gw * gh];
+    let mut readings: Vec<Vec<(Vec2, Vec2, u8)>> = vec![Vec::new(); gw * gh];
     for gy in 0..gh {
         for gx in 0..gw {
             for oy in offsets {
                 for ox in offsets {
-                    let x = (gx as u32 * step + ox).min(corr.cam_w - 1);
-                    let y = (gy as u32 * step + oy).min(corr.cam_h - 1);
-                    if let Some(p) = corr.get(x, y) {
-                        readings[gy * gw + gx].push((Vec2::new(f64::from(x), f64::from(y)), p));
+                    let x = (gx as u32 * step + ox).min(clean.cam_w - 1);
+                    let y = (gy as u32 * step + oy).min(clean.cam_h - 1);
+                    if let Some(p) = clean.get(x, y) {
+                        let b = clean.band(y as usize * clean.cam_w as usize + x as usize);
+                        readings[gy * gw + gx].push((
+                            Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5),
+                            p,
+                            b,
+                        ));
                     }
                 }
             }
         }
     }
-    let middles: Vec<(Vec2, Vec2)> = readings
+    let middles: Vec<(Vec2, Vec2, u8)> = readings
         .iter()
-        .filter_map(|r| r.get(r.len() / 2).copied())
+        .filter_map(|r| {
+            let mid = r.len() / 2;
+            r.iter()
+                .enumerate()
+                .min_by_key(|(idx, (_, _, b))| (*b, idx.abs_diff(mid)))
+                .map(|(_, &item)| item)
+        })
         .collect();
     if middles.len() < MIN_SAMPLES {
         return None;
     }
-    let tolerance = f64::from(corr.proj_w.max(corr.proj_h)) * ON_WALL;
+    let tolerance = f64::from(clean.proj_w.max(clean.proj_h)) * ON_WALL;
     let every = middles.len().div_ceil(SEARCH_SAMPLES);
-    let search: Vec<(Vec2, Vec2)> = middles.iter().step_by(every).copied().collect();
+    let search_items: Vec<(Vec2, Vec2, u8)> = middles.iter().step_by(every).copied().collect();
+    let search: Vec<(Vec2, Vec2)> = search_items.iter().map(|&(c, p, _)| (c, p)).collect();
+    let weights: Vec<f64> = search_items
+        .iter()
+        .map(|&(_, _, b)| Correspondence::band_weight(b))
+        .collect();
+    let tolerances: Vec<f64> = search_items
+        .iter()
+        .map(|&(_, _, b)| {
+            if b > 0 {
+                tolerance.max(Correspondence::band_tolerance(b))
+            } else {
+                tolerance
+            }
+        })
+        .collect();
     let settings = RansacSettings {
         threshold: tolerance,
         iterations: 400,
         seed: 7,
     };
     let (map, _) = match &lens {
-        Some(l) => homography::ransac_undistorted(&search, l, &settings)?,
-        None => homography::ransac(&search, &settings)?,
-    };
-    let straight = |c: Vec2| lens.map_or(c, |l| l.undistort(c));
-    let mut cells = vec![Cell::Unread; gw * gh];
-    let mut off = vec![None; gw * gh];
-    for (i, r) in readings.iter().enumerate() {
-        if r.is_empty() {
-            continue;
+        Some(l) => {
+            homography::ransac_undistorted_weighted(&search, &weights, &tolerances, l, &settings)?
         }
-        let mut away: Vec<f64> = r
-            .iter()
-            .map(|&(c, p)| map.map(straight(c)).map_or(1e6, |q| q.distance(p)).min(1e6))
-            .collect();
-        away.sort_by(f64::total_cmp);
-        // The cell is what most of its readings are.
-        let typical = away[away.len() / 2];
-        off[i] = Some(typical as f32);
-        cells[i] = if typical <= tolerance {
-            Cell::Wall
-        } else {
-            Cell::Off
-        };
-    }
-    bridge(&mut cells, gw, gh);
+        None => homography::ransac_weighted(&search, &weights, &tolerances, &settings)?,
+    };
+    let (cells, off) = classify_wall_cells(&readings, &map, lens, tolerance, gw, gh);
     Some(Wall {
         map,
         lens,
@@ -373,7 +423,9 @@ mod tests {
         let mut proj = Vec::new();
         for y in 0..CH {
             for x in 0..CW {
-                let p = wall.map(Vec2::new(f64::from(x), f64::from(y))).unwrap();
+                let p = wall
+                    .map(Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5))
+                    .unwrap();
                 let seen =
                     (0.0..f64::from(PW)).contains(&p.x) && (0.0..f64::from(PH)).contains(&p.y);
                 proj.push(if !seen {
@@ -520,7 +572,7 @@ mod tests {
         let mut proj = Vec::new();
         for y in 0..CH {
             for x in 0..CW {
-                let c = lens.undistort(Vec2::new(f64::from(x), f64::from(y)));
+                let c = lens.undistort(Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5));
                 proj.push(match plane.map(c) {
                     Some(p)
                         if (0.0..f64::from(PW)).contains(&p.x)
@@ -553,7 +605,7 @@ mod tests {
         );
         assert_eq!(off(&straightened), 0);
         // The camera's own pixel goes to the projector pixel the scan read there.
-        let p = straightened.to_projector(Vec2::new(100.0, 70.0)).unwrap();
+        let p = straightened.to_projector(Vec2::new(100.5, 70.5)).unwrap();
         assert!(p.distance(corr.get(100, 70).unwrap()) < 1.0, "{p:?}");
         // A lens that bends nothing is no lens.
         let none = LensDistortion::identity(CW, CH);
@@ -571,5 +623,144 @@ mod tests {
             confidence: Vec::new(),
             band: Vec::new(),
         }
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn one_pixel_checker_roundtrip_has_zero_half_pixel_offset_across_invert_screen_and_lens() {
+        let (cw, ch, pw, ph) = (128u32, 96u32, 64u32, 48u32);
+        let wall_in_cam = [
+            Vec2::new(10.0, 8.0),
+            Vec2::new(118.0, 6.0),
+            Vec2::new(120.0, 90.0),
+            Vec2::new(8.0, 86.0),
+        ];
+        let proj_corners = [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(f64::from(pw), 0.0),
+            Vec2::new(f64::from(pw), f64::from(ph)),
+            Vec2::new(0.0, f64::from(ph)),
+        ];
+        let Ok(ideal) = Homography::from_points(wall_in_cam, proj_corners) else {
+            panic!("valid quad");
+        };
+        let true_lens = LensDistortion {
+            k1: -0.20,
+            k2: 0.04,
+            cx: f64::from(cw) * 0.5,
+            cy: f64::from(ch) * 0.5,
+            scale: f64::from(cw.max(ch)) * 0.5,
+        };
+        let code = crate::graycode::GrayCode::new(pw, ph);
+        let mut dec = crate::graycode::Decoder::new(&code, cw, ch);
+        for (idx, frame) in code.frames().iter().enumerate() {
+            let pat = code.render(frame);
+            let photo = crate::Gray::from_fn(cw, ch, |x, y| {
+                let c_obs = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+                let Some(p) = ideal.map(true_lens.undistort(c_obs)) else {
+                    return 10;
+                };
+                if p.x >= 0.0 && p.y >= 0.0 && p.x < f64::from(pw) && p.y < f64::from(ph) {
+                    let v = pat.get(p.x.floor() as u32, p.y.floor() as u32);
+                    if v > 127 {
+                        220
+                    } else {
+                        20
+                    }
+                } else {
+                    10
+                }
+            });
+            dec.add(idx, &photo);
+        }
+        let scan = dec.finish(&crate::graycode::DecodeSettings::default());
+        let corr = &scan.correspondence;
+        let map = corr.invert();
+        let Some(lens_fit) = crate::lens::fit_from_scan(corr) else {
+            panic!("lens fit should succeed");
+        };
+        let Some(exact_wall) = wall_with_lens(corr, Some(&true_lens)) else {
+            panic!("exact-lens wall fit should succeed");
+        };
+        let Some(wall) = wall_with_lens(corr, Some(&lens_fit.lens)) else {
+            panic!("wall fit should succeed");
+        };
+
+        // 1-pixel checker roundtrip through invert + sample, exact-lens wall, and fitted-lens wall.
+        let mut checked = 0usize;
+        let mut invert_matches = 0usize;
+        let mut exact_matches = 0usize;
+        let mut exact_sum_dx = 0.0_f64;
+        let mut exact_sum_dy = 0.0_f64;
+        let mut wall_matches = 0usize;
+        let mut wall_sum_dx = 0.0_f64;
+        let mut wall_sum_dy = 0.0_f64;
+        for py in 6..(ph - 6) {
+            for px in 6..(pw - 6) {
+                let want_bit = (px ^ py) & 1;
+                let p_center = Vec2::new(f64::from(px) + 0.5, f64::from(py) + 0.5);
+
+                let Some(cam_inv) = map.sample(p_center) else {
+                    continue;
+                };
+                let Some(p_inv) = corr.sample(cam_inv) else {
+                    continue;
+                };
+                if ((p_inv.x.floor() as u32) ^ (p_inv.y.floor() as u32)) & 1 == want_bit {
+                    invert_matches += 1;
+                }
+
+                let Some(exact_u) = exact_wall.map.unmap(p_center) else {
+                    panic!("exact unmap failed");
+                };
+                let Some(p_exact) = ideal.map(exact_u) else {
+                    panic!("exact ideal map failed");
+                };
+                exact_sum_dx += p_exact.x - p_center.x;
+                exact_sum_dy += p_exact.y - p_center.y;
+                if ((p_exact.x.floor() as u32) ^ (p_exact.y.floor() as u32)) & 1 == want_bit {
+                    exact_matches += 1;
+                }
+
+                let Some(cam_u) = wall.map.unmap(p_center) else {
+                    panic!("unmap failed");
+                };
+                let cam_obs = lens_fit.lens.distort(cam_u);
+                let Some(p_true) = ideal.map(true_lens.undistort(cam_obs)) else {
+                    panic!("ideal map failed");
+                };
+                wall_sum_dx += p_true.x - p_center.x;
+                wall_sum_dy += p_true.y - p_center.y;
+                if ((p_true.x.floor() as u32) ^ (p_true.y.floor() as u32)) & 1 == want_bit {
+                    wall_matches += 1;
+                }
+                checked += 1;
+            }
+        }
+        assert!(checked > 1000);
+        let exact_dx = exact_sum_dx / checked as f64;
+        let exact_dy = exact_sum_dy / checked as f64;
+        assert!(
+            exact_dx.abs() < 0.08 && exact_dy.abs() < 0.08,
+            "exact-lens mean signed offset ({exact_dx}, {exact_dy}) should be near 0"
+        );
+        let mean_dx = wall_sum_dx / checked as f64;
+        let mean_dy = wall_sum_dy / checked as f64;
+        assert!(
+            mean_dx.abs() < 0.20 && mean_dy.abs() < 0.20,
+            "fitted-lens mean signed offset ({mean_dx}, {mean_dy}) should stay far below 0.5 px"
+        );
+        assert!(
+            invert_matches * 100 >= checked * 95,
+            "invert 1-px checker matched {invert_matches}/{checked}"
+        );
+        assert!(
+            exact_matches * 100 >= checked * 95,
+            "exact-lens 1-px checker matched {exact_matches}/{checked}"
+        );
+        assert!(
+            wall_matches * 100 >= checked * 95,
+            "wall+lens 1-px checker matched {wall_matches}/{checked}"
+        );
     }
 }

@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/homography.rs, crates/lumap-session/src/scan/data.rs, crates/lumap-vision/src/lens.rs]
-depends: [scan-planes-fitted-properly]
+depends: []
 added: 2026-12-15
 ---
 One rule and one lens bend in the whole app. Built here, once; every other stage reads it. Today's

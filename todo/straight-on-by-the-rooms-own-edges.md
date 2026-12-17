@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-session/src/scan/surface/mod.rs]
-depends: [scan-planes-fitted-properly]
+depends: []
 added: 2026-12-15
 ---
 Needs no depth and works on one flat wall, so it can come early.

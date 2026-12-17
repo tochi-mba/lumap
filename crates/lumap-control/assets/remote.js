@@ -32,7 +32,7 @@ const state = {
 };
 const sync = {
   es: null, online: false, locked: false, retry: 0, retryTimer: null, watchdog: null,
-  heardAt: 0, askSince: 0,
+  heardAt: 0, askSince: 0, clientId: null,
 };
 let activeTab = 'show';
 let lastLampMode = 'ambient';
@@ -83,17 +83,27 @@ function toast(text, kind) {
 // ---- sending --------------------------------------------------------------------------
 
 // Sends one request and says so when it did not work. Resolves to whether it did.
-async function post(url, body, quiet) {
+async function post(url, body, quiet, target) {
+  const tap = target ? beginTap(url, body, target, quiet) : null;
+  const headers = { 'content-type': 'application/json', ...(tap ? tap.headers : {}) };
   let res;
   try {
     res = await fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body ?? {}),
+      headers,
+      body: JSON.stringify((tap ? tap.body : body) ?? {}),
     });
   } catch (e) {
+    if (tap) finishTap(tap);
     if (!quiet) toast('Not sent: lumap cannot be reached', 'bad');
     return false;
+  }
+  if (tap) {
+    if (res.status === 202) {
+      awaitTapDone(tap);
+      return true;
+    }
+    finishTap(tap);
   }
   if (res.ok) return true;
   if (res.status === 401) {
@@ -111,8 +121,8 @@ async function post(url, body, quiet) {
   return false;
 }
 
-function setParam(address, value) {
-  return post('/api/param', { address, value });
+function setParam(address, value, target) {
+  return post('/api/param', { address, value }, false, target);
 }
 
 const throttles = new Map();
@@ -226,6 +236,8 @@ function closeStream() {
   if (sync.watchdog !== null) clearInterval(sync.watchdog);
   sync.retryTimer = null;
   sync.watchdog = null;
+  sync.clientId = null;
+  if (typeof clearPendingTaps === 'function') clearPendingTaps();
 }
 
 function online() {
@@ -316,6 +328,9 @@ function connect() {
   on('ask', event => {
     if (typeof applyAsk === 'function') applyAsk(JSON.parse(event.data));
   });
+  on('done', event => {
+    if (typeof applyDone === 'function') applyDone(JSON.parse(event.data));
+  });
   on('ping', () => {});
   on('bye', () => lost('lumap stopped the remote. Waiting for it...'));
   es.onerror = () => {
@@ -327,6 +342,7 @@ function connect() {
 }
 
 function applyState(s) {
+  sync.clientId = s.client || null;
   state.name = s.name || '';
   state.output_names = s.output_names || {};
   state.surface_names = s.surface_names || {};
@@ -441,7 +457,7 @@ function syncControlsList(container, entries) {
       const visBtn = document.createElement('button');
       visBtn.className = isOutputs ? 'vis hold' : 'vis';
       visBtn.setAttribute('aria-label', `${label} on or off`);
-      const flip = () => setParam(toggleAddress, state.params[toggleAddress] === false);
+      const flip = () => setParam(toggleAddress, state.params[toggleAddress] === false, visBtn);
       if (isOutputs) {
         const span = document.createElement('span');
         visBtn.appendChild(span);
@@ -470,9 +486,8 @@ function syncControlsList(container, entries) {
       container.appendChild(row);
     }
     const visBtn = row.children[0];
-    const visLabel = visBtn.querySelector?.('span') || visBtn;
     const isOn = visible !== false;
-    visLabel.textContent = isOn ? 'On' : 'Off';
+    setButtonText(visBtn, isOn ? 'On' : 'Off');
     visBtn.classList.toggle('off', !isOn);
     setLit(visBtn, isOn);
     visBtn.setAttribute('aria-label', `${label} on or off`);
@@ -513,7 +528,7 @@ function syncCueList(container, cues, currentIndex) {
       const goBtn = document.createElement('button');
       goBtn.textContent = 'GO';
       goBtn.className = 'chip';
-      onTap(goBtn, () => post('/api/cue/go', { id: c.id }), 20);
+      onTap(goBtn, () => post('/api/cue/go', { id: c.id }, false, goBtn), 20);
       row.append(meta, goBtn);
       byId.set(c.id, row);
     }
@@ -538,11 +553,11 @@ function renderChrome() {
   const bo = $('blackout');
   bo.classList.toggle('live', dark);
   bo.setAttribute('aria-pressed', dark ? 'true' : 'false');
-  $('blackout-label').textContent = dark ? 'BLACKOUT ON - hold to release' : 'Hold to Blackout';
+  setButtonText(bo, dark ? 'BLACKOUT ON - hold to release' : 'Hold to Blackout');
   const rec = $('record');
   rec.classList.toggle('live', state.recording);
   rec.setAttribute('aria-pressed', String(!!state.recording));
-  rec.textContent = state.recording ? 'REC - Stop' : 'Record';
+  setButtonText(rec, state.recording ? 'REC - Stop' : 'Record');
   if (sync.online) setStatus(state.name || 'connected');
   $('wall-line').hidden = !state.wall;
   $('wall-line').textContent = state.wall;
@@ -589,11 +604,11 @@ function formatClock(seconds) {
 // A running show's place: Pause or Resume, and the bar to scrub it with.
 function renderTransport() {
   const t = state.transport;
-  $('thumb-pause').textContent = t?.paused ? 'Resume show' : 'Pause show';
+  setButtonText($('thumb-pause'), t?.paused ? 'Resume show' : 'Pause show');
   $('transport-card').hidden = !t;
   if (!t) return;
   const pause = $('transport-pause');
-  pause.textContent = t.paused ? 'Resume show' : 'Pause show';
+  setButtonText(pause, t.paused ? 'Resume show' : 'Pause show');
   setLit(pause, t.paused);
   const bar = $('transport-position');
   const length = Number.isFinite(t.length) && t.length > 0 ? t.length : null;
@@ -605,133 +620,8 @@ function renderTransport() {
   $('transport-time').textContent = formatClock(t.position);
 }
 
-const boardSeen = new Map(); // what each Message board widget said when last shown
-function renderBoards() {
-  const boards = Object.entries(state.params || {}).flatMap(([address, text]) => {
-    const m = address.match(/^\/source\/(.+)\/text$/);
-    return m && typeof text === 'string' ? [{ id: m[1], text }] : [];
-  });
-  const pick = $('board-pick'), box = $('board-text'), ids = boards.map(b => b.id);
-  [$('board-card').hidden, $('board-pick-row').hidden] = [!ids.length, ids.length < 2];
-  if ([...pick.children].map(o => o.value).join('\n') !== ids.join('\n')) {
-    const keep = pick.value;
-    pick.replaceChildren(...ids.map(id => Object.assign(document.createElement('option'), { value: id, textContent: id })));
-    pick.value = ids.includes(keep) ? keep : (ids[0] || '');
-  } else if (!ids.includes(pick.value) && ids.length) pick.value = ids[0];
-  const board = boards.find(b => b.id === pick.value);
-  if (board && document.activeElement !== box && boardSeen.get(board.id) !== board.text) {
-    boardSeen.set(board.id, board.text); // what the wall says, unless someone is typing
-    box.value = board.text;
-  }
-}
-// The style packs lumap has, as it lists them (`style_packs`), after the default.
-function renderPacks() {
-  const pick = $('ambient-style-pack');
-  const packs = (Array.isArray(state.style_packs) ? state.style_packs : []).filter(p => p && p.name);
-  const want = [['none', 'Default'], ...packs.map(p => [p.name, p.label || p.name])];
-  if ([...pick.children].map(o => `${o.value}=${o.textContent}`).join('\n') === want.map(w => w.join('=')).join('\n')) return;
-  pick.replaceChildren(...want.map(([value, textContent]) => Object.assign(document.createElement('option'), { value, textContent })));
-}
-function renderAmbient() {
-  const a = state.ambient;
-  const sound = !!(a && a.has_sound);
-  $('ambient').hidden = !a;
-  $('ambient-hold').hidden = !a;
-  $('ambient-enabled').hidden = !a;
-  $('ambient-level-row').hidden = !a;
-  $('ambient-pack-row').hidden = !a;
-  $('ambient-sound').hidden = !sound;
-  $('ambient-sound-level-row').hidden = !sound;
-  $('ambient-empty').hidden = !!a;
-  $('ambient-presence-row').hidden = !(a && a.presence_state);
-  $('ambient-presence').textContent = a && a.presence_state ? `Somebody in the room: ${a.presence_state}` : '';
-  $('ambient-override-row').hidden = !(a && a.override);
-  $('ambient-override-line').textContent = a && a.override
-    ? (a.override_line || 'Manual override active -- automation paused.') : '';
-  $('ambient-state').textContent = a ? (a.showing ? 'live' : 'idle') : '';
-  if (!a) return;
-  const ambient = $('ambient');
-  setLit(ambient, a.showing);
-  ambient.textContent = a.showing
-    ? 'Turn the scene off'
-    : a.next_in != null ? `Scene comes back in ${Math.ceil(a.next_in)} s: now` : 'Show ambient';
-  // Held means held off the wall, so the words say what the next press does.
-  setLit($('ambient-hold'), a.held);
-  $('ambient-hold').textContent = a.held ? 'Let the scene come back' : 'Keep the scene off';
-  setLit($('ambient-enabled'), a.enabled);
-  renderPacks();
-  $('ambient-style-pack').value = a.style_pack || 'none';
-  showRange('ambient-level', 'ambient-level-pct', '/ambient/level', a.level ?? 1);
-  if (sound) {
-    setLit($('ambient-sound'), a.sound);
-    $('ambient-sound').textContent = a.sound ? 'Ambient sound: On' : 'Ambient sound: Muted';
-    showRange('ambient-sound-level', 'ambient-sound-level-pct', '/ambient/sound_level', a.sound_level ?? 0.8);
-  }
-}
-
-// The edges of the room the scans found, each a switch: pressed means lit. One lit by a surface
-// somebody made themselves is shown and left alone.
-let edgesShown = '[]';
-function renderEdges() {
-  const edges = Array.isArray(state.room_edges) ? state.room_edges : [];
-  if (JSON.stringify(edges) === edgesShown) return; // a button under a finger stays
-  edgesShown = JSON.stringify(edges);
-  $('edges').replaceChildren(...edges.map(e => {
-    const b = Object.assign(document.createElement('button'), { textContent: `${e.name}: ${e.on ? 'on' : 'off'}`, disabled: !!e.yours });
-    b.classList.add('chip');
-    setLit(b, e.on);
-    onTap(b, () => post('/api/room/edge', { projector: e.projector, id: e.id, on: !e.on }));
-    return b;
-  }));
-  const on = edges.filter(e => e.on).length;
-  $('edges-state').textContent = on ? `${on} lit` : '';
-  $('edges-card').hidden = !edges.length;
-}
-
-// The lamp's colour as #rrggbb: the one value lumap publishes, or its three channels.
-function lampHex(p) {
-  const rgb = p['/lightbar/rgb'];
-  if (typeof rgb === 'string' && /^#[0-9a-f]{6}$/i.test(rgb)) return rgb.toLowerCase();
-  const byte = (v, fallback) => {
-    const unit = typeof v === 'number' ? v : fallback;
-    return Math.max(0, Math.min(255, Math.round(unit * 255))).toString(16).padStart(2, '0');
-  };
-  return `#${byte(p['/lightbar/r'], 232 / 255)}${byte(p['/lightbar/g'], 111 / 255)}${byte(p['/lightbar/b'], 44 / 255)}`;
-}
-
-function renderLamp() {
-  const p = state.params;
-  const hasLamp = state.has_lamp !== undefined
-    ? !!state.has_lamp
-    : (Object.keys(p).length === 0 || Object.keys(p).some(k => k.startsWith('/lightbar/')));
-  $('lamp-card').hidden = !hasLamp;
-  $('thumb-lamp').hidden = !hasLamp;
-  const dark = !!p['/show/blackout'];
-  $('lamp-blackout-note').hidden = !dark;
-  $('lamp-controls').classList.toggle('dimmed', dark);
-  $('lamp-state').textContent = dark ? 'blackout' : '';
-  const mode = String(p['/lightbar/mode'] || '');
-  let wire = '';
-  document.querySelectorAll('#lamp-modes button').forEach(btn => {
-    const match = btn.dataset.modeLabel === mode || btn.dataset.modeWire === mode;
-    setLit(btn, match);
-    if (match) wire = btn.dataset.modeWire;
-  });
-  if (wire && wire !== 'off') lastLampMode = wire;
-  const thumb = $('thumb-lamp');
-  thumb.textContent = wire === 'off' ? 'Lamp on' : 'Lamp off';
-  thumb.dataset.next = wire === 'off' ? lastLampMode : 'off';
-  const effect = String(p['/lightbar/effect'] || '');
-  document.querySelectorAll('#lamp-effects button').forEach(btn => {
-    setLit(btn, btn.dataset.effectLabel === effect || btn.dataset.effectWire === effect);
-  });
-  showRange('lamp-brightness', 'lamp-brightness-pct', '/lightbar/brightness', p['/lightbar/brightness'] ?? 1);
-  if (!held('/lightbar/rgb')) {
-    const hex = lampHex(p);
-    $('lamp-color').value = hex;
-    $('lamp-color-hex').textContent = hex;
-  }
-}
+// Room, board, ambient, edge and lamp renderers live in remote-companion.js alongside
+// tap tracking and bindRoom().
 
 function render() {
   renderChrome();
@@ -911,17 +801,17 @@ async function submitPin() {
 
 function bindShow() {
   document.querySelectorAll('.tab').forEach(btn => onTap(btn, () => switchTab(btn.dataset.tab)));
-  onTap($('go'), () => post('/api/cue/go', {}), 20);
-  cancelStopHold = bindHold($('stop-show'), () => post('/api/cue/stop', {}),
+  onTap($('go'), () => post('/api/cue/go', {}, false, $('go')), 20);
+  cancelStopHold = bindHold($('stop-show'), () => post('/api/cue/stop', {}, false, $('stop-show')),
     () => 'Stop the show and music?', () => 'Keep holding to stop the show and music');
-  onTap($('thumb-pause'), () => setParam(state.transport?.paused ? '/cue/resume' : '/cue/pause', true), 12);
+  onTap($('thumb-pause'), () => setParam(state.transport?.paused ? '/cue/resume' : '/cue/pause', true, $('thumb-pause')), 12);
   onTap($('record'), () => {
-    if (!state.recording || confirm('Stop recording?')) setParam('/record/active', !state.recording);
+    if (!state.recording || confirm('Stop recording?')) setParam('/record/active', !state.recording, $('record'));
   });
   bindRange($('master'), '/show/master', $('master-pct'));
   onTap($('transport-pause'), () => {
     const paused = !!(state.transport && state.transport.paused);
-    setParam(paused ? '/cue/resume' : '/cue/pause', true);
+    setParam(paused ? '/cue/resume' : '/cue/pause', true, $('transport-pause'));
   }, 12);
   // The bar shows the finger's place while it moves and seeks once, where it is let go.
   const bar = $('transport-position');
@@ -934,7 +824,7 @@ function bindShow() {
     release('transport');
   });
   $('board-pick').addEventListener('change', () => { boardSeen.clear(); renderBoards(); });
-  onTap($('board-send'), () => setParam(`/source/${$('board-pick').value}/text`, $('board-text').value));
+  onTap($('board-send'), () => setParam(`/source/${$('board-pick').value}/text`, $('board-text').value, $('board-send')));
   $('pin-submit').addEventListener('click', submitPin);
   $('pin-input').addEventListener('keydown', event => {
     if (event.key === 'Enter') submitPin();
@@ -971,7 +861,7 @@ function boot() {
   bindCompanion();
   bindGame();
   cancelBlackoutHold = bindHold($('blackout'),
-    () => setParam('/show/blackout', !state.params['/show/blackout']),
+    () => setParam('/show/blackout', !state.params['/show/blackout'], $('blackout')),
     () => state.params['/show/blackout'] ? 'Release the blackout?' : 'Black out the show?',
     () => state.params['/show/blackout'] ? 'Keep holding to release the blackout' : 'Keep holding to black out');
   bindPage();

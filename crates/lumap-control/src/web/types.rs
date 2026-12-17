@@ -3,6 +3,7 @@
 use lumap_core::params::{ParamPatch, ParamValue};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// What the page shows.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -184,6 +185,42 @@ pub struct RemoteCue {
     pub fade: f64,
 }
 
+/// Sends a tracked phone tap's outcome (`ok` or refusal sentence) back to that phone's SSE
+/// stream as `event: done`.
+#[derive(Clone)]
+pub struct ActionReply {
+    /// Action id chosen by the phone.
+    pub id: String,
+    stream: Option<String>,
+    hub: Arc<super::stream::Hub>,
+}
+
+impl ActionReply {
+    pub(super) fn new(hub: Arc<super::stream::Hub>, stream: Option<String>, id: String) -> Self {
+        Self { id, stream, hub }
+    }
+
+    /// Sends `event: done` with `Ok(())` or the refusal reason `Err(why)`.
+    pub fn finish(self, result: Result<(), String>) {
+        self.hub.send_done(self.stream.as_deref(), &self.id, result);
+    }
+}
+
+impl std::fmt::Debug for ActionReply {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ActionReply")
+            .field("id", &self.id)
+            .field("stream", &self.stream)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PartialEq for ActionReply {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && self.stream == other.stream
+    }
+}
+
 /// Something the page asked for.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RemoteCommand {
@@ -253,9 +290,20 @@ pub enum RemoteCommand {
     /// A canonical command from an MCP client (`show` / `studio` profiles), run through the
     /// command bus as the MCP actor so its scope and live-show policy apply.
     Bus(lumap_core::command::Command),
+    /// A canonical command from an MCP client whose execution outcome is awaited and returned
+    /// to the caller (`ok` or `isError: true` with the refusal sentence).
+    BusCall(crate::mcp_tools::BusRequest),
     /// An MCP client's `lumap_preview`: try the command without running it and answer with the
     /// dry-run verdict, the diff and the ghost outlines.
     Preview(crate::mcp_preview::PreviewRequest),
+    /// A phone remote command carrying an action id whose outcome must be reported back on
+    /// that phone's event stream (`event: done`).
+    Tracked {
+        /// The command to execute.
+        command: Box<RemoteCommand>,
+        /// Sends `event: done` to the originating SSE stream.
+        reply: ActionReply,
+    },
 }
 
 #[derive(Debug, Deserialize)]

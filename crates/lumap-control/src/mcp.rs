@@ -25,6 +25,26 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// MCP JSON-RPC protocol version advertised during `initialize`.
 pub const MCP_PROTOCOL_VERSION: &str = "2024-11-05";
 
+/// Waiting half of an MCP call that needs the editor thread (`lumap_preview` or a bus command).
+#[derive(Debug, Clone)]
+pub enum McpWait {
+    /// A `lumap_preview` dry run (up to [`crate::mcp_preview::PREVIEW_TIMEOUT`]).
+    Preview(crate::mcp_preview::PreviewWait),
+    /// A canonical command executed through the bus (up to [`crate::mcp_tools::BUS_TIMEOUT`]).
+    Bus(crate::mcp_tools::BusWait),
+}
+
+impl McpWait {
+    /// Waits for the editor's answer up to this call's timeout.
+    #[must_use]
+    pub fn finish(&self) -> Value {
+        match self {
+            Self::Preview(wait) => wait.finish(crate::mcp_preview::PREVIEW_TIMEOUT),
+            Self::Bus(wait) => wait.finish(crate::mcp_tools::BUS_TIMEOUT),
+        }
+    }
+}
+
 /// Result of handling one MCP JSON-RPC 2.0 HTTP/stdio message.
 #[derive(Debug, Clone)]
 pub struct McpOutcome {
@@ -37,30 +57,33 @@ pub struct McpOutcome {
     /// A `lumap_preview` call waiting for the editor's answer: [`McpOutcome::deliver`] fills
     /// `response` from it.
     pub preview: Option<crate::mcp_preview::PreviewWait>,
+    /// A `lumap_<command>` bus call waiting for the editor to execute it and report success or
+    /// the refusal sentence.
+    pub bus: Option<crate::mcp_tools::BusWait>,
 }
 
 impl McpOutcome {
     /// Hands the queued commands to `send` (the editor's queue) and returns the response to send
-    /// back, waiting up to [`crate::mcp_preview::PREVIEW_TIMEOUT`] for a preview's answer.
+    /// back, waiting for any pending preview or bus execution.
     pub fn deliver(self, send: impl FnMut(RemoteCommand)) -> Option<Value> {
         match self.hand_off(send) {
             Ok(response) => response,
-            Err(wait) => Some(wait.finish(crate::mcp_preview::PREVIEW_TIMEOUT)),
+            Err(wait) => Some(wait.finish()),
         }
     }
 
     /// Hands the queued commands to `send` without waiting: the response to send back now, or
-    /// (as `Err`) the preview still waiting for the editor, for whoever can afford to wait.
-    pub fn hand_off(
-        self,
-        mut send: impl FnMut(RemoteCommand),
-    ) -> Result<Option<Value>, crate::mcp_preview::PreviewWait> {
+    /// (as `Err`) the call still waiting for the editor, for whoever can afford to wait.
+    pub fn hand_off(self, mut send: impl FnMut(RemoteCommand)) -> Result<Option<Value>, McpWait> {
         for c in self.commands {
             send(c);
         }
-        match self.preview {
-            Some(wait) => Err(wait),
-            None => Ok(self.response),
+        if let Some(wait) = self.preview {
+            Err(McpWait::Preview(wait))
+        } else if let Some(wait) = self.bus {
+            Err(McpWait::Bus(wait))
+        } else {
+            Ok(self.response)
         }
     }
 }
@@ -239,6 +262,7 @@ pub fn handle_json_rpc_profile(
                 )),
                 commands: Vec::new(),
                 preview: None,
+                bus: None,
             };
         }
     };
@@ -254,6 +278,7 @@ pub fn handle_json_rpc_profile(
             )),
             commands: Vec::new(),
             preview: None,
+            bus: None,
         };
     };
 
@@ -264,6 +289,7 @@ pub fn handle_json_rpc_profile(
             response: None,
             commands: Vec::new(),
             preview: None,
+            bus: None,
         };
     };
 
@@ -284,18 +310,21 @@ pub fn handle_json_rpc_profile(
             )),
             commands: Vec::new(),
             preview: None,
+            bus: None,
         },
         "ping" => McpOutcome {
             status: 200,
             response: Some(rpc_ok(&id_val, &json!({}))),
             commands: Vec::new(),
             preview: None,
+            bus: None,
         },
         "tools/list" => McpOutcome {
             status: 200,
             response: Some(rpc_ok(&id_val, &json!({ "tools": tool_list(profile) }))),
             commands: Vec::new(),
             preview: None,
+            bus: None,
         },
         "tools/call" => handle_tools_call(&id_val, &params, state, view_png, profile),
         other => McpOutcome {
@@ -307,7 +336,21 @@ pub fn handle_json_rpc_profile(
             )),
             commands: Vec::new(),
             preview: None,
+            bus: None,
         },
+    }
+}
+
+fn tool_error_outcome(id_val: &Value, why: &str) -> McpOutcome {
+    McpOutcome {
+        status: 200,
+        response: Some(rpc_ok(
+            id_val,
+            &json!({ "isError": true, "content": [{ "type": "text", "text": why }] }),
+        )),
+        commands: Vec::new(),
+        preview: None,
+        bus: None,
     }
 }
 
@@ -324,6 +367,7 @@ fn handle_tools_call(
             response: Some(rpc_error(id_val, -32602, "tools/call requires string name")),
             commands: Vec::new(),
             preview: None,
+            bus: None,
         };
     };
     let args = params
@@ -333,8 +377,22 @@ fn handle_tools_call(
     if name == crate::mcp_preview::PREVIEW_TOOL {
         return start_preview(id_val, &args, profile);
     }
-    let called = match crate::mcp_tools::call_generated(profile, name, &args, state) {
-        Ok(Some(done)) => Ok(done),
+    match crate::mcp_tools::parse_command(profile, name, &args) {
+        Ok(Some(cmd)) => {
+            let (queued, wait) = crate::mcp_tools::start_bus(id_val, cmd);
+            return McpOutcome {
+                status: 200,
+                response: None,
+                commands: vec![queued],
+                preview: None,
+                bus: Some(wait),
+            };
+        }
+        Ok(None) => {}
+        Err(why) => return tool_error_outcome(id_val, &why),
+    }
+    let called = match crate::mcp_tools::call_query(profile, name, state) {
+        Ok(Some(res)) => Ok((res, Vec::new())),
         Ok(None) => call_tool(name, &args, state, view_png),
         Err(why) => Err(why),
     };
@@ -344,19 +402,9 @@ fn handle_tools_call(
             response: Some(rpc_ok(id_val, &result)),
             commands,
             preview: None,
+            bus: None,
         },
-        Err(why) => McpOutcome {
-            status: 200,
-            response: Some(rpc_ok(
-                id_val,
-                &json!({
-                    "isError": true,
-                    "content": [{ "type": "text", "text": why }]
-                }),
-            )),
-            commands: Vec::new(),
-            preview: None,
-        },
+        Err(why) => tool_error_outcome(id_val, &why),
     }
 }
 
@@ -370,17 +418,10 @@ fn start_preview(id_val: &Value, args: &Value, profile: McpProfile) -> McpOutcom
                 response: None,
                 commands: vec![queued],
                 preview: Some(wait),
+                bus: None,
             }
         }
-        Err(why) => McpOutcome {
-            status: 200,
-            response: Some(rpc_ok(
-                id_val,
-                &json!({"isError": true, "content": [{ "type": "text", "text": why }]}),
-            )),
-            commands: Vec::new(),
-            preview: None,
-        },
+        Err(why) => tool_error_outcome(id_val, &why),
     }
 }
 

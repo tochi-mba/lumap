@@ -8,11 +8,17 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [0.16.0] - 2026-12-17
 
+### Added
+
+- Plain-language status feedback on the phone remote: every non-slider tap sends an action ID, shows `"sent"` until the app finishes or refuses it, and warns `"lumap is busy"` after 2 seconds if unacknowledged.
+
 ### Changed
 
 - Unified the Studio visual palette, tokens, and controls across Welcome, Rig, Design, Ambient, Interactive, Perform, Show mode, Scan, Walkaround, Companion, Projectors, Chooser, and Dialogs with custom accessible toggle switches, clear hover/focus/active states, compact `<960px` panel restore, Escape modal handling, and a machine-checked UI control audit (`every_control_tests`).
-- Hardened the phone remote web server (atomic per-connection TLS relay headers, strict slow-request / chunked-body guards, cached LAN interface lookup, active contact summary, and fixed PIN backoff) and aligned every phone remote control with app display names, hold guards, `aria-pressed` state, lamp hiding when absent, and Say retry preservation.
+- Hardened the phone remote web server (atomic per-connection TLS relay headers, strict slow-request / chunked-body guards, isolated guest pairing rate limits, early SSE/upload cleanup so stalled connections never hang live control, cached LAN interface lookup, active contact summary, and fixed PIN backoff) and aligned every phone remote control with app display names, hold guards, `aria-pressed` state, lamp hiding when absent, and Say retry preservation.
 - Added `"My phone can't open it"` diagnostics in Controllers with one-click Private-network Windows Firewall repair/removal, Windows Mobile Hotspot shortcut, installer firewall opt-in task + uninstall cleanup, and unchecked PATH opt-in by default.
+- Improved projector calibration, surface finding, and safety checks: normalized weighted IRLS homography fitting with unified pixel centers, ray-occluded studio box shadows, interior plane mapping for `from_camera`, walkaround spot safety checks without stalling, and tighter `xtask screen-words` prose/wrap gap detection.
+- Ensured AI Companion view redacts private/camera-watching images from screenshots and tools until explicitly shared, and ensured wall clocks wait for the local time zone helper before rendering time-sensitive widgets.
 
 ## [0.15.0] - 2026-12-15
 

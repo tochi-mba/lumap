@@ -683,18 +683,20 @@ fn ten_failures_across_different_phones_rotate_the_pin_without_false_cooldown() 
     let now = Instant::now();
     let phone_a = [192, 0, 2, 10].into();
     let phone_b = [192, 0, 2, 11].into();
+    let phone_c = [192, 0, 2, 12].into();
     for _ in 0..4 {
         assert_eq!(auth.pair_pin(phone_a, "wrong", now), Ok(false));
     }
     // 4 failures must not trigger the 5-failure cooldown; phone_a is NOT blocked yet.
-    for _ in 0..6 {
+    for _ in 0..5 {
         assert_eq!(auth.pair_pin(phone_b, "wrong", now), Ok(false));
     }
+    assert_eq!(auth.pair_pin(phone_c, "wrong", now), Ok(false));
     let rotated = auth.pin();
     assert_ne!(original, rotated);
     // phone_a can immediately pair with the new PIN because it only had 4 failures.
     assert_eq!(auth.pair_pin(phone_a, &rotated, now), Ok(true));
-    // phone_b had >= 5 failures so it is still cooled down.
+    // phone_b reached 5 failures so it is still cooled down.
     assert!(auth.pair_pin(phone_b, &rotated, now).is_err());
 }
 
@@ -734,4 +736,163 @@ fn tls_relay_header_roundtrips_ipv4_and_ipv6() {
     let mut bad = intake::encode_relay_header(v4);
     bad[0] = b'X';
     assert_eq!(intake::decode_relay_header(&bad), None);
+}
+
+#[test]
+fn unauthenticated_stalled_upload_returns_401_drops_socket_and_never_delays_go_or_shutdown() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = local(&server);
+    let (tx, rx) = channel();
+    server.wake.attach(|| {
+        Box::new(move || {
+            let _ = tx.send(());
+        })
+    });
+    let mut stalled = TcpStream::connect(addr).unwrap();
+    stalled
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    write!(
+        stalled,
+        "POST /api/param HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nContent-Length: 2048\r\n\r\n{{"
+    )
+    .unwrap();
+
+    // Unauthenticated 2 KB stalled body receives 401 and has its socket closed immediately.
+    let mut raw = Vec::new();
+    let replied_in = Instant::now();
+    stalled.read_to_end(&mut raw).unwrap();
+    assert!(
+        replied_in.elapsed() < Duration::from_secs(2),
+        "401 + socket drop took {:?}",
+        replied_in.elapsed()
+    );
+    let text = String::from_utf8_lossy(&raw);
+    assert!(text.starts_with("HTTP/1.1 401"), "{text}");
+
+    // Another phone's GO lands without delay, and Drop returns in under 200 ms even with an
+    // authenticated stalled socket open.
+    let mut auth_stalled = TcpStream::connect(addr).unwrap();
+    write!(
+        auth_stalled,
+        "POST /api/param HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {}\r\nContent-Type: application/json\r\nContent-Length: 2048\r\n\r\n{{",
+        server.token()
+    )
+    .unwrap();
+    let start = Instant::now();
+    assert_eq!(
+        http(addr, "POST", "/api/cue/go", &bearer(server.token()), "{}").0,
+        200
+    );
+    rx.recv_timeout(Duration::from_secs(1)).unwrap();
+    assert_eq!(server.drain().len(), 1);
+    assert!(start.elapsed() < Duration::from_secs(2));
+    let stopping = Instant::now();
+    drop(server);
+    assert!(stopping.elapsed() < Duration::from_millis(200));
+    drop(auth_stalled);
+}
+
+#[test]
+fn twenty_guest_wrong_pin_requests_end_in_429_and_another_ip_still_pairs() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = local(&server);
+    let guest = server.role_token(RemoteRole::Guest).to_string();
+    let wrong = if server.pin() == "000000" {
+        "000001"
+    } else {
+        "000000"
+    };
+    let mut last_status = 0;
+    for i in 0..20 {
+        let body = json!({ "pin": wrong, "token": guest }).to_string();
+        let (status, _, _) = http(addr, "POST", "/api/pair", "", &body);
+        last_status = status;
+        if i < 5 {
+            assert_eq!(status, 401, "attempt {i}");
+        } else {
+            assert_eq!(status, 429, "attempt {i}");
+        }
+    }
+    assert_eq!(last_status, 429);
+
+    let owner_ip: std::net::IpAddr = [192, 0, 2, 42].into();
+    let (status, _, body, cookie) = handle_pair(
+        owner_ip,
+        &server.auth,
+        true,
+        &json!({ "pin": server.pin() }).to_string(),
+    );
+    assert_eq!(status, 200);
+    assert_eq!(body, r#"{"ok":true,"role":"full"}"#);
+    assert!(cookie.unwrap().contains(server.token()));
+}
+
+#[test]
+fn tracked_taps_return_202_and_deliver_targeted_sse_done_events() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = local(&server);
+    server.publish(show("Live", 1.0));
+    let auth = bearer(server.token());
+
+    let mut phone1 = Events::open(addr, "/api/v1/events", &auth);
+    let state1 = phone1.event("state");
+    let client1 = state1["client"].as_str().unwrap().to_string();
+
+    let mut phone2 = Events::open(addr, "/api/v1/events", &auth);
+    let state2 = phone2.event("state");
+    let client2 = state2["client"].as_str().unwrap().to_string();
+    assert_ne!(client1, client2);
+
+    // Without action id, POST stays 200.
+    let (st, _, body) = http(addr, "POST", "/api/cue/go", &auth, "{}");
+    assert_eq!((st, body.as_str()), (200, r#"{"ok":true}"#));
+    for _ in 0..50 {
+        if !server.drain().is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    // With action_id + X-Lumap-Client, POST returns 202 {"id"} and routes done only to phone1.
+    let hdrs1 = format!("{auth}X-Lumap-Client: {client1}\r\n");
+    let (st, _, body) = http(
+        addr,
+        "POST",
+        "/api/cue/go",
+        &hdrs1,
+        r#"{"action_id":"tap-9"}"#,
+    );
+    assert_eq!(st, 202);
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap(),
+        json!({"id": "tap-9"})
+    );
+
+    let mut tracked = None;
+    for _ in 0..200 {
+        for cmd in server.drain() {
+            if let RemoteCommand::Tracked { command, reply } = cmd {
+                tracked = Some((command, reply));
+                break;
+            }
+        }
+        if tracked.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let (command, reply) = tracked.unwrap();
+    assert_eq!(*command, RemoteCommand::CueGo(None));
+    reply.finish(Err("No next cue".into()));
+
+    assert_eq!(
+        phone1.event("done"),
+        json!({"id": "tap-9", "ok": false, "error": "No next cue"})
+    );
+    // phone2 never receives phone1's done event; it only sees a normal patch when state changes.
+    server.publish(show("Live", 0.5));
+    let patch2 = phone2.event("patch");
+    assert_eq!(patch2, json!({ "params": { "/show/master": 0.5 } }));
+    assert!(!phone2.seen.contains("event: done"), "{}", phone2.seen);
 }

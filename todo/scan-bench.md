@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-app/src/editor/scan/closer/mod.rs, .claude/skills/lumap-show/references/fitting.md, crates/lumap-vision/src/shift.rs, crates/lumap-session/src/follow.rs, crates/lumap-vision/src/align/tests.rs, crates/lumap-vision/src/studio.rs]
-depends: [scan-check-first-aid]
+depends: []
 added: 2026-12-15
 ---
 Nothing in this pipeline can be judged without it, and its first third is enough to start: the 3D

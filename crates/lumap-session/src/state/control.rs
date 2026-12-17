@@ -512,8 +512,173 @@ impl Editor {
         req.reply(answer);
     }
 
-    /// Drains remote commands and publishes the current state to the page.
+    /// Executes one queued [`RemoteCommand`] through the command bus and returns whether it
+    /// changed live state (`Ok(true)`), succeeded without changing state (`Ok(false)`), or was
+    /// refused with a plain-language reason (`Err(reason)`).
     #[allow(clippy::too_many_lines)]
+    fn run_remote_command(&mut self, command: RemoteCommand, now: f64) -> Result<bool, String> {
+        match command {
+            RemoteCommand::Tracked { command, reply } => {
+                let res = self.run_remote_command(*command, now);
+                let done = match &res {
+                    Ok(_) => Ok(()),
+                    Err(why) => Err(why.clone()),
+                };
+                reply.finish(done);
+                res
+            }
+            RemoteCommand::BusCall(req) => {
+                let res = self.dispatch(
+                    lumap_core::command::CommandEnvelope::new(
+                        lumap_core::command::Actor::Mcp,
+                        req.command.clone(),
+                    ),
+                    now,
+                );
+                match res {
+                    Ok(outcome) => {
+                        let changed = outcome.changed;
+                        let mut val = serde_json::json!({
+                            "ok": true,
+                            "command": outcome.command_id,
+                            "says": outcome.says,
+                            "changed": outcome.changed,
+                        });
+                        if let Some(msg) = outcome.message {
+                            val["message"] = serde_json::Value::String(msg);
+                        }
+                        req.reply(Ok(val));
+                        Ok(changed)
+                    }
+                    Err(why) => {
+                        req.reply(Err(why.clone()));
+                        Err(why)
+                    }
+                }
+            }
+            RemoteCommand::Param(p) => self
+                .dispatch(
+                    lumap_core::command::CommandEnvelope::new(
+                        lumap_core::command::Actor::PhoneRemote,
+                        lumap_core::command::Command::SetParam {
+                            address: p.address.to_string(),
+                            value: p.value,
+                        },
+                    ),
+                    now,
+                )
+                .map(|o| o.changed),
+            RemoteCommand::Bus(command) => self
+                .dispatch(
+                    lumap_core::command::CommandEnvelope::new(
+                        lumap_core::command::Actor::Mcp,
+                        command,
+                    ),
+                    now,
+                )
+                .map(|o| o.changed),
+            RemoteCommand::Preview(req) => {
+                self.answer_preview(req, now);
+                Ok(false)
+            }
+            RemoteCommand::CueGo(id) => self
+                .dispatch(
+                    lumap_core::command::CommandEnvelope::new(
+                        lumap_core::command::Actor::PhoneRemote,
+                        lumap_core::command::Command::GoCue { id },
+                    ),
+                    now,
+                )
+                .map(|o| o.changed),
+            RemoteCommand::CueStop => self
+                .dispatch(
+                    lumap_core::command::CommandEnvelope::new(
+                        lumap_core::command::Actor::PhoneRemote,
+                        lumap_core::command::Command::StopShow,
+                    ),
+                    now,
+                )
+                .map(|o| o.changed),
+            RemoteCommand::Notify {
+                topic,
+                title,
+                body,
+                color,
+            } => {
+                if color.is_some() {
+                    let mut n = lumap_core::rules::Notification::new(&topic, &title, &body);
+                    n.color = color;
+                    self.receive_notice(super::notify::NoticeOrigin::Web, n, None, now);
+                    Ok(true)
+                } else {
+                    self.dispatch(
+                        lumap_core::command::CommandEnvelope::new(
+                            lumap_core::command::Actor::PhoneRemote,
+                            lumap_core::command::Command::DispatchNotification {
+                                topic,
+                                title,
+                                body,
+                            },
+                        ),
+                        now,
+                    )
+                    .map(|o| o.changed)
+                }
+            }
+            RemoteCommand::Companion(cmd) => {
+                if self.apply_companion_command(cmd) {
+                    Ok(true)
+                } else {
+                    Err("The AI Companion could not do that right now.".into())
+                }
+            }
+            RemoteCommand::CompanionAmbient(op) => {
+                if self.apply_companion_ambient(&op) {
+                    Ok(true)
+                } else {
+                    Err("Could not change the ambient scene.".into())
+                }
+            }
+            RemoteCommand::GameInput {
+                steer,
+                pointer_x,
+                launch,
+                restart,
+                steer_y,
+                pointer_y,
+            } => {
+                let now = std::time::Instant::now();
+                let high = self.apply_phone_height(steer_y, pointer_y, now);
+                Ok(self.apply_phone_gamepad(steer, pointer_x, launch, restart, now) || high)
+            }
+            RemoteCommand::RoomLightLux(lux) => {
+                self.room_light = Some(lumap_sources::room_light::RoomLightReading::from_lux(lux));
+                Ok(true)
+            }
+            RemoteCommand::RoomEdge { projector, id, on } => {
+                let did = self.switch_room_edge(&projector, &id, on);
+                if let Err(why) = &did {
+                    self.status.clone_from(why);
+                }
+                self.remote_dirty = true;
+                did.map(|_| true)
+            }
+            RemoteCommand::AmbientStylePack(pack) => {
+                self.ambient_settings(|a| a.style_pack = pack);
+                Ok(true)
+            }
+            other @ (RemoteCommand::AssistantAsk(_)
+            | RemoteCommand::AssistantApprove { .. }
+            | RemoteCommand::AssistantStop
+            | RemoteCommand::AssistantUndo) => {
+                self.pending_phone_assistant.push(other);
+                self.remote_dirty = true;
+                Ok(true)
+            }
+        }
+    }
+
+    /// Drains remote commands and publishes the current state to the page.
     pub fn poll_remote(&mut self, now: f64) -> usize {
         let picked = self.remote_host;
         let port = match &mut self.remote {
@@ -529,117 +694,7 @@ impl Editor {
         };
         let mut n = 0;
         for c in commands {
-            let ok = match c {
-                RemoteCommand::Param(p) => self
-                    .dispatch(
-                        lumap_core::command::CommandEnvelope::new(
-                            lumap_core::command::Actor::PhoneRemote,
-                            lumap_core::command::Command::SetParam {
-                                address: p.address.to_string(),
-                                value: p.value,
-                            },
-                        ),
-                        now,
-                    )
-                    .is_ok_and(|o| o.changed),
-                RemoteCommand::Bus(command) => self
-                    .dispatch(
-                        lumap_core::command::CommandEnvelope::new(
-                            lumap_core::command::Actor::Mcp,
-                            command,
-                        ),
-                        now,
-                    )
-                    .is_ok(),
-                RemoteCommand::Preview(req) => {
-                    self.answer_preview(req, now);
-                    false
-                }
-                RemoteCommand::CueGo(id) => self
-                    .dispatch(
-                        lumap_core::command::CommandEnvelope::new(
-                            lumap_core::command::Actor::PhoneRemote,
-                            lumap_core::command::Command::GoCue { id },
-                        ),
-                        now,
-                    )
-                    .is_ok(),
-                RemoteCommand::CueStop => self
-                    .dispatch(
-                        lumap_core::command::CommandEnvelope::new(
-                            lumap_core::command::Actor::PhoneRemote,
-                            lumap_core::command::Command::StopShow,
-                        ),
-                        now,
-                    )
-                    .is_ok(),
-                RemoteCommand::Notify {
-                    topic,
-                    title,
-                    body,
-                    color,
-                } => {
-                    if color.is_some() {
-                        let mut n = lumap_core::rules::Notification::new(&topic, &title, &body);
-                        n.color = color;
-                        self.receive_notice(super::notify::NoticeOrigin::Web, n, None, now);
-                        true
-                    } else {
-                        self.dispatch(
-                            lumap_core::command::CommandEnvelope::new(
-                                lumap_core::command::Actor::PhoneRemote,
-                                lumap_core::command::Command::DispatchNotification {
-                                    topic,
-                                    title,
-                                    body,
-                                },
-                            ),
-                            now,
-                        )
-                        .is_ok()
-                    }
-                }
-                RemoteCommand::Companion(cmd) => self.apply_companion_command(cmd),
-                RemoteCommand::CompanionAmbient(op) => self.apply_companion_ambient(&op),
-                RemoteCommand::GameInput {
-                    steer,
-                    pointer_x,
-                    launch,
-                    restart,
-                    steer_y,
-                    pointer_y,
-                } => {
-                    let now = std::time::Instant::now();
-                    let high = self.apply_phone_height(steer_y, pointer_y, now);
-                    self.apply_phone_gamepad(steer, pointer_x, launch, restart, now) || high
-                }
-                RemoteCommand::RoomLightLux(lux) => {
-                    self.room_light =
-                        Some(lumap_sources::room_light::RoomLightReading::from_lux(lux));
-                    true
-                }
-                RemoteCommand::RoomEdge { projector, id, on } => {
-                    let did = self.switch_room_edge(&projector, &id, on);
-                    if let Err(why) = &did {
-                        self.status.clone_from(why);
-                    }
-                    self.remote_dirty = true;
-                    did.is_ok()
-                }
-                RemoteCommand::AmbientStylePack(pack) => {
-                    self.ambient_settings(|a| a.style_pack = pack);
-                    true
-                }
-                other @ (RemoteCommand::AssistantAsk(_)
-                | RemoteCommand::AssistantApprove { .. }
-                | RemoteCommand::AssistantStop
-                | RemoteCommand::AssistantUndo) => {
-                    self.pending_phone_assistant.push(other);
-                    self.remote_dirty = true;
-                    true
-                }
-            };
-            if ok {
+            if matches!(self.run_remote_command(c, now), Ok(true)) {
                 n += 1;
             }
         }
@@ -653,137 +708,151 @@ impl Editor {
             self.remote_dirty = false;
             self.remote_published_at = Some(now);
             self.remote_published_port = Some(port);
-            let (companion, companion_zones, companion_events) = if self.project.companion.enabled {
-                (
-                    Some(self.companion_api_json()),
-                    Some(self.cached_companion_zones_json()),
-                    Some(self.cached_companion_events_json()),
-                )
-            } else {
-                (None, None, None)
-            };
-            let companion_ambient = self
-                .project
-                .companion
-                .enabled
-                .then(|| self.ambient_listing_json(true));
-            if let Some(r) = &self.remote {
-                let game = (self.project.game.enabled || self.builtin_game_active()).then(|| {
-                    if let Some(hud) = self.builtin_game_hud() {
-                        RemoteGame {
-                            active: true,
-                            builtin: true,
-                            score: hud.score,
-                            lives: hud.lives.min(u32::from(u8::MAX)) as u8,
-                            wave: hud.wave,
-                            waiting_launch: hud.waiting_launch,
-                            game_over: hud.game_over,
-                            difficulty: self.project.game.difficulty,
-                            title: hud.game.title().into(),
-                            line: hud.line(),
-                            up_and_down: hud.game.goes_up_and_down(),
-                        }
-                    } else {
-                        RemoteGame {
-                            active: true,
-                            builtin: false,
-                            difficulty: self.project.game.difficulty,
-                            ..RemoteGame::default()
-                        }
-                    }
-                });
-                let mut params = capture(&self.project);
-                // What each Message board says, so the page can show and change it; and the
-                // badges and check-ins the widget routes find their widget by.
-                for s in &self.project.sources {
-                    if let lumap_core::project::SourceKind::Widget(w) = &s.kind {
-                        params.extend(super::widget_publish::widget_params(&s.id, w));
-                    }
+            if self.remote.is_some() {
+                let state = self.build_remote_state(now);
+                if let Some(r) = &self.remote {
+                    r.publish(state);
                 }
-                // Not in a cue's snapshot, but the page draws them: without the blackout
-                // the phone could turn it on and never see it to turn it off.
-                params.insert(
-                    "/show/master".into(),
-                    ParamValue::Number(self.project.master),
-                );
-                params.insert(
-                    "/show/blackout".into(),
-                    ParamValue::Bool(self.project.blackout),
-                );
-                if let Some(rgb) = self.project.game.lightbar.param(&["rgb"]) {
-                    params.insert("/lightbar/rgb".into(), rgb);
-                }
-                params.insert(
-                    "/ambient/enabled".into(),
-                    ParamValue::Bool(self.project.ambient.enabled),
-                );
-                params.insert(
-                    "/ambient/level".into(),
-                    ParamValue::Number(self.project.ambient.level),
-                );
-                params.insert(
-                    "/lightbar/mode".into(),
-                    ParamValue::Text(self.project.game.lightbar.lamp_mode.slug().to_string()),
-                );
-                params.insert(
-                    "/lightbar/effect".into(),
-                    ParamValue::Text(self.project.game.lightbar.effect.slug().to_string()),
-                );
-                // A made show's layers are driven by its own cues: no faders for them.
-                params.retain(|address, _| !lumap_core::autoshow::is_made_address(address));
-                let output_names = std::collections::BTreeMap::new();
-                let surface_names = self
-                    .project
-                    .surfaces
-                    .iter()
-                    .filter_map(|s| {
-                        s.nicknames
-                            .first()
-                            .map(|n| n.trim())
-                            .filter(|n| !n.is_empty())
-                            .map(|n| (s.id.clone(), n.to_string()))
-                    })
-                    .collect();
-                let has_lamp = self.project.game.has_lamps()
-                    || !self.room_lamps().is_empty()
-                    || self.game.pads.lamps().next().is_some()
-                    || self.game.pads.spare_light.is_some();
-                r.publish(RemoteState {
-                    name: self.project.name.clone(),
-                    output_names,
-                    surface_names,
-                    has_lamp,
-                    params,
-                    cues: self
-                        .project
-                        .cues
-                        .iter()
-                        .map(|c| RemoteCue {
-                            id: c.id.clone(),
-                            name: c.name.clone(),
-                            fade: c.fade_seconds,
-                        })
-                        .collect(),
-                    current: self.cues.current,
-                    recording: self.recording,
-                    wall: self.stage.says.whole(),
-                    transport: self.remote_transport(now),
-                    ambient: self.remote_ambient(),
-                    room_edges: self.remote_room_edges(),
-                    companion,
-                    companion_zones,
-                    companion_events,
-                    companion_ambient,
-                    game,
-                    assistant: self.remote_assistant.clone(),
-                    today: lumap_sources::widget::habit::today(
-                        &lumap_sources::widget::WidgetTime::now(0.0, 0.0),
-                    ),
-                    // The server says where its https door is.
-                    secure_port: None,
-                });
             }
         }
         n
+    }
+
+    fn remote_game_state(&self) -> Option<RemoteGame> {
+        (self.project.game.enabled || self.builtin_game_active()).then(|| {
+            if let Some(hud) = self.builtin_game_hud() {
+                RemoteGame {
+                    active: true,
+                    builtin: true,
+                    score: hud.score,
+                    lives: hud.lives.min(u32::from(u8::MAX)) as u8,
+                    wave: hud.wave,
+                    waiting_launch: hud.waiting_launch,
+                    game_over: hud.game_over,
+                    difficulty: self.project.game.difficulty,
+                    title: hud.game.title().into(),
+                    line: hud.line(),
+                    up_and_down: hud.game.goes_up_and_down(),
+                }
+            } else {
+                RemoteGame {
+                    active: true,
+                    builtin: false,
+                    difficulty: self.project.game.difficulty,
+                    ..RemoteGame::default()
+                }
+            }
+        })
+    }
+
+    fn remote_params(&self) -> std::collections::BTreeMap<String, ParamValue> {
+        let mut params = capture(&self.project);
+        // What each Message board says, so the page can show and change it; and the
+        // badges and check-ins the widget routes find their widget by.
+        for s in &self.project.sources {
+            if let lumap_core::project::SourceKind::Widget(w) = &s.kind {
+                params.extend(super::widget_publish::widget_params(&s.id, w));
+            }
+        }
+        // Not in a cue's snapshot, but the page draws them: without the blackout
+        // the phone could turn it on and never see it to turn it off.
+        params.insert(
+            "/show/master".into(),
+            ParamValue::Number(self.project.master),
+        );
+        params.insert(
+            "/show/blackout".into(),
+            ParamValue::Bool(self.project.blackout),
+        );
+        if let Some(rgb) = self.project.game.lightbar.param(&["rgb"]) {
+            params.insert("/lightbar/rgb".into(), rgb);
+        }
+        params.insert(
+            "/ambient/enabled".into(),
+            ParamValue::Bool(self.project.ambient.enabled),
+        );
+        params.insert(
+            "/ambient/level".into(),
+            ParamValue::Number(self.project.ambient.level),
+        );
+        params.insert(
+            "/lightbar/mode".into(),
+            ParamValue::Text(self.project.game.lightbar.lamp_mode.slug().to_string()),
+        );
+        params.insert(
+            "/lightbar/effect".into(),
+            ParamValue::Text(self.project.game.lightbar.effect.slug().to_string()),
+        );
+        // A made show's layers are driven by its own cues: no faders for them.
+        params.retain(|address, _| !lumap_core::autoshow::is_made_address(address));
+        params
+    }
+
+    fn build_remote_state(&mut self, now: f64) -> RemoteState {
+        let (companion, companion_zones, companion_events) = if self.project.companion.enabled {
+            (
+                Some(self.companion_api_json()),
+                Some(self.cached_companion_zones_json()),
+                Some(self.cached_companion_events_json()),
+            )
+        } else {
+            (None, None, None)
+        };
+        let companion_ambient = self
+            .project
+            .companion
+            .enabled
+            .then(|| self.ambient_listing_json(true));
+        let output_names = std::collections::BTreeMap::new();
+        let surface_names = self
+            .project
+            .surfaces
+            .iter()
+            .filter_map(|s| {
+                s.nicknames
+                    .first()
+                    .map(|n| n.trim())
+                    .filter(|n| !n.is_empty())
+                    .map(|n| (s.id.clone(), n.to_string()))
+            })
+            .collect();
+        let has_lamp = self.project.game.has_lamps()
+            || !self.room_lamps().is_empty()
+            || self.game.pads.lamps().next().is_some()
+            || self.game.pads.spare_light.is_some();
+        RemoteState {
+            name: self.project.name.clone(),
+            output_names,
+            surface_names,
+            has_lamp,
+            params: self.remote_params(),
+            cues: self
+                .project
+                .cues
+                .iter()
+                .map(|c| RemoteCue {
+                    id: c.id.clone(),
+                    name: c.name.clone(),
+                    fade: c.fade_seconds,
+                })
+                .collect(),
+            current: self.cues.current,
+            recording: self.recording,
+            wall: self.stage.says.whole(),
+            transport: self.remote_transport(now),
+            ambient: self.remote_ambient(),
+            room_edges: self.remote_room_edges(),
+            companion,
+            companion_zones,
+            companion_events,
+            companion_ambient,
+            game: self.remote_game_state(),
+            assistant: self.remote_assistant.clone(),
+            today: lumap_sources::widget::habit::today(&lumap_sources::widget::WidgetTime::now(
+                0.0, 0.0,
+            )),
+            // The server says where its https door is.
+            secure_port: None,
+        }
     }
 }

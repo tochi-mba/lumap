@@ -70,60 +70,57 @@ pub(super) fn speak_text_async(text: &str) {
 
 /// True when `source_id` refers only to built-in/procedural/public art rather than personal media.
 fn source_is_public(project: &Project, source_id: &str, depth: usize) -> bool {
-    use lumap_core::project::{SourceKind, WidgetKind};
-    if source_id.starts_with("__") {
-        return true;
-    }
+    use lumap_core::companion::{COMPANION_BUBBLE_SOURCE_ID, COMPANION_SOURCE_ID};
     if let Some(source) = project.source(source_id) {
+        use lumap_core::project::{SourceKind as S, WidgetKind as W};
         return match &source.kind {
-            SourceKind::Solid { .. }
-            | SourceKind::TestPattern { .. }
-            | SourceKind::Clock { .. }
-            | SourceKind::Generator { .. }
-            | SourceKind::Illusion(_)
-            | SourceKind::RoomEdges { .. }
-            | SourceKind::Room { .. }
-            | SourceKind::Paint { .. }
-            | SourceKind::NoticeGlow { .. }
-            | SourceKind::DeviceStatus(_)
-            | SourceKind::NowPlaying(_)
-            | SourceKind::Pet(_) => true,
-            SourceKind::Widget(w) => !matches!(
+            S::Solid { .. }
+            | S::TestPattern { .. }
+            | S::Clock { .. }
+            | S::Generator { .. }
+            | S::Illusion(_)
+            | S::RoomEdges { .. }
+            | S::NoticeGlow { .. }
+            | S::DeviceStatus(_)
+            | S::NowPlaying(_)
+            | S::Pet(_) => true,
+            S::Room { effect, tuning, .. } => !effect.watches_camera(tuning.camera_react),
+            S::Widget(w) => !matches!(
                 w.kind,
-                WidgetKind::PhotoFrame
-                    | WidgetKind::TodoList
-                    | WidgetKind::DayAgenda
-                    | WidgetKind::MessageBoard
+                W::PhotoFrame | W::TodoList | W::DayAgenda | W::MessageBoard
             ),
-            SourceKind::RoomView { content } if depth < 4 => {
-                source_is_public(project, content, depth + 1)
-            }
-            SourceKind::Image { .. }
-            | SourceKind::Video { .. }
-            | SourceKind::Sequence { .. }
-            | SourceKind::Camera { .. }
-            | SourceKind::Spout { .. }
-            | SourceKind::Notifications { .. }
-            | SourceKind::RoomView { .. } => false,
+            S::RoomView { content } if depth < 4 => source_is_public(project, content, depth + 1),
+            S::Paint { .. }
+            | S::Image { .. }
+            | S::Video { .. }
+            | S::Sequence { .. }
+            | S::Camera { .. }
+            | S::Spout { .. }
+            | S::Notifications { .. }
+            | S::RoomView { .. } => false,
         };
     }
-    if let Some(rest) = source_id.strip_prefix("ambient-piece-") {
-        if let Some((pid, lid)) = rest.split_once("-layer-") {
-            if let Some(layer_src) = project
-                .ambient
-                .piece(pid)
-                .and_then(|p| p.layers.iter().find(|l| l.id == lid))
-                .map(|l| l.source.as_str())
-            {
-                return source_is_public(project, layer_src, depth + 1);
-            }
-        } else if let Some(piece) = project.ambient.piece(rest) {
-            return source_is_public(project, &piece.source, depth + 1);
-        }
+    if matches!(
+        source_id,
+        COMPANION_SOURCE_ID | COMPANION_BUBBLE_SOURCE_ID | "camera-dot"
+    ) || source_id.starts_with("overlay:")
+        || source_id.starts_with("flash:")
+    {
         return true;
     }
-    // Any other runtime synthetic draw (`ambient-*` backdrop/glow, etc.) is public.
-    source_id.starts_with(lumap_core::project::OWN_SOURCE)
+    if let Some(rest) = source_id.strip_prefix("ambient-piece-") {
+        let src = match rest.split_once("-layer-") {
+            Some((pid, lid)) => project.ambient.piece(pid).and_then(|p| {
+                p.layers
+                    .iter()
+                    .find(|l| l.id == lid)
+                    .map(|l| l.source.as_str())
+            }),
+            None => project.ambient.piece(rest).map(|p| p.source.as_str()),
+        };
+        return src.is_some_and(|s| source_is_public(project, s, depth + 1));
+    }
+    false
 }
 
 /// Replace sensitive textures on an inspection copy, before either renderer sees it.
@@ -151,7 +148,7 @@ pub fn hide_personal_media(editor: &Editor, scene: &mut lumap_render::Scene) {
             );
         }
         draw.frame = std::sync::Arc::new(tile.into_frame(1.0));
-        log::debug!("Personal media hidden in assistant wall preview");
+        log::debug!("Personal media blanked: {} ({})", draw.id, draw.source_id);
     }
 }
 
@@ -552,7 +549,10 @@ pub fn maybe_publish_companion_view(
     if editor.remote.is_none() {
         return;
     }
-    if !editor.project.companion.enabled || !editor.project.companion.vision.enabled {
+    let vision_off = !editor.project.companion.enabled || !editor.project.companion.vision.enabled;
+    let cam_mode = editor.project.companion.vision.mode == CompanionViewMode::LiveCamera;
+    let cam_blocked = cam_mode && !editor.project.companion.allow_camera_view;
+    if vision_off || cam_blocked {
         if editor.companion.cached_remote_view_png.take().is_some() {
             if let Some(r) = &editor.remote {
                 r.publish_companion_view(None);
@@ -560,20 +560,7 @@ pub fn maybe_publish_companion_view(
         }
         return;
     }
-    let mode = editor.project.companion.vision.mode;
-    if mode == CompanionViewMode::LiveCamera
-        && (!editor.project.companion.allow_camera_view || camera_rgba.is_none())
-    {
-        if !editor.project.companion.allow_camera_view
-            && editor.companion.cached_remote_view_png.take().is_some()
-        {
-            if let Some(r) = &editor.remote {
-                r.publish_companion_view(None);
-            }
-        }
-        return;
-    }
-    if !should_publish_companion_view(editor, now) {
+    if (cam_mode && camera_rgba.is_none()) || !should_publish_companion_view(editor, now) {
         return;
     }
     let cfg = editor.project.companion.vision.clone();
@@ -641,14 +628,7 @@ pub fn companion_zones_json(editor: &Editor) -> Value {
                 map.excluded_rects(CellState::AutoClutter),
                 map.excluded_rects(CellState::Unmapped),
             ),
-            None => (
-                (0, 0, 0),
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-            ),
+            None => Default::default(),
         };
     let room_features: Vec<Value> = editor
         .room_edges()
@@ -879,13 +859,8 @@ mod tests {
         let output = editor.project.outputs[0].id.clone();
         let mut scene = crate::helpers::scene_for_companion(&mut editor, &output, true).unwrap();
         let source = scene.draws[0].source_id.clone();
-        editor
-            .project
-            .sources
-            .iter_mut()
-            .find(|s| s.id == source)
-            .unwrap()
-            .kind = lumap_core::project::SourceKind::Image {
+        let mut s = editor.project.sources.iter_mut();
+        s.find(|x| x.id == source).unwrap().kind = lumap_core::project::SourceKind::Image {
             path: "private.png".into(),
         };
         let original = std::sync::Arc::clone(&scene.draws[0].frame);
@@ -901,13 +876,11 @@ mod tests {
             .sources
             .poll_one(lumap_core::companion::COMPANION_SOURCE_ID);
         let with_comp = crate::helpers::scene_for_companion(&mut editor, &output, true).unwrap();
-        let Some(comp_idx) = with_comp
+        let comp_idx = with_comp
             .draws
             .iter()
             .position(|d| d.source_id == lumap_core::companion::COMPANION_SOURCE_ID)
-        else {
-            panic!("companion overlay draw missing");
-        };
+            .unwrap();
         let comp_orig = std::sync::Arc::clone(&with_comp.draws[comp_idx].frame);
         let mut redacted = with_comp.clone();
         hide_personal_media(&editor, &mut redacted);
@@ -949,5 +922,75 @@ mod tests {
         )
         .unwrap();
         assert_eq!(img.get_pixel(80, 45).0, [10, 200, 30, 255]);
+    }
+
+    #[test]
+    fn render_companion_view_png_redacts_image_photo_frame_and_camera_until_shared() {
+        let mut cfg = CompanionVisionConfig {
+            mode: CompanionViewMode::CleanProjector,
+            width: 160,
+            height: 90,
+            ..Default::default()
+        };
+        (cfg.mask_user_dead_zones, cfg.include_self) = (false, false);
+        let f = std::sync::Arc::new(lumap_sources::Frame::from_fn(16, 16, |x, _| {
+            if x % 2 == 0 {
+                [250, 20, 20, 255]
+            } else {
+                [20, 40, 255, 255]
+            }
+        }));
+        let mut proj = demo_project();
+        (proj.outputs[0].blend, proj.surfaces[0].crop) = Default::default();
+        proj.surfaces[0].source = "priv".into();
+        let src = |id: &str, raw: &str| lumap_core::project::Source {
+            id: id.into(),
+            kind: serde_json::from_str(raw).unwrap(),
+        };
+        proj.sources
+            .push(src("priv", r#"{"kind":"image","path":"p.png"}"#));
+        let mut ed = Editor::new(proj, None);
+        ed.companion_settings(|c| c.enabled = true);
+        ed.sources
+            .insert("priv".into(), Box::new(lumap_sources::StaticSource(f)));
+        ed.sources.poll_one("priv");
+        let dec = |e: &mut Editor| {
+            let bytes = encode_png(&render_companion_view(e, None, &cfg).unwrap()).unwrap();
+            image::load_from_memory(&bytes).unwrap().to_rgba8()
+        };
+        for raw in [
+            r#"{"kind":"image","path":"p.png"}"#,
+            r#"{"kind":"widget","widget":"photo_frame"}"#,
+            r#"{"kind":"camera"}"#,
+        ] {
+            ed.project.sources.last_mut().unwrap().kind = serde_json::from_str(raw).unwrap();
+            ed.share_assistant_media = false;
+            let off = dec(&mut ed);
+            assert!(off
+                .pixels()
+                .all(|p| p[0].abs_diff(p[1]) <= 2 && p[1].abs_diff(p[2]) <= 2));
+            assert!(off.pixels().any(|p| (60..=110).contains(&p[0])));
+            ed.share_assistant_media = true;
+            let on = dec(&mut ed);
+            assert!(on.pixels().any(|p| p[0] > 180 && p[1] < 60 && p[2] < 60));
+            assert!(on.pixels().any(|p| p[2] > 180 && p[0] < 60 && p[1] < 60));
+        }
+        for (raw, public) in [
+            (
+                r#"{"kind":"room","projector":"left","effect":"shadow_fill"}"#,
+                false,
+            ),
+            (
+                r#"{"kind":"room","projector":"left","effect":"trace"}"#,
+                true,
+            ),
+            (
+                r#"{"kind":"paint","projector":"left","input":"hand"}"#,
+                false,
+            ),
+        ] {
+            ed.project.sources.last_mut().unwrap().kind = serde_json::from_str(raw).unwrap();
+            assert_eq!(source_is_public(&ed.project, "priv", 0), public);
+        }
     }
 }

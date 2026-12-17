@@ -4,7 +4,7 @@ title: The companion's face is round, its words are read from the sofa and long 
 status: open
 priority: 1
 area: companion
-files: [crates/lumap-app/src/editor/panels/steps/companion_ui.rs, crates/lumap-sources/src/companion.rs, crates/lumap-core/src/companion/safe_map.rs, crates/lumap-session/src/assistant_companion.rs, crates/lumap-core/src/project/mod.rs, crates/lumap-session/src/state/companion_runtime.rs]
+files: [crates/lumap-app/src/editor/panels/steps/companion_ui.rs, crates/lumap-sources/src/companion/mod.rs, crates/lumap-core/src/companion/safe_map.rs, crates/lumap-session/src/assistant_companion.rs, crates/lumap-core/src/project/mod.rs, crates/lumap-session/src/state/companion_runtime.rs]
 depends: []
 added: 2026-12-15
 ---

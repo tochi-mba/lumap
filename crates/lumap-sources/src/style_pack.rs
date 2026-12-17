@@ -105,6 +105,9 @@ mod tests {
             Arc::new(FakeCamera::solid("fake", 16, 16, [0, 0, 0, 255]));
         let (mut set, errs) = SourceSet::open_with(&p, Path::new("."), &cam);
         assert!(errs.is_empty(), "{errs:?}");
+        assert!(crate::live_input::localtime::wait_ready(
+            std::time::Duration::from_secs(5)
+        ));
         crate::live_input::notices::push("Mail", "New message", "Look at the wall");
         set.poll_at(1.0);
         set.poll_at(1.35);
