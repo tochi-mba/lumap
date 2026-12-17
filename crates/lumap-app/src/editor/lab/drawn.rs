@@ -32,13 +32,17 @@ pub fn answer(app: &mut LumapApp, id: &str, pending: Pending) {
         });
         return;
     }
-    let Some(scene) = scene_for(&mut app.editor, id) else {
+    let Some(mut scene) = scene_for(&mut app.editor, id) else {
         pending.reply(Reply::Error(
             500,
             format!("{id}'s picture could not be made."),
         ));
         return;
     };
+    crate::editor::state::companion_view::hide_personal_media(
+        &app.editor,
+        std::sync::Arc::make_mut(&mut scene),
+    );
     std::thread::spawn(move || {
         let img = lumap_render::software::render_at(&scene, w, h);
         pending.reply(images::png_reply(w, h, img.into_raw()));

@@ -679,7 +679,7 @@ fn dispatch(
                 }
             }
         } else {
-            refuse(request, 403, FORBIDDEN);
+            send_http_text(request, 403, "application/json", FORBIDDEN.into(), None);
         }
         return;
     }

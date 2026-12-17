@@ -65,18 +65,18 @@ pub fn classify_slide(dx_proj: f64, dy_proj: f64, missing_faces: Vec<String>) ->
 /// Shifts normalized projector quad corners by `(-dx_proj/proj_w, -dy_proj/proj_h)` so the
 /// content stays pinned to the same real-world object on the wall after the projector moved by
 /// `(+dx_proj, +dy_proj)`.
-pub fn apply_refit_shift(
-    quad: &mut [Vec2; 4],
-    dx_proj: f64,
-    dy_proj: f64,
-    proj_w: u32,
-    proj_h: u32,
-) {
-    let sx = -dx_proj / f64::from(proj_w.max(1));
-    let sy = -dy_proj / f64::from(proj_h.max(1));
-    for c in quad.iter_mut() {
-        c.x = (c.x + sx).clamp(0.0, 1.0);
-        c.y = (c.y + sy).clamp(0.0, 1.0);
+pub fn apply_refit_shift(quad: &mut [Vec2], dx_proj: f64, dy_proj: f64, proj_w: u32, proj_h: u32) {
+    let mut shift = Vec2::new(
+        -dx_proj / f64::from(proj_w.max(1)),
+        -dy_proj / f64::from(proj_h.max(1)),
+    );
+    for p in quad.iter() {
+        shift.x = shift.x.clamp(-p.x.max(0.0), (1.0 - p.x).max(0.0));
+        shift.y = shift.y.clamp(-p.y.max(0.0), (1.0 - p.y).max(0.0));
+    }
+    for point in quad {
+        point.x += shift.x;
+        point.y += shift.y;
     }
 }
 
@@ -274,4 +274,14 @@ mod tests {
             props.iter().map(|p| p.target_face.as_str()).collect();
         assert_eq!(chosen.len(), 3);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_slide_preserves_the_entire_control_net() {
+    let mut points = vec![Vec2::new(0.1, 0.2); 16];
+    points[15] = Vec2::new(0.95, 0.8);
+    apply_refit_shift(&mut points, -8.0, 0.0, 100, 100);
+    assert!((points[15].x - 1.0).abs() < 1e-8);
+    assert!((points[6].x - 0.15).abs() < 1e-8);
 }

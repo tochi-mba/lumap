@@ -170,12 +170,14 @@ fn header(ui: &mut egui::Ui) {
         let tex = ui
             .data(|d| d.get_temp::<egui::TextureHandle>(key))
             .or_else(|| {
-                let bytes = include_bytes!("../../../../../assets/scenes/astrolabe_vault.jpg");
-                let img = image::load_from_memory(bytes).ok()?.to_rgb8();
-                let pixels = egui::ColorImage::from_rgb(
-                    [img.width() as usize, img.height() as usize],
-                    img.as_raw(),
+                let frame = lumap_sources::generator::render_sized(
+                    lumap_core::project::GeneratorKind::AstrolabeVault,
+                    1.5,
+                    [1.0; 4],
+                    320,
+                    180,
                 );
+                let pixels = egui::ColorImage::from_rgba_unmultiplied([320, 180], &frame.rgba);
                 let tex =
                     ui.ctx()
                         .load_texture("Astrolabe vault", pixels, egui::TextureOptions::LINEAR);

@@ -253,6 +253,7 @@ fn add_menu(ui: &mut egui::Ui, editor: &mut Editor, current: Option<&str>, has_s
             );
         });
     });
+    crate::editor::ghost_overlay::Destination::New.point(&menu.response);
     menu.response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ADD_MENU));
 }

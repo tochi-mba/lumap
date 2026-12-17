@@ -646,3 +646,22 @@ fn the_song_heard_is_where_its_sound_is_once_it_is_heard() {
     assert!(j.pause(103.0));
     assert_eq!(j.heard_place(), None, "held");
 }
+
+#[test]
+fn replanning_preserves_the_voice_and_clock_until_its_file_changes() {
+    let out = FakeOut::new(0.0);
+    let mut j = Jukebox::new(Arc::new(out.clone()));
+    let before = two_songs();
+    j.play(0.0, 100.0);
+    tick(&mut j, &out, &before, 100.0);
+    let mut after = before.clone();
+    after.tracks[1].path = "new.flac".into();
+    assert!(!j.replan(&before, &after));
+    tick(&mut j, &out, &after, 101.0);
+    assert_eq!(out.started().len(), 1);
+    let mut changed = after.clone();
+    changed.tracks.swap(0, 1);
+    let clock = j.position(102.0);
+    assert!(j.replan(&after, &changed));
+    assert_eq!(j.position(102.0), clock);
+}

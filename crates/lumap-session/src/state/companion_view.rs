@@ -69,6 +69,50 @@ pub(super) fn speak_text_async(text: &str) {
         .ok();
 }
 
+/// Replace sensitive textures on an inspection copy, before either renderer sees it.
+pub fn hide_personal_media(editor: &Editor, scene: &mut lumap_render::Scene) {
+    use lumap_core::project::SourceKind;
+    use lumap_sources::status::canvas::{Canvas, Ink};
+    if editor.share_assistant_media {
+        return;
+    }
+    for draw in &mut scene.draws {
+        let public = editor
+            .project
+            .source(&draw.source_id)
+            .is_some_and(|source| {
+                matches!(
+                    &source.kind,
+                    SourceKind::Solid { .. }
+                        | SourceKind::TestPattern { .. }
+                        | SourceKind::Clock { .. }
+                        | SourceKind::Generator { .. }
+                        | SourceKind::Illusion(_)
+                        | SourceKind::RoomEdges { .. }
+                )
+            });
+        if public {
+            continue;
+        }
+        let mut tile = Canvas::new(256, 128);
+        tile.rounded(128.0, 64.0, 132.0, 68.0, 0.0, Ink::new([0.32; 3], 1.0));
+        if let Some(font) = lumap_sources::banner::font() {
+            let title: String = draw.id.chars().take(24).collect();
+            tile.text(
+                &font,
+                &title,
+                (128.0, 64.0),
+                14.0,
+                0.5,
+                0.0,
+                Ink::new([0.9; 3], 1.0),
+            );
+        }
+        draw.frame = std::sync::Arc::new(tile.into_frame(1.0));
+        log::debug!("Personal media hidden in assistant wall preview");
+    }
+}
+
 pub(crate) const OPTICS_CELLS: u32 = 48;
 
 /// Owned, thread-safe snapshot for rendering what the AI Companion sees off the UI thread.
@@ -114,8 +158,10 @@ pub fn snapshot_for_companion_view(
     let scene = if cfg.mode == CompanionViewMode::LiveCamera {
         None
     } else {
-        crate::helpers::scene_for_companion(editor, &out_id, cfg.include_self)
-            .map(std::sync::Arc::new)
+        crate::helpers::scene_for_companion(editor, &out_id, cfg.include_self).map(|mut scene| {
+            hide_personal_media(editor, &mut scene);
+            std::sync::Arc::new(scene)
+        })
     };
     let out_w = editor
         .project
@@ -783,6 +829,30 @@ mod tests {
         )
         .unwrap();
         assert_eq!(boxed.get_pixel(32, 18).0, red);
+    }
+
+    #[test]
+    fn media_is_hidden_only_in_inspection_copies() {
+        let mut editor = Editor::new(demo_project(), None);
+        let output = editor.project.outputs[0].id.clone();
+        let mut scene = crate::helpers::scene_for_companion(&mut editor, &output, true).unwrap();
+        let source = scene.draws[0].source_id.clone();
+        editor
+            .project
+            .sources
+            .iter_mut()
+            .find(|s| s.id == source)
+            .unwrap()
+            .kind = lumap_core::project::SourceKind::Image {
+            path: "private.png".into(),
+        };
+        let original = std::sync::Arc::clone(&scene.draws[0].frame);
+        let mut public = scene.clone();
+        hide_personal_media(&editor, &mut public);
+        assert!(!std::sync::Arc::ptr_eq(&original, &public.draws[0].frame));
+        editor.share_assistant_media = true;
+        hide_personal_media(&editor, &mut scene);
+        assert!(std::sync::Arc::ptr_eq(&original, &scene.draws[0].frame));
     }
 
     #[test]

@@ -6,6 +6,7 @@ mod canvas;
 mod canvas_arcade;
 mod canvas_dock;
 mod canvas_menu;
+mod chooser;
 mod comeback;
 mod copilot;
 mod displays;
@@ -876,9 +877,14 @@ impl LumapApp {
     /// Save under a new name through the file dialog.
     pub fn save_as(&mut self) {
         let suggested = self.editor.path.clone();
-        if let Some(path) = self.panels.dialogs.save_project(suggested.as_deref()) {
-            self.save_to(&path);
-        }
+        self.choose(
+            move |dialogs| dialogs.save_project(suggested.as_deref()),
+            move |app, answer| {
+                if let Some(path) = answer {
+                    app.save_to(&path);
+                }
+            },
+        );
     }
 
     /// Saves the show to `path` and goes on with that file.
@@ -898,17 +904,26 @@ impl LumapApp {
 
     /// Open through the file dialog.
     pub fn open_dialog(&mut self) {
-        if let Some(path) = self.panels.dialogs.pick_project() {
-            self.request(Pending::Open(path));
-        }
+        self.choose(
+            move |dialogs| dialogs.pick_project(),
+            move |app, answer| {
+                if let Some(path) = answer {
+                    app.request(Pending::Open(path));
+                }
+            },
+        );
     }
 
     /// Add media files through the file dialog.
     pub fn add_media_dialog(&mut self) {
-        let files = self.panels.dialogs.pick_media();
-        if !files.is_empty() {
-            self.editor.add_files(&files);
-        }
+        self.choose(
+            |d| d.pick_media(),
+            |app, files| {
+                if !files.is_empty() {
+                    app.editor.add_files(&files);
+                }
+            },
+        );
     }
 }
 

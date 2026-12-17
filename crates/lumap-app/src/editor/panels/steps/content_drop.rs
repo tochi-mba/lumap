@@ -82,7 +82,7 @@ pub(super) fn header_add_menu(
     use lumap_core::project::{ClockFace, Source};
     let before = editor.project.sources.len();
     let surface_selected = matches!(editor.selection, Selection::Surface { .. });
-    ui.menu_button("+ Add", |ui| {
+    let add = ui.menu_button("+ Add", |ui| {
         if ui.button("Add media…").clicked() {
             actions.add_media = true;
             ui.close();
@@ -147,6 +147,7 @@ pub(super) fn header_add_menu(
             }
         });
     });
+    crate::editor::ghost_overlay::Destination::Selected.point(&add.response);
     if editor.project.sources.len() > before {
         if let Some(id) = editor.project.sources.last().map(|s| s.id.clone()) {
             place_added(editor, &id);
@@ -190,10 +191,11 @@ pub(super) fn grid(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
 
 /// Outline the targets in the editor layer only. The show and projector frames are untouched.
 fn show_targets(ctx: &egui::Context, editor: &Editor, canvas: &CanvasState) {
-    let preview = ctx
-        .data_mut(|data| data.remove_temp::<bool>(egui::Id::unique("preview-library-target")))
-        .unwrap_or_default();
-    if preview
+    use crate::editor::ghost_overlay::Destination;
+    let Some(preview) = Destination::take(ctx) else {
+        return;
+    };
+    if !editor.show_mode
         && !canvas.is_stage()
         && !canvas.is_room()
         && !egui::DragAndDrop::has_payload_of_type::<Tile>(ctx)
@@ -209,12 +211,43 @@ fn show_targets(ctx: &egui::Context, editor: &Editor, canvas: &CanvasState) {
             .with_clip_rect(rect.intersect(ctx.content_rect()));
         let map = Mapping { rect };
         let output = super::map::current_projector(editor, canvas);
-        for id in super::content::targets(editor, canvas) {
+        let Some(current) = output.as_deref() else {
+            return;
+        };
+        let targets = super::content::targets(editor, canvas);
+        if matches!(preview, Destination::Selected)
+            && !matches!(editor.selection, Selection::Surface { .. })
+        {
+            return;
+        }
+        if targets.is_empty() || matches!(preview, Destination::New | Destination::Whole) {
+            painter.rect_stroke(
+                rect,
+                0.0,
+                Stroke::new(2.0, crate::theme::SIGNAL),
+                egui::StrokeKind::Inside,
+            );
+            let what = if matches!(preview, Destination::Whole) {
+                "whole projector"
+            } else {
+                "new surface"
+            };
+            Destination::caption(&painter, rect.center(), &format!("{current} · {what}"));
+            return;
+        }
+        for id in targets {
             if let Some(s) = editor
                 .project
                 .surface(&id)
                 .filter(|s| Some(&s.output) == output.as_ref())
             {
+                let mut bounds = egui::Rect::NOTHING;
+                for (_, point) in handles(&s.warp, None) {
+                    bounds.extend_with(map.to_screen(point));
+                }
+                if bounds.is_positive() {
+                    Destination::caption(&painter, bounds.center(), &format!("{id} · goes here"));
+                }
                 crate::editor::handles_draw::draw_wireframe(
                     &painter,
                     &map,

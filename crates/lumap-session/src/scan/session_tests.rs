@@ -387,7 +387,7 @@ pub(super) fn scan_through(
                     })
                 },
             );
-            let img = studio::photograph(&room, &gray, &cam);
+            let img = studio::photograph_numbered(&room, &gray, &cam, n);
             Frame {
                 width: img.width,
                 height: img.height,

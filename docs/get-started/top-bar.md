@@ -58,7 +58,7 @@ cue Opening, on 3 surfaces.*, *The wall is black. Blackout is on.*,
 *The wall is dark: no piece is set for this hour.*, *Nothing is on the wall. No
 projector window is open.* Beside it are the buttons that change it: *End blackout*, *Turn up
 Master*, *Take the pattern off*, *Hide ambient*, *Stop game mode*, or *Push to wall* and *Resume
-live* while the wall is held. When several things are in the way it names the first and says how
+live* while the wall is held. **Push to wall** replaces the held picture immediately on each enabled projector, without a fade. Further edits stay private until you push again or resume. When several things are in the way it names the first and says how
 many more there are. A live show has the same line under **LIVE LOCK**, and the phone remote at the
 top of its page. If you are editing and the wall does not change, look here first.
 
@@ -71,7 +71,7 @@ from then on every change shows on the wall at once. While the wall is held, the
 `HOLDING WALL` and the bar above the canvas says *Wall held*. A blackout still works.
 
 Right-click menus call it *Hold wall snapshot*, and *Let the wall go live again* to end it. After a push
-the status bar says *Pushed changes to wall (fade)*. The change arrives at once today; the fade is not built yet.
+the status bar confirms that the new picture is held.
 
 ## Test Card
 

@@ -75,7 +75,72 @@ pub(super) fn merged(first: ArcadeInput, second: ArcadeInput) -> ArcadeInput {
     }
 }
 
+/// Keyboard and primary pad share a seat until two people steer together.
+#[derive(Debug, Default)]
+pub(super) struct SharedControl {
+    last: Option<(bool, Instant)>,
+    keyboard_first: Option<bool>,
+}
+
+impl SharedControl {
+    fn route(&mut self, now: Instant, keys: ArcadeInput, pad: ArcadeInput) -> ArcadeInput {
+        let active = |i: &ArcadeInput| {
+            i.left
+                || i.right
+                || i.up
+                || i.down
+                || i.launch
+                || i.axis_x.abs() > 0.1
+                || i.axis_y.abs() > 0.1
+        };
+        let (k, p) = (active(&keys), active(&pad));
+        if self.keyboard_first.is_none() && (k || p) {
+            if let Some((keyboard, at)) = self.last {
+                let other = if keyboard { p } else { k };
+                if other && now.saturating_duration_since(at) <= Duration::from_millis(180) {
+                    self.keyboard_first = Some(keyboard);
+                }
+            }
+            if k && p {
+                self.keyboard_first.get_or_insert(true);
+            }
+            self.last = Some((k, now));
+        }
+        let Some(first) = self.keyboard_first else {
+            return merged(keys, pad);
+        };
+        let (mut one, two) = if first { (keys, pad) } else { (pad, keys) };
+        let axis = |positive: bool, negative: bool, stick: f32| {
+            if positive || negative {
+                f32::from(u8::from(positive)) - f32::from(u8::from(negative))
+            } else {
+                stick.clamp(-1.0, 1.0)
+            }
+        };
+        one.player2 = Some(lumap_core::arcade::PadAim {
+            axis_x: axis(two.right, two.left, two.axis_x),
+            axis_y: axis(two.up, two.down, two.axis_y),
+            launch: two.launch,
+        });
+        one.restart |= two.restart;
+        one
+    }
+}
+
 impl Editor {
+    /// Combine local controls without letting the second player move the first player's cursor.
+    pub fn local_game_input(
+        &mut self,
+        now: Instant,
+        keys: ArcadeInput,
+        pad: ArcadeInput,
+    ) -> ArcadeInput {
+        if self.most_in_game() < 2 {
+            return merged(keys, pad);
+        }
+        self.game.shared_control.route(now, keys, pad)
+    }
+
     /// Hands the built-in game input from somewhere other than the frame's one step: a
     /// projector window's keys, the wall view's pointer, a Launch button. It is kept and
     /// played by the next `tick_builtin_game`, so the game is stepped once a frame however
@@ -264,6 +329,27 @@ mod tests {
     use super::*;
     use crate::scan::leaning_scan;
     use lumap_core::project::demo_project;
+
+    #[test]
+    fn two_controls_split_only_when_used_together() {
+        let mut split = SharedControl::default();
+        let now = Instant::now();
+        let keys = ArcadeInput {
+            left: true,
+            ..Default::default()
+        };
+        let pad = ArcadeInput {
+            right: true,
+            ..Default::default()
+        };
+        assert!(split
+            .route(now, keys, ArcadeInput::default())
+            .player2
+            .is_none());
+        let both = split.route(now + Duration::from_millis(80), keys, pad);
+        assert!(both.left && !both.right);
+        assert!(both.player2.is_some_and(|p| p.axis_x > 0.99));
+    }
 
     #[test]
     fn inputs_of_one_frame_are_played_together() {

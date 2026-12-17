@@ -4,6 +4,11 @@ use std::path::{Path, PathBuf};
 
 /// Native file dialogs, behind a trait so tests can script them.
 pub trait FileDialogs {
+    /// Scripted dialogs answer synchronously, native ones have a worker.
+    fn background(&self) -> bool {
+        false
+    }
+
     /// Choose a project to open.
     fn pick_project(&mut self) -> Option<PathBuf>;
     /// Choose where to save a project.
@@ -40,20 +45,20 @@ pub trait FileDialogs {
     }
 }
 
-/// The real dialogs. Each holds the drawing thread until it is answered, and the guard of a
-/// live show is told so.
+/// Native picker used on a worker thread.
 #[derive(Debug, Default)]
 pub struct NativeDialogs;
 
 impl FileDialogs for NativeDialogs {
+    fn background(&self) -> bool {
+        true
+    }
     fn pick_project(&mut self) -> Option<PathBuf> {
-        let _open = crate::watchdog::ForAPerson::wait();
         rfd::FileDialog::new()
             .add_filter("lumap project", &["toml"])
             .pick_file()
     }
     fn save_project(&mut self, suggested: Option<&Path>) -> Option<PathBuf> {
-        let _open = crate::watchdog::ForAPerson::wait();
         let mut d = rfd::FileDialog::new().add_filter("lumap project", &["toml"]);
         if let Some(p) = suggested {
             if let Some(dir) = p.parent() {
@@ -68,31 +73,26 @@ impl FileDialogs for NativeDialogs {
         d.save_file()
     }
     fn pick_media(&mut self) -> Vec<PathBuf> {
-        let _open = crate::watchdog::ForAPerson::wait();
         rfd::FileDialog::new()
             .add_filter("media", super::super::state::MEDIA_EXTENSIONS)
             .pick_files()
             .unwrap_or_default()
     }
     fn pick_folder(&mut self) -> Option<PathBuf> {
-        let _open = crate::watchdog::ForAPerson::wait();
         rfd::FileDialog::new().pick_folder()
     }
     fn pick_songs(&mut self) -> Vec<PathBuf> {
-        let _open = crate::watchdog::ForAPerson::wait();
         rfd::FileDialog::new()
             .add_filter("songs", &lumap_sources::audio::EXTENSIONS)
             .pick_files()
             .unwrap_or_default()
     }
     fn pick_mapping(&mut self) -> Option<PathBuf> {
-        let _open = crate::watchdog::ForAPerson::wait();
         rfd::FileDialog::new()
             .add_filter("lumap mapping", &["toml"])
             .pick_file()
     }
     fn save_mapping(&mut self, suggested_name: &str) -> Option<PathBuf> {
-        let _open = crate::watchdog::ForAPerson::wait();
         let slug = crate::mappings::slugify(suggested_name);
         rfd::FileDialog::new()
             .add_filter("lumap mapping", &["toml"])
@@ -100,35 +100,29 @@ impl FileDialogs for NativeDialogs {
             .save_file()
     }
     fn pick_sound(&mut self) -> Option<PathBuf> {
-        let _open = crate::watchdog::ForAPerson::wait();
         rfd::FileDialog::new()
             .add_filter("sound", &lumap_sources::audio::EXTENSIONS)
             .pick_file()
     }
     fn pick_track(&mut self) -> Option<PathBuf> {
-        let _open = crate::watchdog::ForAPerson::wait();
         rfd::FileDialog::new()
             .add_filter("track json", &["json"])
             .pick_file()
     }
     fn pick_text_file(&mut self) -> Option<PathBuf> {
-        let _open = crate::watchdog::ForAPerson::wait();
         rfd::FileDialog::new()
             .add_filter("text, calendar or lyrics", &["txt", "md", "ics", "lrc"])
             .pick_file()
     }
     fn pick_ffmpeg(&mut self) -> Option<PathBuf> {
-        let _open = crate::watchdog::ForAPerson::wait();
         rfd::FileDialog::new().pick_file()
     }
     fn pick_setlist(&mut self) -> Option<PathBuf> {
-        let _open = crate::watchdog::ForAPerson::wait();
         rfd::FileDialog::new()
             .add_filter("lumap setlist", &["toml"])
             .pick_file()
     }
     fn save_setlist(&mut self, suggested_name: &str) -> Option<PathBuf> {
-        let _open = crate::watchdog::ForAPerson::wait();
         rfd::FileDialog::new()
             .add_filter("lumap setlist", &["toml"])
             .set_file_name(suggested_name)

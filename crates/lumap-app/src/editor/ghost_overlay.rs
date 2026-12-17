@@ -6,6 +6,42 @@ use super::assistant::{GhostKind, GhostShape, PendingApproval};
 use crate::theme::{LIVE, SIGNAL};
 use eframe::egui::{self, Rect};
 
+/// One frame of editor-only feedback. Never included in the output scene.
+#[derive(Clone, Copy, Default)]
+pub(crate) enum Destination {
+    #[default]
+    Library,
+    Selected,
+    Whole,
+    New,
+}
+
+impl Destination {
+    pub(crate) fn point(self, response: &egui::Response) {
+        if response.enabled() && (response.hovered() || response.has_focus()) && !response.dragged()
+        {
+            let frame = response.ctx.cumulative_frame_nr();
+            response
+                .ctx
+                .data_mut(|d| d.insert_temp(egui::Id::unique("light-destination"), (frame, self)));
+        }
+    }
+
+    pub(crate) fn take(ctx: &egui::Context) -> Option<Self> {
+        let (frame, value) =
+            ctx.data_mut(|d| d.remove_temp::<(u64, Self)>(egui::Id::unique("light-destination")))?;
+        (frame == ctx.cumulative_frame_nr()).then_some(value)
+    }
+
+    pub(crate) fn caption(painter: &egui::Painter, at: egui::Pos2, text: &str) {
+        let font = egui::FontId::proportional(13.0);
+        let galley = painter.layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE);
+        let rect = egui::Align2::CENTER_CENTER.anchor_size(at, galley.size());
+        painter.rect_filled(rect.expand(4.0), 3.0, crate::theme::INK);
+        painter.galley(rect.min, galley, egui::Color32::WHITE);
+    }
+}
+
 /// The ghost the canvas paints, copied from the pending approval each frame.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct GhostOverlay {
@@ -139,4 +175,19 @@ mod tests {
         g.paint_stage(&painter, &placed);
         assert_eq!(g.drawn, 3);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn destination_expires_after_one_paint() {
+    let ctx = egui::Context::default();
+    let frame = ctx.cumulative_frame_nr();
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            egui::Id::unique("light-destination"),
+            (frame, Destination::Whole),
+        )
+    });
+    assert!(matches!(Destination::take(&ctx), Some(Destination::Whole)));
+    assert!(Destination::take(&ctx).is_none());
 }

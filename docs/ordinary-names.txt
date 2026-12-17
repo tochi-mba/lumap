@@ -1123,7 +1123,6 @@ Pulse speed
 Pure black
 Purpose
 Push canvas edits to held wall
-Pushed changes to wall (fade)
 Put on a display
 Puts this camera's picture away
 Quick fade
@@ -1463,9 +1462,10 @@ Still face
 Still to do
 Stop
 Stop clip
-Stop fade
+Guest
 Open on a phone
 Hold to show PIN
+Let assistants see photos and media
 Hold to stop show
 Stop game
 Stop game mode

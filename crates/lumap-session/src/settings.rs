@@ -620,7 +620,7 @@ impl Default for Settings {
             record_flash: false,
             camera_dot: false,
             record_folder: String::new(),
-            scan_closeups: false,
+            scan_closeups: true,
             prove_camera: true,
             power: PowerSettings::default(),
             assistant: AssistantSettings::default(),

@@ -81,7 +81,7 @@ Read the full [documentation](https://tochi-mba.github.io/lumap/docs.html). New 
 
 ## Looks
 
-Built-in animated content, photorealistic scenes, and optical illusions that need no media: pick
+Built-in animated content, architectural scenes, and optical illusions that need no media: pick
 one on the welcome screen (*Try a look*), from Design's *Library*, or from the CLI with `lumap new show.lumap.toml --look "Astrolabe vault"`. **57
 built-in looks** (`lumap looks` lists them all) include spatial scenes (*Astrolabe vault*,
 *Kyoto rain window*, *Cathedral corridor*, *Kintsugi moon*, *Cove molding*, *Water caustics*,

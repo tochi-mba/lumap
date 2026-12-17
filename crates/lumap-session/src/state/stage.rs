@@ -290,7 +290,7 @@ impl Editor {
                 self.stage.held_scenes.insert(id, scene);
             }
         }
-        self.status = "Pushed changes to wall".into();
+        self.status = "Updated the wall immediately. The new picture is held.".into();
     }
 
     /// Returns the scene to display on projector window `output`, honoring Hold Wall snapshots
@@ -468,6 +468,7 @@ mod tests {
 
         // Push to wall publishes the edit.
         e.push_to_wall();
+        assert!(e.status.contains("immediately"));
         let pushed = e.output_scene(&out_id).unwrap();
         assert!(!Arc::ptr_eq(&held_before, &pushed));
 

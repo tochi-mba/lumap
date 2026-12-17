@@ -4,6 +4,8 @@ related: [../perform/control.md, ../perform/go-live.md]
 ---
 # Phone remote
 
+**Hold to talk** requests on-device recognition when the browser supports it. If the browser might send audio to a speech service, the page asks first. Decline and type instead. When a local language pack is missing, use the keyboard.
+
 Run the show from a phone: scan a code, and choose what that phone may do.
 
 *Start remote* in Perform (*Control* tab, *Phone remote* card, or `lumap show … --remote-port 8080`) serves the REX-themed web remote on the LAN; scan the QR code with a phone (also collapsible directly inside show mode).

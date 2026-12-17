@@ -248,6 +248,8 @@ pub struct Editor {
     pub windows_not_fullscreen: std::collections::HashSet<String>,
     /// Every projector shows a small dot: a camera is on, and the dot is asked for.
     pub camera_dot: bool,
+    /// Session-only consent. A project file cannot grant access to personal media.
+    pub share_assistant_media: bool,
     /// Which cameras see which projectors, as far as it was checked.
     pub sightings: crate::sighting::Sightings,
     /// Outputs flash their id and colour until this instant.
@@ -515,6 +517,7 @@ impl Editor {
             window_positions: std::collections::HashMap::new(),
             windows_not_fullscreen: std::collections::HashSet::new(),
             camera_dot: false,
+            share_assistant_media: false,
             sightings: crate::sighting::Sightings::default(),
             identify_until: None,
             extra_selected: Vec::new(),

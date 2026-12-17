@@ -365,12 +365,11 @@ pub fn evaluate_slide(
                     if !anchored {
                         continue;
                     }
-                    let mut corners = match &s.warp {
-                        WarpKind::Quad(q) => q.corners,
-                        WarpKind::Bezier(b) => b.outer_quad().corners,
+                    let points: &mut [Vec2] = match &mut s.warp {
+                        WarpKind::Quad(q) => &mut q.corners,
+                        WarpKind::Bezier(b) => &mut b.control_points,
                     };
-                    apply_refit_shift(&mut corners, dx_proj, dy_proj, pw, ph);
-                    s.warp = WarpKind::Quad(lumap_core::warp::Quad { corners });
+                    apply_refit_shift(points, dx_proj, dy_proj, pw, ph);
                     moved_ids.push(s.id.clone());
                 }
             });
@@ -450,12 +449,11 @@ pub fn refit_from_alert(editor: &mut Editor, alert: &MovedAlert) {
             if !is_ambient && s.face_anchor.is_none() {
                 continue;
             }
-            let mut corners = match &s.warp {
-                WarpKind::Quad(q) => q.corners,
-                WarpKind::Bezier(b) => b.outer_quad().corners,
+            let points: &mut [Vec2] = match &mut s.warp {
+                WarpKind::Quad(q) => &mut q.corners,
+                WarpKind::Bezier(b) => &mut b.control_points,
             };
-            apply_refit_shift(&mut corners, dx, dy, pw, ph);
-            s.warp = WarpKind::Quad(lumap_core::warp::Quad { corners });
+            apply_refit_shift(points, dx, dy, pw, ph);
         }
         for pc in &mut p.ambient.pieces {
             if pieces.contains(&pc.id) {

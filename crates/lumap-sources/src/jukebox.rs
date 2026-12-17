@@ -417,6 +417,32 @@ impl Jukebox {
         true
     }
 
+    /// Keep matching voices alive when editing the queue. Changed segments are
+    /// opened by the next tick at the original transport position.
+    pub fn replan(&mut self, before: &Soundtrack, after: &Soundtrack) -> bool {
+        if self.origin.is_none() {
+            return false;
+        }
+        let plan = after.segments();
+        let count = self.sounding.len();
+        self.sounding.retain(|s| {
+            let index = s.segment.track;
+            plan.contains(&s.segment)
+                && before.tracks.get(index).map(|t| &t.path)
+                    == after.tracks.get(index).map(|t| &t.path)
+        });
+        self.done.clear();
+        self.trouble = None;
+        self.close_span();
+        if self.paused.is_none() {
+            self.span = Some(Span {
+                from: self.position(self.last).unwrap_or_default(),
+                songs: None,
+            });
+        }
+        count != self.sounding.len()
+    }
+
     /// Moves the music to `at` seconds on its timeline at clock time `now`, playing or held:
     /// the scrub. A song that sounds at the new place too is moved there when its player can
     /// do that; the others stop, and the next [`Jukebox::tick`] starts what is missing. False

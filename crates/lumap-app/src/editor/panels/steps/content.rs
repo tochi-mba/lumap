@@ -521,9 +521,7 @@ pub fn library_contents(
         },
     );
     let scope = scope.on_hover_text("Drag onto the canvas to target one surface.");
-    ui.ctx().data_mut(|data| {
-        data.insert_temp(egui::Id::unique("preview-library-target"), scope.hovered())
-    });
+    crate::editor::ghost_overlay::Destination::Library.point(&scope);
     warnings_summary(ui, editor, &target_ids);
     super::content_features::best_text_hint(ui, editor);
     ui.add_space(4.0);

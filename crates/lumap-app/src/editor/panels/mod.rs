@@ -312,6 +312,7 @@ pub enum PerformTab {
 pub struct PanelState {
     /// File dialogs (native, or scripted in tests).
     pub dialogs: Box<dyn FileDialogs>,
+    pub(super) choosing: Option<super::chooser::PendingFile>,
     /// The start page is up instead of the editor.
     pub home: bool,
     /// Active top-level workspace (`Rig | Design | Ambient | Interactive | Perform`).
@@ -539,6 +540,7 @@ impl Default for PanelState {
             .unwrap_or_default();
         Self {
             dialogs: Box::new(NativeDialogs),
+            choosing: None,
             home: false,
             workspace: shell::Workspace::default(),
             design_tab: DesignTab::default(),

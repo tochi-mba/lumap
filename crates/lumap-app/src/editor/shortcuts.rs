@@ -114,7 +114,7 @@ impl LumapApp {
                 .editor
                 .builtin_game_kind()
                 .is_some_and(lumap_core::arcade::GameKind::up_launches);
-            let mut input = if typing {
+            let input = if typing {
                 lumap_core::arcade::ArcadeInput::default()
             } else {
                 ctx.input_mut(|i| {
@@ -135,8 +135,10 @@ impl LumapApp {
                     }
                 })
             };
-            self.editor.apply_gamepad(pad, &mut input);
-            self.editor.apply_tilt(&pad, &mut input);
+            let mut controller = lumap_core::arcade::ArcadeInput::default();
+            self.editor.apply_gamepad(pad, &mut controller);
+            self.editor.apply_tilt(&pad, &mut controller);
+            let input = self.editor.local_game_input(now, input, controller);
             self.editor.tick_builtin_game(now, input);
             self.live.game_sfx.set_route(self.editor.game.sfx_route);
             self.flush_gamepad_rumble();

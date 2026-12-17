@@ -631,30 +631,47 @@ impl LumapApp {
 
     /// Prompts for a folder and exports the Complete Game Kit there.
     pub(crate) fn export_game_kit_dialog(&mut self, packs: lumap_session::stage_kit::KitPacks) {
-        if let Some(dir) = self.panels.dialogs.pick_folder() {
-            match self.editor.export_game_kit(&dir, packs) {
-                Ok(_) => self.panels.game_kit = None,
-                Err(e) => self.panels.error = Some(e.to_string()),
-            }
-        }
+        self.choose(
+            move |dialogs| dialogs.pick_folder(),
+            move |app, answer| {
+                if let Some(dir) = answer {
+                    match app.editor.export_game_kit(&dir, packs) {
+                        Ok(_) => app.panels.game_kit = None,
+                        Err(e) => app.panels.error = Some(e.to_string()),
+                    }
+                }
+            },
+        );
     }
 
     /// Prompts for a folder and exports the `lumap.companion.v1` SDK bundle there.
     pub(crate) fn export_companion_sdk_dialog(&mut self) {
-        if let Some(dir) = self.panels.dialogs.pick_folder() {
-            if let Err(e) = self.editor.export_companion_sdk(&dir) {
-                self.panels.error = Some(e.to_string());
-            }
-        }
+        self.choose(
+            move |dialogs| dialogs.pick_folder(),
+            move |app, answer| {
+                if let Some(dir) = answer {
+                    if let Err(e) = app.editor.export_companion_sdk(&dir) {
+                        app.panels.error = Some(e.to_string());
+                    }
+                }
+            },
+        );
     }
 
     /// Prompts for an image file and sets it as the AI Companion's uploaded face.
     pub(crate) fn pick_companion_avatar_dialog(&mut self) {
-        if let Some(path) = self.panels.dialogs.pick_media().into_iter().next() {
-            self.editor.apply_companion_command(
-                lumap_core::companion::CompanionCommand::SetAvatar(path.display().to_string()),
-            );
-        }
+        self.choose(
+            move |dialogs| dialogs.pick_media().into_iter().next(),
+            move |app, answer| {
+                if let Some(path) = answer {
+                    app.editor.apply_companion_command(
+                        lumap_core::companion::CompanionCommand::SetAvatar(
+                            path.display().to_string(),
+                        ),
+                    );
+                }
+            },
+        );
     }
 
     /// Prompts for an image file and puts it in `slot` of the companion's animated face.
@@ -662,19 +679,24 @@ impl LumapApp {
         &mut self,
         slot: panels::steps::companion_rig_ui::RigSlot,
     ) {
-        if let Some(path) = self.panels.dialogs.pick_media().into_iter().next() {
-            let mut rig = self
-                .editor
-                .project
-                .companion
-                .avatar_rig
-                .clone()
-                .unwrap_or_else(|| slot.empty_rig());
-            slot.set(&mut rig, path.display().to_string());
-            self.editor.apply_companion_command(
-                lumap_core::companion::CompanionCommand::SetAvatarRig(Some(rig)),
-            );
-        }
+        self.choose(
+            move |dialogs| dialogs.pick_media().into_iter().next(),
+            move |app, answer| {
+                if let Some(path) = answer {
+                    let mut rig = app
+                        .editor
+                        .project
+                        .companion
+                        .avatar_rig
+                        .clone()
+                        .unwrap_or_else(|| slot.empty_rig());
+                    slot.set(&mut rig, path.display().to_string());
+                    app.editor.apply_companion_command(
+                        lumap_core::companion::CompanionCommand::SetAvatarRig(Some(rig)),
+                    );
+                }
+            },
+        );
     }
 }
 

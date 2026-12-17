@@ -174,6 +174,7 @@ function bindVoice() {
   const btn = $('ask-voice');
   btn.hidden = false;
   let listening = null;
+  let voiceConsent = false;
   const idle = () => {
     listening = null;
     btn.classList.remove('lit');
@@ -184,6 +185,13 @@ function bindVoice() {
     if (listening) return;
     try {
       const rec = new Recognition();
+      if ('processLocally' in rec) {
+        rec.processLocally = true;
+        if (!rec.processLocally) throw new Error('Local speech unavailable');
+      } else if (!voiceConsent) {
+        voiceConsent = confirm('This browser may send your voice to its speech service. Allow that for this page?');
+        if (!voiceConsent) return;
+      }
       rec.lang = navigator.language || 'en-US';
       rec.interimResults = true;
       rec.continuous = true;

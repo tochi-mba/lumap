@@ -65,13 +65,22 @@ impl LumapApp {
             self.add_media_dialog();
         }
         if actions.add_folder {
-            if let Some(dir) = self.panels.dialogs.pick_folder() {
-                self.editor.add_files(&[dir]);
-            }
+            self.choose(
+                move |dialogs| dialogs.pick_folder(),
+                move |app, answer| {
+                    if let Some(dir) = answer {
+                        app.editor.add_files(&[dir]);
+                    }
+                },
+            );
         }
         if actions.add_songs {
-            let songs = self.panels.dialogs.pick_songs();
-            self.editor.add_songs(&songs);
+            self.choose(
+                |d| d.pick_songs(),
+                |app, songs| {
+                    app.editor.add_songs(&songs);
+                },
+            );
         }
         if let Some(sid) = actions.relink_source {
             let is_seq_folder = self.editor.project.source(&sid).is_some_and(|s| {
@@ -81,35 +90,47 @@ impl LumapApp {
                         if !path.to_ascii_lowercase().ends_with(".gif")
                 )
             });
-            let picked = if is_seq_folder {
-                self.panels.dialogs.pick_folder()
-            } else {
-                self.panels.dialogs.pick_media().into_iter().next()
-            };
-            if let Some(p) = picked {
-                let rel = self.editor.relative_path(&p);
-                self.editor.edit_source(&sid, |k| match k {
-                    lumap_core::project::SourceKind::Image { path }
-                    | lumap_core::project::SourceKind::Video { path, .. }
-                    | lumap_core::project::SourceKind::Sequence { path, .. } => *path = rel,
-                    _ => {}
-                });
-            }
+            self.choose(
+                move |d| {
+                    if is_seq_folder {
+                        d.pick_folder()
+                    } else {
+                        d.pick_media().into_iter().next()
+                    }
+                },
+                move |app, picked| {
+                    if let Some(p) = picked {
+                        let rel = app.editor.relative_path(&p);
+                        app.editor.edit_source(&sid, |k| match k {
+                            lumap_core::project::SourceKind::Image { path }
+                            | lumap_core::project::SourceKind::Video { path, .. }
+                            | lumap_core::project::SourceKind::Sequence { path, .. } => *path = rel,
+                            _ => {}
+                        });
+                    }
+                },
+            );
         }
         if let Some((sid, is_folder)) = actions.browse_widget_path {
-            let picked = if is_folder {
-                self.panels.dialogs.pick_folder()
-            } else {
-                self.panels.dialogs.pick_text_file()
-            };
-            if let Some(p) = picked {
-                let rel = self.editor.relative_path(&p);
-                self.editor.edit_source(&sid, |k| {
-                    if let lumap_core::project::SourceKind::Widget(cfg) = k {
-                        cfg.path = rel;
+            self.choose(
+                move |d| {
+                    if is_folder {
+                        d.pick_folder()
+                    } else {
+                        d.pick_text_file()
                     }
-                });
-            }
+                },
+                move |app, picked| {
+                    if let Some(p) = picked {
+                        let rel = app.editor.relative_path(&p);
+                        app.editor.edit_source(&sid, |k| {
+                            if let lumap_core::project::SourceKind::Widget(cfg) = k {
+                                cfg.path = rel;
+                            }
+                        });
+                    }
+                },
+            );
         }
         if let Some(packs) = actions.export_game_kit {
             self.export_game_kit_dialog(packs);
@@ -127,30 +148,44 @@ impl LumapApp {
             self.live.companion_mic.set_push_to_talk(open);
         }
         if let Some(piece_id) = actions.ambient_sound_pick {
-            if let Some(path) = self.panels.dialogs.pick_sound() {
-                let stored = std::path::PathBuf::from(self.editor.relative_path(&path));
-                self.editor.edit_ambient(|p| {
-                    if let Some(piece) = p.ambient.pieces.iter_mut().find(|pc| pc.id == piece_id) {
-                        let mut ps = piece.sound.take().unwrap_or_else(|| {
-                            lumap_core::project::ambient_sound::PieceSound::new(&stored)
+            self.choose(
+                move |dialogs| dialogs.pick_sound(),
+                move |app, answer| {
+                    if let Some(path) = answer {
+                        let stored = std::path::PathBuf::from(app.editor.relative_path(&path));
+                        app.editor.edit_ambient(|p| {
+                            if let Some(piece) =
+                                p.ambient.pieces.iter_mut().find(|pc| pc.id == piece_id)
+                            {
+                                let mut ps = piece.sound.take().unwrap_or_else(|| {
+                                    lumap_core::project::ambient_sound::PieceSound::new(&stored)
+                                });
+                                ps.path = stored;
+                                piece.sound = Some(ps);
+                            }
                         });
-                        ps.path = stored;
-                        piece.sound = Some(ps);
                     }
-                });
-            }
+                },
+            );
         }
         if let Some(piece_id) = actions.ambient_track_pick {
-            if let Some(path) = self.panels.dialogs.pick_track() {
-                let stored = std::path::PathBuf::from(self.editor.relative_path(&path));
-                self.editor.edit_ambient(|p| {
-                    if let Some(piece) = p.ambient.pieces.iter_mut().find(|pc| pc.id == piece_id) {
-                        if let Some(sound) = &mut piece.sound {
-                            sound.track = Some(stored);
-                        }
+            self.choose(
+                move |dialogs| dialogs.pick_track(),
+                move |app, answer| {
+                    if let Some(path) = answer {
+                        let stored = std::path::PathBuf::from(app.editor.relative_path(&path));
+                        app.editor.edit_ambient(|p| {
+                            if let Some(piece) =
+                                p.ambient.pieces.iter_mut().find(|pc| pc.id == piece_id)
+                            {
+                                if let Some(sound) = &mut piece.sound {
+                                    sound.track = Some(stored);
+                                }
+                            }
+                        });
                     }
-                });
-            }
+                },
+            );
         }
         if let Some(piece_id) = actions.ambient_sound_preview {
             let base = self.editor.base_dir();
@@ -292,36 +327,47 @@ impl LumapApp {
             } else {
                 self.editor.project.name.clone()
             };
-            if let Some(dest) = self.panels.dialogs.save_mapping(&suggested) {
-                match crate::mappings::export_to(
-                    &self.editor.project,
-                    self.editor.path.as_deref(),
-                    &dest,
-                    &suggested,
-                    "",
-                    true,
-                ) {
-                    Ok(saved) => {
-                        self.panels.error = None;
-                        self.editor.status =
-                            format!("Exported mapping to {}.", saved.path.display());
+            let filename = suggested.clone();
+            self.choose(
+                move |dialogs| dialogs.save_mapping(&filename),
+                move |app, answer| {
+                    if let Some(dest) = answer {
+                        match crate::mappings::export_to(
+                            &app.editor.project,
+                            app.editor.path.as_deref(),
+                            &dest,
+                            &suggested,
+                            "",
+                            true,
+                        ) {
+                            Ok(saved) => {
+                                app.panels.error = None;
+                                app.editor.status =
+                                    format!("Exported mapping to {}.", saved.path.display());
+                            }
+                            Err(e) => app.panels.error = Some(e),
+                        }
                     }
-                    Err(e) => self.panels.error = Some(e),
-                }
-            }
+                },
+            );
         }
         if actions.import_mapping {
-            if let Some(src) = self.panels.dialogs.pick_mapping() {
-                match self.editor.apply_mapping_file(&src) {
-                    Ok(_) => {
-                        self.panels.error = None;
-                        self.panels.workspace = panels::shell::Workspace::Design;
-                        self.panels.design_tab = panels::DesignTab::Surfaces;
-                        open_placed_outputs(&mut self.editor, &self.monitors);
+            self.choose(
+                move |dialogs| dialogs.pick_mapping(),
+                move |app, answer| {
+                    if let Some(src) = answer {
+                        match app.editor.apply_mapping_file(&src) {
+                            Ok(_) => {
+                                app.panels.error = None;
+                                app.panels.workspace = panels::shell::Workspace::Design;
+                                app.panels.design_tab = panels::DesignTab::Surfaces;
+                                open_placed_outputs(&mut app.editor, &app.monitors);
+                            }
+                            Err(e) => app.panels.error = Some(e),
+                        }
                     }
-                    Err(e) => self.panels.error = Some(e),
-                }
-            }
+                },
+            );
         }
         if let Some(map_path) = actions.apply_mapping {
             match self.editor.apply_mapping_file(&map_path) {
@@ -367,22 +413,32 @@ impl LumapApp {
             self.editor.extra_selected.clear();
         }
         if actions.browse_ffmpeg {
-            if let Some(p) = self.panels.dialogs.pick_ffmpeg() {
-                let s = p.to_string_lossy().into_owned();
-                self.panels.ffmpeg_path.clone_from(&s);
-                self.settings.ffmpeg_path.clone_from(&s);
-                self.settings.save();
-                apply_ffmpeg_path(&s);
-                self.refresh_ffmpeg();
-                self.editor.reload_sources();
-            }
+            self.choose(
+                move |dialogs| dialogs.pick_ffmpeg(),
+                move |app, answer| {
+                    if let Some(p) = answer {
+                        let s = p.to_string_lossy().into_owned();
+                        app.panels.ffmpeg_path.clone_from(&s);
+                        app.settings.ffmpeg_path.clone_from(&s);
+                        app.settings.save();
+                        apply_ffmpeg_path(&s);
+                        app.refresh_ffmpeg();
+                        app.editor.reload_sources();
+                    }
+                },
+            );
         }
         if actions.browse_recordings {
-            if let Some(dir) = self.panels.dialogs.pick_folder() {
-                let s = dir.to_string_lossy().into_owned();
-                self.panels.record_folder.clone_from(&s);
-                self.panels.record_folder_set = Some(s);
-            }
+            self.choose(
+                move |dialogs| dialogs.pick_folder(),
+                move |app, answer| {
+                    if let Some(dir) = answer {
+                        let s = dir.to_string_lossy().into_owned();
+                        app.panels.record_folder.clone_from(&s);
+                        app.panels.record_folder_set = Some(s);
+                    }
+                },
+            );
         }
         if let Some(path) = actions.remove_recent {
             self.settings.recent.retain(|p| p != &path);

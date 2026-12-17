@@ -272,3 +272,11 @@ test('over plain http Hold to talk is not offered, and the secure page is, where
   assert.equal(secure.$('ask-voice').hidden, false);
   assert.equal(secure.$('ask-secure').hidden, true);
 });
+
+test('voice stays off when the browser cannot promise local processing and consent is declined', () => {
+  const h = load({ speech: true, secure: true });
+  h.answers.confirm = false;
+  fire(h.$('ask-voice'), 'pointerdown');
+  assert.equal(h.$('ask-voice').textContent, 'Hold to talk');
+  assert.equal(h.seen.confirms.length, 1);
+});

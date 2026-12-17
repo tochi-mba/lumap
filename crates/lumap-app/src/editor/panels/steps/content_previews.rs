@@ -57,9 +57,11 @@ pub fn tile_response(
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
     let painter = ui.painter_at(rect);
     let hovered = response.hovered() || response.has_focus() || response.dragged();
-    if hovered && !response.dragged() && !matches!(t, Tile::Room(_) | Tile::Paint(_)) {
-        ui.ctx()
-            .data_mut(|data| data.insert_temp(egui::Id::unique("preview-library-target"), true));
+    use crate::editor::ghost_overlay::Destination;
+    if matches!(t, Tile::Room(_) | Tile::Paint(_)) {
+        Destination::Whole.point(&response);
+    } else {
+        Destination::Library.point(&response);
     }
     painter.rect_filled(rect, 8.0, crate::theme::RAISED);
     let img = Rect::from_min_size(

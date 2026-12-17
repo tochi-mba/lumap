@@ -89,7 +89,12 @@ impl Room {
             (-w * 0.09, h * 0.08, 0.72),
         ] {
             let q = quad(x + dx, y + dy, w, h);
-            let d = q.map(|p| r.faces[0].to_camera.map(p).unwrap_or(p));
+            let d = q.map(|p| {
+                let mut camera = r.faces[0].to_camera.map(p).unwrap_or(p);
+                camera.x += f64::from(cw) * (0.018 + 0.012 * (p.y - y) / h);
+                camera.y -= f64::from(ch) * 0.009;
+                camera
+            });
             r.faces.push(Face {
                 outline: q.to_vec(),
                 to_camera: Homography::from_points(q, d).unwrap_or(r.faces[0].to_camera),
@@ -173,6 +178,11 @@ pub fn truth(room: &Room, _cam: &CameraModel, cx: u32, cy: u32) -> Option<Vec2> 
 }
 /// Photographs projected greyscale light through the room geometry.
 pub fn photograph(room: &Room, projected: &Gray, cam: &CameraModel) -> Rgba {
+    photograph_numbered(room, projected, cam, 0)
+}
+
+/// Give successive exposures independent, reproducible sensor noise.
+pub fn photograph_numbered(room: &Room, projected: &Gray, cam: &CameraModel, number: u64) -> Rgba {
     let raw = Rgba::from_fn(cam.width, cam.height, |x, y| {
         let c = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
         let face = room.faces.iter().rev().find_map(|f| {
@@ -189,6 +199,7 @@ pub fn photograph(room: &Room, projected: &Gray, cam: &CameraModel) -> Rgba {
         let ny = (c.y / f64::from(cam.height) - 0.5) * 2.0;
         let vig = (1.0 - cam.vignette * (nx * nx + ny * ny)).max(0.0);
         let mut seed = cam.seed
+            ^ number.wrapping_mul(0x9e37_79b9_7f4a_7c15)
             ^ u64::from(x).wrapping_mul(0x9e37_79b9)
             ^ u64::from(y).wrapping_mul(0x85eb_ca6b);
         seed ^= seed << 13;

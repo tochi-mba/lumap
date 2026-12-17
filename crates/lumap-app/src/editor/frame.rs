@@ -50,6 +50,7 @@ impl LumapApp {
         self.feed_rules(now);
         let clock = self.editor.sources.time();
         self.part("OSC, games and MIDI");
+        self.poll_file(ctx);
         self.attach_input_wakes(ctx);
         self.poll_osc_and_game_dev(ctx, now);
         self.editor.poll_midi(clock);

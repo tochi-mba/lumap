@@ -156,7 +156,20 @@ pub fn widgets(update: &accesskit::TreeUpdate) -> Vec<Widget> {
         .nodes
         .iter()
         .filter_map(|(id, node)| {
-            let label = node.label().map(str::to_string).unwrap_or_default();
+            let label = node.label().filter(|s| !s.is_empty()).map_or_else(
+                || {
+                    node.labelled_by()
+                        .iter()
+                        .filter_map(|caption| {
+                            let (_, source) =
+                                update.nodes.iter().find(|(key, _)| key == caption)?;
+                            source.label().or_else(|| source.value())
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                },
+                str::to_owned,
+            );
             let value = node.value().map(str::to_string);
             if label.is_empty() && value.is_none() {
                 return None;
@@ -172,6 +185,26 @@ pub fn widgets(update: &accesskit::TreeUpdate) -> Vec<Widget> {
             })
         })
         .collect()
+}
+
+/// Only enabled text editors may receive typed input, even if their caption occurs first.
+pub fn field<'a>(tree: &'a [Widget], label: &str) -> Option<&'a Widget> {
+    tree.iter()
+        .filter(|w| {
+            w.enabled
+                && matches!(
+                    w.role.as_str(),
+                    "TextInput"
+                        | "MultilineTextInput"
+                        | "SearchInput"
+                        | "EmailInput"
+                        | "UrlInput"
+                        | "PasswordInput"
+                        | "NumberInput"
+                )
+        })
+        .filter(|w| w.label.contains(label))
+        .min_by_key(|w| w.label != label)
 }
 
 /// Finds the `nth` widget labelled exactly `label` (then, failing that, containing it).
@@ -303,6 +336,17 @@ mod tests {
             enabled: true,
             node_id: None,
         }
+    }
+
+    #[test]
+    fn typing_prefers_an_enabled_input_over_its_caption() {
+        let mut tree = vec![w("Name", 1.0), w("Name", 30.0)];
+        assert!(field(&tree, "Name").is_none());
+        tree[1].role = "TextInput".into();
+        assert_eq!(field(&tree, "Name"), tree.get(1));
+        assert_eq!(find(&tree, "Name", 0), tree.first());
+        tree[1].enabled = false;
+        assert!(field(&tree, "Name").is_none());
     }
 
     #[test]

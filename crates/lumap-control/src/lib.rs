@@ -126,7 +126,7 @@ impl InputWake {
 #[derive(Debug)]
 pub struct OscServer {
     /// Repaint signal for pending input.
-    pub wake: crate::InputWake,
+    pub wake: InputWake,
     local_addr: SocketAddr,
     rx: Receiver<ParamPatch>,
     stop: Arc<AtomicBool>,
@@ -146,7 +146,7 @@ impl OscServer {
             .map_err(|e| ControlError::Bind(shown, e))?;
         let (tx, rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
-        let wake = crate::InputWake::default();
+        let wake = InputWake::default();
         let signal = wake.clone();
         let stop_flag = Arc::clone(&stop);
         let thread = std::thread::Builder::new()

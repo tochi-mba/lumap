@@ -494,8 +494,7 @@ impl Editor {
         (sent, added)
     }
 
-    /// Changes the soundtrack as one undo step. The music stops (its plan changed) and a cut
-    /// made for an earlier show no longer applies.
+    /// Edit the queue without stopping the transport or interrupting unchanged voices.
     pub(super) fn edit_soundtrack(
         &mut self,
         f: impl FnOnce(&mut lumap_core::soundtrack::Soundtrack),
@@ -503,12 +502,16 @@ impl Editor {
         if self.show_mode {
             return false;
         }
-        self.jukebox.stop();
-        self.edit(|p| {
+        let before = self.project.soundtrack.clone();
+        let changed = self.edit(|p| {
             f(&mut p.soundtrack);
             p.soundtrack.length = None;
             p.beatmap.retain_songs_of(&p.soundtrack);
-        })
+        });
+        if changed && self.jukebox.replan(&before, &self.project.soundtrack) {
+            self.status = "Music changed. Continuing from the same point in the show.".into();
+        }
+        changed
     }
 
     /// Takes a song off the soundtrack.

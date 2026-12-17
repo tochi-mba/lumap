@@ -694,7 +694,13 @@ impl LabCore {
                 UiEvent::ClickAt { x, y } => plugin::click(egui::pos2(*x, *y)),
                 UiEvent::Type { label, text } => {
                     let mut frames = match label {
-                        Some(l) => plugin::click(find_w(l, None)?.centre()),
+                        Some(l) => plugin::click(
+                            plugin::field(&s.tree, l)
+                                .ok_or_else(|| {
+                                    format!("No editable text field labelled {l:?} on screen.")
+                                })?
+                                .centre(),
+                        ),
                         None => Vec::new(),
                     };
                     frames.push(vec![egui::Event::Text(text.clone())]);

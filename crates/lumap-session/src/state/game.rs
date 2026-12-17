@@ -254,6 +254,8 @@ pub struct GameRuntime {
     pub paused: bool,
     /// Who plays the running built-in game, and the one it waits for.
     pub players: super::game_players::GamePlayers,
+    /// Whether the keyboard and pad have split into separate seats.
+    pub(super) shared_control: super::game_input::SharedControl,
     /// The built-in game's sound effects are switched off (apart from the blackout's mute).
     pub sfx_muted: bool,
     /// The games have a quiet pulse of their own while no music plays.
@@ -325,6 +327,7 @@ impl Default for GameRuntime {
             sticks: super::stick_rest::StickCare::default(),
             paused: false,
             players: super::game_players::GamePlayers::default(),
+            shared_control: super::game_input::SharedControl::default(),
             sfx_muted: false,
             pulse: true,
             #[allow(clippy::cast_possible_truncation)]
@@ -393,6 +396,7 @@ impl Editor {
 
     pub(super) fn stop_builtin_game_runtime(&mut self) {
         self.game.arcade = None;
+        self.game.shared_control = super::game_input::SharedControl::default();
         self.new_players();
         self.game.last_tick = None;
         self.game.queued_input = None;
@@ -559,8 +563,14 @@ impl Editor {
             input.restart = true;
         }
         let aims = self.player_aims();
-        input.player2 = input.player2.or(aims[0]);
-        input.more.copy_from_slice(&aims[1..]);
+        if input.player2.is_some() {
+            for (place, aim) in input.more.iter_mut().zip(aims) {
+                *place = aim;
+            }
+        } else {
+            input.player2 = aims[0];
+            input.more.copy_from_slice(&aims[1..]);
+        }
         self.camera_steers(now, &mut input);
         input.beat = input.beat.or_else(|| self.beat_for_game());
         input.quiet = !self.game.pulse || self.jukebox.playing();
