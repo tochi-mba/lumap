@@ -170,14 +170,14 @@ fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
                     editor.ambient_show(false);
                 }
                 if stage.wall_held {
-                    if crate::theme::primary_button(ui, "Push to wall")
+                    if crate::theme::primary_button(ui, super::output_pill::PUSH)
                         .on_hover_text("Publish your latest canvas edits onto the projector")
                         .clicked()
                     {
                         editor.push_to_wall();
                     }
                     if ui
-                        .small_button("Resume live")
+                        .small_button(super::param_menu::hold_label(true))
                         .on_hover_text("Release Hold Wall so canvas edits stream live")
                         .clicked()
                     {

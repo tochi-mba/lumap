@@ -13,10 +13,10 @@ use lumap_core::project::Overlay;
 use std::time::Instant;
 
 /// Puts the changes made in private on the held wall.
-pub const PUSH: &str = "Push changes to wall";
+pub const PUSH: &str = "Send to the wall";
 /// Why [`PUSH`] is greyed out.
 pub const NOTHING_HELD: &str =
-    "Nothing is held. Press Hold Wall first, edit in private, then push the changes here.";
+    "Nothing is held. Press Hold the wall first, edit in private, then push the changes here.";
 
 /// High-level state surfaced on the top-bar Output Status Pill.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,7 +73,7 @@ impl OutputStatus {
                 "Assigned projector display is unplugged. Reconnect or pick another monitor."
             }
             Self::HoldingWall => {
-                "Hold Wall active: projector outputs stay frozen until Push to Wall."
+                "The picture stays still until you choose Send to the wall."
             }
             Self::LiveFullscreen(_) => {
                 "Projector is live fullscreen on its display. Click for Hold Wall & monitor routing."
@@ -341,7 +341,7 @@ fn popover_wall_actions(
             }
         }
         if ui
-            .add(Switch::toggle(held, "Hold Wall"))
+            .button(super::param_menu::hold_label(held))
             .on_hover_text("Guests keep seeing this picture while you change things. Press again to let the wall follow you")
             .clicked()
         {
@@ -356,7 +356,7 @@ fn popover_wall_actions(
             editor.push_to_wall();
         }
         if ui
-            .add(Switch::toggle(blackout, "Blackout wall"))
+            .add(Switch::toggle(blackout,if blackout {"End blackout"} else {"Blackout"}))
             .on_hover_text("Every projector black at once (B). Press again for the picture")
             .clicked()
         {

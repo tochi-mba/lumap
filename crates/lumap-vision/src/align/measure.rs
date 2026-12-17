@@ -292,7 +292,7 @@ impl Look<'_> {
     fn edge(&self, p: Vec2, n: Vec2) -> Option<f64> {
         let s = self.settings;
         edge_offset_step(&self.prep, p, n, s.edge_reach, s.step).or_else(|| {
-            if s.edge_reach == 4.0 {
+            if (s.edge_reach - 4.0).abs() < 1e-6 {
                 edge_offset_step(&self.prep, p, n, 8.0, s.step)
             } else {
                 None

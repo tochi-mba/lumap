@@ -249,6 +249,7 @@ pub struct ScanSession {
     /// What the sheet tells of this projector's scan.
     story: story::Story,
     workers: Vec<Receiver<WorkerResult>>,
+    spot: Option<String>,
     scans: Vec<ScanData>,
     drifts: Vec<DriftReport>,
     /// Projectors that could not be scanned, and why.
@@ -341,6 +342,7 @@ impl ScanSession {
             preview: None,
             story: story::Story::default(),
             workers: Vec::new(),
+            spot: None,
             scans: Vec::new(),
             drifts: Vec::new(),
             problems: Vec::new(),

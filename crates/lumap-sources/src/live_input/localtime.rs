@@ -221,6 +221,12 @@ pub fn unknown() -> bool {
     known().lock().is_ok_and(|k| k.unknown(Instant::now()))
 }
 
+/// Wait for the initial answer or the existing timeout and fallback.
+#[must_use]
+pub fn ready() -> bool {
+    zone().is_some() || unknown()
+}
+
 /// Gives the offset the system said the last time lumap ran, to go by if it does not answer.
 pub fn remember(offset: i32) {
     if let Ok(mut k) = known().lock() {

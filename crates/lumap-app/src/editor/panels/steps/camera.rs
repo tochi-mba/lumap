@@ -20,6 +20,9 @@ pub const CHECK_AND_FINE_TUNE: &str = "Check & fine-tune...";
 pub struct CamerasUiState {
     /// Whether the inline Add camera sheet is open.
     pub adding: bool,
+    phone: Option<bool>,
+    before_phone: Vec<String>,
+    phone_refresh: Option<Instant>,
     /// Draft human name in the Add camera sheet.
     pub draft_name: String,
     /// Selected OS device name in the Add camera sheet.
@@ -70,6 +73,7 @@ fn card_body(
 ) {
     crate::theme::section_header(ui, "Camera");
     let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
+    phone_guide(ui, hub, &mut state.cameras_ui, &names);
     if names.is_empty() && hub.looking() {
         // The cameras are listed on a thread of their own: the list is a few frames away.
         looking(ui);
@@ -87,6 +91,11 @@ fn card_body(
         if ui.button("Look for cameras again").clicked() {
             hub.refresh();
         }
+        super::camera_slots::list_and_add_sheet(ui, editor, hub, state, actions, &names);
+        if !state.scan_sheet {
+            super::camera_wifi::section(ui, editor, &mut state.cameras_ui, "Rig");
+        }
+        super::super::scan::walkaround_ui::section(ui, editor, hub, state, actions);
         return;
     }
     let chosen = editor.project.camera.main_camera();
@@ -267,6 +276,52 @@ fn card_body(
     }
     super::super::scan::place_by_light::row(ui, editor, hub, state, actions);
     super::super::scan::walkaround_ui::section(ui, editor, hub, state, actions);
+}
+
+fn phone_guide(
+    ui: &mut egui::Ui,
+    hub: &mut CameraHub,
+    state: &mut CamerasUiState,
+    names: &[String],
+) {
+    ui.collapsing("Use my phone",|ui|{
+ ui.horizontal_wrapped(|ui|{
+ for (android,label) in [(true,"Android"),(false,"iPhone")]{
+ if ui.selectable_label(state.phone==Some(android),label).clicked(){
+ state.phone=Some(android);
+ state.before_phone=names.to_vec();
+ state.phone_refresh=None;
+ }
+ }
+ });
+ match state.phone{
+ Some(true)=>{
+ if cfg!(target_os="windows"){
+ ui.label("On Windows 11, open Settings > Bluetooth & devices > Mobile devices > Manage devices. Link the phone and turn on Use as connected camera.");
+ }
+ ui.label("For a steadier picture, connect a USB data cable. On supported Android 14 or newer phones, tap the USB notification and choose Webcam.");
+ }
+ Some(false)=>{
+ if cfg!(target_os="macos"){
+ ui.label("With Continuity Camera enabled, lock the iPhone and put it near your Mac with the rear camera facing the wall.");
+ }else{
+ ui.label("Use a webcam app for iPhone and install its companion on this computer. Open both, connect the phone and allow camera access.");
+ }
+ }
+ None=>return,
+ }
+ if let Some(found)=names.iter().find(|n|!state.before_phone.contains(n)){
+ ui.label(format!("Found a new camera: {found}. Choose it in Camera below."));
+ return;
+ }
+ ui.label("Waiting for a camera. If your phone is already listed, choose it below.");
+ let interval=std::time::Duration::from_secs(3);
+ if !hub.looking() && state.phone_refresh.is_none_or(|t|t.elapsed()>=interval){
+ hub.refresh();
+ state.phone_refresh=Some(Instant::now());
+ }
+ ui.ctx().request_repaint_after(interval);
+ });
 }
 
 fn controller_scan_controls(

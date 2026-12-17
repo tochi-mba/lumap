@@ -72,7 +72,9 @@ result says what the new camera adds (*Sees 18% the wall camera cannot; agrees w
 several spots. *Take photo from here* keeps what the camera sees; a photo from where the last
 one was taken is refused (*carry it to the next spot first*). A spot that matches the room's
 scan takes its map of the wall; a spot somewhere new offers *Scan from this spot*, which scans
-from there and gives the spot its own map. The spots with a map are fused into one view (lines
+from there and gives the spot its own map. The room scan stays in place. Only mapped spots
+count towards the target. You can retry a stopped scan with *Scan from this spot* or choose
+*Remove* beside a spot to forget its photo and map. The spots with a map are fused into one view (lines
 under the card say what each spot adds), and the room map counts for each part of the wall how
 many spots saw it.
 

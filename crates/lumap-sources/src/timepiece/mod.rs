@@ -40,6 +40,10 @@ pub const FIXED_DATE_UNIX: i64 = 1_774_008_000;
 
 /// Where a clock reads the time of day.
 pub trait WallClock: Send {
+    /// Fixed clocks have no dependency on the system time zone.
+    fn ready(&self) -> bool {
+        true
+    }
     /// Seconds since local midnight, `0..86400`.
     fn seconds_of_day(&mut self) -> f64;
     /// Seconds since 1970 in UTC, for the date (the sun horizon's sunrise and sunset). The
@@ -56,6 +60,9 @@ pub trait WallClock: Send {
 pub struct SystemClock;
 
 impl WallClock for SystemClock {
+    fn ready(&self) -> bool {
+        crate::live_input::localtime::ready()
+    }
     fn seconds_of_day(&mut self) -> f64 {
         let utc = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -592,6 +599,9 @@ impl ClockSource {
 
 impl FrameSource for ClockSource {
     fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+        if !self.clock.ready() {
+            return None;
+        }
         let s = self.clock.seconds_of_day();
         if self.look.face == ClockFace::SolarHorizon {
             self.refresh_sun();

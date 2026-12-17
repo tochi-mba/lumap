@@ -208,6 +208,17 @@ impl WidgetSource {
 impl FrameSource for WidgetSource {
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
         self.advance(t);
+        if matches!(
+            self.config.kind,
+            WidgetKind::DayAgenda
+                | WidgetKind::Countdown
+                | WidgetKind::MoonSun
+                | WidgetKind::QuoteOfDay
+                | WidgetKind::HabitGrid
+        ) && !crate::live_input::localtime::ready()
+        {
+            return None;
+        }
         self.fps.tick(t);
         let fetched = self.weather_text();
         if fetched != self.weather_shown {

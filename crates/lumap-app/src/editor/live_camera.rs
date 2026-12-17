@@ -545,11 +545,18 @@ impl LumapApp {
             return;
         };
         self.live.careful = self.panels.scan_careful || actions.scan_careful;
+        if actions.scan_spot.is_some() && self.scan.as_ref().is_some_and(|s| !s.finished()) {
+            self.panels.error = Some("Finish the current scan first.".into());
+            return;
+        }
         if self.scan_waits(kind, projector.as_deref()) {
+            self.wait_for_spot(actions.scan_spot.clone());
             return;
         }
         if let Err(e) = self.start_scan(kind, projector.as_deref(), now) {
             self.panels.error = Some(e);
+        } else if let Some(id) = &actions.scan_spot {
+            self.capture_for_spot(id.clone());
         } else if kind != Kind::Drift
             && self.panels.locate_after_scan
             && self.editor.lamps_to_look_for()

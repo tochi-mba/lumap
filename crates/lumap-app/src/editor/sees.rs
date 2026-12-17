@@ -16,6 +16,7 @@ pub struct Waiting {
     kind: Kind,
     projector: Option<String>,
     careful: bool,
+    spot: Option<String>,
 }
 
 /// The check under way and what waits for it.
@@ -111,6 +112,7 @@ impl LumapApp {
             kind,
             projector: projector.map(str::to_string),
             careful: self.live.careful,
+            spot: None,
         };
         let looks_at = self.editor.project.camera.looks_at(&main);
         if looks_at != LooksAt::Wall {
@@ -140,6 +142,19 @@ impl LumapApp {
     }
 
     /// Starts the scan that waited.
+    pub(super) fn wait_for_spot(&mut self, spot: Option<String>) {
+        if let Some(wait) = &mut self.live.sight.then {
+            wait.spot = spot;
+        }
+    }
+
+    pub(super) fn capture_for_spot(&mut self, id: String) {
+        if let Some(session) = &mut self.scan {
+            session.for_spot(id.clone());
+            self.panels.walkaround.pending_scan = Some((id, 1));
+        }
+    }
+
     fn go_on(&mut self, now: Instant) {
         let Some(wait) = self.live.sight.then.take() else {
             return;
@@ -147,6 +162,8 @@ impl LumapApp {
         self.live.careful = wait.careful;
         if let Err(e) = self.start_scan(wait.kind, wait.projector.as_deref(), now) {
             self.panels.error = Some(e);
+        } else if let Some(id) = wait.spot {
+            self.capture_for_spot(id);
         }
     }
 
@@ -196,6 +213,8 @@ impl LumapApp {
                     if !self.scan_waits(wait.kind, wait.projector.as_deref()) {
                         self.live.sight.then = Some(wait);
                         self.go_on(now);
+                    } else {
+                        self.wait_for_spot(wait.spot);
                     }
                 }
             }

@@ -92,6 +92,7 @@ pub struct Actions {
     /// A look picked on the start page, to put on every surface.
     pub look: Option<String>,
     /// Start a scan, drift check or re-align (of one projector, or of all).
+    pub scan_spot: Option<String>,
     pub scan: Option<(crate::editor::scan::Kind, Option<String>)>,
     /// That scan is careful (slower, for daylight), whatever the checkbox says.
     pub scan_careful: bool,

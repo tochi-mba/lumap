@@ -277,16 +277,17 @@ fn top_controls_items(
         actions,
     );
 
-    let push_to_wall = !editor.open_outputs.is_empty() && editor.stage.wall_held;
+    let push_to_wall =
+        !state.output_popover_open && !editor.open_outputs.is_empty() && editor.stage.wall_held;
     let safety: &[&str] = if push_to_wall {
-        &["Push to wall", END_BLACKOUT]
+        &[super::output_pill::PUSH, END_BLACKOUT]
     } else {
         &[END_BLACKOUT]
     };
     {
         if push_to_wall
             && fits(ui, safety)
-            && crate::theme::primary_button(ui, "Push to wall")
+            && crate::theme::primary_button(ui, super::output_pill::PUSH)
                 .on_hover_text("Publish live canvas edits onto held projector outputs")
                 .clicked()
         {

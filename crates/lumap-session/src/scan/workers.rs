@@ -20,7 +20,8 @@ impl ScanSession {
         let (tx, rx) = channel();
         self.workers.push(rx);
         let kind = self.kind;
-        let careful = self.careful && kind != Kind::Drift;
+        let spot = self.spot.is_some();
+        let careful = !spot && self.careful && kind != Kind::Drift;
         if careful {
             self.carefully.push(id.to_string());
         }
@@ -85,7 +86,8 @@ impl ScanSession {
                         for t in &data.stats.troubles {
                             log::warn!("{id}'s scan: {}", t.text);
                         }
-                        data.save(&color).map(|()| Finished::Scan(Box::new(data)))
+                        if spot { Ok(()) } else { data.save(&color) }
+                            .map(|()| Finished::Scan(Box::new(data)))
                     }
                 }
             };

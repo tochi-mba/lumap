@@ -82,8 +82,49 @@ pub fn section(
             if !wk.enabled {
                 return;
             }
-            load_saved(editor, wk);
-            take_scanned_map(editor, wk);
+            let current = editor.path.as_ref().map(|_| spots_folder(editor));
+            if wk.loaded != current {
+                *wk = WalkaroundState::default();
+                wk.enabled = true;
+                state.walk_depth = WalkDepth::default();
+                load_saved(editor, wk);
+            }
+            if !wk.status.is_empty() {
+                ui.label(&wk.status);
+            }
+            if wk
+                .pending_scan
+                .as_ref()
+                .is_some_and(|(_, asked)| *asked != 0)
+            {
+                scan_here_row(ui, wk, actions);
+                return;
+            }
+            let mut remove = None;
+            for spot in &wk.spots {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(&spot.label);
+                    if spot.coverage <= 0.0 && ui.small_button("Map this spot").clicked() {
+                        wk.pending_scan = Some((spot.id.clone(), 0));
+                    }
+                    if ui.small_button("Remove").clicked() {
+                        remove = Some(spot.id.clone());
+                    }
+                });
+            }
+            if let Some(id) = remove {
+                if let Some(dir) = &wk.loaded {
+                    if let Err(error) = walkaround_store::remove(dir, &id) {
+                        wk.status = error;
+                        return;
+                    }
+                }
+                wk.spots.retain(|s| s.id != id);
+                wk.pending_scan = None;
+                wk.refresh();
+                state.walk_depth = WalkDepth::default();
+                wk.status = format!("Removed {id}.");
+            }
             capture_row(ui, editor, hub, wk);
             scan_here_row(ui, wk, actions);
             check_result(ui, wk);
@@ -148,11 +189,11 @@ fn room_depth(editor: &Editor, wk: &mut WalkaroundState, kept: &mut WalkDepth) -
 
 /// Progress line, then the two capture buttons.
 fn capture_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, wk: &mut WalkaroundState) {
-    let done = wk.spots.len();
+    let done = wk.spots.iter().filter(|s| s.coverage > 0.0).count();
     let progress = if done >= TARGET_SPOTS {
-        format!("{done} photos taken - enough for a good 3D view (more never hurts)")
+        format!("{done} spots mapped")
     } else {
-        format!("Photo {} of {TARGET_SPOTS}", done + 1)
+        format!("Map spot {} of {TARGET_SPOTS}", done + 1)
     };
     ui.label(RichText::new(progress).strong());
     ui.horizontal_wrapped(|ui| {
@@ -181,7 +222,22 @@ fn capture_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, wk: &mut
             .clicked()
         {
             let seen = sample_spot_frames(editor, hub);
-            let idx = wk.spots.len() + 1;
+            if seen.white.width == 0
+                || seen.white.height == 0
+                || seen.unplaced == Some(Unplaced::NoPicture)
+            {
+                wk.status = Unplaced::NoPicture.says().into();
+                return;
+            }
+            let mut idx = wk.spots.len() + 1;
+            while wk.spots.iter().any(|s| s.id == format!("spot-{idx}"))
+                || wk
+                    .loaded
+                    .as_ref()
+                    .is_some_and(|d| d.join(format!("spot-{idx}")).exists())
+            {
+                idx += 1;
+            }
             let az = wk.next_pose.as_ref().map_or(0.0, |n| n.azimuth_deg);
             let chk = check_spot_before_scan(&seen.white, &seen.black, &[]);
             let why = seen.unplaced;
@@ -236,9 +292,15 @@ fn spots_folder(editor: &Editor) -> std::path::PathBuf {
 /// Saves the spots with the show's scans; says so when that fails. An unsaved show keeps them
 /// in memory: its first save saves them too.
 pub(crate) fn save_spots(editor: &Editor, wk: &mut WalkaroundState) {
-    if editor.path.is_none() {
+    if editor.path.is_none()
+        || wk
+            .loaded
+            .as_ref()
+            .is_some_and(|d| *d != spots_folder(editor))
+    {
         return;
     }
+    wk.loaded = Some(spots_folder(editor));
     if let Err(e) = walkaround_store::save(&spots_folder(editor), &wk.spots) {
         wk.status = format!("Could not save the photo spots: {e}");
     }
@@ -281,7 +343,7 @@ fn scan_here_row(ui: &mut egui::Ui, wk: &mut WalkaroundState, actions: &mut Acti
             )
             .clicked()
         {
-            wk.pending_scan = Some((id.clone(), now_secs()));
+            actions.scan_spot=Some(id.clone());
             actions.scan = Some((Kind::Full, None));
         }
         if ui.small_button("Not now").clicked() {
@@ -290,55 +352,8 @@ fn scan_here_row(ui: &mut egui::Ui, wk: &mut WalkaroundState, actions: &mut Acti
     });
 }
 
-/// Seconds since 1970, as a scan records when it was taken.
-fn now_secs() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
-        .max(1)
-}
-
-/// The scan asked for from a spot has landed: the spot takes its map, and is saved.
-fn take_scanned_map(editor: &Editor, wk: &mut WalkaroundState) {
-    let Some((id, asked)) = wk.pending_scan.clone() else {
-        return;
-    };
-    if asked == 0 {
-        return;
-    }
-    let landed = editor
-        .scans
-        .ready()
-        .into_iter()
-        .find(|s| s.stats.taken >= asked);
-    if let Some(scan) = landed {
-        if wk.give_map(
-            &id,
-            scan.corr.clone(),
-            scan.white.clone(),
-            scan.black.clone(),
-        ) {
-            wk.status = format!("{id} has its own map of the wall now.");
-            save_spots(editor, wk);
-        }
-        wk.pending_scan = None;
-    }
-}
-
-/// `"Spot 2 (right, 35 degrees)"`: plain ASCII so every font draws it.
-fn spot_label(idx: usize, az: f32) -> String {
-    let side = if az < -5.0 {
-        "left"
-    } else if az > 5.0 {
-        "right"
-    } else {
-        "front"
-    };
-    if side == "front" {
-        format!("Spot {idx} (front)")
-    } else {
-        format!("Spot {idx} ({side}, {:.0} degrees)", az.abs())
-    }
+fn spot_label(idx: usize, _az: f32) -> String {
+    format!("Spot {idx}")
 }
 
 /// The result of "Test this spot" in plain words.
@@ -347,14 +362,11 @@ fn check_result(ui: &mut egui::Ui, wk: &WalkaroundState) {
         return;
     };
     let (col, head) = if chk.good_spot {
-        (crate::theme::LIVE, "Good spot - take the photo")
+        (crate::theme::SIGNAL, "Good spot - take the photo")
     } else {
         (crate::theme::WARNING, "Not great here - see below")
     };
-    ui.colored_label(col, head).on_hover_text(format!(
-        "Projector brightens the wall by {:.1} levels; camera runs {} ms behind.",
-        chk.lift_levels, chk.measured_lag_ms
-    ));
+    ui.colored_label(col, head);
     for w in &chk.warnings {
         ui.add(egui::Label::new(RichText::new(w).weak().small()).wrap());
     }

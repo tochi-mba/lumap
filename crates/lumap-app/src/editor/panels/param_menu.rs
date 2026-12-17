@@ -544,9 +544,9 @@ fn master_fade_items(ui: &mut egui::Ui, editor: &mut Editor) {
 #[must_use]
 pub fn hold_label(held: bool) -> &'static str {
     if held {
-        "Let the wall go live again"
+        "Let it follow again"
     } else {
-        "Hold wall snapshot"
+        "Hold the wall"
     }
 }
 

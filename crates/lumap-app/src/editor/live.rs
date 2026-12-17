@@ -488,6 +488,28 @@ impl LumapApp {
             return;
         }
         self.live.settled = true;
+        if let Some((id, map)) = session.finish_spot(&self.editor) {
+            let wk = &mut self.panels.walkaround;
+            self.panels.scan_sheet = false;
+            self.live.pending_controller_scan = false;
+            if wk
+                .pending_scan
+                .as_ref()
+                .is_some_and(|(want, _)| want == &id)
+            {
+                let ok = map.is_some_and(|m| wk.give_map(&id, m.corr, m.white, m.black));
+                if ok {
+                    wk.pending_scan = None;
+                    wk.status = format!("{id} has its own map of the wall now.");
+                    panels::scan::walkaround_ui::save_spots(&self.editor, wk);
+                } else {
+                    wk.status = format!("The scan from {id} stopped. Try again.");
+                    wk.pending_scan = Some((id, 0));
+                }
+                self.editor.status.clone_from(&wk.status);
+            }
+            return;
+        }
         self.live.camera_lag = session.lag().or(self.live.camera_lag);
         let kind = session.kind;
         self.live.outcome = Some(match session.phase().clone() {

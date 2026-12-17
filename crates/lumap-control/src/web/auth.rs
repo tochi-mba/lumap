@@ -162,7 +162,7 @@ impl RemoteAuth {
         let mut state = self.pairing.lock().map_err(|_| ())?;
         state
             .phones
-            .retain(|_, a| now.saturating_duration_since(a.last) < Duration::from_secs(900));
+            .retain(|_, a| now.saturating_duration_since(a.last) < Duration::from_mins(15));
         if state.phones.get(&phone).is_some_and(|a| a.blocked(now)) {
             return Err(());
         }
