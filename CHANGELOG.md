@@ -6,6 +6,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+### Changed
+
+- Unified the Studio visual palette, tokens, and controls across Welcome, Rig, Design, Ambient, Interactive, Perform, Show mode, Scan, Walkaround, Companion, Projectors, Chooser, and Dialogs with custom accessible toggle switches, clear hover/focus/active states, compact `<960px` panel restore, Escape modal handling, and a machine-checked UI control audit (`every_control_tests`).
+- Hardened the phone remote web server (atomic per-connection TLS relay headers, strict slow-request / chunked-body guards, cached LAN interface lookup, active contact summary, and fixed PIN backoff) and aligned every phone remote control with app display names, hold guards, `aria-pressed` state, lamp hiding when absent, and Say retry preservation.
+- Added `"My phone can't open it"` diagnostics in Controllers with one-click Private-network Windows Firewall repair/removal, Windows Mobile Hotspot shortcut, installer firewall opt-in task + uninstall cleanup, and unchecked PATH opt-in by default.
+
 ## [0.15.0] - 2026-12-15
 
 ### Added

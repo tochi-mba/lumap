@@ -77,22 +77,22 @@ impl std::fmt::Debug for SecureDoor {
 
 impl SecureDoor {
     /// Listens on `0.0.0.0:port` (`0` picks a free port) with `cert`, and hands every
-    /// connection's requests to the plain server on `127.0.0.1:plain_port`.
-    pub fn open(port: u16, cert: &RemoteCertificate, plain_port: u16) -> Result<Self, String> {
-        Self::open_with(port, server_config(cert)?, plain_port)
+    /// connection's requests to the plain server's relay on `127.0.0.1:relay_port`.
+    pub fn open(port: u16, cert: &RemoteCertificate, relay_port: u16) -> Result<Self, String> {
+        Self::open_with(port, server_config(cert)?, relay_port)
     }
 
     /// [`Self::open`] with the TLS settings already made.
     pub(super) fn open_with(
         port: u16,
         config: Arc<ServerConfig>,
-        plain_port: u16,
+        relay_port: u16,
     ) -> Result<Self, String> {
         let config: LiveConfig = Arc::new(Mutex::new(config));
         let listener = TcpListener::bind(("0.0.0.0", port)).map_err(|e| e.to_string())?;
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
         let addr = listener.local_addr().map_err(|e| e.to_string())?;
-        let plain = SocketAddr::from(([127, 0, 0, 1], plain_port));
+        let plain = SocketAddr::from(([127, 0, 0, 1], relay_port));
         let stop = Arc::new(AtomicBool::new(false));
         let (stop_t, config_t) = (Arc::clone(&stop), Arc::clone(&config));
         let thread = std::thread::Builder::new()
@@ -214,11 +214,12 @@ fn relay(phone: TcpStream, config: Arc<ServerConfig>, plain: SocketAddr) -> std:
     }
     phone_in.set_read_timeout(None)?;
     let mut server_in = TcpStream::connect(plain)?;
-    // Only the relay knows the real peer. Never trust a forwarded header from the network.
-    let _peer = super::intake::Relay::register(server_in.local_addr()?, phone_in.peer_addr()?.ip());
     server_in.set_nodelay(true)?;
     let mut server_out = server_in.try_clone()?;
     let mut phone_out = phone_in.try_clone()?;
+    // Only the relay knows the real peer: send the 21-byte prefix header before any HTTP bytes.
+    let header = super::intake::encode_relay_header(phone_in.peer_addr()?.ip());
+    server_out.write_all(&header)?;
     // What came with the handshake's last flight (often the first request) goes first.
     let early = take_plaintext(&mut conn)?;
     let conn: Shared = Arc::new(Mutex::new(conn));

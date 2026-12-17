@@ -496,7 +496,11 @@ fn contains_os_cfg(line: &str) -> bool {
     {
         return false;
     }
-    let Some(pos) = trimmed.find("cfg(").or_else(|| trimmed.find("cfg_attr(")) else {
+    let Some(pos) = trimmed
+        .find("cfg(")
+        .or_else(|| trimmed.find("cfg!("))
+        .or_else(|| trimmed.find("cfg_attr("))
+    else {
         return false;
     };
     let rest = &trimmed[pos..];
@@ -672,7 +676,7 @@ mod tests {
         std::fs::create_dir_all(dir.join("crates/lumap-sources/src/live_input")).unwrap();
         std::fs::write(
             dir.join("crates/lumap-app/src/leak.rs"),
-            "#[cfg(target_os = \"windows\")]\nfn bad() {}\n#[cfg(test)]\nmod tests {\n  #[cfg(unix)]\n  fn ok_in_test() {}\n}\n",
+            "#[cfg(target_os = \"windows\")]\nfn bad() {}\nfn bad_macro() -> bool { cfg!(windows) }\n#[cfg(test)]\nmod tests {\n  #[cfg(unix)]\n  fn ok_in_test() {}\n}\n",
         )
         .unwrap();
         std::fs::write(
@@ -681,8 +685,9 @@ mod tests {
         )
         .unwrap();
         let bad = check_platforms_isolation(&dir).unwrap();
-        assert_eq!(bad.len(), 1, "{bad:?}");
+        assert_eq!(bad.len(), 2, "{bad:?}");
         assert!(bad[0].starts_with("crates/lumap-app/src/leak.rs:1:"));
+        assert!(bad[1].starts_with("crates/lumap-app/src/leak.rs:3:"));
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(
             check_platforms_isolation(&root()).unwrap(),

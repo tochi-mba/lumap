@@ -177,7 +177,7 @@ function bindVoice() {
   let voiceConsent = false;
   const idle = () => {
     listening = null;
-    btn.classList.remove('lit');
+    setLit(btn, false);
     btn.textContent = 'Hold to talk';
   };
   btn.addEventListener('pointerdown', event => {
@@ -218,7 +218,7 @@ function bindVoice() {
       rec.onend = idle;
       rec.start();
       listening = rec;
-      btn.classList.add('lit');
+      setLit(btn, true);
       btn.textContent = 'Listening...';
       buzz(10);
     } catch (e) {

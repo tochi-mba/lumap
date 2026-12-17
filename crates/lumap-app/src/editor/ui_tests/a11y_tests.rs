@@ -9,7 +9,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use lumap_core::project::{demo_project, GeneratorKind, SourceKind};
 
 /// Roles a person clicks, types into or drags.
-const INTERACTIVE: &[Role] = &[
+pub(super) const INTERACTIVE: &[Role] = &[
     Role::Button,
     Role::CheckBox,
     Role::ComboBox,
@@ -169,7 +169,7 @@ fn slot(kind: &SourceKind) -> usize {
 
 /// One source of every kind, on the demo project's `left` projector and `bars` pattern. Files
 /// that do not exist are fine: the inspector draws its controls either way.
-fn one_of_each_kind() -> Vec<SourceKind> {
+pub(super) fn one_of_each_kind() -> Vec<SourceKind> {
     use lumap_core::project::{
         BannerLook, BannerStyle, Brush, ClockFace, DeviceStatus, NowPlaying, PaintInput,
         PictureFrame, Playback, RoomEffect, RoomTuning, TestPattern, WidgetConfig,

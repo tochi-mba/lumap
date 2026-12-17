@@ -814,7 +814,10 @@ pub(in crate::editor::panels) fn midi_learn_button(
         .as_ref()
         .is_some_and(|(a, _)| a == address);
     let r = ui
-        .selectable_label(armed, if armed { "MIDI…" } else { "MIDI" })
+        .add(crate::theme::Switch::toggle(
+            armed,
+            if armed { "MIDI…" } else { "MIDI" },
+        ))
         .on_hover_text(format!("Click, then move a MIDI control to map {address}"));
     r.widget_info(move || {
         egui::WidgetInfo::labeled(

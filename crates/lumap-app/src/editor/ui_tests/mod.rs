@@ -211,6 +211,62 @@ pub(super) fn drag(h: &mut Harness<'static, LumapApp>, from: egui::Pos2, to: egu
     settle(h);
 }
 
+/// Fixture covering every major domain object on top of `demo_project()` for the machine UI audit.
+pub(super) fn full_show() -> Editor {
+    let mut e = Editor::new(demo_project(), None);
+    let mut source_ids = Vec::new();
+    for kind in a11y_tests::one_of_each_kind() {
+        source_ids.push(e.add_source(kind));
+    }
+    let out_id = e.project.outputs.first().map(|o| o.id.clone());
+    let surf_ids: Vec<String> = e.project.surfaces.iter().map(|s| s.id.clone()).collect();
+    if let (Some(out), Some(s0), Some(s1)) = (out_id, surf_ids.first(), surf_ids.get(1)) {
+        e.create_group(&out, "Room walls", &[s0.clone(), s1.clone()]);
+    }
+    if let Some(s0) = surf_ids.first() {
+        e.add_mask(s0);
+        if let Some(src) = source_ids.first() {
+            e.project.ambient.enabled = true;
+            e.project
+                .ambient
+                .pieces
+                .push(lumap_core::project::Piece::new("amb-audit-1", s0, src));
+        }
+    }
+    e.store_cue("Intro", 1.0);
+    if let Some(rule) = lumap_core::rules::Rule::preset("notification_rumble") {
+        e.add_rule(rule);
+    }
+    e.project
+        .soundtrack
+        .tracks
+        .push(lumap_core::soundtrack::Track {
+            path: std::path::PathBuf::from("room.wav"),
+            title: "Room Hum".into(),
+            seconds: Some(42.0),
+        });
+    e.project
+        .companion
+        .dead_zones
+        .push(lumap_core::companion::vision::DeadZone {
+            id: "dz-window".into(),
+            label: "Window".into(),
+            rect: [0.1, 0.1, 0.25, 0.25],
+            reason: lumap_core::companion::vision::DeadZoneReason::Window,
+            outline: Vec::new(),
+        });
+    e.project.midi.learn(
+        lumap_core::midimap::MidiKey::Cc {
+            channel: 0,
+            controller: 7,
+        },
+        "/show/master",
+        lumap_core::midimap::MidiMode::Fader,
+    );
+    e.project.countdown.enabled = true;
+    e
+}
+
 mod a11y_tests;
 mod align_tests;
 mod ambient_rule_menu_tests;
@@ -234,6 +290,7 @@ mod control_tests;
 mod core_tests;
 mod cue_pictures;
 mod disabled_reason_tests;
+mod every_control_tests;
 mod game_pictures;
 mod game_tests;
 mod golive_tests;

@@ -573,7 +573,7 @@ test('the Room tab: ambient, the style pack, the lamp and a notice', async () =>
   const h = load();
   await h.push('state', showState());
   h.tap(h.tab('room'));
-  assert.equal(h.$('ambient').textContent, 'Ambient back in 12s');
+  assert.equal(h.$('ambient').textContent, 'Scene comes back in 12 s: now');
   assert.equal(h.$('ambient-state').textContent, 'idle');
   assert.equal(h.$('ambient-sound').textContent, 'Ambient sound: On');
   assert.equal(h.$('ambient-sound-level-pct').textContent, '50%');
@@ -623,7 +623,7 @@ test('the Room tab: ambient, the style pack, the lamp and a notice', async () =>
     params: { '/show/blackout': true },
   });
   assert.equal(h.$('room-dot').hidden, false);
-  assert.equal(h.$('ambient').textContent, 'Ambient on - dismiss');
+  assert.equal(h.$('ambient').textContent, 'Turn the scene off');
   assert.equal(h.$('lamp-blackout-note').hidden, false);
   assert.equal(h.$('lamp-state').textContent, 'blackout');
 });
@@ -681,7 +681,12 @@ test('the Companion and Game tabs', async () => {
   await h.clock.advance(70);
   fire(h.$('game-left'), 'pointerup');
   h.tap(h.$('game-launch'));
-  h.tap(h.$('game-restart'));
+  // Score > 0 requires holding Restart game; a quick tap is ignored.
+  fire(h.$('game-restart'), 'pointerdown');
+  fire(h.$('game-restart'), 'pointerup');
+  fire(h.$('game-restart'), 'pointerdown');
+  await h.clock.advance(600);
+  fire(h.$('game-restart'), 'pointerup');
   h.$('game-pad').value = '0.25';
   fire(h.$('game-pad'), 'input');
   await settle();
@@ -998,7 +1003,7 @@ test('the Room tab says what presence sees and resumes automation after an overr
     set: { ambient: { ...showState().ambient, presence_state: 'resting', override: true, override_line: line } },
   });
   assert.equal(h.$('ambient-presence-row').hidden, false);
-  assert.equal(h.$('ambient-presence').textContent, 'Presence: resting');
+  assert.equal(h.$('ambient-presence').textContent, 'Somebody in the room: resting');
   assert.equal(h.$('ambient-override-row').hidden, false);
   assert.equal(h.$('ambient-override-line').textContent, line);
   h.tap(h.$('ambient-resume'));
@@ -1030,4 +1035,76 @@ test('stop show needs a deliberate hold and never fires twice on release', async
   await settle();
   assert.deepEqual(h.posts(), [['/api/cue/stop', {}]]);
   assert.deepEqual(h.seen.confirms, []);
+});
+
+test('controls-phone: names, holds, aria-pressed on all lit toggles, Say recovery, lamp hiding, and restart protection', async () => {
+  const h = load();
+  await h.push('state', showState({
+    output_names: { left: 'Left wall' },
+    surface_names: { wall: 'Brick arch' },
+    has_lamp: false,
+    ambient: { ...showState().ambient, showing: true, held: false, enabled: true, has_sound: true, sound: true },
+    game: null,
+  }));
+
+  // Display names replace raw ids, and projector On/Off requires a hold.
+  const outRow = h.$('outputs').children[0];
+  assert.equal(outRow.children[1].textContent, 'Left wall');
+  assert.equal(h.$('surfaces').children[0].children[1].textContent, 'Brick arch');
+  const outToggle = outRow.children[0];
+  assert.equal(outToggle.getAttribute('aria-pressed'), 'true');
+  assert.ok(outToggle.classList.contains('hold'));
+  fire(outToggle, 'pointerdown');
+  fire(outToggle, 'pointerup');
+  await settle();
+  assert.deepEqual(h.posts(), []);
+  fire(outToggle, 'pointerdown');
+  await h.clock.advance(600);
+  fire(outToggle, 'pointerup');
+  await settle();
+  assert.deepEqual(h.posts(), [['/api/param', { address: '/output/left/enabled', value: false }]]);
+
+  // Lamp card and thumb button hide when there is no lamp.
+  assert.equal(h.$('lamp-card').hidden, true);
+  assert.equal(h.$('thumb-lamp').hidden, true);
+
+  // No-game HUD copy matches controls-phone and score=0 restarts on single tap.
+  assert.equal(h.$('game-hud').textContent, 'No game is on. Start one on the computer, in Interactive.');
+
+  // Every stateful lit control sets aria-pressed cleanly.
+  for (const el of [
+    outToggle,
+    h.$('surfaces').children[0].children[0],
+    h.$('ambient'),
+    h.$('ambient-hold'),
+    h.$('ambient-enabled'),
+    h.$('ambient-sound'),
+    h.$('companion-enable'),
+    h.$('companion-view-toggle'),
+    ...h.all('#companion-moods button'),
+    ...h.all('#lamp-modes button'),
+    ...h.all('#lamp-effects button'),
+    ...h.all('#game-difficulty button'),
+  ]) {
+    assert.ok(el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-pressed') === 'false', `${el.id || el.textContent} missing aria-pressed`);
+  }
+
+  // Failed Say keeps the words and shows one toast; retry clears on success.
+  await h.clock.advance(4000);
+  h.net.replies.set('/api/companion/say', { status: 503, body: { error: 'busy' } });
+  h.$('companion-say-text').value = 'Keep this';
+  h.tap(h.$('companion-say-send'));
+  await settle();
+  assert.equal(h.$('companion-say-text').value, 'Keep this');
+  assert.equal(h.$('toasts').children.length, 1);
+  assert.equal(h.$('toasts').children[0].textContent, 'Not sent, try again');
+  h.net.replies.set('/api/companion/say', { status: 200, body: { ok: true } });
+  h.tap(h.$('companion-say-send'));
+  await settle();
+  assert.equal(h.$('companion-say-text').value, '');
+
+  // HTML labels reflect plain copy.
+  assert.ok(HTML.includes('>Style</label>'));
+  assert.ok(HTML.includes('About (alert, doorbell...)'));
+  assert.ok(HTML.includes('>Show a message on the wall</button>'));
 });

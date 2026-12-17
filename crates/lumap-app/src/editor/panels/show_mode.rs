@@ -245,7 +245,7 @@ fn remote(ui: &mut egui::Ui, editor: &Editor, state: &PanelState, actions: &mut 
     .show(ui, |ui| {
         if running {
             let role = steps::controllers::remote_role_picker(ui, editor);
-            steps::controllers::pairing_code(ui, editor, role);
+            steps::controllers::pairing_code(ui, editor, role, Some(actions));
         } else {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("Remote server is off.").weak().small());

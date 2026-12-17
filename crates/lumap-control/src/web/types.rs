@@ -1,0 +1,355 @@
+//! Wire state types, outbound commands, and decoded POST payloads for the phone remote.
+
+use lumap_core::params::{ParamPatch, ParamValue};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// What the page shows.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RemoteState {
+    /// Show name.
+    pub name: String,
+    /// Display names for projector outputs keyed by id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub output_names: BTreeMap<String, String>,
+    /// Display names for mapped surfaces keyed by id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub surface_names: BTreeMap<String, String>,
+    /// Whether this show has a room lamp (controller lightbar or room-lamp pad).
+    #[serde(default)]
+    pub has_lamp: bool,
+    /// Live parameters.
+    pub params: BTreeMap<String, ParamValue>,
+    /// Cues in order.
+    pub cues: Vec<RemoteCue>,
+    /// Index of the current cue.
+    pub current: Option<usize>,
+    /// The show is being recorded through the camera.
+    #[serde(default)]
+    pub recording: bool,
+    /// What is on the wall and why, in the words the app itself shows.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub wall: String,
+    /// The ambient scene, when the show has one.
+    #[serde(default)]
+    pub ambient: Option<RemoteAmbient>,
+    /// Where a running show is, for the page's Pause and position bar; `None` while nothing
+    /// runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transport: Option<RemoteTransport>,
+    /// Live AI Companion snapshot (`lumap.companion.v1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion: Option<serde_json::Value>,
+    /// Live AI Companion spatial legibility / dead-zone report (`/api/companion/zones`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion_zones: Option<serde_json::Value>,
+    /// Live AI Companion incremental events feed (`/api/companion/events`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion_events: Option<serde_json::Value>,
+    /// The ambient scene as the companion's AI sees it (`/api/companion/ambient`): an
+    /// [`lumap_core::companion::ambient::AmbientListing`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion_ambient: Option<serde_json::Value>,
+    /// The room's edges the scans found and whether each is lit, as the library lists them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub room_edges: Vec<RemoteEdge>,
+    /// Live Game Mode snapshot for the phone gamepad view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<RemoteGame>,
+    /// Live AI Assistant feed, pending approvals, and session cost for the Phone Remote Ask tab.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assistant: Option<serde_json::Value>,
+    /// Today's date where the show is (`YYYY-MM-DD`), for a Habit grid check-in sent without
+    /// a date. Empty until the app says.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub today: String,
+    /// The port the same page is served on over https, while the secure door is open. The
+    /// server fills it in ([`super::RemoteServer::serve_secure`]); what the app publishes is ignored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secure_port: Option<u16>,
+}
+
+/// A running show's place, as the page's Pause button and position bar see it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct RemoteTransport {
+    /// Paused: its cues, its fade and its music stand still (`/cue/resume` lets it go on).
+    pub paused: bool,
+    /// Seconds into the show.
+    pub position: f64,
+    /// How long the show lasts, when it ends by itself (the bar's end).
+    #[serde(default)]
+    pub length: Option<f64>,
+}
+
+/// An edge of the room as the phone remote's Room tab shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteEdge {
+    /// The projector whose scan found it.
+    pub projector: String,
+    /// What to switch it by.
+    pub id: String,
+    /// What it is called in the library.
+    pub name: String,
+    /// Whether it is lit.
+    pub on: bool,
+    /// Lit by a surface a person made: not switched here.
+    pub yours: bool,
+}
+
+/// The ambient scene (what the room shows between shows) as the page sees it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct RemoteAmbient {
+    /// Some of it is on the wall.
+    pub showing: bool,
+    /// Held on the wall (`true`) rather than leaving on show activity.
+    #[serde(default)]
+    pub held: bool,
+    /// Automatically shows between shows when idle.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Ambient master level (`0.0..=1.0`).
+    #[serde(default)]
+    pub level: f64,
+    /// Seconds until it comes back by itself, while it waits.
+    pub next_in: Option<f64>,
+    /// True when at least one ambient piece carries a sound.
+    #[serde(default)]
+    pub has_sound: bool,
+    /// Room-wide ambient sound enable flag (`true` = audible, `false` = muted).
+    #[serde(default)]
+    pub sound: bool,
+    /// Room-wide ambient sound volume (`0.0..=1.0`).
+    #[serde(default)]
+    pub sound_level: f64,
+    /// Latest measured room luminance (`0.0..=1.0`), when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room_light_luma: Option<f32>,
+    /// Active ambient style pack across widgets (`None` = default widget colours).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style_pack: Option<lumap_core::style_pack::StylePack>,
+    /// The presence badge's word (`active`, `greeting`, `resting`, `dark`) while presence
+    /// runs the room; `None` when presence is off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub presence_state: Option<String>,
+    /// A manual override holds: automation (presence, the clock, the rules) is paused until
+    /// Resume Auto (`/ambient/resume`).
+    #[serde(default, rename = "override")]
+    pub override_on: bool,
+    /// What the room switch says about the override, while it holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub override_line: Option<String>,
+}
+
+/// Live Game Mode state published to the phone remote for touch gamepad control.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct RemoteGame {
+    /// True while Game Mode is active.
+    pub active: bool,
+    /// True when running the built-in Room Breaker game (false = external Spout game over OSC).
+    pub builtin: bool,
+    /// Built-in Room Breaker score.
+    pub score: u32,
+    /// Built-in Room Breaker lives left.
+    pub lives: u8,
+    /// Current wave.
+    pub wave: u32,
+    /// Waiting to launch the ball.
+    pub waiting_launch: bool,
+    /// True once all lives are exhausted.
+    pub game_over: bool,
+    /// How hard Room Breaker plays (`/game/difficulty`), so every phone shows the same choice.
+    #[serde(default)]
+    pub difficulty: lumap_core::arcade::Difficulty,
+    /// The built-in game's name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    /// Its score, clock or lives and where it is, in one line.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub line: String,
+    /// Its cursor goes up and down as well as across.
+    #[serde(default)]
+    pub up_and_down: bool,
+}
+
+/// A cue as the page sees it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteCue {
+    /// Id.
+    pub id: String,
+    /// Name.
+    pub name: String,
+    /// Fade seconds.
+    pub fade: f64,
+}
+
+/// Something the page asked for.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RemoteCommand {
+    /// Set a parameter.
+    Param(ParamPatch),
+    /// GO a cue by id, or the next one when `None`.
+    CueGo(Option<String>),
+    /// Stop the running cue fade / self-running list.
+    CueStop,
+    /// Incoming notification webhook for IFTTT rules.
+    Notify {
+        /// Topic/category (`"alert"`, `"doorbell"`, …).
+        topic: String,
+        /// Short headline.
+        title: String,
+        /// Optional message detail.
+        body: String,
+        /// Optional RGB colour accent.
+        color: Option<[u8; 3]>,
+    },
+    /// AI Companion control command (`lumap.companion.v1`).
+    Companion(lumap_core::companion::CompanionCommand),
+    /// A change to the ambient scene from the companion's AI, its names already made exact
+    /// against the published listing (`POST /api/companion/ambient`).
+    CompanionAmbient(lumap_core::companion::ambient::AmbientOp),
+    /// Phone Remote Gamepad touch controller input.
+    GameInput {
+        /// Horizontal paddle velocity steer (`-1.0..=1.0`).
+        steer: Option<f32>,
+        /// Normalised horizontal touch position (`0.0..=1.0`).
+        pointer_x: Option<f32>,
+        /// Fire / launch button press.
+        launch: bool,
+        /// Restart wave / game button press.
+        restart: bool,
+        /// Vertical steer (`-1.0..=1.0`, positive up), for a cursor that goes anywhere.
+        steer_y: Option<f32>,
+        /// Normalised vertical touch position (`0.0..=1.0`, down the stage).
+        pointer_y: Option<f32>,
+    },
+    /// Ambient room illuminance reading from the phone remote light sensor (lux).
+    RoomLightLux(f32),
+    /// Set or clear the ambient style pack from the phone remote.
+    AmbientStylePack(Option<lumap_core::style_pack::StylePack>),
+    /// Light an edge of the room a scan found, or take its light off (`POST /api/room/edge`).
+    RoomEdge {
+        /// The projector whose scan found it.
+        projector: String,
+        /// Its id in the list ([`RemoteEdge::id`]).
+        id: String,
+        /// On or off.
+        on: bool,
+    },
+    /// Ask the Claude room assistant from the Phone Remote (`POST /remote/ask`).
+    AssistantAsk(String),
+    /// Approve (`true`) or Skip/Deny (`false`) a pending assistant approval from the Phone Remote.
+    AssistantApprove {
+        /// Pending approval request id.
+        id: String,
+        /// `true` to approve, `false` to skip/deny.
+        allow: bool,
+    },
+    /// Stop the running assistant run from the Phone Remote.
+    AssistantStop,
+    /// Undo every change the assistant's last run made (`POST /remote/assistant/undo`).
+    AssistantUndo,
+    /// A canonical command from an MCP client (`show` / `studio` profiles), run through the
+    /// command bus as the MCP actor so its scope and live-show policy apply.
+    Bus(lumap_core::command::Command),
+    /// An MCP client's `lumap_preview`: try the command without running it and answer with the
+    /// dry-run verdict, the diff and the ghost outlines.
+    Preview(crate::mcp_preview::PreviewRequest),
+}
+
+#[derive(Debug, Deserialize)]
+pub(in crate::web) struct LightBody {
+    pub(in crate::web) lux: f32,
+}
+
+/// The body of `POST /api/room/edge`.
+#[derive(Debug, Deserialize)]
+pub(in crate::web) struct RoomEdgeBody {
+    pub(in crate::web) projector: String,
+    pub(in crate::web) id: String,
+    pub(in crate::web) on: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub(in crate::web) struct StylePackBody {
+    pub(in crate::web) pack: Option<String>,
+}
+
+impl StylePackBody {
+    pub(in crate::web) fn resolve(
+        &self,
+    ) -> Result<Option<lumap_core::style_pack::StylePack>, &'static str> {
+        match self.pack.as_deref().map(str::trim) {
+            None | Some("" | "none") => Ok(None),
+            Some(name) => lumap_core::style_pack::StylePack::parse(name)
+                .map(Some)
+                .ok_or("unknown style pack"),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+pub(in crate::web) struct GameInputBody {
+    pub(in crate::web) steer: Option<f32>,
+    pub(in crate::web) pointer_x: Option<f32>,
+    pub(in crate::web) launch: bool,
+    pub(in crate::web) restart: bool,
+    pub(in crate::web) steer_y: Option<f32>,
+    pub(in crate::web) pointer_y: Option<f32>,
+}
+
+impl GameInputBody {
+    pub(in crate::web) fn validate(&self) -> Result<(), String> {
+        if self.steer.is_some_and(|s| !s.is_finite()) {
+            return Err("steer must be a finite number".into());
+        }
+        if self.pointer_x.is_some_and(|p| !p.is_finite()) {
+            return Err("pointer_x must be a finite number".into());
+        }
+        if self.steer_y.is_some_and(|s| !s.is_finite()) {
+            return Err("steer_y must be a finite number".into());
+        }
+        if self.pointer_y.is_some_and(|p| !p.is_finite()) {
+            return Err("pointer_y must be a finite number".into());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub(in crate::web) struct ParamBody {
+    pub(in crate::web) address: String,
+    pub(in crate::web) value: ParamValue,
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub(in crate::web) struct CueBody {
+    #[serde(default)]
+    pub(in crate::web) id: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+pub(in crate::web) struct NotifyBody {
+    pub(in crate::web) topic: String,
+    pub(in crate::web) title: String,
+    pub(in crate::web) body: String,
+    pub(in crate::web) color: Option<[u8; 3]>,
+}
+
+impl NotifyBody {
+    pub(in crate::web) fn valid(&self) -> bool {
+        !(self.topic.trim().is_empty()
+            && self.title.trim().is_empty()
+            && self.body.trim().is_empty())
+    }
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+pub(in crate::web) struct PairBody {
+    pub(in crate::web) pin: Option<String>,
+    pub(in crate::web) token: Option<String>,
+}

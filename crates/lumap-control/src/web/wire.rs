@@ -42,6 +42,9 @@ pub fn wire_state(state: &RemoteState, role: RemoteRole) -> Value {
     json!({
         "role": role.slug(),
         "name": state.name,
+        "output_names": if show { json!(state.output_names) } else { Value::Null },
+        "surface_names": if show { json!(state.surface_names) } else { Value::Null },
+        "has_lamp": if room || role == RemoteRole::Guest { json!(state.has_lamp) } else { Value::Null },
         "params": params,
         "cues": cues,
         "current": if show { json!(state.current) } else { Value::Null },

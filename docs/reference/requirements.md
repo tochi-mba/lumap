@@ -56,7 +56,7 @@ presence and gestures.
 ## Network (optional)
 
 - The phone remote needs the phone and the computer on the same network, and Windows Firewall
-  allowing lumap to accept connections. lumap serves it on port 8080 by default
+  allowing lumap to accept connections (on private networks only; **My phone can't open it** under the QR code checks and offers to add the rule). lumap serves it on port 8080 by default
   (`--remote-port`).
 - OSC listens on port 9000 by default (`--osc-port`); messages from another computer need the
   firewall to allow them.

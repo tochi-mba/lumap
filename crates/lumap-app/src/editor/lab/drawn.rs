@@ -62,6 +62,8 @@ mod tests {
     #[test]
     fn lab_projector_png_redacts_private_images_until_shared() {
         let mut proj = demo_project();
+        proj.outputs[0].width = 64;
+        proj.outputs[0].height = 36;
         let dir = tempfile::tempdir().unwrap();
         let img_path = dir.path().join("private.png");
         let mut raw = image::RgbaImage::new(16, 16);
@@ -90,15 +92,18 @@ mod tests {
             proj.surfaces[1].source = "gen".into();
         }
         let mut editor = Editor::new(proj, None);
-        editor.open_sources();
+        editor.open_new_sources();
         let out_id = editor.project.outputs[0].id.clone();
 
         // When share_assistant_media is false, scene inspection replaces personal image pixels.
         let mut app = crate::editor::ui_tests::app(editor);
         app.editor.sources.insert(
             "priv".into(),
-            Box::new(Frame::solid(16, 16, [240, 20, 20, 255])),
+            Box::new(lumap_sources::StaticSource(std::sync::Arc::new(
+                Frame::solid(16, 16, [240, 20, 20, 255]),
+            ))),
         );
+        app.editor.sources.poll_one("priv");
         let (pending, rx) = Pending::new(LabRequest::Projector { id: out_id.clone() });
         answer(&mut app, &out_id, pending);
         let Reply::Png(bytes) = rx.recv_timeout(Duration::from_secs(3)).unwrap() else {

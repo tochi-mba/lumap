@@ -69,10 +69,7 @@ pub(super) fn show(
     if scanned.len() > 1 {
         ui.horizontal_wrapped(|ui| {
             for id in &scanned {
-                if ui
-                    .selectable_label(chosen.as_ref() == Some(id), id)
-                    .clicked()
-                {
+                if crate::theme::choice(ui, chosen.as_ref() == Some(id), id).clicked() {
                     ui_state.chosen = Some(id.clone());
                 }
             }
@@ -361,24 +358,24 @@ fn result(
     ui.horizontal_wrapped(|ui| {
         if results.relief.is_some() {
             let mut shade = !flat;
-            ui.toggle_value(&mut shade, "Relief")
+            crate::theme::toggle(ui, &mut shade, "How deep")
                 .on_hover_text("Shade everything standing off the main wall");
             flat = !shade;
         }
         if results.focus.is_some() {
-            ui.toggle_value(&mut show_focus, "Focus blur")
+            crate::theme::toggle(ui, &mut show_focus, "How sharp")
                 .on_hover_text("Overlay measured projector blur (yellow = soft, coral = blurred)");
         }
         if results.unreached.is_some() {
-            ui.toggle_value(&mut show_unreached, "Unreached shadows")
+            crate::theme::toggle(ui, &mut show_unreached, "Where no light reaches")
                 .on_hover_text("Overlay shadowed camera pixels blocked from projector light");
         }
         if !scan.stats.troubles.is_empty() {
-            ui.toggle_value(&mut show_troubles, "Troubles")
+            crate::theme::toggle(ui, &mut show_troubles, "What went wrong")
                 .on_hover_text("Highlight clipped, washed-out, or blurred trouble regions");
         }
         if !scan.features.is_empty() {
-            ui.toggle_value(&mut show_features, "Room edges")
+            crate::theme::toggle(ui, &mut show_features, "Edges and corners")
                 .on_hover_text("Edges that look good lit, and clutter better left dark");
         }
     });

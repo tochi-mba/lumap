@@ -66,7 +66,10 @@ pub struct Updater {
 
 /// Whether self-installing downloaded installers is supported on this platform.
 pub const fn installer_supported() -> bool {
-    cfg!(target_os = "windows")
+    matches!(
+        lumap_sources::live_input::os::host_platform(),
+        lumap_sources::live_input::os::HostPlatform::Windows
+    )
 }
 
 impl std::fmt::Debug for Updater {

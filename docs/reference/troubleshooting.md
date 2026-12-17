@@ -255,12 +255,13 @@ See [OSC](../perform/control.md#osc).
 
 ### The phone remote's page will not open
 
-1. The phone must be on the same network as the computer. Turn off a VPN on either.
+Click **My phone can't open it** under the QR code in **Phone remote**: lumap checks whether any phone has reached the port yet, whether Windows Firewall is blocking it on private networks (with **Fix it** to allow lumap on private networks only and **Remove the rule** beside it), and which network the code points at.
+
+1. The phone must be on the same network as the computer. Turn off mobile data or a VPN on either, or open **Mobile hotspot** on the computer when a guest Wi-Fi keeps devices apart.
 2. Under **Remote network**, pick the network the phone is on (or **Rescan networks** after
    joining another Wi-Fi). *Automatic* may pick a virtual network on a machine with WSL,
    Hyper-V or Docker.
-3. Windows Firewall must let lumap accept connections (allow it when Windows asks, on private
-   networks).
+3. Windows Firewall must let lumap accept connections (allow it on private networks only).
 4. The page says *lumap cannot be reached* when the computer stopped answering; it reconnects
    by itself.
 

@@ -30,13 +30,12 @@ struct Pairing {
 struct Attempts {
     failures: usize,
     last: Instant,
+    blocked_until: Option<Instant>,
 }
 
 impl Attempts {
     fn blocked(&self, now: Instant) -> bool {
-        let strikes = self.failures / MAX_PAIR_FAILURES;
-        strikes > 0
-            && now.saturating_duration_since(self.last) < PAIR_WINDOW * (1 << (strikes - 1).min(4))
+        self.blocked_until.is_some_and(|until| now < until)
     }
 }
 
@@ -160,9 +159,9 @@ impl RemoteAuth {
         now: Instant,
     ) -> Result<bool, ()> {
         let mut state = self.pairing.lock().map_err(|_| ())?;
-        state
-            .phones
-            .retain(|_, a| now.saturating_duration_since(a.last) < Duration::from_mins(15));
+        state.phones.retain(|_, a| {
+            now.saturating_duration_since(a.last) < Duration::from_mins(15) || a.blocked(now)
+        });
         if state.phones.get(&phone).is_some_and(|a| a.blocked(now)) {
             return Err(());
         }
@@ -176,9 +175,14 @@ impl RemoteAuth {
         let attempts = state.phones.entry(phone).or_insert(Attempts {
             failures: 0,
             last: now,
+            blocked_until: None,
         });
         attempts.last = now;
         attempts.failures += 1;
+        if attempts.failures.is_multiple_of(MAX_PAIR_FAILURES) {
+            let strikes = attempts.failures / MAX_PAIR_FAILURES;
+            attempts.blocked_until = Some(now + PAIR_WINDOW * (1 << (strikes - 1).min(4)));
+        }
         state.total += 1;
         if state.total >= 10 {
             let mut bytes = [0; 4];

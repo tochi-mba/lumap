@@ -675,3 +675,63 @@ fn pairing_delays_are_local_and_rotation_invalidates_the_old_pin() {
     assert_eq!(auth.pair_pin(owner, &original, later), Ok(false));
     assert_eq!(auth.pair_pin(owner, &current, later), Ok(true));
 }
+
+#[test]
+fn ten_failures_across_different_phones_rotate_the_pin_without_false_cooldown() {
+    let auth = RemoteAuth::new();
+    let original = auth.pin();
+    let now = Instant::now();
+    let phone_a = [192, 0, 2, 10].into();
+    let phone_b = [192, 0, 2, 11].into();
+    for _ in 0..4 {
+        assert_eq!(auth.pair_pin(phone_a, "wrong", now), Ok(false));
+    }
+    // 4 failures must not trigger the 5-failure cooldown; phone_a is NOT blocked yet.
+    for _ in 0..6 {
+        assert_eq!(auth.pair_pin(phone_b, "wrong", now), Ok(false));
+    }
+    let rotated = auth.pin();
+    assert_ne!(original, rotated);
+    // phone_a can immediately pair with the new PIN because it only had 4 failures.
+    assert_eq!(auth.pair_pin(phone_a, &rotated, now), Ok(true));
+    // phone_b had >= 5 failures so it is still cooled down.
+    assert!(auth.pair_pin(phone_b, &rotated, now).is_err());
+}
+
+#[test]
+fn chunked_transfer_encoding_post_does_not_stall_workers_or_shutdown() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = local(&server);
+    let mut stalled = TcpStream::connect(addr).unwrap();
+    write!(
+        stalled,
+        "POST /api/param HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {}\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n5\r\n",
+        server.token()
+    )
+    .unwrap();
+    let start = Instant::now();
+    let headers = format!("Authorization: Bearer {}\r\n", server.token());
+    assert_eq!(http(addr, "POST", "/api/cue/go", &headers, "{}").0, 200);
+    assert!(start.elapsed() < Duration::from_secs(1));
+    let stopping = Instant::now();
+    drop(server);
+    assert!(stopping.elapsed() < Duration::from_millis(200));
+    drop(stalled);
+}
+
+#[test]
+fn tls_relay_header_roundtrips_ipv4_and_ipv6() {
+    let v4: std::net::IpAddr = [192, 168, 1, 77].into();
+    let v6: std::net::IpAddr = [0xfe80, 0, 0, 0, 1, 2, 3, 4].into();
+    assert_eq!(
+        intake::decode_relay_header(&intake::encode_relay_header(v4)),
+        Some(v4)
+    );
+    assert_eq!(
+        intake::decode_relay_header(&intake::encode_relay_header(v6)),
+        Some(v6)
+    );
+    let mut bad = intake::encode_relay_header(v4);
+    bad[0] = b'X';
+    assert_eq!(intake::decode_relay_header(&bad), None);
+}

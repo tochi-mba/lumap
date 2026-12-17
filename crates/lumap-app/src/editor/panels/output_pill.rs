@@ -355,8 +355,25 @@ fn popover_wall_actions(
         {
             editor.push_to_wall();
         }
+        let bo_label = if blackout { "End blackout" } else { "Blackout" };
+        let bo_text = RichText::new(bo_label).color(if blackout {
+            crate::theme::INK
+        } else {
+            crate::theme::DANGER_FG
+        });
+        let bo_btn = if blackout {
+            egui::Button::new(bo_text)
+                .fill(crate::theme::DANGER)
+                .stroke(egui::Stroke::NONE)
+                .small()
+        } else {
+            egui::Button::new(bo_text)
+                .fill(crate::theme::RAISED)
+                .stroke(egui::Stroke::new(1.0, crate::theme::DANGER))
+                .small()
+        };
         if ui
-            .add(Switch::toggle(blackout,if blackout {"End blackout"} else {"Blackout"}))
+            .add(bo_btn)
             .on_hover_text("Every projector black at once (B). Press again for the picture")
             .clicked()
         {

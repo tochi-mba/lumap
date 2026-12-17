@@ -487,9 +487,9 @@ pub fn workspace_tab(ui: &mut Ui, label: &str, current: bool, done: bool) -> Res
     let r = ui
         .scope(|ui| {
             let pad = if ui.ctx().content_rect().width() < 960.0 {
-                7.0
+                11.0
             } else {
-                10.0
+                13.0
             };
             ui.spacing_mut().button_padding = egui::vec2(pad, 3.0);
             ui.add(
@@ -514,11 +514,11 @@ pub fn workspace_tab(ui: &mut Ui, label: &str, current: bool, done: bool) -> Res
     }
     if done && !current {
         // Painted inside the tab's fixed right padding so switching tabs never shifts widths.
-        let c = egui::pos2(r.rect.right() - 6.5, r.rect.center().y);
+        let c = egui::pos2(r.rect.right() - 5.5, r.rect.center().y);
         let tick = [
-            c + egui::vec2(-2.6, 0.0),
-            c + egui::vec2(-0.6, 2.0),
-            c + egui::vec2(2.8, -2.0),
+            c + egui::vec2(-2.4, 0.0),
+            c + egui::vec2(-0.6, 1.8),
+            c + egui::vec2(2.6, -1.8),
         ];
         ui.painter().line(tick.to_vec(), Stroke::new(1.6, SIGNAL));
     }

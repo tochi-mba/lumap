@@ -8,7 +8,7 @@
   --line: #29302a;
   --text: #f2f5ee;
   --muted: #a0a99e;
-  --danger: #ff777c;
+  --danger: #f56267;
   --signal: #d7ff3f;
   --live: #ff774d;
   --warn: #f0b429;
@@ -115,6 +115,7 @@ button:disabled { opacity: .4; cursor: default; }
 button.primary { background: var(--signal); color: var(--ink); border-color: var(--signal); }
 button.live, button.on { background: var(--live); color: var(--ink); border-color: var(--live); }
 button.lit { background: rgba(215, 255, 63, .16); color: var(--signal); border-color: var(--signal); }
+button.lit:not(#blackout)::after { content: " \2713"; font-size: .9em; }
 button.chip { padding: 8px 11px; font-size: 12px; border-radius: 7px; }
 button.vis { min-width: 44px; padding: 7px 8px; font-size: 11px; }
 button.vis.off { color: var(--muted); background: var(--ink); }
@@ -229,9 +230,9 @@ button.wide { width: 100%; }
 .thumb-set[data-for="show"] button { padding-inline: 4px; overflow-wrap: anywhere; }
 .thumb-set[data-for="game"] { flex-grow: 3; }
 .thumb-set[data-for="game"] button { touch-action: none; }
-.thumbbar .hold {
-  position: relative; overflow: hidden; touch-action: none;
-  -webkit-touch-callout: none; font-size: 13px;
+.thumbbar .hold { font-size: 13px; }
+.hold {
+  position: relative; overflow: hidden; touch-action: none; -webkit-touch-callout: none;
 }
 .hold span { position: relative; }
 .hold::before {

@@ -100,6 +100,43 @@ pub fn audio_outputs() -> Vec<String> {
     }
 }
 
+/// Operating system family reported without exposing `cfg` checks to UI crates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostPlatform {
+    /// Microsoft Windows.
+    Windows,
+    /// Apple macOS.
+    MacOs,
+    /// Linux / Unix.
+    Linux,
+    /// Any other platform.
+    Other,
+}
+
+/// The platform this binary is built for.
+#[must_use]
+pub const fn host_platform() -> HostPlatform {
+    if cfg!(target_os = "windows") {
+        HostPlatform::Windows
+    } else if cfg!(target_os = "macos") {
+        HostPlatform::MacOs
+    } else if cfg!(target_os = "linux") {
+        HostPlatform::Linux
+    } else {
+        HostPlatform::Other
+    }
+}
+
+/// Opens Windows Mobile Hotspot settings so the computer can share Wi-Fi with the phone directly.
+pub fn open_mobile_hotspot_settings() {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = super::background("cmd")
+            .args(["/C", "start", "", "ms-settings:network-mobilehotspot"])
+            .spawn();
+    }
+}
+
 /// The output names in a listing of one per line: trimmed, blank lines and repeats left out.
 #[must_use]
 pub fn parse_audio_outputs(text: &str) -> Vec<String> {

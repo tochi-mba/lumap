@@ -25,7 +25,8 @@ const ROLE_NAMES = { show: 'Show operator', room: 'Room', guest: 'Guest', game: 
 const STREAMS = typeof EventSource === 'function';
 
 const state = {
-  role: 'full', name: '', params: {}, cues: [], current: null, recording: false,
+  role: 'full', name: '', output_names: {}, surface_names: {}, has_lamp: undefined,
+  params: {}, cues: [], current: null, recording: false,
   transport: null, ambient: null, companion: null, game: null, assistant: null, style_packs: null, room_edges: null,
   secure_port: null, wall: '',
 };
@@ -327,6 +328,9 @@ function connect() {
 
 function applyState(s) {
   state.name = s.name || '';
+  state.output_names = s.output_names || {};
+  state.surface_names = s.surface_names || {};
+  state.has_lamp = s.has_lamp;
   state.params = s.params || {};
   state.cues = s.cues || [];
   state.current = s.current ?? null;
@@ -396,7 +400,7 @@ function switchTab(tab) {
   });
   $('blackout').hidden = tab === 'game';
   stopSteer();
-  cancelBlackoutHold(true); cancelStopHold(true);
+  cancelAllHolds();
   render();
 }
 
@@ -414,11 +418,20 @@ function readLink() {
 
 // ---- drawing --------------------------------------------------------------------------
 
+function setLit(el, on) {
+  el.classList.toggle('lit', !!on);
+  el.setAttribute('aria-pressed', String(!!on));
+}
+
 function syncControlsList(container, entries) {
   const wanted = new Set(entries.map(e => e.address));
   Array.from(container.children).forEach(child => {
-    if (!wanted.has(child.dataset.address)) child.remove();
+    if (!wanted.has(child.dataset.address)) {
+      child.cancelHold?.(true);
+      child.remove();
+    }
   });
+  const isOutputs = container === $('outputs');
   entries.forEach(({ address, label, value, toggleAddress, visible }) => {
     let row = Array.from(container.children).find(el => el.dataset.address === address);
     if (!row) {
@@ -426,9 +439,21 @@ function syncControlsList(container, entries) {
       row.className = 'row';
       row.dataset.address = address;
       const visBtn = document.createElement('button');
-      visBtn.className = 'vis';
+      visBtn.className = isOutputs ? 'vis hold' : 'vis';
       visBtn.setAttribute('aria-label', `${label} on or off`);
-      onTap(visBtn, () => setParam(toggleAddress, state.params[toggleAddress] === false));
+      const flip = () => setParam(toggleAddress, state.params[toggleAddress] === false);
+      if (isOutputs) {
+        const span = document.createElement('span');
+        visBtn.appendChild(span);
+        row.cancelHold = bindHold(
+          visBtn,
+          flip,
+          () => `Switch projector ${row.children[1].textContent}?`,
+          () => 'Hold to switch this projector',
+        );
+      } else {
+        onTap(visBtn, flip);
+      }
       const name = document.createElement('span');
       name.className = 'row-name';
       name.textContent = label;
@@ -445,10 +470,14 @@ function syncControlsList(container, entries) {
       container.appendChild(row);
     }
     const visBtn = row.children[0];
+    const visLabel = visBtn.querySelector?.('span') || visBtn;
     const isOn = visible !== false;
-    visBtn.textContent = isOn ? 'On' : 'Off';
+    visLabel.textContent = isOn ? 'On' : 'Off';
     visBtn.classList.toggle('off', !isOn);
-    visBtn.classList.toggle('lit', isOn);
+    setLit(visBtn, isOn);
+    visBtn.setAttribute('aria-label', `${label} on or off`);
+    row.children[1].textContent = label;
+    row.children[2].setAttribute('aria-label', label);
     if (!held(address)) {
       row.children[2].value = String(value);
       row.children[3].textContent = formatPct(value);
@@ -512,6 +541,7 @@ function renderChrome() {
   $('blackout-label').textContent = dark ? 'BLACKOUT ON - hold to release' : 'Hold to Blackout';
   const rec = $('record');
   rec.classList.toggle('live', state.recording);
+  rec.setAttribute('aria-pressed', String(!!state.recording));
   rec.textContent = state.recording ? 'REC - Stop' : 'Record';
   if (sync.online) setStatus(state.name || 'connected');
   $('wall-line').hidden = !state.wall;
@@ -525,14 +555,16 @@ function renderShow() {
   showRange('master', 'master-pct', '/show/master', p['/show/master'] ?? 1);
   const outputs = [];
   const surfaces = [];
+  const outNames = state.output_names || {};
+  const surfNames = state.surface_names || {};
   Object.entries(p).forEach(([address, value]) => {
     const id = address.split('/')[2];
     if (address.startsWith('/output/') && address.endsWith('/brightness')) {
       const toggleAddress = `/output/${id}/enabled`;
-      outputs.push({ address, label: id, value, toggleAddress, visible: p[toggleAddress] });
+      outputs.push({ address, label: outNames[id] || id, value, toggleAddress, visible: p[toggleAddress] });
     } else if (address.startsWith('/surface/') && address.endsWith('/opacity')) {
       const toggleAddress = `/surface/${id}/visible`;
-      surfaces.push({ address, label: id, value, toggleAddress, visible: p[toggleAddress] });
+      surfaces.push({ address, label: surfNames[id] || id, value, toggleAddress, visible: p[toggleAddress] });
     }
   });
   syncControlsList($('outputs'), outputs);
@@ -562,8 +594,7 @@ function renderTransport() {
   if (!t) return;
   const pause = $('transport-pause');
   pause.textContent = t.paused ? 'Resume show' : 'Pause show';
-  pause.classList.toggle('lit', !!t.paused);
-  pause.setAttribute('aria-pressed', t.paused ? 'true' : 'false');
+  setLit(pause, t.paused);
   const bar = $('transport-position');
   const length = Number.isFinite(t.length) && t.length > 0 ? t.length : null;
   bar.disabled = length === null;
@@ -613,25 +644,26 @@ function renderAmbient() {
   $('ambient-sound-level-row').hidden = !sound;
   $('ambient-empty').hidden = !!a;
   $('ambient-presence-row').hidden = !(a && a.presence_state);
-  $('ambient-presence').textContent = a && a.presence_state ? `Presence: ${a.presence_state}` : '';
+  $('ambient-presence').textContent = a && a.presence_state ? `Somebody in the room: ${a.presence_state}` : '';
   $('ambient-override-row').hidden = !(a && a.override);
   $('ambient-override-line').textContent = a && a.override
     ? (a.override_line || 'Manual override active -- automation paused.') : '';
   $('ambient-state').textContent = a ? (a.showing ? 'live' : 'idle') : '';
   if (!a) return;
   const ambient = $('ambient');
-  ambient.classList.toggle('lit', !!a.showing);
+  setLit(ambient, a.showing);
   ambient.textContent = a.showing
-    ? 'Ambient on - dismiss'
-    : a.next_in != null ? `Ambient back in ${Math.ceil(a.next_in)}s` : 'Show ambient';
+    ? 'Turn the scene off'
+    : a.next_in != null ? `Scene comes back in ${Math.ceil(a.next_in)} s: now` : 'Show ambient';
   // Held means held off the wall, so the words say what the next press does.
+  setLit($('ambient-hold'), a.held);
   $('ambient-hold').textContent = a.held ? 'Let the scene come back' : 'Keep the scene off';
-  $('ambient-enabled').classList.toggle('lit', !!a.enabled);
+  setLit($('ambient-enabled'), a.enabled);
   renderPacks();
   $('ambient-style-pack').value = a.style_pack || 'none';
   showRange('ambient-level', 'ambient-level-pct', '/ambient/level', a.level ?? 1);
   if (sound) {
-    $('ambient-sound').classList.toggle('lit', !!a.sound);
+    setLit($('ambient-sound'), a.sound);
     $('ambient-sound').textContent = a.sound ? 'Ambient sound: On' : 'Ambient sound: Muted';
     showRange('ambient-sound-level', 'ambient-sound-level-pct', '/ambient/sound_level', a.sound_level ?? 0.8);
   }
@@ -647,8 +679,7 @@ function renderEdges() {
   $('edges').replaceChildren(...edges.map(e => {
     const b = Object.assign(document.createElement('button'), { textContent: `${e.name}: ${e.on ? 'on' : 'off'}`, disabled: !!e.yours });
     b.classList.add('chip');
-    b.classList.toggle('lit', !!e.on);
-    b.setAttribute('aria-pressed', String(!!e.on));
+    setLit(b, e.on);
     onTap(b, () => post('/api/room/edge', { projector: e.projector, id: e.id, on: !e.on }));
     return b;
   }));
@@ -670,6 +701,11 @@ function lampHex(p) {
 
 function renderLamp() {
   const p = state.params;
+  const hasLamp = state.has_lamp !== undefined
+    ? !!state.has_lamp
+    : (Object.keys(p).length === 0 || Object.keys(p).some(k => k.startsWith('/lightbar/')));
+  $('lamp-card').hidden = !hasLamp;
+  $('thumb-lamp').hidden = !hasLamp;
   const dark = !!p['/show/blackout'];
   $('lamp-blackout-note').hidden = !dark;
   $('lamp-controls').classList.toggle('dimmed', dark);
@@ -678,7 +714,7 @@ function renderLamp() {
   let wire = '';
   document.querySelectorAll('#lamp-modes button').forEach(btn => {
     const match = btn.dataset.modeLabel === mode || btn.dataset.modeWire === mode;
-    btn.classList.toggle('lit', match);
+    setLit(btn, match);
     if (match) wire = btn.dataset.modeWire;
   });
   if (wire && wire !== 'off') lastLampMode = wire;
@@ -687,7 +723,7 @@ function renderLamp() {
   thumb.dataset.next = wire === 'off' ? lastLampMode : 'off';
   const effect = String(p['/lightbar/effect'] || '');
   document.querySelectorAll('#lamp-effects button').forEach(btn => {
-    btn.classList.toggle('lit', btn.dataset.effectLabel === effect || btn.dataset.effectWire === effect);
+    setLit(btn, btn.dataset.effectLabel === effect || btn.dataset.effectWire === effect);
   });
   showRange('lamp-brightness', 'lamp-brightness-pct', '/lightbar/brightness', p['/lightbar/brightness'] ?? 1);
   if (!held('/lightbar/rgb')) {
@@ -714,8 +750,16 @@ function render() {
 
 let cancelBlackoutHold = () => {};
 let cancelStopHold = () => {};
+let cancelRestartHold = () => {};
 
-function bindHold(btn, action, question, hint) {
+function cancelAllHolds() {
+  cancelBlackoutHold(true);
+  cancelStopHold(true);
+  cancelRestartHold(true);
+  Array.from($('outputs').children).forEach(row => row.cancelHold?.(true));
+}
+
+function bindHold(btn, action, question, hint, shouldHold = () => true) {
   let timer = null;
   let touchedAt = -Infinity;
   function cancel(silent) {
@@ -726,6 +770,7 @@ function bindHold(btn, action, question, hint) {
     if (!silent) toast(hint());
   }
   function press(event) {
+    if (!shouldHold()) return;
     if (event.button > 0 || event.isPrimary === false || event.repeat || timer !== null) return;
     event.preventDefault();
     touchedAt = Date.now();
@@ -738,6 +783,7 @@ function bindHold(btn, action, question, hint) {
     }, HOLD_MS);
   }
   function release() {
+    if (!shouldHold() && timer === null) return;
     touchedAt = Date.now();
     cancel(false);
   }
@@ -746,20 +792,26 @@ function bindHold(btn, action, question, hint) {
   for (const name of ['pointerleave', 'pointercancel', 'blur']) {
     btn.addEventListener(name, () => cancel(true));
   }
-  window.addEventListener('blur', () => cancel(true));
+  function onWindowBlur() { cancel(true); }
+  window.addEventListener('blur', onWindowBlur);
   btn.addEventListener('contextmenu', event => event.preventDefault());
   btn.addEventListener('keydown', event => {
-    if (event.key === ' ' || event.key === 'Enter') press(event);
+    if (shouldHold() && (event.key === ' ' || event.key === 'Enter')) press(event);
   });
   btn.addEventListener('keyup', event => {
-    if (event.key !== ' ' && event.key !== 'Enter') return;
+    if (!shouldHold() || (event.key !== ' ' && event.key !== 'Enter')) return;
     event.preventDefault();
     release();
   });
   btn.addEventListener('click', event => {
-    if (!event.detail && Date.now() - touchedAt >= 1000 && confirm(question())) action();
+    if (shouldHold() && !event.detail && Date.now() - touchedAt >= 1000 && confirm(question())) action();
   });
-  return cancel;
+  return (remove) => {
+    cancel(true);
+    if (remove && !btn.isConnected && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('blur', onWindowBlur);
+    }
+  };
 }
 
 // ---- keeping the phone awake, and what it can sense ------------------------------------
@@ -941,7 +993,7 @@ function bindPage() {
       if (awakeClip) { awakeClip.pause(); showAwake(); }
       closeStream();
       stopSteer();
-      cancelBlackoutHold(true); cancelStopHold(true);
+      cancelAllHolds();
     } else {
       sync.retry = 0;
       connect();

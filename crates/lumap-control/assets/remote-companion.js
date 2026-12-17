@@ -21,11 +21,11 @@ function placeDot(dot, point) {
 function renderCompanion() {
   const c = state.companion || {};
   const enable = $('companion-enable');
-  enable.classList.toggle('lit', !!c.enabled);
+  setLit(enable, c.enabled);
   enable.textContent = c.enabled ? 'Companion: On' : 'Companion: Off';
   $('companion-placement').textContent = c.placement || '';
   document.querySelectorAll('#companion-moods button').forEach(btn => {
-    btn.classList.toggle('lit', btn.dataset.mood === c.mood);
+    setLit(btn, btn.dataset.mood === c.mood);
   });
   const zones = $('companion-pad-zones');
   zones.replaceChildren();
@@ -53,7 +53,7 @@ function syncViewTimer() {
   const on = showCompanionView && activeTab === 'companion' && !document.hidden
     && !!(state.companion && state.companion.enabled);
   const toggle = $('companion-view-toggle');
-  toggle.classList.toggle('lit', showCompanionView);
+  setLit(toggle, showCompanionView);
   toggle.textContent = showCompanionView ? 'Live view: On' : 'Live view: Off';
   $('companion-view-img').hidden = !on;
   if (on && viewTimer === null) {
@@ -67,7 +67,7 @@ function syncViewTimer() {
 
 function renderGame() {
   const g = state.game;
-  let hud = 'Start Game Mode in lumap to steer from your phone.';
+  let hud = 'No game is on. Start one on the computer, in Interactive.';
   if (g && g.active) {
     const stage = g.game_over ? ' - Game over' : g.waiting_launch ? ' - Ready to launch' : '';
     // lumap says each game's own score in a line; the numbers are for an older lumap.
@@ -78,13 +78,13 @@ function renderGame() {
   $('game-hud').textContent = hud;
   $('game-title').textContent = (g && g.title) || 'Game pad';
   $('game-height').hidden = !(g && g.up_and_down);
+  $('game-restart').classList.toggle('hold', !!(g && g.active && g.score > 0));
   // The games' difficulty, the same on every phone; Chill unless the show chose.
   $('game-difficulty-row').hidden = !g;
   const level = (g && g.difficulty) || 'chill';
   document.querySelectorAll('#game-difficulty button').forEach(btn => {
     const on = btn.dataset.difficulty === level;
-    btn.classList.toggle('lit', on);
-    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    setLit(btn, on);
   });
 }
 
@@ -126,12 +126,22 @@ function bindCompanion() {
   document.querySelectorAll('#companion-moods button').forEach(btn => {
     onTap(btn, () => post('/api/companion/mood', { mood: btn.dataset.mood }));
   });
-  const say = () => {
+  const say = async () => {
     const input = $('companion-say-text');
+    const send = $('companion-say-send');
     const text = input.value.trim();
-    if (!text) return;
-    post('/api/companion/say', { text, speak: true });
-    input.value = '';
+    if (!text || send.disabled) return;
+    send.disabled = true;
+    try {
+      const ok = await post('/api/companion/say', { text, speak: true }, true);
+      if (ok) {
+        if (input.value.trim() === text) input.value = '';
+      } else {
+        toast('Not sent, try again', 'bad');
+      }
+    } finally {
+      send.disabled = false;
+    }
   };
   onTap($('companion-say-send'), say);
   $('companion-say-text').addEventListener('keydown', event => {
@@ -162,7 +172,17 @@ function bindGame() {
   bindSteer('game-up', 1, 'steer_y');
   bindSteer('game-down', -1, 'steer_y');
   onTap($('game-launch'), () => post('/api/game/input', { launch: true }), 20);
-  onTap($('game-restart'), () => post('/api/game/input', { restart: true }));
+  const needsHold = () => !!(state.game && state.game.active && state.game.score > 0);
+  cancelRestartHold = bindHold(
+    $('game-restart'),
+    () => post('/api/game/input', { restart: true }),
+    () => 'Clear the score and restart the game?',
+    () => 'Keep holding to restart the game',
+    needsHold,
+  );
+  onTap($('game-restart'), () => {
+    if (!needsHold()) post('/api/game/input', { restart: true });
+  });
   document.querySelectorAll('#game-difficulty button').forEach(btn => {
     onTap(btn, () => setParam('/game/difficulty', btn.dataset.difficulty));
   });

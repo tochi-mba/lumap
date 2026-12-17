@@ -65,7 +65,8 @@ ConfirmUninstall=Remove {#AppName} from this PC?%n%nYour projects and media are 
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "After installing:"; Flags: unchecked
-Name: "addtopath"; Description: "For developers: use lumap from a command window"; GroupDescription: "After installing:"; Flags: checkedonce
+Name: "addtopath"; Description: "For developers: use lumap from a command window"; GroupDescription: "After installing:"; Flags: unchecked
+Name: "firewall"; Description: "Let phones reach lumap through Windows Firewall (Private networks only)"; GroupDescription: "After installing:"; Flags: unchecked
 Name: "associate"; Description: "Open .lumap.toml projects with lumap"; GroupDescription: "After installing:"; Flags: checkedonce
 Name: "startup"; Description: "When this computer starts, put the last show on the wall (for a permanent installation)"; GroupDescription: "After installing:"; Flags: unchecked
 
@@ -111,8 +112,13 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Open {#AppName}"; Flags: nowait postinstall skipifsilent
+; Optional Private-network firewall rule when ticked by the installer user.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -Command ""Start-Process netsh -ArgumentList 'advfirewall firewall add rule name=\""lumap Phone Remote\"" dir=in action=allow program=\""{app}\{#AppExe}\"" profile=private enable=yes' -Verb RunAs -WindowStyle Hidden -Wait"""; Flags: waituntilterminated runhidden; Tasks: firewall
 ; An update started from inside lumap installs silently, then opens it again.
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: RelaunchAfterUpdate
+
+[UninstallRun]
+RunOnceId: "RemoveFirewallRule"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -Command ""if (Get-NetFirewallRule -DisplayName 'lumap Phone Remote' -ErrorAction SilentlyContinue) { Start-Process netsh -ArgumentList 'advfirewall firewall delete rule name=\""lumap Phone Remote\""' -Verb RunAs -WindowStyle Hidden -Wait }"""; Flags: runhidden
 
 [Code]
 const

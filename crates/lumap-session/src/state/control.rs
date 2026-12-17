@@ -731,8 +731,28 @@ impl Editor {
                 );
                 // A made show's layers are driven by its own cues: no faders for them.
                 params.retain(|address, _| !lumap_core::autoshow::is_made_address(address));
+                let output_names = self
+                    .project
+                    .outputs
+                    .iter()
+                    .filter(|o| !o.name.trim().is_empty())
+                    .map(|o| (o.id.clone(), o.name.clone()))
+                    .collect();
+                let surface_names = self
+                    .project
+                    .surfaces
+                    .iter()
+                    .filter(|s| !s.name.trim().is_empty())
+                    .map(|s| (s.id.clone(), s.name.clone()))
+                    .collect();
+                let has_lamp = self.project.game.has_lamps()
+                    || !self.room_lamps().is_empty()
+                    || !self.game.pads.is_empty();
                 r.publish(RemoteState {
                     name: self.project.name.clone(),
+                    output_names,
+                    surface_names,
+                    has_lamp,
                     params,
                     cues: self
                         .project

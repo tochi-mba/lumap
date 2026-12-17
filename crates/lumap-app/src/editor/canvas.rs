@@ -541,13 +541,19 @@ pub fn show(
     }
     if let Selection::Surface { id, .. } = &editor.selection {
         if editor.is_locked(id) {
-            painter.text(
-                avail.right_bottom() + EVec2::new(-6.0, -4.0),
-                egui::Align2::RIGHT_BOTTOM,
-                "locked",
-                egui::FontId::proportional(12.0),
-                crate::theme::MUTED,
+            let font = egui::FontId::proportional(12.0);
+            let galley = painter.layout_no_wrap("locked".into(), font, crate::theme::TEXT);
+            let text_pos =
+                avail.right_bottom() - EVec2::new(10.0 + galley.size().x, 8.0 + galley.size().y);
+            let pill = Rect::from_min_size(text_pos, galley.size()).expand2(EVec2::new(5.0, 2.0));
+            painter.rect_filled(pill, 4.0, crate::theme::INK.gamma_multiply(0.88));
+            painter.rect_stroke(
+                pill,
+                4.0,
+                Stroke::new(1.0, crate::theme::LINE),
+                egui::StrokeKind::Inside,
             );
+            painter.galley(text_pos, galley, crate::theme::MUTED);
         }
     }
     draw_status_legend(&painter, avail, editor, state, &output_id, scan.as_ref());

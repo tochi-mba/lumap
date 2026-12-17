@@ -14,6 +14,8 @@ pub(crate) enum ActiveModal {
     Settings,
     SaveMapping,
     GoLive,
+    GameKit,
+    DeleteRoom,
     ScanSheet,
     MovedWizard,
 }
@@ -75,6 +77,10 @@ impl LumapApp {
             Some(ActiveModal::SaveMapping)
         } else if self.panels.golive {
             Some(ActiveModal::GoLive)
+        } else if self.panels.game_kit.is_some() {
+            Some(ActiveModal::GameKit)
+        } else if self.panels.ask_delete_room.is_some() {
+            Some(ActiveModal::DeleteRoom)
         } else if self.panels.scan_sheet {
             Some(ActiveModal::ScanSheet)
         } else if self
@@ -158,34 +164,79 @@ impl LumapApp {
         self.editor.game.sfx_route_note = self.live.game_sfx.route_note();
         let k = ctx.input_mut(|i| read_keys(i, typing, game_active));
         let live = self.editor.show_mode;
+        let modal_focus_key = egui::Id::new("lumap-modal-restore-focus");
+        let prev_modal_key = egui::Id::new("lumap-was-modal-open");
         let active_modal = self.active_modal();
+        let was_modal = ctx.data(|d| d.get_temp::<bool>(prev_modal_key).unwrap_or(false));
+        if active_modal.is_none() {
+            if was_modal {
+                ctx.data_mut(|d| d.insert_temp(prev_modal_key, false));
+                if let Some(restore_id) = ctx.data_mut(|d| {
+                    let v = d.get_temp::<Option<egui::Id>>(modal_focus_key).flatten();
+                    d.insert_temp(modal_focus_key, Option::<egui::Id>::None);
+                    v
+                }) {
+                    ctx.memory_mut(|m| m.request_focus(restore_id));
+                }
+            } else if let Some(focused) = ctx.memory(|m| m.focused()) {
+                ctx.data_mut(|d| d.insert_temp(modal_focus_key, Some(focused)));
+            }
+        } else if !was_modal {
+            ctx.data_mut(|d| d.insert_temp(prev_modal_key, true));
+        }
+        let restore_focus = |ctx: &egui::Context| {
+            ctx.data_mut(|d| {
+                d.insert_temp(prev_modal_key, false);
+                if let Some(restore_id) = d.get_temp::<Option<egui::Id>>(modal_focus_key).flatten()
+                {
+                    d.insert_temp(modal_focus_key, Option::<egui::Id>::None);
+                    ctx.memory_mut(|m| m.request_focus(restore_id));
+                }
+            });
+        };
         if k.escape {
             match active_modal {
                 Some(ActiveModal::Help) => {
                     self.panels.help = false;
+                    restore_focus(ctx);
                     return;
                 }
                 Some(ActiveModal::Settings) => {
                     self.panels.settings_open = false;
+                    restore_focus(ctx);
                     return;
                 }
                 Some(ActiveModal::PendingChanges) => {
                     self.editor.pending = None;
                     self.panels.leave_home_after_pending = false;
+                    restore_focus(ctx);
                     return;
                 }
                 Some(ActiveModal::GoLive) => {
                     self.panels.golive = false;
+                    restore_focus(ctx);
+                    return;
+                }
+                Some(ActiveModal::GameKit) => {
+                    self.panels.game_kit = None;
+                    restore_focus(ctx);
+                    return;
+                }
+                Some(ActiveModal::DeleteRoom) => {
+                    self.panels.ask_delete_room = None;
+                    restore_focus(ctx);
                     return;
                 }
                 Some(ActiveModal::SaveMapping) => {
                     self.panels.save_mapping_open = false;
                     self.panels.mapping_focus_pending = false;
+                    restore_focus(ctx);
                     return;
                 }
                 Some(ActiveModal::Palette) => {
                     self.panels.palette.open = false;
                     self.panels.palette.focus_pending = false;
+                    restore_focus(ctx);
                     return;
                 }
                 Some(ActiveModal::MovedWizard) => {
@@ -213,6 +264,10 @@ impl LumapApp {
                     if self.panels.output_popover_open || self.panels.lab.popover_open {
                         self.panels.output_popover_open = false;
                         self.panels.lab.popover_open = false;
+                        return;
+                    }
+                    if self.live.assistant.open {
+                        self.live.assistant.open = false;
                         return;
                     }
                 }

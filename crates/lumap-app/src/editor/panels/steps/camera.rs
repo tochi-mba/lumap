@@ -288,22 +288,23 @@ fn phone_guide(
     ui.collapsing("Use my phone",|ui|{
  ui.horizontal_wrapped(|ui|{
  for (android,label) in [(true,"Android"),(false,"iPhone")]{
- if ui.selectable_label(state.phone==Some(android),label).clicked(){
+ if crate::theme::choice(ui, state.phone==Some(android), label).clicked(){
  state.phone=Some(android);
  state.before_phone=names.to_vec();
  state.phone_refresh=None;
  }
  }
  });
+ let platform=lumap_sources::live_input::os::host_platform();
  match state.phone{
  Some(true)=>{
- if cfg!(target_os="windows"){
+ if matches!(platform,lumap_sources::live_input::os::HostPlatform::Windows){
  ui.label("On Windows 11, open Settings > Bluetooth & devices > Mobile devices > Manage devices. Link the phone and turn on Use as connected camera.");
  }
  ui.label("For a steadier picture, connect a USB data cable. On supported Android 14 or newer phones, tap the USB notification and choose Webcam.");
  }
  Some(false)=>{
- if cfg!(target_os="macos"){
+ if matches!(platform,lumap_sources::live_input::os::HostPlatform::MacOs){
  ui.label("With Continuity Camera enabled, lock the iPhone and put it near your Mac with the rear camera facing the wall.");
  }else{
  ui.label("Use a webcam app for iPhone and install its companion on this computer. Open both, connect the phone and allow camera access.");

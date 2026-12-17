@@ -402,7 +402,7 @@ impl LumapApp {
                 ),
                 actions,
             );
-            if design {
+            if design && !compact {
                 self.remember_rail_width(ctx, rect, 1);
             }
         }
@@ -535,7 +535,10 @@ impl LumapApp {
                             ),
                         }
                     });
-                self.remember_rail_width(ctx, rail.response.rect, 0);
+                let compact_left = ctx.content_rect().width() < 960.0;
+                if !compact_left {
+                    self.remember_rail_width(ctx, rail.response.rect, 0);
+                }
             }
             panels::shell::Workspace::Ambient | panels::shell::Workspace::Interactive => {
                 self.left_sidebar_mode_card(ui, vp_w, ws, actions);

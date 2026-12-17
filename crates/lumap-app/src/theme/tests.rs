@@ -379,5 +379,10 @@ fn studio_gallery_keeps_navigation_and_status_names_at_both_densities() {
         }
         assert!(contrast(TEXT, SELECTED) > 4.5);
         assert!(contrast(SIGNAL, SELECTED) > 4.5);
+        assert!(
+            contrast(MUTED, SELECTED) >= 4.5,
+            "MUTED on SELECTED: {}",
+            contrast(MUTED, SELECTED)
+        );
     }
 }

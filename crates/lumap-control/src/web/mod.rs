@@ -7,8 +7,6 @@
 //! which [`RemoteRole`] it is for, and the server refuses what that role may not do. Vanilla
 //! JS, no CDN, works on any phone browser.
 
-use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
 #[cfg(test)]
 use std::io::Read;
 use std::net::SocketAddr;
@@ -22,7 +20,16 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
 use lumap_core::params::ParamAddress;
+#[cfg(test)]
 use lumap_core::params::{ParamPatch, ParamValue};
+
+mod types;
+use types::{
+    CueBody, GameInputBody, LightBody, NotifyBody, PairBody, ParamBody, RoomEdgeBody, StylePackBody,
+};
+pub use types::{
+    RemoteAmbient, RemoteCommand, RemoteCue, RemoteEdge, RemoteGame, RemoteState, RemoteTransport,
+};
 
 /// The page served at `/`.
 pub const PAGE: &str = include_str!("../../assets/remote.html");
@@ -55,338 +62,7 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
-/// What the page shows.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct RemoteState {
-    /// Show name.
-    pub name: String,
-    /// Live parameters.
-    pub params: BTreeMap<String, ParamValue>,
-    /// Cues in order.
-    pub cues: Vec<RemoteCue>,
-    /// Index of the current cue.
-    pub current: Option<usize>,
-    /// The show is being recorded through the camera.
-    #[serde(default)]
-    pub recording: bool,
-    /// What is on the wall and why, in the words the app itself shows.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub wall: String,
-    /// The ambient scene, when the show has one.
-    #[serde(default)]
-    pub ambient: Option<RemoteAmbient>,
-    /// Where a running show is, for the page's Pause and position bar; `None` while nothing
-    /// runs.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transport: Option<RemoteTransport>,
-    /// Live AI Companion snapshot (`lumap.companion.v1`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub companion: Option<serde_json::Value>,
-    /// Live AI Companion spatial legibility / dead-zone report (`/api/companion/zones`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub companion_zones: Option<serde_json::Value>,
-    /// Live AI Companion incremental events feed (`/api/companion/events`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub companion_events: Option<serde_json::Value>,
-    /// The ambient scene as the companion's AI sees it (`/api/companion/ambient`): an
-    /// [`lumap_core::companion::ambient::AmbientListing`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub companion_ambient: Option<serde_json::Value>,
-    /// The room's edges the scans found and whether each is lit, as the library lists them.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub room_edges: Vec<RemoteEdge>,
-    /// Live Game Mode snapshot for the phone gamepad view.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub game: Option<RemoteGame>,
-    /// Live AI Assistant feed, pending approvals, and session cost for the Phone Remote Ask tab.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub assistant: Option<serde_json::Value>,
-    /// Today's date where the show is (`YYYY-MM-DD`), for a Habit grid check-in sent without
-    /// a date. Empty until the app says.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub today: String,
-    /// The port the same page is served on over https, while the secure door is open. The
-    /// server fills it in ([`RemoteServer::serve_secure`]); what the app publishes is ignored.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub secure_port: Option<u16>,
-}
-
-/// A running show's place, as the page's Pause button and position bar see it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
-pub struct RemoteTransport {
-    /// Paused: its cues, its fade and its music stand still (`/cue/resume` lets it go on).
-    pub paused: bool,
-    /// Seconds into the show.
-    pub position: f64,
-    /// How long the show lasts, when it ends by itself (the bar's end).
-    #[serde(default)]
-    pub length: Option<f64>,
-}
-
-/// An edge of the room as the phone remote's Room tab shows it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RemoteEdge {
-    /// The projector whose scan found it.
-    pub projector: String,
-    /// What to switch it by.
-    pub id: String,
-    /// What it is called in the library.
-    pub name: String,
-    /// Whether it is lit.
-    pub on: bool,
-    /// Lit by a surface a person made: not switched here.
-    pub yours: bool,
-}
-
-/// The ambient scene (what the room shows between shows) as the page sees it.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[allow(clippy::struct_excessive_bools)]
-pub struct RemoteAmbient {
-    /// Some of it is on the wall.
-    pub showing: bool,
-    /// Held on the wall (`true`) rather than leaving on show activity.
-    #[serde(default)]
-    pub held: bool,
-    /// Automatically shows between shows when idle.
-    #[serde(default)]
-    pub enabled: bool,
-    /// Ambient master level (`0.0..=1.0`).
-    #[serde(default)]
-    pub level: f64,
-    /// Seconds until it comes back by itself, while it waits.
-    pub next_in: Option<f64>,
-    /// True when at least one ambient piece carries a sound.
-    #[serde(default)]
-    pub has_sound: bool,
-    /// Room-wide ambient sound enable flag (`true` = audible, `false` = muted).
-    #[serde(default)]
-    pub sound: bool,
-    /// Room-wide ambient sound volume (`0.0..=1.0`).
-    #[serde(default)]
-    pub sound_level: f64,
-    /// Latest measured room luminance (`0.0..=1.0`), when known.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub room_light_luma: Option<f32>,
-    /// Active ambient style pack across widgets (`None` = default widget colours).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub style_pack: Option<lumap_core::style_pack::StylePack>,
-    /// The presence badge's word (`active`, `greeting`, `resting`, `dark`) while presence
-    /// runs the room; `None` when presence is off.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub presence_state: Option<String>,
-    /// A manual override holds: automation (presence, the clock, the rules) is paused until
-    /// Resume Auto (`/ambient/resume`).
-    #[serde(default, rename = "override")]
-    pub override_on: bool,
-    /// What the room switch says about the override, while it holds.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub override_line: Option<String>,
-}
-
-/// Live Game Mode state published to the phone remote for touch gamepad control.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[allow(clippy::struct_excessive_bools)]
-pub struct RemoteGame {
-    /// True while Game Mode is active.
-    pub active: bool,
-    /// True when running the built-in Room Breaker game (false = external Spout game over OSC).
-    pub builtin: bool,
-    /// Built-in Room Breaker score.
-    pub score: u32,
-    /// Built-in Room Breaker lives left.
-    pub lives: u8,
-    /// Current wave.
-    pub wave: u32,
-    /// Waiting to launch the ball.
-    pub waiting_launch: bool,
-    /// True once all lives are exhausted.
-    pub game_over: bool,
-    /// How hard Room Breaker plays (`/game/difficulty`), so every phone shows the same choice.
-    #[serde(default)]
-    pub difficulty: lumap_core::arcade::Difficulty,
-    /// The built-in game's name.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub title: String,
-    /// Its score, clock or lives and where it is, in one line.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub line: String,
-    /// Its cursor goes up and down as well as across.
-    #[serde(default)]
-    pub up_and_down: bool,
-}
-
-/// A cue as the page sees it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RemoteCue {
-    /// Id.
-    pub id: String,
-    /// Name.
-    pub name: String,
-    /// Fade seconds.
-    pub fade: f64,
-}
-
-/// Something the page asked for.
-#[derive(Debug, Clone, PartialEq)]
-pub enum RemoteCommand {
-    /// Set a parameter.
-    Param(ParamPatch),
-    /// GO a cue by id, or the next one when `None`.
-    CueGo(Option<String>),
-    /// Stop the running cue fade / self-running list.
-    CueStop,
-    /// Incoming notification webhook for IFTTT rules.
-    Notify {
-        /// Topic/category (`"alert"`, `"doorbell"`, …).
-        topic: String,
-        /// Short headline.
-        title: String,
-        /// Optional message detail.
-        body: String,
-        /// Optional RGB colour accent.
-        color: Option<[u8; 3]>,
-    },
-    /// AI Companion control command (`lumap.companion.v1`).
-    Companion(lumap_core::companion::CompanionCommand),
-    /// A change to the ambient scene from the companion's AI, its names already made exact
-    /// against the published listing (`POST /api/companion/ambient`).
-    CompanionAmbient(lumap_core::companion::ambient::AmbientOp),
-    /// Phone Remote Gamepad touch controller input.
-    GameInput {
-        /// Horizontal paddle velocity steer (`-1.0..=1.0`).
-        steer: Option<f32>,
-        /// Normalised horizontal touch position (`0.0..=1.0`).
-        pointer_x: Option<f32>,
-        /// Fire / launch button press.
-        launch: bool,
-        /// Restart wave / game button press.
-        restart: bool,
-        /// Vertical steer (`-1.0..=1.0`, positive up), for a cursor that goes anywhere.
-        steer_y: Option<f32>,
-        /// Normalised vertical touch position (`0.0..=1.0`, down the stage).
-        pointer_y: Option<f32>,
-    },
-    /// Ambient room illuminance reading from the phone remote light sensor (lux).
-    RoomLightLux(f32),
-    /// Set or clear the ambient style pack from the phone remote.
-    AmbientStylePack(Option<lumap_core::style_pack::StylePack>),
-    /// Light an edge of the room a scan found, or take its light off (`POST /api/room/edge`).
-    RoomEdge {
-        /// The projector whose scan found it.
-        projector: String,
-        /// Its id in the list ([`RemoteEdge::id`]).
-        id: String,
-        /// On or off.
-        on: bool,
-    },
-    /// Ask the Claude room assistant from the Phone Remote (`POST /remote/ask`).
-    AssistantAsk(String),
-    /// Approve (`true`) or Skip/Deny (`false`) a pending assistant approval from the Phone Remote.
-    AssistantApprove {
-        /// Pending approval request id.
-        id: String,
-        /// `true` to approve, `false` to skip/deny.
-        allow: bool,
-    },
-    /// Stop the running assistant run from the Phone Remote.
-    AssistantStop,
-    /// Undo every change the assistant's last run made (`POST /remote/assistant/undo`).
-    AssistantUndo,
-    /// A canonical command from an MCP client (`show` / `studio` profiles), run through the
-    /// command bus as the MCP actor so its scope and live-show policy apply.
-    Bus(lumap_core::command::Command),
-    /// An MCP client's `lumap_preview`: try the command without running it and answer with the
-    /// dry-run verdict, the diff and the ghost outlines.
-    Preview(crate::mcp_preview::PreviewRequest),
-}
-
-#[derive(Debug, Deserialize)]
-pub(super) struct LightBody {
-    lux: f32,
-}
-
-/// The body of `POST /api/room/edge`.
-#[derive(Debug, Deserialize)]
-pub(super) struct RoomEdgeBody {
-    projector: String,
-    id: String,
-    on: bool,
-}
-
-#[derive(Debug, Deserialize)]
-struct StylePackBody {
-    pack: Option<String>,
-}
-
-impl StylePackBody {
-    fn resolve(&self) -> Result<Option<lumap_core::style_pack::StylePack>, &'static str> {
-        match self.pack.as_deref().map(str::trim) {
-            None | Some("" | "none") => Ok(None),
-            Some(name) => lumap_core::style_pack::StylePack::parse(name)
-                .map(Some)
-                .ok_or("unknown style pack"),
-        }
-    }
-}
-
-#[derive(Debug, Deserialize, Default)]
-#[serde(default)]
-struct GameInputBody {
-    steer: Option<f32>,
-    pointer_x: Option<f32>,
-    launch: bool,
-    restart: bool,
-    steer_y: Option<f32>,
-    pointer_y: Option<f32>,
-}
-
-impl GameInputBody {
-    fn validate(&self) -> Result<(), String> {
-        if self.steer.is_some_and(|s| !s.is_finite()) {
-            return Err("steer must be a finite number".into());
-        }
-        if self.pointer_x.is_some_and(|p| !p.is_finite()) {
-            return Err("pointer_x must be a finite number".into());
-        }
-        if self.steer_y.is_some_and(|s| !s.is_finite()) {
-            return Err("steer_y must be a finite number".into());
-        }
-        if self.pointer_y.is_some_and(|p| !p.is_finite()) {
-            return Err("pointer_y must be a finite number".into());
-        }
-        Ok(())
-    }
-}
-
-#[derive(Debug, Deserialize)]
-pub(super) struct ParamBody {
-    address: String,
-    value: ParamValue,
-}
-
-#[derive(Debug, Deserialize, Default)]
-pub(super) struct CueBody {
-    #[serde(default)]
-    id: Option<String>,
-}
-
-#[derive(Debug, Deserialize, Default)]
-#[serde(default)]
-struct NotifyBody {
-    topic: String,
-    title: String,
-    body: String,
-    color: Option<[u8; 3]>,
-}
-
-impl NotifyBody {
-    fn valid(&self) -> bool {
-        !(self.topic.trim().is_empty()
-            && self.title.trim().is_empty()
-            && self.body.trim().is_empty())
-    }
-}
-
+/// Handles are exported in [`crate::web::types`] and [`crate::web`].
 mod assistant;
 pub mod auth;
 mod companion;
@@ -398,19 +74,13 @@ mod stream;
 pub mod tls;
 mod widget_routes;
 pub mod wire;
-use auth::RemoteAuth;
+pub use auth::RemoteAuth;
 use companion::companion_view_response;
 pub(crate) use companion::{companion_ambient_change, parse_companion_command};
+pub use intake::RemoteContact;
 pub use nics::{lan_interfaces, lan_ip, rescan_lan_interfaces, LanInterface, NicKind};
 pub use roles::RemoteRole;
 use stream::Hub;
-
-#[derive(Debug, Deserialize, Default)]
-#[serde(default)]
-struct PairBody {
-    pin: Option<String>,
-    token: Option<String>,
-}
 
 mod routes;
 pub use routes::{
@@ -467,6 +137,9 @@ pub struct RemoteServer {
     /// Repaint signal for pending input.
     pub wake: crate::InputWake,
     addr: SocketAddr,
+    tls_relay_port: u16,
+    reachability: intake::Gate,
+    gate_thread: Option<std::thread::JoinHandle<()>>,
     auth: Arc<RemoteAuth>,
     hub: Arc<Hub>,
     companion_view_png: Arc<Mutex<Option<Vec<u8>>>>,
@@ -575,7 +248,25 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     let Some(phone) = served.gate.peer(&request) else {
         return;
     };
-    if request.body_length().unwrap_or(0) == 0 && !served.gate.complete(&request) {
+    let peer_addr = request.remote_addr().copied();
+    let has_transfer_encoding = request
+        .headers()
+        .iter()
+        .any(|h| h.field.equiv("Transfer-Encoding"));
+    if has_transfer_encoding {
+        served.gate.drop_addr(peer_addr);
+        send_http_text(
+            request,
+            413,
+            "application/json",
+            r#"{"error":"chunked uploads are not supported"}"#.into(),
+            None,
+        );
+        return;
+    }
+    let fixed_empty_body = request.body_length() == Some(0);
+    if fixed_empty_body && !served.gate.complete(&request) {
+        served.gate.drop_addr(peer_addr);
         return;
     }
     let meta = RequestMeta::of(&request);
@@ -584,8 +275,13 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     let refuse = |request: tiny_http::Request, status: u16, text: &str| {
         send_http_text(request, status, "application/json", text.into(), None);
     };
+    let unread_body = request.body_length().unwrap_or(1) > 0;
     if method == "GET" {
         if let Some((mime, text)) = static_asset(path) {
+            if !fixed_empty_body && !served.gate.complete(&request) {
+                served.gate.drop_addr(peer_addr);
+                return;
+            }
             // A link's token becomes its role's cookie, so the page can drop it from the
             // address bar and still be let in.
             let cookie = served
@@ -599,22 +295,39 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     let pairing = method == "POST" && path == "/api/pair";
     let role = served.auth.role_for(&meta.headers, &meta.url);
     if !pairing && role.is_none() {
+        if request.body_length().is_none_or(|n| n > 64 * 1024) && method != "GET" {
+            served.gate.drop_addr(peer_addr);
+        }
         refuse(request, 401, r#"{"error":"authentication required"}"#);
+        if unread_body {
+            served.gate.drop_addr(peer_addr);
+        }
         return;
     }
     if !allowed {
+        if request.body_length().is_none_or(|n| n > 64 * 1024) && method != "GET" {
+            served.gate.drop_addr(peer_addr);
+        }
         refuse(request, 403, FORBIDDEN);
+        if unread_body {
+            served.gate.drop_addr(peer_addr);
+        }
         return;
     }
     let (request, body) = if method == "POST" {
-        let Some(read) = intake::read(request, pairing) else {
+        let Some(read) = intake::read(request, pairing, served.gate) else {
             return;
         };
         read
     } else {
+        if !fixed_empty_body && !served.gate.complete(&request) {
+            served.gate.drop_addr(peer_addr);
+            return;
+        }
         (request, String::new())
     };
     if served.stop.load(Ordering::Relaxed) || !served.gate.complete(&request) {
+        served.gate.drop_addr(peer_addr);
         return;
     }
     if pairing {
@@ -703,7 +416,9 @@ impl RemoteServer {
         let upstream = crate::platform::listen_addr_ip(server.server_addr())?;
         let stop = Arc::new(AtomicBool::new(false));
         let gate = intake::Gate::default();
-        let addr = gate.listen(port, upstream.port(), Arc::clone(&stop))?;
+        let reachability = gate.clone();
+        let (addr, tls_relay_port, gate_thread) =
+            gate.listen(port, upstream.port(), Arc::clone(&stop))?;
         let auth = Arc::new(RemoteAuth::new());
         let hub = Arc::new(Hub::new());
         let companion_view_png = Arc::new(Mutex::new(None::<Vec<u8>>));
@@ -758,6 +473,9 @@ impl RemoteServer {
         Ok(Self {
             wake,
             addr,
+            tls_relay_port,
+            reachability,
+            gate_thread: Some(gate_thread),
             auth,
             hub,
             companion_view_png,
@@ -803,7 +521,7 @@ impl RemoteServer {
         // A door already open lets go of its port first, so it can be opened again on it.
         self.secure = None;
         let (cert, made) = tls::cert::load_or_make(dir, names, unix_secs())?;
-        let door = tls::SecureDoor::open(port, &cert, self.addr.port())?;
+        let door = tls::SecureDoor::open(port, &cert, self.tls_relay_port)?;
         let addr = door.addr();
         self.secure = Some(door);
         self.publish((*self.hub.snapshot()).clone());
@@ -840,11 +558,17 @@ impl RemoteServer {
             .chain(picked)
             .map(|ip| ip.to_string())
             .collect();
-        let opened = keeper.poll(&names, &mut self.secure, self.addr.port());
+        let opened = keeper.poll(&names, &mut self.secure, self.tls_relay_port);
         if opened {
             self.publish((*self.hub.snapshot()).clone());
         }
         opened
+    }
+
+    /// Distinct non-self phone count and time of the latest non-self request, if any arrived.
+    #[must_use]
+    pub fn contact_summary(&self) -> Option<RemoteContact> {
+        self.reachability.contact_summary()
     }
 
     /// Bound address.
@@ -922,9 +646,16 @@ impl RemoteServer {
 impl Drop for RemoteServer {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        let _ = std::net::TcpStream::connect_timeout(
+            &SocketAddr::from(([127, 0, 0, 1], self.tls_relay_port)),
+            Duration::from_millis(20),
+        );
         // Every open page is told the remote stopped, then its stream ends.
         self.hub.close();
-        // Request workers own their resources. Never wait for network I/O on the editor.
+        self.secure = None;
+        if let Some(t) = self.gate_thread.take() {
+            let _ = t.join();
+        }
     }
 }
 

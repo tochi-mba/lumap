@@ -5,6 +5,11 @@ use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, Color32, RichText};
 
+use super::remote_help::reachability_help;
+pub use super::remote_help::{
+    diagnose_remote_reachability, ReachabilityDiagnosis, ReachabilityInput, ReachabilityKind,
+};
+
 /// The OSC card's title: what it is for first, the protocol's name after.
 pub const OSC_CARD: &str = "Control from other apps (OSC)";
 /// Starts the OSC listener.
@@ -240,13 +245,14 @@ fn phone(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, actions: &m
     }
     let role = remote_role_picker(ui, editor);
     remote_network_picker(ui, editor.remote_host, actions);
-    pairing_code(ui, editor, role);
+    pairing_code(ui, editor, role, Some(actions));
 }
 
 pub(in crate::editor::panels) fn pairing_code(
     ui: &mut egui::Ui,
     editor: &Editor,
     role: lumap_control::web::RemoteRole,
+    mut actions: Option<&mut Actions>,
 ) {
     let Some(url) = editor.remote_role_url(role) else {
         return;
@@ -266,6 +272,7 @@ pub(in crate::editor::panels) fn pairing_code(
         }
     }
     qr_code(ui, &url);
+    reachability_help(ui, editor, actions.as_deref_mut());
     plain_link(ui, editor, role);
 }
 

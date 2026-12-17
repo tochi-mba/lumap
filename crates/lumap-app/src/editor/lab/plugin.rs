@@ -384,7 +384,7 @@ mod tests {
         ctx.enable_accesskit();
         let mut text = String::new();
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            egui::CentralPanel::default().show_inside(ui, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
                 let lbl = ui.label("Show title");
                 ui.text_edit_singleline(&mut text).labelled_by(lbl.id);
             });

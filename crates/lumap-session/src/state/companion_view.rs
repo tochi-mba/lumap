@@ -69,7 +69,7 @@ pub(super) fn speak_text_async(text: &str) {
 }
 
 /// True when `source_id` refers only to built-in/procedural/public art rather than personal media.
-fn source_is_public(project: &lumap_core::project::Project, source_id: &str, depth: usize) -> bool {
+fn source_is_public(project: &Project, source_id: &str, depth: usize) -> bool {
     use lumap_core::project::{SourceKind, WidgetKind};
     if source_id.starts_with("__") {
         return true;
@@ -896,6 +896,10 @@ mod tests {
         // Synthetic companion overlays stay visible even when personal pictures are hidden.
         editor.project.companion.enabled = true;
         editor.sync_companion_source();
+        editor.tick_companion(std::time::Instant::now(), 0.0, None);
+        editor
+            .sources
+            .poll_one(lumap_core::companion::COMPANION_SOURCE_ID);
         let with_comp = crate::helpers::scene_for_companion(&mut editor, &output, true).unwrap();
         let comp_idx = with_comp
             .draws
