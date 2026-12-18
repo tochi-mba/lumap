@@ -60,6 +60,7 @@ impl Editor {
         self.game.queued_input = None;
         self.game.paused = false;
         self.new_players();
+        self.reset_phone_seats(kind, self.sources.time());
         self.game.release_focus = true;
         self.game.pointer_x = None;
         self.game.pointer_y = None;

@@ -192,6 +192,8 @@ function renderAmbient() {
   $('ambient-override-line').textContent = a && a.override
     ? (a.override_line || 'Manual override active -- automation paused.') : '';
   $('ambient-state').textContent = a ? (a.showing ? 'live' : 'idle') : '';
+  if (typeof renderPointer === 'function') renderPointer();
+  if (typeof renderWallInventory === 'function') renderWallInventory();
   if (!a) return;
   const ambient = $('ambient');
   setLit(ambient, a.showing);
@@ -220,8 +222,7 @@ function renderAmbient() {
     setLit($('ambient-grab'), true);
     setButtonText($('ambient-grab'), a.grab_status || 'Grab: On');
   }
-  if (typeof renderPointer === 'function') renderPointer();
-  if (typeof renderWallInventory === 'function') renderWallInventory();
+  if (typeof renderCompanion === 'function') renderCompanion();
 }
 
 let pinsRendered = '';
@@ -484,6 +485,52 @@ function renderGame() {
     const on = btn.dataset.difficulty === level;
     setLit(btn, on);
   });
+  const hint = $('game-wifi-hint');
+  if (hint) {
+    hint.textContent = (g && g.wifi_hint) || '';
+    hint.hidden = !(g && g.wifi_hint);
+  }
+  const pocketApi = globalThis.LumapPocket;
+  if (pocketApi) {
+    if (!state._gamePad && typeof pocketApi.createPlayerPad === 'function') {
+      state._gamePad = pocketApi.createPlayerPad({
+        fetch: globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined,
+        navigator: globalThis.navigator,
+        onPacket: () => {},
+      });
+    }
+    if (g && g.active && !g.self_seat && !state._gameJoinPending && state._gamePad && !state._gamePad.getSeat()) {
+      state._gameJoinPending = true;
+      state._gamePad.join().then(info => {
+        state._gameJoinPending = false;
+        if (info && typeof info.seat === 'number') state.self_seat = info.seat;
+      }).catch(() => { state._gameJoinPending = false; });
+    }
+    const selfSeatNum = (g && typeof g.self_seat === 'number')
+      ? g.self_seat
+      : (typeof state.self_seat === 'number' ? state.self_seat : null);
+    if (g && Array.isArray(g.seats) && g.seats.length > 0 && typeof pocketApi.applyGuestRoundControls === 'function') {
+      const mySeat = selfSeatNum !== null
+        ? (g.seats.find(s => s.seat === selfSeatNum) || null)
+        : (state.role === 'full' ? g.seats[0] : null);
+      pocketApi.applyGuestRoundControls({
+        restartBtn: $('game-restart'),
+        difficultyRow: $('game-difficulty-row'),
+      }, state.role, g, mySeat);
+    }
+    if ($('game-private-hand') && typeof pocketApi.renderPlayerPrivateHand === 'function') {
+      pocketApi.renderPlayerPrivateHand(
+        $('game-private-hand'),
+        state.player_hand || (g && g.private_hand) || null,
+        selfSeatNum || 0,
+        state.role,
+        {
+          doc: document,
+          onSelectCard: card => post('/api/game/input', { card_id: card.id || card.label, action: 'select_card' }, true),
+        },
+      );
+    }
+  }
 }
 
 // ---- the game pad -------------------------------------------------------------------

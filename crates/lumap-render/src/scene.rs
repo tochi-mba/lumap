@@ -610,6 +610,27 @@ impl Scene {
             .unwrap_or(self.draws.len());
         self.draws.insert(at, draw);
     }
+
+    /// Appends perspective-warped UV sketch overlays onto this scene, unless blacked out or asleep.
+    pub fn add_sketch_overlays(
+        &mut self,
+        project: &Project,
+        strokes: &[lumap_core::sketchpad::SketchStroke],
+        now_s: f64,
+        night_asleep: bool,
+        mesh_density: u32,
+        cache: &mut MaskCache,
+    ) {
+        crate::sketch_overlay::append_sketch_overlays(
+            self,
+            project,
+            strokes,
+            now_s,
+            night_asleep,
+            mesh_density,
+            cache,
+        );
+    }
 }
 
 #[cfg(test)]

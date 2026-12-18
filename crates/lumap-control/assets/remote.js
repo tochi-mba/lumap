@@ -326,6 +326,14 @@ function connect() {
     applyState(JSON.parse(event.data));
   });
   on('patch', event => applyPatch(JSON.parse(event.data)));
+  on('player_private', event => {
+    state.player_hand = JSON.parse(event.data);
+    render();
+  });
+  on('private_inbox', event => {
+    state.private_inbox = JSON.parse(event.data);
+    render();
+  });
   on('ask', event => {
     if (typeof applyAsk === 'function') applyAsk(JSON.parse(event.data));
   });

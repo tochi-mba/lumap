@@ -46,6 +46,7 @@ pub struct Watches {
     last_battery: Option<(u8, bool)>,
     last_music: (bool, String),
     prev_clock_mod: Option<i64>,
+    last_hour: Option<f64>,
 }
 
 impl Editor {
@@ -53,7 +54,11 @@ impl Editor {
     #[must_use]
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub fn rule_context(&self) -> RuleContext {
-        let hour = self.local_hour();
+        let hour = self
+            .rules
+            .watch
+            .last_hour
+            .unwrap_or_else(|| self.local_hour());
         RuleContext {
             hour: (hour.rem_euclid(24.0).floor() as u8) % 24,
             ambient_on: self.ambient.showing(),
@@ -118,6 +123,7 @@ impl Editor {
     /// time this was asked.
     #[allow(clippy::cast_possible_truncation)]
     pub(super) fn tick_rule_day(&mut self, hour: f64, now_s: f64) {
+        self.rules.watch.last_hour = Some(hour);
         let now_mod = (hour.rem_euclid(24.0) * 60.0).round() as i64 % 1440;
         let prev_mod = self.rules.watch.prev_clock_mod.replace(now_mod);
         if let Some(prev) = prev_mod {

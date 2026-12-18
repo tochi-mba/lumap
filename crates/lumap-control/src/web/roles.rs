@@ -126,7 +126,25 @@ impl RemoteRole {
             | RemoteCommand::AmbientStylePack(_)
             | RemoteCommand::WallItemAction(_)
             | RemoteCommand::SaveAtmosphere { .. }
-            | RemoteCommand::Cast(_) => self.runs_the_room(),
+            | RemoteCommand::Cast(_)
+            | RemoteCommand::Dock(_)
+            | RemoteCommand::RoomPalette(_)
+            | RemoteCommand::Soundboard(_)
+            | RemoteCommand::SetKeepPersonalOnPhone(_)
+            | RemoteCommand::ClearPrivateInbox => self.runs_the_room(),
+            RemoteCommand::Sketch(act) => match act {
+                super::sketchpad::SketchRouteAction::SetGuestAccess { .. }
+                | super::sketchpad::SketchRouteAction::ClearWall { .. } => self.runs_the_room(),
+                super::sketchpad::SketchRouteAction::DrawStroke { .. }
+                | super::sketchpad::SketchRouteAction::UndoStroke { .. } => {
+                    self.runs_the_room() || self == Self::Guest
+                }
+            },
+            RemoteCommand::Shortcut(act) => match act {
+                super::soundboard::ShortcutRouteAction::Trigger { .. } => true,
+                _ => self.runs_the_room(),
+            },
+            RemoteCommand::GameJoin { .. } | RemoteCommand::GameInput { .. } => self.plays(),
             RemoteCommand::PhonePointer(p) => {
                 self.runs_the_room()
                     || (self.plays()
@@ -136,7 +154,6 @@ impl RemoteRole {
                             None | Some(PhonePointerAction::Select | PhonePointerAction::Recenter)
                         ))
             }
-            RemoteCommand::GameInput { .. } => self.plays(),
             RemoteCommand::InboundHook { .. }
             | RemoteCommand::AssistantAsk(_)
             | RemoteCommand::AssistantApprove { .. }
@@ -161,7 +178,14 @@ impl RemoteRole {
             | "/api/companion/ambient"
             | "/api/companion/view.png"
             | "/api/pins"
-            | "/api/cast/rules" => self.runs_the_room(),
+            | "/api/cast/rules"
+            | "/api/dock"
+            | "/api/soundboard"
+            | "/api/shortcuts"
+            | "/api/pocket/pull"
+            | "/api/second-screen/inbox" => self.runs_the_room(),
+            "/api/sketch" => super::sketchpad::role_may_read_sketch(self),
+            p if super::second_screen::parse_player_private_path(p).is_some() => self.plays(),
             _ => self == Self::Full,
         }
     }
@@ -265,6 +289,10 @@ mod tests {
             restart: false,
             steer_y: None,
             pointer_y: None,
+            seat_id: None,
+            seq: None,
+            heartbeat: false,
+            is_full: true,
         };
         let notify = RemoteCommand::Notify {
             topic: "alert".into(),

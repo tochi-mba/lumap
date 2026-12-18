@@ -6,6 +6,7 @@ use crate::vision::Seen;
 use lumap_core::cammap::Gesture;
 use lumap_core::companion::manners::TalkPolicy;
 use lumap_core::companion::perch::{find_perches, plan_hop_path, LedgeCandidate};
+use lumap_core::companion::places::Unclear;
 use lumap_core::companion::{
     build_companion_sdk, CompanionEventKind, CompanionMood, FollowCameraMode, SafeMap,
     PROTOCOL_VERSION,
@@ -14,9 +15,11 @@ use lumap_core::geom::Vec2;
 use lumap_sources::companion::CompanionRenderState;
 use lumap_vision::room_features::FeatureKind;
 use serde_json::{json, Value};
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
+use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
 /// Settling window before emitting `PersonEntered` (seconds).
@@ -557,7 +560,21 @@ impl Editor {
         let (hushed, hidden, nodding) = with_manners(self.session_id, |m| {
             (m.is_hushed(now_secs), m.is_hidden(), m.is_nodding(now_secs))
         });
-        let silenced = hushed || hidden || self.focus_should_mute_voice();
+        let keep_private = self.keep_personal_on_phone();
+        let focus_active = self.is_focus_active();
+        let wall_speech = if keep_private {
+            if focus_active {
+                None
+            } else if active_page.is_some() || self.companion.card.is_some() {
+                self.wall_private_badge()
+                    .or_else(|| Some("1 private note on phone".into()))
+            } else {
+                self.wall_private_badge()
+            }
+        } else {
+            (!hidden).then_some(active_page).flatten()
+        };
+        let silenced = hushed || hidden || keep_private || self.focus_should_mute_voice();
         let next = CompanionRenderState {
             name: cfg.name.clone(),
             avatar_path: cfg.avatar_path.clone(),
@@ -565,20 +582,23 @@ impl Editor {
             style: cfg.avatar_style,
             accent,
             mood: self.companion.mood,
-            speech: (!hidden).then_some(active_page).flatten(),
+            speech: wall_speech.clone(),
             speaking: !silenced
                 && self
                     .companion
                     .speech
                     .as_ref()
                     .is_some_and(|s| s.speaking && now_secs <= s.expires_at),
-            card: (!hidden).then(|| self.companion.card.clone()).flatten(),
+            card: (!hidden && !keep_private)
+                .then(|| self.companion.card.clone())
+                .flatten(),
             look_dir: look,
             legibility: self.companion.last_placement.legibility,
             adaptive_text_scale: cfg.adaptive_text_scale,
             nod: fx.nod || nodding,
             eyes_up_away: fx.eyes_up_away,
             thinking_dots: !hidden
+                && !keep_private
                 && fx.show_dots
                 && self.companion.speech.is_none()
                 && fx.bubble_text.is_none(),
@@ -589,7 +609,7 @@ impl Editor {
             page_count,
             bubble_width: (self.companion.screen_size[0] * 1.9).clamp(0.44, 0.84),
             separate_bubble,
-            suppress_bubble: suppress_bubble || hidden,
+            suppress_bubble: suppress_bubble || hidden || (keep_private && wall_speech.is_none()),
             mouth_open: (!silenced)
                 .then_some(self.companion.voice_tick.mouth_open)
                 .flatten(),
@@ -683,6 +703,8 @@ impl Editor {
             "ambient_showing": self.ambient.showing(),
             "active_undo_count": self.companion.tell.active_undo_count(),
             "spatial_voice": cfg.spatial_voice,
+            "keep_personal_on_phone": self.keep_personal_on_phone(),
+            "private_badge": self.wall_private_badge(),
         })
     }
 
@@ -763,3 +785,166 @@ mod kit;
 pub use kit::mcp_kit_files;
 pub(super) use kit::{analyze_shadow_mask, clean_f32, surface_norm_rect};
 pub(crate) use kit::{norm_outline_rect, surface_shape};
+
+/// Category of a note routed strictly to `Full`/`Room` phones in Private Second Screen mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PhonePrivateKind {
+    /// Personal notification held off projected walls.
+    Notification,
+    /// Full AI Companion reply held off projected walls.
+    CompanionReply,
+}
+
+/// One personal note in the owner's Private Second Screen phone inbox.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PhonePrivateNote {
+    /// Stable note identifier.
+    pub id: String,
+    /// Monotonic sequence number.
+    pub seq: u64,
+    /// Category of private note.
+    pub kind: PhonePrivateKind,
+    /// Source topic or category label.
+    pub topic: String,
+    /// Short headline.
+    pub title: String,
+    /// Full private message body.
+    pub body: String,
+    /// Capture timestamp in seconds.
+    pub at_secs: u64,
+}
+
+#[derive(Debug, Default)]
+struct SecondScreenInbox {
+    keep_personal: bool,
+    notes: VecDeque<PhonePrivateNote>,
+    next_seq: u64,
+}
+
+fn ss_with_mut<R>(sid: u64, f: impl FnOnce(&mut SecondScreenInbox) -> R) -> R {
+    static STORE: OnceLock<Mutex<HashMap<u64, SecondScreenInbox>>> = OnceLock::new();
+    let store = STORE.get_or_init(|| Mutex::new(HashMap::new()));
+    match store.lock() {
+        Ok(mut g) => f(g.entry(sid).or_default()),
+        Err(_) => f(&mut SecondScreenInbox::default()),
+    }
+}
+
+impl Editor {
+    /// True when `"Keep personal on phone"` is enabled.
+    #[must_use]
+    pub fn keep_personal_on_phone(&self) -> bool {
+        ss_with_mut(self.session_id, |s| s.keep_personal)
+    }
+
+    /// Enables or disables Private Second Screen mode (`"Keep personal on phone"`).
+    pub fn set_keep_personal_on_phone(&mut self, enabled: bool) -> bool {
+        let changed = ss_with_mut(self.session_id, |s| {
+            std::mem::replace(&mut s.keep_personal, enabled) != enabled
+        });
+        if changed {
+            self.push_companion_render_state(self.companion.turn_clock);
+            self.remote_dirty = true;
+            self.invalidate_frame_scenes();
+        }
+        changed
+    }
+
+    /// Appends a personal note or full Companion reply to the private `Full`/`Room` phone inbox.
+    pub fn record_private_phone_note(
+        &mut self,
+        kind: PhonePrivateKind,
+        topic: &str,
+        title: &str,
+        body: &str,
+        at_secs: u64,
+    ) {
+        ss_with_mut(self.session_id, |s| {
+            s.next_seq = s.next_seq.saturating_add(1);
+            while s.notes.len() >= 48 {
+                s.notes.pop_back();
+            }
+            s.notes.push_front(PhonePrivateNote {
+                id: format!("priv-{}", s.next_seq),
+                seq: s.next_seq,
+                kind,
+                topic: topic.into(),
+                title: title.into(),
+                body: body.into(),
+                at_secs,
+            });
+        });
+        self.push_companion_render_state(self.companion.turn_clock);
+        self.remote_dirty = true;
+    }
+
+    /// Routes a full Companion reply to the private phone inbox when Private Second Screen is on.
+    pub fn route_companion_reply_to_phone(&mut self, title: &str, reply: &str, at_secs: u64) {
+        if self.keep_personal_on_phone() && !reply.trim().is_empty() {
+            self.record_private_phone_note(
+                PhonePrivateKind::CompanionReply,
+                "companion",
+                title,
+                reply,
+                at_secs,
+            );
+        }
+    }
+
+    /// Snapshot of private phone inbox notes (for `Full` / `Room` roles only).
+    #[must_use]
+    pub fn private_phone_inbox(&self) -> Vec<PhonePrivateNote> {
+        ss_with_mut(self.session_id, |s| s.notes.iter().cloned().collect())
+    }
+
+    /// Clears all private inbox notes and any wall badge.
+    pub fn clear_private_phone_inbox(&mut self) {
+        ss_with_mut(self.session_id, |s| s.notes.clear());
+        self.push_companion_render_state(self.companion.turn_clock);
+        self.remote_dirty = true;
+    }
+
+    /// Calm neutral wall badge (`"1 private note on phone"`), or `None` during Focus or when empty.
+    #[must_use]
+    pub fn wall_private_badge(&self) -> Option<String> {
+        if !self.keep_personal_on_phone() || self.is_focus_active() {
+            return None;
+        }
+        match ss_with_mut(self.session_id, |s| s.notes.len()) {
+            0 => None,
+            1 => Some("1 private note on phone".into()),
+            n => Some(format!("{n} private notes on phone")),
+        }
+    }
+
+    /// Unified room-ask entry point for natural phrases (`"keep away from the light switch"`,
+    /// `"point at the shelf"`, `"pin grab keys on the door"`).
+    pub fn companion_ask_room(&mut self, phrase: &str) -> Result<String, Unclear> {
+        let lower = phrase.trim().to_ascii_lowercase();
+        let avoid = [
+            "keep away",
+            "stay away",
+            "keep clear",
+            "don't cover",
+            "dont cover",
+            "do not cover",
+            "keep off",
+            "stay off",
+        ];
+        if avoid.iter().any(|p| lower.contains(p)) || lower.starts_with("avoid ") {
+            let dz = self.companion_avoid_pin(phrase, None)?;
+            return Ok(format!("Added dead zone: {}", dz.label));
+        }
+        if lower.starts_with("point ") || lower.starts_with("which one") {
+            let ray = self.point_companion_at(phrase)?;
+            return Ok(format!("Pointing at {}", ray.target_label));
+        }
+        if lower.starts_with("pin ") || lower.starts_with("remember ") {
+            let placed = self.add_memory_pin_from_ask(phrase)?;
+            return Ok(format!("Pinned \"{}\"", placed.pin.text));
+        }
+        Err(Unclear::plain(
+            "Ask me to keep away from a pin, point at a place, or pin a note onto a surface.",
+        ))
+    }
+}

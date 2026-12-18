@@ -714,7 +714,8 @@ mod tests {
                                     + 30.0
                                         * (f64::from(x) / 9.0).sin()
                                         * (f64::from(y) / 7.0).cos();
-                                let mut v = if bright_mode { 250.0 } else { base };
+                                let grain = f64::from((x * 31 + y * 17 + n as u32 * 13) % 5) - 2.0;
+                                let mut v = if bright_mode { 250.0 } else { base + grain };
                                 let in_wall = (32..96).contains(&x)
                                     && (18..54).contains(&y)
                                     && (!half_only || x < 64);
@@ -752,7 +753,7 @@ mod tests {
         );
         let mut now = start;
         let mut over = false;
-        for _ in 0..500 {
+        for _ in 0..600 {
             let on = editor.scan_pattern.as_ref().map(|(_, f)| Arc::clone(f));
             shown.lock().unwrap().push(on);
             for i in 0..cameras.len() {
@@ -762,8 +763,16 @@ mod tests {
             if over {
                 break;
             }
+            let asked = Instant::now();
+            while !over && check.is_thinking() {
+                assert!(asked.elapsed() < Duration::from_mins(1), "an answer");
+                std::thread::sleep(Duration::from_millis(2));
+                over = check.tick(editor, &mut hub, now);
+            }
+            if over {
+                break;
+            }
             now += Duration::from_millis(66);
-            std::thread::sleep(Duration::from_millis(1));
         }
         assert!(over, "check must finish");
     }

@@ -13,18 +13,119 @@ use lumap_core::room_clock::Reading;
 use lumap_core::room_sound::{place_on_wall, Place};
 use lumap_core::spatial_grab::SpatialSoundEvent;
 use lumap_sources::audio::feed::{Fed, PcmFeed};
-use lumap_sources::audio::mixer::{MixedAudioOut, PcmClip, BLOCK_FRAMES, CHANNELS};
+use lumap_sources::audio::mixer::{MixedAudioOut, PcmClip, BLOCK_FRAMES, CHANNELS, SAMPLE_RATE};
 use lumap_sources::audio::player::Voice;
 use lumap_sources::audio::spatial_sfx::{
-    resolve_grab_event_clip, resolve_piece_event_clip, EffectiveAudioEnv, GyroAudioInput,
-    GyroAudioSynth,
+    load_custom_sfx, resolve_grab_event_clip, resolve_piece_event_clip, EffectiveAudioEnv,
+    GyroAudioInput, GyroAudioSynth, MAX_CHIME_CUSTOM_SECS,
 };
 use std::collections::HashMap;
+use std::f32::consts::TAU;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 const CHIME_PULSE_SECS: f64 = 0.55;
 const CHIME_PULSE_RGB: [u8; 3] = [255, 214, 148];
+
+/// Built-in soundboard one-shot storytelling/tabletop SFX (`id`, `label`).
+pub const SOUNDBOARD_SFX: [(&str, &str); 5] = [
+    ("door_knock", "Door Knock"),
+    ("bell", "Bell"),
+    ("thunder", "Thunder"),
+    ("sparkle", "Sparkle"),
+    ("chime", "Chime"),
+];
+
+/// Runtime parameters passed to [`Editor::sync_soundboard_voices`].
+#[derive(Debug, Clone)]
+pub struct SoundboardVoiceSpec {
+    /// Unique wall loop instance id.
+    pub id: String,
+    /// Loop clip id (`"rain"`, `"fireplace"`, ..., or custom path).
+    pub clip_id: String,
+    /// Rendered 48 kHz stereo loop clip.
+    pub clip: PcmClip,
+    /// Target mapped surface id.
+    pub surface_id: String,
+    /// Normalized `[u, v]` coordinate inside the surface.
+    pub uv: [f64; 2],
+    /// Normalized room depth (`0.0` near .. `1.0` far).
+    pub depth: f64,
+    /// Per-loop linear volume (`0.0..=1.0`).
+    pub volume: f32,
+    /// Whether this loop is muted.
+    pub muted: bool,
+}
+
+fn next_noise(seed: &mut u32) -> f32 {
+    let mut x = *seed;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    *seed = x.max(1);
+    ((x as f32) / (u32::MAX as f32)) * 2.0 - 1.0
+}
+
+/// Synthesizes a 48 kHz stereo one-shot [`PcmClip`] for a built-in SFX id.
+#[must_use]
+pub fn synthesize_soundboard_sfx(clip_id: &str) -> PcmClip {
+    let key = clip_id.trim().to_ascii_lowercase();
+    let sr = SAMPLE_RATE as f32;
+    let dur = match key.as_str() {
+        "door_knock" => 0.45,
+        "bell" => 0.75,
+        "thunder" => 1.1,
+        "sparkle" => 0.55,
+        _ => 0.65,
+    };
+    let frames = ((dur * sr).round() as usize).max(64);
+    let mut samples = Vec::with_capacity(frames * CHANNELS);
+    let (mut seed, mut lp) = (0x9e37_79b9_u32, 0.0_f32);
+    for i in 0..frames {
+        let t = i as f32 / sr;
+        let edge = (i as f32 / 120.0).min(1.0) * ((frames - i) as f32 / 360.0).min(1.0);
+        let s = match key.as_str() {
+            "door_knock" => (TAU * 165.0 * (t % 0.14)).sin() * (-28.0 * (t % 0.14)).exp() * 0.45,
+            "bell" => {
+                ((TAU * 660.0 * t).sin() * 0.6 + (TAU * 1320.0 * t).sin() * 0.3)
+                    * (-3.8 * t).exp()
+                    * 0.42
+            }
+            "thunder" => {
+                lp += 0.035 * (next_noise(&mut seed) - lp);
+                lp * (-2.2 * t).exp() * 0.85
+            }
+            "sparkle" => (TAU * (784.0 + 784.0 * (t / dur)) * t).sin() * (-5.0 * t).exp() * 0.35,
+            _ => (TAU * 523.25 * t).sin() * (-4.0 * t).exp() * 0.38,
+        };
+        let v = (s * edge).clamp(-0.95, 0.95);
+        samples.push(v);
+        samples.push(v);
+    }
+    PcmClip {
+        samples: Arc::new(samples),
+    }
+}
+
+fn resolve_soundboard_sfx_clip(clip_id: &str) -> PcmClip {
+    let key = clip_id.trim().to_ascii_lowercase();
+    if SOUNDBOARD_SFX.iter().any(|(id, _)| *id == key) {
+        return synthesize_soundboard_sfx(&key);
+    }
+    let trimmed = clip_id.strip_prefix("custom:").unwrap_or(clip_id).trim();
+    load_custom_sfx(
+        None,
+        Path::new(trimmed),
+        MAX_CHIME_CUSTOM_SECS,
+        synthesize_soundboard_sfx("chime"),
+    )
+}
+
+struct SoundboardVoiceHandle {
+    clip_id: String,
+    voice: Box<dyn Voice>,
+}
 
 /// Kind of editor preview sound requested for a piece's audio inspector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +204,7 @@ struct RoomAudioRuntime {
     fired_pins: HashMap<String, u64>,
     chime_flashes: Vec<ChimeFlash>,
     gyro_voice: Option<GyroVoiceHandle>,
+    soundboard_voices: HashMap<String, SoundboardVoiceHandle>,
     last_gyro_pos: Option<[f64; 2]>,
     last_gyro_wall: Option<String>,
     now_s: f64,
@@ -117,6 +219,7 @@ impl Default for RoomAudioRuntime {
             fired_pins: HashMap::new(),
             chime_flashes: Vec::new(),
             gyro_voice: None,
+            soundboard_voices: HashMap::new(),
             last_gyro_pos: None,
             last_gyro_wall: None,
             now_s: 0.0,
@@ -655,6 +758,91 @@ impl Editor {
                 .collect()
         })
     }
+
+    /// Plays a one-shot soundboard SFX (`clip_id`) anchored at `surface_id` + `uv`, honoring
+    /// [`EffectiveAudioEnv`] (Focus / Asleep / Wind-down gating).
+    pub fn play_soundboard_sfx(
+        &mut self,
+        surface_id: Option<&str>,
+        uv: Option<[f64; 2]>,
+        clip_id: &str,
+    ) -> bool {
+        let clip = resolve_soundboard_sfx_clip(clip_id);
+        let base_gain = self.grab_config().sound_volume.max(0.55);
+        let played = self.play_surface_clip(surface_id, uv, &clip, base_gain, 0.0, true);
+        if played {
+            if let Some(sid) = surface_id.filter(|s| !s.is_empty()) {
+                with_audio_rt_mut(self.session_id, |rt| {
+                    rt.chime_flashes.push(ChimeFlash {
+                        surface_id: sid.to_string(),
+                        expires_at: rt.now_s + CHIME_PULSE_SECS,
+                    });
+                });
+            }
+        }
+        played
+    }
+
+    /// Reconciles active looping soundboard voices against placed wall loops and live audio env.
+    pub fn sync_soundboard_voices(&mut self, specs: &[SoundboardVoiceSpec]) {
+        let env = self.effective_audio_env();
+        let env_scale = env.room_gain_scale(true);
+        let master = if self.project.ambient.sound {
+            (self.project.ambient.sound_level as f32).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let mut active_ids: HashMap<String, (&SoundboardVoiceSpec, Place, f64, f64)> =
+            HashMap::new();
+        for spec in specs {
+            if spec.muted {
+                continue;
+            }
+            let (place, dist_gain, lp_hz) =
+                self.surface_place(Some(&spec.surface_id), Some(spec.uv), spec.depth);
+            let gain = f64::from(
+                (spec.volume.clamp(0.0, 1.0) * env_scale * master * dist_gain as f32)
+                    .clamp(0.0, 1.0),
+            );
+            active_ids.insert(spec.id.clone(), (spec, place, gain, lp_hz));
+        }
+        with_audio_rt_mut(self.session_id, |rt| {
+            rt.soundboard_voices.retain(|id, handle| {
+                active_ids
+                    .get(id)
+                    .is_some_and(|(spec, _, _, _)| spec.clip_id == handle.clip_id)
+            });
+            for (id, (spec, place, gain, lp_hz)) in active_ids {
+                if let Some(handle) = rt.soundboard_voices.get_mut(&id) {
+                    let _ = handle.voice.set_place(place);
+                    let _ = handle.voice.set_lowpass_hz(lp_hz);
+                    let _ = handle.voice.set_volume(gain);
+                    continue;
+                }
+                let mixed = rt
+                    .mixed
+                    .get_or_insert_with(|| Arc::new(MixedAudioOut::open_system()));
+                if !mixed.available() {
+                    continue;
+                }
+                let clip = spec.clip.clone();
+                let voice = mixed.start_placed_clip(clip, true, place, gain, Some(lp_hz));
+                rt.soundboard_voices.insert(
+                    id,
+                    SoundboardVoiceHandle {
+                        clip_id: spec.clip_id.clone(),
+                        voice,
+                    },
+                );
+            }
+        });
+    }
+
+    /// Number of currently live soundboard loop voices in the audio runtime.
+    #[must_use]
+    pub fn active_soundboard_voice_count(&self) -> usize {
+        with_audio_rt(self.session_id, |rt| rt.soundboard_voices.len())
+    }
 }
 
 #[cfg(test)]
@@ -733,5 +921,28 @@ mod tests {
         editor.set_focus_enabled(false);
         editor.edit(|p| p.blackout = true);
         assert!(editor.effective_audio_env().room_gain_scale(false).abs() < 1e-6);
+    }
+
+    #[test]
+    fn soundboard_sfx_synthesizes_and_honors_focus_and_sleep_gating() {
+        for (id, _) in SOUNDBOARD_SFX {
+            let clip = synthesize_soundboard_sfx(id);
+            assert!(clip.frames() >= 64);
+            assert!(clip.samples.iter().all(|s| s.is_finite()));
+        }
+
+        let mut editor = Editor::new(demo_project(), None);
+        let sid = editor.project.surfaces[0].id.clone();
+        editor.set_focus_enabled(true);
+        assert!(
+            !editor.play_soundboard_sfx(Some(&sid), Some([0.1, 0.2]), "door_knock"),
+            "focus mode mutes soundboard one-shots cleanly"
+        );
+        editor.set_focus_enabled(false);
+        editor.edit(|p| p.blackout = true);
+        assert!(
+            !editor.play_soundboard_sfx(Some(&sid), Some([0.9, 0.8]), "thunder"),
+            "sleep blackout mutes soundboard one-shots cleanly"
+        );
     }
 }

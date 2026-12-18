@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-session/src/pace.rs, crates/lumap-sources/src/audio/mixer.rs, crates/lumap-app/src/editor/panels/steps/content.rs]
-depends: [library-patterns-become-light-and-set-up]
+depends: []
 added: 2026-12-15
 ---
 Kind: tool. Goes on: the whole projector.

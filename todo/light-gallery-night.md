@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-session/src/scan/text_bands.rs, crates/lumap-core/src/ambient/zones.rs, crates/lumap-sources/src/widget/words.rs, crates/lumap-sources/src/live_input/os.rs, crates/lumap-app/src/editor/panels/steps/content.rs]
-depends: [library-patterns-become-light-and-set-up]
+depends: []
 added: 2026-12-15
 ---
 Kind: scenery. Goes on: several surfaces (the objects you mapped), through the whole projector.

@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-core/src/project/output.rs, crates/lumap-session/src/state/editor_ops.rs, crates/lumap-app/src/editor/panels/steps/content.rs]
-depends: [library-patterns-become-light-and-set-up]
+depends: []
 added: 2026-12-15
 ---
 Kind: tool. Goes on: one surface, then saved for the whole projector.

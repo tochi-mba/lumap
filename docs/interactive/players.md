@@ -38,3 +38,13 @@ is nobody's. One that is lost three times within a minute is not waited for agai
 
 Nobody else changes seats while a built-in game runs. Without one, a seat is kept for 20 seconds,
 and the controller is listed under *Not here now* until then. *Give its seat away* ends that at once.
+
+## Phones as players
+
+Up to **eight players** can also join straight from their phones by scanning the Game QR code in the
+[Phone remote](phone-remote.md) (`Game` or `Guest` link). Each phone automatically claims the next
+free seat and colour (using Seat 1 as host when no PC controller holds host rights), gets a tailored
+touch pad for the running game with haptic taps, keeps its seat alive on heartbeat, and pauses or
+yields cleanly if the phone sleeps or disconnects. Only the host seat (or *Full remote*) can change
+round difficulty or restart an active round, and secret card/prompt games keep each seat's hand
+strictly private on that phone.

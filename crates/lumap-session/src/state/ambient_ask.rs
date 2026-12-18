@@ -794,7 +794,10 @@ impl Editor {
     /// Lists spatial memory pins with computed zone wake state, brightness, and timer countdown.
     #[must_use]
     pub fn list_memory_pins(&self, include_dismissed: bool) -> Vec<MemoryPinView> {
-        let now_unix = current_unix_secs();
+        let now_unix = self
+            .companion
+            .last_pin_tick_unix
+            .unwrap_or_else(current_unix_secs);
         let show_running = self.show_running();
         let hide_during_show = self.project.memory_pins.hide_during_show;
         let active_zones = &self.companion.active_pin_zones;
@@ -892,6 +895,8 @@ impl Editor {
 
     /// Advances spatial memory pin zone brightness and emits notifications when timers expire.
     pub fn tick_memory_pins(&mut self, now_unix: u64, active_zones: &[String]) {
+        self.companion.active_pin_zones = active_zones.to_vec();
+        self.companion.last_pin_tick_unix = Some(now_unix);
         self.sync_memory_pin_sources();
         let show_running = self.show_running();
         let hide_during_show = self.project.memory_pins.hide_during_show;
@@ -944,36 +949,6 @@ impl Editor {
         let now_unix = current_unix_secs();
         let zones = self.companion.active_pin_zones.clone();
         self.tick_memory_pins(now_unix, &zones);
-    }
-
-    /// Unified room-ask entry point for natural phrases (`"keep away from the light switch"`,
-    /// `"point at the shelf"`, `"pin grab keys on the door"`).
-    pub fn companion_ask_room(&mut self, phrase: &str) -> Result<String, Unclear> {
-        let lower = phrase.trim().to_ascii_lowercase();
-        if lower.contains("keep away")
-            || lower.contains("stay away")
-            || lower.contains("keep clear")
-            || lower.contains("don't cover")
-            || lower.contains("dont cover")
-            || lower.contains("do not cover")
-            || lower.contains("keep off")
-            || lower.contains("stay off")
-            || lower.starts_with("avoid ")
-        {
-            let dz = self.companion_avoid_pin(phrase, None)?;
-            return Ok(format!("Added dead zone: {}", dz.label));
-        }
-        if lower.starts_with("point ") || lower.starts_with("which one") {
-            let ray = self.point_companion_at(phrase)?;
-            return Ok(format!("Pointing at {}", ray.target_label));
-        }
-        if lower.starts_with("pin ") || lower.starts_with("remember ") {
-            let placed = self.add_memory_pin_from_ask(phrase)?;
-            return Ok(format!("Pinned \"{}\"", placed.pin.text));
-        }
-        Err(Unclear::plain(
-            "Ask me to keep away from a pin, point at a place, or pin a note onto a surface.",
-        ))
     }
 }
 

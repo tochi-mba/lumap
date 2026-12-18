@@ -372,3 +372,36 @@ button.wide { width: 100%; }
 .deck-presets { margin-top: 6px; }
 .deck-arrange-drawer { margin-top: 8px; }
 .chip.danger { border-color: var(--danger); color: var(--danger); }
+a.chip { text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; }
+.oled-dock-body {
+  background: #000000; color: #a35424; padding: 12px; min-height: 100vh;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+}
+.dock-clock { font-size: 42px; font-weight: 700; color: #8b261d; letter-spacing: 0.04em; text-align: center; }
+.dock-quad-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; }
+.dock-quad {
+  min-height: 96px; min-width: 44px; border-radius: 14px; border: 1px solid #3a140d;
+  background: #050100; color: #a35424; font-size: 16px; font-weight: 600;
+  padding: 16px; touch-action: manipulation;
+}
+.dock-quad.lit, .dock-quad[aria-pressed="true"] { border-color: #a35424; color: #d47a3e; }
+.dock-controls { display: grid; gap: 10px; color: #8b261d; }
+.palette-viewfinder { position: relative; border-radius: 10px; overflow: hidden; background: #000; }
+.palette-reticle {
+  position: absolute; top: 50%; left: 50%; width: 48px; height: 48px;
+  transform: translate(-50%, -50%); border: 2px solid var(--signal); border-radius: 999px;
+  pointer-events: none;
+}
+.palette-swatch { min-width: 44px; min-height: 44px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px 12px; }
+.palette-file-btn input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.sketchpad-canvas { max-width: 100%; margin: 0 auto; max-height: 420px; background: #050706; border: 1px solid var(--line); border-radius: 10px; touch-action: none; position: relative; }
+.sketchpad-watermark { position: absolute; inset: 8px; font-size: 11px; color: var(--muted); opacity: 0.55; pointer-events: none; }
+.sketchpad-outlines, .sketchpad-strokes { position: absolute; inset: 0; pointer-events: none; }
+.sketchpad-item-outline { position: absolute; border: 1px dashed var(--line); color: var(--muted); font-size: 10px; padding: 2px 4px; border-radius: 4px; }
+.sb-touch-target { min-width: 44px; min-height: 44px; }
+.sb-wall-active { box-shadow: 0 0 0 2px var(--signal), 0 0 12px rgba(215, 255, 63, 0.35); }
+.pocket-list { display: grid; gap: 8px; margin-top: 8px; }
+.pocket-item { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 6px; }
+.pocket-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pocket-actions a, .pocket-actions button { min-height: 44px; min-width: 44px; }
+

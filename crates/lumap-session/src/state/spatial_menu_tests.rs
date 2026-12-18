@@ -1,5 +1,6 @@
 use super::*;
 use lumap_core::project::demo_project;
+use lumap_core::rules::RuleAction;
 use lumap_core::spatial_menu::WallButtonIcon;
 
 #[test]

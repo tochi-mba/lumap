@@ -8,7 +8,7 @@
 //! request at a time and a stream never finishes.
 
 use super::roles::RemoteRole;
-use super::wire::{ask_batch, diff_wire, wire_state};
+use super::wire::{ask_batch, diff_wire, wire_state_for_seat};
 use super::RemoteState;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
@@ -220,10 +220,11 @@ pub(super) fn run_stream<W: Write>(
     ask_seq: u64,
     heartbeat: Duration,
 ) -> std::io::Result<()> {
-    run_stream_for(out, hub, role, ask_seq, heartbeat, "")
+    run_stream_for(out, hub, role, ask_seq, heartbeat, "", None)
 }
 
-/// Writes one identified stream to `out` so targeted `done` events reach only this phone.
+/// Writes one identified stream to `out` so targeted `done` events and per-seat private hands
+/// reach only this phone.
 pub(super) fn run_stream_for<W: Write>(
     out: &mut W,
     hub: &Hub,
@@ -231,11 +232,13 @@ pub(super) fn run_stream_for<W: Write>(
     mut ask_seq: u64,
     heartbeat: Duration,
     stream_id: &str,
+    caller_seat: Option<u8>,
 ) -> std::io::Result<()> {
     out.write_all(HEAD.as_bytes())?;
     out.flush()?;
     let mut seen = 0;
     let mut last: Option<Value> = None;
+    let mut last_private_hand: Option<String> = None;
     let mut spoke = Instant::now();
     loop {
         let (version, state, closed, done) =
@@ -248,7 +251,7 @@ pub(super) fn run_stream_for<W: Write>(
         let mut said = false;
         if version != seen {
             seen = version;
-            let wire = wire_state(&state, role);
+            let wire = wire_state_for_seat(&state, role, caller_seat);
             let event = match &last {
                 None => {
                     let mut init = wire.clone();
@@ -264,6 +267,17 @@ pub(super) fn run_stream_for<W: Write>(
                 said = true;
             }
             last = Some(wire);
+            let seat_hand =
+                caller_seat.and_then(|s| state.player_hands.iter().find(|h| h.seat == s));
+            if let Some((ev_name, ev_data)) =
+                super::second_screen::player_private_sse_event(seat_hand, role, caller_seat)
+            {
+                if last_private_hand.as_deref() != Some(ev_data.as_str()) {
+                    send(out, ev_name, &ev_data)?;
+                    last_private_hand = Some(ev_data);
+                    said = true;
+                }
+            }
             if role == RemoteRole::Full {
                 if let Some(batch) = ask_batch(state.assistant.as_ref(), &mut ask_seq) {
                     send(out, "ask", &batch.to_string())?;
@@ -290,7 +304,13 @@ pub(super) fn run_stream_for<W: Write>(
 
 /// Answers `request` with an event stream on a thread of its own, or with 503 when
 /// [`MAX_STREAMS`] are already open.
-pub(super) fn serve(request: tiny_http::Request, hub: &Arc<Hub>, role: RemoteRole, ask_seq: u64) {
+pub(super) fn serve(
+    request: tiny_http::Request,
+    hub: &Arc<Hub>,
+    role: RemoteRole,
+    ask_seq: u64,
+    caller_seat: Option<u8>,
+) {
     let Some(slot) = hub.claim() else {
         super::send_http_text(
             request,
@@ -308,9 +328,15 @@ pub(super) fn serve(request: tiny_http::Request, hub: &Arc<Hub>, role: RemoteRol
         .name("lumap-remote-events".into())
         .spawn(move || {
             let mut out = request.into_writer();
-            if let Err(e) =
-                run_stream_for(&mut out, &hub, role, ask_seq, HEARTBEAT, slot.stream_id())
-            {
+            if let Err(e) = run_stream_for(
+                &mut out,
+                &hub,
+                role,
+                ask_seq,
+                HEARTBEAT,
+                slot.stream_id(),
+                caller_seat,
+            ) {
                 log::debug!("phone remote: an event stream ended: {e}");
             }
             drop(slot);

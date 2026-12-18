@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: library
 files: [crates/lumap-session/src/scan/data.rs, crates/lumap-vision/src/room_fields/mod.rs, crates/lumap-session/src/state/editor_ops.rs, crates/lumap-vision/src/shadow.rs, crates/lumap-session/src/room/light_fx.rs, crates/lumap-vision/src/studio.rs, crates/lumap-app/src/editor/panels/steps/content.rs]
-depends: [library-patterns-become-light-and-set-up, what-the-wall-gives-back]
+depends: [what-the-wall-gives-back]
 added: 2026-12-15
 ---
 Kind: scenery. Goes on: the whole projector (needs a scan).

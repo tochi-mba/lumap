@@ -34,10 +34,38 @@ const COMPANION_KEYS: [&str; 11] = [
     "active_undo_count",
 ];
 
-/// The state as `role` sees it. Every key is always there (`null` when it has nothing), so a
-/// later [`diff_wire`] can say that something went away.
+/// The state as `role` sees it (with no seat cookie resolved). Every key is always there
+/// (`null` when it has nothing), so a later [`diff_wire`] can say that something went away.
 #[must_use]
 pub fn wire_state(state: &RemoteState, role: RemoteRole) -> Value {
+    wire_state_for_seat(state, role, None)
+}
+
+/// Everything the phone should see for `role`, tagging `game.self_seat` and scoping any
+/// per-seat private player hand to `caller_seat`.
+#[must_use]
+pub fn wire_state_for_seat(
+    state: &RemoteState,
+    role: RemoteRole,
+    caller_seat: Option<u8>,
+) -> Value {
+    let mut base = wire_state_inner(state, role);
+    if let (Some(seat), Some(obj)) = (caller_seat, base.as_object_mut()) {
+        if let Some(game_obj) = obj.get_mut("game").and_then(Value::as_object_mut) {
+            game_obj.insert("self_seat".into(), json!(seat));
+            if super::second_screen::authorize_player_private_hand(role, Some(seat), seat).is_ok() {
+                if let Some(hand) = state.player_hands.iter().find(|h| h.seat == seat) {
+                    if let Ok(hv) = serde_json::to_value(hand) {
+                        game_obj.insert("private_hand".into(), hv);
+                    }
+                }
+            }
+        }
+    }
+    base
+}
+
+fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
     let params: Map<String, Value> = state
         .params
         .iter()
@@ -93,6 +121,15 @@ pub fn wire_state(state: &RemoteState, role: RemoteRole) -> Value {
         "room_surfaces": if room { wire_room_surfaces(&state.room_surfaces) } else { Value::Null },
         "wall_items": if room { json!(state.wall_items) } else { Value::Null },
         "phone_pointers": if room || role.plays() { wire_phone_pointers(&state.phone_pointers) } else { Value::Null },
+        "dock": state.dock.as_ref().filter(|_| room).map_or(Value::Null, |d| serde_json::to_value(d).unwrap_or(Value::Null)),
+        "sketch": if room || role == RemoteRole::Guest { state.sketch.clone().unwrap_or(Value::Null) } else { Value::Null },
+        "soundboard": if room { serde_json::to_value(&state.soundboard).unwrap_or(Value::Null) } else { Value::Null },
+        "shortcuts": if room { json!(state.shortcuts.iter().map(super::soundboard::public_shortcut_view).collect::<Vec<_>>()) } else { Value::Null },
+        "private_inbox": super::second_screen::wire_private_inbox(
+            Some(&state.private_inbox),
+            state.keep_personal_on_phone,
+            role,
+        ),
         "secure_port": state.secure_port,
     })
 }
@@ -472,6 +509,7 @@ mod tests {
                 "companion",
                 "cues",
                 "current",
+                "dock",
                 "game",
                 "has_lamp",
                 "memory_pins",
@@ -479,11 +517,15 @@ mod tests {
                 "output_names",
                 "params",
                 "phone_pointers",
+                "private_inbox",
                 "recording",
                 "role",
                 "room_edges",
                 "room_surfaces",
                 "secure_port",
+                "shortcuts",
+                "sketch",
+                "soundboard",
                 "style_packs",
                 "surface_names",
                 "transport",
@@ -599,7 +641,7 @@ mod tests {
     #[test]
     fn an_empty_state_has_every_key() {
         let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
-        assert_eq!(wire.as_object().unwrap().len(), 22);
+        assert_eq!(wire.as_object().unwrap().len(), 27);
         assert_eq!(wire["secure_port"], Value::Null, "no secure door, no port");
         assert_eq!(wire["ambient"], Value::Null);
         assert_eq!(wire["memory_pins"], Value::Null);

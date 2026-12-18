@@ -408,6 +408,16 @@ pub fn show_output_windows(
             }
             if let Some((true, frame)) = &scan {
                 paint_pattern(ui, rect, &id, frame, &mut state.pattern);
+                let tool = editor.tool_stage_snapshot();
+                if tool.active && tool.projector.as_deref() == Some(id.as_str()) {
+                    let lbl = tool.kind.map_or("Tool", |k| k.label());
+                    super::outputs_paint::paint_tool_stage_cursor(
+                        ui.painter(),
+                        rect,
+                        tool.cursor,
+                        lbl,
+                    );
+                }
                 // Tell the scan this pattern is on the wall, once the window fills its display
                 // (a window still opening or going full screen shows it somewhere else).
                 let filled =

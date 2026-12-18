@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-vision/src/screen.rs, crates/lumap-app/src/editor/panels/steps/content.rs]
-depends: [library-patterns-become-light-and-set-up, what-the-wall-gives-back]
+depends: [what-the-wall-gives-back]
 added: 2026-12-15
 ---
 Kind: scenery you can use. Goes on: the main wall, with the whole projector behind it (needs a

@@ -455,6 +455,33 @@
           actions.push(btn);
         });
       }
+      if (item.kind === 'pin' || item.kind === 'piece' || item.kind === 'companion') {
+        const pocketApi = globalThis.LumapPocket;
+        if (pocketApi && typeof pocketApi.pullItem === 'function') {
+          const takeBtn = document.createElement('button');
+          takeBtn.className = 'chip';
+          takeBtn.textContent = 'Take with me';
+          onTap(takeBtn, async () => {
+            const pKind = item.kind === 'pin'
+              ? 'pin'
+              : item.kind === 'companion'
+                ? 'companion'
+                : item.widget_kind === 'checklist'
+                  ? 'checklist'
+                  : (item.widget_kind === 'cast_link' || item.widget_kind === 'web_link')
+                    ? item.widget_kind
+                    : 'media';
+            await pocketApi.pullItem({ kind: pKind, id: item.id }, {
+              fetch: globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined,
+              onToast: toast,
+            });
+            if ($('pocket-list') && typeof pocketApi.renderPocket === 'function') {
+              pocketApi.renderPocket($('pocket-list'), pocketApi.loadPocket(), { doc: document, onToast: toast });
+            }
+          });
+          actions.push(takeBtn);
+        }
+      }
       if (item.kind === 'piece' || item.kind === 'wall_button') {
         const remBtn = document.createElement('button');
         remBtn.className = 'chip live';
@@ -511,6 +538,30 @@
     renderWallGroups(surfaces, items);
     if (wall.castHandle && typeof wall.castHandle.refresh === 'function') {
       wall.castHandle.refresh();
+    }
+    if (wall.paletteHandle && typeof wall.paletteHandle.setRole === 'function') {
+      wall.paletteHandle.setRole(state.role);
+    }
+    if (wall.sketchHandle && typeof wall.sketchHandle.refresh === 'function') {
+      wall.sketchHandle.refresh(state);
+    }
+    if (wall.soundboardHandle && typeof wall.soundboardHandle.refresh === 'function') {
+      wall.soundboardHandle.refresh(state);
+    }
+    if (wall.shortcutsHandle && typeof wall.shortcutsHandle.refresh === 'function') {
+      wall.shortcutsHandle.refresh();
+    }
+    if (globalThis.LumapPocket) {
+      if ($('pocket-list') && typeof globalThis.LumapPocket.renderPocket === 'function') {
+        globalThis.LumapPocket.renderPocket($('pocket-list'), globalThis.LumapPocket.loadPocket(), { doc: document, onToast: toast });
+      }
+      if ($('private-inbox-list') && typeof globalThis.LumapPocket.renderPrivateInbox === 'function') {
+        const inbox = state.private_inbox || null;
+        if ($('private-inbox-toggle')) {
+          setLit($('private-inbox-toggle'), Boolean(inbox && inbox.keep_personal));
+        }
+        globalThis.LumapPocket.renderPrivateInbox($('private-inbox-list'), inbox, state.role, { doc: document });
+      }
     }
 
     // SSE live reconciliation for open bottom sheet
@@ -671,6 +722,60 @@
         onToast: toast,
       });
     }
+    const palSlot = $('palette-sampler-mount');
+    if (palSlot && !wall.paletteHandle && globalThis.LumapPalette && typeof globalThis.LumapPalette.mountPaletteSampler === 'function') {
+      wall.paletteHandle = globalThis.LumapPalette.mountPaletteSampler(palSlot, {
+        role: state.role,
+        toast,
+      });
+    }
+    const sketchSlot = $('sketchpad-panel-slot');
+    if (sketchSlot && !wall.sketchHandle && globalThis.LumapSketchpad && typeof globalThis.LumapSketchpad.mountSketchpadPanel === 'function') {
+      wall.sketchHandle = globalThis.LumapSketchpad.mountSketchpadPanel(sketchSlot, {
+        doc: document,
+        getState: () => state,
+        toast,
+      });
+    }
+    const sbSlot = $('soundboard-panel-slot');
+    if (sbSlot && !wall.soundboardHandle && globalThis.LumapSoundboard && typeof globalThis.LumapSoundboard.mountSoundboardPanel === 'function') {
+      wall.soundboardHandle = globalThis.LumapSoundboard.mountSoundboardPanel(sbSlot, {
+        doc: document,
+        getState: () => state,
+        getSurfaces: wallSurfaces,
+        getSoundboard: () => state.soundboard || {},
+        onToast: toast,
+        isReadOnly: () => state.role === 'guest' || state.role === 'game' || !sync.online,
+      });
+    }
+    const scSlot = $('shortcuts-panel-slot');
+    if (scSlot && !wall.shortcutsHandle && globalThis.LumapShortcuts && typeof globalThis.LumapShortcuts.mountShortcutsPanel === 'function') {
+      wall.shortcutsHandle = globalThis.LumapShortcuts.mountShortcutsPanel(scSlot, {
+        doc: document,
+        getState: () => state,
+        getShortcuts: () => state.shortcuts || [],
+        onToast: toast,
+      });
+    }
+    if ($('private-inbox-toggle')) {
+      onTap($('private-inbox-toggle'), () => {
+        const next = !(state.private_inbox && state.private_inbox.keep_personal);
+        post('/api/second-screen/privacy', { keep_personal: next }, false, $('private-inbox-toggle'));
+      });
+    }
+    if ($('private-inbox-clear') && globalThis.LumapPocket) {
+      onTap($('private-inbox-clear'), () => {
+        post('/api/second-screen/clear', {}, false, $('private-inbox-clear'));
+        if ($('private-inbox-list')) {
+          globalThis.LumapPocket.renderPrivateInbox(
+            $('private-inbox-list'),
+            { keep_personal: Boolean(state.private_inbox && state.private_inbox.keep_personal), notes: [] },
+            state.role,
+            { doc: document },
+          );
+        }
+      });
+    }
   }
 
   function installStateHooks() {
@@ -685,6 +790,10 @@
         state.room_surfaces = (s && s.room_surfaces) || [];
         state.wall_items = (s && s.wall_items) || [];
         state.phone_pointers = (s && s.phone_pointers) || [];
+        if (s && s.sketch !== undefined) state.sketch = s.sketch;
+        if (s && s.soundboard !== undefined) state.soundboard = s.soundboard;
+        if (s && s.shortcuts !== undefined) state.shortcuts = s.shortcuts;
+        if (s && s.private_inbox !== undefined) state.private_inbox = s.private_inbox;
         return origApplyState.call(this, s);
       };
     }
@@ -695,6 +804,10 @@
         if (Object.prototype.hasOwnProperty.call(set, 'room_surfaces')) state.room_surfaces = set.room_surfaces || [];
         if (Object.prototype.hasOwnProperty.call(set, 'wall_items')) state.wall_items = set.wall_items || [];
         if (Object.prototype.hasOwnProperty.call(set, 'phone_pointers')) state.phone_pointers = set.phone_pointers || [];
+        if (Object.prototype.hasOwnProperty.call(set, 'sketch')) state.sketch = set.sketch;
+        if (Object.prototype.hasOwnProperty.call(set, 'soundboard')) state.soundboard = set.soundboard;
+        if (Object.prototype.hasOwnProperty.call(set, 'shortcuts')) state.shortcuts = set.shortcuts;
+        if (Object.prototype.hasOwnProperty.call(set, 'private_inbox')) state.private_inbox = set.private_inbox;
         return origApplyPatch.call(this, patch);
       };
     }

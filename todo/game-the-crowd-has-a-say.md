@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: game
 files: [crates/lumap-core/src/arcade/games.rs]
-depends: [phones-as-players]
+depends: []
 added: 2026-12-15
 ---
 The plan: The crowd has a say.

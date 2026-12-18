@@ -9,7 +9,7 @@ use super::types::{
     MemoryPinAddBody, MemoryPinDismissBody, PhonePointerBody, SaveAtmosphereBody,
     WallItemActionBody,
 };
-use super::wire::wire_state;
+use super::wire::wire_state_for_seat;
 use super::{
     static_asset, CueBody, GameInputBody, LightBody, NotifyBody, ParamBody, RemoteCommand,
     RemoteState, RoomEdgeBody, StylePackBody, FORBIDDEN,
@@ -34,11 +34,23 @@ pub fn parse_request(method: &str, url: &str, body: &str, state: &RemoteState) -
     parse_request_as(RemoteRole::Full, method, url, body, state)
 }
 
-/// Parses a request made with `role`'s token. The page's own files are for everyone; a read
-/// the role may not make, or a request that would do something it may not do, gets 403 and
-/// does nothing. `GET /api/state` answers with the state as that role sees it.
+/// Parses a request made with `role`'s token and an optional in-memory seat code/number.
 pub fn parse_request_as(
     role: RemoteRole,
+    method: &str,
+    url: &str,
+    body: &str,
+    state: &RemoteState,
+) -> ParsedWebRequest {
+    parse_request_with_seat(role, None, None, method, url, body, state)
+}
+
+/// Same as [`parse_request_as`], carrying the caller's optional cookie `seat_id` and resolved
+/// 1-based `caller_seat` for multi-phone game pads and scoped private hands.
+pub(super) fn parse_request_with_seat(
+    role: RemoteRole,
+    seat_id: Option<&str>,
+    caller_seat: Option<u8>,
     method: &str,
     url: &str,
     body: &str,
@@ -59,7 +71,7 @@ pub fn parse_request_as(
             return reply(403, "application/json", FORBIDDEN.into());
         }
     }
-    let parsed = parse_routes(role, method, url, body, state);
+    let parsed = parse_routes(role, seat_id, caller_seat, method, url, body, state);
     if parsed.status == 200 && !parsed.commands.iter().all(|c| role.permits(c)) {
         return reply(403, "application/json", FORBIDDEN.into());
     }
@@ -71,6 +83,8 @@ pub fn parse_request_as(
 #[allow(clippy::too_many_lines)]
 fn parse_routes(
     role: RemoteRole,
+    seat_id: Option<&str>,
+    caller_seat: Option<u8>,
     method: &str,
     url: &str,
     body: &str,
@@ -90,21 +104,34 @@ fn parse_routes(
     };
     let path = url.split('?').next().unwrap_or("");
     match (method, path) {
-        ("GET", "/api/state") => {
-            reply(200, "application/json", wire_state(state, role).to_string())
-        }
+        ("GET", "/api/state") => reply(
+            200,
+            "application/json",
+            wire_state_for_seat(state, role, caller_seat).to_string(),
+        ),
         ("POST", "/api/param") => match serde_json::from_str::<ParamBody>(body) {
-            Ok(b) => match ParamAddress::parse(&b.address) {
-                Ok(address) => ok(vec![RemoteCommand::Param(ParamPatch {
-                    address,
-                    value: b.value,
-                })]),
-                Err(e) => reply(
-                    400,
-                    "application/json",
-                    format!("{{\"error\":{:?}}}", e.to_string()),
-                ),
-            },
+            Ok(b) => {
+                if b.address == "/game/difficulty"
+                    && super::batch6_routes::difficulty_blocked_while_running(
+                        role,
+                        caller_seat,
+                        state,
+                    )
+                {
+                    return reply(403, "application/json", FORBIDDEN.into());
+                }
+                match ParamAddress::parse(&b.address) {
+                    Ok(address) => ok(vec![RemoteCommand::Param(ParamPatch {
+                        address,
+                        value: b.value,
+                    })]),
+                    Err(e) => reply(
+                        400,
+                        "application/json",
+                        format!("{{\"error\":{:?}}}", e.to_string()),
+                    ),
+                }
+            }
             Err(e) => reply(
                 400,
                 "application/json",
@@ -307,14 +334,29 @@ fn parse_routes(
         }
         ("POST", "/api/game/input") => match serde_json::from_str::<GameInputBody>(body) {
             Ok(g) => match g.validate() {
-                Ok(()) => ok(vec![RemoteCommand::GameInput {
-                    steer: g.steer.map(|s| s.clamp(-1.0, 1.0)),
-                    pointer_x: g.pointer_x.map(|p| p.clamp(0.0, 1.0)),
-                    launch: g.launch,
-                    restart: g.restart,
-                    steer_y: g.steer_y.map(|s| s.clamp(-1.0, 1.0)),
-                    pointer_y: g.pointer_y.map(|p| p.clamp(0.0, 1.0)),
-                }]),
+                Ok(()) => {
+                    if g.restart
+                        && super::batch6_routes::difficulty_blocked_while_running(
+                            role,
+                            caller_seat,
+                            state,
+                        )
+                    {
+                        return reply(403, "application/json", FORBIDDEN.into());
+                    }
+                    ok(vec![RemoteCommand::GameInput {
+                        steer: g.steer.map(|s| s.clamp(-1.0, 1.0)),
+                        pointer_x: g.pointer_x.map(|p| p.clamp(0.0, 1.0)),
+                        launch: g.launch,
+                        restart: g.restart,
+                        steer_y: g.steer_y.map(|s| s.clamp(-1.0, 1.0)),
+                        pointer_y: g.pointer_y.map(|p| p.clamp(0.0, 1.0)),
+                        seat_id: seat_id.map(str::to_string),
+                        seq: g.seq,
+                        heartbeat: g.heartbeat,
+                        is_full: role == RemoteRole::Full,
+                    }])
+                }
                 Err(e) => reply(400, "application/json", format!("{{\"error\":{e:?}}}")),
             },
             Err(e) => reply(
@@ -427,7 +469,20 @@ fn parse_routes(
             Ok((id, allow)) => ok(vec![RemoteCommand::AssistantApprove { id, allow }]),
             Err(why) => reply(400, "application/json", format!("{{\"error\":{why:?}}}")),
         },
-        _ => reply(404, "text/plain", "not found".into()),
+        _ => {
+            if let Some(res) = super::batch6_routes::parse_batch6_route(
+                role,
+                method,
+                path,
+                body,
+                state,
+                caller_seat,
+            ) {
+                res
+            } else {
+                reply(404, "text/plain", "not found".into())
+            }
+        }
     }
 }
 

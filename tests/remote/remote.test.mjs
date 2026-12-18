@@ -40,7 +40,19 @@ test('the page is five tabs, a thumb bar for each, and no inline code', () => {
   // Nothing runs or is styled inline, and no name from a show is ever parsed as markup.
   assert.deepEqual(
     select(root, 'script').map(el => el.attrs.src),
-    ['/remote.js', '/remote-companion.js', '/remote-pointer.js', '/remote-wall.js', '/remote-cast.js', '/remote-ask.js'],
+    [
+      '/remote.js',
+      '/remote-companion.js',
+      '/remote-pointer.js',
+      '/remote-wall.js',
+      '/remote-cast.js',
+      '/remote-palette.js',
+      '/remote-pocket.js',
+      '/remote-sketchpad.js',
+      '/remote-soundboard.js',
+      '/remote-shortcuts.js',
+      '/remote-ask.js',
+    ],
   );
   assert.equal(select(root, 'style').length, 0);
   assert.equal(descendants(root).filter(el => Object.hasOwn(el.attrs, 'style')).length, 0);

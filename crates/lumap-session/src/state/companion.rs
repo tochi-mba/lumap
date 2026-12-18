@@ -102,6 +102,8 @@ pub struct CompanionRuntime {
     pub pointing_ray: Arc<Mutex<Option<super::ambient_presence::PointingRay>>>,
     /// Currently active zone names for spatial memory pin wake/dimming.
     pub active_pin_zones: Vec<String>,
+    /// Last explicit unix timestamp passed to `tick_memory_pins`, if any.
+    pub last_pin_tick_unix: Option<u64>,
     /// Pin timer ids whose due notification has already been emitted.
     pub notified_pin_timers: std::collections::HashSet<String>,
     /// Live render state handles for active spatial memory pins keyed by pin id.
@@ -170,6 +172,7 @@ impl Default for CompanionRuntime {
             hop_waypoints: VecDeque::new(),
             pointing_ray: Arc::new(Mutex::new(None)),
             active_pin_zones: Vec::new(),
+            last_pin_tick_unix: None,
             notified_pin_timers: std::collections::HashSet::new(),
             pin_shared: std::collections::HashMap::new(),
             last_activity_at: None,
@@ -816,6 +819,13 @@ impl Editor {
                     }
                     if voice {
                         self.companion.voice.say(&trimmed);
+                    }
+                    if self.keep_personal_on_phone() {
+                        let speaker = self.project.companion.name.clone();
+                        let at_secs = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_or(0, |d| d.as_secs());
+                        self.route_companion_reply_to_phone(&speaker, &trimmed, at_secs);
                     }
                 }
             }

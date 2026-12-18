@@ -94,11 +94,37 @@ test('strict web hygiene: no inline JS/CSS, no HTML sinks, no en/em dashes', () 
   const root = parse(HTML);
   assert.deepEqual(
     select(root, 'script').map(el => el.attrs.src),
-    ['/remote.js', '/remote-companion.js', '/remote-pointer.js', '/remote-wall.js', '/remote-cast.js', '/remote-ask.js'],
+    [
+      '/remote.js',
+      '/remote-companion.js',
+      '/remote-pointer.js',
+      '/remote-wall.js',
+      '/remote-cast.js',
+      '/remote-palette.js',
+      '/remote-pocket.js',
+      '/remote-sketchpad.js',
+      '/remote-soundboard.js',
+      '/remote-shortcuts.js',
+      '/remote-ask.js',
+    ],
   );
   assert.equal(select(root, 'style').length, 0);
   assert.equal(descendants(root).filter(el => Object.hasOwn(el.attrs, 'style')).length, 0);
-  [HTML, POINTER_JS, WALL_JS].forEach(src => {
+  const readAsset = name => fs.readFileSync(
+    fileURLToPath(new URL(`../../crates/lumap-control/assets/${name}`, import.meta.url)),
+    'utf8',
+  );
+  [
+    HTML,
+    POINTER_JS,
+    WALL_JS,
+    readAsset('remote-dock.js'),
+    readAsset('remote-palette.js'),
+    readAsset('remote-pocket.js'),
+    readAsset('remote-sketchpad.js'),
+    readAsset('remote-soundboard.js'),
+    readAsset('remote-shortcuts.js'),
+  ].forEach(src => {
     ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write'].forEach(sink => {
       assert.ok(!src.includes(sink), `unexpected HTML sink ${sink}`);
     });

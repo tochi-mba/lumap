@@ -6,6 +6,9 @@ use crate::editor::Editor;
 use crate::theme::{self, PillTone};
 use eframe::egui::{self, RichText, Stroke};
 use lumap_core::ambient_snapshots::CustomAtmosphere;
+use lumap_core::shortcuts::{
+    read_room_shortcuts, write_room_shortcuts, RoomShortcut, ShortcutTarget,
+};
 use lumap_core::spatial_grab::{GrabConfig, GrabSoundPack, GyroAudioStyle, SpatialSoundEvent};
 use lumap_sources::audio::mixer::PcmClip;
 use lumap_sources::audio::spatial_sfx::{
@@ -35,6 +38,10 @@ pub fn section(ui: &mut egui::Ui, editor: &mut Editor) -> Option<SnapshotAudioPr
     theme::card_frame().show(ui, |ui| {
         ui.set_width(ui.available_width());
         saved_atmospheres_block(ui, editor);
+        ui.add_space(6.0);
+        ui.separator();
+        ui.add_space(4.0);
+        room_shortcuts_block(ui, editor);
         ui.add_space(6.0);
         ui.separator();
         ui.add_space(4.0);
@@ -158,7 +165,11 @@ fn saved_atmosphere_pills(ui: &mut egui::Ui, editor: &mut Editor, saved: &[Custo
                             recall_id = Some(snap.id.clone());
                         }
 
-                        let del_resp = delete_icon_button(ui, &delete_a11y);
+                        let del_resp = delete_icon_button(
+                            ui,
+                            &delete_a11y,
+                            "Delete this saved Atmosphere (undoable).",
+                        );
                         if del_resp.clicked() {
                             delete_id = Some(snap.id.clone());
                         }
@@ -179,9 +190,9 @@ fn saved_atmosphere_pills(ui: &mut egui::Ui, editor: &mut Editor, saved: &[Custo
 }
 
 /// Renders a crisp `>= 18x18` vector delete icon button with unique AccessKit `WidgetInfo`.
-fn delete_icon_button(ui: &mut egui::Ui, a11y_name: &str) -> egui::Response {
+fn delete_icon_button(ui: &mut egui::Ui, a11y_name: &str, hover: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::click());
-    let resp = resp.on_hover_text("Delete this saved Atmosphere (undoable).");
+    let resp = resp.on_hover_text(hover);
     let label = a11y_name.to_string();
     resp.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
     if ui.is_rect_visible(rect) {
@@ -285,6 +296,203 @@ fn interaction_and_gyro_audio_block(
     }
 
     preview
+}
+
+fn shortcut_action_choices(editor: &Editor) -> Vec<(String, ShortcutTarget)> {
+    let mut out = vec![
+        ("Toggle Focus mode".into(), ShortcutTarget::ToggleFocus),
+        (
+            "Start Evening wind-down".into(),
+            ShortcutTarget::SetWindDown(true),
+        ),
+        (
+            "End Evening wind-down".into(),
+            ShortcutTarget::SetWindDown(false),
+        ),
+        ("Toggle Blackout".into(), ShortcutTarget::ToggleBlackout),
+        ("Path light".into(), ShortcutTarget::PathLight),
+        ("Next cue (GO)".into(), ShortcutTarget::CueGo(None)),
+    ];
+    out.extend(editor.custom_atmospheres().into_iter().map(|a| {
+        (
+            format!("Recall Atmosphere: {}", a.name),
+            ShortcutTarget::RecallAtmosphere(a.id),
+        )
+    }));
+    out.extend(editor.project.cues.iter().map(|c| {
+        (
+            format!("Go cue: {}", c.name),
+            ShortcutTarget::CueGo(Some(c.id.clone())),
+        )
+    }));
+    out.extend(editor.wall_buttons_config().buttons.into_iter().map(|b| {
+        (
+            format!("Wall button: {}", b.label),
+            ShortcutTarget::TriggerWallButton(b.id),
+        )
+    }));
+    out
+}
+
+fn room_shortcuts_block(ui: &mut egui::Ui, editor: &mut Editor) {
+    ui.label(RichText::new("Room shortcuts & NFC tags").strong());
+    ui.label(RichText::new("Scoped, revocable links for NFC stickers, Apple Shortcuts, and Home Screen icons -- never expose your master remote token.").weak().small());
+    shortcut_create_row(ui, editor);
+    let list = read_room_shortcuts(&editor.project);
+    if list.is_empty() {
+        ui.label(
+            RichText::new(
+                "No shortcuts yet -- pick an action above to generate an NFC / Shortcut URL.",
+            )
+            .weak()
+            .small(),
+        );
+        return;
+    }
+    let plain = editor
+        .remote_plain_base_url()
+        .or_else(|| editor.remote_base_url())
+        .unwrap_or_else(|| "http://lumap.local:3000".into());
+    let browser = editor.remote_base_url().unwrap_or_else(|| plain.clone());
+    ui.add_space(4.0);
+    for sc in &list {
+        shortcut_row(ui, editor, sc, &plain, &browser);
+    }
+}
+
+fn shortcut_create_row(ui: &mut egui::Ui, editor: &mut Editor) {
+    let choices = shortcut_action_choices(editor);
+    let idx_id = ui.make_persistent_id("lumap-shortcut-action-idx");
+    let label_id = ui.make_persistent_id("lumap-shortcut-label-draft");
+    let mut picked = ui
+        .data(|d| d.get_temp::<usize>(idx_id))
+        .unwrap_or(0)
+        .min(choices.len().saturating_sub(1));
+    let mut draft_label = ui
+        .data(|d| d.get_temp::<String>(label_id))
+        .unwrap_or_default();
+
+    ui.horizontal_wrapped(|ui| {
+        let act_lbl = ui.label("Shortcut action");
+        let combo = egui::ComboBox::from_id_salt("lumap-shortcut-action-combo")
+            .selected_text(&choices[picked].0)
+            .show_ui(ui, |ui| {
+                for (i, (text, _)) in choices.iter().enumerate() {
+                    ui.selectable_value(&mut picked, i, text);
+                }
+            });
+        let combo_resp = combo.response.labelled_by(act_lbl.id).on_hover_text(
+            "Single room action this scoped NFC tag or Home Screen icon is allowed to trigger.",
+        );
+        combo_resp.widget_info({
+            let cur = choices[picked].0.clone();
+            move || {
+                let mut info =
+                    egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Shortcut action");
+                info.current_text_value = Some(cur.clone());
+                info
+            }
+        });
+        ui.data_mut(|d| d.insert_temp(idx_id, picked));
+
+        let lbl_widget = ui.label("Shortcut label");
+        let edit = ui
+            .add(
+                egui::TextEdit::singleline(&mut draft_label)
+                    .desired_width(130.0)
+                    .hint_text("Welcome Home, Bedtime..."),
+            )
+            .labelled_by(lbl_widget.id)
+            .on_hover_text("Name shown on your Home Screen icon and shortcut list.");
+        if edit.changed() {
+            ui.data_mut(|d| d.insert_temp(label_id, draft_label.clone()));
+        }
+
+        if theme::named(
+            ui.add_enabled(
+                !draft_label.trim().is_empty(),
+                egui::Button::new("Create shortcut").small(),
+            )
+            .on_hover_text("Create a scoped, revocable NFC and webhook shortcut.")
+            .on_disabled_hover_text("Enter a shortcut label first."),
+            "Create shortcut",
+        )
+        .clicked()
+        {
+            let label = draft_label.trim().to_string();
+            let target = choices[picked].1.clone();
+            let _ = editor.create_room_shortcut(&label, &target, None);
+            draft_label.clear();
+            ui.data_mut(|d| d.insert_temp(label_id, draft_label));
+        }
+    });
+}
+
+fn edit_shortcut_by_id(
+    editor: &mut Editor,
+    id: &str,
+    label: &str,
+    f: impl FnOnce(&mut Vec<RoomShortcut>, usize),
+) {
+    let sid = id.to_string();
+    editor.edit_named(label, |p| {
+        let mut next = read_room_shortcuts(p);
+        if let Some(pos) = next.iter().position(|x| x.id == sid) {
+            f(&mut next, pos);
+            write_room_shortcuts(p, &next);
+        }
+    });
+    editor.keep_room_ambient();
+}
+
+fn shortcut_row(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    sc: &RoomShortcut,
+    plain: &str,
+    browser: &str,
+) {
+    let hook = format!("{plain}/api/shortcut/{}?k={}", sc.id, sc.secret_token);
+    let nfc = format!("{browser}/go/{}?k={}", sc.id, sc.secret_token);
+    let pin = format!("{browser}/api/shortcut/{}/pin?k={}", sc.id, sc.secret_token);
+    let dis = "Shortcut is revoked -- regenerate or re-enable its key first.";
+
+    egui::Frame::new().fill(theme::RAISED).stroke(Stroke::new(1.0, theme::LINE)).corner_radius(egui::CornerRadius::same(8)).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.push_id(("shortcut-row", &sc.id), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(&sc.label).strong());
+                ui.label(RichText::new(sc.target.describe()).weak().small());
+                let (pill, tone) = if sc.enabled { ("Active", PillTone::Signal) } else { ("Revoked", PillTone::Danger) };
+                theme::pill_tone(ui, pill, tone).on_hover_text("Revoked tags stop working immediately without affecting other shortcuts.");
+                if delete_icon_button(ui, &format!("Delete shortcut {}", sc.id), "Delete this room shortcut (undoable).").clicked() {
+                    edit_shortcut_by_id(editor, &sc.id, "Delete room shortcut", |list, i| { list.remove(i); });
+                }
+            });
+            ui.label(RichText::new(&nfc).monospace().small().weak());
+            ui.horizontal_wrapped(|ui| {
+                for (lbl, url, tip) in [
+                    ("Copy Webhook / iOS Shortcut URL", hook, "Copy POST /api/shortcut/<id> URL for Apple Shortcuts or Android Routines."),
+                    ("Copy NFC NDEF URL", nfc.clone(), "Copy scoped /go/<id>?k=... URL to write onto an NFC sticker."),
+                    ("Pin to Home Screen", pin, "Copy Home Screen bookmark page URL (with apple-touch-icon and manifest)."),
+                ] {
+                    if theme::named(ui.add_enabled(sc.enabled, egui::Button::new(lbl).small()).on_hover_text(tip).on_disabled_hover_text(dis), &format!("{lbl} {}", sc.id)).clicked() {
+                        ui.ctx().copy_text(url);
+                        editor.status = format!("Copied link for \"{}\"", sc.label);
+                    }
+                }
+                let rev = if sc.enabled { "Revoke key" } else { "Re-enable key" };
+                if theme::named(ui.add(egui::Button::new(rev).small()).on_hover_text("Disable or re-enable this shortcut key immediately."), &format!("{rev} {}", sc.id)).clicked() {
+                    let next_en = !sc.enabled;
+                    edit_shortcut_by_id(editor, &sc.id, "Toggle shortcut enabled", |list, i| list[i].enabled = next_en);
+                }
+                if theme::named(ui.add(egui::Button::new("Regenerate key").small()).on_hover_text("Issue a brand-new secret token, invalidating the old sticker."), &format!("Regenerate key {}", sc.id)).clicked() {
+                    let _ = editor.regenerate_room_shortcut_secret(&sc.id);
+                }
+            });
+        });
+    });
+    ui.add_space(3.0);
 }
 
 fn sound_pack_row(ui: &mut egui::Ui, editor: &mut Editor, cfg: &GrabConfig) {
@@ -548,5 +756,30 @@ mod tests {
         h.get_by_label("Delete atmosphere Work mode").click();
         h.run_steps(2);
         assert!(h.state().editor.custom_atmospheres().is_empty());
+
+        // Room shortcuts builder: create, revoke, regenerate, and delete.
+        h.get_by_label("Shortcut label").click();
+        h.get_by_label("Shortcut label").type_text("Bedtime");
+        h.run_steps(2);
+        h.get_by_label("Create shortcut").click();
+        h.run_steps(2);
+        let list = read_room_shortcuts(&h.state().editor.project);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, "bedtime");
+        let first_secret = list[0].secret_token.clone();
+
+        h.get_by_label("Revoke key bedtime").click();
+        h.run_steps(2);
+        assert!(!read_room_shortcuts(&h.state().editor.project)[0].enabled);
+
+        h.get_by_label("Regenerate key bedtime").click();
+        h.run_steps(2);
+        let regenerated = read_room_shortcuts(&h.state().editor.project);
+        assert!(regenerated[0].enabled);
+        assert_ne!(regenerated[0].secret_token, first_secret);
+
+        h.get_by_label("Delete shortcut bedtime").click();
+        h.run_steps(2);
+        assert!(read_room_shortcuts(&h.state().editor.project).is_empty());
     }
 }

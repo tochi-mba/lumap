@@ -159,21 +159,49 @@ fn scene_at(
         chime_flashes,
         &mut editor.mask_cache,
     );
+    let now_s = editor.sources.time();
     let grab = editor.grab_preview_state();
-    let sliver_cfg = (night_status.phase == crate::state::ambient::NightPhase::Asleep
-        && editor.project.night_mode.orientation_sliver)
+    let sketches = editor.active_sketch_strokes(None, now_s);
+    let sliver_cfg = (night_status.asleep && editor.project.night_mode.orientation_sliver)
         .then_some((
             editor.project.night_mode.warmth,
             editor.project.night_mode.max_luminance,
         ));
-    apply_room_overlays(
+    apply_scene_and_sketch_overlays(
         &mut editor.mask_cache,
         project,
         sliver_cfg,
         grab.as_ref(),
+        &sketches,
+        now_s,
+        night_status.asleep,
         &mut scene,
     );
     Some(scene)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_scene_and_sketch_overlays(
+    mask_cache: &mut lumap_render::scene::MaskCache,
+    project: &Project,
+    sliver_cfg: Option<(f32, f32)>,
+    grab: Option<&crate::state::ambient::GrabPreview>,
+    sketches: &[lumap_core::sketchpad::SketchStroke],
+    now_s: f64,
+    asleep: bool,
+    scene: &mut lumap_render::Scene,
+) {
+    apply_room_overlays(mask_cache, project, sliver_cfg, grab, scene);
+    if !sketches.is_empty() {
+        scene.add_sketch_overlays(
+            project,
+            sketches,
+            now_s,
+            asleep,
+            lumap_render::scene::DEFAULT_MESH_DENSITY,
+            mask_cache,
+        );
+    }
 }
 
 fn ambient_look_project(

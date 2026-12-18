@@ -5,7 +5,7 @@ status: later
 priority: 3
 area: library
 files: [crates/lumap-core/src/blend.rs, crates/lumap-vision/src/overlap.rs, crates/lumap-core/src/project/output.rs, crates/lumap-app/src/editor/panels/steps/content.rs]
-depends: [library-patterns-become-light-and-set-up]
+depends: []
 added: 2026-12-15
 ---
 Kind: tool. Goes on: two whole projectors where they overlap. (Several projectors are a "later"

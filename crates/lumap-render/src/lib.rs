@@ -20,6 +20,7 @@ pub mod gpu_read;
 pub mod mask_raster;
 pub mod room;
 pub mod scene;
+pub mod sketch_overlay;
 pub mod software;
 pub mod tile;
 pub mod wall_sim;

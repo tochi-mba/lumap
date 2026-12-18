@@ -6,6 +6,7 @@
 //! the server reads the role from the token, never from what the page says it is.
 
 use super::roles::RemoteRole;
+use std::collections::HashSet;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -13,12 +14,15 @@ const TOKEN_BYTES: usize = 16;
 const PAIR_WINDOW: Duration = Duration::from_secs(30);
 const MAX_PAIR_FAILURES: usize = 5;
 const SESSION_COOKIE: &str = "lumap_session";
+const SEAT_COOKIE: &str = "lumap_seat";
+const MAX_SEAT_CODES: usize = 4096;
 
 /// Session credentials held by a running [`super::RemoteServer`].
 pub struct RemoteAuth {
     token: String,
     role_tokens: [(RemoteRole, String); 4],
     pairing: Mutex<Pairing>,
+    seat_codes: Mutex<HashSet<String>>,
 }
 
 struct Pairing {
@@ -88,6 +92,7 @@ impl RemoteAuth {
                 total: 0,
                 phones: std::collections::HashMap::new(),
             }),
+            seat_codes: Mutex::new(HashSet::new()),
         }
     }
 
@@ -241,6 +246,88 @@ impl RemoteAuth {
     #[must_use]
     pub fn matches_query_token(&self, url: &str) -> bool {
         query_token(url).is_some_and(|t| self.verify_token(t))
+    }
+
+    /// `Set-Cookie` header value pinning a per-phone `HttpOnly; SameSite=Strict` seat cookie.
+    #[must_use]
+    pub fn seat_cookie_header(code: &str) -> String {
+        format!("{SEAT_COOKIE}={code}; Path=/; HttpOnly; SameSite=Strict")
+    }
+
+    /// Issues a fresh random per-phone seat code kept in memory until lumap exits, returning
+    /// `(seat_code, set_cookie_header)`.
+    #[must_use]
+    pub fn issue_seat_code(&self) -> (String, String) {
+        let mut salt = 5_u128;
+        let code = if let Ok(mut guard) = self.seat_codes.lock() {
+            if guard.len() >= MAX_SEAT_CODES {
+                guard.clear();
+            }
+            let mut candidate = fresh_token(salt);
+            while guard.contains(&candidate) {
+                salt = salt.wrapping_add(1);
+                candidate = fresh_token(salt);
+            }
+            guard.insert(candidate.clone());
+            candidate
+        } else {
+            fresh_token(salt)
+        };
+        let header = Self::seat_cookie_header(&code);
+        (code, header)
+    }
+
+    /// True when `candidate` is an active in-memory seat code issued by this session.
+    #[must_use]
+    pub fn is_valid_seat_code(&self, candidate: &str) -> bool {
+        let trimmed = candidate.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let Ok(guard) = self.seat_codes.lock() else {
+            return false;
+        };
+        let cand_bytes = trimmed.as_bytes();
+        let mut matched = false;
+        for known in guard.iter() {
+            if ct_eq(cand_bytes, known.as_bytes()) {
+                matched = true;
+            }
+        }
+        matched
+    }
+
+    /// Extracts and validates the per-phone `lumap_seat` `HttpOnly` cookie from `headers`.
+    #[must_use]
+    pub fn seat_code_from_headers(&self, headers: &[(String, String)]) -> Option<String> {
+        for (k, v) in headers {
+            if !k.eq_ignore_ascii_case("Cookie") {
+                continue;
+            }
+            for part in v.split(';') {
+                let Some((name, value)) = part.trim().split_once('=') else {
+                    continue;
+                };
+                if name.trim() == SEAT_COOKIE {
+                    let trimmed = value.trim();
+                    if self.is_valid_seat_code(trimmed) {
+                        return Some(trimmed.to_string());
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Returns the request's existing valid seat code (`None` cookie header) or issues a new
+    /// random seat code with its `Set-Cookie` header for `POST /api/game/join`.
+    #[must_use]
+    pub fn get_or_issue_seat_code(&self, headers: &[(String, String)]) -> (String, Option<String>) {
+        if let Some(existing) = self.seat_code_from_headers(headers) {
+            return (existing, None);
+        }
+        let (code, header) = self.issue_seat_code();
+        (code, Some(header))
     }
 }
 
@@ -415,5 +502,46 @@ mod tests {
         assert_eq!(query_token("/?token="), None);
         assert_eq!(query_value("/api/v1/events", "ask_since"), None);
         assert_eq!(query_value("/x?flag&ask_since=7", "ask_since"), Some("7"));
+    }
+
+    #[test]
+    fn each_joining_phone_gets_its_own_httponly_seat_cookie_even_on_shared_qr_link() {
+        let auth = RemoteAuth::new();
+        let game_token = auth.token_for(RemoteRole::Game).to_string();
+        let qr_headers = header("Cookie", &format!("lumap_session={game_token}"));
+
+        // Phone 1 and Phone 2 share the exact same Game QR link, yet receive distinct cookies.
+        let (seat_a, cookie_a) = auth.get_or_issue_seat_code(&qr_headers);
+        let (seat_b, cookie_b) = auth.get_or_issue_seat_code(&qr_headers);
+        assert_ne!(seat_a, seat_b);
+        let set_a = cookie_a.unwrap_or_default();
+        let set_b = cookie_b.unwrap_or_default();
+        assert!(set_a.contains("lumap_seat=") && set_a.contains("HttpOnly"));
+        assert!(set_b.contains("lumap_seat=") && set_b.contains("HttpOnly"));
+
+        // Third phone opening a copied link gets a third independent seat cookie.
+        let (seat_c, cookie_c) = auth.get_or_issue_seat_code(&qr_headers);
+        assert_ne!(seat_c, seat_a);
+        assert_ne!(seat_c, seat_b);
+        assert!(cookie_c.is_some());
+
+        // Returning with a valid seat cookie preserves the same seat without re-issuing.
+        let returning = header(
+            "Cookie",
+            &format!("lumap_session={game_token}; lumap_seat={seat_a}"),
+        );
+        let (reused, reissued) = auth.get_or_issue_seat_code(&returning);
+        assert_eq!(reused, seat_a);
+        assert_eq!(reissued, None);
+
+        // A forged seat cookie is rejected and replaced.
+        let forged = header(
+            "Cookie",
+            &format!("lumap_session={game_token}; lumap_seat=forged123"),
+        );
+        assert_eq!(auth.seat_code_from_headers(&forged), None);
+        let (fresh, fresh_hdr) = auth.get_or_issue_seat_code(&forged);
+        assert_ne!(fresh, "forged123");
+        assert!(fresh_hdr.is_some());
     }
 }

@@ -10,6 +10,9 @@ use std::sync::{Mutex, OnceLock};
 
 const SLEEP_SETTLE_SECS: f64 = 15.0;
 const WAKE_FADE_SECS: f64 = 2.0;
+const PATH_LIGHT_FADE_IN_SECS: f64 = 1.5;
+const PATH_LIGHT_FADE_OUT_SECS: f64 = 8.0;
+const PATH_LIGHT_MAX_LUM: f32 = 0.12;
 
 /// Current phase of Evening Wind-Down for UI badges and phone remote status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +70,11 @@ struct NightRuntime {
     sleep_fade: f64,
     last_tick: Option<f64>,
     last_appearance: NightAppearance,
+    path_light_start: Option<f64>,
+    path_light_end: Option<f64>,
+    path_light_max_luma: f32,
+    path_light_warmth: f32,
+    path_light_surfaces: Vec<String>,
 }
 
 fn night_store() -> &'static Mutex<HashMap<u64, NightRuntime>> {
@@ -233,6 +241,88 @@ impl Editor {
         self.invalidate_frame_scenes();
     }
 
+    /// Triggers or smoothly extends the 60-second calm floor / doorframe Path Light (`<= 0.12`
+    /// luminance, 1.5 s ramp-up, 8 s smooth fade-out restoring `Asleep` darkness).
+    pub fn trigger_path_light(
+        &mut self,
+        now: f64,
+        duration_secs: f64,
+        max_luminance: f32,
+        warmth: f32,
+        surfaces: Vec<String>,
+    ) -> bool {
+        let dur = if duration_secs.is_finite() {
+            duration_secs.clamp(5.0, 600.0)
+        } else {
+            60.0
+        };
+        let cap = if max_luminance.is_finite() {
+            max_luminance.clamp(0.01, PATH_LIGHT_MAX_LUM)
+        } else {
+            0.10
+        };
+        let warm = if warmth.is_finite() {
+            warmth.clamp(0.0, 1.0)
+        } else {
+            0.92
+        };
+        with_night_mut(self.session_id, |rt| {
+            let cur = compute_path_light_level(rt, now);
+            rt.path_light_max_luma = cap;
+            rt.path_light_warmth = warm;
+            rt.path_light_surfaces = surfaces;
+            if cur > 1e-4 {
+                let frac = (cur / cap.max(1e-4)).clamp(0.0, 1.0);
+                rt.path_light_start = Some(now - f64::from(frac) * PATH_LIGHT_FADE_IN_SECS);
+            } else {
+                rt.path_light_start = Some(now);
+            }
+            rt.path_light_end = Some(now + dur);
+        });
+        self.remote_dirty = true;
+        self.invalidate_frame_scenes();
+        true
+    }
+
+    /// Begins a smooth 8-second fade-out of the active Path Light back to sleep darkness.
+    pub fn cancel_path_light(&mut self, now: f64) {
+        with_night_mut(self.session_id, |rt| {
+            if compute_path_light_level(rt, now) > 1e-4 {
+                rt.path_light_end = Some(now + PATH_LIGHT_FADE_OUT_SECS);
+            }
+        });
+        self.remote_dirty = true;
+        self.invalidate_frame_scenes();
+    }
+
+    /// Triggers the 60-second Path Light only when the room is currently `Asleep` (prevents
+    /// daytime false triggers on stand-up rules).
+    pub fn trigger_standup_path_light_if_asleep(&mut self, now: f64) -> bool {
+        if !self.night_status().asleep {
+            return false;
+        }
+        self.trigger_path_light(now, 60.0, 0.10, 0.92, Vec::new())
+    }
+
+    /// Current Path Light brightness (`0.0..=0.12`) at frame-clock `now`.
+    #[must_use]
+    pub fn path_light_level(&self, now: f64) -> f32 {
+        with_night(self.session_id, |rt| compute_path_light_level(rt, now))
+    }
+
+    /// Remaining Path Light seconds at `now`.
+    #[must_use]
+    pub fn path_light_remaining_secs(&self, now: f64) -> f64 {
+        with_night(self.session_id, |rt| match rt.path_light_end {
+            Some(end)
+                if now.is_finite() && end > now && compute_path_light_level(rt, now) > 1e-4 =>
+            {
+                end - now
+            }
+            _ => 0.0,
+        })
+    }
+
     /// Advances the wind-down schedule and stillness auto-sleep state to `now` at `hour`.
     pub fn tick_night_mode(&mut self, now: f64, hour: Option<f64>) -> NightStatus {
         let cfg = self.project.night_mode.sanitised();
@@ -275,8 +365,9 @@ impl Editor {
                 let target_secs = f64::from(cfg.sleep_after_minutes) * 60.0;
                 let past = (now - since - target_secs).max(0.0);
                 let target_fade = (past / SLEEP_SETTLE_SECS).clamp(0.0, 1.0);
-                if dt > 0.0 {
-                    rt.sleep_fade = (rt.sleep_fade + dt / SLEEP_SETTLE_SECS)
+                let asleep_dt = dt.min(past);
+                if asleep_dt > 0.0 {
+                    rt.sleep_fade = (rt.sleep_fade + asleep_dt / SLEEP_SETTLE_SECS)
                         .max(target_fade)
                         .min(1.0);
                 } else {
@@ -347,22 +438,53 @@ impl Editor {
     /// Returns a project copy with effective night settings applied (`None` when inactive and awake).
     #[must_use]
     pub fn effective_project_for_night(&self) -> Option<Project> {
+        let now = self.sources.time();
+        let (path_lvl, path_warmth) = with_night(self.session_id, |rt| {
+            (compute_path_light_level(rt, now), rt.path_light_warmth)
+        });
         let st = self.night_status();
-        if !st.active {
+        if !st.active && path_lvl <= 1e-4 {
             return None;
         }
         let mut p = self.project.clone();
-        p.night_mode.enabled = st.mix > 1e-6;
-        p.night_mode.warmth = st.warmth;
-        p.night_mode.max_luminance = st.max_luminance;
+        p.night_mode.enabled = st.mix > 1e-6 || path_lvl > 1e-4;
+        p.night_mode.warmth = st
+            .warmth
+            .max(if path_lvl > 1e-4 { path_warmth } else { 0.0 });
+        p.night_mode.max_luminance = if path_lvl > 1e-4 && st.sleep_fade >= 0.5 {
+            path_lvl.clamp(0.05, PATH_LIGHT_MAX_LUM)
+        } else {
+            st.max_luminance
+        };
         if st.sleep_fade > 1e-6 {
-            p.master = (p.master * (1.0 - st.sleep_fade)).clamp(0.0, 1.0);
-            if st.sleep_fade >= 0.999 && !st.orientation_sliver {
-                p.blackout = true;
+            let sleep_master = p.master * (1.0 - st.sleep_fade);
+            if path_lvl > 1e-4 {
+                p.master = sleep_master.max(f64::from(path_lvl)).clamp(0.0, 1.0);
+                p.blackout = false;
+            } else {
+                p.master = sleep_master.clamp(0.0, 1.0);
+                if st.sleep_fade >= 0.999 && !st.orientation_sliver {
+                    p.blackout = true;
+                }
             }
         }
         Some(p)
     }
+}
+
+fn compute_path_light_level(rt: &NightRuntime, now: f64) -> f32 {
+    let (Some(start), Some(end)) = (rt.path_light_start, rt.path_light_end) else {
+        return 0.0;
+    };
+    if !now.is_finite() || now < start || now >= end {
+        return 0.0;
+    }
+    let cap = rt.path_light_max_luma.clamp(0.01, PATH_LIGHT_MAX_LUM);
+    let fade_in = ((now - start) / PATH_LIGHT_FADE_IN_SECS).clamp(0.0, 1.0);
+    let fade_out = ((end - now) / PATH_LIGHT_FADE_OUT_SECS).clamp(0.0, 1.0);
+    let s = |t: f64| t * t * (3.0 - 2.0 * t);
+    let env = s(fade_in).min(s(fade_out)) as f32;
+    (cap * env).clamp(0.0, PATH_LIGHT_MAX_LUM)
 }
 
 #[cfg(test)]
@@ -428,5 +550,31 @@ mod tests {
         e.edit_night_mode("Enable sliver", |cfg| cfg.orientation_sliver = true);
         let eff_sliver = e.effective_project_for_night().unwrap();
         assert!(!eff_sliver.blackout);
+    }
+
+    #[test]
+    fn path_light_guards_daytime_ramps_under_cap_and_fades_back_to_asleep_blackout() {
+        let mut e = Editor::new(demo_project(), None);
+        // Guarded stand-up trigger refuses when awake.
+        assert!(!e.trigger_standup_path_light_if_asleep(10.0));
+
+        e.edit_night_mode("Configure sleep", |cfg| {
+            cfg.enabled = true;
+            cfg.sleep_after_minutes = 1;
+            cfg.orientation_sliver = false;
+        });
+        e.enter_follower_zone("bed", 0.0);
+        let _ = e.tick_night_mode(0.0, Some(23.5));
+        let st = e.tick_night_mode(80.0, Some(23.5));
+        assert!(st.asleep);
+
+        assert!(e.trigger_standup_path_light_if_asleep(80.0));
+        let mid_in = e.path_light_level(80.75);
+        assert!(mid_in > 0.01 && mid_in <= 0.12);
+        let hold = e.path_light_level(95.0);
+        assert!(hold > 0.09 && hold <= 0.12);
+        let mid_out = e.path_light_level(136.0);
+        assert!(mid_out > 0.01 && mid_out < hold);
+        assert_eq!(e.path_light_level(140.0), 0.0);
     }
 }

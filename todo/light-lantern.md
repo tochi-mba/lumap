@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-vision/src/room_fx/topography.rs, crates/lumap-session/src/state/pad_motion.rs, crates/lumap-vision/src/spots.rs, crates/lumap-core/src/presence.rs, crates/lumap-app/src/editor/panels/steps/content.rs]
-depends: [library-patterns-become-light-and-set-up]
+depends: []
 added: 2026-12-15
 ---
 Kind: scenery. Goes on: the whole projector (best with a scan).

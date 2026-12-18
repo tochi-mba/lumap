@@ -64,6 +64,12 @@ pub struct RoomAmbient {
     /// Phone Cast surface drop & conflict rules.
     #[serde(default, skip_serializing_if = "CastRulesConfig::is_empty")]
     pub cast_rules: CastRulesConfig,
+    /// Mini-map Spatial Soundboard wall loops.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub soundboard_loops: Vec<super::soundboard::WallSoundLoop>,
+    /// Scoped NFC & home-screen room shortcuts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub room_shortcuts: Vec<lumap_core::shortcuts::RoomShortcut>,
     /// Surfaces referenced by `ambient.pieces`, followers, or memory pins.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub surfaces: Vec<Surface>,
@@ -132,6 +138,8 @@ impl RoomAmbient {
         let wall_buttons = read_wall_buttons_config(project);
         let widget_control_prefs = read_widget_control_prefs(project);
         let cast_rules = read_cast_rules_config(project);
+        let soundboard_loops = super::soundboard::read_soundboard_loops(project);
+        let room_shortcuts = lumap_core::shortcuts::read_room_shortcuts(project);
         if !has_ambient
             && !has_followers
             && !has_night
@@ -142,6 +150,8 @@ impl RoomAmbient {
             && wall_buttons.is_empty()
             && widget_control_prefs.is_empty()
             && cast_rules.is_empty()
+            && soundboard_loops.is_empty()
+            && room_shortcuts.is_empty()
         {
             return None;
         }
@@ -194,6 +204,8 @@ impl RoomAmbient {
             wall_buttons,
             widget_control_prefs,
             cast_rules,
+            soundboard_loops,
+            room_shortcuts,
             surfaces,
             sources,
             outputs,
@@ -250,6 +262,18 @@ impl RoomAmbient {
         }
         if read_cast_rules_config(project).is_empty() && !self.cast_rules.is_empty() {
             write_cast_rules_config(project, &self.cast_rules);
+            applied = true;
+        }
+        if super::soundboard::read_soundboard_loops(project).is_empty()
+            && !self.soundboard_loops.is_empty()
+        {
+            super::soundboard::write_soundboard_loops(project, &self.soundboard_loops);
+            applied = true;
+        }
+        if lumap_core::shortcuts::read_room_shortcuts(project).is_empty()
+            && !self.room_shortcuts.is_empty()
+        {
+            lumap_core::shortcuts::write_room_shortcuts(project, &self.room_shortcuts);
             applied = true;
         }
         if !applied {

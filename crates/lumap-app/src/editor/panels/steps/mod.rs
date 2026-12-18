@@ -9,6 +9,7 @@ pub mod ambient_widgets;
 pub mod arcade_banner;
 pub mod beam_ui;
 pub mod beat_strip;
+mod borrow_colour_ui;
 pub mod bus;
 pub mod camera;
 pub mod camera_light;

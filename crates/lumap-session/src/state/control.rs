@@ -119,36 +119,41 @@ impl Editor {
                 }
                 true
             }
-            _ => match self.project.apply_patch(patch) {
-                Ok(()) => {
-                    self.dirty = true;
-                    for other in kin {
-                        if self.project.apply_patch(other).is_ok() {
-                            if let Some(fb) = &self.feedback {
-                                fb.send(other);
+            _ => {
+                if let Some(handled) = self.dispatch_batch6_control(segs, &patch.value, now) {
+                    return handled;
+                }
+                match self.project.apply_patch(patch) {
+                    Ok(()) => {
+                        self.dirty = true;
+                        for other in kin {
+                            if self.project.apply_patch(other).is_ok() {
+                                if let Some(fb) = &self.feedback {
+                                    fb.send(other);
+                                }
                             }
                         }
+                        if self.project.blackout {
+                            self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
+                        }
+                        // The music goes down with a blackout and comes back up with its end.
+                        self.sync_music_mute();
+                        // A hand on a fader keeps the ambient scene waiting; its own values do not.
+                        if segs.first() != Some(&"ambient") && !self.ambient.showing() {
+                            self.ambient.activity(now, false);
+                        }
+                        if let Some(fb) = &self.feedback {
+                            fb.send(patch);
+                        }
+                        self.keep_live(patch, now);
+                        true
                     }
-                    if self.project.blackout {
-                        self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
+                    Err(e) => {
+                        log::debug!("control: {e}");
+                        false
                     }
-                    // The music goes down with a blackout and comes back up with its end.
-                    self.sync_music_mute();
-                    // A hand on a fader keeps the ambient scene waiting; its own values do not.
-                    if segs.first() != Some(&"ambient") && !self.ambient.showing() {
-                        self.ambient.activity(now, false);
-                    }
-                    if let Some(fb) = &self.feedback {
-                        fb.send(patch);
-                    }
-                    self.keep_live(patch, now);
-                    true
                 }
-                Err(e) => {
-                    log::debug!("control: {e}");
-                    false
-                }
-            },
+            }
         }
     }
 
@@ -721,18 +726,6 @@ impl Editor {
                 self.remote_dirty = true;
                 res.map(|()| true)
             }
-            RemoteCommand::GameInput {
-                steer,
-                pointer_x,
-                launch,
-                restart,
-                steer_y,
-                pointer_y,
-            } => {
-                let now = std::time::Instant::now();
-                let high = self.apply_phone_height(steer_y, pointer_y, now);
-                Ok(self.apply_phone_gamepad(steer, pointer_x, launch, restart, now) || high)
-            }
             RemoteCommand::RoomLightLux(lux) => {
                 self.room_light = Some(lumap_sources::room_light::RoomLightReading::from_lux(lux));
                 Ok(true)
@@ -795,6 +788,15 @@ impl Editor {
                 Ok(true)
             }
             RemoteCommand::Cast(action) => self.apply_cast_route_action(action),
+            other @ (RemoteCommand::Dock(_)
+            | RemoteCommand::RoomPalette(_)
+            | RemoteCommand::Sketch(_)
+            | RemoteCommand::Soundboard(_)
+            | RemoteCommand::Shortcut(_)
+            | RemoteCommand::GameJoin { .. }
+            | RemoteCommand::GameInput { .. }
+            | RemoteCommand::SetKeepPersonalOnPhone(_)
+            | RemoteCommand::ClearPrivateInbox) => self.run_batch6_remote_command(other, now),
             other @ (RemoteCommand::AssistantAsk(_)
             | RemoteCommand::AssistantApprove { .. }
             | RemoteCommand::AssistantStop
@@ -861,6 +863,7 @@ impl Editor {
                     title: hud.game.title().into(),
                     line: hud.line(),
                     up_and_down: hud.game.goes_up_and_down(),
+                    ..RemoteGame::default()
                 }
             } else {
                 RemoteGame {
@@ -948,7 +951,7 @@ impl Editor {
             || !self.room_lamps().is_empty()
             || self.game.pads.lamps().next().is_some()
             || self.game.pads.spare_light.is_some();
-        RemoteState {
+        let mut state = RemoteState {
             name: self.project.name.clone(),
             output_names,
             surface_names,
@@ -986,6 +989,9 @@ impl Editor {
             cast_rules: self.cast_rules(),
             // The server says where its https door is.
             secure_port: None,
-        }
+            ..RemoteState::default()
+        };
+        self.populate_batch6_remote_state(&mut state, now);
+        state
     }
 }

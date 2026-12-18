@@ -88,6 +88,33 @@ pub struct RemoteState {
     /// Phone Cast & Surface Drop conflict rules for `GET /api/cast/rules`.
     #[serde(default, skip)]
     pub cast_rules: lumap_core::cast_rules::CastRulesConfig,
+    /// Bedside Nightstand Dock snapshot (`GET /api/dock`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dock: Option<super::dock::DockState>,
+    /// Live Wall Sketchpad & Laser Ink state (`GET /api/sketch`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sketch: Option<serde_json::Value>,
+    /// Sketchpad guest-access config (internal server-side check).
+    #[serde(default, skip)]
+    pub sketch_config: Option<lumap_core::sketchpad::SketchConfig>,
+    /// Mini-map Spatial Soundboard snapshot (`GET /api/soundboard`).
+    #[serde(default)]
+    pub soundboard: super::soundboard::RemoteSoundboardState,
+    /// Registered Room Shortcuts (secrets filtered out cleanly in `wire_state`).
+    #[serde(default, skip)]
+    pub shortcuts: Vec<lumap_core::shortcuts::RoomShortcut>,
+    /// True when Private Second Screen keeps personal notes on the owner phone.
+    #[serde(default)]
+    pub keep_personal_on_phone: bool,
+    /// Private owner inbox (only serialized for `Full` / `Room` in `wire_state`).
+    #[serde(default, skip)]
+    pub private_inbox: Vec<super::second_screen::PrivateInboxNote>,
+    /// Scoped per-player secret hands (`/api/game/player/<seat>/private`).
+    #[serde(default, skip)]
+    pub player_hands: Vec<super::second_screen::PrivateHand>,
+    /// Server-only cookie-code -> 1-based player seat map (never serialized on wire).
+    #[serde(default, skip)]
+    pub seat_map: BTreeMap<String, u8>,
 }
 
 /// A running show's place, as the page's Pause button and position bar see it.
@@ -222,6 +249,18 @@ pub struct RemoteGame {
     /// Its cursor goes up and down as well as across.
     #[serde(default)]
     pub up_and_down: bool,
+    /// Touch control layout expected by the active game (`"paddle"`, `"stick"`, `"tap"`).
+    #[serde(default)]
+    pub pad_kind: lumap_core::arcade::lobby_seat::PadKind,
+    /// Connected per-phone seats with host status and colour.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seats: Vec<lumap_core::arcade::lobby_seat::PhoneSeatInfo>,
+    /// Number of overflow phones in the interactive Crowd (`> 8` seats).
+    #[serde(default)]
+    pub crowd_count: usize,
+    /// Optional Wi-Fi diagnostic hint after 20 seconds with zero joined phones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wifi_hint: Option<String>,
 }
 
 /// A cue as the page sees it.
@@ -343,6 +382,14 @@ pub enum RemoteCommand {
         steer_y: Option<f32>,
         /// Normalised vertical touch position (`0.0..=1.0`, down the stage).
         pointer_y: Option<f32>,
+        /// Random in-memory per-phone seat cookie code, when assigned via `/api/game/join`.
+        seat_id: Option<String>,
+        /// Monotonic packet sequence counter so out-of-order packets never win.
+        seq: Option<u64>,
+        /// Lightweight keep-alive ping (`true` = heartbeat only).
+        heartbeat: bool,
+        /// `true` when sent from a `Full` role link (host authority fallback).
+        is_full: bool,
     },
     /// Ambient room illuminance reading from the phone remote light sensor (lux).
     RoomLightLux(f32),
@@ -398,6 +445,27 @@ pub enum RemoteCommand {
     },
     /// Phone Cast, Aim-and-Flick, Keep/Undo, or Surface Drop Rules mutation (`/api/cast*`).
     Cast(super::cast::CastRouteAction),
+    /// Bedside Nightstand Dock mutation (`/api/dock/*`).
+    Dock(super::dock::DockAction),
+    /// Apply sampled 3-colour phone camera palette (`/api/room/palette`).
+    RoomPalette(super::palette::ValidatedPalette),
+    /// Live Wall Sketchpad & Laser Ink mutation (`/api/sketch/*`).
+    Sketch(super::sketchpad::SketchRouteAction),
+    /// Mini-map Spatial Soundboard mutation (`/api/soundboard/*`).
+    Soundboard(super::soundboard::SoundboardCommand),
+    /// Scoped NFC / Home-Screen Shortcut trigger or builder mutation (`/go/<id>`, `/api/shortcuts*`).
+    Shortcut(super::soundboard::ShortcutRouteAction),
+    /// Assign or refresh a phone player seat (`POST /api/game/join`).
+    GameJoin {
+        /// Random in-memory cookie seat code.
+        seat_id: String,
+        /// True when the phone uses the `Full` owner link.
+        is_full: bool,
+    },
+    /// Toggle Private Second Screen personal notification routing.
+    SetKeepPersonalOnPhone(bool),
+    /// Clear Private Second Screen owner inbox notes (`POST /api/second-screen/clear`).
+    ClearPrivateInbox,
 }
 
 #[derive(Debug, Deserialize)]
@@ -440,6 +508,8 @@ pub(in crate::web) struct GameInputBody {
     pub(in crate::web) restart: bool,
     pub(in crate::web) steer_y: Option<f32>,
     pub(in crate::web) pointer_y: Option<f32>,
+    pub(in crate::web) seq: Option<u64>,
+    pub(in crate::web) heartbeat: bool,
 }
 
 impl GameInputBody {

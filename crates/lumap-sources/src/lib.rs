@@ -12,6 +12,7 @@ pub mod ambient_sound;
 pub mod audio;
 pub mod bands;
 pub mod banner;
+pub mod borrow_colour_src;
 pub mod camera_hub;
 pub mod clock;
 pub mod companion;
@@ -22,6 +23,7 @@ pub mod generator;
 pub mod illusion;
 pub mod instep;
 pub mod jukebox;
+pub mod last_light_src;
 pub mod live_input;
 pub mod notice_glow;
 pub mod now_playing;
@@ -40,6 +42,7 @@ pub mod room_light;
 pub mod sequence;
 pub mod showcase;
 pub mod showmaker;
+pub mod solid_soft;
 mod song_lock;
 pub mod soundscape;
 pub mod spatial_menu;
@@ -394,10 +397,10 @@ pub fn open_source_with(
 ) -> Result<Box<dyn FrameSource>, SourceError> {
     match &source.kind {
         SourceKind::TestPattern { pattern } => Ok(Box::new(pattern::PatternSource::new(*pattern))),
-        SourceKind::Solid { color } => {
-            let c = color.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
-            Ok(Box::new(StaticSource(Arc::new(Frame::solid(16, 16, c)))))
-        }
+        SourceKind::Solid { color } => Ok(Box::new(solid_soft::SoftSolidSource::new(
+            source.id.clone(),
+            *color,
+        ))),
         SourceKind::Image { path } => Ok(Box::new(StaticSource(Arc::new(Frame::load(&resolve(
             path, base_dir,
         ))?)))),

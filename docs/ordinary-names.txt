@@ -87,6 +87,7 @@ Add your first surface
 Add your media...
 Additional & role cameras
 Adds this recipe, fitted to this show
+Adjust Light solid
 Advanced
 Advanced network settings
 After a new scan
@@ -198,6 +199,7 @@ Beat and energy
 Bed
 Bedside control
 Bedside tap
+Bedtime
 Before going live
 Before you go live
 Bell style
@@ -226,6 +228,7 @@ Blur and shadows
 Blurred
 Blurred area (box shown)
 Blurry
+Boost (%)
 Both lamps located
 Bottom
 Bottom left
@@ -241,6 +244,7 @@ Bricks
 Bright
 Bright white line
 Brightness
+Brightness (%)
 Brightness of the whole show
 Bring forward
 Bring group to front
@@ -387,6 +391,7 @@ Closes this camera and opens it again
 Colour
 Colour bars
 Colour cycle
+Colour seam
 Combine all into one
 Combine into one surface
 Comes back after
@@ -424,6 +429,7 @@ Cool mist
 Copied the rule's trace line
 Copy Claude Desktop set-up
 Copy Cursor set-up
+Copy NFC NDEF URL
 Copy plain link
 Copy recordings folder
 Copy remote URL
@@ -435,6 +441,7 @@ Count down before each
 Countdown (s)
 Create 1 projector
 Create a local /api/hook/<id> trigger endpoint
+Create shortcut
 Create without saving
 Crisp pen
 Cross / A
@@ -480,6 +487,7 @@ Delete / Backspace
 Delete camera zone
 Delete for good
 Delete keyframe
+Delete room shortcut
 Delete selected
 Delete the room
 Delete this projector
@@ -581,6 +589,7 @@ Enable AI vision feed
 Enable assistant
 Enable or disable room grab-and-snap movement
 Enabled
+End Evening wind-down
 End hour
 End the game
 ENDS
@@ -618,6 +627,7 @@ Everything at once
 Everywhere
 Exit
 Exit to wall
+Exit tool
 Expand
 Expanded automatically in Studio mode
 Export & Import
@@ -814,6 +824,7 @@ Home Assistant service call (/api/services)
 Hook ID
 Hook name
 Hour
+Hour (0 to 23)
 Hour strike mode
 How bright a surface is
 How bright the resting room is
@@ -889,6 +900,7 @@ Keep the scene off
 Keep the song's beat
 Keep-out zone
 Keeping lumap current
+Keeps
 Keyboard
 Keyboard shortcuts
 Keyframe ease
@@ -1063,6 +1075,7 @@ Min light
 Minimal
 Minimal card
 Minute
+Minute (0 to 59)
 Minutes
 Mirror
 Mirror left and right
@@ -1116,6 +1129,7 @@ Music stops
 Mute game sounds
 Mute in Focus / Do Not Disturb
 Mute piece chimes
+Mute Room
 Muted
 MY DAY
 My phone can't open it
@@ -1143,6 +1157,7 @@ Next show
 Next: 3 · Finale
 Night
 Night garden
+Night glow (%)
 Night sky
 No active memory pins
 No camera detected
@@ -1315,6 +1330,7 @@ Piece visible
 Pin here
 Pin screens here
 Pin this corner
+Pin to Home Screen
 Pin tool
 Pin virtual controller here
 Pinch hold delay
@@ -1325,7 +1341,6 @@ Placement
 Placement reminder (optional)
 Places better left dark
 Plain (one line)
-Plain white light
 Plasma storm
 Play
 Play clip
@@ -1395,6 +1410,7 @@ Pulse speed
 Pure black
 Purpose
 Push canvas edits to held wall
+Put content
 Put it back
 Put on a display
 Put the picture back
@@ -1416,6 +1432,7 @@ Ramp up
 RB
 Re-aligning
 Re-aligning the scans to the camera...
+Re-enable key
 React to game events
 Read-only (show live)
 Reading
@@ -1424,6 +1441,7 @@ README.md
 Reads the recording folders again
 Reads the scan's
 Ready to go live
+Real sunset
 Rebuild show
 REC
 Recall a spot
@@ -1449,6 +1467,7 @@ Reduced motion
 Refresh
 Refresh outputs
 Refresh the camera list
+Regenerate key
 Release
 Release it back to lumap
 Release notes
@@ -1524,6 +1543,8 @@ Return to follow-me
 Return to the procedural animated avatar face
 Reveal in layers
 Review them in Design
+Revoke key
+Revoked
 REX TECHNOLOGIES
 Rich (chip, plate, entrance)
 Right bookshelf, aimed at hallway door
@@ -1573,6 +1594,7 @@ Save camera
 Save clip with the show
 Save current spot...
 Save name
+Save point
 Save room spot...
 Save show
 Save spot
@@ -1611,6 +1633,7 @@ Search effects, looks and media
 Search library
 Seasonal
 Seat
+Seconds
 Seconds per photo
 Seconds without anybody before the room rests
 Secret saved (hidden)
@@ -1651,6 +1674,7 @@ Set blend widths where placed projectors overlap
 Set blend widths wherever placed projectors overlap
 Set custom menu accent
 Set it down to steady it
+Set up
 Set up my room
 Set zone follower pin
 Settings...
@@ -1670,6 +1694,8 @@ Sharpness
 Sheet columns
 Sheet rows
 Shift+click / Ctrl+click
+Shortcut action
+Shortcut label
 Shortcut: 0 (zero)
 Shortcuts
 Show
@@ -1765,9 +1791,12 @@ Snap to the room edge
 Snooze
 Snow on wall
 Snowfall
+Soft edge (%)
 Soft floor sliver when asleep
+Soft warm amber light with feathered border
 Soft warm light
 Soft white light
+Soft-edged warm white light (one surface)
 Soften wall alerts
 Solid
 Somebody in the room
@@ -1803,6 +1832,7 @@ Stands outside every projector's light
 Stars
 Start
 Start again (R)
+Start Evening wind-down
 Start from
 Start from a saved spot
 Start from the demo
@@ -1831,6 +1861,7 @@ Steady
 Steer with the camera
 Step
 Steps
+Stereo
 Still face
 Still to do
 Stop
@@ -1868,6 +1899,7 @@ Sunset -> Evening scene
 Surface to block
 Surfaces & layers
 Surfaces and library
+Surround
 Swap left and right
 Sweep left to right
 Switch camera
@@ -1884,6 +1916,7 @@ Take photo from here
 Take the pattern down
 Take this layer off
 Take this song off
+Takes (min)
 Talk frames/s
 Talk now
 Tap
@@ -1968,12 +2001,14 @@ Toggle multi-controller harmony
 Toggle mute piece chimes in Focus
 Toggle orientation sliver
 Toggle reduced menu motion
+Toggle shortcut enabled
 Toggle soften wall alerts in Focus
 Toggle wall button
 Toggle wind-down schedule
 Too blurry for text
 Too bright to read (box shown)
 Too-bright
+Tool
 Tools
 Tools: Pick
 Tools: Pin
@@ -2044,7 +2079,6 @@ Unpin
 Unplugged
 Unsaved changes
 Untitled show
-Up and down
 Updates
 Upload face image...
 Urgent Alert -> Loud Buzz
@@ -2079,8 +2113,10 @@ Waiting for a control
 Waiting for the camera...
 Waiting for wall
 Waiting: not triggered yet
+Wake
 Wake after motion for
 Wake in zone
+Wake me
 Wake on camera motion
 Wake room
 Wake threshold
@@ -2111,6 +2147,7 @@ Weather place
 Webcam hand (pinch to draw)
 Wednesday
 Weekday
+Welcome Home, Bedtime...
 Welcome to lumap
 Whack
 What it avoids
@@ -2133,6 +2170,7 @@ Where it goes
 Where it should stand, across the wall
 Where it should stand, down the wall
 Where no light reaches
+Where the ring waits
 White
 Whole picture
 WHOLE ROOM · drop to apply
@@ -2148,6 +2186,7 @@ Width (px)
 Width of that part
 WifiTools
 Wildfire
+Wind-Down
 Wind-down end edge
 Wind-down schedule
 Wind-down scheduled

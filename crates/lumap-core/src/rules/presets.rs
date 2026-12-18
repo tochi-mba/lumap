@@ -147,6 +147,7 @@ fn room_starters() -> Vec<Rule> {
             }],
             30.0,
         ),
+        crate::bedside_dock::night_standup_path_light_preset(None).rule,
     ]
 }
 

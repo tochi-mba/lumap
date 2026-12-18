@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: library
 files: [crates/lumap-vision/src/room_fields/distance.rs, crates/lumap-sources/src/pulse.rs, crates/lumap-app/src/editor/panels/steps/room.rs, crates/lumap-app/src/editor/panels/steps/content.rs]
-depends: [library-patterns-become-light-and-set-up]
+depends: []
 added: 2026-12-15
 ---
 Small, right from every seat, and something people would leave on every evening: one of the first

@@ -513,10 +513,37 @@ pub enum RuleAction {
         #[serde(default)]
         payload_json: String,
     },
+    /// Calm ultra-low warm amber bedside / floor Path Light during sleep.
+    PathLight {
+        /// Active hold duration in seconds (`5..=600`, default `60`).
+        #[serde(default = "default_path_light_duration")]
+        duration_secs: f32,
+        /// Hard luminance ceiling (`0.01..=0.12`, default `0.10`).
+        #[serde(default = "default_path_light_luma")]
+        max_luminance: f32,
+        /// Warm amber filter factor (`0.0..=1.0`, default `0.92`).
+        #[serde(default = "default_path_light_warmth")]
+        warmth: f32,
+        /// Optional floor/doorframe surface ids (empty = all low-glare surfaces).
+        #[serde(default)]
+        surfaces: Vec<String>,
+    },
 }
 
 fn default_pose() -> String {
     "greet".to_string()
+}
+
+fn default_path_light_duration() -> f32 {
+    60.0
+}
+
+fn default_path_light_luma() -> f32 {
+    0.10
+}
+
+fn default_path_light_warmth() -> f32 {
+    0.92
 }
 
 impl RuleAction {
@@ -589,6 +616,9 @@ impl RuleAction {
                     (false, true) => format!("Webhook {tgt}"),
                     (false, false) => format!("{tgt}: {svc}"),
                 }
+            }
+            Self::PathLight { duration_secs, .. } => {
+                format!("Path light ({} s)", duration_secs.round() as u32)
             }
         }
     }

@@ -7,11 +7,8 @@ pub use runtime::*;
 
 use super::Editor;
 use lumap_control::webhook::WebhookDispatcher;
-use lumap_core::command::{Actor, Command, CommandEnvelope};
 use lumap_core::memory_pins::MemoryPinsConfig;
-use lumap_core::params::ParamValue;
 use lumap_core::project::Project;
-use lumap_core::rules::RuleAction;
 use lumap_core::spatial_menu::{
     resolve_modality, ControllerGlyphStyle, MenuTargetKind, SpatialMenuConfig, WallButton,
     WallButtonsConfig,
@@ -56,6 +53,20 @@ fn with_store_mut<R>(session_id: u64, f: impl FnOnce(&mut SessionSpatialMenuStor
         Ok(mut guard) => f(guard.entry(session_id).or_default()),
         Err(_) => f(&mut SessionSpatialMenuStore::default()),
     }
+}
+
+pub(super) fn enqueue_wall_webhook(
+    session_id: u64,
+    target: lumap_core::smart_home::SmartHomeTarget,
+    service: String,
+    payload_json: String,
+    allow_non_lan: bool,
+) -> Result<(), String> {
+    with_store_mut(session_id, |st| {
+        st.webhook
+            .get_or_insert_with(WebhookDispatcher::new)
+            .enqueue(target, service, payload_json, allow_non_lan)
+    })
 }
 
 pub(super) fn set_persisted_configs(
@@ -891,104 +902,6 @@ impl Editor {
                 });
             }
             MenuTargetKind::EmptyWall { .. } => {}
-        }
-    }
-
-    fn dispatch_person(&mut self, cmd: Command, now_s: f64) -> Result<(), String> {
-        self.dispatch(CommandEnvelope::new(Actor::Person, cmd), now_s)
-            .map(|_| ())
-    }
-
-    fn dispatch_menu_param(
-        &mut self,
-        address: String,
-        value: ParamValue,
-        now_s: f64,
-    ) -> Result<(), String> {
-        self.dispatch_person(Command::SetParam { address, value }, now_s)
-    }
-
-    /// Executes a [`RuleAction`] triggered by an interactive [`WallButton`].
-    pub fn execute_wall_rule_action(
-        &mut self,
-        action: &RuleAction,
-        now_s: f64,
-    ) -> Result<(), String> {
-        match action {
-            RuleAction::Rumble { spec } => {
-                self.game_rumble_control(&ParamValue::Text(spec.clone()));
-                Ok(())
-            }
-            RuleAction::LightbarFlash { rgb, blink, .. } => {
-                let (on, off) = if *blink { (22, 22) } else { (0, 0) };
-                self.set_lightbar(*rgb, on, off);
-                Ok(())
-            }
-            RuleAction::LampMode { mode } => {
-                let target = *mode;
-                self.game_settings(|g| g.lightbar.lamp_mode = target);
-                Ok(())
-            }
-            RuleAction::CueGo { cue } => {
-                let id = (!cue.trim().is_empty()).then(|| cue.trim().to_string());
-                self.dispatch_person(Command::GoCue { id }, now_s)
-            }
-            RuleAction::Ambient { on } => {
-                self.dispatch_person(Command::ShowAmbient { on: *on }, now_s)
-            }
-            RuleAction::AmbientPreset { preset } => self.dispatch_person(
-                Command::ApplyAtmosphere {
-                    preset: preset.clone(),
-                },
-                now_s,
-            ),
-            RuleAction::Param { address, value } => {
-                self.dispatch_menu_param(address.clone(), value.clone(), now_s)
-            }
-            RuleAction::Blackout { on } => {
-                self.dispatch_menu_param("/show/blackout".into(), ParamValue::Bool(*on), now_s)
-            }
-            RuleAction::StylePack { pack } => self.dispatch_menu_param(
-                "/ambient/style_pack".into(),
-                ParamValue::Text(pack.name().into()),
-                now_s,
-            ),
-            RuleAction::AmbientPieceVisible { piece, visible } => {
-                let addr = format!("/ambient/piece/{}/visible", piece.trim());
-                self.dispatch_menu_param(addr, ParamValue::Bool(*visible), now_s)
-            }
-            RuleAction::ShowSurface { surface, visible } => {
-                let addr = format!("/surface/{}/visible", surface.trim());
-                self.dispatch_menu_param(addr, ParamValue::Bool(*visible), now_s)
-            }
-            RuleAction::CallWebhook {
-                target_id,
-                service,
-                payload_json,
-            } => {
-                let tid = target_id.trim();
-                let target = self
-                    .project
-                    .smart_home
-                    .target(tid)
-                    .cloned()
-                    .ok_or_else(|| format!("Unknown smart home target \"{tid}\""))?;
-                let lan = self.project.smart_home.allow_non_lan;
-                with_store_mut(self.session_id, |st| {
-                    st.webhook
-                        .get_or_insert_with(WebhookDispatcher::new)
-                        .enqueue(target, service.clone(), payload_json.clone(), lan)
-                })
-            }
-            RuleAction::WallToast { text, .. } => {
-                self.status = if text.trim().is_empty() {
-                    "Wall button triggered".into()
-                } else {
-                    text.clone()
-                };
-                Ok(())
-            }
-            RuleAction::FlashSurface { .. } | RuleAction::CreatureAct { .. } => Ok(()),
         }
     }
 }

@@ -210,6 +210,27 @@ fn edit_action_row(
             service,
             payload_json,
         } => edit_webhook_action(ui, rule_id, i, target_id, service, payload_json, ctx),
+        RuleAction::PathLight {
+            duration_secs,
+            max_luminance,
+            ..
+        } => {
+            ui.label("Path light");
+            let dur_lbl = ui.label("Seconds");
+            ui.add(egui::Slider::new(duration_secs, 5.0..=600.0).fixed_decimals(0))
+                .labelled_by(dur_lbl.id)
+                .on_hover_text("How long the floor/doorframe glow stays up before fading out.");
+            let mut pct = *max_luminance * 100.0;
+            let pct_lbl = ui.label("Brightness (%)");
+            if ui
+                .add(egui::Slider::new(&mut pct, 1.0..=12.0).fixed_decimals(0))
+                .labelled_by(pct_lbl.id)
+                .on_hover_text("Low amber ceiling (up to 12%) so eyes adjust at night.")
+                .changed()
+            {
+                *max_luminance = (pct * 0.01).clamp(0.01, 0.12);
+            }
+        }
     }
 }
 

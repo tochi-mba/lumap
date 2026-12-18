@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-session/src/room_view.rs, crates/lumap-core/src/illusion.rs, crates/lumap-app/src/editor/panels/steps/content.rs]
-depends: [library-patterns-become-light-and-set-up]
+depends: []
 added: 2026-12-15
 ---
 A viewpoint can only be saved through the lab today, so every 3D piece needs this or a plain Looks

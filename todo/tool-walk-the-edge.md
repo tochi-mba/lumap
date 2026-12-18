@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-core/src/inset.rs, crates/lumap-session/src/outline_surface.rs, crates/lumap-session/src/state/pads.rs, crates/lumap-app/src/editor/panels/steps/content.rs]
-depends: [library-patterns-become-light-and-set-up]
+depends: []
 added: 2026-12-15
 ---
 The hand-made way to a perfect edge, for when there is no camera or the scan could not read an

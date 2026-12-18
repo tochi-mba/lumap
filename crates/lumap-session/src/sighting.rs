@@ -407,6 +407,12 @@ impl Check {
         &self.found
     }
 
+    /// Whether any camera's sighting judgement is still running on a background thread.
+    #[must_use]
+    pub fn is_thinking(&self) -> bool {
+        self.watching.iter().any(|c| c.thinking.is_some())
+    }
+
     /// Goes on with the check; call once a frame. True when it is over: the projectors are then
     /// as they were and the answers are kept.
     pub fn tick(&mut self, editor: &mut Editor, hub: &mut CameraHub, now: Instant) -> bool {

@@ -33,5 +33,5 @@ is a *Backdrop* that dims behind clocks and banners, and its sound (pick an audi
 the piece's level and near-to-far distance (`depth`), attach or clear a spatial JSON track,
 and preview the sound once). **Settings** beside it shows what the piece shows in the panel
 on the right; *Back to Ambient* there returns to the room lamp. The phone remote also surfaces ambient sound mute and level controls whenever pieces have
-sound. Each sound is made ready once with ffmpeg the first time
+sound, plus a **Spatial Soundboard** mini-map where you can drag ambient loops onto walls or tap any wall to trigger a one-shot chime from that direction (surfacing accurate panning on **Surround** rigs, left-right panning + depth muffling on **Stereo**, and clear centered playback on **Mono** speakers). Each sound is made ready once with ffmpeg the first time
 it plays (a few seconds), into the computer's temporary folder.

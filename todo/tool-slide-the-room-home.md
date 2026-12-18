@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-app/src/editor/scan/reveal.rs, crates/lumap-vision/src/placed.rs, crates/lumap-session/src/follow.rs, crates/lumap-vision/src/shift.rs, crates/lumap-app/src/editor/panels/steps/content.rs]
-depends: [library-patterns-become-light-and-set-up]
+depends: []
 added: 2026-12-15
 ---
 Kind: tool. Goes on: the whole projector (needs a scan).

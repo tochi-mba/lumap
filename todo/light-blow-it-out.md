@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-sources/src/generator/nature.rs, crates/lumap-sources/src/bands.rs, crates/lumap-sources/src/live_input/camera/ffmpeg.rs, crates/lumap-vision/src/spots.rs, crates/lumap-app/src/editor/panels/steps/content.rs]
-depends: [library-patterns-become-light-and-set-up]
+depends: []
 added: 2026-12-15
 ---
 Kind: scenery. Goes on: one surface or a spot on the wall photo.

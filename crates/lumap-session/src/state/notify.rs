@@ -283,6 +283,27 @@ impl Editor {
         } else {
             notice.title.clone()
         };
+        if self.keep_personal_on_phone() && !is_safety {
+            self.record_private_phone_note(
+                super::companion_runtime::PhonePrivateKind::Notification,
+                &notice.topic,
+                &title,
+                &notice.body,
+                now_s.max(0.0) as u64,
+            );
+            if route.wall && !self.is_focus_active() {
+                if let Some(badge) = self.wall_private_badge() {
+                    let until = Instant::now() + Duration::from_secs(6);
+                    self.rules.wall_toast = Some((badge, [140, 148, 142], Instant::now(), until));
+                }
+            } else if self.is_focus_active() {
+                self.rules.wall_toast = None;
+            }
+            self.status = self
+                .wall_private_badge()
+                .unwrap_or_else(|| "Private note routed to phone.".into());
+            return Some(fired);
+        }
         if route.wall && downgrade {
             if let Some((toast_text, accent, _, _)) = self.rules.wall_toast.take() {
                 self.record_focus_soft_toast(&toast_text, accent);
@@ -871,3 +892,44 @@ const RECENT: usize = 12;
 #[cfg(test)]
 #[path = "notify_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod second_screen_tests {
+    use super::*;
+    use lumap_core::companion::CompanionCommand;
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn keep_personal_on_phone_routes_notices_and_companion_replies_off_wall() {
+        let mut e = Editor::new(demo_project(), None);
+        e.project.companion.enabled = true;
+        e.set_keep_personal_on_phone(true);
+        let note = Notification::new("Bank", "Code 4821", "Secret transfer");
+        e.receive_notice(NoticeOrigin::System, note, None, 10.0);
+        assert_eq!(e.private_phone_inbox()[0].title, "Code 4821");
+        assert_eq!(
+            e.wall_private_badge().as_deref(),
+            Some("1 private note on phone")
+        );
+        assert_eq!(
+            e.rules.wall_toast.as_ref().unwrap().0,
+            "1 private note on phone"
+        );
+        e.apply_companion_command(CompanionCommand::Say {
+            text: "Secret appointment at 3 PM.".into(),
+            mood: None,
+            duration: Some(10.0),
+            speak: Some(true),
+        });
+        e.push_companion_render_state(12.0);
+        let render = e.companion.shared.lock().unwrap().clone();
+        assert!(!render.speaking && render.card.is_none());
+        assert_eq!(render.speech.as_deref(), Some("2 private notes on phone"));
+        assert!(e.set_focus_enabled(true));
+        e.push_companion_render_state(12.0);
+        assert_eq!(e.companion.shared.lock().unwrap().speech, None);
+        assert_eq!(e.wall_private_badge(), None);
+        assert_eq!(e.private_phone_inbox().len(), 2);
+    }
+}

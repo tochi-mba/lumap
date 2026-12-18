@@ -180,6 +180,7 @@
         <button id="ambient-follower-pin" class="chip" hidden>Pin screens here</button>
         <button id="ambient-grab" class="chip" hidden>Grab &amp; snap</button>
         <button id="ambient-focus" class="chip" hidden>Focus mode</button>
+        <a href="/dock" id="room-dock-link" class="chip" data-roles="full room">Nightstand Dock</a>
       </div>
       <div class="chips" id="ambient-custom-atmospheres" hidden></div>
       <div class="row" id="ambient-save-atmo-row" hidden>
@@ -253,6 +254,22 @@
         </div>
       </div>
     </div>
+    <div id="palette-sampler-mount" data-roles="full room"></div>
+    <div id="sketchpad-panel-slot" data-roles="full room guest"></div>
+    <div id="soundboard-panel-slot" data-roles="full room"></div>
+    <div id="shortcuts-panel-slot" data-roles="full room"></div>
+    <div class="card" id="pocket-card" data-roles="full room">
+      <h2>Phone Pocket</h2>
+      <div id="pocket-list" class="pocket-list"><div class="empty">Pull a note, link, or Companion answer from any wall to take it offline.</div></div>
+    </div>
+    <div class="card" id="private-inbox-card" data-roles="full room">
+      <h2>Private Second Screen</h2>
+      <div class="chips">
+        <button id="private-inbox-toggle" class="chip" aria-pressed="false">Keep personal on phone</button>
+        <button id="private-inbox-clear" class="chip">Clear inbox</button>
+      </div>
+      <div id="private-inbox-list" class="pocket-list"><div class="empty">No private notes yet.</div></div>
+    </div>
     <div class="card" id="notify-card" data-roles="full room">
       <h2>Automations: quick notice</h2>
       <div class="row"><input type="text" id="notify-topic" value="alert" placeholder="About (alert, doorbell...)" aria-label="About"></div>
@@ -319,6 +336,8 @@
     <div class="card">
       <h2 id="game-title">Game pad</h2>
       <div id="game-hud" class="hud">Start Game Mode in lumap to steer from your phone.</div>
+      <div id="game-wifi-hint" class="notice" hidden></div>
+      <div id="game-private-hand" class="card" hidden></div>
       <div id="game-difficulty-row" hidden>
         <div class="row-name" id="game-difficulty-name">Difficulty</div>
         <div class="chips" id="game-difficulty" role="group" aria-labelledby="game-difficulty-name">
@@ -497,6 +516,11 @@
 <script src="/remote-pointer.js"></script>
 <script src="/remote-wall.js"></script>
 <script src="/remote-cast.js"></script>
+<script src="/remote-palette.js"></script>
+<script src="/remote-pocket.js"></script>
+<script src="/remote-sketchpad.js"></script>
+<script src="/remote-soundboard.js"></script>
+<script src="/remote-shortcuts.js"></script>
 <script src="/remote-ask.js"></script>
 </body>
 </html>

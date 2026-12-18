@@ -58,9 +58,9 @@ More about it: [The ambient scene](../ambient/room-switch.md).
 Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Controllers](../rig/controllers.md), [Looks](../design/looks.md), [Widgets](../design/widgets.md), [Device status and now playing](../design/status-and-now-playing.md).
 
 <details>
-<summary>and 16 more</summary>
+<summary>and 17 more</summary>
 
-[Style packs](../design/style-packs.md), [Atmospheres](../ambient/atmospheres.md), [Pieces and the room canvas](../ambient/pieces.md), [Parts of the day](../ambient/day-parts.md), [Ambient sound](../ambient/sound.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
+[Style packs](../design/style-packs.md), [Atmospheres](../ambient/atmospheres.md), [Pieces and the room canvas](../ambient/pieces.md), [Parts of the day](../ambient/day-parts.md), [Ambient sound](../ambient/sound.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -193,12 +193,12 @@ Something lumap draws over the canvas to help you, such as the grid, the focus m
 
 More about it: [The canvas](../design/canvas.md).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [The whole room](../design/whole-room.md), [Pick surfaces from the scan](../design/picking-surfaces.md), [Focus map and room realism](../design/focus-map.md), [The ambient scene](../ambient/room-switch.md), [Go live](../perform/go-live.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [The whole room](../design/whole-room.md), [Pick surfaces from the scan](../design/picking-surfaces.md), [Focus map and room realism](../design/focus-map.md), [The content library](../design/library.md), [The ambient scene](../ambient/room-switch.md).
 
 <details>
-<summary>and 2 more</summary>
+<summary>and 4 more</summary>
 
-[Platforms](platforms.md), [The lab](../developers/lab.md).
+[Go live](../perform/go-live.md), [Platforms](platforms.md), [What's new in lumap 0.16](whats-new/0-16.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -586,6 +586,8 @@ More about it: [Masks and pins](../design/masks-and-pins.md).
 How soft the edge of a mask is, in percent. 0 is a hard edge.
 
 More about it: [Masks and pins](../design/masks-and-pins.md).
+
+Used on: [The content library](../design/library.md).
 
 ### pin
 
@@ -1167,7 +1169,7 @@ Also: virtual camera.
 
 More about it: [A phone as the camera](../rig/phone-camera.md).
 
-Used on: [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md).
+Used on: [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md).
 
 ### Phone Link
 
@@ -2944,12 +2946,12 @@ A page on your phone that runs the show. Scan the code in Perform's Control tab 
 
 More about it: [Phone remote](../interactive/phone-remote.md).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [An action camera over Wi-Fi](../rig/action-camera.md), [Widgets](../design/widgets.md), [Room and studio widgets](../design/room-widgets.md), [Style packs](../design/style-packs.md), [The ambient scene](../ambient/room-switch.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [An action camera over Wi-Fi](../rig/action-camera.md), [The content library](../design/library.md), [Widgets](../design/widgets.md), [Room and studio widgets](../design/room-widgets.md), [Style packs](../design/style-packs.md).
 
 <details>
-<summary>and 20 more</summary>
+<summary>and 22 more</summary>
 
-[Pieces and the room canvas](../ambient/pieces.md), [Ambient sound](../ambient/sound.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [The built-in room games](../interactive/room-games.md), [AI Companion](../interactive/companion.md), [Looks right from the audience's seat](../interactive/audience-view.md), [The Perform console](../perform/console.md), [The show maker](../perform/show-maker.md), [Go live](../perform/go-live.md), [Record the show](../perform/recording.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [The companion API](../developers/companion.md).
+[The ambient scene](../ambient/room-switch.md), [Pieces and the room canvas](../ambient/pieces.md), [Ambient sound](../ambient/sound.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [Players and their controllers](../interactive/players.md), [The built-in room games](../interactive/room-games.md), [AI Companion](../interactive/companion.md), [Looks right from the audience's seat](../interactive/audience-view.md), [The Perform console](../perform/console.md), [The show maker](../perform/show-maker.md), [Go live](../perform/go-live.md), [Record the show](../perform/recording.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [The companion API](../developers/companion.md).
 
 </details>
 
@@ -2959,7 +2961,7 @@ The square of dots you point a phone's camera at to open the phone remote.
 
 More about it: [Phone remote](../interactive/phone-remote.md).
 
-Used on: [Go live](../perform/go-live.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md).
+Used on: [Players and their controllers](../interactive/players.md), [Go live](../perform/go-live.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md).
 
 ### PIN
 
@@ -2976,6 +2978,8 @@ Used on: [Go live](../perform/go-live.md), [Troubleshooting](troubleshooting.md)
 The phone link that opens everything.
 
 More about it: [Phone remote](../interactive/phone-remote.md).
+
+Used on: [Players and their controllers](../interactive/players.md).
 
 ### Show operator
 
@@ -3258,7 +3262,14 @@ Also: HTTPS.
 
 More about it: [The lab](../developers/lab.md).
 
-Used on: [Widgets](../design/widgets.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Platforms](platforms.md), [The companion API](../developers/companion.md), [MCP](../developers/mcp.md).
+Used on: [Widgets](../design/widgets.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Platforms](platforms.md), [What's new in lumap 0.16](whats-new/0-16.md), [The companion API](../developers/companion.md).
+
+<details>
+<summary>and 1 more</summary>
+
+[MCP](../developers/mcp.md).
+
+</details>
 
 ### JSON
 
@@ -3431,3 +3442,145 @@ The morning end of Evening wind-down where warm night dimming gently clears back
 Also: Sunrise Wake (Last Light).
 
 More about it: [Parts of the day](../ambient/day-parts.md#the-day-on-one-strip).
+
+Used on: [Phone remote](../interactive/phone-remote.md).
+
+## Design
+
+### Warmth
+
+Colour temperature in Kelvin (1800 to 6500 K) for white and solid Light tiles, from deep candlelight to neutral daylight.
+
+Also: Warmth (K).
+
+More about it: [The content library](../design/library.md#light-and-set-up).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
+### Tool stage
+
+Temporary non-destructive overlay where Set up alignment patterns run over your show and exit cleanly in one click leaving measurements intact.
+
+More about it: [The content library](../design/library.md#light-and-set-up).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
+## The ambient scene
+
+### Last Light
+
+An evening sunset climb up the wall before bedtime that optionally leaves a dim floor night glow and runs in reverse as Sunrise Wake.
+
+Also: Last Light settings, Edit Last Light settings.
+
+More about it: [Parts of the day](../ambient/day-parts.md#last-light-and-bedside-path-light).
+
+Used on: [The content library](../design/library.md), [Phone remote](../interactive/phone-remote.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+## Design
+
+### Borrow a Colour
+
+Samples colour from an object or photo and spills it across your room's walls as a flowing ambient fill.
+
+Also: Borrow a Colour settings.
+
+More about it: [The content library](../design/library.md#light-and-set-up).
+
+Used on: [Phone remote](../interactive/phone-remote.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+## Control and connections
+
+### Match object
+
+Phone camera colour sampler (with automatic LAN HTTP photo fallback) that extracts primary, accent, and shadow swatches into the room.
+
+More about it: [Phone remote](../interactive/phone-remote.md#match-object-sketchpad-pocket--shortcuts).
+
+Used on: [The content library](../design/library.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+### Bedside Nightstand Dock
+
+Ultra-dim pure-black OLED phone screen (/dock) with zero blue light and four giant thumb quadrants for bedside control.
+
+Also: Nightstand dock.
+
+More about it: [Phone remote](../interactive/phone-remote.md#bedside-nightstand-dock).
+
+Used on: [Parts of the day](../ambient/day-parts.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+## The ambient scene
+
+### Path Light (60 s)
+
+A low warm amber glow projected along floor or doorway surfaces for 60 seconds after dark, triggerable from Nightstand Dock or stand-up automations.
+
+Also: Path light.
+
+More about it: [Parts of the day](../ambient/day-parts.md#last-light-and-bedside-path-light).
+
+Used on: [Phone remote](../interactive/phone-remote.md).
+
+## Control and connections
+
+### Phone Pocket
+
+Pulls wall notes, checklists, safe web links, or Companion answers from any wall onto your phone offline.
+
+Also: Take with me.
+
+More about it: [Phone remote](../interactive/phone-remote.md#match-object-sketchpad-pocket--shortcuts).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
+### Private Second Screen
+
+Keeps personal notices, full Companion answers, and per-seat party game hands private on authorized phones instead of shared walls.
+
+Also: Keep personal on phone.
+
+More about it: [Phone remote](../interactive/phone-remote.md#match-object-sketchpad-pocket--shortcuts).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
+### Live Wall Sketchpad
+
+Aspect-matched phone drawing pad mapped flat onto any wall plane with fading 4-second Laser Ink or pinned Keep Sketch layers.
+
+Also: Laser Ink, Keep Sketch.
+
+More about it: [Phone remote](../interactive/phone-remote.md#match-object-sketchpad-pocket--shortcuts).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
+## The ambient scene
+
+### Spatial Soundboard
+
+Phone mini-map for dragging ambient audio loops onto specific walls or triggering directional one-shot corner chimes.
+
+More about it: [Ambient sound](../ambient/sound.md).
+
+Used on: [Phone remote](../interactive/phone-remote.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+## Games
+
+### Phones as players
+
+Scan the Game QR code on up to eight phones to claim player seats, colours, tailored touch pads, and host round controls.
+
+More about it: [Players and their controllers](../interactive/players.md#phones-as-players).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
+## Control and connections
+
+### Room shortcuts & NFC tags
+
+Revocable local deep links (`/go/<slug>?k=<secret>`) for writing NFC tags or pinning Home-Screen one-tap room triggers without exposing master tokens.
+
+Also: NFC Stickers & Home-Screen Shortcuts.
+
+More about it: [Phone remote](../interactive/phone-remote.md#match-object-sketchpad-pocket--shortcuts).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).

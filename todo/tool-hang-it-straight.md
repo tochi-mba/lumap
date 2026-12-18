@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-app/src/editor/handles.rs, crates/lumap-core/src/geom.rs, crates/lumap-session/src/square.rs, crates/lumap-app/src/editor/panels/steps/content.rs]
-depends: [library-patterns-become-light-and-set-up]
+depends: []
 added: 2026-12-15
 ---
 Kind: tool. Goes on: the whole projector, on the main wall.

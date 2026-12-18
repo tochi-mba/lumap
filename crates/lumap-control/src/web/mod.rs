@@ -65,12 +65,18 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
 mod assets;
 mod assistant;
 pub mod auth;
+mod batch6_routes;
 pub mod cast;
 mod companion;
+pub mod dock;
 mod intake;
 mod mcp_route;
 pub mod nics;
+pub mod palette;
 pub mod roles;
+pub mod second_screen;
+pub mod sketchpad;
+pub mod soundboard;
 mod stream;
 pub mod tls;
 mod widget_routes;
@@ -474,7 +480,13 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     }
     let pairing = method == "POST" && path == "/api/pair";
     let hook_req = method == "POST" && path.starts_with("/api/hook/");
+    let public_shortcut_req = path.starts_with("/go/")
+        || (path.starts_with("/api/shortcut/") && !path.starts_with("/api/shortcuts"));
     let upload_req = method == "POST" && path == "/api/cast/upload";
+    if public_shortcut_req {
+        serve_public_shortcut(request, served, &meta, fixed_empty_body);
+        return;
+    }
     let role = served.auth.role_for(&meta.headers, &meta.url);
     if upload_req {
         handle_cast_upload_http(request, served, &meta, role);
@@ -510,19 +522,116 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
             .events_read
             .store(unix_secs().max(1), Ordering::Relaxed);
     }
-    if method == "GET" && path == "/api/v1/events" {
-        let ask_seq = auth::query_value(&meta.url, "ask_since")
-            .and_then(|n| n.parse().ok())
-            .unwrap_or(0);
-        stream::serve(request, served.hub, role, ask_seq);
-        return;
-    }
-    if method == "GET" && path == "/api/companion/view.png" {
-        served.view_req.store(unix_secs().max(1), Ordering::Relaxed);
-        let _ = request.respond(companion_view_response(served.view));
+    if method == "GET" && (path == "/api/v1/events" || path == "/api/companion/view.png") {
+        serve_special_get(request, served, &meta, role, path);
         return;
     }
     dispatch(request, served, &meta, role, &body);
+}
+
+fn serve_special_get(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    meta: &RequestMeta,
+    role: RemoteRole,
+    path: &str,
+) {
+    if path == "/api/v1/events" {
+        let ask_seq = auth::query_value(&meta.url, "ask_since")
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0);
+        let snap = served.hub.snapshot();
+        let caller_seat = served
+            .auth
+            .seat_code_from_headers(&meta.headers)
+            .and_then(|c| snap.seat_map.get(&c).copied());
+        stream::serve(request, served.hub, role, ask_seq, caller_seat);
+    } else {
+        served.view_req.store(unix_secs().max(1), Ordering::Relaxed);
+        let _ = request.respond(companion_view_response(served.view));
+    }
+}
+
+fn serve_public_shortcut(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    meta: &RequestMeta,
+    fixed_empty_body: bool,
+) {
+    let method = meta.method.as_str();
+    let (request, body) = if method == "POST" {
+        let Some((r, b)) = intake::read(request, false, served.gate) else {
+            return;
+        };
+        (r, b)
+    } else {
+        if !fixed_empty_body && !served.gate.complete(&request) {
+            served.gate.drop_addr(request.remote_addr().copied());
+            return;
+        }
+        (request, String::new())
+    };
+    let snap = served.hub.snapshot();
+    let (st, mime, text, cmd) =
+        batch6_routes::handle_public_shortcut_http(method, &meta.url, &meta.headers, &body, &snap);
+    if let Some(c) = cmd {
+        let _ = served.tx.send(c);
+        served.wake.notify();
+    }
+    send_http_text(request, st, mime, text, None);
+}
+
+fn dispatch_companion_mcp(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    meta: &RequestMeta,
+    role: RemoteRole,
+    body: &str,
+    snapshot: &RemoteState,
+) {
+    if role != RemoteRole::Full {
+        send_http_text(request, 403, "application/json", FORBIDDEN.into(), None);
+        return;
+    }
+    let answer = mcp_route::respond(
+        true,
+        body,
+        snapshot,
+        served.view,
+        served.view_req,
+        served.tx,
+        auth::query_value(&meta.url, "profile"),
+    );
+    served.wake.notify();
+    match answer {
+        mcp_route::McpAnswer::Now(response) => {
+            let _ = request.respond(response);
+        }
+        mcp_route::McpAnswer::Wait(wait) => {
+            mcp_route::answer_later(request, wait, served.previews);
+        }
+    }
+}
+
+fn dispatch_game_join(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    meta: &RequestMeta,
+    role: RemoteRole,
+) {
+    if !role.plays() {
+        send_http_text(request, 403, "application/json", FORBIDDEN.into(), None);
+        return;
+    }
+    let (seat_id, set_cookie) = served.auth.get_or_issue_seat_code(&meta.headers);
+    let snap = served.hub.snapshot();
+    let reply_body = batch6_routes::build_game_join_response(&snap, &seat_id, role);
+    let _ = served.tx.send(RemoteCommand::GameJoin {
+        seat_id,
+        is_full: role == RemoteRole::Full,
+    });
+    served.wake.notify();
+    send_http_text(request, 200, "application/json", reply_body, set_cookie);
 }
 
 fn dispatch(
@@ -535,30 +644,17 @@ fn dispatch(
     let method = meta.method.as_str();
     let snapshot = served.hub.snapshot();
     if method == "POST" && meta.path() == "/api/companion/mcp" {
-        if role == RemoteRole::Full {
-            let answer = mcp_route::respond(
-                true,
-                body,
-                &snapshot,
-                served.view,
-                served.view_req,
-                served.tx,
-                auth::query_value(&meta.url, "profile"),
-            );
-            served.wake.notify();
-            match answer {
-                mcp_route::McpAnswer::Now(response) => {
-                    let _ = request.respond(response);
-                }
-                mcp_route::McpAnswer::Wait(wait) => {
-                    mcp_route::answer_later(request, wait, served.previews);
-                }
-            }
-        } else {
-            send_http_text(request, 403, "application/json", FORBIDDEN.into(), None);
-        }
+        dispatch_companion_mcp(request, served, meta, role, body, &snapshot);
         return;
     }
+    if method == "POST" && meta.path() == "/api/game/join" {
+        dispatch_game_join(request, served, meta, role);
+        return;
+    }
+    let seat_code = served.auth.seat_code_from_headers(&meta.headers);
+    let caller_seat = seat_code
+        .as_deref()
+        .and_then(|c| snapshot.seat_map.get(c).copied());
     let action_id = if method == "POST" {
         routes::extract_action_id(meta.path(), body, meta.header("X-Lumap-Action-Id"))
     } else {
@@ -569,44 +665,58 @@ fn dispatch(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string);
-    let (status, mime, text) = {
-        let parsed = parse_request_as(role, method, &meta.url, body, &snapshot);
-        if parsed.status == 200 {
-            if let Some(id) = action_id.filter(|_| !parsed.commands.is_empty()) {
-                let total = parsed.commands.len();
-                for (i, c) in parsed.commands.into_iter().enumerate() {
-                    let cmd = if i + 1 == total {
-                        RemoteCommand::Tracked {
-                            command: Box::new(c),
-                            reply: ActionReply::new(
-                                Arc::clone(served.hub),
-                                stream_id.clone(),
-                                id.clone(),
-                            ),
-                        }
-                    } else {
-                        c
-                    };
-                    let _ = served.tx.send(cmd);
-                    served.wake.notify();
-                }
-                (
-                    202,
-                    "application/json",
-                    serde_json::json!({ "id": id }).to_string(),
-                )
-            } else {
-                for c in parsed.commands {
-                    let _ = served.tx.send(c);
-                    served.wake.notify();
-                }
-                (parsed.status, parsed.mime, parsed.body)
-            }
-        } else {
-            (parsed.status, parsed.mime, parsed.body)
-        }
-    };
+    let parsed = routes::parse_request_with_seat(
+        role,
+        seat_code.as_deref(),
+        caller_seat,
+        method,
+        &meta.url,
+        body,
+        &snapshot,
+    );
+    let (status, mime, text) =
+        finish_parsed_dispatch(served, parsed, action_id, stream_id.as_deref());
     send_http_text(request, status, mime, text, None);
+}
+
+fn finish_parsed_dispatch(
+    served: &Served<'_>,
+    parsed: ParsedWebRequest,
+    action_id: Option<String>,
+    stream_id: Option<&str>,
+) -> (u16, &'static str, String) {
+    if parsed.status != 200 {
+        return (parsed.status, parsed.mime, parsed.body);
+    }
+    if let Some(id) = action_id.filter(|_| !parsed.commands.is_empty()) {
+        let total = parsed.commands.len();
+        for (i, c) in parsed.commands.into_iter().enumerate() {
+            let cmd = if i + 1 == total {
+                RemoteCommand::Tracked {
+                    command: Box::new(c),
+                    reply: ActionReply::new(
+                        Arc::clone(served.hub),
+                        stream_id.map(str::to_string),
+                        id.clone(),
+                    ),
+                }
+            } else {
+                c
+            };
+            let _ = served.tx.send(cmd);
+            served.wake.notify();
+        }
+        return (
+            202,
+            "application/json",
+            serde_json::json!({ "id": id }).to_string(),
+        );
+    }
+    for c in parsed.commands {
+        let _ = served.tx.send(c);
+        served.wake.notify();
+    }
+    (parsed.status, parsed.mime, parsed.body)
 }
 
 impl RemoteServer {

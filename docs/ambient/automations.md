@@ -132,3 +132,7 @@ Automations can hold a change temporarily and restore your room cleanly when the
 - **Catch-up on wake or startup:** Toggle *Catch up on start/wake* to evaluate state/window rules
   once on startup or wake, or leave it off so missed schedules log `SkippedLate` in the rule
   trace, while remaining active holds restore safely across app restarts without changing `.lumap.toml` compatibility.
+- **Night stand-up path light (`night_standup_path_light`):** One-click dark-hours blueprint that
+  projects a gentle 60-second warm amber glow (`Path Light (60 s)`) onto floor or doorway surfaces
+  when presence or an IR/Kinect-capable camera sees you step out of bed (honestly noting when an
+  unlit webcam cannot see in pitch darkness).

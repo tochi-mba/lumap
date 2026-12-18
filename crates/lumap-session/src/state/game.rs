@@ -480,7 +480,7 @@ impl Editor {
         if !self.project.game.enabled && !self.builtin_game_active() {
             return false;
         }
-        let hold = Duration::from_millis(600);
+        let hold = Duration::from_millis(200);
         if let Some(s) = steer {
             let clamped = s.clamp(-1.0, 1.0);
             self.game.phone_steer = clamped;
@@ -543,12 +543,14 @@ impl Editor {
             return;
         }
         self.game.ticks += 1;
+        self.check_phone_heartbeats(now);
         let mut input = self
             .game
             .queued_input
             .take()
             .map_or(input, |q| super::game_input::merged(q, input));
         self.phone_steers(now, &mut input);
+        self.merge_phone_seats_input(now, &mut input);
         input.held = self.who_holds(&input);
         input.launch |= std::mem::take(&mut self.game.phone_launch);
         input.restart |= std::mem::take(&mut self.game.phone_restart);

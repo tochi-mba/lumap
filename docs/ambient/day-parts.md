@@ -60,3 +60,12 @@ room rhythm along one interactive horizontal timeline (`Midnight -> Dawn -> Noon
 
 Look crossfade duration (`Crossfade parts` minutes) smoothly blends transitioning ambient soundscapes
 between day parts as the clock crosses boundaries.
+
+## Last Light and bedside path light
+
+Add **Last Light** from *Light* in Design (or control its wake time from the
+[Bedside Nightstand Dock](../interactive/phone-remote.md#bedside-nightstand-dock)) for a calm sunset
+climb up to bedtime, an optional faint floor night glow (capped safely below `15 %`), and a reversed
+*Sunrise Wake* transition in the morning. When someone gets up after dark, the **Night stand-up path
+light** rule preset ([Automations](automations.md)) or Nightstand Dock can project a warm amber
+60-second glow onto floor or doorway surfaces.
