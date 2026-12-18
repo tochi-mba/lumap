@@ -119,6 +119,20 @@ fn settings_body(
 
     start_with_the_computer(ui, state);
 
+    crate::theme::section_header(ui, "Live shows");
+    let mut allow_close = settings.allow_close_during_show;
+    if ui
+        .checkbox(&mut allow_close, "Allow closing while a show is running")
+        .changed()
+    {
+        actions.allow_close_during_show = Some(allow_close);
+    }
+    ui.label(
+        RichText::new("When off, lumap asks before closing during a live show.")
+            .weak()
+            .small(),
+    );
+
     crate::theme::section_header(ui, "Reading");
     text_size(ui, settings, actions);
     let mut spacious = settings.comfortable;

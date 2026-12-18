@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::editor::playlist::PlaylistAction;
+use crate::settings::Settings;
 use lumap_core::params::ParamValue;
 use std::time::Instant;
 
@@ -136,4 +137,121 @@ fn closing_a_live_show_takes_two_presses() {
     close_the_window(&mut h);
     let agreed = h.state().live.close_of_show;
     assert_eq!(agreed, crate::editor::live::CloseOfShow::Agreed);
+}
+
+#[test]
+fn closing_a_live_show_modal_keep_and_stop_and_dont_ask() {
+    let _settings = settings_guard();
+    let path = crate::settings::settings_path().unwrap();
+    Settings::default().save_to(&path).unwrap();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+
+    close_the_window(&mut h);
+    settle(&mut h);
+    assert!(h.state().panels.live_close_open);
+    assert!(h.query_by_label("A show is running").is_some());
+    assert!(h.query_by_label("Stop show & close").is_some());
+    assert!(h.query_by_label("Keep running").is_some());
+    assert!(h
+        .query_by_label("Don't ask again while a show is running")
+        .is_some());
+
+    click(&mut h, "Keep running");
+    settle(&mut h);
+    assert!(!h.state().panels.live_close_open);
+    assert!(h.state().editor.show_mode);
+    assert!(!h.state().close_confirmed);
+    assert_eq!(
+        h.state().live.close_of_show,
+        crate::editor::live::CloseOfShow::Running
+    );
+
+    close_the_window(&mut h);
+    settle(&mut h);
+    assert!(h.query_by_label("A show is running").is_some());
+    click(&mut h, "Don't ask again while a show is running");
+    click(&mut h, "Stop show & close");
+    settle(&mut h);
+    assert!(!h.state().panels.live_close_open);
+    assert!(h.state().close_confirmed);
+    assert!(h.state().settings.allow_close_during_show);
+    assert!(Settings::load_from(&path).unwrap().allow_close_during_show);
+}
+
+#[test]
+fn closing_a_live_show_with_unsaved_changes_prompts_after_modal() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut()
+        .editor
+        .set_param("/show/master", ParamValue::Number(0.5));
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+
+    close_the_window(&mut h);
+    settle(&mut h);
+    assert!(h.query_by_label("A show is running").is_some());
+
+    click(&mut h, "Stop show & close");
+    settle(&mut h);
+    assert!(!h.state().panels.live_close_open);
+    assert_eq!(h.state().editor.pending, Some(Pending::Close));
+    assert!(h.query_by_label("Unsaved changes").is_some());
+    assert!(!h.state().close_confirmed);
+
+    click(&mut h, "Cancel");
+    settle(&mut h);
+    assert!(h.state().editor.show_mode);
+    assert_eq!(
+        h.state().live.close_of_show,
+        crate::editor::live::CloseOfShow::Running
+    );
+
+    close_the_window(&mut h);
+    settle(&mut h);
+    assert!(h.query_by_label("A show is running").is_some());
+    click(&mut h, "Stop show & close");
+    settle(&mut h);
+    click(&mut h, "Quit without saving");
+    settle(&mut h);
+    assert!(h.state().close_confirmed);
+}
+
+#[test]
+fn closing_a_live_show_when_allowed_skips_modal() {
+    let _settings = settings_guard();
+    let path = crate::settings::settings_path().unwrap();
+    Settings::default().save_to(&path).unwrap();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.settings_open = true;
+    settle(&mut h);
+
+    assert!(h
+        .query_by_label("When off, lumap asks before closing during a live show.")
+        .is_some());
+    click(&mut h, "Allow closing while a show is running");
+    settle(&mut h);
+    assert!(h.state().settings.allow_close_during_show);
+    assert!(Settings::load_from(&path).unwrap().allow_close_during_show);
+
+    h.state_mut().panels.settings_open = false;
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    close_the_window(&mut h);
+    assert!(!h.state().panels.live_close_open);
+    assert!(h.query_by_label("A show is running").is_none());
+    assert!(h.state().closing.get());
+    assert_eq!(
+        h.state().live.close_of_show,
+        crate::editor::live::CloseOfShow::Running
+    );
+
+    h.state_mut().editor.dirty = true;
+    close_the_window(&mut h);
+    settle(&mut h);
+    assert!(!h.state().panels.live_close_open);
+    assert_eq!(h.state().editor.pending, Some(Pending::Close));
+    assert!(h.query_by_label("Unsaved changes").is_some());
 }

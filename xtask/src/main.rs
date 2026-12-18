@@ -13,6 +13,7 @@ use std::process::Command;
 
 mod coverage;
 mod docs;
+mod em_dashes;
 mod licences;
 mod scripts;
 mod site_docs;
@@ -121,6 +122,7 @@ fn has_subcommand(name: &str) -> bool {
 
 fn ci() -> anyhow::Result<()> {
     check_file_lengths()?;
+    em_dashes::run(&root())?;
     platforms(false)?;
     docs::run(&root())?;
     site_docs::run(&root(), false)?;
@@ -615,6 +617,7 @@ fn main() -> anyhow::Result<()> {
         ),
         "docs" => site_docs::run(&root(), true),
         "check-site-docs" => site_docs::run(&root(), false),
+        "check-em-dashes" => em_dashes::run(&root()),
         "check-platforms-isolation" => run_platforms_isolation(),
         "icon" => run(
             "icon",
@@ -649,7 +652,7 @@ fn main() -> anyhow::Result<()> {
             };
             licences::run(&root(), out.as_deref())
         }
-        _ => bail!("usage: cargo xtask <ci|file-lengths|site|docs|reference|check-docs|check-site-docs|platforms|check-platforms|check-platforms-isolation|icon|licences|coverage|check-coverage FILE>"),
+        _ => bail!("usage: cargo xtask <ci|file-lengths|check-em-dashes|site|docs|reference|check-docs|check-site-docs|platforms|check-platforms|check-platforms-isolation|icon|licences|coverage|check-coverage FILE>"),
     }
 }
 

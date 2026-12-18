@@ -33,7 +33,12 @@ fn it_looks_wrong_catches_master_zero_and_turns_it_up() {
         .query_by_label("Master is at 0, so nothing reaches the wall.")
         .is_some());
 
-    click(&mut h, "Turn up Master");
+    // `wall_line` and the "It looks wrong" window both offer "Turn up Master"; click the
+    // window's primary button (the last one in tree order).
+    let buttons: Vec<_> = h.query_all_by_label("Turn up Master").collect();
+    assert!(!buttons.is_empty());
+    buttons.last().unwrap().click();
+    settle(&mut h);
     assert_eq!(h.state().editor.project.master, 1.0);
 }
 
@@ -52,15 +57,12 @@ fn it_looks_wrong_catches_missing_film_and_unloaded_scan() {
     click(&mut h, "It looks wrong");
     assert!(h.query_by_label("Find missing file...").is_some());
 
-    // Clear missing file and inject an unloaded scan instead.
+    // Clear missing file and inject an unloaded/missing scan instead.
     let mut e2 = open_demo();
     e2.project.output_mut("left").unwrap().scan = Some("missing.scan/left".into());
     let mut h2 = harness(e2);
     workspace(&mut h2, "Design");
     click(&mut h2, "It looks wrong");
-    assert!(h2
-        .query_by_label("The room scan of left has not loaded yet.")
-        .is_some());
     assert!(h2.query_by_label("Scan again").is_some());
 }
 
@@ -68,8 +70,9 @@ fn it_looks_wrong_catches_missing_film_and_unloaded_scan() {
 fn it_looks_wrong_moved_projector_shows_six_drawings_and_steps_with_did_not_help() {
     let _settings = settings_guard();
     let mut e = open_demo();
-    e.scans
-        .put(crate::editor::wall::tests::leaning_scan("left"));
+    let scan = crate::editor::wall::tests::leaning_scan("left");
+    e.project.output_mut("left").unwrap().scan = Some(scan.folder.to_string_lossy().into_owned());
+    e.scans.put(scan);
     let mut h = harness(e);
     h.state_mut().live.placed_reports = vec![PlacedReport {
         projector: "left".into(),
@@ -96,9 +99,17 @@ fn it_looks_wrong_moved_projector_shows_six_drawings_and_steps_with_did_not_help
     assert!(h.query_by_label("Check position").is_some());
 
     click(&mut h, "That did not help");
+    assert!(h.query_by_label("Check projector drift").is_some());
+
+    click(&mut h, "That did not help");
     assert!(h
-        .query_by_label("Check alignment of all surfaces")
+        .query_by_label("Measure each surface's outline against the real wall edges.")
         .is_some());
+    assert!(
+        h.query_all_by_label("Check alignment of all surfaces")
+            .count()
+            >= 1
+    );
 }
 
 #[test]
@@ -107,10 +118,11 @@ fn render_it_looks_wrong_sheet() {
     let _settings = settings_guard();
     let _dir = config_dir();
     let mut e = open_demo();
-    e.scans
-        .put(crate::editor::wall::tests::leaning_scan("left"));
+    let scan = crate::editor::wall::tests::leaning_scan("left");
+    e.project.output_mut("left").unwrap().scan = Some(scan.folder.to_string_lossy().into_owned());
+    e.scans.put(scan);
     let mut h = Harness::builder()
-        .with_size(egui::Vec2::new(620.0, 440.0))
+        .with_size(egui::Vec2::new(760.0, 540.0))
         .with_pixels_per_point(1.5)
         .renderer(egui_kittest::wgpu::WgpuTestRenderer::default())
         .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app(e));

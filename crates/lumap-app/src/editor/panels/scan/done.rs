@@ -15,6 +15,11 @@ use lumap_session::state::try_out::STOP_FIRST;
 use std::sync::Arc;
 use std::time::Instant;
 
+#[path = "next_look_decide.rs"]
+mod next_look_decide;
+#[path = "next_look_ui.rs"]
+mod next_look_ui;
+
 /// The found surfaces start drawing in this long after the results show, one this long after
 /// the other, each taking this long (seconds).
 const FIRST: f32 = 0.35;
@@ -76,8 +81,11 @@ pub(super) fn show(
         });
         ui.add_space(4.0);
     }
+    let mut ask_next_look = false;
     if let Some(scan) = chosen.as_ref().and_then(|id| editor.scans.get(id)) {
-        if let Some((index, name)) = result(ui, editor, session, &scan, max_h, ui_state, actions) {
+        let (renamed, asks) = result(ui, editor, session, &scan, max_h, ui_state, actions);
+        ask_next_look = asks;
+        if let Some((index, name)) = renamed {
             editor.scans.rename_found(&scan.projector, index, &name);
         }
     }
@@ -96,7 +104,7 @@ pub(super) fn show(
     }
     ui.add_space(6.0);
     controller_beacon_banner(ui, editor, state, actions);
-    action_buttons(ui, editor, &scanned, chosen, actions);
+    action_buttons(ui, editor, &scanned, chosen, ask_next_look, actions);
 }
 
 /// The effects to try on the wall. One that is on says so, and the same press takes it off.
@@ -150,6 +158,7 @@ fn action_buttons(
     editor: &mut Editor,
     scanned: &[String],
     chosen: Option<String>,
+    ask_next_look: bool,
     actions: &mut Actions,
 ) {
     if !scanned.is_empty() {
@@ -158,7 +167,12 @@ fn action_buttons(
     }
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
-        if crate::theme::primary_button(ui, "See them in Design").clicked() {
+        let design_clicked = if ask_next_look {
+            ui.button("See them in Design").clicked()
+        } else {
+            crate::theme::primary_button(ui, "See them in Design").clicked()
+        };
+        if design_clicked {
             actions.review_found = true;
         }
         let playing_reveal = editor.reveal.is_some();
@@ -281,7 +295,8 @@ fn found_labels(editor: &Editor, scan: &ScanData) -> Vec<String> {
 }
 
 /// One projector's results: the picture, and beside it the facts. Returns a found surface the
-/// user just renamed (its place in the list and the new name).
+/// user just renamed (its place in the list and the new name) and whether the next-look prompt
+/// is asking for one more photo.
 #[allow(clippy::too_many_lines)]
 fn result(
     ui: &mut egui::Ui,
@@ -291,7 +306,7 @@ fn result(
     max_h: f32,
     ui_state: &mut ScanUi,
     actions: &mut Actions,
-) -> Option<(usize, String)> {
+) -> (Option<(usize, String)>, bool) {
     let t = ui.input(|i| i.time);
     let key = Arc::as_ptr(scan) as usize;
     if ui_state.results.as_ref().is_none_or(|r| r.key != key) {
@@ -358,7 +373,7 @@ fn result(
         .map(|(began, ended)| ended - began);
     let mut flat = ui_state.flat;
     let Some(results) = &ui_state.results else {
-        return None;
+        return (None, false);
     };
     let labels = found_labels(editor, scan);
     let pointed = ui_state.spots.shown();
@@ -520,6 +535,7 @@ fn result(
     let pointing = &mut ui_state.spots;
     let mut hovered = None;
     let mut renamed = None;
+    let mut ask_next_look = false;
     let mut stop_reveal = false;
     let projector = scan.projector.as_str();
     let playing_reveal = editor.reveal.is_some();
@@ -549,6 +565,7 @@ fn result(
             took,
         };
         renamed = facts(ui, &about, pointing, &mut hovered, &mut menu);
+        ask_next_look = next_look_ui::show(ui, scan, &labels, key);
     };
     let picture = if avail_w >= 640.0 {
         let width = (avail_w * 0.60).min(max_pic_h * 16.0 / 9.0).floor();
@@ -607,7 +624,7 @@ fn result(
     ui_state.done_unreached = show_unreached;
     ui_state.done_hide_troubles = !show_troubles;
     ui_state.done_features = show_features;
-    renamed
+    (renamed, ask_next_look)
 }
 
 /// What stands at a projector pixel: the wall, something off it, or nothing the camera saw.
@@ -834,7 +851,7 @@ mod tests {
                         ui.ctx().request_repaint();
                         return;
                     }
-                    action_buttons(ui, ed, &scanned, Some("left".into()), act);
+                    action_buttons(ui, ed, &scanned, Some("left".into()), false, act);
                 },
                 (editor, actions),
             );

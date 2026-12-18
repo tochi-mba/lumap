@@ -220,3 +220,85 @@ fn the_outside_meter_reads_only_while_open_and_says_nothing_when_muted() {
         Some(1.0)
     );
 }
+
+#[test]
+fn outside_meter_reads_live_bands_and_flags_protected_streams() {
+    use crate::live_input::system_sound::{FakeSystemSound, SoundState};
+    use std::f64::consts::TAU;
+    use std::time::{Duration, Instant};
+
+    let fake_sound = FakeSystemSound::new(48_000);
+    let fake_media = Arc::new(FakeMedia::new(MediaReading {
+        peak: 0.0,
+        sampled_at: Some(Instant::now()),
+        ..MediaReading::default()
+    }));
+    let mut meter = OutsideMeter::default();
+    meter.open_sound_with_feed(Box::new(fake_sound.clone()), Box::new(Direct::new(fake_media.clone())));
+
+    // Feed a low kick tone and verify low bands light while high bands stay quiet.
+    let kick: Vec<f32> = (0..2048)
+        .map(|i| (0.7 * (TAU * 70.0 * i as f64 / 48_000.0).sin()) as f32)
+        .collect();
+    fake_sound.push(&kick, SoundState::Playing);
+    let detail = meter.read_detail();
+    let bands = detail.bands.expect("live bands from system sound");
+    assert!(bands[0..4].iter().copied().fold(0.0, f32::max) > 0.6);
+    assert!(bands[11..16].iter().copied().fold(0.0, f32::max) < 0.05);
+    assert_eq!(meter.notice(), None);
+
+    // Refused stream surfaces the protected-stream notice and falls back to the old meter.
+    fake_media.set(MediaReading {
+        peak: 0.55,
+        sampled_at: Some(Instant::now()),
+        ..MediaReading::default()
+    });
+    fake_sound.set_state(SoundState::Refused);
+    let refused = meter.read_detail();
+    assert_eq!(refused.notice(), Some(PROTECTED_STREAM_NOTICE));
+    assert!((refused.level.unwrap() - 0.55).abs() < 1e-6);
+
+    // ProtectedDetector also triggers after >= 0.5 s of silent samples while the old meter moves.
+    let mut detector = ProtectedDetector::default();
+    let t0 = Instant::now();
+    assert!(!detector.update(SoundState::Silent, Some(0.4), false, t0));
+    assert!(detector.update(
+        SoundState::Silent,
+        Some(0.4),
+        false,
+        t0 + Duration::from_millis(550)
+    ));
+    assert!(!detector.update(
+        SoundState::Silent,
+        Some(0.4),
+        true,
+        t0 + Duration::from_millis(600)
+    ));
+}
+
+#[test]
+fn now_playing_visualizer_separates_low_and_high_bands() {
+    let fake = Arc::new(FakeMedia::new(MediaReading::default()));
+    let mut src = NowPlayingSource::with_feed(
+        NowPlaying {
+            show_art: false,
+            show_volume: false,
+            show_progress: false,
+            show_visualizer: true,
+            ..NowPlaying::default()
+        },
+        Box::new(Direct::new(fake)),
+    );
+    let mut low = [0.0; crate::bands::BANDS];
+    low[0] = 0.95;
+    low[1] = 0.85;
+    src.set_audio_bands(Some(low));
+    let low_frame = src.frame(1.0).unwrap();
+
+    let mut high = [0.0; crate::bands::BANDS];
+    high[14] = 0.95;
+    high[15] = 0.85;
+    src.set_audio_bands(Some(high));
+    let high_frame = src.frame(2.0).unwrap();
+    assert_ne!(low_frame.rgba, high_frame.rgba);
+}

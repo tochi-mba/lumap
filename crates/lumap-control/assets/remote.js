@@ -38,6 +38,7 @@ const sync = {
 let activeTab = 'show';
 let lastLampMode = 'ambient';
 let wakeLock = null;
+let wakeLockPending = false;
 let lightSensor = null;
 let lastLux = null;
 
@@ -734,26 +735,43 @@ const AWAKE_CLIP = [
 let awakeClip = null;
 function keepAwake(event) {
   if (document.hidden) return;
-  if (navigator.wakeLock) lockScreen();
+  if (navigator.wakeLock) lockScreen(!!event);
   else playClip(!!event);
 }
-async function lockScreen() {
-  if (wakeLock) return;
+async function lockScreen(tapped) {
+  if (wakeLock || wakeLockPending) return;
+  wakeLockPending = true;
+  let gotLock = false;
   try {
     const lock = await navigator.wakeLock.request('screen');
+    if (document.hidden) {
+      if (typeof lock.release === 'function') Promise.resolve(lock.release()).catch(() => {});
+      return;
+    }
     wakeLock = lock;
+    gotLock = true;
+    if (awakeClip && !awakeClip.paused) awakeClip.pause();
     lock.addEventListener('release', () => {
       if (wakeLock === lock) wakeLock = null;
       showAwake();
     });
-  } catch (e) { /* battery saver, or not allowed */ }
-  showAwake();
+  } catch (e) { /* battery saver, certificate warning, or not allowed */ }
+  finally {
+    wakeLockPending = false;
+  }
+  if (gotLock) showAwake();
+  else if (!document.hidden) playClip(tapped);
 }
 function playClip(tapped) {
   if (!awakeClip && tapped) {
     const clip = document.createElement('video');
-    ['playsinline', 'webkit-playsinline', 'muted', 'loop', 'aria-hidden'].forEach(a => clip.setAttribute(a, ''));
-    Object.assign(clip, { className: 'keep-awake', muted: true, loop: true, playsInline: true });
+    ['playsinline', 'webkit-playsinline', 'muted', 'loop'].forEach(a => clip.setAttribute(a, ''));
+    clip.setAttribute('aria-hidden', 'true');
+    Object.assign(clip, { className: 'keep-awake', defaultMuted: true, muted: true, loop: true, playsInline: true });
+    if (typeof clip.addEventListener === 'function') {
+      clip.addEventListener('play', showAwake);
+      clip.addEventListener('pause', showAwake);
+    }
     AWAKE_CLIP.forEach(([type, src]) => clip.appendChild(Object.assign(document.createElement('source'), { type, src })));
     document.body.appendChild(clip);
     awakeClip = clip;
@@ -852,6 +870,11 @@ function bindPage() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       if (awakeClip) { awakeClip.pause(); showAwake(); }
+      if (wakeLock && typeof wakeLock.release === 'function') {
+        const active = wakeLock;
+        wakeLock = null;
+        Promise.resolve(active.release()).catch(() => {});
+      }
       closeStream();
       stopSteer();
       cancelAllHolds();
@@ -869,6 +892,7 @@ function bindPage() {
     connect();
   });
   document.addEventListener('pointerdown', keepAwake);
+  document.addEventListener('click', keepAwake);
 }
 
 // Starts the page. remote-ask.js calls this once every script has loaded.

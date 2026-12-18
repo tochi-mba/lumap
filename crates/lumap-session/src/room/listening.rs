@@ -26,13 +26,32 @@ impl Runtime {
         let secs = now
             .saturating_duration_since(*self.born.get_or_insert(now))
             .as_secs_f64();
-        let level = [editor.jukebox.levels(), editor.ambient_sound.levels()]
+        let own_level = [editor.jukebox.levels(), editor.ambient_sound.levels()]
             .into_iter()
             .flatten()
             .map(|[l, r]| l.max(r))
             .fold(0.0, f32::max);
+        let (level, known) = if own_level >= 0.01 {
+            (own_level, song_beat(editor, secs))
+        } else if let Some(snap) = editor.last_outside.live_ear {
+            let known = (snap.known && snap.place.bpm > 0.0).then(|| {
+                let period = 60.0 / snap.place.bpm;
+                signals::KnownBeat {
+                    beat_at: secs - f64::from(snap.beat_phase) * period,
+                    bpm: snap.place.bpm as f32,
+                    in_bar: (snap.place.beats.max(0.0).floor() as u64 % 4) as u8,
+                    beats: snap.place.beats,
+                    bar_energy: Some(snap.bar_energy),
+                }
+            });
+            (snap.peak, known)
+        } else if let Some(outside_lvl) = editor.last_outside.level {
+            (outside_lvl, None)
+        } else {
+            (own_level, None)
+        };
         self.ear.hear(level, secs);
-        self.ear.know(song_beat(editor, secs));
+        self.ear.know(known);
         let mut out = LiveSignals {
             room_rgb: editor.game.active_lightbar.map(|c| f32::from(c) / 255.0),
             ..LiveSignals::default()

@@ -34,6 +34,9 @@ pub struct Settings {
     pub autosave_seconds: u64,
     /// Skip the welcome screen on launch.
     pub skip_welcome: bool,
+    /// Allow closing the window immediately while a live show is running.
+    #[serde(default)]
+    pub allow_close_during_show: bool,
     /// Explicit ffmpeg binary; empty means "search the PATH".
     pub ffmpeg_path: String,
     /// Phone remote port (`0` off).
@@ -635,6 +638,7 @@ impl Default for Settings {
             grid_divisions: 10,
             autosave_seconds: 10,
             skip_welcome: false,
+            allow_close_during_show: false,
             ffmpeg_path: String::new(),
             remote_port: 0,
             remote_host: String::new(),

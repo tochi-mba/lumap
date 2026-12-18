@@ -20,6 +20,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 #[path = "mixer_spatial.rs"]
 mod spatial;
+#[path = "mixer_sync.rs"]
+mod sync;
 use spatial::{step_towards, SpatialState};
 
 pub use super::sink::{decode_ffmpeg, CaptureSink, FfplaySink, PcmClip, PcmSink};
@@ -43,6 +45,8 @@ struct Song {
     fade_out: usize,
     paused: bool,
     flow: f32,
+    ramp_frames: f32,
+    underrun: bool,
     mixed: usize,
 }
 
@@ -144,12 +148,15 @@ impl MixerChannel {
         }
         let mut want = frames.min(song.end.saturating_sub(self.cursor));
         if song.paused {
-            want = want.min((song.flow * FLOW_FRAMES).ceil() as usize);
+            want = want.min((song.flow * song.ramp_frames).ceil() as usize);
         }
         let feed_ch = song.feed.channels().max(1);
         scratch.clear();
         scratch.resize(want * feed_ch, 0.0);
         let fed = song.feed.read_channels(scratch);
+        if !song.paused {
+            song.underrun = fed.frames < want && !fed.ended;
+        }
         for f in 0..fed.frames {
             let Some(song) = self.song.as_mut() else {
                 return;
@@ -162,8 +169,8 @@ impl MixerChannel {
                 feed_ch,
                 level,
             );
-            song.flow =
-                (song.flow + if song.paused { -1.0 } else { 1.0 } / FLOW_FRAMES).clamp(0.0, 1.0);
+            let step = 1.0 / song.ramp_frames.max(1.0);
+            song.flow = (song.flow + if song.paused { -step } else { step }).clamp(0.0, 1.0);
             song.mixed += 1;
             self.cursor += 1;
             step_towards(&mut self.gain, self.target_gain, &mut self.step_per_frame);
@@ -171,7 +178,7 @@ impl MixerChannel {
         if let Some(song) = self
             .song
             .as_mut()
-            .filter(|s| s.paused && s.flow * FLOW_FRAMES < 0.5)
+            .filter(|s| s.paused && s.flow * s.ramp_frames < 0.5)
         {
             song.flow = 0.0;
         }
@@ -366,6 +373,8 @@ impl MixerEngine {
             },
             paused: false,
             flow: 1.0,
+            ramp_frames: FLOW_FRAMES,
+            underrun: false,
             mixed: 0,
         });
         self.channels.push(ch);
@@ -374,16 +383,7 @@ impl MixerEngine {
 
     /// Holds song `id` where it is (`true`) or lets it play on. False when `id` is not a song.
     pub fn set_paused(&mut self, id: u64, paused: bool) -> bool {
-        let Some(song) = self
-            .channels
-            .iter_mut()
-            .find(|c| c.id == id && !c.finished)
-            .and_then(|c| c.song.as_mut())
-        else {
-            return false;
-        };
-        song.paused = paused;
-        true
+        self.set_soft_paused(id, paused, f64::from(FLOW_FRAMES) / f64::from(SAMPLE_RATE))
     }
 
     /// Moves song `id` to `seconds` into its file. False when `id` is not a song.

@@ -51,6 +51,15 @@ pub trait Voice: Send {
     fn set_paused(&mut self, _paused: bool) -> bool {
         false
     }
+    /// Soft-pauses or soft-resumes with a short micro-fade (`fade_secs`, typically 10-15 ms) to
+    /// prevent clicks/pops during A/V buffer holds. Defaults to [`Self::set_paused`].
+    fn set_soft_paused(&mut self, paused: bool, _fade_secs: f64) -> bool {
+        self.set_paused(paused)
+    }
+    /// True when the voice is currently stalled/buffering/underrunning while not paused.
+    fn is_buffering(&self) -> bool {
+        false
+    }
     /// Moves the song to `seconds` into its file without stopping it. Returns `false` when the
     /// player cannot: stop the voice and start another one there.
     fn seek(&mut self, _seconds: f64) -> bool {
@@ -337,6 +346,8 @@ struct FakeState {
     volumes: Vec<f64>,
     ramps: Vec<(f64, f64)>,
     pauses: Vec<bool>,
+    soft_pauses: Vec<(bool, f64)>,
+    stalled: bool,
     seeks: Vec<f64>,
     places: Vec<Place>,
     lowpasses: Vec<f64>,
@@ -443,6 +454,23 @@ impl FakeOut {
         self.state().pauses.clone()
     }
 
+    /// Every soft-pause `(paused, fade_secs)` request sent via [`Voice::set_soft_paused`].
+    #[must_use]
+    pub fn soft_pauses(&self) -> Vec<(bool, f64)> {
+        self.state().soft_pauses.clone()
+    }
+
+    /// Simulates audio buffering/underrun (`true`) or healthy playback (`false`).
+    pub fn set_stalled(&self, stalled: bool) {
+        self.state().stalled = stalled;
+    }
+
+    /// True while simulated audio buffering/underrun is active.
+    #[must_use]
+    pub fn is_stalled(&self) -> bool {
+        self.state().stalled
+    }
+
     /// Every place a voice was moved to with [`Voice::seek`], in order.
     #[must_use]
     pub fn seeks(&self) -> Vec<f64> {
@@ -540,6 +568,9 @@ impl Voice for FakeVoice {
         if let Some(held) = self.held {
             return Some(held);
         }
+        if self.out.state().stalled {
+            return None;
+        }
         let now = self.out.state().now;
         (now >= self.heard_from).then_some(self.play.from + (now - self.heard_from))
     }
@@ -584,6 +615,18 @@ impl Voice for FakeVoice {
         }
         self.out.state().pauses.push(paused);
         true
+    }
+
+    fn set_soft_paused(&mut self, paused: bool, fade_secs: f64) -> bool {
+        if self.out.fixed {
+            return false;
+        }
+        self.out.state().soft_pauses.push((paused, fade_secs));
+        self.set_paused(paused)
+    }
+
+    fn is_buffering(&self) -> bool {
+        !self.out.mute && self.held.is_none() && self.out.state().stalled
     }
 
     fn seek(&mut self, seconds: f64) -> bool {

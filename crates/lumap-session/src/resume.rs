@@ -111,7 +111,7 @@ impl WindowMatchReport {
             .collect();
         if !remapped.is_empty() {
             lines.push(format!(
-                "Display name changed — matched by size to {}.",
+                "Display name changed - matched by size to {}.",
                 remapped.join(", ")
             ));
         }

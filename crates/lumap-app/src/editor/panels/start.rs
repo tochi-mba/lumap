@@ -755,7 +755,7 @@ fn render_last_night_card(
         crate::theme::section_header(ui, "Continue last night");
         ui.add(
             egui::Label::new(
-                RichText::new(format!("{show} — last saved {when}"))
+                RichText::new(format!("{show} - last saved {when}"))
                     .family(crate::theme::strong_family())
                     .color(crate::theme::TOKENS.text),
             )
@@ -942,7 +942,7 @@ mod tests {
         h.run_steps(3);
         assert!(h.query_by_label("Continue last night").is_some());
         assert!(h
-            .query_by_label_contains("Friday Night — last saved")
+            .query_by_label_contains("Friday Night - last saved")
             .is_some());
         assert!(h
             .query_by_label_contains("Workspace: Perform · Master: 80% · Ambient: On · Cue: Sunset")

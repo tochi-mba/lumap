@@ -182,9 +182,9 @@ fn ears_status_banner(
         format!("Listening on {dev}…")
     } else if snap.listening_now {
         if snap.helper_running {
-            "Listening held — waiting for microphone to open…".into()
+            "Listening held - waiting for microphone to open…".into()
         } else {
-            "Hold active — no microphone helper is running yet.".into()
+            "Hold active - no microphone helper is running yet.".into()
         }
     } else if snap.follow_up_remaining_secs > 0.0 {
         format!(
@@ -193,9 +193,9 @@ fn ears_status_banner(
         )
     } else if snap.mic_open {
         if cfg.mic.push_to_talk {
-            "Microphone ready — hold \"Hold to talk\" to speak.".into()
+            "Microphone ready - hold \"Hold to talk\" to speak.".into()
         } else {
-            format!("Ready — say \"{wake}\" in your first three words.")
+            format!("Ready - say \"{wake}\" in your first three words.")
         }
     } else if snap.helper_available {
         "Local ear helper ready (microphone opens when listening).".into()
@@ -368,7 +368,7 @@ fn hold_to_talk_button(
             );
         } else if held_now {
             ui.label(
-                RichText::new("Release when finished — words still count for 0.5 s after.")
+                RichText::new("Release when finished - words still count for 0.5 s after.")
                     .color(crate::theme::SIGNAL)
                     .small(),
             );

@@ -309,6 +309,8 @@ pub struct Editor {
     pub ambient_sound: super::ambient_sound::AmbientSound,
     /// Hears the songs and the ambient sounds for the looks that move with the music.
     pub pulse: super::pulse::PulseFollower,
+    /// Latest snapshot of music played outside lumap (updated each [`Editor::hear_music`]).
+    pub last_outside: lumap_sources::now_playing::OutsideHearing,
     /// Reads picked songs and listens to the music for a show, in the background.
     pub maker: super::showmaker::ShowMaker,
     /// What it has finished that waits for a show to be over ([`Editor::new_show_note`]).
@@ -388,6 +390,8 @@ pub struct Editor {
     pub remote_assistant: Option<serde_json::Value>,
     /// Pending assistant prompts queued by the phone remote UI.
     pub pending_phone_assistant: Vec<lumap_control::web::RemoteCommand>,
+    /// Authoritative show A/V sync clock coordinator and mutual buffer hold.
+    pub av_sync: av_sync::AvSyncCoordinator,
     /// Active pre-show countdown waiting to fire GO.
     pub countdown: Option<music::ActiveCountdown>,
     /// A setlist's countdown to its next show, while one runs: seconds left, seconds in all
@@ -564,6 +568,7 @@ impl Editor {
             jukebox: super::jukebox::Jukebox::default(),
             ambient_sound: super::ambient_sound::AmbientSound::default(),
             pulse: super::pulse::PulseFollower::default(),
+            last_outside: lumap_sources::now_playing::OutsideHearing::default(),
             maker: super::showmaker::ShowMaker::default(),
             waiting: new_show::Waiting::default(),
             ambient: lumap_core::ambient::Flow::new(),
@@ -599,6 +604,7 @@ impl Editor {
             ambient_lint: std::collections::HashMap::new(),
             remote_assistant: None,
             pending_phone_assistant: Vec::new(),
+            av_sync: av_sync::AvSyncCoordinator::new(),
             countdown: None,
             setlist_countdown: None,
             last_go: None,
@@ -684,6 +690,7 @@ pub mod ambient_presence;
 pub mod ambient_room;
 pub mod ambient_snapshots;
 pub mod ambient_studio;
+pub mod av_sync;
 mod beat;
 pub mod bedside_dock;
 mod camera_zones;
@@ -752,6 +759,7 @@ pub mod try_out;
 mod wall_check;
 pub mod wall_says;
 pub mod widget_publish;
+pub use av_sync::{AvSyncCoordinator, AvSyncPhase, AvSyncStep, ShowAvSyncMode};
 pub use music::{Transport, CROSSFADE};
 pub use readiness::{CameraFreeFix, CameraFreeIssue, Check, Fix, PlacedReport, Readiness};
 pub use selection::SelectionSet;

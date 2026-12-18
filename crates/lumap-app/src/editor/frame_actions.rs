@@ -35,7 +35,6 @@ impl LumapApp {
     /// Runs the actions the panels asked for (they cannot borrow the app themselves).
     #[allow(clippy::too_many_lines)]
     pub(super) fn run_actions(&mut self, actions: panels::Actions, ctx: &egui::Context) {
-        let _ = ctx;
         self.run_preference_actions(&actions);
         self.run_camera_actions(&actions);
         self.run_lab_check_actions(&actions, Instant::now());
@@ -627,6 +626,18 @@ impl LumapApp {
             self.panels.home = false;
             self.set_initial_workspace();
         }
+        if let Some(answer) = actions.live_close_answer {
+            match answer {
+                panels::LiveCloseAnswer::KeepRunning => {
+                    self.panels.live_close_open = false;
+                    self.panels.live_close_dont_ask = false;
+                    self.live.close_of_show = super::live::CloseOfShow::Running;
+                }
+                panels::LiveCloseAnswer::StopAndClose { dont_ask_again } => {
+                    self.agree_to_stop_live_show(ctx, dont_ask_again);
+                }
+            }
+        }
         if let Some(choice) = actions.resolve_pending {
             match choice {
                 panels::PendingChoice::Save => {
@@ -653,9 +664,49 @@ impl LumapApp {
                 }
                 panels::PendingChoice::Cancel => {
                     self.panels.leave_home_after_pending = false;
+                    if self.editor.pending == Some(Pending::Close) && self.editor.show_mode {
+                        self.live.close_of_show = super::live::CloseOfShow::Running;
+                    }
                     self.editor.resolve_pending(false);
                 }
             }
+        }
+    }
+
+    /// Confirms stopping a live show to close: optionally persists `allow_close_during_show`,
+    /// respects active recordings, and runs the unsaved-changes check before closing.
+    fn agree_to_stop_live_show(&mut self, ctx: &egui::Context, dont_ask_again: bool) {
+        self.panels.live_close_open = false;
+        self.panels.live_close_dont_ask = false;
+        if dont_ask_again {
+            self.settings.allow_close_during_show = true;
+            self.settings.save();
+        }
+        self.live.close_of_show = super::live::CloseOfShow::Agreed;
+        if self.record.active() {
+            let now = Instant::now();
+            self.record.stop(std::time::Duration::ZERO, now);
+            self.live.record_next = None;
+            self.live.closing = Some(now);
+            self.editor.status = "Finishing the recording, then closing.".into();
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            return;
+        }
+        self.editor.write_kept(f64::INFINITY);
+        if !self.editor.dirty {
+            self.leave_lights_on();
+        }
+        self.remember_window_size(ctx, Instant::now(), true);
+        if self.editor.dirty {
+            if self.editor.pending.is_none() {
+                self.editor.pending = Some(Pending::Close);
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        } else {
+            self.editor.drop_autosave();
+            self.close_confirmed = true;
+            self.editor.osc = None;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
 

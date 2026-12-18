@@ -41,6 +41,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends libasound2-dev
       - run: cargo run -p xtask -- file-lengths
+      - run: cargo run -p xtask -- check-em-dashes
       - run: cargo run -p xtask -- check-platforms
       - run: cargo run -p xtask -- check-docs
       - run: cargo run -p xtask -- check-platforms-isolation

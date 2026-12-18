@@ -6,12 +6,16 @@
 
 use crate::live_input::camera::CameraBackend;
 use crate::source_set::{camera_shown, SourceCore};
+
+#[path = "content_thread_meta.rs"]
+mod meta;
 use crate::{
     ambient_post, room_light, AudioPulse, Frame, FrameSource, SongPlace, SourceError, Standby,
 };
 use lumap_core::illusion::IllusionViewpoint;
 use lumap_core::project::{Output, Project, Source, SourceKind, Surface};
 use lumap_core::sun::SunLocation;
+use meta::SourceMeta;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -77,6 +81,8 @@ pub(crate) struct MirrorState {
     pub playhead_map: HashMap<String, (f64, Option<f64>)>,
     pub outside_peak_val: Option<f32>,
     pub late_sources: Vec<String>,
+    pub buffering_ids: HashSet<String>,
+    pub error_map: HashMap<String, String>,
 }
 
 pub(crate) struct ContentSnapshot {
@@ -141,45 +147,6 @@ struct WorkerResult {
     memo: Option<ambient_post::PostMemo>,
     frame: Option<Arc<Frame>>,
     elapsed_ms: f32,
-}
-
-struct SourceMeta {
-    is_live: bool,
-    behind: f64,
-    standby: Option<Standby>,
-    playhead: Option<(f64, Option<f64>)>,
-    outside_peak: Option<f32>,
-}
-
-impl SourceMeta {
-    fn of(src: &dyn FrameSource) -> Self {
-        Self {
-            is_live: src.is_live(),
-            behind: src.behind(),
-            standby: src.standby(),
-            playhead: src.playhead(),
-            outside_peak: src.outside_peak(),
-        }
-    }
-
-    fn record_into(&self, state: &mut MirrorState, id: &str) {
-        state.known_ids.insert(id.to_string());
-        if self.is_live {
-            state.live_ids.insert(id.to_string());
-        }
-        if self.behind > 0.0 {
-            state.behind_map.insert(id.to_string(), self.behind);
-        }
-        if let Some(st) = &self.standby {
-            state.standby_map.insert(id.to_string(), st.clone());
-        }
-        if let Some(ph) = self.playhead {
-            state.playhead_map.insert(id.to_string(), ph);
-        }
-        if let Some(pk) = self.outside_peak {
-            state.outside_peak_val = Some(state.outside_peak_val.map_or(pk, |cur| cur.max(pk)));
-        }
-    }
 }
 
 struct InFlightMeta {
@@ -285,6 +252,8 @@ impl ContentMirror {
         self.state.behind_map.remove(id);
         self.state.standby_map.remove(id);
         self.state.playhead_map.remove(id);
+        self.state.buffering_ids.remove(id);
+        self.state.error_map.remove(id);
     }
 
     pub(crate) fn prepare_reload(

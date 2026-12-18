@@ -239,6 +239,10 @@ impl Editor {
             self.invalidate_frame_scenes();
         }
         let moved = self.tick_cues(now) + usize::from(self.tick_master_fade(now));
+        let cur_src_time = self.sources.time();
+        if let Some(held) = self.av_sync.held_source_time(cur_src_time) {
+            self.sources.set_time(held);
+        }
         let before = self.ambient.look();
         let before_night = self.night_status();
         self.tick_ambient(now);

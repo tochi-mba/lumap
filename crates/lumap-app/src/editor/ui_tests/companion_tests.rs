@@ -274,6 +274,15 @@ fn settings_claude_key_and_companion_card_cost_and_queue_are_visible() {
     h.state_mut().live.assistant.today_cost_usd = 0.0012;
     h.state_mut().panels.companion_today_usd = 0.0012;
     h.state_mut().editor.companion.tell.claude_key_override = Some(true);
+    h.state_mut().live.assistant.pending_approval =
+        Some(crate::editor::assistant::PendingApproval {
+            id: "a1".into(),
+            action: "lumap_command".into(),
+            summary: "Step 1".into(),
+            uses_photo: false,
+            diff: Vec::new(),
+            ghost: Vec::new(),
+        });
     h.state_mut()
         .editor
         .companion
@@ -297,9 +306,11 @@ fn settings_claude_key_and_companion_card_cost_and_queue_are_visible() {
     assert!(h.query_by_label("Test").is_some());
     assert!(h.query_by_label("Forget").is_some());
     assert!(h.query_by_label("Companion model").is_some());
-    assert!(h.query_by_label("Companion day limit").is_some());
-    assert!(h
-        .query_by_label("Today's Claude cost: $0.0012 / $0.25")
-        .is_some());
+    assert!(h.query_all_by_label("Companion day limit").next().is_some());
+    assert_eq!(
+        h.query_all_by_label("Today's Claude cost: $0.0012 / $0.25")
+            .count(),
+        2
+    );
     click(&mut h, "Close settings");
 }

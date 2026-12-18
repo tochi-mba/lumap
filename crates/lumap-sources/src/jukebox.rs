@@ -32,6 +32,10 @@ const DRIFT: f64 = 0.08;
 const NEAR_END: f64 = 1.0;
 /// How long the music takes to fall silent on a blackout, and to come back, in seconds.
 pub const MUTE_RAMP: f64 = 0.4;
+/// Micro-fade length (seconds) used for A/V sync soft-pause/resume to avoid pops.
+pub const SOFT_PAUSE_FADE: f64 = 0.012;
+/// Drift threshold (seconds) when strict A/V lock is active.
+pub const STRICT_DRIFT: f64 = 0.02;
 
 /// One song sounding.
 struct Sounding {
@@ -123,6 +127,10 @@ pub struct Jukebox {
     volume: f64,
     /// Where on its timeline the music is held, while it is.
     paused: Option<f64>,
+    /// True when the current pause was triggered by A/V sync buffer hold rather than the user.
+    soft_paused: bool,
+    /// When true, [`Jukebox::drift`] tracks audio tightly within [`STRICT_DRIFT`].
+    strict_sync: bool,
     /// Silent for a blackout: the music runs on, at no level.
     muted: bool,
     /// The clock time until which it makes room for something else ([`Jukebox::dip`]).
@@ -158,6 +166,8 @@ impl Jukebox {
             last: 0.0,
             volume: 1.0,
             paused: None,
+            soft_paused: false,
+            strict_sync: false,
             muted: false,
             dip: None,
             voice_ducked: false,
@@ -338,6 +348,45 @@ impl Jukebox {
         self.paused.is_some()
     }
 
+    /// True while the music is held by an A/V sync soft-pause (not a user pause).
+    pub fn soft_paused(&self) -> bool {
+        self.paused.is_some() && self.soft_paused
+    }
+
+    /// Enables tighter drift correction (`<= 20 ms`) for strict A/V lock mode.
+    pub fn set_strict_sync(&mut self, strict: bool) {
+        self.strict_sync = strict;
+    }
+
+    /// True when an active sounding voice reports buffering/underrun while unpaused.
+    #[must_use]
+    pub fn is_buffering(&self) -> bool {
+        self.origin.is_some()
+            && self.paused.is_none()
+            && self.sounding.iter().any(|s| s.voice.is_buffering())
+    }
+
+    /// Authoritative timeline position reported directly by the newest active voice, if any.
+    #[must_use]
+    pub fn authoritative_position(&self) -> Option<f64> {
+        if self.origin.is_none() || self.paused.is_some() {
+            return None;
+        }
+        let leader = self.sounding.iter().rev().find(|s| s.checked)?;
+        let pos = leader.voice.position()?;
+        if pos + NEAR_END >= leader.segment.end {
+            return None;
+        }
+        Some((leader.segment.start + pos).max(0.0))
+    }
+
+    /// Snaps the jukebox timeline origin so `position(now)` equals `audio_pos`.
+    pub fn sync_origin_to(&mut self, audio_pos: f64, now: f64) {
+        if self.origin.is_some() && self.paused.is_none() && audio_pos.is_finite() {
+            self.origin = Some(now - audio_pos.max(0.0));
+        }
+    }
+
     /// Where the music is on its timeline at clock time `now`, in seconds, while it plays.
     pub fn position(&self, now: f64) -> Option<f64> {
         let origin = self.origin?;
@@ -406,21 +455,48 @@ impl Jukebox {
         self.done.clear();
         self.origin = None;
         self.paused = None;
+        self.soft_paused = false;
     }
 
     /// Holds the music where it is at clock time `now`. Songs stay as they are when the player
     /// can hold them; otherwise they stop, and start again there on [`Jukebox::resume`]. False
     /// when no music plays or it is held already.
     pub fn pause(&mut self, now: f64) -> bool {
-        let (Some(origin), None) = (self.origin, self.paused) else {
+        if self.paused.is_some() {
+            // Promote a buffer soft-pause into an explicit user pause.
+            if self.soft_paused {
+                self.soft_paused = false;
+                return true;
+            }
+            return false;
+        }
+        self.hold_inner(now, None)
+    }
+
+    /// Soft-pauses the music with a short micro-fade (`fade_secs`, typically 10-15 ms) for A/V
+    /// buffer holds. Marked distinct from a user pause so [`Self::soft_resume`] never overrides
+    /// a manual pause.
+    pub fn soft_pause(&mut self, now: f64, fade_secs: f64) -> bool {
+        if self.paused.is_some() {
+            return false;
+        }
+        self.hold_inner(now, Some(fade_secs))
+    }
+
+    fn hold_inner(&mut self, now: f64, soft_fade: Option<f64>) -> bool {
+        let Some(origin) = self.origin else {
             return false;
         };
         self.last = now;
         self.close_span();
         self.paused = Some((now - origin).max(0.0));
+        self.soft_paused = soft_fade.is_some();
         let mut held = true;
         for s in &mut self.sounding {
-            held &= s.voice.set_paused(true);
+            held &= match soft_fade {
+                Some(fade) => s.voice.set_soft_paused(true, fade),
+                None => s.voice.set_paused(true),
+            };
         }
         if !held {
             self.sounding.clear();
@@ -431,9 +507,23 @@ impl Jukebox {
     /// Lets held music play on from where it was held, at clock time `now`. False when it is
     /// not held.
     pub fn resume(&mut self, now: f64) -> bool {
+        self.release_inner(now, None)
+    }
+
+    /// Releases an A/V sync soft-pause with a short micro-fade (`fade_secs`). Does nothing if
+    /// the pause was requested by the user.
+    pub fn soft_resume(&mut self, now: f64, fade_secs: f64) -> bool {
+        if !self.soft_paused {
+            return false;
+        }
+        self.release_inner(now, Some(fade_secs))
+    }
+
+    fn release_inner(&mut self, now: f64, soft_fade: Option<f64>) -> bool {
         let Some(at) = self.paused.take() else {
             return false;
         };
+        self.soft_paused = false;
         self.last = now;
         self.origin = Some(now - at);
         self.span = Some(Span {
@@ -441,7 +531,14 @@ impl Jukebox {
             songs: None,
         });
         for s in &mut self.sounding {
-            s.voice.set_paused(false);
+            match soft_fade {
+                Some(fade) => {
+                    s.voice.set_soft_paused(false, fade);
+                }
+                None => {
+                    s.voice.set_paused(false);
+                }
+            }
         }
         true
     }
@@ -767,7 +864,12 @@ impl Jukebox {
             return None;
         }
         let behind = t - (leader.segment.start + position);
-        (behind.abs() > DRIFT && behind.abs() <= LONGEST_LEAD).then_some(behind)
+        let threshold = if self.strict_sync {
+            STRICT_DRIFT
+        } else {
+            DRIFT
+        };
+        (behind.abs() > threshold && behind.abs() <= LONGEST_LEAD).then_some(behind)
     }
 }
 

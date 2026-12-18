@@ -581,7 +581,7 @@ mod tests {
                 load_secret(&target).ok().flatten().as_deref(),
                 Some("sk-test-roundtrip")
             );
-            delete_secret(&target).unwrap();
+            assert_eq!(delete_secret(&target), Ok(()));
             assert_eq!(load_secret(&target).ok().flatten(), None);
         }
     }

@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-15
-related: [show-maker.md, self-running-list.md]
+updated: 2026-12-18
+related: [show-maker.md, self-running-list.md, go-live.md]
 ---
 # Music
 
@@ -14,6 +14,30 @@ the cues, to hear the order and the fades. GO on the first cue starts the music;
 cue of a list that runs itself moves the music to that cue's place, so the two stay together.
 lumap listens for where the sound really is and makes the cues wait when a song starts late, so
 pictures land on the beat they were made for.
+
+Tick **React to any music this computer plays** to let audio-reactive looks, locked looks, the
+Audio scope, and the Now Playing panel follow whatever Spotify, a browser, or another app plays
+through your speakers on Windows (lumap listens only while this is on, and the sound is never
+saved or sent). lumap's own songs still take over whenever they play. If an app blocks its
+sound from being heard while the volume meter moves, lumap shows *This app does not let its
+sound be heard* and falls back to the level meter.
+
+## Audio and video sync
+
+While soundtrack audio plays and is healthy, its playback clock drives cues, surface videos, and
+beat-locked visuals (targeting `<= 20 ms` drift over long shows without accumulating frame-time
+error). On `GO` or a cue jump, active cue videos pre-warm together behind a bounded `2.0 s`
+pre-roll barrier (*Syncing audio & video...*) so audio and surface films start together on frame 0.
+
+Two sync modes are available (stored per show with no file-format change):
+
+- **Keep audio and video locked (wait on buffer)** (default): if audio buffers or stalls, the show
+  clock, videos, cues, and beat-locked visuals wait (*Waiting for audio...*). If any active cue
+  video stalls past a short `120 ms` grace window, audio soft-pauses with a `12 ms` micro-fade to
+  avoid pops and waits (*Waiting for <source>...*) until the decoder catches up, up to an `8 s`
+  safety cap so a broken file reports an error instead of deadlocking the show.
+- **Never pause audio (live DJ)**: audio keeps playing smoothly if a video stalls, and the video
+  re-seeks to the live audio position when it recovers.
 
 Songs are played by `ffplay`, which comes with ffmpeg and is looked for beside the ffmpeg lumap
 uses (`LUMAP_FFPLAY` names another). The check before going live says when it is missing or a

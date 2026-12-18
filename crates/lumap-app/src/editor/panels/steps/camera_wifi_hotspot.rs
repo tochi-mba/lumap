@@ -1,4 +1,4 @@
-//! Tab 1 of `Wi-Fi cameras`: "Camera hotspot (Wi-Fi)" — already-connected fast path,
+//! Tab 1 of `Wi-Fi cameras`: "Camera hotspot (Wi-Fi)" - already-connected fast path,
 //! nearby Wi-Fi scan grouped into Likely cameras + filterable Other nearby Wi-Fi,
 //! adapter selector with safety guards, inline WPA2 password drawer (`Use 12345678`),
 //! and automatic gateway probing with 1-frame preview or plain-English failure diagnostics.

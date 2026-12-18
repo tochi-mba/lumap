@@ -43,6 +43,7 @@ A projector's brightness
 A quarter turn
 A second camera
 A short tap on both motors
+A show is running
 A surface shown or hidden
 A tile's menu
 Above
@@ -113,6 +114,7 @@ All round
 All surfaces (stage)
 Allow
 Allow AI to access live camera
+Allow closing while a show is running
 Allow internet addresses outside my home network
 Allow internet fetch (opt-in)
 Allow photos & approve
@@ -362,7 +364,6 @@ Cinema
 Circle
 Circle / B
 Classic
-Claude key
 Clean projector
 Clear
 Clear ambient
@@ -563,6 +564,7 @@ Documentation
 Does not see it
 Dome over Your Mug
 Dome size
+Don't ask again while a show is running
 Done
 Done in the open show
 Done placing
@@ -923,6 +925,7 @@ Jump to pin
 Just now
 Kaleidoscope
 Keep all ... separate
+Keep audio and video locked (wait on buffer)
 Keep away from pin
 Keep game window focused
 Keep it
@@ -936,6 +939,7 @@ Keep look
 Keep my connection
 Keep my surface content
 Keep playing
+Keep running
 Keep the camera open
 Keep the scene off
 Keep the song's beat
@@ -1030,6 +1034,7 @@ Live camera reaction
 Live camera video feed
 LIVE Fullscreen
 Live input
+Live shows
 LIVE, not full screen
 Living room
 Loading the scan...
@@ -1070,6 +1075,7 @@ Loud Buzz (12 Hz)
 Low
 Low laptop battery threshold
 LS
+lumap listens only while this is on. The sound is never saved or sent.
 LYRICS
 Made
 Main
@@ -1189,6 +1195,7 @@ Neon
 Neon Cyan
 Neutral
 Never
+Never pause audio (live DJ)
 Never speaks
 New / open show
 New Empty Room
@@ -1497,6 +1504,7 @@ Re-aligning the scans to the camera...
 Re-enable key
 Reach
 Reach (px)
+React to any music this computer plays
 React to game events
 Read-only (show live)
 Reading
@@ -1955,6 +1963,7 @@ Stop playlist
 Stop recording
 Stop remote
 Stop scanning
+Stop show & close
 Stop speaker setup and keep current assignments
 Stop the check
 Stop the playlist first
@@ -1989,6 +1998,7 @@ Switch it on
 Switch margin
 Switch to Projector view
 Sync with scene
+Syncing audio & video...
 SYSTEM
 Take it away
 Take it off the room
@@ -2053,6 +2063,7 @@ Their left stick, when it changes
 THEN DO
 Then go on by itself
 Thinking
+This app does not let its sound be heard
 This file is missing
 This list
 This piece's style, backdrop dimming and sound
@@ -2071,7 +2082,6 @@ Tint
 Title
 TO DO
 TODAY
-Today's Claude cost: $0.00 / $0.25
 Toggle confirm on stick release
 Toggle freeze followers in Focus
 Toggle grab carry shimmer
@@ -2196,10 +2206,9 @@ Volume
 VU: no meter
 Waiting
 Waiting for a control
-Waiting for connected AI (falls back after 15 s)...
+Waiting for audio...
 Waiting for the camera...
 Waiting for wall
-Waiting in queue...
 Waiting to join
 Waiting: not triggered yet
 Wake
@@ -2263,6 +2272,7 @@ When ambient turns off
 When morning starts
 When music
 When music stops
+When off, lumap asks before closing during a live show.
 When someone comes in
 When someone comes in, put up
 When someone walks into

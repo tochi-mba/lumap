@@ -26,6 +26,18 @@ pub enum PendingChoice {
     Cancel,
 }
 
+/// The user's choice in the live-show close confirmation modal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LiveCloseAnswer {
+    /// Keep the live show running.
+    KeepRunning,
+    /// Stop the show and continue closing (optionally remembering not to ask again).
+    StopAndClose {
+        /// Persist `allow_close_during_show = true` when checked.
+        dont_ask_again: bool,
+    },
+}
+
 /// Things the panels ask the app to do; the app runs them after the frame.
 #[derive(Debug, Default)]
 #[allow(clippy::struct_excessive_bools)]
@@ -68,6 +80,10 @@ pub struct Actions {
     pub resolve_pending: Option<PendingChoice>,
     /// Show (true) or skip (false) the start page when lumap opens.
     pub start_page: Option<bool>,
+    /// Allow closing immediately while a live show is running (Settings switch).
+    pub allow_close_during_show: Option<bool>,
+    /// User answer from the "A show is running" close confirmation modal.
+    pub live_close_answer: Option<LiveCloseAnswer>,
     /// Leave the start page for the editor.
     pub leave_home: bool,
     /// New ffmpeg path to remember and use.
@@ -567,6 +583,10 @@ pub struct PanelState {
     pub claude_key_job: Option<std::sync::mpsc::Receiver<settings::settings_claude::ClaudeKeyJob>>,
     /// Today's Claude spend mirrored from `LiveState.assistant` for Settings display.
     pub companion_today_usd: f64,
+    /// The live-show close confirmation modal is open.
+    pub live_close_open: bool,
+    /// Checkbox state in the live-show close confirmation modal.
+    pub live_close_dont_ask: bool,
     /// State of the "It looks wrong" diagnostic helper window.
     pub looks_wrong: looks_wrong::LooksWrongState,
 }
@@ -700,6 +720,8 @@ impl Default for PanelState {
             claude_key_status: None,
             claude_key_job: None,
             companion_today_usd: 0.0,
+            live_close_open: false,
+            live_close_dont_ask: false,
             looks_wrong: looks_wrong::LooksWrongState::default(),
         }
     }

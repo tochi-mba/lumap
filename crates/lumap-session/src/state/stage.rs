@@ -273,8 +273,8 @@ impl Editor {
         }
     }
 
-    /// Publishes current editor edits onto held projector outputs and refreshes the frozen
-    /// snapshots while keeping Hold Wall active.
+    /// Publishes current editor edits onto held projector outputs immediately, without a fade,
+    /// and refreshes the frozen snapshots while keeping Hold Wall active.
     pub fn push_to_wall(&mut self) {
         self.invalidate_frame_scenes();
         self.stage.held_scenes.clear();
@@ -482,19 +482,29 @@ mod tests {
             Arc::ptr_eq(&held_before, &held_after_edit),
             "Hold Wall must keep projector output frozen on the snapshot"
         );
-        assert!(
-            held_after_edit.draws.len()
-                > crate::helpers::scene_for(&mut e, &out_id)
-                    .unwrap()
-                    .draws
-                    .len()
-        );
+        let live_after_edit_draws = crate::helpers::scene_for(&mut e, &out_id)
+            .unwrap()
+            .draws
+            .len();
+        assert!(held_after_edit.draws.len() > live_after_edit_draws);
 
-        // Push to wall publishes the edit.
+        // Push to wall publishes the edit immediately without a fade and keeps the wall held.
         e.push_to_wall();
         assert!(e.status.contains("immediately"));
+        assert!(e.stage_state().wall_held);
         let pushed = e.output_scene(&out_id).unwrap();
         assert!(!Arc::ptr_eq(&held_before, &pushed));
+        assert_eq!(pushed.draws.len(), live_after_edit_draws);
+
+        // Subsequent edits remain private until pushed again or resumed.
+        e.edit(|p| {
+            if let Some(s) = p.surface_mut(&surf_id) {
+                s.visible = true;
+            }
+        });
+        let still_pushed = e.output_scene(&out_id).unwrap();
+        assert!(Arc::ptr_eq(&pushed, &still_pushed));
+        assert_eq!(still_pushed.draws.len(), live_after_edit_draws);
 
         // Blackout overrides Hold Wall immediately for safety.
         e.edit(|p| p.blackout = true);

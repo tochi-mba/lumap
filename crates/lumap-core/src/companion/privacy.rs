@@ -157,7 +157,7 @@ impl EarsGate {
         match self {
             Self::Allowed => "Ready.",
             Self::CompanionOff => "AI Companion is turned off.",
-            Self::PrivateTier => "Off in Private mode — nothing listens, nothing is saved.",
+            Self::PrivateTier => "Off in Private mode - nothing listens, nothing is saved.",
             Self::MicOff => "Microphone is turned off.",
             Self::Muted => "Microphone is muted.",
             Self::ShowPaused => "Paused while a show is running.",

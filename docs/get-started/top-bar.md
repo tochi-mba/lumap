@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-18
 related: [window.md, ../reference/shortcuts.md]
 ---
 # The top bar and the command palette
@@ -65,7 +65,7 @@ top of its page. If you are editing and the wall does not change, look here firs
 
 Change the show without anybody seeing you work. *Hold the wall*, in the output pill, freezes what every
 projector shows. Your changes then stay on the canvas. When you like them, *Send to the wall*
-puts them on the wall, and the wall stays held for the next change. *Let it follow again* ends the hold:
+puts them on the wall immediately, without a fade, and the wall stays held for the next change. *Let it follow again* ends the hold:
 from then on every change shows on the wall at once. While the wall is held, the output pill says
 `HOLDING WALL` and the bar above the canvas says *Wall held*. A blackout still works.
 

@@ -38,9 +38,9 @@ pub struct SourceSet {
     room_meshes: HashMap<String, Arc<lumap_core::warp::WarpMesh>>,
     /// The computer's sound meter read without a widget, while the show asks for it (see
     /// [`SourceSet::listen_outside`]).
-    outside: crate::now_playing::OutsideMeter,
+    pub(crate) outside: crate::now_playing::OutsideMeter,
     /// Optional background `lumap-content` thread owning `core` off the frame loop.
-    content: Option<ContentMirror>,
+    pub(crate) content: Option<ContentMirror>,
 }
 
 /// The camera a camera source shows: the one it names, or the show's camera when it names none
@@ -899,30 +899,6 @@ impl SourceSet {
                 .filter_map(|s| s.outside_peak())
                 .reduce(f32::max)
         }
-    }
-
-    /// Keeps the computer's sound meter open (`on`) for [`SourceSet::hear_outside`].
-    pub fn listen_outside(&mut self, on: bool) {
-        self.outside.set_open(on);
-    }
-
-    /// Opens the meter [`SourceSet::listen_outside`] keeps on `feed` instead of the system's.
-    pub fn listen_outside_with(&mut self, feed: Box<dyn live_input::now_playing::MediaFeed>) {
-        self.outside.open_with(feed);
-    }
-
-    /// True while the meter [`SourceSet::listen_outside`] keeps is open.
-    #[must_use]
-    pub fn listens_outside(&self) -> bool {
-        self.outside.is_open()
-    }
-
-    /// How loud the computer's sound output is.
-    pub fn hear_outside(&mut self) -> Option<f32> {
-        if let Some(peak) = self.outside_peak() {
-            return Some(peak);
-        }
-        self.outside.read()
     }
 
     /// What the music was doing at the last [`SourceSet::set_audio_pulse`].

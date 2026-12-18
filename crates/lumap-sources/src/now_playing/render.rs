@@ -13,13 +13,16 @@ use lumap_core::project::{NowPlaying, NowPlayingStyle};
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
-/// Smoothed real-time audio envelope and bar trail driving the visualizer and disc spin.
+/// Smoothed real-time audio envelope, bar trail, and optional 16-band spectrum driving the
+/// visualizer and disc spin.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct AudioMotion {
     /// Current normalized audio peak envelope in `0.0..=1.0`.
     pub env: f32,
     /// Circular/shift peak trail (`levels[0]` is newest, expanding outward from center).
     pub levels: [f32; 18],
+    /// Real sixteen-band spectrum (`40 Hz .. 12 kHz`) when live samples are available.
+    pub bands: Option<crate::bands::Bands>,
 }
 
 #[derive(Clone, Copy)]
@@ -366,7 +369,11 @@ fn draw_titles(
 
 fn draw_header(c: &mut Canvas, ctx: &DrawCtx<'_>, cache: &mut DrawCache, p: &Plan) {
     let track = ctx.reading.track.as_ref();
-    let live_audio = ctx.motion.env > 0.025;
+    let bands_active = ctx
+        .motion
+        .bands
+        .is_some_and(|b| b.iter().any(|&v| v > 0.025));
+    let live_audio = ctx.motion.env > 0.025 || bands_active;
     let is_playing = track.is_some_and(|tr| tr.playing) || (track.is_none() && live_audio);
     let has_active = track.is_some() || live_audio;
     if let Some(art) = p.art {
@@ -395,7 +402,11 @@ fn draw_visualizer(c: &mut Canvas, ctx: &DrawCtx<'_>, box_rect: [f32; 4]) -> f32
     let retro = ctx.look.style == NowPlayingStyle::Retro;
     let track = ctx.reading.track.as_ref();
     let playing = track.is_some_and(|tr| tr.playing);
-    let live_audio = ctx.motion.env > 0.02;
+    let bands_active = ctx
+        .motion
+        .bands
+        .is_some_and(|b| b.iter().any(|&v| v > 0.02));
+    let live_audio = ctx.motion.env > 0.02 || bands_active;
     let seg = 6.0 * u;
 
     for k in 0..bars {
@@ -403,24 +414,33 @@ fn draw_visualizer(c: &mut Canvas, ctx: &DrawCtx<'_>, box_rect: [f32; 4]) -> f32
         let frac = fk / (bars - 1) as f32;
         let dist = ((fk - 8.5).abs() * 2.0).round() as usize;
         let peak_trail = ctx.motion.levels[dist.min(17)];
-        let amp = if live_audio {
+        let (amp, bar_energy) = if let Some(bands) = ctx.motion.bands {
+            let at = frac * (crate::bands::BANDS - 1) as f32;
+            let idx = (at.floor() as usize).min(crate::bands::BANDS - 2);
+            let f = at - idx as f32;
+            let b = (bands[idx] * (1.0 - f) + bands[idx + 1] * f).clamp(0.0, 1.0);
+            ((0.08 + b * 0.92).clamp(0.08, 1.0), b)
+        } else if live_audio {
             let ripple = 0.72 + 0.28 * (phase * 4.0 + fk * 0.85).sin();
             let shape = 1.0 - 0.18 * (fk - 8.5).abs() / 8.5;
-            (0.10 + peak_trail * 0.92 * shape * ripple).clamp(0.10, 1.0)
+            (
+                (0.10 + peak_trail * 0.92 * shape * ripple).clamp(0.10, 1.0),
+                peak_trail,
+            )
         } else if playing {
             let breath = 0.5 + 0.5 * (phase * 2.0 + fk * 0.65).sin();
-            0.14 + 0.10 * breath
+            (0.14 + 0.10 * breath, 0.0)
         } else if track.is_some() {
-            0.12 + 0.04 * (phase + fk * 0.45).sin()
+            (0.12 + 0.04 * (phase + fk * 0.45).sin(), 0.0)
         } else {
-            0.08 + 0.03 * (phase + fk * 0.35).sin()
+            (0.08 + 0.03 * (phase + fk * 0.35).sin(), 0.0)
         };
         let bh = (height * amp).max(4.0 * u);
         let cx = x0 + (fk + 0.5) * step;
         let col = mix(ctx.pal.accent, ctx.pal.secondary, frac);
         let active = live_audio || playing;
         let alpha = if active {
-            0.55 + 0.40 * peak_trail.max(if playing { 0.35 } else { 0.0 })
+            0.55 + 0.40 * bar_energy.max(if playing { 0.35 } else { 0.0 })
         } else {
             0.38
         };

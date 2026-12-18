@@ -1,7 +1,7 @@
 //! Modal prompts.
 
 use super::super::{Editor, Pending};
-use super::{Actions, PanelState, PendingChoice, SHORTCUTS};
+use super::{Actions, LiveCloseAnswer, PanelState, PendingChoice, SHORTCUTS};
 use eframe::egui::{self, RichText};
 
 #[path = "../help_topics.rs"]
@@ -26,6 +26,9 @@ pub fn dialogs(
     help_topics::sheet(ctx);
     super::steps::game_kit::dialog(ctx, editor, state, actions);
     super::delete_room::sheet(ctx, &mut state.ask_delete_room, actions);
+    if state.live_close_open && editor.pending.is_none() {
+        live_close_modal(ctx, state, actions);
+    }
     if let Some(auto) = editor.recovery.clone() {
         #[derive(Clone)]
         struct CachedAge {
@@ -304,5 +307,40 @@ pub fn dialogs(
             state.save_mapping_open = false;
             state.mapping_focus_pending = false;
         }
+    }
+}
+
+/// Modal shown when closing the window during a live show and `allow_close_during_show` is off.
+fn live_close_modal(ctx: &egui::Context, state: &mut PanelState, actions: &mut Actions) {
+    let max_w = (ctx.content_rect().width() - 48.0).clamp(280.0, 440.0);
+    let modal = egui::Modal::new(egui::Id::unique("lumap-live-show-close"))
+        .frame(crate::theme::modal_frame())
+        .show(ctx, |ui| {
+            ui.set_max_width(max_w);
+            ui.heading("A show is running");
+            ui.add_space(4.0);
+            ui.label(
+                "Closing lumap will stop the live show. You can also press close again within \
+                 3 seconds to exit right away.",
+            );
+            ui.add_space(6.0);
+            ui.checkbox(
+                &mut state.live_close_dont_ask,
+                "Don't ask again while a show is running",
+            );
+            ui.add_space(10.0);
+            ui.horizontal_wrapped(|ui| {
+                if crate::theme::danger_button(ui, "Stop show & close").clicked() {
+                    actions.live_close_answer = Some(LiveCloseAnswer::StopAndClose {
+                        dont_ask_again: state.live_close_dont_ask,
+                    });
+                }
+                if ui.button("Keep running").clicked() {
+                    actions.live_close_answer = Some(LiveCloseAnswer::KeepRunning);
+                }
+            });
+        });
+    if modal.should_close() {
+        actions.live_close_answer = Some(LiveCloseAnswer::KeepRunning);
     }
 }

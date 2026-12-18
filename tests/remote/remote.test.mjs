@@ -905,4 +905,15 @@ test('over plain http a silent clip started by the first tap keeps the screen on
   assert.equal(locked.$('awake').textContent, 'Screen stays on');
   fire(locked.seen.sentinels[0], 'release');
   assert.equal(locked.$('awake').textContent, 'Tap once to keep the screen on');
+
+  // If the browser offers Wake Lock but refuses it, a tap falls back to the silent clip.
+  const refused = load({ wakeLock: 'refused' });
+  await settle();
+  assert.deepEqual(refused.seen.videos, [], 'nothing plays before a tap');
+  assert.equal(refused.$('awake').textContent, 'Tap once to keep the screen on');
+  refused.emitDocument('pointerdown');
+  await settle();
+  assert.equal(refused.seen.videos.length, 1);
+  assert.equal(refused.seen.videos[0].paused, false);
+  assert.equal(refused.$('awake').textContent, 'Screen stays on');
 });

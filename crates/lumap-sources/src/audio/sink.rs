@@ -712,6 +712,12 @@ impl Voice for MixedVoice {
     fn set_paused(&mut self, paused: bool) -> bool {
         self.engine().set_paused(self.id, paused)
     }
+    fn set_soft_paused(&mut self, paused: bool, fade_secs: f64) -> bool {
+        self.engine().set_soft_paused(self.id, paused, fade_secs)
+    }
+    fn is_buffering(&self) -> bool {
+        self.engine().is_buffering(self.id)
+    }
     fn seek(&mut self, seconds: f64) -> bool {
         let Some((open, path)) = &self.song else {
             return false;

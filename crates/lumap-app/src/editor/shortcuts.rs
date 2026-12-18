@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 pub(crate) enum ActiveModal {
     Recovery,
     PendingChanges,
+    LiveClose,
     Palette,
     Help,
     Settings,
@@ -67,6 +68,8 @@ impl LumapApp {
             Some(ActiveModal::Recovery)
         } else if self.editor.pending.is_some() {
             Some(ActiveModal::PendingChanges)
+        } else if self.panels.live_close_open {
+            Some(ActiveModal::LiveClose)
         } else if self.panels.palette.open {
             Some(ActiveModal::Palette)
         } else if self.panels.help {
@@ -212,8 +215,18 @@ impl LumapApp {
                     return;
                 }
                 Some(ActiveModal::PendingChanges) => {
+                    if self.editor.pending == Some(Pending::Close) && self.editor.show_mode {
+                        self.live.close_of_show = super::live::CloseOfShow::Running;
+                    }
                     self.editor.pending = None;
                     self.panels.leave_home_after_pending = false;
+                    restore_focus(ctx);
+                    return;
+                }
+                Some(ActiveModal::LiveClose) => {
+                    self.panels.live_close_open = false;
+                    self.panels.live_close_dont_ask = false;
+                    self.live.close_of_show = super::live::CloseOfShow::Running;
                     restore_focus(ctx);
                     return;
                 }

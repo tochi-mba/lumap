@@ -571,7 +571,7 @@ impl LumapApp {
             .clone_from(&settings.stick_rests);
         self.editor.restore_game_settings(&settings.games);
         self.editor.game.pads.book.clone_from(&settings.pads);
-        let today = lumap_session::assistant::current_epoch_day();
+        let today = assistant::current_epoch_day();
         self.live
             .assistant
             .init_daily_spend_from(&settings.assistant, today);
@@ -755,27 +755,38 @@ impl LumapApp {
         }
     }
 
-    /// Closing a live show takes two presses, as leaving it with Escape does: the first is
-    /// held and says so. True while this frame's close is held.
+    /// Closing a live show asks first unless `allow_close_during_show` is enabled: the first
+    /// close opens a confirmation modal (a second close press within `CLOSE_AGAIN` still exits
+    /// right away). True while this frame's close is held.
     fn hold_close_of_a_live_show(&mut self, ctx: &egui::Context, now: Instant) -> bool {
         if !self.editor.show_mode {
             self.live.close_of_show = live::CloseOfShow::Running;
+            self.panels.live_close_open = false;
             return false;
         }
-        if !ctx.input(|i| i.viewport().close_requested()) || self.close_confirmed {
+        if self.settings.allow_close_during_show
+            || self.close_confirmed
+            || matches!(self.live.close_of_show, live::CloseOfShow::Agreed)
+        {
+            self.panels.live_close_open = false;
             return false;
+        }
+        if !ctx.input(|i| i.viewport().close_requested()) {
+            return self.panels.live_close_open;
         }
         match self.live.close_of_show {
-            live::CloseOfShow::Agreed => false,
             live::CloseOfShow::Asked(at)
                 if now.saturating_duration_since(at) <= live::CLOSE_AGAIN =>
             {
                 self.live.close_of_show = live::CloseOfShow::Agreed;
+                self.panels.live_close_open = false;
                 false
             }
             _ => {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.live.close_of_show = live::CloseOfShow::Asked(now);
+                self.panels.live_close_open = true;
+                self.panels.live_close_dont_ask = false;
                 self.editor.status = "The show is running. Close again to stop it.".into();
                 true
             }

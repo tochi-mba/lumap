@@ -1,4 +1,4 @@
-//! Tab 2 of `Wi-Fi cameras`: "Network camera / URL" — ONVIF LAN discovery,
+//! Tab 2 of `Wi-Fi cameras`: "Network camera / URL" - ONVIF LAN discovery,
 //! manual RTSP/HTTP/MJPEG URL entry, session-only credentials, optional Wi-Fi adapter bind,
 //! IP auto-probe, 1-frame stream test preview, and Add camera.
 

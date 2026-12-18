@@ -312,6 +312,15 @@ pub trait FrameSource: Send {
     fn behind(&self) -> f64 {
         0.0
     }
+    /// True when the source is actively trying to play (probing, starting a decoder, or waiting
+    /// for the next frame) and is not ready yet. Non-blocking.
+    fn is_buffering(&self) -> bool {
+        false
+    }
+    /// Fatal playback or probe error message when the source cannot deliver frames.
+    fn buffer_error(&self) -> Option<&str> {
+        None
+    }
     /// Moves the playhead to `seconds` (kept inside the file) and returns where it went; the
     /// picture there follows within a frame or two, paused or not. `None` for a source that
     /// cannot seek.
@@ -481,6 +490,7 @@ pub fn open_source_with(
 mod shape;
 pub use shape::{shown_aspect, size_at_aspect};
 mod source_set;
+mod source_set_sync;
 pub use source_set::{missing_frame, SourceSet};
 
 #[cfg(test)]

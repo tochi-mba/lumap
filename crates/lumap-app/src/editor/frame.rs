@@ -673,7 +673,7 @@ impl LumapApp {
             &mut actions,
         );
         // System close confirmations and the shortcuts sheet still render during show mode.
-        if self.editor.pending.is_some() || self.panels.help {
+        if self.editor.pending.is_some() || self.panels.help || self.panels.live_close_open {
             panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
         }
         self.show_wall_sim(ctx, now, &mut actions);
@@ -869,6 +869,10 @@ impl LumapApp {
         }
         if let Some(show) = actions.start_page {
             self.settings.skip_welcome = !show;
+            self.settings.save();
+        }
+        if let Some(allow) = actions.allow_close_during_show {
+            self.settings.allow_close_during_show = allow;
             self.settings.save();
         }
     }

@@ -143,24 +143,43 @@ impl Editor {
     }
 
     /// Hears the songs and the ambient sounds at `now` (or, while they are silent, the music
-    /// the computer plays outside lumap, as a Now Playing widget meters it, or with the show's
-    /// `outside_music` switch on the system meter itself) and tells every
-    /// source what the music is doing: the looks whose `audio_reactive` switch is on move with
-    /// it. While a song the show maker listened to is heard, its own beats are the looks'
-    /// beats, as they are the room effects'. Silent when nothing plays
-    /// ([`lumap_sources::AudioPulse::QUIET`]).
+    /// the computer plays outside lumap, as `LiveEar` + a Now Playing widget hear it, or with the
+    /// show's `outside_music` switch on) and tells every source what the music is doing: the
+    /// looks whose `audio_reactive` switch is on move with it, the Audio scope and Now Playing
+    /// show real frequency bands, and locked looks hold the beat once 8 beats agree.
+    /// Silent when nothing plays ([`lumap_sources::AudioPulse::QUIET`]).
     pub fn hear_music(&mut self, now: std::time::Instant) {
         let levels = [self.jukebox.levels(), self.ambient_sound.levels()];
         self.sources.listen_outside(self.project.outside_music);
-        let outside = self.sources.hear_outside();
+        let outside = self.sources.hear_outside_detail();
+        self.last_outside = outside;
         let secs = self.pulse.clock(now);
         let known = self.heard_song_beat(secs);
-        let pulse = self.pulse.follow(levels, outside, known, now);
+        let pulse = self.pulse.follow_with_live(levels, &outside, known, now);
         self.sources.set_audio_pulse(pulse);
-        self.sources.set_song_place(self.song_place());
+        let own_sounding = crate::pulse::own_sounding(levels);
+        let place = self.song_place().or_else(|| {
+            (!own_sounding)
+                .then_some(outside.live_ear)
+                .flatten()
+                .filter(|e| e.known)
+                .map(|e| e.place)
+        });
+        self.sources.set_song_place(place);
         let bands = [self.jukebox.bands(), self.ambient_sound.bands()];
-        self.sources
-            .set_audio_bands(crate::pulse::bands_heard(levels, bands));
+        let heard_bands = crate::pulse::bands_heard(levels, bands)
+            .or_else(|| (!own_sounding).then_some(outside.bands).flatten());
+        self.sources.set_audio_bands(heard_bands);
+    }
+
+    /// Plain-English notice if outside audio capture is blocked by a protected stream while
+    /// `outside_music` is turned on.
+    #[must_use]
+    pub fn outside_music_notice(&self) -> Option<&'static str> {
+        self.project
+            .outside_music
+            .then(|| self.last_outside.notice())
+            .flatten()
     }
 
     /// Switches whether the looks move with music played in other apps even with no Now
@@ -663,6 +682,33 @@ mod tests {
         assert!(!e.sources.listens_outside());
         assert!(e.undo(), "the switch is one undo step");
         assert!(e.project.outside_music);
+    }
+
+    #[test]
+    fn outside_system_sound_populates_real_bands_and_protected_notice() {
+        use lumap_sources::live_input::system_sound::{FakeSystemSound, SoundState};
+        use std::f64::consts::TAU;
+
+        let mut e = Editor::new(lumap_core::project::demo_project(), None);
+        let sound = FakeSystemSound::new(48_000);
+        assert!(e.set_outside_music(true));
+        e.sources.listen_outside_sound(Box::new(sound.clone()));
+
+        let kick: Vec<f32> = (0..2048)
+            .map(|i| (0.7 * (TAU * 70.0 * i as f64 / 48_000.0).sin()) as f32)
+            .collect();
+        sound.push(&kick, SoundState::Playing);
+        let now = std::time::Instant::now();
+        e.hear_music(now);
+        assert!(e.last_outside.bands.is_some());
+        assert_eq!(e.outside_music_notice(), None);
+
+        sound.set_state(SoundState::Refused);
+        e.hear_music(now + std::time::Duration::from_millis(20));
+        assert_eq!(
+            e.outside_music_notice(),
+            Some(lumap_sources::now_playing::PROTECTED_STREAM_NOTICE)
+        );
     }
 
     #[test]

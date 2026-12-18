@@ -230,3 +230,20 @@ fn assistant_companion_day_limit_and_model_roundtrip_and_fill_defaults() {
     );
     assert!(!legacy.assistant.companion_use_full_model);
 }
+
+#[test]
+fn allow_close_during_show_defaults_false_and_round_trips() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.toml");
+    assert!(!Settings::default().allow_close_during_show);
+
+    std::fs::write(&path, "osc_port = 9001\n").unwrap();
+    assert!(!Settings::load_from(&path).unwrap().allow_close_during_show);
+
+    let s = Settings {
+        allow_close_during_show: true,
+        ..Settings::default()
+    };
+    s.save_to(&path).unwrap();
+    assert!(Settings::load_from(&path).unwrap().allow_close_during_show);
+}

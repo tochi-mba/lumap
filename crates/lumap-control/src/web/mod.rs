@@ -76,6 +76,7 @@ mod mcp_route;
 pub mod nics;
 pub mod palette;
 pub mod phones;
+pub mod photo_upload;
 pub mod roles;
 pub mod room_walk;
 pub mod second_screen;
@@ -175,6 +176,7 @@ pub struct RemoteServer {
     companion_view_png: Arc<Mutex<Option<Vec<u8>>>>,
     last_view_request: Arc<AtomicU64>,
     last_events_read: Arc<AtomicU64>,
+    photos_in: Arc<photo_upload::PhotoUploadInbox>,
     rx: Receiver<RemoteCommand>,
     stop: Arc<AtomicBool>,
 
@@ -255,6 +257,7 @@ struct Served<'a> {
     view_req: &'a AtomicU64,
     view_responses: &'a Arc<AtomicUsize>,
     events_read: &'a AtomicU64,
+    photos_in: &'a Arc<photo_upload::PhotoUploadInbox>,
     tx: &'a Sender<RemoteCommand>,
     /// MCP previews waiting for the editor on their own threads.
     previews: &'a Arc<AtomicUsize>,
@@ -490,6 +493,10 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
         batch7_routes::handle_cast_upload_http(request, served, &meta, role);
         return;
     }
+    if method == "POST" && path == photo_upload::UPLOAD_PATH {
+        photo_upload::handle_http(request, served.gate, served.wake, served.photos_in, &meta, role);
+        return;
+    }
     let allowed = meta.may_post();
     let Some((request, body)) = authorize_and_read(request, served, &meta, pairing, hook_req, role)
     else {
@@ -698,6 +705,7 @@ impl RemoteServer {
         let companion_view_png = Arc::new(Mutex::new(None::<Vec<u8>>));
         let last_view_request = Arc::new(AtomicU64::new(0));
         let last_events_read = Arc::new(AtomicU64::new(0));
+        let photos_in = Arc::new(photo_upload::PhotoUploadInbox::default());
         let (tx, rx): (Sender<RemoteCommand>, Receiver<RemoteCommand>) = channel();
         let wake = crate::InputWake::default();
         let signal = wake.clone();
@@ -711,6 +719,7 @@ impl RemoteServer {
             Arc::clone(&stop),
         );
         let events_read_t = Arc::clone(&last_events_read);
+        let photos_in_t = Arc::clone(&photos_in);
         let previews_t = Arc::new(AtomicUsize::new(0));
         let view_responses_t = Arc::new(AtomicUsize::new(0));
         std::thread::Builder::new()
@@ -728,6 +737,7 @@ impl RemoteServer {
                     view_req: &view_req_t,
                     view_responses: &view_responses_t,
                     events_read: &events_read_t,
+                    photos_in: &photos_in_t,
                     tx: &tx,
                     previews: &previews_t,
                 };
@@ -762,6 +772,7 @@ impl RemoteServer {
             companion_view_png,
             last_view_request,
             last_events_read,
+            photos_in,
             rx,
             stop,
 
@@ -916,6 +927,12 @@ impl RemoteServer {
     pub fn recent_events_read(&self, within_secs: u64) -> bool {
         let last = self.last_events_read.load(Ordering::Relaxed);
         last > 0 && unix_secs().saturating_sub(last) <= within_secs
+    }
+
+    /// Drains validated photos uploaded via `POST /api/photo/upload` since the last call.
+    #[must_use]
+    pub fn drain_photos(&self) -> Vec<photo_upload::UploadedPhoto> {
+        self.photos_in.drain()
     }
 
     /// Commands received since the last call.

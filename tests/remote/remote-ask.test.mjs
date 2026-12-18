@@ -238,7 +238,7 @@ test('hold to talk fills the box and never sends by itself', async () => {
   fire(voice, 'pointerdown');
   assert.equal(h.seen.confirms.length, 1);
   assert.equal(h.seen.recognitions.filter(r => r.started).length, 0);
-  assert.equal(h.toasts().at(-1), 'Voice enabled — hold to talk now');
+  assert.equal(h.toasts().at(-1), 'Voice enabled - hold to talk now');
 
   // Second live hold starts recognition while the finger is down.
   fire(voice, 'pointerdown');
@@ -280,6 +280,14 @@ test('over plain http Hold to talk is not offered, and the secure page is, where
   await secure.push('state', showState({ secure_port: 8443 }));
   assert.equal(secure.$('ask-voice').hidden, false);
   assert.equal(secure.$('ask-secure').hidden, true);
+
+  // If a browser still says isSecureContext is false on https, do not link back to itself.
+  const untrusted = load({ speech: true, secure: false, hostname: '192.168.1.20' });
+  untrusted.page("location.protocol = 'https:'");
+  await untrusted.push('state', showState({ secure_port: 8443 }));
+  untrusted.tap(untrusted.tab('ask'));
+  assert.equal(untrusted.$('ask-voice').hidden, true);
+  assert.equal(untrusted.$('ask-secure').hidden, true);
 });
 
 test('voice stays off when the browser cannot promise local processing and consent is declined', () => {
@@ -296,4 +304,23 @@ test('voice shows a toast when setting processLocally fails', () => {
   fire(h.$('ask-voice'), 'pointerdown');
   assert.equal(h.$('ask-voice').textContent, 'Hold to talk');
   assert.match(h.toasts().at(-1) || '', /not available locally/i);
+});
+
+test('voice explains network, audio-capture, and language errors clearly', async () => {
+  const h = load({ speech: true, secure: true });
+  await h.push('state', showState());
+  const voice = h.$('ask-voice');
+  fire(voice, 'pointerdown');
+  fire(voice, 'pointerdown');
+  const rec = h.seen.recognitions.find(r => r.started);
+  assert.ok(rec);
+  rec.onerror({ error: 'network' });
+  assert.equal(h.toasts().at(-1), 'Speech recognition could not reach its service. Type instead.');
+  rec.onerror({ error: 'audio-capture' });
+  assert.equal(h.toasts().at(-1), 'No microphone was found on this device. Type instead.');
+  rec.onerror({ error: 'language-not-supported' });
+  assert.equal(h.toasts().at(-1), 'Voice recognition is not available for this language. Type instead.');
+  h.document.hidden = true;
+  h.emitDocument('visibilitychange');
+  assert.equal(rec.stopped, true);
 });

@@ -2,6 +2,9 @@
 //! the transport that keeps a self-running cue list and its music together.
 
 use super::super::showmaker::{Picked, Report};
+use super::av_sync::{
+    read_av_sync_mode, write_av_sync_mode, AvSyncInput, ShowAvSyncMode, SOFT_PAUSE_FADE_SECS,
+};
 use super::new_show::NewShow;
 use super::Editor;
 use lumap_core::autoshow::{self, Score};
@@ -59,6 +62,20 @@ impl Editor {
         self.start_music(index, now);
         // A GO ends a pause: music the cue leaves as it is plays on with it.
         self.jukebox.resume(now);
+        // Pre-warm active cue video sources so audio and surface films start together on frame 0.
+        let target_pos = start_times(&self.project.cues)
+            .get(index)
+            .copied()
+            .unwrap_or(0.0);
+        let active_videos = self.active_cue_video_sources();
+        if !active_videos.is_empty() {
+            self.sources.prewarm_sources(&active_videos, target_pos);
+        }
+        let buffering = self.sources.buffering_among(&active_videos);
+        self.av_sync.begin_preroll(now, target_pos, buffering);
+        if self.av_sync.is_holding() {
+            self.status = super::av_sync::STATUS_PREROLL.into();
+        }
         self.dispatch_rule_event(
             lumap_core::rules::RuleEvent::CueGo {
                 id: cue.id,
@@ -194,11 +211,45 @@ impl Editor {
     /// look stays as it is; GO carries on with the next cue.
     pub fn cue_stop(&mut self) {
         self.countdown = None;
+        self.av_sync.clear_hold();
         self.cues.stop();
         self.jukebox.stop();
         let now = self.sources.time();
         self.ambient.activity(now, false);
         self.invalidate_frame_scenes();
+    }
+
+    /// Configured show A/V sync mode (persisted in `Project::extra`, default `StrictLock`).
+    #[must_use]
+    pub fn show_av_sync_mode(&self) -> ShowAvSyncMode {
+        read_av_sync_mode(&self.project.extra)
+    }
+
+    /// Updates the show A/V sync mode without bumping `SCHEMA_VERSION`.
+    pub fn set_show_av_sync_mode(&mut self, mode: ShowAvSyncMode) -> bool {
+        if self.show_av_sync_mode() == mode {
+            return false;
+        }
+        self.edit(|p| write_av_sync_mode(&mut p.extra, mode))
+    }
+
+    /// Active visible video source ids that participate in show A/V sync and pre-roll.
+    fn active_cue_video_sources(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self
+            .project
+            .surfaces
+            .iter()
+            .filter(|s| s.visible && s.opacity > 0.0)
+            .filter(|s| {
+                self.project.source(&s.source).is_some_and(|src| {
+                    matches!(src.kind, lumap_core::project::SourceKind::Video { .. })
+                })
+            })
+            .map(|s| s.source.clone())
+            .collect();
+        ids.sort();
+        ids.dedup();
+        ids
     }
 
     /// True while the show is paused, or waits for GO at the end of a part that asks for it: its
@@ -212,9 +263,11 @@ impl Editor {
     /// music is held. False when nothing runs, and when it is paused already.
     pub fn pause_show(&mut self, now: f64) -> bool {
         let runs = self.show_running() || self.cues.is_fading();
-        if self.show_paused() || !runs {
+        let sync_held = self.av_sync.audio_held || self.av_sync.cues_held;
+        if (self.show_paused() && !sync_held) || !runs {
             return false;
         }
+        self.av_sync.clear_hold();
         self.cues.pause(now);
         self.jukebox.pause(now);
         self.status = "Paused. Resume carries on from here.".into();
@@ -229,6 +282,7 @@ impl Editor {
         if self.cues.waiting.is_some() {
             return self.cue_go_next(now).is_some();
         }
+        self.av_sync.clear_hold();
         let cues = self.cues.resume(now);
         let music = self.jukebox.resume(now);
         if cues || music {
@@ -283,6 +337,14 @@ impl Editor {
             if paused {
                 self.jukebox.pause(now);
             }
+        }
+        if !paused && together {
+            let active_videos = self.active_cue_video_sources();
+            if !active_videos.is_empty() {
+                self.sources.prewarm_sources(&active_videos, at);
+            }
+            let buffering = self.sources.buffering_among(&active_videos);
+            self.av_sync.begin_preroll(now, at, buffering);
         }
         self.remote_dirty = true;
         self.invalidate_frame_scenes();
@@ -386,6 +448,9 @@ impl Editor {
             }
         }
         let base = self.base_dir();
+        let sync_mode = self.show_av_sync_mode();
+        self.jukebox
+            .set_strict_sync(sync_mode == ShowAvSyncMode::StrictLock);
         self.jukebox.set_volume(self.project.music_volume);
         self.sync_music_mute();
         if let Some(wait) = self.jukebox.tick(&self.project.soundtrack, &base, now) {
@@ -393,6 +458,60 @@ impl Editor {
         }
         if let Some(why) = self.jukebox.trouble.take() {
             self.problem(why);
+        }
+        let user_paused = (self.cues.paused.is_some() && !self.av_sync.cues_held)
+            || (self.jukebox.paused() && !self.jukebox.soft_paused());
+        let active = (self.cues.is_running(&self.project.cues)
+            || self.cues.is_fading()
+            || self.jukebox.playing())
+            && !user_paused
+            && self.cues.waiting.is_none();
+        let active_videos = if active {
+            self.active_cue_video_sources()
+        } else {
+            Vec::new()
+        };
+        let buffering_videos = self.sources.buffering_among(&active_videos);
+        let failed_videos = self.sources.failed_among(&active_videos);
+        let sync_step = self.av_sync.step(&AvSyncInput {
+            now,
+            mode: sync_mode,
+            active,
+            audio_playing: self.jukebox.playing(),
+            audio_stalled: self.jukebox.is_buffering(),
+            audio_position: self.jukebox.authoritative_position(),
+            buffering_videos,
+            failed_videos,
+        });
+        if sync_step.soft_pause_audio {
+            self.jukebox.soft_pause(now, SOFT_PAUSE_FADE_SECS);
+        }
+        if sync_step.soft_resume_audio {
+            self.jukebox.soft_resume(now, SOFT_PAUSE_FADE_SECS);
+        }
+        if sync_step.clock_frozen {
+            if !self.av_sync.cues_held && self.cues.paused.is_none() {
+                self.cues.pause(now);
+                self.av_sync.cues_held = true;
+            }
+        } else if self.av_sync.cues_held {
+            self.cues.resume(now);
+            self.av_sync.cues_held = false;
+        }
+        if let Some(pos) = sync_step.align_audio_to {
+            self.jukebox.sync_origin_to(pos, now);
+        }
+        for (id, pos) in sync_step.resync_videos {
+            let _ = self.sources.seek(&id, pos);
+        }
+        if let Some(status) = sync_step.status {
+            self.status = status;
+        }
+        if let Some(warning) = sync_step.warning {
+            self.problem(warning);
+        }
+        if sync_step.clock_frozen {
+            return 0;
         }
         let mut moved = 0;
         // The cue it waits after no longer asks for it.

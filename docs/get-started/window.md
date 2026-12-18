@@ -86,6 +86,10 @@ developers*. You can still open any of them by hand in Starter. Studio also show
 chip and the raw OSC addresses beside a video's or generator's speed; in Starter the address is in
 the slider's tooltip. In a narrow window the two buttons become one that switches between them.
 
+## Settings -> Live shows
+
+Under **Settings -> Live shows**, toggle **Allow closing while a show is running** (*When off, lumap asks before closing during a live show.*). With it off (the default), closing the window during a live show opens an **A show is running** prompt offering **Stop show & close**, **Keep running**, and **Don't ask again while a show is running**; pressing close a second time within three seconds still exits right away. With it on, closing skips the show-running prompt and goes straight to the unsaved-changes check if needed.
+
 ## Settings -> Speakers
 
 Under **Settings -> Speakers**, lumap detects your Windows audio endpoint topology (`Mono`,

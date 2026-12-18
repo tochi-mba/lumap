@@ -21,6 +21,59 @@ pub const AIM_HOLD: Duration = Duration::from_millis(1500);
 /// Patterns photographed before the pace so far says anything about the time left.
 const PACE_AFTER: usize = 3;
 
+/// Why a stripe pair was photographed again (or flagged as suspect).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RepeatReason {
+    /// A late camera frame left one photo showing the wrong pattern.
+    Late,
+    /// Something moved inside the lit view during the pair.
+    MovedObject,
+    /// The camera moved between the baseline and this pair.
+    CameraMoved,
+    /// Daylight or a room lamp changed smoothly across the scene.
+    Daylight,
+}
+
+impl RepeatReason {
+    /// Short plain-English phrase describing why the pair was repeated.
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Late => "a late camera frame",
+            Self::MovedObject => "something moved in the light",
+            Self::CameraMoved => "the camera moved",
+            Self::Daylight => "the room's light changed",
+        }
+    }
+}
+
+/// A stripe pair that still failed the sum-rule check after its allowed repeats.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SuspectPair {
+    /// Across the projector or down it.
+    pub axis: Axis,
+    /// Which stripe of the code: the larger, the coarser.
+    pub bit: u32,
+    /// Why the pair failed verification.
+    pub reason: RepeatReason,
+    /// Share of lit thumbnail cells whose residual exceeded the alarm threshold.
+    pub alarm_fraction: f64,
+    /// Largest absolute relative residual observed across the lit thumbnail.
+    pub peak_error: f64,
+    /// Number of repeats attempted for this pair.
+    pub repeats: u8,
+}
+
+/// A white and black baseline snapshot recorded during a projector scan, for nearest-in-time use.
+#[derive(Debug, Clone)]
+pub struct BaselineSnapshot {
+    /// Pattern frame index from which this baseline became active.
+    pub from_frame: usize,
+    /// Camera photo of solid white projection.
+    pub white: Gray,
+    /// Camera photo of solid black projection.
+    pub black: Gray,
+}
+
 /// One stripe pair, once both its photos are taken.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Pair {
@@ -31,8 +84,10 @@ pub struct Pair {
     /// How clearly the camera read it: near 1 for crisp stripes, falling towards 0 as they
     /// get finer than it can tell apart.
     pub contrast: f64,
-    /// Photographed twice: a late camera frame spoiled the first attempt.
+    /// Photographed twice: a problem spoiled the first attempt.
     pub reshot: bool,
+    /// Why this pair was repeated, when it was.
+    pub repeat_reason: Option<RepeatReason>,
 }
 
 /// What the scan is doing with the pattern that is up.
@@ -67,6 +122,8 @@ pub struct Story {
     auto_checked: Option<usize>,
     /// How many times the view has been checked while aiming.
     aims: u64,
+    /// Per-pair sum-rule verification state for this projector.
+    pub(super) verify: super::checks::verify::VerifyState,
 }
 
 impl Story {
@@ -92,6 +149,31 @@ impl ScanSession {
         &self.story.pairs
     }
 
+    /// Stripe pairs that remained suspect after their allowed repeats, for the next stage.
+    pub fn suspect_pairs(&self) -> &[SuspectPair] {
+        &self.story.verify.suspect_pairs
+    }
+
+    /// Cumulative sub-4 px camera shift correction applied to later photos, in camera pixels.
+    pub fn camera_shift(&self) -> (f64, f64) {
+        self.story.verify.camera_shift
+    }
+
+    /// True when over a third of pairs failed the sum-rule check and verification switched off.
+    pub fn verify_disabled(&self) -> bool {
+        self.story.verify.disabled
+    }
+
+    /// Why the closing white and black photos differed from the first, if they did.
+    pub fn closing_check(&self) -> Option<RepeatReason> {
+        self.story.verify.closing_check
+    }
+
+    /// White and black baseline snapshots captured during this projector scan, oldest first.
+    pub fn baselines(&self) -> &[BaselineSnapshot] {
+        &self.story.verify.baselines
+    }
+
     /// Stripe pairs this projector's scan shows, across and down.
     pub fn stripes(&self) -> (u32, u32) {
         let at = self.current.min(self.projectors.len().saturating_sub(1));
@@ -104,7 +186,12 @@ impl ScanSession {
     pub fn pattern(&self) -> Option<PatternFrame> {
         let code = self.code.as_ref()?;
         (self.shown && self.phase == Phase::Showing)
-            .then(|| code.frames().get(self.frame).copied())
+            .then(|| {
+                self.story
+                    .verify
+                    .closing_pattern()
+                    .or_else(|| code.frames().get(self.frame).copied())
+            })
             .flatten()
     }
 

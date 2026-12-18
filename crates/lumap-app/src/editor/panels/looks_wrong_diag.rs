@@ -1,9 +1,10 @@
 //! Pure diagnosis, camera-expectation comparison, and ranking for "It looks wrong".
 
 use crate::editor::moved::Watch;
+use crate::editor::panels::scan::{preflight, studio};
 use crate::editor::scan::{DriftReport, ScanData, CAMERA_MOVED};
 use crate::editor::state::{CameraFreeFix, CameraFreeIssue, Fix, PlacedReport};
-use crate::editor::{Editor, MonitorInfo};
+use crate::editor::Editor;
 use lumap_sources::camera_hub::Health;
 use lumap_sources::Frame;
 use lumap_vision::glare::{GlareKind, GlareReport};
@@ -125,10 +126,10 @@ impl LooksWrongFix {
             Self::Rescan => Fix::Rescan.label().into(),
             Self::ScanCareful => "Scan carefully".into(),
             Self::CheckGlare(_) => "Check glare".into(),
-            Self::DimSurface(id) => super::scan::studio::dim_words(id),
-            Self::MaskGlare((_, sid, _)) => super::scan::studio::cut_words(sid.as_deref()),
-            Self::SharpenUnsure => super::scan::studio::SHARPEN.into(),
-            Self::RetryCamera(_) => super::scan::preflight::RETRY_CAMERA.into(),
+            Self::DimSurface(id) => studio::dim_words(id),
+            Self::MaskGlare((_, sid, _)) => studio::cut_words(sid.as_deref()),
+            Self::SharpenUnsure => studio::SHARPEN.into(),
+            Self::RetryCamera(_) => preflight::RETRY_CAMERA.into(),
             Self::OpenRig => Fix::Setup.label().into(),
             Self::OpenDesign => Fix::Map.label().into(),
             Self::OpenAmbient => Fix::Ambient.label().into(),
@@ -330,12 +331,6 @@ pub fn summarize_scan_focus(scan: &ScanData) -> ScanFocusSummary {
 pub struct DiagInput<'a> {
     /// Current editor state.
     pub editor: &'a Editor,
-    /// Connected monitors.
-    pub monitors: &'a [MonitorInfo],
-    /// Current frame rate if measured.
-    pub fps: Option<f32>,
-    /// True if `Pace::is_busy()` is set.
-    pub busy: bool,
     /// Camera-free issues already computed.
     pub free_issues: &'a [CameraFreeIssue],
     /// Latest projector position check reports.
@@ -509,6 +504,12 @@ fn rank_slid_off(input: &DiagInput<'_>, out: &mut Vec<DiagnosisCandidate>) {
             "check_position",
             "Run the position check to see whether the projector or camera moved.",
             LooksWrongFix::CheckPosition,
+        );
+        push_unique(
+            out,
+            "check_drift",
+            "Run the quick 2-second drift check to see if any projector shifted.",
+            LooksWrongFix::CheckDrift,
         );
         push_unique(
             out,
@@ -774,7 +775,6 @@ mod tests {
 
     fn base_input<'a>(
         editor: &'a Editor,
-        monitors: &'a [MonitorInfo],
         free_issues: &'a [CameraFreeIssue],
         placed_reports: &'a [PlacedReport],
         moved: &'a Watch,
@@ -782,9 +782,6 @@ mod tests {
     ) -> DiagInput<'a> {
         DiagInput {
             editor,
-            monitors,
-            fps: Some(60.0),
-            busy: false,
             free_issues,
             placed_reports,
             drift: None,
@@ -809,7 +806,7 @@ mod tests {
             moved: Some(true),
             say: "left has moved since its scan.".into(),
         }];
-        let input = base_input(&e, &[], &free, &reports, &moved_watch, &glare);
+        let input = base_input(&e, &free, &reports, &moved_watch, &glare);
         let ranked = diagnose_symptom(&input, Symptom::SlidOff);
         assert_eq!(ranked[0].code, "projector_moved");
         assert_eq!(ranked[0].fix, LooksWrongFix::Realign);
@@ -831,15 +828,18 @@ mod tests {
                 projector: "left".into(),
                 spots: vec![GlareSpot {
                     kind: GlareKind::GlareHotspot,
-                    surface_id: Some("wall-left".into()),
-                    peak_luma: 0.92,
+                    camera_rect: [0, 0, 80, 80],
+                    projector_rect: None,
                     projector_norm_rect: Some([0.1, 0.1, 0.2, 0.2]),
+                    mean_luma: 0.5,
+                    peak_luma: 0.92,
+                    surface_id: Some("wall-left".into()),
                 }],
                 max_window_luma: 0.92,
                 stray_fraction: 0.01,
             },
         );
-        let input = base_input(&e, &[], &free, &[], &moved_watch, &glare);
+        let input = base_input(&e, &free, &[], &moved_watch, &glare);
         let bright = diagnose_symptom(&input, Symptom::BrightSpot);
         assert_eq!(bright[0].code, "glare_spot");
         assert_eq!(bright[0].fix, LooksWrongFix::DimSurface("wall-left".into()));
@@ -849,7 +849,7 @@ mod tests {
             reason: Reason::Frozen,
             detail: String::new(),
         };
-        let mut input2 = base_input(&e, &[], &free, &[], &moved_watch, &glare);
+        let mut input2 = base_input(&e, &free, &[], &moved_watch, &glare);
         input2.camera_device = Some("cam0");
         input2.camera_health = Some(&health);
         let frozen = diagnose_symptom(&input2, Symptom::Frozen);

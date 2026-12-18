@@ -8,19 +8,17 @@ mod diag;
 mod draw;
 
 pub use diag::{
-    compare_camera_expectation, diagnose_symptom, summarize_scan_focus,
-    CameraExpectationComparison, DiagInput, DiagnosisCandidate, LooksWrongFix, ScanFocusSummary,
-    Symptom,
+    compare_camera_expectation, diagnose_symptom, CameraExpectationComparison, DiagInput,
+    LooksWrongFix, Symptom,
 };
 
-use super::scan::Kind;
 use super::shell::Workspace;
 use super::steps::controllers::ShowTab;
 use super::{Actions, DesignTab, PanelState};
 use crate::editor::camera::CameraHub;
 use crate::editor::moved::Watch;
 use crate::editor::scan::align::Ask;
-use crate::editor::scan::DriftReport;
+use crate::editor::scan::{DriftReport, Kind};
 use crate::editor::state::{CameraFreeFix, Fix, PlacedReport};
 use crate::editor::{scene_for, Editor, MonitorInfo};
 use crate::theme::{LIVE, MUTED, PANEL, RAISED, SIGNAL, TEXT};
@@ -85,11 +83,6 @@ pub fn trigger_button(ui: &mut egui::Ui, state: &mut PanelState) {
     if r.clicked() {
         state.looks_wrong.open_fresh();
     }
-}
-
-/// Draws the six small symptom cards directly into `ui` (used by [`window`] and visual tests).
-pub fn preview_six_cards(ui: &mut egui::Ui, selected: Option<Symptom>) -> Option<Symptom> {
-    draw::six_cards_grid(ui, selected)
 }
 
 /// Renders the "It looks wrong" helper window while `state.looks_wrong.open` is true.
@@ -195,9 +188,6 @@ pub fn window(
             let cam_cmp = live_expectation_comparison(ui, editor, state);
             let input = DiagInput {
                 editor,
-                monitors: lctx.monitors,
-                fps: Some(lctx.pace.fps()),
-                busy: lctx.pace.is_busy(),
                 free_issues: &free_issues,
                 placed_reports: lctx.placed,
                 drift: lctx.drift,
@@ -315,7 +305,7 @@ fn LINE_OR_SIGNAL(active: bool) -> egui::Color32 {
     }
 }
 
-fn resolved_camera(editor: &Editor, hub: &CameraHub) -> Option<String> {
+fn resolved_camera(editor: &Editor, hub: &mut CameraHub) -> Option<String> {
     let chosen = editor.project.camera.main_camera();
     hub.resolve(&chosen)
         .or_else(|| hub.devices().first().map(|d| d.name.clone()))
@@ -324,7 +314,7 @@ fn resolved_camera(editor: &Editor, hub: &CameraHub) -> Option<String> {
 fn maybe_start_matching_check(
     editor: &Editor,
     state: &mut PanelState,
-    lctx: &LooksWrongCtx<'_>,
+    lctx: &mut LooksWrongCtx<'_>,
     symptom: Symptom,
     actions: &mut Actions,
 ) {

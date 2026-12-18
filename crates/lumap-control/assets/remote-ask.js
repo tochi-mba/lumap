@@ -162,7 +162,7 @@ function voiceAllowed() {
 // instead of a Hold to talk that cannot work. The session cookie goes with it (same address).
 function renderSecureOffer() {
   const port = Number(state.secure_port) || 0;
-  const offer = !voiceAllowed() && port > 0 && port < 65536;
+  const offer = !voiceAllowed() && port > 0 && port < 65536 && location.protocol !== 'https:';
   $('ask-secure').hidden = !offer;
   if (offer) $('ask-secure-link').setAttribute('href', `https://${location.hostname}:${port}/`);
 }
@@ -182,6 +182,10 @@ function bindVoice() {
     setLit(btn, false);
     btn.textContent = 'Hold to talk';
   };
+  const stopListening = () => {
+    if (!listening) return;
+    try { listening.stop(); } catch (_err) { idle(); }
+  };
   btn.addEventListener('pointerdown', event => {
     event.preventDefault();
     if (listening) return;
@@ -198,7 +202,7 @@ function bindVoice() {
         }
       } else if (!voiceConsent) {
         voiceConsent = confirm('This browser may send your voice to its speech service. Allow that for this page?');
-        if (voiceConsent) toast('Voice enabled — hold to talk now');
+        if (voiceConsent) toast('Voice enabled - hold to talk now');
         idle();
         return;
       }
@@ -213,6 +217,12 @@ function bindVoice() {
       rec.onerror = failure => {
         if (failure.error === 'not-allowed' || failure.error === 'service-not-allowed') {
           toast('The microphone is not allowed on this page. Type instead.', 'bad');
+        } else if (failure.error === 'audio-capture') {
+          toast('No microphone was found on this device. Type instead.', 'bad');
+        } else if (failure.error === 'network') {
+          toast('Speech recognition could not reach its service. Type instead.', 'bad');
+        } else if (failure.error === 'language-not-supported') {
+          toast('Voice recognition is not available for this language. Type instead.', 'bad');
         } else if (failure.error !== 'no-speech' && failure.error !== 'aborted') {
           toast('Did not catch that. Type instead.', 'bad');
         }
@@ -224,13 +234,15 @@ function bindVoice() {
       btn.textContent = 'Listening...';
       buzz(10);
     } catch (e) {
+      toast('Voice could not start on this page. Type instead.', 'bad');
       idle();
     }
   });
   ['pointerup', 'pointercancel', 'pointerleave', 'blur'].forEach(name => {
-    btn.addEventListener(name, () => {
-      if (listening) listening.stop();
-    });
+    btn.addEventListener(name, stopListening);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopListening();
   });
   btn.addEventListener('contextmenu', event => event.preventDefault());
 }

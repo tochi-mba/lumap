@@ -2,15 +2,18 @@
 //! visualizer, track timeline progress, and master speaker volume rendered on the CPU with soft
 //! projector-safe brightness capping.
 
+pub mod outside;
 pub mod plan;
 mod render;
 #[cfg(test)]
 mod tests;
 
+use crate::bands::{Bands, BANDS};
 use crate::live_input::now_playing::{MediaFeed, MediaReading, SystemMediaFeed};
 use crate::{Frame, FrameSource};
 use ab_glyph::FontRef;
 use lumap_core::project::{NowPlaying, SourceKind};
+pub use outside::{OutsideHearing, OutsideMeter, ProtectedDetector, PROTECTED_STREAM_NOTICE};
 use render::AudioMotion;
 use std::sync::Arc;
 
@@ -49,65 +52,17 @@ pub fn outside_level(reading: &MediaReading) -> Option<f32> {
     })
 }
 
-/// The computer's sound output meter read without a Now Playing widget, for a show that moves
-/// its looks with music played in other apps (see
-/// [`crate::SourceSet::listen_outside`]). Closed until it is opened; open, it reads through
-/// a [`SystemMediaFeed`], which shares the one background reader every Now Playing widget
-/// and automation rule reads, so it never starts a second one. Dropping the feed (closing)
-/// stops asking, and the shared reader stops by itself once nobody asks.
-#[derive(Default)]
-pub struct OutsideMeter {
-    feed: Option<Box<dyn MediaFeed>>,
-    level: Option<f32>,
-}
-
-impl OutsideMeter {
-    /// Opens the system meter (`on`) when it is not open, or closes it.
-    pub fn set_open(&mut self, on: bool) {
-        if !on {
-            self.close();
-        } else if self.feed.is_none() {
-            self.open_with(Box::new(SystemMediaFeed::default()));
-        }
-    }
-
-    /// Opens it on `feed` (a test's fake), in place of whatever it read before.
-    pub fn open_with(&mut self, feed: Box<dyn MediaFeed>) {
-        self.feed = Some(feed);
-        self.level = None;
-    }
-
-    /// Closes it: nothing more is read or remembered.
-    pub fn close(&mut self) {
-        self.feed = None;
-        self.level = None;
-    }
-
-    /// True while it is open.
-    #[must_use]
-    pub fn is_open(&self) -> bool {
-        self.feed.is_some()
-    }
-
-    /// The latest level it reads (see [`outside_level`]), kept between readings; `None`
-    /// while it is closed, before its first reading, or while the speakers are muted.
-    pub fn read(&mut self) -> Option<f32> {
-        let feed = self.feed.as_mut()?;
-        if let Some((_, reading)) = feed.latest(false) {
-            self.level = outside_level(&reading);
-        }
-        self.level
-    }
-}
-
 /// Live [`FrameSource`] for [`NowPlaying`].
 pub struct NowPlayingSource {
     look: NowPlaying,
     feed: Box<dyn MediaFeed>,
+    custom_feed: bool,
     reading: MediaReading,
     seen: Option<u64>,
     audio_env: f32,
     levels: [f32; 18],
+    heard_bands: Option<Bands>,
+    bands: Option<Bands>,
     last_tick: Option<i64>,
     font: Option<FontRef<'static>>,
     cache: render::DrawCache,
@@ -121,19 +76,26 @@ impl NowPlayingSource {
     /// Creates a panel polling the active OS media session and volume.
     #[must_use]
     pub fn new(look: NowPlaying) -> Self {
-        Self::with_feed(look, Box::new(SystemMediaFeed::default()))
+        Self::new_inner(look, Box::new(SystemMediaFeed::default()), false)
     }
 
     /// Creates a panel backed by a custom [`MediaFeed`] (used in tests).
     #[must_use]
     pub fn with_feed(look: NowPlaying, feed: Box<dyn MediaFeed>) -> Self {
+        Self::new_inner(look, feed, true)
+    }
+
+    fn new_inner(look: NowPlaying, feed: Box<dyn MediaFeed>, custom_feed: bool) -> Self {
         Self {
             look,
             feed,
+            custom_feed,
             reading: MediaReading::default(),
             seen: None,
             audio_env: 0.0,
             levels: [0.0; 18],
+            heard_bands: None,
+            bands: None,
             last_tick: None,
             font: crate::banner::font(),
             cache: render::DrawCache::default(),
@@ -163,6 +125,24 @@ impl NowPlayingSource {
         }
         self.levels.copy_within(0..17, 1);
         self.levels[0] = self.audio_env;
+
+        let active_bands = self.heard_bands.or_else(|| {
+            (!self.custom_feed && self.reading.volume.is_none_or(|v| !v.muted))
+                .then(outside::shared_live_bands)
+                .flatten()
+        });
+        self.bands = active_bands.map(|target_b| {
+            let prev = self.bands.unwrap_or([0.0; BANDS]);
+            std::array::from_fn(|i| {
+                let t = if target_b[i].is_finite() {
+                    target_b[i].clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let k = if t > prev[i] { 0.65 } else { 0.25 };
+                prev[i] + (t - prev[i]) * k
+            })
+        });
     }
 }
 
@@ -186,6 +166,7 @@ impl FrameSource for NowPlayingSource {
         let motion = AudioMotion {
             env: self.audio_env,
             levels: self.levels,
+            bands: self.bands,
         };
         let (w, h) = size(self.look.shape(), SHORT_SIDE);
         let mut rgba = Vec::new();
@@ -228,6 +209,10 @@ impl FrameSource for NowPlayingSource {
             return None;
         }
         outside_level(&self.reading)
+    }
+
+    fn set_audio_bands(&mut self, bands: Option<Bands>) {
+        self.heard_bands = bands;
     }
 
     fn configure(&mut self, kind: &SourceKind) {

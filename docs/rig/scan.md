@@ -74,7 +74,7 @@ went wrong and propose changes. It needs an API key, and nothing changes before 
 
 Beside the wall line above the canvas (and inside *Check & fine-tune*), **It looks wrong** helps when the wall does not look right and you do not want to guess technical names. It first checks everything that needs no camera (no open projector, blackout, Master at 0, a held wall, missing media files, slow drawing, dead sound, or a scan that did not load) and offers that single sentence with a one-click fix button.
 
-When none of those explains it (or when you choose *Pick what you see*), it shows six small drawings — *Nothing there*, *Slid off*, *Too dark*, *Blurred*, *A bright spot*, and *Frozen* — and runs the matching check, comparing with the live camera view when a camera is on. Each answer gives one plain-English sentence, one primary fix button, and *That did not help* to step to the next most likely cause.
+When none of those explains it (or when you choose *Pick what you see*), it shows six small drawings (*Nothing there*, *Slid off*, *Too dark*, *Blurred*, *A bright spot*, and *Frozen*) and runs the matching check, comparing with the live camera view when a camera is on. Each answer gives one plain-English sentence, one primary fix button, and *That did not help* to step to the next most likely cause.
 
 Right-click the picture for the rest:
 

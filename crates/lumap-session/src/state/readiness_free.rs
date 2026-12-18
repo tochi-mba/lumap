@@ -1,9 +1,9 @@
 //! Camera-free checks for "It looks wrong": `wall_says` blockers, missing files, master at 0,
 //! slow drawing / lagging video, dead sound, and an unloaded or turned room scan.
 
-use super::readiness::names;
-use super::stage::WallOwner;
-use super::{Editor, Fix, MonitorInfo};
+use super::super::stage::WallOwner;
+use super::{names, Editor, Fix, MonitorInfo};
+use crate::{displays, scan};
 
 /// One-click fix returned by [`Editor::camera_free_issues`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,7 +64,7 @@ impl Editor {
                 .project
                 .outputs
                 .iter()
-                .any(|o| o.enabled && super::super::displays::placed_on(o, monitors).is_some())
+                .any(|o| o.enabled && displays::placed_on(o, monitors).is_some())
             {
                 (
                     "No projector window is open yet.".into(),
@@ -78,7 +78,7 @@ impl Editor {
             };
             push("no_open_outputs", msg, fix);
         } else {
-            let gone = super::super::displays::missing(&self.project, &self.open_outputs, monitors);
+            let gone = displays::missing(&self.project, &self.open_outputs, monitors);
             if !gone.is_empty() {
                 push(
                     "unplugged",
@@ -211,20 +211,21 @@ impl Editor {
         }
         if let Some(missing) = self.scan_missing() {
             push("scan_error", missing, CameraFreeFix::Readiness(Fix::Rescan));
-        } else if self.project.outputs.iter().any(|o| {
-            self.scans
-                .error(&o.id)
-                .is_some_and(|w| w == super::super::scan::TURNED)
-        }) {
+        } else if self
+            .project
+            .outputs
+            .iter()
+            .any(|o| self.scans.error(&o.id).is_some_and(|w| w == scan::TURNED))
+        {
             push(
                 "scan_turned",
-                super::super::scan::TURNED.into(),
+                scan::TURNED.into(),
                 CameraFreeFix::Readiness(Fix::Rescan),
             );
-        } else if super::super::scan::home::waits(&self.project) {
+        } else if scan::home::waits(&self.project) {
             push(
                 "scan_unsaved",
-                super::super::scan::home::WAITS.into(),
+                scan::home::WAITS.into(),
                 CameraFreeFix::Readiness(Fix::Save),
             );
         } else {
@@ -353,7 +354,7 @@ mod tests {
         assert_eq!(missing[0].code, "missing_file");
         assert_eq!(missing[0].fix, CameraFreeFix::RelinkSource(vid));
 
-        let (mut e2, m2) = open_show();
+        let (e2, m2) = open_show();
         let slow = e2.camera_free_issues(&m2, Some(12.0), true);
         assert_eq!(slow[0].code, "slow_drawing");
 

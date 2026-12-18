@@ -700,6 +700,33 @@ impl FrameSource for VideoSource {
         (target - shown).max(0) as f64 / self.info.fps
     }
 
+    fn is_buffering(&self) -> bool {
+        match &self.probe {
+            ProbeState::Pending { .. } => true,
+            ProbeState::Failed(_) => false,
+            ProbeState::Ready => {
+                if self.transport.playback.paused || self.resting.is_some() || self.error.is_some()
+                {
+                    return false;
+                }
+                if self.current.is_none() && self.started.is_some() {
+                    return true;
+                }
+                let target = (self.stream_pos * self.info.fps).floor() as i64;
+                self.decoder
+                    .as_ref()
+                    .is_some_and(|d| !d.ended && d.index < target)
+            }
+        }
+    }
+
+    fn buffer_error(&self) -> Option<&str> {
+        match &self.probe {
+            ProbeState::Failed(msg) => Some(msg.as_str()),
+            _ => self.error.as_deref(),
+        }
+    }
+
     fn set_playback(&mut self, playback: &Playback) {
         let was_looping = self.transport.playback.looping;
         let restarted = self.transport.set_playback(*playback);
