@@ -37,7 +37,7 @@ fn show_step(camera: &str) -> (Harness<'static, LumapApp>, FakeEncoders, tempfil
         .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app);
     crate::theme::apply(&h.ctx);
     h.run_steps(3);
-    workspace(&mut h, "Perform");
+    cue_list(&mut h);
     (h, fake, dir)
 }
 
@@ -540,7 +540,7 @@ fn two_cameras(
         .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app);
     crate::theme::apply(&h.ctx);
     h.run_steps(3);
-    workspace(&mut h, "Perform");
+    cue_list(&mut h);
     (h, fake, dir)
 }
 

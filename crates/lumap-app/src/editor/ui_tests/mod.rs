@@ -43,6 +43,7 @@ pub(super) fn monitors() -> Vec<MonitorInfo> {
 /// Tests that write `settings.toml` share one file (the config dir is process-wide), so each
 /// of them holds this lock for its whole body.
 pub(super) fn settings_guard() -> std::sync::MutexGuard<'static, ()> {
+    config_dir();
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     LOCK.lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -155,6 +156,12 @@ pub(super) fn whereabouts(h: &Harness<'static, LumapApp>, labels: &[&str]) -> St
 /// Clicks a top-bar workspace tab: `"Rig"`, `"Design"`, `"Ambient"`, `"Interactive"`, or `"Perform"`.
 pub(super) fn workspace(h: &mut Harness<'static, LumapApp>, tab: &str) {
     click(h, tab);
+}
+
+/// Open the operator view for cue, recording and take controls.
+pub(super) fn cue_list(h: &mut Harness<'static, LumapApp>) {
+    workspace(h, "Perform");
+    click(h, "Cue list");
 }
 
 /// Switches to `Design` and activates the `Surfaces` left-rail tab.

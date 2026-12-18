@@ -182,7 +182,7 @@ fn zero_shortcut_full_gui_journey() {
     assert!(h.query_by_label("All").is_some());
 
     // Perform -> Store cue -> Go live -> Unlock editor
-    workspace(&mut h, "Perform");
+    super::cue_list(&mut h);
     assert_eq!(
         h.state().panels.workspace,
         crate::editor::panels::shell::Workspace::Perform

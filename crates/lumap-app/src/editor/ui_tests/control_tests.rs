@@ -16,7 +16,7 @@ use lumap_core::project::demo_project;
 #[test]
 fn cue_cards_store_go_update_rename_reorder_and_delete() {
     let mut h = harness(Editor::new(demo_project(), None));
-    workspace(&mut h, "Perform");
+    cue_list(&mut h);
     assert!(h.query_by_label("No cues yet").is_some());
     assert!(h.query_by_label("Store a cue first").is_some());
 

@@ -593,9 +593,13 @@ fn build_film_soundtrack(project: &Project, base_dir: Option<&Path>) -> Option<F
         .iter()
         .filter_map(|seg| {
             let t = project.soundtrack.tracks.get(seg.track)?;
-            let filename = Path::new(&t.path)
-                .file_name()
-                .map_or_else(|| t.label(), |n| n.to_string_lossy().into_owned());
+            // Projects can arrive from a different OS. Never export a parent directory.
+            let filename = t
+                .path
+                .rsplit(['/', '\\'])
+                .next()
+                .unwrap_or_default()
+                .to_owned();
             Some(FilmTrack {
                 filename,
                 title: t.label(),

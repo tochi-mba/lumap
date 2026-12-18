@@ -528,6 +528,7 @@ fn aim_controls(
         } else {
             let resp = ui
                 .add_enabled(!trouble, egui::Button::new("Aim it"))
+                .on_disabled_hover_text("Resolve the camera problem before aiming.")
                 .on_hover_text(
                     "Turns the wall into the aiming screen with dots, an arrow, and short words \
                      until the camera sees everything.",
@@ -958,6 +959,8 @@ mod tests {
         assert!(has_live_status);
 
         // Pressing "No" reveals projector input advice + "Bring the window to the front".
+        h.get_by_label("No").scroll_to_me();
+        h.run_steps(22);
         h.get_by_label("No").click();
         h.run_steps(2);
         assert!(h.query_by_label("Bring the window to the front").is_some());

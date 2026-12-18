@@ -544,6 +544,7 @@ fn tap_bpm_controls(
                 can_tap,
                 egui::Button::new(format!("Use {bpm:.0} BPM")).min_size(egui::vec2(0.0, TARGET)),
             )
+            .on_disabled_hover_text("Tap a steady beat first.")
             .on_hover_text("Apply the tapped tempo in one undo step")
             .clicked();
         if apply_clicked || settled {

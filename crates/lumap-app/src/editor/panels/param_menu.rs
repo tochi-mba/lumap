@@ -399,11 +399,11 @@ fn midi_items(
         .is_some_and(|(a, _)| a == address);
     let learn = if armed { STOP_MIDI_LEARN } else { MIDI_LEARN };
     let learn_btn = super::with_term_extra(
-        ui.add_enabled(!live, egui::Button::new(learn)),
+        ui.add_enabled(!live, egui::Button::new(learn))
+            .on_disabled_hover_text(LOCKED_LIVE),
         "MIDI learn",
         "Then move a MIDI control: it drives this parameter.",
-    )
-    .on_disabled_hover_text(LOCKED_LIVE);
+    );
     if learn_btn.clicked() {
         if armed {
             editor.cancel_midi_learn();
@@ -449,11 +449,11 @@ fn camera_items(ui: &mut egui::Ui, editor: &mut Editor, address: &str, mode: Mid
         CAMERA_LEARN
     };
     let learn_btn = super::with_term_extra(
-        ui.add_enabled(!live, egui::Button::new(learn)),
+        ui.add_enabled(!live, egui::Button::new(learn))
+            .on_disabled_hover_text(LOCKED_LIVE),
         "Camera learn",
         "Then move in a camera zone or make a gesture: it drives this parameter.",
-    )
-    .on_disabled_hover_text(LOCKED_LIVE);
+    );
     if learn_btn.clicked() {
         if armed {
             editor.cam_learn = None;

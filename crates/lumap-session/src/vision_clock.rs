@@ -341,6 +341,7 @@ impl Default for WorldConfig {
 
 #[derive(Debug, Clone)]
 struct CamObs {
+    velocity_known: bool,
     taken: f64,
     arrived: f64,
     delay: f64,
@@ -615,6 +616,7 @@ fn apply_sight(tracks: &mut Vec<ReplayTrack>, next_id: &mut u64, sight: &Sight, 
         per_camera.insert(
             sight.camera.clone(),
             CamObs {
+                velocity_known: false,
                 taken: sight.taken,
                 arrived: sight.arrived,
                 delay: sight.delay_secs(),
@@ -654,10 +656,11 @@ fn apply_sight(tracks: &mut Vec<ReplayTrack>, next_id: &mut u64, sight: &Sight, 
                     (sight.pos.x - prev.pos.x) / dt,
                     (sight.pos.y - prev.pos.y) / dt,
                 );
-                Vec2::new(
-                    prev.vel.x + 0.5 * (inst.x - prev.vel.x),
-                    prev.vel.y + 0.5 * (inst.y - prev.vel.y),
-                )
+                if prev.velocity_known {
+                    (prev.vel + inst) * 0.5
+                } else {
+                    inst
+                }
             } else {
                 prev.vel
             }
@@ -674,9 +677,13 @@ fn apply_sight(tracks: &mut Vec<ReplayTrack>, next_id: &mut u64, sight: &Sight, 
         }
     }
 
+    let velocity_known = tr.per_camera.get(&sight.camera).is_some_and(|prev| {
+        prev.velocity_known || (0.02..=1.0).contains(&(sight.taken - prev.taken))
+    });
     tr.per_camera.insert(
         sight.camera.clone(),
         CamObs {
+            velocity_known,
             taken: sight.taken,
             arrived: sight.arrived,
             delay: sight.delay_secs(),

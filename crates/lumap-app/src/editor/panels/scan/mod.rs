@@ -319,6 +319,7 @@ pub(crate) fn review_places(ctx: &egui::Context, session: &mut ScanSession, edit
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled(ready, egui::Button::new("Use new places"))
+                    .on_disabled_hover_text("Answer each match question first.")
                     .clicked()
                 {
                     session.choose_places(true);

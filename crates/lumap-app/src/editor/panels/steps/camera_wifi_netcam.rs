@@ -114,6 +114,7 @@ fn discovered_row(ui: &mut egui::Ui, w: &mut WifiUi, cam: &DiscoveredLanCamera) 
                     !w.busy(),
                     egui::Button::new("Test").min_size(egui::vec2(0.0, theme::TARGET)),
                 )
+                .on_disabled_hover_text("Wait for the current camera operation to finish.")
                 .clicked()
             {
                 apply_discovered_camera(w, cam);

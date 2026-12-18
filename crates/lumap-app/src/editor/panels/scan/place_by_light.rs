@@ -178,17 +178,19 @@ fn watch(
         let tex_id = egui::Id::unique(("lumap-place-by-light-tex", &slot.id));
         let image =
             crate::editor::thumbs::downscale_rgba(&frame.rgba, frame.width, frame.height, 320);
-        let tex = ui.ctx().data_mut(|d| {
-            let entry = d.get_temp_mut_or_insert_with(tex_id, || {
-                ui.ctx().load_texture(
-                    "place-by-light-preview",
-                    image.clone(),
-                    egui::TextureOptions::LINEAR,
-                )
-            });
-            entry.set(image, egui::TextureOptions::LINEAR);
-            entry.clone()
-        });
+        let cached = ui.ctx().data(|d| d.get_temp::<egui::TextureHandle>(tex_id));
+        let tex = if let Some(mut tex) = cached {
+            tex.set(image, egui::TextureOptions::LINEAR);
+            tex
+        } else {
+            let tex = ui.ctx().load_texture(
+                "place-by-light-preview",
+                image,
+                egui::TextureOptions::LINEAR,
+            );
+            ui.ctx().data_mut(|d| d.insert_temp(tex_id, tex.clone()));
+            tex
+        };
         let sz = tex.size_vec2();
         let w = ui.available_width().min(240.0);
         let h = w * sz.y / sz.x.max(1.0);

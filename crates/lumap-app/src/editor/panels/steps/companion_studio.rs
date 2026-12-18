@@ -253,6 +253,7 @@ fn ears_controls(
             !in_private,
             egui::Checkbox::new(&mut next.enabled, LISTEN_MIC_CHECK),
         )
+        .on_disabled_hover_text("Choose Ask first or Open room to enable microphone input.")
         .on_hover_text("Everything stays on this computer; nothing is sent or written to disk");
         if in_private {
             ui.label(

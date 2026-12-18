@@ -320,6 +320,9 @@ pub(super) fn edit_retest_row(
                     })
                     .min_size(egui::vec2(0.0, theme::TARGET)),
                 )
+                .on_disabled_hover_text(
+                    "Enter a stream URL and wait for any current test to finish.",
+                )
                 .clicked()
             {
                 edit.start_test();

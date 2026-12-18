@@ -641,6 +641,7 @@ impl Editor {
             e.snapshot.error = None;
             if matches!(e.models_override, Some(VoiceModelStage::Failed { .. })) {
                 e.models_override = None;
+                e.snapshot.models = inspect_voice_models_any();
             }
         });
     }
@@ -881,6 +882,7 @@ mod tests {
                 CompanionMicHub::default(),
             );
             ed.project.companion.enabled = true;
+            ed.project.companion.name = "Nova".into();
             hub.set_bridge(Box::new(fake.clone()));
             Self { ed, hub, fake }
         }
@@ -934,7 +936,9 @@ mod tests {
         r.poll(1.0, 0);
         assert_eq!(r.fake.with_state(|s| s.start_count), 0);
         PrivacyTier::Open.apply(&mut r.ed.project.companion);
-        r.poll(2.0, 1);
+        // A transcript received while private must not leak into the next session.
+        r.poll(2.0, 0);
+        r.say(2.1, "Nova, dim the doorway", 2.0, 2.1, 1);
         assert_eq!(r.fake.with_state(|s| s.start_count), 1);
         PrivacyTier::Private.apply(&mut r.ed.project.companion);
         r.poll(3.0, 0);

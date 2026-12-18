@@ -564,6 +564,9 @@ fn render_probe_section(ui: &mut egui::Ui, editor: &mut Editor, w: &mut WifiUi) 
                 !w.busy() && !w.probe_target.trim().is_empty(),
                 egui::Button::new("Probe camera").min_size(egui::vec2(0.0, theme::TARGET)),
             )
+            .on_disabled_hover_text(
+                "Enter the camera address and wait for the current operation to finish.",
+            )
             .clicked()
         {
             w.start_probe(ProbeOrigin::Hotspot, None);

@@ -77,7 +77,7 @@ pub fn panel(
 ) {
     let scenes = scene_count(&editor.project.cues);
     ui.horizontal_wrapped(|ui| {
-        ui.heading("Storyboard");
+        ui.heading("Moments");
         if scenes > 0 {
             let word = if scenes == 1 { "moment" } else { "moments" };
             ui.label(RichText::new(format!("{scenes} {word}")).weak());
@@ -193,12 +193,6 @@ fn starter_card(
                     .clicked()
                 {
                     actions.open_wall_sim = Some(true);
-                }
-                if target_btn(ui, "Go live")
-                    .on_hover_text("Run pre-flight checks and lock the show onto your projectors")
-                    .clicked()
-                {
-                    state.golive = true;
                 }
             });
         })

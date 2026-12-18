@@ -36,7 +36,7 @@ fn menu_on(h: &mut Harness<'static, LumapApp>, label: &str) {
 fn a_cue_cards_menu_sets_a_quick_fade_follows_on_duplicates_and_deletes() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    workspace(&mut h, "Perform");
+    cue_list(&mut h);
     h.state_mut().editor.store_cue("opening", 0.5);
     h.state_mut().editor.store_cue("finale", 0.5);
     h.state_mut().editor.selected_cue = None;

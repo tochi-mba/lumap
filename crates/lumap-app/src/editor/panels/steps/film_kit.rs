@@ -487,7 +487,10 @@ mod tests {
         save_state(&h.ctx, st);
         settle(&mut h);
         click(&mut h, IMPORT_FILM_APPLY);
-        assert!(h.query_by_label_contains("Matched 1 surface").is_some());
+        assert!(h
+            .query_all_by_label_contains("Matched 1 surface")
+            .next()
+            .is_some());
         click(&mut h, IMPORT_FILM_CLOSE);
         assert!(h.query_by_label(IMPORT_FILM_TITLE).is_none());
     }
