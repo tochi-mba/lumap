@@ -745,7 +745,7 @@ fn editing_songs_while_a_show_plays_keeps_the_music_on() {
     assert!(e.move_song(1, 1));
     assert!(e.remove_song(2));
     assert!(e.set_crossfade(3.0));
-    e.jukebox.set_volume(0.6);
+    e.project.music_volume = 0.6;
     tick(&mut e, &out, 103.25);
     assert!(e.jukebox.playing());
     assert_eq!(out.started().len(), 1, "first song was never restarted");

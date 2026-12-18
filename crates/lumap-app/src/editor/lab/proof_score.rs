@@ -189,7 +189,7 @@ fn score_one_surface(
         lint_codes.push("occlusion_gap".into());
         lint_cut = true;
     }
-    let _is_text = app
+    let is_text = app
         .editor
         .project
         .source(&surf.source)
@@ -215,7 +215,9 @@ fn score_one_surface(
     };
 
     let cut_off = !nothing_arrived
-        && (on_frame_share > 0.25 || missing_map_share > 0.25 || outside_norm || lint_cut);
+        // A solid fill is supposed to extend to the edges of its own crop.
+        && (on_frame_share > 0.25 || missing_map_share > 0.25 || outside_norm
+            || (lint_cut && is_text) || (wall_has_occlusion && missing_map_share > 0.1));
     let off_edge = edge_offset_px.filter(|px| *px > 2.5);
     let too_bright = !nothing_arrived && lint_bright;
     let too_dim = !nothing_arrived

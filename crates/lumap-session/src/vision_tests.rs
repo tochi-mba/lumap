@@ -75,6 +75,9 @@ fn painted_wall(n: u64) -> Frame {
             }
         }
     }
+    // The torch disappears into the white stripe for several frames. Simulate a
+    // one-level sensor variation so those frames are distinct camera samples.
+    f.rgba[0] = 30 + (n % 2) as u8;
     f
 }
 
